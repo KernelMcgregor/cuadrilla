@@ -1,0 +1,177 @@
+# Moves issues on the owner's "openfleet" project board from what agents do to issues and PRs.
+# Agents can't reach GitHub's Projects API from a Claude Code session; this workflow does it for them.
+#
+#   label `status: agent working` added      -> In Progress
+#   that label removed, no PR open for it     -> Todo        (the agent stopped or is blocked)
+#   PR opened or ready with `Closes #N`       -> In Review, and the label comes off
+#   that PR merged                            -> Done; if it merged into a task branch (not main), the
+#                                               issue is also closed here, since GitHub only closes
+#                                               linked issues on merges into the default branch
+#   that PR closed or made a draft again      -> Todo (In Progress if the label is on), unless another open PR closes it
+#   PR body edited                            -> issues it adds go to In Review, issues it drops go back
+#   issue closed                              -> the label comes off (the board's own workflow sets Done)
+#
+# Needs a repository secret PROJECT_TOKEN: a classic personal access token with the `repo` and `project`
+# scopes, from the board's owner. Without it the workflow does nothing and says so. The board is found by
+# title (repository variable PROJECT_TITLE, default "openfleet") under the repository's owner.
+name: Project board
+
+on:
+  issues:
+    types: [labeled, unlabeled, closed]
+  pull_request:
+    types: [opened, reopened, ready_for_review, converted_to_draft, edited, closed]
+
+permissions:
+  issues: write
+  pull-requests: read
+
+concurrency:
+  group: project-board-${{ github.event.issue.number || github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  move:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v8
+        env:
+          PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          PROJECT_TITLE: ${{ vars.PROJECT_TITLE || 'openfleet' }}
+        with:
+          script: |
+            const AGENT = 'status: agent working';
+            const { owner, repo } = context.repo;
+            const p = context.payload;
+
+            // Issue numbers a PR closes: "Closes #12", "fixes #3", "Resolved: #7". Same repository only.
+            const closingRefs = (text) => {
+              const out = new Set();
+              const re = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+#(\d+)\b/gi;
+              for (const m of (text || '').matchAll(re)) out.add(Number(m[1]));
+              return [...out];
+            };
+            // GitHub links a PR to the issues its body closes (not its title).
+            const prRefs = (pr) => closingRefs(pr.body);
+
+            const openClosingPr = async (n, except = 0) => {
+              const prs = await github.paginate(github.rest.pulls.list, { owner, repo, state: 'open', per_page: 100 });
+              return prs.some((pr) => pr.number !== except && !pr.draft && prRefs(pr).includes(n));
+            };
+            const realIssue = async (n) => {
+              try {
+                const { data } = await github.rest.issues.get({ owner, repo, issue_number: n });
+                return data.pull_request ? null : data;
+              } catch { return null; }
+            };
+            const dropLabel = async (n) => {
+              // With GITHUB_TOKEN, so it doesn't start this workflow again.
+              await github.rest.issues.removeLabel({ owner, repo, issue_number: n, name: AGENT }).catch(() => {});
+            };
+
+            // Work out the moves: [issue number, column].
+            const moves = [];
+            if (context.eventName === 'issues') {
+              const n = p.issue.number;
+              const label = p.label && p.label.name;
+              if (p.action === 'labeled' && label === AGENT && p.issue.state === 'open') moves.push([n, 'In Progress']);
+              if (p.action === 'unlabeled' && label === AGENT && p.issue.state === 'open' && !(await openClosingPr(n))) {
+                moves.push([n, 'Todo']);
+              }
+              if (p.action === 'closed' && p.issue.labels.some((l) => l.name === AGENT)) await dropLabel(n);
+            } else if (context.eventName === 'pull_request') {
+              const pr = p.pull_request;
+              const refs = prRefs(pr);
+              const working = (issue) => issue.labels.some((l) => l.name === AGENT);
+              // An issue this PR no longer moves goes back, unless another open PR still closes it.
+              const back = async (n) => {
+                const issue = await realIssue(n);
+                if (!issue || issue.state !== 'open' || (await openClosingPr(n, pr.number))) return;
+                moves.push([n, working(issue) ? 'In Progress' : 'Todo']);
+              };
+              const toReview = async (n) => {
+                const issue = await realIssue(n);
+                if (!issue || issue.state !== 'open') return;
+                moves.push([n, 'In Review']);
+                if (working(issue)) await dropLabel(n);
+              };
+
+              if (p.action === 'closed' && pr.merged) {
+                // GitHub only closes linked issues when a PR merges into the default branch. In the
+                // stacked flow (docs/branching.md) an issue's PR merges into its task branch, so close
+                // the issue here and say where it went; the task PR into main carries it the rest of the way.
+                const intoTask = pr.base.ref !== p.repository.default_branch;
+                for (const n of refs) {
+                  const issue = await realIssue(n);
+                  if (!issue) continue;
+                  moves.push([n, 'Done']);
+                  if (intoTask && issue.state === 'open') {
+                    await github.rest.issues.createComment({ owner, repo, issue_number: n,
+                      body: `Merged into \`${pr.base.ref}\` in PR #${pr.number}. It reaches \`${p.repository.default_branch}\` with that task branch's PR.` });
+                    await github.rest.issues.update({ owner, repo, issue_number: n, state: 'closed', state_reason: 'completed' });
+                  }
+                }
+              } else if (p.action === 'closed' || p.action === 'converted_to_draft') {
+                for (const n of refs) await back(n);
+              } else if (p.action === 'edited') {
+                // Only a changed body matters: refs it added go to review, refs it dropped go back.
+                if (p.changes && p.changes.body) {
+                  const before = closingRefs(p.changes.body.from);
+                  if (pr.state === 'open' && !pr.draft) for (const n of refs.filter((x) => !before.includes(x))) await toReview(n);
+                  for (const n of before.filter((x) => !refs.includes(x))) await back(n);
+                }
+              } else if (pr.state === 'open' && !pr.draft) {
+                // opened, reopened, ready_for_review
+                for (const n of refs) await toReview(n);
+              }
+            }
+            if (moves.length === 0) return;
+
+            const token = process.env.PROJECT_TOKEN;
+            if (!token) {
+              core.notice(`No PROJECT_TOKEN secret, so the board wasn't changed: ${JSON.stringify(moves)}`);
+              return;
+            }
+            // A second client with the owner's token; GITHUB_TOKEN can't reach a user's project.
+            const gql = new github.constructor({ auth: token }).graphql;
+
+            const found = await gql(`query($login: String!) {
+              repositoryOwner(login: $login) {
+                ... on User { projectsV2(first: 50) { nodes { id title } } }
+                ... on Organization { projectsV2(first: 50) { nodes { id title } } }
+              }
+            }`, { login: owner });
+            const project = (found.repositoryOwner?.projectsV2?.nodes || [])
+              .find((x) => x.title.trim().toLowerCase() === process.env.PROJECT_TITLE.trim().toLowerCase());
+            if (!project) { core.warning(`No project titled "${process.env.PROJECT_TITLE}" for ${owner}.`); return; }
+
+            const { node } = await gql(`query($id: ID!) {
+              node(id: $id) { ... on ProjectV2 { field(name: "Status") {
+                ... on ProjectV2SingleSelectField { id options { id name } } } } }
+            }`, { id: project.id });
+            const status = node.field;
+            if (!status) { core.warning('The board has no single-select "Status" field.'); return; }
+            const norm = (s) => s.toLowerCase().replace(/[^a-z]/g, '');
+            const option = (name) => status.options.find((o) => norm(o.name) === norm(name));
+
+            for (const [n, column] of moves) {
+              const opt = option(column);
+              if (!opt) { core.warning(`The board has no "${column}" column; #${n} left where it is.`); continue; }
+              const { repository } = await gql(`query($owner: String!, $repo: String!, $n: Int!) {
+                repository(owner: $owner, name: $repo) { issue(number: $n) {
+                  id projectItems(first: 20) { nodes { id project { id } } } } }
+              }`, { owner, repo, n });
+              const issue = repository.issue;
+              let item = issue.projectItems.nodes.find((x) => x.project.id === project.id);
+              if (!item) {
+                const added = await gql(`mutation($p: ID!, $c: ID!) {
+                  addProjectV2ItemById(input: { projectId: $p, contentId: $c }) { item { id } } }`,
+                  { p: project.id, c: issue.id });
+                item = added.addProjectV2ItemById.item;
+              }
+              await gql(`mutation($p: ID!, $i: ID!, $f: ID!, $o: String!) {
+                updateProjectV2ItemFieldValue(input: { projectId: $p, itemId: $i, fieldId: $f,
+                  value: { singleSelectOptionId: $o } }) { projectV2Item { id } } }`,
+                { p: project.id, i: item.id, f: status.id, o: opt.id });
+              core.info(`#${n} -> ${column}`);
+            }

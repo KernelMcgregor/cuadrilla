@@ -1,4 +1,37 @@
-# Spartito: notes for coding agents
+# openfleet: notes for coding agents
+
+openfleet (a working name) is an agent-first IDE: teams of Claude coding agents that message each
+other, with Git, terminals, a browser preview and memory built around them. The code started from
+Spartito (see `NOTICE`); the sections from "The codebase" down describe that code as it is today.
+
+## Read before you plan
+
+- `docs/spec.md`: what the product does and its principles. The source of truth for behaviour.
+- `docs/build-plan.md`: the milestones. Work on the current one only.
+- `docs/branching.md`: the branch and pull request flow. Follow it exactly.
+- `docs/adr/`: decisions already made.
+
+If a request conflicts with the spec, stop and ask. If a decision changes the spec, update
+`docs/spec.md` in the same change and add an ADR in `docs/adr/`.
+
+## How to work
+
+1. **Plan first.** Use plan mode: write a short plan (files to touch, tests to add, risks) and get
+   it approved before writing code.
+2. **Tests first** for runtime logic. Never call a task done with failing tests, skipped checks
+   or TODOs left in its path.
+3. **Small changes.** One concern per PR, reviewable in about five minutes.
+4. **Verify before claiming.** Run the checks below and show the output.
+5. **Branches and PRs follow `docs/branching.md`:** an issue branch from its task branch, a PR
+   back into that task branch; the task branch into `main` when its issues are done. Never push
+   to `main` directly.
+6. **Review before opening the PR.** Run the `spec-reviewer` agent on the diff and fix its
+   blockers. The Claude review runs on every PR; fix what it flags on the same branch and reply
+   on each thread.
+7. **Track work on its issue** with the `work-an-issue` skill: plan when you start, decisions when
+   the plan changes, a report when you open the PR. One finding outside your task, one issue.
+
+## The codebase (started from Spartito)
 
 Spartito runs Claude Code, Codex and OpenCode agents headless and in parallel, each in its own
 git worktree, steered through one orchestrator agent from a web dashboard or the command line.

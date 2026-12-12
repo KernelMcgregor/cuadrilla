@@ -1,0 +1,95 @@
+# Deletes branches that are done with, because agents in Claude Code sessions can't delete remote branches.
+#
+#   a PR closes (merged or not)    -> its branch is deleted, if nothing was pushed to it since
+#   every Monday, or run by hand   -> sweep: delete every branch whose PR is merged or closed and that
+#                                     hasn't changed since; branches with an open PR, an open PR based on
+#                                     them, or no PR are kept
+#                                     and listed in the log
+#
+# A deleted branch can be restored from its PR page ("Restore branch"). main is never touched.
+name: Branch cleanup
+
+on:
+  pull_request:
+    types: [closed]
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only list what would be deleted"
+        type: boolean
+        default: false
+
+concurrency:
+  group: branch-cleanup
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v8
+        env:
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const dry = process.env.DRY_RUN === 'true';
+            const { data: info } = await github.rest.repos.get({ owner, repo });
+            const keep = new Set([info.default_branch, 'main']);
+
+            const branchInfo = async (name) => {
+              try { const { data } = await github.rest.repos.getBranch({ owner, repo, branch: name }); return data; }
+              catch { return null; }
+            };
+            const remove = async (name, why) => {
+              if (keep.has(name)) return;
+              if (dry) { core.info(`would delete ${name} (${why})`); return; }
+              await github.rest.git.deleteRef({ owner, repo, ref: `heads/${name}` })
+                .then(() => core.info(`deleted ${name} (${why})`))
+                .catch((e) => core.warning(`couldn't delete ${name}: ${e.message}`));
+            };
+
+            if (context.eventName === 'pull_request') {
+              const pr = context.payload.pull_request;
+              // Only this repository's branches, and only if nothing was pushed after the PR closed.
+              if (pr.head.repo?.full_name !== `${owner}/${repo}`) return;
+              const branch = await branchInfo(pr.head.ref);
+              if (!branch || branch.protected) return;
+              if (branch.commit.sha !== pr.head.sha) { core.info(`kept ${pr.head.ref}: it changed after PR #${pr.number} closed`); return; }
+              const open = await github.paginate(github.rest.pulls.list, { owner, repo, state: 'open', head: `${owner}:${pr.head.ref}` });
+              if (open.length) { core.info(`kept ${pr.head.ref}: PR #${open[0].number} is open`); return; }
+              // A stacked PR built on this branch would close if it went.
+              const onTop = await github.paginate(github.rest.pulls.list, { owner, repo, state: 'open', base: pr.head.ref });
+              if (onTop.length) { core.info(`kept ${pr.head.ref}: PR #${onTop[0].number} is based on it`); return; }
+              await remove(pr.head.ref, `PR #${pr.number} ${pr.merged_at ? 'merged' : 'closed'}`);
+              return;
+            }
+
+            // Sweep.
+            const branches = await github.paginate(github.rest.repos.listBranches, { owner, repo, per_page: 100 });
+            const prs = await github.paginate(github.rest.pulls.list, { owner, repo, state: 'all', per_page: 100 });
+            const byRef = new Map();
+            for (const pr of prs) {
+              if (pr.head.repo?.full_name !== `${owner}/${repo}`) continue;
+              if (!byRef.has(pr.head.ref)) byRef.set(pr.head.ref, []);
+              byRef.get(pr.head.ref).push(pr);
+            }
+            const openBases = new Set(prs.filter((pr) => pr.state === 'open').map((pr) => pr.base.ref));
+            const noPr = [];
+            for (const b of branches) {
+              if (keep.has(b.name) || b.protected) continue;
+              const list = byRef.get(b.name) || [];
+              if (!list.length) { noPr.push(b.name); continue; }
+              if (list.some((pr) => pr.state === 'open')) continue;
+              if (openBases.has(b.name)) { core.info(`kept ${b.name}: an open PR is based on it`); continue; }
+              const done = list.find((pr) => pr.head.sha === b.commit.sha);
+              if (!done) { core.info(`kept ${b.name}: it has commits its closed PRs don't`); continue; }
+              await remove(b.name, `PR #${done.number} ${done.merged_at ? 'merged' : 'closed'}`);
+            }
+            if (noPr.length) core.notice(`Branches with no PR, kept: ${noPr.join(', ')}`);
