@@ -24,7 +24,8 @@ If a request conflicts with the spec, stop and ask. If a decision changes the sp
    or TODOs left in its path.
 3. **Small changes.** One concern per PR, reviewable in about five minutes.
 4. **Verify before claiming.** Run the checks below and show the output.
-5. **Branches and PRs follow `docs/branching.md`:** an issue branch from its task branch, a PR
+5. **Branches and PRs follow `docs/branching.md`:** each issue in its own worktree
+   (`.claude/worktrees/issue-<N>/`), an issue branch from its task branch, a PR
    back into that task branch; the task branch into `main` when its issues are done. Never push
    to `main` directly.
 6. **Review before opening the PR.** Run the `spec-reviewer` agent on the diff and fix its
