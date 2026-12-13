@@ -1,5 +1,10 @@
 # Spartito
 
+> **openfleet (working name).** This repository started from Spartito's code (see `NOTICE`) and
+> is becoming an agent-first IDE. The product is described in `docs/spec.md` and the plan in
+> `docs/build-plan.md`. Until the rename in milestone M0, the rest of this README describes
+> Spartito as it was.
+
 Spartito runs Claude Code, Codex and OpenCode agents headless and in parallel, each in its own
 git worktree and branch. You steer them through one orchestrator agent (shown as *Maestro*) from a
 web dashboard or the command line, instead of managing many terminal sessions by hand. It is

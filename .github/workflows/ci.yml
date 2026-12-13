@@ -1,11 +1,11 @@
-# The checks of CONTRIBUTING.md on every push to master and every pull request (forks too:
+# The checks of CONTRIBUTING.md on every push to main and every pull request (forks too:
 # `pull_request` runs without secrets and with a read-only token).
 name: ci
 
 on:
   push:
     branches:
-      - master
+      - main
   pull_request:
 
 permissions:
