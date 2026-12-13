@@ -39,7 +39,7 @@ jobs:
                touching a real ~/.orchestrator, docs links valid.
             2. Branch flow: an issue PR targets its task branch, a task PR targets main
                (docs/branching.md). Closing keywords name the issues it finishes.
-            3. Scope: does it stay within the current milestone and one concern?
+            3. Scope: does it do what its issue asks, and one concern only?
             4. Correctness bugs, and missing tests for new behaviour.
             5. If behaviour departs from docs/spec.md, is the spec updated with an ADR?
             For a task branch PR into main, review the whole branch as one change.

@@ -7,7 +7,9 @@ Spartito (see `NOTICE`); the sections from "The codebase" down describe that cod
 ## Read before you plan
 
 - `docs/spec.md`: what the product does and its principles. The source of truth for behaviour.
-- `docs/build-plan.md`: the milestones. Work on the current one only.
+- `docs/build-plan.md`: the milestones. Work only on issues whose "Blocked by" issues are merged;
+  the pinned **Work order** issue (#69) lists every issue by wave. Issues in the same wave can run
+  in parallel, even across milestones.
 - `docs/branching.md`: the branch and pull request flow. Follow it exactly.
 - `docs/adr/`: decisions already made.
 

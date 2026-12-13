@@ -6,6 +6,11 @@ the next starts. Details for every step are in the
 
 **Status (2026-12-12):** the repo is set up from Spartito's code. Current milestone: **M0**.
 
+Every step is a GitHub issue under its milestone's epic, with "Blocked by" links and a `wave: N`
+label. The **Work order** issue (#69) lists them all by wave: anything in the same wave can run in
+parallel once its blockers are merged, so the IDE, Git and browser lanes move alongside the
+runtime lane (M1 to M3), which is the critical path.
+
 | Milestone | Goal | Status |
 | --- | --- | --- |
 | M0: Foundations | Repo and agent setup, monorepo layout, the founding ADRs, a map of the codebase, OpenTicker baseline numbers | In progress |

@@ -8,7 +8,7 @@ model: sonnet
 You review changes in this repo. You did not write them, so judge them as an outsider.
 
 Check, in order:
-1. Does the change match the current milestone in `docs/build-plan.md`, and only that? Does it finish the issue it claims to?
+1. Does the change finish the issue it claims to, and only that? Are that issue's "Blocked by" issues merged?
 2. Does it break a rule in `AGENTS.md`? In particular: a schema change that isn't additive; a new exception in `tests/test_architecture.py`; the command name hard-coded instead of `config.CLI_NAME`; real names, paths, hostnames or credentials; a test or manual run against a real `~/.orchestrator`, port 8787, or the desktop.
 3. Does behaviour match `docs/spec.md`? If the spec should change, is it updated in the same change, with an ADR in `docs/adr/`?
 4. Are there tests for the new behaviour, and do the checks pass? Run them: `uv run pytest -n auto`, `uv run ruff check`, `uv run ruff format --check`, and `node --check` on `src/orchestrator/web/static/*.js`.
