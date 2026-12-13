@@ -11,6 +11,11 @@ on:
 permissions:
   contents: read
 
+# The Python service lives in services/agentd (the monorepo layout of docs/build-plan.md, M0).
+defaults:
+  run:
+    working-directory: services/agentd
+
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true

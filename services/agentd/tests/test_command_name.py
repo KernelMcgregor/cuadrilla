@@ -35,8 +35,9 @@ from orchestrator.models import Agent
 from orchestrator.runner import mcp_server
 
 NAMES = {config.CLI_NAME, cli.OLD_NAME}
-ROOT = Path(__file__).resolve().parent.parent
-PACKAGE = ROOT / "src" / "orchestrator"
+SERVICE = Path(__file__).resolve().parent.parent
+ROOT = SERVICE.parent.parent  # the repository: README.md and docs/
+PACKAGE = SERVICE / "src" / "orchestrator"
 # Where the old name may stand before a subcommand: the section that explains the rename.
 ALLOWED = {ROOT / "docs" / "usage.md": "## Upgrading from `orch`"}
 
@@ -115,7 +116,7 @@ def test_mcp_servers_and_runners_run_the_interpreter(monkeypatch: pytest.MonkeyP
 
 
 def test_the_only_entry_point_is_the_command() -> None:
-    project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+    project = tomllib.loads((SERVICE / "pyproject.toml").read_text())["project"]
     assert project["scripts"] == {config.CLI_NAME: "orchestrator.cli:main"}
 
 
@@ -219,7 +220,7 @@ def scanned() -> list[Path]:
     return [
         ROOT / "README.md",
         *sorted((ROOT / "docs").glob("*.md")),
-        *sorted((ROOT / "scripts").glob("*.py")),
+        *sorted((SERVICE / "scripts").glob("*.py")),
         PACKAGE / "web" / "index.html",
         *sorted(static.glob("*.js")),
         *sorted(static.glob("*.css")),
@@ -242,7 +243,7 @@ def test_no_text_tells_to_run_the_old_command() -> None:
 def test_no_code_runs_the_old_command() -> None:
     found = [
         f"{path.relative_to(ROOT)}:{line}: {text!r}"
-        for path in [*sorted((ROOT / "scripts").glob("*.py")), *sorted(PACKAGE.rglob("*.py"))]
+        for path in [*sorted((SERVICE / "scripts").glob("*.py")), *sorted(PACKAGE.rglob("*.py"))]
         for line, text in python_commands(path.read_text())
     ]
     assert found == []

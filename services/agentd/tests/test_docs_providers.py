@@ -12,7 +12,7 @@ import pytest
 
 from orchestrator.providers import BUILTIN, locate
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[3]  # the repository: README.md and docs/
 DOC = ROOT / "docs" / "providers.md"
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*$")
 COST = {True: "reported", False: "not reported"}

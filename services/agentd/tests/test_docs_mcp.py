@@ -16,7 +16,7 @@ from test_docs_links import anchors
 
 from orchestrator import capabilities, cli, mcp
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[3]  # the repository: README.md and docs/
 DOC = ROOT / "docs" / "mcp.md"
 USAGE = ROOT / "docs" / "usage.md"
 DESIGN = "## Design of the later phases"
