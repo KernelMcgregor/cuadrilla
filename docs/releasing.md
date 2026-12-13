@@ -13,10 +13,10 @@ stored anywhere.
 
 ## The version
 
-The version lives in one place, `version` in `pyproject.toml`. The package reads it from the
+The version lives in one place, `version` in `services/agentd/pyproject.toml`. The package reads it from the
 installed metadata (`orchestrator.__version__`, which `spartito --version`, the dashboard's
 settings, `/api/ping` and the launcher report).
-Bump it with:
+Bump it, in `services/agentd/`, with:
 
 ```sh
 uv version 0.2.0          # or: uv version --bump minor
@@ -108,7 +108,7 @@ tag; the same rule applies to PyPI.
    - update the link references at the end of the file: `[Unreleased]` compares
      `v<version>...HEAD`, and a new `[<version>]` compares the previous tag with `v<version>`;
    - bump the version with `uv version <new>` ([The version](#the-version));
-   - commit `CHANGELOG.md`, `pyproject.toml` and `uv.lock`, and open the pull request.
+   - commit `CHANGELOG.md`, `services/agentd/pyproject.toml` and `services/agentd/uv.lock`, and open the pull request.
 
    Like every change, it reaches `master` once its CI run is green
    ([CONTRIBUTING.md](../CONTRIBUTING.md#git-and-pull-requests)). The tests check that
@@ -128,7 +128,7 @@ tag; the same rule applies to PyPI.
 3. **The workflow.** The tag starts the `release` workflow. `build` checks that the tagged
    commit is on `master`, builds the sdist and the wheel, checks that the tag is `v` plus the
    built version, and checks that `CHANGELOG.md` has a non-empty section for that version
-   (`scripts/changelog_section.py`); any of these failures stops the run before anything is
+   (`services/agentd/scripts/changelog_section.py`); any of these failures stops the run before anything is
    uploaded. It also installs the wheel once. `pypi` then waits for your approval only when
    the GitHub environment `pypi` has a required reviewer ([One-time setup](#one-time-setup));
    without one it does not wait. It uploads both files with
@@ -159,7 +159,7 @@ delete it before the re-run, or finish it by hand.
 can be created by hand from a checkout of `master`, with the notes of the changelog:
 
 ```sh
-python3 scripts/changelog_section.py 0.1.0 |
+python3 services/agentd/scripts/changelog_section.py 0.1.0 |
     gh release create v0.1.0 --repo foszto/spartito --verify-tag \
         --title "Spartito 0.1.0" --notes-file -
 ```

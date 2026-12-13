@@ -187,14 +187,15 @@ features per platform: [docs/desktop.md](https://github.com/foszto/spartito/blob
 
 ## Development
 
-From a checkout of this repository, an install that runs the checkout's code:
+From a checkout of this repository, in its `services/agentd` directory (the Python service),
+an install that runs the checkout's code:
 
 ```sh
 uv tool install --editable '.[app,menubar]'    # puts `spartito` on the PATH
 ```
 
-Or no install at all, prefixing every command with `uv run` inside the checkout
-(`uv run spartito …`). The checks:
+Or no install at all, prefixing every command with `uv run` inside `services/agentd`
+(`uv run spartito …`). The checks, there:
 
 ```sh
 uv sync

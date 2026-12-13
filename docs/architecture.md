@@ -112,7 +112,7 @@ Limitations of single features: [desktop.md](desktop.md#known-limitations),
 ### Modules
 
 ```
-src/orchestrator/
+services/agentd/src/orchestrator/
   cli.py           the `spartito` command
   __main__.py      `python -m orchestrator`: the same command line (what the background service runs)
   mcp_server.py    the MCP tools of the orchestrator and the leads

@@ -102,6 +102,9 @@ chosen is in the
 
 ### Changed
 
+- The Python code moved into `services/agentd/` of a pnpm and Turborepo workspace. A checkout
+  now runs `uv sync`, `uv run …` and `uv tool install --editable` there, and `pnpm lint` and
+  `pnpm test` at the root run the checks.
 - `spartito project rm` and the dashboard's **Remove** no longer require a project without
   agents. They remove the project with its settings, budget, board items and decisions, and
   delete its archived agents (worktrees too, branches kept) after a confirmation that names

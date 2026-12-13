@@ -146,9 +146,10 @@ another app.
 `home` is the first 16 hex characters of the SHA-256 of the resolved `ORCH_HOME` path, never
 the path itself. The call does not open the database.
 
-**Icons.** The files in `src/orchestrator/web/static/` (`icon.svg`, `icon-192.png`,
+**Icons.** The files in `services/agentd/src/orchestrator/web/static/` (`icon.svg`, `icon-192.png`,
 `icon-512.png`, `icon-maskable-512.png`, `icon-apple-180.png`) are committed. They are drawn by
-a script that uses only the standard library and writes the same bytes on every run:
+a script that uses only the standard library and writes the same bytes on every run (from
+`services/agentd/`):
 
 ```sh
 uv run python scripts/make_icons.py [OUT_DIR]    # default: src/orchestrator/web/static
