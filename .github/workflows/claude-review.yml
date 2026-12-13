@@ -1,10 +1,15 @@
 name: Claude PR review
 
-# Reviews each PR once when it opens (or leaves draft). Comment "@claude review"
-# on the PR to ask for another pass after new commits (see claude.yml).
+# Reviews each PR when it opens and again on every push, so the agent that owns the PR can
+# loop (fix, push, re-review) without the owner. The last line format is read by agents
+# (.claude/skills/work-an-issue, step 5a).
 on:
   pull_request:
-    types: [opened, ready_for_review, reopened]
+    types: [opened, ready_for_review, reopened, synchronize]
+
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   review:
@@ -27,6 +32,7 @@ jobs:
             PR NUMBER: ${{ github.event.pull_request.number }}
 
             BASE: ${{ github.event.pull_request.base.ref }}
+            HEAD COMMIT: ${{ github.event.pull_request.head.sha }}
 
             Review this PR. Read CLAUDE.md and AGENTS.md, the current milestone in
             docs/build-plan.md, docs/branching.md, and the parts of docs/spec.md and docs/
@@ -43,9 +49,15 @@ jobs:
             4. Correctness bugs, and missing tests for new behaviour.
             5. If behaviour departs from docs/spec.md, is the spec updated with an ADR?
             For a task branch PR into main, review the whole branch as one change.
+            If earlier reviews exist on this PR, check whether their blockers and should-fix
+            items are now fixed, and don't repeat findings that are resolved.
 
-            Use inline comments for specific issues. Finish with one top-level comment:
-            a short list labelled blocker / should fix / nit, or "no blockers".
+            Use inline comments for specific issues. Finish with one top-level comment
+            (gh pr comment): a short list labelled blocker / should fix / nit, then these two
+            lines exactly, last in the comment:
+            Reviewed commit: <HEAD COMMIT>
+            REVIEW RESULT: no blockers
+            (or "REVIEW RESULT: changes requested" if there is any blocker or should-fix item).
             Skip praise and style nits a linter would catch.
           claude_args: |
             --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"

@@ -28,9 +28,11 @@ If a request conflicts with the spec, stop and ask. If a decision changes the sp
    (`.claude/worktrees/issue-<N>/`), an issue branch from its task branch, a PR
    back into that task branch; the task branch into `main` when its issues are done. Never push
    to `main` directly.
-6. **Review before opening the PR.** Run the `spec-reviewer` agent on the diff and fix its
-   blockers. The Claude review runs on every PR; fix what it flags on the same branch and reply
-   on each thread.
+6. **Review before opening the PR, then own the review loop.** Run the `spec-reviewer` agent on
+   the diff and fix its blockers. The Claude review runs on every push: wait for it, fix what it
+   flags, reply on each thread, push, and repeat until it says `REVIEW RESULT: no blockers` and
+   CI is green (step 5a of `work-an-issue`). Then merge an issue PR into its task branch
+   yourself. Never merge into `main`.
 7. **Track work on its issue** with the `work-an-issue` skill: plan when you start, decisions when
    the plan changes, a report when you open the PR. One finding outside your task, one issue.
 
