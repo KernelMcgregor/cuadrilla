@@ -33,6 +33,10 @@ main
    branch survives until its own PR merges. Claude Code sessions can't delete remote branches;
    don't try.
 
+## One worktree per issue
+
+Each issue's agent works in its own git worktree under `.claude/worktrees/issue-<N>/` (gitignored), so you can run several issues at once from one clone. The `work-an-issue` skill moves the session into the worktree before branching. To start one yourself: `claude --worktree issue-<N>`, then type `Work issue #<N>`. Remove a worktree after its PR merges with `git worktree remove .claude/worktrees/issue-<N>`.
+
 ## Who does what
 
 | Step | Agent | You |

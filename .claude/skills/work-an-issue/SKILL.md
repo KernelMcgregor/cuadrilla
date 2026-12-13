@@ -22,6 +22,18 @@ gh api repos/KernelMcgregor/openfleet/issues/<N>/dependencies/blocked_by --jq '.
 
 Stop and tell the owner if the issue is an `epic` (work its sub-issues instead), is blocked by an open issue, or has `needs owner`.
 
+## 1a. Work in your own worktree
+
+Every issue runs in its own git worktree, so several agents can work from one clone without switching branches under each other.
+
+- **Already in a worktree** (your working directory is under `.claude/worktrees/`, or the session was started with `claude --worktree`): stay there.
+- **Otherwise:** call the `EnterWorktree` tool with the name `issue-<N>`. It creates `.claude/worktrees/issue-<N>/` and moves this session into it. Do this before creating any branch or editing any file.
+- **No `EnterWorktree` tool available:** stop and ask the owner to restart the session with `claude --worktree issue-<N>`.
+
+Then set up the worktree (a fresh checkout has no virtual environment): `uv sync`.
+
+The worktree starts on a throwaway branch (`worktree-issue-<N>`); step 1b creates the real branch inside it. When you finish, leave the worktree in place: the owner removes it after the PR merges (`git worktree remove .claude/worktrees/issue-<N>`), or Claude Code offers to when the session ends.
+
 ## 1b. Pick the branch (docs/branching.md)
 
 - **The issue has a parent epic with a task branch** (`task/<slug>`, named in the epic's body): branch from it. If the task branch doesn't exist yet and this is the epic's first issue, cut it from the latest `main` and push it, then add `Task branch: \`task/<slug>\`` to the epic's body.
