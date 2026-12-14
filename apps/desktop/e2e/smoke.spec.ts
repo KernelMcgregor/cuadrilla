@@ -1,0 +1,79 @@
+// The built app against the real Python service, in a temporary home on a free port.
+
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+import { _electron as electron, expect, test } from "@playwright/test";
+
+import type { ServiceStatus } from "../src/main/service";
+
+function freePort(): Promise<number> {
+  return new Promise((done, fail) => {
+    const server = createServer();
+    server.on("error", fail);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      server.close(() => done(typeof address === "object" && address ? address.port : 0));
+    });
+  });
+}
+
+async function answers(port: number): Promise<boolean> {
+  try {
+    await fetch(`http://127.0.0.1:${port}/api/ping`, { signal: AbortSignal.timeout(1000) });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+test("shows the service's health and restarts the service when it dies", async () => {
+  const home = mkdtempSync(join(tmpdir(), "desktop-e2e-"));
+  const port = await freePort();
+  const app = await electron.launch({
+    args: [resolve(__dirname, "..")],
+    env: {
+      ...process.env,
+      ORCH_HOME: home,
+      OPENFLEET_SERVICE_PORT: String(port),
+      OPENFLEET_E2E: "1",
+      ORCH_DESKTOP_NOTIFICATIONS: "off",
+    },
+  });
+  try {
+    const page = await app.firstWindow();
+    await page.evaluate(() => {
+      const seen: string[] = [];
+      (window as unknown as { seen: string[] }).seen = seen;
+      window.openfleet.service.onStatus((status) => seen.push(status.state));
+    });
+
+    const state = page.getByTestId("service-state");
+    await expect(state).toHaveAttribute("data-state", "running", { timeout: 60_000 });
+    await expect(page.getByTestId("service-version")).not.toBeEmpty();
+    await expect(page.getByText("by this app")).toBeVisible();
+
+    const first = await page.evaluate(() => window.openfleet.service.status());
+    expect(first.owned).toBe(true);
+    expect(first.pid).not.toBeNull();
+    // Kill the whole process group: uv and the Python service it runs.
+    process.kill(-first.pid!, "SIGKILL");
+
+    const restarted = async () => {
+      const status = await page.evaluate(() => window.openfleet.service.status());
+      return status.pid !== first.pid ? status : null;
+    };
+    await expect
+      .poll(restarted, { timeout: 60_000 })
+      .toMatchObject({ state: "running", owned: true } satisfies Partial<ServiceStatus>);
+    const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
+    expect(seen).toContain("restarting");
+  } finally {
+    await app.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+  // Quitting stops the service the app started.
+  await expect.poll(() => answers(port), { timeout: 15_000 }).toBe(false);
+});
