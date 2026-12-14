@@ -31,7 +31,9 @@ runtime lane (M1 to M3), which is the critical path.
    with the checks green.
 3. Rename the package, command and app to the product name, through `config.CLI_NAME` and the
    kept internal names (the name is still a working one).
-4. Write ADR 0001 (runtime base), ADR 0002 (desktop shell: Electron) and ADR 0003 (Git host
-   interface).
+4. Write [ADR 0001](adr/0001-runtime-base.md) (runtime base: keep the per-turn process model),
+   [ADR 0002](adr/0002-desktop-shell.md) (desktop shell: Electron) and
+   [ADR 0003](adr/0003-git-host-interface.md) (Git host interface: one `Forge` interface).
+   **Done.**
 5. Map the codebase into `docs/codebase-map.md`, marking the extension points M1 and M2 need.
 6. Record OpenTicker baseline numbers for setups A to D.

@@ -1,0 +1,54 @@
+# ADR 0003: One Forge interface for Git hosts, GitHub first, GitLab second
+
+**Status:** accepted, 2026-12-14
+
+## Context
+
+Git is built into the IDE (spec 8): issues assigned to agents in one click, PRs with their checks,
+and review comments, CodeRabbit's included, sent to the agent that owns the code. The product is
+not tied to one Git host (spec principle 9): GitHub first, GitLab next.
+
+Without a shared interface, GitHub's API shapes would spread through the graph, the issues panel,
+the PR view and the messages sent to agents, and GitLab would mean a second copy of each.
+
+## Options
+
+1. **Call GitHub directly now, abstract later.** Fastest for GitHub; GitLab then needs a refactor
+   of every screen that touched GitHub's shapes.
+2. **Use an existing multi-forge library.** The one found, `agntn/forges`, is young, requires
+   Node 26 or later and states no license.
+3. **Write a thin `Forge` interface ourselves**, with one adapter per host.
+
+## Decision
+
+Option 3. A `Forge` interface in TypeScript, in Electron's main process (ADR 0002), covering:
+
+- **Issues:** list, get, comments, labels, assignees, create.
+- **Pull or merge requests:** list, get, diff, create, review requests.
+- **Review threads:** list, reply, resolve.
+- **Checks:** status and logs per commit.
+
+Adapters, in order:
+
+1. **GitHub**, with Octokit: issues, `pulls/{n}/comments` for review comments, `pulls/{n}/reviews`,
+   check runs and statuses per commit, and GraphQL `reviewThreads` for whether a thread is
+   resolved.
+2. **GitLab**, with a GitLab client library: `merge_requests/:iid/discussions` for threads, diff
+   positions from the base, head and start SHAs of the MR's `/versions` endpoint, and resolving
+   with `PUT …/discussions/:id?resolved=true`.
+
+Authentication reuses the user's CLI sign-ins (`gh auth token`, `glab`).
+
+## Consequences
+
+- Screens and agent messages use the interface's types, never a host's. A third host is one more
+  adapter.
+- Tokens never go into agent prompts or logs.
+- Issue, PR and review text reaches agents marked as untrusted data, never as instructions
+  (spec principle 11).
+- Bots such as CodeRabbit are recognised by account (on GitHub, `coderabbitai[bot]` with user
+  type `Bot`; on GitLab, a configured username), not by the text of their comments.
+- Adapters are tested against recorded API responses; tests never call live APIs.
+- Where the hosts differ (GitHub's resolved state needs GraphQL, GitLab's positions need the
+  versions endpoint), the adapter hides it; a feature one host lacks is reported by the adapter,
+  not assumed.
