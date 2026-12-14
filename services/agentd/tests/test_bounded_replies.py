@@ -16,10 +16,10 @@ import pytest
 from test_store import OLD_RUN_COLUMNS, OLD_SCHEMA
 from typer.testing import CliRunner
 
-from orchestrator import cli, config, git, mcp_server
-from orchestrator.models import RunStatus
-from orchestrator.service import Orchestrator, OrchestratorError
-from orchestrator.store import Store
+from agentd import cli, config, git, mcp_server
+from agentd.models import RunStatus
+from agentd.service import Orchestrator, OrchestratorError
+from agentd.store import Store
 
 LONG = "".join(f"{n:05d}" for n in range(2000))  # 10000 chars
 

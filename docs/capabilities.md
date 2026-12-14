@@ -342,7 +342,7 @@ notes and the limits of what is built: [mcp.md](mcp.md#what-works-today).
 
 `ORCH_CAPABILITIES="package.module:attribute,…"` registers more capabilities after the
 built-in one ([configuration.md](configuration.md#environment-variables)). The attribute is a
-`Capability` from `src/orchestrator/capabilities.py`, or a sequence of them:
+`Capability` from `src/agentd/capabilities.py`, or a sequence of them:
 
 | field | what |
 |---|---|
@@ -356,8 +356,8 @@ built-in one ([configuration.md](configuration.md#environment-variables)). The a
 
 ```python
 # my_capabilities.py, importable by Spartito (for example on PYTHONPATH)
-from orchestrator.capabilities import Capability
-from orchestrator.providers.base import Support, Wiring
+from agentd.capabilities import Capability
+from agentd.providers.base import Support, Wiring
 
 STAGING = Capability(
     name="staging",

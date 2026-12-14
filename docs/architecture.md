@@ -18,7 +18,7 @@ laid out.
 ### Processes
 
 There is no daemon. `spartito`, the dashboard and the MCP server write to a SQLite database and
-start one detached runner process (`python -m orchestrator.runner <run-id>`) per turn. The
+start one detached runner process (`python -m agentd.runner <run-id>`) per turn. The
 runner waits for dependencies, creates the worktree if needed, runs `claude -p
 --output-format stream-json`, `codex exec --json` or `opencode run --format json`, and turns
 the output into uniform events. Every turn is its own process, and the command line, the
@@ -112,9 +112,9 @@ Limitations of single features: [desktop.md](desktop.md#known-limitations),
 ### Modules
 
 ```
-services/agentd/src/orchestrator/
+services/agentd/src/agentd/
   cli.py           the `spartito` command
-  __main__.py      `python -m orchestrator`: the same command line (what the background service runs)
+  __main__.py      `python -m agentd`: the same command line (what the background service runs)
   mcp_server.py    the MCP tools of the orchestrator and the leads
   web/             dashboard: one page and a JSON API
     app.py           the page and the JSON API, with the guards against other origins

@@ -11,9 +11,9 @@ from pathlib import Path
 import pytest
 from test_turn_end import all_gone
 
-from orchestrator import config
-from orchestrator.models import Agent, RunStatus
-from orchestrator.runner import (
+from agentd import config
+from agentd.models import Agent, RunStatus
+from agentd.runner import (
     EXITED,
     HOOKS_OFF,
     HOOKS_RAN,
@@ -25,7 +25,7 @@ from orchestrator.runner import (
     hooks_record,
     wait_for_canary,
 )
-from orchestrator.service import Orchestrator
+from agentd.service import Orchestrator
 
 
 @pytest.fixture(autouse=True)

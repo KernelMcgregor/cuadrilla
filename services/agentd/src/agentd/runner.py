@@ -1,4 +1,4 @@
-"""Executes one run in its own detached process: `python -m orchestrator.runner <run_id>`.
+"""Executes one run in its own detached process: `python -m agentd.runner <run_id>`.
 
 The runner waits for the run's turn (dependencies, then the agent's turn order, see
 `Store.may_start`), prepares the workspace, launches the provider CLI and translates its
@@ -185,7 +185,7 @@ def mcp_server(agent: Agent) -> McpServer:
     passed = {name: os.environ[name] for name in MCP_PASSED_ENV if os.environ.get(name)}
     return McpServer(
         command=sys.executable,
-        args=["-m", "orchestrator.mcp_server"],
+        args=["-m", "agentd.mcp_server"],
         # The turn's variables are given here, not only inherited: Codex starts MCP servers
         # with a few variables only.
         env={
@@ -738,7 +738,7 @@ LEAD_EXIT_GRACE_SECONDS = 5.0  # a lead's CLI may exit on its own after its answ
 TERM_GRACE_SECONDS = 3.0  # between SIGTERM and SIGKILL; well below launcher.STOP_GRACE_SECONDS
 QUIET_AFTER_EXIT_SECONDS = 3.0  # the CLI exited but something it started holds its stdout
 TURN_ENV = "ORCH_TURN"  # marks the processes of one turn through their environment
-RUNNER_ARGV = "-m orchestrator.runner"  # other runners: sub-agents a lead started
+RUNNER_ARGV = "-m agentd.runner"  # other runners: sub-agents a lead started
 
 
 def _pump(stream: Any, lines: queue.Queue[str | None]) -> None:

@@ -148,7 +148,7 @@ The levels, the safety of `chrome` and what is not verified yet:
 > `spartito chat` never started it through the command and need nothing. If you registered
 > `spartito mcp` as an MCP server's command in another tool (for example
 > `claude mcp add spartito -- spartito mcp`), change its arguments to `mcp serve`, or run
-> `<python> -m orchestrator.mcp_server` with the install's Python.
+> `<python> -m agentd.mcp_server` with the install's Python.
 
 ```sh
 spartito mcp [-p PROJECT] [--json]
@@ -189,7 +189,7 @@ spartito mcp serve
 - `on`, `off` and `inherit` are `spartito capabilities on|off|inherit mcp:NAME`, with the same
   options, rules and output.
 - `serve` runs Spartito's own `orch` MCP server on stdio. `spartito chat` and the agents with a
-  lead role start the same server themselves, as `<python> -m orchestrator.mcp_server` (not
+  lead role start the same server themselves, as `<python> -m agentd.mcp_server` (not
   through this command); there is no need to run it by hand.
 
 What an agent's turn gets, the variables, safety and what is not built yet:
@@ -787,7 +787,7 @@ the service and the launcher on the old environment.
 
 The checkout used to install itself as the Python distribution `orchestrator`; it is now
 `spartito`, the name it has on PyPI ([releasing.md](releasing.md)). The command, the import
-package `orchestrator`, `-m orchestrator`, the home and every internal name stay. uv names a
+package `orchestrator`, `-m agentd`, the home and every internal name stay. uv names a
 tool after its distribution, so `uv tool install --editable` now installs into a new tool
 directory, `<tool dir>/spartito` (`uv tool dir` shows the tool directory), next to the old
 `<tool dir>/orchestrator`, which still provides `spartito` (or the command's old name:

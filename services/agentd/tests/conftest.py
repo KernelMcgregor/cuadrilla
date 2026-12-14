@@ -20,10 +20,10 @@ from home_guard import (  # noqa: F401  (no test reaches a real home: its hooks 
     pytest_unconfigure,
 )
 
-from orchestrator import providers
-from orchestrator.core import availability, views
-from orchestrator.providers import claude, codex, locate, opencode
-from orchestrator.service import Orchestrator
+from agentd import providers
+from agentd.core import availability, views
+from agentd.providers import claude, codex, locate, opencode
+from agentd.service import Orchestrator
 
 
 @pytest.fixture(autouse=True)
@@ -487,7 +487,7 @@ def project(orch: Orchestrator, repo: Path) -> str:
 def no_real_launcher(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch):
     """`spartito app` and its launcher look in a temporary directory, never ~/Applications or
     the real XDG data home, and never call lsregister."""
-    from orchestrator.gui import launcher
+    from agentd.gui import launcher
 
     apps = tmp_path_factory.mktemp("launchers")
     monkeypatch.setattr(launcher, "default_dir", lambda kind: apps / kind)
@@ -508,8 +508,8 @@ def no_real_notifications(tmp_path_factory: pytest.TempPathFactory, monkeypatch)
     """No test reaches a real notification path: `open` (the launcher's app, macOS) and
     `notify-send` (Linux) are names that find nothing unless a test installs a fake, and the
     notification centre cannot be had (notifier.MacCenter raises)."""
-    from orchestrator import desktop
-    from orchestrator.gui import notifier
+    from agentd import desktop
+    from agentd.gui import notifier
 
     missing = tmp_path_factory.mktemp("no-commands")
     monkeypatch.setattr(desktop, "OPEN", str(missing / "open"))
@@ -527,7 +527,7 @@ def no_detached_helpers(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
     """desktop.spawn notes the detached helper's arguments instead of starting it, so no test
     leaves a process behind that escalates a notice later; a test runs the helper itself
     (desktop.helper) or starts it on purpose. Returns the notes."""
-    from orchestrator import desktop
+    from agentd import desktop
 
     noted: list[list[str]] = []
     monkeypatch.setattr(desktop, "spawn", lambda args: noted.append(args) or True)
@@ -541,7 +541,7 @@ def no_real_window(monkeypatch: pytest.MonkeyPatch) -> None:
     found, a default browser that opens nothing. Tests that need one install a fake."""
     import sys
 
-    from orchestrator.gui import window
+    from agentd.gui import window
 
     monkeypatch.setitem(sys.modules, "webview", None)
     monkeypatch.setattr(window, "mac_app_dirs", lambda: [])

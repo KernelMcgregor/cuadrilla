@@ -8,11 +8,11 @@ from pathlib import Path
 
 import pytest
 
-from orchestrator import board, decisions
-from orchestrator import store as store_module
-from orchestrator.models import Agent, Project, RunStatus, Usage
-from orchestrator.service import Orchestrator
-from orchestrator.store import Store, check_database, known_schema
+from agentd import board, decisions
+from agentd import store as store_module
+from agentd.models import Agent, Project, RunStatus, Usage
+from agentd.service import Orchestrator
+from agentd.store import Store, check_database, known_schema
 
 # The schema as released before per-run usage existed, with one agent and one finished run.
 OLD_SCHEMA = """
@@ -185,7 +185,7 @@ def test_an_old_database_without_usage_reports_none(old_db: Path) -> None:
 
 
 def test_several_processes_may_open_an_old_database_at_once(old_db: Path) -> None:
-    script = "import sys; from pathlib import Path; from orchestrator.store import Store; Store(Path(sys.argv[1]))"
+    script = "import sys; from pathlib import Path; from agentd.store import Store; Store(Path(sys.argv[1]))"
     procs = [
         subprocess.Popen([sys.executable, "-c", script, str(old_db)], stderr=subprocess.PIPE)
         for _ in range(6)

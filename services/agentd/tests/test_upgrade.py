@@ -31,13 +31,13 @@ from starlette.testclient import TestClient
 from test_code_view import FAKE_DOM, page_functions, run_node
 from typer.testing import CliRunner
 
-from orchestrator import __version__, autostart, cli, config
-from orchestrator.core import upgrade
-from orchestrator.gui import launcher, menubar, window
-from orchestrator.models import Agent, Project, RunStatus
-from orchestrator.service import Orchestrator
-from orchestrator.web import serve
-from orchestrator.web.app import app
+from agentd import __version__, autostart, cli, config
+from agentd.core import upgrade
+from agentd.gui import launcher, menubar, window
+from agentd.models import Agent, Project, RunStatus
+from agentd.service import Orchestrator
+from agentd.web import serve
+from agentd.web.app import app
 
 CHECKOUT = "/home/dev/src/spartito"
 REAL_OPENER = upgrade.OPENER  # the module's own, before a fixture replaces it
@@ -139,7 +139,7 @@ def fake_install(
     if extras is not None:
         listed = ", ".join(f'"{e}"' for e in extras)
         receipt.write_text(
-            f'[tool]\nrequirements = [{{ name = "spartito", extras = [{listed}] }}]\n'
+            f'[tool]\nrequirements = [{{ name = "agentd", extras = [{listed}] }}]\n'
             'entrypoints = [{ name = "spartito", install-path = "/x/bin/spartito" }]\n'
         )
 
@@ -186,10 +186,10 @@ def test_the_install_of_this_checkout_is_editable() -> None:
 
 def test_without_the_distribution_the_install_is_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
     def missing():
-        raise metadata.PackageNotFoundError("spartito")
+        raise metadata.PackageNotFoundError("agentd")
 
     monkeypatch.setattr(upgrade, "distribution", missing)
-    assert upgrade.install().label == "not installed as the distribution spartito"
+    assert upgrade.install().label == "not installed as the distribution agentd"
     lines, notes = upgrade.commands(upgrade.install())
     assert lines == [] and "upgrading-to-the-distribution-name-spartito" in notes[0]
 
@@ -266,13 +266,13 @@ class FakeIndex:
         self.thread.start()
 
     def release(self, version: str, status: int = 200, delay: float = 0.0) -> None:
-        body = json.dumps({"info": {"name": "spartito", "version": version}, "releases": {}})
+        body = json.dumps({"info": {"name": "agentd", "version": version}, "releases": {}})
         self.answer(status, body.encode(), delay=delay)
 
     def answer(
         self, status: int, body: bytes, headers: dict | None = None, delay: float = 0.0
     ) -> None:
-        self.answers["/pypi/spartito/json"] = (status, body, headers or {}, delay)
+        self.answers["/pypi/agentd/json"] = (status, body, headers or {}, delay)
 
     def close(self) -> None:
         self.server.shutdown()
@@ -328,13 +328,13 @@ def test_not_published_is_an_answer_not_an_error(index: FakeIndex) -> None:
     result = invoke("version", "--check")  # nothing published: the index answers 404
     assert result.exit_code == 0
     assert result.stdout.splitlines()[-1] == (
-        f"spartito is not published on PyPI (installed: {__version__})"
+        f"agentd is not published on PyPI (installed: {__version__})"
     )
     assert upgrade.check("0.1.0") == {
         "status": "unpublished",
         "installed": "0.1.0",
         "latest": None,
-        "name": "spartito",
+        "name": "agentd",
     }
 
 
@@ -342,7 +342,7 @@ def test_the_request_carries_only_the_name_and_a_fixed_user_agent(index: FakeInd
     index.release("0.1.0")
     upgrade.check("0.1.0")
     ((path, headers),) = index.requests
-    assert path == "/pypi/spartito/json"
+    assert path == "/pypi/agentd/json"
     assert headers["User-Agent"] == "spartito"
     port = index.url.rsplit(":", 1)[1]
     assert headers == {
@@ -619,7 +619,7 @@ def test_the_plan_of_a_uv_tool_package_with_nothing_running(
         f"backup: none (dry run); without --dry-run one goes into {config.backups_dir()}\n"
         f"install: spartito {__version__}, installed package\n"
         "upgrade it with:\n"
-        "  uv tool upgrade spartito\n"
+        "  uv tool upgrade agentd\n"
         "  note: `uv tool upgrade` keeps the install's extras and Python (with the extras app,"
         " menubar)\n"
         "then restart: nothing of this home runs that needs it\n" + UNSEEN
@@ -632,8 +632,8 @@ def test_the_plan_of_a_pip_package(
     fake_install(monkeypatch, env_dir, None, None)
     monkeypatch.setattr(upgrade, "python", lambda: "/opt/my python/bin/python3")
     lines = invoke("upgrade", "--dry-run").stdout.splitlines()
-    assert "  '/opt/my python/bin/python3' -m pip install --upgrade spartito" in lines
-    assert "  note: with the extras you installed, for example 'spartito[app,menubar]'" in lines
+    assert "  '/opt/my python/bin/python3' -m pip install --upgrade agentd" in lines
+    assert "  note: with the extras you installed, for example 'agentd[app,menubar]'" in lines
 
 
 def test_the_plan_of_a_package_from_a_url(

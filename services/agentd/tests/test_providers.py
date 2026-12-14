@@ -10,10 +10,10 @@ from pathlib import Path
 
 import pytest
 
-from orchestrator.loadout import Loadout
-from orchestrator.models import Agent, Event, Usage
-from orchestrator.providers import McpServer, RunContext, claude, get, kit
-from orchestrator.providers.claude import loadout_flags
+from agentd.loadout import Loadout
+from agentd.models import Agent, Event, Usage
+from agentd.providers import McpServer, RunContext, claude, get, kit
+from agentd.providers.claude import loadout_flags
 
 # The real lookup; conftest replaces the module attribute with a recorded answer.
 REAL_REQUEST_MODEL_LIST = claude.request_model_list

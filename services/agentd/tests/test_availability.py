@@ -27,12 +27,12 @@ from fakeprovider import FakeProvider
 from starlette.testclient import TestClient
 from typer.testing import CliRunner
 
-from orchestrator import cli, config, providers, runner
-from orchestrator.core import availability
-from orchestrator.models import Agent, RunStatus
-from orchestrator.providers import codex, locate
-from orchestrator.service import Orchestrator
-from orchestrator.web.app import app
+from agentd import cli, config, providers, runner
+from agentd.core import availability
+from agentd.models import Agent, RunStatus
+from agentd.providers import codex, locate
+from agentd.service import Orchestrator
+from agentd.web.app import app
 
 CONTRACT = {
     "name",
@@ -616,7 +616,7 @@ def test_the_server_starts_checking_at_once(
         until(lambda: len(calls) == len(providers.PROVIDERS))
 
 
-# Runs `python -m orchestrator <args>` noting each program it starts through subprocess (an
+# Runs `python -m agentd <args>` noting each program it starts through subprocess (an
 # audit hook), one line per start: its arguments, each followed by \x1f.
 RECORDING_MAIN = r"""
 import os, runpy, sys
@@ -627,8 +627,8 @@ def record(event, args):
         argv = [argv] if isinstance(argv, (str, bytes, os.PathLike)) else argv
         log.write("".join(f"{os.fsdecode(arg)}\x1f" for arg in argv) + "\n")
 sys.addaudithook(record)
-sys.argv[0] = "orchestrator"
-runpy.run_module("orchestrator", run_name="__main__", alter_sys=True)
+sys.argv[0] = "agentd"
+runpy.run_module("agentd", run_name="__main__", alter_sys=True)
 """
 
 

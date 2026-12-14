@@ -12,11 +12,11 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
-from orchestrator import cli, config, mcp_server, roles
-from orchestrator.core.views import QUEUE_LISTED
-from orchestrator.models import RunStatus, Usage
-from orchestrator.service import ORCHESTRATOR_ID, Orchestrator
-from orchestrator.store import NOTIFICATION
+from agentd import cli, config, mcp_server, roles
+from agentd.core.views import QUEUE_LISTED
+from agentd.models import RunStatus, Usage
+from agentd.service import ORCHESTRATOR_ID, Orchestrator
+from agentd.store import NOTIFICATION
 
 
 @pytest.fixture

@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-# Display names only: ids, the role and the package keep "orchestrator".
+# Display names only: ids, and the role keep "orchestrator".
 PROJECT_NAME = "Spartito"  # the tool itself (Italian: sheet music, the score everyone plays from)
 ORCHESTRATOR_NAME = "Maestro"  # the top-level orchestrator agent
 PROJECT_URL = "https://github.com/foszto/spartito"  # pyproject's [project.urls] Homepage
@@ -16,7 +16,7 @@ BOT_USER_ID = 355965793
 BOT_EMAIL = f"{BOT_USER_ID}+{BOT_NAME}@users.noreply.github.com"
 # The command (pyproject's [project.scripts]): every text that tells someone to run one names it
 # through this. Processes and the definitions written to disk never call it: they run
-# `<python> -m orchestrator`. The internal names keep "orch": the MCP server `orch` and its
+# `<python> -m agentd`. The internal names keep "orch": the MCP server `orch` and its
 # `mcp__orch__` tools, the `[orch notification]` marker, ORCH_* variables, ~/.orchestrator and
 # orch.db, a project's .orch/ folder and the agents' `orch/` branches.
 CLI_NAME = "spartito"

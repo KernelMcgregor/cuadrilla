@@ -19,12 +19,12 @@ import pytest
 from starlette.testclient import TestClient
 from typer.testing import CliRunner
 
-from orchestrator import board, cli, config, git, mcp_server, notify
-from orchestrator.core import archive as archiving
-from orchestrator.models import COMPACT, Agent, RunStatus, Usage
-from orchestrator.service import NeedsConfirmation, Orchestrator, OrchestratorError
-from orchestrator.store import SCHEMA, Store
-from orchestrator.web.app import app
+from agentd import board, cli, config, git, mcp_server, notify
+from agentd.core import archive as archiving
+from agentd.models import COMPACT, Agent, RunStatus, Usage
+from agentd.service import NeedsConfirmation, Orchestrator, OrchestratorError
+from agentd.store import SCHEMA, Store
+from agentd.web.app import app
 
 ORIGIN = {"origin": "http://localhost"}
 GIT_USER = ["-c", "user.name=t", "-c", "user.email=t@example.com"]

@@ -973,8 +973,8 @@ def execute(executable: str, argv: list[str], env: dict[str, str]) -> None:
 
 
 def app_argv(port: int, close_after: float | None, target: str, echo_location: bool) -> list[str]:
-    """`<python> -m orchestrator app` with these options again."""
-    argv = [sys.executable, "-m", "orchestrator", "app"]
+    """`<python> -m agentd app` with these options again."""
+    argv = [sys.executable, "-m", "agentd", "app"]
     if port:
         argv += ["--port", str(port)]
     if close_after is not None:

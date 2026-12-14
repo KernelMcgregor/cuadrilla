@@ -15,10 +15,10 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from orchestrator import cli
-from orchestrator.gui import menubar, window
-from orchestrator.gui.menubar import DECISION, OPEN, QUIT, SEPARATOR, Bar, Counts, Entry
-from orchestrator.service import Orchestrator
+from agentd import cli
+from agentd.gui import menubar, window
+from agentd.gui.menubar import DECISION, OPEN, QUIT, SEPARATOR, Bar, Counts, Entry
+from agentd.service import Orchestrator
 
 GUI_MODULES = ("AppKit", "Foundation", "objc", "PyObjCTools", "webview")
 REAL_LOAD_COCOA = menubar.load_cocoa
@@ -209,7 +209,7 @@ def test_open_starts_a_detached_orch_app(launched: list) -> None:
     Bar().click(Entry("Open Spartito", OPEN))
 
     ((argv,), kwargs) = launched[0]
-    assert list(argv) == [sys.executable, "-m", "orchestrator", "app"]
+    assert list(argv) == [sys.executable, "-m", "agentd", "app"]
     assert kwargs["start_new_session"] is True and kwargs["stdin"] == subprocess.DEVNULL
 
 
@@ -218,7 +218,7 @@ def test_a_decision_starts_orch_app_at_that_decision(launched: list) -> None:
     there; the default browser is never used."""
     Bar().click(Entry("#4  Ship it?", DECISION, 4))
     ((argv,), kwargs) = launched[0]
-    assert list(argv) == [sys.executable, "-m", "orchestrator", "app", "--decision", "4"]
+    assert list(argv) == [sys.executable, "-m", "agentd", "app", "--decision", "4"]
     assert kwargs["start_new_session"] is True
     assert not hasattr(menubar, "webbrowser")
 
@@ -357,8 +357,8 @@ def test_without_the_extra_it_names_it(monkeypatch: pytest.MonkeyPatch, no_cocoa
 def test_off_macos_one_line_and_no_gui_import(tmp_path: Path) -> None:
     script = (
         "import json, sys\n"
-        "from orchestrator import cli\n"
-        "from orchestrator.gui import menubar\n"
+        "from agentd import cli\n"
+        "from agentd.gui import menubar\n"
         "menubar.this_platform = lambda: 'linux'\n"
         "try:\n"
         "    cli.app(['menubar'], prog_name=cli.config.CLI_NAME)\n"

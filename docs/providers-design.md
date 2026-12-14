@@ -741,7 +741,7 @@ Phases 1–4 are merged, 5a is done, and 5b–5d are built.
 - A turn ended by a signal that Spartito did not send fails with `stopped: …`; one stopped by `spartito stop` ends `stopped`, as for the other providers.
 
 **Open points**:
-- The `orch` MCP server runs as `python -m orchestrator.mcp_server` with the agent's directory as its working directory, which puts that directory first on `sys.path`: a repository with a top-level `orchestrator` package of its own would be loaded in its place by a lead without a worktree. This holds for every provider.
+- The `orch` MCP server runs as `python -m agentd.mcp_server` with the agent's directory as its working directory, which puts that directory first on `sys.path`: a repository with a top-level `agentd` package of its own would be loaded in its place by a lead without a worktree. This holds for every provider.
 - The live check that stable paths stop the re-sending of the role prompt (above).
 
 **Installing opencode for these checks**: not needed. It is already installed (2.3.2). Upgrading would need the owner's go-ahead, because releases are frequent and the checks should run on one pinned version.

@@ -14,7 +14,7 @@ import pytest
 import typer.main
 from test_docs_links import anchors
 
-from orchestrator import capabilities, cli, mcp
+from agentd import capabilities, cli, mcp
 
 ROOT = Path(__file__).resolve().parents[3]  # the repository: README.md and docs/
 DOC = ROOT / "docs" / "mcp.md"

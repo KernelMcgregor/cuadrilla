@@ -202,7 +202,7 @@ uv sync
 uv run pytest                  # uses a fake provider and real git worktrees; no claude/codex calls
 uv run pytest -n auto          # the same in parallel (pytest-xdist): about 6x faster, the usual way
 uv run ruff check . && uv run ruff format --check .
-node --check src/orchestrator/web/static/app.js
+node --check src/agentd/web/static/app.js
 ```
 
 How to contribute, the checks a change must pass and how to report a bug:

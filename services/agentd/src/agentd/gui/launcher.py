@@ -149,7 +149,7 @@ def launcher(
         root=Path(directory) if directory else default_dir(kind),
         identifier=identifier(name, home),
         env=autostart.captured_env(home, environ),
-        argv=(sys.executable, "-m", "orchestrator", "app"),
+        argv=(sys.executable, "-m", "agentd", "app"),
     )
 
 

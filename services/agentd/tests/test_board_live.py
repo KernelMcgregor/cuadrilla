@@ -13,10 +13,10 @@ from test_board_git import commit, merge_into_main, run_git
 from test_notifications import lead
 from typer.testing import CliRunner
 
-from orchestrator import board, cli, mcp_server
-from orchestrator.core import board_git
-from orchestrator.service import Orchestrator
-from orchestrator.web.app import app
+from agentd import board, cli, mcp_server
+from agentd.core import board_git
+from agentd.service import Orchestrator
+from agentd.web.app import app
 
 NOTHING = {"agent": None, "git": None, "pr": None}
 

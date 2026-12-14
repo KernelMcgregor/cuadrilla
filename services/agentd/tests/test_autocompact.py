@@ -11,16 +11,16 @@ import pytest
 from starlette.testclient import TestClient
 from typer.testing import CliRunner
 
-from orchestrator import cli, config, notify, runner, settings
-from orchestrator.core import compaction as core_compaction
-from orchestrator.core import delivery, launcher
-from orchestrator.core.compaction import LEAD_KEEP
-from orchestrator.models import Run, RunStatus, Usage
-from orchestrator.providers.codex import COMPACT_PROMPT
-from orchestrator.service import Orchestrator, compaction_left
-from orchestrator.settings import COMPACT_AT, compact_tokens
-from orchestrator.store import COMPACT, MESSAGE, Store
-from orchestrator.web.app import app
+from agentd import cli, config, notify, runner, settings
+from agentd.core import compaction as core_compaction
+from agentd.core import delivery, launcher
+from agentd.core.compaction import LEAD_KEEP
+from agentd.models import Run, RunStatus, Usage
+from agentd.providers.codex import COMPACT_PROMPT
+from agentd.service import Orchestrator, compaction_left
+from agentd.settings import COMPACT_AT, compact_tokens
+from agentd.store import COMPACT, MESSAGE, Store
+from agentd.web.app import app
 
 ORIGIN = {"origin": "http://localhost"}
 
@@ -355,13 +355,13 @@ def test_store_order_an_automatic_compaction_goes_first_and_never_holds_a_messag
 
 
 def _project():  # noqa: ANN202
-    from orchestrator.models import Project
+    from agentd.models import Project
 
     return Project(name="p", path="/repo", base_branch="main")
 
 
 def _agent():  # noqa: ANN202
-    from orchestrator.models import Agent
+    from agentd.models import Agent
 
     return Agent(id="a", project="p", name="a", role="worker", provider="fake", cwd="/w")
 

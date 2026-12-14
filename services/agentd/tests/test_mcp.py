@@ -10,13 +10,13 @@ from pathlib import Path
 
 import pytest
 
-from orchestrator import capabilities, mcp, providers, settings
-from orchestrator.errors import OrchestratorError
-from orchestrator.models import Agent
-from orchestrator.providers import get as provider
-from orchestrator.providers.base import RunContext, Support, Wiring
-from orchestrator.service import Orchestrator
-from orchestrator.store import Store
+from agentd import capabilities, mcp, providers, settings
+from agentd.errors import OrchestratorError
+from agentd.models import Agent
+from agentd.providers import get as provider
+from agentd.providers.base import RunContext, Support, Wiring
+from agentd.service import Orchestrator
+from agentd.store import Store
 
 DB_URL = "${DOCS_DB_URL}"
 URL = "https://mcp.example.com/mcp"

@@ -31,7 +31,7 @@ from ..errors import OrchestratorError
 from ..store import Store, pid_alive
 from . import state
 
-DISTRIBUTION = "spartito"  # pyproject's [project] name
+DISTRIBUTION = "agentd"  # pyproject's [project] name
 INDEX = "https://pypi.org/pypi"  # PyPI's JSON API: <INDEX>/<name>/json
 USER_AGENT = "spartito"  # a fixed word: no version, platform or anything else
 TIMEOUT = 10.0  # seconds
@@ -188,12 +188,12 @@ def commands(found: Install) -> tuple[list[str], list[str]]:
         ]
     if found.kind == "package" and found.tool:
         extras = f" (with the extras {', '.join(found.extras)})" if found.extras else ""
-        return ["uv tool upgrade spartito"], [
+        return [f"uv tool upgrade {DISTRIBUTION}"], [
             f"`uv tool upgrade` keeps the install's extras and Python{extras}"
         ]
     if found.kind == "package":
-        return [f"{shlex.quote(python())} -m pip install --upgrade spartito"], [
-            f"with the extras you installed, for example 'spartito[{EXTRAS}]'"
+        return [f"{shlex.quote(python())} -m pip install --upgrade {DISTRIBUTION}"], [
+            f"with the extras you installed, for example '{DISTRIBUTION}[{EXTRAS}]'"
         ]
     return [], [
         f"this environment has no distribution {DISTRIBUTION}: install it again"

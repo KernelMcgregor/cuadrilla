@@ -16,8 +16,8 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from orchestrator import __version__, autostart, cli
-from orchestrator.gui import launcher
+from agentd import __version__, autostart, cli
+from agentd.gui import launcher
 
 HOME = '/tmp/it\'s a "home"'  # a space and both quotes
 ENV = {"ORCH_HOME": HOME, "PATH": "/usr/bin:/bin", "LANG": "en_US.UTF-8"}
@@ -30,7 +30,7 @@ def item(kind: str, root: Path, name: str = "Spartito", argv=None) -> launcher.L
         root=root,
         identifier=f"local.{launcher.slug(name)}-0123abcd.app",
         env=ENV,
-        argv=tuple(argv or ("/opt/py 3/bin/python", "-m", "orchestrator", "app")),
+        argv=tuple(argv or ("/opt/py 3/bin/python", "-m", "agentd", "app")),
     )
 
 
@@ -66,7 +66,7 @@ def test_launcher_of_this_home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     assert found.env == autostart.captured_env(home)
     assert found.env["ORCH_HOME"] == str(home)
     assert {"ORCH_AGENT_ID", "ORCH_TURN", "ORCH_TURN_HOME", "SECRET_TOKEN"}.isdisjoint(found.env)
-    assert found.argv == (sys.executable, "-m", "orchestrator", "app")
+    assert found.argv == (sys.executable, "-m", "agentd", "app")
     assert found.path == launcher.default_dir("mac") / "Spartito.app"
     linux = launcher.launcher("Spartito Test", tmp_path, platform="linux")
     assert linux.path == tmp_path / "applications" / "spartito-test.desktop"
@@ -128,7 +128,7 @@ def test_script_golden():
         "export ORCH_HOME='/tmp/it'\"'\"'s a \"home\"'\n"
         "export PATH=/usr/bin:/bin\n"
         "export LANG=en_US.UTF-8\n"
-        "exec '/opt/py 3/bin/python' -m orchestrator app \"$@\"\n"
+        "exec '/opt/py 3/bin/python' -m agentd app \"$@\"\n"
     )
 
 
@@ -191,7 +191,7 @@ def test_desktop_entry_golden(tmp_path: Path):
         "Name=Spartito\n"
         "Comment=The dashboard of your coding agents\n"
         'Exec=env "ORCH_HOME=/tmp/it\'s a \\\\"home\\\\"" PATH=/usr/bin:/bin LANG=en_US.UTF-8'
-        ' "/opt/py 3/bin/python" -m orchestrator app\n'
+        ' "/opt/py 3/bin/python" -m agentd app\n'
         "Icon=spartito\n"
         "Terminal=false\n"
         "Categories=Development;\n"
@@ -245,7 +245,7 @@ def test_desktop_entry_reads_back_to_the_command(tmp_path: Path):
         "LANG=en_US.UTF-8",
         "/opt/py 3/bin/python",
         "-m",
-        "orchestrator",
+        "agentd",
         "app",
     ]
 
@@ -422,7 +422,7 @@ def test_the_icon_is_package_data():
 
 def test_no_test_can_reach_a_real_window_or_browser():
     """conftest's guard (this module adds no fixture of its own): no pywebview, no browser."""
-    from orchestrator.gui import window
+    from agentd.gui import window
 
     with pytest.raises(ImportError):
         import webview  # noqa: F401
@@ -460,7 +460,7 @@ def test_mac_install_makes_a_signed_copy_and_runs_it_as_the_bundle(
 ):
     root = tmp_path / "Applications"
     written = item("mac", root, "Spartito Test", argv=(str(working_copy["env"]), "-m",
-                                                       "orchestrator", "app"))  # fmt: skip
+                                                       "agentd", "app"))  # fmt: skip
     notes: list[str] = []
     assert launcher.install(written, notes) == written.path
     files = tree(root)
@@ -497,13 +497,13 @@ def test_mac_install_makes_a_signed_copy_and_runs_it_as_the_bundle(
         f"if __PYVENV_LAUNCHER__={env} {copy} -I -c '' >/dev/null 2>&1; then\n"
         f"    export ORCH_APP_BUNDLE={shlex.quote(str(written.path))}\n"
         f"    export __PYVENV_LAUNCHER__={env}\n"
-        f'    exec {copy} -m orchestrator app "$@"\n'
+        f'    exec {copy} -m agentd app "$@"\n'
         "fi\n"
         "# The copy does not start (a Python upgrade removed what it loads): the earlier way,\n"
         "# without notifications of its own until `spartito app install` runs again.\n"
         "export ORCH_APP_COPY_FAILED=1\n"
         f"export CFProcessPath={shlex.quote(str(written.executable))}\n"
-        f'exec {env} -m orchestrator app "$@"\n'
+        f'exec {env} -m agentd app "$@"\n'
     )
     assert launcher.interpreter(written) == written.interpreter
     assert launcher.uninstall(written) == written.path
@@ -518,14 +518,12 @@ def test_the_bundle_script_runs_the_copy_with_the_environment(tmp_path: Path, wo
     )
     working_copy["source"].chmod(0o755)
     written = item("mac", tmp_path / "apps", "Spartito Test",
-                   argv=(str(working_copy["env"]), "-m", "orchestrator", "app"))  # fmt: skip
+                   argv=(str(working_copy["env"]), "-m", "agentd", "app"))  # fmt: skip
     launcher.install(written)
     done = subprocess.run(
         ["sh", str(written.executable), "--notify"], capture_output=True, text=True, timeout=30
     )
-    assert done.stdout == (
-        f"{working_copy['env']}|{written.path}|{HOME}|-m orchestrator app --notify\n"
-    )
+    assert done.stdout == (f"{working_copy['env']}|{written.path}|{HOME}|-m agentd app --notify\n")
 
 
 def test_a_copy_that_no_longer_starts_falls_back_to_the_environments_python(
@@ -544,14 +542,14 @@ def test_a_copy_that_no_longer_starts_falls_back_to_the_environments_python(
     working_copy["source"].write_text("#!/bin/sh\necho copy\n")
     working_copy["source"].chmod(0o755)
     written = item("mac", tmp_path / "apps", "Spartito Test",
-                   argv=(str(env), "-m", "orchestrator", "app"))  # fmt: skip
+                   argv=(str(env), "-m", "agentd", "app"))  # fmt: skip
     launcher.install(written)
     run = ["sh", str(written.executable), "--decision", "3"]
     assert subprocess.run(run, capture_output=True, text=True, timeout=30).stdout == "copy\n"
     written.interpreter.write_text("#!/bin/sh\necho 'dyld: Library not loaded' >&2\nexit 134\n")
     done = subprocess.run(run, capture_output=True, text=True, timeout=30)
     assert done.stdout == (
-        f"python|{written.executable}|unset|unset|1|-m orchestrator app --decision 3\n"
+        f"python|{written.executable}|unset|unset|1|-m agentd app --decision 3\n"
     )
     assert done.stderr == ""
 
@@ -559,7 +557,7 @@ def test_a_copy_that_no_longer_starts_falls_back_to_the_environments_python(
 def test_a_copy_that_does_not_work_is_removed_and_the_script_uses_cfprocesspath(
     tmp_path: Path, working_copy: dict, monkeypatch: pytest.MonkeyPatch
 ):
-    written = item("mac", tmp_path, argv=(str(working_copy["env"]), "-m", "orchestrator", "app"))
+    written = item("mac", tmp_path, argv=(str(working_copy["env"]), "-m", "agentd", "app"))
     launcher.install(written)
     assert written.interpreter.exists()
     monkeypatch.setattr(launcher, "check_copy", lambda copy, environment: "the copy did not run")
@@ -600,9 +598,9 @@ def test_a_python_upgrade_makes_the_copy_stale_and_install_repairs_it(
 
 
 def test_uninstall_forgets_the_grant_of_its_own_bundle_only(tmp_path: Path, working_copy):
-    from orchestrator import desktop
+    from agentd import desktop
 
-    written = item("mac", tmp_path, argv=(str(working_copy["env"]), "-m", "orchestrator", "app"))
+    written = item("mac", tmp_path, argv=(str(working_copy["env"]), "-m", "agentd", "app"))
     launcher.install(written)
     desktop.record_grant(written.identifier, tmp_path / "Other.app")
     launcher.uninstall(written)

@@ -14,10 +14,10 @@ from test_notifications import lead, settle
 from test_store import OLD_RUN_COLUMNS, OLD_SCHEMA, columns
 from typer.testing import CliRunner
 
-from orchestrator import board, cli, mcp_server
-from orchestrator.service import ORCHESTRATOR_ID, Orchestrator, OrchestratorError
-from orchestrator.store import Store
-from orchestrator.web.app import app
+from agentd import board, cli, mcp_server
+from agentd.service import ORCHESTRATOR_ID, Orchestrator, OrchestratorError
+from agentd.store import Store
+from agentd.web.app import app
 
 ORIGIN = {"origin": "http://localhost"}
 

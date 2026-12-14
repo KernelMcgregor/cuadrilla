@@ -82,11 +82,11 @@ import sys
 
 import fakecli
 
-from orchestrator.models import Agent, Event, Usage
-from orchestrator.providers.base import NOTIFICATION_RESULT, Invocation, RunContext
-from orchestrator.providers.claude import ClaudeProvider, loadout_flags, stream_json_prompt
-from orchestrator.providers.codex import CodexProvider
-from orchestrator.providers.opencode import OpencodeProvider
+from agentd.models import Agent, Event, Usage
+from agentd.providers.base import NOTIFICATION_RESULT, Invocation, RunContext
+from agentd.providers.claude import ClaudeProvider, loadout_flags, stream_json_prompt
+from agentd.providers.codex import CodexProvider
+from agentd.providers.opencode import OpencodeProvider
 
 SCRIPT = r"""
 import json, os, pathlib, signal, subprocess, sys, time

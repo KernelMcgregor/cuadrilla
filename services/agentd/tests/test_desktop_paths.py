@@ -24,8 +24,8 @@ from test_decisions import calls
 from test_notifications import until
 from typer.testing import CliRunner
 
-from orchestrator import app_open, cli, desktop
-from orchestrator.service import Orchestrator
+from agentd import app_open, cli, desktop
+from agentd.service import Orchestrator
 
 BODY = "a-1 finished"
 
@@ -651,7 +651,7 @@ def children(pid: int) -> list[int]:
 # As runner.main ends a turn: SIGTERM and SIGINT ignored while run_ended shows the notice.
 IGNORING_RUNNER = """
 import signal, sys
-from orchestrator import desktop
+from agentd import desktop
 signal.signal(signal.SIGTERM, signal.SIG_IGN)
 signal.signal(signal.SIGINT, signal.SIG_IGN)
 sys.exit(0 if desktop.spawn(["linux", sys.argv[1], sys.argv[2], "a-1"]) else 1)
@@ -747,7 +747,7 @@ def test_a_detached_helper_ends_by_itself_when_notify_send_never_does(
     forever = f"{100000 + os.getpid() % 1000}.{time.monotonic_ns() % 1000}"
     monkeypatch.setenv("FAKE_SLEEP", forever)
     short = (
-        "import sys; from orchestrator import desktop; desktop.LINUX_WAIT_SECONDS = 1.0;"
+        "import sys; from agentd import desktop; desktop.LINUX_WAIT_SECONDS = 1.0;"
         " sys.exit(desktop.helper(sys.argv[1:]))"
     )
     began = time.monotonic()

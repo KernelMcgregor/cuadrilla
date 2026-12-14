@@ -150,7 +150,7 @@ CLAUSE_DECISION = " — open Spartito to answer"
 CLAUSE_FINISHED = " — open Spartito to see it"
 LINUX_ICON = Path(__file__).parent / "web" / "static" / "icon-192.png"
 DESKTOP_ENTRY = "spartito"  # the launcher's desktop file name (gui/launcher.py)
-HELPER = "import sys; from orchestrator import desktop; sys.exit(desktop.helper(sys.argv[1:]))"
+HELPER = "import sys; from agentd import desktop; sys.exit(desktop.helper(sys.argv[1:]))"
 # Signals a child of this module starts with at their default, whatever this process does
 # with them: a runner ignores SIGTERM and SIGINT while it ends its turn (runner.main), when
 # the notices are shown, and an ignored signal stays ignored across fork and exec.
@@ -1496,7 +1496,7 @@ def burst_why() -> str:
 
 def start_app(options: list[str]) -> None:
     subprocess.Popen(
-        with_default_signals([sys.executable, "-m", "orchestrator", "app", *options]),
+        with_default_signals([sys.executable, "-m", "agentd", "app", *options]),
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,

@@ -22,9 +22,9 @@ from test_desktop_paths import fake_bundle, left_to, steps_of
 from test_notifications import lead, until
 from typer.testing import CliRunner
 
-from orchestrator import autostart, cli, config, desktop, runner
-from orchestrator.models import RunStatus
-from orchestrator.service import Orchestrator
+from agentd import autostart, cli, config, desktop, runner
+from agentd.models import RunStatus
+from agentd.service import Orchestrator
 
 BODY = "a-1 finished"
 QUESTION = "Decision needed: which?"
@@ -259,7 +259,7 @@ def test_the_mcp_server_gets_the_turns_home(orch: Orchestrator, project: str, mo
 
 # As Codex starts an MCP server: a few variables of its own, and the env it was given.
 CODEX_MCP_BASE = ("HOME", "PATH", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG")
-RAISE = "from orchestrator import mcp_server; mcp_server.request_decision('Go ahead?')"
+RAISE = "from agentd import mcp_server; mcp_server.request_decision('Go ahead?')"
 
 
 # Not Codex's, kept for the tests' own safety (conftest.py): the fakes' logs, and the session
@@ -285,7 +285,7 @@ def raise_decision(env: dict[str, str], fake_osascript: Path) -> None:
 
 
 PROBE = (
-    "import shutil; from orchestrator import desktop; print(shutil.which('notify-send'));"
+    "import shutil; from agentd import desktop; print(shutil.which('notify-send'));"
     " print(desktop.linux_env().get('DBUS_SESSION_BUS_ADDRESS', ''))"
 )
 

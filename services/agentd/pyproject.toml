@@ -1,7 +1,7 @@
 [project]
-name = "spartito"
+name = "agentd"
 # The one place of the version: `uv version <new>` bumps it; the package reads it from the
-# installed metadata (orchestrator.__version__). A release tag is `v<version>` (docs/releasing.md).
+# installed metadata (agentd.__version__). A release tag is `v<version>` (docs/releasing.md).
 version = "0.2.0"
 description = "Run Claude Code and Codex agents in parallel, each in its own git worktree, steered through one orchestrator agent"
 readme = "README.md"
@@ -59,15 +59,14 @@ Documentation = "https://github.com/foszto/spartito/tree/master/docs"
 Changelog = "https://github.com/foszto/spartito/blob/master/CHANGELOG.md"
 
 [project.scripts]
-spartito = "orchestrator.cli:main"
+spartito = "agentd.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.11.29,<0.12.0"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-# The distribution is `spartito`; the import package keeps its name `orchestrator`.
-module-name = "orchestrator"
+module-name = "agentd"
 
 [dependency-groups]
 dev = [

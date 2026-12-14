@@ -104,7 +104,7 @@ def dispatched(agent: Agent, run_id: int) -> dict[str, Any]:
 
 
 def index(request: Request) -> HTMLResponse:
-    page = resources.files("orchestrator.web") / "index.html"
+    page = resources.files("agentd.web") / "index.html"
     html = page.read_text(encoding="utf-8")
     html = html.replace("{{project_name}}", escape(config.PROJECT_NAME))
     html = html.replace("{{cli_name}}", escape(config.CLI_NAME))

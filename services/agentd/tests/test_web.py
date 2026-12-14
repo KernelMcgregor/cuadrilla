@@ -6,12 +6,12 @@ from pathlib import Path
 import pytest
 from starlette.testclient import TestClient
 
-from orchestrator import config, notify
-from orchestrator.core.views import QUEUE_LISTED
-from orchestrator.models import RunStatus
-from orchestrator.service import ORCHESTRATOR_ID, Orchestrator
-from orchestrator.store import NOTIFICATION, Store
-from orchestrator.web.app import app
+from agentd import config, notify
+from agentd.core.views import QUEUE_LISTED
+from agentd.models import RunStatus
+from agentd.service import ORCHESTRATOR_ID, Orchestrator
+from agentd.store import NOTIFICATION, Store
+from agentd.web.app import app
 
 ORIGIN = {"origin": "http://localhost"}
 

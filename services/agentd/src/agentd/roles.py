@@ -129,7 +129,7 @@ def _parse(name: str, text: str, source: str) -> Role:
 
 
 def _packaged_root():
-    return resources.files("orchestrator") / "roles"
+    return resources.files("agentd") / "roles"
 
 
 def _packaged() -> dict[str, str]:

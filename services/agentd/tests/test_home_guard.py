@@ -13,9 +13,9 @@ from pathlib import Path
 import home_guard
 import pytest
 
-from orchestrator import config
-from orchestrator.service import Orchestrator
-from orchestrator.store import Store
+from agentd import config
+from agentd.service import Orchestrator
+from agentd.store import Store
 
 TESTS = Path(__file__).parent
 
@@ -141,9 +141,9 @@ UNDOING = """
     import home_guard
     import pytest
 
-    from orchestrator import config
-    from orchestrator.service import Orchestrator
-    from orchestrator.store import Store
+    from agentd import config
+    from agentd.service import Orchestrator
+    from agentd.store import Store
 
     INHERITED = Path(os.environ["STAND_IN_HOME"]).resolve()
 
@@ -239,7 +239,7 @@ LATE = """
 
     import home_guard
 
-    from orchestrator import config
+    from agentd import config
 
 
     def late():

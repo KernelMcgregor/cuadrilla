@@ -14,7 +14,7 @@ stored anywhere.
 ## The version
 
 The version lives in one place, `version` in `services/agentd/pyproject.toml`. The package reads it from the
-installed metadata (`orchestrator.__version__`, which `spartito --version`, the dashboard's
+installed metadata (`agentd.__version__`, which `spartito --version`, the dashboard's
 settings, `/api/ping` and the launcher report).
 Bump it, in `services/agentd/`, with:
 

@@ -12,9 +12,9 @@ import pytest
 from test_decisions import calls
 from test_notifications import until
 
-from orchestrator import app_open, desktop
-from orchestrator.gui import notifier
-from orchestrator.service import Orchestrator
+from agentd import app_open, desktop
+from agentd.gui import notifier
+from agentd.service import Orchestrator
 
 
 class FakeCenter:
@@ -732,7 +732,7 @@ def test_the_framework_is_imported_only_where_it_is_used():
     import sys
 
     code = (
-        "import sys; from orchestrator import cli, desktop; from orchestrator.gui import"
+        "import sys; from agentd import cli, desktop; from agentd.gui import"
         " notifier, window, launcher; print('UserNotifications' in sys.modules)"
     )
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)

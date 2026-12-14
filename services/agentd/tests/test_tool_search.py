@@ -16,20 +16,20 @@ import pytest
 from test_interfaces import exec_argv, option  # noqa: F401 (a fixture)
 from typer.testing import CliRunner
 
-from orchestrator import cli, config, memory_guard
-from orchestrator.capabilities import Capability
-from orchestrator.loadout import Loadout
-from orchestrator.models import Agent
-from orchestrator.providers import McpServer, RunContext, get
-from orchestrator.providers.base import Support, Wiring
-from orchestrator.providers.claude import (
+from agentd import cli, config, memory_guard
+from agentd.capabilities import Capability
+from agentd.loadout import Loadout
+from agentd.models import Agent
+from agentd.providers import McpServer, RunContext, get
+from agentd.providers.base import Support, Wiring
+from agentd.providers.claude import (
     CHROME,
     NO_BACKGROUND_ENV,
     PARENT_SESSION_ENV,
     loadout_flags,
     tool_search,
 )
-from orchestrator.service import Orchestrator
+from agentd.service import Orchestrator
 
 WORKER = Loadout(
     tools=("Bash", "Read", "Edit", "Write", "Glob", "Grep"),
@@ -45,9 +45,9 @@ LEAD = Loadout(
     slash_commands=False,
     codex_user_config=False,
 )
-SERVER = McpServer("py", ["-m", "orchestrator.mcp_server"], {"ORCH_AGENT_ID": "a-1"})
+SERVER = McpServer("py", ["-m", "agentd.mcp_server"], {"ORCH_AGENT_ID": "a-1"})
 # What the turn's command line was before tool search: the `orch` server without alwaysLoad.
-PLAIN_SERVER = {"command": "py", "args": ["-m", "orchestrator.mcp_server"], "env": SERVER.env}
+PLAIN_SERVER = {"command": "py", "args": ["-m", "agentd.mcp_server"], "env": SERVER.env}
 
 
 def turn(
@@ -261,7 +261,7 @@ def test_a_compaction_turn_gets_the_same_flags(tmp_path: Path) -> None:
 KEEPER = replace(LEAD, memory=True)
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 MCP_CONFIG = (
-    '{"mcpServers": {"orch": {"command": "py", "args": ["-m", "orchestrator.mcp_server"],'
+    '{"mcpServers": {"orch": {"command": "py", "args": ["-m", "agentd.mcp_server"],'
     ' "env": {"ORCH_AGENT_ID": "a-1"}}}}'
 )
 CFC_OFF = {"CLAUDE_CODE_ENABLE_CFC": "0"}

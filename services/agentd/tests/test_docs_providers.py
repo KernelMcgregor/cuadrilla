@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from orchestrator.providers import BUILTIN, locate
+from agentd.providers import BUILTIN, locate
 
 ROOT = Path(__file__).resolve().parents[3]  # the repository: README.md and docs/
 DOC = ROOT / "docs" / "providers.md"

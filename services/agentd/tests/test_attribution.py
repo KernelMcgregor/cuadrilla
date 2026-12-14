@@ -12,10 +12,10 @@ import pytest
 from codexstandin import CodexStandIn
 from typer.testing import CliRunner
 
-from orchestrator import cli, config, providers, roles, settings
-from orchestrator.models import Agent
-from orchestrator.runner import system_prompt
-from orchestrator.service import Orchestrator, OrchestratorError
+from agentd import cli, config, providers, roles, settings
+from agentd.models import Agent
+from agentd.runner import system_prompt
+from agentd.service import Orchestrator, OrchestratorError
 
 CLAUDE_LINE = (
     "🤖 Generated with [Spartito](https://github.com/foszto/spartito)"

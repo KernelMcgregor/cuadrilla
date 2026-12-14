@@ -311,8 +311,8 @@ def main() -> int:
     os.environ["ORCH_HOME"] = str(tmp / "home")  # before anything opens a store
     os.environ["ORCH_NOTIFY_DELAY"] = "1"  # notify.SETTLE_ENV
     os.environ.pop("ORCH_AGENT_ID", None)  # we act as the user
-    from orchestrator import config
-    from orchestrator.service import Orchestrator
+    from agentd import config
+    from agentd.service import Orchestrator
 
     home = config.home().resolve()
     assert home.is_relative_to(tmp), f"ORCH_HOME {home} escapes {tmp}"

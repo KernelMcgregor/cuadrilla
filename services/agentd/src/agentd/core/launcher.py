@@ -40,7 +40,7 @@ def launch(store: Store, run: Run) -> None:
     log = open(config.logs_dir() / f"run-{run.id}.runner.log", "w")  # noqa: SIM115
     env = {**os.environ, "ORCH_HOME": str(config.home())}
     proc = subprocess.Popen(
-        [sys.executable, "-m", "orchestrator.runner", str(run.id)],
+        [sys.executable, "-m", "agentd.runner", str(run.id)],
         stdin=subprocess.DEVNULL,
         stdout=log,
         stderr=log,

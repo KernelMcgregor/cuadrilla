@@ -12,8 +12,8 @@ import click.testing
 import pytest
 from typer.testing import CliRunner
 
-from orchestrator import cli, config, desktop
-from orchestrator.service import ORCHESTRATOR_ID, Orchestrator
+from agentd import cli, config, desktop
+from agentd.service import ORCHESTRATOR_ID, Orchestrator
 
 DB_URL = "${DOCS_DB_URL}"
 URL = "https://mcp.example.com/mcp"
@@ -350,7 +350,7 @@ def test_spawn_takes_an_mcp_server(orch: Orchestrator, project: str) -> None:
 
 
 def test_serve_runs_spartitos_own_server(monkeypatch: pytest.MonkeyPatch) -> None:
-    from orchestrator import mcp_server
+    from agentd import mcp_server
 
     served: list[bool] = []
     monkeypatch.setattr(mcp_server, "main", lambda: served.append(True))

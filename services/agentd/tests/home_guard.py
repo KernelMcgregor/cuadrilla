@@ -38,7 +38,7 @@ from pathlib import Path
 
 import pytest
 
-from orchestrator import config as orch_config
+from agentd import config as orch_config
 
 # The real homes, os.pathsep-separated: set by the first pytest process of a run, inherited
 # by its xdist workers and by every child of a test (a nested pytest adds its own ORCH_HOME).

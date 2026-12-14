@@ -80,7 +80,7 @@ warning as `spartito web`.
 for a temporary home therefore never replaces the one for your real home. Every
 `spartito service` command acts on the service of the current `ORCH_HOME`.
 
-**What the service runs.** `<python> -m orchestrator web --host H --port P`, with the Python
+**What the service runs.** `<python> -m agentd web --host H --port P`, with the Python
 interpreter of the install and `$ORCH_HOME` as working directory. Its environment is fixed at
 install time and holds only these variables of the shell you install from: `PATH`, `LANG`,
 `LC_*`, `ORCH_*` (with `ORCH_HOME` set to the resolved home), `CLAUDE_CONFIG_DIR`,
@@ -146,13 +146,13 @@ another app.
 `home` is the first 16 hex characters of the SHA-256 of the resolved `ORCH_HOME` path, never
 the path itself. The call does not open the database.
 
-**Icons.** The files in `services/agentd/src/orchestrator/web/static/` (`icon.svg`, `icon-192.png`,
+**Icons.** The files in `services/agentd/src/agentd/web/static/` (`icon.svg`, `icon-192.png`,
 `icon-512.png`, `icon-maskable-512.png`, `icon-apple-180.png`) are committed. They are drawn by
 a script that uses only the standard library and writes the same bytes on every run (from
 `services/agentd/`):
 
 ```sh
-uv run python scripts/make_icons.py [OUT_DIR]    # default: src/orchestrator/web/static
+uv run python scripts/make_icons.py [OUT_DIR]    # default: src/agentd/web/static
 ```
 
 ## Notifications with click-through
@@ -686,7 +686,7 @@ a Finder-style start (`open`) and a terminal start, type `Foreground` for the wi
 `UIElement` (no Dock icon) for the hidden `--notify` start.
 
 **Linux:** `$XDG_DATA_HOME/applications/spartito.desktop` (default `~/.local/share`), whose
-`Exec=` runs `env <variables> <python> -m orchestrator app` (quoted as the Desktop Entry
+`Exec=` runs `env <variables> <python> -m agentd app` (quoted as the Desktop Entry
 specification asks), with `Icon=spartito`, `StartupWMClass=Spartito` and
 `X-Orchestrator-Id=<identifier>`, and the icon at
 `icons/hicolor/{192x192,512x512}/apps/spartito.png` of the same data home. The Qt window

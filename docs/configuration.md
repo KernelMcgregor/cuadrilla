@@ -475,7 +475,7 @@ A role is a Markdown file: frontmatter, then the prompt. Lookup order, first hit
 
 1. `<project>/.orch/roles/<name>.md`
 2. `~/.orchestrator/roles/<name>.md`
-3. the packaged roles (`src/orchestrator/roles/`)
+3. the packaged roles (`src/agentd/roles/`)
 
 A file with the name of a packaged role overrides it completely: copy the packaged file and
 change it, rather than writing only the keys that differ. `spartito roles` lists the packaged roles
@@ -547,7 +547,7 @@ OpenCode has no sandbox: only its own tools are held back, by the loadout's rule
 `spartito spawn --permission <mode>` sets another mode for one agent.
 
 A new agent CLI can be added by implementing the `Provider` protocol
-(`src/orchestrator/providers/base.py`) and registering it in `providers/__init__.py`, or from
+(`src/agentd/providers/base.py`) and registering it in `providers/__init__.py`, or from
 outside with `ORCH_PROVIDERS="name=package.module:Class"`; its optional attributes:
 [providers.md](providers.md#other-providers).
 

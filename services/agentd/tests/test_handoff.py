@@ -10,10 +10,10 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from orchestrator import cli, config, mcp_server, providers, roles
-from orchestrator.models import RunStatus
-from orchestrator.runner import RESULT_CHARS, render_prompt
-from orchestrator.service import Orchestrator, OrchestratorError
+from agentd import cli, config, mcp_server, providers, roles
+from agentd.models import RunStatus
+from agentd.runner import RESULT_CHARS, render_prompt
+from agentd.service import Orchestrator, OrchestratorError
 
 SCHEMA_ROLES = ("worker", "reviewer", "tester", "planner")
 OWN_SCHEMA = {
@@ -83,7 +83,7 @@ def test_a_run_without_a_result_file_reports_none(orch: Orchestrator, project: s
 def test_structured_output_is_written_beside_the_result_file(
     orch: Orchestrator, project: str, tmp_path: Path
 ) -> None:
-    from orchestrator.runner import write_result
+    from agentd.runner import write_result
 
     agent = orch.create_agent(project, name="w", worktree=False)
     write_result(
@@ -192,7 +192,7 @@ def test_strict_checker_finds_a_loose_nested_object() -> None:
 
 
 def test_packaged_schema_files_ship_with_the_package() -> None:
-    root = resources.files("orchestrator") / "roles"
+    root = resources.files("agentd") / "roles"
     assert {f"{name}.schema.json" for name in SCHEMA_ROLES} <= {e.name for e in root.iterdir()}
 
 
@@ -312,7 +312,7 @@ def test_a_broken_role_schema_fails_the_spawn_without_creating_an_agent(
 def test_cli_and_web_spawn_keep_free_text(orch: Orchestrator, project: str) -> None:
     from starlette.testclient import TestClient
 
-    from orchestrator.web.app import app
+    from agentd.web.app import app
 
     cli_out = CliRunner().invoke(cli.app, ["spawn", "hello", "-p", project, "--no-worktree"])
     web = TestClient(app, base_url="http://localhost").post(
@@ -431,7 +431,7 @@ def test_get_agent_gives_the_answer_once(orch: Orchestrator, project: str) -> No
 def test_a_failing_result_write_keeps_the_run_outcome(
     orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from orchestrator import runner
+    from agentd import runner
 
     def unwritable(*args: Any) -> None:
         raise OSError(28, "No space left on device")
@@ -463,7 +463,7 @@ def test_a_failing_result_write_keeps_the_run_outcome(
 def test_the_result_file_exists_when_the_run_is_marked_finished(
     orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch, prompt: str
 ) -> None:
-    from orchestrator import runner
+    from agentd import runner
 
     seen = []
     finish = runner.Store.finish_run

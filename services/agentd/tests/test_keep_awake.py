@@ -18,13 +18,13 @@ from test_runner_memory import infos, launches
 from test_turn_end import alive, all_gone, sleeper
 from typer.testing import CliRunner
 
-from orchestrator import cli, keep_awake, runner, settings
-from orchestrator.models import RunStatus
-from orchestrator.runner import turn_processes
-from orchestrator.service import Orchestrator, OrchestratorError
-from orchestrator.settings import KEEP_AWAKE
-from orchestrator.settings import keep_awake as keep_awake_on
-from orchestrator.store import MESSAGE
+from agentd import cli, keep_awake, runner, settings
+from agentd.models import RunStatus
+from agentd.runner import turn_processes
+from agentd.service import Orchestrator, OrchestratorError
+from agentd.settings import KEEP_AWAKE
+from agentd.settings import keep_awake as keep_awake_on
+from agentd.store import MESSAGE
 
 NAME = "caffeinate" if sys.platform == "darwin" else "systemd-inhibit"
 

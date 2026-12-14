@@ -33,7 +33,7 @@ QUESTION_WIDTH = 60  # characters of a question shown in the menu
 SHOWN_DECISIONS = 10
 INSTALL_HINT = "install the extra spartito[menubar]"
 STOP_SIGNALS = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
-APP_ARGV = (sys.executable, "-m", "orchestrator", "app")
+APP_ARGV = (sys.executable, "-m", "agentd", "app")
 # What a menu entry does when clicked; None: it only informs.
 OPEN, DECISION, QUIT = "open", "decision", "quit"
 

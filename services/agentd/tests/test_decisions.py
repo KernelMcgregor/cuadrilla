@@ -26,12 +26,12 @@ from test_notifications import lead, notifications, running, settle, until
 from test_store import OLD_RUN_COLUMNS, OLD_SCHEMA, columns
 from typer.testing import CliRunner
 
-from orchestrator import cli, config, decisions, desktop, mcp_server, settings
-from orchestrator.core.access import Caller
-from orchestrator.models import RunStatus
-from orchestrator.service import ORCHESTRATOR_ID, Orchestrator, OrchestratorError
-from orchestrator.store import MESSAGE, NOTIFICATION, Store
-from orchestrator.web.app import app
+from agentd import cli, config, decisions, desktop, mcp_server, settings
+from agentd.core.access import Caller
+from agentd.models import RunStatus
+from agentd.service import ORCHESTRATOR_ID, Orchestrator, OrchestratorError
+from agentd.store import MESSAGE, NOTIFICATION, Store
+from agentd.web.app import app
 
 ORIGIN = {"origin": "http://localhost"}
 on_macos = pytest.mark.skipif(sys.platform != "darwin", reason="runners decide by the platform")

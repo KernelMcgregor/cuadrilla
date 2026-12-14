@@ -23,10 +23,10 @@ from test_notifications import lead, until
 from test_notifier import FakeCenter, FakeInside
 from typer.testing import CliRunner
 
-from orchestrator import cli, desktop, settings
-from orchestrator.gui import notifier
-from orchestrator.service import Orchestrator
-from orchestrator.store import Store
+from agentd import cli, desktop, settings
+from agentd.gui import notifier
+from agentd.service import Orchestrator
+from agentd.store import Store
 
 
 @pytest.fixture
@@ -784,6 +784,6 @@ def test_older_code_keeps_working_on_the_same_database(tmp_path: Path):
 
 
 def store_now() -> str:
-    from orchestrator.store import now
+    from agentd.store import now
 
     return now()

@@ -43,7 +43,7 @@ uv run spartito --help
 After `uv sync`, `uv run spartito` runs the checkout's own script (`.venv/bin/spartito`), which
 imports the package from `src/`. To check this, run `uv run which spartito`. If it shows
 another path, or the command is missing, run `uv sync` again, or use
-`uv run python -m orchestrator …`, which always runs the checkout's code. Do not develop
+`uv run python -m agentd …`, which always runs the checkout's code. Do not develop
 with an installed `spartito` from your `PATH`. Be careful with `spartito service install`
 and `spartito app install`: a temporary home gets a service of its own, but the launcher
 always goes to the same place (`~/Applications/Spartito.app`, or `spartito.desktop` on
@@ -57,7 +57,7 @@ Every change must pass, from `services/agentd/`:
 uv run pytest -n auto
 uv run ruff check
 uv run ruff format --check
-for f in src/orchestrator/web/static/*.js; do node --check "$f"; done
+for f in src/agentd/web/static/*.js; do node --check "$f"; done
 ```
 
 GitHub Actions runs them on every push to `master` and every pull request
@@ -92,7 +92,7 @@ Three tests guard the rules below:
   own layer or a lower one (interfaces > runner > core > domain > infra), without cycles; the
   list of exceptions may only shrink.
 - `tests/test_command_name.py`: nothing the tool starts or writes calls the command by name
-  (it runs `<python> -m orchestrator …`), and no text tells anyone to run the command under
+  (it runs `<python> -m agentd …`), and no text tells anyone to run the command under
   its old name ([Upgrading](docs/usage.md#upgrading-from-orch) is the one exception).
 
 ## Code conventions

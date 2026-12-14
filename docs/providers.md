@@ -359,7 +359,7 @@ There is no MCP tool to move an agent.
 
 `ORCH_PROVIDERS="name=package.module:Class,…"` registers more providers after the built-in
 ones ([configuration.md](configuration.md#environment-variables)). A provider implements the
-protocol in `src/orchestrator/providers/base.py`. Its self-description is optional:
+protocol in `src/agentd/providers/base.py`. Its self-description is optional:
 
 | attribute | what | without it |
 |---|---|---|

@@ -24,7 +24,7 @@ import pytest
 from conftest import SYSTEM_COMMANDS, FakeSystem
 from typer.testing import CliRunner
 
-from orchestrator import autostart, cli, providers
+from agentd import autostart, cli, providers
 
 UID = str(os.getuid())
 
@@ -39,7 +39,7 @@ GOLDEN_PLIST = """\
 	<array>
 		<string>/opt/py/bin/python3</string>
 		<string>-m</string>
-		<string>orchestrator</string>
+		<string>agentd</string>
 		<string>web</string>
 		<string>--host</string>
 		<string>127.0.0.1</string>
@@ -77,7 +77,7 @@ Description=Spartito dashboard (spartito web)
 
 [Service]
 Type=exec
-ExecStart=/opt/py/bin/python3 -m orchestrator web --host 127.0.0.1 --port 8787
+ExecStart=/opt/py/bin/python3 -m agentd web --host 127.0.0.1 --port 8787
 WorkingDirectory=/srv/orch
 Environment=LANG=en_US.UTF-8
 Environment=ORCH_HOME=/srv/orch
@@ -93,7 +93,7 @@ WantedBy=default.target
 def neutral_service(**changes) -> autostart.Service:
     fields = {
         "label": "local.spartito.web",
-        "argv": ["/opt/py/bin/python3", "-m", "orchestrator", "web"]
+        "argv": ["/opt/py/bin/python3", "-m", "agentd", "web"]
         + ["--host", "127.0.0.1", "--port", "8787"],
         "env": {
             "LANG": "en_US.UTF-8",
@@ -145,12 +145,12 @@ def test_the_unit_is_the_golden_one():
 
 def test_the_unit_quotes_spaces_specifiers_and_variables():
     svc = neutral_service(
-        argv=["/opt/my py/python3", "-m", "orchestrator", "web", "--port", "1$2"],
+        argv=["/opt/my py/python3", "-m", "agentd", "web", "--port", "1$2"],
         env={"ORCH_HOME": "/srv/my orch", "ORCH_PROVIDERS": 'x=50%$y"z'},
         home=Path("/srv/my orch"),
     )
     unit = autostart.render_unit(svc)
-    assert 'ExecStart="/opt/my py/python3" -m orchestrator web --port 1$$2\n' in unit
+    assert 'ExecStart="/opt/my py/python3" -m agentd web --port 1$$2\n' in unit
     assert "WorkingDirectory=/srv/my orch\n" in unit
     assert 'Environment="ORCH_HOME=/srv/my orch"\n' in unit
     assert 'Environment="ORCH_PROVIDERS=x=50%%$y\\"z"\n' in unit
@@ -158,14 +158,14 @@ def test_the_unit_quotes_spaces_specifiers_and_variables():
 
 def test_the_executable_doubles_percent_but_not_dollar():
     """systemd expands variables in the arguments only: `$$` would stay in the path."""
-    svc = neutral_service(argv=["/opt/a$b/50% py/python3", "-m", "orchestrator", "--x", "a$b%c"])
+    svc = neutral_service(argv=["/opt/a$b/50% py/python3", "-m", "agentd", "--x", "a$b%c"])
     unit = autostart.render_unit(svc)
-    assert 'ExecStart="/opt/a$b/50%% py/python3" -m orchestrator --x a$$b%%c\n' in unit
+    assert 'ExecStart="/opt/a$b/50%% py/python3" -m agentd --x a$$b%%c\n' in unit
 
 
 def test_the_service_runs_this_interpreter_on_the_package():
     svc = autostart.service("127.0.0.1", 18787)
-    assert svc.argv == [sys.executable, "-m", "orchestrator", "web"] + [
+    assert svc.argv == [sys.executable, "-m", "agentd", "web"] + [
         "--host",
         "127.0.0.1",
         "--port",
@@ -176,7 +176,7 @@ def test_the_service_runs_this_interpreter_on_the_package():
 
 def test_python_dash_m_runs_the_command_line():
     result = subprocess.run(
-        [sys.executable, "-m", "orchestrator", "service", "--help"],
+        [sys.executable, "-m", "agentd", "service", "--help"],
         capture_output=True,
         text=True,
         check=False,
@@ -692,7 +692,7 @@ def test_status_agrees_with_the_web_apps_own_ping(on, monkeypatch, tmp_path: Pat
     """The dashboard's real /api/ping, run in-process: same home answers, another does not."""
     from starlette.testclient import TestClient
 
-    from orchestrator.web.app import app
+    from agentd.web.app import app
 
     client = TestClient(app, base_url="http://localhost")
     served = {"home": os.environ["ORCH_HOME"]}  # unresolved: both sides must resolve it

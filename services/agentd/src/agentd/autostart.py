@@ -117,7 +117,7 @@ def check_label(label: str) -> str:
 
 
 def web_argv(host: str, port: int) -> list[str]:
-    return [sys.executable, "-m", "orchestrator", "web", "--host", host, "--port", str(port)]
+    return [sys.executable, "-m", "agentd", "web", "--host", host, "--port", str(port)]
 
 
 def env_names() -> tuple[str, ...]:

@@ -250,9 +250,7 @@ CHAT_ENV = "ORCH_CHAT_SESSION"
 
 
 def mcp_config() -> str:
-    own = McpServer(
-        sys.executable, ["-m", "orchestrator.mcp_server"], {"ORCH_HOME": str(config.home())}
-    )
+    own = McpServer(sys.executable, ["-m", "agentd.mcp_server"], {"ORCH_HOME": str(config.home())})
     return json.dumps({"mcpServers": {kit.OWN_SERVER: kit.own_server_entry(own)}})
 
 

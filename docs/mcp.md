@@ -463,7 +463,7 @@ scope, limited to three tools):
 The file, mode `0600`, outside the logs, removed when the turn ends:
 
     {"mcpServers": {
-      "orch":    {"command": "…", "args": ["-m", "orchestrator.mcp_server"], "env": {…},
+      "orch":    {"command": "…", "args": ["-m", "agentd.mcp_server"], "env": {…},
                   "alwaysLoad": true},
       "docs-db": {"command": "docs-db-mcp", "args": ["--read-only"],
                   "env": {"DOCS_DB_URL": "${DOCS_DB_URL}"}},
@@ -998,7 +998,7 @@ Built: see [What works today](#what-works-today).
   HTTP, `${VAR}` only);
   `get_agent`.
 - Files:
-  - new: `src/orchestrator/mcp.py` (entries, validation, redaction), `core/mcp.py`
+  - new: `src/agentd/mcp.py` (entries, validation, redaction), `core/mcp.py`
   - changed: `capabilities.py`, `core/grants.py`, `store.py`, `service.py`,
     `providers/base.py`, `providers/claude.py`, `models.py` (init statuses), `runner.py`,
     `config.py` (runtime file), `cli.py`, `mcp_server.py`

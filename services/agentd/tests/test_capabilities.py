@@ -10,18 +10,18 @@ from pathlib import Path
 import pytest
 from fakecapability import FAKE_TOOL
 
-from orchestrator import capabilities, config, providers, settings
-from orchestrator.capabilities import Capability
-from orchestrator.core import availability
-from orchestrator.errors import OrchestratorError
-from orchestrator.loadout import Loadout
-from orchestrator.models import Agent
-from orchestrator.providers import locate
-from orchestrator.providers.base import McpServer, RunContext, Support, Wiring
-from orchestrator.providers.claude import CHROME as CLAUDE_CHROME
-from orchestrator.providers.claude import NO_BACKGROUND_ENV
-from orchestrator.service import Orchestrator
-from orchestrator.store import Store
+from agentd import capabilities, config, providers, settings
+from agentd.capabilities import Capability
+from agentd.core import availability
+from agentd.errors import OrchestratorError
+from agentd.loadout import Loadout
+from agentd.models import Agent
+from agentd.providers import locate
+from agentd.providers.base import McpServer, RunContext, Support, Wiring
+from agentd.providers.claude import CHROME as CLAUDE_CHROME
+from agentd.providers.claude import NO_BACKGROUND_ENV
+from agentd.service import Orchestrator
+from agentd.store import Store
 
 CFC_OFF = {"CLAUDE_CODE_ENABLE_CFC": "0"}
 
@@ -356,7 +356,7 @@ def test_a_leads_turn_keeps_its_flags_and_environment(tmp_path: Path) -> None:
 
     def lead(wirings: tuple[Wiring, ...]):
         ctx = dataclasses.replace(context(tmp_path, wirings, session_id="sid"), lead=True)
-        ctx.mcp = McpServer("python", ["-m", "orchestrator.mcp_server"], {})
+        ctx.mcp = McpServer("python", ["-m", "agentd.mcp_server"], {})
         # `never`: chrome changes nothing else (tool search: test_tool_search.py).
         ctx.loadout = Loadout(tools=("Read",), strict_mcp=True, tool_search="never")
         return claude.invocation(ctx)

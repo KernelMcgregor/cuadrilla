@@ -19,9 +19,9 @@ from test_decisions import bodies, calls, turn
 from test_notifications import lead, until
 from test_store import MASTER_ERA_SCHEMA
 
-from orchestrator import config, desktop, settings
-from orchestrator.service import Orchestrator
-from orchestrator.store import Store
+from agentd import config, desktop, settings
+from agentd.service import Orchestrator
+from agentd.store import Store
 
 
 @pytest.fixture

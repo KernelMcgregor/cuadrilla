@@ -19,13 +19,13 @@ from test_code_view import FAKE_DOM, page_functions, run_node
 from test_store import OLD_SCHEMA
 from typer.testing import CliRunner
 
-from orchestrator import cli, config, mcp_server
-from orchestrator.core import costs
-from orchestrator.errors import OrchestratorError
-from orchestrator.models import Agent, Project, RunStatus, Usage
-from orchestrator.service import Orchestrator
-from orchestrator.store import NOTIFICATION, Store
-from orchestrator.web.app import app
+from agentd import cli, config, mcp_server
+from agentd.core import costs
+from agentd.errors import OrchestratorError
+from agentd.models import Agent, Project, RunStatus, Usage
+from agentd.service import Orchestrator
+from agentd.store import NOTIFICATION, Store
+from agentd.web.app import app
 
 ZONE = "Europe/Berlin"  # UTC+1 in November: local midnight is 23:00 UTC the day before
 
@@ -487,7 +487,7 @@ def test_the_hard_stop_lets_the_parents_notification_turn_run(
 def test_a_failing_budget_check_lets_the_turn_run(
     orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from orchestrator import runner
+    from agentd import runner
 
     def broken(*args: object) -> None:
         raise sqlite3.OperationalError("database is locked")

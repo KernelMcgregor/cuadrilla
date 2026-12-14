@@ -25,12 +25,12 @@ import pytest
 from test_decisions import calls
 from typer.testing import CliRunner
 
-from orchestrator import app_open, autostart, cli, config
-from orchestrator.gui import launcher, locate, window
-from orchestrator.service import Orchestrator
-from orchestrator.web import serve
-from orchestrator.web.app import LOOPBACK_HOSTS
-from orchestrator.web.app import app as web_app
+from agentd import app_open, autostart, cli, config
+from agentd.gui import launcher, locate, window
+from agentd.service import Orchestrator
+from agentd.web import serve
+from agentd.web.app import LOOPBACK_HOSTS
+from agentd.web.app import app as web_app
 
 PACKAGE = Path(cli.__file__).parent
 NATIVE_MISSING = (
@@ -179,7 +179,7 @@ def test_orch_web_on_another_interface_still_warns(monkeypatch: pytest.MonkeyPat
 def test_orch_web_process_records_and_forgets_itself(sig, code):
     port = free_port()
     proc = subprocess.Popen(
-        [sys.executable, "-m", "orchestrator", "web", "--port", str(port)],
+        [sys.executable, "-m", "agentd", "web", "--port", str(port)],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
@@ -1491,7 +1491,7 @@ def test_from_a_terminal_it_runs_on_as_the_installed_launcher(webview: FakeWebvi
     assert result.exit_code == 0, result.output
     ((executable, argv, env),) = execed
     assert executable == sys.executable
-    assert argv == [sys.executable, "-m", "orchestrator", "app"] + [
+    assert argv == [sys.executable, "-m", "agentd", "app"] + [
         "--port", "18811", "--close-after", "2.0", "--decision", "3"
     ]  # fmt: skip
     assert env["CFProcessPath"] == str(item.executable)
@@ -1622,7 +1622,7 @@ def test_from_a_terminal_it_runs_on_as_the_interpreter_copy(
     assert result.exit_code == 0, result.output
     ((executable, argv, env),) = execed
     assert executable == str(item.interpreter) == argv[0]
-    assert argv[1:] == ["-m", "orchestrator", "app", "--agent", "a-1"]
+    assert argv[1:] == ["-m", "agentd", "app", "--agent", "a-1"]
     assert env[launcher.BUNDLE_VAR] == str(item.path)
     assert env["__PYVENV_LAUNCHER__"] == sys.executable
     assert "CFProcessPath" not in env
@@ -1698,7 +1698,7 @@ class FakeCenter:
 def centre(monkeypatch: pytest.MonkeyPatch, webview: FakeWebview) -> dict:
     """A fake notification centre for the window process; notes when the delegate was set
     and when the GUI loop started."""
-    from orchestrator.gui import notifier
+    from agentd.gui import notifier
 
     seen: dict = {"order": [], "centres": []}
 
@@ -1734,7 +1734,7 @@ def test_the_window_as_the_bundle_sets_the_delegate_before_the_gui_loop(
 def test_no_notifier_without_the_bundles_own_interpreter(
     webview: FakeWebview, centre: dict, monkeypatch, why
 ):
-    from orchestrator.gui import notifier
+    from agentd.gui import notifier
 
     if why == "CFProcessPath":
         monkeypatch.setenv("CFProcessPath", "/Applications/X.app/Contents/MacOS/X")
@@ -1754,7 +1754,7 @@ def test_no_notifier_without_the_bundles_own_interpreter(
 
 
 def test_a_centre_that_fails_is_said_and_the_window_still_opens(webview: FakeWebview, monkeypatch):
-    from orchestrator.gui import notifier
+    from agentd.gui import notifier
 
     monkeypatch.setattr(notifier, "available", lambda: True)
     monkeypatch.setenv(launcher.BUNDLE_VAR, "/Applications/X.app")
@@ -1783,7 +1783,7 @@ def test_notify_with_a_click_opens_the_window_at_its_target(webview: FakeWebview
 
 
 def test_notify_only_posts_as_the_bundle(monkeypatch, tmp_path):
-    from orchestrator.gui import notifier
+    from agentd.gui import notifier
 
     got: list = []
     monkeypatch.setattr(window, "read_main_bundle", lambda: None)
@@ -1806,8 +1806,8 @@ def test_with_the_window_open_a_decision_notice_reaches_its_page_and_never_osasc
 ):
     """Not allowed to post (no launcher): the window process takes the notice and hands it to
     the page; the Dock is asked for attention."""
-    from orchestrator import desktop
-    from orchestrator.gui import notifier
+    from agentd import desktop
+    from agentd.gui import notifier
 
     monkeypatch.setattr(desktop, "PLATFORM", "darwin")
     monkeypatch.setattr(notifier, "POLL_SECONDS", 0.05)
@@ -1859,8 +1859,8 @@ def test_a_notice_the_page_never_took_is_shown_by_osascript_once_the_window_clos
 ):
     """A page without the hook: the window keeps the notice (badge, no osascript) while it is
     open, says so, and hands it over when it closes."""
-    from orchestrator import desktop
-    from orchestrator.gui import notifier
+    from agentd import desktop
+    from agentd.gui import notifier
 
     monkeypatch.setattr(desktop, "PLATFORM", "darwin")
     monkeypatch.setattr(notifier, "POLL_SECONDS", 0.05)
@@ -2068,7 +2068,7 @@ def test_the_app_log_is_emptied_at_start_when_too_big(monkeypatch):
     ],
 )  # fmt: skip
 def test_why_a_window_cannot_post(monkeypatch, bundled, own, installed, available, why):
-    from orchestrator.gui import notifier
+    from agentd.gui import notifier
 
     monkeypatch.setattr(notifier, "available", lambda: available)
     session = window.Session(lock=None)  # type: ignore[arg-type]

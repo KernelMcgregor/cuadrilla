@@ -13,7 +13,7 @@ export ORCH_DESKTOP_NOTIFICATIONS=off
 uv run pytest -n auto
 uv run ruff check
 uv run ruff format --check
-for f in src/orchestrator/web/static/*.js; do node --check "$f"; done
+for f in src/agentd/web/static/*.js; do node --check "$f"; done
 rm -rf "$ORCH_HOME"
 ```
 
