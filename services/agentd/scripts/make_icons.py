@@ -1,5 +1,5 @@
 """Draw the icons: the SVG favicon and the PNGs of the web app manifest, and the macOS app
-icon (ICNS) of the launcher `spartito app install` writes.
+icon (ICNS) of the launcher `openfleet app install` writes.
 
 The mark is the dashboard's "logo" glyph (three nodes joined like a small tree) in white on
 the accent colour, made bolder so it still reads at 16 px. One description of it below feeds
@@ -8,7 +8,7 @@ need nothing beyond the standard library and come out byte-identical on every ru
 
     uv run python scripts/make_icons.py [OUT_DIR]
 
-OUT_DIR defaults to src/orchestrator/web/static for the web icons and src/orchestrator/gui
+OUT_DIR defaults to src/agentd/web/static for the web icons and src/agentd/gui
 for `icon.icns`; given, all go there. The files are committed. Development only: the package
 never runs this.
 """
@@ -21,7 +21,7 @@ import sys
 import zlib
 from pathlib import Path
 
-PACKAGE = Path(__file__).resolve().parent.parent / "src" / "orchestrator"
+PACKAGE = Path(__file__).resolve().parent.parent / "src" / "agentd"
 STATIC = PACKAGE / "web" / "static"
 GUI = PACKAGE / "gui"
 ICNS = "icon.icns"

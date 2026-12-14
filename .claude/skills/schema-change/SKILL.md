@@ -3,7 +3,7 @@ name: schema-change
 description: How to add a table or a column to the SQLite database additively. Use when a change needs new stored data.
 ---
 
-The whole schema lives in `src/orchestrator/store.py`. Changes are additive only: older
+The whole schema lives in `src/agentd/store.py`. Changes are additive only: older
 databases must open and older code must keep working on a database the new code has used.
 
 1. **A new table**: add `CREATE TABLE IF NOT EXISTS …` (and its indexes with

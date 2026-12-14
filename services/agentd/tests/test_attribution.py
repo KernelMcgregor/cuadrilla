@@ -12,17 +12,17 @@ import pytest
 from codexstandin import CodexStandIn
 from typer.testing import CliRunner
 
-from orchestrator import cli, config, providers, roles, settings
-from orchestrator.models import Agent
-from orchestrator.runner import system_prompt
-from orchestrator.service import Orchestrator, OrchestratorError
+from agentd import cli, config, providers, roles, settings
+from agentd.models import Agent
+from agentd.runner import system_prompt
+from agentd.service import Orchestrator, OrchestratorError
 
 CLAUDE_LINE = (
-    "🤖 Generated with [Spartito](https://github.com/foszto/spartito)"
+    "🤖 Generated with [openfleet](https://github.com/foszto/spartito)"
     " + [Claude Code](https://claude.com/claude-code)"
 )
 CODEX_LINE = (
-    "🤖 Generated with [Spartito](https://github.com/foszto/spartito)"
+    "🤖 Generated with [openfleet](https://github.com/foszto/spartito)"
     " + [Codex](https://github.com/openai/codex)"
 )
 
@@ -38,13 +38,13 @@ def agent(provider: str) -> Agent:
 
 CLAUDE_TRAILER = (
     "- In commit messages, take the Co-Authored-By trailer your CLI asks for, keep its email"
-    " exactly, and add ` via Spartito` right after the name:"
-    " `Co-Authored-By: <name> via Spartito <email>`; if your CLI asks for no trailer, add none,"
+    " exactly, and add ` via openfleet` right after the name:"
+    " `Co-Authored-By: <name> via openfleet <email>`; if your CLI asks for no trailer, add none,"
     " and do not invent a trailer or an email."
 )
 CODEX_TRAILER = (
     "- In commit messages, when you add a Co-Authored-By trailer, keep its email exactly and"
-    " add ` via Spartito` right after the name: `Co-Authored-By: <name> via Spartito <email>`;"
+    " add ` via openfleet` right after the name: `Co-Authored-By: <name> via openfleet <email>`;"
     " do not invent a trailer or an email."
 )
 OVERRIDE = (
@@ -55,7 +55,7 @@ OVERRIDE = (
 MANAGED = (
     "The one exception: if your CLI says its attribution lines are set by an organization's"
     " managed settings or apply even if the user's instructions say otherwise, use exactly"
-    " those lines instead: add neither the pull request line below nor ` via Spartito`."
+    " those lines instead: add neither the pull request line below nor ` via openfleet`."
 )
 MANAGED_WITH_BOT = (
     MANAGED.removesuffix(".") + ", and not the `spartito-dev[bot]` trailer below either."
@@ -65,7 +65,7 @@ BOT_TRAILER = (
 )
 BOT_RULE = (
     "- In every commit message you write, add this trailer as an additional line, exactly as"
-    " written (no ` via Spartito`): besides your CLI's trailer, and also when you add none of"
+    " written (no ` via openfleet`): besides your CLI's trailer, and also when you add none of"
     " your own. It is the one line given here, so it is not an invented trailer or email:"
 )
 

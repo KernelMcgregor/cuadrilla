@@ -6,7 +6,7 @@
 
 openfleet's core is agents that message each other (spec, "What it does" 1). The code it started
 from (ADR 0000) runs each agent turn as its own process: a detached runner
-(`python -m orchestrator.runner <run-id>`) starts `claude -p --output-format stream-json` in the
+(`python -m agentd.runner <run-id>`) starts `claude -p --output-format stream-json` in the
 agent's worktree, turns the output into events and records everything in SQLite
 ([architecture.md](../architecture.md#processes)). There is no daemon.
 

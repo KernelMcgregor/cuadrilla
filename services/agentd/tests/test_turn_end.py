@@ -13,18 +13,18 @@ from pathlib import Path
 
 import pytest
 
-from orchestrator.models import Agent, RunStatus
-from orchestrator.providers import RunContext, get
-from orchestrator.providers.base import NOTIFICATION_RESULT
-from orchestrator.providers.claude import NO_BACKGROUND_ENV
-from orchestrator.runner import (
+from agentd.models import Agent, RunStatus
+from agentd.providers import RunContext, get
+from agentd.providers.base import NOTIFICATION_RESULT
+from agentd.providers.claude import NO_BACKGROUND_ENV
+from agentd.runner import (
     RUNNER_ARGV,
     _send,
     combine_results,
     end_turn,
     turn_processes,
 )
-from orchestrator.service import Orchestrator
+from agentd.service import Orchestrator
 
 FIXTURES = Path(__file__).parent / "fixtures"
 # A mark no process carries. Never a fixed text: a shell whose command line contains the
@@ -393,7 +393,7 @@ def test_claude_leads_cannot_start_background_commands(tmp_path: Path, lead: boo
     assert NO_BACKGROUND_ENV == {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}
 
 
-# A runner started as `python -m orchestrator.runner` by a process that ignores SIGTERM and
+# A runner started as `python -m agentd.runner` by a process that ignores SIGTERM and
 # SIGINT (a runner ending its turn starts a parent's notification run): what its __main__
 # leaves in effect before main() takes over, seen from main's first step (Store(), here a
 # probe that prints this process's ignored signals before and now, then sends itself SIGTERM).
@@ -403,7 +403,7 @@ signal.signal(signal.SIGTERM, signal.SIG_IGN)
 signal.signal(signal.SIGINT, signal.SIG_IGN)
 mask = lambda: open("/proc/self/status").read().split("SigIgn:")[1].split()[0]
 before = mask()
-import orchestrator.store
+import agentd.store
 
 class Probe:
     def __init__(self):
@@ -411,9 +411,9 @@ class Probe:
         os.kill(os.getpid(), signal.SIGTERM)
         sys.exit(0)
 
-orchestrator.store.Store = Probe
+agentd.store.Store = Probe
 sys.argv = ["runner", "1"]
-runpy.run_module("orchestrator.runner", run_name="__main__", alter_sys=True)
+runpy.run_module("agentd.runner", run_name="__main__", alter_sys=True)
 """
 
 

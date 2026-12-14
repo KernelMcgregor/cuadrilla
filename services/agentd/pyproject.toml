@@ -1,9 +1,9 @@
 [project]
-name = "spartito"
+name = "agentd"
 # The one place of the version: `uv version <new>` bumps it; the package reads it from the
-# installed metadata (orchestrator.__version__). A release tag is `v<version>` (docs/releasing.md).
+# installed metadata (agentd.__version__). A release tag is `v<version>` (docs/releasing.md).
 version = "0.2.0"
-description = "Run Claude Code and Codex agents in parallel, each in its own git worktree, steered through one orchestrator agent"
+description = "The agent service of openfleet: Claude Code agents in parallel, each in its own git worktree, steered through one orchestrator agent"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -40,15 +40,15 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# The native window of `spartito app`: Cocoa on macOS (pyobjc); Qt on Linux (pywebview's own `qt`
+# The native window of `openfleet app`: Cocoa on macOS (pyobjc); Qt on Linux (pywebview's own `qt`
 # extra: PyQt6 and PyQt6-WebEngine, GPL-3.0, installed only with this extra and only there).
-# On macOS also the notifications Spartito posts itself (UserNotifications, MIT).
+# On macOS also the notifications openfleet posts itself (UserNotifications, MIT).
 app = [
     "pywebview>=6.2; sys_platform == 'darwin'",
     "pyobjc-framework-UserNotifications>=13.0; sys_platform == 'darwin'",
     "pywebview[qt]>=6.2; sys_platform == 'linux'",
 ]
-# The menu-bar status item of `spartito menubar` (macOS only): Cocoa through pyobjc.
+# The menu-bar status item of `openfleet menubar` (macOS only): Cocoa through pyobjc.
 menubar = ["pyobjc-framework-Cocoa>=13.0; sys_platform == 'darwin'"]
 
 [project.urls]
@@ -59,15 +59,14 @@ Documentation = "https://github.com/foszto/spartito/tree/master/docs"
 Changelog = "https://github.com/foszto/spartito/blob/master/CHANGELOG.md"
 
 [project.scripts]
-spartito = "orchestrator.cli:main"
+openfleet = "agentd.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.11.29,<0.12.0"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-# The distribution is `spartito`; the import package keeps its name `orchestrator`.
-module-name = "orchestrator"
+module-name = "agentd"
 
 [dependency-groups]
 dev = [

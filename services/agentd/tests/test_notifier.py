@@ -1,4 +1,4 @@
-"""Notifications Spartito posts itself on macOS (gui/notifier.py), with a fake notification
+"""Notifications openfleet posts itself on macOS (gui/notifier.py), with a fake notification
 centre: permission, claim-once polling, the posting process, and a click back to a deep link.
 No real notification centre is reached (conftest.py makes notifier.MacCenter fail)."""
 
@@ -12,9 +12,9 @@ import pytest
 from test_decisions import calls
 from test_notifications import until
 
-from orchestrator import app_open, desktop
-from orchestrator.gui import notifier
-from orchestrator.service import Orchestrator
+from agentd import app_open, desktop
+from agentd.gui import notifier
+from agentd.service import Orchestrator
 
 
 class FakeCenter:
@@ -171,9 +171,9 @@ def test_asked_once_the_window_is_shown_then_allowed_it_records_the_grant_and_po
     time.sleep(0.2)
     digest = notifier.home_digest()
     assert center.posted == [
-        (f"spartito-notice-{decision}", "Spartito", "Decision needed",
+        (f"openfleet-notice-{decision}", "openfleet", "Decision needed",
          {"home": digest, "target": "decision:5"}),
-        (f"spartito-notice-{finished}", "Spartito", "a-2 finished",
+        (f"openfleet-notice-{finished}", "openfleet", "a-2 finished",
          {"home": digest, "target": "a-2"}),
     ]  # fmt: skip
     assert orch.notices() == []  # older than the window: it waited, shown inside, not posted
@@ -260,14 +260,14 @@ def test_unavailable_says_why_once_shown_never_asks_and_shows_the_notices_inside
     orch: Orchestrator, center: FakeCenter, lines, inside, tmp_path
 ):
     made = notifier.WindowNotifier(
-        orch, center, "", None, lines.append, inside, "no launcher: run `spartito app install`"
+        orch, center, "", None, lines.append, inside, "no launcher: run `openfleet app install`"
     )
     assert lines == []  # said once the window is shown
     made.ask()
     made.ask()
     assert center.asked == []
     assert lines == [
-        f"notifications from Spartito: not available (no launcher: run `spartito app install`); {INSIDE}"
+        f"notifications from openfleet: not available (no launcher: run `openfleet app install`); {INSIDE}"
     ]
     orch.store.add_notice("finished", "a-1", "a-1 finished")
     made.tick()
@@ -361,12 +361,12 @@ def test_at_close_a_notice_the_page_never_took_is_shown_as_without_a_window_once
     window_notifier.tick()
     assert orch.notices() == [] and calls(fake_osascript) == []  # the window's while it runs
     window_notifier.close()
-    assert osascript_texts(fake_osascript, 1) == ["Decision needed — open Spartito to answer"]
+    assert osascript_texts(fake_osascript, 1) == ["Decision needed — open openfleet to answer"]
     assert orch.notices() == []  # claimed again, by osascript
     assert (
         lines[-1]
         == "notifications: the window closed with 1 notice(s) it had not shown; handed over"
-        " (`spartito notices` shows where)"
+        " (`openfleet notices` shows where)"
     )
     window_notifier.close()  # the fixture's close: nothing twice
     assert len(calls(fake_osascript)) == 1
@@ -398,7 +398,7 @@ def test_closing_the_window_claims_and_pushes_nothing_more_and_close_hands_it_ov
     assert [n["agent_id"] for n in orch.notices()] == ["a-1"]  # not claimed
     assert len(inside.views) == pushed and inside.attention_calls == 0
     window_notifier.close()
-    assert osascript_texts(fake_osascript, 1) == ["a-1 finished — open Spartito to see it"]
+    assert osascript_texts(fake_osascript, 1) == ["a-1 finished — open openfleet to see it"]
 
 
 def test_a_notice_recorded_after_the_last_poll_is_shown_once_the_window_closes(
@@ -412,9 +412,9 @@ def test_a_notice_recorded_after_the_last_poll_is_shown_once_the_window_closes(
     time.sleep(0.2)
     assert calls(fake_osascript) == []  # left to the window
     window_notifier.close()
-    assert osascript_texts(fake_osascript, 1) == ["Decision needed — open Spartito to answer"]
+    assert osascript_texts(fake_osascript, 1) == ["Decision needed — open openfleet to answer"]
     desktop.show(orch.store, "a-2 finished", "a-2")  # no window now: osascript, as before
-    assert osascript_texts(fake_osascript, 2)[1] == "a-2 finished — open Spartito to see it"
+    assert osascript_texts(fake_osascript, 2)[1] == "a-2 finished — open openfleet to see it"
 
 
 def test_without_a_window_the_launchers_app_posts_a_handed_over_notice(
@@ -637,7 +637,7 @@ def test_the_delegate_hands_a_click_on_and_always_completes():
     assert isinstance(got[3], int) and got[3] > 0  # banner, list, sound
 
 
-# -- the posting process (`spartito app --notify`) -----------------------------------------------
+# -- the posting process (`openfleet app --notify`) -----------------------------------------------
 
 
 def age(orch: Orchestrator, notice: int, seconds: float) -> None:
@@ -678,7 +678,7 @@ def test_not_allowed_it_forgets_the_grant_and_the_notices_wait(
     assert notifier.post_pending(orch, center, tmp_path / "X.app", [], lines.append) is None
     assert center.posted == [] and desktop.granted_bundle() is None
     why = f"not allowed (authorization status {status})"
-    assert lines == [f"notifications from Spartito: {why}; the notices wait"]
+    assert lines == [f"notifications from openfleet: {why}; the notices wait"]
     time.sleep(0.3)
     assert calls(fake_osascript) == []
     assert [(n["id"], n["route"]) for n in orch.notices()] == [(notice, "waiting")]
@@ -732,7 +732,7 @@ def test_the_framework_is_imported_only_where_it_is_used():
     import sys
 
     code = (
-        "import sys; from orchestrator import cli, desktop; from orchestrator.gui import"
+        "import sys; from agentd import cli, desktop; from agentd.gui import"
         " notifier, window, launcher; print('UserNotifications' in sys.modules)"
     )
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
@@ -751,7 +751,7 @@ def test_no_answer_in_time_the_notices_wait_and_the_grant_stays(
     lines: list[str] = []
     assert notifier.post_pending(orch, center, tmp_path / "X.app", [], lines.append) is None
     why = "the notification centre did not answer within 0.2 s"
-    assert lines == [f"notifications from Spartito: {why}; the notices wait"]
+    assert lines == [f"notifications from openfleet: {why}; the notices wait"]
     assert desktop.granted_bundle() == tmp_path / "X.app" and center.posted == []
     time.sleep(0.3)
     assert calls(fake_osascript) == [] and [n["route"] for n in orch.notices()] == ["waiting"]

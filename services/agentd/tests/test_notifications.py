@@ -24,11 +24,11 @@ import anyio
 import pytest
 from test_store import OLD_RUN_COLUMNS, OLD_SCHEMA
 
-from orchestrator import mcp_server, notify
-from orchestrator.core import delivery, launcher, views
-from orchestrator.models import Run, RunStatus
-from orchestrator.service import ORCHESTRATOR_ID, Orchestrator, OrchestratorError
-from orchestrator.store import NOTIFICATION, Store
+from agentd import mcp_server, notify
+from agentd.core import delivery, launcher, views
+from agentd.models import Run, RunStatus
+from agentd.service import ORCHESTRATOR_ID, Orchestrator, OrchestratorError
+from agentd.store import NOTIFICATION, Store
 
 
 def until(predicate: Callable[[], Any], timeout: float = 30, what: str = "condition") -> Any:
@@ -1028,7 +1028,7 @@ def test_a_first_version_run_meta_is_completed_without_waking_anyone(tmp_path: P
     with sqlite3.connect(path) as conn:
         conn.executescript(OLD_SCHEMA + FIRST_RUN_META)
     conn.close()
-    script = "import sys; from orchestrator.store import Store; Store(sys.argv[1])"
+    script = "import sys; from agentd.store import Store; Store(sys.argv[1])"
     procs = [subprocess.Popen([sys.executable, "-c", script, str(path)]) for _ in range(4)]
     assert [proc.wait() for proc in procs] == [0] * 4
 

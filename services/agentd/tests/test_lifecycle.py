@@ -6,11 +6,11 @@ from typing import Any
 
 import pytest
 
-from orchestrator import desktop, notify, runner
-from orchestrator.core import compaction, lifecycle
-from orchestrator.models import COMPACT, Run, RunStatus
-from orchestrator.service import Orchestrator
-from orchestrator.store import Store
+from agentd import desktop, notify, runner
+from agentd.core import compaction, lifecycle
+from agentd.models import COMPACT, Run, RunStatus
+from agentd.service import Orchestrator
+from agentd.store import Store
 
 
 def record_steps(monkeypatch: pytest.MonkeyPatch, fail: tuple[str, ...] = ()) -> list[Any]:

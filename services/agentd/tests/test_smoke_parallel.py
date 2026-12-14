@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from orchestrator import config
+from agentd import config
 
 SCRIPTS = Path(__file__).parent.parent / "scripts"
 W1 = SimpleNamespace(id="w1-0000", role="worker", branch="orch/w1-0000", base_ref="main")

@@ -6,12 +6,12 @@ from pathlib import Path
 
 import pytest
 
-from orchestrator import config, roles
-from orchestrator.loadout import Loadout, LoadoutError, resolve
-from orchestrator.models import Agent
-from orchestrator.providers import RunContext, get
-from orchestrator.providers.claude import loadout_flags
-from orchestrator.service import Orchestrator
+from agentd import config, roles
+from agentd.loadout import Loadout, LoadoutError, resolve
+from agentd.models import Agent
+from agentd.providers import RunContext, get
+from agentd.providers.claude import loadout_flags
+from agentd.service import Orchestrator
 
 DECLARED = """---
 description: custom

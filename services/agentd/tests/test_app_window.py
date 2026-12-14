@@ -1,4 +1,4 @@
-"""`spartito app` and the server it shares with `spartito web`. Everything that would show something is
+"""`openfleet app` and the server it shares with `openfleet web`. Everything that would show something is
 faked: a fake `webview` module, a fake Chromium-family browser, a fake `webbrowser.open`. No
 test uses port 8787 or opens a real window or browser."""
 
@@ -25,25 +25,23 @@ import pytest
 from test_decisions import calls
 from typer.testing import CliRunner
 
-from orchestrator import app_open, autostart, cli, config
-from orchestrator.gui import launcher, locate, window
-from orchestrator.service import Orchestrator
-from orchestrator.web import serve
-from orchestrator.web.app import LOOPBACK_HOSTS
-from orchestrator.web.app import app as web_app
+from agentd import app_open, autostart, cli, config
+from agentd.gui import launcher, locate, window
+from agentd.service import Orchestrator
+from agentd.web import serve
+from agentd.web.app import LOOPBACK_HOSTS
+from agentd.web.app import app as web_app
 
 PACKAGE = Path(cli.__file__).parent
 NATIVE_MISSING = (
-    "no native window: pywebview is not installed (install the extra spartito[app],"
-    " then run `spartito app install`; see docs/desktop.md); trying a Chromium-family browser in"
+    "no native window: pywebview is not installed (install the extra agentd[app],"
+    " then run `openfleet app install`; see docs/desktop.md); trying a Chromium-family browser in"
     " app mode"
 )
-DOCK_HINT = (
-    "the Dock shows this window as Python: `spartito app install` gives it Spartito's name and icon"
-)
+DOCK_HINT = "the Dock shows this window as Python: `openfleet app install` gives it openfleet's name and icon"
 NO_CHROMIUM = "no Chromium-family browser found (Chrome, Chromium, Edge or Brave); "
 NO_LAUNCHER = (
-    "notifications from Spartito: not available (no launcher: run `spartito app install`); notices"
+    "notifications from openfleet: not available (no launcher: run `openfleet app install`); notices"
     " are shown in this window\n"
 )
 
@@ -143,7 +141,7 @@ def test_server_that_cannot_listen_exits_as_uvicorn_did_and_keeps_the_record():
     assert serve.record_path().read_text() == '{"port": 1}'
 
 
-# -- spartito web ------------------------------------------------------------------------------
+# -- openfleet web ------------------------------------------------------------------------------
 
 
 def test_orch_web_goes_through_serve(monkeypatch: pytest.MonkeyPatch):
@@ -175,11 +173,11 @@ def test_orch_web_on_another_interface_still_warns(monkeypatch: pytest.MonkeyPat
 
 @pytest.mark.parametrize(
     ("sig", "code"), [(signal.SIGINT, 0), (signal.SIGTERM, -signal.SIGTERM)]
-)  # uvicorn raises SIGTERM again once it has shut down, as `spartito service` stops it
+)  # uvicorn raises SIGTERM again once it has shut down, as `openfleet service` stops it
 def test_orch_web_process_records_and_forgets_itself(sig, code):
     port = free_port()
     proc = subprocess.Popen(
-        [sys.executable, "-m", "orchestrator", "web", "--port", str(port)],
+        [sys.executable, "-m", "agentd", "web", "--port", str(port)],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
@@ -350,7 +348,7 @@ class FakeWindow:
         self.raised: list[str] = []  # restore and show, as called
         self.location = url  # what evaluate_js("location.href") answers
         self.synced: list[dict] = []  # the views handed to the page (window.SYNC_JS)
-        self.hook = True  # False: a page without spartitoApp (served by an older server)
+        self.hook = True  # False: a page without desktopApp (served by an older server)
 
     def destroy(self) -> None:
         self.destroyed.set()
@@ -418,7 +416,7 @@ def webview(monkeypatch: pytest.MonkeyPatch) -> FakeWebview:
 
 
 # A Chromium-family browser. FAKE_CHROMIUM_MODE: "window" (the default) shows the page until
-# FAKE_CHROMIUM_OPEN_FOR seconds after its DevTools endpoint first listed it (so spartito app has
+# FAKE_CHROMIUM_OPEN_FOR seconds after its DevTools endpoint first listed it (so openfleet app has
 # seen it, however slow the machine) and stays without it, as macOS browsers do, until SIGTERM;
 # "quit" leaves as its window closes, as on Linux, before ever listing no page; "silent" has no
 # DevTools endpoint and stays; "exit<N>" leaves at once with code N. The endpoint (with
@@ -528,7 +526,7 @@ def launched(monkeypatch: pytest.MonkeyPatch) -> list[subprocess.Popen]:
 
 
 def opened_then_hangup(urls: list[str]):
-    """A default browser that notes the URL, then SIGHUP: it ends spartito app once it serves."""
+    """A default browser that notes the URL, then SIGHUP: it ends openfleet app once it serves."""
 
     def opened(url: str) -> bool:
         urls.append(url)
@@ -641,7 +639,7 @@ def test_chromium_app_mode_ends_when_its_window_is_closed(chromium: Path):
         "--remote-debugging-port=0",
         "--no-first-run",
         "--no-default-browser-check",
-        "TERM",  # it stayed without its window, as on macOS: ended by spartito app
+        "TERM",  # it stayed without its window, as on macOS: ended by openfleet app
     ]
     assert json.loads(Path(f"{chromium}.ping").read_text())["home"] == this_home()
     assert_own_server_gone(url)
@@ -690,7 +688,7 @@ def test_chromium_without_devtools_is_ended_after_the_given_time(
     result = run_app("--close-after", "1")
     assert result.exit_code == 0, result.output
     (browser,) = launched
-    # Ended by spartito app: by its SIGTERM handler, or before the fake had one
+    # Ended by openfleet app: by its SIGTERM handler, or before the fake had one
     assert browser.returncode in (0, -signal.SIGTERM)
     assert_own_server_gone(result.stdout.removeprefix("web UI: ").strip())
 
@@ -1042,7 +1040,7 @@ def test_the_native_window_page_leaves_notifications_to_spartito():
         ("?app=7", False),  # Chromium in app mode
         ("?app=7&native=0", False),
         ("?app=7&native=true", False),
-        ("?native=1", False),  # no window of `spartito app`
+        ("?native=1", False),  # no window of `openfleet app`
     ],
 )
 def test_the_page_tells_the_native_window_from_its_query(search, native):
@@ -1129,7 +1127,7 @@ def test_serving_only_gives_up_the_lock_for_a_second_app(monkeypatch: pytest.Mon
     assert result.exit_code == 128 + signal.SIGHUP, result.output
     ((free, found, url),) = seen
     assert free
-    assert found == url  # a second `spartito app` reuses this server
+    assert found == url  # a second `openfleet app` reuses this server
     assert_own_server_gone(url)
 
 
@@ -1163,11 +1161,11 @@ def test_pywebview_is_imported_only_to_open_the_native_window():
     assert found == {"gui/window.py": ["native_window"]}
 
 
-# -- a second `spartito app`, deep links ---------------------------------------------------------
+# -- a second `openfleet app`, deep links ---------------------------------------------------------
 
 
 def second_app(target: str = "") -> dict:
-    """What a second `spartito app` does, from a thread: write the request and wait for the
+    """What a second `openfleet app` does, from a thread: write the request and wait for the
     window's answer."""
     number = Orchestrator.request_app_open(target)
     deadline = time.monotonic() + 10
@@ -1224,7 +1222,7 @@ def test_a_request_from_before_the_window_is_not_applied(webview: FakeWebview):
 
 
 def test_a_request_from_just_after_the_lock_is_answered(webview: FakeWebview, monkeypatch):
-    """A second `spartito app` that finds the lock taken while the window is still starting:
+    """A second `openfleet app` that finds the lock taken while the window is still starting:
     its request comes after the window's baseline, so the window answers it."""
     numbers: list[int] = []
     monkeypatch.setattr(window, "cut_app_log", lambda: numbers.append(app_open.request()))
@@ -1285,7 +1283,7 @@ def test_targets_are_checked(webview: FakeWebview, args, error):
 
 
 def answering(raised: bool, detail: str = ""):
-    """The open window's `spartito app`, from a thread: answers the next request. Its baseline
+    """The open window's `openfleet app`, from a thread: answers the next request. Its baseline
     is read here, before the thread starts: read in the thread, it could already be the id of
     the request it is to answer, which it would then never answer."""
     before = app_open.last_id()
@@ -1359,7 +1357,7 @@ def test_one_app_per_home(webview: FakeWebview, monkeypatch):
 
 
 def test_second_app_brings_chromium_app_mode_forward(chromium: Path, monkeypatch):
-    """The second `spartito app` asks once the first one itself sees the browser's page (the
+    """The second `openfleet app` asks once the first one itself sees the browser's page (the
     browser may take long to start), and the window stays open until it is answered."""
     monkeypatch.setenv("FAKE_CHROMIUM_OPEN_FOR", "1e9")  # until <log>.close, below
     shown = window.open_pages
@@ -1491,7 +1489,7 @@ def test_from_a_terminal_it_runs_on_as_the_installed_launcher(webview: FakeWebvi
     assert result.exit_code == 0, result.output
     ((executable, argv, env),) = execed
     assert executable == sys.executable
-    assert argv == [sys.executable, "-m", "orchestrator", "app"] + [
+    assert argv == [sys.executable, "-m", "agentd", "app"] + [
         "--port", "18811", "--close-after", "2.0", "--decision", "3"
     ]  # fmt: skip
     assert env["CFProcessPath"] == str(item.executable)
@@ -1506,7 +1504,7 @@ def test_no_relaunch_without_this_homes_launcher_and_pywebview(
 ):
     if why == "another home":
         item = launcher.launcher()
-        other = launcher.Launcher(**{**item.__dict__, "identifier": "local.spartito-0badf00d.app"})
+        other = launcher.Launcher(**{**item.__dict__, "identifier": "local.openfleet-0badf00d.app"})
         launcher.install(other)
     elif why == "no pywebview":
         launcher.install(launcher.launcher())
@@ -1537,7 +1535,7 @@ def test_started_as_the_launchers_app(webview: FakeWebview, execed, monkeypatch)
 
 
 def test_a_request_during_the_relaunch_is_answered(webview: FakeWebview, execed, monkeypatch):
-    """A second `spartito app` that writes its request while the first one relaunches itself
+    """A second `openfleet app` that writes its request while the first one relaunches itself
     (the lock given up, the new process not yet started) is answered by the relaunched one;
     a request from before the first one, of an earlier window, is not."""
     launcher.install(launcher.launcher())
@@ -1581,12 +1579,12 @@ def test_a_broken_handed_baseline_is_not_trusted(webview: FakeWebview, monkeypat
 
 def test_a_launcher_named_by_the_hidden_options(webview: FakeWebview, execed, tmp_path: Path):
     apps = tmp_path / "apps"
-    item = launcher.launcher("Spartito Test", apps)
+    item = launcher.launcher("openfleet Test", apps)
     launcher.install(item)
-    result = run_app("--name", "Spartito Test", "--dir", str(apps))
+    result = run_app("--name", "openfleet Test", "--dir", str(apps))
     assert result.exit_code == 0, result.output
     assert execed[0][2]["CFProcessPath"] == str(
-        apps / "Spartito Test.app/Contents/MacOS/Spartito Test"
+        apps / "openfleet Test.app/Contents/MacOS/openfleet Test"
     )
 
 
@@ -1622,7 +1620,7 @@ def test_from_a_terminal_it_runs_on_as_the_interpreter_copy(
     assert result.exit_code == 0, result.output
     ((executable, argv, env),) = execed
     assert executable == str(item.interpreter) == argv[0]
-    assert argv[1:] == ["-m", "orchestrator", "app", "--agent", "a-1"]
+    assert argv[1:] == ["-m", "agentd", "app", "--agent", "a-1"]
     assert env[launcher.BUNDLE_VAR] == str(item.path)
     assert env["__PYVENV_LAUNCHER__"] == sys.executable
     assert "CFProcessPath" not in env
@@ -1640,12 +1638,12 @@ def test_a_stale_copy_is_not_run(webview: FakeWebview, execed, working_copy):
 
 
 NO_COPY = (
-    "notifications from Spartito: not available (started without the launcher's copy of"
-    " Python: run `spartito app install` again); notices are shown in this window\n"
+    "notifications from openfleet: not available (started without the launcher's copy of"
+    " Python: run `openfleet app install` again); notices are shown in this window\n"
 )
 STALE = (
-    "the launcher's copy of Python is stale ({}): run `spartito app install` again; until then"
-    " Spartito posts no notifications itself\n"
+    "the launcher's copy of Python is stale ({}): run `openfleet app install` again; until then"
+    " openfleet posts no notifications itself\n"
 )
 
 
@@ -1668,7 +1666,7 @@ def test_running_the_earlier_way_says_why(
     assert execed == [] and launcher.COPY_FAILED_VAR not in os.environ
     expected = {
         "stale": STALE.format(
-            f"Python changed since `spartito app install` (it copied {platform.python_version()})"
+            f"Python changed since `openfleet app install` (it copied {platform.python_version()})"
         ),
         "does not start": STALE.format("it does not start"),
     }
@@ -1698,7 +1696,7 @@ class FakeCenter:
 def centre(monkeypatch: pytest.MonkeyPatch, webview: FakeWebview) -> dict:
     """A fake notification centre for the window process; notes when the delegate was set
     and when the GUI loop started."""
-    from orchestrator.gui import notifier
+    from agentd.gui import notifier
 
     seen: dict = {"order": [], "centres": []}
 
@@ -1716,7 +1714,7 @@ def centre(monkeypatch: pytest.MonkeyPatch, webview: FakeWebview) -> dict:
 def test_the_window_as_the_bundle_sets_the_delegate_before_the_gui_loop(
     webview: FakeWebview, centre: dict, monkeypatch, tmp_path
 ):
-    bundle = tmp_path / "Spartito.app"
+    bundle = tmp_path / "openfleet.app"
     launcher.install(launcher.Launcher(**{**launcher.launcher().__dict__, "root": tmp_path}))
     monkeypatch.setenv(launcher.BUNDLE_VAR, str(bundle))
     result = run_app()
@@ -1734,7 +1732,7 @@ def test_the_window_as_the_bundle_sets_the_delegate_before_the_gui_loop(
 def test_no_notifier_without_the_bundles_own_interpreter(
     webview: FakeWebview, centre: dict, monkeypatch, why
 ):
-    from orchestrator.gui import notifier
+    from agentd.gui import notifier
 
     if why == "CFProcessPath":
         monkeypatch.setenv("CFProcessPath", "/Applications/X.app/Contents/MacOS/X")
@@ -1754,7 +1752,7 @@ def test_no_notifier_without_the_bundles_own_interpreter(
 
 
 def test_a_centre_that_fails_is_said_and_the_window_still_opens(webview: FakeWebview, monkeypatch):
-    from orchestrator.gui import notifier
+    from agentd.gui import notifier
 
     monkeypatch.setattr(notifier, "available", lambda: True)
     monkeypatch.setenv(launcher.BUNDLE_VAR, "/Applications/X.app")
@@ -1783,7 +1781,7 @@ def test_notify_with_a_click_opens_the_window_at_its_target(webview: FakeWebview
 
 
 def test_notify_only_posts_as_the_bundle(monkeypatch, tmp_path):
-    from orchestrator.gui import notifier
+    from agentd.gui import notifier
 
     got: list = []
     monkeypatch.setattr(window, "read_main_bundle", lambda: None)
@@ -1806,8 +1804,8 @@ def test_with_the_window_open_a_decision_notice_reaches_its_page_and_never_osasc
 ):
     """Not allowed to post (no launcher): the window process takes the notice and hands it to
     the page; the Dock is asked for attention."""
-    from orchestrator import desktop
-    from orchestrator.gui import notifier
+    from agentd import desktop
+    from agentd.gui import notifier
 
     monkeypatch.setattr(desktop, "PLATFORM", "darwin")
     monkeypatch.setattr(notifier, "POLL_SECONDS", 0.05)
@@ -1859,8 +1857,8 @@ def test_a_notice_the_page_never_took_is_shown_by_osascript_once_the_window_clos
 ):
     """A page without the hook: the window keeps the notice (badge, no osascript) while it is
     open, says so, and hands it over when it closes."""
-    from orchestrator import desktop
-    from orchestrator.gui import notifier
+    from agentd import desktop
+    from agentd.gui import notifier
 
     monkeypatch.setattr(desktop, "PLATFORM", "darwin")
     monkeypatch.setattr(notifier, "POLL_SECONDS", 0.05)
@@ -1895,7 +1893,7 @@ def test_a_notice_the_page_never_took_is_shown_by_osascript_once_the_window_clos
     until_true(lambda: calls(fake_osascript))
     time.sleep(0.2)
     assert [call[-1] for call in calls(fake_osascript)] == [
-        "Decision needed (p): which? — open Spartito to answer"
+        "Decision needed (p): which? — open openfleet to answer"
     ]
     assert "had not shown; handed over" in window.app_log().read_text()
 
@@ -2061,14 +2059,14 @@ def test_the_app_log_is_emptied_at_start_when_too_big(monkeypatch):
     "bundled, own, installed, available, why",
     [
         (True, True, True, True, None),
-        (True, True, True, False, "UserNotifications is not installed (install the extra spartito[app])"),
-        (True, False, True, True, "started without the launcher's copy of Python: run `spartito app install` again"),
+        (True, True, True, False, "UserNotifications is not installed (install the extra agentd[app])"),
+        (True, False, True, True, "started without the launcher's copy of Python: run `openfleet app install` again"),
         (False, False, True, True, "not started as the launcher's app"),
-        (False, False, False, True, "no launcher: run `spartito app install`"),
+        (False, False, False, True, "no launcher: run `openfleet app install`"),
     ],
 )  # fmt: skip
 def test_why_a_window_cannot_post(monkeypatch, bundled, own, installed, available, why):
-    from orchestrator.gui import notifier
+    from agentd.gui import notifier
 
     monkeypatch.setattr(notifier, "available", lambda: available)
     session = window.Session(lock=None)  # type: ignore[arg-type]
@@ -2081,7 +2079,7 @@ def test_the_page_has_the_hook_and_the_places_for_the_banners():
     static = PACKAGE / "web" / "static"
     script = (static / "app.js").read_text()
     page = (PACKAGE / "web" / "index.html").read_text()
-    assert "window.spartitoApp = {" in script and "sync(view)" in script
+    assert "window.desktopApp = {" in script and "sync(view)" in script
     assert 'id="appNotices"' in page and 'id="appNotify"' in page
 
 

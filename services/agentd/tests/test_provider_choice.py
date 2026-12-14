@@ -18,12 +18,12 @@ from fakeprovider import FirstTurnFake
 from starlette.testclient import TestClient
 from typer.testing import CliRunner
 
-from orchestrator import cli, config, mcp_server, providers
-from orchestrator.core import availability
-from orchestrator.errors import OrchestratorError
-from orchestrator.providers import locate
-from orchestrator.service import ORCHESTRATOR_ID, Orchestrator
-from orchestrator.web.app import app
+from agentd import cli, config, mcp_server, providers
+from agentd.core import availability
+from agentd.errors import OrchestratorError
+from agentd.providers import locate
+from agentd.service import ORCHESTRATOR_ID, Orchestrator
+from agentd.web.app import app
 
 ORIGIN = {"origin": "http://localhost"}
 FAKES = "fake=fakeprovider:FakeProvider,fake-codex=fakeprovider:FirstTurnFake"

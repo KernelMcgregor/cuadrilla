@@ -12,24 +12,24 @@ import pytest
 from starlette.testclient import TestClient
 from typer.testing import CliRunner
 
-from orchestrator import cli, config, notify
-from orchestrator.core import delivery
-from orchestrator.core.compaction import LEAD_KEEP
-from orchestrator.loadout import Loadout
-from orchestrator.models import Agent, Event, Run, RunStatus, Usage, context_now
-from orchestrator.providers.base import NOTIFICATION_RESULT, RunContext
-from orchestrator.providers.claude import ClaudeProvider
-from orchestrator.providers.codex import COMPACT_PROMPT, CodexProvider
-from orchestrator.runner import (
+from agentd import cli, config, notify
+from agentd.core import delivery
+from agentd.core.compaction import LEAD_KEEP
+from agentd.loadout import Loadout
+from agentd.models import Agent, Event, Run, RunStatus, Usage, context_now
+from agentd.providers.base import NOTIFICATION_RESULT, RunContext
+from agentd.providers.claude import ClaudeProvider
+from agentd.providers.codex import COMPACT_PROMPT, CodexProvider
+from agentd.runner import (
     compact_limit,
     compact_summary,
     measured_context,
     record_usage,
     render_prompt,
 )
-from orchestrator.service import Orchestrator, OrchestratorError, agent_state
-from orchestrator.store import COMPACT, Store
-from orchestrator.web.app import app
+from agentd.service import Orchestrator, OrchestratorError, agent_state
+from agentd.store import COMPACT, Store
+from agentd.web.app import app
 
 ORIGIN = {"origin": "http://localhost"}
 AUTO = {"compact_at": 256_000, "compact_paused": None}  # the default threshold, not paused
@@ -390,7 +390,7 @@ def test_the_cli_shows_the_context_and_compacts(orch: Orchestrator, project: str
     shown = runner.invoke(cli.app, ["status", agent.id])
 
     assert "850/1k 85%" in listed.output
-    assert "850/1k 85%" in shown.output and f"spartito compact {agent.id}" in shown.output
+    assert "850/1k 85%" in shown.output and f"openfleet compact {agent.id}" in shown.output
 
     compacted = runner.invoke(cli.app, ["compact", agent.id, "keep the plan"])
     assert compacted.exit_code == 0 and compacted.output.startswith("run ")

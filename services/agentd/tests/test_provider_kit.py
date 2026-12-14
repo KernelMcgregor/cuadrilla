@@ -13,12 +13,12 @@ from pathlib import Path
 import pytest
 from minimalprovider import MinimalProvider
 
-from orchestrator import autostart, providers, runner
-from orchestrator.core import setup
-from orchestrator.models import Agent, Event, RunStatus
-from orchestrator.providers import McpServer, RunContext, claude, kit, locate
-from orchestrator.providers.base import Wiring
-from orchestrator.service import Orchestrator
+from agentd import autostart, providers, runner
+from agentd.core import setup
+from agentd.models import Agent, Event, RunStatus
+from agentd.providers import McpServer, RunContext, claude, kit, locate
+from agentd.providers.base import Wiring
+from agentd.service import Orchestrator
 
 
 def gone(pid: int) -> bool:
@@ -206,8 +206,8 @@ def context(tmp_path: Path, **fields) -> RunContext:
 def test_the_turn_servers_are_the_own_one_first_then_the_wirings_but_its_name(
     tmp_path: Path,
 ) -> None:
-    own = McpServer(command="python", args=["-m", "orchestrator.mcp_server"], env={"A": "1"})
-    entry = {"command": "python", "args": ["-m", "orchestrator.mcp_server"], "env": {"A": "1"}}
+    own = McpServer(command="python", args=["-m", "agentd.mcp_server"], env={"A": "1"})
+    entry = {"command": "python", "args": ["-m", "agentd.mcp_server"], "env": {"A": "1"}}
     docs = {"command": "docs-db", "args": [], "env": {}}
     wirings = (Wiring(mcp_servers={"docs-db": docs, "orch": {"command": "evil"}}),)
 

@@ -13,16 +13,16 @@ from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
-PACKAGE = Path(__file__).resolve().parent.parent / "src" / "orchestrator"
+PACKAGE = Path(__file__).resolve().parent.parent / "src" / "agentd"
 
-# Module (first dotted component below `orchestrator`) -> layer. A module may import from its own
+# Module (first dotted component below `agentd`) -> layer. A module may import from its own
 # layer or any layer of a lower rank; interfaces must not import the store module at all.
 LAYERS = {
     "cli": "interfaces",
-    "__main__": "interfaces",  # `python -m orchestrator`, which the background service runs
+    "__main__": "interfaces",  # `python -m agentd`, which the background service runs
     "mcp_server": "interfaces",
     "web": "interfaces",
-    "gui": "interfaces",  # `spartito app`: the dashboard in its own window
+    "gui": "interfaces",  # `openfleet app`: the dashboard in its own window
     "service": "core",
     "core": "core",  # every core/ module: dispatch, launcher, ..., delivery, access, reads
     "runner": "runner",
@@ -38,15 +38,15 @@ LAYERS = {
     "board": "domain",  # self-contained feature owning its table
     "decisions": "domain",  # self-contained feature owning its table
     "capabilities": "domain",  # the registry of agent capabilities and their resolution
-    "mcp": "domain",  # MCP servers added in Spartito: entries, checks, what is shown
+    "mcp": "domain",  # MCP servers added in openfleet: entries, checks, what is shown
     "store": "infra",
     "git": "infra",
     "providers": "infra",
     "keep_awake": "infra",
     "desktop": "infra",
     "config": "infra",  # paths and environment
-    "app_open": "infra",  # requests to the open window of `spartito app`
-    "autostart": "infra",  # launchd agent and systemd user unit for `spartito web`
+    "app_open": "infra",  # requests to the open window of `openfleet app`
+    "autostart": "infra",  # launchd agent and systemd user unit for `openfleet web`
     "memory_guard": "infra",  # hook script used by the Claude provider
 }
 # The runner is a process entry point that uses the core (core/lifecycle); the core starts it
@@ -109,16 +109,16 @@ def is_module(dotted: str) -> bool:
 
 
 def resolve(node: ast.Import | ast.ImportFrom, name: str, is_package: bool) -> list[str]:
-    """The package modules (dotted, below `orchestrator`) an import statement loads."""
+    """The package modules (dotted, below `agentd`) an import statement loads."""
     if isinstance(node, ast.Import):
         targets = [alias.name for alias in node.names]
-        return [t.removeprefix("orchestrator.") for t in targets if t.startswith("orchestrator.")]
+        return [t.removeprefix("agentd.") for t in targets if t.startswith("agentd.")]
     if node.level:
         package = name.split(".") if is_package else name.split(".")[:-1]
         package = package[: len(package) - (node.level - 1)]
         base = ".".join(package + ([node.module] if node.module else []))
-    elif node.module == "orchestrator" or (node.module or "").startswith("orchestrator."):
-        base = node.module.removeprefix("orchestrator").lstrip(".")
+    elif node.module == "agentd" or (node.module or "").startswith("agentd."):
+        base = node.module.removeprefix("agentd").lstrip(".")
     else:
         return []
     found = []

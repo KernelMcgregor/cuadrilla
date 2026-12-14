@@ -7,8 +7,8 @@ from __future__ import annotations
 import json
 import sys
 
-from orchestrator.models import Agent, Event
-from orchestrator.providers import Invocation, RunContext
+from agentd.models import Agent, Event
+from agentd.providers import Invocation, RunContext
 
 CLI = "import json, sys; sys.stdin.read(); print(json.dumps({'answer': 'done'}))"
 

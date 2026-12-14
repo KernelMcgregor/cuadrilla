@@ -26,12 +26,12 @@ from test_notifications import lead, notifications, running, settle, until
 from test_store import OLD_RUN_COLUMNS, OLD_SCHEMA, columns
 from typer.testing import CliRunner
 
-from orchestrator import cli, config, decisions, desktop, mcp_server, settings
-from orchestrator.core.access import Caller
-from orchestrator.models import RunStatus
-from orchestrator.service import ORCHESTRATOR_ID, Orchestrator, OrchestratorError
-from orchestrator.store import MESSAGE, NOTIFICATION, Store
-from orchestrator.web.app import app
+from agentd import cli, config, decisions, desktop, mcp_server, settings
+from agentd.core.access import Caller
+from agentd.models import RunStatus
+from agentd.service import ORCHESTRATOR_ID, Orchestrator, OrchestratorError
+from agentd.store import MESSAGE, NOTIFICATION, Store
+from agentd.web.app import app
 
 ORIGIN = {"origin": "http://localhost"}
 on_macos = pytest.mark.skipif(sys.platform != "darwin", reason="runners decide by the platform")
@@ -117,7 +117,7 @@ def test_request_decision_records_an_open_decision_and_notifies(
         "-e",
         "end run",
         config.PROJECT_NAME,
-        f"Decision needed ({project}): Which database? — open Spartito to answer",
+        f"Decision needed ({project}): Which database? — open openfleet to answer",
     ]
 
 
@@ -563,7 +563,7 @@ def test_elsewhere_than_macos_nothing_is_shown(
 
 def test_the_texts_are_arguments_on_one_line_never_script() -> None:
     tricky = '-x" & (do shell script "touch /tmp/x") & "\nsecond\tline' + "z" * 400
-    argv = desktop.command("Spartito", tricky, "darwin", lambda name: f"/usr/bin/{name}")
+    argv = desktop.command("openfleet", tricky, "darwin", lambda name: f"/usr/bin/{name}")
 
     assert argv[:7] == [
         "/usr/bin/osascript",
@@ -575,7 +575,7 @@ def test_the_texts_are_arguments_on_one_line_never_script() -> None:
         "end run",
     ]
     title, body = argv[7:]
-    assert title == "Spartito"
+    assert title == "openfleet"
     assert body.startswith('-x" & (do shell script "touch /tmp/x") & " second linezz')
     assert len(body) == desktop.TEXT_CHARS and body.endswith("…")
 

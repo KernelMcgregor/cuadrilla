@@ -1,9 +1,9 @@
 # Changelog
 
-The changes of each release of Spartito that matter to the people who use it. The format
-follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); how the version number is
-chosen is in the
-[versioning rule](https://github.com/foszto/spartito/blob/master/docs/releasing.md#the-version).
+The changes of each release of openfleet (before the rename, of Spartito) that matter to the
+people who use it. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/); how the version number is chosen is
+in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/releasing.md#the-version).
 
 ## [Unreleased]
 
@@ -102,6 +102,18 @@ chosen is in the
 
 ### Changed
 
+- Renamed to the working name openfleet: the command is `openfleet` (was `spartito`), and the
+  Python package and distribution are `agentd` (were `orchestrator` and `spartito`), so every
+  process runs `<python> -m agentd`. The window, notifications and messages say openfleet; the
+  service's label is `local.openfleet.web` and the launcher is `openfleet.app` /
+  `openfleet.desktop`. The home `~/.orchestrator`, `orch.db`, the `ORCH_*` variables, the
+  `orch` MCP server and the `orch/` branches keep their names
+  ([ADR 0004](docs/adr/0004-working-name.md)). An existing install stops working once the
+  checkout has the new code: uninstall its service and launcher with the old command first,
+  then install again
+  ([upgrading](docs/usage.md#upgrading-to-the-distribution-name-agentd)).
+- `version --check` asks nothing and `upgrade` names no package index: the distribution
+  `agentd` is not this project's on PyPI yet (#83).
 - The Python code moved into `services/agentd/` of a pnpm and Turborepo workspace. A checkout
   now runs `uv sync`, `uv run …` and `uv tool install --editable` there, and `pnpm lint` and
   `pnpm test` at the root run the checks.

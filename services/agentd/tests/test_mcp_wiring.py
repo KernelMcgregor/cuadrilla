@@ -1,4 +1,4 @@
-"""MCP servers added in Spartito, wired into Claude's turns: one private MCP configuration
+"""MCP servers added in openfleet, wired into Claude's turns: one private MCP configuration
 file per turn with servers (providers/claude.py, Invocation.private_files), written and
 removed by the runner; the pre-turn check of their `${NAME}` references; the statuses the
 CLI reports, recorded with the turn (runner.py). Fake CLIs only (fakeprovider.FakeClaude)."""
@@ -15,13 +15,13 @@ import pytest
 from fakeprovider import FakeClaude, claude_runs
 from test_interfaces import option
 
-from orchestrator import capabilities, config, providers, runner
-from orchestrator.loadout import Loadout
-from orchestrator.models import Agent, RunStatus
-from orchestrator.providers import McpServer, RunContext, get
-from orchestrator.providers.base import Wiring, server_references
-from orchestrator.providers.claude import CHROME, NO_BACKGROUND_ENV
-from orchestrator.service import Orchestrator
+from agentd import capabilities, config, providers, runner
+from agentd.loadout import Loadout
+from agentd.models import Agent, RunStatus
+from agentd.providers import McpServer, RunContext, get
+from agentd.providers.base import Wiring, server_references
+from agentd.providers.claude import CHROME, NO_BACKGROUND_ENV
+from agentd.service import Orchestrator
 
 URL = "https://mcp.example.com/mcp"
 DOCS_DB = {
@@ -42,8 +42,8 @@ WORKER = Loadout(
     codex_user_config=False,
 )
 LEAD = replace(WORKER, tools=("Bash", "Read", "Glob", "Grep"))
-OWN = McpServer("py", ["-m", "orchestrator.mcp_server"], {"ORCH_AGENT_ID": "a-1"})
-OWN_ENTRY = {"command": "py", "args": ["-m", "orchestrator.mcp_server"], "env": OWN.env}
+OWN = McpServer("py", ["-m", "agentd.mcp_server"], {"ORCH_AGENT_ID": "a-1"})
+OWN_ENTRY = {"command": "py", "args": ["-m", "agentd.mcp_server"], "env": OWN.env}
 
 
 def turn(

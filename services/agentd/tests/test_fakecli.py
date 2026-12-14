@@ -13,9 +13,9 @@ from conftest import PROVIDER_CLIS
 from fakecli import codex as codex_dialect
 from fakeprovider import FakeCodex, codex_runs
 
-from orchestrator import config, providers
-from orchestrator.models import RunStatus
-from orchestrator.service import Orchestrator
+from agentd import config, providers
+from agentd.models import RunStatus
+from agentd.service import Orchestrator
 
 
 def test_every_builtin_provider_has_a_fake_cli(fake_provider_clis: Path) -> None:

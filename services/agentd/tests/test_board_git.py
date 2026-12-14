@@ -14,10 +14,10 @@ from typing import Any
 
 import pytest
 
-from orchestrator import board, git
-from orchestrator.core import board_git
-from orchestrator.models import Agent, Project
-from orchestrator.store import SCHEMA, Store
+from agentd import board, git
+from agentd.core import board_git
+from agentd.models import Agent, Project
+from agentd.store import SCHEMA, Store
 
 GIT_USER = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
 MASTER_ERA_SCHEMA = Path(__file__).parent / "fixtures" / "master_era_schema.sql"

@@ -1,4 +1,4 @@
-"""A Spartito started from an agent's turn on another home, or with the switch off, shows no
+"""A openfleet started from an agent's turn on another home, or with the switch off, shows no
 desktop notification by any path (desktop.quiet_reason, decided in desktop.route): the
 notice is recorded, claimed at once and traced with the reason. The same home, or no marker,
 notifies as before. The runner gives the turn's home to everything of the turn.
@@ -22,9 +22,9 @@ from test_desktop_paths import fake_bundle, left_to, steps_of
 from test_notifications import lead, until
 from typer.testing import CliRunner
 
-from orchestrator import autostart, cli, config, desktop, runner
-from orchestrator.models import RunStatus
-from orchestrator.service import Orchestrator
+from agentd import autostart, cli, config, desktop, runner
+from agentd.models import RunStatus
+from agentd.service import Orchestrator
 
 BODY = "a-1 finished"
 QUESTION = "Decision needed: which?"
@@ -228,7 +228,7 @@ def test_a_command_of_a_turn_gets_the_turn_and_its_home(
 def test_the_outermost_home_is_kept_and_the_nested_turn_ends_quiet(
     orch: Orchestrator, fake_osascript, nested: Path
 ):
-    """`ORCH_HOME=<temporary> spartito …` from an agent's shell: the runner (a process of its
+    """`ORCH_HOME=<temporary> openfleet …` from an agent's shell: the runner (a process of its
     own, which drops ORCH_TURN) and the turn's commands keep the outer home; its finished
     notice is recorded, not shown."""
     config.user_roles_dir().mkdir(parents=True)
@@ -259,7 +259,7 @@ def test_the_mcp_server_gets_the_turns_home(orch: Orchestrator, project: str, mo
 
 # As Codex starts an MCP server: a few variables of its own, and the env it was given.
 CODEX_MCP_BASE = ("HOME", "PATH", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG")
-RAISE = "from orchestrator import mcp_server; mcp_server.request_decision('Go ahead?')"
+RAISE = "from agentd import mcp_server; mcp_server.request_decision('Go ahead?')"
 
 
 # Not Codex's, kept for the tests' own safety (conftest.py): the fakes' logs, and the session
@@ -285,7 +285,7 @@ def raise_decision(env: dict[str, str], fake_osascript: Path) -> None:
 
 
 PROBE = (
-    "import shutil; from orchestrator import desktop; print(shutil.which('notify-send'));"
+    "import shutil; from agentd import desktop; print(shutil.which('notify-send'));"
     " print(desktop.linux_env().get('DBUS_SESSION_BUS_ADDRESS', ''))"
 )
 

@@ -9,9 +9,9 @@ import time
 import pytest
 from starlette.testclient import TestClient
 
-from orchestrator import desktop
-from orchestrator.service import Orchestrator
-from orchestrator.web.app import app
+from agentd import desktop
+from agentd.service import Orchestrator
+from agentd.web.app import app
 
 ORIGIN = {"origin": "http://localhost"}  # what the page itself sends with a POST
 

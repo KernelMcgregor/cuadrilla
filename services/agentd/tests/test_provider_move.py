@@ -14,10 +14,10 @@ from fakeprovider import FakeProvider
 from starlette.testclient import TestClient
 from typer.testing import CliRunner
 
-from orchestrator import cli, config
-from orchestrator.errors import NeedsConfirmation, OrchestratorError
-from orchestrator.service import ORCHESTRATOR_ID, Orchestrator
-from orchestrator.timeline import AgentRuns
+from agentd import cli, config
+from agentd.errors import NeedsConfirmation, OrchestratorError
+from agentd.service import ORCHESTRATOR_ID, Orchestrator
+from agentd.timeline import AgentRuns
 
 ORIGIN = {"origin": "http://localhost"}
 # The fixtures and helpers of test_provider_choice.

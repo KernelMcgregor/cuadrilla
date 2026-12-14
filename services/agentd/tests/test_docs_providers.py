@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from orchestrator.providers import BUILTIN, locate
+from agentd.providers import BUILTIN, locate
 
 ROOT = Path(__file__).resolve().parents[3]  # the repository: README.md and docs/
 DOC = ROOT / "docs" / "providers.md"
@@ -97,7 +97,7 @@ def test_every_status_is_explained() -> None:
 
 
 def test_the_usage_doc_names_the_command() -> None:
-    assert "spartito providers" in (ROOT / "docs" / "usage.md").read_text(encoding="utf-8")
+    assert "openfleet providers" in (ROOT / "docs" / "usage.md").read_text(encoding="utf-8")
 
 
 def test_the_check_sees_a_missing_section() -> None:

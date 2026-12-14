@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from orchestrator import memory_guard
-from orchestrator.memory_guard import memory_dir, project_key, refusal
-from orchestrator.providers.claude import memory_settings
+from agentd import memory_guard
+from agentd.memory_guard import memory_dir, project_key, refusal
+from agentd.providers.claude import memory_settings
 
 
 @pytest.fixture

@@ -15,9 +15,9 @@ from starlette.testclient import TestClient
 from test_notifications import lead
 from typer.testing import CliRunner
 
-from orchestrator import cli, mcp_server
-from orchestrator.service import ORCHESTRATOR_ID, Orchestrator, OrchestratorError
-from orchestrator.web.app import app
+from agentd import cli, mcp_server
+from agentd.service import ORCHESTRATOR_ID, Orchestrator, OrchestratorError
+from agentd.web.app import app
 
 ORIGIN = {"origin": "http://localhost"}
 

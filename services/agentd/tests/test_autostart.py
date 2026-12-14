@@ -1,4 +1,4 @@
-"""`spartito service`: the dashboard as a launchd agent or systemd user unit.
+"""`openfleet service`: the dashboard as a launchd agent or systemd user unit.
 
 Every system command is a fake (conftest.fake_system) and HOME is temporary; the platform
 is passed in or patched, so both paths run on any host.
@@ -24,7 +24,7 @@ import pytest
 from conftest import SYSTEM_COMMANDS, FakeSystem
 from typer.testing import CliRunner
 
-from orchestrator import autostart, cli, providers
+from agentd import autostart, cli, providers
 
 UID = str(os.getuid())
 
@@ -34,12 +34,12 @@ GOLDEN_PLIST = """\
 <plist version="1.0">
 <dict>
 	<key>Label</key>
-	<string>local.spartito.web</string>
+	<string>local.openfleet.web</string>
 	<key>ProgramArguments</key>
 	<array>
 		<string>/opt/py/bin/python3</string>
 		<string>-m</string>
-		<string>orchestrator</string>
+		<string>agentd</string>
 		<string>web</string>
 		<string>--host</string>
 		<string>127.0.0.1</string>
@@ -73,11 +73,11 @@ GOLDEN_PLIST = """\
 
 GOLDEN_UNIT = """\
 [Unit]
-Description=Spartito dashboard (spartito web)
+Description=openfleet dashboard (openfleet web)
 
 [Service]
 Type=exec
-ExecStart=/opt/py/bin/python3 -m orchestrator web --host 127.0.0.1 --port 8787
+ExecStart=/opt/py/bin/python3 -m agentd web --host 127.0.0.1 --port 8787
 WorkingDirectory=/srv/orch
 Environment=LANG=en_US.UTF-8
 Environment=ORCH_HOME=/srv/orch
@@ -92,8 +92,8 @@ WantedBy=default.target
 
 def neutral_service(**changes) -> autostart.Service:
     fields = {
-        "label": "local.spartito.web",
-        "argv": ["/opt/py/bin/python3", "-m", "orchestrator", "web"]
+        "label": "local.openfleet.web",
+        "argv": ["/opt/py/bin/python3", "-m", "agentd", "web"]
         + ["--host", "127.0.0.1", "--port", "8787"],
         "env": {
             "LANG": "en_US.UTF-8",
@@ -145,12 +145,12 @@ def test_the_unit_is_the_golden_one():
 
 def test_the_unit_quotes_spaces_specifiers_and_variables():
     svc = neutral_service(
-        argv=["/opt/my py/python3", "-m", "orchestrator", "web", "--port", "1$2"],
+        argv=["/opt/my py/python3", "-m", "agentd", "web", "--port", "1$2"],
         env={"ORCH_HOME": "/srv/my orch", "ORCH_PROVIDERS": 'x=50%$y"z'},
         home=Path("/srv/my orch"),
     )
     unit = autostart.render_unit(svc)
-    assert 'ExecStart="/opt/my py/python3" -m orchestrator web --port 1$$2\n' in unit
+    assert 'ExecStart="/opt/my py/python3" -m agentd web --port 1$$2\n' in unit
     assert "WorkingDirectory=/srv/my orch\n" in unit
     assert 'Environment="ORCH_HOME=/srv/my orch"\n' in unit
     assert 'Environment="ORCH_PROVIDERS=x=50%%$y\\"z"\n' in unit
@@ -158,14 +158,14 @@ def test_the_unit_quotes_spaces_specifiers_and_variables():
 
 def test_the_executable_doubles_percent_but_not_dollar():
     """systemd expands variables in the arguments only: `$$` would stay in the path."""
-    svc = neutral_service(argv=["/opt/a$b/50% py/python3", "-m", "orchestrator", "--x", "a$b%c"])
+    svc = neutral_service(argv=["/opt/a$b/50% py/python3", "-m", "agentd", "--x", "a$b%c"])
     unit = autostart.render_unit(svc)
-    assert 'ExecStart="/opt/a$b/50%% py/python3" -m orchestrator --x a$$b%%c\n' in unit
+    assert 'ExecStart="/opt/a$b/50%% py/python3" -m agentd --x a$$b%%c\n' in unit
 
 
 def test_the_service_runs_this_interpreter_on_the_package():
     svc = autostart.service("127.0.0.1", 18787)
-    assert svc.argv == [sys.executable, "-m", "orchestrator", "web"] + [
+    assert svc.argv == [sys.executable, "-m", "agentd", "web"] + [
         "--host",
         "127.0.0.1",
         "--port",
@@ -176,7 +176,7 @@ def test_the_service_runs_this_interpreter_on_the_package():
 
 def test_python_dash_m_runs_the_command_line():
     result = subprocess.run(
-        [sys.executable, "-m", "orchestrator", "service", "--help"],
+        [sys.executable, "-m", "agentd", "service", "--help"],
         capture_output=True,
         text=True,
         check=False,
@@ -190,17 +190,17 @@ def test_python_dash_m_runs_the_command_line():
 
 def test_the_default_home_has_the_plain_label(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("ORCH_HOME", str(Path.home() / ".orchestrator"))
-    assert label() == "local.spartito.web"
+    assert label() == "local.openfleet.web"
     monkeypatch.delenv("ORCH_HOME")
-    assert label() == "local.spartito.web"
+    assert label() == "local.openfleet.web"
 
 
 def test_another_home_has_a_label_of_its_own(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     first = label()
     digest = hashlib.sha256(str(autostart.home()).encode()).hexdigest()
-    assert first == f"local.spartito-{digest[:8]}.web"
+    assert first == f"local.openfleet-{digest[:8]}.web"
     monkeypatch.setenv("ORCH_HOME", str(tmp_path / "other"))
-    assert label() not in (first, "local.spartito.web")
+    assert label() not in (first, "local.openfleet.web")
 
 
 def test_only_whitelisted_variables_reach_the_unit():
@@ -598,17 +598,17 @@ def test_a_bad_label_is_refused_before_anything_runs(
     assert not Path(os.environ["ORCH_HOME"]).exists()
 
 
-@pytest.mark.parametrize("good", ["x", "_x", "local.spartito-test_1.web", "x" * 100])
+@pytest.mark.parametrize("good", ["x", "_x", "local.openfleet-test_1.web", "x" * 100])
 def test_a_good_label_is_taken_as_it_is(good: str):
     assert autostart.check_label(good) == good
 
 
 def test_the_label_option_names_the_service(on, fake_system: FakeSystem):
     on("darwin")
-    assert invoke("install", "--label", "local.spartito-test.web").exit_code == 0
-    plist = Path.home() / "Library" / "LaunchAgents" / "local.spartito-test.web.plist"
-    assert plistlib.loads(plist.read_bytes())["Label"] == "local.spartito-test.web"
-    assert invoke("uninstall", "--label", "local.spartito-test.web").exit_code == 0
+    assert invoke("install", "--label", "local.openfleet-test.web").exit_code == 0
+    plist = Path.home() / "Library" / "LaunchAgents" / "local.openfleet-test.web.plist"
+    assert plistlib.loads(plist.read_bytes())["Label"] == "local.openfleet-test.web"
+    assert invoke("uninstall", "--label", "local.openfleet-test.web").exit_code == 0
     assert not plist.exists()
 
 
@@ -692,7 +692,7 @@ def test_status_agrees_with_the_web_apps_own_ping(on, monkeypatch, tmp_path: Pat
     """The dashboard's real /api/ping, run in-process: same home answers, another does not."""
     from starlette.testclient import TestClient
 
-    from orchestrator.web.app import app
+    from agentd.web.app import app
 
     client = TestClient(app, base_url="http://localhost")
     served = {"home": os.environ["ORCH_HOME"]}  # unresolved: both sides must resolve it
@@ -738,7 +738,7 @@ def test_systemd_accepts_the_unit(folder: str, tmp_path: Path):
     interpreter.parent.mkdir()
     interpreter.symlink_to(sys.executable)
     svc = autostart.service("127.0.0.1", 18787)
-    unit = tmp_path / "local.spartito-check.web.service"
+    unit = tmp_path / "local.openfleet-check.web.service"
     unit.write_text(autostart.render_unit(replace(svc, argv=[str(interpreter), *svc.argv[1:]])))
     result = subprocess.run(
         [analyze, "verify", "--user", "--man=no", "--recursive-errors=no", str(unit)],

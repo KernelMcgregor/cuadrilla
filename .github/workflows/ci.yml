@@ -37,7 +37,7 @@ jobs:
       - run: uv run ruff check
       - run: uv run ruff format --check
       - name: node --check on the dashboard's scripts
-        run: for f in src/orchestrator/web/static/*.js; do node --check "$f"; done
+        run: for f in src/agentd/web/static/*.js; do node --check "$f"; done
       - name: Links and the command's name in the docs
         run: uv run pytest tests/test_docs_links.py tests/test_command_name.py
 

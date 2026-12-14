@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from fakeprovider import FakeProvider
 
-from orchestrator.providers.codex import CodexProvider
+from agentd.providers.codex import CodexProvider
 
 
 class CodexStandIn(FakeProvider):

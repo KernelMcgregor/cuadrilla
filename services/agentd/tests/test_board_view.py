@@ -8,9 +8,9 @@ from pathlib import Path
 import pytest
 from starlette.testclient import TestClient
 
-from orchestrator import board
-from orchestrator.service import Orchestrator, OrchestratorError
-from orchestrator.web.app import app
+from agentd import board
+from agentd.service import Orchestrator, OrchestratorError
+from agentd.web.app import app
 
 ORIGIN = {"origin": "http://localhost"}
 

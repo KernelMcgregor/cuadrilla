@@ -8,10 +8,10 @@ import pytest
 from starlette.testclient import TestClient
 from typer.testing import CliRunner
 
-from orchestrator import cli, config, providers
-from orchestrator.core import setup
-from orchestrator.service import ORCHESTRATOR_ID, Orchestrator, OrchestratorError, cache_hint
-from orchestrator.web.app import app
+from agentd import cli, config, providers
+from agentd.core import setup
+from agentd.service import ORCHESTRATOR_ID, Orchestrator, OrchestratorError, cache_hint
+from agentd.web.app import app
 
 ORIGIN = {"origin": "http://localhost"}
 

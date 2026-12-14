@@ -3,8 +3,8 @@ the fake provider, which records the wirings it is given (fakeprovider.py)."""
 
 from __future__ import annotations
 
-from orchestrator.capabilities import Capability
-from orchestrator.providers.base import Support, Wiring
+from agentd.capabilities import Capability
+from agentd.providers.base import Support, Wiring
 
 FAKE_TOOL = Capability(
     name="fake-tool",

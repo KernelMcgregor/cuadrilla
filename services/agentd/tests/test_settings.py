@@ -6,11 +6,11 @@ from pathlib import Path
 import pytest
 from starlette.testclient import TestClient
 
-from orchestrator import providers, roles, settings
-from orchestrator.models import Agent
-from orchestrator.providers import RunContext, claude, codex, get
-from orchestrator.service import Orchestrator, OrchestratorError
-from orchestrator.web.app import app
+from agentd import providers, roles, settings
+from agentd.models import Agent
+from agentd.providers import RunContext, claude, codex, get
+from agentd.service import Orchestrator, OrchestratorError
+from agentd.web.app import app
 
 
 def answer(orch: Orchestrator, agent_id: str) -> str:
