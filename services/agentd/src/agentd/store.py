@@ -177,6 +177,27 @@ CREATE TABLE IF NOT EXISTS decisions (
     note TEXT
 );
 CREATE INDEX IF NOT EXISTS decisions_state ON decisions(state, id);
+-- Messages between agents (messages.py); a table of its own, unknown to older code. A message
+-- waits in the recipient's inbox until a run delivers it (delivered_run_id, delivered_at) or
+-- its sender withdraws it (withdrawn_at). team_lead_id: the lead whose team it belongs to;
+-- mode: 'queued' | 'blocking'; contract_flag: 1 for a question about a shared contract;
+-- attachment_path: a file for anything longer than the body. Plain text ids, no foreign key.
+CREATE TABLE IF NOT EXISTS messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project TEXT,
+    team_lead_id TEXT,
+    sender_id TEXT NOT NULL,
+    recipient_id TEXT NOT NULL,
+    body TEXT NOT NULL,
+    attachment_path TEXT,
+    mode TEXT NOT NULL DEFAULT 'queued',
+    contract_flag INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    delivered_run_id INTEGER,
+    delivered_at TEXT,
+    withdrawn_at TEXT
+);
+CREATE INDEX IF NOT EXISTS messages_inbox ON messages(recipient_id, delivered_at);
 -- The task board of each project (board.py); a table of its own, unknown to older code.
 -- state: 'idea' | 'ready' | 'in_progress' | 'done'; position: order within one state of one
 -- project; agent_id, branch: optional links (plain text, no foreign key).
