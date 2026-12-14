@@ -172,7 +172,12 @@ export class ServiceSupervisor {
         return;
       }
       const restarting = this.status.state === "running" || this.status.state === "restarting";
-      this.set({ state: restarting ? "restarting" : "starting", version: null });
+      this.set({
+        state: restarting ? "restarting" : "starting",
+        version: null,
+        owned: this.childAlive,
+        pid: this.childAlive ? this.child!.pid : null,
+      });
       await this.pause(backoff(failures));
       if (this.stopped) return;
       if (await this.startChild()) failures = 0;

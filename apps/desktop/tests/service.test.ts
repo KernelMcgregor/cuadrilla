@@ -9,6 +9,7 @@ import {
   classify,
   type Child,
   type ServiceState,
+  type ServiceStatus,
   ServiceSupervisor,
   type SpawnSpec,
 } from "../src/main/service";
@@ -161,10 +162,16 @@ describe("ServiceSupervisor", () => {
     const world = new FakeWorld();
     const { supervisor, states } = supervise(world);
     await until(() => supervisor.current.state === "running");
+    const restarting: ServiceStatus[] = [];
+    supervisor.onStatus((status) => {
+      if (status.state === "restarting") restarting.push(status);
+    });
     world.child!.exit();
     await until(() => world.children.length === 2 && supervisor.current.state === "running");
     expect(states).toEqual(["starting", "running", "restarting", "running"]);
     expect(supervisor.current.pid).toBe(101);
+    // The dead process is not shown while the next one starts.
+    expect(restarting[0]).toMatchObject({ owned: false, pid: null });
   });
 
   it("restarts a service it started that stops answering", async () => {
