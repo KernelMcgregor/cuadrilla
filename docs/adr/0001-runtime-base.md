@@ -46,8 +46,8 @@ Revisit when either holds:
 - Milestone 1's benchmark shows per-turn process start-up or session reloads costing too much
   (time to deliver a message, or tokens spent reloading context).
 - Anthropic answers the subscription question for the Agent SDK in a way that keeps a personal
-  tool's claude.ai sign-in usable. Until then a move to the SDK is not an option; the question is
-  open with Anthropic support.
+  tool's claude.ai sign-in usable. Until then a move to the SDK is not an option; the question has
+  not been answered and is to be raised with Anthropic support.
 
 ## Consequences
 
