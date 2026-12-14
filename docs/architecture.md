@@ -2,6 +2,7 @@
 
 How openfleet works at run time, its platform support and limitations, and how the code is
 laid out.
+The functions behind each part, with lines: [codebase-map.md](codebase-map.md).
 
 - [How it works at run time](#how-it-works-at-run-time)
   - [Processes](#processes)
