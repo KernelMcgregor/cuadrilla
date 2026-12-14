@@ -108,6 +108,9 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Changed
 
+- A role file's `model` now wins over the project and global tier settings; it used to be
+  the last resort. A role file of your own that names a model runs on it even where a tier
+  setting names another ([configuration.md](docs/configuration.md#precedence)).
 - The packaged `reviewer` role runs on Claude with Sonnet, whatever the worker tier says
   and on a project of another provider too, unless the request names a provider; override
   the role file to change it ([configuration.md](docs/configuration.md#packaged-roles)).
