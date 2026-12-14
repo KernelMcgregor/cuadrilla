@@ -295,8 +295,8 @@ fails with the reason. After that it keeps its provider until it is
 conversation and board dispatch name none. An existing lead keeps its provider until it is
 moved; a request that names another one gets a note that says so.
 
-A role's `model` applies only to agents of the role's own provider (or to every agent when the
-role names no provider): a Claude model name means nothing to Codex.
+A role's `model`, `effort` and `advisor` apply only to agents of the role's own provider (or to
+every agent when the role names no provider): a Claude model name means nothing to Codex.
 
 ## A project's default provider
 

@@ -344,6 +344,8 @@ class ClaudeProvider:
             argv += ["--model", ctx.model]
         if ctx.effort:
             argv += ["--effort", ctx.effort]
+        if ctx.advisor:  # a hidden option; the CLI drops an advisor weaker than the model
+            argv += ["--advisor", ctx.advisor]
         extra_argv, extra_env = wired(ctx.wirings)
         argv += extra_argv
         if ctx.system_prompt:

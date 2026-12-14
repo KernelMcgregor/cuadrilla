@@ -153,8 +153,8 @@ A role is a Markdown file with frontmatter: packaged in `roles/`, overridden in
 
 | What | Where |
 | --- | --- |
-| The `Role` fields (`lead`, `worktree`, `provider`, `model`, loadout keys) | [`roles.py:36`](../services/agentd/src/agentd/roles.py#L36) `Role` |
-| Lookup: project, home, packaged | [`roles.py:172`](../services/agentd/src/agentd/roles.py#L172) `load` |
+| The `Role` fields (`lead`, `worktree`, `provider`, `model`, `effort`, `advisor`, loadout keys) | [`roles.py:39`](../services/agentd/src/agentd/roles.py#L39) `Role` |
+| Lookup: project, home, packaged | [`roles.py:179`](../services/agentd/src/agentd/roles.py#L179) `load` |
 | Loadout keys (tools, MCP, setting sources, memory, …) | [`loadout.py:62`](../services/agentd/src/agentd/loadout.py#L62) `KEYS` |
 | What a role that declares nothing gets | [`loadout.py:78`](../services/agentd/src/agentd/loadout.py#L78) `FALLBACK` |
 | Layering: project file, home file, frontmatter, fallback | [`loadout.py:213`](../services/agentd/src/agentd/loadout.py#L213) `resolve` |
@@ -169,15 +169,17 @@ role sees the same skills.
 
 ## Model resolution
 
-The model and effort of a turn come from, first hit wins: the agent's own value, the
-project's settings, the global settings, then the role's `model`. Settings are keyed by
-**tier** (`orchestrator`, `lead`, `worker`) and provider, not by role.
+The model and effort of a turn come from, first hit wins: the agent's own value, the role's
+`model` and `effort` (for agents of the role's provider), the project's settings, then the
+global settings. Settings are keyed by **tier** (`orchestrator`, `lead`, `worker`) and
+provider; a per-role value lives in the role file. The role's `advisor` alone sets Claude's
+`--advisor`.
 
 | What | Where |
 | --- | --- |
-| The tiers | [`settings.py:45`](../services/agentd/src/agentd/settings.py#L45) `TIERS` |
-| An agent's tier | [`settings.py:81`](../services/agentd/src/agentd/settings.py#L81) `tier_of` |
-| Resolve model and effort for a turn | [`settings.py:243`](../services/agentd/src/agentd/settings.py#L243) `resolve` |
+| The tiers | [`settings.py:48`](../services/agentd/src/agentd/settings.py#L48) `TIERS` |
+| An agent's tier | [`settings.py:84`](../services/agentd/src/agentd/settings.py#L84) `tier_of` |
+| Resolve model, effort and advisor for a turn | [`settings.py:246`](../services/agentd/src/agentd/settings.py#L246) `resolve` |
 | Where the runner uses it | [`runner.py:255`](../services/agentd/src/agentd/runner.py#L255) `settings.resolve` |
 | What the dashboard and `get_agent` show | [`core/setup.py:150`](../services/agentd/src/agentd/core/setup.py#L150) `effective` |
 | Per-agent overrides | [`core/setup.py:196`](../services/agentd/src/agentd/core/setup.py#L196) `set_overrides` |
@@ -214,7 +216,7 @@ principle 1). Each point below is where the change starts, not a design.
 2. **Messaging tools for workers.** Workers get no MCP server
    ([`runner.py:247`](../services/agentd/src/agentd/runner.py#L247) `mcp=mcp_server(agent)
    if role.lead else None`), and Claude's allow-list follows it
-   ([`providers/claude.py:367`](../services/agentd/src/agentd/providers/claude.py#L367)
+   ([`providers/claude.py:369`](../services/agentd/src/agentd/providers/claude.py#L369)
    `--allowedTools`). Give every team agent the server and cut the tool list per caller in
    [`mcp_server.py:753`](../services/agentd/src/agentd/mcp_server.py#L753) `main`, as
    `ORCHESTRATOR_TOOLS` is cut today. Sibling scope is a new check beside
@@ -249,19 +251,17 @@ principle 1). Each point below is where the change starts, not a design.
    `refusal`, installed by
    [`providers/claude.py:221`](../services/agentd/src/agentd/providers/claude.py#L221)
    `memory_settings`). The same hook can refuse `git commit` to non-leads (principle 6).
-7. **Per-role models.** [`settings.py:243`](../services/agentd/src/agentd/settings.py#L243)
-   `resolve` keys settings by tier, so a reviewer and a worker get the same model unless the
-   role file names one (the last resort, and only for the role's provider). Add a
-   per-role layer before the tier one, stored the way per-role capabilities are
-   ([`capabilities.py:400`](../services/agentd/src/agentd/capabilities.py#L400)
-   `resolve` reads `role_capabilities`), and show it in
-   [`core/setup.py:150`](../services/agentd/src/agentd/core/setup.py#L150) `effective`.
+7. **Per-role models.** Done in #19:
+   [`settings.py:246`](../services/agentd/src/agentd/settings.py#L246) `resolve` puts the
+   role file's `model`, `effort` and `advisor` before the tier settings. A per-role layer in
+   the settings themselves (stored the way `role_capabilities` are, with a command and a
+   dashboard field) is still open.
 
 ## Extension points for M2
 
 1. **Workflows.** A workflow decides the lead's model, the workers' models and advisor, and
    permission defaults for one task. Workflow files can be found as roles are
-   ([`roles.py:172`](../services/agentd/src/agentd/roles.py#L172) `load`: project,
+   ([`roles.py:179`](../services/agentd/src/agentd/roles.py#L179) `load`: project,
    home, packaged) and layered as loadouts are
    ([`loadout.py:213`](../services/agentd/src/agentd/loadout.py#L213) `resolve`).
    The choice is made where a task's lead is created

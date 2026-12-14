@@ -9,6 +9,12 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- Per-role models and the advisor. A role file's `model` and new `effort` now win over the
+  tier settings (for agents of the role's provider), and its new `advisor` field turns on
+  Claude Code's advisor tool with that model (`--advisor`). New packaged roles: `explorer`
+  and `test-runner` (Claude, Haiku, read-only) and `curator` (Claude, Sonnet, edits the
+  knowledge base in `.knowledge/`) ([configuration.md](docs/configuration.md#precedence),
+  [the advisor](docs/configuration.md#the-advisor)).
 - OpenCode (`opencode`, 2.2.3 or later; tested with 2.3.2) is the third supported harness,
   after Claude Code and Codex: projects and agents can run on it, and `spartito providers`
   checks its version, lists its models (outside any project) and reads which providers are
@@ -102,6 +108,9 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Changed
 
+- The packaged `reviewer` role runs on Claude with Sonnet, whatever the worker tier says
+  and on a project of another provider too, unless the request names a provider; override
+  the role file to change it ([configuration.md](docs/configuration.md#packaged-roles)).
 - Renamed to the working name openfleet: the command is `openfleet` (was `spartito`), and the
   Python package and distribution are `agentd` (were `orchestrator` and `spartito`), so every
   process runs `<python> -m agentd`. The window, notifications and messages say openfleet; the
