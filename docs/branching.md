@@ -18,20 +18,27 @@ main
 2. **Each issue gets a short branch from the task branch:** `<kind>/<issue>-<slug>`, where kind is
    `feat`, `fix`, `docs`, `test`, `refactor` or `chore`, matching conventional commits.
 3. **Each issue's PR targets the task branch, not `main`.** Its body says `Closes #<issue>` and
-   `Part of #<epic>`. The Claude review runs on it, and fixes go onto the same branch.
+   `Part of #<epic>`. The Claude review runs when it opens and on every push. The agent loops on
+   its own: it fixes what the review flags, replies on each thread, pushes, and waits for the next
+   review, until the review says `REVIEW RESULT: no blockers` and CI is green (at most 3 rounds,
+   then it hands over). Then the agent merges it into the task branch.
 4. **When an issue PR merges into the task branch,** `.github/workflows/project-board.yml` closes
    the issue (GitHub only closes linked issues on merges into the default branch) and comments where
    it went.
 5. **Keep the task branch current.** If `main` moves while a task is open, merge `main` into the
    task branch in its own PR (`chore/<slug>-sync-main`), never with a force-push.
-6. **When every sub-issue is merged, open the task PR:** `task/<slug>` into `main`. Its body lists
-   `Closes #<epic>` and the issues it carries (`Includes #12, #13, #14`). The Claude review looks at
-   the whole branch. Only you merge into `main`.
+6. **When every sub-issue is merged, the agent opens the task PR:** `task/<slug>` into `main`. Its
+   body lists `Closes #<epic>` and the issues it carries (`Includes #12, #13, #14`). The review loop
+   runs on the whole branch; the agent stops at "ready to merge". Only you merge into `main`.
 7. **Small fixes with no task** may go straight from `fix/<n>-<slug>` to `main`.
 8. **Branches are cleaned up by CI.** `.github/workflows/branch-cleanup.yml` deletes a branch when its
    PR closes, and keeps any branch that still has an open PR, or an open PR based on it, so a task
    branch survives until its own PR merges. Claude Code sessions can't delete remote branches;
    don't try.
+
+## One worktree per issue
+
+Each issue's agent works in its own git worktree under `.claude/worktrees/issue-<N>/` (gitignored), so you can run several issues at once from one clone. The `work-an-issue` skill moves the session into the worktree before branching. To start one yourself: `claude --worktree issue-<N>`, then type `Work issue #<N>`. Remove a worktree after its PR merges with `git worktree remove .claude/worktrees/issue-<N>`.
 
 ## Who does what
 
@@ -40,9 +47,9 @@ main
 | Create the epic and sub-issues | Proposes them in a plan | Approve |
 | Cut `task/<slug>` from `main` | Yes, when starting the first issue of a task | |
 | Issue branch, commits, PR into the task branch | Yes | |
-| Review | The Claude review on every PR; the agent fixes what it flags | Read and comment if you want |
-| Merge an issue PR into the task branch | | Yes (or allow the agent to, per task) |
-| Open the task PR into `main` | Yes, when all sub-issues are merged | |
+| Review | The Claude review on every push; the agent fixes, replies and loops until clean | Only if the agent hands over after 3 rounds |
+| Merge an issue PR into the task branch | Yes, once the review is clean and CI is green | |
+| Open the task PR into `main` | Yes, when all sub-issues are merged, and runs the review loop on it | |
 | Merge into `main` | Never | Yes |
 
 ## Commands
