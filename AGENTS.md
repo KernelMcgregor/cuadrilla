@@ -105,6 +105,8 @@ for f in src/orchestrator/web/static/*.js; do node --check "$f"; done
 
 - `CONTRIBUTING.md`: setup, checks, conventions, pull requests.
 - `docs/architecture.md`: processes, state, code layout, layers, limitations.
+- `docs/codebase-map.md`: where things are in the code, with lines, and where M1 and M2
+  plug in. Agents' short version: `.knowledge/map.md`.
 - `docs/concepts.md`: orchestrator, leads, roles, worktrees, turns.
 - `docs/usage.md`: every command and option, the dashboard.
 - `docs/configuration.md`: model and effort, settings, loadout, roles, providers, files.
