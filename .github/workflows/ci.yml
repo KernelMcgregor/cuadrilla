@@ -48,11 +48,9 @@ jobs:
       matrix:
         # macOS with the extras (pyobjc and pywebview install without a display); Linux
         # without: there `app` is PyQt6 and Qt WebEngine, which no test needs.
-        include:
-          - os: ubuntu-latest
-            sync: uv sync --locked
-          - os: macos-latest
-            sync: uv sync --locked --extra app --extra menubar
+        # macOS runs only where code reaches main (pushes to main, PRs into main): macOS
+        # runners are scarce, and a queued job must not hold up issue PRs into task branches.
+        include: ${{ fromJSON((github.event_name == 'push' || github.base_ref == 'main') && '[{"os":"ubuntu-latest","sync":"uv sync --locked"},{"os":"macos-latest","sync":"uv sync --locked --extra app --extra menubar"}]' || '[{"os":"ubuntu-latest","sync":"uv sync --locked"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
