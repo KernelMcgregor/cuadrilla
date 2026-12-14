@@ -1,0 +1,54 @@
+# Map of the agent runtime
+
+The short version of `docs/codebase-map.md`, for agents. The full map has line numbers and
+links. Paths are under `services/agentd/src/agentd/`; search for the symbol.
+
+## How a turn runs
+
+- `core/dispatch.py` `send` queues a `runs` row and starts `runner.py` in its own process.
+- `runner.py` `take_turn` waits (`wait_for_turn`, `Store.may_start`), then `execute` builds a
+  `RunContext` (prompt, `system_prompt`, model, loadout, MCP server) and calls the provider's
+  `invocation` (`providers/claude.py`).
+- When it ends, `core/lifecycle.py` `run_ended` checks for compaction and parent notifications.
+- Run kinds: `message`, `notification`, `compact` (`models.py`).
+
+## State
+
+- One SQLite database, `store.py` `SCHEMA`. Main tables: `agents` (with `parent_id`),
+  `runs`, `run_meta` (kind, sender, notify), `deliveries`, `events`, `settings`, `decisions`.
+- Schema changes are additive: new tables in `SCHEMA`, new columns in the `*_ADDED` lists.
+
+## Agents talking today
+
+- MCP server `orch` (`mcp_server.py`): `spawn_agent`, `send_message`, `wait_for_agents`,
+  `list_agents`, `request_decision`, board tools.
+- Only the orchestrator and lead roles get it (`runner.py`: `mcp=mcp_server(agent) if
+  role.lead else None`). Workers cannot message anyone.
+- `send_message` queues a turn on the target. A parent learns results from an automatic
+  `[orch notification]` turn (`notify.py`) or from `wait_for_agents` (`core/delivery.py`).
+- Scope: `core/access.py` `Caller` (own project only; `lineage` for ancestors).
+
+## Worktrees, roles, models
+
+- Worktree per agent by default (`core/dispatch.py` `create_agent`, `git.py` `add_worktree`);
+  `share_worktree_with` shares the `cwd` with no record of who owns which paths.
+- Roles: `roles/*.md`, overridable in `<project>/.orch/roles/` (`roles.py` `load`). What an
+  agent loads: `loadout.py` `resolve`.
+- Model and effort: `settings.py` `resolve`, keyed by tier (orchestrator, lead, worker) and
+  provider, with the role's `model` as the last resort.
+
+## Where M1 and M2 plug in
+
+- Messages table: `store.py` `SCHEMA`, beside `deliveries`.
+- Worker messaging tools: give workers the MCP server (`runner.py` `execute`), cut its tools
+  per caller in `mcp_server.py` `main`; sibling scope beside `Caller.own`.
+- Delivery at turn start: the `prompt=` line in `runner.py` `execute`, claimed like
+  `notify.py` `_begin`; a new run kind in `Store.may_start` for idle recipients.
+- Blocking delivery: modelled on `wait_for_agents`.
+- Team awareness: `runner.py` `system_prompt`.
+- Ownership: store owned paths (`AGENTS_ADDED`), enforce with a PreToolUse hook like
+  `memory_guard.py`.
+- Per-role models: a role layer in `settings.py` `resolve`.
+- Workflows (M2): files found like roles, chosen in `core/dispatch.py` `lead`/`spawn`.
+- Skill routing (M2): a per-agent loadout key; today skills come from the `project` setting
+  source and the `Skill` tool.

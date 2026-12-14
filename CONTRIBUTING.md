@@ -1,4 +1,4 @@
-# Contributing to Spartito
+# Contributing to openfleet
 
 Bug reports, fixes, documentation and features are welcome. For a larger feature, open an
 issue first to agree on the direction. Questions go to the repository's issues as well. New
@@ -11,10 +11,15 @@ You need Python 3.14, [uv](https://docs.astral.sh/uv/), `git` and, for the dashb
 scripts, `node`. Fork the repository on GitHub, then:
 
 ```sh
-git clone <your fork's URL> spartito
-cd spartito
+git clone <your fork's URL> openfleet
+cd openfleet/services/agentd
 uv sync
 ```
+
+The Python service is in `services/agentd/`, and the commands in this file run there; its
+paths (`src/`, `tests/`, `scripts/`) are relative to it. The repository's root is a pnpm and
+Turborepo workspace: with [pnpm](https://pnpm.io/) installed, `pnpm install` and then
+`pnpm lint` and `pnpm test` at the root run the checks below.
 
 `uv sync` is all the test suite needs. On macOS, `uv sync --extra app --extra menubar` adds the
 optional desktop packages, and with them one more test runs. On Linux the `app` extra
@@ -22,7 +27,7 @@ installs PyQt6 and PyQt6-WebEngine, which are GPL-3.0-only, plus about 200 MB of
 libraries, and no test needs them. They are optional dependencies, not part of this
 repository ([docs/desktop.md](docs/desktop.md#optional-dependencies)).
 
-**Run the tool from the checkout, never against your real state.** Spartito keeps its state
+**Run the tool from the checkout, never against your real state.** openfleet keeps its state
 in `~/.orchestrator/` unless `ORCH_HOME` says otherwise. If you develop against that
 directory, you can damage your own projects, agents and database. Point `ORCH_HOME` at a
 temporary directory in every shell you develop in, and switch desktop notifications off
@@ -32,27 +37,27 @@ you start there notifies on your desktop when it finishes:
 ```sh
 export ORCH_HOME="$(mktemp -d)"
 export ORCH_DESKTOP_NOTIFICATIONS=off
-uv run spartito --help
+uv run openfleet --help
 ```
 
-After `uv sync`, `uv run spartito` runs the checkout's own script (`.venv/bin/spartito`), which
-imports the package from `src/`. To check this, run `uv run which spartito`. If it shows
+After `uv sync`, `uv run openfleet` runs the checkout's own script (`.venv/bin/openfleet`), which
+imports the package from `src/`. To check this, run `uv run which openfleet`. If it shows
 another path, or the command is missing, run `uv sync` again, or use
-`uv run python -m orchestrator …`, which always runs the checkout's code. Do not develop
-with an installed `spartito` from your `PATH`. Be careful with `spartito service install`
-and `spartito app install`: a temporary home gets a service of its own, but the launcher
-always goes to the same place (`~/Applications/Spartito.app`, or `spartito.desktop` on
+`uv run python -m agentd …`, which always runs the checkout's code. Do not develop
+with an installed `openfleet` from your `PATH`. Be careful with `openfleet service install`
+and `openfleet app install`: a temporary home gets a service of its own, but the launcher
+always goes to the same place (`~/Applications/openfleet.app`, or `openfleet.desktop` on
 Linux) and replaces an existing one ([docs/desktop.md](docs/desktop.md)).
 
 ## Checks
 
-Every change must pass:
+Every change must pass, from `services/agentd/`:
 
 ```sh
 uv run pytest -n auto
 uv run ruff check
 uv run ruff format --check
-for f in src/orchestrator/web/static/*.js; do node --check "$f"; done
+for f in src/agentd/web/static/*.js; do node --check "$f"; done
 ```
 
 GitHub Actions runs them on every push to `master` and every pull request
@@ -87,7 +92,7 @@ Three tests guard the rules below:
   own layer or a lower one (interfaces > runner > core > domain > infra), without cycles; the
   list of exceptions may only shrink.
 - `tests/test_command_name.py`: nothing the tool starts or writes calls the command by name
-  (it runs `<python> -m orchestrator …`), and no text tells anyone to run the command under
+  (it runs `<python> -m agentd …`), and no text tells anyone to run the command under
   its old name ([Upgrading](docs/usage.md#upgrading-from-orch) is the one exception).
 
 ## Code conventions
@@ -113,7 +118,7 @@ Three tests guard the rules below:
 ## Documentation conventions
 
 - English, short and concrete. Details go in `docs/`; the README is a front page that links.
-- Every command and option shown must exist: check with `uv run spartito <command> --help`.
+- Every command and option shown must exist: check with `uv run openfleet <command> --help`.
 - Relative links are checked by `tests/test_docs_links.py`.
 
 ## Privacy in a public repository
@@ -149,14 +154,14 @@ Maintainers publish to PyPI from a version tag, through GitHub Actions:
 
 ## Licence
 
-Spartito is under the MIT licence ([LICENSE](LICENSE)). By contributing, you agree that your
+openfleet is under the MIT licence ([LICENSE](LICENSE)). By contributing, you agree that your
 contribution is licensed under the same terms. There is no contributor licence agreement.
 
 ## Reporting bugs
 
 Open an issue with:
 
-- the version (`spartito --version`), and for a checkout the commit you run
+- the version (`openfleet --version`), and for a checkout the commit you run
   (`git rev-parse --short HEAD`);
 - the platform and its version (macOS or the Linux distribution) and the Python version;
 - the provider CLI versions (`claude --version`, `codex --version`);
@@ -164,4 +169,4 @@ Open an issue with:
 - the relevant log excerpt, with private data removed. Each turn logs to
   `$ORCH_HOME/logs/run-<id>/` (default `~/.orchestrator/logs/`): the CLI's output, stderr,
   `result.md`. The service logs to `logs/web.log` on macOS and to the journal on Linux (see
-  `spartito service logs`); the window of `spartito app` to `logs/app.log`.
+  `openfleet service logs`); the window of `openfleet app` to `logs/app.log`.

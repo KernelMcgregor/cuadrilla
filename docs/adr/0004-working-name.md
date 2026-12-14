@@ -1,0 +1,52 @@
+# ADR 0004: The working name lives in one constant; the package is `agentd`
+
+**Status:** accepted, 2026-12-14
+
+## Context
+
+The code still carried Spartito's names: the command `spartito`, the distribution `spartito`,
+the Python package `orchestrator`, "Spartito" in the window, the notifications, launchd labels,
+bundle identifiers and the docs. The product's name, `openfleet`, is a working one and will
+change again (issue #4), so a rename should be cheap.
+
+## Decision
+
+- **The product's name is `config.PROJECT_NAME`** (`services/agentd/src/agentd/config.py`).
+  `config.SLUG` is derived from it and names the command (`config.CLI_NAME`), the launchd and
+  systemd label (`local.<slug>.web`), the launcher's bundle identifier (`local.<slug>.app`)
+  and desktop entry, the interpreter copy in the bundle, the notification identifiers and the
+  release check's `User-Agent`. Every text shown at run time names the product through these.
+  `tests/test_command_name.py` fails if any other string the package uses holds the name, if
+  pyproject's script is not `CLI_NAME`, or if the dashboard's fallback command differs from it.
+- **The Python package and distribution are `agentd`**, after their directory
+  `services/agentd`, not after the product. Every process and definition runs
+  `<python> -m agentd …`. They do not change when the product is renamed.
+- **These internal names stay** as they are, because changing them would break existing state
+  and there is no migration: the home `~/.orchestrator` and `orch.db`; the `ORCH_*` variables;
+  the `orch` MCP server and its `mcp__orch__` tools; the `[orch notification]` marker; a
+  project's `.orch/` folder; the agents' `orch/` branches; the role and agent id
+  `orchestrator` and the settings tier `orchestrator`; `"tool": "orchestrator"` in
+  `/api/ping`, which tells a running dashboard server apart; and the stored MCP server origin
+  `'spartito'` (`mcp.ORIGIN`), since rows of another origin are not wired.
+
+## What a future rename touches
+
+1. `config.PROJECT_NAME`.
+2. The key of `[project.scripts]` in `services/agentd/pyproject.toml` (a test pins it to
+   `CLI_NAME`), and pyproject's `description`.
+3. The fallback command in `web/static/app.js` and `web/static/board.js`, and the orchestrator's
+   role prompt `roles/orchestrator.md`, which names the tool (tests pin both).
+4. Prose: README, `docs/`, `CONTRIBUTING.md`, `ROADMAP.md`, `AGENTS.md`, the skills, and the
+   comments and docstrings of the package. A search and replace; no test depends on it.
+5. A line in `CHANGELOG.md`: an installed service and launcher keep the old label and must be
+   uninstalled with the old command first (`docs/usage.md`).
+
+## Consequences
+
+- An install made before this change runs `-m orchestrator` and stops working once the
+  checkout has the new code. `docs/usage.md#upgrading-to-the-distribution-name-agentd` gives
+  the steps.
+- The distribution `agentd` is not this project's on PyPI. `upgrade.PUBLISHED` is off, so the
+  release check asks nothing and `upgrade` names no index (#83).
+- Upstream's attribution bot and URLs (`spartito-dev[bot]`, `foszto/spartito`) are not
+  product names here; replacing them is #84.

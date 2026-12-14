@@ -9,8 +9,8 @@
 - [Environment variables](#environment-variables)
 - [Files](#files)
 
-Settings are stored in the database (`~/.orchestrator/orch.db`). `spartito config show` prints
-the global settings with their defaults, `spartito config show -p <project>` a project's
+Settings are stored in the database (`~/.orchestrator/orch.db`). `openfleet config show` prints
+the global settings with their defaults, `openfleet config show -p <project>` a project's
 overrides. Every setting can also be changed in the dashboard's **Models and effort** window.
 
 ## Model and effort
@@ -22,18 +22,18 @@ because model names and effort levels differ between providers:
 
 | tier | agents |
 |---|---|
-| `orchestrator` | the top-level orchestrator (Maestro), and `spartito chat` |
+| `orchestrator` | the top-level orchestrator (Maestro), and `openfleet chat` |
 | `lead` | project leads (every role with `lead: true` inside a project) |
 | `worker` | every other role: worker, planner, reviewer, tester, custom roles |
 
 ```sh
-spartito config set orchestrator --model opus --effort high
-spartito config set lead --model sonnet --effort medium
-spartito config set worker --model haiku --effort low
-spartito config set worker --provider codex --model gpt-6-luna
-spartito config set worker --provider opencode --model openrouter/openai/gpt-4.1-mini --effort high
-spartito config set worker --model sonnet -p my-app     # only in my-app
-spartito config set worker --model ""                   # clear the global worker model
+openfleet config set orchestrator --model opus --effort high
+openfleet config set lead --model sonnet --effort medium
+openfleet config set worker --model haiku --effort low
+openfleet config set worker --provider codex --model gpt-6-luna
+openfleet config set worker --provider opencode --model openrouter/openai/gpt-4.1-mini --effort high
+openfleet config set worker --model sonnet -p my-app     # only in my-app
+openfleet config set worker --model ""                   # clear the global worker model
 ```
 
 Effort levels: Claude `low`, `medium`, `high`, `xhigh`, `max`; Codex `low`, `medium`, `high`,
@@ -49,8 +49,8 @@ variant fails the turn with opencode's error.
 
 For each turn, the first value found applies:
 
-1. the agent's own value (`spartito spawn --model/--effort`, the dashboard's new-agent form,
-   `spartito model`, the agent header in the dashboard);
+1. the agent's own value (`openfleet spawn --model/--effort`, the dashboard's new-agent form,
+   `openfleet model`, the agent header in the dashboard);
 2. the project's setting for the agent's tier and provider;
 3. the global setting;
 4. the role's `model` frontmatter field (model only), and only for agents of the role's
@@ -59,16 +59,16 @@ For each turn, the first value found applies:
 5. nothing: the CLI's own default.
 
 Values are resolved when a turn starts, so a changed setting applies to existing agents from
-their next turn. `spartito chat` uses the global Claude setting of the `orchestrator` tier;
+their next turn. `openfleet chat` uses the global Claude setting of the `orchestrator` tier;
 `--model` and `--effort` override it.
 
 ### One agent
 
 ```sh
-spartito model fix-login-3f2a                         # effective, own and inherited values
-spartito model fix-login-3f2a --model opus --effort high
-spartito model fix-login-3f2a --model ""              # clear: the tier setting applies again
-spartito model orchestrator --effort high
+openfleet model fix-login-3f2a                         # effective, own and inherited values
+openfleet model fix-login-3f2a --model opus --effort high
+openfleet model fix-login-3f2a --model ""              # clear: the tier setting applies again
+openfleet model orchestrator --effort high
 ```
 
 A running turn keeps its model. In an existing session, a model change starts a new prompt
@@ -83,14 +83,14 @@ starting with `-`.
 
 | key | command | scope | default |
 |---|---|---|---|
-| tier values (model and effort) | `spartito config set <tier>` | global, project | none: the CLI's default |
-| `compact_at_tokens` | `spartito config compact-at <tokens>` | global, project | `256000` |
-| `archive_after_hours` | `spartito config archive-after <hours>` | global, project | `24` |
-| `keep_awake` | `spartito config keep-awake on\|off` | global | `on` |
-| `desktop_notifications` | `spartito config desktop-notifications on\|off` | global | `on` |
-| `bot_coauthor` | `spartito config bot-coauthor on\|off` | global | `on` |
-| `capabilities` | `spartito capabilities on\|off\|inherit <name> [-p <project>]` | global, project | none: each capability's default (off) |
-| `role_capabilities` | `spartito capabilities on\|off\|inherit <name> --role <role> [-p <project>]` | global, project | none |
+| tier values (model and effort) | `openfleet config set <tier>` | global, project | none: the CLI's default |
+| `compact_at_tokens` | `openfleet config compact-at <tokens>` | global, project | `256000` |
+| `archive_after_hours` | `openfleet config archive-after <hours>` | global, project | `24` |
+| `keep_awake` | `openfleet config keep-awake on\|off` | global | `on` |
+| `desktop_notifications` | `openfleet config desktop-notifications on\|off` | global | `on` |
+| `bot_coauthor` | `openfleet config bot-coauthor on\|off` | global | `on` |
+| `capabilities` | `openfleet capabilities on\|off\|inherit <name> [-p <project>]` | global, project | none: each capability's default (off) |
+| `role_capabilities` | `openfleet capabilities on\|off\|inherit <name> --role <role> [-p <project>]` | global, project | none |
 
 A project value overrides the global one. An empty value (`""`) clears a setting, so that the
 global value or the default applies; `0` or `off` turns compaction and archiving off.
@@ -98,9 +98,9 @@ global value or the default applies; `0` or `off` turns compaction and archiving
 ### Automatic compaction: `compact_at_tokens`
 
 ```sh
-spartito config compact-at 256k            # also 256000, 1M; 0 or off: never
-spartito config compact-at 400k -p my-app
-spartito config compact-at "" -p my-app    # inherit the global value again
+openfleet config compact-at 256k            # also 256000, 1M; 0 or off: never
+openfleet config compact-at 400k -p my-app
+openfleet config compact-at "" -p my-app    # inherit the global value again
 ```
 
 When an agent's turn ends successfully with its context above the threshold, a compaction is
@@ -113,8 +113,8 @@ the window). How compaction works, and when automatic compaction pauses:
 ### Automatic archiving: `archive_after_hours`
 
 ```sh
-spartito config archive-after 48           # 0 or off: never
-spartito config archive-after off -p my-app
+openfleet config archive-after 48           # 0 or off: never
+openfleet config archive-after off -p my-app
 ```
 
 Archives idle agents whose work is safe after that many idle hours. Leads and the
@@ -139,31 +139,31 @@ agent started by a lead does not notify you.
 Each notification is recorded as a notice in the database (kept for one day). Who shows it,
 the first of these that is there:
 
-- on macOS, Spartito's open window: it posts the notice when *Spartito* is allowed (a click
+- on macOS, openfleet's open window: it posts the notice when *openfleet* is allowed (a click
   opens the agent or decision), else shows it inside the window (a banner, the Dock's badge);
-- with no window that may post, the launcher's app, once *Spartito* is allowed: started
+- with no window that may post, the launcher's app, once *openfleet* is allowed: started
   hidden, it posts the notice;
-- an open dashboard page (a tab, the installed app, or the browser window of `spartito app`) that
+- an open dashboard page (a tab, the installed app, or the browser window of `openfleet app`) that
   is allowed to show notifications: the **Enable notifications** button in its header, or
   **Models and effort** › **Notifications** › **Allow in this browser**. It shows them as
   Web Notifications, and a click opens the agent or the decision. It counts while it has
   polled within the last 15 seconds; on Linux it comes first, then `notify-send`. The native
-  window of `spartito app` is not such a page: it has no **Enable notifications** button, and
-  Spartito shows the notifications itself there (on Linux with `notify-send`);
+  window of `openfleet app` is not such a page: it has no **Enable notifications** button, and
+  openfleet shows the notifications itself there (on Linux with `notify-send`);
 - with a launcher that may post or a window, but none of these able to take it now: the
   notice waits, and the window shows it when it next opens;
 - otherwise, on macOS, `osascript` shows a plain notification, whose text ends with where to
-  look (`— open Spartito to answer`, `— open Spartito to see it`), as its click cannot open
-  Spartito.
+  look (`— open openfleet to answer`, `— open openfleet to see it`), as its click cannot open
+  openfleet.
 
-`spartito notices` lists how the recent ones were shown, by which process, and why.
+`openfleet notices` lists how the recent ones were shown, by which process, and why.
 Off, nothing is recorded and nothing is shown. Details, including hidden tabs, the launcher and
 Linux: [desktop.md](desktop.md#notifications-with-click-through).
 
 ### Bot co-author: `bot_coauthor`
 
 ```sh
-spartito config bot-coauthor off           # on: the default again
+openfleet config bot-coauthor off           # on: the default again
 ```
 
 On, the `Attribution` section of every agent's system prompt, and of the orchestrator's
@@ -176,10 +176,10 @@ Co-Authored-By: spartito-dev[bot] <355965793+spartito-dev[bot]@users.noreply.git
 
 GitHub lists someone under a repository's Contributors when a commit's co-author trailer
 carries the email of a GitHub account. A trailer such as
-`Co-Authored-By: <model> via Spartito <noreply@anthropic.com>` credits only the account of that
-email; the address above is the one of Spartito's GitHub App bot, so with it Spartito is listed
+`Co-Authored-By: <model> via openfleet <noreply@anthropic.com>` credits only the account of that
+email; the address above is the one of openfleet's GitHub App bot, so with it openfleet is listed
 too. Off, the section is what it was before this setting: the pull request line and
-` via Spartito` stay, the bot's trailer is left out. Where an organization's managed settings
+` via openfleet` stay, the bot's trailer is left out. Where an organization's managed settings
 prescribe the attribution lines, they take precedence either way: the agent uses exactly those
 lines and adds no bot trailer. What the section says: [concepts.md](concepts.md#agents-and-roles).
 
@@ -187,7 +187,7 @@ The setting is read when a turn starts, so a change applies to turns started aft
 headless Claude agent gets the section with every turn, so its next turn follows the new value.
 A Codex agent gets its role prompt and the section only in the first turn of its session and
 keeps that version: an existing Codex agent goes on as it started, and new agents follow the
-new value. A running `spartito chat` session keeps the section it started with; start the
+new value. A running `openfleet chat` session keeps the section it started with; start the
 session again for the new value.
 
 ### Capabilities: `capabilities` and `role_capabilities`
@@ -195,12 +195,12 @@ session again for the new value.
 Which capabilities agents get, such as `chrome` (Claude in Chrome): `capabilities` is a
 `{"chrome": true}` object, `role_capabilities` one such object per role
 (`{"reviewer": {"chrome": false}}`); `false` turns one off, a name that is missing inherits.
-An MCP server added in Spartito is named `mcp:<name>` there (`{"mcp:docs-db": true}`,
+An MCP server added in openfleet is named `mcp:<name>` there (`{"mcp:docs-db": true}`,
 [mcp.md](mcp.md)).
 The levels apply per capability, from the default over the global and the project's setting
 to the role's (the project's entry for a role before the global one) and the agent's own, and a
-role's `false` is final. `spartito capabilities` lists them;
-`spartito config show` does not. All of it: [capabilities.md](capabilities.md).
+role's `false` is final. `openfleet capabilities` lists them;
+`openfleet config show` does not. All of it: [capabilities.md](capabilities.md).
 
 ### Review rounds
 
@@ -214,7 +214,7 @@ this, override the `lead` role (see [Roles](#roles)).
 A budget limits what the recorded turns may cost: one global budget, counting every agent and
 the orchestrator, and one per project, counting that project's agents. Budgets are kept in a
 table of their own in the database, not among the settings, and are set with
-`spartito budget set` ([usage.md](usage.md#cost-and-budgets)); the dashboard's **Cost** view
+`openfleet budget set` ([usage.md](usage.md#cost-and-budgets)); the dashboard's **Cost** view
 shows them.
 
 | field | values | default |
@@ -245,9 +245,9 @@ shows them.
   message turn of any agent the budget counts (Maestro, a lead, a worker) is refused before
   its CLI starts: it ends as failed, with an error that names the budget and says that
   changing it is the owner's decision. The error reaches the parent agent, so it does not
-  spell out the commands; you raise the budget with `spartito budget set AMOUNT`, turn the
-  stop off with `spartito budget set --no-hard-stop` or remove it with
-  `spartito budget remove`, with `-p PROJECT` for a project's budget. A running turn is never
+  spell out the commands; you raise the budget with `openfleet budget set AMOUNT`, turn the
+  stop off with `openfleet budget set --no-hard-stop` or remove it with
+  `openfleet budget remove`, with `-p PROJECT` for a project's budget. A running turn is never
   stopped. Notification turns (a parent told that its agents finished) and compactions still
   run, so no parent is left waiting. With no budget, or the stop off, turns run as without
   budgets. The hard stop is a spending brake, not a security boundary: an agent with a shell
@@ -271,7 +271,7 @@ If you rely on `~/.claude/settings.json` or on Codex's
 | key | values | CLI flag |
 |---|---|---|
 | `tools` | comma-separated built-in tools; `default` = the CLI's default set; `none` = no built-in tools. MCP tools are not affected. | `--tools` |
-| `mcp` | `strict` = only the `orch` server (lead roles) and the [MCP servers added in Spartito](mcp.md) that are on for the turn; `inherit` = also user, project, plugin and claude.ai connector servers (not from a project's own files, see [below](#overrides-loadouttoml)) | `--strict-mcp-config` |
+| `mcp` | `strict` = only the `orch` server (lead roles) and the [MCP servers added in openfleet](mcp.md) that are on for the turn; `inherit` = also user, project, plugin and claude.ai connector servers (not from a project's own files, see [below](#overrides-loadouttoml)) | `--strict-mcp-config` |
 | `setting_sources` | `project,local` = without the user level (user plugins, skills, commands, hooks), keeping the project's `CLAUDE.md` and `.claude/`; `user,project,local` = everything | `--setting-sources` |
 | `slash_commands` | `false` = no skills or slash commands at all, the project's included | `--disable-slash-commands` |
 | `codex_user_config` | `false` = Codex does not read `$CODEX_HOME/config.toml` (the login is kept) | `--ignore-user-config` |
@@ -320,7 +320,7 @@ configuration, which a project's `opencode.json` cannot lift:
 | `memory`, `tool_search`, `codex_user_config` | no effect |
 
 Every OpenCode turn also denies opencode's `question` tool (nobody answers), its tools that
-move sessions or manage worktrees (Spartito owns both), and access outside the worktree but
+move sessions or manage worktrees (openfleet owns both), and access outside the worktree but
 for the shared `.git`. These hold with your global opencode config too, and so do `tools`,
 the permission mode, and `mcp = strict`: the MCP servers of your global config stay refused.
 
@@ -380,7 +380,7 @@ setting_sources = "user,project,local"   # Claude: ~/.claude/settings.json appli
 codex_user_config = true                 # Codex: ~/.codex/config.toml applies again
 ```
 
-A model can also be set with `spartito config set` instead.
+A model can also be set with `openfleet config set` instead.
 
 **User-level plugins and skills.** A project that needs them turns the three layers back on;
 `tools` is set per role, so `Skill` must be added to every role that uses skills. The MCP
@@ -414,7 +414,7 @@ Claude Code can load MCP tools on demand: it sends their names, and a tool's sch
 the model has looked it up with the built-in tool `ToolSearch`. It does so only when
 `ToolSearch` is among the built-in tools: with a `tools` list that leaves it out, every MCP
 tool's full schema goes with every request. The CLI's default set (`tools = default`) has it.
-`tool_search` decides when Spartito adds it to a role's list:
+`tool_search` decides when openfleet adds it to a role's list:
 
 | value | `ToolSearch` is added | the `orch` tools of a lead |
 |---|---|---|
@@ -425,7 +425,7 @@ tool's full schema goes with every request. The CLI's default set (`tools = defa
 Nothing is added with `tools = default` or to a list that names `ToolSearch` already.
 `tools = none` gets `ToolSearch` alone under the same rule, since without it the MCP tools
 would all load upfront. Under `auto`, a turn without such a capability runs with the same
-flags as before. `spartito chat` has no capabilities, so only `always` adds it there. Spartito
+flags as before. `openfleet chat` has no capabilities, so only `always` adds it there. openfleet
 neither sets nor removes `ENABLE_TOOL_SEARCH`: a value in its environment reaches the CLI and
 keeps applying (`false`, for example, removes `ToolSearch` even from a list that names it).
 Codex is not affected.
@@ -446,17 +446,17 @@ turn:
 ### Notes
 
 - The flags are passed on every turn, resumed ones included.
-- `spartito chat` uses the `orchestrator` role's loadout, with only the home-level
-  `loadout.toml` applied. `Bash` is always kept (for `spartito` commands), and slash commands stay
+- `openfleet chat` uses the `orchestrator` role's loadout, with only the home-level
+  `loadout.toml` applied. `Bash` is always kept (for `openfleet` commands), and slash commands stay
   on so that `/compact`, `/clear`, `/model` and `/context` work; `slash_commands` affects only
   headless agents.
 - With Codex and `codex_user_config = false`, the model, MCP servers and plugins of the user
-  configuration are not loaded (the model is Codex's default unless set in Spartito), and the
+  configuration are not loaded (the model is Codex's default unless set in openfleet), and the
   lead roles' `orch` tools run without approval.
 - **`memory`** keeps Claude Code's memory (one file per fact and a `MEMORY.md` index) usable
   for the orchestrator and the leads; a lead's memory is the project's, shared with your own
   interactive sessions there. Only `Write` and `Edit` are confined, not `Bash`. It has no
-  effect when `tools` already grants a writing tool (`default` does), in `spartito chat`, or with
+  effect when `tools` already grants a writing tool (`default` does), in `openfleet chat`, or with
   Codex. It takes effect only when the session's hooks are proven to run: the prompt is sent
   after a marker file written by the hook appears. If hooks are disabled (`disableAllHooks`,
   the policy `allowManagedHooksOnly`), the turn restarts without `Write`/`Edit`; this is
@@ -475,13 +475,13 @@ A role is a Markdown file: frontmatter, then the prompt. Lookup order, first hit
 
 1. `<project>/.orch/roles/<name>.md`
 2. `~/.orchestrator/roles/<name>.md`
-3. the packaged roles (`src/orchestrator/roles/`)
+3. the packaged roles (`src/agentd/roles/`)
 
 A file with the name of a packaged role overrides it completely: copy the packaged file and
-change it, rather than writing only the keys that differ. `spartito roles` lists the packaged roles
+change it, rather than writing only the keys that differ. `openfleet roles` lists the packaged roles
 and those in `~/.orchestrator/roles/` (whether each is a lead role, and whether it works in a
 worktree or the checkout); it has no project option and does not list roles under
-`<project>/.orch/roles/`. Those are still used by `spartito spawn -p <project> -r <name>` and are
+`<project>/.orch/roles/`. Those are still used by `openfleet spawn -p <project> -r <name>` and are
 listed for agents by the MCP tool `list_roles(project)`.
 
 ### Frontmatter
@@ -527,27 +527,27 @@ optional value expressed as nullable or as an empty list.
 
 A new agent's provider is, first hit wins: `--provider` (or `provider` in `spawn_agent` and
 `ask_project_lead`, or the dashboard's choice), the role's `provider`, the project's default
-(`spartito project add --provider`, default: the first available provider; changed with
-`spartito project provider`). An explicit provider must be available here
-(`spartito providers`). When the role's or the project's is not, the agent runs on the first available one
+(`openfleet project add --provider`, default: the first available provider; changed with
+`openfleet project provider`). An explicit provider must be available here
+(`openfleet providers`). When the role's or the project's is not, the agent runs on the first available one
 in the order `claude`, `codex`, `opencode`, then the providers of `ORCH_PROVIDERS`; the reply and the
 agent's log say so. The orchestrator agent uses the provider chosen before its first message
-(`spartito model orchestrator --provider`), else the `provider` of the `orchestrator` role (an
+(`openfleet model orchestrator --provider`), else the `provider` of the `orchestrator` role (an
 override in `~/.orchestrator/roles/orchestrator.md`), else the first available one; it is fixed
 when the agent is first created (by its first message, or by setting its model, effort or
-provider), until it is moved with `spartito model orchestrator --provider`. A moved agent
+provider), until it is moved with `openfleet model orchestrator --provider`. A moved agent
 continues its last conversation on the new provider, or starts one there; nothing is carried
-over between providers. `spartito chat` always runs Claude Code. All of it, with the
+over between providers. `openfleet chat` always runs Claude Code. All of it, with the
 availability check: [providers.md](providers.md).
 
 Claude agents run with `--permission-mode auto`, Codex agents in the `workspace-write`
 sandbox. OpenCode agents run in its `default` mode: a request that would ask for approval is
 rejected and the turn goes on; `auto` (`opencode run --auto`) approves such requests instead.
 OpenCode has no sandbox: only its own tools are held back, by the loadout's rules.
-`spartito spawn --permission <mode>` sets another mode for one agent.
+`openfleet spawn --permission <mode>` sets another mode for one agent.
 
 A new agent CLI can be added by implementing the `Provider` protocol
-(`src/orchestrator/providers/base.py`) and registering it in `providers/__init__.py`, or from
+(`src/agentd/providers/base.py`) and registering it in `providers/__init__.py`, or from
 outside with `ORCH_PROVIDERS="name=package.module:Class"`; its optional attributes:
 [providers.md](providers.md#other-providers).
 
@@ -563,14 +563,14 @@ no declarative pipeline layer.
 | `ORCH_PROVIDERS` | extra providers, `name=package.module:Class`, comma-separated |
 | `ORCH_CAPABILITIES` | extra capabilities, `package.module:attribute`, comma-separated ([capabilities.md](capabilities.md#adding-a-capability)) |
 | `ORCH_NOTIFY_DELAY` | seconds a notification turn waits to collect results (default 5) |
-| `ORCH_DESKTOP_NOTIFICATIONS` | `off` (or `0`, `false`, `no`): no desktop notification by any path; notices are still recorded, with the reason, in `spartito notices` ([desktop.md](desktop.md#notifications-with-click-through)). For CI and manual runs of a checkout |
-| `ORCH_AGENT_ID` | set by the runner for every command of an agent's turn: its own agent id. A `spartito` command run there acts as that agent ([capabilities.md](capabilities.md#giving-capabilities-from-agents)) |
+| `ORCH_DESKTOP_NOTIFICATIONS` | `off` (or `0`, `false`, `no`): no desktop notification by any path; notices are still recorded, with the reason, in `openfleet notices` ([desktop.md](desktop.md#notifications-with-click-through)). For CI and manual runs of a checkout |
+| `ORCH_AGENT_ID` | set by the runner for every command of an agent's turn: its own agent id. A `openfleet` command run there acts as that agent ([capabilities.md](capabilities.md#giving-capabilities-from-agents)) |
 | `ORCH_TURN_HOME` | set by the runner for an agent's turn: the home of the instance it belongs to. A process with it that works on another home shows no desktop notification |
 | `CODEX_HOME` | read for Codex rollout files and `config.toml` (Codex's own variable) |
 | `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `OPENCODE_DB` | where opencode finds its config, its data and its database (opencode's own variables); passed on to turns and to the `orch` MCP server of leads |
-| `PYWEBVIEW_GUI` | the pywebview backend of `spartito app` on Linux (pywebview's own variable; default Qt) |
+| `PYWEBVIEW_GUI` | the pywebview backend of `openfleet app` on Linux (pywebview's own variable; default Qt) |
 
-The background service (`spartito service install`) keeps only `PATH`, `LANG`, `LC_*`, `ORCH_*`
+The background service (`openfleet service install`) keeps only `PATH`, `LANG`, `LC_*`, `ORCH_*`
 (not `ORCH_AGENT_ID`, `ORCH_TURN`, `ORCH_TURN_HOME` or `ORCH_DESKTOP_NOTIFICATIONS`),
 `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `OPENCODE_DB` from the
 shell it is installed from; run the install
@@ -586,17 +586,17 @@ The main files under `~/.orchestrator/` (or `$ORCH_HOME`):
 | `worktrees/<project>/<agent-id>/` | agents' worktrees |
 | `workspace/` | the orchestrator's working directory |
 | `roles/`, `loadout.toml` | your roles and loadout overrides |
-| `backups/` | backups made by `spartito state backup` and `restore` ([state.md](state.md)) |
+| `backups/` | backups made by `openfleet state backup` and `restore` ([state.md](state.md)) |
 | `logs/run-<id>/` | per turn: the CLI's output, stderr, `result.md`, `result.json` |
 | `logs/web.log` | output of the background service (macOS; emptied at install above 5 MB) |
 | `hooks-off/` | agents whose memory hook did not run (see [Loadout](#notes)) |
 | `run/web.json` | the running dashboard server: pid, host, port, start time |
-| `run/app.lock` | held by the open `spartito app` window |
+| `run/app.lock` | held by the open `openfleet app` window |
 | `run/page-notifier` | touched by a dashboard page that shows notifications |
 | `run/app-notifier`, `run/app-notifier.json` | the open native window's pid, start time and notification state |
 | `run/app-notify.json` | the launcher's app that may post notifications |
 | `run/private/` | readable by you only (0700): a turn's MCP configuration while it runs; OpenCode's files per agent (`agents/<agent-id>/`: the role prompt, the moved config home, the shell wrapper), removed with the agent; the directory `opencode models` runs in |
 | `run/notices/` | notices the busy database did not take yet (recorded by the next helper or poll) |
-| `logs/notices.log` | one line per step of each notification (see `spartito notices`) |
-| `run/app-profile/` | the browser profile of `spartito app` in Chromium app mode |
+| `logs/notices.log` | one line per step of each notification (see `openfleet notices`) |
+| `run/app-profile/` | the browser profile of `openfleet app` in Chromium app mode |
 | `run/app-webview/` | the native window's web storage (Linux; macOS WebKit keeps its own) |

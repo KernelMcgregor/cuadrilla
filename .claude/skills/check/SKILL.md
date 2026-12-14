@@ -3,7 +3,7 @@ name: check
 description: Runs the project's full check set (tests, ruff, dashboard scripts) and reads the result. Use before committing a change or when asked whether the branch is green.
 ---
 
-Run each command from the repository root, with a temporary `ORCH_HOME`, so that nothing
+Run each command from `services/agentd/` (the Python service), with a temporary `ORCH_HOME`, so that nothing
 touches the real `~/.orchestrator`, and with `ORCH_DESKTOP_NOTIFICATIONS=off`, so that a manual
 run in that home shows no desktop notification (pytest fakes them anyway):
 
@@ -13,7 +13,7 @@ export ORCH_DESKTOP_NOTIFICATIONS=off
 uv run pytest -n auto
 uv run ruff check
 uv run ruff format --check
-for f in src/orchestrator/web/static/*.js; do node --check "$f"; done
+for f in src/agentd/web/static/*.js; do node --check "$f"; done
 rm -rf "$ORCH_HOME"
 ```
 

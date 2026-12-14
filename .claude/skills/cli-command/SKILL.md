@@ -1,9 +1,9 @@
 ---
 name: cli-command
-description: How to add or change a `spartito` command or option. Use when the command line changes.
+description: How to add or change a `openfleet` command or option. Use when the command line changes.
 ---
 
-1. Commands are Typer functions in `src/orchestrator/cli.py` (groups such as `app`,
+1. Commands are Typer functions in `src/agentd/cli.py` (groups such as `app`,
    `service` and `board` are `typer.Typer` instances added with `app.add_typer`). A command
    calls the `Orchestrator` facade (`service.py`), never the store.
 2. Texts that tell someone to run the command name it through `config.CLI_NAME`. In f-strings,
@@ -13,7 +13,7 @@ description: How to add or change a `spartito` command or option. Use when the c
 
    ```sh
    export ORCH_HOME="$(mktemp -d)"
-   uv run python -m orchestrator <command> --help
+   uv run python -m agentd <command> --help
    rm -rf "$ORCH_HOME"
    ```
 

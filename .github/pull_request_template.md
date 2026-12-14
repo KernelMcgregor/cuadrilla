@@ -6,6 +6,9 @@ Closes #<issue>. Part of #<epic>.
 
 ## Checks
 
+In `services/agentd/` (or `pnpm lint` and `pnpm test` from the root):
+
+
 - [ ] `uv run pytest -n auto`
 - [ ] `uv run ruff check` and `uv run ruff format --check`
 - [ ] `spec-reviewer` run, blockers fixed
