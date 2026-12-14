@@ -39,6 +39,7 @@ LAYERS = {
     "decisions": "domain",  # self-contained feature owning its table
     "capabilities": "domain",  # the registry of agent capabilities and their resolution
     "mcp": "domain",  # MCP servers added in openfleet: entries, checks, what is shown
+    "skills": "domain",  # the skill registry: every skill an agent could be routed
     "store": "infra",
     "git": "infra",
     "providers": "infra",
