@@ -249,9 +249,11 @@ async def live_state(request: Request) -> Response:
     agent_id = request.query_params.get("agent")
     if not agent_id:
         return live.response(request, snapshot)
+    after = request.query_params.get("after")
     try:
+        if after is not None and not after.isdigit():
+            raise ValueError("'after' must be an event id, 0 for all")
         agent = await anyio.to_thread.run_sync(orch.agent, agent_id)
-        after = request.query_params.get("after")
         if after is None:
             latest = await anyio.to_thread.run_sync(lambda: orch.events(agent.id, tail=1))
             start = latest[-1].id if latest else 0

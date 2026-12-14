@@ -149,9 +149,11 @@ def test_an_unknown_agent_or_a_bad_cursor_is_refused_before_the_stream(
 ) -> None:
     unknown = client.get("/api/live?agent=nobody")
     bad = client.get("/api/live?agent=nobody&after=x")
+    negative = client.get("/api/live?agent=nobody&after=-1")
 
     assert unknown.status_code == 400 and "unknown agent" in unknown.json()["error"]
-    assert bad.status_code == 400
+    assert bad.status_code == 400 and "event id" in bad.json()["error"]
+    assert negative.status_code == 400 and "event id" in negative.json()["error"]
 
 
 def test_a_foreign_host_is_refused(client: TestClient) -> None:
