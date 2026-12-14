@@ -17,6 +17,8 @@ export interface Recording {
   accept?: string;
   status?: number;
   contentType?: string;
+  /** Response headers besides the content type, such as GitLab's `x-next-page`. */
+  headers?: Record<string, string>;
   response?: unknown;
 }
 
@@ -73,7 +75,9 @@ export function fakeFetch(baseUrl: string, recordings: Recording[]): FakeFetch {
     const text =
       typeof recording.response === "string" ? recording.response : JSON.stringify(recording.response ?? null);
     const response =
-      status === 204 ? new Response(null, { status }) : new Response(text, { status, headers: { "content-type": contentType } });
+      status === 204
+        ? new Response(null, { status })
+        : new Response(text, { status, headers: { ...recording.headers, "content-type": contentType } });
     // A real fetch sets the URL it answered; Octokit's paginator reads it.
     Object.defineProperty(response, "url", { value: url.href });
     return response;
