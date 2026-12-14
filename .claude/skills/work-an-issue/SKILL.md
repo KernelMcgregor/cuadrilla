@@ -30,7 +30,7 @@ Every issue runs in its own git worktree, so several agents can work from one cl
 - **Otherwise:** call the `EnterWorktree` tool with the name `issue-<N>`. It creates `.claude/worktrees/issue-<N>/` and moves this session into it. Do this before creating any branch or editing any file.
 - **No `EnterWorktree` tool available:** stop and ask the owner to restart the session with `claude --worktree issue-<N>`.
 
-Then set up the worktree (a fresh checkout has no virtual environment): `uv sync`.
+Then set up the worktree (a fresh checkout has no virtual environment): run `uv sync` in `services/agentd/` (in the root on a branch from before the M0 move, which has no `services/agentd/`).
 
 The worktree starts on a throwaway branch (`worktree-issue-<N>`); step 1b creates the real branch inside it. When you finish, leave the worktree in place: the owner removes it after the PR merges (`git worktree remove .claude/worktrees/issue-<N>`), or Claude Code offers to when the session ends.
 
@@ -39,8 +39,19 @@ The worktree starts on a throwaway branch (`worktree-issue-<N>`); step 1b create
 - **The issue has a parent epic with a task branch** (`task/<slug>`, named in the epic's body): branch from it. If the task branch doesn't exist yet and this is the epic's first issue, cut it from the latest `main` and push it, then add `Task branch: \`task/<slug>\`` to the epic's body.
 - **No epic** (a small fix): branch from `main`.
 
+**Bring `main` into the task branch first.** The Claude review skips itself when the PR's `claude-review.yml` differs from `main`'s, and the skill you are reading comes from your branch, so a task branch behind `main` means no review and stale instructions. If `main` has commits the task branch lacks, merge them in and push (a merge commit, never a force-push; no PR, because the PR's own review would skip itself):
+
 ```bash
 git fetch origin
+if [ -n "$(git rev-list origin/task/<slug>..origin/main)" ]; then
+  git switch -c sync-task origin/task/<slug> && git merge --no-edit origin/main \
+    && git push origin HEAD:task/<slug> && git fetch origin && git switch --detach && git branch -D sync-task
+fi
+```
+
+If the merge conflicts, run `git merge --abort` and stop (step 7): the owner resolves it. Then re-read this skill from the updated branch if the merge changed it.
+
+```bash
 git push origin origin/main:refs/heads/task/<slug>                     # only when creating the task branch
 git switch -c <kind>/<N>-<slug> origin/task/<slug>                      # or origin/main for a small fix
 ```
@@ -144,13 +155,15 @@ The Claude review runs on every push to the PR. Don't stop after opening the PR,
    ```
 
    The review is done when a comment contains `Reviewed commit: <your SHA>`; its last line is `REVIEW RESULT: no blockers` or `REVIEW RESULT: changes requested`.
+
+   **A green `review` check is not a review.** If the checks are done and there is no such comment, read the review job's log (`gh run view <run-id> --log | grep -i "workflow validation"`). A skip for workflow validation means your base is behind `main`: bring `main` into the task branch (step 1b), merge the task branch into your branch, push, and go back to 1. Any other missing review: wait one more round of the command above, then stop (step 7).
 2. **If changes are requested:** fix every blocker and should-fix item on the same branch (nits: fix if quick). Reply on each inline thread with what you changed: `gh api $R/pulls/$PR/comments/<id>/replies -f body='Fixed in <sha>: <what>.'`. If you disagree with a finding, reply with why instead of changing the code. Run the checks and `spec-reviewer`, commit, push. Go back to 1.
 3. **If CI fails:** read the failing job's log (`gh run view <run-id> --log-failed`) and fix the cause. If it's a known flaky test with an open issue (for example #72), re-run once: `gh run rerun <run-id> --failed`.
 4. **Stop after 3 review rounds** that still request changes, or CI that fails for a reason outside your change: comment on the PR and the issue with what's left, and stop (step 7). That's the only point where the owner needs to look.
 
 ## 5c. Merge into the task branch
 
-When the review of your latest commit says `REVIEW RESULT: no blockers` and every check passed:
+Only when a review comment for your latest commit (`Reviewed commit: <SHA>`) ends in `REVIEW RESULT: no blockers` and every check passed. No comment, no merge:
 
 - **Base is a task branch** (`task/<slug>`): merge it yourself, then post the step 5 report.
 

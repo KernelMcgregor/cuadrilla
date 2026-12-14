@@ -25,8 +25,10 @@ main
 4. **When an issue PR merges into the task branch,** `.github/workflows/project-board.yml` closes
    the issue (GitHub only closes linked issues on merges into the default branch) and comments where
    it went.
-5. **Keep the task branch current.** If `main` moves while a task is open, merge `main` into the
-   task branch in its own PR (`chore/<slug>-sync-main`), never with a force-push.
+5. **Keep the task branch current.** Before an agent branches from a task branch, it merges `main`
+   into it if `main` has moved, and pushes the merge commit (never a force-push). No PR: the Claude
+   review skips itself on a PR whose `claude-review.yml` differs from `main`'s, so a task branch
+   behind `main` gets no reviews. A merge that conflicts stops for you.
 6. **When every sub-issue is merged, the agent opens the task PR:** `task/<slug>` into `main`. Its
    body lists `Closes #<epic>` and the issues it carries (`Includes #12, #13, #14`). The review loop
    runs on the whole branch; the agent stops at "ready to merge". Only you merge into `main`.
