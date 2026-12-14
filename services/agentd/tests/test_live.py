@@ -70,7 +70,8 @@ def test_the_first_frame_is_the_state_that_api_state_returns(client: TestClient)
 def test_a_change_pushes_a_new_state_and_no_change_pushes_nothing(
     orch: Orchestrator, repo: Path
 ) -> None:
-    gen = live.frames(lambda: state(Orchestrator(), None, {}))  # type: ignore[arg-type]
+    facade = Orchestrator()  # one for the whole stream, as /api/live does
+    gen = live.frames(lambda: state(facade, None, {}))  # type: ignore[arg-type]
 
     async def run() -> tuple[str, str, list[str]]:
         await anext(gen)  # retry

@@ -239,11 +239,12 @@ def event_rows(rows: list[Any]) -> list[dict[str, Any]]:
 
 async def live_state(request: Request) -> Response:
     """`/api/live`: the state, and with `?agent=` that agent's new events, pushed as
-    server-sent events (live.py)."""
+    server-sent events (live.py). One facade for the whole stream: its ticks run one at a
+    time, and each opens its own database connection."""
     orch = Orchestrator()
 
     def snapshot() -> dict[str, Any]:
-        return state(Orchestrator(), request, {})
+        return state(orch, request, {})
 
     agent_id = request.query_params.get("agent")
     if not agent_id:
@@ -260,7 +261,7 @@ async def live_state(request: Request) -> Response:
         return live.refused(str(exc.args[0] if exc.args else exc))
 
     def new_events(cursor: int) -> list[dict[str, Any]]:
-        return event_rows(Orchestrator().events(agent.id, after=cursor))
+        return event_rows(orch.events(agent.id, after=cursor))
 
     return live.response(request, snapshot, agent.id, new_events, start)
 
