@@ -1,0 +1,206 @@
+{
+  "listReviewThreads": [
+    {
+      "method": "GET",
+      "path": "/projects/my-group%2Fmy-app/merge_requests/7",
+      "response": {
+        "iid": 7,
+        "title": "feat: dark theme",
+        "description": "",
+        "state": "opened",
+        "author": null,
+        "source_branch": "feat/dark-theme",
+        "target_branch": "main",
+        "sha": "5555555555555555555555555555555555555555",
+        "labels": [],
+        "assignees": [],
+        "reviewers": [],
+        "created_at": "2026-11-01T08:00:00.000Z",
+        "updated_at": "2026-11-02T08:00:00.000Z",
+        "web_url": "https://gitlab.com/my-group/my-app/-/merge_requests/7"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/projects/my-group%2Fmy-app/merge_requests/7/versions",
+      "response": [
+        {
+          "id": 302,
+          "head_commit_sha": "5555555555555555555555555555555555555555",
+          "base_commit_sha": "0000000000000000000000000000000000000000",
+          "start_commit_sha": "0000000000000000000000000000000000000000",
+          "created_at": "2026-11-02T08:00:00.000Z",
+          "state": "collected"
+        },
+        {
+          "id": 301,
+          "head_commit_sha": "3333333333333333333333333333333333333333",
+          "base_commit_sha": "0000000000000000000000000000000000000000",
+          "start_commit_sha": "0000000000000000000000000000000000000000",
+          "created_at": "2026-11-01T08:00:00.000Z",
+          "state": "collected"
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/projects/my-group%2Fmy-app/merge_requests/7/discussions",
+      "query": { "per_page": "100", "page": "1" },
+      "response": [
+        {
+          "id": "6a9c1750b37d513a43987b574953fceb50b03ce7",
+          "individual_note": false,
+          "notes": [
+            {
+              "id": 1201,
+              "type": "DiffNote",
+              "body": "Pushing onto a shared array changes it for every caller.",
+              "author": { "id": 2001, "username": "review-bot", "web_url": "https://gitlab.com/review-bot" },
+              "created_at": "2026-11-02T09:00:00.000Z",
+              "system": false,
+              "resolvable": true,
+              "resolved": false,
+              "position": {
+                "base_sha": "0000000000000000000000000000000000000000",
+                "start_sha": "0000000000000000000000000000000000000000",
+                "head_sha": "5555555555555555555555555555555555555555",
+                "old_path": "src/theme.ts",
+                "new_path": "src/theme.ts",
+                "position_type": "text",
+                "old_line": null,
+                "new_line": 2
+              }
+            },
+            {
+              "id": 1202,
+              "type": "DiffNote",
+              "body": "Good catch, will copy it first.",
+              "author": { "id": 1002, "username": "dev-two", "web_url": "https://gitlab.com/dev-two" },
+              "created_at": "2026-11-02T09:30:00.000Z",
+              "system": false,
+              "resolvable": true,
+              "resolved": false
+            }
+          ]
+        },
+        {
+          "id": "87805b7c09016a7058e91bdbe7b29d1f284a39e6",
+          "individual_note": false,
+          "notes": [
+            {
+              "id": 1101,
+              "type": "DiffNote",
+              "body": "Why rename this?",
+              "author": { "id": 1001, "username": "dev-one", "web_url": "https://gitlab.com/dev-one" },
+              "created_at": "2026-11-01T09:00:00.000Z",
+              "system": false,
+              "resolvable": true,
+              "resolved": true,
+              "position": {
+                "base_sha": "0000000000000000000000000000000000000000",
+                "start_sha": "0000000000000000000000000000000000000000",
+                "head_sha": "3333333333333333333333333333333333333333",
+                "old_path": "src/old-theme.ts",
+                "new_path": "src/themes.ts",
+                "position_type": "text",
+                "old_line": 10,
+                "new_line": 10
+              }
+            }
+          ]
+        },
+        {
+          "id": "3f2a0000000000000000000000000000000000aa",
+          "individual_note": false,
+          "notes": [
+            {
+              "id": 1301,
+              "type": "DiscussionNote",
+              "body": "Mention the theme setting in the README.",
+              "author": { "id": 1001, "username": "dev-one", "web_url": "https://gitlab.com/dev-one" },
+              "created_at": "2026-11-02T10:00:00.000Z",
+              "system": false,
+              "resolvable": true,
+              "resolved": false
+            }
+          ]
+        },
+        {
+          "id": "3f2a0000000000000000000000000000000000bb",
+          "individual_note": true,
+          "notes": [
+            {
+              "id": 1401,
+              "type": null,
+              "body": "Looks good overall.",
+              "author": { "id": 1001, "username": "dev-one", "web_url": "https://gitlab.com/dev-one" },
+              "created_at": "2026-11-02T11:00:00.000Z",
+              "system": false,
+              "resolvable": false
+            }
+          ]
+        },
+        {
+          "id": "3f2a0000000000000000000000000000000000cc",
+          "individual_note": true,
+          "notes": [
+            {
+              "id": 1501,
+              "type": null,
+              "body": "added 1 commit",
+              "author": { "id": 1002, "username": "dev-two", "web_url": "https://gitlab.com/dev-two" },
+              "created_at": "2026-11-02T08:00:00.000Z",
+              "system": true,
+              "resolvable": false
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "replyToThread": [
+    {
+      "method": "GET",
+      "path": "/projects/my-group%2Fmy-app/merge_requests/7",
+      "response": {
+        "iid": 7,
+        "title": "feat: dark theme",
+        "description": "",
+        "state": "opened",
+        "author": null,
+        "source_branch": "feat/dark-theme",
+        "target_branch": "main",
+        "sha": "5555555555555555555555555555555555555555",
+        "labels": [],
+        "assignees": [],
+        "created_at": "2026-11-01T08:00:00.000Z",
+        "updated_at": "2026-11-02T08:00:00.000Z",
+        "web_url": "https://gitlab.com/my-group/my-app/-/merge_requests/7"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/projects/my-group%2Fmy-app/merge_requests/7/discussions/6a9c1750b37d513a43987b574953fceb50b03ce7/notes",
+      "body": { "body": "Fixed in 6666666." },
+      "status": 201,
+      "response": {
+        "id": 1203,
+        "type": "DiffNote",
+        "body": "Fixed in 6666666.",
+        "author": { "id": 1002, "username": "dev-two", "web_url": "https://gitlab.com/dev-two" },
+        "created_at": "2026-11-03T09:00:00.000Z",
+        "system": false,
+        "resolvable": true,
+        "resolved": false
+      }
+    }
+  ],
+  "resolveThread": [
+    {
+      "method": "PUT",
+      "path": "/projects/my-group%2Fmy-app/merge_requests/7/discussions/6a9c1750b37d513a43987b574953fceb50b03ce7",
+      "query": { "resolved": "true" },
+      "response": { "id": "6a9c1750b37d513a43987b574953fceb50b03ce7", "individual_note": false, "notes": [] }
+    }
+  ]
+}

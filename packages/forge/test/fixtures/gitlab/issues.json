@@ -1,0 +1,240 @@
+{
+  "listIssues": [
+    {
+      "method": "GET",
+      "path": "/projects/my-group%2Fmy-app/issues",
+      "query": {
+        "state": "opened",
+        "labels": "bug,agent",
+        "assignee_username": "dev-one",
+        "with_labels_details": "true",
+        "per_page": "100",
+        "page": "1"
+      },
+      "headers": { "x-next-page": "2", "x-page": "1" },
+      "response": [
+        {
+          "id": 9012,
+          "iid": 12,
+          "project_id": 42,
+          "title": "Login fails after a password reset",
+          "description": "Steps: reset the password, then sign in.",
+          "state": "opened",
+          "author": { "id": 1002, "username": "dev-two", "name": "Dev Two", "web_url": "https://gitlab.com/dev-two" },
+          "labels": [
+            { "id": 1, "name": "bug", "color": "#d9534f", "text_color": "#FFFFFF" },
+            { "id": 2, "name": "agent", "color": "#5cb85c", "text_color": "#FFFFFF" }
+          ],
+          "assignees": [{ "id": 1001, "username": "dev-one", "name": "Dev One", "web_url": "https://gitlab.com/dev-one" }],
+          "created_at": "2026-11-02T09:15:00.000Z",
+          "updated_at": "2026-11-03T10:00:00.000Z",
+          "web_url": "https://gitlab.com/my-group/my-app/-/issues/12"
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/projects/my-group%2Fmy-app/issues",
+      "query": {
+        "state": "opened",
+        "labels": "bug,agent",
+        "assignee_username": "dev-one",
+        "with_labels_details": "true",
+        "per_page": "100",
+        "page": "2"
+      },
+      "headers": { "x-next-page": "", "x-page": "2" },
+      "response": [
+        {
+          "id": 9011,
+          "iid": 11,
+          "project_id": 42,
+          "title": "Sign-in page is slow",
+          "description": null,
+          "state": "opened",
+          "author": null,
+          "labels": [{ "id": 1, "name": "bug", "color": "#d9534f" }],
+          "assignees": [],
+          "created_at": "2026-10-30T09:00:00.000Z",
+          "updated_at": "2026-10-30T09:00:00.000Z",
+          "web_url": "https://gitlab.com/my-group/my-app/-/issues/11"
+        }
+      ]
+    }
+  ],
+  "createIssue": [
+    {
+      "method": "GET",
+      "path": "/users",
+      "query": { "username": "dev-one" },
+      "response": [{ "id": 1001, "username": "dev-one", "name": "Dev One", "web_url": "https://gitlab.com/dev-one" }]
+    },
+    {
+      "method": "POST",
+      "path": "/projects/my-group%2Fmy-app/issues",
+      "body": { "title": "Flaky login test", "description": "Fails one run in ten.", "labels": "bug", "assignee_ids": [1001] },
+      "status": 201,
+      "response": {
+        "id": 9015,
+        "iid": 15,
+        "title": "Flaky login test",
+        "description": "Fails one run in ten.",
+        "state": "opened",
+        "author": { "id": 1001, "username": "dev-one", "web_url": "https://gitlab.com/dev-one" },
+        "labels": ["bug"],
+        "assignees": [{ "id": 1001, "username": "dev-one", "web_url": "https://gitlab.com/dev-one" }],
+        "created_at": "2026-11-05T12:00:00.000Z",
+        "updated_at": "2026-11-05T12:00:00.000Z",
+        "web_url": "https://gitlab.com/my-group/my-app/-/issues/15"
+      }
+    }
+  ],
+  "listIssueComments": [
+    {
+      "method": "GET",
+      "path": "/projects/my-group%2Fmy-app/issues/12",
+      "response": {
+        "id": 9012,
+        "iid": 12,
+        "title": "Login fails after a password reset",
+        "description": "Steps: reset the password, then sign in.",
+        "state": "opened",
+        "author": { "id": 1002, "username": "dev-two", "web_url": "https://gitlab.com/dev-two" },
+        "labels": ["bug"],
+        "assignees": [],
+        "created_at": "2026-11-02T09:15:00.000Z",
+        "updated_at": "2026-11-03T10:00:00.000Z",
+        "web_url": "https://gitlab.com/my-group/my-app/-/issues/12"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/projects/my-group%2Fmy-app/issues/12/notes",
+      "query": { "sort": "asc", "order_by": "created_at", "per_page": "100", "page": "1" },
+      "response": [
+        {
+          "id": 7001,
+          "type": null,
+          "body": "added ~bug label",
+          "author": { "id": 1002, "username": "dev-two", "web_url": "https://gitlab.com/dev-two" },
+          "created_at": "2026-11-02T09:16:00.000Z",
+          "system": true,
+          "noteable_type": "Issue"
+        },
+        {
+          "id": 7002,
+          "type": null,
+          "body": "I can reproduce this on the staging build.",
+          "author": { "id": 1001, "username": "dev-one", "web_url": "https://gitlab.com/dev-one" },
+          "created_at": "2026-11-02T10:00:00.000Z",
+          "system": false,
+          "noteable_type": "Issue"
+        },
+        {
+          "id": 7003,
+          "type": null,
+          "body": "Walkthrough: the session cookie is cleared on reset.",
+          "author": { "id": 2001, "username": "review-bot", "web_url": "https://gitlab.com/review-bot" },
+          "created_at": "2026-11-02T10:05:00.000Z",
+          "system": false,
+          "noteable_type": "Issue"
+        }
+      ]
+    }
+  ],
+  "addIssueComment": [
+    {
+      "method": "GET",
+      "path": "/projects/my-group%2Fmy-app/issues/12",
+      "response": {
+        "id": 9012,
+        "iid": 12,
+        "title": "Login fails after a password reset",
+        "description": "",
+        "state": "opened",
+        "author": null,
+        "labels": [],
+        "assignees": [],
+        "created_at": "2026-11-02T09:15:00.000Z",
+        "updated_at": "2026-11-03T10:00:00.000Z",
+        "web_url": "https://gitlab.com/my-group/my-app/-/issues/12"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/projects/my-group%2Fmy-app/issues/12/notes",
+      "body": { "body": "Picked up by an agent." },
+      "status": 201,
+      "response": {
+        "id": 7004,
+        "type": null,
+        "body": "Picked up by an agent.",
+        "author": { "id": 1001, "username": "dev-one", "web_url": "https://gitlab.com/dev-one" },
+        "created_at": "2026-11-03T09:00:00.000Z",
+        "system": false
+      }
+    }
+  ],
+  "setIssueLabels": [
+    {
+      "method": "PUT",
+      "path": "/projects/my-group%2Fmy-app/issues/12",
+      "body": { "labels": "bug,in progress" },
+      "response": {
+        "id": 9012,
+        "iid": 12,
+        "title": "Login fails after a password reset",
+        "description": "",
+        "state": "opened",
+        "author": null,
+        "labels": ["bug", "in progress"],
+        "assignees": [],
+        "created_at": "2026-11-02T09:15:00.000Z",
+        "updated_at": "2026-11-04T09:00:00.000Z",
+        "web_url": "https://gitlab.com/my-group/my-app/-/issues/12"
+      }
+    }
+  ],
+  "setIssueAssignees": [
+    {
+      "method": "GET",
+      "path": "/users",
+      "query": { "username": "dev-two" },
+      "response": [{ "id": 1002, "username": "dev-two", "web_url": "https://gitlab.com/dev-two" }]
+    },
+    {
+      "method": "PUT",
+      "path": "/projects/my-group%2Fmy-app/issues/12",
+      "body": { "assignee_ids": [1002] },
+      "response": {
+        "id": 9012,
+        "iid": 12,
+        "title": "Login fails after a password reset",
+        "description": "",
+        "state": "opened",
+        "author": null,
+        "labels": [],
+        "assignees": [{ "id": 1002, "username": "dev-two", "web_url": "https://gitlab.com/dev-two" }],
+        "created_at": "2026-11-02T09:15:00.000Z",
+        "updated_at": "2026-11-04T09:00:00.000Z",
+        "web_url": "https://gitlab.com/my-group/my-app/-/issues/12"
+      }
+    }
+  ],
+  "unknownUser": [
+    {
+      "method": "GET",
+      "path": "/users",
+      "query": { "username": "nobody" },
+      "response": []
+    }
+  ],
+  "notFound": [
+    {
+      "method": "GET",
+      "path": "/projects/my-group%2Fmy-app/issues/99",
+      "status": 404,
+      "response": { "message": "404 Not found" }
+    }
+  ]
+}

@@ -15,7 +15,12 @@ app's main process.
   requests and checks; GraphQL for review threads, whose resolved state REST lacks.
   `GitHubForge.fromCli()` signs in with `gh`.
 
-The GitLab adapter follows. Adapter tests answer every request from recordings in
+- `src/gitlab/`: `GitLabForge`, over REST v4 through a small `fetch` client. Merge requests
+  stand for pull requests, resolvable discussions for review threads, and the jobs of a commit's
+  latest pipeline for its checks. GitLab marks no bots in these APIs, so bots are the
+  `botUsernames` it is given. `GitLabForge.fromCli()` signs in with `glab`.
+
+Adapter tests answer every request from recordings in
 `test/fixtures/` (`test/fake-fetch.ts`) and fail on any other request, so they never call a live
 API.
 
