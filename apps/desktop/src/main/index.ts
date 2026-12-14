@@ -5,17 +5,8 @@ import { join, resolve } from "node:path";
 import { app, BrowserWindow, ipcMain } from "electron";
 
 import { ServiceSupervisor } from "./service";
-import { homeDigest, orchHome, systemDeps } from "./system";
-
-const DEFAULT_PORT = 8787;
-
-function servicePort(): number {
-  const port = Number(process.env.OPENFLEET_SERVICE_PORT || DEFAULT_PORT);
-  if (!Number.isInteger(port) || port < 1 || port > 65_535) {
-    throw new Error(`OPENFLEET_SERVICE_PORT is not a port: ${process.env.OPENFLEET_SERVICE_PORT}`);
-  }
-  return port;
-}
+import { serviceSettings } from "./settings";
+import { homeDigest, systemDeps } from "./system";
 
 function createWindow(): BrowserWindow {
   const window = new BrowserWindow({
@@ -37,10 +28,11 @@ function createWindow(): BrowserWindow {
 }
 
 async function main(): Promise<void> {
+  // Before the window: a development run without a temporary home and port stops here.
+  const { home, port } = serviceSettings(process.env, app.isPackaged);
   await app.whenReady();
-  const home = orchHome(process.env);
   const supervisor = new ServiceSupervisor(systemDeps, {
-    port: servicePort(),
+    port,
     home,
     homeDigest: homeDigest(home),
     // The development layout: the app in apps/desktop, the service in services/agentd.

@@ -1,11 +1,13 @@
 // The built app against the real Python service, in a temporary home on a free port.
 
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { _electron as electron, expect, test } from "@playwright/test";
+import electronPath from "electron";
 
 import type { ServiceStatus } from "../src/main/service";
 
@@ -76,4 +78,23 @@ test("shows the service's health and restarts the service when it dies", async (
   }
   // Quitting stops the service the app started.
   await expect.poll(() => answers(port), { timeout: 15_000 }).toBe(false);
+});
+
+test("refuses to start in development without a temporary home and port", () => {
+  const env: Record<string, string | undefined> = {
+    ...process.env,
+    OPENFLEET_E2E: "1",
+    ORCH_DESKTOP_NOTIFICATIONS: "off",
+  };
+  delete env.ORCH_HOME;
+  delete env.OPENFLEET_SERVICE_PORT;
+  // Set by editors that run on Electron; it would start Electron as plain Node.
+  delete env.ELECTRON_RUN_AS_NODE;
+  const run = spawnSync(electronPath as unknown as string, [resolve(__dirname, "..")], {
+    env,
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+  expect(run.status).toBe(1);
+  expect(run.stderr).toContain("ORCH_HOME is not set; OPENFLEET_SERVICE_PORT is not set");
 });
