@@ -42,7 +42,7 @@ The service, `services/agentd`, runs Claude Code, Codex and OpenCode agents head
 parallel, each in its own git worktree, steered through one orchestrator agent from a web
 dashboard or the command line. The command is `openfleet`, and the Python package is `agentd`
 (Python 3.14, uv). The product's name is `config.PROJECT_NAME`; what a rename touches is in
-`docs/adr/0001-working-name.md`.
+`docs/adr/0004-working-name.md`.
 
 ## Where things are
 

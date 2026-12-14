@@ -785,7 +785,7 @@ Until then the command is `orch`: run `orch ps` in step 1, before you update the
 ## Upgrading to the distribution name `agentd`
 
 The checkout installs itself as the Python distribution `agentd`, with the import package
-`agentd` and the command `openfleet` ([ADR 0001](adr/0001-working-name.md)). Before, the
+`agentd` and the command `openfleet` ([ADR 0004](adr/0004-working-name.md)). Before, the
 distribution was `spartito` (and earlier `orchestrator`), the import package `orchestrator` and
 the command `spartito` (earlier: [Upgrading from `orch`](#upgrading-from-orch)). The home
 and every internal name stay. uv names a tool after its distribution, so

@@ -1,4 +1,4 @@
-# ADR 0001: The working name lives in one constant; the package is `agentd`
+# ADR 0004: The working name lives in one constant; the package is `agentd`
 
 **Status:** accepted, 2026-12-14
 

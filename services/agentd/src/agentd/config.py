@@ -6,7 +6,7 @@ import os
 import re
 from pathlib import Path
 
-# The product's name: the one place a rename changes (docs/adr/0001-working-name.md lists the
+# The product's name: the one place a rename changes (docs/adr/0004-working-name.md lists the
 # rest). Display names only: ids, and the role keep "orchestrator"; the package is `agentd`.
 PROJECT_NAME = "openfleet"  # a working name
 # The name as an identifier: the command, launchd labels, bundle ids, the desktop entry.

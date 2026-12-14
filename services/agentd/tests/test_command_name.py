@@ -118,7 +118,7 @@ def test_the_only_entry_point_is_the_command() -> None:
     assert project["scripts"] == {config.CLI_NAME: "agentd.cli:main"}
 
 
-# -- the product's name lives in config (docs/adr/0001-working-name.md) ----------------------
+# -- the product's name lives in config (docs/adr/0004-working-name.md) ----------------------
 
 
 def runtime_texts(path: Path) -> list[tuple[int, str]]:

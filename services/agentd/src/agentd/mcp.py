@@ -23,7 +23,7 @@ from .store import Store
 PREFIX = "mcp:"  # a server's capability name: mcp:<name>
 KIND = "mcp"  # capabilities.Capability.kind of a server's capability
 # Added here; the only origin so far. A stored value: it keeps the name from before the
-# rename (docs/adr/0001-working-name.md), since rows of another origin are not wired.
+# rename (docs/adr/0004-working-name.md), since rows of another origin are not wired.
 ORIGIN = "spartito"
 STDIO, HTTP = "stdio", "http"
 TRANSPORTS = (STDIO, HTTP)

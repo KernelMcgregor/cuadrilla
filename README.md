@@ -22,7 +22,7 @@ you ── orchestrator (Maestro)
 The command is `openfleet`; the Python package and its distribution are `agentd`
 (`services/agentd`). The internal names stay as they were: the `orch` MCP server and its tools,
 the `ORCH_*` variables, `~/.orchestrator`, `orch.db` and the agents' `orch/` branches
-([ADR 0001](https://github.com/foszto/spartito/blob/master/docs/adr/0001-working-name.md)).
+([ADR 0004](https://github.com/foszto/spartito/blob/master/docs/adr/0004-working-name.md)).
 
 ## Features
 
