@@ -19,7 +19,9 @@ pnpm dev
 ```
 
 Set a temporary `ORCH_HOME` and a port other than 8787 while you develop, as for the service
-([CONTRIBUTING.md](../../CONTRIBUTING.md#setup)).
+([CONTRIBUTING.md](../../CONTRIBUTING.md#setup)). The app checks this: unless it is packaged, it
+refuses to start, and prints why, when either variable is unset, `ORCH_HOME` is
+`~/.orchestrator` or the port is 8787 (`src/main/settings.ts`).
 
 ## The service
 
@@ -37,8 +39,8 @@ Electron's main process supervises the service (`src/main/service.ts`):
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `ORCH_HOME` | `~/.orchestrator` | The service's home, passed to a service the app starts |
-| `OPENFLEET_SERVICE_PORT` | `8787` | The service's port on 127.0.0.1 |
+| `ORCH_HOME` | `~/.orchestrator` (packaged app only) | The service's home, passed to a service the app starts |
+| `OPENFLEET_SERVICE_PORT` | `8787` (packaged app only) | The service's port on 127.0.0.1 |
 
 The UI gets the service's status from the main process over Electron's IPC (`src/preload`).
 
@@ -46,9 +48,10 @@ The UI gets the service's status from the main process over Electron's IPC (`src
 
 ```sh
 pnpm --filter @openfleet/desktop lint       # tsc
-pnpm --filter @openfleet/desktop test       # Vitest: the supervisor
+pnpm --filter @openfleet/desktop test       # Vitest: the supervisor and the settings
 pnpm --filter @openfleet/desktop test:e2e   # build, then Playwright: the app against the real service
 ```
 
 The end-to-end test starts the app with a temporary `ORCH_HOME` on a free port, and keeps its
-window hidden (`OPENFLEET_E2E=1`).
+window hidden (`OPENFLEET_E2E=1`). A second one starts it with neither variable set and checks
+that it refuses.
