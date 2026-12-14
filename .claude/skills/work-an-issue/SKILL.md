@@ -154,6 +154,8 @@ The Claude review runs on every push to the PR. Don't stop after opening the PR,
    gh api "$R/pulls/$PR/comments" --jq ".[] | select(.user.type==\"Bot\" and .commit_id==\"$SHA\") | \"\\(.id) \\(.path):\\(.line) \\(.body)\""
    ```
 
+   PRs into a task branch run the tests on Ubuntu only; macOS joins on PRs into `main`. If a macOS job sits queued with no runner until it is cancelled, re-run it once; if that happens again, stop (step 7): it is GitHub's capacity, not your change.
+
    The review is done when a comment contains `Reviewed commit: <your SHA>`; its last line is `REVIEW RESULT: no blockers` or `REVIEW RESULT: changes requested`.
 
    **A green `review` check is not a review.** If the checks are done and there is no such comment, read the review job's log (`gh run view <run-id> --log | grep -i "workflow validation"`). A skip for workflow validation means your base is behind `main`: bring `main` into the task branch (step 1b), merge the task branch into your branch, push, and go back to 1. Any other missing review: wait one more round of the command above, then stop (step 7).
