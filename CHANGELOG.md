@@ -9,6 +9,10 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- The desktop app's first skeleton in `apps/desktop/` (Electron, TypeScript and React):
+  `pnpm dev` opens a window that shows the service's health. The app uses a running service
+  of the same `ORCH_HOME`, starts one when none answers and restarts it when it dies
+  ([apps/desktop/README.md](apps/desktop/README.md)).
 - OpenCode (`opencode`, 2.2.3 or later; tested with 2.3.2) is the third supported harness,
   after Claude Code and Codex: projects and agents can run on it, and `spartito providers`
   checks its version, lists its models (outside any project) and reads which providers are
