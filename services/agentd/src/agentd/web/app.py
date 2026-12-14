@@ -37,7 +37,7 @@ from ..service import (
     OrchestratorError,
 )
 from ..settings import ARCHIVE_AFTER, ARCHIVE_AFTER_DEFAULT, COMPACT_AT, COMPACT_AT_DEFAULT, TIERS
-from . import board_api, code_api
+from . import board_api, code_api, live
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
@@ -227,11 +227,42 @@ def events(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
             "cache_hint": setup["cache_hint"],
             "recent_runs": orch.run_history(agent, limit=10),
         },
-        "events": [
-            {"id": e.id, "run_id": e.run_id, "ts": e.ts, "kind": e.kind, "text": e.text}
-            for e in rows
-        ],
+        "events": event_rows(rows),
     }
+
+
+def event_rows(rows: list[Any]) -> list[dict[str, Any]]:
+    return [
+        {"id": e.id, "run_id": e.run_id, "ts": e.ts, "kind": e.kind, "text": e.text} for e in rows
+    ]
+
+
+async def live_state(request: Request) -> Response:
+    """`/api/live`: the state, and with `?agent=` that agent's new events, pushed as
+    server-sent events (live.py)."""
+    orch = Orchestrator()
+
+    def snapshot() -> dict[str, Any]:
+        return state(Orchestrator(), request, {})
+
+    agent_id = request.query_params.get("agent")
+    if not agent_id:
+        return live.response(request, snapshot)
+    try:
+        agent = await anyio.to_thread.run_sync(orch.agent, agent_id)
+        after = request.query_params.get("after")
+        if after is None:
+            latest = await anyio.to_thread.run_sync(lambda: orch.events(agent.id, tail=1))
+            start = latest[-1].id if latest else 0
+        else:
+            start = int(after)
+    except (OrchestratorError, KeyError, ValueError) as exc:
+        return live.refused(str(exc.args[0] if exc.args else exc))
+
+    def new_events(cursor: int) -> list[dict[str, Any]]:
+        return event_rows(Orchestrator().events(agent.id, after=cursor))
+
+    return live.response(request, snapshot, agent.id, new_events, start)
 
 
 def _is_repo(path: Path) -> bool:
@@ -567,6 +598,7 @@ app = Starlette(
         Route("/manifest.webmanifest", manifest),
         Route("/api/ping", ping),
         Route("/api/state", api(state)),
+        Route("/api/live", live_state),
         Route("/api/providers", api(list_providers)),
         Route("/api/browse", api(browse)),
         Mount("/static", NoCacheStatic(directory=Path(__file__).parent / "static")),
