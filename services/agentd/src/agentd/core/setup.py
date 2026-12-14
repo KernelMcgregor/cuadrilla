@@ -148,12 +148,12 @@ def _registered(cleaned: dict[str, Any], stored: dict[str, Any], store: Store) -
 
 
 def effective(orch: Facade, agent: Agent) -> dict[str, str | None]:
-    """Model and effort the agent's next turn will use."""
+    """Model, effort and advisor the agent's next turn will use."""
     project = orch.store.get_project(agent.project) if agent.project else None
     try:
         role = roles.load(agent.role, project.path if project else None)
     except KeyError:  # the role file was removed; the next turn would fail anyway
-        return {"model": agent.model, "effort": agent.effort}
+        return {"model": agent.model, "effort": agent.effort, "advisor": None}
     return settings.resolve(orch.store, agent, role)
 
 

@@ -111,6 +111,7 @@ class RunContext:
     output_schema: dict[str, Any] | None = None
     model: str | None = None  # resolved from the agent and the settings
     effort: str | None = None
+    advisor: str | None = None  # Claude's advisor tool model; other providers ignore it
     writable_dirs: list[str] = field(default_factory=list)  # beyond the cwd, e.g. the shared .git
     loadout: Loadout = field(default_factory=Loadout)  # the default restricts nothing
     # A compaction turn (Codex): have the CLI compact once the conversation exceeds this
