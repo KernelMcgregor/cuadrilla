@@ -1,9 +1,9 @@
-"""MCP servers added in Spartito (origin `spartito`): a server's entry, the checks a new one
+"""MCP servers added in openfleet (origin `spartito`, see ORIGIN): a server's entry, the checks a new one
 must pass, what lists may show of it and the entry Claude Code's `mcpServers` takes. Each
 server is a capability named `mcp:<name>` (capabilities.registry), turned on and off like any
 other; its row is in the table `mcp_servers` (store.py).
 
-Spartito stores no secret. Every `env` and header value is exactly one `${VAR}` reference,
+openfleet stores no secret. Every `env` and header value is exactly one `${VAR}` reference,
 whose value comes from the environment of the process that runs the turns; a literal value
 is refused, and so is `${VAR:-default}` (a default would be a literal). Arguments are literal.
 """
@@ -17,14 +17,17 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
 
+from . import config
 from .store import Store
 
 PREFIX = "mcp:"  # a server's capability name: mcp:<name>
 KIND = "mcp"  # capabilities.Capability.kind of a server's capability
-ORIGIN = "spartito"  # added in Spartito; the only origin so far
+# Added here; the only origin so far. A stored value: it keeps the name from before the
+# rename (docs/adr/0001-working-name.md), since rows of another origin are not wired.
+ORIGIN = "spartito"
 STDIO, HTTP = "stdio", "http"
 TRANSPORTS = (STDIO, HTTP)
-OWN_SERVER = "orch"  # Spartito's own MCP server, in every lead's turn
+OWN_SERVER = "orch"  # this tool's own MCP server, in every lead's turn
 RESERVED = ("claude-in-chrome", "computer-use", "workspace")  # names Claude Code keeps
 # Starts and ends with a letter or digit, and holds no `__`: Claude Code reads a tool name
 # mcp__<server>__<tool> as the server up to the second `__`, so no name may make a tool name
@@ -120,12 +123,14 @@ def server_name(name: str) -> str:
 
 
 def check_name(name: Any) -> str:
-    """A name for a new server: NAME, and not one Spartito or Claude Code keeps. Raises
+    """A name for a new server: NAME, and not one openfleet or Claude Code keeps. Raises
     ValueError. (Whether it is taken is the store's to say.)"""
     if not isinstance(name, str) or not NAME.match(name) or "__" in name:
         raise ValueError(f"invalid MCP server name {name!r}: {NAME_RULE}")
     if name.lower() == OWN_SERVER:
-        raise ValueError(f"{name!r} is the name of Spartito's own MCP server; choose another")
+        raise ValueError(
+            f"{name!r} is the name of {config.PROJECT_NAME}'s own MCP server; choose another"
+        )
     if name.lower() in RESERVED:
         raise ValueError(f"{name!r} is a name Claude Code reserves; choose another")
     return name
@@ -139,7 +144,7 @@ def url_origin(url: str) -> str:
 def _reference(value: Any, what: str) -> str:
     if not isinstance(value, str) or not REFERENCE.match(value):
         raise ValueError(
-            f"{what}: {value!r} is not a ${{VAR}} reference. Spartito stores no secret and"
+            f"{what}: {value!r} is not a ${{VAR}} reference. {config.PROJECT_NAME} stores no secret and"
             f" refuses literal values: {LITERAL}"
         )
     return value
@@ -207,7 +212,7 @@ def _url(value: Any) -> str:
     if "#" in url:  # also an empty fragment; a "?" after "#" is no query and goes unchecked
         raise ValueError(
             "url: an MCP server URL takes no fragment (#…); a value that must stay out of"
-            " Spartito goes into an environment variable, written as ${VAR} in the query or a"
+            f" {config.PROJECT_NAME} goes into an environment variable, written as ${{VAR}} in the query or a"
             " header"
         )
     for parameter in filter(None, parts.query.split("&")):
@@ -215,7 +220,7 @@ def _url(value: Any) -> str:
         if not has_value or not REFERENCE.match(value):
             raise ValueError(
                 f"url: the query parameter {name!r} must have a ${{VAR}} reference as its"
-                f" value. Spartito stores no secret and refuses literal values: {LITERAL}"
+                f" value. {config.PROJECT_NAME} stores no secret and refuses literal values: {LITERAL}"
             )
     return url
 
@@ -271,7 +276,7 @@ def server(
 
 def from_row(row: Mapping[str, Any]) -> Server | None:
     """A stored row as a server, checked again as a new one would be; None when it is not
-    readable as one Spartito may wire (another origin, a definition that fails the checks)."""
+    readable as one openfleet may wire (another origin, a definition that fails the checks)."""
     if row.get("origin") != ORIGIN or row.get("transport") not in TRANSPORTS:
         return None
     try:

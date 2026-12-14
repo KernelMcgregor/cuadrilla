@@ -1,7 +1,13 @@
 # Releasing
 
-Spartito is published on PyPI as `spartito`; the import package is `orchestrator`. Releases
-are built and uploaded by GitHub Actions with
+> **Not in use.** openfleet is not published on any package index: ADR 0000 removed the
+> publishing workflow, and how openfleet ships is open
+> ([#83](https://github.com/KernelMcgregor/openfleet/issues/83)). Until then `upgrade.PUBLISHED`
+> is off, and the PyPI parts below describe the process this code inherited, for the
+> distribution `agentd`. [The version](#the-version) applies as written.
+
+The distribution is `agentd`; the import package is `agentd` too. Releases would be built
+and uploaded by GitHub Actions with
 [Trusted Publishing](https://docs.pypi.org/trusted-publishers/): no token or password is
 stored anywhere.
 
@@ -14,7 +20,7 @@ stored anywhere.
 ## The version
 
 The version lives in one place, `version` in `services/agentd/pyproject.toml`. The package reads it from the
-installed metadata (`agentd.__version__`, which `spartito --version`, the dashboard's
+installed metadata (`agentd.__version__`, which `openfleet --version`, the dashboard's
 settings, `/api/ping` and the launcher report).
 Bump it, in `services/agentd/`, with:
 
@@ -31,7 +37,7 @@ change of behaviour, of the commands, of the API or of the database schema raise
 version (0.2.0 → 0.3.0); a release with fixes only raises the patch version (0.2.0 → 0.2.1).
 Schema changes stay additive in every release, so an older version keeps opening a database
 a newer one has used. A published version number is never used again, not even after a
-release is deleted (PyPI refuses it anyway). `spartito version --check` compares versions as
+release is deleted (PyPI refuses it anyway). `openfleet version --check` compares versions as
 PEP 440 orders them, by their release numbers first, so 0.10.0 is newer than 0.9.1.
 
 What changed in each release is in [CHANGELOG.md](../CHANGELOG.md): a pull request with a
@@ -44,9 +50,9 @@ under its own version.
 
 | field | value |
 |---|---|
-| PyPI project name | `spartito` |
+| PyPI project name | `agentd` |
 | owner | `foszto` |
-| repository name | `spartito` |
+| repository name | `openfleet` |
 | workflow name | `release.yml` |
 | environment name | `pypi` |
 
@@ -77,7 +83,7 @@ No secrets are needed.
 Under Actions › release › Run workflow, choose `master` (or another branch) and run it. The
 button appears once `release.yml` is on the default branch. The
 `build` job builds the sdist and the wheel and installs the wheel once to run
-`spartito --help`. The `testpypi` job then uploads both files to TestPyPI. A run started this
+`openfleet --help`. The `testpypi` job then uploads both files to TestPyPI. A run started this
 way has no job that publishes to PyPI or creates a GitHub Release, and it does not check the
 changelog.
 
@@ -86,8 +92,8 @@ Check the result in a temporary tool directory, so nothing replaces your own ins
 ```sh
 export UV_TOOL_DIR="$(mktemp -d)" UV_TOOL_BIN_DIR="$(mktemp -d)" ORCH_HOME="$(mktemp -d)"
 uv tool install --python 3.14 --index https://test.pypi.org/simple/ \
-    --index-strategy unsafe-best-match 'spartito[app,menubar]'
-"$UV_TOOL_BIN_DIR/spartito" --help
+    --index-strategy unsafe-best-match 'agentd[app,menubar]'
+"$UV_TOOL_BIN_DIR/openfleet" --help
 ```
 
 `--index-strategy unsafe-best-match` lets uv take the dependencies from PyPI, because
@@ -133,18 +139,18 @@ tag; the same rule applies to PyPI.
    the GitHub environment `pypi` has a required reviewer ([One-time setup](#one-time-setup));
    without one it does not wait. It uploads both files with
    [digital attestations](https://docs.pypi.org/attestations/). Once `pypi` has succeeded,
-   `github-release` creates the GitHub Release for the tag, titled `Spartito <version>`, with
+   `github-release` creates the GitHub Release for the tag, titled `openfleet <version>`, with
    the changelog's section as its notes and the sdist and the wheel attached. It runs with
    the workflow's own token and needs no secret.
-4. **Verify** on <https://pypi.org/project/spartito/>, and in a temporary tool directory as
+4. **Verify** on <https://pypi.org/project/agentd/>, and in a temporary tool directory as
    above, without the TestPyPI options:
-   `uv tool install --python 3.14 'spartito[app,menubar]'`. With a temporary
-   `ORCH_HOME`, `spartito --version` prints the new version and `spartito version --check`
+   `uv tool install --python 3.14 'agentd[app,menubar]'`. With a temporary
+   `ORCH_HOME`, `openfleet --version` prints the new version and `openfleet version --check`
    says it is up to date. The Release is on the repository's Releases page.
 5. At the first release: the project's website shows the install lines too. Change them to
    the PyPI install in the website's own repository, `foszto/spartito.dev`.
 
-Installs get the release when their owners run the command `spartito upgrade` prints for them
+Installs get the release when their owners run the command `openfleet upgrade` prints for them
 ([upgrading](usage.md#upgrading)); nothing tells them about it on its own.
 
 A failed upload can be retried by re-running the failed job. Files already on PyPI that are
@@ -161,20 +167,20 @@ can be created by hand from a checkout of `master`, with the notes of the change
 ```sh
 python3 services/agentd/scripts/changelog_section.py 0.1.0 |
     gh release create v0.1.0 --repo foszto/spartito --verify-tag \
-        --title "Spartito 0.1.0" --notes-file -
+        --title "openfleet 0.1.0" --notes-file -
 ```
 
 ## Existing installs from a checkout
 
 Until the distribution was renamed, a checkout installed itself as the distribution
 `orchestrator`, and `uv tool install --editable` put it in the tool `orchestrator`. Now it
-installs as `spartito`, in a new tool directory. The steps for an existing install are in
-[usage.md](usage.md#upgrading-to-the-distribution-name-spartito).
+installs as `openfleet`, in a new tool directory. The steps for an existing install are in
+[usage.md](usage.md#upgrading-to-the-distribution-name-agentd).
 
-To switch an editable install of a checkout (the tool `spartito`) to the package from PyPI:
-wait until `spartito ps` shows no agent `running` or `waiting`, and quit `spartito app` and
-`spartito menubar`. Then `uv tool install --python 3.14 'spartito[app,menubar]'`, with the
+To switch an editable install of a checkout (the tool `agentd`) to the package from PyPI:
+wait until `openfleet ps` shows no agent `running` or `waiting`, and quit `openfleet app` and
+`openfleet menubar`. Then `uv tool install --python 3.14 'agentd[app,menubar]'`, with the
 extras you installed, replaces the tool in place (no `--force` needed). If you use them,
-`spartito service install`, with the `--host` and `--port` you used, restarts the dashboard
-on the new code, and `spartito app install` rewrites the launcher. A `spartito web` started by
+`openfleet service install`, with the `--host` and `--port` you used, restarts the dashboard
+on the new code, and `openfleet app install` rewrites the launcher. A `openfleet web` started by
 hand keeps the old code too: stop it (Ctrl-C) and start it again.

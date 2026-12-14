@@ -1,4 +1,4 @@
-"""MCP servers added in Spartito, wired into Claude's turns: one private MCP configuration
+"""MCP servers added in openfleet, wired into Claude's turns: one private MCP configuration
 file per turn with servers (providers/claude.py, Invocation.private_files), written and
 removed by the runner; the pre-turn check of their `${NAME}` references; the statuses the
 CLI reports, recorded with the turn (runner.py). Fake CLIs only (fakeprovider.FakeClaude)."""

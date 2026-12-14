@@ -14,13 +14,13 @@ Two occasions, each from the process where it happens:
   how the turn ended (the compaction is housekeeping; its own outcome is in the log).
 
 Each one is recorded as a *notice* (store table `notices`), and `route` alone decides how it
-is shown, from what is present now (`presence`: the Spartito window process, a dashboard page
+is shown, from what is present now (`presence`: the openfleet window process, a dashboard page
 allowed to notify, the launcher's app, notify-send). Every caller asks it: `show` (run end,
 decision), the detached helper (`deliver`: escalation, a busy store), the window process when
 it closes (core/notices.hand_over_notice), and the takers' claims (`claim`, `may_take`: the
 window process, the launcher's posting process, the page). On macOS, in this order:
 
-1. the Spartito window process (gui/notifier.py) while it runs and may post, or has not been
+1. the openfleet window process (gui/notifier.py) while it runs and may post, or has not been
    answered yet (`route` "window", path window-system): it claims the notice on its next poll
    (POLL_SECONDS of the notifier, 2 s) and posts it, or shows it inside the window when the
    post fails. It counts as present while its process runs (pid, guarded against a reused
@@ -46,7 +46,7 @@ config.NOTIFICATIONS_ENV is off, or this process descends from an agent's turn o
 home (config.TURN_HOME_ENV, set by the runner; e.g. a test run in a temporary ORCH_HOME from
 an agent's shell, whose notices would otherwise reach the owner's desktop through osascript).
 
-On Linux: 3., then a detached helper with `notify-send` ("linux": a click opens `spartito
+On Linux: 3., then a detached helper with `notify-send` ("linux": a click opens `openfleet
 app` at the target where notify-send has actions), else the notice waits for a page. The
 helpers are bounded: one waits for a click at most LINUX_WAIT_SECONDS (then notify-send is
 killed), and at most LINUX_SLOTS of them wait at once (a lock per slot under
@@ -74,7 +74,7 @@ waited. Nothing goes out unrecorded except a notice without an agent.
 The trace: every step (record, route, escalate, claim, shown, release, fallback, drop) of every
 notice is a row of `notice_steps` (written by the process that took it, `actor`: role and pid)
 and a line in logs/notices.log (NOTICE_LOG, size-capped; it also has the steps the store did
-not take). `spartito notices` lists them.
+not take). `openfleet notices` lists them.
 
 `osascript` gets the texts as arguments of its run handler, never inside the script source
 (they come from agents). Children are started and left alone: a reaper thread kills
@@ -84,7 +84,7 @@ ignored. Every child starts with SIGTERM, SIGINT, SIGHUP and SIGPIPE at their de
 it shows the notice, and an ignored signal is inherited across fork and exec. The helper sets
 them first thing (`helper`); osascript and the helper's own children start through
 EXEC_DEFAULT while this process ignores one (`with_default_signals`), or as they are when
-that interpreter cannot be started (`start_defaulted`), so the notice is still shown. Off with the global setting `desktop_notifications` (`spartito config
+that interpreter cannot be started (`start_defaulted`), so the notice is still shown. Off with the global setting `desktop_notifications` (`openfleet config
 desktop-notifications off`): then nothing is recorded either.
 """
 
@@ -146,10 +146,10 @@ BURST_LIMIT = 4  # Linux popups per BURST_SECONDS; the notices beyond are summed
 BURST_SECONDS = 60.0
 BURST_STATE = "linux-burst.json"  # in config.runtime_dir(), changed under BURST_LOCK
 BURST_LOCK = "linux-burst.lock"
-CLAUSE_DECISION = " — open Spartito to answer"
-CLAUSE_FINISHED = " — open Spartito to see it"
+CLAUSE_DECISION = f" — open {config.PROJECT_NAME} to answer"
+CLAUSE_FINISHED = f" — open {config.PROJECT_NAME} to see it"
 LINUX_ICON = Path(__file__).parent / "web" / "static" / "icon-192.png"
-DESKTOP_ENTRY = "spartito"  # the launcher's desktop file name (gui/launcher.py)
+DESKTOP_ENTRY = config.SLUG  # the launcher's desktop file name (gui/launcher.py)
 HELPER = "import sys; from agentd import desktop; sys.exit(desktop.helper(sys.argv[1:]))"
 # Signals a child of this module starts with at their default, whatever this process does
 # with them: a runner ignores SIGTERM and SIGINT while it ends its turn (runner.main), when
@@ -271,7 +271,7 @@ _own_start: str | None = None
 
 
 def app_present(state: str = "allowed") -> None:
-    """The Spartito window process polled: refresh its markers, the pid (for older readers)
+    """The openfleet window process polled: refresh its markers, the pid (for older readers)
     and its notification state with the pid's start time (against a reused pid)."""
     global _own_start
     if _own_start is None:
@@ -430,7 +430,7 @@ OFF_WORDS = ("off", "0", "false", "no")
 def quiet_reason(environ: dict[str, str] | None = None) -> str:
     """Why this process may show no desktop notification at all ("" when it may): the
     switch config.NOTIFICATIONS_ENV is off, or config.TURN_HOME_ENV names another home than
-    this one (started, maybe through other Spartito processes, from an agent's turn of
+    this one (started, maybe through other openfleet processes, from an agent's turn of
     another instance)."""
     env = os.environ if environ is None else environ
     switch = env.get(config.NOTIFICATIONS_ENV, "").strip()
@@ -555,7 +555,7 @@ def logged(notice: int, items: Iterable[NoticeStep]) -> None:
 
 
 def target_of(agent_id: str | None, decision_id: int | None) -> str:
-    """Where a click should open Spartito: "decision:<n>", the agent, or "" (anywhere)."""
+    """Where a click should open openfleet: "decision:<n>", the agent, or "" (anywhere)."""
     if decision_id is not None:
         return f"decision:{decision_id}"
     return agent_id or ""
@@ -1133,7 +1133,7 @@ def interpreter_record(bundle: Path) -> dict | None:
 def interpreter_problem(bundle: Path) -> str | None:
     """Why the launcher's own copy of the Python interpreter cannot run (None: it can): none
     was made, or the interpreter it was copied from changed (a Python upgrade) since
-    `spartito app install`."""
+    `openfleet app install`."""
     data = interpreter_record(bundle)
     if data is None or not (bundle / "Contents" / "MacOS" / str(data.get("copy", ""))).is_file():
         return "the launcher has no copy of the Python interpreter"
@@ -1232,7 +1232,7 @@ def has_actions(send: str) -> bool:
 
 
 def open_command(target: str) -> list[str]:
-    """`spartito app` at `target` (a checked target; anything else: the plain window)."""
+    """`openfleet app` at `target` (a checked target; anything else: the plain window)."""
     try:
         target = app_open.check_target(target)
     except ValueError:
@@ -1325,7 +1325,7 @@ class Tracer:
 def linux_show(send: str, body: str, target: str) -> None:
     """Show the notification; with actions (a display to open a window on, and a free slot
     of LINUX_SLOTS), wait up to LINUX_WAIT_SECONDS for its click and then start
-    `spartito app` at the target. notify-send is killed when the time is up."""
+    `openfleet app` at the target. notify-send is killed when the time is up."""
     with waiting_slot(display() and has_actions(send)) as actions:
         argv = linux_argv(send, body, target, actions)
         try:

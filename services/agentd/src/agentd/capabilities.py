@@ -23,7 +23,7 @@ ORCH_CAPABILITIES="package.module:attribute,..." registers more entries after th
 ones; the attribute is a Capability or a sequence of them. Their capabilities are off until
 turned on.
 
-The MCP servers added in Spartito (mcp.py, the store's `mcp_servers`) join them as
+The MCP servers added in openfleet (mcp.py, the store's `mcp_servers`) join them as
 `mcp:<server name>`, one entry per server, built each time the registry is read with a store
 (`registry`). An `mcp:` name whose server does not exist (never added, or removed) is
 unknown: off, and not listed, whatever a level says.
@@ -89,7 +89,7 @@ NOT_CLAUDE_AI = (
 )
 CHROME_UNSEEN = (
     "needs the Claude in Chrome extension, a running browser and a claude.ai login,"
-    " which Spartito cannot see"
+    f" which {config.PROJECT_NAME} cannot see"
 )
 
 
@@ -194,7 +194,7 @@ def mcp_capability(server: mcp_servers.Server) -> Capability:
         name=server.capability,
         label=server.name,
         description=f"the MCP server {server.name} ({server.transport}: {where}, added in"
-        " Spartito) and its tools",
+        f" {config.PROJECT_NAME}) and its tools",
         reaches=server.reaches,
         providers={
             name: on
@@ -494,7 +494,7 @@ def status(capability: Capability, provider_states: Iterable[Mapping[str, Any]])
         reason = entry.get("reason") or "not usable"
         return UNAVAILABLE, f"needs {label}: {reason}"
     if capability.check is None:
-        return UNKNOWN, "Spartito cannot check it"
+        return UNKNOWN, f"{config.PROJECT_NAME} cannot check it"
     try:
         found, reason = capability.check()
     except Exception as exc:  # a plugin's check must not break the listing

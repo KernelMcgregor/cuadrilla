@@ -1,4 +1,4 @@
-"""`spartito --version`, `spartito version [--check]` and `spartito upgrade` (core/upgrade.py).
+"""`openfleet --version`, `openfleet version [--check]` and `openfleet upgrade` (core/upgrade.py).
 
 No test uses the real network: the check asks a fake index on 127.0.0.1, and an autouse
 fixture records and refuses, at the socket level, every attempt to reach anything but this
@@ -39,7 +39,7 @@ from agentd.service import Orchestrator
 from agentd.web import serve
 from agentd.web.app import app
 
-CHECKOUT = "/home/dev/src/spartito"
+CHECKOUT = "/home/dev/src/openfleet"
 REAL_OPENER = upgrade.OPENER  # the module's own, before a fixture replaces it
 LOCAL_NAMES = {None, "", "localhost", b"localhost"}
 
@@ -134,20 +134,21 @@ def fake_install(
     """The distribution with `direct_url` (None: from an index); `extras` not None: a uv tool
     environment whose receipt names them."""
     monkeypatch.setattr(upgrade, "distribution", lambda: FakeDist(direct_url))
+    monkeypatch.setattr(upgrade, "PUBLISHED", True)  # as if it were: the plans name PyPI
     receipt = env_dir / "uv-receipt.toml"
     receipt.unlink(missing_ok=True)
     if extras is not None:
         listed = ", ".join(f'"{e}"' for e in extras)
         receipt.write_text(
             f'[tool]\nrequirements = [{{ name = "agentd", extras = [{listed}] }}]\n'
-            'entrypoints = [{ name = "spartito", install-path = "/x/bin/spartito" }]\n'
+            'entrypoints = [{ name = "openfleet", install-path = "/x/bin/openfleet" }]\n'
         )
 
 
 def test_dash_dash_version_prints_the_version_and_exits() -> None:
     result = invoke("--version")
     assert result.exit_code == 0
-    assert result.stdout == f"spartito {__version__}\n"
+    assert result.stdout == f"openfleet {__version__}\n"
 
 
 def test_version_names_an_editable_checkout_with_its_directory(
@@ -156,7 +157,7 @@ def test_version_names_an_editable_checkout_with_its_directory(
     fake_install(monkeypatch, env_dir, EDITABLE, ["app", "menubar"])
     result = invoke("version")
     assert result.exit_code == 0
-    assert result.stdout == (f"spartito {__version__}\ninstall: editable checkout ({CHECKOUT})\n")
+    assert result.stdout == (f"openfleet {__version__}\ninstall: editable checkout ({CHECKOUT})\n")
 
 
 @pytest.mark.parametrize(
@@ -168,7 +169,7 @@ def test_version_names_an_installed_package(
     fake_install(monkeypatch, env_dir, None, extras)
     result = invoke("version")
     assert result.exit_code == 0
-    assert result.stdout == f"spartito {__version__}\ninstall: installed package{shown}\n"
+    assert result.stdout == f"openfleet {__version__}\ninstall: installed package{shown}\n"
 
 
 def test_version_opens_no_database() -> None:
@@ -191,7 +192,7 @@ def test_without_the_distribution_the_install_is_unknown(monkeypatch: pytest.Mon
     monkeypatch.setattr(upgrade, "distribution", missing)
     assert upgrade.install().label == "not installed as the distribution agentd"
     lines, notes = upgrade.commands(upgrade.install())
-    assert lines == [] and "upgrading-to-the-distribution-name-spartito" in notes[0]
+    assert lines == [] and "upgrading-to-the-distribution-name-agentd" in notes[0]
 
 
 # -- the dashboard -------------------------------------------------------------------------------
@@ -213,17 +214,17 @@ def test_the_settings_show_the_version_as_text() -> None:
         + source
         + (
             "\nprocess.stdout.write(JSON.stringify(["
-            "dump(versionBox({project_name: 'Spartito', version: '0.2.0<b>'})),"
+            "dump(versionBox({project_name: 'openfleet', version: '0.2.0<b>'})),"
             " dump(versionBox({}))]));"
         )
     )
     shown, unknown = run_node(code)
     assert shown["children"][0]["text"] == "Version"
     assert shown["children"][1]["text"] == (
-        f"Spartito 0.2.0<b>. `{config.CLI_NAME} version --check` asks PyPI for a newer release;"
+        f"openfleet 0.2.0<b>. `{config.CLI_NAME} version --check` asks PyPI for a newer release;"
         f" `{config.CLI_NAME} upgrade` prepares an upgrade. Nothing checks on its own."
     )
-    assert unknown["children"][1]["text"].startswith("Spartito unknown.")
+    assert unknown["children"][1]["text"].startswith("openfleet unknown.")
 
 
 # -- the check -----------------------------------------------------------------------------------
@@ -284,6 +285,7 @@ def index(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeIndex]:
     """The fake index in place of PyPI. The opener is the module's own, without the proxies of
     the environment or the system, so the request reaches 127.0.0.1."""
     fake = FakeIndex()
+    monkeypatch.setattr(upgrade, "PUBLISHED", True)  # as if it were: the index is asked
     monkeypatch.setattr(upgrade, "INDEX", f"{fake.url}/pypi")
     monkeypatch.setattr(
         upgrade,
@@ -305,11 +307,11 @@ def test_the_opener_follows_no_redirect() -> None:
     ("latest", "status", "line"),
     [
         ("0.2.0", "newer", "a newer release is on PyPI: 0.2.0 (installed: 0.1.0);"
-         " `spartito upgrade` prepares the upgrade"),
+         " `openfleet upgrade` prepares the upgrade"),
         ("0.1.0", "current", "up to date: 0.1.0 is the latest release on PyPI"),
         ("0.0.9", "ahead", "0.1.0 is newer than the latest release on PyPI (0.0.9)"),
         ("0.1.0.post1", "newer", "a newer release is on PyPI: 0.1.0.post1 (installed: 0.1.0);"
-         " `spartito upgrade` prepares the upgrade"),
+         " `openfleet upgrade` prepares the upgrade"),
         ("0.1.0+local.7", "current", "up to date: 0.1.0 is the latest release on PyPI"),
     ],
 )  # fmt: skip
@@ -338,17 +340,43 @@ def test_not_published_is_an_answer_not_an_error(index: FakeIndex) -> None:
     }
 
 
+def test_unpublished_the_check_asks_nothing(outside: list[str]) -> None:
+    """Not this project's on PyPI (#83): no request, and the answer says so."""
+    assert not upgrade.PUBLISHED
+    assert upgrade.check("0.1.0") == {
+        "status": "unpublished",
+        "installed": "0.1.0",
+        "latest": None,
+        "name": "agentd",
+    }
+    assert outside == []
+
+
+def test_unpublished_no_plan_names_the_index(
+    monkeypatch: pytest.MonkeyPatch, env_dir: Path
+) -> None:
+    for extras in (["app"], None):  # a uv tool, pip
+        fake_install(monkeypatch, env_dir, None, extras)
+        monkeypatch.setattr(upgrade, "PUBLISHED", False)
+        lines, notes = upgrade.commands(upgrade.install())
+        assert lines == []
+        assert notes == [
+            "agentd is not published on PyPI: install it again from a checkout"
+            " (CONTRIBUTING.md), with the extras you use"
+        ]
+
+
 def test_the_request_carries_only_the_name_and_a_fixed_user_agent(index: FakeIndex) -> None:
     index.release("0.1.0")
     upgrade.check("0.1.0")
     ((path, headers),) = index.requests
     assert path == "/pypi/agentd/json"
-    assert headers["User-Agent"] == "spartito"
+    assert headers["User-Agent"] == "openfleet"
     port = index.url.rsplit(":", 1)[1]
     assert headers == {
         "Accept-Encoding": "identity",
         "Host": f"127.0.0.1:{port}",
-        "User-Agent": "spartito",
+        "User-Agent": "openfleet",
         "Connection": "close",
     }
 
@@ -450,8 +478,11 @@ def test_an_unknown_installed_version_is_said(index: FakeIndex) -> None:
 # -- no request otherwise ------------------------------------------------------------------------
 
 
-def test_the_guard_records_a_request_whose_error_is_swallowed(outside: list[str]) -> None:
+def test_the_guard_records_a_request_whose_error_is_swallowed(
+    outside: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
     """The shape of a "best effort" check: the refusal is swallowed, the record stays."""
+    monkeypatch.setattr(upgrade, "PUBLISHED", True)
     with contextlib.suppress(Exception):
         upgrade.check()
     with contextlib.suppress(Exception):  # another opener, plain HTTP
@@ -517,8 +548,8 @@ def test_upgrade_refuses_while_a_turn_is_running_or_queued(
     assert result.exit_code == 1
     assert result.stderr == (
         f"error: not prepared: turns are running or queued (fix-login-3f2a run {run.id}"
-        f" {status.value}); wait for them, or `spartito stop` the agents, then run"
-        " `spartito upgrade` again\n"
+        f" {status.value}); wait for them, or `openfleet stop` the agents, then run"
+        " `openfleet upgrade` again\n"
     )
     assert result.stdout == ""
     assert not config.backups_dir().exists()
@@ -545,7 +576,7 @@ def test_upgrade_makes_a_listed_restorable_backup(o: Orchestrator) -> None:
     assert result.exit_code == 0
     (name,) = [item["name"] for item in o.list_backups()]
     path = config.backups_dir() / name
-    assert f"backup: {path}\n  to go back: `spartito state restore {name} --yes`\n" in (
+    assert f"backup: {path}\n  to go back: `openfleet state restore {name} --yes`\n" in (
         result.stdout
     )
     assert "warning: a backup holds prompts" in result.stderr
@@ -577,7 +608,7 @@ def platform(monkeypatch: pytest.MonkeyPatch) -> str:
 
 
 def install_service(platform: str, port: int) -> None:
-    """This home's service unit, as `spartito service install` writes it (nothing loaded)."""
+    """This home's service unit, as `openfleet service install` writes it (nothing loaded)."""
     svc = autostart.service(port=port)
     unit = autostart.unit_path(svc.label, autostart.platform_kind(platform))
     unit.parent.mkdir(parents=True, exist_ok=True)
@@ -588,7 +619,7 @@ def install_service(platform: str, port: int) -> None:
 
 
 def hold(name: str):
-    """Hold the lock `name` of this home's run/, as `spartito app` and the menu bar do."""
+    """Hold the lock `name` of this home's run/, as `openfleet app` and the menu bar do."""
     handle = (config.runtime_dir() / name).open("a")
     fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
     return handle
@@ -601,11 +632,11 @@ def record_server(port: int, pid: int | None = None) -> None:
 
 UNSEEN = (
     "not visible from here, if you run them:\n"
-    "  - an open `spartito chat`: leave it, and continue with `spartito chat --continue`"
+    "  - an open `openfleet chat`: leave it, and continue with `openfleet chat --continue`"
     " afterwards\n"
-    "  - a `spartito web` started by hand that is not listed here (only the last dashboard"
+    "  - a `openfleet web` started by hand that is not listed here (only the last dashboard"
     " server started is recorded): stop it and start it again\n"
-    "check the new version with `spartito version`.\n"
+    "check the new version with `openfleet version`.\n"
 )
 
 
@@ -617,7 +648,7 @@ def test_the_plan_of_a_uv_tool_package_with_nothing_running(
     assert result.exit_code == 0
     assert result.stdout == (
         f"backup: none (dry run); without --dry-run one goes into {config.backups_dir()}\n"
-        f"install: spartito {__version__}, installed package\n"
+        f"install: openfleet {__version__}, installed package\n"
         "upgrade it with:\n"
         "  uv tool upgrade agentd\n"
         "  note: `uv tool upgrade` keeps the install's extras and Python (with the extras app,"
@@ -639,7 +670,7 @@ def test_the_plan_of_a_pip_package(
 def test_the_plan_of_a_package_from_a_url(
     o: Orchestrator, monkeypatch: pytest.MonkeyPatch, env_dir: Path, platform: str
 ) -> None:
-    url = "file:///home/dev/dist/spartito-0.1.0-py3-none-any.whl"
+    url = "file:///home/dev/dist/openfleet-0.1.0-py3-none-any.whl"
     fake_install(monkeypatch, env_dir, {"url": url, "archive_info": {}}, ["app"])
     lines = invoke("upgrade", "--dry-run").stdout.splitlines()
     assert "upgrade it with:" not in lines
@@ -662,18 +693,18 @@ def test_the_plan_of_an_editable_uv_tool_with_everything_running(
     label = autostart.default_label(autostart.home())
     after = result.stdout.split("install: ", 1)[1]
     assert after == (
-        f"spartito {__version__}, editable checkout ({CHECKOUT})\n"
+        f"openfleet {__version__}, editable checkout ({CHECKOUT})\n"
         "upgrade it with:\n"
         f"  cd {CHECKOUT}\n"
         "  git pull    # or update the checkout's branch as you do\n"
         "  uv tool install --editable '.[app,menubar]'\n"
         "  note: the `uv tool install` line reinstalls the checkout with the extras it has now\n"
         "then restart:\n"
-        f"  - the background service ({label}): `spartito service install --host 127.0.0.1"
+        f"  - the background service ({label}): `openfleet service install --host 127.0.0.1"
         " --port 18891` restarts it with the new code\n"
-        "  - the `spartito app` window: quit it and open it again\n"
-        "  - the menu-bar item: quit it and start `spartito menubar` again\n"
-        "  - the launcher: run `spartito app install` again (it records the version and the"
+        "  - the `openfleet app` window: quit it and open it again\n"
+        "  - the menu-bar item: quit it and start `openfleet menubar` again\n"
+        "  - the launcher: run `openfleet app install` again (it records the version and the"
         " Python of the install)\n" + UNSEEN
     )
 
@@ -695,7 +726,7 @@ def test_the_plan_of_a_synced_checkout_with_a_hand_started_server(
         " menubar` (CONTRIBUTING.md)",
     ]
     assert lines[lines.index("then restart:") + 1] == (
-        f"  - the dashboard server on port 18893 (pid {os.getpid()}), a `spartito web` started"
+        f"  - the dashboard server on port 18893 (pid {os.getpid()}), a `openfleet web` started"
         " by hand: stop it (Ctrl-C) and start it again"
     )
 
@@ -768,4 +799,4 @@ def test_the_help_names_the_new_commands() -> None:
     assert "--version" in invoke("--help").stdout
     assert "--check" in invoke("version", "--help").stdout
     assert "--dry-run" in invoke("upgrade", "--help").stdout
-    assert "spartito state backup" in invoke("upgrade", "--help").stdout
+    assert "openfleet state backup" in invoke("upgrade", "--help").stdout

@@ -1,27 +1,27 @@
-"""`spartito app install` / `spartito app uninstall`: a launcher that starts `spartito app` like an
+"""`openfleet app install` / `openfleet app uninstall`: a launcher that starts `openfleet app` like an
 application, with the tool's name and icon.
 
-- macOS: a minimal bundle `~/Applications/Spartito.app`: `Contents/Info.plist`,
-  `Contents/Resources/Spartito.icns` and `Contents/MacOS/Spartito`, a shell script that sets
-  the environment and starts `spartito app`. With it, a copy of the Python interpreter,
-  `Contents/MacOS/spartito-python`, signed ad hoc with the bundle's identifier: the script
+- macOS: a minimal bundle `~/Applications/openfleet.app`: `Contents/Info.plist`,
+  `Contents/Resources/openfleet.icns` and `Contents/MacOS/openfleet`, a shell script that sets
+  the environment and starts `openfleet app`. With it, a copy of the Python interpreter,
+  `Contents/MacOS/openfleet-python`, signed ad hoc with the bundle's identifier: the script
   runs that copy with `__PYVENV_LAUNCHER__` naming the environment's interpreter (so
   `sys.prefix` and the packages are the environment's), and the process is this bundle's
   executable: main bundle, name, icon, and an identity the notification centre accepts
   (gui/notifier.py). `Contents/Resources/interpreter.json` records what was copied; the copy
-  is stale after a Python upgrade (desktop.interpreter_problem), and `spartito app install` again
+  is stale after a Python upgrade (desktop.interpreter_problem), and `openfleet app install` again
   replaces it. When no working copy can be made, the script exports `CFProcessPath` instead
   (CoreFoundation takes it for the process's executable): name, icon and identifier, but no
   notifications of its own. The bundle is an agent app (LSUIElement), so a process that only
   posts notifications shows no Dock icon; the window turns itself into a regular app.
-- Linux: `$XDG_DATA_HOME/applications/spartito.desktop` (default `~/.local/share`), whose
+- Linux: `$XDG_DATA_HOME/applications/openfleet.desktop` (default `~/.local/share`), whose
   `Exec=` runs the same command through `env` (a desktop entry has no environment of its
   own), and the icon in the hicolor theme of the same data home.
 
-The bundle identifier, `local.spartito.app` for the default home and `local.spartito-<8 hex>.app`
-for another ORCH_HOME (the label rule of `spartito service`), is written into the launcher, so a
+The bundle identifier, `local.openfleet.app` for the default home and `local.openfleet-<8 hex>.app`
+for another ORCH_HOME (the label rule of `openfleet service`), is written into the launcher, so a
 launcher is known as this home's, another home's or none of this tool's. The environment is
-the one `spartito service` captures (autostart.captured_env).
+the one `openfleet service` captures (autostart.captured_env).
 """
 
 from __future__ import annotations
@@ -55,7 +55,7 @@ LSREGISTER = Path(
     "/Support/lsregister"
 )
 CODESIGN = "/usr/bin/codesign"
-COPY_NAME = "spartito-python"  # the interpreter copy in Contents/MacOS
+COPY_NAME = f"{config.SLUG}-python"  # the interpreter copy in Contents/MacOS
 BUNDLE_VAR = "ORCH_APP_BUNDLE"  # set by the bundle's script: this process is the bundle's
 COPY_FAILED_VAR = "ORCH_APP_COPY_FAILED"  # set by the script when its copy did not start
 CHECK_TIMEOUT = 60.0  # seconds for the first run of the interpreter copy

@@ -62,7 +62,7 @@ def test_the_page_and_the_state_carry_the_display_names(client: TestClient) -> N
         f'<body data-orchestrator-name="{config.ORCHESTRATOR_NAME}"'
         f' data-cli-name="{config.CLI_NAME}">' in page
     )
-    assert (state["project_name"], state["orchestrator_name"]) == ("Spartito", "Maestro")
+    assert (state["project_name"], state["orchestrator_name"]) == ("openfleet", "Maestro")
 
 
 def test_the_state_lists_the_roles_with_their_default_provider(client: TestClient) -> None:

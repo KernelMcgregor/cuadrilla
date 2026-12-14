@@ -185,7 +185,7 @@ def test_chat_loads_the_orchestrator_loadout_and_keeps_bash_for_the_command(
     # No memory: nothing can hold an interactive session until its hooks are proven to run.
     assert "--settings" not in argv and "--settings" not in custom
     assert option(argv, "--setting-sources") == "project,local"
-    assert "--strict-mcp-config" in argv and "Bash(spartito *)" in argv and "--mcp-config" in argv
+    assert "--strict-mcp-config" in argv and "Bash(openfleet *)" in argv and "--mcp-config" in argv
     assert option(custom, "--tools") == "Read,Bash" and "--strict-mcp-config" not in custom
     # The orchestrator role turns slash commands off; the interactive session keeps them.
     assert "--disable-slash-commands" not in argv and "--disable-slash-commands" not in custom
@@ -216,7 +216,7 @@ def until(predicate: Callable[[], Any], timeout: float = 30) -> Any:
 
 
 def ps_lines(*agent_ids: str) -> list[str]:
-    """The `spartito ps` rows of these agents, from one listing."""
+    """The `openfleet ps` rows of these agents, from one listing."""
     result = CliRunner().invoke(cli.app, ["ps"])
     assert result.exit_code == 0, result.output
     rows = click.unstyle(result.output).splitlines()

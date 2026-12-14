@@ -36,7 +36,7 @@ Launch = Callable[[Run], None]
 
 
 # What the summary of a lead role's compaction (the orchestrator, project leads) keeps when
-# no instructions are given: by an automatic compaction or `spartito compact` without any.
+# no instructions are given: by an automatic compaction or `openfleet compact` without any.
 LEAD_KEEP = (
     "Keep: the owner's standing rules and preferences; the current state; open decisions and"
     " open items; work in flight with its agent ids, branches and run ids."

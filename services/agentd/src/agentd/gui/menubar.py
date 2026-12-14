@@ -1,14 +1,14 @@
-"""`spartito menubar`: a status item in the macOS menu bar.
+"""`openfleet menubar`: a status item in the macOS menu bar.
 
 Its title shows the running agents and the open decisions of this home ("♪ 2 · 1"; "♪" alone
 when both are zero). Its menu: those two counts, the open decisions (a click starts
-`spartito app --decision <id>`), "Open Spartito" (`spartito app`) and "Quit". `spartito app` is started
+`openfleet app --decision <id>`), "Open openfleet" (`openfleet app`) and "Quit". `openfleet app` is started
 detached; with its window open already, it brings that forward (at the decision).
 
 The counts are read through the facade in this process every READ_EVERY seconds, in a
 thread of their own: Cocoa's main thread never waits on the database (a writer may hold it
 for long), it only shows the latest values. A failed read keeps the last ones. Everything but `show_item` is plain Python; `show_item` alone
-imports Cocoa (pyobjc-framework-Cocoa, the extra `spartito[menubar]`). One item per home
+imports Cocoa (pyobjc-framework-Cocoa, the extra `agentd[menubar]`). One item per home
 (`run/menubar.lock`); SIGTERM, SIGHUP and SIGINT end it as "Quit" does.
 """
 
@@ -31,7 +31,7 @@ READ_EVERY = 5.0  # seconds between two reads of the counts
 TICK = 0.25  # seconds between two looks at new counts, a stop signal and `close_after`
 QUESTION_WIDTH = 60  # characters of a question shown in the menu
 SHOWN_DECISIONS = 10
-INSTALL_HINT = "install the extra spartito[menubar]"
+INSTALL_HINT = "install the extra agentd[menubar]"
 STOP_SIGNALS = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
 APP_ARGV = (sys.executable, "-m", "agentd", "app")
 # What a menu entry does when clicked; None: it only informs.
@@ -39,7 +39,7 @@ OPEN, DECISION, QUIT = "open", "decision", "quit"
 
 
 class MenubarError(Exception):
-    """A clear one-line reason `spartito menubar` cannot run."""
+    """A clear one-line reason `openfleet menubar` cannot run."""
 
 
 def say(line: str) -> None:
@@ -123,7 +123,7 @@ def lines(counts: Counts) -> list[str]:
 
 
 def open_app(decision: int | None = None) -> subprocess.Popen | None:
-    """Start `spartito app` for this home (at `decision`) as a detached process of its own; a
+    """Start `openfleet app` for this home (at `decision`) as a detached process of its own; a
     thread waits for its end, so it does not stay a zombie child."""
     argv = [*APP_ARGV, "--decision", str(decision)] if decision is not None else [*APP_ARGV]
     try:
@@ -143,7 +143,7 @@ def open_app(decision: int | None = None) -> subprocess.Popen | None:
 
 @dataclass
 class Bar:
-    """The state of one `spartito menubar`, without Cocoa: the counts read, the counts shown and
+    """The state of one `openfleet menubar`, without Cocoa: the counts read, the counts shown and
     when it ends. `read` runs only in the reading thread (`start_reading`); the rest on the
     main thread."""
 
@@ -292,7 +292,7 @@ def show_item(bar: Bar, cocoa: dict[str, Any]) -> None:
 
 
 def run(close_after: float | None = None, echo: Callable[[str], None] | None = None) -> int:
-    """`spartito menubar`: show the item until "Quit", a stop signal or `close_after`; the exit
+    """`openfleet menubar`: show the item until "Quit", a stop signal or `close_after`; the exit
     code (128 + the signal when one ended it). MenubarError when it cannot run here."""
     if this_platform() != "darwin":
         raise MenubarError(f"{config.CLI_NAME} menubar runs on macOS only")

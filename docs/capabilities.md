@@ -1,8 +1,8 @@
 # Capabilities
 
 A *capability* is something extra an agent's CLI gets for its turns, beyond its role prompt and
-its [loadout](configuration.md#loadout). Spartito has one built in, `chrome`: the browser tools
-of Claude in Chrome. Every MCP server you add in Spartito is one too, named `mcp:<name>`
+its [loadout](configuration.md#loadout). openfleet has one built in, `chrome`: the browser tools
+of Claude in Chrome. Every MCP server you add in openfleet is one too, named `mcp:<name>`
 ([MCP servers](#mcp-servers)). Capabilities are off by default. They are turned on and off
 globally, per project, per role and per agent, and every agent shows which ones its next turn
 gets.
@@ -28,13 +28,13 @@ on another provider skips it.
 ## Listing them
 
 ```sh
-spartito capabilities [--project PROJECT] [--json]
+openfleet capabilities [--project PROJECT] [--json]
 ```
 
 ```
-$ spartito capabilities --project my-app
+$ openfleet capabilities --project my-app
   NAME    PROVIDERS  GLOBAL         PROJECT  STATUS   REASON
-  chrome  claude     off (default)  inherit  unknown  needs the Claude in Chrome extension, a running browser and a claude.ai login, which Spartito cannot see
+  chrome  claude     off (default)  inherit  unknown  needs the Claude in Chrome extension, a running browser and a claude.ai login, which openfleet cannot see
 role reviewer: chrome off (final)
 role tester (my-app): chrome on
 ```
@@ -43,18 +43,18 @@ role tester (my-app): chrome on
 when there is none; `--project` adds the project's own setting (`inherit`: none). The lines
 below the table list the roles' settings, globally and, with `--project`, the project's.
 `--json` adds each capability's label, description, what it can reach and what it requires.
-MCP servers you added follow in a section of their own, `MCP servers (spartito mcp):`, with
+MCP servers you added follow in a section of their own, `MCP servers (openfleet mcp):`, with
 their capability names, transport, command or URL origin, levels and last status
 ([mcp.md](mcp.md#listing-and-showing)).
-`spartito providers` lists, per provider, the capabilities it supports.
+`openfleet providers` lists, per provider, the capabilities it supports.
 
 | status | meaning |
 |---|---|
-| `unknown` | Spartito cannot tell whether it works here; the agent's turn shows whether it does |
+| `unknown` | openfleet cannot tell whether it works here; the agent's turn shows whether it does |
 | `unavailable` | known not to work for this process, with the reason: no provider that supports it is usable here, or the capability's own check says so (for `chrome`, for example `ANTHROPIC_API_KEY is set: Claude in Chrome needs a claude.ai login`) |
 | `available` | the capability's own check says it works; no built-in capability has a check that can say this |
 
-The check is best effort: it looks at the provider check (`spartito providers`) and at the
+The check is best effort: it looks at the provider check (`openfleet providers`) and at the
 environment of the process that asks, reads no file and no credential, and runs nothing
 beyond the providers' `--version`. A variable is only looked at for whether it is set, never
 for its value. The status is information only: a capability that is on is passed to the turn
@@ -64,12 +64,12 @@ a terminal's.
 ## Turning them on and off
 
 ```sh
-spartito capabilities on chrome                                # every agent
-spartito capabilities off chrome --project my-app              # not in this project
-spartito capabilities off chrome --role reviewer               # reviewers never get it
-spartito capabilities on chrome --role tester --project my-app # testers of my-app get it
-spartito capabilities on chrome --agent fix-login-3f2a         # this agent
-spartito capabilities inherit chrome                           # back to the default
+openfleet capabilities on chrome                                # every agent
+openfleet capabilities off chrome --project my-app              # not in this project
+openfleet capabilities off chrome --role reviewer               # reviewers never get it
+openfleet capabilities on chrome --role tester --project my-app # testers of my-app get it
+openfleet capabilities on chrome --agent fix-login-3f2a         # this agent
+openfleet capabilities inherit chrome                           # back to the default
 ```
 
 `on` and `off` set the value at one level; `inherit` removes it, so that the level above
@@ -100,8 +100,8 @@ For each capability the last level that says something wins:
 setting it is refused, naming the command that changes the role's setting:
 
 ```
-$ spartito spawn -p my-app -r reviewer --capabilities chrome "Check the login page."
-Error: chrome is off for role reviewer, and an agent's own setting cannot turn it on; change the role's: `spartito capabilities on chrome --role reviewer`
+$ openfleet spawn -p my-app -r reviewer --capabilities chrome "Check the login page."
+Error: chrome is off for role reviewer, and an agent's own setting cannot turn it on; change the role's: `openfleet capabilities on chrome --role reviewer`
 ```
 
 An agent whose own setting was there first keeps it stored, and its turns skip the capability
@@ -113,7 +113,7 @@ A name that is not registered is refused when it is set (`unknown capability 'ji
 chrome)`), by the commands and by the settings API alike. `inherit` also accepts a name that is
 no longer registered, so that a setting left by a removed plugin can be cleared; until then, a
 turn that would have it skips it with the note `not registered here`. For an MCP server the
-refusal names the servers added and the command that adds one (`spartito mcp add`), and
+refusal names the servers added and the command that adds one (`openfleet mcp add`), and
 removing a server removes its settings at every level.
 
 A capability that is on but that the agent's provider does not support is skipped, with the
@@ -129,9 +129,9 @@ set is resolved when a turn starts, and a running turn keeps the one it started 
 ## What an agent gets
 
 ```
-$ spartito capabilities show fix-login-3f2a
+$ openfleet capabilities show fix-login-3f2a
 chrome  on       global
-$ spartito capabilities show review-7b1c
+$ openfleet capabilities show review-7b1c
 chrome  skipped  global  codex does not support it
 ```
 
@@ -140,8 +140,8 @@ One line per capability: its name, its state for the agent's next turn (`on`, `o
 `agent`) and a note. An [MCP server](#mcp-servers)'s line also gives its status at the agent's
 last turn that recorded one, such as `last status: connected`. The same appears in:
 
-- `spartito status AGENT`, as one line:
-  `capabilities none  (skipped: chrome; spartito capabilities show review-7b1c)`
+- `openfleet status AGENT`, as one line:
+  `capabilities none  (skipped: chrome; openfleet capabilities show review-7b1c)`
 - the MCP tool `get_agent`: `capabilities` with `on` (the names that are on) and `items`,
   one per capability with `name`, `label`, `state`, `source` (the level), `override` (the
   agent's own setting, or `null`), `final` (a role turns it off) and `note`
@@ -157,13 +157,13 @@ turn in the database.
 Changing the set of an agent that has a conversation changes the tools its model sees from its
 next turn. For `chrome`, one measurement showed no fresh prompt cache when it was turned off for
 a resumed session. Capabilities apply to agents' turns only:
-`spartito chat` and `spartito attach` are your own sessions and run with your own CLI settings.
+`openfleet chat` and `openfleet attach` are your own sessions and run with your own CLI settings.
 
 ## Giving capabilities from agents
 
 The MCP tools `spawn_agent` and `send_message` take `capabilities`, comma-separated:
-`"chrome"` turns one on in the agent's own setting, `"-chrome"` turns it off. A `spartito`
-command run in an agent's turn (`spartito capabilities …`, `spartito spawn --capabilities …`)
+`"chrome"` turns one on in the agent's own setting, `"-chrome"` turns it off. A `openfleet`
+command run in an agent's turn (`openfleet capabilities …`, `openfleet spawn --capabilities …`)
 acts as that agent too: every turn runs with `ORCH_AGENT_ID` set to its own agent, and the same
 rules apply. Run against another home than the turn's own (a temporary one, for example), the
 command acts as that home's owner.
@@ -173,7 +173,7 @@ command acts as that home's owner.
   setting before the message is queued. The change stays for its later turns. A refused change
   queues nothing.
 
-**No escalation.** The orchestrator agent, the interactive `spartito chat` session and the
+**No escalation.** The orchestrator agent, the interactive `openfleet chat` session and the
 owner's own surfaces (a terminal outside any agent's turn, the dashboard, the JSON API) can give
 any capability, at any level. Any other agent:
 
@@ -195,9 +195,9 @@ lead-1c2d cannot lift the off of chrome for role reviewer: only the owner or the
 cannot lift the off of chrome for fix-login-3f2a: it was turned off for it, and only the owner or the orchestrator can lift it
 ```
 
-From the command line, `spartito spawn --capabilities "chrome"` sets a new agent's own setting
+From the command line, `openfleet spawn --capabilities "chrome"` sets a new agent's own setting
 the same way. Back to inherit, for an agent's own setting, goes through
-`spartito capabilities inherit NAME --agent AGENT`, the dashboard and the JSON API (for an
+`openfleet capabilities inherit NAME --agent AGENT`, the dashboard and the JSON API (for an
 off, the owner's or the orchestrator agent's only).
 
 ## `chrome`: Claude in Chrome
@@ -219,7 +219,7 @@ Requires:
 - the Claude in Chrome extension, version 1.0.36 or later, in Chrome or another supported Chromium browser, running while the turn runs
 - Claude Code logged in with a claude.ai account: not an API key, a long-lived token or a third-party cloud provider (Bedrock, Vertex)
 
-It is Claude only. A Codex or OpenCode agent skips it, with a note; `spartito providers` shows
+It is Claude only. A Codex or OpenCode agent skips it, with a note; `openfleet providers` shows
 `chrome` in the `CAPABILITIES` column of `claude` and `-` for `codex` and `opencode`.
 
 Every Claude turn without `chrome` runs with `CLAUDE_CODE_ENABLE_CFC=0`, so an agent never gets
@@ -238,8 +238,8 @@ normally follow that error; a prompt that asks for browser work can say it up fr
 To turn it on for every agent, and off again:
 
 ```sh
-spartito capabilities on chrome
-spartito capabilities off chrome
+openfleet capabilities on chrome
+openfleet capabilities off chrome
 ```
 
 ### Cost
@@ -255,7 +255,7 @@ with Claude Code 2.1.322 (`--model sonnet`), on the first request of a worker's 
 
 With tool search, Claude Code sends the tools' names only and loads a tool's schema when the
 agent needs it: before it first uses a browser tool, the agent calls the built-in tool
-`ToolSearch`, which costs one extra request. Spartito adds `ToolSearch` to the turn of an agent
+`ToolSearch`, which costs one extra request. openfleet adds `ToolSearch` to the turn of an agent
 with `chrome` whose role restricts the built-in tools; with the CLI's default tool set it is
 there anyway. The loadout's [`tool_search`](configuration.md#tool-search) changes this.
 
@@ -271,11 +271,11 @@ there anyway. The loadout's [`tool_search`](configuration.md#tool-search) change
 - No browser tool is pre-approved: the agent's permission mode decides each call (`auto` unless
   `spawn --permission` sets another). Do not combine `chrome` with `bypassPermissions`.
 - Roles that should never browse can be turned off, for example
-  `spartito capabilities off chrome --role planner`.
+  `openfleet capabilities off chrome --role planner`.
 
 The rules on who may give a capability ([above](#giving-capabilities-from-agents)) are a guard
 rail, not a sandbox. They stop an agent from widening its tools by accident or because a web
-page told it to; an agent with a shell on your machine can still reach Spartito's home, the
+page told it to; an agent with a shell on your machine can still reach openfleet's home, the
 dashboard's API or the command without its identity, as it can for every other setting.
 
 ### Checked so far
@@ -288,7 +288,7 @@ extension and a claude.ai login; each point is a single measurement:
   reports `connected`. Without the flag, and with `CLAUDE_CODE_ENABLE_CFC=0`, they are absent.
 - They stay with a strict MCP configuration (the loadout's `mcp = strict`), with a restricted
   tool list (the loadout's `tools`) and in the `auto` permission mode. A turn started by
-  Spartito with `chrome` on got them.
+  openfleet with `chrome` on got them.
 - Resuming a session with `--chrome` keeps them; resuming it without (the capability turned off)
   works without an error, and they are gone.
 - A turn opened its own new tab, read a page and closed the tab: in the `default` mode with the
@@ -314,12 +314,12 @@ of an agent that has it, and the cases above are untested.
 
 ## MCP servers
 
-Each MCP server added in Spartito, a local command (stdio) or a remote URL (HTTP), is a
-capability named `mcp:<name>`: `spartito mcp add docs-db --command docs-db-mcp` adds
+Each MCP server added in openfleet, a local command (stdio) or a remote URL (HTTP), is a
+capability named `mcp:<name>`: `openfleet mcp add docs-db --command docs-db-mcp` adds
 `mcp:docs-db`, off until a level turns it on. Everything on this page applies to it: the
 levels, a role's final `off`, the rules for agents, `spawn --capabilities mcp:docs-db`, the
-dashboard's controls and what an agent shows. `spartito mcp on|off|inherit docs-db` is the same
-as `spartito capabilities on|off|inherit mcp:docs-db`.
+dashboard's controls and what an agent shows. `openfleet mcp on|off|inherit docs-db` is the same
+as `openfleet capabilities on|off|inherit mcp:docs-db`.
 
 | | |
 |---|---|
@@ -328,7 +328,7 @@ as `spartito capabilities on|off|inherit mcp:docs-db`.
 | reaches | for a command, that it runs on this machine as you, with your files, your network and the environment it is given; for a URL, that the agent's tool calls go to its origin; and your own `--reaches` line |
 
 Only you add and remove servers; agents cannot, the orchestrator agent included. Env values,
-header values and the URL's query values are `${VAR}` references only, so Spartito stores no
+header values and the URL's query values are `${VAR}` references only, so openfleet stores no
 secret in them; the command, arguments and the URL's path are stored as given and must hold
 none; a URL with a fragment (`#…`) is refused. A turn whose
 environment lacks a referenced variable leaves the server out, and the background service
@@ -355,7 +355,7 @@ built-in one ([configuration.md](configuration.md#environment-variables)). The a
 | `docs` | where it is documented (optional) |
 
 ```python
-# my_capabilities.py, importable by Spartito (for example on PYTHONPATH)
+# my_capabilities.py, importable by openfleet (for example on PYTHONPATH)
 from agentd.capabilities import Capability
 from agentd.providers.base import Support, Wiring
 
@@ -379,5 +379,5 @@ keeps it from the shell it is installed from:
 [desktop.md](desktop.md#background-service)).
 
 A file in the home that declares capabilities, and further availability checks, are planned,
-not built. MCP servers need no plugin: they are added with `spartito mcp add`
+not built. MCP servers need no plugin: they are added with `openfleet mcp add`
 ([MCP servers](#mcp-servers)).

@@ -1,11 +1,11 @@
-"""`spartito web` as a background service that starts at login and restarts when it dies.
+"""`openfleet web` as a background service that starts at login and restarts when it dies.
 
 - macOS: a launchd agent, `~/Library/LaunchAgents/<label>.plist`, in the `gui/<uid>` domain;
   stdout and stderr go to `$ORCH_HOME/logs/web.log` (cut when above LOG_LIMIT at install).
 - Linux: a systemd user unit, `$XDG_CONFIG_HOME/systemd/user/<label>.service`; its output
   goes to the journal.
 
-The label is `local.spartito.web` for the default home and carries a hash of ORCH_HOME
+The label is `local.<config.SLUG>.web` for the default home and carries a hash of ORCH_HOME
 otherwise, so a temporary home never touches the real service. `launchctl` and `systemctl`
 are called by bare name through PATH. Of `launchctl print`, whose output is not an API, only
 the exit code and the `pid =` line are read.
@@ -101,8 +101,8 @@ def home_hash(path: Path) -> str:
 
 def default_label(path: Path) -> str:
     if path == Path(DEFAULT_HOME).expanduser().resolve():
-        return "local.spartito.web"
-    return f"local.spartito-{home_hash(path)[:8]}.web"
+        return f"local.{config.SLUG}.web"
+    return f"local.{config.SLUG}-{home_hash(path)[:8]}.web"
 
 
 def check_label(label: str) -> str:

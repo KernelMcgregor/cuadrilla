@@ -1,6 +1,6 @@
-"""`spartito mcp`: the list, show, add and remove of MCP servers added in Spartito, and on,
+"""`openfleet mcp`: the list, show, add and remove of MCP servers added in openfleet, and on,
 off and inherit as the capability commands for `mcp:<name>`; the MCP section of
-`spartito capabilities` and `spawn --capabilities mcp:…`. Turns are queued, never run."""
+`openfleet capabilities` and `spawn --capabilities mcp:…`. Turns are queued, never run."""
 
 from __future__ import annotations
 
@@ -182,7 +182,7 @@ def test_remove_says_where_settings_were_removed(orch: Orchestrator, project: st
     ("args", "message"),
     [
         (["add", "a b", "--command", "x"], "invalid MCP server name 'a b'"),
-        (["add", "orch", "--command", "x"], "Spartito's own MCP server"),
+        (["add", "orch", "--command", "x"], "openfleet's own MCP server"),
         (["add", "x", "--command", "x", "--env", "DOCS_DB_URL=postgres://docs"], "refuses literal"),
         (["add", "x", "--command", "x", "--env", "DOCS_DB_URL=${DOCS_DB_URL:-x}"], "not a ${VAR}"),
         (["add", "x", "--url", URL, "--header", "Authorization: Bearer ${T}"], "refuses literal"),

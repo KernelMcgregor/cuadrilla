@@ -761,7 +761,7 @@ def test_the_endpoint_is_get_only_behind_the_hosts_and_origins_guards(client: Te
 
 
 def test_the_page_builds_the_cost_url_and_texts() -> None:
-    source = "const CLI = 'spartito';\n" + page_functions(
+    source = "const CLI = 'openfleet';\n" + page_functions(
         "plural", "COST_PERIODS", "costUrl", "moneyText", "costCell", "costNotes", "budgetText"
     )
     cases = {
@@ -792,7 +792,7 @@ def test_the_page_builds_the_cost_url_and_texts() -> None:
 
 def test_the_page_renders_the_report_and_budgets_as_text_never_as_markup() -> None:
     source = (
-        "const CLI = 'spartito';\n"
+        "const CLI = 'openfleet';\n"
         + FAKE_DOM
         + page_functions(
             "el",
@@ -849,7 +849,7 @@ def test_the_page_renders_the_report_and_budgets_as_text_never_as_markup() -> No
     pill = result["budgets"]["children"][0]["children"][0]
     assert pill["cls"] == "pill budget-ok" and pill["text"] == "<i>odd</i>"
     assert any("<b>my-app</b>: $1.00 of $1.00 today (100 %)" in t for t in texts(result["budgets"]))
-    assert "`spartito budget set AMOUNT [-p PROJECT]`" in texts(result["none"])[1]
+    assert "`openfleet budget set AMOUNT [-p PROJECT]`" in texts(result["none"])[1]
 
 
 def test_the_page_builds_the_range_and_the_chart_data() -> None:

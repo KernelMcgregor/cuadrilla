@@ -1,10 +1,10 @@
-"""Notifications posted by Spartito itself on macOS, through the UserNotifications framework
+"""Notifications posted by openfleet itself on macOS, through the UserNotifications framework
 (pyobjc-framework-UserNotifications, in the extra `app`; imported here and nowhere else), by a
 process that is the launcher's app (launcher.py: its interpreter copy, signed with the bundle's
 identifier; the notification centre accepts no other), and the notices the native window shows
 inside itself when it may not post them:
 
-- the window process (`spartito app`, window.py): sets the centre's delegate before the GUI loop
+- the window process (`openfleet app`, window.py): sets the centre's delegate before the GUI loop
   runs and from then on, every POLL_SECONDS, keeps its markers fresh (desktop.app_present, with
   its state: desktop.route leaves notices to it while its process runs) and claims the notices
   desktop.route left to it (through the facade, once each, as a page does). On its first poll
@@ -26,17 +26,17 @@ inside itself when it may not post them:
   hands what it took but did not get shown (its own claims only), and what is still left to
   it, to desktop.route without a window (core/notices.hand_over_notice); claims keep each to
   one showing;
-- the posting process (`spartito app --notify`, started hidden by desktop.deliver when route
+- the posting process (`openfleet app --notify`, started hidden by desktop.deliver when route
   chose the launcher's app): claims and posts the pending notices left to it (or waiting)
   younger than MAX_AGE_SECONDS, as far as core/notices.worth_showing keeps them, then exits. When it may not post (not allowed: it forgets the
   grant; no answer from the system in time), or a post fails, the notices wait (traced); it
   never falls back to osascript.
 
-Every claim, post, fallback and hand-over is traced (desktop.py: `spartito notices`).
+Every claim, post, fallback and hand-over is traced (desktop.py: `openfleet notices`).
 
 Each notification carries a userInfo {"home": <digest of this home>, "target": "decision:<n>"
 or the agent id}. A click on it (the default action) reaches the delegate of the running app,
-or of the app the system starts for it (`spartito app` without arguments, the same window code).
+or of the app the system starts for it (`openfleet app` without arguments, the same window code).
 A target for this home, checked like a deep link (app_open.check_target), becomes an app-open
 request: the window applies it and comes to the front (window.watching_requests). A click
 that reaches the posting process is handed to its caller, which opens the window there.
@@ -150,7 +150,7 @@ def delegate_class() -> Any:
             | UN.UNNotificationPresentationOptionSound
         )
 
-        class SpartitoNotificationDelegate(
+        class AgentdNotificationDelegate(
             Foundation.NSObject, protocols=[objc.protocolNamed("UNUserNotificationCenterDelegate")]
         ):
             def userNotificationCenter_didReceiveNotificationResponse_withCompletionHandler_(
@@ -172,7 +172,7 @@ def delegate_class() -> Any:
             ):
                 handler(present)  # shown also while the window is the active app
 
-        _delegate_class = SpartitoNotificationDelegate
+        _delegate_class = AgentdNotificationDelegate
     return _delegate_class
 
 
@@ -277,7 +277,7 @@ def post(
 
     try:
         center.post(
-            f"spartito-notice-{notice['id']}",
+            f"{config.SLUG}-notice-{notice['id']}",
             config.PROJECT_NAME,
             text_of(notice),
             user_info(notice),
@@ -880,7 +880,7 @@ def post_pending(
 def notify(
     orch: Facade, bundle: Path | None, say: Callable[[str], None] = lambda line: None
 ) -> str | None:
-    """`spartito app --notify`: post the pending notices as this app (see post_pending); the
+    """`openfleet app --notify`: post the pending notices as this app (see post_pending); the
     target of a click that reached this process, or None. Without the framework they wait."""
     clicked: list[str] = []
     try:

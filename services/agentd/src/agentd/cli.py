@@ -244,7 +244,7 @@ def state_label(view: dict) -> tuple[str, str | None]:
 
 
 # Set in the environment of `chat`'s Claude Code, so the commands its model runs through Bash
-# (pre-approved: `Bash(spartito *)`, and without ORCH_AGENT_ID, so they count as the owner's)
+# (pre-approved: `Bash(openfleet *)`, and without ORCH_AGENT_ID, so they count as the owner's)
 # can be told apart where only the owner in their own shell may act.
 CHAT_ENV = "ORCH_CHAT_SESSION"
 
@@ -308,7 +308,7 @@ def chat(
     except loadout.LoadoutError as exc:
         raise fail(str(exc)) from None
     if chosen.tools is not None and "Bash" not in chosen.tools:
-        chosen = replace(chosen, tools=(*chosen.tools, "Bash"))  # for `spartito wait` and co.
+        chosen = replace(chosen, tools=(*chosen.tools, "Bash"))  # for `openfleet wait` and co.
     # A person works in this session: --disable-slash-commands would also take away the
     # built-in /compact, /clear, /model and /context. Headless agents keep the setting.
     chosen = replace(chosen, slash_commands=True)
@@ -355,7 +355,7 @@ def web(host: str = "127.0.0.1", port: int = 8787) -> None:
 
 app_app = typer.Typer(
     rich_markup_mode=MARKUP,
-    help="Open the dashboard in its own window: a native one with the extra `spartito[app]`,"
+    help="Open the dashboard in its own window: a native one with the extra `agentd[app]`,"
     " else a Chromium-family browser in app mode, else the default browser. Uses the running"
     f" `{CLI} web` of this home, or serves the dashboard on 127.0.0.1 until the window is closed."
     " With the window open already, brings it to the front (at `--agent` or `--decision`)."
@@ -405,7 +405,7 @@ def app_window(
     name: LauncherName = None,
     directory: LauncherDir = None,
 ) -> None:
-    """Open the dashboard in its own window: a native one with the extra `spartito[app]`,
+    """Open the dashboard in its own window: a native one with the extra `agentd[app]`,
     else a Chromium-family browser in app mode, else the default browser. Uses the running
     `{cli} web` of this home, or serves the dashboard on 127.0.0.1 until the window is closed.
     With the window open already, brings it to the front (at `--agent` or `--decision`)."""
@@ -439,7 +439,7 @@ def app_window(
 @app_app.command("install")
 def app_install(name: LauncherName = None, directory: LauncherDir = None) -> None:
     """Install a launcher that opens `{cli} app` like an application (macOS:
-    ~/Applications/Spartito.app; Linux: a desktop entry). Running it again rewrites it."""
+    ~/Applications/{project}.app; Linux: a desktop entry). Running it again rewrites it."""
     from .gui import launcher
 
     item = app_launcher(name, directory)
@@ -476,7 +476,7 @@ def menubar(
     ] = False,
 ) -> None:
     """Show the running agents and the open decisions in the macOS menu bar (the extra
-    `spartito[menubar]`); its menu opens a decision or the dashboard window."""
+    `agentd[menubar]`); its menu opens a decision or the dashboard window."""
     from .gui import menubar as item
 
     echo = (lambda text: typer.echo(text + "\n", nl=False)) if print_lines else None
@@ -1914,7 +1914,7 @@ def capabilities_show(agent_id: str) -> None:
 
 mcp_app = typer.Typer(
     rich_markup_mode=MARKUP,
-    help="MCP servers added in Spartito: each one is the capability `mcp:NAME`, off until a"
+    help=f"MCP servers added in {config.PROJECT_NAME}: each one is the capability `mcp:NAME`, off until a"
     " level turns it on, given to Claude agents' turns (docs/mcp.md).",
 )
 app.add_typer(mcp_app, name="mcp")
@@ -1964,7 +1964,7 @@ def mcp_list(
         bool, typer.Option("--json", help="As JSON, with the definition, reach and agents.")
     ] = False,
 ) -> None:
-    """List the MCP servers added in Spartito: transport, the command or URL origin, the
+    """List the MCP servers added in {project}: transport, the command or URL origin, the
     global setting (with `--project` that project's too) and the status the latest turn that
     had it reported; below the table the roles' settings.
 
@@ -2068,12 +2068,15 @@ def mcp_add(
     ] = None,
     reaches: Annotated[
         str | None,
-        typer.Option("--reaches", help="Your one line on what it reaches, shown after Spartito's."),
+        typer.Option(
+            "--reaches",
+            help=f"Your one line on what it reaches, shown after {config.PROJECT_NAME}'s.",
+        ),
     ] = None,
 ) -> None:
     """Add an MCP server: a command (stdio) or a URL (HTTP). Env and header values are
     `${VAR}` references, read from the environment of the process that runs the turns;
-    Spartito stores no secret. It is off until you turn it on. Only the owner adds servers:
+    {project} stores no secret. It is off until you turn it on. Only the owner adds servers:
     refused in an agent's turn."""
     not_in_chat("add")
     o = orch()
@@ -2135,7 +2138,7 @@ def mcp_inherit(
 
 @mcp_app.command("serve")
 def mcp_serve() -> None:
-    """Run Spartito's own MCP server, the one with the agents' tools, on stdio (lead agents
+    """Run {project}'s own MCP server, the one with the agents' tools, on stdio (lead agents
     and `{cli} chat` start it themselves; there is no need to)."""
     from .mcp_server import main
 
@@ -2533,11 +2536,14 @@ def upgrade(
 
 
 def name_the_command(group: typer.Typer) -> None:
-    """Put CLI where the docstrings of `group`'s commands and callbacks say `{cli}`."""
+    """Put CLI where the docstrings of `group`'s commands and callbacks say `{cli}`, and
+    config.PROJECT_NAME where they say `{project}`."""
     for info in [*group.registered_commands, group.registered_callback]:
         callback = info and info.callback
         if callback and callback.__doc__:
-            callback.__doc__ = callback.__doc__.replace("{cli}", CLI)
+            callback.__doc__ = callback.__doc__.replace("{cli}", CLI).replace(
+                "{project}", config.PROJECT_NAME
+            )
     for sub in group.registered_groups:
         if sub.typer_instance:
             name_the_command(sub.typer_instance)

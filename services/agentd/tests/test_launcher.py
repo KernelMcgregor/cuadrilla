@@ -1,4 +1,4 @@
-"""`spartito app install` / `spartito app uninstall`: the launcher's files, written into temporary
+"""`openfleet app install` / `openfleet app uninstall`: the launcher's files, written into temporary
 directories only (conftest points the default directory there and fakes lsregister)."""
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ HOME = '/tmp/it\'s a "home"'  # a space and both quotes
 ENV = {"ORCH_HOME": HOME, "PATH": "/usr/bin:/bin", "LANG": "en_US.UTF-8"}
 
 
-def item(kind: str, root: Path, name: str = "Spartito", argv=None) -> launcher.Launcher:
+def item(kind: str, root: Path, name: str = "openfleet", argv=None) -> launcher.Launcher:
     return launcher.Launcher(
         kind=kind,
         name=name,
@@ -44,12 +44,12 @@ def invoke(*args: str):
 def test_identifier_follows_the_label_rule_of_the_service():
     default = Path(autostart.DEFAULT_HOME).expanduser().resolve()
     other = Path("/tmp/elsewhere")
-    assert launcher.identifier("Spartito", default) == "local.spartito.app"
-    assert autostart.default_label(default) == "local.spartito.web"
+    assert launcher.identifier("openfleet", default) == "local.openfleet.app"
+    assert autostart.default_label(default) == "local.openfleet.web"
     digest = autostart.home_hash(other)[:8]
-    assert launcher.identifier("Spartito", other) == f"local.spartito-{digest}.app"
-    assert autostart.default_label(other) == f"local.spartito-{digest}.web"
-    assert launcher.identifier("Spartito Test", other) == f"local.spartito-test-{digest}.app"
+    assert launcher.identifier("openfleet", other) == f"local.openfleet-{digest}.app"
+    assert autostart.default_label(other) == f"local.openfleet-{digest}.web"
+    assert launcher.identifier("openfleet Test", other) == f"local.openfleet-test-{digest}.app"
 
 
 def test_launcher_of_this_home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
@@ -60,16 +60,16 @@ def test_launcher_of_this_home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     monkeypatch.setenv("SECRET_TOKEN", "x")
     found = launcher.launcher(platform="darwin")
     home = autostart.home()
-    assert found.name == "Spartito"
+    assert found.name == "openfleet"
     assert found.root == launcher.default_dir("mac")
-    assert found.identifier == f"local.spartito-{autostart.home_hash(home)[:8]}.app"
+    assert found.identifier == f"local.openfleet-{autostart.home_hash(home)[:8]}.app"
     assert found.env == autostart.captured_env(home)
     assert found.env["ORCH_HOME"] == str(home)
     assert {"ORCH_AGENT_ID", "ORCH_TURN", "ORCH_TURN_HOME", "SECRET_TOKEN"}.isdisjoint(found.env)
     assert found.argv == (sys.executable, "-m", "agentd", "app")
-    assert found.path == launcher.default_dir("mac") / "Spartito.app"
-    linux = launcher.launcher("Spartito Test", tmp_path, platform="linux")
-    assert linux.path == tmp_path / "applications" / "spartito-test.desktop"
+    assert found.path == launcher.default_dir("mac") / "openfleet.app"
+    linux = launcher.launcher("openfleet Test", tmp_path, platform="linux")
+    assert linux.path == tmp_path / "applications" / "openfleet-test.desktop"
 
 
 def test_default_directories(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
@@ -101,12 +101,12 @@ def test_info_plist(tmp_path: Path):
     info = plistlib.loads(launcher.render_info_plist(item("mac", tmp_path)))
     assert info == {
         "CFBundleDevelopmentRegion": "en",
-        "CFBundleDisplayName": "Spartito",
-        "CFBundleExecutable": "Spartito",
-        "CFBundleIconFile": "Spartito.icns",
-        "CFBundleIdentifier": "local.spartito-0123abcd.app",
+        "CFBundleDisplayName": "openfleet",
+        "CFBundleExecutable": "openfleet",
+        "CFBundleIconFile": "openfleet.icns",
+        "CFBundleIdentifier": "local.openfleet-0123abcd.app",
         "CFBundleInfoDictionaryVersion": "6.0",
-        "CFBundleName": "Spartito",
+        "CFBundleName": "openfleet",
         "CFBundlePackageType": "APPL",
         "CFBundleShortVersionString": __version__,
         "CFBundleVersion": __version__,
@@ -118,13 +118,13 @@ def test_info_plist(tmp_path: Path):
 
 def test_script_golden():
     root = Path('/Users/some one/it\'s "apps"')
-    script = launcher.render_script(item("mac", root, "Spartito Test"))
+    script = launcher.render_script(item("mac", root, "openfleet Test"))
     assert script == (
         "#!/bin/sh\n"
-        "# Spartito Test: written by `spartito app install`, removed by `spartito app uninstall`.\n"
+        "# openfleet Test: written by `openfleet app install`, removed by `openfleet app uninstall`.\n"
         "# CFProcessPath makes the Python process count as this app (name, icon, identifier).\n"
-        "export CFProcessPath='/Users/some one/it'\"'\"'s \"apps\"/Spartito Test.app/Contents"
-        "/MacOS/Spartito Test'\n"
+        "export CFProcessPath='/Users/some one/it'\"'\"'s \"apps\"/openfleet Test.app/Contents"
+        "/MacOS/openfleet Test'\n"
         "export ORCH_HOME='/tmp/it'\"'\"'s a \"home\"'\n"
         "export PATH=/usr/bin:/bin\n"
         "export LANG=en_US.UTF-8\n"
@@ -134,7 +134,7 @@ def test_script_golden():
 
 def test_script_runs_with_its_environment_and_arguments(tmp_path: Path):
     """The script, run by sh: the environment it sets and the arguments it passes on reach
-    the command (a Python that prints them instead of `spartito app`)."""
+    the command (a Python that prints them instead of `openfleet app`)."""
     show = "import os, sys; print(os.environ['ORCH_HOME']); print(os.environ['CFProcessPath']); print(sys.argv[1:])"
     root = tmp_path / 'it\'s "apps"'
     written = item("mac", root, argv=(sys.executable, "-c", show))
@@ -188,15 +188,15 @@ def test_desktop_entry_golden(tmp_path: Path):
         "[Desktop Entry]\n"
         "Type=Application\n"
         "Version=1.5\n"
-        "Name=Spartito\n"
+        "Name=openfleet\n"
         "Comment=The dashboard of your coding agents\n"
         'Exec=env "ORCH_HOME=/tmp/it\'s a \\\\"home\\\\"" PATH=/usr/bin:/bin LANG=en_US.UTF-8'
         ' "/opt/py 3/bin/python" -m agentd app\n'
-        "Icon=spartito\n"
+        "Icon=openfleet\n"
         "Terminal=false\n"
         "Categories=Development;\n"
-        "StartupWMClass=Spartito\n"
-        "X-Orchestrator-Id=local.spartito-0123abcd.app\n"
+        "StartupWMClass=openfleet\n"
+        "X-Orchestrator-Id=local.openfleet-0123abcd.app\n"
     )
 
 
@@ -265,32 +265,32 @@ def test_mac_install_is_idempotent_and_uninstall_removes_it(tmp_path: Path):
     root = tmp_path / "Applications"
     root.mkdir()
     written = item("mac", root)
-    assert launcher.install(written) == root / "Spartito.app"
+    assert launcher.install(written) == root / "openfleet.app"
     first = tree(root)
     assert sorted(first) == [
-        "Spartito.app/Contents/Info.plist",
-        "Spartito.app/Contents/MacOS/Spartito",
-        "Spartito.app/Contents/Resources/Spartito.icns",
+        "openfleet.app/Contents/Info.plist",
+        "openfleet.app/Contents/MacOS/openfleet",
+        "openfleet.app/Contents/Resources/openfleet.icns",
     ]
-    assert first["Spartito.app/Contents/MacOS/Spartito"][1] == 0o755
-    assert first["Spartito.app/Contents/Resources/Spartito.icns"][0] == launcher.ICNS.read_bytes()
+    assert first["openfleet.app/Contents/MacOS/openfleet"][1] == 0o755
+    assert first["openfleet.app/Contents/Resources/openfleet.icns"][0] == launcher.ICNS.read_bytes()
     assert launcher.installed(written)
-    assert launcher.install(written) == root / "Spartito.app"
+    assert launcher.install(written) == root / "openfleet.app"
     assert tree(root) == first
-    assert launcher.uninstall(written) == root / "Spartito.app"
+    assert launcher.uninstall(written) == root / "openfleet.app"
     assert list(root.iterdir()) == []  # the directory itself stays
     assert launcher.uninstall(written) is None
     assert not launcher.installed(written)
 
 
 def test_linux_install_is_idempotent_and_uninstall_removes_it(tmp_path: Path):
-    written = item("linux", tmp_path, "Spartito Test")
-    assert launcher.install(written) == tmp_path / "applications" / "spartito-test.desktop"
+    written = item("linux", tmp_path, "openfleet Test")
+    assert launcher.install(written) == tmp_path / "applications" / "openfleet-test.desktop"
     first = tree(tmp_path)
     assert sorted(first) == [
-        "applications/spartito-test.desktop",
-        "icons/hicolor/192x192/apps/spartito-test.png",
-        "icons/hicolor/512x512/apps/spartito-test.png",
+        "applications/openfleet-test.desktop",
+        "icons/hicolor/192x192/apps/openfleet-test.png",
+        "icons/hicolor/512x512/apps/openfleet-test.png",
     ]
     assert launcher.install(written) and tree(tmp_path) == first
     assert launcher.uninstall(written) == written.path
@@ -304,7 +304,7 @@ def test_uninstall_keeps_what_install_did_not_write(tmp_path: Path):
     extra = written.path / "Contents" / "Resources" / "notes.txt"
     extra.write_text("mine")
     assert launcher.uninstall(written) == written.path
-    assert tree(tmp_path) == {"Spartito.app/Contents/Resources/notes.txt": (b"mine", 0o644)}
+    assert tree(tmp_path) == {"openfleet.app/Contents/Resources/notes.txt": (b"mine", 0o644)}
 
 
 def test_uninstall_unregisters_the_bundle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -322,13 +322,13 @@ def test_something_else_at_the_place_is_left_alone(tmp_path: Path, kind: str):
     if kind == "mac":
         (written.path / "Contents").mkdir(parents=True)
         (written.path / "Contents" / "Info.plist").write_bytes(
-            plistlib.dumps({"CFBundleIdentifier": "com.example.spartito"})
+            plistlib.dumps({"CFBundleIdentifier": "com.example.openfleet"})
         )
     else:
         written.path.parent.mkdir(parents=True)
-        written.path.write_text("[Desktop Entry]\nName=Spartito\n")
+        written.path.write_text("[Desktop Entry]\nName=openfleet\n")
     before = tree(tmp_path)
-    with pytest.raises(launcher.LauncherError, match="was not written by `spartito app install`"):
+    with pytest.raises(launcher.LauncherError, match="was not written by `openfleet app install`"):
         launcher.install(written)
     assert launcher.uninstall(written) is None
     assert tree(tmp_path) == before
@@ -336,7 +336,7 @@ def test_something_else_at_the_place_is_left_alone(tmp_path: Path, kind: str):
 
 def test_another_homes_launcher_is_replaced_but_not_removed(tmp_path: Path):
     other = item("mac", tmp_path)
-    mine = launcher.Launcher(**{**other.__dict__, "identifier": "local.spartito-feedbeef.app"})
+    mine = launcher.Launcher(**{**other.__dict__, "identifier": "local.openfleet-feedbeef.app"})
     launcher.install(other)
     assert launcher.uninstall(mine) is None  # not this home's
     assert not launcher.installed(mine)
@@ -351,31 +351,31 @@ def test_another_homes_launcher_is_replaced_but_not_removed(tmp_path: Path):
 def test_install_and_uninstall_commands(tmp_path: Path, monkeypatch, platform: str):
     monkeypatch.setattr(launcher, "this_platform", lambda: platform)
     target = tmp_path / "apps"
-    options = ["--name", "Spartito Test", "--dir", str(target)]
-    found = launcher.launcher("Spartito Test", target)
+    options = ["--name", "openfleet Test", "--dir", str(target)]
+    found = launcher.launcher("openfleet Test", target)
     expected = (
-        target / "Spartito Test.app"
+        target / "openfleet Test.app"
         if platform == "darwin"
-        else target / "applications" / "spartito-test.desktop"
+        else target / "applications" / "openfleet-test.desktop"
     )
     assert found.path == expected
     for _ in range(2):
         result = invoke("install", *options)
         assert result.exit_code == 0, result.output
         note = (
-            "notifications from Spartito Test itself are not available (not checked in tests);"
+            "notifications from openfleet Test itself are not available (not checked in tests);"
             " without a dashboard page allowed to notify, an open window shows them inside itself, else osascript\n"
             if platform == "darwin"
             else ""
         )
-        installed = f"installed Spartito Test ({found.identifier}): {expected}\n"
+        installed = f"installed openfleet Test ({found.identifier}): {expected}\n"
         assert result.stdout == installed + note
-    assert found.identifier.startswith("local.spartito-test-")
+    assert found.identifier.startswith("local.openfleet-test-")
     result = invoke("uninstall", *options)
     assert result.exit_code == 0, result.output
-    assert result.stdout == f"removed Spartito Test: {expected}\n"
+    assert result.stdout == f"removed openfleet Test: {expected}\n"
     result = invoke("uninstall", *options)
-    assert result.stdout == f"Spartito Test is not installed ({expected})\n"
+    assert result.stdout == f"openfleet Test is not installed ({expected})\n"
     assert not any(p.is_file() for p in target.rglob("*"))
 
 
@@ -383,17 +383,19 @@ def test_default_install_goes_to_the_default_directory(no_real_launcher: Path, m
     monkeypatch.setattr(launcher, "this_platform", lambda: "darwin")
     result = invoke("install")
     assert result.exit_code == 0, result.output
-    assert (no_real_launcher / "mac" / "Spartito.app" / "Contents" / "MacOS" / "Spartito").is_file()
+    assert (
+        no_real_launcher / "mac" / "openfleet.app" / "Contents" / "MacOS" / "openfleet"
+    ).is_file()
     assert invoke("uninstall").exit_code == 0
-    assert not (no_real_launcher / "mac" / "Spartito.app").exists()
+    assert not (no_real_launcher / "mac" / "openfleet.app").exists()
 
 
 def test_install_refusal_is_an_error(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(launcher, "this_platform", lambda: "darwin")
-    (tmp_path / "Spartito.app").mkdir()
+    (tmp_path / "openfleet.app").mkdir()
     result = invoke("install", "--dir", str(tmp_path))
     assert result.exit_code == 1
-    assert result.stderr.startswith(f"error: {tmp_path / 'Spartito.app'} exists and was not")
+    assert result.stderr.startswith(f"error: {tmp_path / 'openfleet.app'} exists and was not")
 
 
 def test_unsupported_platform(monkeypatch):
@@ -459,36 +461,36 @@ def test_mac_install_makes_a_signed_copy_and_runs_it_as_the_bundle(
     tmp_path: Path, working_copy: dict
 ):
     root = tmp_path / "Applications"
-    written = item("mac", root, "Spartito Test", argv=(str(working_copy["env"]), "-m",
+    written = item("mac", root, "openfleet Test", argv=(str(working_copy["env"]), "-m",
                                                        "agentd", "app"))  # fmt: skip
     notes: list[str] = []
     assert launcher.install(written, notes) == written.path
     files = tree(root)
     assert sorted(files) == [
-        "Spartito Test.app/Contents/Info.plist",
-        "Spartito Test.app/Contents/MacOS/Spartito Test",
-        "Spartito Test.app/Contents/MacOS/spartito-python",
-        "Spartito Test.app/Contents/Resources/Spartito Test.icns",
-        "Spartito Test.app/Contents/Resources/interpreter.json",
+        "openfleet Test.app/Contents/Info.plist",
+        "openfleet Test.app/Contents/MacOS/openfleet Test",
+        "openfleet Test.app/Contents/MacOS/openfleet-python",
+        "openfleet Test.app/Contents/Resources/interpreter.json",
+        "openfleet Test.app/Contents/Resources/openfleet Test.icns",
     ]
-    assert files["Spartito Test.app/Contents/MacOS/spartito-python"][0] == b"interpreter 3.14.6"
+    assert files["openfleet Test.app/Contents/MacOS/openfleet-python"][0] == b"interpreter 3.14.6"
     ((signed_path, identity),) = working_copy["signed"]
     assert identity == written.identifier and signed_path.parent == written.interpreter.parent
-    record = json.loads(files["Spartito Test.app/Contents/Resources/interpreter.json"][0])
+    record = json.loads(files["openfleet Test.app/Contents/Resources/interpreter.json"][0])
     assert record["source"] == str(working_copy["source"])
     assert record["environment"] == str(working_copy["env"])
     assert record["resolved"] == os.path.realpath(working_copy["source"])
     assert record["identifier"] == written.identifier
     assert notes == [
-        f"spartito-python: a copy of {working_copy['source']} (Python {record['version']}),"
-        f" signed as {written.identifier}, so Spartito Test can post notifications itself;"
-        " run `spartito app install` again after upgrading Python"
+        f"openfleet-python: a copy of {working_copy['source']} (Python {record['version']}),"
+        f" signed as {written.identifier}, so openfleet Test can post notifications itself;"
+        " run `openfleet app install` again after upgrading Python"
     ]
-    script = files["Spartito Test.app/Contents/MacOS/Spartito Test"][0].decode()
+    script = files["openfleet Test.app/Contents/MacOS/openfleet Test"][0].decode()
     copy, env = shlex.quote(str(written.interpreter)), shlex.quote(str(working_copy["env"]))
     assert script == (
         "#!/bin/sh\n"
-        "# Spartito Test: written by `spartito app install`, removed by `spartito app uninstall`.\n"
+        "# openfleet Test: written by `openfleet app install`, removed by `openfleet app uninstall`.\n"
         "# The interpreter copy in this bundle makes the process this app (name, icon,\n"
         "# identifier, notifications); __PYVENV_LAUNCHER__ gives it the environment.\n"
         "export ORCH_HOME='/tmp/it'\"'\"'s a \"home\"'\n"
@@ -500,7 +502,7 @@ def test_mac_install_makes_a_signed_copy_and_runs_it_as_the_bundle(
         f'    exec {copy} -m agentd app "$@"\n'
         "fi\n"
         "# The copy does not start (a Python upgrade removed what it loads): the earlier way,\n"
-        "# without notifications of its own until `spartito app install` runs again.\n"
+        "# without notifications of its own until `openfleet app install` runs again.\n"
         "export ORCH_APP_COPY_FAILED=1\n"
         f"export CFProcessPath={shlex.quote(str(written.executable))}\n"
         f'exec {env} -m agentd app "$@"\n'
@@ -517,7 +519,7 @@ def test_the_bundle_script_runs_the_copy_with_the_environment(tmp_path: Path, wo
         '#!/bin/sh\necho "$__PYVENV_LAUNCHER__|$ORCH_APP_BUNDLE|$ORCH_HOME|$*"\n'
     )
     working_copy["source"].chmod(0o755)
-    written = item("mac", tmp_path / "apps", "Spartito Test",
+    written = item("mac", tmp_path / "apps", "openfleet Test",
                    argv=(str(working_copy["env"]), "-m", "agentd", "app"))  # fmt: skip
     launcher.install(written)
     done = subprocess.run(
@@ -541,7 +543,7 @@ def test_a_copy_that_no_longer_starts_falls_back_to_the_environments_python(
     env.chmod(0o755)
     working_copy["source"].write_text("#!/bin/sh\necho copy\n")
     working_copy["source"].chmod(0o755)
-    written = item("mac", tmp_path / "apps", "Spartito Test",
+    written = item("mac", tmp_path / "apps", "openfleet Test",
                    argv=(str(env), "-m", "agentd", "app"))  # fmt: skip
     launcher.install(written)
     run = ["sh", str(written.executable), "--decision", "3"]
@@ -564,11 +566,11 @@ def test_a_copy_that_does_not_work_is_removed_and_the_script_uses_cfprocesspath(
     notes: list[str] = []
     launcher.install(written, notes)
     assert notes == [
-        "notifications from Spartito itself are not available (the copy did not run);"
+        "notifications from openfleet itself are not available (the copy did not run);"
         " without a dashboard page allowed to notify, an open window shows them inside itself, else osascript"
     ]
     assert not written.interpreter.exists() and not written.record.exists()
-    assert not list(written.interpreter.parent.glob(".spartito-python.*"))
+    assert not list(written.interpreter.parent.glob(".openfleet-python.*"))
     assert launcher.render_script(written) == written.executable.read_text()
     assert launcher.interpreter(written) is None
 
@@ -578,9 +580,9 @@ def test_a_python_upgrade_makes_the_copy_stale_and_install_repairs_it(
 ):
     monkeypatch.setattr(launcher, "this_platform", lambda: "darwin")
     monkeypatch.setattr(sys, "executable", str(working_copy["env"]))
-    options = ["--name", "Spartito Test", "--dir", str(tmp_path / "apps")]
+    options = ["--name", "openfleet Test", "--dir", str(tmp_path / "apps")]
     assert invoke("install", *options).exit_code == 0
-    written = launcher.launcher("Spartito Test", tmp_path / "apps")
+    written = launcher.launcher("openfleet Test", tmp_path / "apps")
     assert launcher.interpreter(written) == written.interpreter
     working_copy["source"].write_bytes(b"interpreter 3.14.7, a little longer")  # an upgrade
     assert launcher.interpreter(written) is None
@@ -589,9 +591,9 @@ def test_a_python_upgrade_makes_the_copy_stale_and_install_repairs_it(
     lines = result.stdout.splitlines()
     assert lines[1] == (
         "replaced the stale copy of the Python interpreter (Python changed since"
-        f" `spartito app install` (it copied {platform.python_version()}))"
+        f" `openfleet app install` (it copied {platform.python_version()}))"
     )
-    assert lines[2].startswith("spartito-python: a copy of ")
+    assert lines[2].startswith("openfleet-python: a copy of ")
     assert launcher.interpreter(written) == written.interpreter
     assert written.interpreter.read_bytes() == b"interpreter 3.14.7, a little longer"
     assert len(invoke("install", *options).stdout.splitlines()) == 2  # current: nothing to say

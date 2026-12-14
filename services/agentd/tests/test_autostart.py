@@ -1,4 +1,4 @@
-"""`spartito service`: the dashboard as a launchd agent or systemd user unit.
+"""`openfleet service`: the dashboard as a launchd agent or systemd user unit.
 
 Every system command is a fake (conftest.fake_system) and HOME is temporary; the platform
 is passed in or patched, so both paths run on any host.
@@ -34,7 +34,7 @@ GOLDEN_PLIST = """\
 <plist version="1.0">
 <dict>
 	<key>Label</key>
-	<string>local.spartito.web</string>
+	<string>local.openfleet.web</string>
 	<key>ProgramArguments</key>
 	<array>
 		<string>/opt/py/bin/python3</string>
@@ -73,7 +73,7 @@ GOLDEN_PLIST = """\
 
 GOLDEN_UNIT = """\
 [Unit]
-Description=Spartito dashboard (spartito web)
+Description=openfleet dashboard (openfleet web)
 
 [Service]
 Type=exec
@@ -92,7 +92,7 @@ WantedBy=default.target
 
 def neutral_service(**changes) -> autostart.Service:
     fields = {
-        "label": "local.spartito.web",
+        "label": "local.openfleet.web",
         "argv": ["/opt/py/bin/python3", "-m", "agentd", "web"]
         + ["--host", "127.0.0.1", "--port", "8787"],
         "env": {
@@ -190,17 +190,17 @@ def test_python_dash_m_runs_the_command_line():
 
 def test_the_default_home_has_the_plain_label(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("ORCH_HOME", str(Path.home() / ".orchestrator"))
-    assert label() == "local.spartito.web"
+    assert label() == "local.openfleet.web"
     monkeypatch.delenv("ORCH_HOME")
-    assert label() == "local.spartito.web"
+    assert label() == "local.openfleet.web"
 
 
 def test_another_home_has_a_label_of_its_own(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     first = label()
     digest = hashlib.sha256(str(autostart.home()).encode()).hexdigest()
-    assert first == f"local.spartito-{digest[:8]}.web"
+    assert first == f"local.openfleet-{digest[:8]}.web"
     monkeypatch.setenv("ORCH_HOME", str(tmp_path / "other"))
-    assert label() not in (first, "local.spartito.web")
+    assert label() not in (first, "local.openfleet.web")
 
 
 def test_only_whitelisted_variables_reach_the_unit():
@@ -598,17 +598,17 @@ def test_a_bad_label_is_refused_before_anything_runs(
     assert not Path(os.environ["ORCH_HOME"]).exists()
 
 
-@pytest.mark.parametrize("good", ["x", "_x", "local.spartito-test_1.web", "x" * 100])
+@pytest.mark.parametrize("good", ["x", "_x", "local.openfleet-test_1.web", "x" * 100])
 def test_a_good_label_is_taken_as_it_is(good: str):
     assert autostart.check_label(good) == good
 
 
 def test_the_label_option_names_the_service(on, fake_system: FakeSystem):
     on("darwin")
-    assert invoke("install", "--label", "local.spartito-test.web").exit_code == 0
-    plist = Path.home() / "Library" / "LaunchAgents" / "local.spartito-test.web.plist"
-    assert plistlib.loads(plist.read_bytes())["Label"] == "local.spartito-test.web"
-    assert invoke("uninstall", "--label", "local.spartito-test.web").exit_code == 0
+    assert invoke("install", "--label", "local.openfleet-test.web").exit_code == 0
+    plist = Path.home() / "Library" / "LaunchAgents" / "local.openfleet-test.web.plist"
+    assert plistlib.loads(plist.read_bytes())["Label"] == "local.openfleet-test.web"
+    assert invoke("uninstall", "--label", "local.openfleet-test.web").exit_code == 0
     assert not plist.exists()
 
 
@@ -738,7 +738,7 @@ def test_systemd_accepts_the_unit(folder: str, tmp_path: Path):
     interpreter.parent.mkdir()
     interpreter.symlink_to(sys.executable)
     svc = autostart.service("127.0.0.1", 18787)
-    unit = tmp_path / "local.spartito-check.web.service"
+    unit = tmp_path / "local.openfleet-check.web.service"
     unit.write_text(autostart.render_unit(replace(svc, argv=[str(interpreter), *svc.argv[1:]])))
     result = subprocess.run(
         [analyze, "verify", "--user", "--man=no", "--recursive-errors=no", str(unit)],

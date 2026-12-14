@@ -506,7 +506,7 @@ def test_a_value_the_cli_has_too_is_a_reference_but_the_agent_id(
         "XDG_DATA_HOME": "{env:XDG_DATA_HOME}",
         "ORCH_AGENT_ID": "fix-login-3f2a",
         "PATH": "{env:PATH}",  # the CLI gets the install directories on PATH too
-        "ORCH_HOME": "/elsewhere",  # not the CLI's: Spartito's own value
+        "ORCH_HOME": "/elsewhere",  # not the CLI's: openfleet's own value
     }
 
 
@@ -889,7 +889,7 @@ def test_a_projects_opencode_json_replaces_neither_the_shell_nor_the_orch_server
     orch, opencode_turns: str
 ) -> None:
     """The project's config loads after the OPENCODE_CONFIG file and before the content:
-    what Spartito must keep is in the content."""
+    what openfleet must keep is in the content."""
     leave_the_user_config_out()  # for the shell wrapper
     user_home = os.environ["XDG_CONFIG_HOME"]
     path = Path(orch.store.get_project(opencode_turns).path)

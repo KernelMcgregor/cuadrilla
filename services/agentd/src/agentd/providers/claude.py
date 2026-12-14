@@ -272,7 +272,7 @@ def loadout_flags(loadout: Loadout, canary: Path | None = None, search: bool = F
     """CLI flags for a loadout. Needed on every turn: `--resume` does not remember them.
 
     `memory` takes effect only with a `canary` (see memory_settings) and a caller that
-    waits for it before the prompt; `spartito chat` passes none, so it gets no Write/Edit.
+    waits for it before the prompt; `openfleet chat` passes none, so it gets no Write/Edit.
     `search`: add ToolSearch to a restricted tool list (tool_search).
     """
     flags = []

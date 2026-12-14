@@ -1,9 +1,9 @@
-"""Desktop-notification notices (see desktop.py) for a dashboard page and for Spartito's own
+"""Desktop-notification notices (see desktop.py) for a dashboard page and for openfleet's own
 notifications on macOS (gui/notifier.py): what they show with a click action, where they
 start, how one is taken (only as desktop.route left it: desktop.may_take), what of them is worth
 showing (`worth_showing`: decisions still open, all fresh notices, a bounded count of those
 that waited; one rule for the window, the launcher's posting process and a page), how a page says it is there, and the trace of each
-(`notice_trace`, for `spartito notices`)."""
+(`notice_trace`, for `openfleet notices`)."""
 
 from __future__ import annotations
 
@@ -64,7 +64,7 @@ def notice_cursor(orch: Facade) -> int:
 
 
 def claim_notice(orch: Facade, notice_id: int, taker: str = desktop.PAGE, detail: str = "") -> bool:
-    """Take a notice to show it, as `taker` (a page; Spartito's window: 'window' or 'banner';
+    """Take a notice to show it, as `taker` (a page; openfleet's window: 'window' or 'banner';
     its posting process: 'helper'); True only for the first caller, and only when the notice
     is left to this taker or a later one (desktop.may_take)."""
     if taker not in TAKERS:
@@ -94,7 +94,7 @@ def leave_waiting(orch: Facade, notice_id: int, why: str, taker: str) -> bool:
 
 
 def hand_over_notice(orch: Facade, notice: dict[str, Any], taker: str = desktop.WINDOW) -> None:
-    """A notice Spartito's window leaves as it closes: one it claimed but did not get shown is
+    """A notice openfleet's window leaves as it closes: one it claimed but did not get shown is
     released (only its own claim); one still left to it is routed again without the window
     (desktop.redirect). A notice another took meanwhile stays as it is: shown once."""
     desktop.redirect(
@@ -116,7 +116,7 @@ def worth_showing(
     orch: Facade, found: list[dict[str, Any]], taker: str
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """The one rule for what a taker shows of the notices it may take (`found`, oldest first),
-    for Spartito's window, the launcher's posting process and a page alike. Every fresh
+    for openfleet's window, the launcher's posting process and a page alike. Every fresh
     notice is kept. Of those that `waited`: a decision notice is kept while its decision is
     open (never cut), else dropped; of the finished ones only the newest SHOW_AT_MOST are
     kept, the older ones are claimed here and counted: in the window's "more" banner when
@@ -187,7 +187,7 @@ def settle(
 def notice_backlog(
     orch: Facade, before: int, taker: str
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """The notices up to id `before` still unclaimed as Spartito's window opens (they waited
+    """The notices up to id `before` still unclaimed as openfleet's window opens (they waited
     for it) that `taker` may take, through `worth_showing`: those to show, oldest first, and
     those it claimed to count instead."""
     found = [

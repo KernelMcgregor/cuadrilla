@@ -113,7 +113,7 @@ CREATE TABLE IF NOT EXISTS run_usage (
     created_at TEXT NOT NULL,
     session_id TEXT
 );
--- Which run results wait_for_agents already returned to which caller ('' is `spartito chat`),
+-- Which run results wait_for_agents already returned to which caller ('' is `openfleet chat`),
 -- so a later wait does not repeat them. Its own table for the same reasons as run_usage.
 CREATE TABLE IF NOT EXISTS deliveries (
     caller TEXT NOT NULL,
@@ -322,7 +322,7 @@ CREATE TABLE IF NOT EXISTS budgets (
 -- The spend of a period (Store.spent_since) reads the usage records from a time on.
 CREATE INDEX IF NOT EXISTS run_usage_created ON run_usage(created_at);
 -- MCP servers (mcp.py, core/mcp.py), each the capability mcp:<name>. origin: 'spartito'
--- (added in Spartito; the only one so far); transport: 'stdio' | 'http'; definition: JSON,
+-- (added here, the name from before the rename; the only one so far); transport: 'stdio' | 'http'; definition: JSON,
 -- stdio {"command", "args", "env"}, http {"url", "headers"}, never with a secret (env and
 -- header values are ${VAR} references); reaches: the owner's line on what it reaches (NULL:
 -- none given); tools (a JSON allowlist) and pin: NULL, not used yet. A table of its own,

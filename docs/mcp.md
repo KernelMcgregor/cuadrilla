@@ -1,7 +1,7 @@
 # MCP servers
 
 > **Phase 1 is built; the rest is a design.** [What works today](#what-works-today) describes
-> what you can use now: MCP servers that you add in Spartito, given to Claude agents as
+> what you can use now: MCP servers that you add in openfleet, given to Claude agents as
 > capabilities. Everything from [Design of the later phases](#design-of-the-later-phases) on
 > is **not built yet**: the commands, options, pages and endpoints it describes do not exist.
 > Facts are marked **[documented]** (in the public Claude Code or Codex docs; sources at the
@@ -9,8 +9,8 @@
 > The owner has decided the design's open questions; see [Decisions](#decisions).
 
 An *MCP server* gives a coding agent a set of tools, such as a ticket tracker's or a
-database's. Every Claude agent runs with `--strict-mcp-config`. It gets Spartito's own `orch`
-server (lead roles), the servers you added in Spartito and turned on for it, and nothing else.
+database's. Every Claude agent runs with `--strict-mcp-config`. It gets openfleet's own `orch`
+server (lead roles), the servers you added in openfleet and turned on for it, and nothing else.
 Your own Claude Code MCP servers, plugin servers and claude.ai connectors never reach agents.
 The loadout's `mcp = inherit` would give all of them at once; it is honoured only from your
 own files (the home's `loadout.toml`, home role files and the packaged roles), never from a
@@ -35,7 +35,7 @@ on and off at the same levels as `chrome`: globally, per project, per role and p
 
 ## What works today
 
-Phase 1 of the [phases](#phases): servers added in Spartito, a local command (stdio) or a
+Phase 1 of the [phases](#phases): servers added in openfleet, a local command (stdio) or a
 remote URL (HTTP), turned on and off as capabilities, and passed to Claude agents' turns.
 
 > **The background service does not pass your variables on.** A server whose definition
@@ -46,22 +46,22 @@ remote URL (HTTP), turned on and off as capabilities, and passed to Claude agent
 ### Adding a server
 
 ```sh
-spartito mcp add docs-db --command docs-db-mcp --arg --read-only \
+openfleet mcp add docs-db --command docs-db-mcp --arg --read-only \
   --env 'DOCS_DB_URL=${DOCS_DB_URL}' --reaches "the docs database, read-only"
-spartito mcp add remote-docs --url https://mcp.example.com/mcp \
+openfleet mcp add remote-docs --url https://mcp.example.com/mcp \
   --header 'Authorization: ${DOCS_TOKEN}'
 ```
 
 ```
-$ spartito mcp add docs-db --command docs-db-mcp --arg --read-only --env 'DOCS_DB_URL=${DOCS_DB_URL}' --reaches "the docs database, read-only"
+$ openfleet mcp add docs-db --command docs-db-mcp --arg --read-only --env 'DOCS_DB_URL=${DOCS_DB_URL}' --reaches "the docs database, read-only"
 added docs-db (stdio): runs docs-db-mcp on this machine as you, with your files, your network and the environment it is given; the docs database, read-only
-it is off until a level turns it on: `spartito mcp on docs-db` (globally; --project P, --role R or --agent A for less)
+it is off until a level turns it on: `openfleet mcp on docs-db` (globally; --project P, --role R or --agent A for less)
 ```
 
 - **The name**: letters, digits, `_` and `-`, at most 64 characters, starting and ending with
   a letter or digit and without `__` (`docs_db` and `docs-db` work; `_docs`, `docs_` and
   `docs__db` do not). Claude Code reads a tool name `mcp__<server>__<tool>` up to the second
-  `__`, so no server's tools can then pass for another server's. The name of Spartito's own
+  `__`, so no server's tools can then pass for another server's. The name of openfleet's own
   `orch` server and the names Claude Code reserves (`claude-in-chrome`, `computer-use`,
   `workspace`) are refused, and so is a name in use: remove that server first. The server's
   tools are `mcp__<name>__<tool>` in the agent's turn.
@@ -80,12 +80,12 @@ it is off until a level turns it on: `spartito mcp on docs-db` (globally; --proj
   checked: keep secrets out of them. A URL with a fragment (`#…`) is refused. Where the
   variable must be set:
   [The variables](#the-variables).
-- **`--reaches`** adds your own line on what the server reaches, after the one Spartito
+- **`--reaches`** adds your own line on what the server reaches, after the one openfleet
   writes; one line, at most 300 characters.
 - **A new server is off** at every level until you turn it on.
-- **Only you add and remove servers.** `spartito mcp add` and `spartito mcp remove` are
-  refused in every agent's turn, the orchestrator agent's included, and in a `spartito chat`
-  session, whose model may run `spartito` commands without asking: run them in your own
+- **Only you add and remove servers.** `openfleet mcp add` and `openfleet mcp remove` are
+  refused in every agent's turn, the orchestrator agent's included, and in a `openfleet chat`
+  session, whose model may run `openfleet` commands without asking: run them in your own
   shell. Agents have no MCP tool for them: a server decides what code runs, and with whose
   credentials.
 
@@ -94,7 +94,7 @@ A server cannot be edited: remove it and add it again (its levels go with the re
 ### Listing and showing
 
 ```
-$ spartito mcp --project my-app
+$ openfleet mcp --project my-app
   NAME         TRANSPORT  TARGET                   GLOBAL         PROJECT  LAST STATUS
   docs-db      stdio      docs-db-mcp              off (default)  on       connected
   remote-docs  http       https://mcp.example.com  off (default)  inherit  -
@@ -103,14 +103,14 @@ role tester (my-app): mcp:docs-db on
 ```
 
 `TARGET` is the command, or the URL's origin only (scheme, host and port: no path and no
-query). `GLOBAL` and `PROJECT` are the levels as in `spartito capabilities`, and the lines
+query). `GLOBAL` and `PROJECT` are the levels as in `openfleet capabilities`, and the lines
 below the table are the roles' settings. `LAST STATUS` is the server's status at the latest
 turn that recorded one for it ([Its status](#what-the-agents-turn-gets)), such as
 `connected`, `needs-auth` or `skipped: DOCS_DB_URL is not set`; `-`: none yet. Without
 servers, the command says how to add one.
 
 ```
-$ spartito mcp show docs-db --project my-app
+$ openfleet mcp show docs-db --project my-app
 name         docs-db  (capability mcp:docs-db)
 transport    stdio
 command      docs-db-mcp
@@ -125,40 +125,40 @@ agents       fix-login-3f2a on
 ```
 
 `agents` lists the agents whose own setting names the server. `--json`, on the list and on
-`show`, gives each server's capability entry (as in `spartito capabilities --json`) with
-`kind: "mcp"`, `server`, `origin` (`spartito`), `transport` (`stdio` or `http`),
+`show`, gives each server's capability entry (as in `openfleet capabilities --json`) with
+`kind: "mcp"`, `server`, `origin` (`openfleet`), `transport` (`stdio` or `http`),
 `definition` as shown above (stdio: `command`, `args`, `env`; HTTP: `url`, the origin only,
 and `headers`), `reaches`, `own_reaches` (your line, or `null`), `tools` (`null`: all of
 them), `last_status`, the levels (`global`, `roles`, and with `--project` `project` and
 `project_roles`) and `agents` (`{agent id: true|false}`).
 
-`spartito capabilities` lists the servers too, in a section of their own under their
+`openfleet capabilities` lists the servers too, in a section of their own under their
 capability names (`mcp:docs-db`).
 
 ### Turning a server on
 
 ```sh
-spartito mcp on docs-db                                # every agent
-spartito mcp on docs-db --project my-app               # the agents of my-app
-spartito mcp off docs-db --role reviewer               # reviewers never get it
-spartito mcp on docs-db --role tester --project my-app # the testers of my-app
-spartito mcp on docs-db --agent fix-login-3f2a         # this agent
-spartito mcp inherit docs-db                           # back to the level above
+openfleet mcp on docs-db                                # every agent
+openfleet mcp on docs-db --project my-app               # the agents of my-app
+openfleet mcp off docs-db --role reviewer               # reviewers never get it
+openfleet mcp on docs-db --role tester --project my-app # the testers of my-app
+openfleet mcp on docs-db --agent fix-login-3f2a         # this agent
+openfleet mcp inherit docs-db                           # back to the level above
 ```
 
-`spartito mcp on|off|inherit NAME` is `spartito capabilities on|off|inherit mcp:NAME`, with the
+`openfleet mcp on|off|inherit NAME` is `openfleet capabilities on|off|inherit mcp:NAME`, with the
 same options and output; `NAME` may be written `docs-db` or `mcp:docs-db`. Every rule of
 [capabilities.md](capabilities.md#turning-them-on-and-off) applies: the levels default, global,
 project, role and agent; a role's `off` is final; an agent gives only what its own turn has,
-also through a `spartito` command run in its turn; only you and the orchestrator agent turn a
+also through a `openfleet` command run in its turn; only you and the orchestrator agent turn a
 server on globally, for a project or for a role. A new agent gets one with
-`spartito spawn --capabilities mcp:docs-db`, or with `capabilities="mcp:docs-db"` in the MCP
+`openfleet spawn --capabilities mcp:docs-db`, or with `capabilities="mcp:docs-db"` in the MCP
 tools `spawn_agent` and `send_message`. The dashboard's capability controls (the
 **Capabilities** box, an agent's **Settings & usage** section, the new-agent dialog) list each server like any
 other capability; adding and removing are on the command line only.
 
 ```
-$ spartito mcp remove docs-db
+$ openfleet mcp remove docs-db
 removed docs-db; its settings were removed from: global, role reviewer, project my-app
 ```
 
@@ -197,14 +197,14 @@ For a Claude agent whose next turn has at least one server on:
   (30 seconds by default) and goes on without its tools. **[documented]**
 - **Its status.** The turn records, for its own servers, the status Claude Code reports when
   it starts (`connected`, `failed`, `needs-auth`, …), and `skipped: DOCS_DB_URL is not set`
-  for a server left out. A server Claude Code does not report has no status. `spartito mcp`,
-  `spartito mcp show`, `spartito capabilities show AGENT` and the MCP tool `get_agent` show it
+  for a server left out. A server Claude Code does not report has no status. `openfleet mcp`,
+  `openfleet mcp show`, `openfleet capabilities show AGENT` and the MCP tool `get_agent` show it
   (`last_status`).
 
 A Codex agent skips every server with the note `codex does not support it`, and an OpenCode
 agent with `opencode does not support it`; the setting stays. An OpenCode lead still gets the
 `orch` MCP server ([OpenCode](#opencode)).
-The agent's log line `capabilities for this turn: …` and `spartito capabilities show AGENT`
+The agent's log line `capabilities for this turn: …` and `openfleet capabilities show AGENT`
 name the servers like any other capability.
 
 ### The variables
@@ -213,8 +213,8 @@ A turn's CLI gets the environment of the process that queued the turn, and a `${
 set there:
 
 - a message sent from the dashboard: the environment of the process that serves it, either
-  `spartito web` (the shell it was started from) or the background service
-- `spartito spawn`, `spartito send` or `spartito ask` in a shell: that shell's
+  `openfleet web` (the shell it was started from) or the background service
+- `openfleet spawn`, `openfleet send` or `openfleet ask` in a shell: that shell's
 - what an agent starts or sends, and the notification its turn's end sends its parent: that
   agent's turn's
 
@@ -230,14 +230,14 @@ What works today:
 
 - a server that references no variable, such as a local command that needs no credential,
   in every turn
-- a server with variables in turns queued from a dashboard you started with `spartito web`
-  in a shell that has them set, or from such a shell with `spartito spawn`, `send` or `ask`
+- a server with variables in turns queued from a dashboard you started with `openfleet web`
+  in a shell that has them set, or from such a shell with `openfleet spawn`, `send` or `ask`
   (and in what those agents start in turn)
 
 ### Safety in phase 1
 
-- **What it reaches.** Spartito writes each server's `reaches` line, shown in the lists and in
-  `spartito mcp show`, and adds your own `--reaches` after it. A stdio server runs its command
+- **What it reaches.** openfleet writes each server's `reaches` line, shown in the lists and in
+  `openfleet mcp show`, and adds your own `--reaches` after it. A stdio server runs its command
   on this machine as you, with your files and your network. An HTTP server receives the
   agent's tool calls, and what they carry, with the credentials its headers give.
 - **The whole environment.** A stdio server inherits the turn's whole environment, and the
@@ -249,14 +249,14 @@ What works today:
 - **The permission mode decides.** No MCP tool is pre-approved. Do not combine MCP servers
   with `bypassPermissions`.
 - **No escalation.** Adding and removing are yours alone, in your own shell: refused in
-  agents' turns and in a `spartito chat` session; turning on follows the capability rules
+  agents' turns and in a `openfleet chat` session; turning on follows the capability rules
   ([capabilities.md](capabilities.md#giving-capabilities-from-agents)).
-- **A guard rail, not a sandbox.** An agent with a shell can still edit Spartito's home or your
+- **A guard rail, not a sandbox.** An agent with a shell can still edit openfleet's home or your
   Claude Code configuration, as it can every other setting.
 
 ### Limits of phase 1
 
-- Only servers added in Spartito. Your own Claude Code servers, plugin servers and claude.ai
+- Only servers added in openfleet. Your own Claude Code servers, plugin servers and claude.ai
   connectors are not listed and cannot be given to agents (phases 2 and 9).
 - No status check of its own: `LAST STATUS` comes from agents' turns only (phase 2).
 - No tool list or token cost per server (phase 3), and no per-server tool allowlist: an agent
@@ -283,9 +283,9 @@ it; where the two differ, [What works today](#what-works-today) describes the co
 | field | what |
 |---|---|
 | `name` | the server's name, as Claude Code knows it (`jira`, `docs-db`); its tools are `mcp__<name>__<tool>` |
-| `origin` | where the definition comes from: `spartito` (added in Spartito), `claude-user`, `claude-local` (one project), `claude-project` (a repository's `.mcp.json`), `plugin`, `connector` (claude.ai) |
+| `origin` | where the definition comes from: `openfleet` (added in openfleet), `claude-user`, `claude-local` (one project), `claude-project` (a repository's `.mcp.json`), `plugin`, `connector` (claude.ai) |
 | `transport` | `stdio` (a command), `http`, `sse`, `ws`, or `connector` |
-| `definition` | stdio: `command`, `args`, `env`; remote: `url`, `headers`. Stored only for `origin = spartito`; the others are read from Claude Code's configuration when a turn starts |
+| `definition` | stdio: `command`, `args`, `env`; remote: `url`, `headers`. Stored only for `origin = openfleet`; the others are read from Claude Code's configuration when a turn starts |
 | `reaches` | one line on what it can reach (see [Safety](#safety)) |
 | `tools` | the allowlist: the tool names agents get, or none (all tools) |
 | `pin` | for `claude-project` only: a hash of the definition's shape when the owner turned it on |
@@ -304,7 +304,7 @@ copy:
 - the settings keys `capabilities` and `role_capabilities`
 - the agent column `agents.capabilities` and the per-turn record `run_meta.capabilities`
 - the turn's log line `capabilities for this turn: …`
-- `spartito capabilities …`, `spawn --capabilities`, and the MCP tools `spawn_agent`,
+- `openfleet capabilities …`, `spawn --capabilities`, and the MCP tools `spawn_agent`,
   `send_message`, `get_agent` and `list_agents`
 - the JSON API and the dashboard's inherit / on / off controls
 
@@ -341,17 +341,17 @@ Every rule of [capabilities.md](capabilities.md) applies unchanged:
 
 ## Discovery and status
 
-### What Spartito knows about, and from where
+### What openfleet knows about, and from where
 
 | origin | inventory | status |
 |---|---|---|
-| `spartito` | its own table | probe |
+| `openfleet` | its own table | probe |
 | `claude-user`, `claude-local` | `~/.claude.json` (`mcpServers` at the top level; per project under `projects.<path>.mcpServers`), honouring `CLAUDE_CONFIG_DIR` | `claude mcp list` |
 | `claude-project` | `.mcp.json` in the project's main checkout | `claude mcp list` |
 | `plugin` | names `plugin:<plugin>:<server>` in `claude mcp list` | `claude mcp list` |
 | `connector` | names `claude.ai <Name>` in `claude mcp list`; the entry (`type`, `url`, `id`) only in the MCP status of a session without strict mode | `claude mcp list` |
 
-The file locations and scopes are **[documented]**. Spartito reads these files only for the
+The file locations and scopes are **[documented]**. openfleet reads these files only for the
 names, the transport and the field *names*. It keeps no values. Lists and API answers show
 definitions redacted, the way `claude mcp get` shows plugin servers: `env` as
 `NAME=[REDACTED]`, header values hidden, URLs as origin only.
@@ -372,7 +372,7 @@ What the CLI offers:
 - Here it ran in about 10 seconds and exited 0. It listed only claude.ai connectors, about
   half of them connected and half needing authentication. **[observed]**
 
-What Spartito does:
+What openfleet does:
 
 - It runs `claude mcp list` with the project's main checkout as the working directory,
   because local and project scope depend on the directory.
@@ -381,7 +381,7 @@ What Spartito does:
   all, with the reason.
 - It keeps the result in a cache table and stores no failure detail beyond one line.
 - It runs on demand: when the MCP page opens and the cache is older than 10 minutes, on
-  **Check now**, and with the planned option `--refresh` of `spartito mcp`. Never in a background loop: each run
+  **Check now**, and with the planned option `--refresh` of `openfleet mcp`. Never in a background loop: each run
   connects to every server you have.
 
 States shown:
@@ -398,10 +398,10 @@ States shown:
 
 ### Tools and token cost: the probe
 
-Spartito measures one server with a *probe*. The probe starts `claude -p` with
+openfleet measures one server with a *probe*. The probe starts `claude -p` with
 `--input-format stream-json --output-format stream-json`, in an empty temporary directory,
 with the agent loadout's flags. It passes `--strict-mcp-config` and an MCP configuration
-holding only that server, and sends no user message. Spartito already uses the same protocol
+holding only that server, and sends no user message. openfleet already uses the same protocol
 for the model list (`initialize`, **[observed]**, no model request). The probe sends three
 control requests, then closes stdin:
 
@@ -444,14 +444,14 @@ it runs only on demand (**Measure**) and after a server is added. It never runs 
 **Fallback.** If the probe fails, the page shows the tool count from the last status and
 `~N tokens (estimate)`. The estimate counts the characters of the tool names and
 descriptions divided by 4, and is labelled as an estimate: schemas are not in the status, so
-it is low. Spartito does not write an MCP client of its own. It could not reach an OAuth
-server without handling the token, which Spartito must never do.
+it is low. openfleet does not write an MCP client of its own. It could not reach an OAuth
+server without handling the token, which openfleet must never do.
 
 ## Wiring per provider
 
 ### Claude
 
-A turn with `mcp:docs-db` (stdio, from Spartito) and `mcp:jira` (remote, from your user
+A turn with `mcp:docs-db` (stdio, from openfleet) and `mcp:jira` (remote, from your user
 scope, limited to three tools):
 
     claude -p … --tools Bash,Read,Edit,Write,Glob,Grep,ToolSearch \
@@ -486,7 +486,7 @@ So every chosen server is copied into the turn's configuration.
 **A file, not the command line.** A definition copied from your configuration can hold
 literal secrets: `claude mcp add -e KEY=value` stores the value in `~/.claude.json`. A
 command line is visible to every process on the machine, so the configuration goes into a
-private file. Spartito does not store it, log it or show it. Configurations with the `orch`
+private file. openfleet does not store it, log it or show it. Configurations with the `orch`
 server only stay inline, as today.
 
 ### claude.ai connectors
@@ -518,7 +518,7 @@ never logged or shown.
 
 The key need not be the reported name. Observed once with Claude Code 2.1.322, without a
 model turn: the same entry under a key with no spaces or dots (`docs`) connects too, with
-the same tools **[observed]**. Spartito's own name can therefore be the key.
+the same tools **[observed]**. openfleet's own name can therefore be the key.
 
 That session most likely wrote to `~/.claude.json`: the file changed within a second of its
 start, by a size that fits one new entry in a list of connector names. Other sessions also
@@ -537,7 +537,7 @@ model turn **[observed]**:
   was called, and no permission was denied.
 
 **Same name and URL.** Claude Code stores OAuth sign-ins per endpoint. **[documented]**
-Spartito keeps the server's name and its `type`, `url` and `headers` exactly as configured,
+openfleet keeps the server's name and its `type`, `url` and `headers` exactly as configured,
 so that the copy finds the stored sign-in. Whether the name is part of the key is
 **[unverified]**.
 
@@ -600,7 +600,7 @@ allowlist. A tool the server adds after the last probe would get through. Two gu
   the server is skipped, so the allowlist fails closed.
 
 **Permissions.** An allowlisted tool is *available*, not *approved*. As for `chrome`, nothing
-is added to `--allowedTools`. In `auto` mode (Spartito's default), an MCP call that no rule
+is added to `--allowedTools`. In `auto` mode (openfleet's default), an MCP call that no rule
 matches goes to the classifier. **[documented]** In a `-p` run without a mode it is denied.
 **[documented]** Tools a server marks as needing user interaction, and connector tools your
 organization set to `ask`, are always denied in `-p`. **[documented]**
@@ -626,7 +626,7 @@ What Codex offers:
   `bearer_token_env_var`, `env_http_headers`, `enabled_tools`, `disabled_tools`,
   `default_tools_approval_mode`, `required` and the timeouts. **[documented]**
 - `-c mcp_servers.<name>.…` overrides work under `--ignore-user-config`. **[observed]**:
-  Spartito's `orch` server is wired this way today.
+  openfleet's `orch` server is wired this way today.
 - `codex mcp list --json` gives machine-readable output. **[documented]**
 - `codex mcp login NAME` signs in to an HTTP server. **[documented]**
 
@@ -634,7 +634,7 @@ What Codex offers:
 
 What is open:
 
-- `codex exec` rejects MCP calls that need approval without a reviewer. Spartito's code says
+- `codex exec` rejects MCP calls that need approval without a reviewer. openfleet's code says
   so in a comment and sets `approve` for the `orch` server for that reason. A user server
   would therefore run either with no approval gate (`approve`) or not at all.
 - Whether a token from `codex mcp login` is found for a server defined only through `-c`,
@@ -653,7 +653,7 @@ What is built:
   accepts it without warnings and starts the server with the `{env:NAME}` values of its
   `environment` resolved. **[observed]** A call as long as the hour was not tried.
 - The content loads after a project's `opencode.json`: a project's `orch` server is
-  replaced whole by Spartito's, so an extra `environment` variable of the project's does not
+  replaced whole by openfleet's, so an extra `environment` variable of the project's does not
   reach it. **[observed]**
 - A policy and the permission `orch_*` allow the server; with `mcp = strict` an `mcp.use`
   policy refuses every other server, and a project's extra server is not started.
@@ -683,7 +683,7 @@ picker (*All projects* / a project), because local scope, `.mcp.json` and the pr
 depend on it. Its parts:
 
 - **Header.** When the status was last checked, **Check now**, **Add server**.
-- **Groups.** Spartito, Claude Code (user), this project (local and `.mcp.json`), plugins,
+- **Groups.** openfleet, Claude Code (user), this project (local and `.mcp.json`), plugins,
   claude.ai connectors.
 - **One row per server.**
   - name, origin and transport
@@ -719,7 +719,7 @@ The background for this warning:
 - Without deferral, adding or removing a server's tools invalidates the cache.
   **[documented]**
 - Adding `ToolSearch` to an agent that had none changes the tool list once.
-- Whether "the whole conversation" holds across Spartito's one-process-per-turn `--resume`
+- Whether "the whole conversation" holds across openfleet's one-process-per-turn `--resume`
   is **[unverified]**, so the warning says *may*.
 
 The text comes from the same place as the model and effort cache hints (`core/setup.py`).
@@ -730,32 +730,32 @@ badges show them.
 
 ### The command
 
-**Decided** ([question 12](#decisions)): a group `spartito mcp`, whose `on`, `off` and
+**Decided** ([question 12](#decisions)): a group `openfleet mcp`, whose `on`, `off` and
 `inherit` are the capability commands for `mcp:<name>`. Phase 1 built the list, `show`,
 `on`, `off`, `inherit`, `add` and `remove` ([What works today](#what-works-today)); the
 lines marked *planned* do not exist yet.
 
-    spartito mcp [--project P] [--json]                # built: the list with levels, status
-    spartito mcp show NAME [--project P] [--json]     # built: definition (as shown), levels
-    spartito mcp on|off|inherit NAME [--project P] [--role R] [--agent A]   # built
-    spartito mcp add NAME --command CMD [--arg A]… [--env NAME='${VAR}']… [--reaches TEXT]   # built
-    spartito mcp add NAME --url URL [--header 'Name: ${VAR}']… [--reaches TEXT]             # built
-    spartito mcp remove NAME                          # built: Spartito's own servers only
-    spartito mcp --refresh                            # planned (phase 2): check the status now
-    spartito mcp tools NAME [--only a,b | --all]      # planned (phase 5): the allowlist
-    spartito mcp measure NAME [--project P]           # planned (phase 3): the probe
-    spartito mcp add NAME --url URL --also-claude-code   # planned (phase 6)
-    spartito mcp login NAME [--project P]             # planned (phase 7): claude mcp login
+    openfleet mcp [--project P] [--json]                # built: the list with levels, status
+    openfleet mcp show NAME [--project P] [--json]     # built: definition (as shown), levels
+    openfleet mcp on|off|inherit NAME [--project P] [--role R] [--agent A]   # built
+    openfleet mcp add NAME --command CMD [--arg A]… [--env NAME='${VAR}']… [--reaches TEXT]   # built
+    openfleet mcp add NAME --url URL [--header 'Name: ${VAR}']… [--reaches TEXT]             # built
+    openfleet mcp remove NAME                          # built: openfleet's own servers only
+    openfleet mcp --refresh                            # planned (phase 2): check the status now
+    openfleet mcp tools NAME [--only a,b | --all]      # planned (phase 5): the allowlist
+    openfleet mcp measure NAME [--project P]           # planned (phase 3): the probe
+    openfleet mcp add NAME --url URL --also-claude-code   # planned (phase 6)
+    openfleet mcp login NAME [--project P]             # planned (phase 7): claude mcp login
 
-`spartito mcp on jira --role tester` is the same as
-`spartito capabilities on mcp:jira --role tester`. `spartito capabilities` lists MCP servers
+`openfleet mcp on jira --role tester` is the same as
+`openfleet capabilities on mcp:jira --role tester`. `openfleet capabilities` lists MCP servers
 in a section of their own, and `spawn --capabilities mcp:jira` works.
 
 The list as planned once phases 2 to 5 add origins, statuses, tools and cost:
 
-    $ spartito mcp --project my-app
+    $ openfleet mcp --project my-app
       NAME     ORIGIN       TRANSPORT  STATUS      TOOLS   COST (listed / deferred)  GLOBAL   PROJECT
-      docs-db  spartito     stdio      connected   6       ~3.1k / ~0.1k             off      on
+      docs-db  openfleet     stdio      connected   6       ~3.1k / ~0.1k             off      on
       jira     claude-user  http       needs auth  8 of 12 ~6.0k / ~0.2k (estimate)  inherit  inherit
     role reviewer: mcp:docs-db off (final)
     not available to agents yet: 3 claude.ai connectors, 1 plugin server
@@ -766,7 +766,7 @@ None of these endpoints exists yet (phase 4).
 
 | endpoint | does |
 |---|---|
-| `GET /api/mcp?project=&refresh=` | the list as `spartito mcp --json` |
+| `GET /api/mcp?project=&refresh=` | the list as `openfleet mcp --json` |
 | `GET /api/mcp/servers/<name>?project=` | one server with its tools |
 | `POST /api/mcp/servers` | add (owner only) |
 | `POST /api/mcp/servers/<name>/remove` | remove (owner only) |
@@ -796,22 +796,22 @@ restrict or sign in to servers.
 
 ### Where added servers live
 
-**Decided** ([question 2](#decisions)): in Spartito's database (table `mcp_servers`), seen
-only by Spartito's agents. Spartito does not change `~/.claude.json` unless you ask for
+**Decided** ([question 2](#decisions)): in openfleet's database (table `mcp_servers`), seen
+only by openfleet's agents. openfleet does not change `~/.claude.json` unless you ask for
 exactly that.
 
-| | Spartito's table | `claude mcp add` (user or local scope) |
+| | openfleet's table | `claude mcp add` (user or local scope) |
 |---|---|---|
-| who sees it | Spartito's agents | also your own Claude Code sessions |
-| removal | `spartito mcp remove` | `claude mcp remove` |
+| who sees it | openfleet's agents | also your own Claude Code sessions |
+| removal | `openfleet mcp remove` | `claude mcp remove` |
 | OAuth sign-in | not possible: `claude mcp login` knows only servers in Claude Code's own configuration **[documented]** | `claude mcp login NAME` |
 | secrets | values refused; `${VAR}` references only | whatever was typed, stored in plain text |
-| backup | with the database ([state.md](state.md)) | not Spartito's |
+| backup | with the database ([state.md](state.md)) | not openfleet's |
 
 Rules for added servers:
 
 - `env` and header values must be `${VAR}` references. A literal value is refused:
-  `put the value in an environment variable of the service and write ${VAR}`. Spartito is
+  `put the value in an environment variable of the service and write ${VAR}`. openfleet is
   not a secret store.
 - The variable must reach the process that runs the turns. For the background service, that
   is the environment it was installed with ([desktop.md](desktop.md#background-service)).
@@ -838,11 +838,11 @@ Rules for added servers:
 
 **OAuth servers.** A remote server that signs in with OAuth must be in Claude Code's own
 configuration. The add form's **Also add to Claude Code (user scope)** checkbox, and
-the planned option `--also-claude-code` of `spartito mcp add` (phase 6), say exactly that:
+the planned option `--also-claude-code` of `openfleet mcp add` (phase 6), say exactly that:
 
 > Your own Claude Code sessions will see this server too.
 
-Only with it does Spartito run
+Only with it does openfleet run
 `claude mcp add-json NAME '<definition>' --scope user`, and Claude Code writes its file.
 The server is then a `claude-user` server, signed in with `claude mcp login`.
 
@@ -861,13 +861,13 @@ Claude Code runs OAuth itself:
 
 1. You click **Sign in** on a server with status `needs auth`. The page says that your
    browser will open.
-2. Spartito runs `claude mcp login NAME`, with stdin closed and a 5-minute limit. For a
+2. openfleet runs `claude mcp login NAME`, with stdin closed and a 5-minute limit. For a
    local-scope server it runs in the project's checkout.
 3. Claude Code opens your browser at the server's sign-in page. You sign in, and the browser
    is sent back to Claude Code's local callback.
-4. Claude Code stores the token. Spartito keeps only the exit code, never the output (it
+4. Claude Code stores the token. openfleet keeps only the exit code, never the output (it
    holds the sign-in URL), and never reads, stores or passes on a token.
-5. Spartito checks the status again. The row shows `connected`, or the failure with the
+5. openfleet checks the status again. The row shows `connected`, or the failure with the
    fallback below.
 
 The fallback: if the browser cannot reach the callback, `claude mcp login` asks for the
@@ -896,7 +896,7 @@ guarantee.
 
 **Repositories grant nothing.**
 
-- Spartito never reads a server from an agent's worktree.
+- openfleet never reads a server from an agent's worktree.
 - A `.mcp.json` server is listed from the project's main checkout, and is off until the
   owner turns it on.
 - The owner's on pins the definition's shape: its command, args, URL, and env and header
@@ -913,7 +913,7 @@ credentials.
 call. Do not combine MCP servers with `bypassPermissions`.
 
 **A guard rail, not a sandbox.** An agent with a shell can still edit `~/.claude.json` or
-Spartito's home, as it can every other setting.
+openfleet's home, as it can every other setting.
 
 **Cost.** A server adds context to every turn of every agent that has it: little when its
 tools are deferred, a lot when they are listed.
@@ -932,7 +932,7 @@ All of it is additive.
 - **New table `mcp_servers`** (built in phase 1; `tools` and `pin` stay empty until phases 5
   and 2).
   - `name` (primary key), `origin`, `transport`
-  - `definition` (JSON; Spartito's own servers only; never with values)
+  - `definition` (JSON; openfleet's own servers only; never with values)
   - `reaches`
   - `tools` (JSON allowlist, or null)
   - `pin` (shape hash, or null)
@@ -948,7 +948,7 @@ All of it is additive.
 - Both tables are created with `CREATE TABLE IF NOT EXISTS`. Existing databases open
   without a manual step. `tests/test_store.py` covers an old database and the new code, and
   an old code path against a new database.
-- **Outside Spartito.** `~/.claude.json` is changed only by Claude Code, and only through
+- **Outside openfleet.** `~/.claude.json` is changed only by Claude Code, and only through
   the planned `--also-claude-code`.
 
 ## Phases
@@ -959,7 +959,7 @@ a day, **L** about two days. Every phase ships alone.
 | # | phase | depends on | size |
 |---|---|---|---|
 | 0 | `ToolSearch` and an upfront `orch` server (a separate change, built) | nothing | S, 1 task |
-| 1 | Spartito's own servers as capabilities, Claude wiring, command (built) | 0 | 3 × M |
+| 1 | openfleet's own servers as capabilities, Claude wiring, command (built) | 0 | 3 × M |
 | 2 | Discovering your servers and their status | 1 | 2 × M |
 | 3 | The probe: tools and token cost | 2 | M, possibly + S |
 | 4 | The dashboard's MCP page | 1–3 | L + M |
@@ -988,13 +988,13 @@ This phase is built as a separate, small change, ahead of the rest of this desig
 - Risky: the cost of a turn and the cache when an existing agent first gets `ToolSearch`
   (real turns).
 
-**1. Spartito's own servers as capabilities, Claude wiring, command**
+**1. openfleet's own servers as capabilities, Claude wiring, command**
 
 Built: see [What works today](#what-works-today).
 
 - Scope: the `mcp:` names; the dynamic registry; `Wiring.mcp_servers`; the merged private
   configuration file; the `mcp_servers` table; the init statuses recorded with each turn;
-  `spartito mcp` (the list) and `spartito mcp show|on|off|inherit|add|remove` (stdio and
+  `openfleet mcp` (the list) and `openfleet mcp show|on|off|inherit|add|remove` (stdio and
   HTTP, `${VAR}` only);
   `get_agent`.
 - Files:
@@ -1027,7 +1027,7 @@ Built: see [What works today](#what-works-today).
 **3. The probe: tools and token cost**
 
 - Scope: the control-protocol probe; listed and deferred tokens; the chars/4 fallback;
-  `spartito mcp measure`.
+  `openfleet mcp measure`.
 - Files: `providers/claude.py`, `core/mcp.py`, `store.py`, `cli.py`, tests with a fake CLI
   that answers the control requests, docs.
 - Risky: the control requests' wire names and answers are **[unverified]**; the probe makes
@@ -1045,7 +1045,7 @@ Built: see [What works today](#what-works-today).
 
 **5. Allowlists**
 
-- Scope: `spartito mcp tools`, the editor, deny lists built from the last probe, the
+- Scope: `openfleet mcp tools`, the editor, deny lists built from the last probe, the
   new-tool flag, and the optional fail-closed hook guard.
 - Files: `mcp.py`, `providers/claude.py`, `memory_guard.py` (or a sibling guard),
   `runner.py`, web, tests, docs.
@@ -1060,7 +1060,7 @@ Built: see [What works today](#what-works-today).
 
 **7. Signing in**
 
-- Scope: **Sign in** and `spartito mcp login`: run `claude mcp login`, wait, check again;
+- Scope: **Sign in** and `openfleet mcp login`: run `claude mcp login`, wait, check again;
   the copy-the-command fallback.
 - Files: `core/mcp.py`, `providers/claude.py`, web, `cli.py`, tests with a fake `claude`
   (no browser), docs.
@@ -1083,10 +1083,10 @@ The connector part is a proposal made after the checks, not decided yet
 - Scope, connectors: read each connector's `claudeai-proxy` entry from the MCP status of a
   session without strict mode; turning one on copies the entry, under its reported name,
   into the turn's private file (see [claude.ai connectors](#claudeai-connectors)), keyed by
-  its `spartito mcp` name, which works as a key; a check that strict mode still keeps
+  its `openfleet mcp` name, which works as a key; a check that strict mode still keeps
   connectors out and that a single entry still connects, per Claude Code version.
 - Scope, plugin servers: only if a verification shows a way: `${CLAUDE_PLUGIN_ROOT}`
-  resolved by Spartito.
+  resolved by openfleet.
 - Size: connectors M, an estimate; plugin servers not estimated.
 - Risky: both connector behaviours are observed, not documented, and may change with a
   Claude Code version.
@@ -1101,7 +1101,7 @@ Any of them can still change during implementation, but only with the owner.
 1. **Copying definitions from `~/.claude.json` into each turn.** Some hold literal secrets.
    *Decided:* yes, into a private file per turn that is removed when the turn ends,
    never stored, logged or shown. Without it, only `${VAR}`-only definitions could be used.
-2. **Where added servers live.** *Decided:* Spartito's database, not a file in the
+2. **Where added servers live.** *Decided:* openfleet's database, not a file in the
    home; it is backed up with the state.
 3. **Refuse literal `env` and header values.** *Decided:* yes, `${VAR}` only.
 4. **OAuth servers must be in Claude Code's configuration** (the *Also add to Claude Code*
@@ -1128,7 +1128,7 @@ Any of them can still change during implementation, but only with the owner.
     phase 0.
 11. **Pre-approving allowlisted tools.** *Decided:* no; the permission mode decides,
     as for `chrome`.
-12. **The command.** *Decided:* `spartito mcp`, mapping to `mcp:<name>`
+12. **The command.** *Decided:* `openfleet mcp`, mapping to `mcp:<name>`
     capabilities.
 13. **Codex.** It has no approval gate in `exec`. *Decided:* support a server for
     Codex only when the owner marks it *runs without approval for Codex*.

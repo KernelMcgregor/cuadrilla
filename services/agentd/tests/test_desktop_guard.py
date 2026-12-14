@@ -1,4 +1,4 @@
-"""A Spartito started from an agent's turn on another home, or with the switch off, shows no
+"""A openfleet started from an agent's turn on another home, or with the switch off, shows no
 desktop notification by any path (desktop.quiet_reason, decided in desktop.route): the
 notice is recorded, claimed at once and traced with the reason. The same home, or no marker,
 notifies as before. The runner gives the turn's home to everything of the turn.
@@ -228,7 +228,7 @@ def test_a_command_of_a_turn_gets_the_turn_and_its_home(
 def test_the_outermost_home_is_kept_and_the_nested_turn_ends_quiet(
     orch: Orchestrator, fake_osascript, nested: Path
 ):
-    """`ORCH_HOME=<temporary> spartito …` from an agent's shell: the runner (a process of its
+    """`ORCH_HOME=<temporary> openfleet …` from an agent's shell: the runner (a process of its
     own, which drops ORCH_TURN) and the turn's commands keep the outer home; its finished
     notice is recorded, not shown."""
     config.user_roles_dir().mkdir(parents=True)

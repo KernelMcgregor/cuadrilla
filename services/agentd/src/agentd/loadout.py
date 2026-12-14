@@ -27,7 +27,7 @@ every request. Keys, in a role's frontmatter or a loadout.toml table:
                      other target (memory_guard.py). Only for headless turns whose hooks
                      are proven to run (runner.py); otherwise the turn runs without it.
                      No effect when `tools` already grants a file-writing tool (`default`
-                     does), in `spartito chat`, or for Codex. Bash is not confined.
+                     does), in `openfleet chat`, or for Codex. Bash is not confined.
   tool_search        whether Claude loads MCP tools on demand (its tool `ToolSearch`) instead
                      of sending every schema with every request; only a restricted `tools`
                      list needs it (`default` has it, `none` gets it under the same rule):

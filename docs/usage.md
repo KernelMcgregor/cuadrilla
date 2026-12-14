@@ -5,61 +5,61 @@
 - [Dashboard](#dashboard)
 - [Upgrading](#upgrading)
 - [Upgrading from `orch`](#upgrading-from-orch)
-- [Upgrading to the distribution name `spartito`](#upgrading-to-the-distribution-name-spartito)
+- [Upgrading to the distribution name `agentd`](#upgrading-to-the-distribution-name-agentd)
 
 Terms used here (see [concepts.md](concepts.md)): a *turn* is one prompt and
-the agent's answer; its *run id* is the number commands print as `run 12` and `spartito status`
+the agent's answer; its *run id* is the number commands print as `run 12` and `openfleet status`
 lists as `#12`. *Project lead* or *lead* is the agent with role `lead` of a project.
 
 ## Commands at a glance
 
 | command | purpose |
 |---|---|
-| `spartito project add/list/rm` | register, list and unregister projects |
-| `spartito project provider <project> <provider>` | the provider of a project's new agents |
-| `spartito providers` | which provider CLIs (Claude Code, Codex, OpenCode) this machine can run |
-| `spartito capabilities` | capabilities such as Claude in Chrome: list, `on`/`off`/`inherit` per level, `show` an agent's |
-| `spartito mcp` | MCP servers added in Spartito: list, `show`, `add`, `remove`, `on`/`off`/`inherit` per level |
-| `spartito chat` | interactive orchestrator session (Claude Code) |
-| `spartito web` | dashboard |
-| `spartito app` | dashboard in its own window |
-| `spartito menubar` | running agents and open decisions in the macOS menu bar |
-| `spartito service install/uninstall/status/logs` | dashboard as a background service |
-| `spartito notices` | how the recent desktop notifications were shown, and why |
-| `spartito ask <project> "…"` | message the project lead (creates it; `--provider` for a new one) |
-| `spartito spawn -p <project> "…"` | start an agent (`-r` role, `-n` name, `--provider`, `--after`, `--share`, `--base`, `--capabilities`) |
-| `spartito send <agent> "…"` | follow-up message, queued if the agent is busy |
-| `spartito ps` | tree of projects and agents: state, model/effort, context, tokens, cost |
-| `spartito status <agent>` | one agent: last result, queue, context, capabilities, commits and changes |
-| `spartito logs <agent> -f` | activity: messages, tool calls, errors |
-| `spartito wait <agent>…` | block until idle; exit code 0 done, 1 failed, 2 timeout |
-| `spartito withdraw <run>`, `spartito edit <run> "…"` | withdraw or rewrite a queued message |
-| `spartito stop <agent>` | stop its running and queued turns |
-| `spartito attach <agent>` | continue its session interactively in `claude` / `codex` |
-| `spartito model <agent>` | show or set its own model and effort, or move it to another provider |
-| `spartito compact <agent>` | compact its conversation |
-| `spartito archive`, `spartito restore`, `spartito rm` | archive, bring back, delete for good |
-| `spartito board …`, `spartito decisions`, `spartito decide` | task board and decisions |
-| `spartito config …` | settings |
-| `spartito cost` | spend of the recorded turns per project, day, agent, model or role |
-| `spartito budget …` | budgets: list, set, remove |
-| `spartito state backup/list/restore` | back up the state, list and restore backups |
-| `spartito --version`, `spartito version [--check]` | the version, the kind of install, a check for a newer release |
-| `spartito upgrade` | prepare an upgrade: backup, the command for this install, what to restart |
-| `spartito roles` | available roles |
+| `openfleet project add/list/rm` | register, list and unregister projects |
+| `openfleet project provider <project> <provider>` | the provider of a project's new agents |
+| `openfleet providers` | which provider CLIs (Claude Code, Codex, OpenCode) this machine can run |
+| `openfleet capabilities` | capabilities such as Claude in Chrome: list, `on`/`off`/`inherit` per level, `show` an agent's |
+| `openfleet mcp` | MCP servers added in openfleet: list, `show`, `add`, `remove`, `on`/`off`/`inherit` per level |
+| `openfleet chat` | interactive orchestrator session (Claude Code) |
+| `openfleet web` | dashboard |
+| `openfleet app` | dashboard in its own window |
+| `openfleet menubar` | running agents and open decisions in the macOS menu bar |
+| `openfleet service install/uninstall/status/logs` | dashboard as a background service |
+| `openfleet notices` | how the recent desktop notifications were shown, and why |
+| `openfleet ask <project> "…"` | message the project lead (creates it; `--provider` for a new one) |
+| `openfleet spawn -p <project> "…"` | start an agent (`-r` role, `-n` name, `--provider`, `--after`, `--share`, `--base`, `--capabilities`) |
+| `openfleet send <agent> "…"` | follow-up message, queued if the agent is busy |
+| `openfleet ps` | tree of projects and agents: state, model/effort, context, tokens, cost |
+| `openfleet status <agent>` | one agent: last result, queue, context, capabilities, commits and changes |
+| `openfleet logs <agent> -f` | activity: messages, tool calls, errors |
+| `openfleet wait <agent>…` | block until idle; exit code 0 done, 1 failed, 2 timeout |
+| `openfleet withdraw <run>`, `openfleet edit <run> "…"` | withdraw or rewrite a queued message |
+| `openfleet stop <agent>` | stop its running and queued turns |
+| `openfleet attach <agent>` | continue its session interactively in `claude` / `codex` |
+| `openfleet model <agent>` | show or set its own model and effort, or move it to another provider |
+| `openfleet compact <agent>` | compact its conversation |
+| `openfleet archive`, `openfleet restore`, `openfleet rm` | archive, bring back, delete for good |
+| `openfleet board …`, `openfleet decisions`, `openfleet decide` | task board and decisions |
+| `openfleet config …` | settings |
+| `openfleet cost` | spend of the recorded turns per project, day, agent, model or role |
+| `openfleet budget …` | budgets: list, set, remove |
+| `openfleet state backup/list/restore` | back up the state, list and restore backups |
+| `openfleet --version`, `openfleet version [--check]` | the version, the kind of install, a check for a newer release |
+| `openfleet upgrade` | prepare an upgrade: backup, the command for this install, what to restart |
+| `openfleet roles` | available roles |
 
 ## Command reference
 
-`spartito <command> --help` shows the same options. Agent ids are those printed by `spartito spawn` and
-listed by `spartito ps`; the top-level orchestrator's id is `orchestrator`.
+`openfleet <command> --help` shows the same options. Agent ids are those printed by `openfleet spawn` and
+listed by `openfleet ps`; the top-level orchestrator's id is `orchestrator`.
 
 ### Projects
 
 ```sh
-spartito project add [PATH] [--name NAME] [--provider claude|codex]
-spartito project provider PROJECT PROVIDER
-spartito project list
-spartito project rm NAME [--yes|-y]
+openfleet project add [PATH] [--name NAME] [--provider claude|codex]
+openfleet project provider PROJECT PROVIDER
+openfleet project list
+openfleet project rm NAME [--yes|-y]
 ```
 
 - `add` registers the git repository containing `PATH` (default: the current directory). The
@@ -72,15 +72,15 @@ spartito project rm NAME [--yes|-y]
   empty initial commit, and worktree agents only see committed files.
 - `provider` changes the provider of the project's new agents; it must be available here.
   Existing agents keep theirs, and a note lists those on another provider;
-  `spartito model AGENT --provider` moves one
+  `openfleet model AGENT --provider` moves one
   ([providers.md](providers.md#a-projects-default-provider)).
 - `rm` unregisters a project: its settings, its budget, its board items (with their history
   and links) and all its decisions, open and closed, are deleted. The repository and its
   branches are not touched. It is refused while the project has agents that are not archived
-  (`spartito archive` them), or archived agents with commits not merged into the base branch
-  or uncommitted changes (merge or commit the work, or delete them with `spartito rm`); the
+  (`openfleet archive` them), or archived agents with commits not merged into the base branch
+  or uncommitted changes (merge or commit the work, or delete them with `openfleet rm`); the
   refusal names the exact commands. The remaining archived agents are deleted with the project
-  as `spartito rm` deletes one, with their worktrees but not their branches, after a
+  as `openfleet rm` deletes one, with their worktrees but not their branches, after a
   confirmation that names them (`--yes` skips it). The confirmation holds for exactly the
   agents it named: if another one was archived meanwhile, it asks again. The dashboard's
   **Remove** asks the same way; the orchestrator does it with the MCP tool
@@ -88,14 +88,14 @@ spartito project rm NAME [--yes|-y]
   removal is not one transaction: if it stops part way (a git error while deleting an agent),
   the message says what was deleted, the project stays registered, and running `rm` again
   completes it. Only what the deleted agents had spent is kept, for the cost history: it stays
-  in the total and in `spartito cost`, under the project's name. A project registered again
+  in the total and in `openfleet cost`, under the project's name. A project registered again
   under the same name counts it in a budget of period `total`, not in a `day` or `month`
   budget (that spend has no date).
 
 ### Providers
 
 ```sh
-spartito providers [--json]
+openfleet providers [--json]
 ```
 
 - `providers` checks now which provider CLIs this machine can run, one line each: name,
@@ -107,17 +107,17 @@ spartito providers [--json]
   no network, no login check for Claude Code or Codex. An opencode that lists no login is
   `unknown`, which can still be chosen.
   When a provider is `not_installed`, a line below the table says to run
-  `spartito service install` or `spartito app install` again after installing a CLI.
+  `openfleet service install` or `openfleet app install` again after installing a CLI.
   `--json` adds each provider's description, features, limits and models, without that line. The statuses, where
   the CLIs are looked for and what is not checked: [providers.md](providers.md#availability).
 
 ### Capabilities
 
 ```sh
-spartito capabilities [-p PROJECT] [--json]
-spartito capabilities on|off|inherit NAME [-p PROJECT] [--role|-r ROLE]
-spartito capabilities on|off|inherit NAME --agent|-a AGENT
-spartito capabilities show AGENT
+openfleet capabilities [-p PROJECT] [--json]
+openfleet capabilities on|off|inherit NAME [-p PROJECT] [--role|-r ROLE]
+openfleet capabilities on|off|inherit NAME --agent|-a AGENT
+openfleet capabilities show AGENT
 ```
 
 - `capabilities` lists the capabilities: the providers that support each one, the global
@@ -143,25 +143,25 @@ The levels, the safety of `chrome` and what is not verified yet:
 
 ### MCP servers
 
-> **Changed:** `spartito mcp` without a subcommand now lists MCP servers; it used to run the
-> `orch` MCP server on stdio, which is now `spartito mcp serve`. Spartito's own agents and
-> `spartito chat` never started it through the command and need nothing. If you registered
-> `spartito mcp` as an MCP server's command in another tool (for example
-> `claude mcp add spartito -- spartito mcp`), change its arguments to `mcp serve`, or run
+> **Changed:** `openfleet mcp` without a subcommand now lists MCP servers; it used to run the
+> `orch` MCP server on stdio, which is now `openfleet mcp serve`. openfleet's own agents and
+> `openfleet chat` never started it through the command and need nothing. If you registered
+> `openfleet mcp` as an MCP server's command in another tool (for example
+> `claude mcp add openfleet -- openfleet mcp`), change its arguments to `mcp serve`, or run
 > `<python> -m agentd.mcp_server` with the install's Python.
 
 ```sh
-spartito mcp [-p PROJECT] [--json]
-spartito mcp show NAME [-p PROJECT] [--json]
-spartito mcp add NAME --command CMD [--arg ARG]… [--env 'NAME=${VAR}']… [--reaches TEXT]
-spartito mcp add NAME --url URL [--header 'Name: ${VAR}']… [--reaches TEXT]
-spartito mcp remove NAME
-spartito mcp on|off|inherit NAME [-p PROJECT] [--role|-r ROLE]
-spartito mcp on|off|inherit NAME --agent|-a AGENT
-spartito mcp serve
+openfleet mcp [-p PROJECT] [--json]
+openfleet mcp show NAME [-p PROJECT] [--json]
+openfleet mcp add NAME --command CMD [--arg ARG]… [--env 'NAME=${VAR}']… [--reaches TEXT]
+openfleet mcp add NAME --url URL [--header 'Name: ${VAR}']… [--reaches TEXT]
+openfleet mcp remove NAME
+openfleet mcp on|off|inherit NAME [-p PROJECT] [--role|-r ROLE]
+openfleet mcp on|off|inherit NAME --agent|-a AGENT
+openfleet mcp serve
 ```
 
-- `mcp` lists the MCP servers added in Spartito: name, transport, the command or the URL's
+- `mcp` lists the MCP servers added in openfleet: name, transport, the command or the URL's
   origin, the global setting (with `-p` the project's too) and the status the latest turn that
   had the server reported (`-`: none), and below the table the roles' settings. Without
   servers it says how to add one. `--json` gives each server's capability entry with its
@@ -184,11 +184,11 @@ spartito mcp serve
   it reaches.
 - `remove` removes a server and its setting at every level, and says where there was one.
 - `add` and `remove` are the owner's alone: refused when run in any agent's turn and in a
-  `spartito chat` session (its model may run `spartito` commands without asking); run them in
+  `openfleet chat` session (its model may run `openfleet` commands without asking); run them in
   your own shell.
-- `on`, `off` and `inherit` are `spartito capabilities on|off|inherit mcp:NAME`, with the same
+- `on`, `off` and `inherit` are `openfleet capabilities on|off|inherit mcp:NAME`, with the same
   options, rules and output.
-- `serve` runs Spartito's own `orch` MCP server on stdio. `spartito chat` and the agents with a
+- `serve` runs openfleet's own `orch` MCP server on stdio. `openfleet chat` and the agents with a
   lead role start the same server themselves, as `<python> -m agentd.mcp_server` (not
   through this command); there is no need to run it by hand.
 
@@ -198,45 +198,45 @@ What an agent's turn gets, the variables, safety and what is not built yet:
 ### Orchestrator
 
 ```sh
-spartito chat [--continue|-c] [--here] [--model MODEL] [--effort EFFORT]
-spartito web [--host 127.0.0.1] [--port 8787]
+openfleet chat [--continue|-c] [--here] [--model MODEL] [--effort EFFORT]
+openfleet web [--host 127.0.0.1] [--port 8787]
 ```
 
 - `chat` opens the orchestrator as an interactive Claude Code session (requires `claude`, also
   when the dashboard's Maestro runs on Codex). It
   runs in `~/.orchestrator/workspace/` unless `--here` is given; `--continue` continues the
   last conversation there. Model and effort default to the global Claude setting of the
-  `orchestrator` tier. The session gets the `orch` MCP tools and may run `spartito …` commands
+  `orchestrator` tier. The session gets the `orch` MCP tools and may run `openfleet …` commands
   through Bash. It is separate from the dashboard's orchestrator agent but sees the same state.
   Being interactive, it is never woken by notifications: use `wait_for_agents` there.
 - `web` serves the [dashboard](#dashboard). With a non-loopback `--host` it prints a warning:
   the dashboard has no authentication.
-- `spartito mcp serve` runs the `orch` MCP server by hand ([MCP servers](#mcp-servers)).
+- `openfleet mcp serve` runs the `orch` MCP server by hand ([MCP servers](#mcp-servers)).
 
 ### Dashboard window, menu bar and background service
 
 ```sh
-spartito app [--port PORT] [--agent ID | --decision N]
-spartito app install | uninstall
-spartito menubar
-spartito service install [--host 127.0.0.1] [--port 8787]
-spartito service status
-spartito service logs [--lines|-n 20]
-spartito service uninstall
-spartito notices [--limit|-n 20] [--verbose|-v] [--json]
+openfleet app [--port PORT] [--agent ID | --decision N]
+openfleet app install | uninstall
+openfleet menubar
+openfleet service install [--host 127.0.0.1] [--port 8787]
+openfleet service status
+openfleet service logs [--lines|-n 20]
+openfleet service uninstall
+openfleet notices [--limit|-n 20] [--verbose|-v] [--json]
 ```
 
 - `app` shows the dashboard in its own window: a native one with the extra `app`, else a
   Chromium-family browser in app mode, else the default browser. It uses the running
-  `spartito web` (or service) of this home, or serves the dashboard on `127.0.0.1` (a free port,
-  or `--port`) until the window is closed. One window per home: a second `spartito app` brings it
+  `openfleet web` (or service) of this home, or serves the dashboard on `127.0.0.1` (a free port,
+  or `--port`) until the window is closed. One window per home: a second `openfleet app` brings it
   to the front, at `--agent` or `--decision` when given.
-- `app install` adds a launcher with Spartito's name and icon (macOS:
-  `~/Applications/Spartito.app`, which also posts notifications itself; Linux: a desktop
+- `app install` adds a launcher with openfleet's name and icon (macOS:
+  `~/Applications/openfleet.app`, which also posts notifications itself; Linux: a desktop
   entry); `app uninstall` removes it.
 - `menubar` (macOS, extra `menubar`) shows the running agents and open decisions of this home
-  in the menu bar; its menu opens a decision or `spartito app`. One item per home.
-- `service install` runs `spartito web --host … --port …` in the background, started at login and
+  in the menu bar; its menu opens a decision or `openfleet app`. One item per home.
+- `service install` runs `openfleet web --host … --port …` in the background, started at login and
   restarted when it stops (macOS: launchd agent; Linux: systemd user unit). Running it again
   replaces the unit and restarts the service. `status` shows whether it is installed and
   running and whether the dashboard answers; `logs` shows where its output goes (on macOS
@@ -255,11 +255,11 @@ Details: [desktop.md](desktop.md).
 ### Starting and talking to agents
 
 ```sh
-spartito spawn TASK -p PROJECT [-n NAME] [-r ROLE] [--provider P] [--model M] [--effort E]
+openfleet spawn TASK -p PROJECT [-n NAME] [-r ROLE] [--provider P] [--model M] [--effort E]
            [--worktree|--no-worktree] [--share AGENT] [--base REF_OR_AGENT]
            [--after AGENT_OR_RUN ...] [--permission MODE] [--capabilities LIST]
-spartito ask PROJECT MESSAGE [--provider P]
-spartito send AGENT MESSAGE [--after AGENT_OR_RUN ...]
+openfleet ask PROJECT MESSAGE [--provider P]
+openfleet send AGENT MESSAGE [--after AGENT_OR_RUN ...]
 ```
 
 - `spawn` starts a new agent and returns at once, printing its id, run id and working
@@ -286,11 +286,11 @@ spartito send AGENT MESSAGE [--after AGENT_OR_RUN ...]
 Examples:
 
 ```sh
-spartito spawn -p my-app -r planner "Plan the password reset flow."
-spartito spawn -p my-app -n api --after planner-9c1e "Implement this plan: {{result:planner-9c1e}}"
-spartito spawn -p my-app -r reviewer --provider codex --share api-b7d0 --after api-b7d0 "Review the change."
-spartito send api-b7d0 "Address the review findings: {{result:reviewer-41aa}}"
-spartito ask my-app "Add rate limiting to the login endpoint."
+openfleet spawn -p my-app -r planner "Plan the password reset flow."
+openfleet spawn -p my-app -n api --after planner-9c1e "Implement this plan: {{result:planner-9c1e}}"
+openfleet spawn -p my-app -r reviewer --provider codex --share api-b7d0 --after api-b7d0 "Review the change."
+openfleet send api-b7d0 "Address the review findings: {{result:reviewer-41aa}}"
+openfleet ask my-app "Add rate limiting to the login endpoint."
 ```
 
 The text forms `{{result:<agent-id>}}` and `{{result:<agent-id>:full}}` are described in
@@ -299,10 +299,10 @@ The text forms `{{result:<agent-id>}}` and `{{result:<agent-id>:full}}` are desc
 ### Following agents
 
 ```sh
-spartito ps [-p PROJECT] [--archived|-a]
-spartito status AGENT
-spartito logs AGENT [--follow|-f] [--tail|-n 50]
-spartito wait AGENT... [--timeout 3600]
+openfleet ps [-p PROJECT] [--archived|-a]
+openfleet status AGENT
+openfleet logs AGENT [--follow|-f] [--tail|-n 50]
+openfleet wait AGENT... [--timeout 3600]
 ```
 
 - `ps` prints the orchestrator (once it exists), then each project with its agents as a tree:
@@ -313,7 +313,7 @@ spartito wait AGENT... [--timeout 3600]
   turns are queued. `--archived` lists the archive instead.
 - `status` shows one agent: state, model and effort (and whether set on the agent), the
   capabilities its next turn has (`capabilities chrome`, or
-  `capabilities none  (skipped: chrome; spartito capabilities show AGENT)`), usage, context and
+  `capabilities none  (skipped: chrome; openfleet capabilities show AGENT)`), usage, context and
   automatic compaction state, the last compaction, the queue (with run ids), the commits and
   uncommitted changes in its worktree, and the last turn's result or error.
 - `logs` prints the agent's events (messages, tool calls, errors, info); `-f` follows.
@@ -323,10 +323,10 @@ spartito wait AGENT... [--timeout 3600]
 ### Changing queued turns and stopping
 
 ```sh
-spartito withdraw RUN_ID
-spartito edit RUN_ID MESSAGE
-spartito stop AGENT
-spartito attach AGENT
+openfleet withdraw RUN_ID
+openfleet edit RUN_ID MESSAGE
+openfleet stop AGENT
+openfleet attach AGENT
 ```
 
 - `withdraw` removes a queued message or compaction before it starts; `edit` replaces a queued
@@ -339,15 +339,15 @@ spartito attach AGENT
 ### Model, effort and compaction of one agent
 
 ```sh
-spartito model AGENT [--model MODEL] [--effort EFFORT] [--provider P [--yes|-y]]
-spartito compact AGENT [INSTRUCTIONS]
+openfleet model AGENT [--model MODEL] [--effort EFFORT] [--provider P [--yes|-y]]
+openfleet compact AGENT [INSTRUCTIONS]
 ```
 
 - `model` without options shows the effective, own and inherited values; with options it sets
   the agent's own value (`""` clears it). The change applies from the next turn. In an existing
   session a model change starts a new prompt cache (the next turn reads the whole conversation
   at full price); an effort change keeps the cache with Codex and may start a new one with
-  Claude or OpenCode. The orchestrator can be set too (`spartito model orchestrator --effort high`).
+  Claude or OpenCode. The orchestrator can be set too (`openfleet model orchestrator --effort high`).
 - `model --provider` moves an idle agent, the orchestrator included, to another available
   provider. Nothing of a conversation is carried over: the next message continues the agent's
   last conversation on that provider, or starts a new one if it has none there; its
@@ -363,19 +363,19 @@ spartito compact AGENT [INSTRUCTIONS]
   [agents.md](agents.md#context-and-compaction).
 
 A model name can be any single word: names with whitespace or control characters, a leading
-`-`, or more than 200 characters are refused (`spartito spawn`, `spartito config set`, `spartito model`
+`-`, or more than 200 characters are refused (`openfleet spawn`, `openfleet config set`, `openfleet model`
 and the MCP `spawn_agent` check this).
 
 ### Archive
 
 ```sh
-spartito archive AGENT [--yes|-y]
-spartito archive --safe [-p PROJECT]
-spartito restore AGENT
-spartito rm AGENT [--delete-branch]
+openfleet archive AGENT [--yes|-y]
+openfleet archive --safe [-p PROJECT]
+openfleet restore AGENT
+openfleet rm AGENT [--delete-branch]
 ```
 
-- `archive` hides an agent from `spartito ps`, the dashboard and `list_agents`; its record, turns,
+- `archive` hides an agent from `openfleet ps`, the dashboard and `list_agents`; its record, turns,
   logs, branch and worktree are kept. It asks for confirmation when the branch has commits not
   in the base branch or the worktree has uncommitted changes (`--yes` skips the question). An
   agent that, or whose sub-agents, has a queued or running turn cannot be archived.
@@ -391,21 +391,21 @@ Safe work and automatic archiving: [agents.md](agents.md#archiving).
 ### Task board and decisions
 
 ```sh
-spartito board [-p PROJECT] [--state|-s STATE] [--live]
-spartito board add TITLE -p PROJECT [--description|-d TEXT] [--state|-s idea]
-spartito board edit ITEM_ID [--title T] [-d TEXT] [-s STATE] [--agent AGENT] [--branch BRANCH]
-spartito board move ITEM_ID up|down
-spartito board rm ITEM_ID [--yes|-y]
-spartito board dispatch -p PROJECT
-spartito board dispatch ITEM_ID...
-spartito board show ITEM_ID
-spartito board link ITEM_ID DECISION_ID [--remove]
+openfleet board [-p PROJECT] [--state|-s STATE] [--live]
+openfleet board add TITLE -p PROJECT [--description|-d TEXT] [--state|-s idea]
+openfleet board edit ITEM_ID [--title T] [-d TEXT] [-s STATE] [--agent AGENT] [--branch BRANCH]
+openfleet board move ITEM_ID up|down
+openfleet board rm ITEM_ID [--yes|-y]
+openfleet board dispatch -p PROJECT
+openfleet board dispatch ITEM_ID...
+openfleet board show ITEM_ID
+openfleet board link ITEM_ID DECISION_ID [--remove]
 
-spartito decisions [--all|-a]
-spartito decide DECISION_ID ANSWER
+openfleet decisions [--all|-a]
+openfleet decide DECISION_ID ANSWER
 ```
 
-States: `idea`, `ready`, `in_progress`, `done`. `spartito board` without `-p` lists every
+States: `idea`, `ready`, `in_progress`, `done`. `openfleet board` without `-p` lists every
 project's board. In `board edit`, `""` clears `--agent` or `--branch`. `board rm` deletes an
 item for good, with its history and decision links, after a question (`--yes` skips it).
 `decide` takes an option number or free text. `board dispatch` prints a `note: …` line when it
@@ -418,14 +418,14 @@ dispatching named items:
 ### Settings and roles
 
 ```sh
-spartito config show [-p PROJECT]
-spartito config set TIER [--provider claude] [--model M] [--effort E] [-p PROJECT]
-spartito config compact-at TOKENS [-p PROJECT]
-spartito config archive-after HOURS [-p PROJECT]
-spartito config keep-awake on|off
-spartito config desktop-notifications on|off
-spartito config bot-coauthor on|off
-spartito roles
+openfleet config show [-p PROJECT]
+openfleet config set TIER [--provider claude] [--model M] [--effort E] [-p PROJECT]
+openfleet config compact-at TOKENS [-p PROJECT]
+openfleet config archive-after HOURS [-p PROJECT]
+openfleet config keep-awake on|off
+openfleet config desktop-notifications on|off
+openfleet config bot-coauthor on|off
+openfleet roles
 ```
 
 See [configuration.md](configuration.md).
@@ -433,10 +433,10 @@ See [configuration.md](configuration.md).
 ### Cost and budgets
 
 ```sh
-spartito cost [--by project|day|agent|model|role] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [-p PROJECT] [--json]
-spartito budget [list]
-spartito budget set [AMOUNT] [-p PROJECT] [--period day|month|total] [--warn-at PERCENT] [--hard-stop|--no-hard-stop]
-spartito budget remove [-p PROJECT]
+openfleet cost [--by project|day|agent|model|role] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [-p PROJECT] [--json]
+openfleet budget [list]
+openfleet budget set [AMOUNT] [-p PROJECT] [--period day|month|total] [--warn-at PERCENT] [--hard-stop|--no-hard-stop]
+openfleet budget remove [-p PROJECT]
 ```
 
 - `cost` reports what the recorded turns spent, grouped by project (the default), by day
@@ -468,9 +468,9 @@ How budgets count, warn and stop: [configuration.md](configuration.md#budgets).
 ### State backup and restore
 
 ```sh
-spartito state backup [--to DIR] [--logs]
-spartito state list [--json]
-spartito state restore BACKUP [--yes|-y] [--logs]
+openfleet state backup [--to DIR] [--logs]
+openfleet state list [--json]
+openfleet state restore BACKUP [--yes|-y] [--logs]
 ```
 
 - `backup` copies the database with SQLite's online backup API (safe while agents run),
@@ -497,20 +497,22 @@ Details, and moving a home to another directory or machine: [state.md](state.md)
 ### Version and upgrades
 
 ```sh
-spartito --version
-spartito version [--check]
-spartito upgrade [--dry-run]
+openfleet --version
+openfleet version [--check]
+openfleet upgrade [--dry-run]
 ```
 
-- `--version` prints `spartito <version>` and exits.
+- `--version` prints `openfleet <version>` and exits.
 - `version` prints the version and the kind of install: `editable checkout` with the
   checkout's directory, or `installed package` (with `(uv tool)` for a `uv tool install`).
-  `--check` asks PyPI whether a newer release exists and says one of: up to date, a newer
-  release (which one), this install is newer than the latest release, or that `spartito` is not
-  published on PyPI (the index's 404 is an answer, exit code 0). A network failure or an
+  `--check` says that `agentd` is not published on PyPI, and asks nothing: the distribution
+  is not this project's there yet ([#83](https://github.com/KernelMcgregor/openfleet/issues/83)).
+  Once it is, `--check` asks PyPI whether a newer release exists and says one of: up to date, a
+  newer release (which one), this install is newer than the latest release, or not published
+  (the index's 404 is an answer, exit code 0). A network failure or an
   answer it does not understand is a one-line error with exit code 1. The request is
-  `GET https://pypi.org/pypi/spartito/json` with the header `User-Agent: spartito` and no other
-  header of Spartito's own (no version, platform, path or home), a 10-second timeout, at most
+  `GET https://pypi.org/pypi/agentd/json` with the header `User-Agent: openfleet` and no other
+  header of openfleet's own (no version, platform, path or home), a 10-second timeout, at most
   512 KB read and no redirect followed. Versions are compared as PEP 440 orders the plain
   cases: by their release numbers (`0.10.0` is newer than `0.9.1`), then
   dev < a < b < rc < final < post, each with its number (`rc1` < `rc2`, `post1` < `post2`);
@@ -523,13 +525,13 @@ spartito upgrade [--dry-run]
   prints the same plan without a backup and lists the active turns instead of refusing.
   The steps around it: [Upgrading](#upgrading).
 
-**No automatic check.** Spartito makes no network request of its own: nothing checks for
+**No automatic check.** openfleet makes no network request of its own: nothing checks for
 updates in the background, at start or on a schedule, and the dashboard does not either.
-`spartito version --check` is the one request, and only when you type it.
+`openfleet version --check` is the one request, and only when you type it.
 
 ## Dashboard
 
-`spartito web` serves a single page on `http://127.0.0.1:8787`. It reads the same database as the
+`openfleet web` serves a single page on `http://127.0.0.1:8787`. It reads the same database as the
 command line, so both can be used side by side.
 
 **Left column.** **Maestro** (the orchestrator) at the top; then each project with its agents
@@ -541,8 +543,8 @@ folder picker that marks git repositories. The header has the **Decisions** butt
 number of open decisions), the **Models and effort** settings and the theme switch. The
 summary at the bottom left counts the listed agents, but its tokens and cost are totals over
 every run ever recorded, archived agents included, and it keeps what agents deleted for good
-(`spartito rm`, or **Delete** in the archive) had spent. An agent deleted by an older version
-of Spartito running on the same database still takes its spend out of the total.
+(`openfleet rm`, or **Delete** in the archive) had spent. An agent deleted by an older version
+of openfleet running on the same database still takes its spend out of the total.
 
 **Links.** `#<agent-id>` selects an agent and `#decision:<id>` opens the **Decisions** window
 on that decision, for example `http://127.0.0.1:8787/#decision:12`.
@@ -580,7 +582,7 @@ last):
 - **Usage**: the agent's tokens and cost, and its recent turns with the tokens, cost and model
   of each;
 - **About**: project, who started it, workspace, session, turns, the last run's model and the
-  command to take it over in a terminal (`spartito attach`);
+  command to take it over in a terminal (`openfleet attach`);
 - **Changes**: the commits of its branch and its uncommitted changes (not for Maestro).
 
 For Maestro before its first message it holds only **Capabilities**.
@@ -606,7 +608,7 @@ files in the tree, 2,000 lines or 1 MB of one patch, 512 KB of one file, and 4 M
 list git gives. Nothing is edited, and neither the repository's nor a submodule's own diff,
 textconv, filter or fsmonitor commands are run.
 
-**Cost** (the entry at the bottom of the left column): the report of `spartito cost`. Its
+**Cost** (the entry at the bottom of the left column): the report of `openfleet cost`. Its
 toolbar chooses the grouping (project, model, role or agent), a range of local days (the last
 7, 30 or 90 days, today included, all time, or any from–to; the last 30 days by default), a
 project, and whether the chart shows cost or tokens. Each budget comes first, with what is
@@ -618,7 +620,7 @@ turns, prompt tokens, output tokens and cost. Codex turns show their tokens and 
 cost, never `$0.00`: in the chart a day with such turns has a hollow mark. The footnotes are
 the command's. What removed agents had spent has no dates, so the chart never shows it, and
 the table shows it only for all time. It is read-only: budgets are set with
-`spartito budget set`. It loads when it is opened, when a choice changes and on **Refresh**,
+`openfleet budget set`. It loads when it is opened, when a choice changes and on **Refresh**,
 never with the page's regular refresh.
 
 **New agent** (**+** in a project's row): task, role, provider, name, model, effort,
@@ -687,7 +689,7 @@ convenient from scripts:
 - `POST /api/projects/<name>/provider` with `{"provider": "codex"}`: the project's default
   provider; the reply has the project and a `note`.
 - `GET /api/capabilities` (`?project=<name>` adds the project's settings): every capability
-  with its settings and status, as `spartito capabilities --json`. `POST /api/capabilities`
+  with its settings and status, as `openfleet capabilities --json`. `POST /api/capabilities`
   with `{"name": "chrome", "state": true, "project": "<name>", "role": "<role>"}` (`state`
   `false`: off, `null`: inherit; `project` and `role` optional) sets one and returns the
   listing of that scope.
@@ -706,130 +708,127 @@ convenient from scripts:
 
 ## Upgrading
 
-The dashboard's settings show the installed version, and `spartito version` the version and
-the kind of install; `spartito version --check` asks PyPI for a newer release. An upgrade has
+The dashboard's settings show the installed version, and `openfleet version` the version and
+the kind of install. openfleet is not published on a package index yet, so an upgrade is one
+of a checkout ([#83](https://github.com/KernelMcgregor/openfleet/issues/83)). An upgrade has
 three parts.
 
-**Before.** Run `spartito upgrade` (or `spartito upgrade --dry-run` first, which changes
-nothing). It refuses while any turn is queued or running: wait for them (`spartito ps` shows
-no agent `running` or `waiting`) or `spartito stop` the agents. Then it backs the state up and
+**Before.** Run `openfleet upgrade` (or `openfleet upgrade --dry-run` first, which changes
+nothing). It refuses while any turn is queued or running: wait for them (`openfleet ps` shows
+no agent `running` or `waiting`) or `openfleet stop` the agents. Then it backs the state up and
 prints where, with the command that brings it back, for example:
 
 ```
 backup: /home/dev/.orchestrator/backups/20261113T142530Z
-  to go back: `spartito state restore 20261113T142530Z --yes`
+  to go back: `openfleet state restore 20261113T142530Z --yes`
 ```
 
-**The upgrade.** `spartito upgrade` prints the command for the kind of install it found, with
+**The upgrade.** `openfleet upgrade` prints the command for the kind of install it found, with
 paths quoted for the shell:
 
 | install | upgrade |
 |---|---|
-| `uv tool install --python 3.14 'spartito[app,menubar]'` (a package from PyPI) | `uv tool upgrade spartito`: it keeps the extras and the Python of the install |
-| a package installed with pip | `<python> -m pip install --upgrade spartito`, with the extras you installed (`'spartito[app,menubar]'`) |
 | `uv tool install --editable '.[app,menubar]'` from a checkout | in the checkout: `git pull` (or update its branch as you do), then the same `uv tool install --editable` line with the extras the install has |
-| a checkout used with `uv run` (Spartito runs in the checkout's own `.venv`) | in the checkout: `git pull`, then `uv sync` with the extras you synced with ([CONTRIBUTING.md](../CONTRIBUTING.md#setup)) |
+| a checkout used with `uv run` (openfleet runs in the checkout's own `.venv`) | in the checkout: `git pull`, then `uv sync` with the extras you synced with ([CONTRIBUTING.md](../CONTRIBUTING.md#setup)) |
 | a checkout installed editable into another environment | in the checkout: `git pull`, then `<python> -m pip install -e .` with that environment's Python and the extras you installed (`uv pip install --python <python> -e .` where it has no pip) |
 
-A package installed from a file or URL instead of PyPI is installed again from there. An
-environment without the distribution `spartito` (an install from before it was renamed) takes
-the steps of [Upgrading to the distribution name `spartito`](#upgrading-to-the-distribution-name-spartito).
+A package installed from a file or URL is installed again from there; any other installed
+package is not this project's, and `upgrade` says to install from a checkout instead. An
+environment without the distribution `agentd` (an install from before it was renamed) takes
+the steps of [Upgrading to the distribution name `agentd`](#upgrading-to-the-distribution-name-agentd).
 
 **After.** Processes that started before the upgrade keep running the old code until they are
-restarted. `spartito upgrade` lists the ones it finds for this home, with how to restart each:
+restarted. `openfleet upgrade` lists the ones it finds for this home, with how to restart each:
 
-- the background service, if it is installed: `spartito service install` again, with the
+- the background service, if it is installed: `openfleet service install` again, with the
   `--host` and `--port` of its unit, which it prints; this restarts it;
-- an open `spartito app` window (found by the lock it holds): quit it and open it again; its
+- an open `openfleet app` window (found by the lock it holds): quit it and open it again; its
   own dashboard server stops with it;
-- the menu-bar item (found the same way): quit it and start `spartito menubar` again;
+- the menu-bar item (found the same way): quit it and start `openfleet menubar` again;
 - a dashboard server recorded as running that is neither the service's nor the window's: a
-  `spartito web` started by hand, to stop (Ctrl-C) and start again;
-- the launcher, if it is installed: `spartito app install` again, which records the new
+  `openfleet web` started by hand, to stop (Ctrl-C) and start again;
+- the launcher, if it is installed: `openfleet app install` again, which records the new
   version and the install's Python.
 
-What it cannot see it names in words: an open `spartito chat` (leave it, and continue with
-`spartito chat --continue`), and a `spartito web` started by hand that is not the last
+What it cannot see it names in words: an open `openfleet chat` (leave it, and continue with
+`openfleet chat --continue`), and a `openfleet web` started by hand that is not the last
 dashboard server started (only that one is recorded). Then check the version with
-`spartito version`, and in the dashboard's settings once the page is reloaded.
+`openfleet version`, and in the dashboard's settings once the page is reloaded.
 
-**Going back.** Install the previous version (for a package, for example
-`uv tool install --python 3.14 'spartito[app,menubar]==0.1.0'`; for a checkout, check out the
-earlier commit and install or sync as above), restart as above, and if the newer version
+**Going back.** Install the previous version (in the checkout, check out the earlier commit
+and install or sync as above), restart as above, and if the newer version
 changed the state in a way you want undone, restore the backup:
-`spartito state restore <name> --yes`.
+`openfleet state restore <name> --yes`.
 Schema changes are additive, so an older version opens a database a newer one has used
 ([backups and versions](state.md#backups-and-versions)).
 
 ## Upgrading from `orch`
 
-The command used to be `orch`; it is now `spartito`, and `orch` is gone (there is no alias).
-Everything else keeps its name: the home `~/.orchestrator` with `orch.db`, the `ORCH_*`
-variables, the `orch` MCP server and its `mcp__orch__…` tools, the agents' `orch/` branches
-and the Python package `orchestrator`.
+The command used to be `orch` (then `spartito`); it is now `openfleet`, and `orch` is gone
+(there is no alias). The internal names keep theirs: the home `~/.orchestrator` with
+`orch.db`, the `ORCH_*` variables, the `orch` MCP server and its `mcp__orch__…` tools and the
+agents' `orch/` branches. The Python package, then `orchestrator`, is now `agentd`.
 
-An install from before the rename is the tool `orchestrator` (`uv tool list`), whose
-`orch` script runs the new code once the checkout has it, warns on every call, and has no
-`spartito`. Replace it with the steps of
-[Upgrading to the distribution name `spartito`](#upgrading-to-the-distribution-name-spartito):
+An install from before the rename is the tool `orchestrator` (`uv tool list`), whose `orch`
+script imports the package `orchestrator`, so it stops working once the checkout has the new
+code. Replace it with the steps of
+[Upgrading to the distribution name `agentd`](#upgrading-to-the-distribution-name-agentd):
 `uv tool uninstall orchestrator` removes `orch` with the old tool, the next step installs
-`spartito`, and the service and the launcher are installed again for the new environment.
-Until then the command is `orch`: run `orch ps` in step 1. Do not run only
-`uv tool install --editable` over it: that adds a second tool `spartito` and leaves `orch`,
-the service and the launcher on the old environment.
+`openfleet`, and the service and the launcher are installed again for the new environment.
+Until then the command is `orch`: run `orch ps` in step 1, before you update the checkout.
 
 - **An open `orch chat` session** was allowed `Bash(orch *)`, and `orch` no longer exists.
-  Leave it and continue it with `spartito chat --continue`, which allows `Bash(spartito *)`.
+  Leave it and continue it with `openfleet chat --continue`, which allows `Bash(openfleet *)`.
   Its conversation still shows `orch …` commands: if it tries one, tell it the new name.
 - **Your own scripts, aliases and notes** that call `orch` need the new name.
 
-## Upgrading to the distribution name `spartito`
+## Upgrading to the distribution name `agentd`
 
-The checkout used to install itself as the Python distribution `orchestrator`; it is now
-`spartito`, the name it has on PyPI ([releasing.md](releasing.md)). The command, the import
-package `orchestrator`, `-m agentd`, the home and every internal name stay. uv names a
-tool after its distribution, so `uv tool install --editable` now installs into a new tool
-directory, `<tool dir>/spartito` (`uv tool dir` shows the tool directory), next to the old
-`<tool dir>/orchestrator`, which still provides `spartito` (or the command's old name:
-[Upgrading from `orch`](#upgrading-from-orch)). The background service and the
-launcher name the old environment's Python, so they need a reinstall too.
+The checkout installs itself as the Python distribution `agentd`, with the import package
+`agentd` and the command `openfleet` ([ADR 0001](adr/0001-working-name.md)). Before, the
+distribution was `spartito` (and earlier `orchestrator`), the import package `orchestrator` and
+the command `spartito` (earlier: [Upgrading from `orch`](#upgrading-from-orch)). The home
+and every internal name stay. uv names a tool after its distribution, so
+`uv tool install --editable` installs into a new tool directory, `<tool dir>/agentd`
+(`uv tool dir` shows the tool directory), next to the old `<tool dir>/spartito` or
+`<tool dir>/orchestrator`. The background service and the launcher run the old environment's
+Python with `-m orchestrator`, so they need a reinstall too.
 
-Once the checkout has the new code, the old install keeps working; only `/api/ping` reports
-the version `0+unknown`. Then, from the checkout:
+Once the checkout has the new code, the old install stops working: its command, service and
+launcher import the package `orchestrator`, which is gone. So:
 
-1. Wait until no agent works: `spartito ps` shows no agent `running` or `waiting`. Leave open
-   `spartito chat` sessions, and quit `spartito app` and `spartito menubar`.
-2. `uv tool uninstall orchestrator`
-3. `uv tool install --editable '.[app,menubar]'`, with the extras you installed before.
-   To move to the package from PyPI instead: `uv tool install --python 3.14 'spartito[app,menubar]'`.
-4. `spartito service install`, with the `--host` and `--port` you used: it rewrites the unit
-   with the new environment's Python and restarts the dashboard.
-5. `spartito app install`: a new copy of Python for the launcher, and its record.
-6. Check: `uv tool list` shows `spartito` with the executable `spartito`;
-   `spartito service status` shows that the web UI answers. Start `spartito menubar` again
-   if you use it, and continue a chat with `spartito chat --continue`.
+1. Before you update the checkout, wait until no agent works: `spartito ps` (with the
+   command's older name: see [Upgrading from `orch`](#upgrading-from-orch)) shows no agent `running` or `waiting`. Leave open chat sessions, and quit the window and the
+   menu-bar item. Then, with the old command, remove what it installed under the old name (the
+   new name gets its own label and launcher, which do not replace these):
+   `spartito service uninstall` and `spartito app uninstall`.
+2. Update the checkout, then remove the old tool: `uv tool uninstall spartito` (or
+   `orchestrator`, whichever `uv tool list` shows).
+3. In the checkout's `services/agentd`: `uv tool install --python 3.14 --editable '.[app,menubar]'`,
+   with the extras you installed before.
+4. `openfleet service install`, with the `--host` and `--port` you used: it rewrites the unit
+   with the new environment's Python and `-m agentd`, and restarts the dashboard.
+5. `openfleet app install`: the launcher under its new name, with a new copy of Python and its
+   record.
+6. Check: `uv tool list` shows `agentd` with the executable `openfleet`;
+   `openfleet service status` shows that the web UI answers. Start `openfleet menubar` again
+   if you use it, and continue a chat with `openfleet chat --continue`.
 
-Keep steps 2 and 3 in this order. While the old tool provides `spartito`,
-`uv tool install` stops with `Executable already exists: spartito` and changes nothing. With
-`--force` it installs, but a later `uv tool uninstall orchestrator` then deletes the
-`spartito` command that the new tool now owns, while `uv tool list` still lists it. If that
-happened, run step 3 again with `--force`.
-
-Between step 2 and steps 4 and 5, the processes started from the old environment cannot
-start anything new, because its Python is gone:
+Between steps 2 and 5, the processes started from the old environment cannot start anything
+new, because its Python and its package are gone:
 
 - **A running turn** finishes normally. A turn its runner starts next (a queued message)
-  fails at once with `FileNotFoundError` naming `…/tools/orchestrator/bin/python`: send the
-  message again.
+  fails at once with an error naming the old environment or the package `orchestrator`: send
+  the message again.
 - **The dashboard service** still serves the page, but starting a turn fails with an error
   and leaves the agent `waiting` with no runner, and later messages queue behind that turn.
-  Run `spartito stop <agent>`, then send again. If the service stops, launchd or systemd
+  Run `openfleet stop <agent>`, then send again. If the service stops, launchd or systemd
   cannot restart it before step 4.
 - **The launcher** names the removed environment: it reports that Python changed since
-  `spartito app install`, does not open, and posts no notifications until step 5.
+  `openfleet app install`, does not open, and posts no notifications until step 5.
 - **A Claude Code agent in a running turn** has an MCP server from the old environment: its
-  `spawn` and `send` calls fail and leave the new turn `waiting` (`spartito stop`, then again),
+  `spawn` and `send` calls fail and leave the new turn `waiting` (`openfleet stop`, then again),
   and writes to its memory directory are refused until the turn ends. Its next turn uses the
-  new environment. The same holds for the MCP server of an open `spartito chat`.
+  new environment. The same holds for the MCP server of an open `openfleet chat`.
 
 In a checkout used with `uv run`, `uv sync` does the same for `.venv`: nothing else to do.

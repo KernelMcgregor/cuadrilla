@@ -13,10 +13,10 @@ is neither used nor started. The turn's settings are configuration, not flags:
   opencode.json and wins over it [observed: the last `shell` holds, a project's same-named
   MCP server is replaced whole, the last matching permission rule holds; a project's
   `instructions` are added before the role prompt's, not replaced]. Each server's entry is
-  written in full anyway (every field Spartito relies on).
+  written in full anyway (every field openfleet relies on).
   It is an environment variable the agent's commands inherit. It holds no secret today
   because the only MCP server it carries is the `orch` one (carries_mcp_servers is False),
-  whose environment holds paths and Spartito's own values; a value the CLI's environment
+  whose environment holds paths and openfleet's own values; a value the CLI's environment
   holds as well is written as `{env:NAME}` (substituted there [observed]). A literal of an
   added server's `env` or a remote server's `headers` that the CLI's environment does not
   hold would be copied in as it is: to be solved before added servers are carried.
@@ -69,7 +69,7 @@ TOOL_ACTIONS = {
     "Skill": "skill",
 }
 BUILTIN_ACTIONS = tuple(dict.fromkeys(TOOL_ACTIONS.values()))
-# Denied in every turn: nobody answers a question, and Spartito owns worktrees and sessions
+# Denied in every turn: nobody answers a question, and openfleet owns worktrees and sessions
 # (the `opencode` namespace tools; their action is `opencode_<function>`, seen in 2.3.2).
 ALWAYS_DENIED = (
     "question",
@@ -100,7 +100,9 @@ LITERAL_ENV = ("ORCH_AGENT_ID",)
 # The global AGENTS.md of the moved-away configuration (opencode reads `~/.claude/CLAUDE.md`
 # when there is none): one neutral line, not empty, so that it takes the fallback's place.
 GLOBAL_AGENTS = Path("opencode") / "AGENTS.md"
-GLOBAL_AGENTS_TEXT = "Spartito leaves the user's own global instructions out of this turn.\n"
+GLOBAL_AGENTS_TEXT = (
+    f"{config.PROJECT_NAME} leaves the user's own global instructions out of this turn.\n"
+)
 
 
 def new_session_id() -> str:
@@ -265,7 +267,7 @@ def _lookup_models() -> kit.Models:
 
 
 def model_list_dir() -> str:
-    """Where `opencode models` runs: a private directory of Spartito's (0700, under the
+    """Where `opencode models` runs: a private directory of openfleet's (0700, under the
     user's ORCH_HOME), no project, so that a project's opencode.json never counts, every
     process lists the same, and nobody else can put an opencode.json or `.opencode/` where
     opencode looks for them (this directory and those above it)."""
@@ -328,7 +330,7 @@ class OpencodeProvider:
         "asks for an answer schema in the prompt without enforcing it",
         "cannot compact: opencode compacts on its own, and that is not reported",
         "reports the context size without a window",
-        "takes no MCP servers added in Spartito (`mcp:<name>`) yet, as Codex; a lead's"
+        f"takes no MCP servers added in {config.PROJECT_NAME} (`mcp:<name>`) yet, as Codex; a lead's"
         " `orch` server it does",
         "of the loadout `memory`, `tool_search` and `codex_user_config` have no effect",
         "has no sandbox: only opencode's own tools are held back",

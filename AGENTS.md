@@ -38,9 +38,11 @@ If a request conflicts with the spec, stop and ask. If a decision changes the sp
 
 ## The codebase (started from Spartito)
 
-Spartito runs Claude Code, Codex and OpenCode agents headless and in parallel, each in its own
-git worktree, steered through one orchestrator agent from a web dashboard or the command line.
-The command is `spartito`, and the Python package is `orchestrator` (Python 3.14, uv).
+The service, `services/agentd`, runs Claude Code, Codex and OpenCode agents headless and in
+parallel, each in its own git worktree, steered through one orchestrator agent from a web
+dashboard or the command line. The command is `openfleet`, and the Python package is `agentd`
+(Python 3.14, uv). The product's name is `config.PROJECT_NAME`; what a rename touches is in
+`docs/adr/0001-working-name.md`.
 
 ## Where things are
 
@@ -49,7 +51,7 @@ paths in this file and in `.claude/` are relative to it. `apps/desktop/` and `pa
 are placeholders for now. `docs/`, `README.md` and `CHANGELOG.md` stay at the root.
 
 - `src/agentd/`: `cli.py` (the command), `mcp_server.py`, `web/` (dashboard), `gui/`
-  (`spartito app`, menu bar), `service.py` (the `Orchestrator` facade), `core/` (operations
+  (`openfleet app`, menu bar), `service.py` (the `Orchestrator` facade), `core/` (operations
   behind it), `runner.py` (one turn per process), `store.py` (SQLite schema and queries),
   `providers/` (Claude, Codex, opencode), `roles/` (packaged role prompts).
 - Layers: interfaces > runner > core > domain > infra. The interfaces use only the facade
@@ -95,10 +97,10 @@ for f in src/agentd/web/static/*.js; do node --check "$f"; done
   reaches a real home (`tests/home_guard.py`); tests must not undo the suite's environment
   patches. Only children that inherit `os.environ` get the temporary home, and no child gets
   the refusal: a child given an environment of its own must be given `ORCH_HOME`.
-  Run the checkout's code with `uv run spartito …` or `uv run python -m agentd …`, not
-  an installed `spartito`.
-- Nothing visible on the desktop while testing. Do not run `spartito app`, `spartito menubar`,
-  `spartito service install|uninstall` or `spartito app install|uninstall` for real, and do
+  Run the checkout's code with `uv run openfleet …` or `uv run python -m agentd …`, not
+  an installed `openfleet`.
+- Nothing visible on the desktop while testing. Do not run `openfleet app`, `openfleet menubar`,
+  `openfleet service install|uninstall` or `openfleet app install|uninstall` for real, and do
   not open a browser or post notifications. The tests fake all of these.
 
 ## Documents
@@ -112,7 +114,7 @@ for f in src/agentd/web/static/*.js; do node --check "$f"; done
 - `docs/agents.md`: MCP tools, dependencies, notifications, decisions, compaction.
 - `docs/capabilities.md`: agent capabilities (Claude in Chrome), their levels and safety.
 - `docs/mcp.md`: MCP servers as capabilities: what works today, and the design of later phases.
-- `docs/desktop.md`: background service, notifications, `spartito app`, launcher, menu bar.
+- `docs/desktop.md`: background service, notifications, `openfleet app`, launcher, menu bar.
 - `docs/board.md`: the task board.
 - `docs/state.md`: backup and restore of the state, moving a home.
 - `docs/releasing.md`: the version, PyPI and the release workflow.

@@ -1,4 +1,4 @@
-"""`spartito menubar`. Cocoa is never loaded: `show_item` is faked wherever `run` gets that far,
+"""`openfleet menubar`. Cocoa is never loaded: `show_item` is faked wherever `run` gets that far,
 and `subprocess.Popen` is faked for clicks."""
 
 from __future__ import annotations
@@ -77,7 +77,7 @@ def test_the_menu_without_decisions() -> None:
         Entry("Running agents: 2"),
         Entry("Open decisions: 0"),
         SEPARATOR,
-        Entry("Open Spartito", OPEN),
+        Entry("Open openfleet", OPEN),
         Entry("Quit", QUIT),
     ]
 
@@ -99,7 +99,7 @@ def test_the_menu_lists_at_most_ten_decisions_with_questions_cut() -> None:
     assert entries[13:] == [
         Entry("… and 2 more"),
         SEPARATOR,
-        Entry("Open Spartito", OPEN),
+        Entry("Open openfleet", OPEN),
         Entry("Quit", QUIT),
     ]
 
@@ -118,7 +118,7 @@ def test_the_printed_lines() -> None:
         "  ---",
         "  #7  Ship it?",
         "  ---",
-        "  Open Spartito",
+        "  Open openfleet",
         "  Quit",
     ]
 
@@ -206,7 +206,7 @@ def test_the_counts_come_from_the_facade(
 
 
 def test_open_starts_a_detached_orch_app(launched: list) -> None:
-    Bar().click(Entry("Open Spartito", OPEN))
+    Bar().click(Entry("Open openfleet", OPEN))
 
     ((argv,), kwargs) = launched[0]
     assert list(argv) == [sys.executable, "-m", "agentd", "app"]
@@ -214,7 +214,7 @@ def test_open_starts_a_detached_orch_app(launched: list) -> None:
 
 
 def test_a_decision_starts_orch_app_at_that_decision(launched: list) -> None:
-    """Always through `spartito app`: it opens its window there, or brings the open one forward
+    """Always through `openfleet app`: it opens its window there, or brings the open one forward
     there; the default browser is never used."""
     Bar().click(Entry("#4  Ship it?", DECISION, 4))
     ((argv,), kwargs) = launched[0]
@@ -230,8 +230,8 @@ def test_open_says_so_when_orch_app_cannot_start(
         raise PermissionError(13, "Permission denied")
 
     monkeypatch.setattr(menubar.subprocess, "Popen", refuse)
-    Bar().click(Entry("Open Spartito", OPEN))
-    assert capsys.readouterr().err == "spartito app did not start: Permission denied\n"
+    Bar().click(Entry("Open openfleet", OPEN))
+    assert capsys.readouterr().err == "openfleet app did not start: Permission denied\n"
 
 
 def test_quit_ends_only_the_item(launched: list) -> None:
@@ -349,7 +349,7 @@ def test_without_the_extra_it_names_it(monkeypatch: pytest.MonkeyPatch, no_cocoa
 
     assert result.exit_code == 1
     assert result.stderr == (
-        "error: pyobjc-framework-Cocoa is not installed (install the extra spartito[menubar])\n"
+        "error: pyobjc-framework-Cocoa is not installed (install the extra agentd[menubar])\n"
     )
     assert no_cocoa == []
 
@@ -372,4 +372,4 @@ def test_off_macos_one_line_and_no_gui_import(tmp_path: Path) -> None:
     )
 
     assert json.loads(done.stdout) == [1, []]
-    assert done.stderr == "error: spartito menubar runs on macOS only\n"
+    assert done.stderr == "error: openfleet menubar runs on macOS only\n"

@@ -46,7 +46,7 @@ class Facade(Protocol):
     def remove(self, agent_id: str, delete_branch: bool = False) -> None: ...
 
 
-# The automatic archive check runs from the listings (dashboard poll, `spartito ps`,
+# The automatic archive check runs from the listings (dashboard poll, `openfleet ps`,
 # list_agents), at most once per AUTO_ARCHIVE_EVERY seconds across all processes, and stops
 # checking further agents once it has spent AUTO_ARCHIVE_BUDGET seconds (the rest: next time).
 AUTO_ARCHIVE_EVERY = 300.0

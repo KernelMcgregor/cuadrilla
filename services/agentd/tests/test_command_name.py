@@ -49,7 +49,7 @@ def by_interpreter(argv: list[str] | tuple[str, ...], module: str) -> None:
 
 
 def test_the_service_runs_the_interpreter() -> None:
-    svc = autostart.service(port=18891, label="local.spartito.test")
+    svc = autostart.service(port=18891, label="local.openfleet.test")
     by_interpreter(svc.argv, "agentd")
     by_interpreter(plistlib.loads(autostart.render_plist(svc))["ProgramArguments"], "agentd")
     exec_start = next(
@@ -60,7 +60,7 @@ def test_the_service_runs_the_interpreter() -> None:
 
 @pytest.mark.parametrize("own_python", [False, True])
 def test_the_launcher_script_runs_the_interpreter(tmp_path: Path, own_python: bool) -> None:
-    item = launcher.launcher("Spartito Test", tmp_path, platform="darwin")
+    item = launcher.launcher("openfleet Test", tmp_path, platform="darwin")
     by_interpreter(item.argv, "agentd")
     script = launcher.render_script(item, own_python)
     execs = [shlex.split(line)[1:] for line in script.splitlines() if "exec " in line]
@@ -72,7 +72,7 @@ def test_the_launcher_script_runs_the_interpreter(tmp_path: Path, own_python: bo
 
 
 def test_the_desktop_entry_runs_the_interpreter(tmp_path: Path) -> None:
-    item = launcher.launcher("Spartito Test", tmp_path, platform="linux")
+    item = launcher.launcher("openfleet Test", tmp_path, platform="linux")
     exec_line = next(
         line for line in launcher.render_desktop(item).splitlines() if line.startswith("Exec=")
     )
@@ -116,6 +116,53 @@ def test_mcp_servers_and_runners_run_the_interpreter(monkeypatch: pytest.MonkeyP
 def test_the_only_entry_point_is_the_command() -> None:
     project = tomllib.loads((SERVICE / "pyproject.toml").read_text())["project"]
     assert project["scripts"] == {config.CLI_NAME: "agentd.cli:main"}
+
+
+# -- the product's name lives in config (docs/adr/0001-working-name.md) ----------------------
+
+
+def runtime_texts(path: Path) -> list[tuple[int, str]]:
+    """The string literals of a module that it uses at run time: no docstrings, and no SQL
+    comment lines (store.SCHEMA)."""
+    tree = ast.parse(path.read_text(), str(path))
+    docstrings = {
+        id(node.body[0].value)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef)
+        and node.body
+        and isinstance(node.body[0], ast.Expr)
+        and isinstance(node.body[0].value, ast.Constant)
+    }
+    return [
+        (
+            node.lineno,
+            "\n".join(x for x in node.value.splitlines() if not x.lstrip().startswith("--")),
+        )
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and id(node) not in docstrings
+    ]
+
+
+def test_only_config_names_the_product() -> None:
+    """A rename changes config.PROJECT_NAME: no other string the package uses holds the name."""
+    found = [
+        f"{path.relative_to(ROOT)}:{line}: {text!r}"
+        for path in sorted(PACKAGE.rglob("*.py"))
+        if path != PACKAGE / "config.py"
+        for line, text in runtime_texts(path)
+        if re.search(rf"\b{re.escape(config.PROJECT_NAME)}\b", text, re.IGNORECASE)
+    ]
+    assert found == []
+
+
+@pytest.mark.parametrize("script", ["app.js", "board.js"])
+def test_the_pages_fall_back_to_the_command(script: str) -> None:
+    """A page names the command from the body's data-cli-name; its fallback is the same name."""
+    text = (PACKAGE / "web" / "static" / script).read_text()
+    (fallback,) = re.findall(r"dataset\.cliName : '([^']*)';", text)
+    assert fallback == config.CLI_NAME
 
 
 # -- no text names the old command -----------------------------------------------------------
@@ -269,6 +316,22 @@ def test_no_help_page_names_the_old_command() -> None:
         assert result.exit_code == 0, path
         assert not re.search(rf"\b{cli.OLD_NAME}\b|{{cli}}", result.output), path
         assert f"Usage: {config.CLI_NAME}" in result.output
+
+
+def test_the_help_docstrings_name_the_product_through_config() -> None:
+    """cli.name_the_command puts config.PROJECT_NAME where a help docstring says `{project}`
+    (a usage line may show an argument as `{project}`, so the docstrings are checked)."""
+
+    def docs(group: Any) -> list[str]:
+        infos = [*group.registered_commands, group.registered_callback]
+        found = [info.callback.__doc__ or "" for info in infos if info and info.callback]
+        for sub in group.registered_groups:
+            found += docs(sub.typer_instance) if sub.typer_instance else []
+        return found
+
+    texts = docs(cli.app)
+    assert not [text for text in texts if "{project}" in text]
+    assert any(f"{config.PROJECT_NAME}'s own MCP server" in text for text in texts)
 
 
 # -- a script left by an older install -------------------------------------------------------

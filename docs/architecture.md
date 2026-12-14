@@ -1,6 +1,6 @@
 # Architecture
 
-How Spartito works at run time, its platform support and limitations, and how the code is
+How openfleet works at run time, its platform support and limitations, and how the code is
 laid out.
 
 - [How it works at run time](#how-it-works-at-run-time)
@@ -17,7 +17,7 @@ laid out.
 
 ### Processes
 
-There is no daemon. `spartito`, the dashboard and the MCP server write to a SQLite database and
+There is no daemon. `openfleet`, the dashboard and the MCP server write to a SQLite database and
 start one detached runner process (`python -m agentd.runner <run-id>`) per turn. The
 runner waits for dependencies, creates the worktree if needed, runs `claude -p
 --output-format stream-json`, `codex exec --json` or `opencode run --format json`, and turns
@@ -40,7 +40,7 @@ State lives under `~/.orchestrator/` (or `$ORCH_HOME`):
 - `worktrees/<project>/<agent-id>/`: the agents' worktrees;
 - `workspace/`: the orchestrator's working directory;
 - `run/`: files about live processes: the running dashboard server's `web.json`, locks and
-  markers, the browser profile of `spartito app`;
+  markers, the browser profile of `openfleet app`;
 - `backups/`: backups of the state ([state.md](state.md)).
 
 The full list of files: [configuration.md](configuration.md#files).
@@ -49,14 +49,14 @@ The full list of files: [configuration.md](configuration.md#files).
 
 Per turn in `logs/run-<id>/`: the CLI's raw output stream, stderr, `result.md` (the full
 final answer, or the error of a failed turn) and `result.json` for a structured answer. On
-macOS the background service writes to `logs/web.log`; the window of `spartito app` writes to
+macOS the background service writes to `logs/web.log`; the window of `openfleet app` writes to
 `logs/app.log`.
 
 ### Permissions and providers
 
 Claude agents run with `--permission-mode auto`, Codex agents in the `workspace-write`
 sandbox, opencode agents in its `default` mode (a request that would ask for approval is
-rejected and the turn goes on); `spartito spawn --permission` overrides this per agent.
+rejected and the turn goes on); `openfleet spawn --permission` overrides this per agent.
 
 Providers implement a small protocol (`providers/base.py`); further providers can be
 registered with `ORCH_PROVIDERS="name=package.module:Class"`. Details:
@@ -76,7 +76,7 @@ projects get an available provider. Details: [providers.md](providers.md).
   supported: process handling relies on POSIX process groups and sessions. The desktop
   features per platform: [desktop.md](desktop.md#platform-support).
 - **Codex.** Its limits are listed in its `limits` attribute (`providers/codex.py`), shown by
-  `spartito providers --json` and in [providers.md](providers.md#codex-codex). Codex reports
+  `openfleet providers --json` and in [providers.md](providers.md#codex-codex). Codex reports
   no cost. The context size is known only from the session's rollout
   file under `$CODEX_HOME/sessions/`. `/compact` does not work in `codex exec resume`, so a
   compaction is a turn with a lowered `model_auto_compact_token_limit`; it takes no
@@ -85,19 +85,19 @@ projects get an available provider. Details: [providers.md](providers.md).
   without a result are counted in the agent's next turn (the agent's total is correct).
   Details: [agents.md](agents.md#context-and-compaction).
 - **OpenCode.** Its limits are listed in its `limits` attribute (`providers/opencode.py`),
-  shown by `spartito providers --json` and in [providers.md](providers.md#opencode-opencode).
+  shown by `openfleet providers --json` and in [providers.md](providers.md#opencode-opencode).
   It has no sandbox: only opencode's own tools are held back by permission rules and
   policies. It cannot be compacted, and it compacts on its own without reporting it, so the
   context gauge may drop without a line in the log. Its answer schema is asked for in the
   prompt, not enforced. By default its agents keep the user's global opencode config
-  (`opencode_user_config`); without it, their commands run in bash. MCP servers added in Spartito are not carried to it yet.
+  (`opencode_user_config`); without it, their commands run in bash. MCP servers added in openfleet are not carried to it yet.
 - **Notifications.** A lead's answer reaches its parent only once the lead and all of its
   agents are idle.
 - **Role prompts.** A Codex agent receives its role prompt in the first turn of its session
-  and keeps that version; a running `spartito chat` session keeps the prompt it started with.
+  and keeps that version; a running `openfleet chat` session keeps the prompt it started with.
   Headless Claude and OpenCode agents receive the current role prompt with every turn.
-- **Upgrades.** A running `spartito web` keeps the code it was started with; restart it after an
-  upgrade (for the background service: `spartito service install` again). New turns start new
+- **Upgrades.** A running `openfleet web` keeps the code it was started with; restart it after an
+  upgrade (for the background service: `openfleet service install` again). New turns start new
   runner processes and use the new code.
 - **Automatic compaction** pauses for an agent when a compaction did not bring its context
   below the threshold ([agents.md](agents.md#automatic-compaction)).
@@ -113,19 +113,19 @@ Limitations of single features: [desktop.md](desktop.md#known-limitations),
 
 ```
 services/agentd/src/agentd/
-  cli.py           the `spartito` command
+  cli.py           the `openfleet` command
   __main__.py      `python -m agentd`: the same command line (what the background service runs)
   mcp_server.py    the MCP tools of the orchestrator and the leads
   web/             dashboard: one page and a JSON API
     app.py           the page and the JSON API, with the guards against other origins
     board_api.py     the JSON API of the board view across projects
     code_api.py      the JSON API of the code view of an agent's worktree (read-only)
-    serve.py         running the dashboard server, shared by `spartito web` and `spartito app`
-  gui/             `spartito app`: the window (window.py), finding a running server (locate.py),
-                   the launcher (launcher.py), notifications posted by Spartito itself
-                   (notifier.py); `spartito menubar` (menubar.py)
-  app_open.py      deep-link requests to the open window of `spartito app`
-  autostart.py     `spartito service`: the launchd agent or systemd user unit
+    serve.py         running the dashboard server, shared by `openfleet web` and `openfleet app`
+  gui/             `openfleet app`: the window (window.py), finding a running server (locate.py),
+                   the launcher (launcher.py), notifications posted by openfleet itself
+                   (notifier.py); `openfleet menubar` (menubar.py)
+  app_open.py      deep-link requests to the open window of `openfleet app`
+  autostart.py     `openfleet service`: the launchd agent or systemd user unit
   service.py       the facade `Orchestrator`, used by the CLI, the MCP server and the dashboard
   core/            the operations behind the facade, one module per area:
     dispatch.py      creating agents, queueing turns with dependencies, withdrawing a message
@@ -141,7 +141,7 @@ services/agentd/src/agentd/
     delivery.py      waiting for agents and delivering each result once per caller
     access.py        who calls through the MCP server and in which project it may act
     reads.py         plain store reads the interfaces show
-    notices.py       notices for whoever shows desktop notifications (page, Spartito)
+    notices.py       notices for whoever shows desktop notifications (page, openfleet)
     boards.py        the task board across projects: the joined view, placing, dispatching
                      named items, an item's history
     board_git.py     the cached git state of the board items' branches
@@ -171,7 +171,7 @@ services/agentd/src/agentd/
   board.py         task board: one item's rules
   decisions.py     decisions
   keep_awake.py    sleep inhibitor
-  desktop.py       desktop notifications: the one route of a notice (Spartito's window, its
+  desktop.py       desktop notifications: the one route of a notice (openfleet's window, its
                    launcher's app, a page, notify-send, `osascript`), its helper and trace
   git.py           worktree handling
   config.py        paths under `~/.orchestrator/` (or `$ORCH_HOME`)

@@ -1,6 +1,6 @@
 """How a notice is shown, end to end, for each cause found in the field (docs/desktop.md: the
 paths and the trace): a busy store, the window that closes or does not poll, the posting
-process that may not post, two deciders at once; the trace, `spartito notices`, and a process
+process that may not post, two deciders at once; the trace, `openfleet notices`, and a process
 of older code on the same database.
 
 Nothing real is shown or started: osascript is the fake of conftest.py, the notification
@@ -393,7 +393,7 @@ def test_the_window_shows_what_waited_for_it_once_without_a_flood(
     assert [n["id"] for n in view["notices"]] == [-window.cursor - 1, *waited[-2:], open_one]
     more = view["notices"][0]
     assert more["kind"] == "more" and more["target"] == ""
-    assert more["text"] == "2 more notice(s): `spartito notices` lists them"
+    assert more["text"] == "2 more notice(s): `openfleet notices` lists them"
     assert [n["id"] for n in more["hidden"]] == waited[:2]
     assert window.inside.attention_calls == 1
     assert orch.notices() == []
@@ -600,7 +600,7 @@ def test_racing_posting_processes_show_each_notice_once(orch: Orchestrator, tmp_
     for racer in racers:
         racer.join(30)
     posted = sorted(post[0] for center in centers for post in center.posted)
-    assert posted == sorted(f"spartito-notice-{n}" for n in notices)  # each once
+    assert posted == sorted(f"openfleet-notice-{n}" for n in notices)  # each once
     assert orch.notices() == []
 
 
@@ -686,7 +686,7 @@ def test_racing_escalations_move_a_notice_once(orch: Orchestrator, macos, monkey
     assert [step for step, _ in kinds(orch, notice)].count("escalate") == 1
 
 
-# -- the trace and `spartito notices` --------------------------------------------------------
+# -- the trace and `openfleet notices` --------------------------------------------------------
 
 
 def test_every_step_is_logged_and_the_log_is_capped(orch: Orchestrator, macos, monkeypatch):

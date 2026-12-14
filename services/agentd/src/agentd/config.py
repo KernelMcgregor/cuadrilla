@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
-# Display names only: ids, and the role keep "orchestrator".
-PROJECT_NAME = "Spartito"  # the tool itself (Italian: sheet music, the score everyone plays from)
+# The product's name: the one place a rename changes (docs/adr/0001-working-name.md lists the
+# rest). Display names only: ids, and the role keep "orchestrator"; the package is `agentd`.
+PROJECT_NAME = "openfleet"  # a working name
+# The name as an identifier: the command, launchd labels, bundle ids, the desktop entry.
+SLUG = re.sub(r"[^a-z0-9]+", "-", PROJECT_NAME.lower()).strip("-")
 ORCHESTRATOR_NAME = "Maestro"  # the top-level orchestrator agent
 PROJECT_URL = "https://github.com/foszto/spartito"  # pyproject's [project.urls] Homepage
 # The project's GitHub App bot. A commit's Co-Authored-By trailer with this address lists the
@@ -19,10 +23,10 @@ BOT_EMAIL = f"{BOT_USER_ID}+{BOT_NAME}@users.noreply.github.com"
 # `<python> -m agentd`. The internal names keep "orch": the MCP server `orch` and its
 # `mcp__orch__` tools, the `[orch notification]` marker, ORCH_* variables, ~/.orchestrator and
 # orch.db, a project's .orch/ folder and the agents' `orch/` branches.
-CLI_NAME = "spartito"
+CLI_NAME = SLUG
 # The home of the instance whose agent's turn this process descends from: the runner gives it
 # to the agent's CLI and MCP server, and everything they start inherits it. The outermost one
-# is kept, so a Spartito started from an agent's shell on another home (a test run in a
+# is kept, so an instance started from an agent's shell on another home (a test run in a
 # temporary ORCH_HOME), and all it starts, knows it is nested (desktop.py: shows nothing).
 TURN_HOME_ENV = "ORCH_TURN_HOME"
 # "off" (or 0, false, no): no desktop notification by any path (CI, manual runs of a checkout);

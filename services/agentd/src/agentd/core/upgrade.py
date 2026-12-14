@@ -1,8 +1,8 @@
 """Safe upgrades (docs/usage.md#upgrading): the version and the kind of install, an explicit
 check for a newer release on PyPI, and the preparation of an upgrade.
 
-Nothing here runs on its own: the check is the only network call Spartito makes, and only
-when someone types `spartito version --check`. `prepare` never runs a package manager or git:
+Nothing here runs on its own: the check is the only network call this tool makes, and only
+when someone types `version --check` (none while PUBLISHED is off). `prepare` never runs a package manager or git:
 it refuses while turns are active, backs the state up (core/state.py), names the command for
 this kind of install and lists what must be restarted afterwards.
 """
@@ -32,13 +32,16 @@ from ..store import Store, pid_alive
 from . import state
 
 DISTRIBUTION = "agentd"  # pyproject's [project] name
+# Whether DISTRIBUTION is this project's on PyPI. It is not (#83): the check then asks nothing,
+# and no upgrade command names the index, which would install whatever holds that name there.
+PUBLISHED = False
 INDEX = "https://pypi.org/pypi"  # PyPI's JSON API: <INDEX>/<name>/json
-USER_AGENT = "spartito"  # a fixed word: no version, platform or anything else
+USER_AGENT = config.SLUG  # a fixed word: no version, platform or anything else
 TIMEOUT = 10.0  # seconds
 READ_LIMIT = 512 * 1024  # bytes of PyPI's answer at most
 EXTRAS = "app,menubar"  # the extras the docs install
 # Files of config.runtime_dir() that live processes keep: web/serve.py (the dashboard server's
-# record), gui/window.py (the lock of `spartito app` and the port of its own server) and
+# record), gui/window.py (the lock of `openfleet app` and the port of its own server) and
 # gui/menubar.py (its lock). tests/test_upgrade.py checks that the names match.
 WEB_RECORD = "web.json"
 APP_LOCK = "app.lock"
@@ -186,6 +189,11 @@ def commands(found: Install) -> tuple[list[str], list[str]]:
             f"installed from {found.source}, not from PyPI: install it again from there,"
             " with the same command and extras you used"
         ]
+    if found.kind == "package" and not PUBLISHED:
+        return [], [
+            f"{DISTRIBUTION} is not published on PyPI: install it again from a checkout"
+            " (CONTRIBUTING.md), with the extras you use"
+        ]
     if found.kind == "package" and found.tool:
         extras = f" (with the extras {', '.join(found.extras)})" if found.extras else ""
         return [f"uv tool upgrade {DISTRIBUTION}"], [
@@ -197,7 +205,7 @@ def commands(found: Install) -> tuple[list[str], list[str]]:
         ]
     return [], [
         f"this environment has no distribution {DISTRIBUTION}: install it again"
-        " (docs/usage.md#upgrading-to-the-distribution-name-spartito), then"
+        " (docs/usage.md#upgrading-to-the-distribution-name-agentd), then"
         f" `{cli} upgrade` names the command"
     ]
 
@@ -256,10 +264,13 @@ def fetch(url: str) -> bytes:
 def check(installed: str | None = None) -> dict[str, Any]:
     """Ask PyPI for the latest release of DISTRIBUTION. `status`: "newer" (a newer release
     exists), "current", "ahead" (this one is newer than the latest release), "unknown" (this
-    install's version is not known), or "unpublished" (the index answers 404). A failure is an
+    install's version is not known), or "unpublished" (the index answers 404, or PUBLISHED is
+    off and nothing is asked). A failure is an
     OrchestratorError with a one-line reason."""
     installed = installed or __version__
     url, name = f"{INDEX}/{DISTRIBUTION}/json", {"name": DISTRIBUTION}
+    if not PUBLISHED:
+        return {"status": "unpublished", "installed": installed, "latest": None, **name}
     try:
         body = fetch(url)
     except urllib.error.HTTPError as exc:

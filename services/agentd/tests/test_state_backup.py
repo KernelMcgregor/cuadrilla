@@ -1,4 +1,4 @@
-"""`spartito state`: backups made with SQLite's online backup API, their listing, and restoring
+"""`openfleet state`: backups made with SQLite's online backup API, their listing, and restoring
 one in place (core/state.py, Store.backup, Store.replace_from). Every test works in the
 temporary ORCH_HOME of conftest."""
 

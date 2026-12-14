@@ -22,7 +22,7 @@ LAYERS = {
     "__main__": "interfaces",  # `python -m agentd`, which the background service runs
     "mcp_server": "interfaces",
     "web": "interfaces",
-    "gui": "interfaces",  # `spartito app`: the dashboard in its own window
+    "gui": "interfaces",  # `openfleet app`: the dashboard in its own window
     "service": "core",
     "core": "core",  # every core/ module: dispatch, launcher, ..., delivery, access, reads
     "runner": "runner",
@@ -38,15 +38,15 @@ LAYERS = {
     "board": "domain",  # self-contained feature owning its table
     "decisions": "domain",  # self-contained feature owning its table
     "capabilities": "domain",  # the registry of agent capabilities and their resolution
-    "mcp": "domain",  # MCP servers added in Spartito: entries, checks, what is shown
+    "mcp": "domain",  # MCP servers added in openfleet: entries, checks, what is shown
     "store": "infra",
     "git": "infra",
     "providers": "infra",
     "keep_awake": "infra",
     "desktop": "infra",
     "config": "infra",  # paths and environment
-    "app_open": "infra",  # requests to the open window of `spartito app`
-    "autostart": "infra",  # launchd agent and systemd user unit for `spartito web`
+    "app_open": "infra",  # requests to the open window of `openfleet app`
+    "autostart": "infra",  # launchd agent and systemd user unit for `openfleet web`
     "memory_guard": "infra",  # hook script used by the Claude provider
 }
 # The runner is a process entry point that uses the core (core/lifecycle); the core starts it

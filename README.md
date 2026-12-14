@@ -1,15 +1,15 @@
-# Spartito
+# openfleet
 
-> **openfleet (working name).** This repository started from Spartito's code (see `NOTICE`) and
-> is becoming an agent-first IDE. The product is described in `docs/spec.md` and the plan in
-> `docs/build-plan.md`. Until the rename in milestone M0, the rest of this README describes
-> Spartito as it was.
+openfleet (a working name) is an agent-first IDE: you direct teams of Claude coding agents that
+talk to each other, with Git, terminals, a browser preview and memory built around them. The
+product is described in [docs/spec.md](https://github.com/foszto/spartito/blob/master/docs/spec.md) and the order of work in
+[docs/build-plan.md](https://github.com/foszto/spartito/blob/master/docs/build-plan.md). Its agent service started from the code of Spartito
+(MIT, see `NOTICE`).
 
-Spartito runs Claude Code, Codex and OpenCode agents headless and in parallel, each in its own
-git worktree and branch. You steer them through one orchestrator agent (shown as *Maestro*) from a
-web dashboard or the command line, instead of managing many terminal sessions by hand. It is
-for developers who already use Claude Code, Codex or OpenCode and want several agents working
-on their repositories at once.
+What runs today is that service: it runs Claude Code, Codex and OpenCode agents headless and in
+parallel, each in its own git worktree and branch. You steer them through one orchestrator agent
+(shown as *Maestro*) from a web dashboard or the command line, instead of managing many terminal
+sessions by hand.
 
 ```
 you ── orchestrator (Maestro)
@@ -19,9 +19,10 @@ you ── orchestrator (Maestro)
                         └─ ...
 ```
 
-The command is `spartito`; the Python package is `orchestrator`. The internal names stay as they
-were: the `orch` MCP server and its tools, the `ORCH_*` variables, `orch.db` and the agents'
-`orch/` branches.
+The command is `openfleet`; the Python package and its distribution are `agentd`
+(`services/agentd`). The internal names stay as they were: the `orch` MCP server and its tools,
+the `ORCH_*` variables, `~/.orchestrator`, `orch.db` and the agents' `orch/` branches
+([ADR 0001](https://github.com/foszto/spartito/blob/master/docs/adr/0001-working-name.md)).
 
 ## Features
 
@@ -41,7 +42,7 @@ were: the `orch` MCP server and its tools, the `ORCH_*` variables, `orch.db` and
 - Automatic compaction of long conversations, automatic archiving of finished agents, keeping
   the machine awake while agents work, desktop notifications.
 - The dashboard as a desktop application: a background service, an installable page,
-  notifications whose click opens the agent or decision, and its own window (`spartito app`).
+  notifications whose click opens the agent or decision, and its own window (`openfleet app`).
 - No daemon: every turn is its own process; all state is in one SQLite database.
 
 ## Requirements
@@ -50,42 +51,39 @@ were: the `orch` MCP server and its tools, the `ORCH_*` variables, `orch.db` and
 - Python 3.14 and [uv](https://docs.astral.sh/uv/).
 - `git`.
 - At least one of the three supported CLIs, installed and logged in: `claude` (Claude Code),
-  `codex` (Codex) or `opencode` (OpenCode, 2.2.3 or later). `spartito providers` shows which of them this machine can run; new projects
+  `codex` (Codex) or `opencode` (OpenCode, 2.2.3 or later). `openfleet providers` shows which of them this machine can run; new projects
   and agents, the orchestrator agent included, get an available one, and a provider can be
-  chosen per project and per agent. `spartito chat` needs `claude`. Details:
+  chosen per project and per agent. `openfleet chat` needs `claude`. Details:
   [docs/providers.md](https://github.com/foszto/spartito/blob/master/docs/providers.md).
 
 ## Installation
 
-From PyPI, the recommended install:
+openfleet is not published on a package index yet; install it from a checkout of this
+repository, in its `services/agentd` directory:
 
 ```sh
-uv tool install --python 3.14 'spartito[app,menubar]'    # puts `spartito` on the PATH
-spartito --help
+uv tool install --python 3.14 --editable '.[app,menubar]'    # puts `openfleet` on the PATH
+openfleet --help
 ```
 
-The extras bring the native window of `spartito app` (`app`) and the macOS menu-bar item
+The extras bring the native window of `openfleet app` (`app`) and the macOS menu-bar item
 (`menubar`; nothing on Linux). On Linux, `app` pulls in PyQt6, which is GPL-3.0-only: see
 [docs/desktop.md](https://github.com/foszto/spartito/blob/master/docs/desktop.md#optional-dependencies). `--python 3.14` picks the Python
 the package needs even when uv's default is older; uv downloads it if it is missing.
 
-Alternatives: `uv tool install --python 3.14 spartito` without the extras (`spartito app` then
-opens a browser window, and on macOS notifications do not come from Spartito itself), or
-`pipx install --python python3.14 'spartito[app,menubar]'`. Remove a uv tool install with
-`uv tool uninstall spartito`.
-To run a checkout instead, see [Development](https://github.com/foszto/spartito#development).
-Installed before the command was renamed? See
-[Upgrading from `orch`](https://github.com/foszto/spartito/blob/master/docs/usage.md#upgrading-from-orch). Installed from a checkout
-before the distribution was renamed to `spartito`? See
-[Upgrading to the distribution name `spartito`](https://github.com/foszto/spartito/blob/master/docs/usage.md#upgrading-to-the-distribution-name-spartito).
+Without the extras (`--editable .`), `openfleet app` opens a browser window, and on macOS
+notifications do not come from openfleet itself. Remove the install with
+`uv tool uninstall agentd`. To run the checkout without installing it, see
+[Development](https://github.com/foszto/spartito#development).
+Installed under an earlier name (the command `spartito` or older)? See
+[Upgrading to the distribution name `agentd`](https://github.com/foszto/spartito/blob/master/docs/usage.md#upgrading-to-the-distribution-name-agentd).
 
-Spartito keeps its state in `~/.orchestrator/`. Set `ORCH_HOME` to use another directory.
+openfleet keeps its state in `~/.orchestrator/`. Set `ORCH_HOME` to use another directory.
 
-**Upgrading.** `spartito version` shows the version and the kind of install,
-`spartito version --check` asks PyPI for a newer release (Spartito makes no network request on
-its own), and `spartito upgrade` prepares an upgrade: it backs the state up, prints the command
-for your install (for the install above `uv tool upgrade spartito`, which keeps the extras) and
-what to restart afterwards. The steps:
+**Upgrading.** `openfleet version` shows the version and the kind of install, and
+`openfleet upgrade` prepares an upgrade: it backs the state up, prints the commands for your
+install (for the install above: `git pull` in the checkout, then the same `uv tool install`
+line) and what to restart afterwards. openfleet makes no network request on its own. The steps:
 [docs/usage.md](https://github.com/foszto/spartito/blob/master/docs/usage.md#upgrading).
 What each release changed: [CHANGELOG.md](https://github.com/foszto/spartito/blob/master/CHANGELOG.md).
 
@@ -96,48 +94,48 @@ project's base branch, from which agent branches start, and the first available 
 default (`--provider codex` chooses one):
 
 ```sh
-spartito project add ~/src/my-app
+openfleet project add ~/src/my-app
 # added my-app  /home/dev/src/my-app  (base branch: main, provider: claude)
 ```
 
 **Through the orchestrator.** The recommended way: the dashboard as a background service, and
-Spartito as an application:
+openfleet as an application:
 
 ```sh
-spartito service install   # dashboard at http://127.0.0.1:8787, in the background and at login
-spartito app install       # a launcher with Spartito's own name and icon
-spartito app               # or open Spartito like any application
+openfleet service install   # dashboard at http://127.0.0.1:8787, in the background and at login
+openfleet app install       # a launcher with openfleet's own name and icon
+openfleet app               # or open openfleet like any application
 ```
 
 The service is a launchd agent on macOS and a systemd user unit on Linux, restarted when it
-fails. The launcher is `~/Applications/Spartito.app` on macOS and a desktop entry on Linux;
-notifications come from Spartito, and a click opens the agent or decision (macOS: once
-Spartito is allowed to notify; Linux: with libnotify 0.7.10 or later). Both are undone with
-`spartito service uninstall` and `spartito app uninstall`. The dashboard has no login: keep it
+fails. The launcher is `~/Applications/openfleet.app` on macOS and a desktop entry on Linux;
+notifications come from openfleet, and a click opens the agent or decision (macOS: once
+openfleet is allowed to notify; Linux: with libnotify 0.7.10 or later). Both are undone with
+`openfleet service uninstall` and `openfleet app uninstall`. The dashboard has no login: keep it
 on the loopback address (the default), as anyone who can reach it controls agents that run
 code ([docs/usage.md](https://github.com/foszto/spartito/blob/master/docs/usage.md#dashboard)). Details per platform:
 [docs/desktop.md](https://github.com/foszto/spartito/blob/master/docs/desktop.md).
 
-Without the service or the window (or where no window is available): `spartito web` serves
+Without the service or the window (or where no window is available): `openfleet web` serves
 the dashboard at `http://127.0.0.1:8787` until Ctrl-C; open it in a browser.
 
 Select **Maestro** and describe the goal, for example: *"In my-app, fix the login redirect
 loop. Have a worker implement it with Claude and a reviewer check it with Codex."* The
 orchestrator passes the brief to the project lead, which starts the agents. They appear in the
 left-hand list as they start; click one to follow its conversation. When the lead's agents are
-done, the lead reports to the orchestrator, which reports to you. Alternatively, `spartito chat`
+done, the lead reports to the orchestrator, which reports to you. Alternatively, `openfleet chat`
 opens the orchestrator as an interactive Claude Code session in the terminal: a separate
 conversation with the same tools and the same state.
 
 **Directly from the command line.**
 
 ```sh
-spartito spawn -p my-app -n fix-login "Fix the redirect loop after login. Add a regression test."
+openfleet spawn -p my-app -n fix-login "Fix the redirect loop after login. Add a regression test."
 # fix-login-3f2a  run 1  /home/dev/.orchestrator/worktrees/my-app/fix-login-3f2a
 
-spartito logs fix-login-3f2a -f     # follow what it does
-spartito wait fix-login-3f2a        # block until it is done
-spartito status fix-login-3f2a      # result, commits and changes in its worktree
+openfleet logs fix-login-3f2a -f     # follow what it does
+openfleet wait fix-login-3f2a        # block until it is done
+openfleet status fix-login-3f2a      # result, commits and changes in its worktree
 ```
 
 The worker commits on branch `orch/fix-login-3f2a`. Review and merge it yourself; agents do
@@ -147,13 +145,13 @@ not merge:
 cd ~/src/my-app
 git log --oneline main..orch/fix-login-3f2a
 git merge orch/fix-login-3f2a
-spartito archive fix-login-3f2a     # hide it from the lists; everything is kept
+openfleet archive fix-login-3f2a     # hide it from the lists; everything is kept
 ```
 
 ## How it fits together
 
 Every agent is a headless Claude Code, Codex or OpenCode session with a role. A message to an agent
-starts a *turn*: `spartito`, the dashboard or the MCP server records it in a SQLite database
+starts a *turn*: `openfleet`, the dashboard or the MCP server records it in a SQLite database
 under `~/.orchestrator/` and starts one detached runner process, which runs the CLI in the
 agent's worktree and records its output as events. The orchestrator and the project leads
 get the `orch` MCP tools to start agents, wait for them, keep the task board and ask you for
@@ -170,12 +168,12 @@ MCP tools are views on the same database. More: [docs/concepts.md](https://githu
 - [docs/configuration.md](https://github.com/foszto/spartito/blob/master/docs/configuration.md): model and effort, settings, loadout, roles, providers, files.
 - [docs/providers.md](https://github.com/foszto/spartito/blob/master/docs/providers.md): the supported harnesses, which are available, how a provider is chosen, moving an agent.
 - [docs/board.md](https://github.com/foszto/spartito/blob/master/docs/board.md): the task board across projects.
-- [docs/desktop.md](https://github.com/foszto/spartito/blob/master/docs/desktop.md): background service, installable page, notifications, `spartito app`, menu bar.
+- [docs/desktop.md](https://github.com/foszto/spartito/blob/master/docs/desktop.md): background service, installable page, notifications, `openfleet app`, menu bar.
 - [docs/desktop-checklist.md](https://github.com/foszto/spartito/blob/master/docs/desktop-checklist.md): manual checks of the desktop app.
 - [docs/architecture.md](https://github.com/foszto/spartito/blob/master/docs/architecture.md): how it works at run time, limitations, code layout.
 - [docs/releasing.md](https://github.com/foszto/spartito/blob/master/docs/releasing.md): the version, publishing to PyPI, the release workflow.
 - [CONTRIBUTING.md](https://github.com/foszto/spartito/blob/master/CONTRIBUTING.md): setup, checks, conventions, pull requests, bug reports.
-- [ROADMAP.md](https://github.com/foszto/spartito/blob/master/ROADMAP.md): where Spartito is heading, in phases, with the open questions.
+- [ROADMAP.md](https://github.com/foszto/spartito/blob/master/ROADMAP.md): where openfleet is heading, in phases, with the open questions.
 
 ## Platform support
 
@@ -191,11 +189,11 @@ From a checkout of this repository, in its `services/agentd` directory (the Pyth
 an install that runs the checkout's code:
 
 ```sh
-uv tool install --editable '.[app,menubar]'    # puts `spartito` on the PATH
+uv tool install --editable '.[app,menubar]'    # puts `openfleet` on the PATH
 ```
 
 Or no install at all, prefixing every command with `uv run` inside `services/agentd`
-(`uv run spartito …`). The checks, there:
+(`uv run openfleet …`). The checks, there:
 
 ```sh
 uv sync

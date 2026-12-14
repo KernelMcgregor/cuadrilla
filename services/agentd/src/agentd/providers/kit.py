@@ -20,7 +20,7 @@ from .base import Event, McpServer, RunContext, wired_servers
 # ways round.
 from .locate import run_cli as run_cli
 
-# Spartito's own MCP server (`mcp__orch__…`), in every lead's turn; a capability's server of
+# openfleet's own MCP server (`mcp__orch__…`), in every lead's turn; a capability's server of
 # that name is left out.
 OWN_SERVER = "orch"
 
@@ -88,7 +88,7 @@ class JsonLines:
 
 
 def own_server_entry(mcp: McpServer) -> dict[str, Any]:
-    """Spartito's own MCP server as an entry of the shape of mcp.Server.entry()."""
+    """openfleet's own MCP server as an entry of the shape of mcp.Server.entry()."""
     return {"command": mcp.command, "args": mcp.args, "env": mcp.env}
 
 
@@ -148,7 +148,7 @@ def extract_json(text: str) -> Any | None:
     return None
 
 
-# How a commit's Co-Authored-By trailer names Spartito; `{project}` is the project's name.
+# How a commit's Co-Authored-By trailer names openfleet; `{project}` is the project's name.
 TRAILER = "`Co-Authored-By: <name> via {project} <email>`"
 # The rule for a CLI that asks for a trailer of its own unless that is switched off.
 TRAILER_AS_ASKED = (
@@ -166,8 +166,8 @@ TRAILER_IF_ADDED = (
 
 @dataclass(frozen=True)
 class Credit:
-    """How a provider's agents credit its CLI: `link`, after Spartito in the closing line of
-    a pull request description, and `trailer_rule`, how a commit's trailer names Spartito."""
+    """How a provider's agents credit its CLI: `link`, after openfleet in the closing line of
+    a pull request description, and `trailer_rule`, how a commit's trailer names openfleet."""
 
     link: str
     trailer_rule: str

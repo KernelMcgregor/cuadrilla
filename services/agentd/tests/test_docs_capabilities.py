@@ -75,7 +75,7 @@ def test_every_status_is_explained() -> None:
 
 def test_the_usage_doc_names_the_command() -> None:
     usage = (ROOT / "docs" / "usage.md").read_text(encoding="utf-8")
-    assert "spartito capabilities" in usage
+    assert "openfleet capabilities" in usage
     assert "(capabilities.md)" in usage
 
 

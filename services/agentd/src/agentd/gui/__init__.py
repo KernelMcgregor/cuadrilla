@@ -1,1 +1,1 @@
-"""`spartito app`: the dashboard in its own window."""
+"""`openfleet app`: the dashboard in its own window."""

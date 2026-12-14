@@ -289,7 +289,7 @@ def orchestrator(orch: Facade, provider: str | None = None) -> Agent:
     """The headless top-level orchestrator agent (the one the dashboard talks to).
 
     It belongs to no project, works in the orchestrator workspace and reaches every
-    project through the MCP tools. `spartito chat` is a separate, interactive session.
+    project through the MCP tools. `openfleet chat` is a separate, interactive session.
     `provider`: the one it is created on, when it is created now (see _orchestrator_draft).
     """
     existing = orch.store.get_agent(ORCHESTRATOR_ID)
