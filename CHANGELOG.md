@@ -9,6 +9,9 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- `GET /api/live`: the dashboard's state, and with `?agent=` an agent's new events, pushed as
+  server-sent events when they change, for the desktop app; a client that reconnects with its
+  `Last-Event-ID` gets only what changed since.
 - The desktop app's first skeleton in `apps/desktop/` (Electron, TypeScript and React):
   `pnpm dev` opens a window that shows the service's health. The app uses a running service
   of the same `ORCH_HOME`, starts one when none answers and restarts it when it dies

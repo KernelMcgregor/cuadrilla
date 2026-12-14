@@ -189,15 +189,22 @@ uses only the facade.
 
 | What | Where |
 | --- | --- |
-| The routes | [`web/app.py:566`](../services/agentd/src/agentd/web/app.py#L566) `Route("/", index)` |
+| The routes | [`web/app.py:600`](../services/agentd/src/agentd/web/app.py#L600) `Route("/", index)` |
 | The polled state of everything | [`web/app.py:152`](../services/agentd/src/agentd/web/app.py#L152) `state` |
-| Spawn an agent | [`web/app.py:305`](../services/agentd/src/agentd/web/app.py#L305) `spawn_agent` |
-| Message an agent | [`web/app.py:323`](../services/agentd/src/agentd/web/app.py#L323) `message_agent` |
+| Spawn an agent | [`web/app.py:339`](../services/agentd/src/agentd/web/app.py#L339) `spawn_agent` |
+| Message an agent | [`web/app.py:357`](../services/agentd/src/agentd/web/app.py#L357) `message_agent` |
 | The agent view the page and tools show | [`core/views.py:81`](../services/agentd/src/agentd/core/views.py#L81) `view` |
 
 The board and code views have their own route lists in `web/board_api.py` and
 `web/code_api.py`. M4 replaces the page with the Electron shell; the JSON API is what it
 starts from.
+
+`GET /api/live` pushes what `/api/state` returns instead of being polled: server-sent events
+(`web/live.py`), an `event: state` whenever the state changes, its `id` a digest of the body,
+so a reconnect with that `Last-Event-ID` gets nothing until the next change. With
+`?agent=<id>` it also sends `event: events`, that agent's new events after `?after=` (default:
+its latest when the stream opens), after the `retry` and the first state frame. Actions
+stay on the REST routes.
 
 ## Extension points for M1
 
