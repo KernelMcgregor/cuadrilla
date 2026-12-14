@@ -10,8 +10,9 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).parent.parent
-SCRIPTS = ROOT / "scripts"
+SERVICE = Path(__file__).parent.parent
+ROOT = SERVICE.parent.parent  # the repository: CHANGELOG.md
+SCRIPTS = SERVICE / "scripts"
 
 CHANGELOG = """\
 # Changelog
@@ -123,6 +124,6 @@ def test_the_script_prints_the_section_or_fails_with_one_line(tmp_path: Path) ->
 
 def test_the_changelog_has_the_notes_of_the_version_in_pyproject(changelog) -> None:
     """A version bump without its section fails here, in CI, before a tag stops the release."""
-    with (ROOT / "pyproject.toml").open("rb") as handle:
+    with (SERVICE / "pyproject.toml").open("rb") as handle:
         version = tomllib.load(handle)["project"]["version"]
     assert changelog.notes(version, ROOT / "CHANGELOG.md").strip()

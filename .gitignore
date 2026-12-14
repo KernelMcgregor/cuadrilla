@@ -9,3 +9,7 @@ dist/
 .claude/settings.local.json
 CLAUDE.local.md
 .claude/worktrees/
+
+# The pnpm workspace
+node_modules/
+.turbo/

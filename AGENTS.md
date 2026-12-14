@@ -41,6 +41,10 @@ The command is `spartito`, and the Python package is `orchestrator` (Python 3.14
 
 ## Where things are
 
+A pnpm and Turborepo workspace. The Python service is `services/agentd/`, a uv project; the code
+paths in this file and in `.claude/` are relative to it. `apps/desktop/` and `packages/protocol/`
+are placeholders for now. `docs/`, `README.md` and `CHANGELOG.md` stay at the root.
+
 - `src/orchestrator/`: `cli.py` (the command), `mcp_server.py`, `web/` (dashboard), `gui/`
   (`spartito app`, menu bar), `service.py` (the `Orchestrator` facade), `core/` (operations
   behind it), `runner.py` (one turn per process), `store.py` (SQLite schema and queries),
@@ -51,6 +55,8 @@ The command is `spartito`, and the Python package is `orchestrator` (Python 3.14
   in for the CLIs; `tests/conftest.py` gives every test a temporary `ORCH_HOME`.
 
 ## Checks
+
+From `services/agentd/` (or `pnpm lint` and `pnpm test` from the root, which run the same):
 
 ```sh
 uv run pytest -n auto

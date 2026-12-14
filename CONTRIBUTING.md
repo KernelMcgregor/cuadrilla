@@ -12,9 +12,14 @@ scripts, `node`. Fork the repository on GitHub, then:
 
 ```sh
 git clone <your fork's URL> spartito
-cd spartito
+cd spartito/services/agentd
 uv sync
 ```
+
+The Python service is in `services/agentd/`, and the commands in this file run there; its
+paths (`src/`, `tests/`, `scripts/`) are relative to it. The repository's root is a pnpm and
+Turborepo workspace: with [pnpm](https://pnpm.io/) installed, `pnpm install` and then
+`pnpm lint` and `pnpm test` at the root run the checks below.
 
 `uv sync` is all the test suite needs. On macOS, `uv sync --extra app --extra menubar` adds the
 optional desktop packages, and with them one more test runs. On Linux the `app` extra
@@ -46,7 +51,7 @@ Linux) and replaces an existing one ([docs/desktop.md](docs/desktop.md)).
 
 ## Checks
 
-Every change must pass:
+Every change must pass, from `services/agentd/`:
 
 ```sh
 uv run pytest -n auto

@@ -1,0 +1,8 @@
+{
+  "name": "@openfleet/agentd",
+  "private": true,
+  "scripts": {
+    "lint": "uv run ruff check && uv run ruff format --check && for f in src/orchestrator/web/static/*.js; do node --check \"$f\" || exit 1; done",
+    "test": "uv run pytest -n auto"
+  }
+}

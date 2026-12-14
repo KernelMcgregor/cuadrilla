@@ -16,7 +16,7 @@ from test_docs_providers import flat, row, sections
 from orchestrator import capabilities
 from orchestrator.capabilities import BUILTIN, DEFAULT_ON, Capability
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[3]  # the repository: README.md and docs/
 DOC = ROOT / "docs" / "capabilities.md"
 STATUSES = (capabilities.UNKNOWN, capabilities.UNAVAILABLE, capabilities.AVAILABLE)
 
