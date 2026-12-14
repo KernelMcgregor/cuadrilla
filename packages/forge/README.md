@@ -11,8 +11,13 @@ app's main process.
   It is never logged or put in an error.
 - `src/untrusted.ts`: `asUntrusted` marks host text as data before it reaches an agent.
 
-The GitHub and GitLab adapters follow. Their tests run against recorded responses and never call
-a live API.
+- `src/github/`: `GitHubForge`, on Octokit. REST for issues, pull requests, diffs, review
+  requests and checks; GraphQL for review threads, whose resolved state REST lacks.
+  `GitHubForge.fromCli()` signs in with `gh`.
+
+The GitLab adapter follows. Adapter tests answer every request from recordings in
+`test/fixtures/` (`test/fake-fetch.ts`) and fail on any other request, so they never call a live
+API.
 
 ```sh
 pnpm install

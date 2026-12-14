@@ -1,0 +1,150 @@
+{
+  "listReviewThreads": [
+    {
+      "method": "POST",
+      "path": "/graphql",
+      "operation": "ReviewThreads",
+      "body": { "variables": { "owner": "my-org", "name": "my-app", "number": 7 } },
+      "response": {
+        "data": {
+          "repository": {
+            "pullRequest": {
+              "baseRefOid": "0000000000000000000000000000000000000000",
+              "headRefOid": "3333333333333333333333333333333333333333",
+              "reviewThreads": {
+                "pageInfo": { "hasNextPage": true, "endCursor": "Y3Vyc29yOnYyOpHOAAAAAQ==" },
+                "nodes": [
+                  {
+                    "id": "PRRT_kwDOAAAAAc4AAAAB",
+                    "isResolved": false,
+                    "isOutdated": false,
+                    "path": "src/theme.ts",
+                    "line": 2,
+                    "originalLine": 2,
+                    "diffSide": "RIGHT",
+                    "comments": {
+                      "nodes": [
+                        {
+                          "id": "PRRC_kwDOAAAAAc4AAAAB",
+                          "body": "_⚠️ Potential issue_\n\nPushing onto a shared array changes it for every caller.",
+                          "createdAt": "2026-11-01T09:00:00Z",
+                          "url": "https://github.com/my-org/my-app/pull/7#discussion_r1",
+                          "author": { "__typename": "Bot", "login": "coderabbitai", "url": "https://github.com/apps/coderabbitai" },
+                          "originalCommit": { "oid": "3333333333333333333333333333333333333333" }
+                        },
+                        {
+                          "id": "PRRC_kwDOAAAAAc4AAAAC",
+                          "body": "Good catch, will copy it first.",
+                          "createdAt": "2026-11-01T09:30:00Z",
+                          "url": "https://github.com/my-org/my-app/pull/7#discussion_r2",
+                          "author": { "__typename": "User", "login": "dev-two", "url": "https://github.com/dev-two" },
+                          "originalCommit": { "oid": "3333333333333333333333333333333333333333" }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "PRRT_kwDOAAAAAc4AAAAC",
+                    "isResolved": true,
+                    "isOutdated": true,
+                    "path": "src/old-theme.ts",
+                    "line": null,
+                    "originalLine": 10,
+                    "diffSide": "LEFT",
+                    "comments": {
+                      "nodes": [
+                        {
+                          "id": "PRRC_kwDOAAAAAc4AAAAD",
+                          "body": "Why remove this?",
+                          "createdAt": "2026-10-31T09:00:00Z",
+                          "url": "https://github.com/my-org/my-app/pull/7#discussion_r3",
+                          "author": { "__typename": "User", "login": "dev-one", "url": "https://github.com/dev-one" },
+                          "originalCommit": { "oid": "4444444444444444444444444444444444444444" }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/graphql",
+      "operation": "ReviewThreads",
+      "body": { "variables": { "owner": "my-org", "name": "my-app", "number": 7, "cursor": "Y3Vyc29yOnYyOpHOAAAAAQ==" } },
+      "response": {
+        "data": {
+          "repository": {
+            "pullRequest": {
+              "baseRefOid": "0000000000000000000000000000000000000000",
+              "headRefOid": "3333333333333333333333333333333333333333",
+              "reviewThreads": {
+                "pageInfo": { "hasNextPage": false, "endCursor": "Y3Vyc29yOnYyOpHOAAAAAg==" },
+                "nodes": [
+                  {
+                    "id": "PRRT_kwDOAAAAAc4AAAAD",
+                    "isResolved": false,
+                    "isOutdated": false,
+                    "path": "README.md",
+                    "line": null,
+                    "originalLine": null,
+                    "diffSide": "RIGHT",
+                    "comments": {
+                      "nodes": [
+                        {
+                          "id": "PRRC_kwDOAAAAAc4AAAAE",
+                          "body": "Mention the theme setting here.",
+                          "createdAt": "2026-11-01T10:00:00Z",
+                          "url": "https://github.com/my-org/my-app/pull/7#discussion_r4",
+                          "author": null,
+                          "originalCommit": null
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "replyToThread": [
+    {
+      "method": "POST",
+      "path": "/graphql",
+      "operation": "ReplyToThread",
+      "body": { "variables": { "threadId": "PRRT_kwDOAAAAAc4AAAAB", "body": "Fixed in 5555555." } },
+      "response": {
+        "data": {
+          "addPullRequestReviewThreadReply": {
+            "comment": {
+              "id": "PRRC_kwDOAAAAAc4AAAAF",
+              "body": "Fixed in 5555555.",
+              "createdAt": "2026-11-02T09:00:00Z",
+              "url": "https://github.com/my-org/my-app/pull/7#discussion_r5",
+              "author": { "__typename": "User", "login": "dev-two", "url": "https://github.com/dev-two" },
+              "originalCommit": { "oid": "3333333333333333333333333333333333333333" }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "resolveThread": [
+    {
+      "method": "POST",
+      "path": "/graphql",
+      "operation": "ResolveThread",
+      "body": { "variables": { "threadId": "PRRT_kwDOAAAAAc4AAAAB" } },
+      "response": {
+        "data": { "resolveReviewThread": { "thread": { "id": "PRRT_kwDOAAAAAc4AAAAB", "isResolved": true } } }
+      }
+    }
+  ]
+}
