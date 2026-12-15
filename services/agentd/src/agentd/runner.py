@@ -366,19 +366,26 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
                     eof = True
                     break
                 exited_at = None
-                raw.write(line)
-                raw.flush()
-                for event in stream.feed(line):
-                    handle(event)
+                # A stop waits for the line to be handled: after a lead's answer it only
+                # ends the turn sooner, and the answer is kept.
+                with _stop_noted() as stopped:
+                    raw.write(line)
+                    raw.flush()
+                    for event in stream.feed(line):
+                        handle(event)
+                    if answered and role.lead:
+                        # A lead's turn ends with its answer: a background command it left
+                        # running must not keep it unreachable (the CLI would stay alive
+                        # and answer again when the command ends). What the turn started
+                        # is noted now, while the CLI still links it.
+                        known = turn_processes(_live_pid(child), mark)
+                        code = finish_lead_turn(child, mark, known, stopped)
                 if answered and role.lead:
-                    # A lead's turn ends with its answer: a background command it left
-                    # running must not keep it unreachable (the CLI would stay alive and
-                    # answer again when the command ends). What the turn started is
-                    # noted now, while the CLI still links it.
-                    known = turn_processes(_live_pid(child), mark)
                     break
-            if answered and role.lead:
-                code = finish_lead_turn(child, mark, known)
+                if stopped:
+                    raise Stopped
+            if answered and role.lead:  # ended above, with its answer
+                pass
             elif eof:
                 code = child.wait()
             else:  # the CLI is gone; end whatever holds its stdout
@@ -754,15 +761,18 @@ def _pump(stream: Any, lines: queue.Queue[str | None]) -> None:
 
 
 def finish_lead_turn(
-    child: subprocess.Popen[str], mark: str, known: dict[int, tuple[int, int]]
+    child: subprocess.Popen[str], mark: str, known: dict[int, tuple[int, int]], stopped: list[int]
 ) -> int:
     """After a lead's answer: give the CLI a moment to exit, then end it and everything
     else of the turn. Returns its exit code, or 0 when it had to be ended: the turn is
-    complete. A stop (SIGTERM to the runner) meanwhile only ends it sooner."""
-    with contextlib.suppress(subprocess.TimeoutExpired, Stopped):
-        child.wait(timeout=LEAD_EXIT_GRACE_SECONDS)
-    code = child.returncode  # None: still running; < 0: ended by a signal
+    complete. A stop (noted in `stopped`, see _stop_noted) before or meanwhile only ends
+    it sooner, and is cleared: ending the turn is the stop."""
+    deadline = time.monotonic() + LEAD_EXIT_GRACE_SECONDS
+    while not stopped and child.poll() is None and time.monotonic() < deadline:
+        time.sleep(0.05)
+    code = child.poll()  # None: still running; < 0: ended by a signal
     end_turn(child, mark, known)
+    stopped.clear()
     return code if code is not None and code > 0 else 0
 
 
@@ -897,6 +907,26 @@ def _stop_ignored() -> Any:
     previous = {sig: signal.signal(sig, signal.SIG_IGN) for sig in (signal.SIGTERM, signal.SIGINT)}
     try:
         yield
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+
+
+@contextlib.contextmanager
+def _stop_noted() -> Any:
+    """Note a stop (SIGTERM/SIGINT) during the block in the list it yields, instead of
+    raising Stopped: the caller acts on it. A handler, not a signal mask: the reader
+    thread would take a masked signal."""
+    noted: list[int] = []
+    if threading.current_thread() is not threading.main_thread():
+        yield noted
+        return
+    previous = {
+        sig: signal.signal(sig, lambda signum, frame: noted.append(signum))
+        for sig in (signal.SIGTERM, signal.SIGINT)
+    }
+    try:
+        yield noted
     finally:
         for sig, handler in previous.items():
             signal.signal(sig, handler)

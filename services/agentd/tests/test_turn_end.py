@@ -131,11 +131,9 @@ def test_stop_during_the_grace_period_ends_everything_and_keeps_the_answer(
     lead = orch.lead(project)
     orch.send(lead.id, f"LINGER {LINGER}")
     pids = fake_pids(lead.cwd)  # the child's comes after the answer
-    # The runner has the answer. Before its grace period (5 s) it notes the turn's
-    # processes, which a loaded machine slows down; a stop meanwhile would still take the
-    # turn for unanswered. Late in the grace period (or in the ending after it) is safe.
+    # At once: while the runner still handles the answer (it notes the turn's processes,
+    # which a loaded machine slows down) or in the grace period after it.
     answer_read(last_run(orch, lead.id).id)
-    time.sleep(3.5)
 
     assert orch.stop(lead.id) == 1
 
