@@ -100,6 +100,17 @@ def server_references(entry: Mapping[str, Any]) -> list[str]:
     return list(dict.fromkeys(found))
 
 
+@dataclass(frozen=True)
+class Planning:
+    """A turn of an agent in plan review (plans.py): it runs in plan mode, and its
+    ExitPlanMode hands the plan over (plan_guard.py)."""
+
+    agent_id: str
+    plans_dir: Path  # the task folder's plans directory, absolute
+    setting: str  # the same as Claude Code's `plansDirectory` takes it
+    record: Path  # where plan_guard writes the path of a submitted plan
+
+
 @dataclass
 class RunContext:
     agent: Agent
@@ -124,6 +135,8 @@ class RunContext:
     # Where the turn's MCP configuration goes when it has MCP servers from its wirings
     # (Claude: a file, see Invocation.private_files); None: the caller writes no file.
     mcp_config: Path | None = None
+    # A planning turn (plans.py); a provider without `reviews_plans` is never given one.
+    planning: Planning | None = None
 
 
 @dataclass

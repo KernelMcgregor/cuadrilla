@@ -179,6 +179,7 @@ def spawn_agent(
     notify: str = "each",
     capabilities: str = "",
     owned_paths: str = "",
+    plan: bool = False,
 ) -> dict[str, Any]:
     """Start a new agent on a task. Returns immediately; end your turn, you are notified.
 
@@ -194,6 +195,7 @@ def spawn_agent(
     worktree: own git worktree and branch (default for most roles) or the main checkout.
     share_worktree_with: agent id whose worktree to work in instead (review, test, fix).
     owned_paths: `src/api/,docs/x.md`: the only paths it may edit (Claude; relative).
+    plan: it plans first, and you review the plan (review_plan; Claude).
     base: branch/ref, or an agent id whose branch to start from; default is the project's
       base branch.
     after: agent ids (or run ids) that must finish successfully first. If one fails, this
@@ -226,6 +228,7 @@ def spawn_agent(
         capabilities=_granted(capabilities),
         granter=caller,
         owned_paths=_owned(owned_paths),
+        plan=plan,
     )
     return _queued(orch, agent.id, run.id, notify, agent.provider_note)
 
@@ -543,6 +546,15 @@ def request_decision(
 _lean("request_decision", "item")
 
 
+@server.tool(structured_output=False)
+def review_plan(agent_id: str, choice: str, comments: str = "") -> dict[str, Any]:
+    """Answer the plan of an agent you spawned with `plan`. choice: Approve, Approve with
+    my edits (edit its file first) or Keep planning (comments: `> plan line`, then yours)."""
+    orch = _orch()
+    caller = Caller.from_env(orch).sender()
+    return orch.review_plan(caller or "", agent_id, choice, comments)
+
+
 @server.tool()
 def withdraw_decision(decision_id: int) -> dict[str, Any]:
     """Withdraw an open decision no longer needed; leads: any in their project."""
@@ -805,7 +817,9 @@ _without_titles("read_inbox")
 _without_titles("list_team")
 _lean("post_message", "blocking", "attachment", "contract")
 _lean("add_project", "default_provider")
-_lean("spawn_agent", "capabilities")
+_lean("spawn_agent", "capabilities", "plan")
+_without_titles("review_plan")
+_lean("review_plan", "comments")
 _lean("send_message", "capabilities")
 _lean("ask_project_lead", "provider")
 

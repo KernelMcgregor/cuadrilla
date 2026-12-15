@@ -20,6 +20,9 @@ The scenario words of the prompt:
 - `FAIL`: ends with an error result (`boom`).
 - a prompt that starts with `/compact`: a manual compaction (48450 -> 901 tokens) and an
   empty result.
+- `PLAN` (Claude): calls ExitPlanMode with PLAN_TEXT: runs the PreToolUse hooks of
+  `--settings` that match it, as the CLI does, and answers with `hook <exit code>: <stderr>`
+  of each; `PLAN_PARTIAL`: the same with a plan without its `## Tests` section.
 Any other prompt is answered with `done: <prompt>`.
 
 FAKE_<DIALECT>_MISSING=1: the command line starts with a name that is not installed.

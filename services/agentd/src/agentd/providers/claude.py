@@ -13,13 +13,14 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from .. import memory_guard, ownership_guard
+from .. import memory_guard, ownership_guard, plan_guard
 from ..loadout import Loadout
 from ..models import Agent, Event, Usage
 from . import kit
 from .base import (
     NOTIFICATION_RESULT,
     Invocation,
+    Planning,
     RunContext,
     Support,
     Wiring,
@@ -41,6 +42,7 @@ PARENT_SESSION_ENV = [
 ]
 
 DEFAULT_PERMISSION = "auto"
+PLAN_PERMISSION = "plan"  # a planning turn (plans.py), whatever the agent's own mode
 
 # Removes `run_in_background` from the Bash tool and keeps commands in the foreground
 # (verified with Claude Code 2.1.322). Set for leads: a background command keeps the CLI
@@ -254,10 +256,18 @@ def ownership_hook(owned: Ownership) -> dict:
     return _guard(ownership_guard, root, *paths)
 
 
-def agent_settings(canary: Path, guards: Sequence[dict]) -> dict:
+def plan_hook(planning: Planning) -> dict:
+    """The guard that holds ExitPlanMode and hands the plan over for review."""
+    return _guard(plan_guard, str(planning.plans_dir), planning.agent_id, str(planning.record))
+
+
+def agent_settings(
+    canary: Path, guards: Sequence[dict], plans_directory: str | None = None
+) -> dict:
     """A turn's `--settings`: a SessionStart hook that creates `canary` as proof that this
-    session runs its hooks, and the PreToolUse `guards` (memory_hook, ownership_hook). Every
-    guard must let a call through for it to run.
+    session runs its hooks, and the PreToolUse `guards` (memory_hook, ownership_hook,
+    plan_hook). Every guard must let a call through for it to run. `plans_directory`: where
+    plan mode keeps its plan files (a planning turn's task folder).
 
     Hooks may be off in a session (`disableAllHooks` at any level, a policy's
     `allowManagedHooksOnly`): the runner sends the prompt only once `canary` exists. Without
@@ -267,7 +277,12 @@ def agent_settings(canary: Path, guards: Sequence[dict]) -> dict:
     load with `--setting-sources project,local`.
     """
     touch = {"type": "command", "command": shlex.join(["touch", str(canary)])}
-    return {"hooks": {"SessionStart": [{"hooks": [touch]}], "PreToolUse": list(guards)}}
+    settings: dict[str, Any] = {
+        "hooks": {"SessionStart": [{"hooks": [touch]}], "PreToolUse": list(guards)}
+    }
+    if plans_directory is not None:
+        settings["plansDirectory"] = plans_directory
+    return settings
 
 
 def memory_settings(canary: Path) -> dict:
@@ -305,16 +320,20 @@ def loadout_flags(
     canary: Path | None = None,
     search: bool = False,
     owned: Ownership | None = None,
+    planning: Planning | None = None,
 ) -> list[str]:
     """CLI flags for a loadout. Needed on every turn: `--resume` does not remember them.
 
     `memory` takes effect only with a `canary` (see agent_settings) and a caller that
     waits for it before the prompt; `openfleet chat` passes none, so it gets no Write/Edit.
     `search`: add ToolSearch to a restricted tool list (tool_search). `owned`: the agent's
-    owned paths, guarded by the same settings; they need a `canary` as well.
+    owned paths, guarded by the same settings; they need a `canary` as well, and so does
+    `planning` (a planning turn's ExitPlanMode guard and plans directory).
     """
     if owned is not None and canary is None:
         raise ValueError("owned paths are enforced by hooks: a canary must prove they run")
+    if planning is not None and canary is None:
+        raise ValueError("plan review is held by a hook: a canary must prove hooks run")
     flags = []
     tools = loadout.tools
     guards = []
@@ -323,8 +342,11 @@ def loadout_flags(
         guards.append(memory_hook())
     if owned is not None:
         guards.append(ownership_hook(owned))
+    if planning is not None:
+        guards.append(plan_hook(planning))
     if canary is not None and guards:
-        flags += ["--settings", json.dumps(agent_settings(canary, guards))]
+        plans_directory = planning.setting if planning else None
+        flags += ["--settings", json.dumps(agent_settings(canary, guards, plans_directory))]
     if search and tools is not None and TOOL_SEARCH not in tools:
         tools = (*tools, TOOL_SEARCH)
     if tools is not None:
@@ -355,6 +377,7 @@ class ClaudeProvider:
     reports_context = True
     carries_mcp_servers = True
     enforces_ownership = True  # a PreToolUse hook (ownership_guard.py)
+    reviews_plans = True  # plan mode, ExitPlanMode held by a PreToolUse hook (plan_guard.py)
     credit = kit.Credit("[Claude Code](https://claude.com/claude-code)", kit.TRAILER_AS_ASKED)
     cache_effect = {"model": "restarts", "effort": "may restart"}
     config_env = ("CLAUDE_CONFIG_DIR",)
@@ -379,13 +402,14 @@ class ClaudeProvider:
             argv += ["--resume", agent.session_id]
         else:
             argv += ["--session-id", str(uuid.uuid4()), "--name", agent.id]
-        argv += ["--permission-mode", agent.permission or DEFAULT_PERMISSION]
+        permission = PLAN_PERMISSION if ctx.planning else agent.permission or DEFAULT_PERMISSION
+        argv += ["--permission-mode", permission]
         # Named at random: nothing else in the session can know it in advance.
         owned = ownership(agent)
-        guarded = memory_guarded(ctx.loadout, owned) or owned is not None
+        guarded = memory_guarded(ctx.loadout, owned) or owned is not None or bool(ctx.planning)
         canary = ctx.scratch / f"hooks-ran-{uuid.uuid4().hex}" if guarded else None
         search, keep_own = tool_search(ctx.loadout, ctx.mcp is not None, ctx.wirings)
-        argv += loadout_flags(ctx.loadout, canary, search, owned)
+        argv += loadout_flags(ctx.loadout, canary, search, owned, ctx.planning)
         if ctx.model:
             argv += ["--model", ctx.model]
         if ctx.effort:

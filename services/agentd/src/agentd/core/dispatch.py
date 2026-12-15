@@ -9,7 +9,7 @@ import uuid
 from dataclasses import replace
 from typing import Any, Protocol
 
-from .. import config, ownership_guard, providers, roles, settings
+from .. import config, ownership_guard, plans, providers, roles, settings
 from ..errors import OrchestratorError
 from ..models import COMPACT, MESSAGE, NOTIFICATION, NOTIFY_MODES, Agent, Project, Run, RunStatus
 from ..store import ANYONE, Store
@@ -43,6 +43,7 @@ class Facade(Protocol):
         capabilities: dict[str, bool] | None = None,
         granter: Agent | None = None,
         owned_paths: list[str] | None = None,
+        plan: bool = False,
     ) -> Agent: ...
 
     def send(
@@ -106,6 +107,7 @@ def create_agent(
     capabilities: dict[str, bool] | None = None,
     granter: Agent | None = None,
     owned_paths: list[str] | None = None,
+    plan: bool = False,
 ) -> Agent:
     """Register an agent. Its worktree is created lazily, when its first run starts.
 
@@ -114,7 +116,9 @@ def create_agent(
     not support is kept, and `provider_note` says so.
     `owned_paths`: the only paths, relative to its working directory, that the agent's
     file-writing tools may change (ownership_guard.py); None: no restriction. Refused on a
-    provider that cannot enforce them."""
+    provider that cannot enforce them.
+    `plan`: its turns run in plan mode until its plan is approved (plans.py). Refused on a
+    provider that cannot hold a plan for review."""
     project = orch.project(project_name)
     try:
         role_def = roles.load(role, project.path)
@@ -137,6 +141,8 @@ def create_agent(
         allowed = ", ".join(providers.get(provider_name).efforts)
         raise OrchestratorError(f"{provider_name} has no effort '{effort}' (use: {allowed})")
     owned = _owned(owned_paths, provider_name)
+    if plan:
+        check_reviews_plans(provider_name)
     if parent_id:
         orch.agent(parent_id)
     draft = Agent(id="", project=project.name, name="", role=role, provider=provider_name, cwd="")
@@ -169,6 +175,7 @@ def create_agent(
             permission=permission,
             capabilities=json.dumps(own) if own else None,
             owned_paths=json.dumps(owned) if owned is not None else None,
+            plan_state=plans.PLANNING if plan else None,
         )
     )
     agent = _noted(agent, choice.note)
@@ -194,6 +201,14 @@ def check_enforces(provider_name: str) -> None:
     if not getattr(providers.get(provider_name), "enforces_ownership", False):
         raise OrchestratorError(
             f"{provider_name} cannot enforce owned paths; use a provider that can (claude)"
+        )
+
+
+def check_reviews_plans(provider_name: str) -> None:
+    """Refuse a provider that cannot hold a plan for review, for an agent in plan review."""
+    if not getattr(providers.get(provider_name), "reviews_plans", False):
+        raise OrchestratorError(
+            f"{provider_name} cannot hold a plan for review; use a provider that can (claude)"
         )
 
 
