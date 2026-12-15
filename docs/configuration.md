@@ -560,6 +560,7 @@ no declarative pipeline layer.
 | variable | meaning |
 |---|---|
 | `ORCH_HOME` | state directory (default `~/.orchestrator`) |
+| `ORCH_AGENTS_HOME` | the user's agent files across repos (default `~/.agents`); user memory is in its `memory/` |
 | `ORCH_PROVIDERS` | extra providers, `name=package.module:Class`, comma-separated |
 | `ORCH_CAPABILITIES` | extra capabilities, `package.module:attribute`, comma-separated ([capabilities.md](capabilities.md#adding-a-capability)) |
 | `ORCH_NOTIFY_DELAY` | seconds a notification turn waits to collect results (default 5) |

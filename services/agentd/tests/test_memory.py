@@ -248,6 +248,32 @@ def test_supersede_frees_an_index_line(repo: Path) -> None:
     assert len(memory.index_text(Scope.PROJECT, repo).splitlines()) == memory.INDEX_MAX_LINES
 
 
+def test_over_cap_by_hand_still_takes_a_refresh(repo: Path) -> None:
+    root = memory.root(Scope.PROJECT, repo)
+    root.mkdir(parents=True)
+    (root / "rules.md").write_text(
+        "\n".join(
+            f'## rule-{n}: Rule {n}\n- type: fact\n- scope: project\n- source: "x"\n'
+            f"- origin: owner\n- created: 2026-12-01\n- last_validated: 2026-12-01\n"
+            f"- status: active\n\nRule {n}.\n"
+            for n in range(memory.INDEX_MAX_LINES + 5)
+        )
+    )
+    refreshed = write(repo, title="Rule 3", body="Rule 3.")
+    assert refreshed.id == "rule-3" and refreshed.last_validated == DAY
+    with pytest.raises(MemoryRefused, match="200 lines"):
+        write(repo, title="New rule", body="A new rule.")
+
+
+def test_brackets_in_titles_are_escaped_in_the_index(repo: Path) -> None:
+    write(repo, title="Use [x] boxes] (always)")
+    [entry] = memory.read(Scope.PROJECT, repo)
+    assert entry.title == "Use [x] boxes] (always)"
+    assert memory.index_text(Scope.PROJECT, repo).startswith(
+        "- [Use \\[x\\] boxes\\] (always)](typography.md#use-x-boxes-always) "
+    )
+
+
 # Path traversal
 
 

@@ -173,7 +173,11 @@ def write(
     today: dt.date | None = None,
 ) -> Entry:
     """Adds an entry to `topic`.md, or refreshes the active entry that already holds `body`;
-    `replaces`: the id of an active entry the new one supersedes. Returns the entry as stored."""
+    `replaces`: the id of an active entry the new one supersedes. Returns the entry as stored.
+
+    A refresh matches the body in any topic of the location and changes only `last_validated`:
+    the new call's topic, title, type, source, `paths` and `expires` are not taken. To change
+    those, write the entry under a new body with `replaces`."""
     day = today or dt.date.today()
     if not TOPIC.match(topic) or topic in RESERVED_TOPICS:
         raise MemoryRefused(
@@ -235,11 +239,15 @@ def write(
 
     after = [e for name in sorted(texts) for e in _parse(texts[name], name, scope)]
     index = "".join(_index_line(e) for e in after if e.active_on(day))
-    if index.count("\n") > INDEX_MAX_LINES:
+    # Each cap is checked only when the write grows that measure: topic files edited by hand
+    # past a cap still take a refresh, which adds nothing to the index.
+    before = "".join(_index_line(e) for e in current.values())
+    lines, size = index.count("\n"), len(index.encode())
+    if lines > INDEX_MAX_LINES and lines > before.count("\n"):
         raise MemoryRefused(
             f"{INDEX_NAME} would pass {INDEX_MAX_LINES} lines: supersede or remove entries"
         )
-    if len(index.encode()) > INDEX_MAX_BYTES:
+    if size > INDEX_MAX_BYTES and size > len(before.encode()):
         raise MemoryRefused(f"{INDEX_NAME} would pass 25 KB: supersede or remove entries")
 
     changed = {name: text for name, text in texts.items() if text != _read_or_none(folder / name)}
@@ -367,7 +375,8 @@ def _set_field(text: str, entry_id: str, key: str, value: str) -> str:
 
 def _index_line(entry: Entry) -> str:
     summary = entry.body.splitlines()[0].strip()
-    return f"- [{entry.title}]({entry.file}#{entry.id}) {entry.type}: {summary}\n"
+    title = re.sub(r"([\\\[\]])", r"\\\1", entry.title)  # link text: \, [ and ] escaped
+    return f"- [{title}]({entry.file}#{entry.id}) {entry.type}: {summary}\n"
 
 
 def _frontmatter(text: str) -> tuple[dict[str, str], str]:
