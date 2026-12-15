@@ -48,6 +48,7 @@ from .store import Store
 TIERS = ("orchestrator", "lead", "worker")
 GLOBAL = ""
 FIELDS = ("model", "effort")
+WORKFLOW_PROVIDER = "claude"  # the provider whose models workflows name (workflows.py)
 ARCHIVE_AFTER = "archive_after_hours"
 ARCHIVE_AFTER_DEFAULT = 24.0
 KEEP_AWAKE = "keep_awake"
@@ -246,12 +247,15 @@ def clean(data: Any) -> dict[str, Any]:
 def resolve(store: Store, agent: Agent, role: Role) -> dict[str, str | None]:
     """The model, effort and advisor an agent's next turn runs with. The role's values win
     over the tier settings, and only for agents of the role's provider (any agent when it
-    names none): a model name means nothing to another provider's CLI. The advisor comes
-    from the role alone."""
+    names none): a model name means nothing to another provider's CLI. A role generated from
+    a workflow (task_workflow.py) names Claude models, so its values are for Claude agents
+    only. The advisor comes from the role alone."""
     tier = tier_of(agent, role)
     scopes = [store.get_settings(agent.project)] if agent.project else []
     scopes.append(store.get_settings(GLOBAL))
-    own_role = role.provider in (None, agent.provider)
+    own_role = role.provider in (None, agent.provider) and (
+        role.workflow is None or agent.provider == WORKFLOW_PROVIDER
+    )
     resolved: dict[str, str | None] = {}
     for key in FIELDS:
         value = getattr(agent, key) or (getattr(role, key) if own_role else None)

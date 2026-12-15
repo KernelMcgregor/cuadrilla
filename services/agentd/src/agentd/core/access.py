@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 from typing import Any, Protocol
 
-from .. import roles
+from .. import task_workflow
 from ..errors import OrchestratorError
 from ..models import Agent, Project
 from ..store import ANYONE, Store
@@ -82,11 +82,7 @@ class Caller:
 
 def is_lead(orch: Facade, agent: Agent) -> bool:
     """Whether the agent's role is a lead role; a role that cannot be loaded is not."""
-    project = orch.store.get_project(agent.project) if agent.project else None
-    try:
-        return roles.load(agent.role, project.path if project else None).lead
-    except KeyError, ValueError, OSError, roles.SchemaError:  # fail closed
-        return False
+    return task_workflow.is_lead(orch.store, agent)
 
 
 def team(orch: Facade, agent: Agent) -> list[Agent]:

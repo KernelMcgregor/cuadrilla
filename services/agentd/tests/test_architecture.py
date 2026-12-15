@@ -44,6 +44,7 @@ LAYERS = {
     "skill_routing": "domain",  # the skills of each agent's slice, out of the registry
     "workflows": "domain",  # workflow files: format, lookup and validation
     "plans": "domain",  # plan review: the reviewer, the answers, the task folder
+    "task_workflow": "domain",  # a task's workflow at run time: its lead and its roles
     "store": "infra",
     "git": "infra",
     "providers": "infra",

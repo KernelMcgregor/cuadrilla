@@ -39,6 +39,8 @@ from . import (
     roles,
     settings,
     skill_routing,
+    task_workflow,
+    workflows,
 )
 from . import skills as skill_registry
 from .core import costs, lifecycle
@@ -125,6 +127,22 @@ def prepare_workspace(agent: Agent, project: Project | None) -> list[str]:
         return []
     # In a worktree commits land in the main repository's .git, outside the cwd.
     return [] if shared_git.is_relative_to(cwd) else [str(shared_git)]
+
+
+def task_roles(store: Store, agent: Agent, project: Project | None) -> bool:
+    """On a task lead's turn, write the roles of the task's workflow that its task folder
+    does not have yet (task_workflow.py); whether any was written. Raises TurnRefused for a
+    workflow that does not load."""
+    if project is None or task_workflow.lead_of(store, agent) != agent:
+        return False
+    name = task_workflow.workflow_name(store, agent) or task_workflow.DEFAULT
+    folder = task_workflow.roles_dir(store, agent)
+    try:
+        return bool(
+            task_workflow.generate(workflows.find(name, project.path), folder, project.path)
+        )
+    except (workflows.WorkflowError, KeyError) as exc:
+        raise TurnRefused(f"the task's workflow cannot be used: {exc}") from None
 
 
 def render_prompt(store: Store, prompt: str) -> str:
@@ -227,7 +245,10 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
     # server); nothing this runner starts (git, hooks) may carry it. The turn's home
     # (config.TURN_HOME_ENV) stays: it says which instance this one runs under.
     os.environ.pop(TURN_ENV, None)
-    role = roles.load(agent.role, project.path if project else None)
+    project_path = project.path if project else None
+    # Loaded before anything is made on disk, so a role that is gone fails the turn first; a
+    # task lead's is loaded again once its task's roles are written (task_roles).
+    role = task_workflow.role_of(store, agent, project_path)
     provider = providers.get(agent.provider)
     if agent.owned_paths and not getattr(provider, "enforces_ownership", False):
         raise TurnRefused(OWNERSHIP_UNENFORCED.format(provider=agent.provider))
@@ -248,6 +269,8 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
         note = "the repository had no commits: created an empty initial commit to branch from"
         store.add_event(run.id, agent.id, "info", note)
     writable = prepare_workspace(agent, project)
+    if task_roles(store, agent, project):
+        role = task_workflow.role_of(store, agent, project_path)
     scratch = config.run_dir(run.id)
     scratch.mkdir(exist_ok=True)
     resolved = loadout.resolve(
