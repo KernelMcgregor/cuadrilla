@@ -8,6 +8,7 @@ import type { ServiceStatus } from "../src/main/service";
 import { asLedger, money, tokenCount } from "../src/renderer/ledger/ledger";
 import { LedgerPanel, REFRESH_MS } from "../src/renderer/ledger/LedgerPanel";
 import { agent, live } from "./fixtures/live";
+import { fakeTerminal } from "./fixtures/terminal";
 
 const RUNNING: ServiceStatus = {
   state: "running",
@@ -77,6 +78,7 @@ beforeEach(() => {
         return () => {};
       },
     },
+    terminal: fakeTerminal().api,
   };
 });
 

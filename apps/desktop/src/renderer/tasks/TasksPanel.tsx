@@ -1,9 +1,12 @@
 // The Tasks panel: every project's agents as a live tree, each with its status, model, context
-// and whether it waits on you, the actions agentd already has for one agent, and a new task.
+// and whether it waits on you, the actions agentd already has for one agent, a terminal in its
+// worktree, and a new task.
 
 import { useState, type FormEvent } from "react";
 
+import { useReveal } from "../layout/reveal";
 import { Menu } from "../Menu";
+import { openTerminal } from "../terminal/selection";
 import { NewTaskDialog } from "./NewTaskDialog";
 import type { AgentView, LiveState, ProviderView } from "./state";
 import { agentTree, contextLabel, statusOf, waitingOnYou } from "./tree";
@@ -91,6 +94,7 @@ function AgentRow({
 }) {
   const [mode, setMode] = useState<Mode>({ kind: "idle" });
   const [error, setError] = useState<string | null>(null);
+  const reveal = useReveal();
   const status = statusOf(agent);
   const context = contextLabel(agent.context);
   const nameId = `agent-${agent.id}-name`;
@@ -138,6 +142,7 @@ function AgentRow({
             ["Compact", () => run(async () => void (await call("compact")))],
             ["Archive", archive],
             ["Change model", () => setMode({ kind: "model" })],
+            ["Open terminal", () => run(() => openTerminal(agent.id, () => reveal("terminal")))],
           ]}
         />
       </div>

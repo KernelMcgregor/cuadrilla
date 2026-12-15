@@ -9,6 +9,10 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- The desktop app's Terminal panel: **Open terminal** in an agent's menu opens a shell in its
+  worktree, one per agent, as a tab. The shells run in the app's main process, so a reload of
+  the window keeps them and their output; a tab is marked when its terminal asks for attention
+  (OSC 9 or OSC 777).
 - The desktop app's Token ledger panel: the recorded spend per task, agent and day, the week's
   spend against a weekly limit you enter in USD, and a flag for a lead whose context keeps
   growing ([apps/desktop/README.md](apps/desktop/README.md)). The service gives it through

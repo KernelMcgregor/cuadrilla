@@ -554,3 +554,54 @@ button {
 .statusbar .error {
   color: var(--bad);
 }
+
+/* The Terminal panel: a tab per terminal, then the selected one filling the rest. */
+.terminals {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.terminal-tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+
+.terminal-tab {
+  display: flex;
+  align-items: center;
+}
+
+.terminal-tab button {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  padding: 4px 6px;
+}
+
+.terminal-tab[data-selected="true"] button {
+  color: var(--fg);
+}
+
+.terminal-tab .attention {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--busy);
+}
+
+.terminal-tab .exited {
+  color: var(--muted);
+}
+
+.terminal-view {
+  flex: 1;
+  min-height: 0;
+  padding: 4px;
+  background: #000;
+}

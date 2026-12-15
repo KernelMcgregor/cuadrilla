@@ -87,8 +87,8 @@ orchestrator, an archived agent) is at the top. Archived agents are not shown.
 - **Context:** how full its conversation is, or "compacted".
 - **"Waiting on you":** a badge while it has a question open for you.
 
-The `⋯` menu of a row stops the agent, compacts its conversation, archives it, or changes its
-model and effort. An empty model or effort goes back to the default. To archive an agent with
+The `⋯` menu of a row stops the agent, compacts its conversation, archives it, changes its
+model and effort, or opens its terminal. An empty model or effort goes back to the default. To archive an agent with
 unmerged work, you confirm first. While the service is not running, the tree is dimmed: it may
 be out of date.
 
@@ -100,6 +100,25 @@ branch. The dialog has these fields:
 - **Workflow:** only the default until workflow files exist.
 - **Base branch:** starts at the project's own, and follows the project you pick until you
   edit it.
+
+## The Terminal panel
+
+**Open terminal** in an agent's `⋯` menu opens a shell in its working directory (its worktree,
+or the checkout it shares) and shows the Terminal panel. Each agent has one shell; opening it
+again shows the same one. The shell doesn't affect the agent: its turns go on as before.
+
+- **The shell** is your `$SHELL` (else `zsh` on macOS, `bash` elsewhere), with the app's
+  environment, so `openfleet` in it uses the app's home.
+- **Tabs:** one per open terminal. A dot marks a terminal that asked for your attention with an
+  OSC 9 or OSC 777 notification (its text is the tab's tooltip) until you show it. A tab whose
+  shell ended says "exited"; `×` closes a terminal and ends its shell.
+- **Reloads:** the shells run in the main process (`src/main/terminals.ts`, with node-pty), which
+  keeps the latest 256 KiB of each one's output. A reload of the window, or another centre tab
+  shown meanwhile, loses nothing. Quitting the app ends them.
+
+The main process takes the directory from the live state, never from the page. node-pty
+1.1.0's macOS prebuilds lack the execute bit on their `spawn-helper`; the main process restores
+it before the first shell (`src/main/pty.ts`).
 
 ## The Token ledger panel
 
@@ -124,7 +143,7 @@ budgets").
 
 ```sh
 pnpm --filter @openfleet/desktop lint       # tsc
-pnpm --filter @openfleet/desktop test       # Vitest: supervisor, settings, layout (jsdom)
+pnpm --filter @openfleet/desktop test       # Vitest: supervisor, settings, layout, terminals (jsdom)
 pnpm --filter @openfleet/desktop test:e2e   # build, then Playwright: the app against the real service
 ```
 

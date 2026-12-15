@@ -22,6 +22,13 @@ export interface AgentView {
   effort: string | null;
   parent_id: string | null;
   status: AgentStatus;
+  /** Its working directory: its own worktree, or the checkout it shares. */
+  cwd: string;
+  branch: string | null;
+  /** The provider's conversation, null before its first turn. */
+  session_id: string | null;
+  /** The user has it taken over: no turn of it starts until it is handed back. */
+  paused_by_user: boolean;
   /** Its agents (at any depth) with a turn running or queued. */
   children_running: number;
   queued_runs: number;

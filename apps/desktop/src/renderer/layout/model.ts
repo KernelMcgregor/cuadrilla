@@ -90,6 +90,12 @@ export function setActive(layout: Layout, id: PanelId): Layout {
   return { ...layout, areas: { ...layout.areas, [area]: { ...layout.areas[area], active: id } } };
 }
 
+/** Shows a panel wherever it is: the active one of its area, and unfolded. */
+export function revealPanel(layout: Layout, id: PanelId): Layout {
+  const shown = setActive(layout, id);
+  return shown.collapsed.includes(id) ? toggleCollapsed(shown, id) : shown;
+}
+
 export function resize(layout: Layout, side: Side, px: number): Layout {
   return { ...layout, widths: { ...layout.widths, [side]: clampWidth(px) } };
 }

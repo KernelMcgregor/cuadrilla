@@ -4,3 +4,4 @@ packages:
   - services/*
 allowBuilds:
   electron: true
+  node-pty: true

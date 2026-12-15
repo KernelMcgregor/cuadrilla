@@ -8,6 +8,7 @@ import {
   PANEL_IDS,
   parseLayout,
   resize,
+  revealPanel,
   setActive,
   toggleCollapsed,
   type Layout,
@@ -107,6 +108,14 @@ describe("setActive, resize and toggleCollapsed", () => {
     const folded = toggleCollapsed(DEFAULT_LAYOUT, "issues");
     expect(folded.collapsed).toEqual(["issues"]);
     expect(toggleCollapsed(folded, "issues").collapsed).toEqual([]);
+  });
+
+  it("reveals a panel: active in its area and unfolded", () => {
+    const moved = toggleCollapsed(movePanel(DEFAULT_LAYOUT, "terminal", "right"), "terminal");
+    const shown = revealPanel(setActive(moved, "bus"), "terminal");
+    expect(shown.areas.right.active).toBe("terminal");
+    expect(shown.collapsed).toEqual([]);
+    expect(revealPanel(DEFAULT_LAYOUT, "terminal").areas.centre.active).toBe("terminal");
   });
 });
 

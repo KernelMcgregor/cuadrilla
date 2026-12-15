@@ -1,0 +1,240 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  findAgent,
+  OscWatcher,
+  SCROLLBACK_LIMIT,
+  type AgentInfo,
+  type Pty,
+  type SpawnOptions,
+  type TerminalDeps,
+  type TerminalInfo,
+  TerminalManager,
+} from "../src/main/terminals";
+
+class FakePty implements Pty {
+  pid = 4242;
+  written: string[] = [];
+  sizes: [number, number][] = [];
+  killed = false;
+  private data: ((chunk: string) => void)[] = [];
+  private exit: ((event: { exitCode: number }) => void)[] = [];
+
+  constructor(
+    readonly file: string,
+    readonly args: string[],
+    readonly options: SpawnOptions,
+  ) {}
+
+  onData(listener: (chunk: string) => void) {
+    this.data.push(listener);
+  }
+  onExit(listener: (event: { exitCode: number }) => void) {
+    this.exit.push(listener);
+  }
+  write(data: string) {
+    this.written.push(data);
+  }
+  resize(cols: number, rows: number) {
+    this.sizes.push([cols, rows]);
+  }
+  kill() {
+    this.killed = true;
+  }
+  emit(chunk: string) {
+    for (const listener of this.data) listener(chunk);
+  }
+  end(exitCode: number) {
+    for (const listener of this.exit) listener({ exitCode });
+  }
+}
+
+const AGENTS: Record<string, AgentInfo> = {
+  "fix-login-3f2a": {
+    id: "fix-login-3f2a",
+    name: "fix login",
+    cwd: "/work/my-app/.orch/worktrees/fix-login-3f2a",
+  },
+  "no-dir-1a2b": { id: "no-dir-1a2b", name: "gone", cwd: "/nowhere" },
+};
+
+function setup(env: Record<string, string> = { SHELL: "/bin/zsh", HOME: "/home/dev" }) {
+  const ptys: FakePty[] = [];
+  const data: [string, string][] = [];
+  const changes: TerminalInfo[][] = [];
+  const deps: TerminalDeps = {
+    spawn: (file, args, options) => {
+      const pty = new FakePty(file, args, options);
+      ptys.push(pty);
+      return pty;
+    },
+    isDirectory: (path) => path !== "/nowhere",
+    env,
+    platform: "darwin",
+  };
+  const manager = new TerminalManager(deps, (id) => AGENTS[id] ?? null, {
+    data: (id, chunk) => data.push([id, chunk]),
+    changed: (list) => changes.push(list),
+  });
+  return { manager, ptys, data, changes };
+}
+
+describe("TerminalManager", () => {
+  it("opens the user's shell in the agent's worktree", () => {
+    const { manager, ptys, changes } = setup({
+      SHELL: "/bin/zsh",
+      HOME: "/home/dev",
+      ELECTRON_RUN_AS_NODE: "1",
+      ORCH_HOME: "/tmp/home",
+    });
+
+    const opened = manager.open("fix-login-3f2a");
+
+    expect(opened).toMatchObject({ agentId: "fix-login-3f2a", title: "fix login", exited: false });
+    const [pty] = ptys;
+    expect(pty.file).toBe("/bin/zsh");
+    expect(pty.options.cwd).toBe(AGENTS["fix-login-3f2a"].cwd);
+    expect(pty.options.env).toMatchObject({ TERM: "xterm-256color", ORCH_HOME: "/tmp/home" });
+    expect(pty.options.env.ELECTRON_RUN_AS_NODE).toBeUndefined();
+    expect(changes.at(-1)).toEqual([opened]);
+  });
+
+  it("falls back to the platform's shell", () => {
+    const { manager, ptys } = setup({ HOME: "/home/dev" });
+    manager.open("fix-login-3f2a");
+    expect(ptys[0].file).toBe("/bin/zsh");
+  });
+
+  it("gives back the agent's live terminal instead of a second one", () => {
+    const { manager, ptys } = setup();
+    const first = manager.open("fix-login-3f2a");
+    expect(manager.open("fix-login-3f2a").id).toBe(first.id);
+    expect(ptys).toHaveLength(1);
+  });
+
+  it("refuses an unknown agent and a worktree that is not there", () => {
+    const { manager, ptys } = setup();
+    expect(() => manager.open("nobody")).toThrow("no agent nobody");
+    expect(() => manager.open("no-dir-1a2b")).toThrow("/nowhere is not a directory");
+    expect(ptys).toHaveLength(0);
+  });
+
+  it("passes input and sizes to the shell, and pushes its output", () => {
+    const { manager, ptys, data } = setup();
+    const { id } = manager.open("fix-login-3f2a");
+
+    manager.write(id, "pwd\r");
+    manager.resize(id, 120, 40);
+    ptys[0].emit("/work/my-app\r\n");
+
+    expect(ptys[0].written).toEqual(["pwd\r"]);
+    expect(ptys[0].sizes).toEqual([[120, 40]]);
+    expect(data).toEqual([[id, "/work/my-app\r\n"]]);
+  });
+
+  it("keeps the latest output for a renderer that comes back", () => {
+    const { manager, ptys } = setup();
+    const { id } = manager.open("fix-login-3f2a");
+    ptys[0].emit("a".repeat(SCROLLBACK_LIMIT));
+    ptys[0].emit("tail");
+
+    const scrollback = manager.attach(id);
+
+    expect(scrollback).toHaveLength(SCROLLBACK_LIMIT);
+    expect(scrollback.endsWith("tail")).toBe(true);
+  });
+
+  it("raises attention on a notification and clears it once seen", () => {
+    const { manager, ptys } = setup();
+    const { id } = manager.open("fix-login-3f2a");
+
+    ptys[0].emit("done\x1b]9;Build finished\x07");
+    expect(manager.list()[0].attention).toBe("Build finished");
+
+    manager.seen(id);
+    expect(manager.list()[0].attention).toBeNull();
+  });
+
+  it("records the shell's exit, starts anew on the next open, and closes", () => {
+    const { manager, ptys } = setup();
+    const first = manager.open("fix-login-3f2a");
+    ptys[0].end(130);
+    expect(manager.list()).toEqual([{ ...first, exited: true, exitCode: 130 }]);
+
+    const second = manager.open("fix-login-3f2a");
+    expect(second.id).not.toBe(first.id);
+    expect(manager.list().map((t) => t.id)).toEqual([second.id]);
+
+    manager.close(second.id);
+    expect(ptys[1].killed).toBe(true);
+    expect(manager.list()).toEqual([]);
+  });
+
+  it("kills every shell when the app quits", () => {
+    const { manager, ptys } = setup();
+    manager.open("fix-login-3f2a");
+    manager.closeAll();
+    expect(ptys[0].killed).toBe(true);
+    expect(manager.list()).toEqual([]);
+  });
+
+  it("ignores calls for a terminal that is gone", () => {
+    const { manager } = setup();
+    expect(() => manager.write("t-9", "x")).not.toThrow();
+    expect(manager.attach("t-9")).toBe("");
+  });
+});
+
+describe("findAgent", () => {
+  const state = {
+    projects: [
+      { name: "my-app", agents: [{ id: "fix-login-3f2a", name: "fix login", cwd: "/w/a" }] },
+      { name: "other", agents: [{ id: "b-1", name: "b", cwd: null }] },
+    ],
+  };
+
+  it("finds an agent's name and directory in any project", () => {
+    expect(findAgent(state, "fix-login-3f2a")).toEqual({
+      id: "fix-login-3f2a",
+      name: "fix login",
+      cwd: "/w/a",
+    });
+    expect(findAgent(state, "b-1")).toEqual({ id: "b-1", name: "b", cwd: null });
+  });
+
+  it("answers null for an unknown agent or no state yet", () => {
+    expect(findAgent(state, "nobody")).toBeNull();
+    expect(findAgent(null, "b-1")).toBeNull();
+    expect(findAgent({ projects: "x" }, "b-1")).toBeNull();
+  });
+});
+
+describe("OscWatcher", () => {
+  it("reads OSC 9 and OSC 777 notifications ended by BEL or ST", () => {
+    const watcher = new OscWatcher();
+    expect(watcher.push("x\x1b]9;Tests passed\x07y")).toEqual(["Tests passed"]);
+    expect(watcher.push("\x1b]777;notify;Claude;Needs your input\x1b\\")).toEqual([
+      "Claude: Needs your input",
+    ]);
+    expect(watcher.push("\x1b]777;notify;Only a title\x07")).toEqual(["Only a title"]);
+  });
+
+  it("joins a sequence split across chunks", () => {
+    const watcher = new OscWatcher();
+    expect(watcher.push("out\x1b")).toEqual([]);
+    expect(watcher.push("]9;Wai")).toEqual([]);
+    expect(watcher.push("ting\x1b")).toEqual([]);
+    expect(watcher.push("\\more")).toEqual(["Waiting"]);
+  });
+
+  it("ignores progress reports, titles and other sequences", () => {
+    const watcher = new OscWatcher();
+    expect(watcher.push("\x1b]9;4;1;50\x07\x1b]0;my title\x07\x1b]777;other;x\x07")).toEqual([]);
+  });
+
+  it("drops an unterminated sequence that grows too long", () => {
+    const watcher = new OscWatcher();
+    watcher.push("\x1b]9;" + "x".repeat(10_000));
+    expect(watcher.push("\x07\x1b]9;next\x07")).toEqual(["next"]);
+  });
+});
