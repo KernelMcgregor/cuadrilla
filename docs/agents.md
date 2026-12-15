@@ -15,7 +15,9 @@ a role with `lead: true`: the orchestrator and the project leads.
 
 ## MCP tools
 
-Lead roles get the `orch` MCP server. The CLI of each lead agent, and `openfleet chat`, start it
+Every agent gets the `orch` MCP server. An agent whose role is not a lead role sees only its
+three messaging tools (`post_message`, `read_inbox`, `list_team`), and its provider allows only
+those; so does an agent the server cannot find. The CLI of each agent, and `openfleet chat`, start it
 as `<python> -m agentd.mcp_server` with the tool's own Python, never through the command
 (`openfleet mcp serve` runs the same server by hand; there is no need to). An agent's own id reaches the server in
 `ORCH_AGENT_ID`: agents it starts become its children, and a project lead is confined to its
@@ -38,6 +40,9 @@ can act on every project.
 | `get_agent(agent_id, result_chars, result_offset, run_id, max_commits, max_status)` | one agent in detail: result, commits, changes, overrides, queue, usage of the last 10 turns, `capabilities` |
 | `agent_log(agent_id, tail, event_chars, max_chars, event_id)` | recent events, one line each |
 | `stop_agent(agent_id)` | stop running and queued turns |
+| `post_message(to, body, blocking, attachment, contract)` | message a team member (every agent); see [Messages](#messages) |
+| `read_inbox()` | your waiting messages, oldest first; read in a turn, each is returned once (every agent) |
+| `list_team()` | whom you may message, with role, status and parent (every agent) |
 | `archive_agent(agent_id, confirm, restore)` | archive (unmerged work only with `confirm`), or restore |
 | `request_decision(question, options, recommendation, item)` | ask the owner (headless lead roles only); `item`: the board item it blocks |
 | `withdraw_decision(decision_id)` | close an open decision: your own; a lead also its project's, the orchestrator any |
@@ -83,6 +88,28 @@ of them, and `last_status`, the server's status as the CLI reported it at the ag
 turn, such as `connected`, `failed` or `needs-auth`, `skipped: DOCS_DB_URL is not set` for a
 server left out, or `null`); `list_agents` only the names that are
 on. Agents have no MCP tool to add or remove MCP servers: that is the owner's alone.
+
+## Messages
+
+Agents message their team with `post_message`; the message waits in the recipient's inbox,
+which `read_inbox` reads. Who may message whom (the caller is the agent in `ORCH_AGENT_ID`):
+
+- every agent: its parent and the agents with the same parent;
+- a lead, as well: every agent below it;
+- never an agent of another project, nor the orchestrator, and never yourself.
+
+`list_team` lists exactly these agents. A message outside them is refused.
+
+- **Body:** at most 2,000 characters. A longer one is refused; write it to a file under
+  `.agents/notes/` and send its path as `attachment`.
+- **Blocking:** `blocking=true` marks a message whose answer the sender needs to go on. An agent
+  that is not a lead may send 5 (withdrawn ones not counted); the sixth is refused with the
+  advice to send it queued or ask its lead. Leads have no such budget.
+- **Contract:** `contract=true` marks a message that fixes an interface others rely on.
+
+`read_inbox` returns the waiting messages, oldest first: `id`, `from`, `body`, `blocking`,
+`at`, and `attachment` and `contract` when set. Read in a turn, they count as delivered by that
+turn and are not returned again.
 
 ## Turns and the queue
 

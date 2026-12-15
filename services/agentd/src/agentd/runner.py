@@ -246,7 +246,7 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
             agent, project, role, bot_coauthor=settings.bot_coauthor(store)
         ),
         scratch=scratch,
-        mcp=mcp_server(agent) if role.lead else None,
+        mcp=mcp_server(agent),  # every agent; one that is not a lead gets the messaging tools
         lead=role.lead,
         output_schema=None if compact else run.output_schema,
         writable_dirs=writable,

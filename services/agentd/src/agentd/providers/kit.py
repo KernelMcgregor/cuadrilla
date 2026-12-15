@@ -20,9 +20,12 @@ from .base import Event, McpServer, RunContext, wired_servers
 # ways round.
 from .locate import run_cli as run_cli
 
-# openfleet's own MCP server (`mcp__orch__…`), in every lead's turn; a capability's server of
+# openfleet's own MCP server (`mcp__orch__…`), in every agent's turn; a capability's server of
 # that name is left out.
 OWN_SERVER = "orch"
+# Its only tools in the turn of an agent that is not a lead (the server keeps only these for
+# such a caller; the providers allow only these).
+MESSAGING_TOOLS = ("post_message", "read_inbox", "list_team")
 
 
 # A provider's model list and its note (shown next to the picker; None: nothing to say).

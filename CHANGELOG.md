@@ -9,6 +9,11 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- Messaging for every agent. Every agent now gets the `orch` MCP server; one that is not a
+  lead sees only the new `post_message`, `read_inbox` and `list_team` tools. An agent may
+  message its parent and siblings, and a lead every agent below it; a body is at most 2,000
+  characters (longer ones go in a file under `.agents/notes/`), and a worker may send 5
+  blocking messages ([agents.md](docs/agents.md#messages)).
 - File ownership in a shared worktree. `spawn_agent` takes `owned_paths`, the paths a worker
   may edit in the worktree it shares with its lead; Write and Edit outside them are refused as
   they happen, with the reason (Claude only, by a `PreToolUse` hook)

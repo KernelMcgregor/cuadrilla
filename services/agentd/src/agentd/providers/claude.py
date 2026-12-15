@@ -411,8 +411,9 @@ class ClaudeProvider:
             argv += ["--mcp-config", str(ctx.mcp_config)]
         elif servers:
             argv += ["--mcp-config", json.dumps({"mcpServers": servers})]
-        if ctx.mcp:
-            argv += ["--allowedTools", "mcp__orch"]
+        if ctx.mcp:  # an agent that is not a lead: the messaging tools only
+            own = (f"mcp__{OWN_SERVER}__{name}" for name in kit.MESSAGING_TOOLS)
+            argv += ["--allowedTools", f"mcp__{OWN_SERVER}" if ctx.lead else ",".join(own)]
         if ctx.output_schema:
             argv += ["--json-schema", json.dumps(ctx.output_schema)]
         stdin = ctx.prompt
