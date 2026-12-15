@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 from pathlib import Path
 
 import pytest
@@ -269,3 +270,29 @@ def test_cli_edit_validate_rm(project: str) -> None:
 
 def project_repo(name: str) -> str:
     return Orchestrator().project(name).path
+
+
+# The page
+
+STATIC = Path(__file__).resolve().parent.parent / "src" / "agentd" / "web" / "static"
+
+
+def test_memory_js_exports_only_the_dialog() -> None:
+    """One IIFE: no top-level name of its own clashes with app.js (a classic script shares
+    the page's global scope)."""
+    source = (STATIC / "memory.js").read_text()
+    assert re.findall(r"^(?:const|let|var|function|class)\s", source, re.MULTILINE) == []
+    assert "window.MemoryDialog = { open, setup };" in source
+
+
+def test_app_js_works_without_memory_js() -> None:
+    """A page whose memory.js failed to load keeps working: app.js names MemoryDialog only
+    behind optional chaining."""
+    source = (STATIC / "app.js").read_text()
+    uses = [line for line in source.splitlines() if "MemoryDialog" in line]
+    assert len(uses) == 2 and all("MemoryDialog?." in line for line in uses)
+
+
+def test_the_page_has_the_memory_dialogs(client: TestClient) -> None:
+    page = client.get("/").text
+    assert 'id="memoryDialog"' in page and 'id="memoryEntryDialog"' in page

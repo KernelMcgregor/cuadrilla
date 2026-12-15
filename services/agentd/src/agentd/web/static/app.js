@@ -337,7 +337,7 @@ function renderNav() {
       button('ghost icon', 'chat', '', () => select(leadOf(project)?.id || `lead:${project.name}`), 'Talk to the project lead'),
       button('ghost icon', 'plus', '', () => openAgentDialog(project), 'New agent'),
       button('ghost icon', 'board', '', () => openBoard(project.name), 'Task board'),
-      button('ghost icon', 'memory', '', () => window.MemoryDialog.open(project.name), 'Memory: user, project and private'),
+      button('ghost icon', 'memory', '', () => window.MemoryDialog?.open(project.name), 'Memory: user, project and private'),
       button('ghost icon', 'archive', '', () => archiveSafe(project), 'Archive every finished agent whose work is safe'),
       button('ghost icon', 'x', '', () => removeProject(project), 'Remove project'));
     head.append(toggle, actions);
@@ -2988,7 +2988,7 @@ $('themeButton').onclick = () => {
 $('settingsButton').onclick = openSettings;
 for (const spec of Object.values(LIST_DIALOGS)) setupListDialog(spec);
 setupBoard();
-window.MemoryDialog.setup();
+window.MemoryDialog?.setup();  // absent when memory.js failed to load
 window.addEventListener('pagehide', () => flushSetup(true));
 function applyAppRequest(request) {
   if (appRequest === null || !request || !(request.id > appRequest)) return;
