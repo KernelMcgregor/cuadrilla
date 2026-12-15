@@ -153,6 +153,13 @@ async function main(): Promise<void> {
   preview("reload", (id) => previews.reload(tabId(id)));
   preview("select", (id) => previews.select(tabId(id)));
   preview("close", (id) => previews.close(tabId(id)));
+  // Only from the window, which is yours: an agent never shares a tab with itself.
+  const agentId = (agent: unknown): string => {
+    if (!isText(agent) || agent === "") throw new Error("share a tab with an agent's id");
+    return agent;
+  };
+  preview("share", (id, agent) => previews.share(tabId(id), agentId(agent)));
+  preview("unshare", (id, agent) => previews.unshare(tabId(id), agentId(agent)));
   preview("place", (rect, device) => previews.place(asRect(rect), asSize(device)));
   preview("hide", () => previews.hide());
 

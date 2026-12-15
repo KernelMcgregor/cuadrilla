@@ -117,6 +117,22 @@ test("an agent opens its preview, screenshots it, and can't read an unshared tab
     const listed = await call("list_pages", {});
     expect(listed.content[0].text).not.toContain("?yours");
 
+    // Once you share it, the agent can read it; once you stop, it can't.
+    await page.evaluate(([id, agent]) => window.openfleet.preview.share(id, agent), [
+      yours,
+      agent,
+    ] as const);
+    const shared = await call("read_page", { page: yours });
+    expect(shared.isError, shared.content[0].text).toBeUndefined();
+    const sharedList = await call("list_pages", {});
+    expect(sharedList.content[0].text).toContain(`${yours}  `);
+    expect(sharedList.content[0].text).toContain("(shared with you by the user)");
+    await page.evaluate(([id, agent]) => window.openfleet.preview.unshare(id, agent), [
+      yours,
+      agent,
+    ] as const);
+    expect((await call("read_page", { page: yours })).isError).toBe(true);
+
     // A caller signed with anything but the app's secret gets nothing.
     const forged = await fetch(url, {
       method: "POST",

@@ -235,7 +235,8 @@ button {
   box-shadow: 0 4px 16px rgb(0 0 0 / 0.15);
 }
 
-.menu [role="menuitem"] {
+.menu [role="menuitem"],
+.menu [role="menuitemcheckbox"] {
   background: none;
   border: 0;
   text-align: left;
@@ -244,8 +245,20 @@ button {
 }
 
 .menu [role="menuitem"]:hover,
-.menu [role="menuitem"]:focus-visible {
+.menu [role="menuitem"]:focus-visible,
+.menu [role="menuitemcheckbox"]:hover,
+.menu [role="menuitemcheckbox"]:focus-visible {
   background: var(--line);
+}
+
+.menu [role="menuitemcheckbox"]::before {
+  display: inline-block;
+  width: 1.2em;
+  content: "";
+}
+
+.menu [role="menuitemcheckbox"][aria-checked="true"]::before {
+  content: "✓";
 }
 
 /* The Tasks panel: each project's agents as a tree. */
@@ -470,6 +483,16 @@ button {
   border: 1px solid transparent;
   border-bottom: 0;
   border-radius: 6px 6px 0 0;
+}
+
+/* The agent that opened a tab, after its name. */
+.preview-owner {
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--line);
+  color: var(--muted);
+  font-size: 0.85em;
 }
 
 .preview-tab[data-active="true"] {

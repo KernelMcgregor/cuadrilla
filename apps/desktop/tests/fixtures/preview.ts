@@ -78,6 +78,18 @@ export function fakePreview(): FakePreview {
       if (wasActive && next) activate(next.id);
       push();
     }),
+    share: vi.fn(async (id: string, agent: string) => {
+      record("share", [id, agent]);
+      const tab = find(id);
+      if (!tab.sharedWith.includes(agent)) tab.sharedWith = [...tab.sharedWith, agent];
+      push();
+    }),
+    unshare: vi.fn(async (id: string, agent: string) => {
+      record("unshare", [id, agent]);
+      const tab = find(id);
+      tab.sharedWith = tab.sharedWith.filter((other) => other !== agent);
+      push();
+    }),
     place: vi.fn(async (area: Rect, device: Size | null) => {
       record("place", [area, device]);
       fake.placed = { area, device };

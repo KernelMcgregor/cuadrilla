@@ -142,6 +142,11 @@ doesn't get them.
   page outside any window has nothing to render into on Linux, so it can't be captured there. A tab you open is shared with no agent. Asking about any other tab
   gets `not shared with you`, whether that tab exists or not.
 - A window opened by an agent's page belongs to that agent too, and also opens in the background.
+- **Sharing:** a tab an agent opened shows the agent's name. The **Share** menu in the bar lists
+  every agent but the tab's own, with a check mark on those it is shared with: pick one to
+  share the active tab with it, or to stop. The button says how many it is shared with
+  (`Shared (2)`). A shared tab can be used as well as read: share a signed-in tab only with an
+  agent you'd let act on that account.
 
 ## Checks
 
