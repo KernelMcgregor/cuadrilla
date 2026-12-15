@@ -1,4 +1,4 @@
-"""Requests to the open window of `spartito app` (app_open.py) and /api/state carrying them."""
+"""Requests to the open window of `openfleet app` (app_open.py) and /api/state carrying them."""
 
 from __future__ import annotations
 
@@ -9,9 +9,9 @@ import time
 import pytest
 from starlette.testclient import TestClient
 
-from orchestrator import app_open, config
-from orchestrator.service import Orchestrator
-from orchestrator.web.app import app
+from agentd import app_open, config
+from agentd.service import Orchestrator
+from agentd.web.app import app
 
 
 def request_file():

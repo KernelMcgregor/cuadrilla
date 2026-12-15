@@ -1,4 +1,4 @@
-"""No test may reach a real Spartito home: a pytest plugin, loaded by conftest.py (and with
+"""No test may reach a real openfleet home: a pytest plugin, loaded by conftest.py (and with
 `-p home_guard` by the nested runs of test_home_guard.py).
 
 Three layers, all at session level, outside the `monkeypatch` fixture, so that a test that
@@ -38,7 +38,7 @@ from pathlib import Path
 
 import pytest
 
-from orchestrator import config as orch_config
+from agentd import config as orch_config
 
 # The real homes, os.pathsep-separated: set by the first pytest process of a run, inherited
 # by its xdist workers and by every child of a test (a nested pytest adds its own ORCH_HOME).
@@ -53,7 +53,7 @@ INTERRUPTIONS = (KeyboardInterrupt, SystemExit, GeneratorExit)
 
 
 class RealHomeError(RuntimeError):
-    """A test resolved a real Spartito home."""
+    """A test resolved a real openfleet home."""
 
 
 class HomeGuardFailure(Exception):
@@ -108,7 +108,7 @@ def real_home_of(path: Path) -> Path | None:
 def refuse_real(path: Path) -> None:
     if real_home_of(path) is not None:
         raise RealHomeError(
-            f"a test resolved a real Spartito home ({path}): tests run in a temporary "
+            f"a test resolved a real openfleet home ({path}): tests run in a temporary "
             "ORCH_HOME and must not undo the suite's environment patches"
         )
 
@@ -130,7 +130,7 @@ def pytest_configure(config: pytest.Config) -> None:
     homes.append(user_default_home())
     REAL_HOMES[:] = list(dict.fromkeys(homes))
     os.environ[REAL_HOMES_ENV] = os.pathsep.join(str(p) for p in REAL_HOMES)
-    session_home = Path(tempfile.mkdtemp(prefix="spartito-test-home-")).resolve()
+    session_home = Path(tempfile.mkdtemp(prefix="openfleet-test-home-")).resolve()
     SESSION.update(home=session_home, inherited=inherited)
     ALLOWED[:] = [session_home]
     os.environ["ORCH_HOME"] = str(session_home)
@@ -154,7 +154,7 @@ def home_problem() -> str:
     """What is wrong with the home config.home() would resolve now ("" if nothing)."""
     home = resolve_home()
     if real_home_of(home) is not None:
-        return f"the home is a real Spartito home: {home}"
+        return f"the home is a real openfleet home: {home}"
     if not any(home.is_relative_to(root) for root in ALLOWED):
         return f"the home is outside pytest's temporary directories: {home}"
     return ""

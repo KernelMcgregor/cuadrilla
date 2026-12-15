@@ -9,9 +9,9 @@ from pathlib import Path
 import pytest
 from starlette.testclient import TestClient
 
-from orchestrator.web.app import app
+from agentd.web.app import app
 
-STATIC = Path(__file__).resolve().parent.parent / "src" / "orchestrator" / "web" / "static"
+STATIC = Path(__file__).resolve().parent.parent / "src" / "agentd" / "web" / "static"
 
 
 @pytest.fixture

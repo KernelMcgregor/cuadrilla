@@ -121,8 +121,8 @@ def measure(roles: list[str], model: str | None, timeout: float, keep: bool) -> 
     tmp = Path(tempfile.mkdtemp(prefix="orch-loadout-")).resolve()
     os.environ["ORCH_HOME"] = str(tmp / "home")
     # Imported after ORCH_HOME is set; nothing may touch the live home.
-    from orchestrator import config
-    from orchestrator.service import Orchestrator
+    from agentd import config
+    from agentd.service import Orchestrator
 
     home = config.home().resolve()
     assert home.is_relative_to(tmp), f"ORCH_HOME {home} escapes {tmp}"

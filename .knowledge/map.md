@@ -1,7 +1,7 @@
 # Map of the agent runtime
 
 The short version of `docs/codebase-map.md`, for agents. The full map has line numbers and
-links. Paths are under `services/agentd/src/orchestrator/`; search for the symbol.
+links. Paths are under `services/agentd/src/agentd/`; search for the symbol.
 
 ## How a turn runs
 

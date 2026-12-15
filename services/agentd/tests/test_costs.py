@@ -19,13 +19,13 @@ from test_code_view import FAKE_DOM, page_functions, run_node
 from test_store import OLD_SCHEMA
 from typer.testing import CliRunner
 
-from orchestrator import cli, config, mcp_server
-from orchestrator.core import costs
-from orchestrator.errors import OrchestratorError
-from orchestrator.models import Agent, Project, RunStatus, Usage
-from orchestrator.service import Orchestrator
-from orchestrator.store import NOTIFICATION, Store
-from orchestrator.web.app import app
+from agentd import cli, config, mcp_server
+from agentd.core import costs
+from agentd.errors import OrchestratorError
+from agentd.models import Agent, Project, RunStatus, Usage
+from agentd.service import Orchestrator
+from agentd.store import NOTIFICATION, Store
+from agentd.web.app import app
 
 ZONE = "Europe/Berlin"  # UTC+1 in November: local midnight is 23:00 UTC the day before
 
@@ -487,7 +487,7 @@ def test_the_hard_stop_lets_the_parents_notification_turn_run(
 def test_a_failing_budget_check_lets_the_turn_run(
     orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from orchestrator import runner
+    from agentd import runner
 
     def broken(*args: object) -> None:
         raise sqlite3.OperationalError("database is locked")
@@ -761,7 +761,7 @@ def test_the_endpoint_is_get_only_behind_the_hosts_and_origins_guards(client: Te
 
 
 def test_the_page_builds_the_cost_url_and_texts() -> None:
-    source = "const CLI = 'spartito';\n" + page_functions(
+    source = "const CLI = 'openfleet';\n" + page_functions(
         "plural", "COST_PERIODS", "costUrl", "moneyText", "costCell", "costNotes", "budgetText"
     )
     cases = {
@@ -792,7 +792,7 @@ def test_the_page_builds_the_cost_url_and_texts() -> None:
 
 def test_the_page_renders_the_report_and_budgets_as_text_never_as_markup() -> None:
     source = (
-        "const CLI = 'spartito';\n"
+        "const CLI = 'openfleet';\n"
         + FAKE_DOM
         + page_functions(
             "el",
@@ -849,7 +849,7 @@ def test_the_page_renders_the_report_and_budgets_as_text_never_as_markup() -> No
     pill = result["budgets"]["children"][0]["children"][0]
     assert pill["cls"] == "pill budget-ok" and pill["text"] == "<i>odd</i>"
     assert any("<b>my-app</b>: $1.00 of $1.00 today (100 %)" in t for t in texts(result["budgets"]))
-    assert "`spartito budget set AMOUNT [-p PROJECT]`" in texts(result["none"])[1]
+    assert "`openfleet budget set AMOUNT [-p PROJECT]`" in texts(result["none"])[1]
 
 
 def test_the_page_builds_the_range_and_the_chart_data() -> None:

@@ -17,12 +17,12 @@ from pathlib import Path
 import pytest
 from starlette.testclient import TestClient
 
-from orchestrator import git
-from orchestrator.core import code_view
-from orchestrator.service import Orchestrator, OrchestratorError
-from orchestrator.web.app import app
+from agentd import git
+from agentd.core import code_view
+from agentd.service import Orchestrator, OrchestratorError
+from agentd.web.app import app
 
-STATIC = Path(__file__).resolve().parent.parent / "src" / "orchestrator" / "web" / "static"
+STATIC = Path(__file__).resolve().parent.parent / "src" / "agentd" / "web" / "static"
 ID = {"name": "t", "email": "t@example.com"}
 
 

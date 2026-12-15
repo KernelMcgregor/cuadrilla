@@ -24,14 +24,14 @@ from fakeprovider import FakeOpencode, opencode_runs
 from starlette.testclient import TestClient
 from typer.testing import CliRunner
 
-from orchestrator import cli, config, mcp_server, providers, roles, settings
-from orchestrator.core import availability, setup
-from orchestrator.errors import OrchestratorError
-from orchestrator.loadout import Loadout
-from orchestrator.models import Agent, RunStatus
-from orchestrator.providers import McpServer, RunContext, opencode
-from orchestrator.providers.base import Wiring
-from orchestrator.providers.opencode import OpencodeProvider
+from agentd import cli, config, mcp_server, providers, roles, settings
+from agentd.core import availability, setup
+from agentd.errors import OrchestratorError
+from agentd.loadout import Loadout
+from agentd.models import Agent, RunStatus
+from agentd.providers import McpServer, RunContext, opencode
+from agentd.providers.base import Wiring
+from agentd.providers.opencode import OpencodeProvider
 
 # The real lookup; conftest replaces the module attribute with a recorded answer.
 REAL_REQUEST_MODEL_LIST = opencode.request_model_list
@@ -39,7 +39,7 @@ REAL_REQUEST_MODEL_LIST = opencode.request_model_list
 PACKAGED = Loadout(strict_mcp=True, setting_sources=("project", "local"), slash_commands=False)
 # The same with `opencode_user_config = false`: the user's global opencode config left out.
 STRICT = replace(PACKAGED, slash_commands=True, opencode_user_config=False)
-OWN = McpServer(command="python", args=["-m", "orchestrator.mcp_server"], env={"A": "1"})
+OWN = McpServer(command="python", args=["-m", "agentd.mcp_server"], env={"A": "1"})
 DOCS_DB = {"command": "docs-db", "args": ["--db", "${DOCS_DB:-main}"], "env": {"URL": "${DB_URL}"}}
 REMOTE = {"type": "http", "url": "https://docs.example.com/mcp", "headers": {"X": "${TOKEN}"}}
 SHOW_HOME = 'printf "%s" "${XDG_CONFIG_HOME-(unset)}"'
@@ -446,7 +446,7 @@ def test_a_lead_gets_its_own_server_and_the_servers_are_translated(
     assert servers == {
         "orch": {
             "type": "local",
-            "command": ["python", "-m", "orchestrator.mcp_server"],
+            "command": ["python", "-m", "agentd.mcp_server"],
             "environment": {"A": "1", **home},
             "disabled": False,
             "cwd": "/w",
@@ -488,7 +488,7 @@ def test_a_value_the_cli_has_too_is_a_reference_but_the_agent_id(
     monkeypatch.setenv("ORCH_AGENT_ID", "fix-login-3f2a")
     own = McpServer(
         command="python",
-        args=["-m", "orchestrator.mcp_server"],
+        args=["-m", "agentd.mcp_server"],
         env={
             "XDG_DATA_HOME": "/home/me/.local/share",
             "ORCH_AGENT_ID": "fix-login-3f2a",
@@ -506,7 +506,7 @@ def test_a_value_the_cli_has_too_is_a_reference_but_the_agent_id(
         "XDG_DATA_HOME": "{env:XDG_DATA_HOME}",
         "ORCH_AGENT_ID": "fix-login-3f2a",
         "PATH": "{env:PATH}",  # the CLI gets the install directories on PATH too
-        "ORCH_HOME": "/elsewhere",  # not the CLI's: Spartito's own value
+        "ORCH_HOME": "/elsewhere",  # not the CLI's: openfleet's own value
     }
 
 
@@ -870,7 +870,7 @@ def test_a_lead_turn_has_the_orch_server_in_its_configuration(orch, opencode_tur
     servers = seen["servers"]
     assert list(servers) == ["orch"]
     assert servers["orch"]["type"] == "local"
-    assert servers["orch"]["command"][1:] == ["-m", "orchestrator.mcp_server"]
+    assert servers["orch"]["command"][1:] == ["-m", "agentd.mcp_server"]
     assert servers["orch"]["environment"]["ORCH_AGENT_ID"] == agent.id
     # The user's opencode config is kept (the default): one XDG_CONFIG_HOME for all.
     assert seen["server_config_home"] == {"orch": user_home} == {"orch": seen["config_home"]}
@@ -889,7 +889,7 @@ def test_a_projects_opencode_json_replaces_neither_the_shell_nor_the_orch_server
     orch, opencode_turns: str
 ) -> None:
     """The project's config loads after the OPENCODE_CONFIG file and before the content:
-    what Spartito must keep is in the content."""
+    what openfleet must keep is in the content."""
     leave_the_user_config_out()  # for the shell wrapper
     user_home = os.environ["XDG_CONFIG_HOME"]
     path = Path(orch.store.get_project(opencode_turns).path)
@@ -920,7 +920,7 @@ def test_a_projects_opencode_json_replaces_neither_the_shell_nor_the_orch_server
     assert seen["shell"] == str(config.agent_files_dir(agent.id) / opencode.SHELL_WRAPPER)
     assert seen["command_config_home"] == user_home  # the wrapper still restores it
     server = seen["servers"]["orch"]
-    assert server["command"][1:] == ["-m", "orchestrator.mcp_server"]
+    assert server["command"][1:] == ["-m", "agentd.mcp_server"]
     assert server["environment"]["ORCH_AGENT_ID"] == agent.id
     assert "EXTRA" not in server["environment"] and server["disabled"] is False
     # A project's instructions are added, as opencode does; the role prompt comes last.
@@ -1112,7 +1112,7 @@ def test_the_listing_describes_opencode(orch, monkeypatch: pytest.MonkeyPatch) -
 
 
 def cli_app_web():
-    from orchestrator.web.app import app
+    from agentd.web.app import app
 
     return app
 

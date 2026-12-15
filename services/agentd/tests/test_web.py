@@ -6,12 +6,12 @@ from pathlib import Path
 import pytest
 from starlette.testclient import TestClient
 
-from orchestrator import config, notify
-from orchestrator.core.views import QUEUE_LISTED
-from orchestrator.models import RunStatus
-from orchestrator.service import ORCHESTRATOR_ID, Orchestrator
-from orchestrator.store import NOTIFICATION, Store
-from orchestrator.web.app import app
+from agentd import config, notify
+from agentd.core.views import QUEUE_LISTED
+from agentd.models import RunStatus
+from agentd.service import ORCHESTRATOR_ID, Orchestrator
+from agentd.store import NOTIFICATION, Store
+from agentd.web.app import app
 
 ORIGIN = {"origin": "http://localhost"}
 
@@ -62,7 +62,7 @@ def test_the_page_and_the_state_carry_the_display_names(client: TestClient) -> N
         f'<body data-orchestrator-name="{config.ORCHESTRATOR_NAME}"'
         f' data-cli-name="{config.CLI_NAME}">' in page
     )
-    assert (state["project_name"], state["orchestrator_name"]) == ("Spartito", "Maestro")
+    assert (state["project_name"], state["orchestrator_name"]) == ("openfleet", "Maestro")
 
 
 def test_the_state_lists_the_roles_with_their_default_provider(client: TestClient) -> None:

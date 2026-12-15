@@ -1,4 +1,4 @@
-"""`spartito state`: backups made with SQLite's online backup API, their listing, and restoring
+"""`openfleet state`: backups made with SQLite's online backup API, their listing, and restoring
 one in place (core/state.py, Store.backup, Store.replace_from). Every test works in the
 temporary ORCH_HOME of conftest."""
 
@@ -16,13 +16,13 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from orchestrator import cli, config
-from orchestrator import store as store_module
-from orchestrator.core import state
-from orchestrator.errors import NeedsConfirmation, OrchestratorError
-from orchestrator.models import Agent, Project, RunStatus
-from orchestrator.service import Orchestrator
-from orchestrator.store import Store
+from agentd import cli, config
+from agentd import store as store_module
+from agentd.core import state
+from agentd.errors import NeedsConfirmation, OrchestratorError
+from agentd.models import Agent, Project, RunStatus
+from agentd.service import Orchestrator
+from agentd.store import Store
 
 ROOT = Path(__file__).resolve().parent.parent
 

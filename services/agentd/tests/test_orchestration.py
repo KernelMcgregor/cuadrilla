@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from orchestrator import git
-from orchestrator.models import Run, Usage
-from orchestrator.service import Orchestrator, OrchestratorError
+from agentd import git
+from agentd.models import Run, Usage
+from agentd.service import Orchestrator, OrchestratorError
 
 
 def finished(orch: Orchestrator, *agent_ids: str) -> list[dict]:
@@ -132,7 +132,7 @@ def test_stop_ends_running_and_queued_turns(orch: Orchestrator, project: str) ->
 
 
 # Imported by every Python process of the test that has its directory on PYTHONPATH: holds
-# the runner `python -m orchestrator.runner <HOLD_RUN>` in its start, before runner.py's
+# the runner `python -m agentd.runner <HOLD_RUN>` in its start, before runner.py's
 # `__main__` block, until the file HOLD_GO exists (at most a minute).
 HELD_START = """\
 import os, sys, time

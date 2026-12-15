@@ -14,12 +14,12 @@ from fakecapability import FAKE_TOOL
 from starlette.testclient import TestClient
 from typer.testing import CliRunner
 
-from orchestrator import capabilities, cli, config, mcp_server
-from orchestrator.core import availability
-from orchestrator.models import RunStatus
-from orchestrator.providers import locate
-from orchestrator.service import ORCHESTRATOR_ID, Orchestrator, OrchestratorError
-from orchestrator.web.app import app
+from agentd import capabilities, cli, config, mcp_server
+from agentd.core import availability
+from agentd.models import RunStatus
+from agentd.providers import locate
+from agentd.service import ORCHESTRATOR_ID, Orchestrator, OrchestratorError
+from agentd.web.app import app
 
 ORIGIN = {"origin": "http://localhost"}
 UNSEEN = capabilities.CHROME_UNSEEN

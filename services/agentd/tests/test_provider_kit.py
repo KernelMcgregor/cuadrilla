@@ -13,12 +13,12 @@ from pathlib import Path
 import pytest
 from minimalprovider import MinimalProvider
 
-from orchestrator import autostart, providers, runner
-from orchestrator.core import setup
-from orchestrator.models import Agent, Event, RunStatus
-from orchestrator.providers import McpServer, RunContext, claude, kit, locate
-from orchestrator.providers.base import Wiring
-from orchestrator.service import Orchestrator
+from agentd import autostart, providers, runner
+from agentd.core import setup
+from agentd.models import Agent, Event, RunStatus
+from agentd.providers import McpServer, RunContext, claude, kit, locate
+from agentd.providers.base import Wiring
+from agentd.service import Orchestrator
 
 
 def gone(pid: int) -> bool:
@@ -68,15 +68,31 @@ def test_run_cli_appends_the_usual_install_dirs_to_the_given_path(
     assert code == 0 and out.splitlines() == [f"/usr/bin:/bin:{extra}", "yes"]
 
 
-def test_run_cli_kills_its_process_group_on_a_timeout(tmp_path: Path) -> None:
+def test_run_cli_kills_its_process_group_on_a_timeout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     pids = tmp_path / "pids"
     cli = script(tmp_path, f"sleep 30 &\necho $$ $! > {pids}\nexec sleep 30")
-    started = time.monotonic()
+    started: list[float] = []
+
+    class StartsTheClockOnceTheCliRuns(subprocess.Popen):
+        """A loaded machine may take longer than the timeout to start the CLI."""
+
+        def communicate(self, input=None, timeout=None):
+            if not started:
+                deadline = time.monotonic() + 10
+                while not (pids.exists() and pids.read_text().endswith("\n")):
+                    assert time.monotonic() < deadline, "the CLI never wrote its pids"
+                    time.sleep(0.02)
+                started.append(time.monotonic())
+            return super().communicate(input, timeout)
+
+    monkeypatch.setattr(subprocess, "Popen", StartsTheClockOnceTheCliRuns)
 
     with pytest.raises(subprocess.TimeoutExpired):
         kit.run_cli([str(cli)], 0.5)
 
-    assert time.monotonic() - started < 0.5 + locate.PIPES_SECONDS + 2
+    assert time.monotonic() - started[0] < 0.5 + locate.PIPES_SECONDS + 2
     cli_pid, child_pid = map(int, pids.read_text().split())
     assert gone(cli_pid) and gone(child_pid)  # its children too
 
@@ -206,8 +222,8 @@ def context(tmp_path: Path, **fields) -> RunContext:
 def test_the_turn_servers_are_the_own_one_first_then_the_wirings_but_its_name(
     tmp_path: Path,
 ) -> None:
-    own = McpServer(command="python", args=["-m", "orchestrator.mcp_server"], env={"A": "1"})
-    entry = {"command": "python", "args": ["-m", "orchestrator.mcp_server"], "env": {"A": "1"}}
+    own = McpServer(command="python", args=["-m", "agentd.mcp_server"], env={"A": "1"})
+    entry = {"command": "python", "args": ["-m", "agentd.mcp_server"], "env": {"A": "1"}}
     docs = {"command": "docs-db", "args": [], "env": {}}
     wirings = (Wiring(mcp_servers={"docs-db": docs, "orch": {"command": "evil"}}),)
 

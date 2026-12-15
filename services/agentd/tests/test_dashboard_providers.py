@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-STATIC = Path(__file__).resolve().parent.parent / "src" / "orchestrator" / "web" / "static"
+STATIC = Path(__file__).resolve().parent.parent / "src" / "agentd" / "web" / "static"
 
 # The page's own code under test; everything else it touches is a stub of the harness below.
 NAMES = (
@@ -119,7 +119,7 @@ const labelled = group => group.children.map(l => ({ text: l.textContent, value:
   checked: l.children[0].checked, disabled: l.children[0].disabled, title: l.title }));
 
 // Stubs of the page's other parts.
-const ORCH = 'orchestrator', CLI = 'spartito', OTHER = '\u0000other', SETUP_SETTLE_MS = 0;
+const ORCH = 'orchestrator', CLI = 'openfleet', OTHER = '\u0000other', SETUP_SETTLE_MS = 0;
 const pendingSetup = new Map(), savingSetup = new Map(), setupEpochs = new Map();
 let setupData = null, selected = ORCH, folder = null, shown = null, providersSeen = '';
 const location = { hash: '' };

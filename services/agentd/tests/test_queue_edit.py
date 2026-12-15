@@ -12,11 +12,11 @@ import pytest
 from starlette.testclient import TestClient
 from typer.testing import CliRunner
 
-from orchestrator import cli, mcp_server, runner
-from orchestrator.models import RunStatus
-from orchestrator.service import Orchestrator, OrchestratorError
-from orchestrator.store import MESSAGE, NOTIFICATION, Store, pid_alive
-from orchestrator.web.app import app
+from agentd import cli, mcp_server, runner
+from agentd.models import RunStatus
+from agentd.service import Orchestrator, OrchestratorError
+from agentd.store import MESSAGE, NOTIFICATION, Store, pid_alive
+from agentd.web.app import app
 
 ORIGIN = {"origin": "http://localhost"}
 

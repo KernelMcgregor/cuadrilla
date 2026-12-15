@@ -12,8 +12,8 @@ import anyio
 import pytest
 from test_notifications import lead
 
-from orchestrator import board, mcp_server
-from orchestrator.service import ORCHESTRATOR_ID, Orchestrator, OrchestratorError
+from agentd import board, mcp_server
+from agentd.service import ORCHESTRATOR_ID, Orchestrator, OrchestratorError
 
 # Measured on master before the batch: the JSON of every tool in the listing (name,
 # description, inputSchema, outputSchema), summed.

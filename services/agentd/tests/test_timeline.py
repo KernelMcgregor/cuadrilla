@@ -5,10 +5,10 @@ from __future__ import annotations
 
 import pytest
 
-from orchestrator.models import COMPACT, Run, RunStatus, Usage, context_now, running_total
-from orchestrator.service import Orchestrator
-from orchestrator.store import Store
-from orchestrator.timeline import AgentRuns, agent_state, compaction_left
+from agentd.models import COMPACT, Run, RunStatus, Usage, context_now, running_total
+from agentd.service import Orchestrator
+from agentd.store import Store
+from agentd.timeline import AgentRuns, agent_state, compaction_left
 
 
 def agent_with_runs(orch: Orchestrator, project: str) -> str:

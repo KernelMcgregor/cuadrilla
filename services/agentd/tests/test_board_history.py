@@ -15,11 +15,11 @@ from starlette.testclient import TestClient
 from test_notifications import lead
 from typer.testing import CliRunner
 
-from orchestrator import board, cli, mcp_server
-from orchestrator.models import RunStatus
-from orchestrator.service import ORCHESTRATOR_ID, Orchestrator, OrchestratorError
-from orchestrator.store import Store
-from orchestrator.web.app import app
+from agentd import board, cli, mcp_server
+from agentd.models import RunStatus
+from agentd.service import ORCHESTRATOR_ID, Orchestrator, OrchestratorError
+from agentd.store import Store
+from agentd.web.app import app
 
 FIXTURES = Path(__file__).parent / "fixtures"
 OWNER = {"actor_kind": "owner", "actor": None}
@@ -238,7 +238,7 @@ def master_database(path: Path) -> None:
 @pytest.fixture
 def master_board(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     """master's board.py, working against today's store."""
-    name = "orchestrator._master_board"
+    name = "agentd._master_board"
     spec = importlib.util.spec_from_file_location(name, FIXTURES / "master_board.py")
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)

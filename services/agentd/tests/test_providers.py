@@ -10,10 +10,10 @@ from pathlib import Path
 
 import pytest
 
-from orchestrator.loadout import Loadout
-from orchestrator.models import Agent, Event, Usage
-from orchestrator.providers import McpServer, RunContext, claude, get, kit
-from orchestrator.providers.claude import loadout_flags
+from agentd.loadout import Loadout
+from agentd.models import Agent, Event, Usage
+from agentd.providers import McpServer, RunContext, claude, get, kit
+from agentd.providers.claude import loadout_flags
 
 # The real lookup; conftest replaces the module attribute with a recorded answer.
 REAL_REQUEST_MODEL_LIST = claude.request_model_list
@@ -321,7 +321,7 @@ def test_claude_memory_adds_write_and_edit_behind_the_guard_on_every_turn(
 def test_claude_memory_needs_a_canary(tmp_path: Path) -> None:
     keeper = replace(LEAD_LOADOUT, memory=True)
 
-    assert loadout_flags(keeper) == loadout_flags(LEAD_LOADOUT)  # spartito chat: no Write/Edit
+    assert loadout_flags(keeper) == loadout_flags(LEAD_LOADOUT)  # openfleet chat: no Write/Edit
     assert "--settings" in loadout_flags(keeper, tmp_path / "canary")
 
 

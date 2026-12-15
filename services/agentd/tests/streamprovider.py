@@ -8,8 +8,8 @@ import sys
 import time
 from pathlib import Path
 
-from orchestrator.models import Agent, Event
-from orchestrator.providers import Invocation, RunContext
+from agentd.models import Agent, Event
+from agentd.providers import Invocation, RunContext
 
 # Prints each word of the prompt on a line of its own, then exits with the code of an
 # `EXIT<n>` word (0 without one).

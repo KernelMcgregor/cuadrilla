@@ -20,11 +20,11 @@ from streamprovider import (
 )
 from test_turn_end import all_gone
 
-from orchestrator import capabilities, config, providers, runner
-from orchestrator.models import Agent, Event, RunStatus
-from orchestrator.providers.base import ParsedLines, turn_stream
-from orchestrator.providers.claude import ClaudeProvider
-from orchestrator.providers.codex import CodexProvider
+from agentd import capabilities, config, providers, runner
+from agentd.models import Agent, Event, RunStatus
+from agentd.providers.base import ParsedLines, turn_stream
+from agentd.providers.claude import ClaudeProvider
+from agentd.providers.codex import CodexProvider
 
 
 @pytest.fixture

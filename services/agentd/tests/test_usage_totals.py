@@ -11,11 +11,11 @@ from pathlib import Path
 import pytest
 from test_store import OLD_SCHEMA
 
-from orchestrator import store as store_module
-from orchestrator.models import COMPACT, Agent, Event, RunStatus, Usage, spent
-from orchestrator.runner import record_usage
-from orchestrator.service import Orchestrator
-from orchestrator.store import Store
+from agentd import store as store_module
+from agentd.models import COMPACT, Agent, Event, RunStatus, Usage, spent
+from agentd.runner import record_usage
+from agentd.service import Orchestrator
+from agentd.store import Store
 
 
 @pytest.fixture
@@ -250,7 +250,7 @@ def test_a_run_usage_table_from_before_session_ids_is_upgraded(tmp_path: Path) -
             """
         )
     conn.close()
-    script = "import sys; from pathlib import Path; from orchestrator.store import Store; Store(Path(sys.argv[1]))"
+    script = "import sys; from pathlib import Path; from agentd.store import Store; Store(Path(sys.argv[1]))"
     procs = [
         subprocess.Popen([sys.executable, "-c", script, str(path)], stderr=subprocess.PIPE)
         for _ in range(6)

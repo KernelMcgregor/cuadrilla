@@ -14,12 +14,12 @@ from pathlib import Path
 import pytest
 from starlette.testclient import TestClient
 
-from orchestrator import __version__, config
-from orchestrator.web.app import app
+from agentd import __version__, config
+from agentd.web.app import app
 
 ROOT = Path(__file__).resolve().parent.parent
-STATIC = ROOT / "src" / "orchestrator" / "web" / "static"
-ICNS = ROOT / "src" / "orchestrator" / "gui" / "icon.icns"
+STATIC = ROOT / "src" / "agentd" / "web" / "static"
+ICNS = ROOT / "src" / "agentd" / "gui" / "icon.icns"
 SCRIPT = ROOT / "scripts" / "make_icons.py"
 ICON_FILES = ("icon.svg", "icon-192.png", "icon-512.png", "icon-maskable-512.png")
 ICON_FILES += ("icon-apple-180.png",)
