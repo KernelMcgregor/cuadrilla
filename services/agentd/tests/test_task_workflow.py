@@ -232,3 +232,29 @@ def test_a_workflow_broken_after_the_start_fails_the_turn_with_the_reason(
     assert run.status is RunStatus.FAILED
     assert run.error.startswith("the task's workflow cannot be used:")
     assert "lead" in run.error
+
+
+def test_a_turn_whose_role_is_gone_fails_before_its_worktree_is_made(
+    orch: Orchestrator, project: str
+) -> None:
+    role_file = repo_of(orch, project) / ".orch" / "roles" / "doomed.md"
+    role_file.parent.mkdir(parents=True)
+    role_file.write_text("---\ndescription: Goes away\n---\nYou work.")
+    agent = orch.create_agent(project, role="doomed")
+    role_file.unlink()
+
+    run = turn(orch, agent.id)
+
+    assert run.status is RunStatus.FAILED and "unknown role 'doomed'" in run.error
+    assert not Path(orch.agent(agent.id).cwd).exists()
+
+
+def test_a_plain_role_files_skills_are_routed_too(orch: Orchestrator, claude: str) -> None:
+    write_skill(repo_of(orch, claude) / ".claude" / "skills", "check", basic("check"))
+    role_file = repo_of(orch, claude) / ".orch" / "roles" / "checker.md"
+    role_file.parent.mkdir(parents=True)
+    role_file.write_text("---\nskills: check\n---\nYou check.")
+
+    agent = orch.create_agent(claude, role="checker", provider="claude", worktree=False)
+
+    assert json.loads(orch.agent(agent.id).skills) == ["check"]
