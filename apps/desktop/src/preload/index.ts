@@ -1,9 +1,12 @@
-// What the UI may ask of the main process: the service's status and its changes, and the
-// layout saved for a repo.
+// What the UI may ask of the main process: the service's status and its changes, the layout
+// saved for a repo, and agentd's routes and live state.
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 
+import type { Method } from "../main/agentd";
 import type { ServiceStatus } from "../main/service";
+
+type CallResult = { ok: true; data: unknown } | { ok: false; error: string };
 
 const api = {
   service: {
@@ -19,6 +22,22 @@ const api = {
     load: (repo: string): Promise<unknown> => ipcRenderer.invoke("layout:load", repo),
     save: (repo: string, layout: unknown): Promise<void> =>
       ipcRenderer.invoke("layout:save", repo, layout),
+  },
+  agentd: {
+    /** One of the IDE's agentd routes (see `allowed`): its JSON reply, or a thrown error
+     *  with agentd's message. */
+    async call(method: Method, path: string, body?: unknown): Promise<unknown> {
+      const result: CallResult = await ipcRenderer.invoke("agentd:call", method, path, body);
+      if (!result.ok) throw new Error(result.error);
+      return result.data;
+    },
+    /** The last live state (the body of `/api/state`), or null before the first. */
+    current: (): Promise<unknown> => ipcRenderer.invoke("agentd:current"),
+    onState(callback: (state: unknown) => void): () => void {
+      const listener = (_event: IpcRendererEvent, state: unknown) => callback(state);
+      ipcRenderer.on("agentd:state", listener);
+      return () => ipcRenderer.removeListener("agentd:state", listener);
+    },
   },
 };
 
