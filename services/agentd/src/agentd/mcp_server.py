@@ -234,7 +234,7 @@ def _owned(text: str) -> list[str] | None:
     empty list, which create_agent refuses, so it never means "no restriction"."""
     if not text:
         return None
-    return [path for path in text.split(",") if path.strip()]
+    return [path.strip() for path in text.split(",") if path.strip()]
 
 
 def _granted(text: str) -> dict[str, bool]:

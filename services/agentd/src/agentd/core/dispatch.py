@@ -185,11 +185,16 @@ def _owned(paths: list[str] | None, provider_name: str) -> list[str] | None:
         owned = ownership_guard.check_owned(paths)
     except ValueError as exc:
         raise OrchestratorError(str(exc)) from None
+    check_enforces(provider_name)
+    return owned
+
+
+def check_enforces(provider_name: str) -> None:
+    """Refuse a provider that cannot enforce owned paths, for an agent that has them."""
     if not getattr(providers.get(provider_name), "enforces_ownership", False):
         raise OrchestratorError(
             f"{provider_name} cannot enforce owned paths; use a provider that can (claude)"
         )
-    return owned
 
 
 def _noted(agent: Agent, note: str | None) -> Agent:

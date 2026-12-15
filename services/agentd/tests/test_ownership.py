@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 import subprocess
 from pathlib import Path
 
@@ -23,7 +24,7 @@ from agentd.providers.claude import (
     ownership,
     ownership_hook,
 )
-from agentd.runner import OWNERSHIP_NEEDS_HOOKS
+from agentd.runner import OWNERSHIP_NEEDS_HOOKS, OWNERSHIP_UNENFORCED
 from agentd.service import Orchestrator
 
 OWNED = ["src/api/", "docs/api.md"]
@@ -227,9 +228,22 @@ def test_bad_owned_paths_and_a_provider_that_cannot_enforce_them_are_refused(
     assert not orch.store.list_agents(claude)
 
 
+def test_an_agent_with_owned_paths_never_moves_to_a_provider_that_cannot_enforce_them(
+    orch: Orchestrator, claude: str
+) -> None:
+    worker = orch.create_agent(claude, provider="claude", owned_paths=["src/"])
+
+    with pytest.raises(OrchestratorError, match="fake cannot enforce owned paths"):
+        orch.set_provider(worker.id, "fake")
+    assert orch.agent(worker.id).provider == "claude"
+    free = orch.create_agent(claude, provider="claude")
+    orch.set_provider(free.id, "fake")  # without owned paths a move is as before
+    assert orch.agent(free.id).provider == "fake"
+
+
 def test_the_mcp_tool_reads_a_comma_separated_list() -> None:
     assert mcp_server._owned("") is None
-    assert mcp_server._owned("src/api/, docs/api.md") == ["src/api/", " docs/api.md"]
+    assert mcp_server._owned("src/api/, docs/api.md") == ["src/api/", "docs/api.md"]
     assert mcp_server._owned(" , ") == []  # refused by create_agent, never "no restriction"
 
 
@@ -266,3 +280,19 @@ def test_without_hooks_a_turn_with_owned_paths_fails_and_never_runs_unguarded(
     assert run.status is RunStatus.FAILED and run.error == OWNERSHIP_NEEDS_HOOKS
     launched = claude_runs(config.run_dir(run.id))
     assert all("prompt" not in seen for seen in launched)  # no prompt ever reached a CLI
+
+
+def test_a_turn_on_a_provider_that_cannot_enforce_owned_paths_never_starts(
+    orch: Orchestrator, claude: str
+) -> None:
+    """However the agent got there (a database edited by hand, older code moving it)."""
+    worker = orch.create_agent(claude, provider="claude", owned_paths=["src/"])
+    with sqlite3.connect(config.db_path()) as conn:
+        conn.execute("UPDATE agents SET provider = 'fake' WHERE id = ?", (worker.id,))
+    conn.close()
+
+    run = turn(orch, worker.id, "TOUCH escaped.txt")
+
+    assert run.status is RunStatus.FAILED
+    assert run.error == OWNERSHIP_UNENFORCED.format(provider="fake")
+    assert not (Path(worker.cwd) / "escaped.txt").exists()

@@ -205,6 +205,8 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
     os.environ.pop(TURN_ENV, None)
     role = roles.load(agent.role, project.path if project else None)
     provider = providers.get(agent.provider)
+    if agent.owned_paths and not getattr(provider, "enforces_ownership", False):
+        raise TurnRefused(OWNERSHIP_UNENFORCED.format(provider=agent.provider))
     kind = store.meta(run.id).kind
     compact = kind == COMPACT
     began = now()
@@ -636,6 +638,10 @@ MEMORY_SLOW = (
 OWNERSHIP_NEEDS_HOOKS = (
     "this agent's owned paths are enforced by a Claude Code hook, and hooks are disabled by "
     "settings or policy in this session: the turn did not start, so nothing ran unguarded"
+)
+OWNERSHIP_UNENFORCED = (
+    "this agent has owned paths, and {provider} cannot enforce them: the turn did not start; "
+    "move the agent to a provider that can (claude)"
 )
 OWNERSHIP_SLOW = (
     "the CLI started too slowly to prove that the hook enforcing this agent's owned paths "

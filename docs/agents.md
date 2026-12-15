@@ -113,9 +113,10 @@ on. Agents have no MCP tool to add or remove MCP servers: that is the owner's al
   Write, Edit, MultiEdit and NotebookEdit may change only these, and the lead keeps the shared
   files. Enforced as it edits by a `PreToolUse` hook (`ownership_guard.py`), which refuses an
   edit outside them with the reason, so the agent can ask its lead instead. Claude only: an
-  agent with owned paths cannot be created on another provider, and its turn fails, without
-  running, when Claude Code's hooks are disabled in the session. Limit: commands run through
-  Bash are not checked.
+  agent with owned paths cannot be created on or moved to another provider, and its turn
+  fails, without running, when Claude Code's hooks are disabled in the session. Such an agent
+  gets no memory writes from the loadout's `memory` key: its Write and Edit are for its owned
+  paths only. Limit: commands run through Bash are not checked.
 - **`output_schema`**: the final answer follows a JSON Schema and is returned as `structured`
   data. Without one, `spawn_agent` and `send_message` use the role's schema (compact, fixed
   fields for worker, planner, reviewer, tester; prose for the lead roles); `freeform: true`
