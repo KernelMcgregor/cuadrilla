@@ -1,11 +1,13 @@
 // Electron's main process: the window, supervision of the Python service (ADR 0002), the
-// renderer's way to it, and the browser preview's tabs.
+// renderer's way to it, the browser preview's tabs, and the browser tools agents drive them
+// with (ADR 0005).
 
 import { join, resolve } from "node:path";
 
 import { app, BrowserWindow, ipcMain } from "electron";
 
 import { AgentdClient } from "./agentd";
+import { startBridge } from "./browserBridge";
 import { LayoutStore } from "./layouts";
 import { previewDeps } from "./previewViews";
 import { PreviewManager, type Rect, type Size } from "./previews";
@@ -68,13 +70,31 @@ async function main(): Promise<void> {
   // Before the window: a development run without a temporary home and port stops here.
   const { home, port } = serviceSettings(process.env, app.isPackaged);
   await app.whenReady();
+
+  // The preview's tabs (previews.ts), on the app's one window, and the browser tools agents
+  // drive them with (browserBridge.ts), whose URL and secret the service gets.
+  let mainWindow: BrowserWindow | null = null;
+  const views = previewDeps(
+    () => mainWindow,
+    (tabs) => broadcast("preview:tabs", tabs),
+  );
+  const previews = new PreviewManager(views, home);
+  const bridge = await startBridge(previews.agentHost());
+  // The end-to-end tests sign as an agent would, so they need what the service gets.
+  if (process.env.OPENFLEET_E2E === "1") {
+    (globalThis as { openfleetBrowserBridge?: Record<string, string> }).openfleetBrowserBridge =
+      bridge.env;
+  }
+
   const supervisor = new ServiceSupervisor(systemDeps, {
     port,
     home,
     homeDigest: homeDigest(home),
     // The development layout: the app in apps/desktop, the service in services/agentd.
     serviceDir: resolve(app.getAppPath(), "../../services/agentd"),
-    env: process.env,
+    // The secret goes to the service only, not into the app's own environment, which every
+    // other child (a terminal, say) would inherit.
+    env: { ...process.env, ...bridge.env },
   });
 
   ipcMain.handle("service:status", () => supervisor.current);
@@ -104,15 +124,6 @@ async function main(): Promise<void> {
   let stopLive: (() => void) | null = null;
   ipcMain.handle("agentd:current", () => liveState);
 
-  // The preview's tabs (previews.ts), on the app's one window.
-  let mainWindow: BrowserWindow | null = null;
-  const previews = new PreviewManager(
-    previewDeps(
-      () => mainWindow,
-      (tabs) => broadcast("preview:tabs", tabs),
-    ),
-    home,
-  );
   // A failure comes back as a value, as for agentd:call: a URL the preview won't open, say.
   const preview = (channel: string, run: (...args: unknown[]) => unknown) =>
     ipcMain.handle(`preview:${channel}`, (_event, ...args: unknown[]) => {
@@ -149,7 +160,10 @@ async function main(): Promise<void> {
     const opened = createWindow();
     mainWindow = opened;
     opened.on("closed", () => {
+      // The tabs go with the window, and so does the hidden window they wait in, which would
+      // otherwise keep the app from quitting.
       previews.closeAll();
+      views.dispose();
       if (mainWindow === opened) mainWindow = null;
     });
   };
@@ -170,7 +184,7 @@ async function main(): Promise<void> {
   openWindow();
 
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) openWindow();
+    if (mainWindow === null) openWindow();
   });
   app.on("window-all-closed", () => {
     if (process.platform !== "darwin") app.quit();
@@ -182,7 +196,7 @@ async function main(): Promise<void> {
     if (stopping) return;
     stopping = true;
     event.preventDefault();
-    supervisor.stop().finally(() => app.quit());
+    Promise.all([supervisor.stop(), bridge.close()]).finally(() => app.quit());
   });
 }
 

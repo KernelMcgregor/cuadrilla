@@ -12,6 +12,7 @@
     "test:e2e": "electron-vite build && playwright test"
   },
   "dependencies": {
+    "@openfleet/browser-tools": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

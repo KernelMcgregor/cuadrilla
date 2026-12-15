@@ -39,6 +39,14 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   laptop). Each worktree has its own session, kept in `<ORCH_HOME>/desktop/previews/`, so two
   tasks' apps never share cookies or storage. A preview opens only http and https addresses,
   is granted no permissions, and opens a page's new windows as tabs.
+- The desktop app serves browser tools for agents (`packages/browser-tools`): open, navigate,
+  read, screenshot, click, hover, type, dialogs and the console, as an MCP server on
+  `127.0.0.1`. The tools reach the preview through `webContents.debugger`, with no debugging
+  port. An agent sees only the tabs it opened and those shared with it, and its own tabs open in
+  the background, in its worktree's session. The app passes the server's address and a secret
+  to the service it starts; only a caller signed with that secret gets an answer
+  ([ADR 0005](docs/adr/0005-agent-browser-tools.md)). Agents get the tools through a capability
+  in a later change.
 - OpenCode (`opencode`, 2.2.3 or later; tested with 2.3.2) is the third supported harness,
   after Claude Code and Codex: projects and agents can run on it, and `spartito providers`
   checks its version, lists its models (outside any project) and reads which providers are

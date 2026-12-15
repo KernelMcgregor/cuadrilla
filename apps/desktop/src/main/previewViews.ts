@@ -1,12 +1,26 @@
 // The real dependencies of the preview (previews.ts): a `WebContentsView` per tab, in a
-// persistent session per worktree, on the app's window. Apart from system.ts, which the tests
-// load, because this needs Electron.
+// persistent session per worktree, on the app's window or a hidden one. Apart from system.ts,
+// which the tests load, because this needs Electron.
 
 import { mkdirSync } from "node:fs";
 
-import { session, WebContentsView, type BaseWindow, type Session } from "electron";
+import type { Cdp } from "@openfleet/browser-tools";
+import {
+  BrowserWindow,
+  session,
+  WebContentsView,
+  type BaseWindow,
+  type Session,
+  type WebContents,
+} from "electron";
 
-import type { PreviewDeps, PreviewEvents, PreviewTab, PreviewView } from "./previews";
+import {
+  BACKGROUND_SIZE,
+  type PreviewDeps,
+  type PreviewEvents,
+  type PreviewTab,
+  type PreviewView,
+} from "./previews";
 
 const prepared = new WeakSet<Session>();
 
@@ -23,8 +37,74 @@ function previewSession(dir: string): Session {
   return ses;
 }
 
+/** How long a screenshot may take. */
+const CAPTURE_TIMEOUT_MS = 15_000;
+
+/** `work`, or a failure saying what didn't answer in time. */
+async function inTime<T>(work: Promise<T>, what: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_done, fail) => {
+    timer = setTimeout(() => fail(new Error(`${what} didn't answer in time`)), CAPTURE_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([work, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** How long a screenshot waits for a page's first frame: a page that has loaded may not have
+ *  painted yet, the more so in the hidden window. */
+const FIRST_FRAME_MS = 5_000;
+const RETRY_MS = 250;
+
+/** A PNG of what the page shows, as CDP's `Page.captureScreenshot` answers, tried until the page
+ *  has painted. The last failures are in the error when it never has. */
+async function capture(
+  contents: WebContents,
+  cdp: () => Promise<unknown>,
+): Promise<{ data: string }> {
+  const deadline = Date.now() + FIRST_FRAME_MS;
+  for (;;) {
+    const shot = await captureOnce(contents, cdp);
+    if ("data" in shot || Date.now() >= deadline) {
+      if ("data" in shot) return shot;
+      throw new Error(`the page gave no screenshot (${shot.failures.join("; ")})`);
+    }
+    await new Promise((done) => setTimeout(done, RETRY_MS));
+  }
+}
+
+/** Electron's capture, else CDP's; what went wrong with each when neither gives an image. */
+async function captureOnce(
+  contents: WebContents,
+  cdp: () => Promise<unknown>,
+): Promise<{ data: string } | { failures: string[] }> {
+  const failures: string[] = [];
+  const why = (error: unknown) => (error instanceof Error ? error.message : String(error));
+  try {
+    const image = await inTime(contents.capturePage(), "capturePage");
+    if (!image.isEmpty()) return { data: image.toPNG().toString("base64") };
+    failures.push("capturePage gave an empty image");
+  } catch (error) {
+    failures.push(why(error));
+  }
+  try {
+    const shot = (await inTime(cdp(), "Page.captureScreenshot")) as { data?: unknown };
+    if (typeof shot.data === "string" && shot.data !== "") return { data: shot.data };
+    failures.push("Page.captureScreenshot gave no data");
+  } catch (error) {
+    failures.push(`Page.captureScreenshot: ${why(error)}`);
+  }
+  return { failures };
+}
+
 class ElectronView implements PreviewView {
   readonly view: WebContentsView;
+  /** The window the view is in: the app's, while it is shown, or the offstage one. */
+  parent: BaseWindow | null = null;
+  private pending: Promise<void> = Promise.resolve();
+  private attached: Cdp | null = null;
 
   constructor(dir: string, events: PreviewEvents) {
     // No preload and no Node: the page is the app under development, not the IDE.
@@ -67,7 +147,39 @@ class ElectronView implements PreviewView {
   }
   load(url: string): void {
     // A failed load shows Chromium's error page; the tab stays.
-    this.view.webContents.loadURL(url).catch(() => {});
+    this.pending = this.view.webContents.loadURL(url).catch(() => {});
+  }
+  loaded(): Promise<void> {
+    return this.pending;
+  }
+  /** The page's DevTools protocol through `webContents.debugger`: no debugging port. */
+  cdp(): Cdp {
+    if (this.attached !== null) return this.attached;
+    const debug = this.view.webContents.debugger;
+    if (!debug.isAttached()) debug.attach("1.3");
+    const contents = this.view.webContents;
+    const cdp: Cdp = {
+      send(method, params) {
+        // CDP's screenshot needs the page on screen, and hangs or fails for a hidden one on
+        // some systems (Linux). Electron's capture renders a hidden page for the purpose, as
+        // long as it is in a window (the offstage one, below).
+        return method === "Page.captureScreenshot"
+          ? capture(contents, () => debug.sendCommand(method, params))
+          : debug.sendCommand(method, params);
+      },
+      on(listener) {
+        const forward = (_event: unknown, method: string, params: Record<string, unknown>) =>
+          listener(method, params);
+        debug.on("message", forward);
+        return () => debug.off("message", forward);
+      },
+    };
+    // Detached (the page crashed, or the tab closed): the next call attaches afresh.
+    debug.once("detach", () => {
+      if (this.attached === cdp) this.attached = null;
+    });
+    this.attached = cdp;
+    return cdp;
   }
   goBack(): void {
     this.view.webContents.navigationHistory.goBack();
@@ -87,25 +199,63 @@ class ElectronView implements PreviewView {
   setBounds(rect: { x: number; y: number; width: number; height: number }): void {
     this.view.setBounds(rect);
   }
+  /** Moves the view into `window`, out of the one it was in. */
+  moveTo(window: BaseWindow | null): void {
+    if (this.parent === window) return;
+    if (this.parent && !this.parent.isDestroyed()) {
+      this.parent.contentView.removeChildView(this.view);
+    }
+    this.parent = window && !window.isDestroyed() ? window : null;
+    this.parent?.contentView.addChildView(this.view);
+  }
   close(): void {
+    this.moveTo(null);
     this.view.webContents.close();
   }
 }
 
-/** The preview's dependencies on `window`; `changed` gets the tabs after every change. */
+export interface ElectronPreviewDeps extends PreviewDeps {
+  /** Closes the offstage window, once the tabs are closed. */
+  dispose(): void;
+}
+
+/** The preview's dependencies on `window`; `changed` gets the tabs after every change.
+ *
+ *  A tab that isn't shown lives in an offstage window: hidden, the size an agent's tab renders
+ *  at. Without a window a page has nothing to render into on some systems (Linux), so an agent
+ *  couldn't screenshot its tab in the background. */
 export function previewDeps(
   window: () => BaseWindow | null,
   changed: (tabs: PreviewTab[]) => void,
-): PreviewDeps {
+): ElectronPreviewDeps {
+  let offstage: BrowserWindow | null = null;
+  const stage = (): BrowserWindow => {
+    if (offstage === null || offstage.isDestroyed()) {
+      offstage = new BrowserWindow({
+        ...BACKGROUND_SIZE,
+        show: false,
+        paintWhenInitiallyHidden: true,
+        webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+      });
+    }
+    return offstage;
+  };
   return {
-    createView: (dir, events) => new ElectronView(dir, events),
+    createView(dir, events) {
+      const view = new ElectronView(dir, events);
+      view.moveTo(stage());
+      return view;
+    },
     show(view) {
-      window()?.contentView.addChildView((view as ElectronView).view);
+      (view as ElectronView).moveTo(window());
     },
     hide(view) {
-      const win = window();
-      if (win && !win.isDestroyed()) win.contentView.removeChildView((view as ElectronView).view);
+      (view as ElectronView).moveTo(stage());
     },
     changed,
+    dispose() {
+      if (offstage && !offstage.isDestroyed()) offstage.destroy();
+      offstage = null;
+    },
   };
 }

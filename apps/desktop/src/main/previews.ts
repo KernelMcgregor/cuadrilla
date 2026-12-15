@@ -5,9 +5,20 @@
 //
 // What a preview shows is the app under development, or whatever it links to: data, never
 // trusted (spec principle 11). A tab loads only http, https and about:blank.
+//
+// Agents drive tabs through the browser tools (packages/browser-tools, ADR 0005), and see only
+// the tabs they opened and those you shared with them: `agentHost` is their way in.
 
 import { createHash } from "node:crypto";
 import { isAbsolute, join } from "node:path";
+
+import {
+  PageState,
+  type Caller,
+  type Cdp,
+  type PageHost,
+  type PageInfo,
+} from "@openfleet/browser-tools";
 
 export interface Rect {
   x: number;
@@ -37,6 +48,11 @@ export interface PreviewView {
   readonly title: string;
   readonly loading: boolean;
   load(url: string): void;
+  /** Settles once the last `load` has finished or failed. */
+  loaded(): Promise<void>;
+  /** The page's DevTools protocol, attached on the first call; the same object until it is
+   *  detached. */
+  cdp(): Cdp;
   goBack(): void;
   goForward(): void;
   reload(): void;
@@ -65,7 +81,25 @@ export interface PreviewTab {
   canGoBack: boolean;
   canGoForward: boolean;
   active: boolean;
+  /** The agent that opened it, or null for you. */
+  owner: string | null;
+  /** The agents you shared it with. */
+  sharedWith: string[];
 }
+
+/** `open`'s options: an agent opens its tabs as their owner, in the background. */
+export interface OpenOptions {
+  owner?: string;
+  /** Leave the active tab in front. */
+  background?: boolean;
+}
+
+/** The size an agent's tab renders at until it is shown: one that is never on the window
+ *  still lays out and paints, so it can be read and screenshotted. */
+export const BACKGROUND_SIZE: Size = { width: 1280, height: 800 };
+
+/** How long an agent's open or navigate waits for the page to load. */
+const LOAD_TIMEOUT_MS = 30_000;
 
 // A host, with an optional port, and nothing or a path after it: `localhost:3000/login`.
 const BARE_HOST = /^[^\s/:?#@]+(:\d+)?([/?#]|$)/;
@@ -100,6 +134,9 @@ interface Tab {
   id: string;
   worktree: string;
   view: PreviewView;
+  owner: string | null;
+  sharedWith: Set<string>;
+  state: PageState | null;
 }
 
 export class PreviewManager {
@@ -125,7 +162,7 @@ export class PreviewManager {
   }
 
   list(): PreviewTab[] {
-    return this.tabs.map(({ id, worktree, view }) => ({
+    return this.tabs.map(({ id, worktree, view, owner, sharedWith }) => ({
       id,
       worktree,
       url: view.url,
@@ -134,27 +171,127 @@ export class PreviewManager {
       canGoBack: view.canGoBack(),
       canGoForward: view.canGoForward(),
       active: this.active?.id === id,
+      owner,
+      sharedWith: [...sharedWith],
     }));
   }
 
-  /** Opens a tab on the worktree's session, at `url` or a blank page, in front. */
-  open(worktree: string, url?: string): string {
+  /** Opens a tab on the worktree's session, at `url` or a blank page, in front unless
+   *  `background`. A tab an agent opens is its own (`owner`). */
+  open(worktree: string, url?: string, options: OpenOptions = {}): string {
     if (!isAbsolute(worktree)) throw new Error("a preview needs the worktree's absolute path");
     const target = url === undefined ? "about:blank" : normaliseUrl(url);
     const id = `p${this.next++}`;
+    const { owner, background = false } = options;
     const events: PreviewEvents = {
       changed: () => this.changed(),
+      // A window the page opens belongs to whoever owns the page; an agent's stays in the
+      // background, as the page that opened it did.
       open: (url) => {
-        if (isAllowed(url)) this.open(worktree, url);
+        if (isAllowed(url)) this.open(worktree, url, { owner, background: owner !== undefined });
       },
       allowed: isAllowed,
     };
-    const tab: Tab = { id, worktree, view: this.deps.createView(this.sessionDir(worktree), events) };
+    const tab: Tab = {
+      id,
+      worktree,
+      view: this.deps.createView(this.sessionDir(worktree), events),
+      owner: owner ?? null,
+      sharedWith: new Set(),
+      state: null,
+    };
+    // An agent's tab is attached before it loads, so its console has the page's first
+    // messages; `agentHost().open` waits for this and reports a failure.
+    if (owner !== undefined) {
+      try {
+        this.pageState(tab)
+          .enable()
+          .catch(() => {});
+      } catch (error) {
+        tab.view.close();
+        throw error;
+      }
+    }
     this.tabs.push(tab);
-    this.active = tab;
+    if (background) tab.view.setBounds({ x: 0, y: 0, ...BACKGROUND_SIZE });
+    if (!background || this.active === null) this.active = tab;
     tab.view.load(target);
     this.render();
     return id;
+  }
+
+  /** Lets `agent` use the tab through the browser tools. */
+  share(id: string, agent: string): void {
+    if (agent === "") throw new Error("share a tab with an agent");
+    this.tab(id).sharedWith.add(agent);
+    this.changed();
+  }
+
+  unshare(id: string, agent: string): void {
+    this.tab(id).sharedWith.delete(agent);
+    this.changed();
+  }
+
+  /** The browser tools' way to the tabs: an agent sees the tabs it opened and those shared
+   *  with it, and opens tabs of its own, in its worktree's session, in the background. */
+  agentHost(): PageHost {
+    const sees = (caller: Caller, tab: Tab) =>
+      tab.owner === caller.agent || tab.sharedWith.has(caller.agent);
+    const visible = (caller: Caller, id: string): Tab => {
+      const tab = this.tabs.find((tab) => tab.id === id);
+      // The same words whether or not the tab exists: an agent learns nothing of yours.
+      if (tab === undefined || !sees(caller, tab)) {
+        throw new Error(`page ${id} is not shared with you`);
+      }
+      return tab;
+    };
+    const info = (tab: Tab): PageInfo => ({
+      id: tab.id,
+      url: tab.view.url,
+      title: tab.view.title,
+      owner: tab.owner,
+    });
+    const settle = async (view: PreviewView) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise((done) => (timer = setTimeout(done, LOAD_TIMEOUT_MS)));
+      try {
+        await Promise.race([view.loaded(), timeout]);
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+    return {
+      list: (caller) => this.tabs.filter((tab) => sees(caller, tab)).map(info),
+      open: async (caller, url) => {
+        const id = this.open(caller.worktree, url, { owner: caller.agent, background: true });
+        const tab = visible(caller, id);
+        try {
+          await this.pageState(tab).enable();
+        } catch (error) {
+          // A tab the agent can't drive isn't left behind where nobody would see it.
+          this.close(id);
+          throw error;
+        }
+        await settle(tab.view);
+        return id;
+      },
+      navigate: async (caller, id, url) => {
+        const tab = visible(caller, id);
+        tab.view.load(normaliseUrl(url));
+        await settle(tab.view);
+      },
+      page: (caller, id) => {
+        const tab = visible(caller, id);
+        return { info: info(tab), state: this.pageState(tab) };
+      },
+    };
+  }
+
+  /** The tab's page state, on its current CDP: a new one after the debugger was detached. */
+  private pageState(tab: Tab): PageState {
+    const cdp = tab.view.cdp();
+    if (tab.state === null || tab.state.cdp !== cdp) tab.state = new PageState(cdp);
+    return tab.state;
   }
 
   navigate(id: string, url: string): void {
