@@ -145,6 +145,11 @@ def create_agent(
     project = orch.project(project_name)
     parent = orch.agent(parent_id) if parent_id else None
     task_roles = task_workflow.roles_dir(orch.store, parent) if parent else None
+    if parent:
+        try:
+            task_workflow.check_team(orch.store, parent, role, model, project.path)
+        except (ValueError, workflows.WorkflowError) as exc:
+            raise OrchestratorError(str(exc)) from None
     try:
         role_def = roles.load(role, project.path, task_roles)
     except KeyError as exc:

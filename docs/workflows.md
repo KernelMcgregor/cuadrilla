@@ -140,6 +140,19 @@ The task's agents load their role from that folder before any other
 
 A workflow file that no longer loads fails the lead's next turn with the reason.
 
+### Team limits
+
+`spawn_agent` checks the task's `team` before it starts a sub-agent, and refuses with the
+reason:
+
+- `max_subagents`: the task's sub-agents with a turn queued or running count, the leads it
+  started included (not their own agents). At the limit, the lead waits for one to finish or
+  sends the work to an idle one. A workflow without it sets no limit; `default` allows 6.
+- `hard_slice_worker: false`: the `hard-worker` role is refused, and so is a `model` stronger
+  than the workflow's `worker` model.
+
+Agents outside a task, such as a worker started by the orchestrator, have no team limits.
+
 ## Commands
 
 ```sh

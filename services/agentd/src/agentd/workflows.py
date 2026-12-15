@@ -174,7 +174,7 @@ def _check(data: dict[str, Any], stem: str) -> None:
                 continue
             for key in ("model", "advisor"):
                 model = values.get(key)
-                if isinstance(model, str) and _rank(model) is None:
+                if isinstance(model, str) and rank(model) is None:
                     raise _Invalid(
                         f"roles.{role}.{key}: unknown model '{model}'"
                         f" (use {', '.join(RANKS)} or a full id such as claude-sonnet-5)"
@@ -201,14 +201,15 @@ def _check_lead(roles: dict[str, dict[str, Any]]) -> None:
         return
     for role, values in roles.items():
         model = values.get("model")
-        if role != LEAD and model and _rank(model) > _rank(lead):
+        if role != LEAD and model and rank(model) > rank(lead):
             raise _Invalid(
                 f"roles.lead.model: the lead runs on {lead}, weaker than {role} ({model});"
                 " give the lead a model at least as strong, or set allow_weaker_lead: true"
             )
 
 
-def _rank(model: str) -> int | None:
+def rank(model: str) -> int | None:
+    """The model's strength (RANKS), for an alias or a full id; None: an unknown model."""
     if model in RANKS:
         return RANKS[model]
     match = FULL_ID.match(model)
