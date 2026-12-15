@@ -9,6 +9,12 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- Workflow files: YAML files in a repo's `.agents/workflows/`, in `~/.agents/workflows/` or
+  built in that set a task's roles and models, team, message bus policy, gates, review and
+  finish, checked against a JSON Schema when they load. An unknown model, a lead weaker than
+  its workers, the message bus turned off and a team of zero fail with a clear message.
+  `openfleet workflow list` and `openfleet workflow show NAME` list and check them. A built-in
+  `default` workflow ships. Choosing a workflow for a task comes later.
 - OpenCode (`opencode`, 2.2.3 or later; tested with 2.3.2) is the third supported harness,
   after Claude Code and Codex: projects and agents can run on it, and `spartito providers`
   checks its version, lists its models (outside any project) and reads which providers are

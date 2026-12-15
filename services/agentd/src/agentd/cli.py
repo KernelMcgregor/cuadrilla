@@ -1745,6 +1745,66 @@ def list_roles() -> None:
         typer.echo(f"{role.name:<13} {flags:<14} {role.description}")
 
 
+# -- workflows ------------------------------------------------------------------
+
+workflow_app = typer.Typer(
+    no_args_is_help=True,
+    rich_markup_mode=MARKUP,
+    help="Workflows: per task, the roles and their models, the team, the message bus, gates,"
+    " review and finish. Looked up in the repo's .agents/workflows/, then ~/.agents/workflows/,"
+    " then the built-in ones.",
+)
+app.add_typer(workflow_app, name="workflow")
+WorkflowProject = Annotated[
+    str | None,
+    typer.Option("--project", "-p", help="Look in this project's .agents/workflows/ first."),
+]
+
+
+@workflow_app.command("list")
+def workflow_list(project: WorkflowProject = None) -> None:
+    """List the workflows the lookup finds, and the files that failed to load."""
+    try:
+        found, problems = orch().workflows(project)
+    except OrchestratorError as exc:
+        raise fail(exc) from None
+    for workflow in found:
+        typer.echo(f"{workflow.name:<16} {workflow.origin:<9} {one_line(workflow.description, 80)}")
+    for problem in problems:
+        typer.secho(f"broken: {problem.file}: {problem.reason}", fg=typer.colors.RED, err=True)
+
+
+def yaml_value(value: object) -> str:
+    return str(value).lower() if isinstance(value, bool) else str(value)
+
+
+@workflow_app.command("show")
+def workflow_show(name: str, project: WorkflowProject = None) -> None:
+    """Show a workflow as the lookup resolves it, after validation."""
+    try:
+        workflow = orch().workflow(name, project)
+    except OrchestratorError as exc:
+        raise fail(exc) from None
+    typer.secho(f"{workflow.name} ({workflow.origin}: {workflow.source})", bold=True)
+    typer.echo(workflow.description)
+    typer.echo("roles:")
+    for role, values in workflow.roles.items():
+        setup = " ".join(
+            f"{key}={values[key]}" for key in ("model", "effort", "advisor") if key in values
+        )
+        extras = " ".join(
+            f"{key}={','.join(values[key])}" for key in ("tools", "skills") if values.get(key)
+        )
+        typer.echo(f"  {role:<14} {setup} {extras}".rstrip())
+    for section in ("team", "messaging", "gates", "review", "finish"):
+        values = getattr(workflow, section)
+        if values:
+            pairs = " ".join(f"{key}={yaml_value(value)}" for key, value in values.items())
+            typer.echo(f"{section}: {pairs}")
+    if workflow.allow_weaker_lead:
+        typer.echo("allow_weaker_lead: true")
+
+
 # -- capabilities ---------------------------------------------------------------
 
 capabilities_app = typer.Typer(
