@@ -81,14 +81,18 @@ export function TerminalPanel() {
 /** Take the shown shell's agent over, or hand a take-over back; and what went wrong. */
 function Toolbar({ terminal }: { terminal: TerminalInfo }) {
   const [error, setError] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
   const api = window.openfleet.terminal;
 
   async function takeOver() {
     setError(null);
+    setAsking(true);
     try {
       await takeOverAgent(terminal.agentId, () => {});
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
+    } finally {
+      setAsking(false);
     }
   }
 
@@ -98,6 +102,7 @@ function Toolbar({ terminal }: { terminal: TerminalInfo }) {
       {terminal.kind === "shell" ? (
         <button
           type="button"
+          disabled={asking}
           onClick={() => void takeOver()}
           title="Continue the agent's conversation here; its turns wait until you hand back"
         >

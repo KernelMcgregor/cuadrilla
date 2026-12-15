@@ -122,7 +122,9 @@ interactively in a terminal of its own, for example `claude --resume <session>` 
 worktree. While you drive it, agentd starts no turn of the agent: messages to it queue, and
 the tree marks it **Taken over** ([ADR 0005](../../docs/adr/0005-take-over.md)).
 **Hand back** ends the CLI and gives the agent back, and its queued turns run in order.
-Leaving the CLI yourself, closing its tab or quitting the app hands back too. agentd refuses a
+Leaving the CLI yourself, closing its tab or quitting the app hands back too, always once the
+CLI has exited, so no turn starts while it still writes the session: a closed one gets SIGHUP,
+then SIGKILL after 5 seconds, and one that outlives even that stays taken over. agentd refuses a
 take-over while a turn runs or before the agent's first turn, and the panel says why. If a
 hand-back fails (the service is down), the tab says so; `openfleet handback <agent>` clears it.
 

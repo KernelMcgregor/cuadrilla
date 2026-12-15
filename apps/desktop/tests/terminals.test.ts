@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  CLOSE_GRACE_MS,
   findAgent,
   OscWatcher,
   SCROLLBACK_LIMIT,
@@ -17,7 +18,7 @@ class FakePty implements Pty {
   pid = 4242;
   written: string[] = [];
   sizes: [number, number][] = [];
-  killed = false;
+  signals: string[] = [];
   private data: ((chunk: string) => void)[] = [];
   private exit: ((event: { exitCode: number }) => void)[] = [];
 
@@ -39,8 +40,11 @@ class FakePty implements Pty {
   resize(cols: number, rows: number) {
     this.sizes.push([cols, rows]);
   }
-  kill() {
-    this.killed = true;
+  get killed() {
+    return this.signals.length > 0;
+  }
+  kill(signal?: string) {
+    this.signals.push(signal ?? "SIGHUP");
   }
   emit(chunk: string) {
     for (const listener of this.data) listener(chunk);
@@ -63,6 +67,8 @@ function setup(env: Record<string, string> = { SHELL: "/bin/zsh", HOME: "/home/d
   const ptys: FakePty[] = [];
   const data: [string, string][] = [];
   const changes: TerminalInfo[][] = [];
+  // Timers that run only when the test lets the time pass.
+  const timers: { ms: number; done: () => void }[] = [];
   const deps: TerminalDeps = {
     spawn: (file, args, options) => {
       const pty = new FakePty(file, args, options);
@@ -70,6 +76,7 @@ function setup(env: Record<string, string> = { SHELL: "/bin/zsh", HOME: "/home/d
       return pty;
     },
     isDirectory: (path) => path !== "/nowhere",
+    wait: (ms) => new Promise<void>((done) => timers.push({ ms, done })),
     env,
     platform: "darwin",
   };
@@ -78,7 +85,11 @@ function setup(env: Record<string, string> = { SHELL: "/bin/zsh", HOME: "/home/d
     data: (id, chunk) => data.push([id, chunk]),
     changed: (list) => changes.push(list),
   });
-  return { manager, ptys, data, changes, driver };
+  const elapse = async () => {
+    for (const timer of timers.splice(0)) timer.done();
+    await settled();
+  };
+  return { manager, ptys, data, changes, driver, timers, elapse };
 }
 
 /** agentd's take-over and hand-back as the manager sees them. */
@@ -165,6 +176,15 @@ describe("TerminalManager", () => {
 
     expect(scrollback).toHaveLength(SCROLLBACK_LIMIT);
     expect(scrollback.endsWith("tail")).toBe(true);
+  });
+
+  it("drops whole lines when the output outgrows the limit", () => {
+    const { manager, ptys } = setup();
+    const { id } = manager.open("fix-login-3f2a");
+    ptys[0].emit("\x1b[31m" + "a".repeat(SCROLLBACK_LIMIT) + "\x1b[0m\r\n");
+    ptys[0].emit("next line\r\n");
+
+    expect(manager.attach(id)).toBe("next line\r\n");
   });
 
   it("raises attention on a notification and clears it once seen", () => {
@@ -255,17 +275,61 @@ describe("TerminalManager take-over", () => {
     expect(driver.calls.at(-1)).toBe("handback fix-login-3f2a");
   });
 
-  it("hands back when its tab is closed and when the app quits", async () => {
+  it("hands back on closing its tab only once the CLI has exited", async () => {
     const { manager, ptys, driver } = setup();
     const { id } = await manager.takeOver("fix-login-3f2a");
-    manager.close(id);
-    await settled();
-    expect(ptys[0].killed).toBe(true);
-    expect(driver.calls.at(-1)).toBe("handback fix-login-3f2a");
 
+    const closed = manager.close(id);
+    await settled();
+    expect(ptys[0].signals).toEqual(["SIGHUP"]);
+    expect(manager.list()).toEqual([]);
+    expect(driver.calls).toEqual(["takeover fix-login-3f2a"]);
+
+    ptys[0].end(129);
+    await closed;
+    expect(driver.calls).toEqual(["takeover fix-login-3f2a", "handback fix-login-3f2a"]);
+  });
+
+  it("kills a CLI that outlives the grace, and hands back once that has ended it", async () => {
+    const { manager, ptys, driver, timers, elapse } = setup();
+    const { id } = await manager.takeOver("fix-login-3f2a");
+
+    const closed = manager.close(id);
+    await settled();
+    expect(timers.map((timer) => timer.ms)).toEqual([CLOSE_GRACE_MS]);
+    await elapse();
+    expect(ptys[0].signals).toEqual(["SIGHUP", "SIGKILL"]);
+    expect(driver.calls).toEqual(["takeover fix-login-3f2a"]);
+
+    ptys[0].end(137);
+    await closed;
+    expect(driver.calls.at(-1)).toBe("handback fix-login-3f2a");
+  });
+
+  it("does not hand back a CLI that even SIGKILL did not end", async () => {
+    const { manager, driver, elapse } = setup();
+    const { id } = await manager.takeOver("fix-login-3f2a");
+
+    const closed = manager.close(id);
+    await elapse();
+    await elapse();
+    await closed;
+
+    // Left paused: the state shows it, and `handback` clears it once the process is gone.
+    expect(driver.calls).toEqual(["takeover fix-login-3f2a"]);
+  });
+
+  it("hands back every take-over before the app quits", async () => {
+    const { manager, ptys, driver } = setup();
     await manager.takeOver("fix-login-3f2a");
-    await manager.closeAll();
-    expect(driver.calls.filter((call) => call.startsWith("handback"))).toHaveLength(2);
+    manager.open("fix-login-3f2a");
+
+    const quit = manager.closeAll();
+    await settled();
+    expect(ptys.map((pty) => pty.killed)).toEqual([true, true]);
+    ptys[0].end(129);
+    await quit;
+    expect(driver.calls.at(-1)).toBe("handback fix-login-3f2a");
   });
 
   it("passes on agentd's refusal and starts nothing", async () => {

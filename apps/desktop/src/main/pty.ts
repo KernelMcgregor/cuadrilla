@@ -35,6 +35,7 @@ function isDirectory(path: string): boolean {
 export const terminalDeps: TerminalDeps = {
   spawn: (file, args, options) => nodePty.spawn(file, args, options),
   isDirectory,
+  wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   env: process.env,
   platform: process.platform,
 };

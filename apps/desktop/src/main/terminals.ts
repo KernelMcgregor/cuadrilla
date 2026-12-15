@@ -11,7 +11,8 @@ export interface Pty {
   onExit(listener: (event: { exitCode: number }) => void): void;
   write(data: string): void;
   resize(cols: number, rows: number): void;
-  kill(): void;
+  /** SIGHUP unless named. */
+  kill(signal?: string): void;
 }
 
 export interface SpawnOptions {
@@ -25,6 +26,7 @@ export interface SpawnOptions {
 export interface TerminalDeps {
   spawn(file: string, args: string[], options: SpawnOptions): Pty;
   isDirectory(path: string): boolean;
+  wait(ms: number): Promise<void>;
   env: NodeJS.ProcessEnv;
   platform: NodeJS.Platform;
 }
@@ -83,6 +85,12 @@ export interface TerminalEvents {
   data(id: string, chunk: string): void;
   changed(list: TerminalInfo[]): void;
 }
+
+/** How long a closed take-over's CLI has to end after SIGHUP, then after SIGKILL. The agent is
+ *  handed back only once it has ended: agentd would otherwise start a turn on the session the
+ *  CLI still writes (ADR 0005). */
+export const CLOSE_GRACE_MS = 5000;
+export const KILL_GRACE_MS = 2000;
 
 /** How much output each terminal keeps for a renderer that comes back, in characters. */
 export const SCROLLBACK_LIMIT = 256 * 1024;
@@ -143,8 +151,11 @@ interface Terminal {
   pty: Pty;
   scrollback: string;
   watcher: OscWatcher;
-  /** A take-over's hand-back, once started (it happens once, however the CLI ends). */
+  /** A take-over's hand-back, once started (it happens once, after the CLI has exited). */
   released: Promise<void> | null;
+  /** Its process has exited (also after the tab was closed); `exit` resolves then. */
+  ended: boolean;
+  exit: Promise<void>;
 }
 
 export class TerminalManager {
@@ -219,14 +230,15 @@ export class TerminalManager {
     }
   }
 
-  /** Close a terminal: its process is ended, and a take-over handed back. */
+  /** Close a terminal: its process is ended. A take-over resolves once its CLI has exited and
+   *  the agent is handed back; a CLI that not even SIGKILL ends leaves the agent paused. */
   close(id: string): Promise<void> {
     const terminal = this.terminals.get(id);
     if (!terminal) return Promise.resolve();
     this.terminals.delete(id);
-    if (!terminal.info.exited) terminal.pty.kill();
+    if (!terminal.ended) terminal.pty.kill();
     this.changed();
-    return this.release(terminal);
+    return terminal.info.kind === "takeover" ? this.endTakeover(terminal) : Promise.resolve();
   }
 
   /** Close every terminal, for the app's quit: resolves once the take-overs are handed back. */
@@ -277,16 +289,21 @@ export class TerminalManager {
       attention: null,
       problem: null,
     };
+    let exited = () => {};
     const terminal: Terminal = {
       info,
       pty,
       scrollback: "",
       watcher: new OscWatcher(),
       released: null,
+      ended: false,
+      exit: new Promise<void>((resolve) => (exited = resolve)),
     };
     this.terminals.set(info.id, terminal);
     pty.onData((chunk) => this.output(terminal, chunk));
     pty.onExit(({ exitCode }) => {
+      terminal.ended = true;
+      exited();
       void this.release(terminal);
       if (this.terminals.get(info.id) !== terminal || info.exited) return;
       info.exited = true;
@@ -295,6 +312,16 @@ export class TerminalManager {
     });
     this.changed();
     return { ...info };
+  }
+
+  private async endTakeover(terminal: Terminal): Promise<void> {
+    const ended = (ms: number) =>
+      Promise.race([terminal.exit.then(() => true), this.deps.wait(ms).then(() => false)]);
+    if (!terminal.ended && !(await ended(CLOSE_GRACE_MS))) {
+      terminal.pty.kill("SIGKILL");
+      await ended(KILL_GRACE_MS);
+    }
+    if (terminal.ended) await this.release(terminal);
   }
 
   /** Hand a take-over back to agentd, once; a failure is shown on its tab. */
@@ -309,9 +336,14 @@ export class TerminalManager {
 
   private output(terminal: Terminal, chunk: string): void {
     if (this.terminals.get(terminal.info.id) !== terminal) return;
-    const scrollback = terminal.scrollback + chunk;
-    terminal.scrollback =
-      scrollback.length > SCROLLBACK_LIMIT ? scrollback.slice(-SCROLLBACK_LIMIT) : scrollback;
+    let scrollback = terminal.scrollback + chunk;
+    if (scrollback.length > SCROLLBACK_LIMIT) {
+      // From the first whole line kept, so the replay doesn't start inside an escape sequence.
+      scrollback = scrollback.slice(-SCROLLBACK_LIMIT);
+      const line = scrollback.indexOf("\n");
+      if (line >= 0) scrollback = scrollback.slice(line + 1);
+    }
+    terminal.scrollback = scrollback;
     this.events.data(terminal.info.id, chunk);
     const notices = terminal.watcher.push(chunk);
     if (notices.length > 0) {
