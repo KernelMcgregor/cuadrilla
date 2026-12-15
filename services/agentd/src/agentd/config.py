@@ -60,6 +60,12 @@ def claude_user_dir() -> Path:
     return Path(os.environ.get("CLAUDE_CONFIG_DIR", "~/.claude")).expanduser()
 
 
+def agents_user_dir() -> Path:
+    """The user's `.agents` folder, for things kept across repos (workflows):
+    ORCH_AGENTS_DIR, else ~/.agents."""
+    return Path(os.environ.get("ORCH_AGENTS_DIR", "~/.agents")).expanduser()
+
+
 def db_path() -> Path:
     return home() / "orch.db"
 

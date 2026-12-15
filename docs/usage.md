@@ -47,6 +47,7 @@ lists as `#12`. *Project lead* or *lead* is the agent with role `lead` of a proj
 | `openfleet --version`, `openfleet version [--check]` | the version, the kind of install, a check for a newer release |
 | `openfleet upgrade` | prepare an upgrade: backup, the command for this install, what to restart |
 | `openfleet roles` | available roles |
+| `openfleet workflow list/show` | workflow files: the ones the lookup finds, and one resolved and validated |
 
 ## Command reference
 
@@ -429,6 +430,21 @@ openfleet roles
 ```
 
 See [configuration.md](configuration.md).
+
+### Workflows
+
+```sh
+openfleet workflow list [-p PROJECT]
+openfleet workflow show NAME [-p PROJECT]
+```
+
+- `workflow list` lists the workflows the lookup finds, one line each: name, where it came
+  from (`repo`, `user` or `built-in`) and its description. A file that fails to load is
+  listed below as `broken:` with the reason.
+- `workflow show` resolves one workflow and validates it, then prints its roles and settings,
+  or fails with the file, the field and what is wrong.
+- `-p` looks in the project's `.agents/workflows/` first. The format, the lookup and the
+  checks: [workflows.md](workflows.md).
 
 ### Cost and budgets
 

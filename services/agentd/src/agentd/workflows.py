@@ -1,0 +1,226 @@
+"""Workflow files: per task, the roles and their models, the team, the message bus policy, the
+gates, the review and the finish (docs/workflows.md).
+
+Lookup order, first hit wins:
+  <project>/.agents/workflows/<name>.yaml  ->  ~/.agents/workflows/<name>.yaml
+  (config.agents_user_dir)  ->  packaged defaults
+`.yml` is read too. The JSON Schema is schemas/workflow.schema.json; a few mistakes are caught
+before it, with messages of their own: an unknown model, a lead weaker than its workers, the
+message bus turned off and a team of zero.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+from functools import cache
+from importlib import resources
+from pathlib import Path
+from typing import Any
+
+import jsonschema
+import yaml
+
+from . import config
+
+SUFFIXES = (".yaml", ".yml")
+NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+LEAD = "lead"
+# Claude models from weakest to strongest; `opusplan` plans with Opus (Sonnet afterwards).
+RANKS = {"haiku": 1, "sonnet": 2, "opus": 3, "opusplan": 3, "fable": 4}
+FULL_ID = re.compile(r"^claude-(fable|opus|sonnet|haiku)(-[a-z0-9.]+)+$")
+EFFORTS = ("low", "medium", "high", "xhigh", "max")  # Claude Code's levels
+BUS_OFF = "the message bus can be tuned but not turned off"
+
+
+class WorkflowError(Exception):
+    """A workflow that cannot be found or used; the message names the file and the field."""
+
+
+@dataclass
+class Workflow:
+    name: str
+    description: str
+    roles: dict[str, dict[str, Any]]
+    team: dict[str, Any] = field(default_factory=dict)
+    messaging: dict[str, Any] = field(default_factory=dict)
+    gates: dict[str, Any] = field(default_factory=dict)
+    review: dict[str, Any] = field(default_factory=dict)
+    finish: dict[str, Any] = field(default_factory=dict)
+    allow_weaker_lead: bool = False
+    source: str = ""  # the file
+    origin: str = ""  # repo, user or built-in
+    data: dict[str, Any] = field(default_factory=dict, repr=False)  # the file as read
+
+
+@dataclass
+class Problem:
+    file: str
+    reason: str
+
+
+def schema_path() -> Path:
+    return Path(str(resources.files("agentd") / "schemas" / "workflow.schema.json"))
+
+
+@cache
+def _validator() -> jsonschema.Draft202012Validator:
+    return jsonschema.Draft202012Validator(json.loads(schema_path().read_text()))
+
+
+def folders(project: str | Path | None = None) -> list[tuple[str, Path]]:
+    """Where workflows are looked up, most specific first, with each folder's origin."""
+    found = [("user", config.agents_user_dir() / "workflows")]
+    found.append(("built-in", Path(str(resources.files("agentd") / "workflows"))))
+    if project:
+        found.insert(0, ("repo", Path(project) / ".agents" / "workflows"))
+    return found
+
+
+def find(name: str, project: str | Path | None = None) -> Workflow:
+    """The workflow `name`, looked up in the project, then the user's folder, then the
+    packaged ones, and validated. Raises WorkflowError."""
+    if not NAME.match(name or ""):
+        raise WorkflowError(f"workflow name {name!r} must be lowercase letters, digits and dashes")
+    for origin, folder in folders(project):
+        for suffix in SUFFIXES:
+            path = folder / f"{name}{suffix}"
+            if path.is_file():
+                return load(path, origin)
+    known = ", ".join(sorted(_files(project))) or "none"
+    raise WorkflowError(f"unknown workflow '{name}' (there are: {known})")
+
+
+def available(project: str | Path | None = None) -> tuple[list[Workflow], list[Problem]]:
+    """Every workflow that lookup would find, by name, and the files that failed to load."""
+    found: list[Workflow] = []
+    problems: list[Problem] = []
+    for _name, (origin, path) in sorted(_files(project).items()):
+        try:
+            found.append(load(path, origin))
+        except WorkflowError as exc:
+            problems.append(Problem(str(path), str(exc).removeprefix(f"{path}: ")))
+    return found, problems
+
+
+def _files(project: str | Path | None) -> dict[str, tuple[str, Path]]:
+    """Each name to the file lookup picks for it (the first folder, `.yaml` before `.yml`)."""
+    files: dict[str, tuple[str, Path]] = {}
+    for origin, folder in folders(project):
+        if not folder.is_dir():
+            continue
+        for suffix in SUFFIXES:
+            for path in sorted(folder.glob(f"*{suffix}")):
+                if NAME.match(path.stem):
+                    files.setdefault(path.stem, (origin, path))
+    return files
+
+
+def load(path: Path, origin: str = "") -> Workflow:
+    """Read and validate one workflow file. Raises WorkflowError naming the file."""
+    try:
+        data = yaml.safe_load(path.read_text())
+    except OSError as exc:
+        raise WorkflowError(f"{path}: cannot be read ({exc.strerror})") from None
+    except yaml.YAMLError as exc:
+        mark = getattr(exc, "problem_mark", None)
+        where = f" (line {mark.line + 1})" if mark else ""
+        raise WorkflowError(f"{path}: not valid YAML{where}") from None
+    if not isinstance(data, dict):
+        raise WorkflowError(f"{path}: a workflow must be a mapping of fields")
+    try:
+        _check(data, path.stem)
+    except _Invalid as exc:
+        raise WorkflowError(f"{path}: {exc}") from None
+    return Workflow(
+        name=data["name"],
+        description=data["description"],
+        roles=data["roles"],
+        team=data.get("team") or {},
+        messaging=data.get("messaging") or {},
+        gates=data.get("gates") or {},
+        review=data.get("review") or {},
+        finish=data.get("finish") or {},
+        allow_weaker_lead=data.get("allow_weaker_lead", False),
+        source=str(path),
+        origin=origin,
+        data=data,
+    )
+
+
+class _Invalid(Exception):
+    pass
+
+
+def _check(data: dict[str, Any], stem: str) -> None:
+    """The mistakes with messages of their own, then the schema, then the lead's strength."""
+    messaging = data.get("messaging")
+    off = messaging is False or (isinstance(messaging, str) and messaging.lower() == "off")
+    if off or (isinstance(messaging, dict) and messaging.get("enabled") is False):
+        raise _Invalid(f"messaging: {BUS_OFF}")
+    team = data.get("team")
+    if isinstance(team, dict) and team.get("max_subagents") == 0:
+        raise _Invalid("team.max_subagents: a team needs at least one sub-agent")
+    name = data.get("name")
+    if isinstance(name, str) and name != stem:
+        raise _Invalid(f"name '{name}' must match the file name '{stem}'")
+    roles = data.get("roles")
+    if isinstance(roles, dict):
+        if LEAD not in roles:
+            raise _Invalid("roles: a workflow needs a lead role")
+        for role, values in roles.items():
+            if not isinstance(values, dict):
+                continue
+            for key in ("model", "advisor"):
+                model = values.get(key)
+                if isinstance(model, str) and _rank(model) is None:
+                    raise _Invalid(
+                        f"roles.{role}.{key}: unknown model '{model}'"
+                        f" (use {', '.join(RANKS)} or a full id such as claude-sonnet-5)"
+                    )
+            effort = values.get("effort")
+            if isinstance(effort, str) and effort not in EFFORTS:
+                raise _Invalid(
+                    f"roles.{role}.effort: unknown effort '{effort}' (use {', '.join(EFFORTS)})"
+                )
+        review = data.get("review")
+        reviewer = review.get("reviewer") if isinstance(review, dict) else None
+        if isinstance(reviewer, str) and reviewer not in roles:
+            raise _Invalid(f"review.reviewer: '{reviewer}' is not one of the roles")
+    errors = sorted(_validator().iter_errors(data), key=lambda e: list(e.absolute_path))
+    if errors:
+        raise _Invalid(_message(errors[0]))
+    if not data.get("allow_weaker_lead"):
+        _check_lead(data["roles"])
+
+
+def _check_lead(roles: dict[str, dict[str, Any]]) -> None:
+    lead = roles[LEAD].get("model")
+    if lead is None:
+        return
+    for role, values in roles.items():
+        model = values.get("model")
+        if role != LEAD and model and _rank(model) > _rank(lead):
+            raise _Invalid(
+                f"roles.lead.model: the lead runs on {lead}, weaker than {role} ({model});"
+                " give the lead a model at least as strong, or set allow_weaker_lead: true"
+            )
+
+
+def _rank(model: str) -> int | None:
+    if model in RANKS:
+        return RANKS[model]
+    match = FULL_ID.match(model)
+    return RANKS[match.group(1)] if match else None
+
+
+def _message(error: jsonschema.ValidationError) -> str:
+    where = ".".join(str(part) for part in error.absolute_path)
+    if error.validator == "additionalProperties":
+        allowed = error.schema.get("properties", {})
+        extra = sorted(key for key in error.instance if key not in allowed)
+        text = f"unknown field '{extra[0]}' (use: {', '.join(allowed)})"
+    else:
+        text = error.message
+    return f"{where}: {text}" if where else text

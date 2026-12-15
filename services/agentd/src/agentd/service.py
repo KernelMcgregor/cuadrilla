@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from . import app_open, board, decisions, desktop, git, providers
+from . import workflows as workflow_files
 from .core import (
     access,
     availability,
@@ -347,6 +348,22 @@ class Orchestrator:
     # -- the supported harnesses and their availability (core/availability.py)
 
     provider_list = availability.provider_list
+
+    # -- workflow files (workflows.py) ----------------------------------
+
+    def workflows(
+        self, project: str | None = None
+    ) -> tuple[list[workflow_files.Workflow], list[workflow_files.Problem]]:
+        """Every workflow the lookup finds for `project` (or outside any project), and the
+        files that failed to load."""
+        return workflow_files.available(self.project(project).path if project else None)
+
+    def workflow(self, name: str, project: str | None = None) -> workflow_files.Workflow:
+        """The workflow `name` as the lookup resolves it, validated."""
+        try:
+            return workflow_files.find(name, self.project(project).path if project else None)
+        except workflow_files.WorkflowError as exc:
+            raise OrchestratorError(str(exc)) from None
 
     # -- settings (core/setup.py) ----------------------------------------
 

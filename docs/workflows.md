@@ -1,0 +1,126 @@
+# Workflows
+
+A workflow sets how a task runs: which roles it uses and on which models, how big the team may
+get, how agents message each other, where it stops for you, who reviews and how it finishes
+(spec, "What it does" 4). This page covers the file format, where workflows are looked up and
+how they are checked. Choosing a workflow for a task, and applying it, come in later issues of
+Milestone 2.
+
+## A workflow file
+
+A workflow is a YAML file named after the workflow, `<name>.yaml` (or `.yml`). Its `name` must
+match the file name. This is the built-in `default`:
+
+```yaml
+name: default
+description: >-
+  An Opus lead that plans and checks the work, Sonnet workers with an Opus advisor for most of
+  the tokens, and Haiku for mapping code and running tests.
+roles:
+  lead:
+    model: opus
+    effort: high
+  worker:
+    model: sonnet
+    advisor: opus
+  hard-worker:
+    model: opus
+  explorer:
+    model: haiku
+  test-runner:
+    model: haiku
+  reviewer:
+    model: sonnet
+  curator:
+    model: sonnet
+team:
+  max_subagents: 6
+  hard_slice_worker: true
+  worktrees: shared
+messaging:
+  scope: siblings
+  cap_chars: 2000
+  blocking_budget: 5
+  digest: true
+gates:
+  questions: wait
+  plan: true
+  pr: true
+review:
+  reviewer: reviewer
+  target: diff
+finish:
+  commits: lead
+  pr: true
+  curator: true
+```
+
+## Fields
+
+`name`, `description` and `roles` are required; the other sections are optional.
+
+| Field | What it sets |
+| --- | --- |
+| `name` | The workflow's name: lowercase letters, digits and dashes, the same as the file name. |
+| `description` | When to use it, shown in listings and, later, the workflow picker. |
+| `roles.<role>` | One entry per role, keyed by role name. `lead` is required. Each role may set `model`, `effort` (`low`, `medium`, `high`, `xhigh`, `max`), `advisor` (a model), `tools` and `skills` (lists of names). |
+| `team.max_subagents` | The most sub-agents the lead may run at once, 1 to 32. |
+| `team.hard_slice_worker` | Whether the lead may add an Opus worker for a slice it judges hard. |
+| `team.worktrees` | `shared`: workers share the task's worktree; `separate`: each gets its own. |
+| `messaging.scope` | Whom an agent may message: `siblings`, or anyone in the `task`. |
+| `messaging.cap_chars` | The longest message, 200 to 2,000 characters; anything longer goes in a file. |
+| `messaging.blocking_budget` | How many blocking messages an agent may send per task, 0 to 100. |
+| `messaging.digest` | Whether the lead gets digests instead of every message. |
+| `gates.questions` | Questions before planning: `wait` for your answer, or `assume` and record the assumption. |
+| `gates.plan`, `gates.pr` | Whether the plan, and a pull request, wait for your approval. |
+| `review.reviewer` | The role that reviews; it must be one of `roles`. |
+| `review.target` | What it reviews: the whole `diff`, each of the `slices`, or `none`. |
+| `finish.commits` | Who commits: `lead` or `workers`. |
+| `finish.pr`, `finish.curator` | Whether to open a pull request, and whether the curator updates the knowledge base afterwards. |
+| `allow_weaker_lead` | `true` allows a lead on a weaker model than one of its other roles. |
+
+A model is a Claude Code alias (`fable`, `opus`, `sonnet`, `haiku`, `opusplan`) or a full id
+such as `claude-sonnet-5`.
+
+The JSON Schema is
+[`services/agentd/src/agentd/schemas/workflow.schema.json`](../services/agentd/src/agentd/schemas/workflow.schema.json).
+An editor that reads JSON Schema can use it to check a workflow file as you type.
+
+## Lookup
+
+A workflow is looked up by name, and the first hit wins:
+
+1. the repo: `<project>/.agents/workflows/`
+2. you, across repos: `~/.agents/workflows/` (`ORCH_AGENTS_DIR` moves it)
+3. the workflows built into openfleet (`default` for now)
+
+So a repo can replace a built-in workflow by adding a file of the same name, and so can you for
+every repo. In each folder, `<name>.yaml` comes before `<name>.yml`.
+
+## Validation
+
+A workflow is checked each time it loads, and a mistake fails with the file, the field and what
+is wrong. These checks have messages of their own:
+
+- **An unknown model**, as a role's `model` or `advisor`.
+- **A lead weaker than its workers**: the lead's model ranks below another role's (`haiku` <
+  `sonnet` < `opus` and `opusplan` < `fable`). A weak planner caps the whole team, so this
+  needs `allow_weaker_lead: true`.
+- **The message bus turned off**: `messaging: false`, `messaging: off` or
+  `enabled: false`. The bus can be tuned but not turned off (spec, principle 1).
+- **A team of zero**: `team.max_subagents: 0`.
+- A `name` that differs from the file name, no `lead` role, a `review.reviewer` that is not one
+  of the roles, and an unknown effort.
+
+Everything else, such as an unknown field or a value out of range, is caught by the schema.
+
+## Commands
+
+```sh
+openfleet workflow list [-p PROJECT]
+openfleet workflow show NAME [-p PROJECT]
+```
+
+`list` shows each workflow the lookup finds and where it came from, and lists the files that
+failed to load with the reason. `show` resolves one workflow, validates it and prints it. `-p`
+looks in the project's `.agents/workflows/` first. See [usage.md](usage.md#workflows).
