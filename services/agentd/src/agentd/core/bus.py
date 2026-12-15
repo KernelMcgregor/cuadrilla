@@ -61,7 +61,8 @@ def post(
     if recipient.id not in {member.id for member in access.team(orch, sender)}:
         raise OrchestratorError(
             f"agent '{recipient.id}' is not on your team: you may message your parent, the"
-            " agents with the same parent and, as a lead, the agents below you (list_team)"
+            " agents with the same parent and, as a lead, the agents below you (list_team);"
+            " a task's workflow can widen this to the whole task (messaging.scope: task)"
         )
     policy = task_workflow.messaging(orch.store, sender)
     if isinstance(body, str) and len(body) > policy.cap_chars:

@@ -174,8 +174,15 @@ def render_prompt(store: Store, prompt: str) -> str:
 
 
 def system_prompt(
-    agent: Agent, project: Project | None, role: roles.Role, *, bot_coauthor: bool
+    agent: Agent,
+    project: Project | None,
+    role: roles.Role,
+    *,
+    bot_coauthor: bool,
+    workflow: str = "",
 ) -> str:
+    """The role prompt, the attribution, the agent's context and, for a task lead, its
+    workflow's section (task_workflow.brief)."""
     context = [
         f"You are agent `{agent.id}` (role: {agent.role})"
         + (f" in project `{project.name}`." if project else "."),
@@ -190,7 +197,8 @@ def system_prompt(
         getattr(providers.PROVIDERS.get(agent.provider), "credit", None), bot_coauthor=bot_coauthor
     )
     prompt = f"{role.prompt}\n\n{credit}" if credit else role.prompt
-    return f"{prompt}\n\n## Context\n" + "\n".join(context)
+    prompt = f"{prompt}\n\n## Context\n" + "\n".join(context)
+    return f"{prompt}\n\n{workflow}" if workflow else prompt
 
 
 def routed_skills(store: Store, run_id: int, agent: Agent) -> tuple[str, tuple[str, ...]]:
@@ -302,7 +310,13 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
     ctx = RunContext(
         agent=agent,
         prompt=prompt,
-        system_prompt=system_prompt(agent, project, role, bot_coauthor=settings.bot_coauthor(store))
+        system_prompt=system_prompt(
+            agent,
+            project,
+            role,
+            bot_coauthor=settings.bot_coauthor(store),
+            workflow=task_workflow.brief(store, agent),
+        )
         + preloaded,
         scratch=scratch,
         mcp=mcp_server(agent),  # every agent; one that is not a lead gets the messaging tools
