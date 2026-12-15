@@ -9,7 +9,7 @@ import uuid
 from dataclasses import replace
 from typing import Any, Protocol
 
-from .. import config, providers, roles, settings
+from .. import config, ownership_guard, providers, roles, settings
 from ..errors import OrchestratorError
 from ..models import COMPACT, MESSAGE, NOTIFICATION, NOTIFY_MODES, Agent, Project, Run, RunStatus
 from ..store import ANYONE, Store
@@ -42,6 +42,7 @@ class Facade(Protocol):
         permission: str | None = None,
         capabilities: dict[str, bool] | None = None,
         granter: Agent | None = None,
+        owned_paths: list[str] | None = None,
     ) -> Agent: ...
 
     def send(
@@ -104,12 +105,16 @@ def create_agent(
     permission: str | None = None,
     capabilities: dict[str, bool] | None = None,
     granter: Agent | None = None,
+    owned_paths: list[str] | None = None,
 ) -> Agent:
     """Register an agent. Its worktree is created lazily, when its first run starts.
 
     `capabilities`: the agent's own setting ({name: bool}), given by `granter` (the agent
     that starts it; None: the owner), checked as grants.granted does; one its provider does
-    not support is kept, and `provider_note` says so."""
+    not support is kept, and `provider_note` says so.
+    `owned_paths`: the only paths, relative to its working directory, that the agent's
+    file-writing tools may change (ownership_guard.py); None: no restriction. Refused on a
+    provider that cannot enforce them."""
     project = orch.project(project_name)
     try:
         role_def = roles.load(role, project.path)
@@ -131,6 +136,7 @@ def create_agent(
     if effort and effort not in providers.get(provider_name).efforts:
         allowed = ", ".join(providers.get(provider_name).efforts)
         raise OrchestratorError(f"{provider_name} has no effort '{effort}' (use: {allowed})")
+    owned = _owned(owned_paths, provider_name)
     if parent_id:
         orch.agent(parent_id)
     draft = Agent(id="", project=project.name, name="", role=role, provider=provider_name, cwd="")
@@ -162,12 +168,28 @@ def create_agent(
             base_ref=base_ref,
             permission=permission,
             capabilities=json.dumps(own) if own else None,
+            owned_paths=json.dumps(owned) if owned is not None else None,
         )
     )
     agent = _noted(agent, choice.note)
     if unsupported := grants.unsupported_note(provider_name, own, orch.store):  # the runner too
         agent.provider_note = "; ".join(filter(None, (agent.provider_note, unsupported)))
     return agent
+
+
+def _owned(paths: list[str] | None, provider_name: str) -> list[str] | None:
+    """The owned paths to store, checked; None for no restriction."""
+    if paths is None:
+        return None
+    try:
+        owned = ownership_guard.check_owned(paths)
+    except ValueError as exc:
+        raise OrchestratorError(str(exc)) from None
+    if not getattr(providers.get(provider_name), "enforces_ownership", False):
+        raise OrchestratorError(
+            f"{provider_name} cannot enforce owned paths; use a provider that can (claude)"
+        )
+    return owned
 
 
 def _noted(agent: Agent, note: str | None) -> Agent:

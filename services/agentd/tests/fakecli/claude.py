@@ -1,7 +1,8 @@
 """Claude Code's dialect: `claude -p --output-format stream-json` (providers/claude.py).
 
 - Records an `--mcp-config` file as `config_path`, `config` (parsed), `mode`, `dir_mode`.
-- Runs the SessionStart hooks of `--settings` (the memory canary) before it reads stdin.
+- Runs the SessionStart hooks of `--settings` (the canary) before it reads stdin;
+  FAKE_HOOKS=off: none, as in a session whose hooks are disabled.
 - Reads the prompt as one stream-json user message with `--input-format stream-json`.
 - Reports a `system`/`init` line whose `mcp_servers` lists every server of its MCP
   configuration as `connected`, changed by FAKE_MCP_STATUS (JSON {"<name>": "<status>"};
@@ -42,7 +43,7 @@ class Dialect:
 
     def before_input(self) -> None:
         settings = self.option("--settings")
-        if settings:  # its SessionStart hooks: the memory canary
+        if settings and os.environ.get("FAKE_HOOKS") != "off":  # its SessionStart hooks
             for group in json.loads(settings)["hooks"].get("SessionStart", []):
                 for hook in group["hooks"]:
                     subprocess.run(hook["command"], shell=True, check=True)

@@ -49,6 +49,7 @@ LAYERS = {
     "app_open": "infra",  # requests to the open window of `openfleet app`
     "autostart": "infra",  # launchd agent and systemd user unit for `openfleet web`
     "memory_guard": "infra",  # hook script used by the Claude provider
+    "ownership_guard": "infra",  # hook script used by the Claude provider
 }
 # The runner is a process entry point that uses the core (core/lifecycle); the core starts it
 # by command line (core/launcher), never by import.

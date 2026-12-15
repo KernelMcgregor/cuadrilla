@@ -9,6 +9,10 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- File ownership in a shared worktree. `spawn_agent` takes `owned_paths`, the paths a worker
+  may edit in the worktree it shares with its lead; Write and Edit outside them are refused as
+  they happen, with the reason (Claude only, by a `PreToolUse` hook)
+  ([agents.md](docs/agents.md#dependencies-and-results)).
 - Per-role models and the advisor. A role file's `model` and new `effort` now win over the
   tier settings (for agents of the role's provider), and its new `advisor` field turns on
   Claude Code's advisor tool with that model (`--advisor`). New packaged roles: `explorer`

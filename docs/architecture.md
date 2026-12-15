@@ -168,6 +168,7 @@ services/agentd/src/agentd/
   roles.py         role loading; roles/*.md are the packaged roles
   loadout.py       what an agent loads (tools, MCP servers, setting sources)
   memory_guard.py  hook that confines the `memory` key's file writes to the memory directory
+  ownership_guard.py  hook that confines a worker's file writes to its owned paths
   settings.py      tiers and settings, global and per project
   board.py         task board: one item's rules
   decisions.py     decisions
