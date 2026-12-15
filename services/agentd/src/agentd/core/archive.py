@@ -45,6 +45,8 @@ class Facade(Protocol):
 
     def remove(self, agent_id: str, delete_branch: bool = False) -> None: ...
 
+    def dev_server_stop(self, agent_id: str, name: str | None = None) -> list[dict]: ...
+
 
 # The automatic archive check runs from the listings (dashboard poll, `openfleet ps`,
 # list_agents), at most once per AUTO_ARCHIVE_EVERY seconds across all processes, and stops
@@ -148,6 +150,7 @@ def archive(orch: Facade, agent_id: str, confirm: bool = False) -> dict[str, Any
     refused = orch.store.archive(agent.id, ARCHIVE_MANUAL, held=orch._held(agent, False))
     if refused:
         raise OrchestratorError(busy if refused is True else f"{agent.id}: {refused}")
+    _stop_dev_servers(orch, agent.id)
     return {"archived": agent.id, "unsaved": unsaved}
 
 
@@ -179,6 +182,7 @@ def archive_safe(orch: Facade, project_name: str | None = None) -> dict[str, Any
             reason = refused if isinstance(refused, str) else None
             if refused is None:
                 archived.append(agent.id)
+                _stop_dev_servers(orch, agent.id)
         if reason:
             kept[agent.id] = reason
     return {"archived": archived, "kept": kept}
@@ -222,7 +226,17 @@ def auto_archive(orch: Facade) -> list[str]:
         held = orch._held(agent, undelivered=True)
         if orch.store.archive(agent.id, ARCHIVE_AUTO, idle_since=cutoff, held=held) is None:
             archived.append(agent.id)
+            _stop_dev_servers(orch, agent.id)
     return archived
+
+
+def _stop_dev_servers(orch: Facade, agent_id: str) -> None:
+    """Stop the dev servers of an agent that was just archived: they end with its task.
+    The archive stands even if this fails."""
+    try:
+        orch.dev_server_stop(agent_id)
+    except Exception as exc:
+        print(f"stopping the dev servers of {agent_id} failed: {exc!r}", file=sys.stderr)
 
 
 def due(name: str, every: float) -> bool:
@@ -267,6 +281,7 @@ def remove(orch: Facade, agent_id: str, delete_branch: bool = False) -> None:
     if not orch.store.archived(agent.project).get(agent.id):
         raise OrchestratorError(f"{agent.id} is not archived; only archived agents are deleted")
     orch.stop(agent.id)
+    orch.dev_server_stop(agent.id)
     if agent.owns_worktree:
         project = orch.project(agent.project)
         sharing = [
