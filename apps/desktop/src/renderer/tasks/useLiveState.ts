@@ -17,14 +17,21 @@ export function useLiveState(): { state: LiveState | null; running: boolean } {
       pushed = true;
       setState(next);
     });
-    window.openfleet.agentd.current().then((raw) => {
-      const first = asLiveState(raw);
-      if (first !== null && !pushed) setState(first);
-    });
+    // A failed first read leaves the panel waiting; the next pushed state or status fills it.
+    window.openfleet.agentd
+      .current()
+      .then((raw) => {
+        const first = asLiveState(raw);
+        if (first !== null && !pushed) setState(first);
+      })
+      .catch(() => {});
     const stopStatus = window.openfleet.service.onStatus((status) =>
       setRunning(status.state === "running"),
     );
-    window.openfleet.service.status().then((status) => setRunning(status.state === "running"));
+    window.openfleet.service
+      .status()
+      .then((status) => setRunning(status.state === "running"))
+      .catch(() => {});
     return () => {
       stopState();
       stopStatus();

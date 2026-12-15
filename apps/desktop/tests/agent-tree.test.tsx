@@ -165,7 +165,7 @@ describe("TasksPanel", () => {
     expect(screen.queryByRole("form", { name: "Model of tests" })).toBeNull();
   });
 
-  it("clears the model to the default when left empty", async () => {
+  it("clears the model to the default when left empty, and keeps what wasn't edited", async () => {
     await showTeam();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Actions for tests" }));
@@ -173,10 +173,31 @@ describe("TasksPanel", () => {
     const form = screen.getByRole("form", { name: "Model of tests" });
     await user.clear(within(form).getByLabelText("Model"));
     await user.click(within(form).getByRole("button", { name: "Save" }));
-    expect(call).toHaveBeenLastCalledWith("POST", "/api/agents/w-3f2a/model", {
-      model: null,
-      effort: null,
-    });
+    // A missing key keeps the value: the effort stays whatever the agent inherits.
+    expect(call).toHaveBeenLastCalledWith("POST", "/api/agents/w-3f2a/model", { model: null });
+  });
+
+  it("sends nothing when saved unchanged, so an inherited model stays inherited", async () => {
+    await showTeam();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Actions for tests" }));
+    await user.click(screen.getByRole("menuitem", { name: "Change model" }));
+    const form = screen.getByRole("form", { name: "Model of tests" });
+    await user.click(within(form).getByRole("button", { name: "Save" }));
+    expect(call).not.toHaveBeenCalled();
+    expect(screen.queryByRole("form", { name: "Model of tests" })).toBeNull();
+  });
+
+  it("keeps waiting when the bridge fails, without an unhandled rejection", async () => {
+    window.openfleet.agentd.current = async () => {
+      throw new Error("no main process");
+    };
+    window.openfleet.service.status = async () => {
+      throw new Error("no main process");
+    };
+    render(<TasksPanel />);
+    await act(async () => {});
+    expect(screen.getByText("Waiting for the service…")).toBeTruthy();
   });
 
   it("shows agentd's error on the row", async () => {

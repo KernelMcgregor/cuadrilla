@@ -160,9 +160,9 @@ function AgentRow({
           agent={agent}
           provider={provider}
           onCancel={() => setMode({ kind: "idle" })}
-          onSave={(model, effort) =>
+          onSave={(changes) =>
             run(async () => {
-              await call("model", { model, effort });
+              if (Object.keys(changes).length > 0) await call("model", changes);
               setMode({ kind: "idle" });
             })
           }
@@ -186,15 +186,21 @@ function ModelForm({
 }: {
   agent: AgentView;
   provider: ProviderView | undefined;
-  onSave(model: string | null, effort: string | null): void;
+  onSave(changes: { model?: string | null; effort?: string | null }): void;
   onCancel(): void;
 }) {
+  // The fields start at what the next turn runs with, which may be inherited (the project's,
+  // the default). Only an edited field is sent: agentd keeps a missing one as it is, so an
+  // untouched field doesn't pin an inherited value as the agent's own.
   const [model, setModel] = useState(agent.model ?? "");
   const [effort, setEffort] = useState(agent.effort ?? "");
   const listId = `agent-${agent.id}-models`;
   function submit(event: FormEvent) {
     event.preventDefault();
-    onSave(model.trim() || null, effort || null);
+    const changes: { model?: string | null; effort?: string | null } = {};
+    if (model.trim() !== (agent.model ?? "")) changes.model = model.trim() || null;
+    if (effort !== (agent.effort ?? "")) changes.effort = effort || null;
+    onSave(changes);
   }
   return (
     <form className="model-form" aria-label={`Model of ${agent.name}`} onSubmit={submit}>
