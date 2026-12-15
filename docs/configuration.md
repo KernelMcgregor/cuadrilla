@@ -615,8 +615,8 @@ openfleet's own repository vendors these sets, for its agents to use:
 | `anthropic` | [anthropics/skills](https://github.com/anthropics/skills) (Apache 2.0) | `skill-creator` |
 | `ecc` | [Everything Claude Code](https://github.com/affaan-m/everything-claude-code) (MIT) | `tdd-workflow`, `security-review`, `verification-loop`, `search-first`, `python-testing`, `python-patterns`, `typescript-patterns`, `e2e-testing` |
 
-Only the skill folders are copied: no hooks, plugin manifests or agents, so superpowers' session
-hook runs for no agent. Each `vendor.toml` names the pinned commit, the reviewed skills and why
+Only the skill folders are copied, with their own files: no hooks, plugin manifests or agent
+definitions, so superpowers' session hook runs for no agent. Each `vendor.toml` names the pinned commit, the reviewed skills and why
 the others were left out: those are for a person to invoke. The licences are kept beside the
 skills and listed in `NOTICE`.
 
