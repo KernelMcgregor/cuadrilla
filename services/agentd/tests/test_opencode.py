@@ -1070,16 +1070,15 @@ def test_attach_runs_the_cli_with_pwd_set_to_the_agents_directory(
     finished(orch, agent.id)
     started: list[tuple] = []
     monkeypatch.setattr(cli.shutil, "which", lambda name, path=None: f"/bin/{name}")
-    monkeypatch.setattr(cli.os, "chdir", lambda path: started.append(("chdir", path)))
-    monkeypatch.setattr(cli.os, "execvpe", lambda file, argv, env: started.append((argv, env)))
+    monkeypatch.setattr(cli, "drive", lambda argv, cwd, env: started.append((argv, cwd, env)) or 0)
     monkeypatch.setenv("PWD", "/somewhere/else")
 
     result = CliRunner().invoke(cli.app, ["attach", agent.id])
 
     assert result.exit_code == 0, result.output
     cwd = orch.store.get_agent(agent.id).cwd
-    (chdir, (argv, env)) = started
-    assert chdir == ("chdir", cwd) and env["PWD"] == cwd
+    ((argv, where, env),) = started
+    assert where == cwd and env["PWD"] == cwd
     assert argv == ["opencode", "--session", orch.store.get_agent(agent.id).session_id]
 
 

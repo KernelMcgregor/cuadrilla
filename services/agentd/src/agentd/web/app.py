@@ -423,6 +423,16 @@ def stop_agent(orch: Orchestrator, request: Request, body: dict) -> dict[str, An
     return {"stopped_runs": orch.stop(request.path_params["agent_id"])}
 
 
+def take_over_agent(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """Pause the agent for the desktop's terminal; returns the command to run and where."""
+    taken = orch.take_over(request.path_params["agent_id"], by="desktop")
+    return {"argv": taken.argv, "cwd": taken.cwd}
+
+
+def hand_back_agent(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    return {"handed_back": orch.hand_back(request.path_params["agent_id"])}
+
+
 def compact_agent(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
     """Queue a compaction of the agent's conversation, with optional `instructions`."""
     agent_id = request.path_params["agent_id"]
@@ -632,6 +642,8 @@ app = Starlette(
         Route("/api/agents/{agent_id}/model", api(set_agent_model), methods=["POST"]),
         Route("/api/agents/{agent_id}/capabilities", api(set_agent_capabilities), methods=["POST"]),
         Route("/api/agents/{agent_id}/stop", api(stop_agent), methods=["POST"]),
+        Route("/api/agents/{agent_id}/takeover", api(take_over_agent), methods=["POST"]),
+        Route("/api/agents/{agent_id}/handback", api(hand_back_agent), methods=["POST"]),
         Route("/api/agents/{agent_id}/compact", api(compact_agent), methods=["POST"]),
         Route("/api/agents/{agent_id}/archive", api(archive_agent), methods=["POST"]),
         Route("/api/agents/{agent_id}/restore", api(restore_agent), methods=["POST"]),

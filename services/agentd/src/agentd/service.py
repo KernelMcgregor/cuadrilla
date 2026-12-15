@@ -21,6 +21,7 @@ from .core import (
     launcher,
     lifecycle,
     reads,
+    takeover,
     upgrade,
     views,
 )
@@ -183,6 +184,11 @@ class Orchestrator:
         queues the notifications that are due (see core/lifecycle.run_ended). Never raises:
         the caller is ending a run and must not fail because of this."""
         lifecycle.run_ended(self.store, run_id, agent_id, self._launch, recheck)
+
+    # -- take-over (core/takeover.py) -------------------------------------
+
+    take_over = takeover.take_over
+    hand_back = takeover.hand_back
 
     # -- decisions (decisions.py) -----------------------------------------
 
