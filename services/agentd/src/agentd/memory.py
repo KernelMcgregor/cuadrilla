@@ -51,6 +51,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import Path
+from typing import cast
 
 from . import config, memory_guard
 
@@ -239,17 +240,22 @@ def edit(
         raise MemoryRefused(f"cannot change {', '.join(unknown)}: only {', '.join(EDITABLE)}")
     if not changes:
         raise MemoryRefused("nothing to change")
+    for key in ("title", "body", "type"):
+        if key in changes and not isinstance(changes[key], str):
+            raise MemoryRefused(f"{key} must be text")
+    if not isinstance(changes.get("paths"), str | None):
+        raise MemoryRefused("paths must be text, or empty to clear it")
     folder, texts, entries = _load(scope, repo)
     entry = _find(entries, entry_id)
-    title = str(changes.get("title", entry.title)).strip()
-    body = str(changes.get("body", entry.body)).strip()
-    type = str(changes.get("type", entry.type))
-    paths = changes.get("paths", entry.paths) or None
+    title = cast(str, changes.get("title", entry.title)).strip()
+    body = cast(str, changes.get("body", entry.body)).strip()
+    type = cast(str, changes.get("type", entry.type))
+    paths = cast(str | None, changes.get("paths", entry.paths)) or None
     expires = changes.get("expires", entry.expires)
     if expires is not None and not isinstance(expires, dt.date):
         raise MemoryRefused("expires must be a date")
     # An expiry already past is checked only when it is the one being set.
-    _check(title, body, type, entry.source, entry.origin, paths and str(paths),
+    _check(title, body, type, entry.source, entry.origin, paths,
            expires if "expires" in changes else None, day)  # fmt: skip
     same = next(
         (e for e in entries
@@ -259,7 +265,7 @@ def edit(
     if same is not None:
         raise MemoryRefused(f"the active entry {same.id} already says that")
     stored = replace(
-        entry, title=title, body=body, type=type, paths=paths and str(paths), expires=expires,
+        entry, title=title, body=body, type=type, paths=paths, expires=expires,
         last_validated=day,
     )  # fmt: skip
     texts[entry.file] = _replace_block(texts[entry.file], entry.id, _render(stored))

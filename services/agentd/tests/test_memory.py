@@ -502,6 +502,11 @@ def test_edit_keeps_text_around_the_entry(repo: Path) -> None:
         ({"expires": DAY - dt.timedelta(days=1)}, "before today"),
         ({"source": "x"}, "cannot change"),
         ({}, "nothing to change"),
+        ({"body": None}, "body must be text"),
+        ({"title": 7}, "title must be text"),
+        ({"type": ["fact"]}, "type must be text"),
+        ({"paths": ["a/**"]}, "paths must be text"),
+        ({"expires": "2027-03-01"}, "expires must be a date"),
     ],
 )
 def test_edit_refusals(repo: Path, changes: dict[str, object], match: str) -> None:

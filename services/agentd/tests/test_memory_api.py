@@ -199,6 +199,24 @@ def test_route_refusals_are_400(client: TestClient, project: str, path: str, bod
 
 @pytest.mark.usefixtures("entries")
 @pytest.mark.parametrize(
+    "changes",
+    [{"body": None}, {"title": None}, {"body": 42}, {"type": None}, {"paths": ["a/**"]},
+     {"expires": 20270301}],
+)  # fmt: skip
+def test_route_edit_takes_only_text(
+    client: TestClient, project: str, repo: Path, changes: dict
+) -> None:
+    """JSON values that are not text are refused, never stored as their repr ("None")."""
+    named = {"project": project, "scope": "project", "id": "spacing"}
+    topic = memory.root(Scope.PROJECT, repo) / "typography.md"
+    before = topic.read_text()
+    response = client.post("/api/memory/edit", json={**named, "changes": changes}, headers=ORIGIN)
+    assert response.status_code == 400 and "must be" in response.json()["error"]
+    assert topic.read_text() == before
+
+
+@pytest.mark.usefixtures("entries")
+@pytest.mark.parametrize(
     "headers",
     [{"origin": "http://evil.example"}, {"sec-fetch-site": "cross-site"}],
 )
