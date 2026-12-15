@@ -3,6 +3,7 @@
 
 import type { ReactNode } from "react";
 
+import { TasksPanel } from "../tasks/TasksPanel";
 import type { PanelId } from "./model";
 
 export interface PanelSpec {
@@ -15,7 +16,7 @@ function Placeholder({ children }: { children: ReactNode }) {
 }
 
 export const PANELS: Record<PanelId, PanelSpec> = {
-  tasks: { title: "Tasks", body: <Placeholder>Tasks and their agents will show here.</Placeholder> },
+  tasks: { title: "Tasks", body: <TasksPanel /> },
   issues: { title: "Issues", body: <Placeholder>The repo's issues will show here.</Placeholder> },
   session: {
     title: "Session",
