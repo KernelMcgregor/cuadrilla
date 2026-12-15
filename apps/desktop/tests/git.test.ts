@@ -174,4 +174,11 @@ describe("findProject", () => {
     expect(findProject(null, "my-app")).toBeNull();
     expect(findProject({ projects: "x" }, "my-app")).toBeNull();
   });
+
+  it("refuses a base branch git would read as an option", () => {
+    const state = live([]);
+    state.projects[0].path = "/work/my-app";
+    state.projects[0].base_branch = "--output=/tmp/x";
+    expect(findProject(state, "my-app")).toBeNull();
+  });
 });
