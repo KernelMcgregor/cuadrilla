@@ -80,6 +80,7 @@ def test_an_old_database_gets_usage_without_changing_the_existing_tables(old_db:
         "provider_sessions",
         "capabilities",
         "owned_paths",
+        "skills",
         "plan_state",
     ]
 
@@ -94,6 +95,18 @@ def test_an_old_database_has_no_owned_paths_and_keeps_them_from_now_on(old_db: P
               owned_paths='["src/api/"]')
     )  # fmt: skip
     assert store.get_agent(agent.id).owned_paths == '["src/api/"]'
+
+
+def test_an_old_database_has_no_routed_skills_and_keeps_them_from_now_on(old_db: Path) -> None:
+    store = Store(old_db)
+    Store(old_db)  # opening it again adds nothing twice
+
+    assert store.get_agent("a-1").skills is None
+    agent = store.add_agent(
+        Agent(id="w-1", project="p", name="w", role="worker", provider="claude", cwd="/w",
+              skills='["renderer-change"]')
+    )  # fmt: skip
+    assert store.get_agent(agent.id).skills == '["renderer-change"]'
 
 
 def test_an_old_database_has_no_session_kept_and_keeps_them_from_now_on(old_db: Path) -> None:

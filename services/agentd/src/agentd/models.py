@@ -60,6 +60,9 @@ class Agent:
     # The paths it may edit, relative to cwd, JSON ["src/api/", ...] (ownership_guard.py);
     # None: no restriction.
     owned_paths: str | None = None
+    # The skills routed to it at its spawn, JSON ["renderer-change", ...] (skill_routing.py);
+    # None: no routing, it sees every skill.
+    skills: str | None = None
     # Plan review (plans.py): 'planning', 'review'; None: not in plan mode.
     plan_state: str | None = None
     # Not stored: what choosing the provider had to tell (a fallback, a lead that already

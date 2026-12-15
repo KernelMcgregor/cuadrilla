@@ -1375,7 +1375,7 @@ function appendEvents(events) {
   const pinned = log.scrollHeight - log.scrollTop - log.clientHeight < 140;
   for (const event of events) {
     lastEvent = Math.max(lastEvent, event.id);
-    if (['tool', 'tool_result', 'info'].includes(event.kind)) {
+    if (['tool', 'tool_result', 'info', 'skill'].includes(event.kind)) {
       if (!toolGroup) {
         toolGroup = el('details', 'tools');
         const summary = el('summary');

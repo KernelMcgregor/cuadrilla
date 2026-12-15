@@ -72,6 +72,9 @@ CREATE TABLE IF NOT EXISTS agents (
     -- The paths the agent may edit, relative to its working directory, as a JSON list
     -- (ownership_guard.py); NULL: no restriction (and in rows of older code).
     owned_paths TEXT,
+    -- The skills routed to the agent at its spawn, as a JSON list of names
+    -- (skill_routing.py); NULL: no routing, every skill (and in rows of older code).
+    skills TEXT,
     -- Plan review (plans.py): 'planning' (its turns run in plan mode), 'review' (a plan
     -- awaits its reviewer); NULL: no plan mode (and in rows of older code).
     plan_state TEXT
@@ -387,13 +390,14 @@ RUN_META_ADDED = (
 )
 # agents columns added after its first version, in the order of SCHEMA's CREATE TABLE (a
 # rebuild copies the rows with SELECT *): effort, provider_sessions (Store.move_provider),
-# capabilities (Store.set_agent_capabilities), owned_paths (set at creation) and plan_state
-# (Store.set_plan_state).
+# capabilities (Store.set_agent_capabilities), owned_paths and skills (set at creation) and
+# plan_state (Store.set_plan_state).
 AGENTS_ADDED = (
     ("effort", "TEXT"),
     ("provider_sessions", "TEXT"),
     ("capabilities", "TEXT"),
     ("owned_paths", "TEXT"),
+    ("skills", "TEXT"),
     ("plan_state", "TEXT"),
 )
 # decisions columns added after its first version (decisions.py, plans.py).
@@ -887,8 +891,8 @@ class Store:
             conn.execute(
                 "INSERT INTO agents (id, project, parent_id, name, role, provider, model, cwd,"
                 " branch, base_ref, session_id, permission, created_at, effort, capabilities,"
-                " owned_paths, plan_state)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " owned_paths, skills, plan_state)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     agent.id,
                     agent.project,
@@ -906,6 +910,7 @@ class Store:
                     agent.effort,
                     agent.capabilities,
                     agent.owned_paths,
+                    agent.skills,
                     agent.plan_state,
                 ),
             )

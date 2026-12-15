@@ -179,6 +179,8 @@ def spawn_agent(
     notify: str = "each",
     capabilities: str = "",
     owned_paths: str = "",
+    skills: str = "",
+    skill_tags: str = "",
     plan: bool = False,
 ) -> dict[str, Any]:
     """Start a new agent on a task. Returns immediately; end your turn, you are notified.
@@ -195,6 +197,7 @@ def spawn_agent(
     worktree: own git worktree and branch (default for most roles) or the main checkout.
     share_worktree_with: agent id whose worktree to work in instead (review, test, fix).
     owned_paths: `src/api/,docs/x.md`: the only paths it may edit (Claude; relative).
+    skills, skill_tags: `a,b`: skills by name, by tag; it then gets only its slice's skills.
     plan: it plans first, and you review the plan (review_plan; Claude).
     base: branch/ref, or an agent id whose branch to start from; default is the project's
       base branch.
@@ -228,9 +231,17 @@ def spawn_agent(
         capabilities=_granted(capabilities),
         granter=caller,
         owned_paths=_owned(owned_paths),
+        skills=_names(skills),
+        skill_tags=_names(skill_tags),
         plan=plan,
     )
-    return _queued(orch, agent.id, run.id, notify, agent.provider_note)
+    reply = _queued(orch, agent.id, run.id, notify, agent.provider_note)
+    return {**reply, "skills": json.loads(agent.skills)} if agent.skills is not None else reply
+
+
+def _names(text: str) -> list[str] | None:
+    """`a,b` as a list of the non-empty names; None when there are none."""
+    return [name.strip() for name in text.split(",") if name.strip()] or None
 
 
 def _owned(text: str) -> list[str] | None:

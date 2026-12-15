@@ -41,6 +41,7 @@ LAYERS = {
     "capabilities": "domain",  # the registry of agent capabilities and their resolution
     "mcp": "domain",  # MCP servers added in openfleet: entries, checks, what is shown
     "skills": "domain",  # the skill registry: every skill an agent could be routed
+    "skill_routing": "domain",  # the skills of each agent's slice, out of the registry
     "workflows": "domain",  # workflow files: format, lookup and validation
     "plans": "domain",  # plan review: the reviewer, the answers, the task folder
     "store": "infra",

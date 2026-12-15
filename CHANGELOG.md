@@ -9,6 +9,11 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- Skill routing. A sub-agent with owned paths, or skills or tags named in `spawn_agent`'s new
+  `skills` and `skill_tags`, starts with at most 8 skills that fit its slice (by their `paths`,
+  then tags, then name), preloaded into its system prompt; with Claude Code every other skill
+  is hidden from it. Each turn logs the routed skills' size against every skill's, and each
+  skill an agent invokes is logged ([configuration.md](docs/configuration.md#skill-routing)).
 - Workflow files: YAML files in a repo's `.agents/workflows/`, in `~/.agents/workflows/` or
   built in that set a task's roles and models, team, message bus policy, gates, review and
   finish, checked against a JSON Schema when they load. An unknown model, a lead weaker than
