@@ -1416,13 +1416,16 @@ class Store:
 
     @staticmethod
     def claim_inbox(conn: sqlite3.Connection, run_id: int, agent_id: str) -> None:
-        """Mark the agent's waiting messages (messages.py) as delivered by this run, in the
-        transaction that takes its turn: a message is then either this turn's or waits for
-        the next, never both nor neither, whatever happens to the runner afterwards."""
+        """Reserve the agent's waiting messages (messages.py) for this run, in the
+        transaction that takes its turn: no other turn takes them meanwhile. They count as
+        delivered once the runner hands the prompt to the CLI (messages.mark_handed); a run
+        that ends before that holds them no longer, and the next turn takes them."""
         conn.execute(
-            "UPDATE messages SET delivered_run_id = ?, delivered_at = ?"
-            " WHERE recipient_id = ? AND delivered_at IS NULL AND withdrawn_at IS NULL",
-            (run_id, now(), agent_id),
+            "UPDATE messages SET delivered_run_id = ?"
+            " WHERE recipient_id = ? AND delivered_at IS NULL AND withdrawn_at IS NULL"
+            " AND (delivered_run_id IS NULL OR delivered_run_id NOT IN"
+            f" (SELECT id FROM runs WHERE status IN ('{ACTIVE[0]}', '{ACTIVE[1]}')))",
+            (run_id, agent_id),
         )
 
     def could_start(self, run: Run, kind: str) -> bool:

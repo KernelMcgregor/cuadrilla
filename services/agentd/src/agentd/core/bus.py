@@ -99,11 +99,15 @@ def post(
     except ValueError as exc:
         raise OrchestratorError(str(exc)) from None
     if blocking:  # the turn takes the message from the inbox like any other (runner.execute)
-        orch.send(
-            recipient.id,
-            f"Answer the blocking message {message.id} from {sender.id} (post_message).",
-            sender=sender.id,
-        )
+        try:
+            orch.send(
+                recipient.id,
+                f"Answer the blocking message {message.id} from {sender.id} (post_message).",
+                sender=sender.id,
+            )
+        except Exception:  # not sent after all: nor stored, nor counted in the budget
+            messages.withdraw(orch.store, message.id)
+            raise
     return message
 
 

@@ -8,7 +8,7 @@ import pytest
 
 from agentd import mcp_server, messages, notify, runner
 from agentd.models import COMPACT, MESSAGE, RunStatus
-from agentd.service import Orchestrator
+from agentd.service import Orchestrator, OrchestratorError
 
 
 @pytest.fixture
@@ -103,6 +103,8 @@ def test_a_crash_after_claiming_neither_delivers_twice_nor_loses_one(
     claimed = post(monkeypatch, a, b, "claimed")["id"]
     crashed = orch.store.add_run(b, "work")
     assert orch.store.take_turn(crashed, MESSAGE) is True
+    # While the turn holds it, no one else takes it: not its sender, not another turn.
+    assert not orch.withdraw_message(claimed, a)
     # The runner dies before the CLI starts; a message arrives meanwhile.
     later = post(monkeypatch, lead, b, "after the claim")["id"]
     orch.store.finish_run(crashed.id, RunStatus.FAILED, error="runner process died")
@@ -110,11 +112,46 @@ def test_a_crash_after_claiming_neither_delivers_twice_nor_loses_one(
     run = orch.store.add_run(b, "again")
     runner.main(run.id)
 
-    assert (
-        orch.store.get_run(run.id).result == f"echo[new]: [from {lead}]: after the claim\n\nagain"
+    assert orch.store.get_run(run.id).result == (
+        f"echo[new]: [from {a}]: claimed\n\n[from {lead}]: after the claim\n\nagain"
     )
-    assert messages.get(orch.store, claimed).delivered_run_id == crashed.id
-    assert messages.get(orch.store, later).delivered_run_id == run.id
+    assert {messages.get(orch.store, i).delivered_run_id for i in (claimed, later)} == {run.id}
+
+
+def test_a_crash_after_the_cli_had_the_prompt_does_not_deliver_again(
+    orch: Orchestrator, team, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, a, b = team
+    seen = post(monkeypatch, a, b, "seen")["id"]
+    first = orch.store.add_run(b, "work")
+    assert orch.store.take_turn(first, MESSAGE) is True
+    messages.mark_handed(orch.store, first.id)  # as execute does right before the CLI
+    orch.store.finish_run(first.id, RunStatus.FAILED, error="runner process died")
+
+    run = orch.store.add_run(b, "again")
+    runner.main(run.id)
+
+    assert orch.store.get_run(run.id).result == "echo[new]: again"
+    assert messages.get(orch.store, seen).delivered_run_id == first.id
+
+
+def test_a_turn_refused_by_the_budget_gives_its_messages_back(
+    orch: Orchestrator, team, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, a, b = team
+    waiting = post(monkeypatch, a, b, "read me")["id"]
+    refused = orch.store.add_run(b, "work")
+    refusal = ["over the budget"]
+    monkeypatch.setattr(runner, "budget_refusal", lambda store, agent: refusal and refusal[0])
+    runner.main(refused.id)
+    assert orch.store.get_run(refused.id).status is RunStatus.FAILED
+    assert messages.get(orch.store, waiting).delivered_at is None
+    assert [m.id for m in messages.undelivered(orch.store, b)] == [waiting]
+
+    refusal.clear()
+    run = orch.store.add_run(b, "later")
+    runner.main(run.id)
+    assert orch.store.get_run(run.id).result == f"echo[new]: [from {a}]: read me\n\nlater"
 
 
 def test_a_compaction_claims_no_messages(
@@ -124,7 +161,7 @@ def test_a_compaction_claims_no_messages(
     waiting = post(monkeypatch, a, b, "hold on")["id"]
     compaction = orch.store.add_run(b, "/compact", kind=COMPACT)
     assert orch.store.take_turn(compaction, MESSAGE) is True
-    assert messages.get(orch.store, waiting).delivered_at is None
+    assert messages.get(orch.store, waiting).delivered_run_id is None
 
 
 def test_a_notification_turn_delivers_the_messages_too(
@@ -258,3 +295,18 @@ def test_a_done_worker_with_a_queued_turn_is_woken_not_redirected(
     reply = post(monkeypatch, a, b, "and this", blocking=True)
 
     assert reply["to"] == b and "note" not in reply and len(launched) == 1
+
+
+def test_a_blocking_message_whose_turn_cannot_be_queued_is_not_kept(
+    orch: Orchestrator, team, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, a, b = team
+
+    def refuse(self, *args, **kwargs):
+        raise OrchestratorError("no turn")
+
+    monkeypatch.setattr(Orchestrator, "send", refuse)
+    with pytest.raises(OrchestratorError, match="no turn"):
+        post(monkeypatch, a, b, "urgent", blocking=True)
+    assert messages.undelivered(orch.store, b) == []
+    assert messages.sent_count(orch.store, a, messages.BLOCKING) == 0

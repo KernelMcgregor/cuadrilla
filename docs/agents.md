@@ -112,8 +112,10 @@ Delivery:
 - **Queued** (the default): the message starts no turn. It waits for the recipient's next turn
   of any kind but a compaction, whose prompt starts with the waiting messages, oldest first,
   one `[from <sender>]: <body>` each (with `(attachment: <path>)` when there is one). Taking
-  the turn and taking the messages are one step, so a message reaches exactly one turn, even
-  if the runner crashes afterwards.
+  the turn and taking the messages are one step, so no other turn takes them meanwhile, nor
+  can their senders withdraw them. They count as delivered once the prompt goes to the CLI;
+  a turn that ends before that (refused by a budget, stopped, its runner crashed) gives them
+  back for the next turn. A message thus reaches exactly one prompt.
 - **Blocking:** the message also queues a turn for the recipient, which runs after the turn it
   is running, if any.
 - **To a finished worker:** a blocking message to an agent that is not a lead and whose last

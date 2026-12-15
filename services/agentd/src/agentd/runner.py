@@ -326,6 +326,8 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
         open(scratch / "stream.jsonl", "w", encoding="utf-8") as raw,
         open(stderr_path, "w", encoding="utf-8") as stderr,
     ):
+        if inbox:  # given to the CLI now: a turn that ended before this gave them back
+            messages.mark_handed(store, run.id)
         child = _start(invocation, agent, token, stderr)
         if invocation.canary is not None:
             try:
