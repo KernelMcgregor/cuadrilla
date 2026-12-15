@@ -246,3 +246,15 @@ def test_an_archived_worker_counts_as_finished(
     orch.archive(b, confirm=True)
     reply = post(monkeypatch, a, b, "still there?", blocking=True)
     assert reply["to"] == lead
+
+
+def test_a_done_worker_with_a_queued_turn_is_woken_not_redirected(
+    orch: Orchestrator, team, launched, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, a, b = team
+    finish(orch, b)
+    orch.store.add_run(b, "one more task")  # queued: b is not finished any more
+
+    reply = post(monkeypatch, a, b, "and this", blocking=True)
+
+    assert reply["to"] == b and "note" not in reply and len(launched) == 1
