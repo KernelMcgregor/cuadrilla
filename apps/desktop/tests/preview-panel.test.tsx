@@ -190,3 +190,79 @@ describe("PreviewPanel", () => {
     expect(preview.placed).toBeNull();
   });
 });
+
+describe("sharing with agents", () => {
+  it("names the agent that opened a tab", async () => {
+    await showPanel();
+    await act(async () => {
+      await preview.api.open("/src/my-app/.worktrees/fix-login-3f2a", "localhost:3000");
+      preview.tabs[0].owner = "w-3f2a";
+      await preview.api.select("p1");
+    });
+    const tab = screen.getByRole("tab", { name: /localhost:3000/ });
+    expect(tab.textContent).toBe("http://localhost:3000/tests");
+    expect(tab.getAttribute("title")).toBe("http://localhost:3000/, opened by tests");
+    // An agent the live state no longer has: its id.
+    await act(async () => {
+      preview.tabs[0].owner = "gone-7e7e";
+      await preview.api.select("p1");
+    });
+    expect(screen.getByRole("tab", { name: /localhost:3000/ }).textContent).toContain("gone-7e7e");
+  });
+
+  it("shares the active tab with an agent, and stops", async () => {
+    const user = userEvent.setup();
+    await showPanel();
+    expect(screen.getByRole("button", { name: "Share" }).hasAttribute("disabled")).toBe(true);
+    await act(() => preview.api.open("/src/my-app/.worktrees/fix-login-3f2a", "localhost:3000"));
+
+    await user.click(screen.getByRole("button", { name: "Share" }));
+    const items = screen.getAllByRole("menuitemcheckbox");
+    expect(items.map((item) => [item.textContent, item.getAttribute("aria-checked")])).toEqual([
+      ["my-app / fix-login", "false"],
+      ["my-app / tests", "false"],
+      ["my-app / add-search", "false"],
+      ["my-app / not-started", "false"],
+    ]);
+    // The menu took the preview off while it was open; closing it places it again.
+    const sharing = (name: string) => preview.calls.filter((call) => call.name === name);
+    await user.click(screen.getByRole("menuitemcheckbox", { name: "my-app / tests" }));
+    expect(sharing("share")).toEqual([{ name: "share", args: ["p1", "w-3f2a"] }]);
+
+    await user.click(await screen.findByRole("button", { name: "Shared (1)" }));
+    const tests = screen.getByRole("menuitemcheckbox", { name: "my-app / tests" });
+    expect(tests.getAttribute("aria-checked")).toBe("true");
+    await user.click(tests);
+    expect(sharing("unshare")).toEqual([{ name: "unshare", args: ["p1", "w-3f2a"] }]);
+    expect(await screen.findByRole("button", { name: "Share" })).toBeTruthy();
+  });
+
+  it("keeps an agent that is gone in the menu while the tab is shared with it", async () => {
+    const user = userEvent.setup();
+    await showPanel();
+    await act(async () => {
+      await preview.api.open("/src/my-app/.worktrees/fix-login-3f2a", "localhost:3000");
+      await preview.api.share("p1", "gone-7e7e");
+    });
+    await user.click(screen.getByRole("button", { name: "Shared (1)" }));
+    const gone = screen.getByRole("menuitemcheckbox", { name: "gone-7e7e" });
+    expect(gone.getAttribute("aria-checked")).toBe("true");
+    await user.click(gone);
+    expect(preview.calls.filter((call) => call.name === "unshare")).toEqual([
+      { name: "unshare", args: ["p1", "gone-7e7e"] },
+    ]);
+  });
+
+  it("doesn't offer a tab to the agent that opened it", async () => {
+    const user = userEvent.setup();
+    await showPanel();
+    await act(async () => {
+      await preview.api.open("/src/my-app/.worktrees/fix-login-3f2a", "localhost:3000");
+      preview.tabs[0].owner = "w-3f2a";
+      await preview.api.select("p1");
+    });
+    await user.click(screen.getByRole("button", { name: "Share" }));
+    const offered = screen.getAllByRole("menuitemcheckbox").map((item) => item.textContent);
+    expect(offered).not.toContain("my-app / tests");
+  });
+});

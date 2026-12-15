@@ -53,6 +53,9 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   check it in the preview (a screenshot and the console) before they report done. No MCP
   server you add may be named `preview`
   ([docs/capabilities.md](docs/capabilities.md#preview-preview-browser-tools)).
+- The Preview panel names the agent that opened a tab, and its **Share** menu shares the active
+  tab with an agent, or stops sharing it, so that agent's browser tools can use it
+  ([apps/desktop/README.md](apps/desktop/README.md#agents-in-the-preview)).
 - OpenCode (`opencode`, 2.2.3 or later; tested with 2.3.2) is the third supported harness,
   after Claude Code and Codex: projects and agents can run on it, and `spartito providers`
   checks its version, lists its models (outside any project) and reads which providers are

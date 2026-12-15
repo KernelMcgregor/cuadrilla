@@ -57,6 +57,9 @@ const api = {
     reload: (id: string): Promise<void> => invoke("preview:reload", id),
     select: (id: string): Promise<void> => invoke("preview:select", id),
     close: (id: string): Promise<void> => invoke("preview:close", id),
+    /** Lets the agent use the tab through its browser tools, or stops letting it. */
+    share: (id: string, agent: string): Promise<void> => invoke("preview:share", id, agent),
+    unshare: (id: string, agent: string): Promise<void> => invoke("preview:unshare", id, agent),
     /** Shows the active tab over `area` (window coordinates), at `device`'s size or filling it. */
     place: (area: Rect, device: Size | null): Promise<void> =>
       invoke("preview:place", area, device),

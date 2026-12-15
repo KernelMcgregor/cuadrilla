@@ -1,11 +1,23 @@
-// A "⋯" button with a menu of actions. Opening it focuses the first item; Escape closes it, and
-// the up and down arrows move between its items, wrapping around.
+// A "⋯" button (or one with text of its own) with a menu of actions. Opening it focuses the
+// first item; Escape closes it, and the up and down arrows move between its items, wrapping
+// around. An item with a `checked` state is a checkbox item.
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 
-export type MenuItem = [label: string, action: () => void];
+export type MenuItem = [label: string, action: () => void, checked?: boolean];
 
-export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
+export function Menu({
+  label,
+  items,
+  text,
+  disabled = false,
+}: {
+  label: string;
+  items: MenuItem[];
+  /** The button's text; "⋯" when there is none. */
+  text?: string;
+  disabled?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -24,27 +36,29 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
     <div className="menu" onKeyDown={onKeyDown}>
       <button
         type="button"
-        className="icon"
-        aria-label={label}
+        className={text === undefined ? "icon" : undefined}
+        aria-label={text === undefined ? label : undefined}
         aria-haspopup="menu"
         aria-expanded={open}
+        disabled={disabled}
         onClick={() => setOpen(!open)}
       >
-        ⋯
+        {text ?? "⋯"}
       </button>
       {open && (
         <div role="menu" aria-label={label} ref={menu}>
-          {items.map(([text, action]) => (
+          {items.map(([itemText, action, checked]) => (
             <button
-              key={text}
+              key={itemText}
               type="button"
-              role="menuitem"
+              role={checked === undefined ? "menuitem" : "menuitemcheckbox"}
+              aria-checked={checked}
               onClick={() => {
                 setOpen(false);
                 action();
               }}
             >
-              {text}
+              {itemText}
             </button>
           ))}
         </div>

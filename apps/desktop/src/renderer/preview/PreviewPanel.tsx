@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import type { PreviewTab } from "../../main/previews";
+import { Menu, type MenuItem } from "../Menu";
 import type { LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { DEVICES } from "./devices";
@@ -28,6 +29,24 @@ function worktreesOf(state: LiveState | null): Worktree[] {
   return [...seen.values()];
 }
 
+interface AgentName {
+  id: string;
+  name: string;
+  /** `project / name`, for the Share menu. */
+  label: string;
+}
+
+/** Every agent of the live state. */
+function agentsOf(state: LiveState | null): AgentName[] {
+  return (state?.projects ?? []).flatMap((project) =>
+    project.agents.map((agent) => ({
+      id: agent.id,
+      name: agent.name,
+      label: `${project.name} / ${agent.name}`,
+    })),
+  );
+}
+
 function tabName(tab: PreviewTab): string {
   if (tab.title) return tab.title;
   return tab.url === "" || tab.url === "about:blank" ? "New tab" : tab.url;
@@ -43,6 +62,9 @@ export function PreviewPanel() {
   const preview = window.openfleet.preview;
   const { state } = useLiveState();
   const worktrees = useMemo(() => worktreesOf(state), [state]);
+  const agents = useMemo(() => agentsOf(state), [state]);
+  // An agent the live state no longer has (archived, say) is shown by its id.
+  const agentName = (id: string) => agents.find((agent) => agent.id === id)?.name ?? id;
   const [tabs, setTabs] = useState<PreviewTab[]>([]);
   const [chosen, setChosen] = useState<string | null>(null);
   const [address, setAddress] = useState("");
@@ -53,6 +75,13 @@ export function PreviewPanel() {
   const active = tabs.find((tab) => tab.active) ?? null;
   const worktree = chosen ?? worktrees[0]?.path ?? null;
   const device = DEVICES.find((device) => device.id === deviceId) ?? DEVICES[0];
+  // Who the active tab can be shared with: every agent but the one that opened it, and any it
+  // is still shared with that the live state no longer has (archived, say), so it can stop.
+  const gone = (active?.sharedWith ?? [])
+    .filter((id) => !agents.some((agent) => agent.id === id))
+    .map((id) => ({ id, name: id, label: id }));
+  const shareable = [...agents, ...gone].filter((agent) => agent.id !== active?.owner);
+  const sharedCount = active?.sharedWith.length ?? 0;
 
   // The tabs: the main process's list at once, then each change.
   useEffect(() => {
@@ -140,10 +169,15 @@ export function PreviewPanel() {
               type="button"
               role="tab"
               aria-selected={tab.active}
-              title={tab.url}
+              title={
+                tab.owner === null ? tab.url : `${tab.url}, opened by ${agentName(tab.owner)}`
+              }
               onClick={() => run(preview.select(tab.id))}
             >
               {tabName(tab)}
+              {tab.owner !== null && (
+                <span className="preview-owner">{agentName(tab.owner)}</span>
+              )}
             </button>
             <button
               type="button"
@@ -229,6 +263,19 @@ export function PreviewPanel() {
             </option>
           ))}
         </select>
+        <Menu
+          label="Share with an agent"
+          text={sharedCount > 0 ? `Shared (${sharedCount})` : "Share"}
+          disabled={active === null || shareable.length === 0}
+          items={shareable.map(({ id, label }): MenuItem => {
+            const shared = active?.sharedWith.includes(id) ?? false;
+            const toggle = () => {
+              if (active === null) return;
+              run(shared ? preview.unshare(active.id, id) : preview.share(active.id, id));
+            };
+            return [label, toggle, shared];
+          })}
+        />
       </form>
       {error !== null && (
         <p className="error" role="alert">
