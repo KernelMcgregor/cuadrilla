@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -31,6 +32,7 @@ def desktop(monkeypatch: pytest.MonkeyPatch) -> None:
 def no_desktop(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(preview.URL_ENV, raising=False)
     monkeypatch.delenv(preview.SECRET_ENV, raising=False)
+    monkeypatch.setattr(preview, "_taken", None)
 
 
 def agent(provider: str = "claude", cwd: str = "/tmp/my-app", own: object = None) -> Agent:
@@ -118,6 +120,22 @@ def test_no_turn_sees_the_secret(desktop: None) -> None:
 
     assert preview.SECRET_ENV not in env
     assert env[preview.URL_ENV] == URL  # harmless without the secret
+
+
+def test_a_runner_keeps_the_secret_out_of_its_own_environment(
+    desktop: None, monkeypatch: pytest.MonkeyPatch, store: Store
+) -> None:
+    """Git, a project's hooks and the CLI start from the runner's environment: the secret
+    leaves it, and the runner still signs."""
+    monkeypatch.setattr(preview, "_taken", None)
+    preview.take_secret()
+
+    assert preview.SECRET_ENV not in os.environ
+    assert preview.configured() == (URL, SECRET)
+    built = preview.wiring(agent())
+    assert isinstance(built, Wiring)
+    assert built.mcp_servers["preview"]["headers"]["Authorization"] == f"Bearer {VECTOR}"
+    assert runner.mcp_server(agent()).env[preview.SECRET_ENV] == SECRET
 
 
 def test_a_claude_leads_own_server_passes_both_on_for_its_sub_agents(desktop: None) -> None:

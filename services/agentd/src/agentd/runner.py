@@ -209,6 +209,8 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
     # server); nothing this runner starts (git, hooks) may carry it. The turn's home
     # (config.TURN_HOME_ENV) stays: it says which instance this one runs under.
     os.environ.pop(TURN_ENV, None)
+    # Nor the desktop's secret: kept in memory to sign the turn's browser tools (preview.py).
+    preview.take_secret()
     role = roles.load(agent.role, project.path if project else None)
     provider = providers.get(agent.provider)
     kind = store.meta(run.id).kind

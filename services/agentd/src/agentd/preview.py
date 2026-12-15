@@ -36,9 +36,21 @@ NO_DESKTOP = (
 )
 
 
+_taken: str | None = None  # the secret, once take_secret has moved it out of os.environ
+
+
+def take_secret() -> None:
+    """Moves the secret out of this process's environment and keeps it here, so nothing this
+    process starts inherits it (git, a project's hooks, the CLI): a runner calls it first."""
+    global _taken
+    secret = os.environ.pop(SECRET_ENV, None)
+    if secret:
+        _taken = secret
+
+
 def configured() -> tuple[str, str] | None:
     """The server's URL and the secret, when this process was given both."""
-    url, secret = os.environ.get(URL_ENV, ""), os.environ.get(SECRET_ENV, "")
+    url, secret = os.environ.get(URL_ENV, ""), os.environ.get(SECRET_ENV) or _taken or ""
     return (url, secret) if url and secret else None
 
 
