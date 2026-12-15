@@ -672,7 +672,10 @@ def test_runners_started_at_once_never_run_one_agent_twice(
 
 def _take(barrier: threading.Barrier, results: dict, run: Run, kind: str, store: Store) -> None:
     barrier.wait()
-    results[run.id] = store.take_turn(run, kind)
+    try:
+        results[run.id] = store.take_turn(run, kind)
+    except Exception as exc:  # raised by the test: a thread's own would only be a warning
+        results[run.id] = exc
 
 
 def test_taking_the_turn_is_atomic(orch: Orchestrator, project: str) -> None:
@@ -696,6 +699,9 @@ def test_taking_the_turn_is_atomic(orch: Orchestrator, project: str) -> None:
         for thread in threads:
             thread.join()
 
+        for result in results.values():
+            if isinstance(result, Exception):
+                raise result
         assert sorted(results.values()) == [False, True]
         running_runs = [r for r in store.active_runs(agent) if r.status is RunStatus.RUNNING]
         assert len(running_runs) == 1
