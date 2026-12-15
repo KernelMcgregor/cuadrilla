@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import re
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -303,3 +305,95 @@ def test_a_bad_skill_is_a_problem_not_a_crash(
     [problem] = registry.problems
     assert problem.file == ".claude/skills/bad/SKILL.md"
     assert reason in problem.reason
+
+
+# The skill sets vendored in this repository (.agents/skills/vendor/)
+
+ROOT = Path(__file__).resolve().parents[3]
+VENDOR = ROOT / ".agents" / "skills" / "vendor"
+SETS = {
+    "superpowers": {
+        "brainstorming",
+        "diagnosing-superpowers",
+        "dispatching-parallel-agents",
+        "executing-plans",
+        "finishing-a-development-branch",
+        "receiving-code-review",
+        "requesting-code-review",
+        "subagent-driven-development",
+        "systematic-debugging",
+        "test-driven-development",
+        "using-git-worktrees",
+        "using-superpowers",
+        "verification-before-completion",
+        "writing-plans",
+        "writing-skills",
+    },
+    "anthropic": {"skill-creator"},
+    "ecc": {
+        "tdd-workflow",
+        "security-review",
+        "verification-loop",
+        "search-first",
+        "python-testing",
+        "python-patterns",
+        "typescript-patterns",
+        "e2e-testing",
+    },
+}
+
+
+def manifest(name: str) -> dict:
+    return tomllib.loads((VENDOR / name / "vendor.toml").read_text(encoding="utf-8"))
+
+
+@pytest.fixture
+def vendored(user_dir: Path) -> skills.Registry:
+    registry = skills.scan(ROOT, user_dir=user_dir)
+    registry.skills = [s for s in registry.skills if s.source["kind"] == "vendored"]
+    return registry
+
+
+def test_the_vendored_sets_are_the_adopted_ones(vendored: skills.Registry) -> None:
+    found: dict[str, set[str]] = {}
+    for skill in vendored.skills:
+        found.setdefault(skill.source["set"], set()).add(skill.name)
+
+    assert found == SETS
+    assert [p for p in vendored.problems if p.file.startswith(".agents/skills/vendor/")] == []
+
+
+@pytest.mark.parametrize("name", sorted(SETS))
+def test_each_set_is_pinned_to_a_full_commit(name: str) -> None:
+    data = manifest(name)
+
+    assert data["upstream"].startswith("https://github.com/")
+    assert re.fullmatch(r"[0-9a-f]{40}", data["commit"])
+    assert data["license"] in {"MIT", "Apache-2.0"}
+
+
+@pytest.mark.parametrize("name", sorted(SETS))
+def test_each_vendored_skill_keeps_its_licence_notice(name: str) -> None:
+    for skill in SETS[name]:
+        folders = (VENDOR / name, VENDOR / name / skill)
+        assert any(f.is_file() for d in folders for f in d.glob("LICENSE*")), skill
+
+
+def test_vendored_skills_carry_their_set_commit_and_trust(vendored: skills.Registry) -> None:
+    for skill in vendored.skills:
+        data = manifest(skill.source["set"])
+        assert skill.source["commit"] == data["commit"]
+        assert skill.trust == ("reviewed" if skill.name in data["reviewed"] else "unreviewed")
+
+
+@pytest.mark.parametrize("name", sorted(SETS))
+def test_reviewed_and_overlay_names_are_skills_of_the_set(name: str) -> None:
+    data = manifest(name)
+
+    assert set(data["reviewed"]) <= SETS[name]
+    assert set(data.get("claude", {})) <= SETS[name]
+
+
+def test_vendored_skills_use_only_agent_skills_frontmatter(vendored: skills.Registry) -> None:
+    # Claude-only keys go in the set's [claude.<skill>] overlay in vendor.toml.
+    assert {s.name: s.claude_only for s in vendored.skills if s.claude_only} == {}
