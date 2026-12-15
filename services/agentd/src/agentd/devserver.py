@@ -41,11 +41,13 @@ def registry() -> Iterator[list[dict]]:
             entries = json.loads(path.read_text())
         except OSError, ValueError:
             entries = []
-        entries = [entry for entry in entries if _group_alive(entry.get("pid"))]
-        yield entries
-        temp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
-        temp.write_text(json.dumps(entries, indent=1))
-        temp.replace(path)
+        entries = [entry for entry in entries if alive(entry.get("pid"), entry.get("since"))]
+        try:
+            yield entries
+        finally:  # also what a failing block changed: a server it stopped is gone
+            temp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+            temp.write_text(json.dumps(entries, indent=1))
+            temp.replace(path)
 
 
 def listened_on(port: int) -> bool:
@@ -107,13 +109,39 @@ def spawn(argv: list[str], cwd: Path, env: dict[str, str], log: Path) -> int:
     return proc.pid
 
 
-def stop(pid: int, grace: float = STOP_GRACE_SECONDS) -> None:
-    """SIGTERM the server's process group, and SIGKILL what is left of it after `grace`."""
+def started_at(pid: int) -> str:
+    """When the process `pid` started, as ps shows it; "" when there is none. With the pid,
+    it tells the server apart from a later process that got the same pid."""
+    try:
+        done = subprocess.run(
+            ["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True, timeout=5
+        )
+    except OSError, subprocess.SubprocessError:
+        return ""
+    return done.stdout.strip() if done.returncode == 0 else ""
+
+
+def alive(pid: object, since: object) -> bool:
+    """Whether the server's process group still runs: its leader, the process `pid` that
+    started at `since`, or, once the leader is gone, a member of its group (a pid is not
+    given out again while a group of that id exists)."""
+    if not isinstance(pid, int) or not _group_alive(pid):
+        return False
+    leader = started_at(pid)
+    return not leader or leader == since
+
+
+def stop(pid: int, since: str, grace: float = STOP_GRACE_SECONDS) -> None:
+    """SIGTERM the server's process group, and SIGKILL what is left of it after `grace`;
+    nothing when the pid is no longer the server's."""
+    if not alive(pid, since):
+        return
     _signal(pid, signal.SIGTERM)
     deadline = time.monotonic() + grace
     while _group_alive(pid) and time.monotonic() < deadline:
         time.sleep(0.05)
-    _signal(pid, signal.SIGKILL)
+    if _group_alive(pid):
+        _signal(pid, signal.SIGKILL)
 
 
 def _signal(pid: int, sig: int) -> None:

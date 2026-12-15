@@ -231,8 +231,8 @@ def auto_archive(orch: Facade) -> list[str]:
 
 
 def _stop_dev_servers(orch: Facade, agent_id: str) -> None:
-    """Stop the dev servers of an agent that was just archived: they end with its task.
-    The archive stands even if this fails."""
+    """Stop the dev servers of an agent that was just archived or is being deleted: they end
+    with its task. The archive or the deletion goes on even if this fails."""
     try:
         orch.dev_server_stop(agent_id)
     except Exception as exc:
@@ -281,7 +281,7 @@ def remove(orch: Facade, agent_id: str, delete_branch: bool = False) -> None:
     if not orch.store.archived(agent.project).get(agent.id):
         raise OrchestratorError(f"{agent.id} is not archived; only archived agents are deleted")
     orch.stop(agent.id)
-    orch.dev_server_stop(agent.id)
+    _stop_dev_servers(orch, agent.id)
     if agent.owns_worktree:
         project = orch.project(agent.project)
         sharing = [

@@ -8,6 +8,7 @@ import json
 import os
 import signal
 import socket
+import subprocess
 import sys
 import time
 import urllib.request
@@ -246,6 +247,26 @@ def test_a_server_that_died_is_forgotten(orch: Orchestrator, project: str, repo:
 
     assert orch.dev_servers() == []
     assert orch.dev_server_start(agent.id)["pid"] != started["pid"]
+
+
+def test_a_process_that_got_a_servers_pid_later_is_left_alone(
+    orch: Orchestrator, project: str, repo: Path
+) -> None:
+    """After a reboot or a long uptime, the recorded pid may be another program's."""
+    agent = with_worktree(orch, project, repo, "one")
+    other = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(30)"], start_new_session=True
+    )
+    try:
+        entry = {"agent": agent.id, "name": "web", "pid": other.pid, "port": 1, "since": "then"}
+        devserver.registry_path().write_text(json.dumps([entry]))
+
+        assert orch.dev_server_stop(agent.id) == []
+        assert orch.dev_servers() == []
+        assert other.poll() is None
+    finally:
+        other.kill()
+        other.wait()
 
 
 def test_a_turns_mark_is_not_passed_on(

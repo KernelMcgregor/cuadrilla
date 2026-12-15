@@ -596,6 +596,10 @@ A server starts when it is asked for, runs in a process group of its own (a turn
 stop it), and stops when its agent is archived or deleted. Its output goes to
 `logs/devserver-<agent-id>-<name>.log`.
 
+The service runs the command, with the service's environment, outside the agent's sandbox and
+permission prompts: running this file's commands is the feature. Whoever can write a worktree,
+an agent included, can start a process this way, as they could with the project's own scripts.
+
 ## Environment variables
 
 | variable | meaning |
