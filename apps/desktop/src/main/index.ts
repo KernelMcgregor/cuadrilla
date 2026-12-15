@@ -111,7 +111,10 @@ async function main(): Promise<void> {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
   });
-  ipcMain.handle("terminal:handback", (_event, id: unknown) => isText(id) && terminals.handBack(id));
+  // Started, not awaited: the tab shows how it ends (exited, or why the agent stays paused).
+  ipcMain.handle("terminal:handback", (_event, id: unknown) => {
+    if (isText(id)) void terminals.handBack(id);
+  });
   ipcMain.handle("terminal:list", () => terminals.list());
   ipcMain.handle("terminal:attach", (_event, id: unknown) => (isText(id) ? terminals.attach(id) : ""));
   ipcMain.handle("terminal:seen", (_event, id: unknown) => isText(id) && terminals.seen(id));

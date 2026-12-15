@@ -192,15 +192,24 @@ export class TerminalManager {
       this.checkDirectory(cwd);
       return this.start(agent, "takeover", argv[0], argv.slice(1), cwd);
     } catch (error) {
-      await this.driver.handBack(agentId).catch(() => {});
+      const message = error instanceof Error ? error.message : String(error);
+      try {
+        await this.driver.handBack(agentId);
+      } catch (failure) {
+        const why = failure instanceof Error ? failure.message : String(failure);
+        throw new Error(`${message}; the agent could not be handed back: ${why}`);
+      }
       throw error;
     }
   }
 
-  /** End a take-over: its CLI is ended, and the agent handed back once it has exited. */
-  handBack(id: string): void {
+  /** End a take-over: its CLI is ended (SIGHUP, then SIGKILL), and the agent handed back once
+   *  it has exited. Resolves then; a CLI that survives both is shown on its tab. */
+  handBack(id: string): Promise<void> {
     const terminal = this.terminals.get(id);
-    if (terminal?.info.kind === "takeover" && !terminal.info.exited) terminal.pty.kill();
+    if (terminal?.info.kind !== "takeover" || terminal.ended) return Promise.resolve();
+    terminal.pty.kill();
+    return this.endTakeover(terminal);
   }
 
   list(): TerminalInfo[] {
@@ -321,7 +330,12 @@ export class TerminalManager {
       terminal.pty.kill("SIGKILL");
       await ended(KILL_GRACE_MS);
     }
-    if (terminal.ended) await this.release(terminal);
+    if (terminal.ended) {
+      await this.release(terminal);
+    } else if (this.terminals.get(terminal.info.id) === terminal) {
+      terminal.info.problem = "the CLI did not end; the agent stays taken over until it does";
+      this.changed();
+    }
   }
 
   /** Hand a take-over back to agentd, once; a failure is shown on its tab. */
@@ -338,10 +352,13 @@ export class TerminalManager {
     if (this.terminals.get(terminal.info.id) !== terminal) return;
     let scrollback = terminal.scrollback + chunk;
     if (scrollback.length > SCROLLBACK_LIMIT) {
-      // From the first whole line kept, so the replay doesn't start inside an escape sequence.
+      // From the first whole line kept, or else the first escape sequence (a full-screen CLI
+      // redraws with few newlines), so the replay doesn't start inside a sequence.
       scrollback = scrollback.slice(-SCROLLBACK_LIMIT);
       const line = scrollback.indexOf("\n");
+      const escape = scrollback.indexOf(ESC);
       if (line >= 0) scrollback = scrollback.slice(line + 1);
+      else if (escape >= 0) scrollback = scrollback.slice(escape);
     }
     terminal.scrollback = scrollback;
     this.events.data(terminal.info.id, chunk);

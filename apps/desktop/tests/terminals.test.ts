@@ -187,6 +187,15 @@ describe("TerminalManager", () => {
     expect(manager.attach(id)).toBe("next line\r\n");
   });
 
+  it("starts a replay without newlines at an escape sequence, not inside one", () => {
+    const { manager, ptys } = setup();
+    const { id } = manager.open("fix-login-3f2a");
+    ptys[0].emit("\x1b[2J" + "a".repeat(SCROLLBACK_LIMIT));
+    ptys[0].emit("\x1b[Hredrawn");
+
+    expect(manager.attach(id)).toBe("\x1b[Hredrawn");
+  });
+
   it("raises attention on a notification and clears it once seen", () => {
     const { manager, ptys } = setup();
     const { id } = manager.open("fix-login-3f2a");
@@ -275,6 +284,21 @@ describe("TerminalManager take-over", () => {
     expect(driver.calls.at(-1)).toBe("handback fix-login-3f2a");
   });
 
+  it("escalates Hand back to SIGKILL, and says so when even that did not end the CLI", async () => {
+    const { manager, ptys, driver, elapse } = setup();
+    const { id } = await manager.takeOver("fix-login-3f2a");
+
+    manager.handBack(id);
+    await elapse();
+    expect(ptys[0].signals).toEqual(["SIGHUP", "SIGKILL"]);
+    await elapse();
+
+    expect(driver.calls).toEqual(["takeover fix-login-3f2a"]);
+    expect(manager.list()[0].problem).toBe(
+      "the CLI did not end; the agent stays taken over until it does",
+    );
+  });
+
   it("hands back on closing its tab only once the CLI has exited", async () => {
     const { manager, ptys, driver } = setup();
     const { id } = await manager.takeOver("fix-login-3f2a");
@@ -347,6 +371,16 @@ describe("TerminalManager take-over", () => {
 
     await expect(manager.takeOver("fix-login-3f2a")).rejects.toThrow("/nowhere is not a directory");
     expect(driver.calls).toEqual(["takeover fix-login-3f2a", "handback fix-login-3f2a"]);
+  });
+
+  it("says when the CLI could not start and the agent could not be handed back either", async () => {
+    const { manager, driver } = setup();
+    driver.cwd = "/nowhere";
+    driver.handBackFails = true;
+
+    await expect(manager.takeOver("fix-login-3f2a")).rejects.toThrow(
+      "/nowhere is not a directory; the agent could not be handed back: agentd is not reachable",
+    );
   });
 
   it("says so when handing back fails", async () => {
