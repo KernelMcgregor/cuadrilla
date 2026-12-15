@@ -135,6 +135,16 @@ describe("the MCP server", () => {
     expect(status).toBe(403);
   });
 
+  it("answers 413 to a body over a megabyte", async () => {
+    const url = await start();
+    const response = await fetch(url, {
+      method: "POST",
+      headers: signed(),
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping", pad: "x".repeat(1 << 20) }),
+    });
+    expect(response.status).toBe(413);
+  });
+
   it("has no event stream", async () => {
     const url = await start();
     const response = await fetch(url, { headers: signed() });

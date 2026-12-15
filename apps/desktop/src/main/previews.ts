@@ -200,6 +200,18 @@ export class PreviewManager {
       sharedWith: new Set(),
       state: null,
     };
+    // An agent's tab is attached before it loads, so its console has the page's first
+    // messages; `agentHost().open` waits for this and reports a failure.
+    if (owner !== undefined) {
+      try {
+        this.pageState(tab)
+          .enable()
+          .catch(() => {});
+      } catch (error) {
+        tab.view.close();
+        throw error;
+      }
+    }
     this.tabs.push(tab);
     if (background) tab.view.setBounds({ x: 0, y: 0, ...BACKGROUND_SIZE });
     if (!background || this.active === null) this.active = tab;
@@ -239,15 +251,27 @@ export class PreviewManager {
       title: tab.view.title,
       owner: tab.owner,
     });
-    const settle = (view: PreviewView) =>
-      Promise.race([view.loaded(), new Promise((done) => setTimeout(done, LOAD_TIMEOUT_MS))]);
+    const settle = async (view: PreviewView) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise((done) => (timer = setTimeout(done, LOAD_TIMEOUT_MS)));
+      try {
+        await Promise.race([view.loaded(), timeout]);
+      } finally {
+        clearTimeout(timer);
+      }
+    };
     return {
       list: (caller) => this.tabs.filter((tab) => sees(caller, tab)).map(info),
       open: async (caller, url) => {
         const id = this.open(caller.worktree, url, { owner: caller.agent, background: true });
         const tab = visible(caller, id);
-        // Attached as it loads, so the console has the page's first messages.
-        await this.pageState(tab).enable();
+        try {
+          await this.pageState(tab).enable();
+        } catch (error) {
+          // A tab the agent can't drive isn't left behind where nobody would see it.
+          this.close(id);
+          throw error;
+        }
         await settle(tab.view);
         return id;
       },

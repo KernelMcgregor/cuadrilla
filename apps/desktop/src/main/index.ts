@@ -82,7 +82,11 @@ async function main(): Promise<void> {
     home,
   );
   const bridge = await startBridge(previews.agentHost());
-  Object.assign(process.env, bridge.env);
+  // The end-to-end tests sign as an agent would, so they need what the service gets.
+  if (process.env.OPENFLEET_E2E === "1") {
+    (globalThis as { openfleetBrowserBridge?: Record<string, string> }).openfleetBrowserBridge =
+      bridge.env;
+  }
 
   const supervisor = new ServiceSupervisor(systemDeps, {
     port,
@@ -90,7 +94,9 @@ async function main(): Promise<void> {
     homeDigest: homeDigest(home),
     // The development layout: the app in apps/desktop, the service in services/agentd.
     serviceDir: resolve(app.getAppPath(), "../../services/agentd"),
-    env: process.env,
+    // The secret goes to the service only, not into the app's own environment, which every
+    // other child (a terminal, say) would inherit.
+    env: { ...process.env, ...bridge.env },
   });
 
   ipcMain.handle("service:status", () => supervisor.current);

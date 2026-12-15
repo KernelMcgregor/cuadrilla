@@ -80,8 +80,25 @@ class ElectronView implements PreviewView {
     if (this.attached !== null) return this.attached;
     const debug = this.view.webContents.debugger;
     if (!debug.isAttached()) debug.attach("1.3");
+    const contents = this.view.webContents;
     const cdp: Cdp = {
-      send: (method, params) => debug.sendCommand(method, params),
+      async send(method, params) {
+        if (method !== "Page.captureScreenshot") return debug.sendCommand(method, params);
+        // A tab that isn't on the window has no surface to capture on some systems (Linux),
+        // and CDP fails or gives nothing: then Electron's own capture, which renders a hidden
+        // page for the purpose. Any CDP failure gets the fallback, as its error doesn't tell
+        // "no surface" apart; when the fallback has nothing either, CDP's error is the one told.
+        let failure: unknown = null;
+        try {
+          const shot = (await debug.sendCommand(method, params)) as { data?: string };
+          if (shot.data) return shot;
+        } catch (error) {
+          failure = error;
+        }
+        const image = await contents.capturePage(undefined, { stayHidden: true });
+        if (!image.isEmpty()) return { data: image.toPNG().toString("base64") };
+        throw failure ?? new Error("the page gave no screenshot");
+      },
       on(listener) {
         const forward = (_event: unknown, method: string, params: Record<string, unknown>) =>
           listener(method, params);

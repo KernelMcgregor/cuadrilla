@@ -17,8 +17,9 @@ export interface PageInfo {
 export interface PageHost {
   /** The pages `caller` may see: those it opened and those shared with it. */
   list(caller: Caller): PageInfo[];
-  /** Opens `url` in a tab of the caller's worktree, in the background; resolves with its id
-   *  once it has loaded (or given up). Throws for a URL the preview doesn't open. */
+  /** Opens `url` in a tab of the caller's worktree, in the background, with its page state
+   *  enabled before it loads; resolves with its id once it has loaded (or given up). Throws
+   *  for a URL the preview doesn't open. */
   open(caller: Caller, url: string): Promise<string>;
   /** Loads `url` in the page; resolves once it has loaded. */
   navigate(caller: Caller, id: string, url: string): Promise<void>;
@@ -192,9 +193,7 @@ async function run(host: PageHost, caller: Caller, name: string, args: Args): Pr
   }
   if (name === "open_page") {
     const id = await host.open(caller, text(args, "url")!);
-    const { info, state } = host.page(caller, id);
-    await state.enable();
-    return say(`Opened ${id}: ${info.url}`);
+    return say(`Opened ${id}: ${host.page(caller, id).info.url}`);
   }
   if (!TOOLS.some((tool) => tool.name === name)) throw new Error(`no tool ${name}`);
 

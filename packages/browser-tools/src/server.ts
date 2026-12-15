@@ -36,18 +36,19 @@ const failure = (id: Id, code: number, message: string, status = 200): Reply => 
   body: { jsonrpc: "2.0", id, error: { code, message } },
 });
 
-function readBody(request: IncomingMessage): Promise<string> {
+/** The body, or null when it is over the limit: the rest is read and dropped, so the reply
+ *  still reaches the client. */
+function readBody(request: IncomingMessage): Promise<string | null> {
   return new Promise((done, fail) => {
     const chunks: Buffer[] = [];
     let size = 0;
     request.on("data", (chunk: Buffer) => {
       size += chunk.length;
-      if (size > BODY_LIMIT) {
-        fail(new Error("the request is too large"));
-        request.destroy();
-      } else chunks.push(chunk);
+      if (size <= BODY_LIMIT) chunks.push(chunk);
     });
-    request.on("end", () => done(Buffer.concat(chunks).toString("utf8")));
+    request.on("end", () =>
+      done(size > BODY_LIMIT ? null : Buffer.concat(chunks).toString("utf8")),
+    );
     request.on("error", fail);
   });
 }
@@ -62,9 +63,11 @@ export function createHandler(host: PageHost, secret: string) {
     const caller = authenticate(secret, request.headers);
     if (caller === null) return { status: 401, body: { error: "not signed for an agent" } };
 
+    const body = await readBody(request);
+    if (body === null) return failure(null, -32600, "the request is too large", 413);
     let message: Record<string, unknown>;
     try {
-      const parsed: unknown = JSON.parse(await readBody(request));
+      const parsed: unknown = JSON.parse(body);
       if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
         return failure(null, -32600, "one JSON-RPC message per request", 400);
       }

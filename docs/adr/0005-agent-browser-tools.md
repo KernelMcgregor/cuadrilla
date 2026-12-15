@@ -45,6 +45,12 @@ Option 2.
   with. An agent sees and acts on a tab only if it owns the tab or the tab was shared with it.
   Anything else gets `not shared with you`, whether the tab exists or not. An agent's tabs open
   in its worktree's session, in the background.
+- **Sharing a tab gives full use of it**, not only reading: the agent can navigate, click and
+  type in it, as whoever the tab is signed in as. Share a signed-in tab only with an agent you'd
+  let act on that account.
+- **The secret goes only to the service.** The app passes it in the service's environment, not
+  its own, so no other child of the app inherits it. agentd must remove it from every turn's
+  environment before the turn starts (#153), and test that it does.
 - Text read from a page comes back labelled as data from the page, not instructions.
 
 ## Consequences

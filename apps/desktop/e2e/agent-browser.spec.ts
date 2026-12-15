@@ -39,12 +39,19 @@ test("an agent opens its preview, screenshots it, and can't read an unshared tab
   const app = await launch(home, await freePort());
   try {
     const page = await app.firstWindow();
-    // What the service is given, from the app's own environment.
-    const [url, secret] = await app.evaluate(() => [
-      process.env.OPENFLEET_BROWSER_URL ?? "",
-      process.env.OPENFLEET_BROWSER_SECRET ?? "",
-    ]);
+    // What the service is given; the app keeps it out of its own environment.
+    const [url, secret, inherited] = await app.evaluate(() => {
+      const bridge = (globalThis as { openfleetBrowserBridge?: Record<string, string> })
+        .openfleetBrowserBridge;
+      return [
+        bridge?.OPENFLEET_BROWSER_URL ?? "",
+        bridge?.OPENFLEET_BROWSER_SECRET ?? "",
+        process.env.OPENFLEET_BROWSER_SECRET ?? null,
+      ];
+    });
     expect(url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/mcp$/);
+    expect(secret).toMatch(/^[0-9a-f]{64}$/);
+    expect(inherited).toBeNull();
 
     const agent = "fix-login-3f2a";
     const headers = (signature: string) => ({
@@ -85,12 +92,13 @@ test("an agent opens its preview, screenshots it, and can't read an unshared tab
     expect(read.content[0].text).toContain("Title: my-app");
     expect(read.content[0].text).toMatch(/- button "Sign in" \[ref=e\d+\]/);
     const shot = await call("screenshot_page", { page: id });
-    expect(shot.isError).toBeUndefined();
     expect(shot.content[0]).toMatchObject({ type: "image", mimeType: "image/png" });
     const png = Buffer.from(shot.content[0].data ?? "", "base64");
     expect(png.subarray(1, 4).toString()).toBe("PNG");
-    // 1280 × 800, the size an agent's tab renders at off the window.
-    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1280, 800]);
+    // 1280 × 800, the size an agent's tab renders at off the window, at the screen's scale.
+    const [width, height] = [png.readUInt32BE(16), png.readUInt32BE(20)];
+    expect(width).toBeGreaterThanOrEqual(1280);
+    expect(width * 800).toBe(height * 1280);
     const logged = await call("read_console", { page: id });
     expect(logged.content[0].text).toContain("[error] my-app failed to load the user");
 

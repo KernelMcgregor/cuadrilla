@@ -75,7 +75,9 @@ export class FakeHost implements PageHost {
   async open(caller: Caller, url: string): Promise<string> {
     if (!url.startsWith("http")) throw new Error("the preview opens only http and https URLs");
     this.opened.push({ caller, url });
-    return this.add(caller.agent, url).info.id;
+    const page = this.add(caller.agent, url);
+    await page.state.enable();
+    return page.info.id;
   }
 
   async navigate(caller: Caller, id: string, url: string): Promise<void> {

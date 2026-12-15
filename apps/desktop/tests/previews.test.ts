@@ -71,13 +71,15 @@ class FakeView implements PreviewView {
   }
 }
 
-function setup() {
+/** A manager on fake views; `prepare` changes each view as it is made. */
+function setup(prepare: (view: FakeView) => void = () => {}) {
   const views: FakeView[] = [];
   const shown: FakeView[] = [];
   const lists: PreviewTab[][] = [];
   const deps: PreviewDeps = {
     createView(sessionDir, events) {
       const view = new FakeView(sessionDir, events);
+      prepare(view);
       views.push(view);
       return view;
     },
@@ -361,6 +363,36 @@ describe("agents' tabs", () => {
     expect(host.page(ALICE, id).state).toBe(first);
     views[0].protocol = null;
     expect(host.page(ALICE, id).state).not.toBe(first);
+  });
+
+  it("leaves no tab behind when its page can't be attached", async () => {
+    const failing = (): Cdp => ({
+      send: async () => {
+        throw new Error("attach failed");
+      },
+      on: () => () => {},
+    });
+    // Domains that won't turn on: the tab is closed again.
+    const refusing = setup((view) => (view.protocol = failing()));
+    await expect(refusing.manager.agentHost().open(ALICE, "http://localhost:3001/")).rejects.toThrow(
+      "attach failed",
+    );
+    expect(refusing.manager.list()).toEqual([]);
+    expect(refusing.views[0].closed).toBe(true);
+
+    // A debugger that won't attach at all: the view is closed and never listed.
+    const throwing = setup((view) => {
+      view.cdp = () => {
+        throw new Error("attach failed");
+      };
+    });
+    await expect(throwing.manager.agentHost().open(ALICE, "http://localhost:3001/")).rejects.toThrow(
+      "attach failed",
+    );
+    expect(throwing.manager.list()).toEqual([]);
+    expect(throwing.views[0].closed).toBe(true);
+    // You can still open tabs, which aren't attached.
+    expect(() => throwing.manager.open("/wt/a", "localhost:3000")).not.toThrow();
   });
 
   it("needs an agent to share with", () => {
