@@ -23,6 +23,11 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   memory on the right. Columns resize, panels fold and move between areas (drag them, or use
   their "⋯" menu), and the arrangement is saved in `<ORCH_HOME>/desktop/layouts/`. The panels
   are placeholders until their screens are built.
+- The desktop app's way to the service, for the IDE's screens. Its main process calls a few
+  routes on the window's behalf: the state, spawning an agent, and an agent's stop, compact,
+  archive and model. It refuses any other route. While the service runs, it reads the live
+  state (`GET /api/live`) and passes each change to the windows
+  ([apps/desktop/README.md](apps/desktop/README.md)).
 - OpenCode (`opencode`, 2.2.3 or later; tested with 2.3.2) is the third supported harness,
   after Claude Code and Codex: projects and agents can run on it, and `spartito providers`
   checks its version, lists its models (outside any project) and reads which providers are
