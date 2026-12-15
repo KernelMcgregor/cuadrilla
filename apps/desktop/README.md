@@ -2,8 +2,9 @@
 
 The desktop app: the window around the agents, with Git, terminals, a browser preview and
 memory. It is built on Electron with a TypeScript and React UI
-([ADR 0002](../../docs/adr/0002-desktop-shell.md)). So far it is a window that shows the health of
-the Python service in [`services/agentd`](../../services/agentd).
+([ADR 0002](../../docs/adr/0002-desktop-shell.md)). So far it is the IDE's layout, with
+placeholder panels, and a status bar that shows the health of the Python service in
+[`services/agentd`](../../services/agentd).
 
 ## Running it
 
@@ -44,14 +45,34 @@ Electron's main process supervises the service (`src/main/service.ts`):
 
 The UI gets the service's status from the main process over Electron's IPC (`src/preload`).
 
+## The layout
+
+Three areas (`src/renderer/layout/`): tasks and issues on the left; session, terminal, preview,
+graph and pull request as tabs in the centre; message bus, token ledger, questions and memory on
+the right. The side areas stack their panels, and a panel's title folds it.
+
+- Drag a splitter, or focus it and press the left and right arrow keys, to resize a side column.
+- Drag a panel's header or tab onto another panel (it lands before it) or onto an area (it
+  lands last). The panel's `⋯` menu does the same from the keyboard: earlier, later, or to
+  another area.
+- **Reset layout** in the top bar restores the default.
+
+The layout is saved per repo, 300 ms after a change, by the main process
+(`src/main/layouts.ts`): `<ORCH_HOME>/desktop/layouts/<digest>.json`, where the digest is the
+first 16 hex characters of the SHA-256 of the repo's key. The file is in the home, so a
+development run with a temporary home leaves your real layout alone. A missing, damaged or
+older file gives the default layout. Until the app can choose a repo, every layout is saved
+under the key `default`.
+
 ## Checks
 
 ```sh
 pnpm --filter @openfleet/desktop lint       # tsc
-pnpm --filter @openfleet/desktop test       # Vitest: the supervisor and the settings
+pnpm --filter @openfleet/desktop test       # Vitest: supervisor, settings, layout (jsdom)
 pnpm --filter @openfleet/desktop test:e2e   # build, then Playwright: the app against the real service
 ```
 
 The end-to-end test starts the app with a temporary `ORCH_HOME` on a free port, and keeps its
-window hidden (`OPENFLEET_E2E=1`). A second one starts it with neither variable set and checks
+window hidden (`OPENFLEET_E2E=1`). Another changes the layout, restarts the app on the same
+home and checks the layout came back. A third starts it with neither variable set and checks
 that it refuses.
