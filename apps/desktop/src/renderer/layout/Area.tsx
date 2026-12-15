@@ -2,7 +2,7 @@
 // the centre shows its panels as tabs. A panel moves by dragging its header or tab onto another
 // one (it lands before it) or onto an area (it lands last), or through its "Move" menu.
 
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 
 import { AREA_IDS, PANEL_IDS, type AreaId, type Layout, type PanelId } from "./model";
 import { PANELS } from "./panels";
@@ -65,8 +65,18 @@ function MoveMenu({
     setOpen(false);
     run();
   };
+  // Escape closes the menu; the up and down arrows move between its items, wrapping around.
+  function onKeyDown(event: KeyboardEvent) {
+    if (event.key === "Escape") return setOpen(false);
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    const items = [...(menu.current?.querySelectorAll("button") ?? [])];
+    if (step === undefined || items.length === 0) return;
+    event.preventDefault();
+    const at = items.indexOf(document.activeElement as HTMLButtonElement);
+    items[(at + step + items.length) % items.length].focus();
+  }
   return (
-    <div className="move" onKeyDown={(event) => event.key === "Escape" && setOpen(false)}>
+    <div className="move" onKeyDown={onKeyDown}>
       <button
         type="button"
         className="icon"
@@ -122,6 +132,8 @@ export function Area({
       if (id === null) return;
       event.preventDefault();
       event.stopPropagation();
+      // Released over itself: it stays where it is.
+      if (target === id) return;
       if (target === null) return actions.move(id, area);
       const index = panels.filter((panel) => panel !== id).indexOf(target);
       actions.move(id, area, index);

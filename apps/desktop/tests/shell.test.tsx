@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -47,6 +47,18 @@ async function renderApp() {
 
 function area(name: "Left" | "Centre" | "Right") {
   return within(screen.getByRole("region", { name }));
+}
+
+/** Drops the panel `id` on `target`, as a drag of its header or tab would. */
+function drag(id: string, target: HTMLElement) {
+  const data = { "application/x-openfleet-panel": id };
+  const dataTransfer = {
+    types: Object.keys(data),
+    getData: (type: string) => data[type as keyof typeof data] ?? "",
+    dropEffect: "none",
+  };
+  fireEvent.dragOver(target, { dataTransfer });
+  fireEvent.drop(target, { dataTransfer });
 }
 
 describe("the IDE shell", () => {
@@ -102,6 +114,52 @@ describe("the IDE shell", () => {
       .getAllByRole("region")
       .map((panel) => panel.getAttribute("aria-label"));
     expect(left).toEqual(["Issues", "Tasks"]);
+  });
+
+  it("moves a dragged panel before the one it is dropped on, or last in an area", async () => {
+    await renderApp();
+    const header = (name: string) =>
+      screen.getByRole("region", { name }).querySelector("header") as HTMLElement;
+    const leftPanels = () =>
+      area("Left")
+        .getAllByRole("region")
+        .map((panel) => panel.getAttribute("aria-label"));
+
+    drag("ledger", header("Issues"));
+    expect(leftPanels()).toEqual(["Tasks", "Token ledger", "Issues"]);
+    drag("terminal", screen.getByRole("region", { name: "Right" }));
+    expect(area("Right").getAllByRole("region").at(-1)?.getAttribute("aria-label")).toBe(
+      "Terminal",
+    );
+    drag("bus", area("Centre").getByRole("tab", { name: "Session" }));
+    expect(area("Centre").getAllByRole("tab")[0].textContent).toBe("Message bus");
+  });
+
+  it("leaves a panel in place when it is dropped on itself", async () => {
+    await renderApp();
+    const issues = screen.getByRole("region", { name: "Issues" }).querySelector("header")!;
+    drag("issues", issues);
+    const left = area("Left")
+      .getAllByRole("region")
+      .map((panel) => panel.getAttribute("aria-label"));
+    expect(left).toEqual(["Tasks", "Issues"]);
+    drag("graph", area("Centre").getByRole("tab", { name: "Graph" }));
+    expect(area("Centre").getAllByRole("tab")[3].textContent).toBe("Graph");
+  });
+
+  it("moves between the items of a panel's menu with the arrow keys", async () => {
+    await renderApp();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Move Issues" }));
+    const items = screen.getAllByRole("menuitem").map((item) => item.textContent);
+    expect(items).toEqual(["Earlier", "To the centre", "To the right"]);
+    expect(document.activeElement?.textContent).toBe("Earlier");
+    await user.keyboard("{ArrowDown}");
+    expect(document.activeElement?.textContent).toBe("To the centre");
+    await user.keyboard("{ArrowUp}{ArrowUp}");
+    expect(document.activeElement?.textContent).toBe("To the right");
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 
   it("resizes a column with the arrow keys on its splitter", async () => {
