@@ -20,6 +20,11 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   its workers, the message bus turned off and a team of zero fail with a clear message.
   `openfleet workflow list` and `openfleet workflow show NAME` list and check them. A built-in
   `default` workflow ships. Choosing a workflow for a task comes later.
+- Plan review. `openfleet spawn --plan` (and `spawn_agent(plan: true)`) has an agent plan
+  first, in Claude Code's plan mode. Its plan, with the required sections, goes to
+  `.agents/tasks/<task>/plans/`, and you approve it, approve it with your edits, or send it
+  back with comments that quote its lines (`openfleet decide`). A lead reviews its workers'
+  plans with `review_plan` ([plans.md](docs/plans.md)).
 - Messaging for every agent. Every agent now gets the `orch` MCP server; one that is not a
   lead sees only the new `post_message`, `read_inbox` and `list_team` tools. An agent may
   message its parent and siblings, and a lead every agent below it; a body is at most 2,000

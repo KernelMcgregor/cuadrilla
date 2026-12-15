@@ -34,6 +34,7 @@ from . import (
     loadout,
     mcp,
     notify,
+    plans,
     providers,
     roles,
     settings,
@@ -57,6 +58,7 @@ from .providers import McpServer, RunContext, locate
 from .providers.base import (
     NOTIFICATION_RESULT,
     Invocation,
+    Planning,
     Wiring,
     server_references,
     turn_stream,
@@ -229,6 +231,8 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
     provider = providers.get(agent.provider)
     if agent.owned_paths and not getattr(provider, "enforces_ownership", False):
         raise TurnRefused(OWNERSHIP_UNENFORCED.format(provider=agent.provider))
+    if agent.plan_state and not getattr(provider, "reviews_plans", False):
+        raise TurnRefused(PLAN_UNSUPPORTED.format(provider=agent.provider))
     kind = store.meta(run.id).kind
     compact = kind == COMPACT
     began = now()
@@ -277,6 +281,7 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
         wirings=granted.wirings,
         mcp_config=config.mcp_config_file(run.id),
         hidden_skills=hidden,
+        planning=None if compact else planning(store, agent, scratch),
         **settings.resolve(store, agent, role),
     )
     invocation = provider.invocation(ctx)
@@ -288,8 +293,9 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
     record = note_capabilities(store, run.id, agent.id, granted, timeline, unset)
     given = set(wired_servers(granted.wirings))  # the servers the turn has from capabilities
     plain_ctx = dataclasses.replace(ctx, loadout=dataclasses.replace(ctx.loadout, memory=False))
-    # Owned paths have no fallback: their canary is tried on every turn.
-    if invocation.canary is not None and not agent.owned_paths and hooks_known_off(agent):
+    # Owned paths and plan review have no fallback: their canary is tried on every turn.
+    unguarded = not agent.owned_paths and ctx.planning is None
+    if invocation.canary is not None and unguarded and hooks_known_off(agent):
         invocation = _plain(provider, plain_ctx)
     note_invocation(store, run.id, agent.id, invocation)
 
@@ -351,6 +357,8 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
             if outcome == HOOKS_OFF and agent.owned_paths:  # no turn without the guard
                 slow = invocation.canary.exists()
                 raise TurnRefused(OWNERSHIP_SLOW if slow else OWNERSHIP_NEEDS_HOOKS)
+            if outcome == HOOKS_OFF and ctx.planning:  # nor without the plan's
+                raise TurnRefused(PLAN_SLOW if invocation.canary.exists() else PLAN_NEEDS_HOOKS)
             # EXITED: no relaunch; the turn fails below with the CLI's own error.
             if outcome == HOOKS_RAN:
                 note_hooks(store, run.id, agent.id, off=False)
@@ -447,6 +455,13 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
         answer = one_line(result.text or last_text)
         failure = NOT_COMPACTED + (f" (the CLI answered: {answer})" if answer else "")
         result = dataclasses.replace(result, text=failure, is_error=True)
+    submitted = None  # the note on a plan it submitted, which its reviewer must hear of
+    if ctx.planning and ctx.planning.record.exists():  # its plan awaits review
+        path = ctx.planning.record.read_text(encoding="utf-8")
+        submitted, _ = plans.submitted(store, store.get_agent(agent.id) or agent, path)
+        store.add_event(run.id, agent.id, "info", submitted)
+        if result and not result.is_error and code == 0:
+            result = dataclasses.replace(result, text=submitted)
     if result and not result.is_error and code == 0:
         text = compact_summary(measured) if compact else result.text or last_text
         structured = result.structured
@@ -469,6 +484,8 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
         or stderr_tail
         or f"{invocation.argv[0]} exited with code {code} without a result"
     )
+    if submitted:  # a failed turn still reaches a lead through its error
+        error = f"{error}\n{submitted}"
     store.add_event(run.id, agent.id, "error", error)
     write_result(store, run, scratch, last_text or error, None)
     store.finish_run(run.id, RunStatus.FAILED, error=error, result=last_text or None, cost_usd=cost)
@@ -666,10 +683,35 @@ OWNERSHIP_UNENFORCED = (
     "this agent has owned paths, and {provider} cannot enforce them: the turn did not start; "
     "move the agent to a provider that can (claude)"
 )
+PLAN_NEEDS_HOOKS = (
+    "this agent's plan is held for review by a Claude Code hook, and hooks are disabled by "
+    "settings or policy in this session: the planning turn did not start"
+)
+PLAN_UNSUPPORTED = (
+    "this agent is in plan review, and {provider} cannot hold a plan for review: the turn did "
+    "not start; move the agent to a provider that can (claude)"
+)
+PLAN_SLOW = (
+    "the CLI started too slowly to prove that the hook holding this agent's plan runs: the "
+    "planning turn did not start; send the message again"
+)
 OWNERSHIP_SLOW = (
     "the CLI started too slowly to prove that the hook enforcing this agent's owned paths "
     "runs: the turn did not start; send the message again"
 )
+
+
+def planning(store: Store, agent: Agent, scratch: Path) -> Planning | None:
+    """The turn's plan review, for an agent planning or waiting for its review: until it is
+    approved, every turn of the agent runs in plan mode."""
+    if agent.plan_state not in (plans.PLANNING, plans.REVIEW):
+        return None
+    return Planning(
+        agent_id=agent.id,
+        plans_dir=plans.plans_dir(store, agent),
+        setting=plans.relative_plans_dir(store, agent),
+        record=scratch / "plan-submitted",
+    )
 
 
 def _plain(provider: Any, ctx: RunContext) -> Invocation:

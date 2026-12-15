@@ -172,9 +172,11 @@ services/agentd/src/agentd/
   loadout.py       what an agent loads (tools, MCP servers, setting sources)
   memory_guard.py  hook that confines the `memory` key's file writes to the memory directory
   ownership_guard.py  hook that confines a worker's file writes to its owned paths
+  plan_guard.py    hook that holds ExitPlanMode and hands the plan over for review
   settings.py      tiers and settings, global and per project
   board.py         task board: one item's rules
   decisions.py     decisions
+  plans.py         plan review: the reviewer, the answers, the task folder
   messages.py      messages between agents: the message bus's inbox
   skills.py        the skill registry: every skill an agent could be given
   skill_routing.py the skills of a sub-agent's slice, preloaded; the rest hidden
