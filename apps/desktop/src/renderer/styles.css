@@ -316,6 +316,12 @@ button {
   background: var(--bad);
 }
 
+.dot[data-status="stopped"] {
+  box-sizing: border-box;
+  border: 1.5px solid var(--muted);
+  background: none;
+}
+
 .badge {
   padding: 0 6px;
   border-radius: 8px;
