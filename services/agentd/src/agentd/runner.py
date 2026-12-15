@@ -384,13 +384,12 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
                     break
                 if stopped:
                     raise Stopped
-            if answered and role.lead:  # ended above, with its answer
-                pass
-            elif eof:
-                code = child.wait()
-            else:  # the CLI is gone; end whatever holds its stdout
-                end_turn(child, mark)
-                code = child.returncode
+            if not (answered and role.lead):  # a lead's turn ended above, with its answer
+                if eof:
+                    code = child.wait()
+                else:  # the CLI is gone; end whatever holds its stdout
+                    end_turn(child, mark)
+                    code = child.returncode
             # The stream has ended (for a lead: with its answer) and the exit code is known;
             # what the stream reports now counts before anything is concluded below.
             for event in stream.finish(code):
