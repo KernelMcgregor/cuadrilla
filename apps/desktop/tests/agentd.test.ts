@@ -1,0 +1,194 @@
+import { describe, expect, it } from "vitest";
+
+import { AgentdClient, allowed, type AgentdDeps, SseParser } from "../src/main/agentd";
+
+const BASE = "http://127.0.0.1:9123";
+
+describe("allowed", () => {
+  it("lets through the routes the IDE uses", () => {
+    expect(allowed("GET", "/api/state")).toBe(true);
+    expect(allowed("POST", "/api/agents")).toBe(true);
+    for (const action of ["stop", "compact", "archive", "model"]) {
+      expect(allowed("POST", `/api/agents/fix-login-3f2a/${action}`)).toBe(true);
+    }
+  });
+
+  it("refuses every other method, route or shape", () => {
+    expect(allowed("POST", "/api/state")).toBe(false);
+    expect(allowed("GET", "/api/agents")).toBe(false);
+    expect(allowed("POST", "/api/agents/fix-login-3f2a/remove")).toBe(false);
+    expect(allowed("POST", "/api/projects")).toBe(false);
+    expect(allowed("POST", "/api/agents/../settings/stop")).toBe(false);
+    expect(allowed("POST", "/api/agents/a/stop?x=1")).toBe(false);
+    expect(allowed("GET", "/api/state#x")).toBe(false);
+    expect(allowed("DELETE", "/api/agents")).toBe(false);
+  });
+});
+
+describe("SseParser", () => {
+  it("parses frames split across chunks, and skips comments", () => {
+    const parser = new SseParser();
+    expect(parser.push("retry: 2000\n\nid: ab\nevent: st")).toEqual([
+      { event: "message", data: "", id: null, retry: 2000 },
+    ]);
+    expect(parser.push('ate\ndata: {"a":1}\n\n: keepalive\n\n')).toEqual([
+      { event: "state", data: '{"a":1}', id: "ab", retry: null },
+    ]);
+  });
+
+  it("joins data lines and accepts CRLF line ends", () => {
+    const parser = new SseParser();
+    expect(parser.push("event: state\r\ndata: one\r\ndata: two\r\n\r\n")).toEqual([
+      { event: "state", data: "one\ntwo", id: null, retry: null },
+    ]);
+  });
+});
+
+interface Sent {
+  url: string;
+  init: RequestInit;
+}
+
+function reply(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+/** A response whose body streams the chunks, then ends (or stays open with `hold`). */
+function stream(chunks: string[], hold = false): Response {
+  const encoder = new TextEncoder();
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+      if (!hold) controller.close();
+    },
+  });
+  return new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+}
+
+function fakeDeps(answer: (sent: Sent) => Response | Promise<Response>) {
+  const sent: Sent[] = [];
+  const sleeps: number[] = [];
+  const deps: AgentdDeps = {
+    fetch: async (url, init = {}) => {
+      const entry = { url: String(url), init };
+      sent.push(entry);
+      return answer(entry);
+    },
+    sleep: (ms) => {
+      sleeps.push(ms);
+      return new Promise<void>((resolve) => setImmediate(resolve));
+    },
+  };
+  return { deps, sent, sleeps };
+}
+
+describe("AgentdClient.call", () => {
+  it("posts JSON with an Origin that agentd's LocalOnly check accepts", async () => {
+    const { deps, sent } = fakeDeps(() => reply(200, { stopped_runs: 1 }));
+    const client = new AgentdClient(deps, BASE);
+    await expect(client.call("POST", "/api/agents/a-1/stop")).resolves.toEqual({
+      stopped_runs: 1,
+    });
+    expect(sent[0].url).toBe(`${BASE}/api/agents/a-1/stop`);
+    expect(sent[0].init.method).toBe("POST");
+    expect(sent[0].init.body).toBe("{}");
+    expect(sent[0].init.headers).toMatchObject({
+      "Content-Type": "application/json",
+      Origin: BASE,
+    });
+  });
+
+  it("sends a GET without a body", async () => {
+    const { deps, sent } = fakeDeps(() => reply(200, { projects: [] }));
+    await new AgentdClient(deps, BASE).call("GET", "/api/state");
+    expect(sent[0].init.method).toBe("GET");
+    expect(sent[0].init.body).toBeUndefined();
+  });
+
+  it("throws agentd's error message", async () => {
+    const { deps } = fakeDeps(() => reply(400, { error: "'task' is required" }));
+    await expect(new AgentdClient(deps, BASE).call("POST", "/api/agents", {})).rejects.toThrow(
+      "'task' is required",
+    );
+  });
+
+  it("names the status when the error has no message", async () => {
+    const { deps } = fakeDeps(() => new Response("nope", { status: 500 }));
+    await expect(new AgentdClient(deps, BASE).call("GET", "/api/state")).rejects.toThrow(
+      "agentd answered 500",
+    );
+  });
+
+  it("refuses a route outside the allowlist without sending it", async () => {
+    const { deps, sent } = fakeDeps(() => reply(200, {}));
+    await expect(new AgentdClient(deps, BASE).call("POST", "/api/settings", {})).rejects.toThrow(
+      "not allowed: POST /api/settings",
+    );
+    expect(sent).toEqual([]);
+  });
+
+  it("says when agentd does not answer", async () => {
+    const { deps } = fakeDeps(() => {
+      throw new TypeError("fetch failed");
+    });
+    await expect(new AgentdClient(deps, BASE).call("GET", "/api/state")).rejects.toThrow(
+      "agentd is not reachable",
+    );
+  });
+});
+
+describe("AgentdClient.live", () => {
+  it("passes on each state and resumes after a dropped stream with Last-Event-ID", async () => {
+    const answers = [
+      () => stream(['retry: 500\n\nid: d1\nevent: state\ndata: {"n":1}\n\n']),
+      () => {
+        throw new TypeError("fetch failed");
+      },
+      () => stream(['id: d2\nevent: state\ndata: {"n":2}\n\n'], true),
+    ];
+    const { deps, sent, sleeps } = fakeDeps(() => answers[sent.length - 1]());
+    const states: unknown[] = [];
+    const stop = new AgentdClient(deps, BASE).live((state) => states.push(state));
+    await expect.poll(() => states.length).toBe(2);
+    stop();
+
+    expect(states).toEqual([{ n: 1 }, { n: 2 }]);
+    expect(sent.map((s) => s.url)).toEqual([
+      `${BASE}/api/live`,
+      `${BASE}/api/live`,
+      `${BASE}/api/live`,
+    ]);
+    expect(sent[0].init.headers).toEqual({});
+    expect(sent[1].init.headers).toEqual({ "Last-Event-ID": "d1" });
+    // The server's retry, then twice it after a failed reconnect.
+    expect(sleeps).toEqual([500, 1000]);
+  });
+
+  it("ignores frames that are not state or not JSON", async () => {
+    const frames = [
+      'event: events\ndata: {"x":1}\n\n',
+      "event: state\ndata: {bad\n\n",
+      "event: state\ndata: 3\n\n",
+    ];
+    const { deps } = fakeDeps(() => stream(frames, true));
+    const states: unknown[] = [];
+    const stop = new AgentdClient(deps, BASE).live((state) => states.push(state));
+    await expect.poll(() => states.length).toBe(1);
+    stop();
+    expect(states).toEqual([3]);
+  });
+
+  it("stops reading when stopped", async () => {
+    const { deps, sent } = fakeDeps((entry) => {
+      expect(entry.init.signal).toBeInstanceOf(AbortSignal);
+      return stream([], true);
+    });
+    const stop = new AgentdClient(deps, BASE).live(() => {});
+    await expect.poll(() => sent.length).toBe(1);
+    stop();
+    expect(sent[0].init.signal?.aborted).toBe(true);
+  });
+});

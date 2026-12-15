@@ -1,0 +1,152 @@
+// The IDE's way to agentd. The renderer can't fetch it itself (its CSP, and agentd's LocalOnly
+// check of the Origin), so the main process calls the few routes the IDE uses on its behalf,
+// and reads the live state (`/api/live`) for every window. Fetch and sleep are injected, so
+// the tests run without a service.
+
+export interface AgentdDeps {
+  fetch(url: string, init?: RequestInit): Promise<Response>;
+  sleep(ms: number, signal: AbortSignal): Promise<void>;
+}
+
+export type Method = "GET" | "POST";
+
+// An agent id is `<slug>-<4 hex>` (agentd's `create_agent`); anything else is refused here.
+const AGENT = "[A-Za-z0-9][A-Za-z0-9._-]*";
+const ROUTES: [Method, RegExp][] = [
+  ["GET", /^\/api\/state$/],
+  ["POST", /^\/api\/agents$/],
+  ["POST", new RegExp(`^/api/agents/${AGENT}/(stop|compact|archive|model)$`)],
+];
+
+/** Whether the renderer may make this call: only the routes of the IDE's screens. */
+export function allowed(method: string, path: string): boolean {
+  if (path.includes("..")) return false;
+  return ROUTES.some(([m, pattern]) => m === method && pattern.test(path));
+}
+
+export interface SseFrame {
+  event: string;
+  data: string;
+  id: string | null;
+  retry: number | null;
+}
+
+/** Server-sent events from text chunks: a frame for each blank-line-ended block that holds a
+ *  field. Comments (`: keepalive`) are skipped. */
+export class SseParser {
+  private buffer = "";
+
+  push(chunk: string): SseFrame[] {
+    this.buffer += chunk.replace(/\r\n?/g, "\n");
+    const frames: SseFrame[] = [];
+    let end: number;
+    while ((end = this.buffer.indexOf("\n\n")) !== -1) {
+      const block = this.buffer.slice(0, end);
+      this.buffer = this.buffer.slice(end + 2);
+      const frame: SseFrame = { event: "message", data: "", id: null, retry: null };
+      const data: string[] = [];
+      let fields = 0;
+      for (const line of block.split("\n")) {
+        if (line === "" || line.startsWith(":")) continue;
+        const colon = line.indexOf(":");
+        const name = colon === -1 ? line : line.slice(0, colon);
+        const value = colon === -1 ? "" : line.slice(colon + 1).replace(/^ /, "");
+        fields += 1;
+        if (name === "event") frame.event = value;
+        else if (name === "data") data.push(value);
+        else if (name === "id") frame.id = value;
+        else if (name === "retry" && /^\d+$/.test(value)) frame.retry = Number(value);
+      }
+      frame.data = data.join("\n");
+      if (fields > 0) frames.push(frame);
+    }
+    return frames;
+  }
+}
+
+const CALL_TIMEOUT_MS = 30_000;
+const RETRY_MS = 2000;
+const MAX_RETRY_MS = 30_000;
+
+export class AgentdClient {
+  constructor(
+    private readonly deps: AgentdDeps,
+    private readonly baseUrl: string,
+  ) {}
+
+  /** One call of an allowed route: agentd's JSON reply, or a thrown error with its message. */
+  async call(method: Method, path: string, body?: unknown): Promise<unknown> {
+    if (!allowed(method, path)) throw new Error(`not allowed: ${method} ${path}`);
+    const init: RequestInit = {
+      method,
+      // LocalOnly wants JSON and an Origin that matches the Host for anything but a GET.
+      headers: { "Content-Type": "application/json", Origin: this.baseUrl },
+      signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+    };
+    if (method === "POST") init.body = JSON.stringify(body ?? {});
+    let response: Response;
+    try {
+      response = await this.deps.fetch(this.baseUrl + path, init);
+    } catch {
+      throw new Error("agentd is not reachable");
+    }
+    let data: unknown = null;
+    try {
+      data = await response.json();
+    } catch {
+      // Not JSON: only the status says what happened.
+    }
+    if (!response.ok) {
+      const error = (data as { error?: unknown } | null)?.error;
+      throw new Error(typeof error === "string" ? error : `agentd answered ${response.status}`);
+    }
+    return data;
+  }
+
+  /** Read the live state until stopped: `onState` gets each `/api/state` body agentd pushes.
+   *  A dropped stream reconnects after agentd's `retry`, doubled for each attempt in a row
+   *  that brought nothing (up to 30 s), and resumes from the last state's id. */
+  live(onState: (state: unknown) => void): () => void {
+    const stop = new AbortController();
+    void this.readLive(onState, stop.signal);
+    return () => stop.abort();
+  }
+
+  private async readLive(onState: (state: unknown) => void, signal: AbortSignal): Promise<void> {
+    let lastId: string | null = null;
+    let retry = RETRY_MS;
+    let failures = 0;
+    while (!signal.aborted) {
+      let received = false;
+      try {
+        const headers: Record<string, string> = lastId ? { "Last-Event-ID": lastId } : {};
+        const response = await this.deps.fetch(`${this.baseUrl}/api/live`, { headers, signal });
+        if (!response.ok || response.body === null) throw new Error(`HTTP ${response.status}`);
+        const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+        const parser = new SseParser();
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          for (const frame of parser.push(value)) {
+            received = true;
+            if (frame.retry !== null) retry = frame.retry;
+            if (frame.event !== "state") continue;
+            let state: unknown;
+            try {
+              state = JSON.parse(frame.data);
+            } catch {
+              continue;
+            }
+            if (frame.id !== null) lastId = frame.id;
+            onState(state);
+          }
+        }
+      } catch {
+        // Not running, restarting, or stopped: try again below unless stopped.
+      }
+      if (signal.aborted) return;
+      failures = received ? 1 : failures + 1;
+      await this.deps.sleep(Math.min(retry * 2 ** (failures - 1), MAX_RETRY_MS), signal);
+    }
+  }
+}

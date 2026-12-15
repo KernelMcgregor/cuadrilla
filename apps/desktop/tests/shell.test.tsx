@@ -34,6 +34,11 @@ beforeEach(() => {
         saved.push({ repo, layout: layout as Layout });
       }),
     },
+    agentd: {
+      call: vi.fn(async () => ({})),
+      current: async () => null,
+      onState: () => () => {},
+    },
   };
 });
 

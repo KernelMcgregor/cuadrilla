@@ -80,6 +80,48 @@ test("shows the service's health and restarts the service when it dies", async (
   await expect.poll(() => answers(port), { timeout: 15_000 }).toBe(false);
 });
 
+test("reaches agentd through the main process: its routes and its live state", async () => {
+  const home = mkdtempSync(join(tmpdir(), "desktop-e2e-"));
+  const port = await freePort();
+  const app = await electron.launch({
+    args: [resolve(__dirname, "..")],
+    env: {
+      ...process.env,
+      ORCH_HOME: home,
+      OPENFLEET_SERVICE_PORT: String(port),
+      OPENFLEET_E2E: "1",
+      ORCH_DESKTOP_NOTIFICATIONS: "off",
+    },
+  });
+  try {
+    const page = await app.firstWindow();
+    await expect(page.getByTestId("service-state")).toHaveAttribute("data-state", "running", {
+      timeout: 60_000,
+    });
+    // The live state arrives from /api/live once the service runs.
+    await expect
+      .poll(() => page.evaluate(() => window.openfleet.agentd.current()), { timeout: 15_000 })
+      .toMatchObject({ projects: [] });
+    // A POST gets past LocalOnly (its Origin and JSON checks) and agentd's own message back.
+    const refused = await page.evaluate(() =>
+      window.openfleet.agentd.call("POST", "/api/agents", {}).then(
+        () => "accepted",
+        (error: Error) => error.message,
+      ),
+    );
+    expect(refused).toContain("'project' is required");
+    const outside = await page.evaluate(() =>
+      window.openfleet.agentd
+        .call("POST", "/api/settings", {})
+        .catch((error: Error) => error.message),
+    );
+    expect(outside).toContain("not allowed: POST /api/settings");
+  } finally {
+    await app.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test("keeps the layout across restarts", async () => {
   const home = mkdtempSync(join(tmpdir(), "desktop-e2e-"));
   const port = await freePort();

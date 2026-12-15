@@ -1,4 +1,5 @@
-// The real dependencies of the service supervisor: fetch, child processes, timers, the home.
+// The real dependencies of the service supervisor and the agentd client: fetch, child
+// processes, timers, the home.
 
 import { spawn as spawnProcess } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -6,6 +7,7 @@ import { mkdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import type { AgentdDeps } from "./agentd";
 import type { Child, Deps, SpawnSpec } from "./service";
 
 /** The service's home: ORCH_HOME, else ~/.orchestrator (as `config.home()` in agentd). */
@@ -85,3 +87,5 @@ export function sleep(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 export const systemDeps: Deps = { getJson, spawn, sleep };
+
+export const agentdDeps: AgentdDeps = { fetch: (url, init) => fetch(url, init), sleep };

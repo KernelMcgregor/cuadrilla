@@ -45,6 +45,17 @@ Electron's main process supervises the service (`src/main/service.ts`):
 
 The UI gets the service's status from the main process over Electron's IPC (`src/preload`).
 
+The UI reaches the service through the main process too (`src/main/agentd.ts`). The page can't
+fetch it itself: its content security policy allows only its own origin, and the service
+refuses a POST whose `Origin` isn't its own address.
+
+- The main process calls the few routes the IDE uses: `GET /api/state`, `POST /api/agents`,
+  and an agent's `stop`, `compact`, `archive` and `model`. It refuses any other route.
+- While the service runs, the main process reads its live state (`GET /api/live`). It sends
+  each new state to the windows and keeps the last one for a window that opens later.
+- After a dropped stream it reconnects with the last state's id. It waits the service's
+  `retry` time, doubled for each attempt in a row that brought nothing, up to 30 seconds.
+
 ## The layout
 
 Three areas (`src/renderer/layout/`): tasks and issues on the left; session, terminal, preview,
