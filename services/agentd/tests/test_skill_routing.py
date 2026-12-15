@@ -326,3 +326,21 @@ def test_a_routed_turn_preloads_its_skills_and_hides_the_rest(
     assert set(hidden) == {"add-source-plugin", "check", "schema-change", "work-an-issue"}
     infos = [event.text for event in orch.store.events(worker.id) if event.kind == "info"]
     assert any(re.match(r"skills routed: renderer-change \(\d+ of \d+ tokens", t) for t in infos)
+
+
+def test_a_routed_skill_gone_from_the_working_directory_is_named(
+    orch: Orchestrator, claude: str
+) -> None:
+    worker = orch.create_agent(claude, provider="claude", worktree=False, owned_paths=[RENDERER])
+    skill = Path(worker.cwd) / ".claude" / "skills" / "renderer-change" / "SKILL.md"
+    skill.unlink()
+    skill.parent.rmdir()
+
+    orch.send(worker.id, "hello")
+    done, _ = orch.wait([worker.id], timeout=30)
+
+    assert done
+    infos = [event.text for event in orch.store.events(worker.id) if event.kind == "info"]
+    (note,) = [text for text in infos if text.startswith("skills routed")]
+    assert note.startswith("skills routed: none (0 of ")
+    assert note.endswith(f"; not found in {worker.cwd}: renderer-change")

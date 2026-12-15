@@ -185,6 +185,8 @@ def routed_skills(store: Store, run_id: int, agent: Agent) -> tuple[str, tuple[s
     every = skill_routing.tokens(registry, skill_routing.routable(registry).keys())
     names = ", ".join(loaded.names) or "none"
     note = f"skills routed: {names} ({loaded.tokens} of {every} tokens)"
+    if missing := [name for name in chosen if name not in loaded.names]:
+        note += f"; not found in {cwd}: {', '.join(missing)}"
     store.add_event(run_id, agent.id, "info", note)
     hidden = sorted({skill.name for skill in registry.skills} - set(loaded.names))
     return (f"\n\n{loaded.text}" if loaded.text else ""), tuple(hidden)

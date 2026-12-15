@@ -623,8 +623,8 @@ skill's: `skills routed: renderer-change (412 of 6,900 tokens)`. With Claude Cod
 `Skill(skill:<name>)` deny rule for each. Plugin skills ignore `skillOverrides` and are not in
 the registry, so a skill to route must be in a repo, user or vendored folder, not a plugin.
 Each skill an agent invokes is logged as a `skill` event (not those of Claude Code's own
-subagents inside its session). Other providers get the preload but
-no hiding.
+subagents inside its session). Other providers get the preload but no hiding. A chosen skill
+that is no longer in the agent's working directory is left out, and the info event names it.
 
 ## Providers and permissions
 
