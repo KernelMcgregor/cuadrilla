@@ -177,6 +177,13 @@ running.
   a notification, and `wait_for_agents` marks a result already received in a notification as
   `already_delivered`. `wait_for_agents` returns early when a message has arrived for the
   caller, and refuses to wait for the caller itself or an agent above it.
+- Each reported agent that sent or received [messages](#messages) during the reported work
+  (from its oldest reported turn on) carries a digest, `messages`: `sent`, `received`,
+  `blocking` (how many it sent were blocking), `contract_ids` (its contract messages, up to 20,
+  the rest counted in `contract_more`) and `blocking_budget_spent` once it has sent all its
+  blocking messages. The digest counts against the agent's 4000 characters. Every one of these
+  messages is written in full to `messages.md` in the notification turn's log directory, named
+  in `messages_log`.
 
 ## Task board
 
