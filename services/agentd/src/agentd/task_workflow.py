@@ -18,6 +18,7 @@ from .store import Store
 
 DEFAULT = "default"
 BASE_ROLE = "worker"  # what a role only the workflow names (`hard-worker`) is based on
+HARD_WORKER = "hard-worker"  # the stronger worker a lead may add for a hard slice
 
 
 def is_lead(store: Store, agent: Agent) -> bool:
@@ -58,6 +59,53 @@ def roles_dir(store: Store, agent: Agent) -> Path | None:
 def role_of(store: Store, agent: Agent, project_path: str | None) -> roles.Role:
     """The agent's role, from its task's roles first. Raises KeyError for an unknown one."""
     return roles.load(agent.role, project_path, roles_dir(store, agent))
+
+
+def check_team(
+    store: Store, parent: Agent, role: str, model: str | None, project_path: str | None
+) -> None:
+    """Refuse a sub-agent that `parent`'s task's workflow does not allow (`team`): one past
+    `max_subagents` running at once, or, without `hard_slice_worker`, a `hard-worker` or a
+    model stronger than the workflow's worker. Raises ValueError with the reason, and
+    workflows.WorkflowError for a workflow that does not load."""
+    lead = lead_of(store, parent) if parent.project else None
+    if lead is None:
+        return
+    name = lead.workflow or DEFAULT
+    workflow = workflows.find(name, project_path)
+    team = workflow.team
+    limit = team.get("max_subagents")
+    running = sorted(agent.id for agent in members(store, lead) if store.active_runs(agent.id))
+    if limit is not None and len(running) >= limit:
+        raise ValueError(
+            f"the task's workflow '{name}' runs at most {limit} sub-agents at once, and"
+            f" {len(running)} are running ({', '.join(running)}): wait for one to finish, or"
+            " give the work to an idle one with send_message"
+        )
+    if team.get("hard_slice_worker", True):
+        return
+    if role == HARD_WORKER:
+        raise ValueError(
+            f"the task's workflow '{name}' allows no hard-slice worker: spawn a worker"
+        )
+    worker = workflow.roles.get(BASE_ROLE, {}).get("model")
+    if model and worker and (workflows.rank(model) or 0) > (workflows.rank(worker) or 0):
+        raise ValueError(
+            f"the task's workflow '{name}' allows no hard-slice worker, so no model stronger"
+            f" than its worker's ({worker}): leave the model out, or use {worker}"
+        )
+
+
+def members(store: Store, lead: Agent) -> list[Agent]:
+    """The task's sub-agents: the agents started inside it, other leads' included (not their
+    own agents)."""
+    return [
+        agent
+        for agent in store.list_agents(lead.project)
+        if agent.parent_id
+        and (parent := store.get_agent(agent.parent_id)) is not None
+        and lead_of(store, parent) == lead
+    ]
 
 
 def generate(workflow: workflows.Workflow, folder: Path, project_path: str | None) -> list[Path]:

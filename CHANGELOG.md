@@ -25,6 +25,10 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   model, effort, advisor, tools and skills; an edited role file there is kept. A lead with no
   workflow runs the built-in `default`: an Opus lead at high effort, and Sonnet workers with
   an Opus advisor ([workflows.md](docs/workflows.md#at-run-time)).
+- Team limits. `spawn_agent` refuses a sub-agent past the workflow's `team.max_subagents`
+  running at once, and, when `team.hard_slice_worker` is false, a `hard-worker` or a model
+  stronger than the workflow's worker, saying why
+  ([workflows.md](docs/workflows.md#team-limits)).
 - Plan review. `openfleet spawn --plan` (and `spawn_agent(plan: true)`) has an agent plan
   first, in Claude Code's plan mode. Its plan, with the required sections, goes to
   `.agents/tasks/<task>/plans/`, and you approve it, approve it with your edits, or send it
