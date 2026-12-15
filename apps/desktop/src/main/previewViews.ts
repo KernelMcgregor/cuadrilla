@@ -53,12 +53,33 @@ async function inTime<T>(work: Promise<T>, what: string): Promise<T> {
   }
 }
 
-/** A PNG of what the page shows, as CDP's `Page.captureScreenshot` answers: Electron's capture,
- *  else CDP's. Each failure is in the error when both fail. */
+/** How long a screenshot waits for a page's first frame: a page that has loaded may not have
+ *  painted yet, the more so in the hidden window. */
+const FIRST_FRAME_MS = 5_000;
+const RETRY_MS = 250;
+
+/** A PNG of what the page shows, as CDP's `Page.captureScreenshot` answers, tried until the page
+ *  has painted. The last failures are in the error when it never has. */
 async function capture(
   contents: WebContents,
   cdp: () => Promise<unknown>,
 ): Promise<{ data: string }> {
+  const deadline = Date.now() + FIRST_FRAME_MS;
+  for (;;) {
+    const shot = await captureOnce(contents, cdp);
+    if ("data" in shot || Date.now() >= deadline) {
+      if ("data" in shot) return shot;
+      throw new Error(`the page gave no screenshot (${shot.failures.join("; ")})`);
+    }
+    await new Promise((done) => setTimeout(done, RETRY_MS));
+  }
+}
+
+/** Electron's capture, else CDP's; what went wrong with each when neither gives an image. */
+async function captureOnce(
+  contents: WebContents,
+  cdp: () => Promise<unknown>,
+): Promise<{ data: string } | { failures: string[] }> {
   const failures: string[] = [];
   const why = (error: unknown) => (error instanceof Error ? error.message : String(error));
   try {
@@ -75,7 +96,7 @@ async function capture(
   } catch (error) {
     failures.push(`Page.captureScreenshot: ${why(error)}`);
   }
-  throw new Error(`the page gave no screenshot (${failures.join("; ")})`);
+  return { failures };
 }
 
 class ElectronView implements PreviewView {
