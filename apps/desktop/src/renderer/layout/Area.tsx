@@ -2,8 +2,9 @@
 // the centre shows its panels as tabs. A panel moves by dragging its header or tab onto another
 // one (it lands before it) or onto an area (it lands last), or through its "Move" menu.
 
-import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import type { DragEvent } from "react";
 
+import { Menu, type MenuItem } from "../Menu";
 import { AREA_IDS, PANEL_IDS, type AreaId, type Layout, type PanelId } from "./model";
 import { PANELS } from "./panels";
 
@@ -55,63 +56,14 @@ function MoveMenu({
   panels: PanelId[];
   actions: AreaActions;
 }) {
-  const [open, setOpen] = useState(false);
-  const menu = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (open) menu.current?.querySelector("button")?.focus();
-  }, [open]);
   const index = panels.indexOf(id);
-  const choose = (run: () => void) => () => {
-    setOpen(false);
-    run();
-  };
-  // Escape closes the menu; the up and down arrows move between its items, wrapping around.
-  function onKeyDown(event: KeyboardEvent) {
-    if (event.key === "Escape") return setOpen(false);
-    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-    const items = [...(menu.current?.querySelectorAll("button") ?? [])];
-    if (step === undefined || items.length === 0) return;
-    event.preventDefault();
-    const at = items.indexOf(document.activeElement as HTMLButtonElement);
-    items[(at + step + items.length) % items.length].focus();
+  const items: MenuItem[] = [];
+  if (index > 0) items.push(["Earlier", () => actions.move(id, area, index - 1)]);
+  if (index < panels.length - 1) items.push(["Later", () => actions.move(id, area, index + 1)]);
+  for (const other of AREA_IDS.filter((other) => other !== area)) {
+    items.push([AREA_TARGETS[other], () => actions.move(id, other)]);
   }
-  return (
-    <div className="move" onKeyDown={onKeyDown}>
-      <button
-        type="button"
-        className="icon"
-        aria-label={`Move ${PANELS[id].title}`}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        ⋯
-      </button>
-      {open && (
-        <div
-          role="menu"
-          aria-label={`Move ${PANELS[id].title}`}
-          ref={menu}
-        >
-          {index > 0 && (
-            <button type="button" role="menuitem" onClick={choose(() => actions.move(id, area, index - 1))}>
-              Earlier
-            </button>
-          )}
-          {index < panels.length - 1 && (
-            <button type="button" role="menuitem" onClick={choose(() => actions.move(id, area, index + 1))}>
-              Later
-            </button>
-          )}
-          {AREA_IDS.filter((other) => other !== area).map((other) => (
-            <button key={other} type="button" role="menuitem" onClick={choose(() => actions.move(id, other))}>
-              {AREA_TARGETS[other]}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+  return <Menu label={`Move ${PANELS[id].title}`} items={items} />;
 }
 
 export function Area({

@@ -75,6 +75,23 @@ development run with a temporary home leaves your real layout alone. A missing, 
 older file gives the default layout. Until the app can choose a repo, every layout is saved
 under the key `default`.
 
+## The Tasks panel
+
+The Tasks panel (`src/renderer/tasks/`) shows each project's agents as a tree that follows the
+live state. An agent sits under the agent that started it; one whose parent is elsewhere (the
+orchestrator, an archived agent) is at the top. Archived agents are not shown.
+
+- **Status dot:** running, waiting, done, failed or stopped. An agent shows as idle when its own
+  turn ended well but its agents still work.
+- **Model:** the one its next turn runs with.
+- **Context:** how full its conversation is, or "compacted".
+- **"Waiting on you":** a badge while it has a question open for you.
+
+The `⋯` menu of a row stops the agent, compacts its conversation, archives it, or changes its
+model and effort. An empty model or effort goes back to the default. To archive an agent with
+unmerged work, you confirm first. While the service is not running, the tree is dimmed: it may
+be out of date.
+
 ## Checks
 
 ```sh

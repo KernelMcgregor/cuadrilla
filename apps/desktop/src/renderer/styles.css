@@ -202,8 +202,8 @@ button {
   right: 4px;
 }
 
-/* A panel's "Move" menu. */
-.move {
+/* A "⋯" menu: a panel's Move menu, an agent's actions. */
+.menu {
   position: relative;
 }
 
@@ -220,7 +220,7 @@ button {
   background: var(--line);
 }
 
-.move [role="menu"] {
+.menu [role="menu"] {
   position: absolute;
   right: 0;
   z-index: 1;
@@ -235,7 +235,7 @@ button {
   box-shadow: 0 4px 16px rgb(0 0 0 / 0.15);
 }
 
-.move [role="menuitem"] {
+.menu [role="menuitem"] {
   background: none;
   border: 0;
   text-align: left;
@@ -243,9 +243,104 @@ button {
   cursor: pointer;
 }
 
-.move [role="menuitem"]:hover,
-.move [role="menuitem"]:focus-visible {
+.menu [role="menuitem"]:hover,
+.menu [role="menuitem"]:focus-visible {
   background: var(--line);
+}
+
+/* The Tasks panel: each project's agents as a tree. */
+.tasks[data-stale="true"] .agents {
+  opacity: 0.6;
+}
+
+.tasks .stale {
+  margin: 0 0 8px;
+  color: var(--busy);
+}
+
+.project h3 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.agents {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+
+.agent .line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+}
+
+.agent .name {
+  font-weight: 600;
+}
+
+.agent .role,
+.agent .model,
+.agent .context {
+  color: var(--muted);
+}
+
+.agent .menu {
+  margin-left: auto;
+}
+
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.dot[data-status="running"],
+.dot[data-status="idle"] {
+  background: var(--busy);
+}
+
+.dot[data-status="waiting"] {
+  background: var(--accent);
+}
+
+.dot[data-status="done"] {
+  background: var(--ok);
+}
+
+.dot[data-status="failed"] {
+  background: var(--bad);
+}
+
+.badge {
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--panel);
+  font-size: 11px;
+}
+
+.agent .ask,
+.agent .model-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 4px 14px;
+}
+
+.agent .ask p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.agent .error {
+  margin: 2px 0 4px 14px;
+  color: var(--bad);
 }
 
 /* The service's status along the bottom. */
