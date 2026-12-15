@@ -320,8 +320,9 @@ class Orchestrator:
         return bus.team_view(self, agent_id)
 
     def gets_lead_tools(self, agent: Agent) -> bool:
-        """Whether the agent's MCP server keeps the lead tools; an unreadable role does not
-        (unlike is_lead, which archiving uses)."""
+        """Whether the agent's MCP server keeps the lead tools (access.is_lead): an unreadable
+        role does not. The facade's own `is_lead` (core/archive.py) counts one as a lead, so
+        that archiving errs towards keeping."""
         return access.is_lead(self, agent)
 
     # -- task board (board.py) --------------------------------------------

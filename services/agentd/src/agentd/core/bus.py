@@ -63,6 +63,8 @@ def post(
             f" write it to a file under {NOTES_DIR} and send its path as `attachment`"
         )
     mode = messages.BLOCKING if blocking else messages.QUEUED
+    # Counted, then added, in two steps: two turns of one agent at once could send one more
+    # each. An agent runs one turn at a time, so the budget is a guide rail, not a lock.
     if (
         blocking
         and not access.is_lead(orch, sender)
