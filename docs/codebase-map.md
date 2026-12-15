@@ -85,9 +85,13 @@ for changing the schema are in the `schema-change` skill and `AGENTS.md`.
 
 The `orch` MCP server ([`mcp_server.py:69`](../services/agentd/src/agentd/mcp_server.py#L69)
 `server`) runs once per turn, as a child of the CLI, with the calling agent's id in
-`ORCH_AGENT_ID`. Only the top-level orchestrator and roles with `lead: true` get it
-([`runner.py:247`](../services/agentd/src/agentd/runner.py#L247) `mcp=mcp_server(agent)
-if role.lead else None`); workers have no MCP tools of ours.
+`ORCH_AGENT_ID`. Every agent gets it
+([`runner.py:249`](../services/agentd/src/agentd/runner.py#L249) `mcp=mcp_server(agent)`);
+for an agent that is not a lead the server keeps only the messaging tools
+([`mcp_server.py:824`](../services/agentd/src/agentd/mcp_server.py#L824) `removed_tools`),
+and its provider allows only those
+([`providers/claude.py:416`](../services/agentd/src/agentd/providers/claude.py#L416)
+`--allowedTools`).
 
 | Tool | Where |
 | --- | --- |
@@ -97,15 +101,15 @@ if role.lead else None`); workers have no MCP tools of ours.
 | `withdraw_message` | [`mcp_server.py:289`](../services/agentd/src/agentd/mcp_server.py#L289) `withdraw_message` |
 | `wait_for_agents` (blocks in the tool call) | [`mcp_server.py:302`](../services/agentd/src/agentd/mcp_server.py#L302) `wait_for_agents` |
 | `list_agents` | [`mcp_server.py:327`](../services/agentd/src/agentd/mcp_server.py#L327) `list_agents` |
-| `request_decision` | [`mcp_server.py:505`](../services/agentd/src/agentd/mcp_server.py#L505) `request_decision` |
-| Tools removed for everyone but the orchestrator | [`mcp_server.py:744`](../services/agentd/src/agentd/mcp_server.py#L744) `ORCHESTRATOR_TOOLS` |
+| `request_decision` | [`mcp_server.py:517`](../services/agentd/src/agentd/mcp_server.py#L517) `request_decision` |
+| Tools removed for everyone but the orchestrator | [`mcp_server.py:815`](../services/agentd/src/agentd/mcp_server.py#L815) `ORCHESTRATOR_TOOLS` |
 
 The rest are listing, logs, stop, archive and board tools in the same file. Who may act on
-what is decided in [`core/access.py:26`](../services/agentd/src/agentd/core/access.py#L26)
+what is decided in [`core/access.py:27`](../services/agentd/src/agentd/core/access.py#L27)
 `Caller`: a project agent stays in its project
-([`core/access.py:47`](../services/agentd/src/agentd/core/access.py#L47) `project`,
-[`core/access.py:58`](../services/agentd/src/agentd/core/access.py#L58) `own`), and
-[`core/access.py:82`](../services/agentd/src/agentd/core/access.py#L82) `lineage` gives
+([`core/access.py:48`](../services/agentd/src/agentd/core/access.py#L48) `project`,
+[`core/access.py:59`](../services/agentd/src/agentd/core/access.py#L59) `own`), and
+[`core/access.py:138`](../services/agentd/src/agentd/core/access.py#L138) `lineage` gives
 an agent's ancestors.
 
 `send_message` today queues a new **turn** on the target (a `runs` row). There is no message
@@ -213,16 +217,12 @@ principle 1). Each point below is where the change starts, not a design.
    is unaffected. Store methods sit beside the delivery ones
    ([`store.py:1769`](../services/agentd/src/agentd/store.py#L1769) `claim`).
    A message is not a run: today's `send_message` makes every message a turn.
-2. **Messaging tools for workers.** Workers get no MCP server
-   ([`runner.py:247`](../services/agentd/src/agentd/runner.py#L247) `mcp=mcp_server(agent)
-   if role.lead else None`), and Claude's allow-list follows it
-   ([`providers/claude.py:369`](../services/agentd/src/agentd/providers/claude.py#L369)
-   `--allowedTools`). Give every team agent the server and cut the tool list per caller in
-   [`mcp_server.py:753`](../services/agentd/src/agentd/mcp_server.py#L753) `main`, as
-   `ORCHESTRATOR_TOOLS` is cut today. Sibling scope is a new check beside
-   [`core/access.py:58`](../services/agentd/src/agentd/core/access.py#L58) `own`, built
-   on `parent_id` and [`core/access.py:82`](../services/agentd/src/agentd/core/access.py#L82)
-   `lineage`.
+2. **Messaging tools for workers.** Done (#26): every agent gets the server, an agent that is
+   not a lead only `post_message`, `read_inbox` and `list_team`
+   ([`mcp_server.py:752`](../services/agentd/src/agentd/mcp_server.py#L752)). Who may
+   message whom is [`core/access.py:92`](../services/agentd/src/agentd/core/access.py#L92)
+   `team`; the limits are in
+   [`core/bus.py:40`](../services/agentd/src/agentd/core/bus.py#L40) `post`.
 3. **Delivery at turn start.** Pending messages join the prompt where the runner builds it
    ([`runner.py:242`](../services/agentd/src/agentd/runner.py#L242) `prompt=`), claimed
    in the transaction that takes the turn, as

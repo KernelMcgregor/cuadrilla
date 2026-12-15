@@ -134,6 +134,17 @@ def withdraw(store: Store, message_id: int, sender_id: str | None = None) -> boo
         return conn.execute(query, args).rowcount == 1
 
 
+def sent_count(store: Store, sender_id: str, mode: str) -> int:
+    """How many messages of this mode the sender has sent, withdrawn ones not counted."""
+    with store.connection() as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) FROM messages WHERE sender_id = ? AND mode = ?"
+            " AND withdrawn_at IS NULL",
+            (sender_id, mode),
+        ).fetchone()
+    return int(row[0])
+
+
 def team_listing(store: Store, team_lead_id: str) -> list[Message]:
     """Every message of the lead's team, oldest first, delivered and withdrawn ones too."""
     with store.connection() as conn:

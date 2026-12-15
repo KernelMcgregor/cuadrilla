@@ -141,6 +141,9 @@ services/agentd/src/agentd/
     views.py         agent views, listings, run history and context, waiting until settled
     delivery.py      waiting for agents and delivering each result once per caller
     access.py        who calls through the MCP server and in which project it may act
+                     and whom an agent may message (its team)
+    bus.py           the message bus as agents use it: posting within the team, the limits,
+                     reading the inbox
     reads.py         plain store reads the interfaces show
     notices.py       notices for whoever shows desktop notifications (page, openfleet)
     boards.py        the task board across projects: the joined view, placing, dispatching

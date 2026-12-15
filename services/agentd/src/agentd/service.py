@@ -13,6 +13,7 @@ from .core import (
     access,
     availability,
     boards,
+    bus,
     compaction,
     costs,
     delivery,
@@ -289,6 +290,40 @@ class Orchestrator:
 
     def team_messages(self, team_lead_id: str) -> list[messages.Message]:
         return messages.team_listing(self.store, team_lead_id)
+
+    # -- the bus as agents use it (core/bus.py) ----------------------------
+
+    def post_to_team(
+        self,
+        sender_id: str | None,
+        recipient_id: str,
+        body: Any,
+        *,
+        blocking: bool = False,
+        attachment: str | None = None,
+        contract: bool = False,
+    ) -> messages.Message:
+        return bus.post(
+            self,
+            sender_id,
+            recipient_id,
+            body,
+            blocking=blocking,
+            attachment=attachment,
+            contract=contract,
+        )
+
+    def read_inbox(self, agent_id: str | None) -> list[messages.Message]:
+        return bus.read_inbox(self, agent_id)
+
+    def team_of(self, agent_id: str | None) -> list[dict[str, Any]]:
+        return bus.team_view(self, agent_id)
+
+    def gets_lead_tools(self, agent: Agent) -> bool:
+        """Whether the agent's MCP server keeps the lead tools (access.is_lead): an unreadable
+        role does not. The facade's own `is_lead` (core/archive.py) counts one as a lead, so
+        that archiving errs towards keeping."""
+        return access.is_lead(self, agent)
 
     # -- task board (board.py) --------------------------------------------
 
