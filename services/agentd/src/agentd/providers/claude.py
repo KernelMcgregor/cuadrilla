@@ -353,7 +353,7 @@ class ClaudeProvider:
             servers[OWN_SERVER]["alwaysLoad"] = True
         brought = [name for name in servers if name != OWN_SERVER]
         private_files = {}
-        if brought:
+        if brought or (ctx.mcp is not None and ctx.mcp.private):
             if ctx.mcp_config is None:
                 raise ValueError("a turn with MCP servers needs a path for its configuration")
             for name in brought:

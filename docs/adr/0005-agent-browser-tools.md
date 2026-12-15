@@ -49,8 +49,10 @@ Option 2.
   type in it, as whoever the tab is signed in as. Share a signed-in tab only with an agent you'd
   let act on that account.
 - **The secret goes only to the service.** The app passes it in the service's environment, not
-  its own, so no other child of the app inherits it. agentd must remove it from every turn's
-  environment before the turn starts (#153), and test that it does.
+  its own, so no other child of the app inherits it. agentd removes it from every turn's
+  environment before the turn starts. A Claude lead's own `orch` MCP server is the exception: it
+  gets the secret in its private (0600) MCP configuration, because it starts the turns of the
+  lead's sub-agents, and those turns must be signed too.
 - Text read from a page comes back labelled as data from the page, not instructions.
 
 ## Consequences

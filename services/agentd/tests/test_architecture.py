@@ -39,6 +39,7 @@ LAYERS = {
     "decisions": "domain",  # self-contained feature owning its table
     "capabilities": "domain",  # the registry of agent capabilities and their resolution
     "mcp": "domain",  # MCP servers added in openfleet: entries, checks, what is shown
+    "preview": "domain",  # the desktop app's browser tools, signed for an agent's turn
     "launch": "domain",  # a worktree's .claude/launch.json: its dev servers
     "store": "infra",
     "git": "infra",

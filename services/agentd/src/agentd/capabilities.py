@@ -1,6 +1,7 @@
 """Capabilities: named extras an agent's CLI gets for its turns, beyond its role prompt and
-its loadout (a set of tools, a flag, later an MCP server). The first one is `chrome`, the
-browser tools of Claude in Chrome.
+its loadout (a set of tools, a flag, later an MCP server). The built-in ones are `chrome`, the
+browser tools of Claude in Chrome, and `preview`, the desktop app's browser tools on its
+preview (preview.py).
 
 The registry is data: each entry says, per provider that supports it, what it adds to a
 turn when it is on and when it is off (providers/base.Support); the providers place those
@@ -40,7 +41,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from . import config, providers
+from . import config, preview, providers
 from . import mcp as mcp_servers
 from .models import Agent
 from .providers.base import Support, Wiring
@@ -77,6 +78,9 @@ class Capability:
     docs: str = ""
     kind: str = BUILTIN_KIND  # MCP_KIND: an MCP server's (listed in a section of its own)
     origin: str | None = None  # an MCP server's: where its definition comes from
+    # What an agent's turn gets when it is on, built for that agent, in place of its
+    # provider's `on` wiring; a string is the reason it is skipped instead. None: `on` as is.
+    for_agent: Callable[[Agent], Wiring | str] | None = None
 
 
 # Variables with which Claude Code does not use a claude.ai login (its docs: Claude in
@@ -125,9 +129,38 @@ CHROME = Capability(
     docs="docs/capabilities.md#chrome-claude-in-chrome",
 )
 
+
+def preview_check() -> tuple[str, str]:
+    """Whether this process was given the desktop app's browser tools."""
+    if preview.configured() is None:
+        return UNAVAILABLE, preview.NO_DESKTOP
+    return AVAILABLE, "the desktop app started this service and serves its browser tools"
+
+
+PREVIEW = Capability(
+    name="preview",
+    label="Preview browser tools",
+    description="The desktop app's preview: open, read, screenshot, click and type in your"
+    " worktree's app, and read its console",
+    reaches=(
+        "the preview tabs the agent opens, in its worktree's own session, and the tabs you"
+        " share with it, which it can use as whoever they are signed in as; no other tab"
+    ),
+    # The server's entry is built for each agent (for_agent); `on` only says it brings
+    # MCP tools.
+    providers={"claude": Support(on=Wiring(mcp_tools=True))},
+    requires=(
+        "the desktop app, which starts this service and serves the tools",
+        f"a Claude agent: Codex and OpenCode don't carry {config.PROJECT_NAME}'s MCP servers yet",
+    ),
+    check=preview_check,
+    docs="docs/capabilities.md#preview-preview-browser-tools",
+    for_agent=preview.wiring,
+)
+
 # The product's default: the capabilities every agent has unless a level turns them off.
 DEFAULT_ON: frozenset[str] = frozenset()
-BUILTIN: tuple[Capability, ...] = (CHROME,)
+BUILTIN: tuple[Capability, ...] = (CHROME, PREVIEW)
 REGISTRY: dict[str, Capability] = {}
 PLUGINS: set[str] = set()  # names registered from ORCH_CAPABILITIES
 
@@ -438,8 +471,15 @@ def resolve(store: Store, agent: Agent) -> Resolution:
             state, note = SKIPPED, NOT_REGISTERED
         elif on and support is None:
             state, note = SKIPPED, f"{agent.provider} does not support it"
+        wiring = support.on if support is not None and state == ON else None
+        if wiring is not None and capability is not None and capability.for_agent is not None:
+            built = capability.for_agent(agent)
+            if isinstance(built, str):
+                state, note, wiring = SKIPPED, built, None
+            else:
+                wiring = built
         if support is not None:
-            wirings.append(support.on if state == ON else support.off)
+            wirings.append(wiring if wiring is not None else support.off)
         label = capability.label if capability else name
         kind, origin = (capability.kind, capability.origin) if capability else (BUILTIN_KIND, None)
         items.append(Item(name, label, state, source, own.get(name), final, note, kind, origin))
