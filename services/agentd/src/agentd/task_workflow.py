@@ -126,6 +126,47 @@ class Gates:
         )
 
 
+LEAD_COMMITS, WORKERS_COMMIT = "lead", "workers"  # finish.commits
+CURATOR = "curator"
+
+
+@dataclass(frozen=True)
+class Finish:
+    """How a task finishes (`finish`). A workflow that names none has its lead commit (spec
+    principle 6), open a pull request and have the curator run."""
+
+    commits: str = LEAD_COMMITS
+    pr: bool = True
+    curator: bool = True
+
+    @classmethod
+    def of(cls, data: dict[str, Any]) -> Finish:
+        return cls(
+            commits=WORKERS_COMMIT if data.get("commits") == WORKERS_COMMIT else LEAD_COMMITS,
+            pr=data.get("pr") is not False,
+            curator=data.get("curator") is not False,
+        )
+
+
+def finish_of(store: Store, agent: Agent) -> Finish:
+    """The finish of the agent's task: the defaults outside a task, and when its workflow
+    does not load (the lead's next turn says why)."""
+    try:
+        workflow = workflow_of(store, agent)
+    except workflows.WorkflowError:
+        return Finish()
+    return Finish.of(workflow.finish) if workflow else Finish()
+
+
+def commits_refused(store: Store, agent: Agent) -> bool:
+    """Whether the agent may not commit: its task's lead commits (`finish.commits: lead`)
+    and it works in the lead's worktree. An agent in a worktree of its own commits there."""
+    lead = lead_of(store, agent) if agent.project else None
+    if lead is None or lead == agent or agent.cwd != lead.cwd:
+        return False
+    return finish_of(store, agent).commits == LEAD_COMMITS
+
+
 def workflow_of(store: Store, agent: Agent) -> workflows.Workflow | None:
     """The workflow of the agent's task; None: it is in no task. Raises WorkflowError."""
     lead = lead_of(store, agent) if agent.project else None
@@ -136,14 +177,24 @@ def workflow_of(store: Store, agent: Agent) -> workflows.Workflow | None:
 
 
 def brief(store: Store, agent: Agent) -> str:
-    """The system prompt section that tells a task lead its workflow's gates; "" for any
-    other agent. Raises WorkflowError."""
-    if not agent.project or lead_of(store, agent) != agent:
+    """The system prompt section on the agent's task's workflow: for its lead the gates and
+    the finish, for an agent that may not commit (commits_refused) that rule; "" for any
+    other agent. Raises WorkflowError for a lead whose workflow does not load."""
+    lead = lead_of(store, agent) if agent.project else None
+    if lead is None:
         return ""
+    if lead != agent:
+        if not commits_refused(store, agent):
+            return ""
+        return (
+            f"## Workflow `{lead.workflow or DEFAULT}`\n"
+            "- Commits: your lead commits this task's work. Leave your changes uncommitted"
+            " and tell your lead they are ready."
+        )
     workflow = workflow_of(store, agent)
     if workflow is None:
         return ""
-    gates = Gates.of(workflow.gates)
+    gates, finish = Gates.of(workflow.gates), Finish.of(workflow.finish)
     questions = (
         "ask the user what the plan needs with request_decision and wait for the answers"
         if gates.questions == WAIT
@@ -155,16 +206,29 @@ def brief(store: Store, agent: Agent) -> str:
         if gates.plan
         else "your plan needs no approval: go ahead once it is written"
     )
-    pr = (
-        "before you open one, ask the user with request_decision and wait for the approval"
-        if gates.pr
-        else "open it when the work is checked, without asking"
+    if not finish.pr:
+        pr = "this task opens none: report the checked work instead"
+    elif gates.pr:
+        pr = "before you open one, ask the user with request_decision and wait for the approval"
+    else:
+        pr = "open it when the work is checked, without asking"
+    commits = (
+        "you commit the task's work; the agents in your worktree may not"
+        if finish.commits == LEAD_COMMITS
+        else "each agent commits its own work"
+    )
+    curator = (
+        f"once the task is done, spawn the `{CURATOR}` with what the task learned"
+        if finish.curator
+        else "this task runs no curator"
     )
     return (
         f"## Workflow `{workflow.name}`\n"
         f"- Questions before planning: {questions}.\n"
         f"- Plan: {plan}.\n"
-        f"- Pull request: {pr}."
+        f"- Commits: {commits}.\n"
+        f"- Pull request: {pr}.\n"
+        f"- Knowledge base: {curator}."
     )
 
 
@@ -198,6 +262,8 @@ def check_team(
             f" {len(running)} are running ({', '.join(running)}): wait for one to finish, or"
             " give the work to an idle one with send_message"
         )
+    if role == CURATOR and not Finish.of(workflow.finish).curator:
+        raise ValueError(f"the task's workflow '{name}' runs no curator (finish.curator: false)")
     if team.get("hard_slice_worker", True):
         return
     if role == HARD_WORKER:

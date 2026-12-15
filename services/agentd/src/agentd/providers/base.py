@@ -140,6 +140,9 @@ class RunContext:
     hidden_skills: tuple[str, ...] = ()
     # A planning turn (plans.py); a provider without `reviews_plans` is never given one.
     planning: Planning | None = None
+    # The task's workflow has its lead commit and the agent shares the lead's worktree
+    # (task_workflow.commits_refused): its commits are refused, on a provider that can.
+    no_commit: bool = False
 
 
 @dataclass

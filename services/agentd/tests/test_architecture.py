@@ -56,6 +56,7 @@ LAYERS = {
     "memory_guard": "infra",  # hook script used by the Claude provider
     "ownership_guard": "infra",  # hook script used by the Claude provider
     "plan_guard": "infra",  # hook script used by the Claude provider
+    "commit_guard": "infra",  # hook script used by the Claude provider
 }
 # The runner is a process entry point that uses the core (core/lifecycle); the core starts it
 # by command line (core/launcher), never by import.

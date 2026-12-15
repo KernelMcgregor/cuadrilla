@@ -13,7 +13,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from .. import memory_guard, ownership_guard, plan_guard
+from .. import commit_guard, memory_guard, ownership_guard, plan_guard
 from ..loadout import Loadout
 from ..models import Agent, Event, Usage
 from . import kit
@@ -332,6 +332,7 @@ def loadout_flags(
     owned: Ownership | None = None,
     hidden_skills: Sequence[str] = (),
     planning: Planning | None = None,
+    no_commit: bool = False,
 ) -> list[str]:
     """CLI flags for a loadout. Needed on every turn: `--resume` does not remember them.
 
@@ -341,12 +342,14 @@ def loadout_flags(
     owned paths, guarded by the same settings; they need a `canary` as well, and so does
     `planning` (a planning turn's ExitPlanMode guard and plans directory).
     `hidden_skills`: the skills a routed agent does not get (skill_settings), in the same
-    settings.
+    settings. `no_commit`: refuse commits (commit_guard.py), with a `canary` too.
     """
     if owned is not None and canary is None:
         raise ValueError("owned paths are enforced by hooks: a canary must prove they run")
     if planning is not None and canary is None:
         raise ValueError("plan review is held by a hook: a canary must prove hooks run")
+    if no_commit and canary is None:
+        raise ValueError("commits are refused by a hook: a canary must prove hooks run")
     flags = []
     tools = loadout.tools
     guards = []
@@ -357,6 +360,8 @@ def loadout_flags(
         guards.append(ownership_hook(owned))
     if planning is not None:
         guards.append(plan_hook(planning))
+    if no_commit:
+        guards.append(_guard(commit_guard))
     settings = {}
     if canary is not None and guards:
         plans_directory = planning.setting if planning else None
@@ -424,10 +429,17 @@ class ClaudeProvider:
         argv += ["--permission-mode", permission]
         # Named at random: nothing else in the session can know it in advance.
         owned = ownership(agent)
-        guarded = memory_guarded(ctx.loadout, owned) or owned is not None or bool(ctx.planning)
+        guarded = (
+            memory_guarded(ctx.loadout, owned)
+            or owned is not None
+            or bool(ctx.planning)
+            or ctx.no_commit
+        )
         canary = ctx.scratch / f"hooks-ran-{uuid.uuid4().hex}" if guarded else None
         search, keep_own = tool_search(ctx.loadout, ctx.mcp is not None, ctx.wirings)
-        argv += loadout_flags(ctx.loadout, canary, search, owned, ctx.hidden_skills, ctx.planning)
+        argv += loadout_flags(
+            ctx.loadout, canary, search, owned, ctx.hidden_skills, ctx.planning, ctx.no_commit
+        )
         if ctx.model:
             argv += ["--model", ctx.model]
         if ctx.effort:
