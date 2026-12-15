@@ -45,8 +45,14 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   port. An agent sees only the tabs it opened and those shared with it, and its own tabs open in
   the background, in its worktree's session. The app passes the server's address and a secret
   to the service it starts; only a caller signed with that secret gets an answer
-  ([ADR 0005](docs/adr/0005-agent-browser-tools.md)). Agents get the tools through a capability
-  in a later change.
+  ([ADR 0005](docs/adr/0005-agent-browser-tools.md)).
+- The `preview` capability gives a Claude agent the desktop app's browser tools, as an MCP
+  server signed for the agent and its worktree. It is off by default (`openfleet capabilities on
+  preview --role worker`), and `unavailable`, and skipped, in a service the desktop app didn't
+  start. The secret never reaches what an agent runs. Workers and testers that change a web page
+  check it in the preview (a screenshot and the console) before they report done. No MCP
+  server you add may be named `preview`
+  ([docs/capabilities.md](docs/capabilities.md#preview-preview-browser-tools)).
 - OpenCode (`opencode`, 2.2.3 or later; tested with 2.3.2) is the third supported harness,
   after Claude Code and Codex: projects and agents can run on it, and `spartito providers`
   checks its version, lists its models (outside any project) and reads which providers are

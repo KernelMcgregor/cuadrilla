@@ -34,6 +34,7 @@ from . import (
     loadout,
     mcp,
     notify,
+    preview,
     providers,
     roles,
     settings,
@@ -193,6 +194,8 @@ def mcp_server(agent: Agent) -> McpServer:
             "ORCH_AGENT_ID": agent.id,
             "PATH": locate.search_path(),
             **passed,
+            # So the sub-agents it starts can be signed for the desktop's browser tools.
+            **preview.passed_env(agent),
             **config.turn_env(),
         },
     )
@@ -678,6 +681,8 @@ def _child_env(invocation: Invocation, agent: Agent, token: str) -> dict[str, st
     """The environment of the turn's CLI."""
     env = {k: v for k, v in os.environ.items() if k not in invocation.unset_env}
     env.update(invocation.env)
+    # The desktop's secret signs for agents (preview.py); what an agent runs never sees it.
+    env.pop(preview.SECRET_ENV, None)
     # Who runs the commands of this turn, for the command (grants: what it may give); a
     # sub-agent's runner inherits its lead's id from the lead's MCP server.
     env["ORCH_AGENT_ID"] = agent.id

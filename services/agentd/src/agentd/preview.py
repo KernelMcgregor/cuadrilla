@@ -1,0 +1,78 @@
+"""The desktop app's browser tools for agents (packages/browser-tools, ADR 0005): the
+`preview` capability's MCP server, signed for each agent.
+
+The desktop app serves the tools over local HTTP and passes the service it starts the server's
+URL and a secret (URL_ENV, SECRET_ENV). A Claude turn with `preview` on gets the server as an
+`http` entry whose headers name the agent and its worktree, with an HMAC of the two under the
+secret; the app acts only for a caller whose signature checks out, and shows it only its own
+tabs and those you shared with it.
+
+The secret never reaches what an agent runs: runner._child_env removes it from the turn's
+environment. It reaches a Claude lead's own `orch` server (runner.mcp_server), whose config
+file is private, because that server starts the turns of the lead's sub-agents.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import os
+from urllib.parse import quote
+
+from . import config
+from .models import Agent
+from .providers.base import Wiring
+
+URL_ENV = "OPENFLEET_BROWSER_URL"
+SECRET_ENV = "OPENFLEET_BROWSER_SECRET"
+SERVER = "preview"  # the tools are mcp__preview__<tool> in a turn
+# X-Openfleet-Agent and X-Openfleet-Worktree, as the app reads them (case doesn't matter).
+AGENT_HEADER = f"X-{config.PROJECT_NAME.capitalize()}-Agent"
+WORKTREE_HEADER = f"X-{config.PROJECT_NAME.capitalize()}-Worktree"
+
+NO_DESKTOP = (
+    "needs the desktop app: only a service it started has its browser tools"
+    f" ({URL_ENV} and {SECRET_ENV} are not set)"
+)
+
+
+def configured() -> tuple[str, str] | None:
+    """The server's URL and the secret, when this process was given both."""
+    url, secret = os.environ.get(URL_ENV, ""), os.environ.get(SECRET_ENV, "")
+    return (url, secret) if url and secret else None
+
+
+def sign(secret: str, agent_id: str, worktree: str) -> str:
+    """The hex HMAC-SHA256 of `agent + "\\n" + worktree`: the same as the app's
+    (packages/browser-tools/src/auth.ts); both test suites check one vector."""
+    message = f"{agent_id}\n{worktree}".encode()
+    return hmac.new(secret.encode(), message, hashlib.sha256).hexdigest()
+
+
+def wiring(agent: Agent) -> Wiring | str:
+    """The server for the agent's turn, signed for it and its worktree (its working
+    directory, whose preview session its tabs use); the reason it can't have one otherwise."""
+    found = configured()
+    if found is None:
+        return NO_DESKTOP
+    url, secret = found
+    entry = {
+        "type": "http",
+        "url": url,
+        "headers": {
+            AGENT_HEADER: agent.id,
+            # A header holds ASCII only: the app decodes it (decodeURIComponent).
+            WORKTREE_HEADER: quote(agent.cwd, safe=""),
+            "Authorization": f"Bearer {sign(secret, agent.id, agent.cwd)}",
+        },
+    }
+    return Wiring(mcp_servers={SERVER: entry}, mcp_tools=True)
+
+
+def passed_env(agent: Agent) -> dict[str, str]:
+    """What a lead's `orch` server is given of the two, so that the turns it starts for
+    sub-agents can sign theirs: a Claude lead's only (its MCP config is a private file)."""
+    found = configured()
+    if found is None or agent.provider != "claude":
+        return {}
+    return {URL_ENV: found[0], SECRET_ENV: found[1]}

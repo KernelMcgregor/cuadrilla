@@ -66,7 +66,7 @@ def as_caller(monkeypatch: pytest.MonkeyPatch, agent_id: str | None) -> None:
 
 
 def test_the_listing_describes_each_capability(orch: Orchestrator) -> None:
-    chrome, tool = orch.capability_list()
+    chrome, preview, tool = orch.capability_list()
 
     assert chrome == {
         "name": "chrome",
@@ -84,6 +84,12 @@ def test_the_listing_describes_each_capability(orch: Orchestrator) -> None:
         "docs": "docs/capabilities.md#chrome-claude-in-chrome",
         "kind": "builtin",
     }
+    # Without the desktop app (the suite's environment has neither variable).
+    assert (preview["name"], preview["providers"], preview["status"]) == (
+        "preview",
+        ["claude"],
+        "unavailable",
+    )
     assert (tool["name"], tool["providers"], tool["plugin"]) == ("fake-tool", ["fake"], True)
 
 
@@ -124,7 +130,7 @@ def test_capabilities_are_set_per_scope_and_role(orch: Orchestrator, project: st
     orch.set_capability("chrome", False, project)
     listed = orch.set_capability("chrome", True, project, "tester")
 
-    (chrome, _) = listed
+    (chrome, _, _) = listed
     assert (chrome["global"], chrome["roles"]) == (True, {"reviewer": False})
     assert (chrome["project"], chrome["project_roles"]) == (False, {"tester": True})
     assert orch.settings()["worker"] == {"fake": {"model": "fake-small"}}  # kept
@@ -135,14 +141,14 @@ def test_capabilities_are_set_per_scope_and_role(orch: Orchestrator, project: st
 
     orch.set_capability("chrome", None, project)
     orch.set_capability("chrome", None, role="reviewer")
-    (chrome, _) = orch.capability_list(project)
+    (chrome, _, _) = orch.capability_list(project)
     assert (chrome["project"], chrome["roles"], chrome["global"]) == (None, {}, True)
 
 
 @pytest.mark.parametrize(
     ("args", "message"),
     [
-        (("jira", True), r"unknown capability 'jira' \(known: chrome, fake-tool\)"),
+        (("jira", True), r"unknown capability 'jira' \(known: chrome, preview, fake-tool\)"),
         (("chrome", "on"), "expected true, false or null"),
         (("chrome", True, "nowhere"), "unknown project 'nowhere'"),
         (("chrome", True, None, "  "), "role must be a role name"),
@@ -170,7 +176,7 @@ def test_a_name_whose_plugin_is_gone_can_still_be_removed(orch: Orchestrator) ->
 def test_the_settings_refuse_a_capability_that_is_not_registered(
     orch: Orchestrator, client: TestClient, project: str, data: dict
 ) -> None:
-    message = "unknown capability 'jira' (known: chrome, fake-tool)"
+    message = "unknown capability 'jira' (known: chrome, preview, fake-tool)"
     with pytest.raises(OrchestratorError, match=r"unknown capability 'jira' \(known"):
         orch.update_settings(data, project)
     response = client.post("/api/settings", json={"data": data}, headers=ORIGIN)
@@ -222,6 +228,7 @@ def test_an_agents_own_setting_is_set_and_removed(orch: Orchestrator, project: s
     assert found["on"] == ["fake-tool"]
     assert [(i["name"], i["state"], i["source"]) for i in found["items"]] == [
         ("chrome", "off", "agent"),
+        ("preview", "off", "default"),
         ("fake-tool", "on", "agent"),
     ]
     found = orch.set_agent_capabilities(agent.id, {"fake-tool": None, "chrome": None})
@@ -465,8 +472,9 @@ def test_the_cli_lists_the_capabilities(orch: Orchestrator, project: str) -> Non
     assert lines[0].split() == ["NAME", "PROVIDERS", "GLOBAL", "STATUS", "REASON"]
     assert lines[1].split()[:5] == ["chrome", "claude", "off", "(default)", "unknown"]
     assert lines[1].endswith(UNSEEN)
-    assert lines[2].split()[:5] == ["fake-tool", "fake", "off", "(default)", "unknown"]
-    assert lines[3:] == ["role reviewer: chrome off (final)"]
+    assert lines[2].split()[:5] == ["preview", "claude", "off", "(default)", "unavailable"]
+    assert lines[3].split()[:5] == ["fake-tool", "fake", "off", "(default)", "unknown"]
+    assert lines[4:] == ["role reviewer: chrome off (final)"]
 
     lines = run("capabilities", "--project", project)
     assert lines[0].split()[:4] == ["NAME", "PROVIDERS", "GLOBAL", "PROJECT"]
@@ -491,7 +499,11 @@ def test_the_cli_turns_them_on_and_off_at_each_level(orch: Orchestrator, project
     assert orch.settings(project)["capabilities"] == {"chrome": False}
     assert orch.settings(project)["role_capabilities"] == {"tester": {"fake-tool": True}}
     assert own(orch, agent.id) == {"fake-tool": True}
-    assert lines == ["chrome     off      project", "fake-tool  on       agent"]
+    assert lines == [
+        "chrome     off      project",
+        "preview    off      default",
+        "fake-tool  on       agent",
+    ]
     assert run("capabilities", "show", agent.id) == lines
 
     run("capabilities", "inherit", "fake-tool", "--agent", agent.id)
@@ -792,7 +804,7 @@ def test_providers_json_lists_what_each_provider_carries(orch: Orchestrator) -> 
     found = json.loads(CliRunner().invoke(cli.app, ["providers", "--json"]).output)
 
     carried = {entry["name"]: entry["capabilities"] for entry in found}
-    assert carried["claude"] == ["chrome"] and carried["codex"] == []
+    assert carried["claude"] == ["chrome", "preview"] and carried["codex"] == []
     assert carried["fake"] == ["fake-tool"]
 
 
@@ -868,4 +880,4 @@ def test_http_refusals(
 def test_a_plugin_that_is_gone_is_not_listed(orch: Orchestrator) -> None:
     capabilities.REGISTRY.pop("fake-tool")  # the fixture's copy
 
-    assert [entry["name"] for entry in orch.capability_list()] == ["chrome"]
+    assert [entry["name"] for entry in orch.capability_list()] == ["chrome", "preview"]
