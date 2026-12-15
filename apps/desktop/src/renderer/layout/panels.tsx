@@ -3,6 +3,7 @@
 
 import type { ReactNode } from "react";
 
+import { PreviewPanel } from "../preview/PreviewPanel";
 import { TasksPanel } from "../tasks/TasksPanel";
 import type { PanelId } from "./model";
 
@@ -26,10 +27,7 @@ export const PANELS: Record<PanelId, PanelSpec> = {
     title: "Terminal",
     body: <Placeholder>A terminal in the agent's worktree will open here.</Placeholder>,
   },
-  preview: {
-    title: "Preview",
-    body: <Placeholder>The browser preview will show here.</Placeholder>,
-  },
+  preview: { title: "Preview", body: <PreviewPanel /> },
   graph: { title: "Graph", body: <Placeholder>The branch graph will show here.</Placeholder> },
   pr: { title: "Pull request", body: <Placeholder>The task's pull request will show here.</Placeholder> },
   bus: {

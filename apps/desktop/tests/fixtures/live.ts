@@ -12,6 +12,8 @@ export function agent(id: string, fields: Partial<AgentView> = {}): AgentView {
     model: "sonnet",
     effort: null,
     parent_id: null,
+    cwd: null,
+    branch: null,
     status: "done",
     children_running: 0,
     queued_runs: 0,

@@ -2,9 +2,9 @@
 
 The desktop app: the window around the agents, with Git, terminals, a browser preview and
 memory. It is built on Electron with a TypeScript and React UI
-([ADR 0002](../../docs/adr/0002-desktop-shell.md)). So far it is the IDE's layout, with
-placeholder panels, and a status bar that shows the health of the Python service in
-[`services/agentd`](../../services/agentd).
+([ADR 0002](../../docs/adr/0002-desktop-shell.md)). So far it is the IDE's layout, with the
+Tasks and Preview panels and placeholders for the rest, and a status bar that shows the health
+of the Python service in [`services/agentd`](../../services/agentd).
 
 ## Running it
 
@@ -101,11 +101,35 @@ branch. The dialog has these fields:
 - **Base branch:** starts at the project's own, and follows the project you pick until you
   edit it.
 
+## The preview
+
+The Preview panel (`src/renderer/preview/`) shows the app an agent builds, in a browser of its
+worktree's own. Pick the worktree (each agent's, from the live state), type the app's address
+(`localhost:3000` gets `http://`) and press Enter. `+` opens a blank tab; each tab has back,
+forward and reload. The device menu shows the page at a phone's, a tablet's or a laptop's size
+(390 × 844, 820 × 1180, 1280 × 800), never larger than the panel, or filling it (Responsive).
+
+The pages are kept by the main process (`src/main/previews.ts`): one `WebContentsView` per tab,
+drawn over the panel, so a tab keeps its page while another centre tab is in front.
+
+- **One session per worktree:** cookies, storage and cache of the tabs of one worktree are
+  shared, and never those of another. A worktree's session is kept in
+  `<ORCH_HOME>/desktop/previews/<digest>`, the digest being the first 16 hex characters of the
+  SHA-256 of the worktree's path, so a development run with a temporary home leaves your real
+  sessions alone.
+- **What a page is:** the app under development, or whatever it links to: data, never trusted.
+  A tab opens only http and https addresses (and a blank page), and a page can't navigate
+  elsewhere. It has no preload and no Node, and every permission it asks for (camera,
+  location, notifications…) is refused. A page's new window opens as a tab of the same
+  worktree.
+- The page is drawn above the window's own content, so while a menu or the New task dialog is
+  open, the preview steps aside.
+
 ## Checks
 
 ```sh
 pnpm --filter @openfleet/desktop lint       # tsc
-pnpm --filter @openfleet/desktop test       # Vitest: supervisor, settings, layout (jsdom)
+pnpm --filter @openfleet/desktop test       # Vitest: supervisor, settings, layout, preview (jsdom)
 pnpm --filter @openfleet/desktop test:e2e   # build, then Playwright: the app against the real service
 ```
 
@@ -118,3 +142,7 @@ that it refuses.
 test suite's fake CLI (`services/agentd/tests/fakecli`), so no real Claude runs. It then
 registers a temporary repo, starts a task from the New task dialog, and watches the lead go from
 running to done in the tree.
+
+`e2e/preview.spec.ts` serves a page locally and opens it for two temporary worktrees. A cookie and
+`localStorage` set in the first worktree's tab are seen by its second tab, and not by the
+other worktree's.

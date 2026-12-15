@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServiceStatus } from "../src/main/service";
 import { TasksPanel } from "../src/renderer/tasks/TasksPanel";
 import { agent, live } from "./fixtures/live";
+import { fakePreview } from "./fixtures/preview";
 
 const RUNNING: ServiceStatus = {
   state: "running",
@@ -42,6 +43,7 @@ beforeEach(() => {
         return () => {};
       },
     },
+    preview: fakePreview().api,
   };
 });
 
