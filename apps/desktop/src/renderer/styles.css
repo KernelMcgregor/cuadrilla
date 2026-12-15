@@ -249,6 +249,69 @@ button {
 }
 
 /* The Tasks panel: each project's agents as a tree. */
+.tasks-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 0 8px;
+}
+
+/* A modal dialog over the whole window, such as New task. */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 0.3);
+}
+
+.dialog {
+  width: min(480px, calc(100vw - 32px));
+  padding: 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 8px 32px rgb(0 0 0 / 0.25);
+}
+
+.dialog h2 {
+  margin: 0 0 12px;
+  font-size: 15px;
+}
+
+.dialog form {
+  display: grid;
+  gap: 10px;
+}
+
+.dialog label {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+}
+
+.dialog input,
+.dialog select,
+.dialog textarea {
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 4px 6px;
+}
+
+.dialog .buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.dialog .error {
+  margin: 0;
+  color: var(--bad);
+}
+
 .tasks[data-stale="true"] .agents {
   opacity: 0.6;
 }
