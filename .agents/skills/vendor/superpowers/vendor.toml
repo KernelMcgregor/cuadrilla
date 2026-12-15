@@ -1,0 +1,27 @@
+# superpowers: the whole set (docs/configuration.md#vendored-sets). Its hooks are not vendored.
+upstream = "https://github.com/obra/superpowers"
+commit = "522986dabe61efd8bee711a6ffe30df679cf6195"
+license = "MIT"  # LICENSE
+
+# Read for #31. Left out:
+# - diagnosing-superpowers: reads session transcripts, writes to ~/.superpowers/ and files
+#   issues on obra/superpowers with gh.
+# - finishing-a-development-branch: merges locally, pushes and force-removes worktrees; the
+#   workflow owns those steps.
+# brainstorming's optional visual companion serves on 127.0.0.1, opens a browser only when
+# asked, and its page loads a logo from primeradiant.com.
+reviewed = [
+  "brainstorming",
+  "dispatching-parallel-agents",
+  "executing-plans",
+  "receiving-code-review",
+  "requesting-code-review",
+  "subagent-driven-development",
+  "systematic-debugging",
+  "test-driven-development",
+  "using-git-worktrees",
+  "using-superpowers",
+  "verification-before-completion",
+  "writing-plans",
+  "writing-skills",
+]

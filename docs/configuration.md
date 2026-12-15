@@ -542,11 +542,17 @@ A vendored set is pinned to a commit and described by `vendor/<set>/vendor.toml`
 ```toml
 upstream = "https://github.com/example/skill-set.git"
 commit = "0123abcd"
+license = "MIT"
 reviewed = ["brainstorming", "debugging"]  # the skills someone has reviewed
+
+[claude.debugging]                         # Claude-only frontmatter for one skill
+argument-hint = "<file>"
 ```
 
 The skills it lists are `reviewed`; every other skill of the set, and every skill of a set
 without the file, is `unreviewed`. Unreviewed skills are never routed to an agent automatically.
+A vendored `SKILL.md` keeps to the Agent Skills frontmatter, so that every provider reads it the
+same way; a field only Claude Code reads goes in the set's `[claude.<skill>]` table instead.
 
 Each entry of the registry holds:
 
@@ -563,6 +569,25 @@ Each entry of the registry holds:
 
 A skill that cannot be read (no frontmatter, invalid YAML, no name or description, a name that
 differs from its folder) is left out and listed under `problems` with the reason.
+
+### Vendored sets
+
+openfleet's own repository vendors these sets, for its agents to use:
+
+| set | upstream | skills |
+|---|---|---|
+| `superpowers` | [obra/superpowers](https://github.com/obra/superpowers) (MIT) | all 15 |
+| `anthropic` | [anthropics/skills](https://github.com/anthropics/skills) (Apache 2.0) | `skill-creator` |
+| `ecc` | [Everything Claude Code](https://github.com/affaan-m/everything-claude-code) (MIT) | `tdd-workflow`, `security-review`, `verification-loop`, `search-first`, `python-testing`, `python-patterns`, `typescript-patterns`, `e2e-testing` |
+
+Only the skill folders are copied: no hooks, plugin manifests or agents, so superpowers' session
+hook runs for no agent. Each `vendor.toml` names the pinned commit, the reviewed skills and why
+the others were left out: those are for a person to invoke. The licences are kept beside the
+skills and listed in `NOTICE`.
+
+To update a set, copy its skill folders from the new commit over the old ones, set `commit`,
+carry over the `[claude.<skill>]` moves, and read every changed skill again before it stays in
+`reviewed`.
 
 ## Providers and permissions
 
