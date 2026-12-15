@@ -41,7 +41,8 @@ class ElectronView implements PreviewView {
       events.open(url);
       return { action: "deny" };
     });
-    contents.on("will-navigate", (event) => {
+    // The page's own navigations and its frames' (an iframe's too), and redirects.
+    contents.on("will-frame-navigate", (event) => {
       if (!events.allowed(event.url)) event.preventDefault();
     });
     contents.on("will-redirect", (event) => {
