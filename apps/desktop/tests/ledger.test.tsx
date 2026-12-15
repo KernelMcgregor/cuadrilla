@@ -149,6 +149,21 @@ describe("LedgerPanel", () => {
     expect(await within(week).findByText("$30.00 of $40.00 (75 %)")).toBeTruthy();
   });
 
+  it("refuses a limit that is not a positive number, keeping the one set", async () => {
+    const user = userEvent.setup();
+    render(<LedgerPanel />);
+    const week = await screen.findByRole("region", { name: "This week" });
+    await user.click(within(week).getByRole("button", { name: "Change limit" }));
+    for (const typed of ["abc", "12,5", "-3", "0"]) {
+      const field = within(week).getByLabelText("Weekly limit (USD)");
+      await user.clear(field);
+      await user.type(field, typed);
+      await user.click(within(week).getByRole("button", { name: "Save" }));
+      expect(within(week).getByRole("alert").textContent).toMatch(/positive number/);
+    }
+    expect(call).not.toHaveBeenCalledWith("POST", "/api/ledger/limit", expect.anything());
+  });
+
   it("removes the weekly limit", async () => {
     const user = userEvent.setup();
     render(<LedgerPanel />);

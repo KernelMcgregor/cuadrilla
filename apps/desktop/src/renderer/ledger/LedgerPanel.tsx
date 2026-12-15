@@ -131,7 +131,17 @@ function WeekBox({ week, onChanged }: { week: Week; onChanged(): Promise<void> }
   function submit(event: FormEvent) {
     event.preventDefault();
     const text = amount.trim();
-    void save(text === "" ? null : Number(text));
+    if (text === "") {
+      void save(null);
+      return;
+    }
+    // Not a number would reach agentd as null (JSON has no NaN) and remove the limit.
+    const limit = Number(text);
+    if (!Number.isFinite(limit) || limit <= 0) {
+      setError("Enter a positive number of USD.");
+      return;
+    }
+    void save(limit);
   }
 
   return (

@@ -8,7 +8,9 @@ its own. Deleted agents' spend keeps no parent: it has one row per project.
 
 The week begins on Monday at local midnight. Its limit (`weekly_limit_usd`, a global
 setting) is entered by hand, as no provider reports its plan's limit; it counts reported
-cost only, so Codex turns, which report none, are left out of it.
+cost only, so Codex turns, which report none, are left out of it. Deleted agents' spend is
+left out of the week too, since it has no dates, while the total and the task rows hold it:
+the week can be below them.
 
 Flags: `lead_context`, a lead whose context grew in each of its last GROWING_TURNS turns
 and stands at half the point where it is compacted (half its context window when it never
