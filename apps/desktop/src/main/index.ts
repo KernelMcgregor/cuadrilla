@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 
 import { app, BrowserWindow, ipcMain } from "electron";
 
+import { LayoutStore } from "./layouts";
 import { ServiceSupervisor } from "./service";
 import { serviceSettings } from "./settings";
 import { homeDigest, systemDeps } from "./system";
@@ -41,6 +42,14 @@ async function main(): Promise<void> {
   });
 
   ipcMain.handle("service:status", () => supervisor.current);
+  const layouts = new LayoutStore(home);
+  ipcMain.handle("layout:load", (_event, repo: unknown) =>
+    typeof repo === "string" ? layouts.load(repo) : null,
+  );
+  ipcMain.handle("layout:save", (_event, repo: unknown, layout: unknown) => {
+    if (typeof repo !== "string") throw new Error("layout:save needs a repo");
+    return layouts.save(repo, layout);
+  });
   supervisor.onStatus((status) => {
     for (const window of BrowserWindow.getAllWindows()) {
       window.webContents.send("service:status", status);

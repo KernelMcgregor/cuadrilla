@@ -80,6 +80,59 @@ test("shows the service's health and restarts the service when it dies", async (
   await expect.poll(() => answers(port), { timeout: 15_000 }).toBe(false);
 });
 
+test("keeps the layout across restarts", async () => {
+  const home = mkdtempSync(join(tmpdir(), "desktop-e2e-"));
+  const port = await freePort();
+  const launch = () =>
+    electron.launch({
+      args: [resolve(__dirname, "..")],
+      env: {
+        ...process.env,
+        ORCH_HOME: home,
+        OPENFLEET_SERVICE_PORT: String(port),
+        OPENFLEET_E2E: "1",
+        ORCH_DESKTOP_NOTIFICATIONS: "off",
+      },
+    });
+  try {
+    let app = await launch();
+    let page = await app.firstWindow();
+    const splitter = page.getByRole("separator", { name: "Resize the left column" });
+    const before = Number(await splitter.getAttribute("aria-valuenow"));
+    await splitter.focus();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await page.getByRole("button", { name: "Move Token ledger" }).click();
+    await page.getByRole("menuitem", { name: "To the left" }).click();
+    // Saved once the change settles.
+    await expect
+      .poll(() =>
+        page.evaluate(async () => {
+          const saved = (await window.openfleet.layout.load("default")) as {
+            areas?: { left?: { panels?: string[] } };
+          } | null;
+          return saved?.areas?.left?.panels ?? [];
+        }),
+      )
+      .toContain("ledger");
+    await app.close();
+
+    app = await launch();
+    try {
+      page = await app.firstWindow();
+      const left = page.getByRole("region", { name: "Left" });
+      await expect(left.getByRole("region", { name: "Token ledger" })).toBeVisible();
+      await expect(
+        page.getByRole("separator", { name: "Resize the left column" }),
+      ).toHaveAttribute("aria-valuenow", String(before + 32));
+    } finally {
+      await app.close();
+    }
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test("refuses to start in development without a temporary home and port", () => {
   const env: Record<string, string | undefined> = {
     ...process.env,

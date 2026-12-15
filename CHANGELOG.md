@@ -18,6 +18,11 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   ([apps/desktop/README.md](apps/desktop/README.md)). In development it refuses to start
   unless `ORCH_HOME` and `OPENFLEET_SERVICE_PORT` name a home other than `~/.orchestrator`
   and a port other than 8787.
+- The desktop app's IDE layout: tasks and issues on the left, tabs for session, terminal,
+  preview, graph and pull request in the centre, and message bus, token ledger, questions and
+  memory on the right. Columns resize, panels fold and move between areas (drag them, or use
+  their "⋯" menu), and the arrangement is saved in `<ORCH_HOME>/desktop/layouts/`. The panels
+  are placeholders until their screens are built.
 - OpenCode (`opencode`, 2.2.3 or later; tested with 2.3.2) is the third supported harness,
   after Claude Code and Codex: projects and agents can run on it, and `spartito providers`
   checks its version, lists its models (outside any project) and reads which providers are

@@ -1,4 +1,5 @@
-// What the UI may ask of the main process: the service's status, and its changes.
+// What the UI may ask of the main process: the service's status and its changes, and the
+// layout saved for a repo.
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 
@@ -12,6 +13,12 @@ const api = {
       ipcRenderer.on("service:status", listener);
       return () => ipcRenderer.removeListener("service:status", listener);
     },
+  },
+  layout: {
+    /** The repo's saved layout as stored, unchecked (see `parseLayout`), or null. */
+    load: (repo: string): Promise<unknown> => ipcRenderer.invoke("layout:load", repo),
+    save: (repo: string, layout: unknown): Promise<void> =>
+      ipcRenderer.invoke("layout:save", repo, layout),
   },
 };
 
