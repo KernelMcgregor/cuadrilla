@@ -4,6 +4,7 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { PullsResult } from "../src/main/forge";
 import type { GitGraph } from "../src/main/git";
 import type { ServiceStatus } from "../src/main/service";
 import { GraphPanel } from "../src/renderer/graph/GraphPanel";
@@ -28,11 +29,27 @@ const RUNNING: ServiceStatus = {
 let pushState: (state: unknown) => void;
 let current: LiveState | null;
 let readGraph: ReturnType<typeof vi.fn<(project: string) => Promise<GitGraph>>>;
+let readPulls: ReturnType<typeof vi.fn<(project: string) => Promise<PullsResult>>>;
 let reveal: ReturnType<typeof vi.fn<(id: PanelId) => void>>;
 
 beforeEach(() => {
   current = null;
   readGraph = vi.fn(async () => graph());
+  readPulls = vi.fn(async (): Promise<PullsResult> => ({
+    ok: true,
+    host: "github.com",
+    pulls: [
+      {
+        branch: "task/m5-git",
+        number: 7,
+        title: "Graph panel",
+        url: "https://github.com/my-org/my-app/pull/7",
+        draft: false,
+        checks: "failed",
+        unresolved: 2,
+      },
+    ],
+  }));
   reveal = vi.fn<(id: PanelId) => void>();
   window.openfleet = {
     service: { status: async () => RUNNING, onStatus: () => () => {} },
@@ -46,7 +63,7 @@ beforeEach(() => {
       },
     },
     terminal: fakeTerminal().api,
-    git: { graph: readGraph },
+    git: { graph: readGraph, pulls: readPulls },
   };
 });
 
@@ -158,5 +175,25 @@ describe("GraphPanel", () => {
     await screen.findByText("c6 work");
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Project" }), "other-app");
     await waitFor(() => expect(readGraph).toHaveBeenLastCalledWith("other-app"));
+  });
+
+  it("shows a branch's pull request with its checks and unresolved threads", async () => {
+    show(live([]));
+    const list = await screen.findByRole("list", { name: "Branches of my-app" });
+    const task = within(list).getByRole("listitem", { name: "task/m5-git" });
+    const pr = await within(task).findByText("#7");
+    expect(pr.getAttribute("title")).toBe("Graph panel");
+    expect(within(task).getByTitle("Checks failed")).toBeTruthy();
+    expect(within(task).getByText("2 unresolved")).toBeTruthy();
+    expect(readPulls).toHaveBeenCalledWith("my-app");
+    const main = within(list).getByRole("listitem", { name: "main" });
+    expect(within(main).queryByText(/^#/)).toBeNull();
+  });
+
+  it("says why there are no pull requests, and still draws the graph", async () => {
+    readPulls.mockResolvedValue({ ok: false, error: "Sign in with `gh auth login`." });
+    show(live([]));
+    expect(await screen.findByText("Sign in with `gh auth login`.")).toBeTruthy();
+    expect(screen.getByText("c6 work")).toBeTruthy();
   });
 });

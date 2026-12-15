@@ -704,3 +704,41 @@ button {
   font-size: 11px;
   cursor: pointer;
 }
+
+.graph .notice {
+  margin: 0;
+  color: var(--muted);
+}
+
+.branch .pull {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.branch .pull[data-draft="true"] .number {
+  color: var(--muted);
+}
+
+.branch .checks {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.branch .checks[data-checks="passed"] {
+  background: var(--ok);
+}
+
+.branch .checks[data-checks="failed"] {
+  background: var(--bad);
+}
+
+.branch .checks[data-checks="pending"] {
+  background: var(--busy);
+}
+
+.branch .unresolved {
+  color: var(--busy);
+}

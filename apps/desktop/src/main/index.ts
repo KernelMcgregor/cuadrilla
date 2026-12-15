@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { app, BrowserWindow, ipcMain } from "electron";
 
 import { AgentdClient } from "./agentd";
+import { cliForge, PullReader, type PullsResult } from "./forge";
 import { findProject, readGraph } from "./git";
 import { LayoutStore } from "./layouts";
 import { fixSpawnHelper, terminalDeps } from "./pty";
@@ -100,6 +101,13 @@ async function main(): Promise<void> {
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
+  });
+  // Its open pull requests, from the host of its origin remote; a failure is part of the answer.
+  const pulls = new PullReader({ run: runGit, forge: cliForge, now: Date.now });
+  ipcMain.handle("git:pulls", async (_event, project: unknown): Promise<PullsResult> => {
+    const found = isText(project) ? findProject(liveState, project) : null;
+    if (found === null) return { ok: false, error: `no project ${String(project)}` };
+    return pulls.read(found.path);
   });
 
   // The terminals, in the agents' worktrees as the live state gives them: never a path from

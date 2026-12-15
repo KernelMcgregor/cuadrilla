@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServiceStatus } from "../src/main/service";
 import { TasksPanel } from "../src/renderer/tasks/TasksPanel";
 import { agent, live } from "./fixtures/live";
+import { noGit } from "./fixtures/git";
 import { fakeTerminal } from "./fixtures/terminal";
 
 const RUNNING: ServiceStatus = {
@@ -44,7 +45,7 @@ beforeEach(() => {
       },
     },
     terminal: fakeTerminal().api,
-    git: { graph: async () => Promise.reject(new Error("no graph")) },
+    git: noGit(),
   };
 });
 

@@ -146,6 +146,14 @@ chooses which.
   branch, and whether a worktree has it checked out.
 - **Far behind:** a task branch (`task/…`) more than 20 commits behind the base gets a
   warning to merge the base into it.
+- **Pull requests:** a branch with an open pull or merge request shows its number, a dot for
+  its checks (passed, failed, running) and its count of unresolved review threads.
+
+The pull requests come from the host of the repo's `origin` remote: GitHub (`github.com`) or
+GitLab (`gitlab.com`, or a host whose name has `gitlab` in it), through
+[`packages/forge`](../../packages/forge) with the token of your `gh` or `glab` sign-in. They
+are read at most once a minute per project. Without a remote, a sign-in or a supported host,
+the panel says so and still draws the graph.
 
 The main process reads the graph with `git` (`src/main/git.ts`) in the project's repo, which it
 finds by name in the live state. The renderer never names a path. It reads the latest 500
