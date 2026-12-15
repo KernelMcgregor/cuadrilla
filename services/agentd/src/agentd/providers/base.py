@@ -229,6 +229,9 @@ class Provider(Protocol):
     #                                   None: not said
     #   carries_mcp_servers: bool       whether it takes MCP servers from capabilities;
     #                                   default False
+    #   enforces_ownership: bool        whether it confines an agent's edits to its owned
+    #                                   paths (ownership_guard.py); default False, and an
+    #                                   agent with owned paths cannot run on it
     #   min_version: tuple[int, ...]    the oldest CLI version it supports; none: any
     # Invocation.notes (default empty) holds info lines the runner logs for the turn.
 

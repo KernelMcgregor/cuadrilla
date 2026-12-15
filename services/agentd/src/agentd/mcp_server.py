@@ -177,6 +177,7 @@ def spawn_agent(
     freeform: bool = False,
     notify: str = "each",
     capabilities: str = "",
+    owned_paths: str = "",
 ) -> dict[str, Any]:
     """Start a new agent on a task. Returns immediately; end your turn, you are notified.
 
@@ -191,6 +192,7 @@ def spawn_agent(
     capabilities: "chrome" adds one, "-chrome" drops it.
     worktree: own git worktree and branch (default for most roles) or the main checkout.
     share_worktree_with: agent id whose worktree to work in instead (review, test, fix).
+    owned_paths: `src/api/,docs/x.md`: the only paths it may edit (Claude; relative).
     base: branch/ref, or an agent id whose branch to start from; default is the project's
       base branch.
     after: agent ids (or run ids) that must finish successfully first. If one fails, this
@@ -222,8 +224,17 @@ def spawn_agent(
         notify=notify,
         capabilities=_granted(capabilities),
         granter=caller,
+        owned_paths=_owned(owned_paths),
     )
     return _queued(orch, agent.id, run.id, notify, agent.provider_note)
+
+
+def _owned(text: str) -> list[str] | None:
+    """`src/api/,docs/api.md` as a list; None when empty. A text of separators only is an
+    empty list, which create_agent refuses, so it never means "no restriction"."""
+    if not text:
+        return None
+    return [path.strip() for path in text.split(",") if path.strip()]
 
 
 def _granted(text: str) -> dict[str, bool]:

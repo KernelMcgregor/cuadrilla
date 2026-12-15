@@ -29,7 +29,7 @@ can act on every project.
 | `set_project_provider(project, provider)` | the provider of a project's new agents; it must be available, existing agents keep theirs (orchestrator only) |
 | `remove_project(project, confirm)` | unregister a project with its settings, budget, board items and decisions; archived agents with safe work deleted only with `confirm`: their ids, as the first reply names them (orchestrator only) |
 | `list_roles(project)` | roles available, with `lead` and `worktree` flags |
-| `spawn_agent(task, project, name, role, provider, model, effort, worktree, share_worktree_with, base, after, output_schema, freeform, notify, capabilities)` | start an agent; returns at once |
+| `spawn_agent(task, project, name, role, provider, model, effort, worktree, share_worktree_with, base, after, output_schema, freeform, notify, capabilities, owned_paths)` | start an agent; returns at once |
 | `ask_project_lead(project, message, notify, provider)` | message a project's lead, creating it; `provider` applies to a new lead only (orchestrator only) |
 | `send_message(agent_id, message, after, output_schema, freeform, notify, capabilities)` | follow-up to an agent; queued if busy |
 | `withdraw_message(run_id, replacement)` | withdraw a message you sent that has not started, or replace its text |
@@ -108,6 +108,15 @@ on. Agents have no MCP tool to add or remove MCP servers: that is the owner's al
 - **`base`** (`--base`): the new worktree branches from that ref or agent's branch.
 - **`share_worktree_with`** (`--share`): the agent works in another agent's worktree (review,
   test, fix).
+- **`owned_paths`**: comma-separated paths relative to the agent's working directory
+  (`"src/api/,docs/api.md"`), for workers that share their lead's worktree: the agent's
+  Write, Edit, MultiEdit and NotebookEdit may change only these, and the lead keeps the shared
+  files. Enforced as it edits by a `PreToolUse` hook (`ownership_guard.py`), which refuses an
+  edit outside them with the reason, so the agent can ask its lead instead. Claude only: an
+  agent with owned paths cannot be created on or moved to another provider, and its turn
+  fails, without running, when Claude Code's hooks are disabled in the session. Such an agent
+  gets no memory writes from the loadout's `memory` key: its Write and Edit are for its owned
+  paths only. Limit: commands run through Bash are not checked.
 - **`output_schema`**: the final answer follows a JSON Schema and is returned as `structured`
   data. Without one, `spawn_agent` and `send_message` use the role's schema (compact, fixed
   fields for worker, planner, reviewer, tester; prose for the lead roles); `freeform: true`

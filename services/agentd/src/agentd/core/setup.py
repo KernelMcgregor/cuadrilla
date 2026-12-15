@@ -11,7 +11,7 @@ from ..errors import NeedsConfirmation, OrchestratorError
 from ..models import Agent, Project
 from ..store import Store
 from . import availability, grants
-from .dispatch import ORCHESTRATOR_ID
+from .dispatch import ORCHESTRATOR_ID, check_enforces
 
 
 class Facade(Protocol):
@@ -253,7 +253,8 @@ def set_provider(
     kept for the new provider (from an earlier move away from it) or starts a new one.
     With a session that needs `confirm` (else NeedsConfirmation says what happens). The
     agent's own model and effort are cleared (they were the old provider's); its worktree,
-    branch, board items and sub-agents stay."""
+    branch, board items and sub-agents stay. An agent with owned paths moves only to a
+    provider that enforces them."""
     if agent_id == ORCHESTRATOR_ID and orch.store.get_agent(ORCHESTRATOR_ID) is None:
         note = orch.orchestrator(provider).provider_note
         return _noting(orch.setup(ORCHESTRATOR_ID), note)
@@ -261,6 +262,8 @@ def set_provider(
     if provider == agent.provider:
         return orch.setup(agent.id)
     availability.choose(provider)  # registered and usable, or OrchestratorError
+    if agent.owned_paths:  # never to a provider that would run it unguarded
+        check_enforces(provider)
     if orch.store.active_runs(agent.id):
         raise OrchestratorError(busy(agent))
     if agent.session_id and not confirm:
