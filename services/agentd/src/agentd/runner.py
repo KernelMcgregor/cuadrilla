@@ -184,6 +184,9 @@ MCP_PASSED_ENV = passed_env(providers.PROVIDERS.values())
 
 def mcp_server(agent: Agent) -> McpServer:
     passed = {name: os.environ[name] for name in MCP_PASSED_ENV if os.environ.get(name)}
+    # So the sub-agents it starts can be signed for the desktop's browser tools; with the
+    # secret in it, the entry goes in the turn's private file only.
+    browser = preview.passed_env(agent)
     return McpServer(
         command=sys.executable,
         args=["-m", "agentd.mcp_server"],
@@ -194,10 +197,10 @@ def mcp_server(agent: Agent) -> McpServer:
             "ORCH_AGENT_ID": agent.id,
             "PATH": locate.search_path(),
             **passed,
-            # So the sub-agents it starts can be signed for the desktop's browser tools.
-            **preview.passed_env(agent),
+            **browser,
             **config.turn_env(),
         },
+        private=bool(browser),
     )
 
 

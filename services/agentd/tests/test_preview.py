@@ -3,14 +3,15 @@ with the secret kept out of what agents run (preview.py, ADR 0005)."""
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from pathlib import Path
 
 import pytest
 
-from agentd import capabilities, mcp, preview, runner
+from agentd import capabilities, mcp, preview, providers, runner
 from agentd.models import Agent
-from agentd.providers.base import Invocation, Wiring, wired_servers
+from agentd.providers.base import Invocation, RunContext, Wiring, wired_servers
 from agentd.store import Store
 
 URL = "http://127.0.0.1:41234/mcp"
@@ -126,8 +127,32 @@ def test_a_claude_leads_own_server_passes_both_on_for_its_sub_agents(desktop: No
     assert preview.SECRET_ENV not in runner.mcp_server(agent(provider="codex")).env
 
 
+def test_a_leads_secret_goes_in_its_private_file_never_on_the_command_line(
+    desktop: None, tmp_path: Path
+) -> None:
+    """A lead with no other MCP server would get its own server inline in --mcp-config, where
+    ps shows it: with the secret in it, the entry goes in the turn's private file."""
+    lead = dataclasses.replace(agent(), role="lead")
+    ctx = RunContext(
+        agent=lead,
+        prompt="do it",
+        system_prompt="ROLE",
+        scratch=tmp_path,
+        lead=True,
+        mcp=runner.mcp_server(lead),
+        mcp_config=tmp_path / "mcp-1.json",
+    )
+    invocation = providers.get("claude").invocation(ctx)
+
+    assert SECRET not in " ".join(invocation.argv)
+    assert invocation.argv[invocation.argv.index("--mcp-config") + 1] == str(ctx.mcp_config)
+    written = json.loads(invocation.private_files[ctx.mcp_config])
+    assert written["mcpServers"]["orch"]["env"][preview.SECRET_ENV] == SECRET
+
+
 def test_without_the_desktop_app_nothing_is_passed(no_desktop: None) -> None:
-    assert preview.SECRET_ENV not in runner.mcp_server(agent()).env
+    server = runner.mcp_server(agent())
+    assert preview.SECRET_ENV not in server.env and not server.private
 
 
 def test_no_added_server_may_take_its_name() -> None:

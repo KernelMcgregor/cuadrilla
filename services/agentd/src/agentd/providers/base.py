@@ -30,6 +30,9 @@ class McpServer:
     command: str
     args: list[str]
     env: dict[str, str]
+    # Its environment holds a secret: a provider passes its entry only in a private file,
+    # never on the command line, where ps shows it.
+    private: bool = False
 
 
 @dataclass(frozen=True)
