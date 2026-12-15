@@ -1,11 +1,13 @@
 // Electron's main process: the window, supervision of the Python service (ADR 0002), the
-// renderer's way to it, and the browser preview's tabs.
+// renderer's way to it, the browser preview's tabs, and the browser tools agents drive them
+// with (ADR 0005).
 
 import { join, resolve } from "node:path";
 
 import { app, BrowserWindow, ipcMain } from "electron";
 
 import { AgentdClient } from "./agentd";
+import { startBridge } from "./browserBridge";
 import { LayoutStore } from "./layouts";
 import { previewDeps } from "./previewViews";
 import { PreviewManager, type Rect, type Size } from "./previews";
@@ -68,6 +70,20 @@ async function main(): Promise<void> {
   // Before the window: a development run without a temporary home and port stops here.
   const { home, port } = serviceSettings(process.env, app.isPackaged);
   await app.whenReady();
+
+  // The preview's tabs (previews.ts), on the app's one window, and the browser tools agents
+  // drive them with (browserBridge.ts), whose URL and secret the service gets.
+  let mainWindow: BrowserWindow | null = null;
+  const previews = new PreviewManager(
+    previewDeps(
+      () => mainWindow,
+      (tabs) => broadcast("preview:tabs", tabs),
+    ),
+    home,
+  );
+  const bridge = await startBridge(previews.agentHost());
+  Object.assign(process.env, bridge.env);
+
   const supervisor = new ServiceSupervisor(systemDeps, {
     port,
     home,
@@ -104,15 +120,6 @@ async function main(): Promise<void> {
   let stopLive: (() => void) | null = null;
   ipcMain.handle("agentd:current", () => liveState);
 
-  // The preview's tabs (previews.ts), on the app's one window.
-  let mainWindow: BrowserWindow | null = null;
-  const previews = new PreviewManager(
-    previewDeps(
-      () => mainWindow,
-      (tabs) => broadcast("preview:tabs", tabs),
-    ),
-    home,
-  );
   // A failure comes back as a value, as for agentd:call: a URL the preview won't open, say.
   const preview = (channel: string, run: (...args: unknown[]) => unknown) =>
     ipcMain.handle(`preview:${channel}`, (_event, ...args: unknown[]) => {
@@ -182,7 +189,7 @@ async function main(): Promise<void> {
     if (stopping) return;
     stopping = true;
     event.preventDefault();
-    supervisor.stop().finally(() => app.quit());
+    Promise.all([supervisor.stop(), bridge.close()]).finally(() => app.quit());
   });
 }
 

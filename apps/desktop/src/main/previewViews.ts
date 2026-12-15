@@ -4,6 +4,7 @@
 
 import { mkdirSync } from "node:fs";
 
+import type { Cdp } from "@openfleet/browser-tools";
 import { session, WebContentsView, type BaseWindow, type Session } from "electron";
 
 import type { PreviewDeps, PreviewEvents, PreviewTab, PreviewView } from "./previews";
@@ -25,6 +26,8 @@ function previewSession(dir: string): Session {
 
 class ElectronView implements PreviewView {
   readonly view: WebContentsView;
+  private pending: Promise<void> = Promise.resolve();
+  private attached: Cdp | null = null;
 
   constructor(dir: string, events: PreviewEvents) {
     // No preload and no Node: the page is the app under development, not the IDE.
@@ -67,7 +70,31 @@ class ElectronView implements PreviewView {
   }
   load(url: string): void {
     // A failed load shows Chromium's error page; the tab stays.
-    this.view.webContents.loadURL(url).catch(() => {});
+    this.pending = this.view.webContents.loadURL(url).catch(() => {});
+  }
+  loaded(): Promise<void> {
+    return this.pending;
+  }
+  /** The page's DevTools protocol through `webContents.debugger`: no debugging port. */
+  cdp(): Cdp {
+    if (this.attached !== null) return this.attached;
+    const debug = this.view.webContents.debugger;
+    if (!debug.isAttached()) debug.attach("1.3");
+    const cdp: Cdp = {
+      send: (method, params) => debug.sendCommand(method, params),
+      on(listener) {
+        const forward = (_event: unknown, method: string, params: Record<string, unknown>) =>
+          listener(method, params);
+        debug.on("message", forward);
+        return () => debug.off("message", forward);
+      },
+    };
+    // Detached (the page crashed, or the tab closed): the next call attaches afresh.
+    debug.once("detach", () => {
+      if (this.attached === cdp) this.attached = null;
+    });
+    this.attached = cdp;
+    return cdp;
   }
   goBack(): void {
     this.view.webContents.navigationHistory.goBack();

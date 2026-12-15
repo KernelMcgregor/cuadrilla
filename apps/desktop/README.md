@@ -125,6 +125,23 @@ drawn over the panel, so a tab keeps its page while another centre tab is in fro
 - The page is drawn above the window's own content, so while a menu or the New task dialog is
   open, the preview steps aside.
 
+### Agents in the preview
+
+Agents use the preview through the browser tools ([packages/browser-tools](../../packages/browser-tools/README.md),
+[ADR 0005](../../docs/adr/0005-agent-browser-tools.md)). The main process serves them as an MCP
+server on `127.0.0.1`, on a free port, and drives the pages through `webContents.debugger`, so
+no debugging port is opened (`src/main/browserBridge.ts`). At start the app makes a random
+secret, and it passes the server's URL and the secret to the service it starts
+(`OPENFLEET_BROWSER_URL`, `OPENFLEET_BROWSER_SECRET`). A service the app found already running
+doesn't get them.
+
+- **An agent sees only its own tabs and the ones you shared with it.** A tab an agent opens is
+  its own: it opens in that agent's worktree session, in the background, and doesn't take the
+  front from your tab. Until it's shown, it renders at 1280 × 800, so the agent can still read
+  it and take screenshots. A tab you open is shared with no agent. Asking about any other tab
+  gets `not shared with you`, whether that tab exists or not.
+- A window opened by an agent's page belongs to that agent too, and also opens in the background.
+
 ## Checks
 
 ```sh

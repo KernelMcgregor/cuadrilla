@@ -1,6 +1,8 @@
+import type { Caller, Cdp } from "@openfleet/browser-tools";
 import { describe, expect, it } from "vitest";
 
 import {
+  BACKGROUND_SIZE,
   normaliseUrl,
   PreviewManager,
   type PreviewDeps,
@@ -21,6 +23,10 @@ class FakeView implements PreviewView {
   back = 0;
   forward = 0;
   reloads = 0;
+  /** The CDP methods sent, and the CDP itself: null until it is first asked for, again after a
+   *  test detaches it. */
+  sent: string[] = [];
+  protocol: Cdp | null = null;
 
   constructor(
     readonly sessionDir: string,
@@ -30,6 +36,17 @@ class FakeView implements PreviewView {
   load(url: string): void {
     this.url = url;
     this.events.changed();
+  }
+  async loaded(): Promise<void> {}
+  cdp(): Cdp {
+    this.protocol ??= {
+      send: async (method) => {
+        this.sent.push(method);
+        return {};
+      },
+      on: () => () => {},
+    };
+    return this.protocol;
   }
   goBack(): void {
     this.back += 1;
@@ -260,6 +277,8 @@ describe("PreviewManager", () => {
         canGoBack: true,
         canGoForward: false,
         active: true,
+        owner: null,
+        sharedWith: [],
       },
     ]);
   });
@@ -271,5 +290,83 @@ describe("PreviewManager", () => {
     manager.closeAll();
     expect(views.every((view) => view.closed)).toBe(true);
     expect(manager.list()).toEqual([]);
+  });
+});
+
+describe("agents' tabs", () => {
+  const ALICE: Caller = { agent: "fix-login-3f2a", worktree: "/wt/fix-login" };
+  const BOB: Caller = { agent: "add-search-9c1d", worktree: "/wt/add-search" };
+
+  it("opens an agent's tab in its worktree's session, in the background", async () => {
+    const { manager, views, shown } = setup();
+    const yours = manager.open("/wt/a", "localhost:3000");
+    manager.place(AREA, null);
+    const id = await manager.agentHost().open(ALICE, "http://localhost:3001/");
+    expect(views[1].sessionDir).toBe(manager.sessionDir(ALICE.worktree));
+    expect(manager.list().find((tab) => tab.active)?.id).toBe(yours);
+    expect(shown).toEqual([views[0]]);
+    expect(views[1].bounds).toEqual({ x: 0, y: 0, ...BACKGROUND_SIZE });
+    expect(manager.list().find((tab) => tab.id === id)).toMatchObject({
+      owner: ALICE.agent,
+      sharedWith: [],
+    });
+    // Attached before it loaded, with the domains the tools read on.
+    expect(views[1].sent).toEqual(["Page.enable", "Runtime.enable", "Log.enable", "DOM.enable"]);
+  });
+
+  it("lets an agent see only the tabs it opened and those shared with it", async () => {
+    const { manager } = setup();
+    const host = manager.agentHost();
+    const yours = manager.open("/wt/a", "https://mail.example.com/");
+    const alices = await host.open(ALICE, "http://localhost:3001/");
+    const bobs = await host.open(BOB, "http://localhost:3002/");
+    expect(host.list(ALICE).map((page) => page.id)).toEqual([alices]);
+    for (const id of [yours, bobs, "p99"]) {
+      expect(() => host.page(ALICE, id)).toThrow(`page ${id} is not shared with you`);
+    }
+    await expect(host.navigate(ALICE, yours, "http://localhost:3001/")).rejects.toThrow(
+      "not shared with you",
+    );
+
+    manager.share(yours, ALICE.agent);
+    expect(host.list(ALICE).map((page) => page.id)).toEqual([yours, alices]);
+    expect(host.page(ALICE, yours).info).toMatchObject({ url: "https://mail.example.com/", owner: null });
+    expect(manager.list()[0].sharedWith).toEqual([ALICE.agent]);
+    expect(host.list(BOB).map((page) => page.id)).toEqual([bobs]);
+
+    manager.unshare(yours, ALICE.agent);
+    expect(() => host.page(ALICE, yours)).toThrow("not shared with you");
+  });
+
+  it("refuses what the preview won't load", async () => {
+    const { manager, views } = setup();
+    await expect(manager.agentHost().open(ALICE, "file:///etc/hosts")).rejects.toThrow();
+    expect(views).toHaveLength(0);
+  });
+
+  it("gives a new window an agent's page opens to that agent, in the background", async () => {
+    const { manager, views } = setup();
+    const yours = manager.open("/wt/a", "localhost:3000");
+    await manager.agentHost().open(ALICE, "http://localhost:3001/");
+    views[1].events.open("http://localhost:3001/help");
+    expect(manager.list()[2]).toMatchObject({ owner: ALICE.agent, active: false });
+    expect(manager.list().find((tab) => tab.active)?.id).toBe(yours);
+  });
+
+  it("starts afresh on a CDP that was detached", async () => {
+    const { manager, views } = setup();
+    const host = manager.agentHost();
+    const id = await host.open(ALICE, "http://localhost:3001/");
+    const first = host.page(ALICE, id).state;
+    expect(host.page(ALICE, id).state).toBe(first);
+    views[0].protocol = null;
+    expect(host.page(ALICE, id).state).not.toBe(first);
+  });
+
+  it("needs an agent to share with", () => {
+    const { manager } = setup();
+    const id = manager.open("/wt/a", "localhost:3000");
+    expect(() => manager.share(id, "")).toThrow();
+    expect(() => manager.share("p99", ALICE.agent)).toThrow(/no preview tab/);
   });
 });

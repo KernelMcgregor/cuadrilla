@@ -49,6 +49,8 @@ export function fakePreview(): FakePreview {
         canGoBack: false,
         canGoForward: false,
         active: true,
+        owner: null,
+        sharedWith: [],
       });
       activate(id);
       push();

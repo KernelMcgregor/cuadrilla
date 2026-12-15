@@ -68,6 +68,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm test
+      # The browser tools the app serves to agents (packages/browser-tools).
+      - run: pnpm --filter @openfleet/browser-tools lint
+      - run: pnpm --filter @openfleet/browser-tools test
       # Ubuntu's AppArmor stops Chromium's sandbox from creating user namespaces.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: xvfb-run --auto-servernum pnpm test:e2e
