@@ -191,6 +191,9 @@ importers:
 
   apps/desktop:
     dependencies:
+      '@openfleet/forge':
+        specifier: workspace:*
+        version: link:../../packages/forge
       '@tomplum/react-git-log':
         specifier: 3.5.1
         version: 3.5.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

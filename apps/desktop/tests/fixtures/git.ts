@@ -1,0 +1,10 @@
+// `window.openfleet.git` for tests whose screens don't read the graph.
+
+import type { OpenfleetApi } from "../../src/preload";
+
+export function noGit(): OpenfleetApi["git"] {
+  return {
+    graph: async () => Promise.reject(new Error("no graph")),
+    pulls: async () => ({ ok: false, error: "no pull requests" }),
+  };
+}

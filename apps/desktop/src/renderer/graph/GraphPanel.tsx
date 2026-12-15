@@ -1,11 +1,13 @@
 // The Graph panel: a project's commits drawn with react-git-log, each agent's badge at the head
-// of the branch it works on, and its branches with how far ahead and behind the base they are.
-// The graph comes from the main process (src/main/git.ts); it is read again when the project
-// or an agent's branch or status changes, which is when commits land.
+// of the branch it works on, and its branches with how far ahead and behind the base they are
+// and their open pull requests. The graph and the pull requests come from the main process
+// (src/main/git.ts, src/main/forge.ts); both are read again when the project or an agent's
+// branch or status changes, which is when commits land.
 
 import { GitLog, type CustomTableRow } from "@tomplum/react-git-log";
 import { useEffect, useMemo, useState } from "react";
 
+import type { PullsResult, PullSummary } from "../../main/forge";
 import type { GitGraph } from "../../main/git";
 import { useReveal } from "../layout/reveal";
 import { selectAgent } from "../session/selection";
@@ -14,8 +16,13 @@ import { statusOf } from "../tasks/tree";
 import { useLiveState } from "../tasks/useLiveState";
 import { type BranchRow, branchRows, headsByCommit, toEntries } from "./overlay";
 
-type Read =
-  { kind: "loading" } | { kind: "ready"; graph: GitGraph } | { kind: "failed"; error: string };
+/** The last graph read, kept when a later read fails, and the last read's error. */
+interface Read {
+  graph: GitGraph | null;
+  error: string | null;
+}
+
+const UNREAD: Read = { graph: null, error: null };
 
 const prefersDark = () =>
   typeof window.matchMedia === "function" &&
@@ -24,7 +31,8 @@ const prefersDark = () =>
 export function GraphPanel() {
   const { state, running } = useLiveState();
   const [chosen, setChosen] = useState<string | null>(null);
-  const [read, setRead] = useState<Read>({ kind: "loading" });
+  const [read, setRead] = useState<Read>(UNREAD);
+  const [pulls, setPulls] = useState<PullsResult | null>(null);
 
   const projects = state?.projects ?? [];
   const project = projects.find((p) => p.name === chosen) ?? projects[0] ?? null;
@@ -44,15 +52,20 @@ export function GraphPanel() {
     let cancelled = false;
     window.openfleet.git
       .graph(projectName)
-      .then((graph) => !cancelled && setRead({ kind: "ready", graph }))
+      .then((graph) => !cancelled && setRead({ graph, error: null }))
       .catch(
         (error: unknown) =>
           !cancelled &&
-          setRead({
-            kind: "failed",
+          setRead((last) => ({
+            graph: last.graph,
             error: error instanceof Error ? error.message : String(error),
-          }),
+          })),
       );
+    // The pull requests come on their own: a host that is slow or out of reach holds up nothing.
+    window.openfleet.git
+      .pulls(projectName)
+      .then((result) => !cancelled && setPulls(result))
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -70,7 +83,8 @@ export function GraphPanel() {
             value={project.name}
             onChange={(event) => {
               setChosen(event.target.value);
-              setRead({ kind: "loading" });
+              setRead(UNREAD);
+              setPulls(null);
             }}
           >
             {projects.map((p) => (
@@ -81,14 +95,23 @@ export function GraphPanel() {
           </select>
         </label>
       )}
-      {read.kind === "loading" && <p className="placeholder">Reading the graph…</p>}
-      {read.kind === "failed" && (
+      {read.graph === null && read.error === null && (
+        <p className="placeholder">Reading the graph…</p>
+      )}
+      {read.error !== null && (
         <p className="error" role="alert">
           {read.error}
         </p>
       )}
-      {read.kind === "ready" && (
-        <Graph project={project.name} graph={read.graph} agents={agents} archived={archived} />
+      {pulls !== null && !pulls.ok && <p className="notice">{pulls.error}</p>}
+      {read.graph !== null && (
+        <Graph
+          project={project.name}
+          graph={read.graph}
+          agents={agents}
+          archived={archived}
+          pulls={pulls?.ok ? pulls.pulls : []}
+        />
       )}
     </div>
   );
@@ -99,11 +122,13 @@ function Graph({
   graph,
   agents,
   archived,
+  pulls,
 }: {
   project: string;
   graph: GitGraph;
   agents: AgentView[];
   archived: string[];
+  pulls: PullSummary[];
 }) {
   const reveal = useReveal();
   const rows = branchRows(graph, agents, archived);
@@ -153,7 +178,12 @@ function Graph({
       )}
       <ul className="branches" aria-label={`Branches of ${project}`}>
         {rows.map((r) => (
-          <BranchItem key={r.branch.name} row={r} base={graph.base} />
+          <BranchItem
+            key={r.branch.name}
+            row={r}
+            base={graph.base}
+            pull={pulls.find((pull) => pull.branch === r.branch.name)}
+          />
         ))}
       </ul>
       <div className="graph-log">
@@ -170,7 +200,23 @@ function Graph({
   );
 }
 
-function BranchItem({ row, base }: { row: BranchRow; base: string }) {
+const CHECKS: Record<PullSummary["checks"], string> = {
+  passed: "Checks passed",
+  failed: "Checks failed",
+  pending: "Checks running",
+  none: "No checks",
+  unknown: "Checks unknown",
+};
+
+function BranchItem({
+  row,
+  base,
+  pull,
+}: {
+  row: BranchRow;
+  base: string;
+  pull: PullSummary | undefined;
+}) {
   const { branch } = row;
   const counts =
     branch.name === base
@@ -185,6 +231,17 @@ function BranchItem({ row, base }: { row: BranchRow; base: string }) {
       {branch.worktree !== null && (
         <span className="worktree" title={branch.worktree}>
           worktree
+        </span>
+      )}
+      {pull !== undefined && (
+        <span className="pull" data-draft={pull.draft}>
+          <span className="number" title={pull.title}>
+            #{pull.number}
+          </span>
+          <span className="checks" data-checks={pull.checks} title={CHECKS[pull.checks]} />
+          {pull.unresolved !== null && pull.unresolved > 0 && (
+            <span className="unresolved">{pull.unresolved} unresolved</span>
+          )}
         </span>
       )}
     </li>

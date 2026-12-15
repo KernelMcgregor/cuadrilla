@@ -9,6 +9,7 @@ import { RevealContext } from "../src/renderer/layout/reveal";
 import { TasksPanel } from "../src/renderer/tasks/TasksPanel";
 import { selectTerminal } from "../src/renderer/terminal/selection";
 import { TerminalPanel } from "../src/renderer/terminal/TerminalPanel";
+import { noGit } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakeTerminal, terminalInfo } from "./fixtures/terminal";
 
@@ -68,7 +69,7 @@ function bridge(fake: ReturnType<typeof fakeTerminal>, state: unknown = null) {
     layout: { load: async () => null, save: async () => {} },
     agentd: { call: vi.fn(async () => ({})), current: async () => state, onState: () => () => {} },
     terminal: fake.api,
-    git: { graph: async () => Promise.reject(new Error("no graph")) },
+    git: noGit(),
   };
 }
 

@@ -1,9 +1,11 @@
 // What the UI may ask of the main process: the service's status and its changes, the layout
-// saved for a repo, agentd's routes and live state, the agents' terminals and a project's graph.
+// saved for a repo, agentd's routes and live state, the agents' terminals, and a project's graph
+// and pull requests.
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 
 import type { Method } from "../main/agentd";
+import type { PullsResult } from "../main/forge";
 import type { GitGraph } from "../main/git";
 import type { ServiceStatus } from "../main/service";
 import type { TerminalInfo } from "../main/terminals";
@@ -49,6 +51,8 @@ const api = {
       if (!result.ok) throw new Error(result.error);
       return result.data as GitGraph;
     },
+    /** The project's open pull requests, or why they can't be read (no remote, no sign-in). */
+    pulls: (project: string): Promise<PullsResult> => ipcRenderer.invoke("git:pulls", project),
   },
   terminal: {
     /** The agent's live terminal, or a new shell in its worktree; a thrown error says why not. */

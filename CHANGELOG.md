@@ -11,8 +11,10 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 - The desktop app's Graph panel: a project's commits on every branch, each agent's badge at
   the head of the branch it works on (a click shows its session), each branch's count of
-  commits ahead of and behind the base, and a warning when a `task/…` branch falls more than 20
-  commits behind ([apps/desktop/README.md](apps/desktop/README.md)).
+  commits ahead of and behind the base, its open pull or merge request with checks and
+  unresolved threads (GitHub or GitLab, through your `gh` or `glab` sign-in), and a warning when
+  a `task/…` branch falls more than 20 commits behind
+  ([apps/desktop/README.md](apps/desktop/README.md)).
 - The desktop app's Terminal panel: **Open terminal** in an agent's menu opens a shell in its
   worktree, one per agent, as a tab. The shells run in the app's main process, so a reload of
   the window keeps them and their output; a tab is marked when its terminal asks for attention
