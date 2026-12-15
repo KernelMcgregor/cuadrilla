@@ -29,6 +29,10 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   running at once, and, when `team.hard_slice_worker` is false, a `hard-worker` or a model
   stronger than the workflow's worker, saying why
   ([workflows.md](docs/workflows.md#team-limits)).
+- Message bus settings from the workflow. A task's `messaging.cap_chars`,
+  `messaging.blocking_budget`, `messaging.scope` (`task` lets any agent of the task message any
+  other) and `messaging.digest` apply to its agents, held within safe bounds
+  ([workflows.md](docs/workflows.md#message-bus)).
 - Plan review. `openfleet spawn --plan` (and `spawn_agent(plan: true)`) has an agent plan
   first, in Claude Code's plan mode. Its plan, with the required sections, goes to
   `.agents/tasks/<task>/plans/`, and you approve it, approve it with your edits, or send it

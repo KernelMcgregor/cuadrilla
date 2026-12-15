@@ -781,7 +781,7 @@ def post_message(
 ) -> dict[str, Any]:
     """Message a team member (list_team). `body` at most 2000 chars; longer: a file under
     .agents/notes/, its path as `attachment`. `blocking`: you need the answer to go on
-    (workers: 5 per task). `contract`: it fixes an interface others rely on."""
+    (workers: a budget). `contract`: it fixes an interface others rely on."""
     orch = _orch()
     message = orch.post_to_team(
         Caller.from_env(orch).sender(),

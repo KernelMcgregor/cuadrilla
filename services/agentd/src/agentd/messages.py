@@ -21,7 +21,11 @@ from .store import Store, now
 
 QUEUED, BLOCKING = "queued", "blocking"
 MODES = (QUEUED, BLOCKING)
-BLOCKING_BUDGET = 5  # blocking messages an agent that is not a lead may send (core/bus.py)
+# The bus's defaults and safe bounds; a task's workflow sets its own within them
+# (task_workflow.Messaging). The cap is a body's characters, the budget the blocking messages
+# an agent that is not a lead may send (core/bus.py).
+MAX_BODY, MIN_BODY = 2000, 200
+BLOCKING_BUDGET, MAX_BLOCKING_BUDGET = 5, 100
 
 
 @dataclass

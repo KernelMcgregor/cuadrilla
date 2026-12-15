@@ -97,15 +97,18 @@ which `read_inbox` reads. Who may message whom (the caller is the agent in `ORCH
 
 - every agent: its parent and the agents with the same parent;
 - a lead, as well: every agent below it;
+- in a task whose workflow sets `messaging.scope: task`, every agent of the task
+  ([workflows.md](workflows.md#message-bus));
 - never an agent of another project, nor the orchestrator, and never yourself.
 
 `list_team` lists exactly these agents. A message outside them is refused.
 
-- **Body:** at most 2,000 characters. A longer one is refused; write it to a file under
-  `.agents/notes/` and send its path as `attachment`.
+- **Body:** at most 2,000 characters, or the task workflow's `messaging.cap_chars`. A longer
+  one is refused; write it to a file under `.agents/notes/` and send its path as `attachment`.
 - **Blocking:** `blocking=true` marks a message whose answer the sender needs to go on. An agent
-  that is not a lead may send 5 (withdrawn ones not counted); the sixth is refused with the
-  advice to send it queued or ask its lead. Leads have no such budget.
+  that is not a lead may send 5, or the task workflow's `messaging.blocking_budget` (withdrawn
+  ones not counted); one more is refused with the advice to send it queued or ask its lead.
+  Leads have no such budget.
 - **Contract:** `contract=true` marks a message that fixes an interface others rely on.
 
 Delivery:
@@ -204,7 +207,8 @@ running.
   the rest counted in `contract_more`) and `blocking_budget_spent` once it has sent all its
   blocking messages. The digest counts against the agent's 4000 characters. Every one of these
   messages is written in full to `messages.md` in the notification turn's log directory, named
-  in `messages_log`.
+  in `messages_log`. A lead whose task's workflow sets `messaging.digest: false` gets no
+  digests, only `messages_log`.
 
 ## Task board
 

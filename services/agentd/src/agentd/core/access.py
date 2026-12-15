@@ -87,16 +87,19 @@ def is_lead(orch: Facade, agent: Agent) -> bool:
 
 def team(orch: Facade, agent: Agent) -> list[Agent]:
     """Whom the agent may message, in the order they were created: its parent and the
-    agents with the same parent, and for a lead every agent below it as well. Never
+    agents with the same parent, and for a lead every agent below it as well; in a task
+    whose workflow sets `messaging.scope: task`, every agent of the task too. Never
     itself, and never an agent of another project (nor the orchestrator, which has none)."""
     agents = orch.store.list_agents(agent.project) if agent.project else []
-    below = descendants(agents, agent.id) if is_lead(orch, agent) else set()
+    reached = descendants(agents, agent.id) if is_lead(orch, agent) else set()
+    if task_workflow.messaging(orch.store, agent).scope == task_workflow.TASK:
+        reached |= {other.id for other in task_workflow.task_agents(orch.store, agent)}
     return [
         other
         for other in agents
         if other.id != agent.id
         and (
-            other.id in below
+            other.id in reached
             or (agent.parent_id is not None and other.id == agent.parent_id)
             or (agent.parent_id is not None and other.parent_id == agent.parent_id)
         )

@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
-from . import config, messages, roles
+from . import config, messages, roles, task_workflow
 from .models import ACTIVE, COMPACT, MESSAGE, NOTIFICATION, Run, RunStatus
 from .replies import run_reply
 from .store import Store, now, subtree_sql
@@ -249,6 +249,8 @@ def start(store: Store, run: Run) -> Run | None:
 
 def _begin(store: Store, run: Run) -> Run | None | Literal[False]:
     """One atomic attempt of `start`; False: not the run's turn yet."""
+    parent = store.get_agent(run.agent_id)
+    digest = task_workflow.messaging(store, parent).digest if parent else True
     with store.transaction() as conn:
         row = conn.execute("SELECT status FROM runs WHERE id = ?", (run.id,)).fetchone()
         if row is None or row["status"] != RunStatus.WAITING.value:
@@ -272,7 +274,8 @@ def _begin(store: Store, run: Run) -> Run | None | Literal[False]:
         )
         log = config.run_dir(run.id) / LOG_NAME
         store.claim_inbox(conn, run.id, run.agent_id)
-        store.start_run(conn, run.id, prompt=render(conn, kids, due_now, log))
+        prompt = render(conn, kids, due_now, log, digest, lambda kid_id: _budget(store, kid_id))
+        store.start_run(conn, run.id, prompt=prompt)
     started = store.get_run(run.id)
     if started is None:
         raise Gone
@@ -317,11 +320,20 @@ def _is_lead(conn: sqlite3.Connection, agent_id: str) -> bool:
         return False
 
 
+def _budget(store: Store, agent_id: str) -> int:
+    """The agent's blocking budget, from its task's workflow (a read on another connection;
+    the bus's default for an agent that is gone)."""
+    agent = store.get_agent(agent_id)
+    return (
+        task_workflow.messaging(store, agent).blocking_budget if agent else messages.BLOCKING_BUDGET
+    )
+
+
 def _digest(
-    conn: sqlite3.Connection, kid: Child
+    conn: sqlite3.Connection, kid: Child, budget: int
 ) -> tuple[dict[str, Any] | None, list[messages.Message]]:
     """The digest of the agent's messages during the reported work (None: nothing to say),
-    and those messages."""
+    and those messages. `budget`: the blocking messages its task allows it."""
     marks = ", ".join("?" * len(kid.deliverable))
     since = conn.execute(
         f"SELECT MIN(created_at) FROM runs WHERE id IN ({marks})", kid.deliverable
@@ -338,7 +350,7 @@ def _digest(
         digest["contract_ids"] = contract[:LISTED_CONTRACT_IDS]
         if len(contract) > LISTED_CONTRACT_IDS:
             digest["contract_more"] = len(contract) - LISTED_CONTRACT_IDS
-    spent = messages.count_sent(conn, kid.id, messages.BLOCKING) >= messages.BLOCKING_BUDGET
+    spent = messages.count_sent(conn, kid.id, messages.BLOCKING) >= budget
     if spent and not _is_lead(conn, kid.id):
         digest["blocking_budget_spent"] = True
     return (digest if found or "blocking_budget_spent" in digest else None), found
@@ -379,8 +391,8 @@ def _text(
             note += "; contract_ids: its contract questions"
         if any("blocking_budget_spent" in digest for digest in digests):
             note += (
-                f"; blocking_budget_spent: it has sent its {messages.BLOCKING_BUDGET}"
-                " blocking messages and more are refused"
+                "; blocking_budget_spent: it has sent the blocking messages its task allows"
+                " and more are refused"
             )
         notes.append(note)
     if log is not None:
@@ -410,21 +422,28 @@ def _text(
 
 
 def render(
-    conn: sqlite3.Connection, kids: list[Child], due_now: list[Child], log: Path | None = None
+    conn: sqlite3.Connection,
+    kids: list[Child],
+    due_now: list[Child],
+    log: Path | None = None,
+    digest: bool = True,
+    budget_of: Callable[[str], int] = lambda kid_id: messages.BLOCKING_BUDGET,
 ) -> str:
     """The notification text, at most MESSAGE_CHARS: header, then compact JSON per reported
     agent (its latest finished run that is not a compaction and the digest of its messages,
     together at most AGENT_CHARS, ids of earlier undelivered runs), the agents that did not
     fit (by id and status) and the children still running, both lists capped at
     LISTED_AGENTS with a count of the rest. With `log`, the messages of every reported agent
-    are written there in full."""
+    are written there in full. `digest`: whether the parent's task's workflow wants the
+    digests (`messaging.digest`); without them the log is all it gets. `budget_of`: a
+    reported agent's blocking budget."""
     running = [kid.id for kid in kids if not kid.settled]
     digests: dict[str, dict[str, Any]] = {}
     found: dict[int, messages.Message] = {}
     for kid in due_now:
-        digest, theirs = _digest(conn, kid)
-        if digest is not None:
-            digests[kid.id] = digest
+        summary, theirs = _digest(conn, kid, budget_of(kid.id))
+        if summary is not None and digest:
+            digests[kid.id] = summary
         found.update((message.id, message) for message in theirs)
     if log is not None and not (found and _write_log(log, [found[i] for i in sorted(found)])):
         log = None

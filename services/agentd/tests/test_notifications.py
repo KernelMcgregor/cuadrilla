@@ -25,7 +25,7 @@ import pytest
 from test_store import OLD_RUN_COLUMNS, OLD_SCHEMA
 
 from agentd import config, mcp_server, messages, notify
-from agentd.core import bus, delivery, launcher, views
+from agentd.core import delivery, launcher, views
 from agentd.models import Run, RunStatus
 from agentd.service import ORCHESTRATOR_ID, Orchestrator, OrchestratorError
 from agentd.store import NOTIFICATION, Store
@@ -955,7 +955,7 @@ def test_the_digest_flags_a_worker_that_spent_its_blocking_budget(
     sublead = lead(orch, project, name="sub", parent=parent)
     runs = [store.add_run(kid, "task", sender=parent) for kid in (worker, sublead)]
     for sender in (worker, sublead):
-        for n in range(bus.BLOCKING_BUDGET):
+        for n in range(messages.BLOCKING_BUDGET):
             post(orch, sender, parent, f"question {n}", mode=messages.BLOCKING)
     for run in runs:
         store.finish_run(run.id, RunStatus.DONE, result="done")

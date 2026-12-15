@@ -10,9 +10,11 @@ skills. A role file that is already there is kept: an edit to it sticks.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
-from . import roles, workflows
+from . import messages, roles, workflows
 from .models import Agent
 from .store import Store
 
@@ -59,6 +61,61 @@ def roles_dir(store: Store, agent: Agent) -> Path | None:
 def role_of(store: Store, agent: Agent, project_path: str | None) -> roles.Role:
     """The agent's role, from its task's roles first. Raises KeyError for an unknown one."""
     return roles.load(agent.role, project_path, roles_dir(store, agent))
+
+
+SIBLINGS, TASK = "siblings", "task"  # messaging.scope
+
+
+@dataclass(frozen=True)
+class Messaging:
+    """A task's message bus settings (`messaging`), within the bus's safe bounds."""
+
+    cap_chars: int = messages.MAX_BODY
+    blocking_budget: int = messages.BLOCKING_BUDGET
+    scope: str = SIBLINGS
+    digest: bool = True
+
+    @classmethod
+    def of(cls, data: dict[str, Any]) -> Messaging:
+        """From a workflow's `messaging`, each value held within its bounds whatever the file
+        says (the schema checks them too; these hold for a file it did not check)."""
+        return cls(
+            cap_chars=_within(data.get("cap_chars"), messages.MIN_BODY, messages.MAX_BODY),
+            blocking_budget=_within(
+                data.get("blocking_budget"), 0, messages.MAX_BLOCKING_BUDGET, cls.blocking_budget
+            ),
+            scope=TASK if data.get("scope") == TASK else SIBLINGS,
+            digest=data.get("digest") is not False,
+        )
+
+
+def _within(value: Any, low: int, high: int, default: int | None = None) -> int:
+    if not isinstance(value, int) or isinstance(value, bool):
+        return high if default is None else default
+    return min(max(value, low), high)
+
+
+def messaging(store: Store, agent: Agent) -> Messaging:
+    """The message bus settings of the agent's task: the bus's defaults outside a task, and
+    when its workflow does not load (the lead's next turn says why)."""
+    lead = lead_of(store, agent) if agent.project else None
+    if lead is None:
+        return Messaging()
+    project = store.get_project(agent.project) if agent.project else None
+    try:
+        workflow = workflows.find(lead.workflow or DEFAULT, project.path if project else None)
+    except workflows.WorkflowError:
+        return Messaging()
+    return Messaging.of(workflow.messaging)
+
+
+def task_agents(store: Store, agent: Agent) -> list[Agent]:
+    """Every agent of the agent's task: its lead and the agents started inside it (members),
+    the agent itself not."""
+    lead = lead_of(store, agent) if agent.project else None
+    if lead is None:
+        return []
+    return [other for other in [lead, *members(store, lead)] if other.id != agent.id]
 
 
 def check_team(

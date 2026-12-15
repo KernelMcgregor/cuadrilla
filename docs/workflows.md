@@ -153,6 +153,23 @@ reason:
 
 Agents outside a task, such as a worker started by the orchestrator, have no team limits.
 
+### Message bus
+
+The task's `messaging` settings apply to its agents' messages
+([agents.md](agents.md#messages)), each held within the bus's safe bounds whatever the file
+says:
+
+- `cap_chars`: the longest body, 200 to 2,000 characters (default 2,000).
+- `blocking_budget`: the blocking messages each agent that is not a lead may send, 0 to 100
+  (default 5).
+- `scope`: `siblings` (the default) keeps an agent to its parent, the agents with the same
+  parent and, for a lead, the agents below it; `task` lets any agent of the task message any
+  other, its lead included.
+- `digest`: `true` (the default) gives the lead a digest of each reported agent's messages in
+  its notifications; `false` gives it only the log of every message, in full.
+
+Agents outside a task, and those of a task whose workflow no longer loads, keep the defaults.
+
 ## Commands
 
 ```sh
