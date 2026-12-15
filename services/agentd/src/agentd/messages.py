@@ -106,6 +106,25 @@ def undelivered(store: Store, recipient_id: str) -> list[Message]:
     return [Message.from_row(row) for row in rows]
 
 
+def delivered_by(store: Store, run_id: int) -> list[Message]:
+    """The messages run `run_id` delivered (Store.claim_inbox, read_inbox), oldest first."""
+    with store.connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM messages WHERE delivered_run_id = ? ORDER BY id", (run_id,)
+        ).fetchall()
+    return [Message.from_row(row) for row in rows]
+
+
+def with_messages(inbox: list[Message], prompt: str) -> str:
+    """The prompt with the messages ahead of it, one `[from <sender>]: <body>` each."""
+    lines = [
+        f"[from {m.sender_id}]: {m.body}"
+        + (f" (attachment: {m.attachment_path})" if m.attachment_path else "")
+        for m in inbox
+    ]
+    return "\n\n".join([*lines, prompt])
+
+
 def mark_delivered(store: Store, message_ids: Iterable[int], run_id: int) -> int:
     """Record that run `run_id` delivered these messages; those delivered or withdrawn
     already stay as they are. Returns how many were marked."""

@@ -5,6 +5,10 @@ A body is at most MAX_BODY characters: anything longer goes in a file under `.ag
 whose path the message carries. An agent that is not a lead may send BLOCKING_BUDGET
 blocking messages (withdrawn ones not counted); a worker is spawned for one task, so the
 budget is the worker's. Leads have none.
+
+A queued message waits for the recipient's next turn (Store.claim_inbox, runner.execute); a
+blocking one also queues a turn for it (dispatch.send), after any turn it is running. A
+blocking message to a worker that has finished its task goes to the worker's lead instead.
 """
 
 from __future__ import annotations
@@ -13,7 +17,7 @@ from typing import Any, Protocol
 
 from .. import messages
 from ..errors import OrchestratorError
-from ..models import Agent
+from ..models import Agent, Run, RunStatus
 from ..store import Store
 from ..timeline import AgentRuns
 from . import access
@@ -29,6 +33,8 @@ class Facade(Protocol):
     store: Store
 
     def agent(self, agent_id: str) -> Agent: ...
+
+    def send(self, agent_id: str, message: str, *, sender: str | None = None) -> Run: ...
 
 
 def _sender(orch: Facade, sender_id: str | None) -> Agent:
@@ -74,8 +80,12 @@ def post(
             f"you have sent your {BLOCKING_BUDGET} blocking messages for this task: send it"
             " queued (blocking=false), or ask your lead instead"
         )
+    lead = _lead_instead(orch, sender, recipient) if blocking else None
+    if lead is not None and isinstance(body, str):
+        body = f"[for {recipient.id}, which has finished its task] {body}"
+        recipient = lead
     try:
-        return messages.add(
+        message = messages.add(
             orch.store,
             sender_id=sender.id,
             recipient_id=recipient.id,
@@ -88,6 +98,28 @@ def post(
         )
     except ValueError as exc:
         raise OrchestratorError(str(exc)) from None
+    if blocking:  # the turn takes the message from the inbox like any other (runner.execute)
+        orch.send(
+            recipient.id,
+            f"Answer the blocking message {message.id} from {sender.id} (post_message).",
+            sender=sender.id,
+        )
+    return message
+
+
+def _lead_instead(orch: Facade, sender: Agent, recipient: Agent) -> Agent | None:
+    """The lead a blocking message to `recipient` goes to instead: when the recipient is a
+    worker that has finished its task (its last turn done, nothing queued; or archived), and
+    has a lead other than the sender (a lead wakes its own worker on purpose)."""
+    if access.is_lead(orch, recipient):
+        return None
+    status = AgentRuns.read(orch.store, recipient.id).state()[0]
+    if status != RunStatus.DONE.value and recipient.id not in orch.store.archived():
+        return None
+    lead_id = access.team_lead(orch, recipient)
+    if lead_id is None or lead_id == sender.id:
+        return None
+    return orch.agent(lead_id)
 
 
 def read_inbox(orch: Facade, agent_id: str | None) -> list[messages.Message]:
