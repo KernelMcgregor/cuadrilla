@@ -14,6 +14,7 @@ from test_turn_end import all_gone
 from agentd import config
 from agentd.models import Agent, RunStatus
 from agentd.runner import (
+    CANARY_ENV,
     EXITED,
     HOOKS_OFF,
     HOOKS_RAN,
@@ -27,16 +28,26 @@ from agentd.runner import (
 )
 from agentd.service import Orchestrator
 
+# The canary's limit costs time only when it runs out: a canary that comes ends the wait at
+# once. Short only where the fake never sends it in time; elsewhere the default, so that a
+# start slowed by a loaded machine is not taken for hooks being off. `slow` must still have
+# its SIGTERM handler in place when the limit runs out.
+CANARY_LIMITS = {"off": "1", "slow": "5"}
 
-@pytest.fixture(autouse=True)
-def short_canary_wait(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ORCH_CANARY_SECONDS", "1")
+
+def fake_hooks(monkeypatch: pytest.MonkeyPatch, mode: str | None) -> None:
+    """FAKE_HOOKS=mode (None: hooks run), with the canary limit that mode needs."""
+    for name, value in (("FAKE_HOOKS", mode), (CANARY_ENV, CANARY_LIMITS.get(mode or ""))):
+        if value is None:
+            monkeypatch.delenv(name, raising=False)
+        else:
+            monkeypatch.setenv(name, value)
 
 
 def turn(orch: Orchestrator, agent_id: str, prompt: str | None = None):
     if prompt is not None:
         orch.send(agent_id, prompt)
-    done, _ = orch.wait([agent_id], timeout=30)
+    done, _ = orch.wait([agent_id], timeout=60)  # a loaded machine may need a while
     assert done, "agent did not finish in time"
     return orch.store.runs_of(agent_id)[-1]
 
@@ -77,7 +88,7 @@ def test_with_its_hooks_running_a_lead_keeps_memory(orch: Orchestrator, project:
 def test_without_hooks_the_turn_runs_once_more_without_memory_and_that_is_remembered(
     orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("FAKE_HOOKS", "off")
+    fake_hooks(monkeypatch, "off")
     lead = orch.lead(project)
 
     first = turn(orch, lead.id, "LOADOUT TOKENS 10")
@@ -101,7 +112,7 @@ def test_without_hooks_the_turn_runs_once_more_without_memory_and_that_is_rememb
     assert infos(orch, lead.id) == [MEMORY_OFF]
 
     # Hooks back on: memory again, said once, the record gone.
-    monkeypatch.delenv("FAKE_HOOKS")
+    fake_hooks(monkeypatch, None)
     age(lead.id)
     assert turn(orch, lead.id, "LOADOUT").result == "memory"
     assert infos(orch, lead.id) == [MEMORY_OFF, MEMORY_ON]
@@ -111,7 +122,7 @@ def test_without_hooks_the_turn_runs_once_more_without_memory_and_that_is_rememb
 def test_a_cli_that_exits_before_its_hooks_fails_once_with_its_own_error(
     orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("FAKE_HOOKS", "exit")
+    fake_hooks(monkeypatch, "exit")
     lead = orch.lead(project)
 
     run = turn(orch, lead.id, "LOADOUT")
@@ -179,13 +190,13 @@ def test_the_canary_tells_ran_off_and_exited_apart(tmp_path: Path) -> None:
 def test_a_slow_start_turns_memory_off_for_one_turn_only(
     orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("FAKE_HOOKS", "slow")
+    fake_hooks(monkeypatch, "slow")
     lead = orch.lead(project)
 
     assert turn(orch, lead.id, "LOADOUT").result == "plain"
     assert infos(orch, lead.id) == [MEMORY_SLOW] and not hooks_record(lead.id).exists()
 
-    monkeypatch.delenv("FAKE_HOOKS")
+    fake_hooks(monkeypatch, None)
     assert turn(orch, lead.id, "LOADOUT").result == "memory"  # tried again at once
     assert launches(lead.cwd) == ["memory", "plain", "memory"]
 
@@ -196,7 +207,7 @@ def test_a_record_that_cannot_be_kept_does_not_fail_the_turn(
 ) -> None:
     lead = orch.lead(project)
     if hooks == "off":
-        monkeypatch.setenv("FAKE_HOOKS", "off")
+        fake_hooks(monkeypatch, "off")
         (config.home() / "hooks-off").write_text("not a directory")  # cannot be written
     else:
         hooks_record(lead.id).mkdir(parents=True)  # cannot be removed

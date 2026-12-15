@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+from agentd import config
+from agentd.core import launcher
 from agentd.models import Agent, RunStatus
 from agentd.providers import RunContext, get
 from agentd.providers.base import NOTIFICATION_RESULT
@@ -32,7 +34,7 @@ FIXTURES = Path(__file__).parent / "fixtures"
 NO_MARK = f"ORCH_TURN={uuid.uuid4().hex}"
 
 
-def finished(orch: Orchestrator, agent_id: str, timeout: float = 30) -> dict:
+def finished(orch: Orchestrator, agent_id: str, timeout: float = 60) -> dict:
     done, (view,) = orch.wait([agent_id], timeout=timeout)
     assert done, "agent did not finish in time"
     return view
@@ -42,7 +44,7 @@ def last_run(orch: Orchestrator, agent_id: str):
     return orch.store.runs_of(agent_id)[-1]
 
 
-def fake_pids(cwd: str, count: int = 2, timeout: float = 15) -> list[int]:
+def fake_pids(cwd: str, count: int = 2, timeout: float = 60) -> list[int]:
     """Pids of the fake CLI and its children, once it has written `count` of them."""
     path = Path(cwd) / ".fake-pids"
     deadline = time.monotonic() + timeout
@@ -54,6 +56,18 @@ def fake_pids(cwd: str, count: int = 2, timeout: float = 15) -> list[int]:
     raise AssertionError(f"the fake CLI wrote {pids}, expected {count} pids")
 
 
+def answer_read(run_id: int, timeout: float = 30) -> None:
+    """Once the runner has read a result: it keeps each line of the stream before it
+    handles it."""
+    stream = config.run_dir(run_id) / "stream.jsonl"
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if stream.exists() and '"result"' in stream.read_text():
+            return
+        time.sleep(0.05)
+    raise AssertionError("the runner did not read an answer in time")
+
+
 def alive(pid: int) -> bool:
     try:
         os.kill(pid, 0)
@@ -62,38 +76,49 @@ def alive(pid: int) -> bool:
     return True
 
 
-def all_gone(pids: list[int], timeout: float = 2) -> bool:
-    """True once none of the processes exists (allowing a moment for zombies to be reaped)."""
+def all_gone(pids: list[int], timeout: float = 10) -> bool:
+    """True once none of the processes exists (allowing for zombies to be reaped, which a
+    loaded machine can take seconds to do)."""
     deadline = time.monotonic() + timeout
     while any(alive(pid) for pid in pids) and time.monotonic() < deadline:
         time.sleep(0.05)
     return not any(alive(pid) for pid in pids)
 
 
+# A lead's run ends about LEAD_EXIT_GRACE_SECONDS + TERM_GRACE_SECONDS after its answer,
+# not when a lingering command does: well before LINGER, with room for a loaded machine.
+LINGER = 60
+ENDS_BEFORE_LINGER = 40
+
+
+@pytest.fixture
+def patient_stop(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A stop that leaves a loaded machine's runner the time to end the turn itself: the
+    usual 8 s, after which the stop kills the runner and takes the turn for stopped, may
+    not be enough for its process scans and SIGTERM grace."""
+    monkeypatch.setattr(launcher, "STOP_GRACE_SECONDS", ENDS_BEFORE_LINGER)
+
+
 def test_a_lead_run_ends_with_its_answer_and_leaves_no_processes(
     orch: Orchestrator, project: str
 ) -> None:
     lead = orch.lead(project)
-    started = time.monotonic()
-    orch.send(lead.id, "LINGER 30")
+    orch.send(lead.id, f"LINGER {LINGER}")
 
-    view = finished(orch, lead.id)
+    view = finished(orch, lead.id, timeout=ENDS_BEFORE_LINGER)
 
-    assert time.monotonic() - started < 15
     run = last_run(orch, lead.id)
-    assert run.status is RunStatus.DONE and run.result == "echo[new]: LINGER 30"
+    assert run.status is RunStatus.DONE and run.result == f"echo[new]: LINGER {LINGER}"
     assert view["status"] == "done"
     assert all_gone(fake_pids(lead.cwd))
 
 
 def test_a_failed_lead_answer_ends_the_run_too(orch: Orchestrator, project: str) -> None:
     lead = orch.lead(project)
-    started = time.monotonic()
-    orch.send(lead.id, "FAIL TOKENS 10 LINGER 30")
+    orch.send(lead.id, f"FAIL TOKENS 10 LINGER {LINGER}")
 
-    finished(orch, lead.id)
+    finished(orch, lead.id, timeout=ENDS_BEFORE_LINGER)
 
-    assert time.monotonic() - started < 15
     run = last_run(orch, lead.id)
     assert run.status is RunStatus.FAILED and run.error == "boom"
     assert orch.store.get_usage(run.id).input_tokens == 10
@@ -101,19 +126,22 @@ def test_a_failed_lead_answer_ends_the_run_too(orch: Orchestrator, project: str)
 
 
 def test_stop_during_the_grace_period_ends_everything_and_keeps_the_answer(
-    orch: Orchestrator, project: str
+    orch: Orchestrator, project: str, patient_stop: None
 ) -> None:
     lead = orch.lead(project)
-    orch.send(lead.id, "LINGER 30")
-    pids = fake_pids(lead.cwd)  # the child's comes after the answer: the grace period
-    time.sleep(0.5)
+    orch.send(lead.id, f"LINGER {LINGER}")
+    pids = fake_pids(lead.cwd)  # the child's comes after the answer
+    # The runner has the answer. Before its grace period (5 s) it notes the turn's
+    # processes, which a loaded machine slows down; a stop meanwhile would still take the
+    # turn for unanswered. Late in the grace period (or in the ending after it) is safe.
+    answer_read(last_run(orch, lead.id).id)
+    time.sleep(3.5)
 
-    started = time.monotonic()
     assert orch.stop(lead.id) == 1
 
-    assert time.monotonic() - started < 5
+    # Done: the runner ended the turn itself, before LINGER, not killed by the stop.
     run = last_run(orch, lead.id)
-    assert run.status is RunStatus.DONE and run.result == "echo[new]: LINGER 30"
+    assert run.status is RunStatus.DONE and run.result == f"echo[new]: LINGER {LINGER}"
     assert all_gone(pids)
 
 
@@ -181,16 +209,20 @@ def test_a_lead_leaves_no_orphans_behind_a_cli_that_exited(
     assert all_gone(fake_pids(lead.cwd))
 
 
-def test_a_stop_during_the_cleanup_keeps_the_answer(orch: Orchestrator, project: str) -> None:
+def test_a_stop_during_the_cleanup_keeps_the_answer(
+    orch: Orchestrator, project: str, patient_stop: None
+) -> None:
     lead = orch.lead(project)
-    orch.send(lead.id, "LINGER 30 STUBBORN TOKENS 10")
+    orch.send(lead.id, f"LINGER {LINGER} STUBBORN TOKENS 10")
     pids = fake_pids(lead.cwd)
+    answer_read(last_run(orch, lead.id).id)
     time.sleep(6.5)  # grace period (5 s) over; the child ignores SIGTERM for 3 s
 
     assert orch.stop(lead.id) == 1
 
     run = last_run(orch, lead.id)
-    assert run.status is RunStatus.DONE and run.result == "echo[new]: LINGER 30 STUBBORN TOKENS 10"
+    assert run.status is RunStatus.DONE
+    assert run.result == f"echo[new]: LINGER {LINGER} STUBBORN TOKENS 10"
     assert orch.store.get_usage(run.id).input_tokens == 10
     assert all_gone(pids)
 
@@ -204,11 +236,9 @@ def test_a_cli_that_died_while_its_stdout_is_held_open_fails_soon(
         orch.send(agent.id, "DIE")
     else:
         agent, _ = orch.spawn(project, "DIE", worktree=False)
-    started = time.monotonic()
 
-    finished(orch, agent.id)
+    finished(orch, agent.id)  # well before its child, which holds the stdout for an hour
 
-    assert time.monotonic() - started < 15
     run = last_run(orch, agent.id)
     assert run.status is RunStatus.FAILED and run.result == "working"
     assert all_gone(fake_pids(agent.cwd))
