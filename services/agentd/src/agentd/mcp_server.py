@@ -756,10 +756,9 @@ def post_message(
     attachment: str = "",
     contract: bool = False,
 ) -> dict[str, Any]:
-    """Message a team member (list_team); it reads it at its next turn. `body` at most 2000
-    chars; longer: a file under .agents/notes/, its path as `attachment`. `blocking`: you
-    need the answer to go on; it starts a turn (workers: 5 per task). `contract`: it fixes
-    an interface others rely on."""
+    """Message a team member (list_team). `body` at most 2000 chars; longer: a file under
+    .agents/notes/, its path as `attachment`. `blocking`: you need the answer to go on
+    (workers: 5 per task). `contract`: it fixes an interface others rely on."""
     orch = _orch()
     message = orch.post_to_team(
         Caller.from_env(orch).sender(),
