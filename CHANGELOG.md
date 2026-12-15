@@ -39,6 +39,13 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   message its parent and siblings, and a lead every agent below it; a body is at most 2,000
   characters (longer ones go in a file under `.agents/notes/`), and a worker may send 5
   blocking messages ([agents.md](docs/agents.md#messages)).
+- Message delivery. Waiting messages are put at the start of the recipient's next turn,
+  each exactly once; a blocking message starts a turn, and one to a worker that has finished
+  its task goes to its lead ([agents.md](docs/agents.md#messages)).
+- A digest of team messages for leads. When a lead's agents finish, the notification lists,
+  for each, how many messages it sent and received during that work, its contract questions
+  and whether it spent its blocking messages; every message is in full in a `messages.md`
+  file the notification names ([agents.md](docs/agents.md#notifications)).
 - File ownership in a shared worktree. `spawn_agent` takes `owned_paths`, the paths a worker
   may edit in the worktree it shares with its lead; Write and Edit outside them are refused as
   they happen, with the reason (Claude only, by a `PreToolUse` hook)

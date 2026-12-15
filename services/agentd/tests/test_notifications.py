@@ -24,8 +24,8 @@ import anyio
 import pytest
 from test_store import OLD_RUN_COLUMNS, OLD_SCHEMA
 
-from agentd import mcp_server, notify
-from agentd.core import delivery, launcher, views
+from agentd import config, mcp_server, messages, notify
+from agentd.core import bus, delivery, launcher, views
 from agentd.models import Run, RunStatus
 from agentd.service import ORCHESTRATOR_ID, Orchestrator, OrchestratorError
 from agentd.store import NOTIFICATION, Store
@@ -905,6 +905,109 @@ def test_result_references_in_a_notification_are_left_alone(
     (note,) = until(lambda: finished_notes(orch, parent), what="the notification")
 
     assert f"{{{{result:{other}}}}}" in note.result and "SECRET" not in note.result
+
+
+# -- the digest of team messages ---------------------------------------------------
+
+
+def post(orch: Orchestrator, sender: str, recipient: str, text: str, **options: Any) -> int:
+    return orch.post_message(sender, recipient, text, **options).id
+
+
+def test_a_notification_digests_each_workers_messages(orch: Orchestrator, project: str) -> None:
+    store = orch.store
+    parent = lead(orch, project)
+    a = orch.create_agent(project, name="a", worktree=False, parent_id=parent).id
+    b = orch.create_agent(project, name="b", worktree=False, parent_id=parent).id
+    old = post(orch, a, b, "before the task")
+    with store.connection() as conn:
+        conn.execute(
+            "UPDATE messages SET created_at = '2000-01-01T00:00:00+00:00' WHERE id = ?", (old,)
+        )
+    runs = {kid: store.add_run(kid, "task", sender=parent) for kid in (a, b)}
+    post(orch, a, b, "I take the parser")
+    question = post(orch, a, parent, "Is `parse()` sync?", mode=messages.BLOCKING, contract=True)
+    post(orch, b, a, "ok, I take the tests")
+    for run in runs.values():
+        store.finish_run(run.id, RunStatus.DONE, result="done")
+
+    started = notify.start(store, notify.queue_if_due(store, parent))
+
+    data = body(started)
+    digests = {agent["id"]: agent["messages"] for agent in data["agents"]}
+    assert digests[a] == {"sent": 2, "received": 1, "blocking": 1, "contract_ids": [question]}
+    assert digests[b] == {"sent": 1, "received": 1, "blocking": 0}
+    log = Path(data["messages_log"])
+    assert log == config.run_dir(started.id) / notify.LOG_NAME
+    text = log.read_text(encoding="utf-8")
+    for line in ("I take the parser", "Is `parse()` sync?", "ok, I take the tests"):
+        assert line in text
+    assert "before the task" not in text
+    assert "contract" in text and "blocking" in text
+
+
+def test_the_digest_flags_a_worker_that_spent_its_blocking_budget(
+    orch: Orchestrator, project: str
+) -> None:
+    store = orch.store
+    parent = lead(orch, project)
+    worker = orch.create_agent(project, name="w", worktree=False, parent_id=parent).id
+    sublead = lead(orch, project, name="sub", parent=parent)
+    runs = [store.add_run(kid, "task", sender=parent) for kid in (worker, sublead)]
+    for sender in (worker, sublead):
+        for n in range(bus.BLOCKING_BUDGET):
+            post(orch, sender, parent, f"question {n}", mode=messages.BLOCKING)
+    for run in runs:
+        store.finish_run(run.id, RunStatus.DONE, result="done")
+
+    data = body(notify.start(store, notify.queue_if_due(store, parent)))
+
+    digests = {agent["id"]: agent["messages"] for agent in data["agents"]}
+    assert digests[worker]["blocking_budget_spent"] is True
+    assert "blocking_budget_spent" not in digests[sublead]  # leads have no budget
+    assert "blocking_budget_spent" in data["note"]
+
+
+def test_a_notification_without_messages_has_no_digest(orch: Orchestrator, project: str) -> None:
+    store = orch.store
+    parent = lead(orch, project)
+    finished_child(orch, project, parent)
+
+    started = notify.start(store, notify.queue_if_due(store, parent))
+
+    data = body(started)
+    assert "messages" not in data["agents"][0] and "messages_log" not in data
+    assert not (config.run_dir(started.id) / notify.LOG_NAME).exists()
+
+
+def test_the_digest_stays_within_the_limits(orch: Orchestrator, project: str) -> None:
+    store = orch.store
+    parent = lead(orch, project)
+    kids = []
+    for n in range(6):
+        kid = orch.create_agent(project, name=f"k{n}", worktree=False, parent_id=parent).id
+        run = store.add_run(kid, "task", sender=parent)
+        for m in range(40):
+            post(orch, kid, parent, f"{n}.{m} " + "q" * 1900, contract=True)
+        store.finish_run(run.id, RunStatus.DONE, result=f"{n}" + "x" * 9000)
+        kids.append(kid)
+
+    started = notify.start(store, notify.queue_if_due(store, parent))
+
+    assert len(started.prompt) <= notify.MESSAGE_CHARS
+    data = body(started)
+    shown = data["agents"]
+    assert shown and [a["id"] for a in shown] + [a["id"] for a in data["not_shown"]] == kids
+    sent = functools.partial(json.dumps, ensure_ascii=False, separators=(",", ":"))
+    for agent in shown:
+        digest = agent["messages"]
+        assert len(sent(agent["last_run"])) + len(sent(digest)) <= notify.AGENT_CHARS
+        assert digest["sent"] == 40
+        assert len(digest["contract_ids"]) == notify.LISTED_CONTRACT_IDS
+        assert digest["contract_more"] == 40 - notify.LISTED_CONTRACT_IDS
+    # The log has every message in full, those of agents not shown too.
+    text = Path(data["messages_log"]).read_text(encoding="utf-8")
+    assert all(f"{n}.39 " + "q" * 1900 in text for n in range(6))
 
 
 # -- leads, views and old databases ------------------------------------------------

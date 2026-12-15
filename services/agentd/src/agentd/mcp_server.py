@@ -791,7 +791,12 @@ def post_message(
         attachment=attachment,
         contract=contract,
     )
-    return {"id": message.id, "to": message.recipient_id}
+    reply = {"id": message.id, "to": message.recipient_id}
+    if message.recipient_id != orch.agent(to).id:  # a blocking message to a finished worker
+        reply["note"] = (
+            f"{to} has finished its task: your message went to its lead {message.recipient_id}"
+        )
+    return reply
 
 
 @server.tool(structured_output=False)

@@ -33,6 +33,7 @@ from . import (
     keep_awake,
     loadout,
     mcp,
+    messages,
     notify,
     plans,
     providers,
@@ -287,11 +288,20 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
     # Every process the CLI starts inherits this mark, also those that leave its session.
     token = f"{run.id}-{uuid.uuid4().hex}"
     mark = f"{TURN_ENV}={token}"
+    # A notification carries child output: data, never {{result:…}} references; so do the
+    # team messages this turn took (Store.claim_inbox). A compaction's prompt must reach
+    # the CLI exactly as it is (`/compact …`) and took none.
+    prompt = run.prompt if kind in (NOTIFICATION, COMPACT) else render_prompt(store, run.prompt)
+    inbox = [] if compact else messages.delivered_by(store, run.id)
+    if inbox:
+        prompt = messages.with_messages(inbox, prompt)
+        senders = ", ".join(dict.fromkeys(m.sender_id for m in inbox))
+        store.add_event(
+            run.id, agent.id, "info", f"delivered {len(inbox)} message(s) from {senders}"
+        )
     ctx = RunContext(
         agent=agent,
-        # A notification carries child output: data, never {{result:…}} references. A
-        # compaction's prompt must reach the CLI exactly as it is (`/compact …`).
-        prompt=run.prompt if kind in (NOTIFICATION, COMPACT) else render_prompt(store, run.prompt),
+        prompt=prompt,
         system_prompt=system_prompt(agent, project, role, bot_coauthor=settings.bot_coauthor(store))
         + preloaded,
         scratch=scratch,
@@ -368,6 +378,8 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
         open(scratch / "stream.jsonl", "w", encoding="utf-8") as raw,
         open(stderr_path, "w", encoding="utf-8") as stderr,
     ):
+        if inbox:  # given to the CLI now: a turn that ended before this gave them back
+            messages.mark_handed(store, run.id)
         child = _start(invocation, agent, token, stderr)
         if invocation.canary is not None:
             try:

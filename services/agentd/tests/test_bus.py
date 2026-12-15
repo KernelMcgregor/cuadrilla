@@ -56,6 +56,12 @@ def teams(orch: Orchestrator, project: str, tmp_path, repo) -> Teams:
     )
 
 
+@pytest.fixture(autouse=True)
+def no_runners(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A blocking message queues a turn (test_message_delivery.py); none starts here."""
+    monkeypatch.setattr(Orchestrator, "_launch", lambda self, run: None)
+
+
 @pytest.fixture
 def as_agent(monkeypatch: pytest.MonkeyPatch) -> Callable[[str | None], None]:
     def act(agent_id: str | None) -> None:
