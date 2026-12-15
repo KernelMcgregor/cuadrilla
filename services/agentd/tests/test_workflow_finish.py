@@ -14,6 +14,7 @@ from fakeprovider import FakeClaude, claude_runs
 from agentd import commit_guard, config, providers, task_workflow
 from agentd.errors import OrchestratorError
 from agentd.models import RunStatus
+from agentd.runner import COMMIT_NEEDS_HOOKS
 from agentd.service import Orchestrator
 from agentd.task_workflow import Finish
 
@@ -59,6 +60,7 @@ def finishing(orch: Orchestrator, project: str, provider: str = "fake", **finish
         f"GIT_AUTHOR_NAME=a {GIT} commit",
         f"/usr/bin/{GIT} --no-pager commit",
         f"({GIT} commit)",
+        f"echo `{GIT} commit -m x`",
     ],
 )
 def test_a_commit_is_spotted(command: str) -> None:
@@ -152,6 +154,24 @@ def test_a_shared_workers_turn_runs_with_the_commit_guard(orch: Orchestrator, cl
 
     assert any("commit_guard.py" in command for command in guards_of(orch, shared.id))
     assert not any("commit_guard.py" in command for command in guards_of(orch, lead))
+
+
+def test_without_hooks_a_refused_workers_turn_never_starts(
+    orch: Orchestrator, claude: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lead = finishing(orch, claude, provider="claude", commits="lead")
+    shared = orch.create_agent(claude, provider="claude", parent_id=lead, worktree=False)
+    monkeypatch.setenv("FAKE_HOOKS", "off")
+    monkeypatch.setenv("ORCH_CANARY_SECONDS", "1")
+
+    orch.send(shared.id, "hello")
+    done, _ = orch.wait([shared.id], timeout=30)
+    run = orch.store.runs_of(shared.id)[-1]
+
+    assert done and run.status is RunStatus.FAILED and run.error == COMMIT_NEEDS_HOOKS
+    orch.send(lead, "hello")  # the lead is not guarded: it runs without hooks
+    done, _ = orch.wait([lead], timeout=30)
+    assert done and orch.store.runs_of(lead)[-1].status is RunStatus.DONE
 
 
 def test_a_refused_worker_is_told_who_commits(orch: Orchestrator, project: str) -> None:

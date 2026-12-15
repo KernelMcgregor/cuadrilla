@@ -6,9 +6,10 @@ The Claude provider runs this guard before each Bash call as
 on stdin. Exit 0 hands the call on to the CLI's own permission checks; exit 2 refuses it and
 shows stderr to the model.
 
-A command is refused when one of its simple commands (split at `;`, `&`, `|`, newlines and
-parentheses) runs `git` with the subcommand `commit`, after any of git's own options. Fails
-closed: input that is not a Bash call with a command, or a crash, refuses the call.
+A command is refused when one of its simple commands (split at `;`, `&`, `|`, newlines,
+parentheses and backticks) runs `git` with the subcommand `commit`, after any of git's own
+options. Fails closed: input that is not a Bash call with a command, or a crash, refuses the
+call.
 
 Not covered: a commit made without naming `git commit` in the command (a script, an alias,
 `sh -c` with a quoted command); this is a guide rail for an agent told not to commit.
@@ -29,7 +30,7 @@ REFUSED = (
     "Refused (workflow): the lead commits in this task (finish.commits: lead). Leave your"
     " changes uncommitted and tell your lead they are ready."
 )
-SEPARATORS = re.compile(r"[;&|()\n]")
+SEPARATORS = re.compile(r"[;&|()`\n]")
 # git's options that take a value as the next word (`git -C dir commit`).
 VALUE_OPTIONS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path"}
 

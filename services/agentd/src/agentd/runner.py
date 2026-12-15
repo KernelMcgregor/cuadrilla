@@ -329,6 +329,8 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
         mcp_config=config.mcp_config_file(run.id),
         hidden_skills=hidden,
         planning=None if compact else planning(store, agent, scratch),
+        # A provider that enforces owned paths runs PreToolUse guards (claude.py), the
+        # commit guard among them; elsewhere the system prompt alone says who commits.
         no_commit=getattr(provider, "enforces_ownership", False)
         and task_workflow.commits_refused(store, agent),
         **settings.resolve(store, agent, role),
