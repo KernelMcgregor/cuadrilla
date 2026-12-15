@@ -19,7 +19,7 @@ from ..timeline import AgentRuns
 from . import access
 
 MAX_BODY = 2000
-BLOCKING_BUDGET = 5
+BLOCKING_BUDGET = messages.BLOCKING_BUDGET
 NOTES_DIR = ".agents/notes/"
 
 

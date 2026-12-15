@@ -19,6 +19,7 @@ from .store import Store, now
 
 QUEUED, BLOCKING = "queued", "blocking"
 MODES = (QUEUED, BLOCKING)
+BLOCKING_BUDGET = 5  # blocking messages an agent that is not a lead may send (core/bus.py)
 
 
 @dataclass
@@ -137,12 +138,27 @@ def withdraw(store: Store, message_id: int, sender_id: str | None = None) -> boo
 def sent_count(store: Store, sender_id: str, mode: str) -> int:
     """How many messages of this mode the sender has sent, withdrawn ones not counted."""
     with store.connection() as conn:
-        row = conn.execute(
-            "SELECT COUNT(*) FROM messages WHERE sender_id = ? AND mode = ?"
-            " AND withdrawn_at IS NULL",
-            (sender_id, mode),
-        ).fetchone()
+        return count_sent(conn, sender_id, mode)
+
+
+def count_sent(conn: sqlite3.Connection, sender_id: str, mode: str) -> int:
+    """sent_count on an open connection."""
+    row = conn.execute(
+        "SELECT COUNT(*) FROM messages WHERE sender_id = ? AND mode = ? AND withdrawn_at IS NULL",
+        (sender_id, mode),
+    ).fetchone()
     return int(row[0])
+
+
+def involving(conn: sqlite3.Connection, agent_id: str, since: str) -> list[Message]:
+    """The messages the agent sent or received from `since` (a created_at) on, oldest
+    first; withdrawn ones were never sent and are left out."""
+    rows = conn.execute(
+        "SELECT * FROM messages WHERE (sender_id = ? OR recipient_id = ?) AND created_at >= ?"
+        " AND withdrawn_at IS NULL ORDER BY id",
+        (agent_id, agent_id, since),
+    ).fetchall()
+    return [Message.from_row(row) for row in rows]
 
 
 def team_listing(store: Store, team_lead_id: str) -> list[Message]:
