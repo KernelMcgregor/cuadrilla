@@ -18,6 +18,7 @@ from pathlib import Path
 
 import anyio
 import pytest
+from conftest import logged_calls
 from mcp import Client
 from mcp.types import CallToolResult
 from starlette.testclient import TestClient
@@ -39,9 +40,7 @@ on_macos = pytest.mark.skipif(sys.platform != "darwin", reason="runners decide b
 
 def calls(log: Path) -> list[list[str]]:
     """The argument lists the fake osascript was called with, in order."""
-    if not log.exists():
-        return []
-    return [line.split("\x1f")[:-1] for line in log.read_text().splitlines()]
+    return logged_calls(log)
 
 
 def bodies(log: Path) -> list[str]:
