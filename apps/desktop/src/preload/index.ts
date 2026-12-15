@@ -1,9 +1,10 @@
 // What the UI may ask of the main process: the service's status and its changes, the layout
-// saved for a repo, agentd's routes and live state, and the agents' terminals.
+// saved for a repo, agentd's routes and live state, the agents' terminals and a project's graph.
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 
 import type { Method } from "../main/agentd";
+import type { GitGraph } from "../main/git";
 import type { ServiceStatus } from "../main/service";
 import type { TerminalInfo } from "../main/terminals";
 
@@ -38,6 +39,15 @@ const api = {
       const listener = (_event: IpcRendererEvent, state: unknown) => callback(state);
       ipcRenderer.on("agentd:state", listener);
       return () => ipcRenderer.removeListener("agentd:state", listener);
+    },
+  },
+  git: {
+    /** The commits, branches and worktrees of the live state's project, by name; a thrown error
+     *  says why not. */
+    async graph(project: string): Promise<GitGraph> {
+      const result: CallResult = await ipcRenderer.invoke("git:graph", project);
+      if (!result.ok) throw new Error(result.error);
+      return result.data as GitGraph;
     },
   },
   terminal: {

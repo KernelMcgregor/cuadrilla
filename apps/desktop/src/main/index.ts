@@ -6,11 +6,12 @@ import { join, resolve } from "node:path";
 import { app, BrowserWindow, ipcMain } from "electron";
 
 import { AgentdClient } from "./agentd";
+import { findProject, readGraph } from "./git";
 import { LayoutStore } from "./layouts";
 import { fixSpawnHelper, terminalDeps } from "./pty";
 import { ServiceSupervisor } from "./service";
 import { serviceSettings } from "./settings";
-import { agentdDeps, homeDigest, systemDeps } from "./system";
+import { agentdDeps, homeDigest, runGit, systemDeps } from "./system";
 import { findAgent, TerminalManager } from "./terminals";
 
 function createWindow(): BrowserWindow {
@@ -87,6 +88,19 @@ async function main(): Promise<void> {
   let liveState: unknown = null;
   let stopLive: (() => void) | null = null;
   ipcMain.handle("agentd:current", () => liveState);
+
+  // The graph of a project's repo, found by name in the live state: never a path from the
+  // renderer.
+  ipcMain.handle("git:graph", async (_event, project: unknown) => {
+    try {
+      if (!isText(project)) throw new Error("git:graph needs a project");
+      const found = findProject(liveState, project);
+      if (found === null) throw new Error(`no project ${project}`);
+      return { ok: true, data: await readGraph(runGit, found.path, found.base) };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
 
   // The terminals, in the agents' worktrees as the live state gives them: never a path from
   // the renderer.

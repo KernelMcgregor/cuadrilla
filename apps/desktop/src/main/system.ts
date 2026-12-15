@@ -1,13 +1,14 @@
-// The real dependencies of the service supervisor and the agentd client: fetch, child
-// processes, timers, the home.
+// The real dependencies of the service supervisor, the agentd client and the graph: fetch,
+// child processes, timers, the home, git.
 
-import { spawn as spawnProcess } from "node:child_process";
+import { execFile, spawn as spawnProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
 import type { AgentdDeps } from "./agentd";
+import type { GitRunner } from "./git";
 import type { Child, Deps, SpawnSpec } from "./service";
 
 /** The service's home: ORCH_HOME, else ~/.orchestrator (as `config.home()` in agentd). */
@@ -89,3 +90,21 @@ export function sleep(ms: number, signal: AbortSignal): Promise<void> {
 export const systemDeps: Deps = { getJson, spawn, sleep };
 
 export const agentdDeps: AgentdDeps = { fetch: (url, init) => fetch(url, init), sleep };
+
+/** `git` for the graph. Optional locks are off, so a read never blocks an agent's commit. The
+ *  error names only the subcommand: stderr may hold the repo's paths. */
+export const runGit: GitRunner = (args, cwd) =>
+  new Promise((resolve, reject) => {
+    execFile(
+      "git",
+      args,
+      {
+        cwd,
+        env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
+        encoding: "utf8",
+        maxBuffer: 32 * 1024 * 1024,
+        timeout: 15_000,
+      },
+      (error, stdout) => (error ? reject(new Error(`git ${args[0]} failed`)) : resolve(stdout)),
+    );
+  });

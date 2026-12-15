@@ -41,6 +41,7 @@ beforeEach(() => {
       onState: () => () => {},
     },
     terminal: fakeTerminal().api,
+    git: { graph: async () => Promise.reject(new Error("no graph")) },
   };
 });
 

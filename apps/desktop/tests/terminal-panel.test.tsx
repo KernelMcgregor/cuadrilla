@@ -68,6 +68,7 @@ function bridge(fake: ReturnType<typeof fakeTerminal>, state: unknown = null) {
     layout: { load: async () => null, save: async () => {} },
     agentd: { call: vi.fn(async () => ({})), current: async () => state, onState: () => () => {} },
     terminal: fake.api,
+    git: { graph: async () => Promise.reject(new Error("no graph")) },
   };
 }
 
