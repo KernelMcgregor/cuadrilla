@@ -1,0 +1,219 @@
+# Workflows
+
+A workflow sets how a task runs: which roles it uses and on which models, how big the team may
+get, how agents message each other, where it stops for you, who reviews and how it finishes
+(spec, "What it does" 4). This page covers the file format, where workflows are looked up, how
+they are checked and what a task takes from its workflow. Choosing a workflow for a task comes
+in a later issue of Milestone 2.
+
+## A workflow file
+
+A workflow is a YAML file named after the workflow, `<name>.yaml` (or `.yml`). Its `name` must
+match the file name. This is the built-in `default`:
+
+```yaml
+name: default
+description: >-
+  An Opus lead that plans and checks the work, Sonnet workers with an Opus advisor for most of
+  the tokens, and Haiku for mapping code and running tests.
+roles:
+  lead:
+    model: opus
+    effort: high
+  worker:
+    model: sonnet
+    advisor: opus
+  hard-worker:
+    model: opus
+  explorer:
+    model: haiku
+  test-runner:
+    model: haiku
+  reviewer:
+    model: sonnet
+  curator:
+    model: sonnet
+team:
+  max_subagents: 6
+  hard_slice_worker: true
+  worktrees: shared
+messaging:
+  scope: siblings
+  cap_chars: 2000
+  blocking_budget: 5
+  digest: true
+gates:
+  questions: wait
+  plan: true
+  pr: true
+review:
+  reviewer: reviewer
+  target: diff
+finish:
+  commits: lead
+  pr: true
+  curator: true
+```
+
+## Fields
+
+`name`, `description` and `roles` are required; the other sections are optional.
+
+| Field | What it sets |
+| --- | --- |
+| `name` | The workflow's name: lowercase letters, digits and dashes, the same as the file name. |
+| `description` | When to use it, shown in listings and, later, the workflow picker. |
+| `roles.<role>` | One entry per role, keyed by role name. `lead` is required. Each role may set `model`, `effort` (`low`, `medium`, `high`, `xhigh`, `max`), `advisor` (a model), `tools` and `skills` (lists of names). |
+| `team.max_subagents` | The most sub-agents the lead may run at once, 1 to 32. |
+| `team.hard_slice_worker` | Whether the lead may add an Opus worker for a slice it judges hard. |
+| `team.worktrees` | `shared`: workers share the task's worktree; `separate`: each gets its own. |
+| `messaging.scope` | Whom an agent may message: `siblings`, or anyone in the `task`. |
+| `messaging.cap_chars` | The longest message, 200 to 2,000 characters; anything longer goes in a file. |
+| `messaging.blocking_budget` | How many blocking messages an agent may send per task, 0 to 100. |
+| `messaging.digest` | Whether the lead gets digests instead of every message. |
+| `gates.questions` | Questions before planning: `wait` for your answer, or `assume` and record the assumption. |
+| `gates.plan`, `gates.pr` | Whether the plan, and a pull request, wait for your approval. |
+| `review.reviewer` | The role that reviews; it must be one of `roles`. |
+| `review.target` | What it reviews: the whole `diff`, each of the `slices`, or `none`. |
+| `finish.commits` | Who commits: `lead` or `workers`. |
+| `finish.pr`, `finish.curator` | Whether to open a pull request, and whether the curator updates the knowledge base afterwards. |
+| `allow_weaker_lead` | `true` allows a lead on a weaker model than one of its other roles. |
+
+A model is a Claude Code alias (`fable`, `opus`, `sonnet`, `haiku`, `opusplan`) or a full id
+such as `claude-sonnet-5`.
+
+The JSON Schema is
+[`services/agentd/src/agentd/schemas/workflow.schema.json`](../services/agentd/src/agentd/schemas/workflow.schema.json).
+An editor that reads JSON Schema can use it to check a workflow file as you type.
+
+## Lookup
+
+A workflow is looked up by name, and the first hit wins:
+
+1. the repo: `<project>/.agents/workflows/`
+2. you, across repos: `~/.agents/workflows/` (`ORCH_AGENTS_DIR` moves it)
+3. the workflows built into openfleet (`default` for now)
+
+So a repo can replace a built-in workflow by adding a file of the same name, and so can you for
+every repo. In each folder, `<name>.yaml` comes before `<name>.yml`.
+
+## Validation
+
+A workflow is checked each time it loads, and a mistake fails with the file, the field and what
+is wrong. These checks have messages of their own:
+
+- **An unknown model**, as a role's `model` or `advisor`.
+- **A lead weaker than its workers**: the lead's model ranks below another role's (`haiku` <
+  `sonnet` < `opus` and `opusplan` < `fable`). A weak planner caps the whole team, so this
+  needs `allow_weaker_lead: true`.
+- **The message bus turned off**: `messaging: false`, `messaging: off` or
+  `enabled: false`. The bus can be tuned but not turned off (spec, principle 1).
+- **A team of zero**: `team.max_subagents: 0`.
+- A `name` that differs from the file name, no `lead` role, a `review.reviewer` that is not one
+  of the roles, and an unknown effort.
+
+Everything else, such as an unknown field or a value out of range, is caught by the schema.
+
+## At run time
+
+A task is a lead and the agents below it, up to the next lead. The lead records the task's
+workflow when it is created; a lead with none runs the built-in `default`, and a lead started
+inside a task takes that task's workflow.
+
+At the task's start, on the lead's first turn, the workflow's roles are written into the task
+folder, `.agents/tasks/<task>/roles/<role>.md` in the lead's working directory (`<task>` is
+the lead's id). Each file is the packaged or overridden role of the same name with the
+workflow role's `model`, `effort`, `advisor`, `tools` and `skills` in its frontmatter; a role
+only the workflow names, such as `hard-worker`, is based on `worker`. A file that is already
+there is kept, so you can edit a task's roles, and the next turns use the edit.
+
+The task's agents load their role from that folder before any other
+([configuration.md](configuration.md#roles)). So:
+
+- the workflow's `model` and `effort` win over the tier settings, as a role file's do, and its
+  `advisor` is passed to Claude. Workflows name Claude models, so these values apply only to
+  agents on Claude; an agent of the task on another provider keeps its settings;
+- `tools` sets the role's built-in tools;
+- `skills` are the skills an agent of the role starts with when its lead routes none
+  ([configuration.md](configuration.md#skill-routing));
+- `spawn_agent` accepts the workflow's roles, `hard-worker` included.
+
+A workflow file that no longer loads fails the lead's next turn with the reason.
+
+### Team limits
+
+`spawn_agent` checks the task's `team` before it starts a sub-agent, and refuses with the
+reason:
+
+- `max_subagents`: the task's sub-agents with a turn queued or running count, the leads it
+  started included (not their own agents). At the limit, the lead waits for one to finish or
+  sends the work to an idle one. A workflow without it sets no limit; `default` allows 6.
+- `hard_slice_worker: false`: the `hard-worker` role is refused, and so is a `model` stronger
+  than the workflow's `worker` model.
+
+Agents outside a task, such as a worker started by the orchestrator, have no team limits.
+
+### Message bus
+
+The task's `messaging` settings apply to its agents' messages
+([agents.md](agents.md#messages)), each held within the bus's safe bounds whatever the file
+says:
+
+- `cap_chars`: the longest body, 200 to 2,000 characters (default 2,000).
+- `blocking_budget`: the blocking messages each agent that is not a lead may send, 0 to 100
+  (default 5).
+- `scope`: `siblings` (the default) keeps an agent to its parent, the agents with the same
+  parent and, for a lead, the agents below it; `task` lets any agent of the task message any
+  other, its lead included.
+- `digest`: `true` (the default) gives the lead a digest of each reported agent's messages in
+  its notifications; `false` gives it only the log of every message, in full.
+
+Agents outside a task, and those of a task whose workflow no longer loads, keep the defaults.
+
+### Gates
+
+The task's `gates` set where it stops for you. The lead's system prompt has a `## Workflow`
+section that states the questions and pull request gates:
+
+- `questions`: `wait` (the default) has the lead ask what its plan needs with
+  `request_decision` and wait for your answers; `assume` has it decide and write each
+  assumption under `## Questions and answers` in its plan. Checking memory before asking comes
+  with the question gate of Milestone 3.
+- `plan`: `true` starts the lead in plan mode, and its plan waits for your approval
+  ([plans.md](plans.md)); `false` (the default when it is missing) starts it working. Plan
+  mode needs a provider that can hold a plan for review (Claude): a lead on another one starts
+  without the gate.
+- `pr`: `true` (the default) has the lead ask you with `request_decision` before it opens a
+  pull request; `false` lets it open one when the work is checked.
+
+The built-in `default` turns every gate on, so a new Claude lead plans first.
+
+### Finish
+
+The task's `finish` sets how it ends, and the lead's `## Workflow` section states it:
+
+- `commits`: `lead` (the default; spec principle 6) has the lead commit the task's work. The
+  agents that share the lead's worktree may not: on Claude a `PreToolUse` hook refuses a Bash
+  command that runs `git commit`, and their system prompt tells them to leave their changes
+  for the lead. An agent in a worktree of its own commits on its own branch. `workers` lets
+  each agent commit its own work.
+- `pr`: `true` (the default) has the lead open a pull request when the work is checked, after
+  your approval if `gates.pr` asks for it; `false` has it report the checked work instead.
+- `curator`: `true` (the default) has the lead start the `curator` once the task is done, to
+  record what it learned in `.knowledge/`; `false` runs none, and `spawn_agent` refuses the
+  curator role in the task.
+
+The commit guard is a guide rail: a commit made without naming `git commit` in the command
+(a script, an alias) gets past it. Like owned paths, it needs Claude Code's hooks: with hooks
+turned off, a guarded agent's turn does not start.
+
+## Commands
+
+```sh
+openfleet workflow list [-p PROJECT]
+openfleet workflow show NAME [-p PROJECT]
+```
+
+`list` shows each workflow the lookup finds and where it came from, and lists the files that
+failed to load with the reason. `show` resolves one workflow, validates it and prints it. `-p`
+looks in the project's `.agents/workflows/` first. See [usage.md](usage.md#workflows).

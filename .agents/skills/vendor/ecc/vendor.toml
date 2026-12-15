@@ -1,0 +1,21 @@
+# Everything Claude Code: a handful of its skills, never the whole set (docs/configuration.md#vendored-sets).
+upstream = "https://github.com/affaan-m/everything-claude-code"
+commit = "49ae5e42129ef79f41eab659eb65068dbd7df0b2"
+license = "MIT"  # LICENSE
+
+# Read in full for #31. Left out:
+# - tdd-workflow: runs $ECC_ROOT/scripts/setup-package-manager.js from ~/.claude, and commits after every step.
+# - search-first: reads ~/.claude, searches package registries and the web, installs packages and MCP servers.
+# typescript-patterns and verification-loop name ECC rules, skills and commands that are not vendored.
+reviewed = [
+  "e2e-testing",
+  "python-patterns",
+  "python-testing",
+  "security-review",
+  "typescript-patterns",
+  "verification-loop",
+]
+
+# Changed from upstream: Claude-only frontmatter moved out of SKILL.md into these overlays.
+[claude.tdd-workflow]
+argument-hint = "<path/to/*.plan.md>"

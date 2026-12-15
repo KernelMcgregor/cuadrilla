@@ -6,12 +6,12 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any, Protocol
 
-from .. import capabilities, providers, roles, settings
+from .. import capabilities, providers, settings, task_workflow
 from ..errors import NeedsConfirmation, OrchestratorError
 from ..models import Agent, Project
 from ..store import Store
 from . import availability, grants
-from .dispatch import ORCHESTRATOR_ID
+from .dispatch import ORCHESTRATOR_ID, check_enforces, check_reviews_plans
 
 
 class Facade(Protocol):
@@ -148,12 +148,12 @@ def _registered(cleaned: dict[str, Any], stored: dict[str, Any], store: Store) -
 
 
 def effective(orch: Facade, agent: Agent) -> dict[str, str | None]:
-    """Model and effort the agent's next turn will use."""
+    """Model, effort and advisor the agent's next turn will use."""
     project = orch.store.get_project(agent.project) if agent.project else None
     try:
-        role = roles.load(agent.role, project.path if project else None)
+        role = task_workflow.role_of(orch.store, agent, project.path if project else None)
     except KeyError:  # the role file was removed; the next turn would fail anyway
-        return {"model": agent.model, "effort": agent.effort}
+        return {"model": agent.model, "effort": agent.effort, "advisor": None}
     return settings.resolve(orch.store, agent, role)
 
 
@@ -253,7 +253,8 @@ def set_provider(
     kept for the new provider (from an earlier move away from it) or starts a new one.
     With a session that needs `confirm` (else NeedsConfirmation says what happens). The
     agent's own model and effort are cleared (they were the old provider's); its worktree,
-    branch, board items and sub-agents stay."""
+    branch, board items and sub-agents stay. An agent with owned paths moves only to a
+    provider that enforces them, and one in plan review only to one that can hold its plan."""
     if agent_id == ORCHESTRATOR_ID and orch.store.get_agent(ORCHESTRATOR_ID) is None:
         note = orch.orchestrator(provider).provider_note
         return _noting(orch.setup(ORCHESTRATOR_ID), note)
@@ -261,6 +262,10 @@ def set_provider(
     if provider == agent.provider:
         return orch.setup(agent.id)
     availability.choose(provider)  # registered and usable, or OrchestratorError
+    if agent.owned_paths:  # never to a provider that would run it unguarded
+        check_enforces(provider)
+    if agent.plan_state:  # nor one in plan review to a provider that cannot hold its plan
+        check_reviews_plans(provider)
     if orch.store.active_runs(agent.id):
         raise OrchestratorError(busy(agent))
     if agent.session_id and not confirm:

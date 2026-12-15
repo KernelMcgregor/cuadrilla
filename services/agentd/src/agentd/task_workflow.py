@@ -1,0 +1,329 @@
+"""A task's workflow at run time (docs/workflows.md#at-run-time).
+
+A task is a lead's team: the lead and the agents below it, up to the next lead. Its workflow
+is the one recorded on the lead (`agents.workflow`), the built-in `default` when none is.
+At the task's start the workflow's roles are written into the task folder,
+`<lead cwd>/.agents/tasks/<lead id>/roles/<role>.md`, and the task's agents load their role
+from there first (roles.load), so the workflow sets their model, effort, advisor, tools and
+skills. A role file that is already there is kept: an edit to it sticks.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from . import messages, roles, workflows
+from .models import Agent
+from .store import Store
+
+DEFAULT = "default"
+BASE_ROLE = "worker"  # what a role only the workflow names (`hard-worker`) is based on
+HARD_WORKER = "hard-worker"  # the stronger worker a lead may add for a hard slice
+
+
+def is_lead(store: Store, agent: Agent) -> bool:
+    """Whether the agent's role is a lead's; an unreadable role is not."""
+    project = store.get_project(agent.project) if agent.project else None
+    try:
+        return roles.load(agent.role, project.path if project else None).lead
+    except KeyError, ValueError, OSError, roles.SchemaError:  # fail closed
+        return False
+
+
+def lead_of(store: Store, agent: Agent) -> Agent | None:
+    """The lead of the agent's task: the agent itself when it is a lead, else the nearest
+    lead above it in its project (None: it is in no task). Unlike access.team_lead, which
+    the message bus uses, it stops at the project: the orchestrator above is no task's lead."""
+    seen: set[str] = set()
+    current: Agent | None = agent
+    while current and current.project == agent.project and current.id not in seen:
+        if is_lead(store, current):
+            return current
+        seen.add(current.id)
+        current = store.get_agent(current.parent_id) if current.parent_id else None
+    return None
+
+
+def workflow_name(store: Store, agent: Agent) -> str | None:
+    """The name of the agent's task's workflow; None: the agent is in no task."""
+    lead = lead_of(store, agent) if agent.project else None
+    return (lead.workflow or DEFAULT) if lead else None
+
+
+def roles_dir(store: Store, agent: Agent) -> Path | None:
+    """The task folder's roles directory; None: the agent is in no task."""
+    lead = lead_of(store, agent) if agent.project else None
+    return Path(lead.cwd) / ".agents" / "tasks" / lead.id / "roles" if lead else None
+
+
+def role_of(store: Store, agent: Agent, project_path: str | None) -> roles.Role:
+    """The agent's role, from its task's roles first. Raises KeyError for an unknown one."""
+    return roles.load(agent.role, project_path, roles_dir(store, agent))
+
+
+SIBLINGS, TASK = "siblings", "task"  # messaging.scope
+
+
+@dataclass(frozen=True)
+class Messaging:
+    """A task's message bus settings (`messaging`), within the bus's safe bounds."""
+
+    cap_chars: int = messages.MAX_BODY
+    blocking_budget: int = messages.BLOCKING_BUDGET
+    scope: str = SIBLINGS
+    digest: bool = True
+
+    @classmethod
+    def of(cls, data: dict[str, Any]) -> Messaging:
+        """From a workflow's `messaging`, each value held within its bounds whatever the file
+        says (the schema checks them too; these hold for a file it did not check)."""
+        return cls(
+            cap_chars=_within(data.get("cap_chars"), messages.MIN_BODY, messages.MAX_BODY),
+            blocking_budget=_within(
+                data.get("blocking_budget"), 0, messages.MAX_BLOCKING_BUDGET, cls.blocking_budget
+            ),
+            scope=TASK if data.get("scope") == TASK else SIBLINGS,
+            digest=data.get("digest") is not False,
+        )
+
+
+def _within(value: Any, low: int, high: int, default: int | None = None) -> int:
+    if not isinstance(value, int) or isinstance(value, bool):
+        return high if default is None else default
+    return min(max(value, low), high)
+
+
+def messaging(store: Store, agent: Agent) -> Messaging:
+    """The message bus settings of the agent's task: the bus's defaults outside a task, and
+    when its workflow does not load (the lead's next turn says why)."""
+    try:
+        workflow = workflow_of(store, agent)
+    except workflows.WorkflowError:
+        return Messaging()
+    return Messaging.of(workflow.messaging) if workflow else Messaging()
+
+
+WAIT, ASSUME = "wait", "assume"  # gates.questions
+
+
+@dataclass(frozen=True)
+class Gates:
+    """Where a task stops for the owner (`gates`). A workflow that names none still asks
+    before a pull request, as the lead role does."""
+
+    questions: str = WAIT
+    plan: bool = False
+    pr: bool = True
+
+    @classmethod
+    def of(cls, data: dict[str, Any]) -> Gates:
+        return cls(
+            questions=ASSUME if data.get("questions") == ASSUME else WAIT,
+            plan=data.get("plan") is True,
+            pr=data.get("pr") is not False,
+        )
+
+
+LEAD_COMMITS, WORKERS_COMMIT = "lead", "workers"  # finish.commits
+CURATOR = "curator"
+
+
+@dataclass(frozen=True)
+class Finish:
+    """How a task finishes (`finish`). A workflow that names none has its lead commit (spec
+    principle 6), open a pull request and have the curator run."""
+
+    commits: str = LEAD_COMMITS
+    pr: bool = True
+    curator: bool = True
+
+    @classmethod
+    def of(cls, data: dict[str, Any]) -> Finish:
+        return cls(
+            commits=WORKERS_COMMIT if data.get("commits") == WORKERS_COMMIT else LEAD_COMMITS,
+            pr=data.get("pr") is not False,
+            curator=data.get("curator") is not False,
+        )
+
+
+def finish_of(store: Store, agent: Agent) -> Finish:
+    """The finish of the agent's task: the defaults outside a task, and when its workflow
+    does not load (the lead's next turn says why)."""
+    try:
+        workflow = workflow_of(store, agent)
+    except workflows.WorkflowError:
+        return Finish()
+    return Finish.of(workflow.finish) if workflow else Finish()
+
+
+def commits_refused(store: Store, agent: Agent) -> bool:
+    """Whether the agent may not commit: its task's lead commits (`finish.commits: lead`)
+    and it works in the lead's worktree. An agent in a worktree of its own commits there."""
+    lead = lead_of(store, agent) if agent.project else None
+    if lead is None or lead == agent or agent.cwd != lead.cwd:
+        return False
+    return finish_of(store, agent).commits == LEAD_COMMITS
+
+
+def workflow_of(store: Store, agent: Agent) -> workflows.Workflow | None:
+    """The workflow of the agent's task; None: it is in no task. Raises WorkflowError."""
+    lead = lead_of(store, agent) if agent.project else None
+    if lead is None:
+        return None
+    project = store.get_project(agent.project) if agent.project else None
+    return workflows.find(lead.workflow or DEFAULT, project.path if project else None)
+
+
+def brief(store: Store, agent: Agent) -> str:
+    """The system prompt section on the agent's task's workflow: for its lead the gates and
+    the finish, for an agent that may not commit (commits_refused) that rule; "" for any
+    other agent. Raises WorkflowError for a lead whose workflow does not load."""
+    lead = lead_of(store, agent) if agent.project else None
+    if lead is None:
+        return ""
+    if lead != agent:
+        if not commits_refused(store, agent):
+            return ""
+        return (
+            f"## Workflow `{lead.workflow or DEFAULT}`\n"
+            "- Commits: your lead commits this task's work. Leave your changes uncommitted"
+            " and tell your lead they are ready."
+        )
+    workflow = workflow_of(store, agent)
+    if workflow is None:
+        return ""
+    gates, finish = Gates.of(workflow.gates), Finish.of(workflow.finish)
+    questions = (
+        "ask the user what the plan needs with request_decision and wait for the answers"
+        if gates.questions == WAIT
+        else "do not wait for answers: decide, and write each assumption you made under"
+        " `## Questions and answers` in your plan"
+    )
+    plan = (
+        "your plan waits for the user's approval (plan mode)"
+        if gates.plan
+        else "your plan needs no approval: go ahead once it is written"
+    )
+    if not finish.pr:
+        pr = "this task opens none: report the checked work instead"
+    elif gates.pr:
+        pr = "before you open one, ask the user with request_decision and wait for the approval"
+    else:
+        pr = "open it when the work is checked, without asking"
+    commits = (
+        "you commit the task's work; the agents in your worktree may not"
+        if finish.commits == LEAD_COMMITS
+        else "each agent commits its own work"
+    )
+    curator = (
+        f"once the task is done, spawn the `{CURATOR}` with what the task learned"
+        if finish.curator
+        else "this task runs no curator"
+    )
+    return (
+        f"## Workflow `{workflow.name}`\n"
+        f"- Questions before planning: {questions}.\n"
+        f"- Plan: {plan}.\n"
+        f"- Commits: {commits}.\n"
+        f"- Pull request: {pr}.\n"
+        f"- Knowledge base: {curator}."
+    )
+
+
+def task_agents(store: Store, agent: Agent) -> list[Agent]:
+    """Every agent of the agent's task: its lead and the agents started inside it (members),
+    the agent itself not."""
+    lead = lead_of(store, agent) if agent.project else None
+    if lead is None:
+        return []
+    return [other for other in [lead, *members(store, lead)] if other.id != agent.id]
+
+
+def check_team(
+    store: Store, parent: Agent, role: str, model: str | None, project_path: str | None
+) -> None:
+    """Refuse a sub-agent that `parent`'s task's workflow does not allow (`team`): one past
+    `max_subagents` running at once, or, without `hard_slice_worker`, a `hard-worker` or a
+    model stronger than the workflow's worker. Raises ValueError with the reason, and
+    workflows.WorkflowError for a workflow that does not load."""
+    lead = lead_of(store, parent) if parent.project else None
+    if lead is None:
+        return
+    name = lead.workflow or DEFAULT
+    workflow = workflows.find(name, project_path)
+    team = workflow.team
+    limit = team.get("max_subagents")
+    running = sorted(agent.id for agent in members(store, lead) if store.active_runs(agent.id))
+    if limit is not None and len(running) >= limit:
+        raise ValueError(
+            f"the task's workflow '{name}' runs at most {limit} sub-agents at once, and"
+            f" {len(running)} are running ({', '.join(running)}): wait for one to finish, or"
+            " give the work to an idle one with send_message"
+        )
+    if role == CURATOR and not Finish.of(workflow.finish).curator:
+        raise ValueError(f"the task's workflow '{name}' runs no curator (finish.curator: false)")
+    if team.get("hard_slice_worker", True):
+        return
+    if role == HARD_WORKER:
+        raise ValueError(
+            f"the task's workflow '{name}' allows no hard-slice worker: spawn a worker"
+        )
+    worker = workflow.roles.get(BASE_ROLE, {}).get("model")
+    if model and worker and (workflows.rank(model) or 0) > (workflows.rank(worker) or 0):
+        raise ValueError(
+            f"the task's workflow '{name}' allows no hard-slice worker, so no model stronger"
+            f" than its worker's ({worker}): leave the model out, or use {worker}"
+        )
+
+
+def members(store: Store, lead: Agent) -> list[Agent]:
+    """The task's sub-agents: the agents started inside it, other leads' included (not their
+    own agents)."""
+    return [
+        agent
+        for agent in store.list_agents(lead.project)
+        if agent.parent_id
+        and (parent := store.get_agent(agent.parent_id)) is not None
+        and lead_of(store, parent) == lead
+    ]
+
+
+def generate(workflow: workflows.Workflow, folder: Path, project_path: str | None) -> list[Path]:
+    """Write the workflow's roles that are not in `folder` yet; return the files written.
+    Raises KeyError when a role's base role is unknown."""
+    written = []
+    for name, spec in workflow.roles.items():
+        path = folder / f"{name}.md"
+        if path.exists():
+            continue
+        try:
+            base = roles.load(name, project_path)
+        except KeyError:
+            base = roles.load(BASE_ROLE, project_path)
+        folder.mkdir(parents=True, exist_ok=True)
+        path.write_text(render(base, spec, workflow.name), encoding="utf-8")
+        written.append(path)
+    return written
+
+
+def render(base: roles.Role, spec: dict, workflow_name: str) -> str:
+    """A role file: the base role with the workflow role's values in its front matter."""
+    meta = {
+        "description": base.description,
+        "lead": "true" if base.lead else None,
+        "worktree": None if base.worktree else "false",
+        "provider": base.provider,
+        "model": spec.get("model", base.model),
+        "effort": spec.get("effort", base.effort),
+        "advisor": spec.get("advisor", base.advisor),
+        **base.loadout,
+        "skills": ",".join(spec.get("skills", base.skills)) or None,
+        "output_schema": base.output_schema or "none",
+        "workflow": workflow_name,
+    }
+    if "tools" in spec:
+        meta["tools"] = ",".join(spec["tools"])
+    header = "\n".join(f"{key}: {value}" for key, value in meta.items() if value is not None)
+    return f"---\n{header}\n---\n{base.prompt}\n"

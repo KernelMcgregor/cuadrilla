@@ -1,17 +1,25 @@
 """Roles: a markdown prompt plus a few defaults, in the spirit of Claude Code agents.
 
 Lookup order, first hit wins:
-  <project>/.orch/roles/<name>.md  ->  $ORCH_HOME/roles/<name>.md  ->  packaged defaults
+  for an agent in a task, its task's roles (generated from its workflow, task_workflow.py)
+  ->  <project>/.orch/roles/<name>.md  ->  $ORCH_HOME/roles/<name>.md  ->  packaged defaults
 
 Frontmatter keys (all optional):
   description  one line shown in listings
   lead         "true" gives the agent the orchestrator MCP tools so it can run sub-agents
   worktree     "false" makes the agent work in the project checkout by default
   provider     default provider for the role
-  model        default model for the role
+  model        default model for the role; with `effort` and `advisor` it wins over the
+               tier settings, for agents of the role's provider (settings.resolve)
+  effort       default effort for the role
+  advisor      model for Claude's advisor tool (`--advisor`); other providers ignore it
   output_schema  a JSON Schema file for the final answer when an agent hands off to another
                (MCP spawn_agent/send_message); looked up like roles, first hit wins.
                `none` or absent: free text
+  skills       comma-separated skills an agent of the role starts with when its lead routes
+               none (skill_routing.py)
+  workflow     the workflow a task's role was generated from; its model, effort and advisor
+               then apply to Claude agents only (settings.resolve)
 
 Loadout keys (`tools`, `mcp`, `setting_sources`, `slash_commands`, `codex_user_config`,
 `opencode_user_config`, `memory`, `tool_search`) declare what the agent loads besides this
@@ -41,9 +49,13 @@ class Role:
     worktree: bool = True
     provider: str | None = None
     model: str | None = None
+    effort: str | None = None
+    advisor: str | None = None  # Claude's advisor tool model
     loadout: dict[str, str] = field(default_factory=dict)  # declared loadout keys only
     source: str = ""  # the role file, for error messages
     output_schema: str | None = None  # schema file name; None: free text
+    skills: list[str] = field(default_factory=list)  # routed when the lead routes none
+    workflow: str | None = None  # the workflow it was generated from (task_workflow.py)
 
 
 class SchemaError(Exception):
@@ -119,12 +131,16 @@ def _parse(name: str, text: str, source: str) -> Role:
         worktree=meta.get("worktree", "true").lower() != "false",
         provider=meta.get("provider") or None,
         model=meta.get("model") or None,
+        effort=meta.get("effort") or None,
+        advisor=meta.get("advisor") or None,
         # An empty value is kept so that it is reported, not read as "unrestricted".
         loadout={key: meta[key] for key in LOADOUT_KEYS if key in meta},
         source=source,
         output_schema=None
         if meta.get("output_schema", "none").lower() in ("", "none")
         else meta["output_schema"],
+        skills=[name.strip() for name in meta.get("skills", "").split(",") if name.strip()],
+        workflow=meta.get("workflow") or None,
     )
 
 
@@ -169,8 +185,11 @@ def output_schema(role: Role, project_path: str | Path | None = None) -> dict | 
     return schema
 
 
-def load(name: str, project_path: str | Path | None = None) -> Role:
-    for path in _user_files(f"{name}.md", project_path):
+def load(name: str, project_path: str | Path | None = None, task_dir: Path | None = None) -> Role:
+    """The role `name`: from the task's roles (`task_dir`, task_workflow.py) first, then the
+    project's, the user's and the packaged ones. Raises KeyError for an unknown one."""
+    task_file = [task_dir / f"{name}.md"] if task_dir else []
+    for path in [*task_file, *_user_files(f"{name}.md", project_path)]:
         if path.is_file():
             return _parse(name, path.read_text(encoding="utf-8"), str(path))
     packaged = _packaged()

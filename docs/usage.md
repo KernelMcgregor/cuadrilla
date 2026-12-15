@@ -27,7 +27,7 @@ lists as `#12`. *Project lead* or *lead* is the agent with role `lead` of a proj
 | `openfleet service install/uninstall/status/logs` | dashboard as a background service |
 | `openfleet notices` | how the recent desktop notifications were shown, and why |
 | `openfleet ask <project> "…"` | message the project lead (creates it; `--provider` for a new one) |
-| `openfleet spawn -p <project> "…"` | start an agent (`-r` role, `-n` name, `--provider`, `--after`, `--share`, `--base`, `--capabilities`) |
+| `openfleet spawn -p <project> "…"` | start an agent (`-r` role, `-n` name, `--provider`, `--after`, `--share`, `--base`, `--capabilities`, `--plan`) |
 | `openfleet send <agent> "…"` | follow-up message, queued if the agent is busy |
 | `openfleet ps` | tree of projects and agents: state, model/effort, context, tokens, cost |
 | `openfleet status <agent>` | one agent: last result, queue, context, capabilities, commits and changes |
@@ -48,6 +48,7 @@ lists as `#12`. *Project lead* or *lead* is the agent with role `lead` of a proj
 | `openfleet --version`, `openfleet version [--check]` | the version, the kind of install, a check for a newer release |
 | `openfleet upgrade` | prepare an upgrade: backup, the command for this install, what to restart |
 | `openfleet roles` | available roles |
+| `openfleet workflow list/show` | workflow files: the ones the lookup finds, and one resolved and validated |
 
 ## Command reference
 
@@ -258,7 +259,7 @@ Details: [desktop.md](desktop.md).
 ```sh
 openfleet spawn TASK -p PROJECT [-n NAME] [-r ROLE] [--provider P] [--model M] [--effort E]
            [--worktree|--no-worktree] [--share AGENT] [--base REF_OR_AGENT]
-           [--after AGENT_OR_RUN ...] [--permission MODE] [--capabilities LIST]
+           [--after AGENT_OR_RUN ...] [--permission MODE] [--capabilities LIST] [--plan]
 openfleet ask PROJECT MESSAGE [--provider P]
 openfleet send AGENT MESSAGE [--after AGENT_OR_RUN ...]
 ```
@@ -278,6 +279,8 @@ openfleet send AGENT MESSAGE [--after AGENT_OR_RUN ...]
   capabilities, comma-separated: `"chrome"` turns one on, `"-chrome"` off
   ([capabilities.md](capabilities.md#turning-them-on-and-off)); one its provider does not
   support is kept, skipped in its turns, and `spawn` prints a `note: …` line about it.
+  `--plan` has the agent write a plan in plan mode first; you review it with `decide`
+  ([plans.md](plans.md)). Claude only.
 - `ask` sends a message to the project's lead, creating it on first use. `--provider` is the
   lead's provider when this message creates it (default: as for `spawn`); an existing lead
   keeps its own, and `ask` prints a `note: …` line about it, as for a fallback.
@@ -436,6 +439,21 @@ openfleet roles
 ```
 
 See [configuration.md](configuration.md).
+
+### Workflows
+
+```sh
+openfleet workflow list [-p PROJECT]
+openfleet workflow show NAME [-p PROJECT]
+```
+
+- `workflow list` lists the workflows the lookup finds, one line each: name, where it came
+  from (`repo`, `user` or `built-in`) and its description. A file that fails to load is
+  listed below as `broken:` with the reason.
+- `workflow show` resolves one workflow and validates it, then prints its roles and settings,
+  or fails with the file, the field and what is wrong.
+- `-p` looks in the project's `.agents/workflows/` first. The format, the lookup and the
+  checks: [workflows.md](workflows.md).
 
 ### Cost and budgets
 

@@ -8,11 +8,13 @@ import contextlib
 from pathlib import Path
 from typing import Any
 
-from . import app_open, board, decisions, desktop, git, providers
+from . import app_open, board, decisions, desktop, git, messages, plans, providers
+from . import workflows as workflow_files
 from .core import (
     access,
     availability,
     boards,
+    bus,
     compaction,
     costs,
     delivery,
@@ -247,14 +249,124 @@ class Orchestrator:
 
     def answer_decision(self, decision_id: int, answer: Any) -> dict[str, Any]:
         """Answer an open decision (an option number picks that option); the answer goes
-        to the agent as a user message."""
+        to the agent as a user message. A plan review's answer is checked and worded by
+        plans.prepare."""
+        asked = decisions.get(self.store, decision_id)
+        prepare = None
+        if asked is not None and asked.kind == plans.KIND:
+
+            def prepare(_: decisions.Decision, agent: Agent, given: Any) -> Any:
+                return plans.prepare(self.store, agent, given)
+
         try:
             decision, run_id = decisions.answer(
-                self.store, decision_id, answer, lambda agent_id, text: self.send(agent_id, text).id
+                self.store,
+                decision_id,
+                answer,
+                lambda agent_id, text: self.send(agent_id, text).id,
+                prepare,
             )
         except ValueError as exc:
             raise OrchestratorError(str(exc)) from None
         return {"decision": decision.to_dict(), "agent_id": decision.agent_id, "run_id": run_id}
+
+    def review_plan(
+        self, reviewer_id: str, agent_id: str, choice: str, comments: str = ""
+    ) -> dict[str, Any]:
+        """A lead's answer to the plan of a worker it spawned with `plan` (plans.py): one of
+        plans.CHOICES, with comments for Keep planning. Delivered as a message from the
+        lead, so that the lead hears when the worker is done."""
+        agent = self.agent(agent_id)
+        lead = plans.reviewer(self.store, agent)
+        if lead is None or lead.id != reviewer_id:
+            raise OrchestratorError(f"you do not review the plans of {agent_id}")
+        given = f"{choice}\n{comments}" if comments.strip() else choice
+        try:
+            run_id = plans.review(
+                self.store,
+                agent,
+                given,
+                f"your lead {reviewer_id}",
+                lambda target, text: self.send(target, text, sender=reviewer_id).id,
+            )
+        except ValueError as exc:
+            raise OrchestratorError(str(exc)) from None
+        return {"agent_id": agent.id, "run_id": run_id}
+
+    # -- messages (messages.py) -------------------------------------------
+
+    def post_message(
+        self,
+        sender_id: str,
+        recipient_id: str,
+        body: Any,
+        *,
+        project: str | None = None,
+        team_lead_id: str | None = None,
+        attachment_path: str | None = None,
+        mode: str = messages.QUEUED,
+        contract: bool = False,
+    ) -> messages.Message:
+        try:
+            return messages.add(
+                self.store,
+                sender_id=sender_id,
+                recipient_id=recipient_id,
+                body=body,
+                project=project,
+                team_lead_id=team_lead_id,
+                attachment_path=attachment_path,
+                mode=mode,
+                contract=contract,
+            )
+        except ValueError as exc:
+            raise OrchestratorError(str(exc)) from None
+
+    def inbox(self, recipient_id: str) -> list[messages.Message]:
+        return messages.undelivered(self.store, recipient_id)
+
+    def mark_messages_delivered(self, message_ids: list[int], run_id: int) -> int:
+        return messages.mark_delivered(self.store, message_ids, run_id)
+
+    def withdraw_message(self, message_id: int, sender_id: str | None = None) -> bool:
+        return messages.withdraw(self.store, message_id, sender_id)
+
+    def team_messages(self, team_lead_id: str) -> list[messages.Message]:
+        return messages.team_listing(self.store, team_lead_id)
+
+    # -- the bus as agents use it (core/bus.py) ----------------------------
+
+    def post_to_team(
+        self,
+        sender_id: str | None,
+        recipient_id: str,
+        body: Any,
+        *,
+        blocking: bool = False,
+        attachment: str | None = None,
+        contract: bool = False,
+    ) -> messages.Message:
+        return bus.post(
+            self,
+            sender_id,
+            recipient_id,
+            body,
+            blocking=blocking,
+            attachment=attachment,
+            contract=contract,
+        )
+
+    def read_inbox(self, agent_id: str | None) -> list[messages.Message]:
+        return bus.read_inbox(self, agent_id)
+
+    def team_of(self, agent_id: str | None) -> list[dict[str, Any]]:
+        return bus.team_view(self, agent_id)
+
+    def gets_lead_tools(self, agent: Agent) -> bool:
+        """Whether the agent's MCP server keeps the lead tools (access.is_lead): an unreadable
+        role does not. The facade's own `is_lead` (core/archive.py) counts one as a lead, so
+        that archiving errs towards keeping."""
+        return access.is_lead(self, agent)
 
     # -- task board (board.py) --------------------------------------------
 
@@ -354,6 +466,22 @@ class Orchestrator:
     # -- the supported harnesses and their availability (core/availability.py)
 
     provider_list = availability.provider_list
+
+    # -- workflow files (workflows.py) ----------------------------------
+
+    def workflows(
+        self, project: str | None = None
+    ) -> tuple[list[workflow_files.Workflow], list[workflow_files.Problem]]:
+        """Every workflow the lookup finds for `project` (or outside any project), and the
+        files that failed to load."""
+        return workflow_files.available(self.project(project).path if project else None)
+
+    def workflow(self, name: str, project: str | None = None) -> workflow_files.Workflow:
+        """The workflow `name` as the lookup resolves it, validated."""
+        try:
+            return workflow_files.find(name, self.project(project).path if project else None)
+        except workflow_files.WorkflowError as exc:
+            raise OrchestratorError(str(exc)) from None
 
     # -- settings (core/setup.py) ----------------------------------------
 

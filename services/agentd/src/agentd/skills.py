@@ -1,0 +1,219 @@
+"""The skill registry: an index of every skill an agent could be given, kept out of every agent's
+always-on context, so that skills can be routed per agent (docs/configuration.md#skill-registry).
+
+Sources, in this order (each skill is a folder holding a SKILL.md):
+  repo      <project>/.claude/skills/<name>/ and <project>/.agents/skills/<name>/  trust: yours
+  user      <Claude user dir>/skills/<name>/ (config.claude_user_dir)               trust: yours
+  vendored  <project>/.agents/skills/vendor/<set>/, at any depth                    trust: below
+
+A vendored set may carry vendor.toml: `upstream` (where it came from), `commit` (the pinned
+one) and `reviewed` (the names of the skills someone has reviewed, which are `reviewed`). Every
+other vendored skill is `unreviewed` and is never routed to an agent automatically.
+
+A skill that cannot be read (no frontmatter, bad YAML, a missing name or description, a name
+that differs from its folder) is left out and reported under `problems`, so one broken skill
+does not hide the rest. The registry is written to <project>/.agents/skills/registry.json.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import tomllib
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from . import config
+
+VERSION = 1
+SKILL_FILE = "SKILL.md"
+MANIFEST = "vendor.toml"
+# The frontmatter fields of the Agent Skills format (agentskills.io); any other key is one only
+# some tools read, such as Claude Code's `paths`, `model` or `context`.
+STANDARD_KEYS = {"name", "description", "license", "compatibility", "metadata", "allowed-tools"}
+
+
+@dataclass
+class Skill:
+    name: str
+    description: str
+    tags: list[str]
+    paths: list[str]  # file globs the skill applies to (Claude Code's `paths`)
+    tokens: int  # an estimate of the body's size: characters / 4
+    file: str  # relative to the project, or `~/…` under the user folder
+    source: dict[str, Any]  # kind: repo, user or vendored; vendored adds set, upstream, commit
+    trust: str  # yours, reviewed or unreviewed
+    claude_only: list[str]  # frontmatter keys outside the Agent Skills format
+
+
+@dataclass
+class Problem:
+    file: str
+    reason: str
+
+
+@dataclass
+class Registry:
+    skills: list[Skill] = field(default_factory=list)
+    problems: list[Problem] = field(default_factory=list)
+
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "version": VERSION,
+            "skills": [asdict(skill) for skill in self.skills],
+            "problems": [asdict(problem) for problem in self.problems],
+        }
+
+
+@dataclass
+class _Vendor:
+    name: str
+    upstream: str | None = None
+    commit: str | None = None
+    reviewed: frozenset[str] = frozenset()
+
+
+def scan(project: Path, user_dir: Path | None = None) -> Registry:
+    """Every skill of `project`, of the user's skills folder (`user_dir`, default
+    <config.claude_user_dir()>/skills) and of the project's vendored sets."""
+    project = Path(project)
+    user_dir = config.claude_user_dir() / "skills" if user_dir is None else Path(user_dir)
+    agents_skills = project / ".agents" / "skills"
+    registry = Registry()
+
+    def label(path: Path, root: Path, prefix: str) -> str:
+        return prefix + path.relative_to(root).as_posix()
+
+    for root in (project / ".claude" / "skills", agents_skills):
+        for path in _skill_files(root, nested=False):
+            _add(registry, path, label(path, project, ""), {"kind": "repo"}, "yours")
+    for path in _skill_files(user_dir, nested=False):
+        _add(registry, path, label(path, user_dir, "~/"), {"kind": "user"}, "yours")
+    vendor_root = agents_skills / "vendor"
+    for set_dir in sorted(_dirs(vendor_root)):
+        vendor = _vendor(set_dir, project, registry)
+        source = {
+            "kind": "vendored",
+            "set": vendor.name,
+            "upstream": vendor.upstream,
+            "commit": vendor.commit,
+        }
+        for path in _skill_files(set_dir, nested=True):
+            trust = "reviewed" if path.parent.name in vendor.reviewed else "unreviewed"
+            _add(registry, path, label(path, project, ""), source, trust)
+    return registry
+
+
+def write(project: Path, registry: Registry) -> Path:
+    """Write the registry to <project>/.agents/skills/registry.json and return its path."""
+    path = Path(project) / ".agents" / "skills" / "registry.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(registry.to_json(), indent=2) + "\n", encoding="utf-8")
+    return path
+
+
+def body(path: Path) -> str:
+    """The text of a SKILL.md after its frontmatter. Raises ValueError on one that has none."""
+    return _frontmatter(path.read_text(encoding="utf-8"))[1].strip()
+
+
+def _dirs(root: Path) -> list[Path]:
+    return [p for p in root.iterdir() if p.is_dir()] if root.is_dir() else []
+
+
+def _skill_files(root: Path, *, nested: bool) -> list[Path]:
+    """The SKILL.md of each skill folder directly under `root` (or at any depth when `nested`),
+    leaving out vendor/, whose sets are scanned on their own."""
+    if nested:
+        return sorted(root.rglob(SKILL_FILE))
+    return sorted(
+        p / SKILL_FILE for p in _dirs(root) if p.name != "vendor" and (p / SKILL_FILE).is_file()
+    )
+
+
+def _vendor(set_dir: Path, project: Path, registry: Registry) -> _Vendor:
+    manifest = set_dir / MANIFEST
+    if not manifest.is_file():
+        return _Vendor(set_dir.name)
+    try:
+        data = tomllib.loads(manifest.read_text(encoding="utf-8"))
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
+        file = manifest.relative_to(project).as_posix()
+        registry.problems.append(Problem(file, f"{MANIFEST} is not valid TOML: {exc}"))
+        return _Vendor(set_dir.name)
+    reviewed = data.get("reviewed")
+    return _Vendor(
+        set_dir.name,
+        upstream=_text(data.get("upstream")),
+        commit=_text(data.get("commit")),
+        reviewed=frozenset(_list(reviewed)),
+    )
+
+
+def _text(value: object) -> str | None:
+    return str(value) if value not in (None, "") else None
+
+
+def _add(registry: Registry, path: Path, file: str, source: dict, trust: str) -> None:
+    try:
+        meta, body = _frontmatter(path.read_text(encoding="utf-8"))
+        name, description = _required(meta, path.parent.name)
+    except ValueError as exc:
+        registry.problems.append(Problem(file, str(exc)))
+        return
+    metadata = meta.get("metadata") if isinstance(meta.get("metadata"), dict) else {}
+    registry.skills.append(
+        Skill(
+            name=name,
+            description=description,
+            tags=_list(metadata.get("tags", meta.get("tags"))),
+            paths=_list(meta.get("paths")),
+            tokens=math.ceil(len(body.strip()) / 4),
+            file=file,
+            source=dict(source),
+            trust=trust,
+            claude_only=sorted(str(key) for key in meta if key not in STANDARD_KEYS),
+        )
+    )
+
+
+def _frontmatter(text: str) -> tuple[dict, str]:
+    """The YAML frontmatter as a mapping, and the body after it."""
+    lines = text.splitlines(keepends=True)
+    if not lines or lines[0].strip() != "---":
+        raise ValueError("no frontmatter: SKILL.md must start with a --- line")
+    end = next((i for i, line in enumerate(lines[1:], 1) if line.strip() == "---"), None)
+    if end is None:
+        raise ValueError("no frontmatter: no closing --- line")
+    try:
+        meta = yaml.safe_load("".join(lines[1:end]))
+    except yaml.YAMLError as exc:
+        raise ValueError(f"frontmatter is not valid YAML: {exc}") from None
+    if not isinstance(meta, dict):
+        raise ValueError("frontmatter is not a mapping")
+    return meta, "".join(lines[end + 1 :])
+
+
+def _required(meta: dict, folder: str) -> tuple[str, str]:
+    name, description = meta.get("name"), meta.get("description")
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("missing name")
+    if not isinstance(description, str) or not description.strip():
+        raise ValueError("missing description")
+    if name.strip() != folder:
+        raise ValueError(f"name {name.strip()!r} does not match its folder {folder!r}")
+    return name.strip(), " ".join(description.split())
+
+
+def _list(value: object) -> list[str]:
+    """A YAML list, or a comma-separated string, as a list of non-empty strings."""
+    if isinstance(value, str):
+        items: list = value.split(",")
+    elif isinstance(value, list):
+        items = value
+    else:
+        return []
+    return [str(item).strip() for item in items if str(item).strip()]

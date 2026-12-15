@@ -121,6 +121,9 @@ class CodexProvider:
             argv += ["-c", "mcp_servers.orch.tool_timeout_sec=3600"]
             # Without the user's approvals_reviewer, exec rejects MCP calls that need approval.
             argv += ["-c", 'mcp_servers.orch.default_tools_approval_mode="approve"']
+            if not ctx.lead:  # the messaging tools only
+                tools = _toml(list(kit.MESSAGING_TOOLS))
+                argv += ["-c", f"mcp_servers.orch.enabled_tools={tools}"]
         if ctx.compact_below:
             argv += ["-c", f"model_auto_compact_token_limit={int(ctx.compact_below)}"]
         if ctx.output_schema:
