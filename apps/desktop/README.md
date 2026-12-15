@@ -150,14 +150,17 @@ chooses which.
   its checks (passed, failed, running) and its count of unresolved review threads.
 
 The pull requests come from the host of the repo's `origin` remote: GitHub (`github.com`) or
-GitLab (`gitlab.com`, or a host whose name has `gitlab` in it), through
+GitLab (`gitlab.com`, or a host with `gitlab` as one of its labels, such as
+`gitlab.example.com`), through
 [`packages/forge`](../../packages/forge) with the token of your `gh` or `glab` sign-in. They
 are read at most once a minute per project. Without a remote, a sign-in or a supported host,
 the panel says so and still draws the graph.
 
 The main process reads the graph with `git` (`src/main/git.ts`) in the project's repo, which it
 finds by name in the live state. The renderer never names a path. It reads the latest 500
-commits, and says so when there are more. The graph is read again when the project changes, or
+commits, and says so when there are more. A branch whose head is older than that still shows in
+the branch list, but its agents get no badge on the graph. If reading the graph again fails, the
+last graph stays, with the error above it. The graph is read again when the project changes, or
 when an agent's branch or status changes, which is when commits land. Its reads take no
 optional locks (`GIT_OPTIONAL_LOCKS=0`), so they never hold up an agent's commit.
 

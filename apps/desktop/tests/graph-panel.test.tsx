@@ -163,6 +163,15 @@ describe("GraphPanel", () => {
     await waitFor(() => expect(readGraph).toHaveBeenCalledTimes(2));
   });
 
+  it("keeps the last graph when reading it again fails", async () => {
+    show(live([LEAD]));
+    await screen.findByText("c6 work");
+    readGraph.mockRejectedValue(new Error("git log failed"));
+    act(() => pushState(live([{ ...LEAD, status: "done" }])));
+    expect(await screen.findByText("git log failed")).toBeTruthy();
+    expect(screen.getByText("c6 work")).toBeTruthy();
+  });
+
   it("switches between projects", async () => {
     const state = live([LEAD]);
     state.projects.push({

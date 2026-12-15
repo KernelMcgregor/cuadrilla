@@ -16,8 +16,13 @@ import { statusOf } from "../tasks/tree";
 import { useLiveState } from "../tasks/useLiveState";
 import { type BranchRow, branchRows, headsByCommit, toEntries } from "./overlay";
 
-type Read =
-  { kind: "loading" } | { kind: "ready"; graph: GitGraph } | { kind: "failed"; error: string };
+/** The last graph read, kept when a later read fails, and the last read's error. */
+interface Read {
+  graph: GitGraph | null;
+  error: string | null;
+}
+
+const UNREAD: Read = { graph: null, error: null };
 
 const prefersDark = () =>
   typeof window.matchMedia === "function" &&
@@ -26,7 +31,7 @@ const prefersDark = () =>
 export function GraphPanel() {
   const { state, running } = useLiveState();
   const [chosen, setChosen] = useState<string | null>(null);
-  const [read, setRead] = useState<Read>({ kind: "loading" });
+  const [read, setRead] = useState<Read>(UNREAD);
   const [pulls, setPulls] = useState<PullsResult | null>(null);
 
   const projects = state?.projects ?? [];
@@ -47,14 +52,14 @@ export function GraphPanel() {
     let cancelled = false;
     window.openfleet.git
       .graph(projectName)
-      .then((graph) => !cancelled && setRead({ kind: "ready", graph }))
+      .then((graph) => !cancelled && setRead({ graph, error: null }))
       .catch(
         (error: unknown) =>
           !cancelled &&
-          setRead({
-            kind: "failed",
+          setRead((last) => ({
+            graph: last.graph,
             error: error instanceof Error ? error.message : String(error),
-          }),
+          })),
       );
     // The pull requests come on their own: a host that is slow or out of reach holds up nothing.
     window.openfleet.git
@@ -78,7 +83,7 @@ export function GraphPanel() {
             value={project.name}
             onChange={(event) => {
               setChosen(event.target.value);
-              setRead({ kind: "loading" });
+              setRead(UNREAD);
               setPulls(null);
             }}
           >
@@ -90,14 +95,16 @@ export function GraphPanel() {
           </select>
         </label>
       )}
-      {read.kind === "loading" && <p className="placeholder">Reading the graph…</p>}
-      {read.kind === "failed" && (
+      {read.graph === null && read.error === null && (
+        <p className="placeholder">Reading the graph…</p>
+      )}
+      {read.error !== null && (
         <p className="error" role="alert">
           {read.error}
         </p>
       )}
       {pulls !== null && !pulls.ok && <p className="notice">{pulls.error}</p>}
-      {read.kind === "ready" && (
+      {read.graph !== null && (
         <Graph
           project={project.name}
           graph={read.graph}
