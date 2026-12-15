@@ -9,6 +9,46 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- The desktop app's Terminal panel: **Open terminal** in an agent's menu opens a shell in its
+  worktree, one per agent, as a tab. The shells run in the app's main process, so a reload of
+  the window keeps them and their output; a tab is marked when its terminal asks for attention
+  (OSC 9 or OSC 777).
+- Take-over in the desktop app: **Take over** in an agent's menu continues its conversation
+  in a terminal (`claude --resume`) while its turns wait; **Hand back**, leaving the CLI,
+  closing the tab or quitting the app gives it back, and the queued turns run in order.
+- The desktop app's Token ledger panel: the recorded spend per task, agent and day, the week's
+  spend against a weekly limit you enter in USD, and a flag for a lead whose context keeps
+  growing ([apps/desktop/README.md](apps/desktop/README.md)). The service gives it through
+  `GET /api/ledger`, and keeps the limit as the global setting `weekly_limit_usd`.
+- Take-over: `openfleet attach` now pauses the agent while you drive its session, so no
+  headless turn starts alongside you; messages queue and run in order when you leave. The
+  state shows `paused_by_user`, `POST /api/agents/{id}/takeover` and `/handback` do the same
+  for the desktop app, and `openfleet handback` clears a take-over left behind.
+- `GET /api/live`: the dashboard's state, and with `?agent=` an agent's new events, pushed as
+  server-sent events when they change, for the desktop app; a client that reconnects with its
+  `Last-Event-ID` gets only what changed since.
+- The desktop app's first skeleton in `apps/desktop/` (Electron, TypeScript and React):
+  `pnpm dev` opens a window that shows the service's health. The app uses a running service
+  of the same `ORCH_HOME`, starts one when none answers and restarts it when it dies
+  ([apps/desktop/README.md](apps/desktop/README.md)). In development it refuses to start
+  unless `ORCH_HOME` and `OPENFLEET_SERVICE_PORT` name a home other than `~/.orchestrator`
+  and a port other than 8787.
+- The desktop app's IDE layout: tasks and issues on the left, tabs for session, terminal,
+  preview, graph and pull request in the centre, and message bus, token ledger, questions and
+  memory on the right. Columns resize, panels fold and move between areas (drag them, or use
+  their "⋯" menu), and the arrangement is saved in `<ORCH_HOME>/desktop/layouts/`. The panels
+  are placeholders until their screens are built.
+- The desktop app's way to the service, for the IDE's screens. Its main process calls a few
+  routes on the window's behalf: the state, spawning an agent, and an agent's stop, compact,
+  archive and model. It refuses any other route. While the service runs, it reads the live
+  state (`GET /api/live`) and passes each change to the windows
+  ([apps/desktop/README.md](apps/desktop/README.md)).
+- The desktop app's Tasks panel shows each project's agents as a live tree. Each agent shows a
+  status dot, its model, how full its context is, and a "Waiting on you" badge while it has a
+  question open. Its `⋯` menu stops, compacts or archives it, or changes its model and effort.
+- The desktop app's New task dialog starts a task in a registered project, from free text and a
+  base branch: a lead agent in a worktree of its own. The workflow is the default until
+  workflow files exist.
 - OpenCode (`opencode`, 2.2.3 or later; tested with 2.3.2) is the third supported harness,
   after Claude Code and Codex: projects and agents can run on it, and `spartito providers`
   checks its version, lists its models (outside any project) and reads which providers are

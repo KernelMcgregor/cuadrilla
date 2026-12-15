@@ -94,6 +94,8 @@ def view(
     `last_run.result_file` (the full final answer on disk) and `queue` (the waiting
     runs: id, kind, sender, created_at, prompt preview).
     `children_running` is how many descendants have a queued or running turn.
+    `paused_by_user`: the user has the agent taken over (core/takeover.py), since
+    `paused_at` (null otherwise); no turn of it starts until it is handed back.
     `capabilities`: the names the next turn has (with `detail` the breakdown of each one:
     capabilities.Resolution.breakdown).
     `context`: how full the conversation is (see context_view and _context: with the
@@ -115,6 +117,7 @@ def view(
         result = result[:result_limit] + "… [truncated]"
     totals = timeline.totals()
     granted = capabilities.resolve(orch.store, agent)
+    paused = orch.store.paused(agent.id)
     view = {
         "id": agent.id,
         "project": agent.project,
@@ -129,6 +132,8 @@ def view(
         "cwd": agent.cwd,
         "session_id": agent.session_id,
         "queued_runs": len(active),
+        "paused_by_user": paused is not None,
+        "paused_at": paused and paused["paused_at"],
         "children_running": orch.store.active_descendants(agent.id),
         "runs": len(runs),
         "cost_usd": totals.cost or 0,

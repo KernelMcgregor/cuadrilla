@@ -1,0 +1,618 @@
+:root {
+  color-scheme: light dark;
+  --bg: #fafafa;
+  --panel: #ffffff;
+  --fg: #1d1d1f;
+  --muted: #6e6e73;
+  --line: #d9d9de;
+  --accent: #0a64d8;
+  --ok: #1a7f37;
+  --busy: #9a6700;
+  --bad: #cf222e;
+  font-family: system-ui, sans-serif;
+  font-size: 13px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1c1c1e;
+    --panel: #242426;
+    --fg: #f2f2f7;
+    --muted: #98989d;
+    --line: #3a3a3c;
+    --accent: #4c9aff;
+    --ok: #3fb950;
+    --busy: #d29922;
+    --bad: #f85149;
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.app {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100%;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.topbar h1 {
+  font-size: 14px;
+  margin: 0;
+}
+
+.topbar button {
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 2px 8px;
+}
+
+.placeholder {
+  color: var(--muted);
+  margin: 12px;
+}
+
+/* The three areas and the two splitters between them; the columns come from the layout. */
+.shell {
+  display: grid;
+  min-height: 0;
+}
+
+.area {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  background: var(--panel);
+}
+
+.splitter {
+  cursor: col-resize;
+  background: var(--line);
+  touch-action: none;
+}
+
+.splitter:hover,
+.splitter:focus-visible {
+  background: var(--accent);
+  outline: none;
+}
+
+/* Side columns: stacked panels with folding headers. */
+.side {
+  display: flex;
+  flex-direction: column;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.panel.folded {
+  flex: 0 0 auto;
+}
+
+.panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px 2px 8px;
+  cursor: grab;
+}
+
+.panel h2 {
+  margin: 0;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.panel h2 button {
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  cursor: pointer;
+  color: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+}
+
+.panel h2 button::before {
+  content: "▾ ";
+}
+
+.panel h2 button[aria-expanded="false"]::before {
+  content: "▸ ";
+}
+
+.panel .body {
+  overflow: auto;
+  min-height: 0;
+}
+
+/* The centre: tabs over one panel. */
+.centre {
+  display: flex;
+  flex-direction: column;
+}
+
+.tabs {
+  display: flex;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+
+.tabs [role="tab"] {
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 6px 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.tabs [role="tab"][aria-selected="true"] {
+  color: var(--fg);
+  border-bottom-color: var(--accent);
+}
+
+.tabpanel {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  position: relative;
+}
+
+.tabpanel .toolbar {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+
+/* A "⋯" menu: a panel's Move menu, an agent's actions. */
+.menu {
+  position: relative;
+}
+
+.icon {
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  padding: 0 6px;
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.icon:hover {
+  background: var(--line);
+}
+
+.menu [role="menu"] {
+  position: absolute;
+  right: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  margin: 2px 0 0;
+  padding: 4px 0;
+  min-width: 140px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.15);
+}
+
+.menu [role="menuitem"] {
+  background: none;
+  border: 0;
+  text-align: left;
+  padding: 4px 12px;
+  cursor: pointer;
+}
+
+.menu [role="menuitem"]:hover,
+.menu [role="menuitem"]:focus-visible {
+  background: var(--line);
+}
+
+/* The Tasks panel: each project's agents as a tree. */
+.tasks-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 0 8px;
+}
+
+/* A modal dialog over the whole window, such as New task. */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 0.3);
+}
+
+.dialog {
+  width: min(480px, calc(100vw - 32px));
+  padding: 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 8px 32px rgb(0 0 0 / 0.25);
+}
+
+.dialog h2 {
+  margin: 0 0 12px;
+  font-size: 15px;
+}
+
+.dialog form {
+  display: grid;
+  gap: 10px;
+}
+
+.dialog label {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+}
+
+.dialog input,
+.dialog select,
+.dialog textarea {
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 4px 6px;
+}
+
+.dialog .buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.dialog .error {
+  margin: 0;
+  color: var(--bad);
+}
+
+.tasks[data-stale="true"] .agents {
+  opacity: 0.6;
+}
+
+.tasks .stale {
+  margin: 0 0 8px;
+  color: var(--busy);
+}
+
+.project h3 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.agents {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+
+.agent .line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+}
+
+.agent .name {
+  font-weight: 600;
+}
+
+.agent .role,
+.agent .model,
+.agent .context {
+  color: var(--muted);
+}
+
+.agent .menu {
+  margin-left: auto;
+}
+
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.dot[data-status="running"],
+.dot[data-status="idle"] {
+  background: var(--busy);
+}
+
+.dot[data-status="waiting"] {
+  background: var(--accent);
+}
+
+.dot[data-status="done"] {
+  background: var(--ok);
+}
+
+.dot[data-status="failed"] {
+  background: var(--bad);
+}
+
+.dot[data-status="stopped"] {
+  box-sizing: border-box;
+  border: 1.5px solid var(--muted);
+  background: none;
+}
+
+.badge {
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--panel);
+  font-size: 11px;
+}
+
+.agent .ask,
+.agent .model-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 4px 14px;
+}
+
+.agent .ask p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.agent .error {
+  margin: 2px 0 4px 14px;
+  color: var(--bad);
+}
+
+/* The Token ledger panel: the week, the flags and the spend table. */
+.ledger {
+  margin: 8px;
+}
+
+.ledger[data-stale="true"] .spend {
+  opacity: 0.6;
+}
+
+.ledger .stale {
+  margin: 0 0 8px;
+  color: var(--busy);
+}
+
+.ledger .error {
+  margin: 0 0 8px;
+  color: var(--bad);
+}
+
+.week h3 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.week p {
+  margin: 0 0 4px;
+}
+
+.week progress {
+  width: 100%;
+}
+
+.week form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 6px;
+  margin: 4px 0;
+}
+
+.week label {
+  display: grid;
+  gap: 2px;
+  color: var(--muted);
+}
+
+.week input {
+  width: 8em;
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 2px 6px;
+}
+
+.flags {
+  margin: 8px 0;
+  padding-left: 18px;
+  color: var(--busy);
+}
+
+.views {
+  display: flex;
+  gap: 4px;
+  margin: 8px 0;
+}
+
+.views [aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.spend {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.spend th,
+.spend td {
+  padding: 2px 6px;
+  text-align: right;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line);
+}
+
+.spend th[scope="row"],
+.spend thead th:first-child {
+  text-align: left;
+}
+
+.spend .project {
+  margin-left: 6px;
+  color: var(--muted);
+  font-weight: normal;
+}
+
+.spend tr[data-removed="true"] th {
+  color: var(--muted);
+}
+
+.spend tfoot th,
+.spend tfoot td {
+  font-weight: 600;
+  border-bottom: none;
+}
+
+/* The service's status along the bottom. */
+.statusbar {
+  padding: 4px 12px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.statusbar dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 0;
+}
+
+.statusbar dd {
+  margin: 0 8px 0 0;
+  color: var(--fg);
+}
+
+.running {
+  color: var(--ok);
+}
+
+.checking,
+.starting,
+.restarting {
+  color: var(--busy);
+}
+
+.statusbar .error {
+  color: var(--bad);
+}
+
+/* The Terminal panel: a tab per terminal, then the selected one filling the rest. */
+.terminals {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.terminal-tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+
+.terminal-tab {
+  display: flex;
+  align-items: center;
+}
+
+.terminal-tab button {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  padding: 4px 6px;
+}
+
+.terminal-tab[data-selected="true"] button {
+  color: var(--fg);
+}
+
+.terminal-tab .attention {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--busy);
+}
+
+.terminal-tab .exited {
+  color: var(--muted);
+}
+
+.terminal-view {
+  flex: 1;
+  min-height: 0;
+  padding: 4px;
+  background: #000;
+}
+
+.terminal-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.terminal-bar .error {
+  margin: 0;
+}

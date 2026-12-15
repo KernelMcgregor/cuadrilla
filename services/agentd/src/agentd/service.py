@@ -21,11 +21,13 @@ from .core import (
     launcher,
     lifecycle,
     reads,
+    takeover,
     upgrade,
     views,
 )
 from .core import archive as archiving
 from .core import code_view as code_views
+from .core import ledger as ledgers
 from .core import mcp as mcp_entries
 from .core import notices as notice_reads
 from .core import setup as agent_setup
@@ -182,6 +184,11 @@ class Orchestrator:
         queues the notifications that are due (see core/lifecycle.run_ended). Never raises:
         the caller is ending a run and must not fail because of this."""
         lifecycle.run_ended(self.store, run_id, agent_id, self._launch, recheck)
+
+    # -- take-over (core/takeover.py) -------------------------------------
+
+    take_over = takeover.take_over
+    hand_back = takeover.hand_back
 
     # -- decisions (decisions.py) -----------------------------------------
 
@@ -415,6 +422,11 @@ class Orchestrator:
     budget_list = costs.budget_list
     set_budget = costs.set_budget
     remove_budget = costs.remove_budget
+
+    # -- the token ledger (core/ledger.py) ----------------------------------
+
+    ledger = ledgers.ledger
+    set_weekly_limit = ledgers.set_weekly_limit
 
     # -- notices: pages, openfleet's window and posting process (core/notices.py) --
 
