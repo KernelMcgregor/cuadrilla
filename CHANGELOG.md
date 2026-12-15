@@ -29,6 +29,10 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   running at once, and, when `team.hard_slice_worker` is false, a `hard-worker` or a model
   stronger than the workflow's worker, saying why
   ([workflows.md](docs/workflows.md#team-limits)).
+- Message bus settings from the workflow. A task's `messaging.cap_chars`,
+  `messaging.blocking_budget`, `messaging.scope` (`task` lets any agent of the task message any
+  other) and `messaging.digest` apply to its agents, held within safe bounds
+  ([workflows.md](docs/workflows.md#message-bus)).
 - Plan review. `openfleet spawn --plan` (and `spawn_agent(plan: true)`) has an agent plan
   first, in Claude Code's plan mode. Its plan, with the required sections, goes to
   `.agents/tasks/<task>/plans/`, and you approve it, approve it with your edits, or send it
@@ -39,6 +43,13 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   message its parent and siblings, and a lead every agent below it; a body is at most 2,000
   characters (longer ones go in a file under `.agents/notes/`), and a worker may send 5
   blocking messages ([agents.md](docs/agents.md#messages)).
+- Message delivery. Waiting messages are put at the start of the recipient's next turn,
+  each exactly once; a blocking message starts a turn, and one to a worker that has finished
+  its task goes to its lead ([agents.md](docs/agents.md#messages)).
+- A digest of team messages for leads. When a lead's agents finish, the notification lists,
+  for each, how many messages it sent and received during that work, its contract questions
+  and whether it spent its blocking messages; every message is in full in a `messages.md`
+  file the notification names ([agents.md](docs/agents.md#notifications)).
 - File ownership in a shared worktree. `spawn_agent` takes `owned_paths`, the paths a worker
   may edit in the worktree it shares with its lead; Write and Edit outside them are refused as
   they happen, with the reason (Claude only, by a `PreToolUse` hook)

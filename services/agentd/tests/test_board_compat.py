@@ -45,7 +45,7 @@ LEAD_EXTRA_CHARS["send_message"] = 70  # `capabilities`, and that it stays
 LEAD_EXTRA_CHARS["withdraw_decision"] = 11  # whose decisions a lead withdraws
 LEAD_EXTRA_CHARS["delete_board_item"] = 258  # the whole tool, as listed
 # The messaging tools, whole, as listed: all a worker's listing holds.
-MESSAGING_CHARS = {"post_message": 516, "read_inbox": 153, "list_team": 168}
+MESSAGING_CHARS = {"post_message": 514, "read_inbox": 153, "list_team": 168}
 LEAD_EXTRA_CHARS.update(MESSAGING_CHARS)
 # Master's add_project and ask_project_lead as listed (560 + 712): only the orchestrator gets
 # them since the provider choice (they always refused other agents). Taken off master's

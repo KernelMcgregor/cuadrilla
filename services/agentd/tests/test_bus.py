@@ -11,7 +11,6 @@ from dataclasses import dataclass
 import pytest
 
 from agentd import mcp_server, messages
-from agentd.core import bus
 from agentd.models import RunStatus
 from agentd.service import ORCHESTRATOR_ID, Orchestrator, OrchestratorError
 
@@ -54,6 +53,12 @@ def teams(orch: Orchestrator, project: str, tmp_path, repo) -> Teams:
         foreign_lead=foreign_lead,
         foreign_worker=agent(orch, elsewhere, "y", "worker", foreign_lead),
     )
+
+
+@pytest.fixture(autouse=True)
+def no_runners(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A blocking message queues a turn (test_message_delivery.py); none starts here."""
+    monkeypatch.setattr(Orchestrator, "_launch", lambda self, run: None)
 
 
 @pytest.fixture
@@ -175,9 +180,9 @@ def test_a_body_of_2000_characters_is_sent_and_a_longer_one_refused(
     orch: Orchestrator, teams: Teams, as_agent
 ) -> None:
     as_agent(teams.a)
-    assert mcp_server.post_message(teams.b, "x" * bus.MAX_BODY)["id"]
+    assert mcp_server.post_message(teams.b, "x" * messages.MAX_BODY)["id"]
     with pytest.raises(OrchestratorError, match=r"2000 characters.*\.agents/notes/"):
-        mcp_server.post_message(teams.b, "x" * (bus.MAX_BODY + 1))
+        mcp_server.post_message(teams.b, "x" * (messages.MAX_BODY + 1))
     assert len(messages.undelivered(orch.store, teams.b)) == 1
 
 
@@ -195,14 +200,14 @@ def test_a_worker_has_five_blocking_messages_then_is_told_to_ask_its_lead(
     orch: Orchestrator, teams: Teams, as_agent
 ) -> None:
     as_agent(teams.a)
-    for _ in range(bus.BLOCKING_BUDGET):
+    for _ in range(messages.BLOCKING_BUDGET):
         mcp_server.post_message(teams.b, "blocked on you", blocking=True)
     mcp_server.post_message(teams.b, "queued ones do not count")
     with pytest.raises(OrchestratorError, match="ask your lead"):
         mcp_server.post_message(teams.b, "one more", blocking=True)
 
     sent = messages.undelivered(orch.store, teams.b)
-    assert [m.mode for m in sent].count(messages.BLOCKING) == bus.BLOCKING_BUDGET
+    assert [m.mode for m in sent].count(messages.BLOCKING) == messages.BLOCKING_BUDGET
     as_agent(teams.b)  # the budget is the sender's own
     assert mcp_server.post_message(teams.a, "mine", blocking=True)["id"]
 
@@ -213,7 +218,7 @@ def test_a_withdrawn_blocking_message_gives_its_place_back(
     as_agent(teams.a)
     ids = [
         mcp_server.post_message(teams.b, "blocked", blocking=True)["id"]
-        for _ in range(bus.BLOCKING_BUDGET)
+        for _ in range(messages.BLOCKING_BUDGET)
     ]
     assert orch.withdraw_message(ids[0], teams.a)
     assert mcp_server.post_message(teams.b, "again", blocking=True)["id"]
@@ -221,7 +226,7 @@ def test_a_withdrawn_blocking_message_gives_its_place_back(
 
 def test_a_lead_has_no_blocking_budget(teams: Teams, as_agent) -> None:
     as_agent(teams.lead)
-    for _ in range(bus.BLOCKING_BUDGET + 2):
+    for _ in range(messages.BLOCKING_BUDGET + 2):
         mcp_server.post_message(teams.a, "do this first", blocking=True)
 
 
