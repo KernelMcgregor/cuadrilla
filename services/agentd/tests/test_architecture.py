@@ -37,6 +37,7 @@ LAYERS = {
     "notify": "domain",  # notification rules; its run SQL moves to the store in task 6
     "board": "domain",  # self-contained feature owning its table
     "decisions": "domain",  # self-contained feature owning its table
+    "messages": "domain",  # self-contained feature owning its table
     "capabilities": "domain",  # the registry of agent capabilities and their resolution
     "mcp": "domain",  # MCP servers added in openfleet: entries, checks, what is shown
     "skills": "domain",  # the skill registry: every skill an agent could be routed
@@ -50,6 +51,7 @@ LAYERS = {
     "app_open": "infra",  # requests to the open window of `openfleet app`
     "autostart": "infra",  # launchd agent and systemd user unit for `openfleet web`
     "memory_guard": "infra",  # hook script used by the Claude provider
+    "ownership_guard": "infra",  # hook script used by the Claude provider
 }
 # The runner is a process entry point that uses the core (core/lifecycle); the core starts it
 # by command line (core/launcher), never by import.

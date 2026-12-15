@@ -1,0 +1,154 @@
+"""Messages between agents: an inbox that waits for the recipient's next turn instead of
+starting one (table `messages`).
+
+A message is added for one recipient and stays undelivered until a run takes it
+(`mark_delivered`, with that run's id), or its sender withdraws it first. Delivered and
+withdrawn messages stay in the table: `team_listing` shows a lead the whole team's traffic.
+This module only stores them; who may message whom and the limits on a message are the
+callers' rules.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Iterable
+from dataclasses import asdict, dataclass
+from typing import Any
+
+from .store import Store, now
+
+QUEUED, BLOCKING = "queued", "blocking"
+MODES = (QUEUED, BLOCKING)
+
+
+@dataclass
+class Message:
+    id: int
+    sender_id: str
+    recipient_id: str
+    body: str
+    project: str | None = None
+    team_lead_id: str | None = None
+    attachment_path: str | None = None
+    mode: str = QUEUED
+    contract: bool = False
+    created_at: str = ""
+    delivered_run_id: int | None = None
+    delivered_at: str | None = None
+    withdrawn_at: str | None = None
+
+    @classmethod
+    def from_row(cls, row: sqlite3.Row) -> Message:
+        data = dict(row)
+        data["contract"] = bool(data.pop("contract_flag", 0))
+        names = cls.__dataclass_fields__
+        return cls(**{key: value for key, value in data.items() if key in names})
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def _required(value: Any, what: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{what} must not be empty")
+    return value.strip()
+
+
+def add(
+    store: Store,
+    *,
+    sender_id: str,
+    recipient_id: str,
+    body: Any,
+    project: str | None = None,
+    team_lead_id: str | None = None,
+    attachment_path: str | None = None,
+    mode: str = QUEUED,
+    contract: bool = False,
+) -> Message:
+    """Put a message in the recipient's inbox. Raises ValueError."""
+    sender_id = _required(sender_id, "sender")
+    recipient_id = _required(recipient_id, "recipient")
+    body = _required(body, "body")
+    if mode not in MODES:
+        raise ValueError(f"mode must be one of {', '.join(MODES)}, not {mode!r}")
+    with store.connection() as conn:
+        cursor = conn.execute(
+            "INSERT INTO messages (project, team_lead_id, sender_id, recipient_id, body,"
+            " attachment_path, mode, contract_flag, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                project, team_lead_id, sender_id, recipient_id, body,
+                attachment_path, mode, int(contract), now(),
+            ),
+        )  # fmt: skip
+        message_id = cursor.lastrowid
+    message = get(store, message_id)
+    assert message is not None
+    return message
+
+
+def get(store: Store, message_id: int | None) -> Message | None:
+    with store.connection() as conn:
+        row = conn.execute("SELECT * FROM messages WHERE id = ?", (message_id,)).fetchone()
+    return Message.from_row(row) if row else None
+
+
+def undelivered(store: Store, recipient_id: str) -> list[Message]:
+    """The recipient's waiting messages, oldest first: neither delivered nor withdrawn."""
+    with store.connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM messages WHERE recipient_id = ? AND delivered_at IS NULL"
+            " AND withdrawn_at IS NULL ORDER BY id",
+            (recipient_id,),
+        ).fetchall()
+    return [Message.from_row(row) for row in rows]
+
+
+def mark_delivered(store: Store, message_ids: Iterable[int], run_id: int) -> int:
+    """Record that run `run_id` delivered these messages; those delivered or withdrawn
+    already stay as they are. Returns how many were marked."""
+    ids = list(message_ids)
+    if not ids:
+        return 0
+    marks = ", ".join("?" * len(ids))
+    with store.connection() as conn:
+        return conn.execute(
+            "UPDATE messages SET delivered_run_id = ?, delivered_at = ?"
+            f" WHERE id IN ({marks}) AND delivered_at IS NULL AND withdrawn_at IS NULL",
+            (run_id, now(), *ids),
+        ).rowcount
+
+
+def withdraw(store: Store, message_id: int, sender_id: str | None = None) -> bool:
+    """Take back a waiting message (of `sender_id` only, when given); False if it was
+    delivered or withdrawn already, or is not there."""
+    query = (
+        "UPDATE messages SET withdrawn_at = ?"
+        " WHERE id = ? AND delivered_at IS NULL AND withdrawn_at IS NULL"
+    )
+    args: tuple[Any, ...] = (now(), message_id)
+    if sender_id is not None:
+        query, args = query + " AND sender_id = ?", (*args, sender_id)
+    with store.connection() as conn:
+        return conn.execute(query, args).rowcount == 1
+
+
+def sent_count(store: Store, sender_id: str, mode: str) -> int:
+    """How many messages of this mode the sender has sent, withdrawn ones not counted."""
+    with store.connection() as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) FROM messages WHERE sender_id = ? AND mode = ?"
+            " AND withdrawn_at IS NULL",
+            (sender_id, mode),
+        ).fetchone()
+    return int(row[0])
+
+
+def team_listing(store: Store, team_lead_id: str) -> list[Message]:
+    """Every message of the lead's team, oldest first, delivered and withdrawn ones too."""
+    with store.connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM messages WHERE team_lead_id = ? ORDER BY id", (team_lead_id,)
+        ).fetchall()
+    return [Message.from_row(row) for row in rows]

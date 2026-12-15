@@ -214,6 +214,7 @@ def loadout_context(tmp_path: Path, loadout: Loadout, lead: bool, **agent_fields
     ctx.loadout = loadout
     if lead:
         ctx.mcp = McpServer("py", ["-m", "x"], {"ORCH_AGENT_ID": "a-1"})
+        ctx.lead = True
     return ctx
 
 
@@ -270,6 +271,36 @@ def test_codex_ignores_the_user_config_on_fresh_and_resumed_turns(
     assert approve in lead.argv and approve not in " ".join(worker.argv)
     for argv in (lead.argv, worker.argv):
         assert "--tools" not in argv and "--strict-mcp-config" not in argv  # Claude-only keys
+
+
+MESSAGING = ("post_message", "read_inbox", "list_team")
+
+
+def own_server_context(tmp_path: Path, lead: bool) -> RunContext:
+    ctx = loadout_context(tmp_path, LEAD_LOADOUT if lead else WORKER_LOADOUT, True)
+    ctx.lead = lead
+    return ctx
+
+
+def test_claude_allows_a_worker_only_the_messaging_tools(tmp_path: Path) -> None:
+    worker = get("claude").invocation(own_server_context(tmp_path, lead=False)).argv
+    lead = get("claude").invocation(own_server_context(tmp_path, lead=True)).argv
+
+    assert kit.MESSAGING_TOOLS == MESSAGING
+    assert worker[worker.index("--allowedTools") + 1] == ",".join(
+        f"mcp__orch__{name}" for name in MESSAGING
+    )
+    assert json.loads(worker[worker.index("--mcp-config") + 1])["mcpServers"]["orch"]
+    assert lead[lead.index("--allowedTools") + 1] == "mcp__orch"
+
+
+def test_codex_enables_a_worker_only_the_messaging_tools(tmp_path: Path) -> None:
+    worker = get("codex").invocation(own_server_context(tmp_path, lead=False)).argv
+    lead = get("codex").invocation(own_server_context(tmp_path, lead=True)).argv
+
+    enabled = f"mcp_servers.orch.enabled_tools={json.dumps(list(MESSAGING))}"
+    assert enabled in worker and 'mcp_servers.orch.command="py"' in worker
+    assert not any("enabled_tools" in arg for arg in lead)
 
 
 def test_codex_puts_the_loadout_options_after_the_resumed_thread(tmp_path: Path) -> None:

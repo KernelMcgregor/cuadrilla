@@ -29,7 +29,7 @@ from agentd.core import availability, setup
 from agentd.errors import OrchestratorError
 from agentd.loadout import Loadout
 from agentd.models import Agent, RunStatus
-from agentd.providers import McpServer, RunContext, opencode
+from agentd.providers import McpServer, RunContext, kit, opencode
 from agentd.providers.base import Wiring
 from agentd.providers.opencode import OpencodeProvider
 
@@ -827,7 +827,11 @@ def test_a_worker_turn_and_its_resumed_turn(orch, opencode_turns: str) -> None:
     assert "[OpenCode](https://opencode.ai)" in instructions
     assert (seen["mode"], seen["dir_mode"]) == ("0o600", "0o700")
     assert not Path(seen["config_path"]).exists()  # removed with the turn
-    assert seen["config_content"]["permissions"][-1]["resource"].endswith("/*")  # the .git
+    rules = seen["config_content"]["permissions"]
+    boundary = [r for r in rules if r["action"] == "external_directory" and r["effect"] == "allow"]
+    assert boundary and boundary[-1]["resource"].endswith("/*")  # the .git
+    own = {r["action"] for r in rules if r["action"].startswith("orch_")}
+    assert own == {f"orch_{name}" for name in kit.MESSAGING_TOOLS}  # a worker's own tools
     # Opted out, the worker leaves out the user's opencode config: moved away for opencode,
     # given back to the agent's commands by the shell wrapper; no plugins nor skills.
     assert seen["config_home"] != user_home
@@ -1190,3 +1194,15 @@ def test_its_agents_credit_opencode() -> None:
     assert "[OpenCode](https://opencode.ai)" in credit
     assert "when you add a Co-Authored-By trailer" in credit
     assert availability.describe(OpencodeProvider())["features"]["attribution"] is True
+
+
+def test_a_worker_is_allowed_only_the_messaging_tools_of_its_own_server(tmp_path: Path) -> None:
+    worker = context(tmp_path)
+    worker.mcp = OWN
+    lead = context(tmp_path)
+    lead.mcp, lead.lead = OWN, True
+
+    allowed = {r["action"] for r in permissions(OpencodeProvider().invocation(worker))}
+    assert {f"orch_{name}" for name in kit.MESSAGING_TOOLS} <= allowed
+    assert "orch_*" not in allowed
+    assert "orch_*" in {r["action"] for r in permissions(OpencodeProvider().invocation(lead))}

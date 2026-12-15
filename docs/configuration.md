@@ -52,12 +52,25 @@ For each turn, the first value found applies:
 
 1. the agent's own value (`openfleet spawn --model/--effort`, the dashboard's new-agent form,
    `openfleet model`, the agent header in the dashboard);
-2. the project's setting for the agent's tier and provider;
-3. the global setting;
-4. the role's `model` frontmatter field (model only), and only for agents of the role's
-   `provider` (any agent when the role names none): a model name means nothing to another
-   provider's CLI;
+2. the role's `model` and `effort` frontmatter fields ([Roles](#roles)), only for agents of
+   the role's `provider` (any agent when the role names none): a model name means nothing to
+   another provider's CLI;
+3. the project's setting for the agent's tier and provider;
+4. the global setting;
 5. nothing: the CLI's own default.
+
+So a role that names a model runs on it whatever its tier says: the packaged `explorer` runs
+on Haiku while the worker tier is set to Sonnet. To change a role's model, override the role
+file, for one project in `<project>/.orch/roles/` or for every project in
+`~/.orchestrator/roles/`.
+
+### The advisor
+
+A role's `advisor` field names a model for Claude Code's advisor tool: the agent runs on its
+own model and consults the advisor (normally a stronger model) when it needs a second
+opinion. openfleet passes it to Claude as `--advisor <model>`; Codex and OpenCode have no
+advisor and ignore it. Only the role sets it, for agents of the role's provider, and Claude
+Code itself leaves out an advisor that is less capable than the agent's model.
 
 Values are resolved when a turn starts, so a changed setting applies to existing agents from
 their next turn. `openfleet chat` uses the global Claude setting of the `orchestrator` tier;
@@ -494,6 +507,8 @@ lead: false
 worktree: true
 provider: claude
 model: sonnet
+effort: medium
+advisor: opus
 output_schema: none
 tools: Bash,Read,Edit,Write,Glob,Grep
 ---
@@ -506,9 +521,29 @@ You are a documentation agent. ...
 | `lead` | `true` gives the agent the `orch` MCP tools so it can start agents | `false` |
 | `worktree` | `false` makes the agent work in the main checkout by default | `true` |
 | `provider` | default provider for the role (falls back when not available, [providers.md](providers.md#how-a-provider-is-chosen)) | the project's |
-| `model` | default model, below the tier settings in precedence; only for agents of the role's `provider` | none |
+| `model` | the role's model, above the tier settings in precedence ([Precedence](#precedence)); only for agents of the role's `provider` | none |
+| `effort` | the role's effort, likewise | none |
+| `advisor` | model for Claude's advisor tool ([The advisor](#the-advisor)); only for agents of the role's `provider` | none |
 | `output_schema` | file name of a JSON Schema for the final answer; `none` = free text | `none` |
 | loadout keys | see [Loadout](#loadout) | see there |
+
+### Packaged roles
+
+| role | provider and model | what it does |
+|---|---|---|
+| `orchestrator` | tier settings | the top-level orchestrator you talk to |
+| `lead` | tier settings | owns one project, plans work, runs workers |
+| `worker` | tier settings | implements one task in its own worktree and branch |
+| `planner` | tier settings | read-only; turns a goal into a plan |
+| `tester` | tier settings | writes and runs tests for a change |
+| `reviewer` | Claude, Sonnet | read-only; reviews a change with a fresh context |
+| `explorer` | Claude, Haiku | read-only; finds things in the codebase and answers questions |
+| `test-runner` | Claude, Haiku | read-only; runs tests and reports the outcome, fixes nothing |
+| `curator` | Claude, Sonnet | keeps the knowledge base in `.knowledge/`; no shell |
+
+A role with a `provider` starts its agents on that provider unless the request names another
+([providers.md](providers.md#how-a-provider-is-chosen)). The curator's rule to edit only
+`.knowledge/` is in its prompt; nothing enforces it yet.
 
 ### Output schemas
 
