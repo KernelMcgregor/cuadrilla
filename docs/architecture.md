@@ -121,6 +121,7 @@ services/agentd/src/agentd/
     app.py           the page and the JSON API, with the guards against other origins
     board_api.py     the JSON API of the board view across projects
     code_api.py      the JSON API of the code view of an agent's worktree (read-only)
+    live.py          `/api/live`: the state and an agent's new events, pushed as server-sent events
     serve.py         running the dashboard server, shared by `openfleet web` and `openfleet app`
   gui/             `openfleet app`: the window (window.py), finding a running server (locate.py),
                    the launcher (launcher.py), notifications posted by openfleet itself

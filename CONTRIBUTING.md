@@ -60,9 +60,19 @@ uv run ruff format --check
 for f in src/agentd/web/static/*.js; do node --check "$f"; done
 ```
 
+The desktop app in `apps/desktop/` has checks of its own, run from the repository's root
+([apps/desktop/README.md](apps/desktop/README.md#checks)):
+
+```sh
+pnpm --filter @openfleet/desktop lint
+pnpm --filter @openfleet/desktop test
+pnpm --filter @openfleet/desktop test:e2e
+```
+
 GitHub Actions runs them on every push to `master` and every pull request
 (`.github/workflows/ci.yml`): the suite on Linux and on macOS (there with the extras), and the
-linters, the scripts and the link and command-name tests once on Linux.
+linters, the scripts and the link and command-name tests once on Linux, and the desktop app's
+checks on Linux (the end-to-end test under `xvfb-run`).
 
 The suite runs on a fake provider (`tests/fakeprovider.py`) with real git repositories and
 worktrees in temporary directories. Tests of a provider's own command line run Claude's,
