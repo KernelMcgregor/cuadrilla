@@ -17,6 +17,7 @@ export function NewTaskDialog({ state, onClose }: { state: LiveState; onClose():
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const taskField = useRef<HTMLTextAreaElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
 
   useEffect(() => taskField.current?.focus(), []);
 
@@ -46,8 +47,28 @@ export function NewTaskDialog({ state, onClose }: { state: LiveState; onClose():
     }
   }
 
+  // While the task is being started, the dialog stays: closing it would lose agentd's answer.
+  const close = () => {
+    if (!sending) onClose();
+  };
+
+  // Escape closes; Tab and Shift+Tab go round the dialog's own fields, as in a modal.
   function onKeyDown(event: KeyboardEvent) {
-    if (event.key === "Escape") onClose();
+    if (event.key === "Escape") return close();
+    if (event.key !== "Tab") return;
+    const fields = [
+      ...(dialog.current?.querySelectorAll<HTMLElement>("input, select, textarea, button") ?? []),
+    ].filter((field) => !(field as HTMLButtonElement).disabled);
+    if (fields.length === 0) return;
+    const first = fields[0];
+    const last = fields[fields.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
   }
 
   const ready = project !== "" && task.trim() !== "" && !sending;
@@ -58,6 +79,7 @@ export function NewTaskDialog({ state, onClose }: { state: LiveState; onClose():
         role="dialog"
         aria-modal="true"
         aria-labelledby="new-task-title"
+        ref={dialog}
         onKeyDown={onKeyDown}
       >
         <h2 id="new-task-title">New task</h2>
@@ -109,7 +131,7 @@ export function NewTaskDialog({ state, onClose }: { state: LiveState; onClose():
             </p>
           )}
           <div className="buttons">
-            <button type="button" onClick={onClose}>
+            <button type="button" onClick={close} disabled={sending}>
               Cancel
             </button>
             <button type="submit" disabled={!ready}>

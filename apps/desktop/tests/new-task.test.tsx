@@ -93,6 +93,32 @@ describe("NewTaskDialog", () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
+  it("stays open while the task is being started", async () => {
+    const { dialog, user, call, onClose } = setup();
+    let answer: (value: unknown) => void = () => {};
+    call.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await user.type(within(dialog).getByLabelText("Task"), "Fix it");
+    await user.click(within(dialog).getByRole("button", { name: "Start task" }));
+    await user.keyboard("{Escape}");
+    expect(onClose).not.toHaveBeenCalled();
+    expect(
+      (within(dialog).getByRole("button", { name: "Cancel" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    answer({ agent_id: "lead-1a2b" });
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it("keeps Tab inside the dialog", async () => {
+    const { dialog, user } = setup();
+    await user.type(within(dialog).getByLabelText("Task"), "Fix it");
+    const start = within(dialog).getByRole("button", { name: "Start task" });
+    start.focus();
+    await user.tab();
+    expect(document.activeElement).toBe(within(dialog).getByLabelText("Project"));
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(start);
+  });
+
   it("asks for a project first when there is none", () => {
     const { dialog } = setup(live([], { projects: [] }));
     expect(within(dialog).getByText(/Add a project first/)).toBeTruthy();
