@@ -412,6 +412,115 @@ button {
   color: var(--bad);
 }
 
+/* The Token ledger panel: the week, the flags and the spend table. */
+.ledger {
+  margin: 8px;
+}
+
+.ledger[data-stale="true"] .spend {
+  opacity: 0.6;
+}
+
+.ledger .stale {
+  margin: 0 0 8px;
+  color: var(--busy);
+}
+
+.ledger .error {
+  margin: 0 0 8px;
+  color: var(--bad);
+}
+
+.week h3 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.week p {
+  margin: 0 0 4px;
+}
+
+.week progress {
+  width: 100%;
+}
+
+.week form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 6px;
+  margin: 4px 0;
+}
+
+.week label {
+  display: grid;
+  gap: 2px;
+  color: var(--muted);
+}
+
+.week input {
+  width: 8em;
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 2px 6px;
+}
+
+.flags {
+  margin: 8px 0;
+  padding-left: 18px;
+  color: var(--busy);
+}
+
+.views {
+  display: flex;
+  gap: 4px;
+  margin: 8px 0;
+}
+
+.views [aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.spend {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.spend th,
+.spend td {
+  padding: 2px 6px;
+  text-align: right;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line);
+}
+
+.spend th[scope="row"],
+.spend thead th:first-child {
+  text-align: left;
+}
+
+.spend .project {
+  margin-left: 6px;
+  color: var(--muted);
+  font-weight: normal;
+}
+
+.spend tr[data-removed="true"] th {
+  color: var(--muted);
+}
+
+.spend tfoot th,
+.spend tfoot td {
+  font-weight: 600;
+  border-bottom: none;
+}
+
 /* The service's status along the bottom. */
 .statusbar {
   padding: 4px 12px;

@@ -9,6 +9,10 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- The desktop app's Token ledger panel: the recorded spend per task, agent and day, the week's
+  spend against a weekly limit you enter in USD, and a flag for a lead whose context keeps
+  growing ([apps/desktop/README.md](apps/desktop/README.md)). The service gives it through
+  `GET /api/ledger`, and keeps the limit as the global setting `weekly_limit_usd`.
 - `GET /api/live`: the dashboard's state, and with `?agent=` an agent's new events, pushed as
   server-sent events when they change, for the desktop app; a client that reconnects with its
   `Last-Event-ID` gets only what changed since.

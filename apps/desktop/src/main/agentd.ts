@@ -14,6 +14,8 @@ export type Method = "GET" | "POST";
 const AGENT = "[A-Za-z0-9][A-Za-z0-9._-]*";
 const ROUTES: [Method, RegExp][] = [
   ["GET", /^\/api\/state$/],
+  ["GET", /^\/api\/ledger$/],
+  ["POST", /^\/api\/ledger\/limit$/],
   ["POST", /^\/api\/agents$/],
   ["POST", new RegExp(`^/api/agents/${AGENT}/(stop|compact|archive|model)$`)],
 ];

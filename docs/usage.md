@@ -702,6 +702,10 @@ convenient from scripts:
 - `GET /api/cost?by=project|day|agent|model|role&since=YYYY-MM-DD&until=YYYY-MM-DD&project=<name>`:
   the cost report (with `days`, every local day of the range, and `series`, the spend per day
   and group) and the budgets with their state, as the **Cost** view shows them.
+- `GET /api/ledger`: the desktop app's token ledger (`core/ledger.py`): the spend per task,
+  agent and the last 14 days, the week's spend against the weekly limit, and flags.
+  `POST /api/ledger/limit` with `{"limit_usd": 40}` (`null`: none) sets the weekly limit, the
+  global setting `weekly_limit_usd`.
 - `GET /api/agents/<id>/code/changes`, `…/code/patch?path=<path>`, `…/code/tree` and
   `…/code/file?path=<path>`: the code view (`web/code_api.py`). Besides the Host check, these
   refuse a request whose `Origin` or `Sec-Fetch-Site` names another site, GET included.
