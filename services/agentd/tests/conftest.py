@@ -30,6 +30,7 @@ from agentd.service import Orchestrator
 def isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """No test may see the real ~/.orchestrator, even one that never asks for `orch`."""
     monkeypatch.setenv("ORCH_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("ORCH_AGENTS_HOME", str(tmp_path / "agents"))  # user memory (memory.py)
     monkeypatch.delenv("ORCH_AGENT_ID", raising=False)
     # Neither the turn's home of an agent running the tests nor the switch: the tests of the
     # desktop paths need them unset (the fake osascript and notify-send keep them off the desktop).
