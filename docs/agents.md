@@ -107,6 +107,22 @@ which `read_inbox` reads. Who may message whom (the caller is the agent in `ORCH
   advice to send it queued or ask its lead. Leads have no such budget.
 - **Contract:** `contract=true` marks a message that fixes an interface others rely on.
 
+Delivery:
+
+- **Queued** (the default): the message starts no turn. It waits for the recipient's next turn
+  of any kind but a compaction, whose prompt starts with the waiting messages, oldest first,
+  one `[from <sender>]: <body>` each (with `(attachment: <path>)` when there is one). Taking
+  the turn and taking the messages are one step, so no other turn takes them meanwhile, nor
+  can their senders withdraw them. They count as delivered once the prompt goes to the CLI;
+  a turn that ends before that (refused by a budget, stopped, its runner crashed) gives them
+  back for the next turn. A message thus reaches exactly one prompt.
+- **Blocking:** the message also queues a turn for the recipient, which runs after the turn it
+  is running, if any.
+- **To a finished worker:** a blocking message to an agent that is not a lead and whose last
+  turn is done (or that is archived) goes to its lead instead, its body starting with
+  `[for <worker>, which has finished its task]`; `post_message` answers with the lead in `to`
+  and a `note`. A lead's own blocking message to its worker still wakes the worker.
+
 `read_inbox` returns the waiting messages, oldest first: `id`, `from`, `body`, `blocking`,
 `at`, and `attachment` and `contract` when set. Read in a turn, they count as delivered by that
 turn and are not returned again.

@@ -2,7 +2,8 @@
 starting one (table `messages`).
 
 A message is added for one recipient and stays undelivered until a run takes it
-(`mark_delivered`, with that run's id), or its sender withdraws it first. Delivered and
+(Store.claim_inbox then `mark_handed`, or `mark_delivered`, with that run's id), or its
+sender withdraws it first. Delivered and
 withdrawn messages stay in the table: `team_listing` shows a lead the whole team's traffic.
 This module only stores them; who may message whom and the limits on a message are the
 callers' rules.
@@ -15,6 +16,7 @@ from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from typing import Any
 
+from .models import ACTIVE
 from .store import Store, now
 
 QUEUED, BLOCKING = "queued", "blocking"
@@ -106,6 +108,39 @@ def undelivered(store: Store, recipient_id: str) -> list[Message]:
     return [Message.from_row(row) for row in rows]
 
 
+def delivered_by(store: Store, run_id: int) -> list[Message]:
+    """The messages run `run_id` took (Store.claim_inbox, read_inbox), oldest first;
+    withdrawn ones left out."""
+    with store.connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM messages WHERE delivered_run_id = ? AND withdrawn_at IS NULL"
+            " ORDER BY id",
+            (run_id,),
+        ).fetchall()
+    return [Message.from_row(row) for row in rows]
+
+
+def mark_handed(store: Store, run_id: int) -> None:
+    """Record that the messages run `run_id` took have gone to the CLI with its prompt:
+    from now on they are delivered, whatever happens to the turn."""
+    with store.connection() as conn:
+        conn.execute(
+            "UPDATE messages SET delivered_at = ?"
+            " WHERE delivered_run_id = ? AND delivered_at IS NULL AND withdrawn_at IS NULL",
+            (now(), run_id),
+        )
+
+
+def with_messages(inbox: list[Message], prompt: str) -> str:
+    """The prompt with the messages ahead of it, one `[from <sender>]: <body>` each."""
+    lines = [
+        f"[from {m.sender_id}]: {m.body}"
+        + (f" (attachment: {m.attachment_path})" if m.attachment_path else "")
+        for m in inbox
+    ]
+    return "\n\n".join([*lines, prompt])
+
+
 def mark_delivered(store: Store, message_ids: Iterable[int], run_id: int) -> int:
     """Record that run `run_id` delivered these messages; those delivered or withdrawn
     already stay as they are. Returns how many were marked."""
@@ -123,10 +158,12 @@ def mark_delivered(store: Store, message_ids: Iterable[int], run_id: int) -> int
 
 def withdraw(store: Store, message_id: int, sender_id: str | None = None) -> bool:
     """Take back a waiting message (of `sender_id` only, when given); False if it was
-    delivered or withdrawn already, or is not there."""
+    delivered or withdrawn already, a starting turn has taken it, or it is not there."""
     query = (
         "UPDATE messages SET withdrawn_at = ?"
         " WHERE id = ? AND delivered_at IS NULL AND withdrawn_at IS NULL"
+        " AND (delivered_run_id IS NULL OR delivered_run_id NOT IN"
+        f" (SELECT id FROM runs WHERE status IN ('{ACTIVE[0]}', '{ACTIVE[1]}')))"
     )
     args: tuple[Any, ...] = (now(), message_id)
     if sender_id is not None:

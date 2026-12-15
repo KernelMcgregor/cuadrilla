@@ -1408,8 +1408,25 @@ class Store:
                 return None
             if not self.may_start(conn, run.id, run.agent_id, kind):
                 return False
+            meta = conn.execute("SELECT kind FROM run_meta WHERE run_id = ?", (run.id,)).fetchone()
+            if not (meta and meta["kind"] == COMPACT):  # a compaction's prompt stays as it is
+                self.claim_inbox(conn, run.id, run.agent_id)
             self.start_run(conn, run.id)
             return True
+
+    @staticmethod
+    def claim_inbox(conn: sqlite3.Connection, run_id: int, agent_id: str) -> None:
+        """Reserve the agent's waiting messages (messages.py) for this run, in the
+        transaction that takes its turn: no other turn takes them meanwhile. They count as
+        delivered once the runner hands the prompt to the CLI (messages.mark_handed); a run
+        that ends before that holds them no longer, and the next turn takes them."""
+        conn.execute(
+            "UPDATE messages SET delivered_run_id = ?"
+            " WHERE recipient_id = ? AND delivered_at IS NULL AND withdrawn_at IS NULL"
+            " AND (delivered_run_id IS NULL OR delivered_run_id NOT IN"
+            f" (SELECT id FROM runs WHERE status IN ('{ACTIVE[0]}', '{ACTIVE[1]}')))",
+            (run_id, agent_id),
+        )
 
     def could_start(self, run: Run, kind: str) -> bool:
         """`may_start` without the write lock: a cheap check while waiting, to be repeated

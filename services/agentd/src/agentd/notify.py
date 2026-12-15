@@ -271,6 +271,7 @@ def _begin(store: Store, run: Run) -> Run | None | Literal[False]:
             (origin, cause, json.dumps(claimed), run.id),
         )
         log = config.run_dir(run.id) / LOG_NAME
+        store.claim_inbox(conn, run.id, run.agent_id)
         store.start_run(conn, run.id, prompt=render(conn, kids, due_now, log))
     started = store.get_run(run.id)
     if started is None:
