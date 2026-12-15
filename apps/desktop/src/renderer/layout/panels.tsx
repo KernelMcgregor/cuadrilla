@@ -3,6 +3,7 @@
 
 import type { ReactNode } from "react";
 
+import { LedgerPanel } from "../ledger/LedgerPanel";
 import { TasksPanel } from "../tasks/TasksPanel";
 import { TerminalPanel } from "../terminal/TerminalPanel";
 import type { PanelId } from "./model";
@@ -34,10 +35,7 @@ export const PANELS: Record<PanelId, PanelSpec> = {
     title: "Message bus",
     body: <Placeholder>Messages between agents will show here.</Placeholder>,
   },
-  ledger: {
-    title: "Token ledger",
-    body: <Placeholder>Token use per agent and task will show here.</Placeholder>,
-  },
+  ledger: { title: "Token ledger", body: <LedgerPanel /> },
   questions: {
     title: "Questions",
     body: <Placeholder>Questions the agents ask you will show here.</Placeholder>,

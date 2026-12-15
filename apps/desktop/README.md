@@ -132,6 +132,25 @@ pauses an agent without a terminal that hands it back. node-pty
 1.1.0's macOS prebuilds lack the execute bit on their `spawn-helper`; the main process restores
 it before the first shell (`src/main/pty.ts`).
 
+## The Token ledger panel
+
+The Token ledger panel (`src/renderer/ledger/`) shows the recorded spend, as the service's
+`GET /api/ledger` builds it (`core/ledger.py`). It reads it when the panel opens and again
+after the live state changes, at most every 10 seconds.
+
+- **This week:** what the turns since Monday (local time) reported, against the weekly limit
+  you enter in USD. No provider reports its plan's limit, so you enter it here; it is kept as
+  the global setting `weekly_limit_usd`. Codex reports no cost, so its turns don't count.
+- **Flags:** a lead whose context grew in each of its last three turns and is at half the size
+  where it would be compacted (half its context window when compaction is off).
+- **By task, by agent, by day:** turns, input, output, cache read and cache write tokens, and
+  cost. A task is an agent at the top of its project's tree with every agent under it,
+  archived ones too; deleted agents have one row per project. "n/a" means no turn reported a
+  cost, and `*` marks turns without one. The days are the last 14.
+
+The figures are the recorded usage the cost report counts (`docs/usage.md`, "Cost and
+budgets").
+
 ## Checks
 
 ```sh

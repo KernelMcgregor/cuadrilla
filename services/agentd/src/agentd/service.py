@@ -27,6 +27,7 @@ from .core import (
 )
 from .core import archive as archiving
 from .core import code_view as code_views
+from .core import ledger as ledgers
 from .core import mcp as mcp_entries
 from .core import notices as notice_reads
 from .core import setup as agent_setup
@@ -421,6 +422,11 @@ class Orchestrator:
     budget_list = costs.budget_list
     set_budget = costs.set_budget
     remove_budget = costs.remove_budget
+
+    # -- the token ledger (core/ledger.py) ----------------------------------
+
+    ledger = ledgers.ledger
+    set_weekly_limit = ledgers.set_weekly_limit
 
     # -- notices: pages, openfleet's window and posting process (core/notices.py) --
 
