@@ -80,7 +80,7 @@ def update_settings(orch: Facade, data: Any, project: str | None = None) -> dict
         raise OrchestratorError(str(exc)) from None
     if project and "orchestrator" in cleaned:
         raise OrchestratorError("the orchestrator tier can only be set globally")
-    for key in settings.SWITCHES:
+    for key in (*settings.SWITCHES, settings.WEEKLY_LIMIT):
         if project and key in cleaned:
             raise OrchestratorError(f"{key} can only be set globally")
     _registered(cleaned, stored, orch.store)
@@ -93,7 +93,7 @@ def update_settings(orch: Facade, data: Any, project: str | None = None) -> dict
         settings.ROLE_CAPABILITIES,
     )
     readable = capabilities.readable(stored)
-    for key in kept if project else kept + settings.SWITCHES:
+    for key in kept if project else (*kept, *settings.SWITCHES, settings.WEEKLY_LIMIT):
         if isinstance(data, dict) and key not in data and readable.get(key) not in (None, {}):
             cleaned[key] = readable[key]
     orch.store.set_settings(scope, cleaned)

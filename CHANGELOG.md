@@ -9,6 +9,10 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- The desktop app's Token ledger panel: the recorded spend per task, agent and day, the week's
+  spend against a weekly limit you enter in USD, and a flag for a lead whose context keeps
+  growing ([apps/desktop/README.md](apps/desktop/README.md)). The service gives it through
+  `GET /api/ledger`, and keeps the limit as the global setting `weekly_limit_usd`.
 - Take-over: `openfleet attach` now pauses the agent while you drive its session, so no
   headless turn starts alongside you; messages queue and run in order when you leave. The
   state shows `paused_by_user`, `POST /api/agents/{id}/takeover` and `/handback` do the same

@@ -586,6 +586,17 @@ def cost(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
     return {"report": report, "budgets": orch.budget_list()}
 
 
+def get_ledger(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """The token ledger of the IDE (core/ledger.py). Read-only, and only asked for by the
+    ledger panel: never part of /api/state."""
+    return orch.ledger()
+
+
+def set_weekly_limit(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """Set the weekly limit in USD (`limit_usd`; null or absent: remove it)."""
+    return {"limit_usd": orch.set_weekly_limit(body.get("limit_usd"))}
+
+
 def move_board_item(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
     return orch.move_board_item(request.path_params["item_id"], body.get("direction")).to_dict()
 
@@ -646,6 +657,8 @@ app = Starlette(
         Route("/api/notices/{notice_id:int}/claim", api(claim_notice), methods=["POST"]),
         Route("/api/board", api(list_board)),
         Route("/api/cost", api(cost)),
+        Route("/api/ledger", api(get_ledger)),
+        Route("/api/ledger/limit", api(set_weekly_limit), methods=["POST"]),
         Route("/api/board/add", api(add_board_item), methods=["POST"]),
         Route("/api/board/dispatch", api(dispatch_board), methods=["POST"]),
         Route("/api/board/{item_id:int}", api(update_board_item), methods=["POST"]),
