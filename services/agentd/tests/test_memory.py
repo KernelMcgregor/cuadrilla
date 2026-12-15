@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import subprocess
 from pathlib import Path
@@ -431,3 +432,203 @@ def test_claude_code_candidates(repo: Path, tmp_path: Path) -> None:
 
 def test_no_auto_memory_no_candidates(repo: Path, tmp_path: Path) -> None:
     assert memory.claude_code_candidates(repo, {"CLAUDE_CONFIG_DIR": str(tmp_path / "none")}) == []
+
+
+# Edit, remove and validate (the owner's changes: the memory API and CLI)
+
+LATER = DAY + dt.timedelta(days=10)
+
+
+def test_edit_changes_in_place_and_revalidates(repo: Path) -> None:
+    entry = write(repo)
+    write(repo, title="Spacing", body="Use an 8 px grid.")
+    edited = memory.edit(
+        Scope.PROJECT,
+        repo,
+        entry.id,
+        {"title": "Fonts are Inter Variable", "body": "Use Inter Variable.", "type": "decision"},
+        today=LATER,
+    )
+    assert edited.id == entry.id and edited.file == entry.file
+    assert (edited.title, edited.body, edited.type) == (
+        "Fonts are Inter Variable",
+        "Use Inter Variable.",
+        "decision",
+    )
+    assert edited.created == DAY and edited.last_validated == LATER
+    assert edited.source == entry.source and edited.origin == entry.origin
+    stored = {e.id: e for e in memory.read(Scope.PROJECT, repo)}
+    assert stored[entry.id] == edited
+    assert stored["spacing"].body == "Use an 8 px grid."
+    index = memory.index_text(Scope.PROJECT, repo)
+    assert "- [Fonts are Inter Variable](typography.md#fonts-are-inter) decision: " in index
+    assert len(index.splitlines()) == 2
+
+
+def test_edit_sets_and_clears_paths_and_expires(repo: Path) -> None:
+    entry = write(repo)
+    until = DAY + dt.timedelta(days=30)
+    edited = memory.edit(
+        Scope.PROJECT, repo, entry.id, {"paths": "apps/web/**", "expires": until}, today=DAY
+    )
+    assert (edited.paths, edited.expires) == ("apps/web/**", until)
+    cleared = memory.edit(Scope.PROJECT, repo, entry.id, {"paths": "", "expires": None}, today=DAY)
+    assert (cleared.paths, cleared.expires) == (None, None)
+    assert "- paths:" not in (memory.root(Scope.PROJECT, repo) / "typography.md").read_text()
+
+
+def test_edit_keeps_text_around_the_entry(repo: Path) -> None:
+    root = memory.root(Scope.PROJECT, repo)
+    write(repo)
+    topic = root / "typography.md"
+    topic.write_text("# Typography\n\nNotes kept by hand.\n\n" + topic.read_text())
+    write(repo, title="Spacing", body="Use an 8 px grid.")
+    memory.edit(Scope.PROJECT, repo, "fonts-are-inter", {"body": "Use Geist."}, today=DAY)
+    text = topic.read_text()
+    assert text.startswith("# Typography\n\nNotes kept by hand.\n\n## fonts-are-inter: ")
+    assert "\nUse Geist.\n\n## spacing: Spacing\n" in text
+
+
+@pytest.mark.parametrize(
+    ("changes", "match"),
+    [
+        ({"type": "rumour"}, "type"),
+        ({"title": "two\nlines"}, "one line"),
+        ({"paths": "a\nb"}, "one line"),
+        ({"body": "  "}, "empty"),
+        ({"body": "## heading"}, "## "),
+        ({"body": "token = abcdefgh12345678"}, "secret"),
+        ({"title": "!!!"}, "letter or digit"),
+        ({"expires": DAY - dt.timedelta(days=1)}, "before today"),
+        ({"source": "x"}, "cannot change"),
+        ({}, "nothing to change"),
+    ],
+)
+def test_edit_refusals(repo: Path, changes: dict[str, object], match: str) -> None:
+    entry = write(repo)
+    before = snapshot(repo)
+    with pytest.raises(MemoryRefused, match=match):
+        memory.edit(Scope.PROJECT, repo, entry.id, changes, today=DAY)
+    assert snapshot(repo) == before
+
+
+def test_edit_refuses_a_body_another_entry_holds(repo: Path) -> None:
+    write(repo)
+    other = write(repo, title="Spacing", body="Use an 8 px grid.")
+    with pytest.raises(MemoryRefused, match="fonts-are-inter"):
+        memory.edit(Scope.PROJECT, repo, other.id, {"body": "use inter for every FONT."})
+
+
+def test_edit_unknown_id(repo: Path) -> None:
+    write(repo)
+    with pytest.raises(MemoryRefused, match="no entry"):
+        memory.edit(Scope.PROJECT, repo, "nope", {"body": "x"})
+
+
+def test_edit_refuses_a_symlinked_topic_file(repo: Path, tmp_path: Path) -> None:
+    entry = write(repo)
+    topic = memory.root(Scope.PROJECT, repo) / "typography.md"
+    outside = tmp_path / "outside.md"
+    outside.write_text(topic.read_text())
+    topic.unlink()
+    topic.symlink_to(outside)
+    with pytest.raises(MemoryRefused, match="no entry"):  # a link is not read at all
+        memory.edit(Scope.PROJECT, repo, entry.id, {"body": "Use Geist."})
+    assert "Use Inter" in outside.read_text()
+
+
+def test_validate_only_refreshes_the_date(repo: Path) -> None:
+    entry = write(repo)
+    before = (memory.root(Scope.PROJECT, repo) / "typography.md").read_text()
+    checked = memory.validate(Scope.PROJECT, repo, entry.id, today=LATER)
+    assert checked == dataclasses.replace(entry, last_validated=LATER)
+    after = (memory.root(Scope.PROJECT, repo) / "typography.md").read_text()
+    assert after == before.replace("last_validated: 2026-12-14", "last_validated: 2026-12-24")
+
+
+def test_remove_cuts_the_entry_and_its_index_line(repo: Path) -> None:
+    root = memory.root(Scope.PROJECT, repo)
+    write(repo)
+    topic = root / "typography.md"
+    topic.write_text("# Typography\n\n" + topic.read_text())
+    write(repo, title="Spacing", body="Use an 8 px grid.")
+    gone = memory.remove(Scope.PROJECT, repo, "fonts-are-inter")
+    assert gone.id == "fonts-are-inter"
+    assert [e.id for e in memory.read(Scope.PROJECT, repo)] == ["spacing"]
+    assert topic.read_text().startswith("# Typography\n\n## spacing: Spacing\n")
+    assert memory.index_text(Scope.PROJECT, repo).splitlines() == [
+        "- [Spacing](typography.md#spacing) preference: Use an 8 px grid."
+    ]
+
+
+def test_remove_the_last_entry_deletes_the_topic_file(repo: Path) -> None:
+    entry = write(repo)
+    memory.remove(Scope.PROJECT, repo, entry.id)
+    assert not (memory.root(Scope.PROJECT, repo) / "typography.md").exists()
+    assert memory.index_text(Scope.PROJECT, repo) == ""
+
+
+def test_remove_a_superseded_entry(repo: Path) -> None:
+    old = write(repo)
+    new = write(repo, title="Fonts are Geist", body="Use Geist.", replaces=old.id)
+    memory.remove(Scope.PROJECT, repo, old.id)
+    assert [e.id for e in memory.read(Scope.PROJECT, repo)] == [new.id]
+
+
+def test_remove_unknown_id(repo: Path) -> None:
+    write(repo)
+    before = snapshot(repo)
+    with pytest.raises(MemoryRefused, match="no entry"):
+        memory.remove(Scope.PROJECT, repo, "nope")
+    assert snapshot(repo) == before
+
+
+# Flags: stale entries and conflicts
+
+
+def test_stale_after_90_days(repo: Path) -> None:
+    entry = write(repo)
+    entries = memory.read(Scope.PROJECT, repo)
+    assert memory.flags(entries, DAY + dt.timedelta(days=90)) == {}
+    assert memory.flags(entries, DAY + dt.timedelta(days=91)) == {
+        (Scope.PROJECT, entry.id): ["stale"]
+    }
+
+
+def test_inactive_entries_are_not_flagged(repo: Path) -> None:
+    old = write(repo)
+    write(repo, title="Fonts are Inter", body="Use Geist.", replaces=old.id)
+    entries = memory.read(Scope.PROJECT, repo)
+    assert memory.flags(entries, DAY) == {}  # the same title slug, but one is superseded
+    assert (Scope.PROJECT, old.id) not in memory.flags(entries, DAY + dt.timedelta(days=200))
+
+
+def test_conflict_across_scopes(repo: Path) -> None:
+    write(repo, Scope.USER)
+    write(repo, Scope.PROJECT, body="Use Geist for every font.")
+    write(repo, Scope.PRIVATE)  # the user entry's body: those two agree, the project one differs
+    entries = [e for scope in Scope for e in memory.read(scope, repo)]
+    assert memory.flags(entries, DAY) == {
+        (Scope.USER, "fonts-are-inter"): ["conflict"],
+        (Scope.PROJECT, "fonts-are-inter"): ["conflict"],
+        (Scope.PRIVATE, "fonts-are-inter"): ["conflict"],
+    }
+
+
+def test_no_conflict_when_bodies_agree(repo: Path) -> None:
+    write(repo, Scope.USER)
+    write(repo, Scope.PROJECT)
+    entries = [e for scope in Scope for e in memory.read(scope, repo)]
+    assert memory.flags(entries, DAY) == {}
+
+
+def test_conflict_within_a_location(repo: Path) -> None:
+    write(repo)
+    write(repo, title="Fonts are Inter!", body="Use Geist.")  # id fonts-are-inter-2
+    write(repo, title="Spacing", body="Use an 8 px grid.")
+    entries = memory.read(Scope.PROJECT, repo)
+    assert memory.flags(entries, DAY + dt.timedelta(days=100)) == {
+        (Scope.PROJECT, "fonts-are-inter"): ["stale", "conflict"],
+        (Scope.PROJECT, "fonts-are-inter-2"): ["stale", "conflict"],
+        (Scope.PROJECT, "spacing"): ["stale"],
+    }

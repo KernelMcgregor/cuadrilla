@@ -34,6 +34,10 @@ above the first entry) is kept as it is.
 entry's `last_validated`, and `replaces` supersedes the entry it names. It checks everything
 before it writes anything, and refuses (MemoryRefused) a topic name that is not a plain file
 name, a path a symbolic link takes elsewhere, and text that looks like a secret.
+
+The owner's changes go through `edit` (in place, with the same checks), `validate` (the entry
+still holds) and `remove` (the only way an entry is deleted). `flags` marks what needs a look:
+entries not validated for STALE_AFTER, and entries whose titles clash but whose bodies differ.
 """
 
 from __future__ import annotations
@@ -43,7 +47,7 @@ import json
 import os
 import re
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import Path
@@ -61,6 +65,8 @@ TOPIC_RULE = (
 )
 RESERVED_TOPICS = ("memory", "log")  # the index; the daily log directory (build plan, Part 3.3)
 ID_MAX = 60
+EDITABLE = ("title", "body", "type", "paths", "expires")
+STALE_AFTER = dt.timedelta(days=90)  # an active entry not validated for longer is flagged
 HEADING = re.compile(r"## ([a-z0-9][a-z0-9-]*): (.+)\Z")
 FIELD = re.compile(r"- ([a-z_]+): (.*)\Z")
 SUPERSEDED_BY = re.compile(r"superseded by (\S+)\Z")
@@ -183,35 +189,11 @@ def write(
         raise MemoryRefused(
             f"topic {topic!r}: use {TOPIC_RULE}, not {' or '.join(RESERVED_TOPICS)}"
         )
-    if type not in TYPES:
-        raise MemoryRefused(f"type {type!r}: use one of {', '.join(TYPES)}")
-    title, body = title.strip(), body.strip()
-    one_line = {"title": title, "origin": origin.strip(), "paths": paths or ""}
-    for name, value in one_line.items():
-        if "\n" in value or "\r" in value:
-            raise MemoryRefused(f"{name} must be one line")
-    for name, value in {**one_line, "source": source, "body": body}.items():
-        if SECRETS.search(value):
-            raise MemoryRefused(f"{name} looks like it holds a secret; memory keeps none")
-    if not body:
-        raise MemoryRefused("body is empty")
-    if any(line.startswith("## ") for line in body.splitlines()):
-        raise MemoryRefused("body lines may not start with '## ', which starts an entry")
-    if not source or not origin.strip():
-        raise MemoryRefused("source and origin are required: where the entry came from")
-    if expires is not None and expires < day:
-        raise MemoryRefused(f"expires {expires} is before today")
-    slug = re.sub(r"[^a-z0-9]+", "-", title.lower())[:ID_MAX].strip("-")
-    if not slug:
-        raise MemoryRefused(f"title {title!r} needs a letter or digit")
+    title, body, origin = title.strip(), body.strip(), origin.strip()
+    _check(title, body, type, source, origin, paths, expires, day)
+    slug = _slug(title)
 
-    folder = _checked_root(scope, repo)
-    entries = read(scope, repo)
-    texts = {
-        path.name: path.read_text()
-        for path in (folder.glob("*.md") if folder.is_dir() else ())
-        if path.name != INDEX_NAME and path.is_file() and not path.is_symlink()
-    }
+    folder, texts, entries = _load(scope, repo)
     current = {e.id: e for e in entries if e.active_on(day)}
     if replaces is not None and replaces not in current:
         raise MemoryRefused(f"cannot replace {replaces!r}: no active entry has that id")
@@ -227,41 +209,106 @@ def write(
             n += 1
             entry_id = f"{slug}-{n}"
         stored = Entry(
-            entry_id, title, f"{topic}.md", scope, type, source, origin.strip(), day, day,
+            entry_id, title, f"{topic}.md", scope, type, source, origin, day, day,
             expires, paths or None, ACTIVE, None, body,
         )  # fmt: skip
-        old = texts.get(stored.file, "").rstrip("\n")
+        old = (texts.get(stored.file) or "").rstrip("\n")
         texts[stored.file] = (old + "\n\n" if old else "") + _render(stored)
     if replaces is not None and replaces != stored.id:
         gone = current[replaces]
         link = f"{stored.file}#{stored.id}"
         texts[gone.file] = _set_field(texts[gone.file], gone.id, "status", f"superseded by {link}")
-
-    after = [e for name in sorted(texts) for e in _parse(texts[name], name, scope)]
-    index = "".join(_index_line(e) for e in after if e.active_on(day))
-    # Each cap is checked only when the write grows that measure: topic files edited by hand
-    # past a cap still take a refresh, which adds nothing to the index.
-    before = "".join(_index_line(e) for e in current.values())
-    lines, size = index.count("\n"), len(index.encode())
-    if lines > INDEX_MAX_LINES and lines > before.count("\n"):
-        raise MemoryRefused(
-            f"{INDEX_NAME} would pass {INDEX_MAX_LINES} lines: supersede or remove entries"
-        )
-    if size > INDEX_MAX_BYTES and size > len(before.encode()):
-        raise MemoryRefused(f"{INDEX_NAME} would pass 25 KB: supersede or remove entries")
-
-    changed = {name: text for name, text in texts.items() if text != _read_or_none(folder / name)}
-    targets = [folder / name for name in changed] + [folder / INDEX_NAME, folder / ".gitignore"]
-    for path in targets:
-        if path.is_symlink() or path.exists() and not path.is_file():
-            raise MemoryRefused(f"{path.name} is not a plain file: it may point outside {folder}")
-    folder.mkdir(parents=True, exist_ok=True)
-    if scope is Scope.PRIVATE and not (folder / ".gitignore").exists():
-        _atomic(folder / ".gitignore", "*\n")
-    for name, text in changed.items():
-        _atomic(folder / name, text)
-    _atomic(folder / INDEX_NAME, index)
+    _commit(scope, folder, texts, current.values(), day)
     return stored
+
+
+def edit(
+    scope: Scope,
+    repo: Path | str | None,
+    entry_id: str,
+    changes: Mapping[str, object],
+    today: dt.date | None = None,
+) -> Entry:
+    """Changes the entry `entry_id` in place and sets its `last_validated` to today: an edit by
+    the owner validates it. `changes` holds any of EDITABLE; `paths` "" or None and `expires`
+    None clear those. The id, file, source, origin and `created` stay. Unknown fields a hand
+    edit added to the entry are dropped. Returns the entry as stored."""
+    day = today or dt.date.today()
+    unknown = sorted(set(changes) - set(EDITABLE))
+    if unknown:
+        raise MemoryRefused(f"cannot change {', '.join(unknown)}: only {', '.join(EDITABLE)}")
+    if not changes:
+        raise MemoryRefused("nothing to change")
+    folder, texts, entries = _load(scope, repo)
+    entry = _find(entries, entry_id)
+    title = str(changes.get("title", entry.title)).strip()
+    body = str(changes.get("body", entry.body)).strip()
+    type = str(changes.get("type", entry.type))
+    paths = changes.get("paths", entry.paths) or None
+    expires = changes.get("expires", entry.expires)
+    if expires is not None and not isinstance(expires, dt.date):
+        raise MemoryRefused("expires must be a date")
+    # An expiry already past is checked only when it is the one being set.
+    _check(title, body, type, entry.source, entry.origin, paths and str(paths),
+           expires if "expires" in changes else None, day)  # fmt: skip
+    same = next(
+        (e for e in entries
+         if e.id != entry.id and e.active_on(day) and _norm(e.body) == _norm(body)),
+        None,
+    )  # fmt: skip
+    if same is not None:
+        raise MemoryRefused(f"the active entry {same.id} already says that")
+    stored = replace(
+        entry, title=title, body=body, type=type, paths=paths and str(paths), expires=expires,
+        last_validated=day,
+    )  # fmt: skip
+    texts[entry.file] = _replace_block(texts[entry.file], entry.id, _render(stored))
+    _commit(scope, folder, texts, [e for e in entries if e.active_on(day)], day)
+    return stored
+
+
+def validate(
+    scope: Scope, repo: Path | str | None, entry_id: str, today: dt.date | None = None
+) -> Entry:
+    """Sets the entry's `last_validated` to today, and nothing else: it still holds."""
+    day = today or dt.date.today()
+    folder, texts, entries = _load(scope, repo)
+    entry = _find(entries, entry_id)
+    texts[entry.file] = _set_field(texts[entry.file], entry.id, "last_validated", day.isoformat())
+    _commit(scope, folder, texts, [e for e in entries if e.active_on(day)], day)
+    return replace(entry, last_validated=day)
+
+
+def remove(scope: Scope, repo: Path | str | None, entry_id: str) -> Entry:
+    """Deletes the entry `entry_id` from its topic file, and the file if nothing else is left
+    in it. Entries superseded by it stay superseded. Returns the entry removed."""
+    day = dt.date.today()
+    folder, texts, entries = _load(scope, repo)
+    entry = _find(entries, entry_id)
+    rest = _replace_block(texts[entry.file], entry.id, "")
+    texts[entry.file] = rest if rest.strip() else None
+    _commit(scope, folder, texts, [e for e in entries if e.active_on(day)], day)
+    return entry
+
+
+def flags(entries: list[Entry], today: dt.date | None = None) -> dict[tuple[Scope, str], list[str]]:
+    """What needs the owner's look, by (scope, id), for the entries active today: `stale`, not
+    validated for more than STALE_AFTER; `conflict`, active entries (of any location given)
+    whose titles make the same id but whose bodies differ. A conflict is found by title only:
+    two entries that disagree under different titles are not caught."""
+    day = today or dt.date.today()
+    found: dict[tuple[Scope, str], list[str]] = {}
+    groups: dict[str, list[Entry]] = {}
+    live = [e for e in entries if e.active_on(day)]
+    for entry in live:
+        if day - entry.last_validated > STALE_AFTER:
+            found.setdefault((entry.scope, entry.id), []).append("stale")
+        groups.setdefault(_slug(entry.title), []).append(entry)
+    for group in groups.values():
+        if len({_norm(e.body) for e in group}) > 1:
+            for entry in group:
+                found.setdefault((entry.scope, entry.id), []).append("conflict")
+    return found
 
 
 def claude_code_candidates(
@@ -290,6 +337,112 @@ def claude_code_candidates(
         origin = f"Claude Code auto memory: {path.name}"
         candidates.append(Candidate(name, body, kind, description, origin))
     return candidates
+
+
+def _check(
+    title: str,
+    body: str,
+    type: str,
+    source: str,
+    origin: str,
+    paths: str | None,
+    expires: dt.date | None,
+    day: dt.date,
+) -> None:
+    """Refuses an entry's fields (title, body and origin already stripped)."""
+    if type not in TYPES:
+        raise MemoryRefused(f"type {type!r}: use one of {', '.join(TYPES)}")
+    one_line = {"title": title, "origin": origin, "paths": paths or ""}
+    for name, value in one_line.items():
+        if "\n" in value or "\r" in value:
+            raise MemoryRefused(f"{name} must be one line")
+    for name, value in {**one_line, "source": source, "body": body}.items():
+        if SECRETS.search(value):
+            raise MemoryRefused(f"{name} looks like it holds a secret; memory keeps none")
+    if not body:
+        raise MemoryRefused("body is empty")
+    if any(line.startswith("## ") for line in body.splitlines()):
+        raise MemoryRefused("body lines may not start with '## ', which starts an entry")
+    if not source or not origin:
+        raise MemoryRefused("source and origin are required: where the entry came from")
+    if expires is not None and expires < day:
+        raise MemoryRefused(f"expires {expires} is before today")
+    if not _slug(title):
+        raise MemoryRefused(f"title {title!r} needs a letter or digit")
+
+
+def _slug(title: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", title.lower())[:ID_MAX].strip("-")
+
+
+def _load(scope: Scope, repo: Path | str | None) -> tuple[Path, dict[str, str | None], list[Entry]]:
+    """The checked root, its topic files' text by name, and their entries."""
+    folder = _checked_root(scope, repo)
+    texts: dict[str, str | None] = {
+        path.name: path.read_text()
+        for path in (sorted(folder.glob("*.md")) if folder.is_dir() else ())
+        if path.name != INDEX_NAME and path.is_file() and not path.is_symlink()
+    }
+    entries = [e for name, text in texts.items() for e in _parse(text or "", name, scope)]
+    return folder, texts, entries
+
+
+def _find(entries: list[Entry], entry_id: str) -> Entry:
+    entry = next((e for e in entries if e.id == entry_id), None)
+    if entry is None:
+        raise MemoryRefused(f"no entry {entry_id!r} here")
+    return entry
+
+
+def _replace_block(text: str, entry_id: str, block: str) -> str:
+    """`text` with the entry `entry_id`, from its heading to the next `## ` line, replaced by
+    `block` (a rendered entry, or "" to cut it)."""
+    lines = text.splitlines(keepends=True)
+    start = next(i for i, line in enumerate(lines) if line.startswith(f"## {entry_id}: "))
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), None)
+    if end is None:
+        return "".join(lines[:start]) + block
+    return "".join(lines[:start]) + (block + "\n" if block else "") + "".join(lines[end:])
+
+
+def _commit(
+    scope: Scope,
+    folder: Path,
+    texts: dict[str, str | None],
+    before: Iterable[Entry],
+    day: dt.date,
+) -> None:
+    """Writes the changed topic files (None: delete the file) and renders MEMORY.md again,
+    after the index caps and the plain-file checks. `before`: the entries active before."""
+    after = [
+        e for name in sorted(texts) if (text := texts[name]) for e in _parse(text, name, scope)
+    ]
+    index = "".join(_index_line(e) for e in after if e.active_on(day))
+    # Each cap is checked only when the write grows that measure: topic files edited by hand
+    # past a cap still take a refresh, which adds nothing to the index.
+    old = "".join(_index_line(e) for e in before)
+    lines, size = index.count("\n"), len(index.encode())
+    if lines > INDEX_MAX_LINES and lines > old.count("\n"):
+        raise MemoryRefused(
+            f"{INDEX_NAME} would pass {INDEX_MAX_LINES} lines: supersede or remove entries"
+        )
+    if size > INDEX_MAX_BYTES and size > len(old.encode()):
+        raise MemoryRefused(f"{INDEX_NAME} would pass 25 KB: supersede or remove entries")
+
+    changed = {name: text for name, text in texts.items() if text != _read_or_none(folder / name)}
+    targets = [folder / name for name in changed] + [folder / INDEX_NAME, folder / ".gitignore"]
+    for path in targets:
+        if path.is_symlink() or path.exists() and not path.is_file():
+            raise MemoryRefused(f"{path.name} is not a plain file: it may point outside {folder}")
+    folder.mkdir(parents=True, exist_ok=True)
+    if scope is Scope.PRIVATE and not (folder / ".gitignore").exists():
+        _atomic(folder / ".gitignore", "*\n")
+    for name, text in changed.items():
+        if text is None:
+            (folder / name).unlink()
+        else:
+            _atomic(folder / name, text)
+    _atomic(folder / INDEX_NAME, index)
 
 
 def _checked_root(scope: Scope, repo: Path | str | None) -> Path:
