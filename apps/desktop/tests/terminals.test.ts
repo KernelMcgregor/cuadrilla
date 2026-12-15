@@ -7,6 +7,7 @@ import {
   type AgentInfo,
   type Pty,
   type SpawnOptions,
+  type TakeoverDriver,
   type TerminalDeps,
   type TerminalInfo,
   TerminalManager,
@@ -72,12 +73,34 @@ function setup(env: Record<string, string> = { SHELL: "/bin/zsh", HOME: "/home/d
     env,
     platform: "darwin",
   };
-  const manager = new TerminalManager(deps, (id) => AGENTS[id] ?? null, {
+  const driver = new FakeDriver();
+  const manager = new TerminalManager(deps, (id) => AGENTS[id] ?? null, driver, {
     data: (id, chunk) => data.push([id, chunk]),
     changed: (list) => changes.push(list),
   });
-  return { manager, ptys, data, changes };
+  return { manager, ptys, data, changes, driver };
 }
+
+/** agentd's take-over and hand-back as the manager sees them. */
+class FakeDriver implements TakeoverDriver {
+  calls: string[] = [];
+  refusal: string | null = null;
+  handBackFails = false;
+  cwd = AGENTS["fix-login-3f2a"].cwd!;
+
+  async takeOver(agentId: string) {
+    this.calls.push(`takeover ${agentId}`);
+    if (this.refusal) throw new Error(this.refusal);
+    return { argv: ["claude", "--resume", "s-1"], cwd: this.cwd };
+  }
+
+  async handBack(agentId: string) {
+    this.calls.push(`handback ${agentId}`);
+    if (this.handBackFails) throw new Error("agentd is not reachable");
+  }
+}
+
+const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("TerminalManager", () => {
   it("opens the user's shell in the agent's worktree", () => {
@@ -182,6 +205,97 @@ describe("TerminalManager", () => {
     const { manager } = setup();
     expect(() => manager.write("t-9", "x")).not.toThrow();
     expect(manager.attach("t-9")).toBe("");
+  });
+});
+
+describe("TerminalManager take-over", () => {
+  it("pauses the agent, then runs its attach command in its worktree", async () => {
+    const { manager, ptys, driver } = setup();
+
+    const taken = await manager.takeOver("fix-login-3f2a");
+
+    expect(driver.calls).toEqual(["takeover fix-login-3f2a"]);
+    expect(taken).toMatchObject({ kind: "takeover", title: "fix login (take-over)", exited: false });
+    expect(ptys[0].file).toBe("claude");
+    expect(ptys[0].args).toEqual(["--resume", "s-1"]);
+    expect(ptys[0].options.cwd).toBe(driver.cwd);
+  });
+
+  it("keeps a take-over apart from the agent's shell", async () => {
+    const { manager } = setup();
+    const shell = manager.open("fix-login-3f2a");
+    const taken = await manager.takeOver("fix-login-3f2a");
+    expect(taken.id).not.toBe(shell.id);
+    expect((await manager.takeOver("fix-login-3f2a")).id).toBe(taken.id);
+    expect(manager.open("fix-login-3f2a").id).toBe(shell.id);
+  });
+
+  it("hands back once when the CLI exits", async () => {
+    const { manager, ptys, driver } = setup();
+    const { id } = await manager.takeOver("fix-login-3f2a");
+
+    ptys[0].end(0);
+    ptys[0].end(0);
+    await settled();
+
+    expect(driver.calls).toEqual(["takeover fix-login-3f2a", "handback fix-login-3f2a"]);
+    expect(manager.list().find((t) => t.id === id)).toMatchObject({ exited: true, problem: null });
+  });
+
+  it("ends the CLI on Hand back, and hands back once it has exited", async () => {
+    const { manager, ptys, driver } = setup();
+    const { id } = await manager.takeOver("fix-login-3f2a");
+
+    manager.handBack(id);
+    expect(ptys[0].killed).toBe(true);
+    expect(driver.calls).toEqual(["takeover fix-login-3f2a"]);
+
+    ptys[0].end(129);
+    await settled();
+    expect(driver.calls.at(-1)).toBe("handback fix-login-3f2a");
+  });
+
+  it("hands back when its tab is closed and when the app quits", async () => {
+    const { manager, ptys, driver } = setup();
+    const { id } = await manager.takeOver("fix-login-3f2a");
+    manager.close(id);
+    await settled();
+    expect(ptys[0].killed).toBe(true);
+    expect(driver.calls.at(-1)).toBe("handback fix-login-3f2a");
+
+    await manager.takeOver("fix-login-3f2a");
+    await manager.closeAll();
+    expect(driver.calls.filter((call) => call.startsWith("handback"))).toHaveLength(2);
+  });
+
+  it("passes on agentd's refusal and starts nothing", async () => {
+    const { manager, ptys, driver } = setup();
+    driver.refusal = "cannot take over fix-login-3f2a: a turn is running; stop it first or wait";
+
+    await expect(manager.takeOver("fix-login-3f2a")).rejects.toThrow("a turn is running");
+    expect(ptys).toHaveLength(0);
+    expect(manager.list()).toEqual([]);
+  });
+
+  it("hands back at once when the CLI cannot start", async () => {
+    const { manager, driver } = setup();
+    driver.cwd = "/nowhere";
+
+    await expect(manager.takeOver("fix-login-3f2a")).rejects.toThrow("/nowhere is not a directory");
+    expect(driver.calls).toEqual(["takeover fix-login-3f2a", "handback fix-login-3f2a"]);
+  });
+
+  it("says so when handing back fails", async () => {
+    const { manager, ptys, driver } = setup();
+    driver.handBackFails = true;
+    const { id } = await manager.takeOver("fix-login-3f2a");
+
+    ptys[0].end(0);
+    await settled();
+
+    expect(manager.list().find((t) => t.id === id)?.problem).toBe(
+      "could not hand back: agentd is not reachable",
+    );
   });
 });
 

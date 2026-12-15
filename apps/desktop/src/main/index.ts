@@ -91,7 +91,7 @@ async function main(): Promise<void> {
   // The terminals, in the agents' worktrees as the live state gives them: never a path from
   // the renderer.
   fixSpawnHelper();
-  const terminals = new TerminalManager(terminalDeps, (id) => findAgent(liveState, id), {
+  const terminals = new TerminalManager(terminalDeps, (id) => findAgent(liveState, id), agentd, {
     data: (id, chunk) => broadcast("terminal:data", id, chunk),
     changed: (list) => broadcast("terminal:changed", list),
   });
@@ -101,6 +101,17 @@ async function main(): Promise<void> {
       return terminals.open(agentId);
     }),
   );
+  // A take-over: agentd pauses the agent and gives the command, which runs here; the terminal
+  // hands the agent back when that ends (or is ended by Hand back, closing it, or a quit).
+  ipcMain.handle("terminal:takeover", async (_event, agentId: unknown) => {
+    try {
+      if (!isText(agentId)) throw new Error("terminal:takeover needs an agent");
+      return { ok: true, data: await terminals.takeOver(agentId) };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+  ipcMain.handle("terminal:handback", (_event, id: unknown) => isText(id) && terminals.handBack(id));
   ipcMain.handle("terminal:list", () => terminals.list());
   ipcMain.handle("terminal:attach", (_event, id: unknown) => (isText(id) ? terminals.attach(id) : ""));
   ipcMain.handle("terminal:seen", (_event, id: unknown) => isText(id) && terminals.seen(id));
@@ -143,8 +154,11 @@ async function main(): Promise<void> {
     if (stopping) return;
     stopping = true;
     event.preventDefault();
-    terminals.closeAll();
-    supervisor.stop().finally(() => app.quit());
+    // The take-overs are handed back while the service still runs.
+    terminals
+      .closeAll()
+      .then(() => supervisor.stop())
+      .finally(() => app.quit());
   });
 }
 

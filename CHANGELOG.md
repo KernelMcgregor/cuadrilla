@@ -13,6 +13,9 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   worktree, one per agent, as a tab. The shells run in the app's main process, so a reload of
   the window keeps them and their output; a tab is marked when its terminal asks for attention
   (OSC 9 or OSC 777).
+- Take-over in the desktop app: **Take over** in an agent's menu continues its conversation
+  in a terminal (`claude --resume`) while its turns wait; **Hand back**, leaving the CLI,
+  closing the tab or quitting the app gives it back, and the queued turns run in order.
 - Take-over: `openfleet attach` now pauses the agent while you drive its session, so no
   headless turn starts alongside you; messages queue and run in order when you leave. The
   state shows `paused_by_user`, `POST /api/agents/{id}/takeover` and `/handback` do the same

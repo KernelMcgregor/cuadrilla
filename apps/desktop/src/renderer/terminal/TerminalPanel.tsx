@@ -1,6 +1,7 @@
-// The Terminal panel: a tab per open terminal (a shell in an agent's worktree, kept in the main
-// process) and the selected one in xterm.js. A terminal that asked for attention (OSC 9 or
-// 777) is marked until it is shown.
+// The Terminal panel: a tab per open terminal (a shell in an agent's worktree, or its
+// conversation taken over; both kept in the main process) and the selected one in xterm.js. A
+// shell's agent can be taken over from here, and a take-over handed back. A terminal that asked
+// for attention (OSC 9 or 777) is marked until it is shown.
 
 import "@xterm/xterm/css/xterm.css";
 
@@ -9,7 +10,7 @@ import { Terminal } from "@xterm/xterm";
 import { useEffect, useRef, useState } from "react";
 
 import type { TerminalInfo } from "../../main/terminals";
-import { onSelectTerminal, selectedTerminal, selectTerminal } from "./selection";
+import { onSelectTerminal, selectedTerminal, selectTerminal, takeOverAgent } from "./selection";
 
 export function TerminalPanel() {
   const [terminals, setTerminals] = useState<TerminalInfo[] | null>(null);
@@ -71,7 +72,49 @@ export function TerminalPanel() {
           </div>
         ))}
       </div>
+      <Toolbar key={`bar-${shown.id}`} terminal={shown} />
       <TerminalView key={shown.id} id={shown.id} />
+    </div>
+  );
+}
+
+/** Take the shown shell's agent over, or hand a take-over back; and what went wrong. */
+function Toolbar({ terminal }: { terminal: TerminalInfo }) {
+  const [error, setError] = useState<string | null>(null);
+  const api = window.openfleet.terminal;
+
+  async function takeOver() {
+    setError(null);
+    try {
+      await takeOverAgent(terminal.agentId, () => {});
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure));
+    }
+  }
+
+  const problem = error ?? terminal.problem;
+  return (
+    <div className="terminal-bar">
+      {terminal.kind === "shell" ? (
+        <button
+          type="button"
+          onClick={() => void takeOver()}
+          title="Continue the agent's conversation here; its turns wait until you hand back"
+        >
+          Take over
+        </button>
+      ) : (
+        !terminal.exited && (
+          <button type="button" onClick={() => void api.handBack(terminal.id)}>
+            Hand back
+          </button>
+        )
+      )}
+      {problem !== null && (
+        <p className="error" role="alert">
+          {problem}
+        </p>
+      )}
     </div>
   );
 }

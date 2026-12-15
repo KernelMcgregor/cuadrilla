@@ -88,7 +88,8 @@ orchestrator, an archived agent) is at the top. Archived agents are not shown.
 - **"Waiting on you":** a badge while it has a question open for you.
 
 The `⋯` menu of a row stops the agent, compacts its conversation, archives it, changes its
-model and effort, or opens its terminal. An empty model or effort goes back to the default. To archive an agent with
+model and effort, opens its terminal, or takes it over. An empty model or effort goes back to
+the default. To archive an agent with
 unmerged work, you confirm first. While the service is not running, the tree is dimmed: it may
 be out of date.
 
@@ -116,7 +117,18 @@ again shows the same one. The shell doesn't affect the agent: its turns go on as
   keeps the latest 256 KiB of each one's output. A reload of the window, or another centre tab
   shown meanwhile, loses nothing. Quitting the app ends them.
 
-The main process takes the directory from the live state, never from the page. node-pty
+**Take over** (in an agent's `⋯` menu, or above its shell) continues the agent's conversation
+interactively in a terminal of its own, for example `claude --resume <session>` in its
+worktree. While you drive it, agentd starts no turn of the agent: messages to it queue, and
+the tree marks it **Taken over** ([ADR 0005](../../docs/adr/0005-take-over.md)).
+**Hand back** ends the CLI and gives the agent back, and its queued turns run in order.
+Leaving the CLI yourself, closing its tab or quitting the app hands back too. agentd refuses a
+take-over while a turn runs or before the agent's first turn, and the panel says why. If a
+hand-back fails (the service is down), the tab says so; `openfleet handback <agent>` clears it.
+
+The main process takes the directory from the live state, never from the page. It asks agentd
+for a take-over itself: the take-over routes are not among those the page may call, so nothing
+pauses an agent without a terminal that hands it back. node-pty
 1.1.0's macOS prebuilds lack the execute bit on their `spawn-helper`; the main process restores
 it before the first shell (`src/main/pty.ts`).
 

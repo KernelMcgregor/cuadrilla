@@ -24,3 +24,10 @@ export async function openTerminal(agentId: string, show: () => void): Promise<v
   selectTerminal(terminal.id);
   show();
 }
+
+/** Take the agent's conversation over in a terminal and show it; agentd's refusal is thrown. */
+export async function takeOverAgent(agentId: string, show: () => void): Promise<void> {
+  const terminal = await window.openfleet.terminal.takeOver(agentId);
+  selectTerminal(terminal.id);
+  show();
+}

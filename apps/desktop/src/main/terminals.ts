@@ -1,6 +1,8 @@
-// The terminals: one shell per agent, opened in its worktree. They live here in the main process
-// (ADR 0002), so a reload of the UI or a hidden tab loses nothing: each keeps its latest output
-// for a renderer that comes back. OSC 9 and OSC 777 notifications ask for the user's attention.
+// The terminals: one shell per agent, opened in its worktree, and one take-over per agent (its
+// conversation driven interactively while agentd holds its turns, ADR 0005). They live here in
+// the main process (ADR 0002), so a reload of the UI or a hidden tab loses nothing: each keeps
+// its latest output for a renderer that comes back. OSC 9 and OSC 777 notifications ask for the
+// user's attention.
 
 /** What the manager uses of a node-pty terminal. */
 export interface Pty {
@@ -34,15 +36,27 @@ export interface AgentInfo {
   cwd: string | null;
 }
 
+/** agentd's take-over of an agent (`POST /api/agents/{id}/takeover` and `/handback`). */
+export interface TakeoverDriver {
+  /** Pause the agent's turns; what to run, and where, to drive its conversation. Throws
+   *  agentd's refusal (a turn is running, no session yet, already taken over). */
+  takeOver(agentId: string): Promise<{ argv: string[]; cwd: string }>;
+  handBack(agentId: string): Promise<void>;
+}
+
 /** A terminal as the renderer lists it. */
 export interface TerminalInfo {
   id: string;
   agentId: string;
+  /** A shell in the agent's worktree, or its conversation taken over. */
+  kind: "shell" | "takeover";
   title: string;
   exited: boolean;
   exitCode: number | null;
   /** The last notification the terminal asked for attention with, until it is seen. */
   attention: string | null;
+  /** What went wrong after it started (a take-over that could not be handed back). */
+  problem: string | null;
 }
 
 /** An agent of the live state (the body of agentd's `/api/state`), or null. */
@@ -129,6 +143,8 @@ interface Terminal {
   pty: Pty;
   scrollback: string;
   watcher: OscWatcher;
+  /** A take-over's hand-back, once started (it happens once, however the CLI ends). */
+  released: Promise<void> | null;
 }
 
 export class TerminalManager {
@@ -138,50 +154,42 @@ export class TerminalManager {
   constructor(
     private deps: TerminalDeps,
     private findAgent: (id: string) => AgentInfo | null,
+    private driver: TakeoverDriver,
     private events: TerminalEvents,
   ) {}
 
-  /** The agent's live terminal, or a new shell in its worktree. */
+  /** The agent's live shell, or a new one in its worktree. */
   open(agentId: string): TerminalInfo {
-    const live = [...this.terminals.values()].find(
-      (terminal) => terminal.info.agentId === agentId && !terminal.info.exited,
-    );
+    const live = this.live(agentId, "shell");
     if (live) return { ...live.info };
     const agent = this.findAgent(agentId);
     if (agent === null) throw new Error(`no agent ${agentId}`);
-    if (!agent.cwd || !this.deps.isDirectory(agent.cwd)) {
-      throw new Error(`${agent.cwd ?? "its directory"} is not a directory`);
+    this.checkDirectory(agent.cwd);
+    return this.start(agent, "shell", this.shell(), [], agent.cwd!);
+  }
+
+  /** The agent's live take-over, or a new one: agentd pauses its turns and gives the command
+   *  that continues its conversation, run here in its worktree until the user hands back. */
+  async takeOver(agentId: string): Promise<TerminalInfo> {
+    const live = this.live(agentId, "takeover");
+    if (live) return { ...live.info };
+    const agent = this.findAgent(agentId);
+    if (agent === null) throw new Error(`no agent ${agentId}`);
+    const { argv, cwd } = await this.driver.takeOver(agentId);
+    try {
+      if (argv.length === 0) throw new Error("agentd gave no command to run");
+      this.checkDirectory(cwd);
+      return this.start(agent, "takeover", argv[0], argv.slice(1), cwd);
+    } catch (error) {
+      await this.driver.handBack(agentId).catch(() => {});
+      throw error;
     }
-    // An exited one of the agent gives way to the new one.
-    for (const terminal of this.terminals.values()) {
-      if (terminal.info.agentId === agentId) this.terminals.delete(terminal.info.id);
-    }
-    const pty = this.deps.spawn(this.shell(), [], {
-      name: "xterm-256color",
-      cwd: agent.cwd,
-      env: this.env(),
-      cols: 80,
-      rows: 24,
-    });
-    const info: TerminalInfo = {
-      id: `t-${this.next++}`,
-      agentId,
-      title: agent.name,
-      exited: false,
-      exitCode: null,
-      attention: null,
-    };
-    const terminal: Terminal = { info, pty, scrollback: "", watcher: new OscWatcher() };
-    this.terminals.set(info.id, terminal);
-    pty.onData((chunk) => this.output(terminal, chunk));
-    pty.onExit(({ exitCode }) => {
-      if (this.terminals.get(info.id) !== terminal) return;
-      info.exited = true;
-      info.exitCode = exitCode;
-      this.changed();
-    });
-    this.changed();
-    return { ...info };
+  }
+
+  /** End a take-over: its CLI is ended, and the agent handed back once it has exited. */
+  handBack(id: string): void {
+    const terminal = this.terminals.get(id);
+    if (terminal?.info.kind === "takeover" && !terminal.info.exited) terminal.pty.kill();
   }
 
   list(): TerminalInfo[] {
@@ -211,16 +219,92 @@ export class TerminalManager {
     }
   }
 
-  close(id: string): void {
+  /** Close a terminal: its process is ended, and a take-over handed back. */
+  close(id: string): Promise<void> {
     const terminal = this.terminals.get(id);
-    if (!terminal) return;
+    if (!terminal) return Promise.resolve();
     this.terminals.delete(id);
     if (!terminal.info.exited) terminal.pty.kill();
     this.changed();
+    return this.release(terminal);
   }
 
-  closeAll(): void {
-    for (const id of [...this.terminals.keys()]) this.close(id);
+  /** Close every terminal, for the app's quit: resolves once the take-overs are handed back. */
+  async closeAll(): Promise<void> {
+    await Promise.all([...this.terminals.keys()].map((id) => this.close(id)));
+  }
+
+  private live(agentId: string, kind: TerminalInfo["kind"]): Terminal | undefined {
+    return [...this.terminals.values()].find(
+      (terminal) =>
+        terminal.info.agentId === agentId && terminal.info.kind === kind && !terminal.info.exited,
+    );
+  }
+
+  private checkDirectory(cwd: string | null): void {
+    if (!cwd || !this.deps.isDirectory(cwd)) {
+      throw new Error(`${cwd ?? "its directory"} is not a directory`);
+    }
+  }
+
+  private start(
+    agent: AgentInfo,
+    kind: TerminalInfo["kind"],
+    file: string,
+    args: string[],
+    cwd: string,
+  ): TerminalInfo {
+    const pty = this.deps.spawn(file, args, {
+      name: "xterm-256color",
+      cwd,
+      env: this.env(cwd),
+      cols: 80,
+      rows: 24,
+    });
+    // An exited one of the agent and kind gives way to the new one.
+    for (const terminal of this.terminals.values()) {
+      if (terminal.info.agentId === agent.id && terminal.info.kind === kind) {
+        this.terminals.delete(terminal.info.id);
+      }
+    }
+    const info: TerminalInfo = {
+      id: `t-${this.next++}`,
+      agentId: agent.id,
+      kind,
+      title: kind === "takeover" ? `${agent.name} (take-over)` : agent.name,
+      exited: false,
+      exitCode: null,
+      attention: null,
+      problem: null,
+    };
+    const terminal: Terminal = {
+      info,
+      pty,
+      scrollback: "",
+      watcher: new OscWatcher(),
+      released: null,
+    };
+    this.terminals.set(info.id, terminal);
+    pty.onData((chunk) => this.output(terminal, chunk));
+    pty.onExit(({ exitCode }) => {
+      void this.release(terminal);
+      if (this.terminals.get(info.id) !== terminal || info.exited) return;
+      info.exited = true;
+      info.exitCode = exitCode;
+      this.changed();
+    });
+    this.changed();
+    return { ...info };
+  }
+
+  /** Hand a take-over back to agentd, once; a failure is shown on its tab. */
+  private release(terminal: Terminal): Promise<void> {
+    if (terminal.info.kind !== "takeover") return Promise.resolve();
+    terminal.released ??= this.driver.handBack(terminal.info.agentId).catch((error) => {
+      terminal.info.problem = `could not hand back: ${error instanceof Error ? error.message : error}`;
+      if (this.terminals.get(terminal.info.id) === terminal) this.changed();
+    });
+    return terminal.released;
   }
 
   private output(terminal: Terminal, chunk: string): void {
@@ -245,12 +329,13 @@ export class TerminalManager {
   }
 
   /** The app's environment for the shell, without Electron's own variables. ORCH_HOME stays,
-   *  so the command run in it uses the app's home. */
-  private env(): Record<string, string> {
+   *  so the command run in it uses the app's home; PWD is the directory, as some CLIs take it
+   *  from there rather than the cwd (opencode does). */
+  private env(cwd: string): Record<string, string> {
     const env: Record<string, string> = {};
     for (const [key, value] of Object.entries(this.deps.env)) {
       if (value !== undefined && !key.startsWith("ELECTRON_")) env[key] = value;
     }
-    return { ...env, TERM: "xterm-256color", COLORTERM: "truecolor" };
+    return { ...env, PWD: cwd, TERM: "xterm-256color", COLORTERM: "truecolor" };
   }
 }

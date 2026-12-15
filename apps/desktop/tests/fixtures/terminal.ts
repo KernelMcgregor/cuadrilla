@@ -9,10 +9,12 @@ export function terminalInfo(id: string, fields: Partial<TerminalInfo> = {}): Te
   return {
     id,
     agentId: "fix-login-3f2a",
+    kind: "shell",
     title: "fix login",
     exited: false,
     exitCode: null,
     attention: null,
+    problem: null,
     ...fields,
   };
 }
@@ -22,6 +24,10 @@ export function fakeTerminal(list: TerminalInfo[] = [], scrollback: Record<strin
   const data = new Set<(id: string, chunk: string) => void>();
   const api = {
     open: vi.fn(async (agentId: string) => terminalInfo("t-1", { agentId })),
+    takeOver: vi.fn(async (agentId: string) =>
+      terminalInfo("t-9", { agentId, kind: "takeover", title: "fix login (take-over)" }),
+    ),
+    handBack: vi.fn(async () => {}),
     list: vi.fn(async () => list),
     attach: vi.fn(async (id: string) => scrollback[id] ?? ""),
     write: vi.fn(),
