@@ -40,20 +40,42 @@ function previewSession(dir: string): Session {
 /** How long a screenshot may take. */
 const CAPTURE_TIMEOUT_MS = 15_000;
 
-/** A PNG of what the page shows, as CDP's `Page.captureScreenshot` answers. */
-async function capture(contents: WebContents): Promise<{ data: string }> {
+/** `work`, or a failure saying what didn't answer in time. */
+async function inTime<T>(work: Promise<T>, what: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_done, fail) => {
-    const late = () => fail(new Error("the page gave no screenshot in time"));
-    timer = setTimeout(late, CAPTURE_TIMEOUT_MS);
+    timer = setTimeout(() => fail(new Error(`${what} didn't answer in time`)), CAPTURE_TIMEOUT_MS);
   });
   try {
-    const image = await Promise.race([contents.capturePage(), timeout]);
-    if (image.isEmpty()) throw new Error("the page gave no screenshot");
-    return { data: image.toPNG().toString("base64") };
+    return await Promise.race([work, timeout]);
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** A PNG of what the page shows, as CDP's `Page.captureScreenshot` answers: Electron's capture,
+ *  else CDP's. Each failure is in the error when both fail. */
+async function capture(
+  contents: WebContents,
+  cdp: () => Promise<unknown>,
+): Promise<{ data: string }> {
+  const failures: string[] = [];
+  const why = (error: unknown) => (error instanceof Error ? error.message : String(error));
+  try {
+    const image = await inTime(contents.capturePage(), "capturePage");
+    if (!image.isEmpty()) return { data: image.toPNG().toString("base64") };
+    failures.push("capturePage gave an empty image");
+  } catch (error) {
+    failures.push(why(error));
+  }
+  try {
+    const shot = (await inTime(cdp(), "Page.captureScreenshot")) as { data?: unknown };
+    if (typeof shot.data === "string" && shot.data !== "") return { data: shot.data };
+    failures.push("Page.captureScreenshot gave no data");
+  } catch (error) {
+    failures.push(`Page.captureScreenshot: ${why(error)}`);
+  }
+  throw new Error(`the page gave no screenshot (${failures.join("; ")})`);
 }
 
 class ElectronView implements PreviewView {
@@ -121,7 +143,7 @@ class ElectronView implements PreviewView {
         // some systems (Linux). Electron's capture renders a hidden page for the purpose, as
         // long as it is in a window (the offstage one, below).
         return method === "Page.captureScreenshot"
-          ? capture(contents)
+          ? capture(contents, () => debug.sendCommand(method, params))
           : debug.sendCommand(method, params);
       },
       on(listener) {
@@ -159,7 +181,9 @@ class ElectronView implements PreviewView {
   /** Moves the view into `window`, out of the one it was in. */
   moveTo(window: BaseWindow | null): void {
     if (this.parent === window) return;
-    if (this.parent && !this.parent.isDestroyed()) this.parent.contentView.removeChildView(this.view);
+    if (this.parent && !this.parent.isDestroyed()) {
+      this.parent.contentView.removeChildView(this.view);
+    }
     this.parent = window && !window.isDestroyed() ? window : null;
     this.parent?.contentView.addChildView(this.view);
   }

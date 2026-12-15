@@ -92,7 +92,8 @@ test("an agent opens its preview, screenshots it, and can't read an unshared tab
     expect(read.content[0].text).toContain("Title: my-app");
     expect(read.content[0].text).toMatch(/- button "Sign in" \[ref=e\d+\]/);
     const shot = await call("screenshot_page", { page: id });
-    expect(shot.content[0]).toMatchObject({ type: "image", mimeType: "image/png" });
+    // The whole result, so a failure shows the tool's error text.
+    expect(shot).toMatchObject({ content: [{ type: "image", mimeType: "image/png" }] });
     const png = Buffer.from(shot.content[0].data ?? "", "base64");
     expect(png.subarray(1, 4).toString()).toBe("PNG");
     // 1280 × 800, the size an agent's tab renders at off the window, at the screen's scale.
