@@ -9,6 +9,10 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- Take-over: `openfleet attach` now pauses the agent while you drive its session, so no
+  headless turn starts alongside you; messages queue and run in order when you leave. The
+  state shows `paused_by_user`, `POST /api/agents/{id}/takeover` and `/handback` do the same
+  for the desktop app, and `openfleet handback` clears a take-over left behind.
 - `GET /api/live`: the dashboard's state, and with `?agent=` an agent's new events, pushed as
   server-sent events when they change, for the desktop app; a client that reconnects with its
   `Last-Event-ID` gets only what changed since.

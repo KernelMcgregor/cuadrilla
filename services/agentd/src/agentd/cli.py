@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import signal
+import subprocess
 import sys
 import time
 from dataclasses import replace
@@ -1683,26 +1685,55 @@ def rm(
 
 @app.command()
 def attach(agent_id: str) -> None:
-    """Take over an agent's conversation interactively in its workspace."""
+    """Take over an agent's conversation interactively in its workspace. No turn of it
+    starts while you drive it (messages queue); they run once you leave the CLI."""
     o = orch()
     try:
-        agent = o.agent(agent_id)
+        taken = o.take_over(agent_id, by="cli")
     except OrchestratorError as exc:
         raise fail(exc) from None
-    if not agent.session_id:
-        raise fail("the agent has no session yet")
-    if o.active_runs(agent.id):
-        raise fail(f"the agent is busy; `{CLI} stop` it first or wait")
-    argv = providers.get(agent.provider).attach_command(agent)
-    # PWD too: a CLI may take its directory from it rather than the cwd (opencode does).
-    env = {**os.environ, "PATH": locate.search_path(), "PWD": agent.cwd}
-    if not shutil.which(argv[0], path=env["PATH"]):
-        raise fail(
-            f"the `{argv[0]}` CLI is not available: {locate.not_found(argv[0])};"
-            f" {locate.says_more()}"
-        )
-    os.chdir(agent.cwd)
-    os.execvpe(argv[0], argv, env)
+    try:
+        # PWD too: a CLI may take its directory from it rather than the cwd (opencode does).
+        env = {**os.environ, "PATH": locate.search_path(), "PWD": taken.cwd}
+        if not shutil.which(taken.argv[0], path=env["PATH"]):
+            raise fail(
+                f"the `{taken.argv[0]}` CLI is not available: {locate.not_found(taken.argv[0])};"
+                f" {locate.says_more()}"
+            )
+        code = drive(taken.argv, taken.cwd, env)
+    finally:
+        o.hand_back(agent_id)
+    raise typer.Exit(code)
+
+
+def drive(argv: list[str], cwd: str, env: dict[str, str]) -> int:
+    """Run an interactive CLI in the foreground until it exits; returns its exit code. Ctrl-C
+    is the CLI's own; a hangup (the terminal closed) or a terminate reaches the CLI, and this
+    process waits for it to end instead of dying first (the caller must still hand back)."""
+    proc = subprocess.Popen(argv, cwd=cwd, env=env)
+    handlers = {
+        signal.SIGINT: signal.SIG_IGN,
+        signal.SIGHUP: lambda sig, frame: proc.send_signal(sig),
+        signal.SIGTERM: lambda sig, frame: proc.send_signal(sig),
+    }
+    previous = {sig: signal.signal(sig, handler) for sig, handler in handlers.items()}
+    try:
+        code = proc.wait()
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+    return code if code >= 0 else 128 - code
+
+
+@app.command()
+def handback(agent_id: str) -> None:
+    """Hand back an agent taken over by `{cli} attach` or the desktop app, when that session
+    ended without doing so: its queued turns run again."""
+    try:
+        handed = orch().hand_back(agent_id)
+    except OrchestratorError as exc:
+        raise fail(exc) from None
+    typer.echo("handed back" if handed else "not taken over")
 
 
 @app.command("providers")

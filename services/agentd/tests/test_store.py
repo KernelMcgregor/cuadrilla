@@ -252,7 +252,8 @@ def test_a_master_era_database_gets_every_new_table_and_column(tmp_path: Path) -
     store = Store(path)
 
     tables = {row[0] for row in sqlite3.connect(path).execute("SELECT name FROM sqlite_master")}
-    assert {"decisions", "board_items"} <= tables
+    assert {"decisions", "board_items", "agent_pauses"} <= tables
+    assert store.paused("a-1") is None
     assert {"auto", "stopping"} <= set(columns(path, "run_meta"))
     assert "first_context_tokens" in columns(path, "run_usage")
     assert "provider_sessions" in columns(path, "agents")
