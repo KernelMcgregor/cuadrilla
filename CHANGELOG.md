@@ -34,6 +34,11 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 - The desktop app's New task dialog starts a task in a registered project, from free text and a
   base branch: a lead agent in a worktree of its own. The workflow is the default until
   workflow files exist.
+- The desktop app's Preview panel shows the app an agent builds, in a browser of its worktree's
+  own: tabs, back, forward, reload, a URL bar and device sizes (responsive, phone, tablet,
+  laptop). Each worktree has its own session, kept in `<ORCH_HOME>/desktop/previews/`, so two
+  tasks' apps never share cookies or storage. A preview opens only http and https addresses,
+  is granted no permissions, and opens a page's new windows as tabs.
 - OpenCode (`opencode`, 2.2.3 or later; tested with 2.3.2) is the third supported harness,
   after Claude Code and Codex: projects and agents can run on it, and `spartito providers`
   checks its version, lists its models (outside any project) and reads which providers are

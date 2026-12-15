@@ -1,5 +1,5 @@
-// Electron's main process: the window, supervision of the Python service (ADR 0002), and the
-// renderer's way to it.
+// Electron's main process: the window, supervision of the Python service (ADR 0002), the
+// renderer's way to it, and the browser preview's tabs.
 
 import { join, resolve } from "node:path";
 
@@ -7,6 +7,8 @@ import { app, BrowserWindow, ipcMain } from "electron";
 
 import { AgentdClient } from "./agentd";
 import { LayoutStore } from "./layouts";
+import { previewDeps } from "./previewViews";
+import { PreviewManager, type Rect, type Size } from "./previews";
 import { ServiceSupervisor } from "./service";
 import { serviceSettings } from "./settings";
 import { agentdDeps, homeDigest, systemDeps } from "./system";
@@ -28,6 +30,34 @@ function createWindow(): BrowserWindow {
   if (process.env.ELECTRON_RENDERER_URL) window.loadURL(process.env.ELECTRON_RENDERER_URL);
   else window.loadFile(join(__dirname, "../renderer/index.html"));
   return window;
+}
+
+// A preview call's arguments come from the renderer: checked before they reach the manager.
+const isText = (value: unknown): value is string => typeof value === "string";
+const isNumber = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value);
+
+function asRect(value: unknown): Rect {
+  const rect = (typeof value === "object" && value !== null ? value : {}) as Record<
+    string,
+    unknown
+  >;
+  const { x, y, width, height } = rect;
+  if (!isNumber(x) || !isNumber(y) || !isNumber(width) || !isNumber(height)) {
+    throw new Error("preview:place needs a rect");
+  }
+  if (width < 0 || height < 0) throw new Error("preview:place needs a rect");
+  return { x, y, width, height };
+}
+
+function asSize(value: unknown): Size | null {
+  if (value === null || value === undefined) return null;
+  const size = (typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const { width, height } = size;
+  if (!isNumber(width) || !isNumber(height) || width <= 0 || height <= 0) {
+    throw new Error("preview:place needs a device size or null");
+  }
+  return { width, height };
 }
 
 function broadcast(channel: string, value: unknown): void {
@@ -74,6 +104,56 @@ async function main(): Promise<void> {
   let stopLive: (() => void) | null = null;
   ipcMain.handle("agentd:current", () => liveState);
 
+  // The preview's tabs (previews.ts), on the app's one window.
+  let mainWindow: BrowserWindow | null = null;
+  const previews = new PreviewManager(
+    previewDeps(
+      () => mainWindow,
+      (tabs) => broadcast("preview:tabs", tabs),
+    ),
+    home,
+  );
+  // A failure comes back as a value, as for agentd:call: a URL the preview won't open, say.
+  const preview = (channel: string, run: (...args: unknown[]) => unknown) =>
+    ipcMain.handle(`preview:${channel}`, (_event, ...args: unknown[]) => {
+      try {
+        return { ok: true, data: run(...args) ?? null };
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) };
+      }
+    });
+  const tabId = (id: unknown): string => {
+    if (!isText(id)) throw new Error("a preview call needs a tab id");
+    return id;
+  };
+  preview("list", () => previews.list());
+  preview("open", (worktree, url) => {
+    if (!isText(worktree) || (url != null && !isText(url))) {
+      throw new Error("preview:open needs a worktree, and a URL or nothing");
+    }
+    return previews.open(worktree, url ?? undefined);
+  });
+  preview("navigate", (id, url) => {
+    if (!isText(url)) throw new Error("preview:navigate needs a URL");
+    previews.navigate(tabId(id), url);
+  });
+  preview("back", (id) => previews.back(tabId(id)));
+  preview("forward", (id) => previews.forward(tabId(id)));
+  preview("reload", (id) => previews.reload(tabId(id)));
+  preview("select", (id) => previews.select(tabId(id)));
+  preview("close", (id) => previews.close(tabId(id)));
+  preview("place", (rect, device) => previews.place(asRect(rect), asSize(device)));
+  preview("hide", () => previews.hide());
+
+  const openWindow = () => {
+    const opened = createWindow();
+    mainWindow = opened;
+    opened.on("closed", () => {
+      previews.closeAll();
+      if (mainWindow === opened) mainWindow = null;
+    });
+  };
+
   supervisor.onStatus((status) => {
     broadcast("service:status", status);
     if (status.state === "running" && stopLive === null) {
@@ -87,10 +167,10 @@ async function main(): Promise<void> {
     }
   });
   supervisor.start();
-  createWindow();
+  openWindow();
 
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (BrowserWindow.getAllWindows().length === 0) openWindow();
   });
   app.on("window-all-closed", () => {
     if (process.platform !== "darwin") app.quit();

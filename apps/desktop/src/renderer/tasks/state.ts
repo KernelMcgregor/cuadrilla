@@ -21,6 +21,9 @@ export interface AgentView {
   model: string | null;
   effort: string | null;
   parent_id: string | null;
+  /** Where its turns run: its worktree, or the one it shares. */
+  cwd: string | null;
+  branch: string | null;
   status: AgentStatus;
   /** Its agents (at any depth) with a turn running or queued. */
   children_running: number;

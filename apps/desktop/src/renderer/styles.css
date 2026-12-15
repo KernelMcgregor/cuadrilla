@@ -445,3 +445,91 @@ button {
 .statusbar .error {
   color: var(--bad);
 }
+
+/* The Preview panel: tabs, a bar, and the viewport the main process draws the page over. */
+.preview {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.preview-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  /* Room for the panel's Move menu, at the top right. */
+  padding: 4px 32px 0 4px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+
+.preview-tab {
+  display: flex;
+  align-items: center;
+  max-width: 220px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+}
+
+.preview-tab[data-active="true"] {
+  background: var(--panel);
+  border-color: var(--line);
+}
+
+.preview-tab [role="tab"] {
+  background: none;
+  border: 0;
+  padding: 4px 6px 4px 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.preview-tab [role="tab"][aria-selected="true"] {
+  color: var(--fg);
+}
+
+.preview-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.preview-bar .icon {
+  font-size: 16px;
+  line-height: 22px;
+}
+
+.preview-bar .icon:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.preview-bar input {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font: inherit;
+}
+
+.preview-bar select {
+  max-width: 220px;
+  font: inherit;
+}
+
+.preview > .error {
+  margin: 4px 8px;
+  color: var(--bad);
+}
+
+.preview-viewport {
+  flex: 1;
+  min-height: 0;
+}
