@@ -7,9 +7,11 @@ import { app, BrowserWindow, ipcMain } from "electron";
 
 import { AgentdClient } from "./agentd";
 import { LayoutStore } from "./layouts";
+import { fixSpawnHelper, terminalDeps } from "./pty";
 import { ServiceSupervisor } from "./service";
 import { serviceSettings } from "./settings";
 import { agentdDeps, homeDigest, systemDeps } from "./system";
+import { findAgent, TerminalManager } from "./terminals";
 
 function createWindow(): BrowserWindow {
   const window = new BrowserWindow({
@@ -30,9 +32,21 @@ function createWindow(): BrowserWindow {
   return window;
 }
 
-function broadcast(channel: string, value: unknown): void {
-  for (const window of BrowserWindow.getAllWindows()) window.webContents.send(channel, value);
+function broadcast(channel: string, ...values: unknown[]): void {
+  for (const window of BrowserWindow.getAllWindows()) window.webContents.send(channel, ...values);
 }
+
+/** A handler's answer as a value: an error thrown in a handler reaches the renderer wrapped in
+ *  Electron's words. */
+function result(work: () => unknown): { ok: true; data: unknown } | { ok: false; error: string } {
+  try {
+    return { ok: true, data: work() };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+const isText = (value: unknown): value is string => typeof value === "string";
 
 async function main(): Promise<void> {
   // Before the window: a development run without a temporary home and port stops here.
@@ -74,6 +88,33 @@ async function main(): Promise<void> {
   let stopLive: (() => void) | null = null;
   ipcMain.handle("agentd:current", () => liveState);
 
+  // The terminals, in the agents' worktrees as the live state gives them: never a path from
+  // the renderer.
+  fixSpawnHelper();
+  const terminals = new TerminalManager(terminalDeps, (id) => findAgent(liveState, id), {
+    data: (id, chunk) => broadcast("terminal:data", id, chunk),
+    changed: (list) => broadcast("terminal:changed", list),
+  });
+  ipcMain.handle("terminal:open", (_event, agentId: unknown) =>
+    result(() => {
+      if (!isText(agentId)) throw new Error("terminal:open needs an agent");
+      return terminals.open(agentId);
+    }),
+  );
+  ipcMain.handle("terminal:list", () => terminals.list());
+  ipcMain.handle("terminal:attach", (_event, id: unknown) => (isText(id) ? terminals.attach(id) : ""));
+  ipcMain.handle("terminal:seen", (_event, id: unknown) => isText(id) && terminals.seen(id));
+  ipcMain.handle("terminal:close", (_event, id: unknown) => isText(id) && terminals.close(id));
+  // Keystrokes and sizes are sent without waiting for an answer.
+  ipcMain.on("terminal:write", (_event, id: unknown, data: unknown) => {
+    if (isText(id) && isText(data)) terminals.write(id, data);
+  });
+  ipcMain.on("terminal:resize", (_event, id: unknown, cols: unknown, rows: unknown) => {
+    if (isText(id) && Number.isInteger(cols) && Number.isInteger(rows)) {
+      terminals.resize(id, cols as number, rows as number);
+    }
+  });
+
   supervisor.onStatus((status) => {
     broadcast("service:status", status);
     if (status.state === "running" && stopLive === null) {
@@ -102,6 +143,7 @@ async function main(): Promise<void> {
     if (stopping) return;
     stopping = true;
     event.preventDefault();
+    terminals.closeAll();
     supervisor.stop().finally(() => app.quit());
   });
 }

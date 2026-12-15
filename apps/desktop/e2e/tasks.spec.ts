@@ -1,47 +1,13 @@
 // A task from the New task dialog, run by the real service against the test suite's fake
 // Claude CLI (services/agentd/tests/fakecli), watched in the Tasks panel's tree.
 
-import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join, resolve } from "node:path";
+import { delimiter, join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { freePort, launch } from "./helpers";
-
-const AGENTD = resolve(__dirname, "../../../services/agentd");
-const ENGINE = join(AGENTD, "tests/fakecli/engine.py");
-const PYTHON = join(AGENTD, ".venv/bin/python");
-
-/** A `claude` that answers the availability check itself and runs every other call (a turn,
- *  the model list) through the fake CLI's engine. */
-function fakeClaude(dir: string): string {
-  const bin = join(dir, "bin");
-  mkdirSync(bin);
-  const script = [
-    "#!/bin/sh",
-    'if [ "$1" = "--version" ]; then echo "2.1.0 (Claude Code)"; exit 0; fi',
-    `exec "${PYTHON}" "${ENGINE}" claude "$@"`,
-    "",
-  ].join("\n");
-  writeFileSync(join(bin, "claude"), script);
-  chmodSync(join(bin, "claude"), 0o755);
-  return bin;
-}
-
-/** A repo with one commit on `main`, for the task's worktree to branch from. */
-function repo(dir: string): string {
-  const path = join(dir, "my-app");
-  mkdirSync(path);
-  const git = (...args: string[]) =>
-    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], {
-      cwd: path,
-    });
-  git("init", "-q", "-b", "main");
-  git("commit", "-q", "--allow-empty", "-m", "start");
-  return path;
-}
+import { fakeClaude, freePort, launch, repo } from "./helpers";
 
 test("creates a task against the fake CLI and watches it run", async () => {
   const dir = mkdtempSync(join(tmpdir(), "desktop-e2e-"));

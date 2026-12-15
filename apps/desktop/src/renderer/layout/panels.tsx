@@ -4,6 +4,7 @@
 import type { ReactNode } from "react";
 
 import { TasksPanel } from "../tasks/TasksPanel";
+import { TerminalPanel } from "../terminal/TerminalPanel";
 import type { PanelId } from "./model";
 
 export interface PanelSpec {
@@ -22,10 +23,7 @@ export const PANELS: Record<PanelId, PanelSpec> = {
     title: "Session",
     body: <Placeholder>The selected agent's session will show here.</Placeholder>,
   },
-  terminal: {
-    title: "Terminal",
-    body: <Placeholder>A terminal in the agent's worktree will open here.</Placeholder>,
-  },
+  terminal: { title: "Terminal", body: <TerminalPanel /> },
   preview: {
     title: "Preview",
     body: <Placeholder>The browser preview will show here.</Placeholder>,

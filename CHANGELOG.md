@@ -9,6 +9,10 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- The desktop app's Terminal panel: **Open terminal** in an agent's menu opens a shell in its
+  worktree, one per agent, as a tab. The shells run in the app's main process, so a reload of
+  the window keeps them and their output; a tab is marked when its terminal asks for attention
+  (OSC 9 or OSC 777).
 - Take-over: `openfleet attach` now pauses the agent while you drive its session, so no
   headless turn starts alongside you; messages queue and run in order when you leave. The
   state shows `paused_by_user`, `POST /api/agents/{id}/takeover` and `/handback` do the same

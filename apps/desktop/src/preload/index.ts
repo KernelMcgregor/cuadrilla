@@ -1,10 +1,11 @@
 // What the UI may ask of the main process: the service's status and its changes, the layout
-// saved for a repo, and agentd's routes and live state.
+// saved for a repo, agentd's routes and live state, and the agents' terminals.
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 
 import type { Method } from "../main/agentd";
 import type { ServiceStatus } from "../main/service";
+import type { TerminalInfo } from "../main/terminals";
 
 type CallResult = { ok: true; data: unknown } | { ok: false; error: string };
 
@@ -37,6 +38,32 @@ const api = {
       const listener = (_event: IpcRendererEvent, state: unknown) => callback(state);
       ipcRenderer.on("agentd:state", listener);
       return () => ipcRenderer.removeListener("agentd:state", listener);
+    },
+  },
+  terminal: {
+    /** The agent's live terminal, or a new shell in its worktree; a thrown error says why not. */
+    async open(agentId: string): Promise<TerminalInfo> {
+      const result: CallResult = await ipcRenderer.invoke("terminal:open", agentId);
+      if (!result.ok) throw new Error(result.error);
+      return result.data as TerminalInfo;
+    },
+    list: (): Promise<TerminalInfo[]> => ipcRenderer.invoke("terminal:list"),
+    /** The terminal's latest output, to show before what comes next. */
+    attach: (id: string): Promise<string> => ipcRenderer.invoke("terminal:attach", id),
+    write: (id: string, data: string): void => ipcRenderer.send("terminal:write", id, data),
+    resize: (id: string, cols: number, rows: number): void =>
+      ipcRenderer.send("terminal:resize", id, cols, rows),
+    seen: (id: string): Promise<void> => ipcRenderer.invoke("terminal:seen", id),
+    close: (id: string): Promise<void> => ipcRenderer.invoke("terminal:close", id),
+    onData(callback: (id: string, chunk: string) => void): () => void {
+      const listener = (_event: IpcRendererEvent, id: string, chunk: string) => callback(id, chunk);
+      ipcRenderer.on("terminal:data", listener);
+      return () => ipcRenderer.removeListener("terminal:data", listener);
+    },
+    onChanged(callback: (list: TerminalInfo[]) => void): () => void {
+      const listener = (_event: IpcRendererEvent, list: TerminalInfo[]) => callback(list);
+      ipcRenderer.on("terminal:changed", listener);
+      return () => ipcRenderer.removeListener("terminal:changed", listener);
     },
   },
 };

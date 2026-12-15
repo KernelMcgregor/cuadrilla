@@ -1,8 +1,10 @@
-// What the end-to-end tests share: a free port, and launching the built app against the real
-// service in a temporary home, with nothing shown on the desktop.
+// What the end-to-end tests share: a free port, launching the built app against the real
+// service in a temporary home, with nothing shown on the desktop, a fake Claude CLI and a repo.
 
+import { execFileSync } from "node:child_process";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 
 import { _electron as electron } from "@playwright/test";
 
@@ -29,4 +31,37 @@ export function launch(home: string, port: number, env: Record<string, string> =
       ...env,
     },
   });
+}
+
+const AGENTD = resolve(__dirname, "../../../services/agentd");
+const ENGINE = join(AGENTD, "tests/fakecli/engine.py");
+const PYTHON = join(AGENTD, ".venv/bin/python");
+
+/** A `claude` that answers the availability check itself and runs every other call (a turn,
+ *  the model list) through the fake CLI's engine. */
+export function fakeClaude(dir: string): string {
+  const bin = join(dir, "bin");
+  mkdirSync(bin);
+  const script = [
+    "#!/bin/sh",
+    'if [ "$1" = "--version" ]; then echo "2.1.0 (Claude Code)"; exit 0; fi',
+    `exec "${PYTHON}" "${ENGINE}" claude "$@"`,
+    "",
+  ].join("\n");
+  writeFileSync(join(bin, "claude"), script);
+  chmodSync(join(bin, "claude"), 0o755);
+  return bin;
+}
+
+/** A repo with one commit on `main`, for the task's worktree to branch from. */
+export function repo(dir: string): string {
+  const path = join(dir, "my-app");
+  mkdirSync(path);
+  const git = (...args: string[]) =>
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], {
+      cwd: path,
+    });
+  git("init", "-q", "-b", "main");
+  git("commit", "-q", "--allow-empty", "-m", "start");
+  return path;
 }

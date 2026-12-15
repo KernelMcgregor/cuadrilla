@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServiceStatus } from "../src/main/service";
 import { App } from "../src/renderer/App";
 import { DEFAULT_LAYOUT, movePanel, resize, type Layout } from "../src/renderer/layout/model";
+import { fakeTerminal } from "./fixtures/terminal";
 
 const RUNNING: ServiceStatus = {
   state: "running",
@@ -39,6 +40,7 @@ beforeEach(() => {
       current: async () => null,
       onState: () => () => {},
     },
+    terminal: fakeTerminal().api,
   };
 });
 
