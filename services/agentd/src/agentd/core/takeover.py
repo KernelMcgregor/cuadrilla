@@ -39,10 +39,12 @@ def take_over(orch: Facade, agent_id: str, by: str) -> Takeover:
     agent = orch.agent(agent_id)
     if not agent.session_id:
         raise OrchestratorError(f"{agent.id} has no session yet")
+    # Before the pause: a provider that cannot build its command leaves nothing paused.
+    taken = Takeover(providers.get(agent.provider).attach_command(agent), agent.cwd)
     refusal = orch.store.pause_for_user(agent.id, by)
     if refusal:
         raise OrchestratorError(f"cannot take over {agent.id}: {refusal}")
-    return Takeover(providers.get(agent.provider).attach_command(agent), agent.cwd)
+    return taken
 
 
 def hand_back(orch: Facade, agent_id: str) -> bool:

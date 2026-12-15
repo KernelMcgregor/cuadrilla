@@ -13,7 +13,7 @@ from starlette.testclient import TestClient
 from test_notifications import as_agent, lead, notifications, spawn, until  # noqa: F401
 from typer.testing import CliRunner
 
-from agentd import cli
+from agentd import cli, providers
 from agentd.models import RunStatus
 from agentd.service import Orchestrator, OrchestratorError
 from agentd.web.app import app
@@ -101,6 +101,22 @@ def test_taking_over_needs_a_session_and_no_other_driver(orch: Orchestrator, pro
     orch.take_over(agent.id, by="desktop")
     with pytest.raises(OrchestratorError, match="already taken over"):
         orch.take_over(agent.id, by="cli")
+
+
+def test_a_provider_that_cannot_build_its_command_leaves_nothing_paused(
+    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    agent = orch.create_agent(project, worktree=False)
+    orch.store.set_session(agent.id, "s-1")
+
+    def broken(agent: Any) -> list[str]:
+        raise RuntimeError("no attach command")
+
+    monkeypatch.setattr(providers.get(agent.provider), "attach_command", broken)
+
+    with pytest.raises(RuntimeError):
+        orch.take_over(agent.id, by="desktop")
+    assert orch.store.paused(agent.id) is None
 
 
 def test_handing_back_an_agent_that_is_not_taken_over_changes_nothing(
