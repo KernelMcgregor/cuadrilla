@@ -124,6 +124,9 @@ class RunContext:
     # Where the turn's MCP configuration goes when it has MCP servers from its wirings
     # (Claude: a file, see Invocation.private_files); None: the caller writes no file.
     mcp_config: Path | None = None
+    # The skills to hide from an agent whose skills are routed (skill_routing.py; the routed
+    # ones are in its system prompt); empty: no routing. Claude hides them; others ignore it.
+    hidden_skills: tuple[str, ...] = ()
 
 
 @dataclass

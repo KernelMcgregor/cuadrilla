@@ -71,7 +71,10 @@ CREATE TABLE IF NOT EXISTS agents (
     capabilities TEXT,
     -- The paths the agent may edit, relative to its working directory, as a JSON list
     -- (ownership_guard.py); NULL: no restriction (and in rows of older code).
-    owned_paths TEXT
+    owned_paths TEXT,
+    -- The skills routed to the agent at its spawn, as a JSON list of names
+    -- (skill_routing.py); NULL: no routing, every skill (and in rows of older code).
+    skills TEXT
 );
 CREATE TABLE IF NOT EXISTS settings (
     scope TEXT PRIMARY KEY,  -- '' is global, otherwise a project name
@@ -380,12 +383,13 @@ RUN_META_ADDED = (
 )
 # agents columns added after its first version, in the order of SCHEMA's CREATE TABLE (a
 # rebuild copies the rows with SELECT *): effort, provider_sessions (Store.move_provider),
-# capabilities (Store.set_agent_capabilities) and owned_paths (set at creation).
+# capabilities (Store.set_agent_capabilities), owned_paths and skills (set at creation).
 AGENTS_ADDED = (
     ("effort", "TEXT"),
     ("provider_sessions", "TEXT"),
     ("capabilities", "TEXT"),
     ("owned_paths", "TEXT"),
+    ("skills", "TEXT"),
 )
 # notices columns added after its first version (desktop.py). route: whom the notice is left
 # to ('window', 'helper', 'page', 'banner', 'waiting'; 'osascript' or 'linux' when shown at
@@ -874,7 +878,7 @@ class Store:
             conn.execute(
                 "INSERT INTO agents (id, project, parent_id, name, role, provider, model, cwd,"
                 " branch, base_ref, session_id, permission, created_at, effort, capabilities,"
-                " owned_paths) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " owned_paths, skills) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     agent.id,
                     agent.project,
@@ -892,6 +896,7 @@ class Store:
                     agent.effort,
                     agent.capabilities,
                     agent.owned_paths,
+                    agent.skills,
                 ),
             )
         return agent

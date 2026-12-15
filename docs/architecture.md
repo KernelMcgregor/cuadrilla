@@ -176,6 +176,8 @@ services/agentd/src/agentd/
   board.py         task board: one item's rules
   decisions.py     decisions
   messages.py      messages between agents: the message bus's inbox
+  skills.py        the skill registry: every skill an agent could be given
+  skill_routing.py the skills of a sub-agent's slice, preloaded; the rest hidden
   keep_awake.py    sleep inhibitor
   desktop.py       desktop notifications: the one route of a notice (openfleet's window, its
                    launcher's app, a page, notify-send, `osascript`), its helper and trace

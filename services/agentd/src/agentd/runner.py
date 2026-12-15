@@ -37,7 +37,9 @@ from . import (
     providers,
     roles,
     settings,
+    skill_routing,
 )
+from . import skills as skill_registry
 from .core import costs, lifecycle
 from .models import (
     COMPACT,
@@ -170,6 +172,26 @@ def system_prompt(
     return f"{prompt}\n\n## Context\n" + "\n".join(context)
 
 
+def routed_skills(store: Store, run_id: int, agent: Agent) -> tuple[str, tuple[str, ...]]:
+    """For an agent whose skills are routed (agents.skills): the system prompt section that
+    preloads them, and every other skill of its working directory, to hide. Logs what was
+    routed and its size against every skill's. ("", ()) for an agent without routing."""
+    if agent.skills is None:
+        return "", ()
+    chosen = json.loads(agent.skills)
+    cwd = Path(agent.cwd)
+    registry = skill_registry.scan(cwd)
+    loaded = skill_routing.preload(cwd, registry, chosen)
+    every = skill_routing.tokens(registry, skill_routing.routable(registry).keys())
+    names = ", ".join(loaded.names) or "none"
+    note = f"skills routed: {names} ({loaded.tokens} of {every} tokens)"
+    if missing := [name for name in chosen if name not in loaded.names]:
+        note += f"; not found in {cwd}: {', '.join(missing)}"
+    store.add_event(run_id, agent.id, "info", note)
+    hidden = sorted({skill.name for skill in registry.skills} - set(loaded.names))
+    return (f"\n\n{loaded.text}" if loaded.text else ""), tuple(hidden)
+
+
 def passed_env(registered: Iterable[providers.Provider]) -> tuple[str, ...]:
     """The variables passed on to the orchestrator's MCP server when set: what the runners
     it starts need to find and run the providers as this runner does (the config homes the
@@ -234,6 +256,7 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
     # Every kind of turn, compactions too: one is a turn of the same session, and the same
     # tools keep its prompt cache (an "off" wiring must reach it as well).
     granted = capabilities.resolve(store, agent)
+    preloaded, hidden = routed_skills(store, run.id, agent)
     # Every process the CLI starts inherits this mark, also those that leave its session.
     token = f"{run.id}-{uuid.uuid4().hex}"
     mark = f"{TURN_ENV}={token}"
@@ -242,9 +265,8 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
         # A notification carries child output: data, never {{result:…}} references. A
         # compaction's prompt must reach the CLI exactly as it is (`/compact …`).
         prompt=run.prompt if kind in (NOTIFICATION, COMPACT) else render_prompt(store, run.prompt),
-        system_prompt=system_prompt(
-            agent, project, role, bot_coauthor=settings.bot_coauthor(store)
-        ),
+        system_prompt=system_prompt(agent, project, role, bot_coauthor=settings.bot_coauthor(store))
+        + preloaded,
         scratch=scratch,
         mcp=mcp_server(agent),  # every agent; one that is not a lead gets the messaging tools
         lead=role.lead,
@@ -254,6 +276,7 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
         compact_below=compact_limit(before) if compact else None,
         wirings=granted.wirings,
         mcp_config=config.mcp_config_file(run.id),
+        hidden_skills=hidden,
         **settings.resolve(store, agent, role),
     )
     invocation = provider.invocation(ctx)

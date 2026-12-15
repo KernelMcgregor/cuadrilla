@@ -115,6 +115,11 @@ def write(project: Path, registry: Registry) -> Path:
     return path
 
 
+def body(path: Path) -> str:
+    """The text of a SKILL.md after its frontmatter. Raises ValueError on one that has none."""
+    return _frontmatter(path.read_text(encoding="utf-8"))[1].strip()
+
+
 def _dirs(root: Path) -> list[Path]:
     return [p for p in root.iterdir() if p.is_dir()] if root.is_dir() else []
 

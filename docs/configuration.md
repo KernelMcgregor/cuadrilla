@@ -599,6 +599,33 @@ Each entry of the registry holds:
 A skill that cannot be read (no frontmatter, invalid YAML, no name or description, a name that
 differs from its folder) is left out and listed under `problems` with the reason.
 
+### Skill routing
+
+A sub-agent with a slice starts with only the skills that fit it, at most 8, instead of every
+skill. An agent has a slice when `spawn_agent` gives it `owned_paths`, `skills` (names) or
+`skill_tags` ([agents.md](agents.md#dependencies-and-results)); every other agent sees every
+skill, as before. Its skills are chosen once, when it is created, in this order:
+
+1. skills whose `paths` reach into one of its owned paths (a renderer slice,
+   `apps/desktop/src/renderer/`, gets a skill with `paths: "apps/desktop/src/renderer/**"`);
+2. skills with one of the given `skill_tags`;
+3. the skills the lead named in `skills`.
+
+One copy of each name is used: the user's over the repo's over a vendored one, as Claude Code
+orders them. `unreviewed` skills are never routed, and a name that no routable skill has is
+refused. Matches past the limit are left out, and the `spawn_agent` reply says which.
+
+On each turn the chosen skills' full text is preloaded into the agent's system prompt
+(`--append-system-prompt`; openfleet's agents are top-level sessions, so a subagent's
+`skills:` field does not apply), and an info event records it with its size against every
+skill's: `skills routed: renderer-change (412 of 6,900 tokens)`. With Claude Code, the turn's
+`--settings` hide every other skill of the registry: `skillOverrides` set to `"off"` and a
+`Skill(skill:<name>)` deny rule for each. Plugin skills ignore `skillOverrides` and are not in
+the registry, so a skill to route must be in a repo, user or vendored folder, not a plugin.
+Each skill an agent invokes is logged as a `skill` event (not those of Claude Code's own
+subagents inside its session). Other providers get the preload but no hiding. A chosen skill
+that is no longer in the agent's working directory is left out, and the info event names it.
+
 ## Providers and permissions
 
 A new agent's provider is, first hit wins: `--provider` (or `provider` in `spawn_agent` and
