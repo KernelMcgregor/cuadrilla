@@ -341,10 +341,17 @@ export class TerminalManager {
   /** Hand a take-over back to agentd, once; a failure is shown on its tab. */
   private release(terminal: Terminal): Promise<void> {
     if (terminal.info.kind !== "takeover") return Promise.resolve();
-    terminal.released ??= this.driver.handBack(terminal.info.agentId).catch((error) => {
-      terminal.info.problem = `could not hand back: ${error instanceof Error ? error.message : error}`;
-      if (this.terminals.get(terminal.info.id) === terminal) this.changed();
-    });
+    terminal.released ??= this.driver.handBack(terminal.info.agentId).then(
+      () => {
+        if (terminal.info.problem === null) return;
+        terminal.info.problem = null; // a CLI that outlived its kill has ended after all
+        if (this.terminals.get(terminal.info.id) === terminal) this.changed();
+      },
+      (error) => {
+        terminal.info.problem = `could not hand back: ${error instanceof Error ? error.message : error}`;
+        if (this.terminals.get(terminal.info.id) === terminal) this.changed();
+      },
+    );
     return terminal.released;
   }
 

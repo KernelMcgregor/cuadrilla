@@ -297,6 +297,12 @@ describe("TerminalManager take-over", () => {
     expect(manager.list()[0].problem).toBe(
       "the CLI did not end; the agent stays taken over until it does",
     );
+
+    // When it ends after all, the agent is handed back and the notice goes.
+    ptys[0].end(137);
+    await settled();
+    expect(driver.calls.at(-1)).toBe("handback fix-login-3f2a");
+    expect(manager.list()[0].problem).toBeNull();
   });
 
   it("hands back on closing its tab only once the CLI has exited", async () => {
