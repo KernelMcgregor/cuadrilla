@@ -86,6 +86,15 @@ def fake_inhibitors(
     return log
 
 
+def logged_calls(log: Path) -> list[list[str]]:
+    """The calls a fake CLI has finished writing to its log: one line each, its fields each
+    followed by \x1f. A fake writes a call in several writes, so a last line without its \n
+    is still being written and is left out, or a test polling the log would see half a call."""
+    text = log.read_text() if log.exists() else ""
+    finished = text[: text.rfind("\n") + 1]
+    return [line.split("\x1f")[:-1] for line in finished.splitlines()]
+
+
 # Stands in for osascript, so no test shows a real desktop notification. Appends one line per
 # call to $FAKE_OSASCRIPT_LOG: its arguments, each followed by \x1f.
 FAKE_OSASCRIPT = r"""#!/bin/sh
@@ -141,8 +150,7 @@ class FakeNotifySend:
         self.log = log
 
     def lines(self) -> list[list[str]]:
-        text = self.log.read_text() if self.log.exists() else ""
-        return [line.split("\x1f")[:-1] for line in text.splitlines()]
+        return logged_calls(self.log)
 
     def calls(self) -> list[list[str]]:
         """The arguments of each call."""

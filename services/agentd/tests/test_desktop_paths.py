@@ -55,6 +55,17 @@ def texts(log: Path) -> list[str]:
     return [call[-1] for call in calls(log)]
 
 
+def test_a_call_still_being_written_is_not_counted(tmp_path: Path) -> None:
+    """The fake writes a call one argument at a time: a reader polling the log in between
+    sees no call yet, never a part of one (issue #72: `['-e']` for the whole call)."""
+    log = tmp_path / "osascript.log"
+    log.write_text("-e\x1fone\x1f\n-e\x1f")
+    assert calls(log) == [["-e", "one"]] and texts(log) == ["one"]
+    with log.open("a") as f:
+        f.write("two\x1f\n")
+    assert texts(log) == ["one", "two"]
+
+
 def fake_bundle(root: Path, environment: Path | None = None) -> Path:
     """A launcher bundle with a current interpreter copy and its record (launcher.py)."""
     bundle = root / "openfleet Test.app"
