@@ -7,9 +7,11 @@ import json
 import re
 import uuid
 from dataclasses import replace
+from pathlib import Path
 from typing import Any, Protocol
 
-from .. import config, ownership_guard, providers, roles, settings
+from .. import config, ownership_guard, providers, roles, settings, skill_routing
+from .. import skills as skill_registry
 from ..errors import OrchestratorError
 from ..models import COMPACT, MESSAGE, NOTIFICATION, NOTIFY_MODES, Agent, Project, Run, RunStatus
 from ..store import ANYONE, Store
@@ -43,6 +45,8 @@ class Facade(Protocol):
         capabilities: dict[str, bool] | None = None,
         granter: Agent | None = None,
         owned_paths: list[str] | None = None,
+        skills: list[str] | None = None,
+        skill_tags: list[str] | None = None,
     ) -> Agent: ...
 
     def send(
@@ -106,6 +110,8 @@ def create_agent(
     capabilities: dict[str, bool] | None = None,
     granter: Agent | None = None,
     owned_paths: list[str] | None = None,
+    skills: list[str] | None = None,
+    skill_tags: list[str] | None = None,
 ) -> Agent:
     """Register an agent. Its worktree is created lazily, when its first run starts.
 
@@ -114,7 +120,10 @@ def create_agent(
     not support is kept, and `provider_note` says so.
     `owned_paths`: the only paths, relative to its working directory, that the agent's
     file-writing tools may change (ownership_guard.py); None: no restriction. Refused on a
-    provider that cannot enforce them."""
+    provider that cannot enforce them.
+    `skills`, `skill_tags`: the skills the lead chose for the agent, by name and by tag. An
+    agent with owned paths or either of them gets only the skills of its slice
+    (skill_routing.py); any other agent gets every skill."""
     project = orch.project(project_name)
     try:
         role_def = roles.load(role, project.path)
@@ -137,6 +146,7 @@ def create_agent(
         allowed = ", ".join(providers.get(provider_name).efforts)
         raise OrchestratorError(f"{provider_name} has no effort '{effort}' (use: {allowed})")
     owned = _owned(owned_paths, provider_name)
+    routing = _routing(project.path, owned, skills, skill_tags)
     if parent_id:
         orch.agent(parent_id)
     draft = Agent(id="", project=project.name, name="", role=role, provider=provider_name, cwd="")
@@ -169,12 +179,34 @@ def create_agent(
             permission=permission,
             capabilities=json.dumps(own) if own else None,
             owned_paths=json.dumps(owned) if owned is not None else None,
+            skills=json.dumps(routing.chosen) if routing is not None else None,
         )
     )
     agent = _noted(agent, choice.note)
     if unsupported := grants.unsupported_note(provider_name, own, orch.store):  # the runner too
         agent.provider_note = "; ".join(filter(None, (agent.provider_note, unsupported)))
+    if routing is not None and routing.dropped:
+        dropped = f"skills past the limit of {skill_routing.LIMIT}, not routed: " + ", ".join(
+            routing.dropped
+        )
+        agent.provider_note = "; ".join(filter(None, (agent.provider_note, dropped)))
     return agent
+
+
+def _routing(
+    project_path: str,
+    owned: list[str] | None,
+    names: list[str] | None,
+    tags: list[str] | None,
+) -> skill_routing.Routing | None:
+    """The skills of the agent's slice; None for an agent without a slice (every skill)."""
+    if owned is None and not names and not tags:
+        return None
+    registry = skill_registry.scan(Path(project_path))
+    try:
+        return skill_routing.choose(registry, owned or (), tags or (), names or ())
+    except ValueError as exc:
+        raise OrchestratorError(str(exc)) from None
 
 
 def _owned(paths: list[str] | None, provider_name: str) -> list[str] | None:

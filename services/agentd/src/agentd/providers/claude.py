@@ -270,6 +270,16 @@ def agent_settings(canary: Path, guards: Sequence[dict]) -> dict:
     return {"hooks": {"SessionStart": [{"hooks": [touch]}], "PreToolUse": list(guards)}}
 
 
+def skill_settings(hidden: Sequence[str]) -> dict:
+    """`--settings` that hide skills from the session: `skillOverrides` drops them from the
+    listing and the `/` menu; the deny rules refuse the Skill tool under any of their names,
+    plugin skills too, which `skillOverrides` does not reach."""
+    return {
+        "skillOverrides": dict.fromkeys(hidden, "off"),
+        "permissions": {"deny": [f"Skill(skill:{name})" for name in hidden]},
+    }
+
+
 def memory_settings(canary: Path) -> dict:
     """`--settings` that confine the file-writing tools to the session's memory directory."""
     return agent_settings(canary, [memory_hook()])
@@ -305,6 +315,7 @@ def loadout_flags(
     canary: Path | None = None,
     search: bool = False,
     owned: Ownership | None = None,
+    hidden_skills: Sequence[str] = (),
 ) -> list[str]:
     """CLI flags for a loadout. Needed on every turn: `--resume` does not remember them.
 
@@ -312,6 +323,8 @@ def loadout_flags(
     waits for it before the prompt; `openfleet chat` passes none, so it gets no Write/Edit.
     `search`: add ToolSearch to a restricted tool list (tool_search). `owned`: the agent's
     owned paths, guarded by the same settings; they need a `canary` as well.
+    `hidden_skills`: the skills a routed agent does not get (skill_settings), in the same
+    settings.
     """
     if owned is not None and canary is None:
         raise ValueError("owned paths are enforced by hooks: a canary must prove they run")
@@ -323,8 +336,11 @@ def loadout_flags(
         guards.append(memory_hook())
     if owned is not None:
         guards.append(ownership_hook(owned))
-    if canary is not None and guards:
-        flags += ["--settings", json.dumps(agent_settings(canary, guards))]
+    settings = agent_settings(canary, guards) if canary is not None and guards else {}
+    if hidden_skills:
+        settings |= skill_settings(hidden_skills)
+    if settings:
+        flags += ["--settings", json.dumps(settings)]
     if search and tools is not None and TOOL_SEARCH not in tools:
         tools = (*tools, TOOL_SEARCH)
     if tools is not None:
@@ -385,7 +401,7 @@ class ClaudeProvider:
         guarded = memory_guarded(ctx.loadout, owned) or owned is not None
         canary = ctx.scratch / f"hooks-ran-{uuid.uuid4().hex}" if guarded else None
         search, keep_own = tool_search(ctx.loadout, ctx.mcp is not None, ctx.wirings)
-        argv += loadout_flags(ctx.loadout, canary, search, owned)
+        argv += loadout_flags(ctx.loadout, canary, search, owned, ctx.hidden_skills)
         if ctx.model:
             argv += ["--model", ctx.model]
         if ctx.effort:
@@ -579,6 +595,10 @@ class Stream(kit.JsonLines):
                 events.append(
                     Event("tool", f"{prefix}{block.get('name')} {brief(block.get('input'))}")
                 )
+                given = block.get("input")
+                skill = given.get("skill") if isinstance(given, dict) else None
+                if block.get("name") == "Skill" and isinstance(skill, str) and not prefix:
+                    events.append(Event("skill", skill))  # which skills an agent invoked
         return events
 
     @staticmethod

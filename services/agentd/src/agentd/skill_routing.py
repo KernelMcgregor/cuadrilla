@@ -1,0 +1,127 @@
+"""Skill routing: the few skills that fit an agent's slice, out of the skill registry
+(skills.py), so that a sub-agent starts with at most LIMIT skills instead of every skill
+(docs/configuration.md#skill-routing).
+
+A skill is chosen, in this order and at most LIMIT of them: when its `paths` reach into one
+of the agent's owned paths, when it shares a tag with the ones the lead named, when the lead
+named it. The chosen skills' full text is preloaded into the agent's system prompt; the
+provider hides the others (providers/claude.py).
+"""
+
+from __future__ import annotations
+
+import fnmatch
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
+
+from . import config, skills
+
+LIMIT = 8
+# Which copy of a skill name an agent gets: Claude Code's order, personal over project.
+COPY_ORDER = {"user": 0, "repo": 1, "vendored": 2}
+PRELOAD_HEADER = (
+    "## Skills\n\n"
+    "These skills were chosen for your part of the task, and their full text is below. "
+    "Follow them where they apply. Other skills are not available to you."
+)
+
+
+@dataclass(frozen=True)
+class Routing:
+    chosen: list[str]  # in order: by paths, by tags, by the lead's names
+    hidden: list[str]  # every other skill name in the registry, sorted
+    dropped: list[str]  # matches past LIMIT (also hidden), for the lead to see
+
+
+def routable(registry: skills.Registry) -> dict[str, skills.Skill]:
+    """One copy of each skill name that may be routed: user over repo over vendored, never an
+    unreviewed one."""
+    found: dict[str, skills.Skill] = {}
+    for skill in registry.skills:
+        if skill.trust == "unreviewed":
+            continue
+        held = found.get(skill.name)
+        if held is None or COPY_ORDER[skill.source["kind"]] < COPY_ORDER[held.source["kind"]]:
+            found[skill.name] = skill
+    return found
+
+
+def choose(
+    registry: skills.Registry,
+    owned_paths: Sequence[str] = (),
+    tags: Sequence[str] = (),
+    names: Sequence[str] = (),
+    limit: int = LIMIT,
+) -> Routing:
+    """The skills for a slice. Raises ValueError on a name the lead chose that no routable
+    skill has."""
+    candidates = routable(registry)
+    for name in names:
+        if name not in candidates:
+            if any(skill.name == name for skill in registry.skills):
+                raise ValueError(f"skill {name!r} is unreviewed and cannot be routed")
+            raise ValueError(f"no skill {name!r} in the skill registry")
+    ordered = sorted(candidates.values(), key=lambda skill: skill.name)
+    wanted_tags = set(tags)
+    matches = [
+        *(s.name for s in ordered if any(_reaches(g, p) for g in s.paths for p in owned_paths)),
+        *(s.name for s in ordered if wanted_tags & set(s.tags)),
+        *names,
+    ]
+    matches = list(dict.fromkeys(matches))
+    chosen = matches[:limit]
+    every = {skill.name for skill in registry.skills}
+    return Routing(chosen=chosen, hidden=sorted(every - set(chosen)), dropped=matches[limit:])
+
+
+def tokens(registry: skills.Registry, names: Iterable[str]) -> int:
+    """The estimated size of these skills' text (the copies an agent would get)."""
+    candidates = routable(registry)
+    return sum(candidates[name].tokens for name in names if name in candidates)
+
+
+@dataclass(frozen=True)
+class Preload:
+    text: str  # the system prompt section; "" when no skill could be loaded
+    tokens: int  # its skills' estimated size
+    names: list[str]  # the skills it holds
+
+
+def preload(
+    project: Path, registry: skills.Registry, names: Sequence[str], user_dir: Path | None = None
+) -> Preload:
+    """The system prompt section holding these skills' full text. A name no longer in the
+    registry, or whose file cannot be read, is left out."""
+    user_dir = config.claude_user_dir() / "skills" if user_dir is None else Path(user_dir)
+    candidates = routable(registry)
+    parts = [PRELOAD_HEADER]
+    loaded = []
+    for name in names:
+        skill = candidates.get(name)
+        if skill is None:
+            continue
+        path = user_dir / skill.file[2:] if skill.file.startswith("~/") else project / skill.file
+        try:
+            body = skills.body(path)
+        except OSError, ValueError:
+            continue
+        parts.append(f"### {name}\n\n{body}")
+        loaded.append(name)
+    text = "\n\n".join(parts) if loaded else ""
+    return Preload(text, tokens(registry, loaded), loaded)
+
+
+def _reaches(glob: str, owned: str) -> bool:
+    """Whether a skill's `paths` glob can match a file in the owned path: the owned file
+    itself, or a file below the owned directory."""
+    path = PurePosixPath(owned)
+    if path.full_match(glob):
+        return True
+    pattern = PurePosixPath(glob).parts
+    for depth, part in enumerate(pattern):
+        if part == "**" or depth >= len(path.parts):
+            return True
+        if not fnmatch.fnmatchcase(path.parts[depth], part):
+            return False
+    return False

@@ -1,0 +1,328 @@
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+from fakeprovider import FakeClaude, claude_runs
+from test_skills import basic, write_skill
+
+from agentd import config, mcp_server, providers, skill_routing, skills
+from agentd.errors import OrchestratorError
+from agentd.loadout import Loadout
+from agentd.models import RunStatus
+from agentd.providers.claude import ClaudeProvider, loadout_flags
+from agentd.service import Orchestrator
+
+RENDERER = "apps/desktop/src/renderer/"
+
+
+@pytest.fixture
+def app(tmp_path: Path) -> Path:
+    path = tmp_path / "my-app"
+    path.mkdir()
+    return path
+
+
+@pytest.fixture
+def user_dir(tmp_path: Path) -> Path:
+    path = tmp_path / "claude-user" / "skills"
+    path.mkdir(parents=True)
+    return path
+
+
+def repo(project: Path, name: str, extra: str = "", body: str = "Do the thing.\n") -> None:
+    write_skill(project / ".claude" / "skills", name, basic(name, extra), body)
+
+
+def vendored(project: Path, name: str, reviewed: bool) -> None:
+    set_dir = project / ".agents" / "skills" / "vendor" / "upstream-set"
+    write_skill(set_dir, name, basic(name))
+    listed = f'"{name}"' if reviewed else ""
+    (set_dir / "vendor.toml").write_text(f"reviewed = [{listed}]\n", encoding="utf-8")
+
+
+def the_app(app: Path) -> None:
+    """A repo with a renderer skill, a provider skill and a few without paths."""
+    repo(app, "renderer-change", 'paths: "apps/desktop/src/renderer/**"\ntags: [ui]')
+    repo(app, "add-source-plugin", 'paths: "services/agentd/src/agentd/providers/**"')
+    repo(app, "check", "tags: [checks]")
+    repo(app, "schema-change", 'paths: "services/agentd/src/agentd/store.py"')
+    repo(app, "work-an-issue")
+
+
+def scan(app: Path, user_dir: Path) -> skills.Registry:
+    return skills.scan(app, user_dir=user_dir)
+
+
+# Choosing
+
+
+def test_a_renderer_slice_gets_the_renderer_skill_and_not_the_provider_one(
+    app: Path, user_dir: Path
+) -> None:
+    the_app(app)
+
+    routing = skill_routing.choose(scan(app, user_dir), owned_paths=[RENDERER])
+
+    assert routing.chosen == ["renderer-change"]
+    assert "add-source-plugin" in routing.hidden
+    assert "renderer-change" not in routing.hidden
+
+
+def test_paths_then_tags_then_the_leads_names(app: Path, user_dir: Path) -> None:
+    the_app(app)
+
+    routing = skill_routing.choose(
+        scan(app, user_dir),
+        owned_paths=["services/agentd/src/agentd/store.py"],
+        tags=["checks"],
+        names=["work-an-issue", "check"],
+    )
+
+    assert routing.chosen == ["schema-change", "check", "work-an-issue"]
+    assert routing.hidden == ["add-source-plugin", "renderer-change"]
+
+
+@pytest.mark.parametrize(
+    ("glob", "owned", "routed"),
+    [
+        ("apps/desktop/src/renderer/**", "apps/desktop/", True),  # the slice holds the glob
+        ("apps/desktop/src/renderer/**", "apps/desktop/src/renderer/panes/", True),
+        ("apps/desktop/src/**/*.tsx", "apps/desktop/src/renderer/", True),
+        ("apps/desktop/src/*.tsx", "apps/desktop/src/renderer/", False),  # one level only
+        ("apps/web/**", "apps/desktop/", False),
+        ("**/*.py", "services/agentd/", True),
+        ("services/agentd/src/agentd/store.py", "services/agentd/src/agentd/store.py", True),
+        ("services/**/*.py", "services/agentd/src/agentd/store.py", True),
+        ("services/**/*.py", "docs/spec.md", False),
+    ],
+)
+def test_a_skills_paths_route_it_when_they_reach_into_an_owned_path(
+    app: Path, user_dir: Path, glob: str, owned: str, routed: bool
+) -> None:
+    repo(app, "scoped", f'paths: "{glob}"')
+
+    routing = skill_routing.choose(scan(app, user_dir), owned_paths=[owned])
+
+    assert (routing.chosen == ["scoped"]) is routed
+
+
+def test_at_most_eight_skills_and_the_rest_are_reported(app: Path, user_dir: Path) -> None:
+    for n in range(10):
+        repo(app, f"ui-{n}", "tags: [ui]")
+
+    routing = skill_routing.choose(scan(app, user_dir), tags=["ui"])
+
+    assert routing.chosen == [f"ui-{n}" for n in range(8)]
+    assert routing.dropped == ["ui-8", "ui-9"]
+    assert routing.hidden == ["ui-8", "ui-9"]
+
+
+def test_a_user_skill_wins_over_the_repos_copy(app: Path, user_dir: Path) -> None:
+    repo(app, "check", "tags: [checks]", body="The repo's check.\n")
+    write_skill(user_dir, "check", basic("check", "tags: [checks]"), "My own check.\n")
+    registry = scan(app, user_dir)
+
+    routing = skill_routing.choose(registry, tags=["checks"])
+    text = skill_routing.preload(app, registry, routing.chosen, user_dir=user_dir).text
+
+    assert routing.chosen == ["check"]
+    assert "My own check." in text and "The repo's check." not in text
+
+
+def test_unreviewed_vendored_skills_are_never_routed(app: Path, user_dir: Path) -> None:
+    vendored(app, "risky", reviewed=False)
+    registry = scan(app, user_dir)
+
+    with pytest.raises(ValueError, match="risky.*unreviewed"):
+        skill_routing.choose(registry, names=["risky"])
+    assert skill_routing.choose(registry, owned_paths=[RENDERER]).hidden == ["risky"]
+
+
+def test_a_reviewed_vendored_skill_can_be_chosen(app: Path, user_dir: Path) -> None:
+    vendored(app, "debugging", reviewed=True)
+
+    routing = skill_routing.choose(scan(app, user_dir), names=["debugging"])
+
+    assert routing.chosen == ["debugging"]
+
+
+def test_an_unknown_skill_name_is_refused(app: Path, user_dir: Path) -> None:
+    the_app(app)
+
+    with pytest.raises(ValueError, match="no skill 'nope'"):
+        skill_routing.choose(scan(app, user_dir), names=["nope"])
+
+
+# Preloading
+
+
+def test_the_preload_holds_each_chosen_skills_body(app: Path, user_dir: Path) -> None:
+    repo(app, "renderer-change", 'paths: "apps/**"', body="Use the renderer's store.\n")
+    repo(app, "check", body="Run the checks.\n")
+    registry = scan(app, user_dir)
+
+    loaded = skill_routing.preload(app, registry, ["renderer-change"], user_dir)
+
+    assert loaded.text.startswith("## Skills\n")
+    assert "### renderer-change\n\nUse the renderer's store." in loaded.text
+    assert "Run the checks." not in loaded.text
+    assert loaded.names == ["renderer-change"]
+    assert loaded.tokens == skill_routing.tokens(registry, ["renderer-change"])
+
+
+def test_a_skill_gone_since_the_spawn_is_left_out_of_the_preload(app: Path, user_dir: Path) -> None:
+    repo(app, "check")
+    registry = scan(app, user_dir)
+
+    loaded = skill_routing.preload(app, registry, ["check", "gone"], user_dir)
+
+    assert loaded.names == ["check"] and "gone" not in loaded.text
+    assert loaded.tokens == skill_routing.tokens(registry, ["check"])
+
+
+def test_preloading_a_slices_skills_is_much_smaller_than_loading_every_skill(
+    app: Path, user_dir: Path
+) -> None:
+    """The measured reduction (#30): 2 of 12 similar skills is a sixth of the text."""
+    body = "A step of the procedure, with the reason for it.\n" * 40
+    for n in range(10):
+        repo(app, f"other-{n}", body=body)
+    repo(app, "renderer-change", 'paths: "apps/desktop/src/renderer/**"', body=body)
+    repo(app, "renderer-tests", 'paths: "apps/desktop/src/renderer/**"', body=body)
+    registry = scan(app, user_dir)
+
+    routing = skill_routing.choose(registry, owned_paths=[RENDERER])
+    routed = skill_routing.preload(app, registry, routing.chosen, user_dir).tokens
+    every = skill_routing.tokens(registry, [skill.name for skill in registry.skills])
+
+    assert routing.chosen == ["renderer-change", "renderer-tests"]
+    assert routed * 6 == every
+
+
+# Hiding: the turn's settings (Claude)
+
+
+def settings_of(flags: list[str]) -> dict:
+    return json.loads(flags[flags.index("--settings") + 1])
+
+
+def test_the_settings_turn_off_and_deny_every_hidden_skill() -> None:
+    flags = loadout_flags(Loadout(), hidden_skills=["add-source-plugin", "check"])
+
+    settings = settings_of(flags)
+    assert settings["skillOverrides"] == {"add-source-plugin": "off", "check": "off"}
+    assert settings["permissions"]["deny"] == [
+        "Skill(skill:add-source-plugin)",
+        "Skill(skill:check)",
+    ]
+    assert "hooks" not in settings  # no guard, no canary: nothing to wait for
+
+
+def test_hidden_skills_join_the_ownership_guard_in_one_settings() -> None:
+    flags = loadout_flags(Loadout(), Path("/c"), owned=("/w", ["a/"]), hidden_skills=["check"])
+
+    assert flags.count("--settings") == 1
+    settings = settings_of(flags)
+    assert len(settings["hooks"]["PreToolUse"]) == 1
+    assert settings["skillOverrides"] == {"check": "off"}
+
+
+def test_without_routing_the_settings_hide_nothing() -> None:
+    assert "--settings" not in loadout_flags(Loadout())
+    assert "--settings" not in loadout_flags(Loadout(), hidden_skills=[])
+
+
+# Logging the skills an agent invoked
+
+
+def test_a_skill_the_agent_invokes_is_logged() -> None:
+    line = {
+        "type": "assistant",
+        "message": {
+            "content": [{"type": "tool_use", "name": "Skill", "input": {"skill": "check"}}]
+        },
+    }
+
+    events = ClaudeProvider().parse(json.dumps(line))
+
+    assert [(event.kind, event.text) for event in events][-1] == ("skill", "check")
+
+
+# Spawning and the turn
+
+
+@pytest.fixture(autouse=True)
+def no_user_skills(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Never the real ~/.claude/skills."""
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude-config"))
+
+
+@pytest.fixture
+def claude(orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch) -> str:
+    """FakeClaude as `claude`, and the app's skills in the project. Returns the project."""
+    monkeypatch.setenv(
+        "ORCH_PROVIDERS", "fake=fakeprovider:FakeProvider,claude=fakeprovider:FakeClaude"
+    )
+    monkeypatch.setitem(providers.PROVIDERS, "claude", FakeClaude())
+    the_app(Path(orch.project(project).path))
+    return project
+
+
+def test_a_worker_with_owned_paths_stores_its_routed_skills(
+    orch: Orchestrator, claude: str
+) -> None:
+    worker = orch.create_agent(claude, provider="claude", worktree=False, owned_paths=[RENDERER])
+
+    assert json.loads(orch.agent(worker.id).skills) == ["renderer-change"]
+
+
+def test_an_agent_without_a_slice_has_no_routing(orch: Orchestrator, claude: str) -> None:
+    plain = orch.create_agent(claude, provider="claude", worktree=False)
+
+    assert orch.agent(plain.id).skills is None
+
+
+def test_the_leads_choice_is_checked_and_past_the_limit_noted(
+    orch: Orchestrator, claude: str
+) -> None:
+    with pytest.raises(OrchestratorError, match="no skill 'nope'"):
+        orch.create_agent(claude, provider="claude", skills=["nope"])
+    path = Path(orch.project(claude).path)
+    for n in range(8):
+        repo(path, f"ui-{n}", "tags: [ui]")
+
+    worker = orch.create_agent(
+        claude, provider="claude", worktree=False, skill_tags=["ui"], skills=["check"]
+    )
+
+    assert len(json.loads(orch.agent(worker.id).skills)) == 8
+    assert worker.provider_note == "skills past the limit of 8, not routed: ui-7, check"
+
+
+def test_the_mcp_tool_reads_comma_separated_names() -> None:
+    assert mcp_server._names("") is None
+    assert mcp_server._names("renderer-change, check,") == ["renderer-change", "check"]
+
+
+def test_a_routed_turn_preloads_its_skills_and_hides_the_rest(
+    orch: Orchestrator, claude: str
+) -> None:
+    worker = orch.create_agent(claude, provider="claude", worktree=False, owned_paths=[RENDERER])
+
+    orch.send(worker.id, "hello")
+    done, _ = orch.wait([worker.id], timeout=30)
+
+    assert done
+    run = orch.store.runs_of(worker.id)[-1]
+    assert run.status is RunStatus.DONE, run.error
+    (seen,) = claude_runs(config.run_dir(run.id))
+    system = seen["argv"][seen["argv"].index("--append-system-prompt") + 1]
+    assert "## Skills" in system and "### renderer-change" in system
+    assert "### check" not in system
+    hidden = settings_of(seen["argv"])["skillOverrides"]
+    assert set(hidden) == {"add-source-plugin", "check", "schema-change", "work-an-issue"}
+    infos = [event.text for event in orch.store.events(worker.id) if event.kind == "info"]
+    assert any(re.match(r"skills routed: renderer-change \(\d+ of \d+ tokens", t) for t in infos)
