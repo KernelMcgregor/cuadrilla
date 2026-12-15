@@ -239,7 +239,8 @@ export async function readGraph(
 }
 
 /** The project's repo and base branch from the live state (the body of `/api/state`), or null
- *  for an unknown project or a path that isn't absolute. */
+ *  for an unknown project, a path that isn't absolute, or a base branch that `git` would read
+ *  as an option (Git allows no branch name that starts with `-`). */
 export function findProject(state: unknown, name: string): { path: string; base: string } | null {
   const projects = (state as { projects?: unknown } | null)?.projects;
   if (!Array.isArray(projects)) return null;
@@ -248,5 +249,6 @@ export function findProject(state: unknown, name: string): { path: string; base:
   if (typeof project?.path !== "string" || !isAbsolute(project.path)) return null;
   const base =
     typeof project.base_branch === "string" && project.base_branch ? project.base_branch : "main";
+  if (base.startsWith("-")) return null;
   return { path: project.path, base };
 }
