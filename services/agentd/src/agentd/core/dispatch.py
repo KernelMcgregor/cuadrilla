@@ -10,7 +10,17 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, Protocol
 
-from .. import config, ownership_guard, plans, providers, roles, settings, skill_routing
+from .. import (
+    config,
+    ownership_guard,
+    plans,
+    providers,
+    roles,
+    settings,
+    skill_routing,
+    task_workflow,
+    workflows,
+)
 from .. import skills as skill_registry
 from ..errors import OrchestratorError
 from ..models import COMPACT, MESSAGE, NOTIFICATION, NOTIFY_MODES, Agent, Project, Run, RunStatus
@@ -114,6 +124,7 @@ def create_agent(
     skills: list[str] | None = None,
     skill_tags: list[str] | None = None,
     plan: bool = False,
+    workflow: str | None = None,
 ) -> Agent:
     """Register an agent. Its worktree is created lazily, when its first run starts.
 
@@ -127,12 +138,28 @@ def create_agent(
     agent with owned paths or either of them gets only the skills of its slice
     (skill_routing.py); any other agent gets every skill.
     `plan`: its turns run in plan mode until its plan is approved (plans.py). Refused on a
-    provider that cannot hold a plan for review."""
+    provider that cannot hold a plan for review.
+    `workflow`: a lead's, by name (workflows.py); a lead without one takes the workflow of
+    the task it is started in, else the built-in `default`. Its role comes from the
+    task's roles, generated from the workflow (task_workflow.py), when it has them."""
     project = orch.project(project_name)
+    parent = orch.agent(parent_id) if parent_id else None
+    task_roles = task_workflow.roles_dir(orch.store, parent) if parent else None
     try:
-        role_def = roles.load(role, project.path)
+        role_def = roles.load(role, project.path, task_roles)
     except KeyError as exc:
         raise OrchestratorError(str(exc.args[0])) from None
+    if workflow and not role_def.lead:
+        raise OrchestratorError(f"only a lead runs a workflow, and '{role}' is not a lead role")
+    if role_def.lead:
+        workflow = workflow or (task_workflow.workflow_name(orch.store, parent) if parent else None)
+        if workflow:
+            try:
+                workflows.find(workflow, project.path)
+            except workflows.WorkflowError as exc:
+                raise OrchestratorError(str(exc)) from None
+    if not skills and not skill_tags:
+        skills = role_def.skills or None
     choice = availability.choose(
         provider,
         [
@@ -153,8 +180,6 @@ def create_agent(
     routing = _routing(project.path, owned, skills, skill_tags)
     if plan:
         check_reviews_plans(provider_name)
-    if parent_id:
-        orch.agent(parent_id)
     draft = Agent(id="", project=project.name, name="", role=role, provider=provider_name, cwd="")
     own = grants.granted(orch, draft, capabilities or {}, granter)
 
@@ -187,6 +212,7 @@ def create_agent(
             owned_paths=json.dumps(owned) if owned is not None else None,
             skills=json.dumps(routing.chosen) if routing is not None else None,
             plan_state=plans.PLANNING if plan else None,
+            workflow=workflow if role_def.lead else None,
         )
     )
     agent = _noted(agent, choice.note)

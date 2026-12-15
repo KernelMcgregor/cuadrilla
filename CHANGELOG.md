@@ -20,6 +20,11 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   its workers, the message bus turned off and a team of zero fail with a clear message.
   `openfleet workflow list` and `openfleet workflow show NAME` list and check them. A built-in
   `default` workflow ships. Choosing a workflow for a task comes later.
+- A task runs its workflow's roles. A lead's first turn writes them into
+  `.agents/tasks/<task>/roles/`, and the task's agents on Claude run with the workflow's
+  model, effort, advisor, tools and skills; an edited role file there is kept. A lead with no
+  workflow runs the built-in `default`: an Opus lead at high effort, and Sonnet workers with
+  an Opus advisor ([workflows.md](docs/workflows.md#at-run-time)).
 - Plan review. `openfleet spawn --plan` (and `spawn_agent(plan: true)`) has an agent plan
   first, in Claude Code's plan mode. Its plan, with the required sections, goes to
   `.agents/tasks/<task>/plans/`, and you approve it, approve it with your edits, or send it

@@ -2,9 +2,9 @@
 
 A workflow sets how a task runs: which roles it uses and on which models, how big the team may
 get, how agents message each other, where it stops for you, who reviews and how it finishes
-(spec, "What it does" 4). This page covers the file format, where workflows are looked up and
-how they are checked. Choosing a workflow for a task, and applying it, come in later issues of
-Milestone 2.
+(spec, "What it does" 4). This page covers the file format, where workflows are looked up, how
+they are checked and what a task takes from its workflow. Choosing a workflow for a task comes
+in a later issue of Milestone 2.
 
 ## A workflow file
 
@@ -113,6 +113,32 @@ is wrong. These checks have messages of their own:
   of the roles, and an unknown effort.
 
 Everything else, such as an unknown field or a value out of range, is caught by the schema.
+
+## At run time
+
+A task is a lead and the agents below it, up to the next lead. The lead records the task's
+workflow when it is created; a lead with none runs the built-in `default`, and a lead started
+inside a task takes that task's workflow.
+
+At the task's start, on the lead's first turn, the workflow's roles are written into the task
+folder, `.agents/tasks/<task>/roles/<role>.md` in the lead's working directory (`<task>` is
+the lead's id). Each file is the packaged or overridden role of the same name with the
+workflow role's `model`, `effort`, `advisor`, `tools` and `skills` in its frontmatter; a role
+only the workflow names, such as `hard-worker`, is based on `worker`. A file that is already
+there is kept, so you can edit a task's roles, and the next turns use the edit.
+
+The task's agents load their role from that folder before any other
+([configuration.md](configuration.md#roles)). So:
+
+- the workflow's `model` and `effort` win over the tier settings, as a role file's do, and its
+  `advisor` is passed to Claude. Workflows name Claude models, so these values apply only to
+  agents on Claude; an agent of the task on another provider keeps its settings;
+- `tools` sets the role's built-in tools;
+- `skills` are the skills an agent of the role starts with when its lead routes none
+  ([configuration.md](configuration.md#skill-routing));
+- `spawn_agent` accepts the workflow's roles, `hard-worker` included.
+
+A workflow file that no longer loads fails the lead's next turn with the reason.
 
 ## Commands
 

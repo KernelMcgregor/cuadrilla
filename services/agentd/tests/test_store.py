@@ -4,6 +4,7 @@ import json
 import sqlite3
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -82,7 +83,17 @@ def test_an_old_database_gets_usage_without_changing_the_existing_tables(old_db:
         "owned_paths",
         "skills",
         "plan_state",
+        "workflow",
     ]
+
+
+def test_an_old_database_has_no_workflow_and_keeps_one_from_now_on(old_db: Path) -> None:
+    store = Store(old_db)
+
+    assert store.get_agent("a-1").workflow is None
+    agent = Agent(id="l-1", project="p", name="l", role="lead", provider="fake", cwd="/l")
+    store.add_agent(replace(agent, workflow="careful"))
+    assert store.get_agent("l-1").workflow == "careful"
 
 
 def test_an_old_database_has_no_owned_paths_and_keeps_them_from_now_on(old_db: Path) -> None:
@@ -287,7 +298,7 @@ def test_a_master_era_database_gets_every_new_table_and_column(tmp_path: Path) -
     assert {"auto", "stopping"} <= set(columns(path, "run_meta"))
     assert "first_context_tokens" in columns(path, "run_usage")
     assert "provider_sessions" in columns(path, "agents")
-    assert columns(path, "agents")[-1] == "plan_state"
+    assert columns(path, "agents")[-1] == "workflow"
     assert columns(path, "decisions")[-2:] == ["kind", "plan_path"]
     assert columns(path, "run_meta")[-1] == "capabilities"
     assert store.get_agent("a-1").capabilities is None and store.meta(1).capabilities is None
@@ -319,7 +330,7 @@ def test_an_old_database_gets_the_mcp_servers_table(old_db: Path) -> None:
         "name", "origin", "transport", "definition", "reaches", "tools", "pin",
         "created_at", "updated_at",
     ]  # fmt: skip
-    assert columns(old_db, "agents")[-1] == "plan_state"  # nothing else changed for it
+    assert columns(old_db, "agents")[-1] == "workflow"  # nothing else changed for it
     Store(old_db)  # opening it again keeps the row
     assert [row["name"] for row in Store(old_db).mcp_servers()] == ["docs-db"]
     assert "mcp_servers" in known_schema()

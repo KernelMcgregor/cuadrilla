@@ -487,9 +487,12 @@ turn:
 
 A role is a Markdown file: frontmatter, then the prompt. Lookup order, first hit wins:
 
-1. `<project>/.orch/roles/<name>.md`
-2. `~/.orchestrator/roles/<name>.md`
-3. the packaged roles (`src/agentd/roles/`)
+1. for an agent in a task, the task's roles, generated from its workflow:
+   `.agents/tasks/<task>/roles/<name>.md` in the lead's working directory
+   ([workflows.md](workflows.md#at-run-time))
+2. `<project>/.orch/roles/<name>.md`
+3. `~/.orchestrator/roles/<name>.md`
+4. the packaged roles (`src/agentd/roles/`)
 
 A file with the name of a packaged role overrides it completely: copy the packaged file and
 change it, rather than writing only the keys that differ. `openfleet roles` lists the packaged roles

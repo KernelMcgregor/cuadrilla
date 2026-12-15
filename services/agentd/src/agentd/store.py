@@ -77,7 +77,10 @@ CREATE TABLE IF NOT EXISTS agents (
     skills TEXT,
     -- Plan review (plans.py): 'planning' (its turns run in plan mode), 'review' (a plan
     -- awaits its reviewer); NULL: no plan mode (and in rows of older code).
-    plan_state TEXT
+    plan_state TEXT,
+    -- A task lead's workflow, by name (task_workflow.py); NULL: the built-in 'default'
+    -- (and in rows of older code).
+    workflow TEXT
 );
 CREATE TABLE IF NOT EXISTS settings (
     scope TEXT PRIMARY KEY,  -- '' is global, otherwise a project name
@@ -390,8 +393,8 @@ RUN_META_ADDED = (
 )
 # agents columns added after its first version, in the order of SCHEMA's CREATE TABLE (a
 # rebuild copies the rows with SELECT *): effort, provider_sessions (Store.move_provider),
-# capabilities (Store.set_agent_capabilities), owned_paths and skills (set at creation) and
-# plan_state (Store.set_plan_state).
+# capabilities (Store.set_agent_capabilities), owned_paths and skills (set at creation),
+# plan_state (Store.set_plan_state) and workflow (set at creation, on a task lead).
 AGENTS_ADDED = (
     ("effort", "TEXT"),
     ("provider_sessions", "TEXT"),
@@ -399,6 +402,7 @@ AGENTS_ADDED = (
     ("owned_paths", "TEXT"),
     ("skills", "TEXT"),
     ("plan_state", "TEXT"),
+    ("workflow", "TEXT"),
 )
 # decisions columns added after its first version (decisions.py, plans.py).
 DECISIONS_ADDED = (("kind", "TEXT"), ("plan_path", "TEXT"))
@@ -891,8 +895,8 @@ class Store:
             conn.execute(
                 "INSERT INTO agents (id, project, parent_id, name, role, provider, model, cwd,"
                 " branch, base_ref, session_id, permission, created_at, effort, capabilities,"
-                " owned_paths, skills, plan_state)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " owned_paths, skills, plan_state, workflow)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     agent.id,
                     agent.project,
@@ -912,6 +916,7 @@ class Store:
                     agent.owned_paths,
                     agent.skills,
                     agent.plan_state,
+                    agent.workflow,
                 ),
             )
         return agent
