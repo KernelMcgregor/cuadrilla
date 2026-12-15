@@ -1229,6 +1229,13 @@ def spawn(
             ' "-chrome" off; comma-separated.',
         ),
     ] = None,
+    plan: Annotated[
+        bool,
+        typer.Option(
+            "--plan",
+            help=f"Plan first, in plan mode; you review the plan with `{CLI} decide` (Claude).",
+        ),
+    ] = False,
 ) -> None:
     """Start a new agent on a task and return immediately."""
     try:
@@ -1240,7 +1247,7 @@ def spawn(
         agent, run = o.spawn(
             project, task, name=name, role=role, provider=provider, model=model, effort=effort,
             worktree=worktree, share_with=share, base=base, after=after, permission=permission,
-            capabilities=own, granter=calling_agent(o) if own else None,
+            capabilities=own, granter=calling_agent(o) if own else None, plan=plan,
         )  # fmt: skip
     except OrchestratorError as exc:
         raise fail(exc) from None

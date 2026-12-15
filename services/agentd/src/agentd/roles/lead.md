@@ -44,6 +44,11 @@ codebase, and get the work done through worker agents you start with the `orch` 
 - Anything that needs the user's decision goes to `request_decision` (a short question,
   options, your recommendation), not only into a report; continue with what does not depend
   on it, and `withdraw_decision` once it is no longer needed.
+- In plan mode, write the plan in Markdown with these `##` sections: Goal and issue;
+  Questions and answers; Team (each agent's slice, paths, model, skills and why); Contract
+  changes; Tests; Risks and out of scope. Call ExitPlanMode, then end your turn: the review
+  arrives as your next message. `plan: true` on `spawn_agent` has a worker plan first; you
+  answer its plan with `review_plan`. Link the approved plan from the PR.
 - PR review feedback: once a fix is on the PR branch, reply briefly to each comment you
   addressed: what was done and in which commit, or why nothing changed. Every push needs the
   user's approval; do not resolve review threads.

@@ -68,7 +68,16 @@ CREATE TABLE IF NOT EXISTS agents (
     provider_sessions TEXT,
     -- The agent's own capabilities (capabilities.py) as a JSON object {"<name>": true|false};
     -- NULL: none (and in rows of older code).
-    capabilities TEXT
+    capabilities TEXT,
+    -- The paths the agent may edit, relative to its working directory, as a JSON list
+    -- (ownership_guard.py); NULL: no restriction (and in rows of older code).
+    owned_paths TEXT,
+    -- The skills routed to the agent at its spawn, as a JSON list of names
+    -- (skill_routing.py); NULL: no routing, every skill (and in rows of older code).
+    skills TEXT,
+    -- Plan review (plans.py): 'planning' (its turns run in plan mode), 'review' (a plan
+    -- awaits its reviewer); NULL: no plan mode (and in rows of older code).
+    plan_state TEXT
 );
 CREATE TABLE IF NOT EXISTS settings (
     scope TEXT PRIMARY KEY,  -- '' is global, otherwise a project name
@@ -174,9 +183,34 @@ CREATE TABLE IF NOT EXISTS decisions (
     created_at TEXT NOT NULL,
     closed_at TEXT,
     run_id INTEGER,
-    note TEXT
+    note TEXT,
+    -- 'plan' for a plan review (plans.py), whose plan_path is the plan file; NULL: a
+    -- question an agent asked (and in rows of older code).
+    kind TEXT,
+    plan_path TEXT
 );
 CREATE INDEX IF NOT EXISTS decisions_state ON decisions(state, id);
+-- Messages between agents (messages.py); a table of its own, unknown to older code. A message
+-- waits in the recipient's inbox until a run delivers it (delivered_run_id, delivered_at) or
+-- its sender withdraws it (withdrawn_at). team_lead_id: the lead whose team it belongs to;
+-- mode: 'queued' | 'blocking'; contract_flag: 1 for a question about a shared contract;
+-- attachment_path: a file for anything longer than the body. Plain text ids, no foreign key.
+CREATE TABLE IF NOT EXISTS messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project TEXT,
+    team_lead_id TEXT,
+    sender_id TEXT NOT NULL,
+    recipient_id TEXT NOT NULL,
+    body TEXT NOT NULL,
+    attachment_path TEXT,
+    mode TEXT NOT NULL DEFAULT 'queued',
+    contract_flag INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    delivered_run_id INTEGER,
+    delivered_at TEXT,
+    withdrawn_at TEXT
+);
+CREATE INDEX IF NOT EXISTS messages_inbox ON messages(recipient_id, delivered_at);
 -- The task board of each project (board.py); a table of its own, unknown to older code.
 -- state: 'idea' | 'ready' | 'in_progress' | 'done'; position: order within one state of one
 -- project; agent_id, branch: optional links (plain text, no foreign key).
@@ -355,9 +389,19 @@ RUN_META_ADDED = (
     ("capabilities", "TEXT"),
 )
 # agents columns added after its first version, in the order of SCHEMA's CREATE TABLE (a
-# rebuild copies the rows with SELECT *): effort, provider_sessions (Store.move_provider) and
-# capabilities (Store.set_agent_capabilities).
-AGENTS_ADDED = (("effort", "TEXT"), ("provider_sessions", "TEXT"), ("capabilities", "TEXT"))
+# rebuild copies the rows with SELECT *): effort, provider_sessions (Store.move_provider),
+# capabilities (Store.set_agent_capabilities), owned_paths and skills (set at creation) and
+# plan_state (Store.set_plan_state).
+AGENTS_ADDED = (
+    ("effort", "TEXT"),
+    ("provider_sessions", "TEXT"),
+    ("capabilities", "TEXT"),
+    ("owned_paths", "TEXT"),
+    ("skills", "TEXT"),
+    ("plan_state", "TEXT"),
+)
+# decisions columns added after its first version (decisions.py, plans.py).
+DECISIONS_ADDED = (("kind", "TEXT"), ("plan_path", "TEXT"))
 # notices columns added after its first version (desktop.py). route: whom the notice is left
 # to ('window', 'helper', 'page', 'banner', 'waiting'; 'osascript' or 'linux' when shown at
 # once, 'quiet' when the environment says nothing is shown; both claimed at once; NULL:
@@ -416,7 +460,8 @@ def known_schema() -> dict[str, set[str]]:
     try:
         conn.executescript(SCHEMA)
         added = (("run_meta", RUN_META_ADDED), ("run_usage", RUN_USAGE_ADDED))
-        for table, columns in (*added, ("notices", NOTICES_ADDED), ("agents", AGENTS_ADDED)):
+        added += (("notices", NOTICES_ADDED), ("agents", AGENTS_ADDED))
+        for table, columns in (*added, ("decisions", DECISIONS_ADDED)):
             present = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
             for name, ddl in columns:
                 if name not in present:
@@ -601,6 +646,7 @@ class Store:
                 ("agents", AGENTS_ADDED),
                 ("run_usage", RUN_USAGE_ADDED),
                 ("notices", NOTICES_ADDED),
+                ("decisions", DECISIONS_ADDED),
             ):
                 present = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
                 for name, ddl in added:
@@ -844,8 +890,9 @@ class Store:
         with self._conn() as conn:
             conn.execute(
                 "INSERT INTO agents (id, project, parent_id, name, role, provider, model, cwd,"
-                " branch, base_ref, session_id, permission, created_at, effort, capabilities)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " branch, base_ref, session_id, permission, created_at, effort, capabilities,"
+                " owned_paths, skills, plan_state)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     agent.id,
                     agent.project,
@@ -862,6 +909,9 @@ class Store:
                     agent.created_at,
                     agent.effort,
                     agent.capabilities,
+                    agent.owned_paths,
+                    agent.skills,
+                    agent.plan_state,
                 ),
             )
         return agent
@@ -879,9 +929,15 @@ class Store:
             rows = conn.execute(query + " ORDER BY created_at, id", args).fetchall()
         return [from_row(Agent, row) for row in rows]
 
-    def set_session(self, agent_id: str, session_id: str) -> None:
+    def set_session(self, agent_id: str, session_id: str | None) -> None:
+        """The agent's provider session; None: its next turn starts a new one."""
         with self._conn() as conn:
             conn.execute("UPDATE agents SET session_id = ? WHERE id = ?", (session_id, agent_id))
+
+    def set_plan_state(self, agent_id: str, state: str | None) -> None:
+        """Where the agent is in plan review (plans.py); None: not in plan mode."""
+        with self._conn() as conn:
+            conn.execute("UPDATE agents SET plan_state = ? WHERE id = ?", (state, agent_id))
 
     def move_provider(self, agent_id: str, provider: str) -> tuple[bool, str | None]:
         """Move the agent to `provider`, unless it has a queued or running turn: (False,

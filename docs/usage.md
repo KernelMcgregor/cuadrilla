@@ -27,7 +27,7 @@ lists as `#12`. *Project lead* or *lead* is the agent with role `lead` of a proj
 | `openfleet service install/uninstall/status/logs` | dashboard as a background service |
 | `openfleet notices` | how the recent desktop notifications were shown, and why |
 | `openfleet ask <project> "…"` | message the project lead (creates it; `--provider` for a new one) |
-| `openfleet spawn -p <project> "…"` | start an agent (`-r` role, `-n` name, `--provider`, `--after`, `--share`, `--base`, `--capabilities`) |
+| `openfleet spawn -p <project> "…"` | start an agent (`-r` role, `-n` name, `--provider`, `--after`, `--share`, `--base`, `--capabilities`, `--plan`) |
 | `openfleet send <agent> "…"` | follow-up message, queued if the agent is busy |
 | `openfleet ps` | tree of projects and agents: state, model/effort, context, tokens, cost |
 | `openfleet status <agent>` | one agent: last result, queue, context, capabilities, commits and changes |
@@ -258,7 +258,7 @@ Details: [desktop.md](desktop.md).
 ```sh
 openfleet spawn TASK -p PROJECT [-n NAME] [-r ROLE] [--provider P] [--model M] [--effort E]
            [--worktree|--no-worktree] [--share AGENT] [--base REF_OR_AGENT]
-           [--after AGENT_OR_RUN ...] [--permission MODE] [--capabilities LIST]
+           [--after AGENT_OR_RUN ...] [--permission MODE] [--capabilities LIST] [--plan]
 openfleet ask PROJECT MESSAGE [--provider P]
 openfleet send AGENT MESSAGE [--after AGENT_OR_RUN ...]
 ```
@@ -278,6 +278,8 @@ openfleet send AGENT MESSAGE [--after AGENT_OR_RUN ...]
   capabilities, comma-separated: `"chrome"` turns one on, `"-chrome"` off
   ([capabilities.md](capabilities.md#turning-them-on-and-off)); one its provider does not
   support is kept, skipped in its turns, and `spawn` prints a `note: …` line about it.
+  `--plan` has the agent write a plan in plan mode first; you review it with `decide`
+  ([plans.md](plans.md)). Claude only.
 - `ask` sends a message to the project's lead, creating it on first use. `--provider` is the
   lead's provider when this message creates it (default: as for `spawn`); an existing lead
   keeps its own, and `ask` prints a `note: …` line about it, as for a fallback.

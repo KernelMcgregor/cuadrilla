@@ -141,6 +141,9 @@ services/agentd/src/agentd/
     views.py         agent views, listings, run history and context, waiting until settled
     delivery.py      waiting for agents and delivering each result once per caller
     access.py        who calls through the MCP server and in which project it may act
+                     and whom an agent may message (its team)
+    bus.py           the message bus as agents use it: posting within the team, the limits,
+                     reading the inbox
     reads.py         plain store reads the interfaces show
     notices.py       notices for whoever shows desktop notifications (page, openfleet)
     boards.py        the task board across projects: the joined view, placing, dispatching
@@ -168,9 +171,15 @@ services/agentd/src/agentd/
   roles.py         role loading; roles/*.md are the packaged roles
   loadout.py       what an agent loads (tools, MCP servers, setting sources)
   memory_guard.py  hook that confines the `memory` key's file writes to the memory directory
+  ownership_guard.py  hook that confines a worker's file writes to its owned paths
+  plan_guard.py    hook that holds ExitPlanMode and hands the plan over for review
   settings.py      tiers and settings, global and per project
   board.py         task board: one item's rules
   decisions.py     decisions
+  plans.py         plan review: the reviewer, the answers, the task folder
+  messages.py      messages between agents: the message bus's inbox
+  skills.py        the skill registry: every skill an agent could be given
+  skill_routing.py the skills of a sub-agent's slice, preloaded; the rest hidden
   keep_awake.py    sleep inhibitor
   desktop.py       desktop notifications: the one route of a notice (openfleet's window, its
                    launcher's app, a page, notify-send, `osascript`), its helper and trace

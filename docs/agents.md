@@ -15,7 +15,9 @@ a role with `lead: true`: the orchestrator and the project leads.
 
 ## MCP tools
 
-Lead roles get the `orch` MCP server. The CLI of each lead agent, and `openfleet chat`, start it
+Every agent gets the `orch` MCP server. An agent whose role is not a lead role sees only its
+three messaging tools (`post_message`, `read_inbox`, `list_team`), and its provider allows only
+those; so does an agent the server cannot find. The CLI of each agent, and `openfleet chat`, start it
 as `<python> -m agentd.mcp_server` with the tool's own Python, never through the command
 (`openfleet mcp serve` runs the same server by hand; there is no need to). An agent's own id reaches the server in
 `ORCH_AGENT_ID`: agents it starts become its children, and a project lead is confined to its
@@ -29,7 +31,7 @@ can act on every project.
 | `set_project_provider(project, provider)` | the provider of a project's new agents; it must be available, existing agents keep theirs (orchestrator only) |
 | `remove_project(project, confirm)` | unregister a project with its settings, budget, board items and decisions; archived agents with safe work deleted only with `confirm`: their ids, as the first reply names them (orchestrator only) |
 | `list_roles(project)` | roles available, with `lead` and `worktree` flags |
-| `spawn_agent(task, project, name, role, provider, model, effort, worktree, share_worktree_with, base, after, output_schema, freeform, notify, capabilities)` | start an agent; returns at once |
+| `spawn_agent(task, project, name, role, provider, model, effort, worktree, share_worktree_with, base, after, output_schema, freeform, notify, capabilities, owned_paths, skills, skill_tags, plan)` | start an agent; returns at once; `plan`: it plans first and you review the plan ([plans.md](plans.md)) |
 | `ask_project_lead(project, message, notify, provider)` | message a project's lead, creating it; `provider` applies to a new lead only (orchestrator only) |
 | `send_message(agent_id, message, after, output_schema, freeform, notify, capabilities)` | follow-up to an agent; queued if busy |
 | `withdraw_message(run_id, replacement)` | withdraw a message you sent that has not started, or replace its text |
@@ -38,8 +40,12 @@ can act on every project.
 | `get_agent(agent_id, result_chars, result_offset, run_id, max_commits, max_status)` | one agent in detail: result, commits, changes, overrides, queue, usage of the last 10 turns, `capabilities` |
 | `agent_log(agent_id, tail, event_chars, max_chars, event_id)` | recent events, one line each |
 | `stop_agent(agent_id)` | stop running and queued turns |
+| `post_message(to, body, blocking, attachment, contract)` | message a team member (every agent); see [Messages](#messages) |
+| `read_inbox()` | your waiting messages, oldest first; read in a turn, each is returned once (every agent) |
+| `list_team()` | whom you may message, with role, status and parent (every agent) |
 | `archive_agent(agent_id, confirm, restore)` | archive (unmerged work only with `confirm`), or restore |
 | `request_decision(question, options, recommendation, item)` | ask the owner (headless lead roles only); `item`: the board item it blocks |
+| `review_plan(agent_id, choice, comments)` | answer the plan of a worker you started with `plan`: `Approve`, `Approve with my edits` or `Keep planning` ([plans.md](plans.md#answering)) |
 | `withdraw_decision(decision_id)` | close an open decision: your own; a lead also its project's, the orchestrator any |
 | `list_board(project, state, live)` | the project's task board, shortened to fit; `live` adds agent and git status |
 | `add_board_item(project, title, description, state)` | add an item |
@@ -84,6 +90,28 @@ turn, such as `connected`, `failed` or `needs-auth`, `skipped: DOCS_DB_URL is no
 server left out, or `null`); `list_agents` only the names that are
 on. Agents have no MCP tool to add or remove MCP servers: that is the owner's alone.
 
+## Messages
+
+Agents message their team with `post_message`; the message waits in the recipient's inbox,
+which `read_inbox` reads. Who may message whom (the caller is the agent in `ORCH_AGENT_ID`):
+
+- every agent: its parent and the agents with the same parent;
+- a lead, as well: every agent below it;
+- never an agent of another project, nor the orchestrator, and never yourself.
+
+`list_team` lists exactly these agents. A message outside them is refused.
+
+- **Body:** at most 2,000 characters. A longer one is refused; write it to a file under
+  `.agents/notes/` and send its path as `attachment`.
+- **Blocking:** `blocking=true` marks a message whose answer the sender needs to go on. An agent
+  that is not a lead may send 5 (withdrawn ones not counted); the sixth is refused with the
+  advice to send it queued or ask its lead. Leads have no such budget.
+- **Contract:** `contract=true` marks a message that fixes an interface others rely on.
+
+`read_inbox` returns the waiting messages, oldest first: `id`, `from`, `body`, `blocking`,
+`at`, and `attachment` and `contract` when set. Read in a turn, they count as delivered by that
+turn and are not returned again.
+
 ## Turns and the queue
 
 - A message continues the agent's session (`claude --resume`, `codex exec resume`); the agent
@@ -108,6 +136,19 @@ on. Agents have no MCP tool to add or remove MCP servers: that is the owner's al
 - **`base`** (`--base`): the new worktree branches from that ref or agent's branch.
 - **`share_worktree_with`** (`--share`): the agent works in another agent's worktree (review,
   test, fix).
+- **`owned_paths`**: comma-separated paths relative to the agent's working directory
+  (`"src/api/,docs/api.md"`), for workers that share their lead's worktree: the agent's
+  Write, Edit, MultiEdit and NotebookEdit may change only these, and the lead keeps the shared
+  files. Enforced as it edits by a `PreToolUse` hook (`ownership_guard.py`), which refuses an
+  edit outside them with the reason, so the agent can ask its lead instead. Claude only: an
+  agent with owned paths cannot be created on or moved to another provider, and its turn
+  fails, without running, when Claude Code's hooks are disabled in the session. Such an agent
+  gets no memory writes from the loadout's `memory` key: its Write and Edit are for its owned
+  paths only. Limit: commands run through Bash are not checked.
+- **`skills`**, **`skill_tags`**: comma-separated skill names (`"renderer-change,check"`) and
+  tags (`"ui,tests"`). An agent with owned paths or either of these gets only the skills of
+  its slice, at most 8, preloaded into its system prompt; the reply's `skills` lists them
+  ([skill routing](configuration.md#skill-routing)).
 - **`output_schema`**: the final answer follows a JSON Schema and is returned as `structured`
   data. Without one, `spawn_agent` and `send_message` use the role's schema (compact, fixed
   fields for worker, planner, reviewer, tester; prose for the lead roles); `freeform: true`
@@ -209,6 +250,10 @@ message restores an archived agent; if the agent was deleted, the decision close
 answer, with a note. Removing a project deletes all of its decisions, open and closed. A
 waiting decision also triggers a desktop notification (see
 [configuration.md](configuration.md#desktop-notifications-desktop_notifications)).
+
+An agent started with `plan` asks for a plan review the same way: a decision whose options
+are `Approve`, `Approve with my edits` and `Keep planning`, answered with `openfleet decide`
+([plans.md](plans.md)).
 
 ## Archiving
 

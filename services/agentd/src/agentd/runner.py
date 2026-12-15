@@ -34,10 +34,13 @@ from . import (
     loadout,
     mcp,
     notify,
+    plans,
     providers,
     roles,
     settings,
+    skill_routing,
 )
+from . import skills as skill_registry
 from .core import costs, lifecycle
 from .models import (
     COMPACT,
@@ -55,6 +58,7 @@ from .providers import McpServer, RunContext, locate
 from .providers.base import (
     NOTIFICATION_RESULT,
     Invocation,
+    Planning,
     Wiring,
     server_references,
     turn_stream,
@@ -170,6 +174,26 @@ def system_prompt(
     return f"{prompt}\n\n## Context\n" + "\n".join(context)
 
 
+def routed_skills(store: Store, run_id: int, agent: Agent) -> tuple[str, tuple[str, ...]]:
+    """For an agent whose skills are routed (agents.skills): the system prompt section that
+    preloads them, and every other skill of its working directory, to hide. Logs what was
+    routed and its size against every skill's. ("", ()) for an agent without routing."""
+    if agent.skills is None:
+        return "", ()
+    chosen = json.loads(agent.skills)
+    cwd = Path(agent.cwd)
+    registry = skill_registry.scan(cwd)
+    loaded = skill_routing.preload(cwd, registry, chosen)
+    every = skill_routing.tokens(registry, skill_routing.routable(registry).keys())
+    names = ", ".join(loaded.names) or "none"
+    note = f"skills routed: {names} ({loaded.tokens} of {every} tokens)"
+    if missing := [name for name in chosen if name not in loaded.names]:
+        note += f"; not found in {cwd}: {', '.join(missing)}"
+    store.add_event(run_id, agent.id, "info", note)
+    hidden = sorted({skill.name for skill in registry.skills} - set(loaded.names))
+    return (f"\n\n{loaded.text}" if loaded.text else ""), tuple(hidden)
+
+
 def passed_env(registered: Iterable[providers.Provider]) -> tuple[str, ...]:
     """The variables passed on to the orchestrator's MCP server when set: what the runners
     it starts need to find and run the providers as this runner does (the config homes the
@@ -205,6 +229,10 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
     os.environ.pop(TURN_ENV, None)
     role = roles.load(agent.role, project.path if project else None)
     provider = providers.get(agent.provider)
+    if agent.owned_paths and not getattr(provider, "enforces_ownership", False):
+        raise TurnRefused(OWNERSHIP_UNENFORCED.format(provider=agent.provider))
+    if agent.plan_state and not getattr(provider, "reviews_plans", False):
+        raise TurnRefused(PLAN_UNSUPPORTED.format(provider=agent.provider))
     kind = store.meta(run.id).kind
     compact = kind == COMPACT
     began = now()
@@ -232,6 +260,7 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
     # Every kind of turn, compactions too: one is a turn of the same session, and the same
     # tools keep its prompt cache (an "off" wiring must reach it as well).
     granted = capabilities.resolve(store, agent)
+    preloaded, hidden = routed_skills(store, run.id, agent)
     # Every process the CLI starts inherits this mark, also those that leave its session.
     token = f"{run.id}-{uuid.uuid4().hex}"
     mark = f"{TURN_ENV}={token}"
@@ -240,11 +269,10 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
         # A notification carries child output: data, never {{result:…}} references. A
         # compaction's prompt must reach the CLI exactly as it is (`/compact …`).
         prompt=run.prompt if kind in (NOTIFICATION, COMPACT) else render_prompt(store, run.prompt),
-        system_prompt=system_prompt(
-            agent, project, role, bot_coauthor=settings.bot_coauthor(store)
-        ),
+        system_prompt=system_prompt(agent, project, role, bot_coauthor=settings.bot_coauthor(store))
+        + preloaded,
         scratch=scratch,
-        mcp=mcp_server(agent) if role.lead else None,
+        mcp=mcp_server(agent),  # every agent; one that is not a lead gets the messaging tools
         lead=role.lead,
         output_schema=None if compact else run.output_schema,
         writable_dirs=writable,
@@ -252,6 +280,8 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
         compact_below=compact_limit(before) if compact else None,
         wirings=granted.wirings,
         mcp_config=config.mcp_config_file(run.id),
+        hidden_skills=hidden,
+        planning=None if compact else planning(store, agent, scratch),
         **settings.resolve(store, agent, role),
     )
     invocation = provider.invocation(ctx)
@@ -263,7 +293,9 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
     record = note_capabilities(store, run.id, agent.id, granted, timeline, unset)
     given = set(wired_servers(granted.wirings))  # the servers the turn has from capabilities
     plain_ctx = dataclasses.replace(ctx, loadout=dataclasses.replace(ctx.loadout, memory=False))
-    if invocation.canary is not None and hooks_known_off(agent):
+    # Owned paths and plan review have no fallback: their canary is tried on every turn.
+    unguarded = not agent.owned_paths and ctx.planning is None
+    if invocation.canary is not None and unguarded and hooks_known_off(agent):
         invocation = _plain(provider, plain_ctx)
     note_invocation(store, run.id, agent.id, invocation)
 
@@ -322,6 +354,11 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
             except BaseException:
                 end_turn(child, mark)
                 raise
+            if outcome == HOOKS_OFF and agent.owned_paths:  # no turn without the guard
+                slow = invocation.canary.exists()
+                raise TurnRefused(OWNERSHIP_SLOW if slow else OWNERSHIP_NEEDS_HOOKS)
+            if outcome == HOOKS_OFF and ctx.planning:  # nor without the plan's
+                raise TurnRefused(PLAN_SLOW if invocation.canary.exists() else PLAN_NEEDS_HOOKS)
             # EXITED: no relaunch; the turn fails below with the CLI's own error.
             if outcome == HOOKS_RAN:
                 note_hooks(store, run.id, agent.id, off=False)
@@ -418,6 +455,13 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
         answer = one_line(result.text or last_text)
         failure = NOT_COMPACTED + (f" (the CLI answered: {answer})" if answer else "")
         result = dataclasses.replace(result, text=failure, is_error=True)
+    submitted = None  # the note on a plan it submitted, which its reviewer must hear of
+    if ctx.planning and ctx.planning.record.exists():  # its plan awaits review
+        path = ctx.planning.record.read_text(encoding="utf-8")
+        submitted, _ = plans.submitted(store, store.get_agent(agent.id) or agent, path)
+        store.add_event(run.id, agent.id, "info", submitted)
+        if result and not result.is_error and code == 0:
+            result = dataclasses.replace(result, text=submitted)
     if result and not result.is_error and code == 0:
         text = compact_summary(measured) if compact else result.text or last_text
         structured = result.structured
@@ -440,6 +484,8 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
         or stderr_tail
         or f"{invocation.argv[0]} exited with code {code} without a result"
     )
+    if submitted:  # a failed turn still reaches a lead through its error
+        error = f"{error}\n{submitted}"
     store.add_event(run.id, agent.id, "error", error)
     write_result(store, run, scratch, last_text or error, None)
     store.finish_run(run.id, RunStatus.FAILED, error=error, result=last_text or None, cost_usd=cost)
@@ -629,6 +675,43 @@ MEMORY_SLOW = (
     "memory writes are off for this turn: the CLI started too slowly to prove that its hooks "
     "run; the next turn tries again"
 )
+OWNERSHIP_NEEDS_HOOKS = (
+    "this agent's owned paths are enforced by a Claude Code hook, and hooks are disabled by "
+    "settings or policy in this session: the turn did not start, so nothing ran unguarded"
+)
+OWNERSHIP_UNENFORCED = (
+    "this agent has owned paths, and {provider} cannot enforce them: the turn did not start; "
+    "move the agent to a provider that can (claude)"
+)
+PLAN_NEEDS_HOOKS = (
+    "this agent's plan is held for review by a Claude Code hook, and hooks are disabled by "
+    "settings or policy in this session: the planning turn did not start"
+)
+PLAN_UNSUPPORTED = (
+    "this agent is in plan review, and {provider} cannot hold a plan for review: the turn did "
+    "not start; move the agent to a provider that can (claude)"
+)
+PLAN_SLOW = (
+    "the CLI started too slowly to prove that the hook holding this agent's plan runs: the "
+    "planning turn did not start; send the message again"
+)
+OWNERSHIP_SLOW = (
+    "the CLI started too slowly to prove that the hook enforcing this agent's owned paths "
+    "runs: the turn did not start; send the message again"
+)
+
+
+def planning(store: Store, agent: Agent, scratch: Path) -> Planning | None:
+    """The turn's plan review, for an agent planning or waiting for its review: until it is
+    approved, every turn of the agent runs in plan mode."""
+    if agent.plan_state not in (plans.PLANNING, plans.REVIEW):
+        return None
+    return Planning(
+        agent_id=agent.id,
+        plans_dir=plans.plans_dir(store, agent),
+        setting=plans.relative_plans_dir(store, agent),
+        record=scratch / "plan-submitted",
+    )
 
 
 def _plain(provider: Any, ctx: RunContext) -> Invocation:
@@ -670,8 +753,12 @@ def note_hooks(store: Store, run_id: int, agent_id: str, off: bool) -> None:
         store.add_event(run_id, agent_id, "info", MEMORY_OFF if off else MEMORY_ON)
 
 
-class CliNotFound(RuntimeError):
-    """The provider's CLI is not there; its text is the run's error as it is."""
+class TurnRefused(RuntimeError):
+    """The turn cannot run; its text is the run's error as it is."""
+
+
+class CliNotFound(TurnRefused):
+    """The provider's CLI is not there."""
 
 
 def _child_env(invocation: Invocation, agent: Agent, token: str) -> dict[str, str]:
@@ -1122,7 +1209,7 @@ def take_turn(store: Store, run: Run, kind: str) -> None:
             store.finish_run(run_id, RunStatus.STOPPED, error="stopped")
     except Exception as exc:  # the run must never stay 'running' after its runner is gone
         if not _drop_unstarted(store, run_id, kind):
-            message = str(exc) if isinstance(exc, CliNotFound) else f"{type(exc).__name__}: {exc}"
+            message = str(exc) if isinstance(exc, TurnRefused) else f"{type(exc).__name__}: {exc}"
             store.add_event(run_id, run.agent_id, "error", message)
             store.finish_run(run_id, RunStatus.FAILED, error=message)
     finally:

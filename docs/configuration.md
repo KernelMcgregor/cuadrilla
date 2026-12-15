@@ -52,12 +52,25 @@ For each turn, the first value found applies:
 
 1. the agent's own value (`openfleet spawn --model/--effort`, the dashboard's new-agent form,
    `openfleet model`, the agent header in the dashboard);
-2. the project's setting for the agent's tier and provider;
-3. the global setting;
-4. the role's `model` frontmatter field (model only), and only for agents of the role's
-   `provider` (any agent when the role names none): a model name means nothing to another
-   provider's CLI;
+2. the role's `model` and `effort` frontmatter fields ([Roles](#roles)), only for agents of
+   the role's `provider` (any agent when the role names none): a model name means nothing to
+   another provider's CLI;
+3. the project's setting for the agent's tier and provider;
+4. the global setting;
 5. nothing: the CLI's own default.
+
+So a role that names a model runs on it whatever its tier says: the packaged `explorer` runs
+on Haiku while the worker tier is set to Sonnet. To change a role's model, override the role
+file, for one project in `<project>/.orch/roles/` or for every project in
+`~/.orchestrator/roles/`.
+
+### The advisor
+
+A role's `advisor` field names a model for Claude Code's advisor tool: the agent runs on its
+own model and consults the advisor (normally a stronger model) when it needs a second
+opinion. openfleet passes it to Claude as `--advisor <model>`; Codex and OpenCode have no
+advisor and ignore it. Only the role sets it, for agents of the role's provider, and Claude
+Code itself leaves out an advisor that is less capable than the agent's model.
 
 Values are resolved when a turn starts, so a changed setting applies to existing agents from
 their next turn. `openfleet chat` uses the global Claude setting of the `orchestrator` tier;
@@ -494,6 +507,8 @@ lead: false
 worktree: true
 provider: claude
 model: sonnet
+effort: medium
+advisor: opus
 output_schema: none
 tools: Bash,Read,Edit,Write,Glob,Grep
 ---
@@ -506,9 +521,29 @@ You are a documentation agent. ...
 | `lead` | `true` gives the agent the `orch` MCP tools so it can start agents | `false` |
 | `worktree` | `false` makes the agent work in the main checkout by default | `true` |
 | `provider` | default provider for the role (falls back when not available, [providers.md](providers.md#how-a-provider-is-chosen)) | the project's |
-| `model` | default model, below the tier settings in precedence; only for agents of the role's `provider` | none |
+| `model` | the role's model, above the tier settings in precedence ([Precedence](#precedence)); only for agents of the role's `provider` | none |
+| `effort` | the role's effort, likewise | none |
+| `advisor` | model for Claude's advisor tool ([The advisor](#the-advisor)); only for agents of the role's `provider` | none |
 | `output_schema` | file name of a JSON Schema for the final answer; `none` = free text | `none` |
 | loadout keys | see [Loadout](#loadout) | see there |
+
+### Packaged roles
+
+| role | provider and model | what it does |
+|---|---|---|
+| `orchestrator` | tier settings | the top-level orchestrator you talk to |
+| `lead` | tier settings | owns one project, plans work, runs workers |
+| `worker` | tier settings | implements one task in its own worktree and branch |
+| `planner` | tier settings | read-only; turns a goal into a plan |
+| `tester` | tier settings | writes and runs tests for a change |
+| `reviewer` | Claude, Sonnet | read-only; reviews a change with a fresh context |
+| `explorer` | Claude, Haiku | read-only; finds things in the codebase and answers questions |
+| `test-runner` | Claude, Haiku | read-only; runs tests and reports the outcome, fixes nothing |
+| `curator` | Claude, Sonnet | keeps the knowledge base in `.knowledge/`; no shell |
+
+A role with a `provider` starts its agents on that provider unless the request names another
+([providers.md](providers.md#how-a-provider-is-chosen)). The curator's rule to edit only
+`.knowledge/` is in its prompt; nothing enforces it yet.
 
 ### Output schemas
 
@@ -588,6 +623,33 @@ skills and listed in `NOTICE`.
 To update a set, copy its skill folders from the new commit over the old ones, set `commit`,
 carry over the `[claude.<skill>]` moves, and read every changed skill again before it stays in
 `reviewed`.
+
+### Skill routing
+
+A sub-agent with a slice starts with only the skills that fit it, at most 8, instead of every
+skill. An agent has a slice when `spawn_agent` gives it `owned_paths`, `skills` (names) or
+`skill_tags` ([agents.md](agents.md#dependencies-and-results)); every other agent sees every
+skill, as before. Its skills are chosen once, when it is created, in this order:
+
+1. skills whose `paths` reach into one of its owned paths (a renderer slice,
+   `apps/desktop/src/renderer/`, gets a skill with `paths: "apps/desktop/src/renderer/**"`);
+2. skills with one of the given `skill_tags`;
+3. the skills the lead named in `skills`.
+
+One copy of each name is used: the user's over the repo's over a vendored one, as Claude Code
+orders them. `unreviewed` skills are never routed, and a name that no routable skill has is
+refused. Matches past the limit are left out, and the `spawn_agent` reply says which.
+
+On each turn the chosen skills' full text is preloaded into the agent's system prompt
+(`--append-system-prompt`; openfleet's agents are top-level sessions, so a subagent's
+`skills:` field does not apply), and an info event records it with its size against every
+skill's: `skills routed: renderer-change (412 of 6,900 tokens)`. With Claude Code, the turn's
+`--settings` hide every other skill of the registry: `skillOverrides` set to `"off"` and a
+`Skill(skill:<name>)` deny rule for each. Plugin skills ignore `skillOverrides` and are not in
+the registry, so a skill to route must be in a repo, user or vendored folder, not a plugin.
+Each skill an agent invokes is logged as a `skill` event (not those of Claude Code's own
+subagents inside its session). Other providers get the preload but no hiding. A chosen skill
+that is no longer in the agent's working directory is left out, and the info event names it.
 
 ## Providers and permissions
 

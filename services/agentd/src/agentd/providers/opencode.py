@@ -218,8 +218,9 @@ def turn_rules(
         boundary = os.path.realpath(directory).rstrip("/") + "/*"
         permissions.append(rule("external_directory", boundary, "allow"))
         policies.append(rule("tool.use", f"external_directory:{boundary}", "allow"))
-    if ctx.mcp:
-        permissions.append(rule(f"{OWN_SERVER}_*", "*", "allow"))
+    if ctx.mcp:  # an agent that is not a lead: the messaging tools only
+        own = ["*"] if ctx.lead else list(kit.MESSAGING_TOOLS)
+        permissions += [rule(f"{OWN_SERVER}_{name}", "*", "allow") for name in own]
     if loadout.strict_mcp:
         policies.append(rule("mcp.use", "*", "deny"))
         policies += [rule("mcp.use", name, "allow") for name in servers]

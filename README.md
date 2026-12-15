@@ -30,8 +30,8 @@ the `ORCH_*` variables, `~/.orchestrator`, `orch.db` and the agents' `orch/` bra
   start and coordinate their own agents.
 - Agents run headless (`claude -p`, `codex exec`) in parallel, each in its own git worktree and
   branch, or in a worktree shared with another agent (review, test, fix).
-- Packaged roles: orchestrator, lead, planner, worker, reviewer, tester; custom roles are
-  Markdown files.
+- Packaged roles: orchestrator, lead, planner, worker, reviewer, tester, explorer, test-runner,
+  curator; custom roles are Markdown files.
 - Results travel up automatically: a parent is woken with its agents' answers when they are
   done; tasks can depend on each other and embed another agent's answer.
 - Web dashboard: conversations, tool calls, queued messages, model and effort per agent,

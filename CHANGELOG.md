@@ -9,12 +9,37 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- Skill routing. A sub-agent with owned paths, or skills or tags named in `spawn_agent`'s new
+  `skills` and `skill_tags`, starts with at most 8 skills that fit its slice (by their `paths`,
+  then tags, then name), preloaded into its system prompt; with Claude Code every other skill
+  is hidden from it. Each turn logs the routed skills' size against every skill's, and each
+  skill an agent invokes is logged ([configuration.md](docs/configuration.md#skill-routing)).
 - Workflow files: YAML files in a repo's `.agents/workflows/`, in `~/.agents/workflows/` or
   built in that set a task's roles and models, team, message bus policy, gates, review and
   finish, checked against a JSON Schema when they load. An unknown model, a lead weaker than
   its workers, the message bus turned off and a team of zero fail with a clear message.
   `openfleet workflow list` and `openfleet workflow show NAME` list and check them. A built-in
   `default` workflow ships. Choosing a workflow for a task comes later.
+- Plan review. `openfleet spawn --plan` (and `spawn_agent(plan: true)`) has an agent plan
+  first, in Claude Code's plan mode. Its plan, with the required sections, goes to
+  `.agents/tasks/<task>/plans/`, and you approve it, approve it with your edits, or send it
+  back with comments that quote its lines (`openfleet decide`). A lead reviews its workers'
+  plans with `review_plan` ([plans.md](docs/plans.md)).
+- Messaging for every agent. Every agent now gets the `orch` MCP server; one that is not a
+  lead sees only the new `post_message`, `read_inbox` and `list_team` tools. An agent may
+  message its parent and siblings, and a lead every agent below it; a body is at most 2,000
+  characters (longer ones go in a file under `.agents/notes/`), and a worker may send 5
+  blocking messages ([agents.md](docs/agents.md#messages)).
+- File ownership in a shared worktree. `spawn_agent` takes `owned_paths`, the paths a worker
+  may edit in the worktree it shares with its lead; Write and Edit outside them are refused as
+  they happen, with the reason (Claude only, by a `PreToolUse` hook)
+  ([agents.md](docs/agents.md#dependencies-and-results)).
+- Per-role models and the advisor. A role file's `model` and new `effort` now win over the
+  tier settings (for agents of the role's provider), and its new `advisor` field turns on
+  Claude Code's advisor tool with that model (`--advisor`). New packaged roles: `explorer`
+  and `test-runner` (Claude, Haiku, read-only) and `curator` (Claude, Sonnet, edits the
+  knowledge base in `.knowledge/`) ([configuration.md](docs/configuration.md#precedence),
+  [the advisor](docs/configuration.md#the-advisor)).
 - OpenCode (`opencode`, 2.2.3 or later; tested with 2.3.2) is the third supported harness,
   after Claude Code and Codex: projects and agents can run on it, and `spartito providers`
   checks its version, lists its models (outside any project) and reads which providers are
@@ -108,6 +133,12 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Changed
 
+- A role file's `model` now wins over the project and global tier settings; it used to be
+  the last resort. A role file of your own that names a model runs on it even where a tier
+  setting names another ([configuration.md](docs/configuration.md#precedence)).
+- The packaged `reviewer` role runs on Claude with Sonnet, whatever the worker tier says
+  and on a project of another provider too, unless the request names a provider; override
+  the role file to change it ([configuration.md](docs/configuration.md#packaged-roles)).
 - Renamed to the working name openfleet: the command is `openfleet` (was `spartito`), and the
   Python package and distribution are `agentd` (were `orchestrator` and `spartito`), so every
   process runs `<python> -m agentd`. The window, notifications and messages say openfleet; the
