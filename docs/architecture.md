@@ -167,6 +167,7 @@ services/agentd/src/agentd/
   errors.py        the exceptions the interfaces catch from the core
   roles.py         role loading; roles/*.md are the packaged roles
   loadout.py       what an agent loads (tools, MCP servers, setting sources)
+  memory.py        memory files: user, project and private; index caps, supersede, refusals
   memory_guard.py  hook that confines the `memory` key's file writes to the memory directory
   settings.py      tiers and settings, global and per project
   board.py         task board: one item's rules

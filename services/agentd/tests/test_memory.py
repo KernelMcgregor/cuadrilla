@@ -1,0 +1,407 @@
+"""Memory storage (memory.py): locations, format, caps, update on write and the refusals."""
+
+from __future__ import annotations
+
+import datetime as dt
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from agentd import memory, memory_guard
+from agentd.memory import MemoryRefused, Scope
+
+DAY = dt.date(2026, 12, 14)
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    path = tmp_path / "my-app"
+    path.mkdir()
+    return path
+
+
+def write(repo: Path, scope: Scope = Scope.PROJECT, **fields: object) -> memory.Entry:
+    values: dict[str, object] = {
+        "topic": "typography",
+        "title": "Fonts are Inter",
+        "body": "Use Inter for every font.",
+        "type": "preference",
+        "source": "all fonts should be like this",
+        "origin": "owner, task fix-login-3f2a",
+        "today": DAY,
+    }
+    values.update(fields)
+    return memory.write(scope, repo, **values)  # type: ignore[arg-type]
+
+
+def snapshot(root: Path) -> dict[str, str]:
+    return {str(p.relative_to(root)): p.read_text() for p in sorted(root.rglob("*")) if p.is_file()}
+
+
+# Locations
+
+
+def test_locations(repo: Path, tmp_path: Path) -> None:
+    assert memory.root(Scope.PROJECT, repo) == repo / ".agents" / "memory"
+    assert memory.root(Scope.PRIVATE, repo) == repo / ".agents" / "memory.local"
+    # conftest points ORCH_AGENTS_HOME at a temporary directory
+    assert memory.root(Scope.USER, repo) == tmp_path / "agents" / "memory"
+
+
+def test_user_scope_needs_no_repo(tmp_path: Path) -> None:
+    entry = write(None, Scope.USER)  # type: ignore[arg-type]
+    assert entry.scope is Scope.USER
+    assert (tmp_path / "agents" / "memory" / "MEMORY.md").is_file()
+
+
+def test_private_memory_is_ignored_by_git(repo: Path) -> None:
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    write(repo, Scope.PRIVATE)
+    root = memory.root(Scope.PRIVATE, repo)
+    assert (root / ".gitignore").read_text() == "*\n"
+    for name in ("MEMORY.md", "typography.md", ".gitignore"):
+        assert (
+            subprocess.run(
+                ["git", "-C", str(repo), "check-ignore", "-q", str(root / name)]
+            ).returncode
+            == 0
+        )
+
+
+def test_project_memory_is_not_ignored(repo: Path) -> None:
+    write(repo)
+    assert not (memory.root(Scope.PROJECT, repo) / ".gitignore").exists()
+
+
+# Format
+
+
+def test_round_trip(repo: Path) -> None:
+    entry = write(repo, paths="apps/web/**", expires=dt.date(2027, 3, 1), source='say "Inter"')
+    assert entry.id == "fonts-are-inter"
+    assert entry.file == "typography.md"
+    [read] = memory.read(Scope.PROJECT, repo)
+    assert read == entry
+    assert read.source == 'say "Inter"'
+    assert read.created == read.last_validated == DAY
+    assert read.status == "active" and read.superseded_by is None
+
+
+def test_source_quote_is_kept_exactly(repo: Path) -> None:
+    quote = 'no, "Inter" everywhere\n  even in code'
+    write(repo, source=quote)
+    [entry] = memory.read(Scope.PROJECT, repo)
+    assert entry.source == quote
+
+
+def test_topic_file_text(repo: Path) -> None:
+    write(repo, paths="apps/web/**")
+    text = (memory.root(Scope.PROJECT, repo) / "typography.md").read_text()
+    assert text == (
+        "## fonts-are-inter: Fonts are Inter\n"
+        "- type: preference\n"
+        "- scope: project\n"
+        '- source: "all fonts should be like this"\n'
+        "- origin: owner, task fix-login-3f2a\n"
+        "- created: 2026-12-14\n"
+        "- last_validated: 2026-12-14\n"
+        "- paths: apps/web/**\n"
+        "- status: active\n"
+        "\n"
+        "Use Inter for every font.\n"
+    )
+
+
+def test_index_line(repo: Path) -> None:
+    write(repo, body="Use Inter for every font.\nHeadings too.")
+    assert memory.index_text(Scope.PROJECT, repo) == (
+        "- [Fonts are Inter](typography.md#fonts-are-inter) preference: Use Inter for every font.\n"
+    )
+
+
+def test_entries_share_a_topic_file(repo: Path) -> None:
+    write(repo)
+    write(repo, title="Headings are bold", body="Bold headings.")
+    write(repo, topic="testing", title="Tests first", body="Write the test first.", type="feedback")
+    entries = memory.read(Scope.PROJECT, repo)
+    assert [(e.file, e.id) for e in entries] == [
+        ("testing.md", "tests-first"),
+        ("typography.md", "fonts-are-inter"),
+        ("typography.md", "headings-are-bold"),
+    ]
+    assert len(memory.index_text(Scope.PROJECT, repo).splitlines()) == 3
+
+
+def test_same_title_gets_a_new_id(repo: Path) -> None:
+    write(repo)
+    second = write(repo, body="Inter, weight 400.")
+    assert second.id == "fonts-are-inter-2"
+
+
+def test_hand_written_file_parses(repo: Path) -> None:
+    root = memory.root(Scope.PROJECT, repo)
+    root.mkdir(parents=True)
+    (root / "testing.md").write_text(
+        "# Testing\n\nNotes kept by hand.\n\n"
+        "## tests-first: Tests first\n"
+        '- type: feedback\n- scope: project\n- source: "tests first, always"\n'
+        "- origin: owner\n- created: 2026-11-01\n- last_validated: 2026-12-01\n- status: active\n\n"
+        "Write the failing test first.\n\nThen the code.\n"
+    )
+    [entry] = memory.read(Scope.PROJECT, repo)
+    assert entry.type == "feedback"
+    assert entry.body == "Write the failing test first.\n\nThen the code."
+    assert entry.last_validated == dt.date(2026, 12, 1)
+
+
+def test_empty_location_reads_empty(repo: Path) -> None:
+    assert memory.read(Scope.PROJECT, repo) == []
+    assert memory.index_text(Scope.PROJECT, repo) == ""
+
+
+# Update on write
+
+
+def test_same_body_refreshes_instead_of_duplicating(repo: Path) -> None:
+    first = write(repo)
+    again = write(
+        repo,
+        title="Inter everywhere",
+        body="  use inter for EVERY font. ",
+        today=DAY + dt.timedelta(days=5),
+    )
+    assert again.id == first.id
+    assert again.last_validated == DAY + dt.timedelta(days=5)
+    assert again.created == DAY
+    assert len(memory.read(Scope.PROJECT, repo)) == 1
+    assert len(memory.index_text(Scope.PROJECT, repo).splitlines()) == 1
+
+
+def test_replaces_supersedes_and_links(repo: Path) -> None:
+    old = write(repo)
+    new = write(repo, topic="fonts", title="Fonts are Geist", body="Use Geist.", replaces=old.id)
+    entries = {e.id: e for e in memory.read(Scope.PROJECT, repo)}
+    assert entries[old.id].status == "superseded"
+    assert entries[old.id].superseded_by == "fonts.md#fonts-are-geist"
+    assert entries[new.id].status == "active"
+    assert (
+        "superseded by fonts.md#fonts-are-geist"
+        in (memory.root(Scope.PROJECT, repo) / "typography.md").read_text()
+    )
+    assert (
+        memory.index_text(Scope.PROJECT, repo)
+        == "- [Fonts are Geist](fonts.md#fonts-are-geist) preference: Use Geist.\n"
+    )
+    assert [e.id for e in memory.active(Scope.PROJECT, repo, today=DAY)] == [new.id]
+
+
+def test_a_superseded_body_can_be_written_again(repo: Path) -> None:
+    old = write(repo)
+    write(repo, title="Fonts are Geist", body="Use Geist.", replaces=old.id)
+    back = write(repo, title="Fonts are Inter again", body="Use Inter for every font.")
+    assert back.id != old.id and back.status == "active"
+
+
+@pytest.mark.parametrize("replaces", ["nope", "fonts-are-inter"])
+def test_replaces_must_name_an_active_entry(repo: Path, replaces: str) -> None:
+    old = write(repo)
+    write(repo, title="Fonts are Geist", body="Use Geist.", replaces=old.id)
+    before = snapshot(repo)
+    with pytest.raises(MemoryRefused, match="replace"):
+        write(repo, title="Fonts are Mono", body="Use a mono font.", replaces=replaces)
+    assert snapshot(repo) == before
+
+
+def test_expired_entries_are_not_active(repo: Path) -> None:
+    write(repo, expires=DAY + dt.timedelta(days=1))
+    assert len(memory.active(Scope.PROJECT, repo, today=DAY + dt.timedelta(days=1))) == 1
+    assert memory.active(Scope.PROJECT, repo, today=DAY + dt.timedelta(days=2)) == []
+
+
+# Caps
+
+
+def test_index_line_cap(repo: Path) -> None:
+    for n in range(memory.INDEX_MAX_LINES):
+        write(repo, title=f"Entry {n}", body=f"Rule {n}.")
+    before = snapshot(repo)
+    with pytest.raises(MemoryRefused, match="200 lines"):
+        write(repo, title="One more", body="Rule 200.")
+    assert snapshot(repo) == before
+
+
+def test_index_byte_cap(repo: Path) -> None:
+    long = "x" * 140
+    with pytest.raises(MemoryRefused, match="25 KB"):
+        for n in range(memory.INDEX_MAX_LINES):
+            write(repo, title=f"Entry {n} {long}", body=f"Rule {n} {long}.")
+    lines = memory.index_text(Scope.PROJECT, repo).encode()
+    assert len(lines) <= memory.INDEX_MAX_BYTES
+    assert len(memory.read(Scope.PROJECT, repo)) == len(lines.splitlines())
+
+
+def test_supersede_frees_an_index_line(repo: Path) -> None:
+    for n in range(memory.INDEX_MAX_LINES):
+        write(repo, title=f"Entry {n}", body=f"Rule {n}.")
+    write(repo, title="Entry 0 new", body="Rule 0, changed.", replaces="entry-0")
+    assert len(memory.index_text(Scope.PROJECT, repo).splitlines()) == memory.INDEX_MAX_LINES
+
+
+# Path traversal
+
+
+@pytest.mark.parametrize(
+    "topic",
+    ["../x", "a/b", "/etc/passwd", "Typography", "memory", "log", "", ".hidden", "x" * 65, "a\\b"],
+)
+def test_bad_topic_refused(repo: Path, topic: str) -> None:
+    with pytest.raises(MemoryRefused, match="topic"):
+        write(repo, topic=topic)
+    assert not (repo / ".agents").exists()
+
+
+def test_symlinked_topic_file_refused(repo: Path, tmp_path: Path) -> None:
+    outside = tmp_path / "outside.md"
+    outside.write_text("")
+    root = memory.root(Scope.PROJECT, repo)
+    root.mkdir(parents=True)
+    (root / "typography.md").symlink_to(outside)
+    with pytest.raises(MemoryRefused, match="outside"):
+        write(repo)
+    assert outside.read_text() == ""
+
+
+def test_symlinked_root_refused(repo: Path, tmp_path: Path) -> None:
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    (repo / ".agents").mkdir()
+    (repo / ".agents" / "memory").symlink_to(outside)
+    with pytest.raises(MemoryRefused, match="outside"):
+        write(repo)
+    assert list(outside.iterdir()) == []
+
+
+def test_symlinked_index_refused(repo: Path, tmp_path: Path) -> None:
+    outside = tmp_path / "index.md"
+    outside.write_text("")
+    root = memory.root(Scope.PROJECT, repo)
+    root.mkdir(parents=True)
+    (root / "MEMORY.md").symlink_to(outside)
+    with pytest.raises(MemoryRefused, match="outside"):
+        write(repo)
+    assert outside.read_text() == ""
+
+
+# Secrets (every value below is made up)
+
+SECRETS = [
+    "-----BEGIN OPENSSH PRIVATE KEY-----",
+    "sk-ant-api03-" + "a" * 40,
+    "sk-" + "A1b2" * 10,
+    "ghp_" + "a" * 36,
+    "github_pat_" + "A" * 30,
+    "AKIA" + "ABCDEFGHIJKLMNOP",
+    "xoxb-1234567890-abcdefghij",
+    "AIza" + "B" * 35,
+    "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U",
+    "password = hunter2hunter2",
+    "API_KEY: 0123456789abcdef",
+    'token="abcdef0123456789"',
+]
+
+
+@pytest.mark.parametrize("secret", SECRETS)
+@pytest.mark.parametrize("field", ["body", "source", "title", "origin", "paths"])
+def test_secret_refused(repo: Path, secret: str, field: str) -> None:
+    with pytest.raises(MemoryRefused, match="secret"):
+        write(repo, **{field: f"use {secret} here"})
+    assert not (repo / ".agents").exists()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Keep the password field masked.",
+        "Ask-the-owner tokens",
+        "Use the sk- prefix rule",
+        "token: short",
+    ],
+)
+def test_ordinary_text_passes(repo: Path, text: str) -> None:
+    write(repo, body=text)
+
+
+# Other refusals
+
+
+@pytest.mark.parametrize(
+    ("fields", "match"),
+    [
+        ({"type": "opinion"}, "type"),
+        ({"title": "two\nlines"}, "one line"),
+        ({"origin": "a\nb"}, "one line"),
+        ({"paths": "a\nb"}, "one line"),
+        ({"body": "fine\n## heading"}, "##"),
+        ({"body": "   "}, "empty"),
+        ({"title": "!!!"}, "title"),
+        ({"expires": DAY - dt.timedelta(days=1)}, "expires"),
+    ],
+)
+def test_bad_fields_refused(repo: Path, fields: dict[str, object], match: str) -> None:
+    with pytest.raises(MemoryRefused, match=match):
+        write(repo, **fields)
+    assert not (repo / ".agents").exists()
+
+
+def test_project_scope_needs_a_repo() -> None:
+    with pytest.raises(MemoryRefused, match="repo"):
+        memory.root(Scope.PROJECT, None)
+
+
+# Import of Claude Code's auto memory
+
+
+def auto_memory(repo: Path, config_dir: Path) -> Path:
+    env = {"CLAUDE_CONFIG_DIR": str(config_dir), "CLAUDE_PROJECT_DIR": str(repo)}
+    path = Path(memory_guard.memory_dir(env))
+    assert path.parent.parent == config_dir / "projects"
+    path.mkdir(parents=True)
+    return path
+
+
+def test_claude_code_candidates(repo: Path, tmp_path: Path) -> None:
+    config_dir = tmp_path / "claude"
+    env = {"CLAUDE_CONFIG_DIR": str(config_dir)}
+    folder = auto_memory(repo, config_dir)
+    (folder / "MEMORY.md").write_text("- [Tests](tests.md) — tests first\n")
+    (folder / "tests.md").write_text(
+        "---\nname: tests-first\ndescription: write the test first\nmetadata:\n  type: feedback\n---\n\n"
+        "Write the failing test first.\n**Why:** it catches the bug.\n"
+    )
+    (folder / "role.md").write_text(
+        "---\nname: role\ndescription: the owner's role\ntype: user\n---\nA backend engineer.\n"
+    )
+    (folder / "board.md").write_text(
+        "---\nname: board\ndescription: the board\ntype: reference\n---\nThe board link.\n"
+    )
+    (folder / "leak.md").write_text(
+        "---\nname: leak\ndescription: a key\ntype: project\n---\nghp_" + "a" * 36 + "\n"
+    )
+    (folder / "plain.md").write_text("No frontmatter at all.\n")
+    candidates = {c.title: c for c in memory.claude_code_candidates(repo, env)}
+    assert set(candidates) == {"tests-first", "role", "board"}
+    assert candidates["tests-first"].type == "feedback"
+    assert (
+        candidates["tests-first"].body
+        == "Write the failing test first.\n**Why:** it catches the bug."
+    )
+    assert candidates["tests-first"].source == "write the test first"
+    assert candidates["tests-first"].origin == "Claude Code auto memory: tests.md"
+    assert candidates["role"].type == "preference"
+    assert candidates["board"].type == "fact"
+    assert memory.read(Scope.PROJECT, repo) == []  # candidates only, nothing written
+
+
+def test_no_auto_memory_no_candidates(repo: Path, tmp_path: Path) -> None:
+    assert memory.claude_code_candidates(repo, {"CLAUDE_CONFIG_DIR": str(tmp_path / "none")}) == []

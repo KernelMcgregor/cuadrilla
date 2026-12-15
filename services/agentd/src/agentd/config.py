@@ -54,6 +54,15 @@ def turn_env() -> dict[str, str]:
     return env
 
 
+# The user's own agent files, across repos and tools: user memory in its memory/ (memory.py).
+AGENTS_HOME_ENV = "ORCH_AGENTS_HOME"
+
+
+def agents_home() -> Path:
+    """~/.agents, or AGENTS_HOME_ENV. Not created here: only a write into it makes it."""
+    return Path(os.environ.get(AGENTS_HOME_ENV, "~/.agents")).expanduser()
+
+
 def db_path() -> Path:
     return home() / "orch.db"
 
