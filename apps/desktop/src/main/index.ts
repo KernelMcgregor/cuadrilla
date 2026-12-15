@@ -74,13 +74,11 @@ async function main(): Promise<void> {
   // The preview's tabs (previews.ts), on the app's one window, and the browser tools agents
   // drive them with (browserBridge.ts), whose URL and secret the service gets.
   let mainWindow: BrowserWindow | null = null;
-  const previews = new PreviewManager(
-    previewDeps(
-      () => mainWindow,
-      (tabs) => broadcast("preview:tabs", tabs),
-    ),
-    home,
+  const views = previewDeps(
+    () => mainWindow,
+    (tabs) => broadcast("preview:tabs", tabs),
   );
+  const previews = new PreviewManager(views, home);
   const bridge = await startBridge(previews.agentHost());
   // The end-to-end tests sign as an agent would, so they need what the service gets.
   if (process.env.OPENFLEET_E2E === "1") {
@@ -162,7 +160,10 @@ async function main(): Promise<void> {
     const opened = createWindow();
     mainWindow = opened;
     opened.on("closed", () => {
+      // The tabs go with the window, and so does the hidden window they wait in, which would
+      // otherwise keep the app from quitting.
       previews.closeAll();
+      views.dispose();
       if (mainWindow === opened) mainWindow = null;
     });
   };
@@ -183,7 +184,7 @@ async function main(): Promise<void> {
   openWindow();
 
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) openWindow();
+    if (mainWindow === null) openWindow();
   });
   app.on("window-all-closed", () => {
     if (process.platform !== "darwin") app.quit();

@@ -1,13 +1,26 @@
 // The real dependencies of the preview (previews.ts): a `WebContentsView` per tab, in a
-// persistent session per worktree, on the app's window. Apart from system.ts, which the tests
-// load, because this needs Electron.
+// persistent session per worktree, on the app's window or a hidden one. Apart from system.ts,
+// which the tests load, because this needs Electron.
 
 import { mkdirSync } from "node:fs";
 
 import type { Cdp } from "@openfleet/browser-tools";
-import { session, WebContentsView, type BaseWindow, type Session } from "electron";
+import {
+  BrowserWindow,
+  session,
+  WebContentsView,
+  type BaseWindow,
+  type Session,
+  type WebContents,
+} from "electron";
 
-import type { PreviewDeps, PreviewEvents, PreviewTab, PreviewView } from "./previews";
+import {
+  BACKGROUND_SIZE,
+  type PreviewDeps,
+  type PreviewEvents,
+  type PreviewTab,
+  type PreviewView,
+} from "./previews";
 
 const prepared = new WeakSet<Session>();
 
@@ -24,8 +37,29 @@ function previewSession(dir: string): Session {
   return ses;
 }
 
+/** How long a screenshot may take. */
+const CAPTURE_TIMEOUT_MS = 15_000;
+
+/** A PNG of what the page shows, as CDP's `Page.captureScreenshot` answers. */
+async function capture(contents: WebContents): Promise<{ data: string }> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_done, fail) => {
+    const late = () => fail(new Error("the page gave no screenshot in time"));
+    timer = setTimeout(late, CAPTURE_TIMEOUT_MS);
+  });
+  try {
+    const image = await Promise.race([contents.capturePage(), timeout]);
+    if (image.isEmpty()) throw new Error("the page gave no screenshot");
+    return { data: image.toPNG().toString("base64") };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 class ElectronView implements PreviewView {
   readonly view: WebContentsView;
+  /** The window the view is in: the app's, while it is shown, or the offstage one. */
+  parent: BaseWindow | null = null;
   private pending: Promise<void> = Promise.resolve();
   private attached: Cdp | null = null;
 
@@ -82,22 +116,13 @@ class ElectronView implements PreviewView {
     if (!debug.isAttached()) debug.attach("1.3");
     const contents = this.view.webContents;
     const cdp: Cdp = {
-      async send(method, params) {
-        if (method !== "Page.captureScreenshot") return debug.sendCommand(method, params);
-        // A tab that isn't on the window has no surface to capture on some systems (Linux),
-        // and CDP fails or gives nothing: then Electron's own capture, which renders a hidden
-        // page for the purpose. Any CDP failure gets the fallback, as its error doesn't tell
-        // "no surface" apart; when the fallback has nothing either, CDP's error is the one told.
-        let failure: unknown = null;
-        try {
-          const shot = (await debug.sendCommand(method, params)) as { data?: string };
-          if (shot.data) return shot;
-        } catch (error) {
-          failure = error;
-        }
-        const image = await contents.capturePage(undefined, { stayHidden: true });
-        if (!image.isEmpty()) return { data: image.toPNG().toString("base64") };
-        throw failure ?? new Error("the page gave no screenshot");
+      send(method, params) {
+        // CDP's screenshot needs the page on screen, and hangs or fails for a hidden one on
+        // some systems (Linux). Electron's capture renders a hidden page for the purpose, as
+        // long as it is in a window (the offstage one, below).
+        return method === "Page.captureScreenshot"
+          ? capture(contents)
+          : debug.sendCommand(method, params);
       },
       on(listener) {
         const forward = (_event: unknown, method: string, params: Record<string, unknown>) =>
@@ -131,25 +156,61 @@ class ElectronView implements PreviewView {
   setBounds(rect: { x: number; y: number; width: number; height: number }): void {
     this.view.setBounds(rect);
   }
+  /** Moves the view into `window`, out of the one it was in. */
+  moveTo(window: BaseWindow | null): void {
+    if (this.parent === window) return;
+    if (this.parent && !this.parent.isDestroyed()) this.parent.contentView.removeChildView(this.view);
+    this.parent = window && !window.isDestroyed() ? window : null;
+    this.parent?.contentView.addChildView(this.view);
+  }
   close(): void {
+    this.moveTo(null);
     this.view.webContents.close();
   }
 }
 
-/** The preview's dependencies on `window`; `changed` gets the tabs after every change. */
+export interface ElectronPreviewDeps extends PreviewDeps {
+  /** Closes the offstage window, once the tabs are closed. */
+  dispose(): void;
+}
+
+/** The preview's dependencies on `window`; `changed` gets the tabs after every change.
+ *
+ *  A tab that isn't shown lives in an offstage window: hidden, the size an agent's tab renders
+ *  at. Without a window a page has nothing to render into on some systems (Linux), so an agent
+ *  couldn't screenshot its tab in the background. */
 export function previewDeps(
   window: () => BaseWindow | null,
   changed: (tabs: PreviewTab[]) => void,
-): PreviewDeps {
+): ElectronPreviewDeps {
+  let offstage: BrowserWindow | null = null;
+  const stage = (): BrowserWindow => {
+    if (offstage === null || offstage.isDestroyed()) {
+      offstage = new BrowserWindow({
+        ...BACKGROUND_SIZE,
+        show: false,
+        paintWhenInitiallyHidden: true,
+        webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+      });
+    }
+    return offstage;
+  };
   return {
-    createView: (dir, events) => new ElectronView(dir, events),
+    createView(dir, events) {
+      const view = new ElectronView(dir, events);
+      view.moveTo(stage());
+      return view;
+    },
     show(view) {
-      window()?.contentView.addChildView((view as ElectronView).view);
+      (view as ElectronView).moveTo(window());
     },
     hide(view) {
-      const win = window();
-      if (win && !win.isDestroyed()) win.contentView.removeChildView((view as ElectronView).view);
+      (view as ElectronView).moveTo(stage());
     },
     changed,
+    dispose() {
+      if (offstage && !offstage.isDestroyed()) offstage.destroy();
+      offstage = null;
+    },
   };
 }

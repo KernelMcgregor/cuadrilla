@@ -138,7 +138,8 @@ doesn't get them.
 - **An agent sees only its own tabs and the ones you shared with it.** A tab an agent opens is
   its own: it opens in that agent's worktree session, in the background, and doesn't take the
   front from your tab. Until it's shown, it renders at 1280 × 800, so the agent can still read
-  it and take screenshots. A tab you open is shared with no agent. Asking about any other tab
+  it and take screenshots. A tab that isn't shown waits in a hidden window of that size: a page
+  outside any window has nothing to render into on Linux, so it can't be captured there. A tab you open is shared with no agent. Asking about any other tab
   gets `not shared with you`, whether that tab exists or not.
 - A window opened by an agent's page belongs to that agent too, and also opens in the background.
 
