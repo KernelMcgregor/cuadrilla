@@ -111,9 +111,9 @@ def test_the_brief_tells_the_lead_to_assume_and_open_the_pr(
     assert "open it when the work is checked, without asking" in brief
 
 
-def test_only_a_task_lead_gets_the_brief(orch: Orchestrator, project: str) -> None:
+def test_only_a_task_lead_gets_the_gates(orch: Orchestrator, project: str) -> None:
     lead = gated(orch, project, provider="fake")
-    worker = orch.create_agent(project, parent_id=lead, worktree=False)
+    worker = orch.create_agent(project, parent_id=lead)  # in a worktree of its own
     alone = orch.create_agent(project, worktree=False)
 
     assert task_workflow.brief(orch.store, orch.agent(worker.id)) == ""

@@ -141,8 +141,9 @@ def create_agent(
     provider that cannot hold a plan for review.
     `workflow`: a lead's, by name (workflows.py); a lead without one takes the workflow of
     the task it is started in, else the built-in `default`. A workflow with `gates.plan`
-    starts its lead in plan mode, on a provider that can hold a plan for review. Its role comes from the
-    task's roles, generated from the workflow (task_workflow.py), when it has them."""
+    starts its lead in plan mode, on a provider that can hold a plan for review. Its role
+    comes from the task's roles, generated from the workflow (task_workflow.py), when it has
+    them."""
     project = orch.project(project_name)
     parent = orch.agent(parent_id) if parent_id else None
     task_roles = task_workflow.roles_dir(orch.store, parent) if parent else None

@@ -188,6 +188,25 @@ section that states the questions and pull request gates:
 
 The built-in `default` turns every gate on, so a new Claude lead plans first.
 
+### Finish
+
+The task's `finish` sets how it ends, and the lead's `## Workflow` section states it:
+
+- `commits`: `lead` (the default; spec principle 6) has the lead commit the task's work. The
+  agents that share the lead's worktree may not: on Claude a `PreToolUse` hook refuses a Bash
+  command that runs `git commit`, and their system prompt tells them to leave their changes
+  for the lead. An agent in a worktree of its own commits on its own branch. `workers` lets
+  each agent commit its own work.
+- `pr`: `true` (the default) has the lead open a pull request when the work is checked, after
+  your approval if `gates.pr` asks for it; `false` has it report the checked work instead.
+- `curator`: `true` (the default) has the lead start the `curator` once the task is done, to
+  record what it learned in `.knowledge/`; `false` runs none, and `spawn_agent` refuses the
+  curator role in the task.
+
+The commit guard is a guide rail: a commit made without naming `git commit` in the command
+(a script, an alias) gets past it. Like owned paths, it needs Claude Code's hooks: with hooks
+turned off, a guarded agent's turn does not start.
+
 ## Commands
 
 ```sh

@@ -329,6 +329,10 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
         mcp_config=config.mcp_config_file(run.id),
         hidden_skills=hidden,
         planning=None if compact else planning(store, agent, scratch),
+        # A provider that enforces owned paths runs PreToolUse guards (claude.py), the
+        # commit guard among them; elsewhere the system prompt alone says who commits.
+        no_commit=getattr(provider, "enforces_ownership", False)
+        and task_workflow.commits_refused(store, agent),
         **settings.resolve(store, agent, role),
     )
     invocation = provider.invocation(ctx)
@@ -341,7 +345,7 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
     given = set(wired_servers(granted.wirings))  # the servers the turn has from capabilities
     plain_ctx = dataclasses.replace(ctx, loadout=dataclasses.replace(ctx.loadout, memory=False))
     # Owned paths and plan review have no fallback: their canary is tried on every turn.
-    unguarded = not agent.owned_paths and ctx.planning is None
+    unguarded = not agent.owned_paths and ctx.planning is None and not ctx.no_commit
     if invocation.canary is not None and unguarded and hooks_known_off(agent):
         invocation = _plain(provider, plain_ctx)
     note_invocation(store, run.id, agent.id, invocation)
@@ -408,6 +412,8 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
                 raise TurnRefused(OWNERSHIP_SLOW if slow else OWNERSHIP_NEEDS_HOOKS)
             if outcome == HOOKS_OFF and ctx.planning:  # nor without the plan's
                 raise TurnRefused(PLAN_SLOW if invocation.canary.exists() else PLAN_NEEDS_HOOKS)
+            if outcome == HOOKS_OFF and ctx.no_commit:  # nor without the commit guard
+                raise TurnRefused(COMMIT_SLOW if invocation.canary.exists() else COMMIT_NEEDS_HOOKS)
             # EXITED: no relaunch; the turn fails below with the CLI's own error.
             if outcome == HOOKS_RAN:
                 note_hooks(store, run.id, agent.id, off=False)
@@ -743,6 +749,15 @@ PLAN_UNSUPPORTED = (
 PLAN_SLOW = (
     "the CLI started too slowly to prove that the hook holding this agent's plan runs: the "
     "planning turn did not start; send the message again"
+)
+COMMIT_NEEDS_HOOKS = (
+    "the task's workflow has its lead commit, which a Claude Code hook enforces for this "
+    "agent, and hooks are disabled by settings or policy in this session: the turn did not "
+    "start, so nothing ran unguarded"
+)
+COMMIT_SLOW = (
+    "the CLI started too slowly to prove that the hook refusing this agent's commits runs: "
+    "the turn did not start; send the message again"
 )
 OWNERSHIP_SLOW = (
     "the CLI started too slowly to prove that the hook enforcing this agent's owned paths "

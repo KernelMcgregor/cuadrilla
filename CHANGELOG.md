@@ -38,6 +38,11 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   The lead's system prompt states `gates.questions` (`wait` or `assume`) and `gates.pr` (ask
   you with `request_decision` before a pull request)
   ([workflows.md](docs/workflows.md#gates)).
+- Finishing as the workflow says. With `finish.commits: lead` (the default) the agents that
+  share the lead's worktree may not commit: on Claude a hook refuses `git commit`. The lead's
+  system prompt states whether it opens a pull request (`finish.pr`) and starts the curator
+  (`finish.curator`); with `finish.curator: false`, `spawn_agent` refuses the curator
+  ([workflows.md](docs/workflows.md#finish)).
 - Plan review. `openfleet spawn --plan` (and `spawn_agent(plan: true)`) has an agent plan
   first, in Claude Code's plan mode. Its plan, with the required sections, goes to
   `.agents/tasks/<task>/plans/`, and you approve it, approve it with your edits, or send it
