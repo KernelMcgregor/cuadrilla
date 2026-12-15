@@ -22,7 +22,8 @@ The scenario words of the prompt:
   empty result.
 - `PLAN` (Claude): calls ExitPlanMode with PLAN_TEXT: runs the PreToolUse hooks of
   `--settings` that match it, as the CLI does, and answers with `hook <exit code>: <stderr>`
-  of each; `PLAN_PARTIAL`: the same with a plan without its `## Tests` section.
+  of each; `PLAN_PARTIAL`: the same with a plan without its `## Tests` section; with
+  `FAIL` as well, the turn then ends with an error result.
 Any other prompt is answered with `done: <prompt>`.
 
 FAKE_<DIALECT>_MISSING=1: the command line starts with a name that is not installed.

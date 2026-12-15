@@ -60,7 +60,7 @@ def main() -> None:
     if played is not None:
         lines, answer = played
         emit(lines)
-        emit(cli.result(answer, False, usage))
+        emit(cli.result(answer, "FAIL" in words, usage))
     elif prompt.startswith("/compact"):
         emit(cli.compaction("manual", 48450, 901))
         emit(cli.result("", False, usage))

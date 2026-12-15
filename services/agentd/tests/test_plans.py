@@ -286,6 +286,21 @@ def test_a_workers_plan_goes_to_its_lead(orch: Orchestrator, claude: str) -> Non
         orch.review_plan(lead.id, worker.id, "Approve")
 
 
+def test_a_failed_turn_after_its_plan_was_submitted_still_tells_the_lead(
+    orch: Orchestrator, claude: str
+) -> None:
+    lead = orch.create_agent(claude, role="lead", provider="claude")
+    worker = orch.create_agent(
+        claude, provider="claude", share_with=lead.id, parent_id=lead.id, plan=True
+    )
+
+    run = turn(orch, worker.id, "PLAN FAIL")
+
+    assert run.status is RunStatus.FAILED
+    assert "review_plan(" in run.error and f"{worker.id}-plan-1.md" in run.error
+    assert orch.agent(worker.id).plan_state == plans.REVIEW
+
+
 def test_without_hooks_a_planning_turn_never_starts(
     orch: Orchestrator, claude: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
