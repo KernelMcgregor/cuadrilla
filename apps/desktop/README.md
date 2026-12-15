@@ -92,6 +92,15 @@ model and effort. An empty model or effort goes back to the default. To archive 
 unmerged work, you confirm first. While the service is not running, the tree is dimmed: it may
 be out of date.
 
+**New task** starts a task: a lead agent in a worktree of its own, branched from the base
+branch. The dialog has these fields:
+
+- **Project:** one of the registered repos. Add one with `project add` on the command line.
+- **Task:** what to do, in your own words. Issues come as a source with the Git integration.
+- **Workflow:** only the default until workflow files exist.
+- **Base branch:** starts at the project's own, and follows the project you pick until you
+  edit it.
+
 ## Checks
 
 ```sh
@@ -104,3 +113,8 @@ The end-to-end test starts the app with a temporary `ORCH_HOME` on a free port, 
 window hidden (`OPENFLEET_E2E=1`). Another changes the layout, restarts the app on the same
 home and checks the layout came back. A third starts it with neither variable set and checks
 that it refuses.
+
+`e2e/tasks.spec.ts` runs a task end to end. It puts a `claude` first on `PATH` that runs the
+test suite's fake CLI (`services/agentd/tests/fakecli`), so no real Claude runs. It then
+registers a temporary repo, starts a task from the New task dialog, and watches the lead go from
+running to done in the tree.

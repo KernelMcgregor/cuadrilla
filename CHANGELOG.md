@@ -31,6 +31,9 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 - The desktop app's Tasks panel shows each project's agents as a live tree. Each agent shows a
   status dot, its model, how full its context is, and a "Waiting on you" badge while it has a
   question open. Its `⋯` menu stops, compacts or archives it, or changes its model and effort.
+- The desktop app's New task dialog starts a task in a registered project, from free text and a
+  base branch: a lead agent in a worktree of its own. The workflow is the default until
+  workflow files exist.
 - OpenCode (`opencode`, 2.2.3 or later; tested with 2.3.2) is the third supported harness,
   after Claude Code and Codex: projects and agents can run on it, and `spartito providers`
   checks its version, lists its models (outside any project) and reads which providers are

@@ -2,25 +2,14 @@
 
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { _electron as electron, expect, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import electronPath from "electron";
 
 import type { ServiceStatus } from "../src/main/service";
-
-function freePort(): Promise<number> {
-  return new Promise((done, fail) => {
-    const server = createServer();
-    server.on("error", fail);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      server.close(() => done(typeof address === "object" && address ? address.port : 0));
-    });
-  });
-}
+import { freePort, launch } from "./helpers";
 
 async function answers(port: number): Promise<boolean> {
   try {
@@ -34,16 +23,7 @@ async function answers(port: number): Promise<boolean> {
 test("shows the service's health and restarts the service when it dies", async () => {
   const home = mkdtempSync(join(tmpdir(), "desktop-e2e-"));
   const port = await freePort();
-  const app = await electron.launch({
-    args: [resolve(__dirname, "..")],
-    env: {
-      ...process.env,
-      ORCH_HOME: home,
-      OPENFLEET_SERVICE_PORT: String(port),
-      OPENFLEET_E2E: "1",
-      ORCH_DESKTOP_NOTIFICATIONS: "off",
-    },
-  });
+  const app = await launch(home, port);
   try {
     const page = await app.firstWindow();
     await page.evaluate(() => {
@@ -83,16 +63,7 @@ test("shows the service's health and restarts the service when it dies", async (
 test("reaches agentd through the main process: its routes and its live state", async () => {
   const home = mkdtempSync(join(tmpdir(), "desktop-e2e-"));
   const port = await freePort();
-  const app = await electron.launch({
-    args: [resolve(__dirname, "..")],
-    env: {
-      ...process.env,
-      ORCH_HOME: home,
-      OPENFLEET_SERVICE_PORT: String(port),
-      OPENFLEET_E2E: "1",
-      ORCH_DESKTOP_NOTIFICATIONS: "off",
-    },
-  });
+  const app = await launch(home, port);
   try {
     const page = await app.firstWindow();
     await expect(page.getByTestId("service-state")).toHaveAttribute("data-state", "running", {
@@ -125,19 +96,8 @@ test("reaches agentd through the main process: its routes and its live state", a
 test("keeps the layout across restarts", async () => {
   const home = mkdtempSync(join(tmpdir(), "desktop-e2e-"));
   const port = await freePort();
-  const launch = () =>
-    electron.launch({
-      args: [resolve(__dirname, "..")],
-      env: {
-        ...process.env,
-        ORCH_HOME: home,
-        OPENFLEET_SERVICE_PORT: String(port),
-        OPENFLEET_E2E: "1",
-        ORCH_DESKTOP_NOTIFICATIONS: "off",
-      },
-    });
   try {
-    let app = await launch();
+    let app = await launch(home, port);
     let page = await app.firstWindow();
     const splitter = page.getByRole("separator", { name: "Resize the left column" });
     const before = Number(await splitter.getAttribute("aria-valuenow"));
@@ -159,7 +119,7 @@ test("keeps the layout across restarts", async () => {
       .toContain("ledger");
     await app.close();
 
-    app = await launch();
+    app = await launch(home, port);
     try {
       page = await app.firstWindow();
       const left = page.getByRole("region", { name: "Left" });

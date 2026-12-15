@@ -111,6 +111,19 @@ describe("TasksPanel", () => {
     expect(list.closest("[data-stale]")?.getAttribute("data-stale")).toBe("true");
   });
 
+  it("opens the New task dialog, which can't start while the service is down", async () => {
+    await showTeam();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "New task" }));
+    expect(screen.getByRole("dialog", { name: "New task" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    act(() => pushStatus({ ...RUNNING, state: "restarting" }));
+    expect(
+      (screen.getByRole("button", { name: "New task" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+  });
+
   it("says so when there is no project", async () => {
     current = live([], { projects: [] });
     render(<TasksPanel />);

@@ -1,9 +1,10 @@
 // The Tasks panel: every project's agents as a live tree, each with its status, model, context
-// and whether it waits on you, and the actions agentd already has for one agent.
+// and whether it waits on you, the actions agentd already has for one agent, and a new task.
 
 import { useState, type FormEvent } from "react";
 
 import { Menu } from "../Menu";
+import { NewTaskDialog } from "./NewTaskDialog";
 import type { AgentView, LiveState, ProviderView } from "./state";
 import { agentTree, contextLabel, statusOf, waitingOnYou } from "./tree";
 import { useLiveState } from "./useLiveState";
@@ -13,9 +14,16 @@ const agentPath = (agent: AgentView, action: string) =>
 
 export function TasksPanel() {
   const { state, running } = useLiveState();
+  const [creating, setCreating] = useState(false);
   if (state === null) return <p className="placeholder">Waiting for the service…</p>;
   return (
     <div className="tasks" data-stale={!running}>
+      <div className="tasks-bar">
+        <button type="button" onClick={() => setCreating(true)} disabled={!running}>
+          New task
+        </button>
+      </div>
+      {creating && <NewTaskDialog state={state} onClose={() => setCreating(false)} />}
       {!running && (
         <p className="stale">The service is not running; this may be out of date.</p>
       )}
