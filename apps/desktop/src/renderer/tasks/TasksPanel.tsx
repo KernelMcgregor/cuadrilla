@@ -6,7 +6,7 @@ import { useState, type FormEvent } from "react";
 
 import { useReveal } from "../layout/reveal";
 import { Menu } from "../Menu";
-import { openTerminal } from "../terminal/selection";
+import { openTerminal, takeOverAgent } from "../terminal/selection";
 import { NewTaskDialog } from "./NewTaskDialog";
 import type { AgentView, LiveState, ProviderView } from "./state";
 import { agentTree, contextLabel, statusOf, waitingOnYou } from "./tree";
@@ -135,6 +135,11 @@ function AgentRow({
         {agent.model !== null && <span className="model">{agent.model}</span>}
         {context !== null && <span className="context">{context}</span>}
         {waiting && <span className="badge">Waiting on you</span>}
+        {agent.paused_by_user && (
+          <span className="badge" title="Its turns wait until it is handed back">
+            Taken over
+          </span>
+        )}
         <Menu
           label={`Actions for ${agent.name}`}
           items={[
@@ -143,6 +148,7 @@ function AgentRow({
             ["Archive", archive],
             ["Change model", () => setMode({ kind: "model" })],
             ["Open terminal", () => run(() => openTerminal(agent.id, () => reveal("terminal")))],
+            ["Take over", () => run(() => takeOverAgent(agent.id, () => reveal("terminal")))],
           ]}
         />
       </div>

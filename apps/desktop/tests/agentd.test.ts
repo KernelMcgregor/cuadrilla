@@ -89,6 +89,53 @@ function fakeDeps(answer: (sent: Sent) => Response | Promise<Response>) {
   return { deps, sent, sleeps };
 }
 
+describe("AgentdClient take-over", () => {
+  it("takes over and hands back through agentd's routes", async () => {
+    const { deps, sent } = fakeDeps((entry) =>
+      entry.url.endsWith("/takeover")
+        ? reply(200, { argv: ["claude", "--resume", "s-1"], cwd: "/w/a" })
+        : reply(200, { handed_back: true }),
+    );
+    const client = new AgentdClient(deps, BASE);
+
+    await expect(client.takeOver("fix-login-3f2a")).resolves.toEqual({
+      argv: ["claude", "--resume", "s-1"],
+      cwd: "/w/a",
+    });
+    await client.handBack("fix-login-3f2a");
+
+    expect(sent.map((entry) => entry.url)).toEqual([
+      `${BASE}/api/agents/fix-login-3f2a/takeover`,
+      `${BASE}/api/agents/fix-login-3f2a/handback`,
+    ]);
+    expect(sent[0].init.headers).toMatchObject({ Origin: BASE });
+  });
+
+  it("passes on a refusal and checks what comes back", async () => {
+    const refused = fakeDeps(() => reply(400, { error: "a turn is running" }));
+    await expect(new AgentdClient(refused.deps, BASE).takeOver("a-1")).rejects.toThrow(
+      "a turn is running",
+    );
+    const odd = fakeDeps(() => reply(200, { argv: "claude", cwd: "/w" }));
+    await expect(new AgentdClient(odd.deps, BASE).takeOver("a-1")).rejects.toThrow(
+      "no command",
+    );
+  });
+
+  it("refuses an id that is not an agent's", async () => {
+    const { deps, sent } = fakeDeps(() => reply(200, {}));
+    await expect(new AgentdClient(deps, BASE).takeOver("../settings")).rejects.toThrow(
+      "not an agent id",
+    );
+    expect(sent).toEqual([]);
+  });
+
+  it("is not a route the renderer may call", () => {
+    expect(allowed("POST", "/api/agents/fix-login-3f2a/takeover")).toBe(false);
+    expect(allowed("POST", "/api/agents/fix-login-3f2a/handback")).toBe(false);
+  });
+});
+
 describe("AgentdClient.call", () => {
   it("posts JSON with an Origin that agentd's LocalOnly check accepts", async () => {
     const { deps, sent } = fakeDeps(() => reply(200, { stopped_runs: 1 }));

@@ -20,6 +20,11 @@ const ROUTES: [Method, RegExp][] = [
   ["POST", new RegExp(`^/api/agents/${AGENT}/(stop|compact|archive|model)$`)],
 ];
 
+function agentPath(agentId: string, action: string): string {
+  if (!new RegExp(`^${AGENT}$`).test(agentId)) throw new Error(`not an agent id: ${agentId}`);
+  return `/api/agents/${agentId}/${action}`;
+}
+
 /** Whether the renderer may make this call: only the routes of the IDE's screens. */
 export function allowed(method: string, path: string): boolean {
   if (path.includes("..")) return false;
@@ -79,6 +84,30 @@ export class AgentdClient {
   /** One call of an allowed route: agentd's JSON reply, or a thrown error with its message. */
   async call(method: Method, path: string, body?: unknown): Promise<unknown> {
     if (!allowed(method, path)) throw new Error(`not allowed: ${method} ${path}`);
+    return this.request(method, path, body);
+  }
+
+  /** Pause the agent's turns for a take-over; the command to run, and where. The main process
+   *  only, never a renderer's call: a take-over must end with a hand-back, which the terminal
+   *  that runs it makes (terminals.ts). */
+  async takeOver(agentId: string): Promise<{ argv: string[]; cwd: string }> {
+    const reply = (await this.request("POST", agentPath(agentId, "takeover"))) as {
+      argv?: unknown;
+      cwd?: unknown;
+    } | null;
+    const argv = reply?.argv;
+    if (!Array.isArray(argv) || !argv.every((arg) => typeof arg === "string")) {
+      throw new Error("agentd gave no command to run");
+    }
+    if (typeof reply?.cwd !== "string") throw new Error("agentd gave no directory");
+    return { argv, cwd: reply.cwd };
+  }
+
+  async handBack(agentId: string): Promise<void> {
+    await this.request("POST", agentPath(agentId, "handback"));
+  }
+
+  private async request(method: Method, path: string, body?: unknown): Promise<unknown> {
     const init: RequestInit = {
       method,
       // LocalOnly wants JSON and an Origin that matches the Host for anything but a GET.

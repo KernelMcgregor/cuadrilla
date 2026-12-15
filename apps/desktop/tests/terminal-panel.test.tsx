@@ -157,6 +157,93 @@ describe("TerminalPanel", () => {
   });
 });
 
+describe("Take-over in the Terminal panel", () => {
+  it("takes the shown shell's agent over and shows the take-over", async () => {
+    bridge(fakeTerminal([terminalInfo("t-1")]));
+    selectTerminal("t-1");
+    render(<TerminalPanel />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Take over" }));
+
+    expect(terminal.api.takeOver).toHaveBeenCalledWith("fix-login-3f2a");
+    act(() =>
+      terminal.pushList([
+        terminalInfo("t-1"),
+        terminalInfo("t-9", { kind: "takeover", title: "fix login (take-over)" }),
+      ]),
+    );
+    const tab = screen.getByRole("tab", { name: "fix login (take-over)" });
+    expect(tab.getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("hands a take-over back", async () => {
+    bridge(fakeTerminal([terminalInfo("t-9", { kind: "takeover", title: "fix login (take-over)" })]));
+    selectTerminal("t-9");
+    render(<TerminalPanel />);
+
+    expect(screen.queryByRole("button", { name: "Take over" })).toBeNull();
+    await userEvent.click(await screen.findByRole("button", { name: "Hand back" }));
+    expect(terminal.api.handBack).toHaveBeenCalledWith("t-9");
+  });
+
+  it("says why agentd refused, and when handing back failed", async () => {
+    const fake = fakeTerminal([
+      terminalInfo("t-1"),
+      terminalInfo("t-8", {
+        agentId: "w-3f2a",
+        kind: "takeover",
+        title: "tests (take-over)",
+        exited: true,
+        exitCode: 0,
+        problem: "could not hand back: agentd is not reachable",
+      }),
+    ]);
+    fake.api.takeOver.mockRejectedValueOnce(new Error("cannot take over: a turn is running"));
+    bridge(fake);
+    selectTerminal("t-1");
+    render(<TerminalPanel />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Take over" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "cannot take over: a turn is running",
+    );
+
+    await userEvent.click(screen.getByRole("tab", { name: /tests \(take-over\)/ }));
+    expect(screen.getByRole("alert").textContent).toBe(
+      "could not hand back: agentd is not reachable",
+    );
+    expect(screen.queryByRole("button", { name: "Hand back" })).toBeNull();
+  });
+});
+
+describe("Take-over in the agent tree", () => {
+  it("takes an agent over from its menu and shows the Terminal panel", async () => {
+    bridge(fakeTerminal(), live([agent("fix-login-3f2a", { name: "fix login" })]));
+    const reveal = vi.fn();
+    render(
+      <RevealContext.Provider value={reveal}>
+        <TasksPanel />
+      </RevealContext.Provider>,
+    );
+
+    await userEvent.click(await screen.findByRole("button", { name: "Actions for fix login" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Take over" }));
+
+    await waitFor(() => expect(reveal).toHaveBeenCalledWith("terminal"));
+    expect(terminal.api.takeOver).toHaveBeenCalledWith("fix-login-3f2a");
+  });
+
+  it("marks an agent the user has taken over", async () => {
+    bridge(
+      fakeTerminal(),
+      live([agent("fix-login-3f2a", { name: "fix login", paused_by_user: true })]),
+    );
+    render(<TasksPanel />);
+    const row = await screen.findByRole("listitem", { name: "fix login" });
+    expect(within(row).getByText("Taken over")).toBeTruthy();
+  });
+});
+
 describe("Open terminal in the agent tree", () => {
   it("opens the agent's terminal and shows the Terminal panel", async () => {
     bridge(fakeTerminal(), live([agent("fix-login-3f2a", { name: "fix login" })]));

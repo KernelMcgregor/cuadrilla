@@ -37,14 +37,20 @@ const AGENTD = resolve(__dirname, "../../../services/agentd");
 const ENGINE = join(AGENTD, "tests/fakecli/engine.py");
 const PYTHON = join(AGENTD, ".venv/bin/python");
 
-/** A `claude` that answers the availability check itself and runs every other call (a turn,
- *  the model list) through the fake CLI's engine. */
+/** A `claude` that answers the availability check itself, plays an interactive session for a
+ *  take-over (`claude --resume <session>` alone: it says so and ends on a line `exit`), and
+ *  runs every other call (a turn, the model list) through the fake CLI's engine. */
 export function fakeClaude(dir: string): string {
   const bin = join(dir, "bin");
   mkdirSync(bin);
   const script = [
     "#!/bin/sh",
     'if [ "$1" = "--version" ]; then echo "2.1.0 (Claude Code)"; exit 0; fi',
+    'if [ "$1" = "--resume" ] && [ "$#" -eq 2 ]; then',
+    '  echo "interactive session $2"',
+    '  while read -r line; do [ "$line" = exit ] && exit 0; echo "you said: $line"; done',
+    "  exit 0",
+    "fi",
     `exec "${PYTHON}" "${ENGINE}" claude "$@"`,
     "",
   ].join("\n");

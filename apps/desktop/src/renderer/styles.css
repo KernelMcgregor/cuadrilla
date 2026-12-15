@@ -605,3 +605,14 @@ button {
   padding: 4px;
   background: #000;
 }
+
+.terminal-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.terminal-bar .error {
+  margin: 0;
+}

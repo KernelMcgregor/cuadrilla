@@ -47,6 +47,15 @@ const api = {
       if (!result.ok) throw new Error(result.error);
       return result.data as TerminalInfo;
     },
+    /** Take the agent's conversation over in a terminal (agentd holds its turns meanwhile);
+     *  a thrown error says why not, such as a turn that is running. */
+    async takeOver(agentId: string): Promise<TerminalInfo> {
+      const result: CallResult = await ipcRenderer.invoke("terminal:takeover", agentId);
+      if (!result.ok) throw new Error(result.error);
+      return result.data as TerminalInfo;
+    },
+    /** End a take-over: its CLI ends, and the agent is handed back. */
+    handBack: (id: string): Promise<void> => ipcRenderer.invoke("terminal:handback", id),
     list: (): Promise<TerminalInfo[]> => ipcRenderer.invoke("terminal:list"),
     /** The terminal's latest output, to show before what comes next. */
     attach: (id: string): Promise<string> => ipcRenderer.invoke("terminal:attach", id),
