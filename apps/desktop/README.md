@@ -134,6 +134,25 @@ pauses an agent without a terminal that hands it back. node-pty
 1.1.0's macOS prebuilds lack the execute bit on their `spawn-helper`; the main process restores
 it before the first shell (`src/main/pty.ts`).
 
+## The Graph panel
+
+The Graph panel (`src/renderer/graph/`) draws a project's commits, on every branch, with
+[react-git-log](https://github.com/TomPlum/react-git-log). With more than one project, a picker
+chooses which.
+
+- **Agent badges:** each agent sits at the head of the branch it works on, with its status dot.
+  A click selects the agent and shows the Session panel. Archived agents are not shown.
+- **Branches:** each local branch, with how many commits it is ahead of and behind the base
+  branch, and whether a worktree has it checked out.
+- **Far behind:** a task branch (`task/…`) more than 20 commits behind the base gets a
+  warning to merge the base into it.
+
+The main process reads the graph with `git` (`src/main/git.ts`) in the project's repo, which it
+finds by name in the live state. The renderer never names a path. It reads the latest 500
+commits, and says so when there are more. The graph is read again when the project changes, or
+when an agent's branch or status changes, which is when commits land. Its reads take no
+optional locks (`GIT_OPTIONAL_LOCKS=0`), so they never hold up an agent's commit.
+
 ## The Token ledger panel
 
 The Token ledger panel (`src/renderer/ledger/`) shows the recorded spend, as the service's

@@ -1,0 +1,192 @@
+// The Graph panel: a project's commits drawn with react-git-log, each agent's badge at the head
+// of the branch it works on, and its branches with how far ahead and behind the base they are.
+// The graph comes from the main process (src/main/git.ts); it is read again when the project
+// or an agent's branch or status changes, which is when commits land.
+
+import { GitLog, type CustomTableRow } from "@tomplum/react-git-log";
+import { useEffect, useMemo, useState } from "react";
+
+import type { GitGraph } from "../../main/git";
+import { useReveal } from "../layout/reveal";
+import { selectAgent } from "../session/selection";
+import type { AgentView } from "../tasks/state";
+import { statusOf } from "../tasks/tree";
+import { useLiveState } from "../tasks/useLiveState";
+import { type BranchRow, branchRows, headsByCommit, toEntries } from "./overlay";
+
+type Read =
+  { kind: "loading" } | { kind: "ready"; graph: GitGraph } | { kind: "failed"; error: string };
+
+const prefersDark = () =>
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(prefers-color-scheme: dark)").matches;
+
+export function GraphPanel() {
+  const { state, running } = useLiveState();
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [read, setRead] = useState<Read>({ kind: "loading" });
+
+  const projects = state?.projects ?? [];
+  const project = projects.find((p) => p.name === chosen) ?? projects[0] ?? null;
+  const archived = state?.archived ?? [];
+  const agents = useMemo(
+    () => (project ? project.agents.filter((agent) => !archived.includes(agent.id)) : []),
+    [project, archived],
+  );
+  // What makes the graph worth reading again: the project, and its agents' branches and statuses.
+  const key = project
+    ? [project.name, ...agents.map((a) => `${a.id}:${a.branch}:${a.status}`)].join("\n")
+    : null;
+  const projectName = project?.name ?? null;
+
+  useEffect(() => {
+    if (projectName === null) return;
+    let cancelled = false;
+    window.openfleet.git
+      .graph(projectName)
+      .then((graph) => !cancelled && setRead({ kind: "ready", graph }))
+      .catch(
+        (error: unknown) =>
+          !cancelled &&
+          setRead({
+            kind: "failed",
+            error: error instanceof Error ? error.message : String(error),
+          }),
+      );
+    return () => {
+      cancelled = true;
+    };
+  }, [key, projectName]);
+
+  if (state === null) return <p className="placeholder">Waiting for the service…</p>;
+  if (project === null) return <p className="placeholder">No projects yet.</p>;
+
+  return (
+    <div className="graph" data-stale={!running}>
+      {projects.length > 1 && (
+        <label className="graph-bar">
+          Project{" "}
+          <select
+            value={project.name}
+            onChange={(event) => {
+              setChosen(event.target.value);
+              setRead({ kind: "loading" });
+            }}
+          >
+            {projects.map((p) => (
+              <option key={p.name} value={p.name}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {read.kind === "loading" && <p className="placeholder">Reading the graph…</p>}
+      {read.kind === "failed" && (
+        <p className="error" role="alert">
+          {read.error}
+        </p>
+      )}
+      {read.kind === "ready" && (
+        <Graph project={project.name} graph={read.graph} agents={agents} archived={archived} />
+      )}
+    </div>
+  );
+}
+
+function Graph({
+  project,
+  graph,
+  agents,
+  archived,
+}: {
+  project: string;
+  graph: GitGraph;
+  agents: AgentView[];
+  archived: string[];
+}) {
+  const reveal = useReveal();
+  const rows = branchRows(graph, agents, archived);
+  const heads = headsByCommit(rows);
+  const entries = useMemo(() => toEntries(graph), [graph]);
+  const open = (agent: AgentView) => {
+    selectAgent(agent.id);
+    reveal("session");
+  };
+
+  const row: CustomTableRow = ({ commit }) => (
+    <div className="commit" data-commit={commit.hash}>
+      <span className="message">{commit.message}</span>
+      {(heads.get(commit.hash) ?? []).map(({ branch, agents: working }) => (
+        <span key={branch.name} className="head">
+          <span className="branch-name">{branch.name}</span>
+          {working.map((agent) => (
+            <button
+              key={agent.id}
+              type="button"
+              className="agent-badge"
+              aria-label={`Open ${agent.name}'s session`}
+              title={`${agent.name} (${agent.role}, ${statusOf(agent)})`}
+              onClick={() => open(agent)}
+            >
+              <span className="dot" data-testid="status" data-status={statusOf(agent)} />
+              {agent.name}
+            </button>
+          ))}
+        </span>
+      ))}
+    </div>
+  );
+
+  return (
+    <>
+      {rows
+        .filter((r) => r.farBehind)
+        .map(({ branch }) => (
+          <p key={branch.name} className="warning" role="alert">
+            {branch.name} is {branch.behind} commits behind {graph.base}. Merge {graph.base} into
+            it.
+          </p>
+        ))}
+      {graph.truncated && (
+        <p className="placeholder">Only the latest {graph.commits.length} commits are shown.</p>
+      )}
+      <ul className="branches" aria-label={`Branches of ${project}`}>
+        {rows.map((r) => (
+          <BranchItem key={r.branch.name} row={r} base={graph.base} />
+        ))}
+      </ul>
+      <div className="graph-log">
+        <GitLog
+          entries={entries}
+          currentBranch={graph.currentBranch}
+          theme={prefersDark() ? "dark" : "light"}
+        >
+          <GitLog.GraphHTMLGrid />
+          <GitLog.Table row={row} />
+        </GitLog>
+      </div>
+    </>
+  );
+}
+
+function BranchItem({ row, base }: { row: BranchRow; base: string }) {
+  const { branch } = row;
+  const counts =
+    branch.name === base
+      ? "base"
+      : branch.ahead !== null && branch.behind !== null
+        ? `${branch.ahead} ahead, ${branch.behind} behind ${base}`
+        : null;
+  return (
+    <li className="branch" aria-label={branch.name} data-far-behind={row.farBehind}>
+      <span className="branch-name">{branch.name}</span>
+      {counts !== null && <span className="counts">{counts}</span>}
+      {branch.worktree !== null && (
+        <span className="worktree" title={branch.worktree}>
+          worktree
+        </span>
+      )}
+    </li>
+  );
+}
