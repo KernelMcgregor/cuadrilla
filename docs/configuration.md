@@ -5,6 +5,7 @@
 - [Budgets](#budgets)
 - [Loadout](#loadout)
 - [Roles](#roles)
+- [Skill registry](#skill-registry)
 - [Providers and permissions](#providers-and-permissions)
 - [Environment variables](#environment-variables)
 - [Files](#files)
@@ -522,6 +523,46 @@ prose.
 The schema must be strict enough for both Claude's `--json-schema` and Codex's
 `--output-schema`: every property listed in `required`, `additionalProperties: false`, and an
 optional value expressed as nullable or as an empty list.
+
+## Skill registry
+
+Skills are routed per agent, so openfleet keeps an index of every skill an agent could be given,
+outside any agent's always-on context: `<project>/.agents/skills/registry.json` (generated; keep
+it out of Git). It is built from these sources, in this order; each skill is a folder holding a
+`SKILL.md` in the [Agent Skills](https://agentskills.io/specification) format:
+
+| source | where | trust |
+|---|---|---|
+| `repo` | `<project>/.claude/skills/<name>/`, `<project>/.agents/skills/<name>/` | `yours` |
+| `user` | `~/.claude/skills/<name>/` (`$CLAUDE_CONFIG_DIR/skills/` when set) | `yours` |
+| `vendored` | `<project>/.agents/skills/vendor/<set>/`, at any depth | `reviewed` or `unreviewed` |
+
+A vendored set is pinned to a commit and described by `vendor/<set>/vendor.toml`:
+
+```toml
+upstream = "https://github.com/example/skill-set.git"
+commit = "0123abcd"
+reviewed = ["brainstorming", "debugging"]  # the skills someone has reviewed
+```
+
+The skills it lists are `reviewed`; every other skill of the set, and every skill of a set
+without the file, is `unreviewed`. Unreviewed skills are never routed to an agent automatically.
+
+Each entry of the registry holds:
+
+| field | meaning |
+|---|---|
+| `name`, `description` | from the frontmatter; `name` must match the skill's folder |
+| `tags` | `metadata.tags` (a comma-separated string, the portable form) or a `tags` list |
+| `paths` | the file globs the skill applies to: Claude Code's `paths`, a list or a comma-separated string |
+| `tokens` | an estimate of the body's size (characters / 4) |
+| `file` | the `SKILL.md`, relative to the project (`~/` for user skills) |
+| `source` | `kind` (`repo`, `user`, `vendored`); vendored skills add `set`, `upstream` and `commit` |
+| `trust` | `yours`, `reviewed` or `unreviewed` |
+| `claude_only` | the frontmatter keys outside the Agent Skills format, such as `paths` or `model` |
+
+A skill that cannot be read (no frontmatter, invalid YAML, no name or description, a name that
+differs from its folder) is left out and listed under `problems` with the reason.
 
 ## Providers and permissions
 
