@@ -170,6 +170,24 @@ says:
 
 Agents outside a task, and those of a task whose workflow no longer loads, keep the defaults.
 
+### Gates
+
+The task's `gates` set where it stops for you. The lead's system prompt has a `## Workflow`
+section that states the questions and pull request gates:
+
+- `questions`: `wait` (the default) has the lead ask what its plan needs with
+  `request_decision` and wait for your answers; `assume` has it decide and write each
+  assumption under `## Questions and answers` in its plan. Checking memory before asking comes
+  with the question gate of Milestone 3.
+- `plan`: `true` starts the lead in plan mode, and its plan waits for your approval
+  ([plans.md](plans.md)); `false` (the default when it is missing) starts it working. Plan
+  mode needs a provider that can hold a plan for review (Claude): a lead on another one starts
+  without the gate.
+- `pr`: `true` (the default) has the lead ask you with `request_decision` before it opens a
+  pull request; `false` lets it open one when the work is checked.
+
+The built-in `default` turns every gate on, so a new Claude lead plans first.
+
 ## Commands
 
 ```sh

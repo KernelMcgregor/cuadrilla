@@ -98,15 +98,74 @@ def _within(value: Any, low: int, high: int, default: int | None = None) -> int:
 def messaging(store: Store, agent: Agent) -> Messaging:
     """The message bus settings of the agent's task: the bus's defaults outside a task, and
     when its workflow does not load (the lead's next turn says why)."""
-    lead = lead_of(store, agent) if agent.project else None
-    if lead is None:
-        return Messaging()
-    project = store.get_project(agent.project) if agent.project else None
     try:
-        workflow = workflows.find(lead.workflow or DEFAULT, project.path if project else None)
+        workflow = workflow_of(store, agent)
     except workflows.WorkflowError:
         return Messaging()
-    return Messaging.of(workflow.messaging)
+    return Messaging.of(workflow.messaging) if workflow else Messaging()
+
+
+WAIT, ASSUME = "wait", "assume"  # gates.questions
+
+
+@dataclass(frozen=True)
+class Gates:
+    """Where a task stops for the owner (`gates`). A workflow that names none still asks
+    before a pull request, as the lead role does."""
+
+    questions: str = WAIT
+    plan: bool = False
+    pr: bool = True
+
+    @classmethod
+    def of(cls, data: dict[str, Any]) -> Gates:
+        return cls(
+            questions=ASSUME if data.get("questions") == ASSUME else WAIT,
+            plan=data.get("plan") is True,
+            pr=data.get("pr") is not False,
+        )
+
+
+def workflow_of(store: Store, agent: Agent) -> workflows.Workflow | None:
+    """The workflow of the agent's task; None: it is in no task. Raises WorkflowError."""
+    lead = lead_of(store, agent) if agent.project else None
+    if lead is None:
+        return None
+    project = store.get_project(agent.project) if agent.project else None
+    return workflows.find(lead.workflow or DEFAULT, project.path if project else None)
+
+
+def brief(store: Store, agent: Agent) -> str:
+    """The system prompt section that tells a task lead its workflow's gates; "" for any
+    other agent. Raises WorkflowError."""
+    if not agent.project or lead_of(store, agent) != agent:
+        return ""
+    workflow = workflow_of(store, agent)
+    if workflow is None:
+        return ""
+    gates = Gates.of(workflow.gates)
+    questions = (
+        "ask the user what the plan needs with request_decision and wait for the answers"
+        if gates.questions == WAIT
+        else "do not wait for answers: decide, and write each assumption you made under"
+        " `## Questions and answers` in your plan"
+    )
+    plan = (
+        "your plan waits for the user's approval (plan mode)"
+        if gates.plan
+        else "your plan needs no approval: go ahead once it is written"
+    )
+    pr = (
+        "before you open one, ask the user with request_decision and wait for the approval"
+        if gates.pr
+        else "open it when the work is checked, without asking"
+    )
+    return (
+        f"## Workflow `{workflow.name}`\n"
+        f"- Questions before planning: {questions}.\n"
+        f"- Plan: {plan}.\n"
+        f"- Pull request: {pr}."
+    )
 
 
 def task_agents(store: Store, agent: Agent) -> list[Agent]:

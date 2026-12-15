@@ -14,7 +14,9 @@ or moved to one.
 openfleet spawn "Fix the login redirect, issue #12" -p my-app -r lead --plan
 ```
 
-A lead starts a worker the same way, with `spawn_agent(..., plan: true)`.
+A lead starts a worker the same way, with `spawn_agent(..., plan: true)`. A lead whose
+workflow has the plan gate starts in plan mode without `--plan`; the built-in `default` has it
+([workflows.md](workflows.md#gates)).
 
 Until its plan is approved, every turn of the agent runs with `--permission-mode plan`. Plan
 mode lets it read and explore but not edit files or run commands that change anything. Its

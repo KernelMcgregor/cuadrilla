@@ -140,7 +140,8 @@ def create_agent(
     `plan`: its turns run in plan mode until its plan is approved (plans.py). Refused on a
     provider that cannot hold a plan for review.
     `workflow`: a lead's, by name (workflows.py); a lead without one takes the workflow of
-    the task it is started in, else the built-in `default`. Its role comes from the
+    the task it is started in, else the built-in `default`. A workflow with `gates.plan`
+    starts its lead in plan mode, on a provider that can hold a plan for review. Its role comes from the
     task's roles, generated from the workflow (task_workflow.py), when it has them."""
     project = orch.project(project_name)
     parent = orch.agent(parent_id) if parent_id else None
@@ -156,13 +157,17 @@ def create_agent(
         raise OrchestratorError(str(exc.args[0])) from None
     if workflow and not role_def.lead:
         raise OrchestratorError(f"only a lead runs a workflow, and '{role}' is not a lead role")
+    gates = task_workflow.Gates()
     if role_def.lead:
         workflow = workflow or (task_workflow.workflow_name(orch.store, parent) if parent else None)
-        if workflow:
-            try:
-                workflows.find(workflow, project.path)
-            except workflows.WorkflowError as exc:
+        try:
+            gates = task_workflow.Gates.of(
+                workflows.find(workflow or task_workflow.DEFAULT, project.path).gates
+            )
+        except workflows.WorkflowError as exc:
+            if workflow:
                 raise OrchestratorError(str(exc)) from None
+            # The built-in default replaced by a broken file: the lead's first turn says why.
     if not skills and not skill_tags:
         skills = role_def.skills or None
     choice = availability.choose(
@@ -183,6 +188,10 @@ def create_agent(
         raise OrchestratorError(f"{provider_name} has no effort '{effort}' (use: {allowed})")
     owned = _owned(owned_paths, provider_name)
     routing = _routing(project.path, owned, skills, skill_tags)
+    # The workflow's plan gate: the lead plans first, for the owner's approval, on a provider
+    # that can hold a plan for review (on another one it starts without the gate).
+    if role_def.lead and gates.plan and not plan:
+        plan = getattr(providers.get(provider_name), "reviews_plans", False)
     if plan:
         check_reviews_plans(provider_name)
     draft = Agent(id="", project=project.name, name="", role=role, provider=provider_name, cwd="")
