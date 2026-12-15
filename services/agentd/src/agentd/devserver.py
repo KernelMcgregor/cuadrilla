@@ -123,12 +123,12 @@ def started_at(pid: int) -> str:
 
 def alive(pid: object, since: object) -> bool:
     """Whether the server's process group still runs: its leader, the process `pid` that
-    started at `since`, or, once the leader is gone, a member of its group (a pid is not
-    given out again while a group of that id exists)."""
+    started at `since` (when that could be read at the start), or, once the leader is gone,
+    a member of its group (a pid is not given out again while a group of that id exists)."""
     if not isinstance(pid, int) or not _group_alive(pid):
         return False
     leader = started_at(pid)
-    return not leader or leader == since
+    return not leader or not since or leader == since
 
 
 def stop(pid: int, since: str, grace: float = STOP_GRACE_SECONDS) -> None:
