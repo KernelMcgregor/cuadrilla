@@ -147,6 +147,7 @@ services/agentd/src/agentd/
                      named items, an item's history
     board_git.py     the cached git state of the board items' branches
     code_view.py     an agent's worktree, read-only: changed files, patches, files, contents
+    devservers.py    dev servers per worktree: started on demand, stopped with the agent
     state.py         backups of the state: making, listing and restoring them
     costs.py         cost reports from the recorded usage; budgets, their warnings and
                      the opt-in hard stop
@@ -168,6 +169,8 @@ services/agentd/src/agentd/
   roles.py         role loading; roles/*.md are the packaged roles
   loadout.py       what an agent loads (tools, MCP servers, setting sources)
   memory_guard.py  hook that confines the `memory` key's file writes to the memory directory
+  launch.py        a worktree's `.claude/launch.json`: its dev servers
+  devserver.py     dev server processes: a free port, a process group, `run/devservers.json`
   settings.py      tiers and settings, global and per project
   board.py         task board: one item's rules
   decisions.py     decisions

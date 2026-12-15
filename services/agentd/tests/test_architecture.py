@@ -39,6 +39,7 @@ LAYERS = {
     "decisions": "domain",  # self-contained feature owning its table
     "capabilities": "domain",  # the registry of agent capabilities and their resolution
     "mcp": "domain",  # MCP servers added in openfleet: entries, checks, what is shown
+    "launch": "domain",  # a worktree's .claude/launch.json: its dev servers
     "store": "infra",
     "git": "infra",
     "providers": "infra",
@@ -48,6 +49,7 @@ LAYERS = {
     "app_open": "infra",  # requests to the open window of `openfleet app`
     "autostart": "infra",  # launchd agent and systemd user unit for `openfleet web`
     "memory_guard": "infra",  # hook script used by the Claude provider
+    "devserver": "infra",  # dev server processes, their ports and their record
 }
 # The runner is a process entry point that uses the core (core/lifecycle); the core starts it
 # by command line (core/launcher), never by import.

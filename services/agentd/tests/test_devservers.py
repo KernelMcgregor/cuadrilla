@@ -1,0 +1,328 @@
+"""Dev servers per worktree: the `.claude/launch.json` of a worktree, a port per worktree that
+no other dev server or program holds, started on demand and stopped with the task."""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+import signal
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+
+from agentd import devserver, git, launch
+from agentd.errors import OrchestratorError
+from agentd.models import Agent
+from agentd.service import Orchestrator
+
+# A dev server in a few lines: answers every GET with its port and its ORCH_TURN, if any.
+SERVER = """
+import http.server, os
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = (os.environ['PORT'] + ' ' + os.environ.get('ORCH_TURN', '-')).encode()
+        self.send_response(200); self.end_headers(); self.wfile.write(body)
+    def log_message(self, *args): pass
+http.server.HTTPServer(('127.0.0.1', int(os.environ['PORT'])), H).serve_forever()
+"""
+
+
+def write_launch(worktree: Path | str, *configurations: dict) -> None:
+    folder = Path(worktree) / ".claude"
+    folder.mkdir(exist_ok=True)
+    document = {"version": "0.0.1", "configurations": list(configurations)}
+    (folder / "launch.json").write_text(json.dumps(document))
+
+
+def web(**fields) -> dict:
+    return {
+        "name": "web",
+        "runtimeExecutable": sys.executable,
+        "runtimeArgs": ["-c", SERVER],
+        **fields,
+    }
+
+
+def with_worktree(orch: Orchestrator, project: str, repo: Path, name: str) -> Agent:
+    agent = orch.create_agent(project, name=name)
+    git.add_worktree(repo, agent.cwd, agent.branch, "main")
+    return agent
+
+
+def answer(url: str, timeout: float = 10.0) -> str:
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            with urllib.request.urlopen(url, timeout=1) as response:
+                return response.read().decode()
+        except OSError:
+            if time.monotonic() > deadline:
+                raise
+            time.sleep(0.05)
+
+
+def gone(pid: int, timeout: float = 10.0) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            os.killpg(pid, 0)
+        except ProcessLookupError:
+            return True
+        time.sleep(0.05)
+    return False
+
+
+@pytest.fixture
+def free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+@pytest.fixture(autouse=True)
+def no_leftover_servers() -> Iterator[None]:
+    yield
+    with contextlib.suppress(OSError, ValueError):
+        for entry in json.loads((devserver.registry_path()).read_text()):
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.killpg(entry["pid"], signal.SIGKILL)
+
+
+# -- the launch config ---------------------------------------------------------
+
+
+def test_a_worktree_without_a_launch_file_has_no_dev_servers(tmp_path: Path) -> None:
+    assert launch.read(tmp_path) == []
+
+
+def test_the_launch_file_reads_as_claude_codes(tmp_path: Path) -> None:
+    write_launch(
+        tmp_path,
+        {
+            "name": "app",
+            "runtimeExecutable": "npm",
+            "runtimeArgs": ["run", "dev", "--", "--port", "${port}"],
+            "port": 3000,
+            "cwd": "web",
+            "env": {"API": "http://localhost:${port}/api"},
+            "autoPort": False,
+            "url": "http://localhost:${port}/home",
+        },
+        {"name": "docs", "runtimeExecutable": "make"},
+    )
+    app, docs = launch.read(tmp_path)
+
+    assert (app.name, app.port, app.auto_port, docs.port, docs.auto_port) == (
+        "app",
+        3000,
+        False,
+        None,
+        True,
+    )
+    run = app.resolve(tmp_path, 4100)
+    assert run.argv == ["npm", "run", "dev", "--", "--port", "4100"]
+    assert run.cwd == tmp_path / "web"
+    assert run.env == {"API": "http://localhost:4100/api", "PORT": "4100"}
+    assert run.url == "http://localhost:4100/home"
+    assert docs.resolve(tmp_path, 4200).url == "http://localhost:4200"
+
+
+@pytest.mark.parametrize(
+    ("configuration", "words"),
+    [
+        ({"runtimeExecutable": "npm"}, "name"),
+        ({"name": "web"}, "runtimeExecutable"),
+        ({"name": "web", "runtimeExecutable": "npm", "runtimeArgs": "dev"}, "runtimeArgs"),
+        ({"name": "web", "runtimeExecutable": "npm", "port": 70000}, "port"),
+        ({"name": "web", "runtimeExecutable": "npm", "env": {"A": 1}}, "env"),
+        ({"name": "web", "runtimeExecutable": "npm", "autoPort": "yes"}, "autoPort"),
+        ({"name": "web", "runtimeExecutable": "npm", "cwd": "../elsewhere"}, "cwd"),
+        ({"name": "web", "runtimeExecutable": "npm", "cwd": "/tmp"}, "cwd"),
+    ],
+)
+def test_a_wrong_field_is_named(tmp_path: Path, configuration: dict, words: str) -> None:
+    write_launch(tmp_path, configuration)
+    with pytest.raises(OrchestratorError, match=words):
+        launch.read(tmp_path)
+
+
+def test_names_are_unique_and_the_file_is_json(tmp_path: Path) -> None:
+    write_launch(tmp_path, web(), web())
+    with pytest.raises(OrchestratorError, match="twice"):
+        launch.read(tmp_path)
+    (tmp_path / ".claude" / "launch.json").write_text("{not json")
+    with pytest.raises(OrchestratorError, match="launch.json"):
+        launch.read(tmp_path)
+
+
+# -- ports -------------------------------------------------------------------------
+
+
+def test_the_preferred_port_when_it_is_free(free_port: int) -> None:
+    assert devserver.pick_port(free_port, taken=set(), auto=True) == free_port
+
+
+def test_a_port_another_program_listens_on_is_skipped(free_port: int) -> None:
+    with socket.socket() as other:
+        other.bind(("127.0.0.1", free_port))
+        other.listen()
+        port = devserver.pick_port(free_port, taken=set(), auto=True)
+        assert port != free_port and 0 < port < 65536
+        with pytest.raises(devserver.DevServerError, match=f"port {free_port} is in use"):
+            devserver.pick_port(free_port, taken=set(), auto=False)
+
+
+def test_a_port_another_dev_server_holds_is_skipped(free_port: int) -> None:
+    assert devserver.pick_port(free_port, taken={free_port}, auto=True) != free_port
+    with pytest.raises(devserver.DevServerError, match="in use"):
+        devserver.pick_port(free_port, taken={free_port}, auto=False)
+
+
+def test_no_preferred_port_means_any_free_one() -> None:
+    port = devserver.pick_port(None, taken=set(), auto=True)
+    assert 0 < port < 65536 and not devserver.listened_on(port)
+
+
+# -- lifecycle -----------------------------------------------------------------------
+
+
+def test_two_worktrees_with_one_config_run_side_by_side(
+    orch: Orchestrator, project: str, repo: Path, free_port: int
+) -> None:
+    one = with_worktree(orch, project, repo, "one")
+    two = with_worktree(orch, project, repo, "two")
+    for agent in (one, two):
+        write_launch(agent.cwd, web(port=free_port))
+
+    first = orch.dev_server_start(one.id)
+    second = orch.dev_server_start(two.id)
+
+    assert first["port"] == free_port and second["port"] != free_port
+    assert answer(first["url"]) == f"{free_port} -"
+    assert answer(second["url"]) == f"{second['port']} -"
+    assert {(entry["agent"], entry["name"]) for entry in orch.dev_servers()} == {
+        (one.id, "web"),
+        (two.id, "web"),
+    }
+    assert [entry["port"] for entry in orch.dev_servers(two.id)] == [second["port"]]
+
+
+def test_starting_again_returns_the_running_server(
+    orch: Orchestrator, project: str, repo: Path
+) -> None:
+    agent = with_worktree(orch, project, repo, "one")
+    write_launch(agent.cwd, web())
+    first = orch.dev_server_start(agent.id)
+    assert orch.dev_server_start(agent.id, "web") == first
+    assert len(orch.dev_servers()) == 1
+
+
+def test_stop_ends_the_process_group_and_forgets_the_server(
+    orch: Orchestrator, project: str, repo: Path
+) -> None:
+    agent = with_worktree(orch, project, repo, "one")
+    write_launch(agent.cwd, web())
+    started = orch.dev_server_start(agent.id)
+    answer(started["url"])
+
+    stopped = orch.dev_server_stop(agent.id)
+
+    assert [entry["pid"] for entry in stopped] == [started["pid"]]
+    assert gone(started["pid"]) and orch.dev_servers() == []
+
+
+def test_a_server_that_died_is_forgotten(orch: Orchestrator, project: str, repo: Path) -> None:
+    agent = with_worktree(orch, project, repo, "one")
+    write_launch(agent.cwd, web())
+    started = orch.dev_server_start(agent.id)
+    os.killpg(started["pid"], signal.SIGKILL)
+    assert gone(started["pid"])
+
+    assert orch.dev_servers() == []
+    assert orch.dev_server_start(agent.id)["pid"] != started["pid"]
+
+
+def test_a_process_that_got_a_servers_pid_later_is_left_alone(
+    orch: Orchestrator, project: str, repo: Path
+) -> None:
+    """After a reboot or a long uptime, the recorded pid may be another program's."""
+    agent = with_worktree(orch, project, repo, "one")
+    other = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(30)"], start_new_session=True
+    )
+    try:
+        entry = {"agent": agent.id, "name": "web", "pid": other.pid, "port": 1, "since": "then"}
+        devserver.registry_path().write_text(json.dumps([entry]))
+
+        assert orch.dev_server_stop(agent.id) == []
+        assert orch.dev_servers() == []
+        assert other.poll() is None
+    finally:
+        other.kill()
+        other.wait()
+
+
+def test_a_turns_mark_is_not_passed_on(
+    orch: Orchestrator, project: str, repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A turn's end kills the processes that carry its mark; a dev server outlives turns."""
+    monkeypatch.setenv("ORCH_TURN", "some-turn")
+    agent = with_worktree(orch, project, repo, "one")
+    write_launch(agent.cwd, web())
+    started = orch.dev_server_start(agent.id)
+    assert answer(started["url"]).endswith(" -")
+
+
+def test_start_needs_a_config_and_a_worktree(orch: Orchestrator, project: str, repo: Path) -> None:
+    agent = with_worktree(orch, project, repo, "one")
+    with pytest.raises(OrchestratorError, match="launch.json"):
+        orch.dev_server_start(agent.id)
+    write_launch(agent.cwd, web())
+    with pytest.raises(OrchestratorError, match="no dev server named api"):
+        orch.dev_server_start(agent.id, "api")
+    missing = orch.create_agent(project, name="two")  # its worktree is made by its first turn
+    with pytest.raises(OrchestratorError, match="worktree"):
+        orch.dev_server_start(missing.id)
+
+
+def test_archiving_the_agent_stops_its_servers(
+    orch: Orchestrator, project: str, repo: Path
+) -> None:
+    agent = with_worktree(orch, project, repo, "one")
+    other = with_worktree(orch, project, repo, "two")
+    for each in (agent, other):
+        write_launch(each.cwd, web())
+    started = orch.dev_server_start(agent.id)
+    kept = orch.dev_server_start(other.id)
+
+    orch.archive(agent.id, confirm=True)
+
+    assert gone(started["pid"])
+    assert [entry["pid"] for entry in orch.dev_servers()] == [kept["pid"]]
+    with pytest.raises(OrchestratorError, match="archived"):
+        orch.dev_server_start(agent.id)
+
+
+def test_removing_the_agent_stops_its_servers(
+    orch: Orchestrator, project: str, repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    agent = with_worktree(orch, project, repo, "one")
+    write_launch(agent.cwd, web())
+    started = orch.dev_server_start(agent.id)
+    # Archived while the archive did not stop servers (an older version).
+    with monkeypatch.context() as patch:
+        patch.setattr(Orchestrator, "dev_server_stop", lambda self, *args: [])
+        orch.archive(agent.id, confirm=True)
+    assert not gone(started["pid"], timeout=0.2)
+
+    orch.remove(agent.id)
+
+    assert gone(started["pid"]) and orch.dev_servers() == []
+    assert not Path(agent.cwd).exists()
