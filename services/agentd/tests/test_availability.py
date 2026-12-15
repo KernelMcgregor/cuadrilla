@@ -799,7 +799,7 @@ def test_attach_names_a_missing_cli_instead_of_a_traceback(
     (tmp_path / "empty").mkdir()
     monkeypatch.setenv("PATH", str(tmp_path / "empty"))  # no `codex` anywhere
     monkeypatch.setitem(providers.PROVIDERS, "fake", codex.CodexProvider())  # runs `codex`
-    monkeypatch.setattr(cli.os, "execvpe", lambda *a: pytest.fail("started a CLI"))
+    monkeypatch.setattr(cli, "drive", lambda *a: pytest.fail("started a CLI"))
 
     result = CliRunner().invoke(cli.app, ["attach", agent.id])
 
