@@ -33,6 +33,8 @@ Option 3, in `services/agentd/src/agentd/memory.py`:
 - **Update on write:** a body an active entry already holds refreshes that entry's
   `last_validated` instead of adding a duplicate; `replaces` marks the old entry
   `superseded by <file>#<id>` and drops it from the index. Entries are never deleted by a write.
+  The owner deletes one with `remove` and edits one in place with `edit` (the memory API and
+  command, issue #32).
 - **Refusals before any write:** a topic that is not a plain lowercase name (or is `memory` or
   `log`), a file or directory that is a symbolic link, and text that looks like a secret. The
   build plan says the handler "strips" secrets; refusing is used instead, so the writer learns
