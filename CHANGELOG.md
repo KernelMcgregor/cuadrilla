@@ -19,6 +19,10 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   then tags, then name), preloaded into its system prompt; with Claude Code every other skill
   is hidden from it. Each turn logs the routed skills' size against every skill's, and each
   skill an agent invokes is logged ([configuration.md](docs/configuration.md#skill-routing)).
+- A vendored skill routed to a Claude agent comes with its set's `[claude.<skill>]` table from
+  `vendor.toml` merged into its frontmatter; other providers get the skill as it is. The
+  skill registry lists the table as `claude_overlay`, and a bad one under `problems`
+  ([configuration.md](docs/configuration.md#skill-registry)).
 - Leads start each turn with superpowers' `using-superpowers` skill preloaded, when the project
   can route it (a reviewed vendored copy, or a repo or user one); workers never get it
   ([configuration.md](docs/configuration.md#skill-routing)).

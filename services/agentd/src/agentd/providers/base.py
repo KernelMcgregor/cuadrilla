@@ -251,6 +251,10 @@ class Provider(Protocol):
     #   enforces_ownership: bool        whether it confines an agent's edits to its owned
     #                                   paths (ownership_guard.py); default False, and an
     #                                   agent with owned paths cannot run on it
+    #   claude_skills: bool             whether it reads Claude Code's skill frontmatter, so
+    #                                   a routed vendored skill comes with its set's
+    #                                   [claude.<skill>] overlay (skill_routing.preload);
+    #                                   default False
     #   min_version: tuple[int, ...]    the oldest CLI version it supports; none: any
     # Invocation.notes (default empty) holds info lines the runner logs for the turn.
 

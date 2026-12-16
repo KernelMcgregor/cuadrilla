@@ -215,15 +215,19 @@ def routed_skills(
     registry = skill_registry.scan(cwd)
     routable = skill_routing.routable(registry)
     extra = [name for name in skill_routing.LEAD_SKILLS if name in routable] if lead else []
+    claude = getattr(providers.PROVIDERS.get(agent.provider), "claude_skills", False)
     if agent.skills is None:
-        loaded = skill_routing.preload(cwd, registry, extra, header=skill_routing.LEAD_HEADER)
+        loaded = skill_routing.preload(
+            cwd, registry, extra, header=skill_routing.LEAD_HEADER, claude=claude
+        )
         if not loaded.names:
             return "", ()
         note = f"skills preloaded for a lead: {', '.join(loaded.names)} ({loaded.tokens} tokens)"
         store.add_event(run_id, agent.id, "info", note)
         return f"\n\n{loaded.text}", ()
     chosen = json.loads(agent.skills)
-    loaded = skill_routing.preload(cwd, registry, list(dict.fromkeys([*chosen, *extra])))
+    names = list(dict.fromkeys([*chosen, *extra]))
+    loaded = skill_routing.preload(cwd, registry, names, claude=claude)
     every = skill_routing.tokens(registry, routable.keys())
     names = ", ".join(loaded.names) or "none"
     note = f"skills routed: {names} ({loaded.tokens} of {every} tokens)"

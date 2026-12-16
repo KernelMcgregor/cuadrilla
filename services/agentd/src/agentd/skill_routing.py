@@ -5,7 +5,8 @@
 A skill is chosen, in this order and at most LIMIT of them: when its `paths` reach into one
 of the agent's owned paths, when it shares a tag with the ones the lead named, when the lead
 named it. The chosen skills' full text is preloaded into the agent's system prompt; the
-provider hides the others (providers/claude.py).
+provider hides the others (providers/claude.py). A Claude agent also gets the Claude-only
+frontmatter of a vendored skill's overlay (skills.py).
 
 A lead also gets LEAD_SKILLS preloaded on every turn, when its project can route them, and
 hides nothing for them.
@@ -17,6 +18,8 @@ import fnmatch
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+
+import yaml
 
 from . import config, skills
 
@@ -104,9 +107,11 @@ def preload(
     names: Sequence[str],
     user_dir: Path | None = None,
     header: str = PRELOAD_HEADER,
+    claude: bool = False,
 ) -> Preload:
     """The system prompt section holding these skills' full text. A name no longer in the
-    registry, or whose file cannot be read, is left out."""
+    registry, or whose file cannot be read, is left out. For a Claude agent (`claude`), a
+    vendored skill with a `claude_overlay` comes with its frontmatter, the overlay merged in."""
     user_dir = config.claude_user_dir() / "skills" if user_dir is None else Path(user_dir)
     candidates = routable(registry)
     parts = [header]
@@ -118,12 +123,19 @@ def preload(
         path = user_dir / skill.file[2:] if skill.file.startswith("~/") else project / skill.file
         try:
             body = skills.body(path)
+            if claude and skill.claude_overlay:
+                front = skills.frontmatter(path, skill.claude_overlay)
+                body = f"---\n{_yaml(front)}---\n\n{body}"
         except OSError, ValueError:
             continue
         parts.append(f"### {name}\n\n{body}")
         loaded.append(name)
     text = "\n\n".join(parts) if loaded else ""
     return Preload(text, tokens(registry, loaded), loaded)
+
+
+def _yaml(front: dict) -> str:
+    return yaml.safe_dump(front, sort_keys=False, allow_unicode=True, width=float("inf"))
 
 
 def _reaches(glob: str, owned: str) -> bool:

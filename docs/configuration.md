@@ -618,6 +618,11 @@ The skills it lists are `reviewed`; every other skill of the set, and every skil
 without the file, is `unreviewed`. Unreviewed skills are never routed to an agent automatically.
 A vendored `SKILL.md` keeps to the Agent Skills frontmatter, so that every provider reads it the
 same way; a field only Claude Code reads goes in the set's `[claude.<skill>]` table instead.
+When the skill is routed to a Claude agent, that table is merged into its frontmatter
+([skill routing](#skill-routing)). A table may not set a key of the Agent Skills format
+(`name`, `description`, `license`, `compatibility`, `metadata`, `allowed-tools`), which stays
+in `SKILL.md`; such a key, a table that is not a table, or one that names no skill of the set
+is listed under `problems`.
 
 Each entry of the registry holds:
 
@@ -631,6 +636,7 @@ Each entry of the registry holds:
 | `source` | `kind` (`repo`, `user`, `vendored`); vendored skills add `set`, `upstream` and `commit` |
 | `trust` | `yours`, `reviewed` or `unreviewed` |
 | `claude_only` | the frontmatter keys outside the Agent Skills format, such as `paths` or `model` |
+| `claude_overlay` | a vendored skill's `[claude.<skill>]` table from its set's `vendor.toml`; `{}` for every other skill |
 
 A skill that cannot be read (no frontmatter, invalid YAML, no name or description, a name that
 differs from its folder) is left out and listed under `problems` with the reason.
@@ -674,7 +680,9 @@ refused. Matches past the limit are left out, and the `spawn_agent` reply says w
 On each turn the chosen skills' full text is preloaded into the agent's system prompt
 (`--append-system-prompt`; openfleet's agents are top-level sessions, so a subagent's
 `skills:` field does not apply), and an info event records it with its size against every
-skill's: `skills routed: renderer-change (412 of 6,900 tokens)`. With Claude Code, the turn's
+skill's: `skills routed: renderer-change (412 of 6,900 tokens)`. For a Claude agent, a
+vendored skill with a `[claude.<skill>]` table is preloaded with its frontmatter, the table
+merged in, as a `---` block above its text; other providers get its text as it is. With Claude Code, the turn's
 `--settings` hide every other skill of the registry: `skillOverrides` set to `"off"` and a
 `Skill(skill:<name>)` deny rule for each. Plugin skills ignore `skillOverrides` and are not in
 the registry, so a skill to route must be in a repo, user or vendored folder, not a plugin.

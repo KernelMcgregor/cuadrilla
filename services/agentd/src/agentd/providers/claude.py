@@ -401,6 +401,7 @@ class ClaudeProvider:
     carries_mcp_servers = True
     enforces_ownership = True  # a PreToolUse hook (ownership_guard.py)
     reviews_plans = True  # plan mode, ExitPlanMode held by a PreToolUse hook (plan_guard.py)
+    claude_skills = True  # routed vendored skills get their [claude.<skill>] overlays
     credit = kit.Credit("[Claude Code](https://claude.com/claude-code)", kit.TRAILER_AS_ASKED)
     cache_effect = {"model": "restarts", "effort": "may restart"}
     config_env = ("CLAUDE_CONFIG_DIR",)

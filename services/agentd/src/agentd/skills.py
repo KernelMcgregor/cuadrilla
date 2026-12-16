@@ -8,7 +8,10 @@ Sources, in this order (each skill is a folder holding a SKILL.md):
 
 A vendored set may carry vendor.toml: `upstream` (where it came from), `commit` (the pinned
 one) and `reviewed` (the names of the skills someone has reviewed, which are `reviewed`). Every
-other vendored skill is `unreviewed` and is never routed to an agent automatically.
+other vendored skill is `unreviewed` and is never routed to an agent automatically. Its
+`[claude.<skill>]` tables hold the frontmatter only Claude Code reads, kept out of the set's
+SKILL.md files: each skill's `claude_overlay`, merged into its frontmatter for Claude agents
+(skill_routing.preload).
 
 A skill that cannot be read (no frontmatter, bad YAML, a missing name or description, a name
 that differs from its folder) is left out and reported under `problems`, so one broken skill
@@ -47,6 +50,8 @@ class Skill:
     source: dict[str, Any]  # kind: repo, user or vendored; vendored adds set, upstream, commit
     trust: str  # yours, reviewed or unreviewed
     claude_only: list[str]  # frontmatter keys outside the Agent Skills format
+    # A vendored skill's [claude.<skill>] table of its set's vendor.toml: Claude-only frontmatter
+    claude_overlay: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -74,6 +79,7 @@ class _Vendor:
     upstream: str | None = None
     commit: str | None = None
     reviewed: frozenset[str] = frozenset()
+    overlays: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
 def scan(project: Path, user_dir: Path | None = None) -> Registry:
@@ -101,9 +107,14 @@ def scan(project: Path, user_dir: Path | None = None) -> Registry:
             "upstream": vendor.upstream,
             "commit": vendor.commit,
         }
-        for path in _skill_files(set_dir, nested=True):
+        files = _skill_files(set_dir, nested=True)
+        for path in files:
             trust = "reviewed" if path.parent.name in vendor.reviewed else "unreviewed"
-            _add(registry, path, label(path, project, ""), source, trust)
+            overlay = vendor.overlays.get(path.parent.name, {})
+            _add(registry, path, label(path, project, ""), source, trust, overlay)
+        for name in sorted(set(vendor.overlays) - {path.parent.name for path in files}):
+            file = label(set_dir / MANIFEST, project, "")
+            registry.problems.append(Problem(file, f"[claude.{name}] names no skill of the set"))
     return registry
 
 
@@ -118,6 +129,12 @@ def write(project: Path, registry: Registry) -> Path:
 def body(path: Path) -> str:
     """The text of a SKILL.md after its frontmatter. Raises ValueError on one that has none."""
     return _frontmatter(path.read_text(encoding="utf-8"))[1].strip()
+
+
+def frontmatter(path: Path, overlay: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The frontmatter of a SKILL.md, with `overlay` (a claude_overlay) merged over it.
+    Raises ValueError on one that has none."""
+    return _frontmatter(path.read_text(encoding="utf-8"))[0] | (overlay or {})
 
 
 def _dirs(root: Path) -> list[Path]:
@@ -145,19 +162,46 @@ def _vendor(set_dir: Path, project: Path, registry: Registry) -> _Vendor:
         registry.problems.append(Problem(file, f"{MANIFEST} is not valid TOML: {exc}"))
         return _Vendor(set_dir.name)
     reviewed = data.get("reviewed")
+    file = manifest.relative_to(project).as_posix()
     return _Vendor(
         set_dir.name,
         upstream=_text(data.get("upstream")),
         commit=_text(data.get("commit")),
         reviewed=frozenset(_list(reviewed)),
+        overlays=_overlays(data.get("claude", {}), file, registry),
     )
+
+
+def _overlays(tables: object, file: str, registry: Registry) -> dict[str, dict[str, Any]]:
+    """The [claude.<skill>] tables of a vendor.toml. A table may not set a key of the Agent
+    Skills format: that one stays in SKILL.md, where every provider reads it."""
+    if not isinstance(tables, dict):
+        registry.problems.append(Problem(file, "[claude] is not a table"))
+        return {}
+    overlays = {}
+    for name, table in tables.items():
+        if not isinstance(table, dict):
+            registry.problems.append(Problem(file, f"[claude.{name}] is not a table"))
+            continue
+        if standard := sorted(key for key in table if key in STANDARD_KEYS):
+            reason = f"[claude.{name}] cannot set {', '.join(standard)}: keep it in SKILL.md"
+            registry.problems.append(Problem(file, reason))
+        overlays[name] = {key: value for key, value in table.items() if key not in STANDARD_KEYS}
+    return overlays
 
 
 def _text(value: object) -> str | None:
     return str(value) if value not in (None, "") else None
 
 
-def _add(registry: Registry, path: Path, file: str, source: dict, trust: str) -> None:
+def _add(
+    registry: Registry,
+    path: Path,
+    file: str,
+    source: dict,
+    trust: str,
+    overlay: dict[str, Any] | None = None,
+) -> None:
     try:
         meta, body = _frontmatter(path.read_text(encoding="utf-8"))
         name, description = _required(meta, path.parent.name)
@@ -176,6 +220,7 @@ def _add(registry: Registry, path: Path, file: str, source: dict, trust: str) ->
             source=dict(source),
             trust=trust,
             claude_only=sorted(str(key) for key in meta if key not in STANDARD_KEYS),
+            claude_overlay=dict(overlay or {}),
         )
     )
 
