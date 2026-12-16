@@ -8,15 +8,18 @@ named it. The chosen skills' full text is preloaded into the agent's system prom
 provider hides the others (providers/claude.py). A Claude agent also gets the Claude-only
 frontmatter of a vendored skill's overlay (skills.py).
 
-A lead also gets LEAD_SKILLS preloaded on every turn, when its project can route them, and
-hides nothing for them.
+A lead also gets LEAD_SKILLS preloaded on every turn, when it can route them, and hides
+nothing for them. The skills built into agentd (built_in_dir, such as lead-task) are routable for
+every lead (with_built_in), below a project's or the user's copy of the same name; workers never
+get them.
 """
 
 from __future__ import annotations
 
 import fnmatch
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from importlib import resources
 from pathlib import Path, PurePosixPath
 
 import yaml
@@ -24,16 +27,19 @@ import yaml
 from . import config, skills
 
 LIMIT = 8
+BUILT_IN_KIND = "built-in"
+BUILT_IN_PREFIX = "<built-in>/"
 # Which copy of a skill name an agent gets: Claude Code's order, personal over project.
-COPY_ORDER = {"user": 0, "repo": 1, "vendored": 2}
+COPY_ORDER = {"user": 0, "repo": 1, "vendored": 2, BUILT_IN_KIND: 3}
 PRELOAD_HEADER = (
     "## Skills\n\n"
     "These skills were chosen for your part of the task, and their full text is below. "
     "Follow them where they apply. Other skills are not available to you."
 )
 # Superpowers gives using-superpowers to every session through a session hook, which is not
-# vendored; openfleet gives it to leads only, never to workers (build plan, M2).
-LEAD_SKILLS = ("using-superpowers",)
+# vendored; openfleet gives it to leads only, never to workers (build plan, M2). lead-task is
+# built in: how a lead sizes its task and picks its team (issue #46).
+LEAD_SKILLS = ("using-superpowers", "lead-task")
 LEAD_HEADER = (
     "## Skills\n\nThese skills are preloaded for every lead, and their full text is below. "
     "Follow them where they apply."
@@ -47,9 +53,34 @@ class Routing:
     dropped: list[str]  # matches past LIMIT (also hidden), for the lead to see
 
 
+def built_in_dir() -> Path:
+    """The skills built into agentd: lead_skills/<name>/SKILL.md in the package."""
+    return Path(str(resources.files("agentd") / "lead_skills"))
+
+
+def with_built_in(registry: skills.Registry) -> skills.Registry:
+    """`registry` and the built-in skills (a lead's registry). Each one is the last copy of
+    its name that `routable` takes."""
+    built_in = skills.scan_folder(built_in_dir(), BUILT_IN_PREFIX, BUILT_IN_KIND)
+    return replace(
+        registry,
+        skills=[*registry.skills, *built_in.skills],
+        problems=[*registry.problems, *built_in.problems],
+    )
+
+
+def location(skill: skills.Skill, project: Path, user_dir: Path) -> Path:
+    """Where a skill's SKILL.md is: under the user folder (`~/`), built in, or in the project."""
+    if skill.file.startswith("~/"):
+        return user_dir / skill.file[2:]
+    if skill.file.startswith(BUILT_IN_PREFIX):
+        return built_in_dir() / skill.file.removeprefix(BUILT_IN_PREFIX)
+    return project / skill.file
+
+
 def routable(registry: skills.Registry) -> dict[str, skills.Skill]:
-    """One copy of each skill name that may be routed: user over repo over vendored, never an
-    unreviewed one."""
+    """One copy of each skill name that may be routed: user over repo over vendored over built
+    in, never an unreviewed one."""
     found: dict[str, skills.Skill] = {}
     for skill in registry.skills:
         if skill.trust == "unreviewed":
@@ -120,7 +151,7 @@ def preload(
         skill = candidates.get(name)
         if skill is None:
             continue
-        path = user_dir / skill.file[2:] if skill.file.startswith("~/") else project / skill.file
+        path = location(skill, project, user_dir)
         try:
             body = skills.body(path)
             if claude and skill.claude_overlay:

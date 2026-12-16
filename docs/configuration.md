@@ -697,6 +697,16 @@ hidden for it, and a lead without a slice still sees every skill; an info event 
 `skills preloaded for a lead: using-superpowers (745 tokens)`. Workers never get it, routed
 or not. A project without the skill preloads nothing.
 
+Every lead also gets `lead-task`, the skill that takes a task from goal to team: it reads the
+issue, the knowledge base and memory, sizes the task (one worker for small work, two or three
+on paths that do not overlap for large work), splits it into slices with owned paths, done
+conditions and contract files, picks a model per slice within the workflow's
+[team limits](workflows.md#team-limits), writes the plan and briefs each worker from a
+template. It is built into openfleet (`services/agentd/src/agentd/lead_skills/lead-task/`), so
+a lead has it in any project; a repo, user or reviewed vendored `lead-task` wins over the
+built-in one, to tailor it. Built-in skills reach leads only, and are not in a project's
+registry.
+
 ## Providers and permissions
 
 A new agent's provider is, first hit wins: `--provider` (or `provider` in `spawn_agent` and

@@ -204,7 +204,8 @@ def brief(store: Store, agent: Agent) -> str:
     plan = (
         "your plan waits for the user's approval (plan mode)"
         if gates.plan
-        else "your plan needs no approval: go ahead once it is written"
+        else "your plan needs no approval: write it to"
+        f" `./.agents/tasks/{agent.id}/plans/{agent.id}-plan.md`, then go ahead"
     )
     if not finish.pr:
         pr = "this task opens none: report the checked work instead"
@@ -226,10 +227,22 @@ def brief(store: Store, agent: Agent) -> str:
         f"## Workflow `{workflow.name}`\n"
         f"- Questions before planning: {questions}.\n"
         f"- Plan: {plan}.\n"
+        f"- Team: {team_line(workflow)}.\n"
         f"- Commits: {commits}.\n"
         f"- Pull request: {pr}.\n"
         f"- Knowledge base: {curator}."
     )
+
+
+def team_line(workflow: workflows.Workflow) -> str:
+    """The lead's brief on its `team` limits (check_team enforces them)."""
+    limit = workflow.team.get("max_subagents")
+    count = f"at most {limit} sub-agents at once" if limit is not None else "no limit on sub-agents"
+    if workflow.team.get("hard_slice_worker", True):
+        model = workflow.roles.get(HARD_WORKER, {}).get("model")
+        return f"{count}; a hard slice may go to `{HARD_WORKER}`" + (f" ({model})" if model else "")
+    worker = workflow.roles.get(BASE_ROLE, {}).get("model") or "the worker's model"
+    return f"{count}; no hard-slice worker: every worker runs {worker}"
 
 
 def task_agents(store: Store, agent: Agent) -> list[Agent]:

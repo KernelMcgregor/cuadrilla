@@ -118,6 +118,16 @@ def scan(project: Path, user_dir: Path | None = None) -> Registry:
     return registry
 
 
+def scan_folder(root: Path, prefix: str, kind: str) -> Registry:
+    """The skills of the folders directly under `root`, of trust `yours`, each `file` being
+    `prefix` and its path below `root`, its source `kind`."""
+    registry = Registry()
+    for path in _skill_files(Path(root), nested=False):
+        file = prefix + path.relative_to(root).as_posix()
+        _add(registry, path, file, {"kind": kind}, "yours")
+    return registry
+
+
 def write(project: Path, registry: Registry) -> Path:
     """Write the registry to <project>/.agents/skills/registry.json and return its path."""
     path = Path(project) / ".agents" / "skills" / "registry.json"
