@@ -49,12 +49,15 @@ function AgentSession({
   const [memory, setMemory] = useState<MemoryEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const latest = useRef(0);
+  // The last event shown: a read after the first asks only for the newer ones.
+  const lastEvent = useRef<number | null>(null);
 
   const read = useCallback(async () => {
     // Only the last read counts: an earlier one may answer after it.
     const ticket = ++latest.current;
     try {
-      const path = `/api/agents/${encodeURIComponent(agentId)}/events`;
+      const after = lastEvent.current ? `?after=${lastEvent.current}` : "";
+      const path = `/api/agents/${encodeURIComponent(agentId)}/events${after}`;
       const next = asSession(await window.openfleet.agentd.call("GET", path));
       if (ticket !== latest.current) return;
       if (next === null) throw new Error("agentd sent no session");
@@ -105,6 +108,7 @@ function AgentSession({
   }
   const nameOf = (id: string) => names.get(id) ?? id;
 
+  lastEvent.current = session?.events.at(-1)?.id ?? null;
   const items = session ? timeline(session.events, session.messages, session.decisions) : [];
   const log = useRef<HTMLOListElement>(null);
   const pinned = useRef(true);

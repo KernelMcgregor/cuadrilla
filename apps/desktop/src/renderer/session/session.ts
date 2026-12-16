@@ -101,7 +101,8 @@ export function appendEvents(events: SessionEvent[], rows: SessionEvent[]): Sess
 }
 
 /** The events as messages, with each run of consecutive steps folded into one group; then the
- *  bus messages and decisions placed by time, after the events of the same second. */
+ *  bus messages and decisions placed by time, after the events of the same second. agentd stamps
+ *  all three alike (`store.now()`: UTC ISO 8601 to the second), so the strings sort as times. */
 export function timeline(
   events: SessionEvent[],
   messages: BusMessage[],

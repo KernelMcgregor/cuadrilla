@@ -82,6 +82,9 @@ beforeEach(() => {
       return { entries: [{ scope: "project", id: "tabs", title: "tabs not spaces" }] };
     }
     if (path === "/api/agents/w-3f2a/events") return structuredClone(SESSION);
+    if (path.startsWith("/api/agents/w-3f2a/events?after=")) {
+      return { ...structuredClone(SESSION), events: [] };
+    }
     if (path === "/api/agents/lead-1a2b/events") {
       return { agent: { id: "lead-1a2b", name: "fix-login" }, events: [], messages: [], decisions: [] };
     }
@@ -181,10 +184,13 @@ describe("SessionPanel", () => {
 
   it("reads the messages and decisions again with a new live state", async () => {
     await open();
-    const reads = () => call.mock.calls.filter(([, path]) => path === "/api/agents/w-3f2a/events").length;
-    const before = reads();
+    const reads = () =>
+      call.mock.calls.filter(([, path]) => String(path).startsWith("/api/agents/w-3f2a/events"));
+    const before = reads().length;
     await act(async () => pushState(structuredClone(STATE)));
-    expect(reads()).toBe(before + 1);
+    expect(reads()).toHaveLength(before + 1);
+    // Only the events after the last one shown.
+    expect(reads().at(-1)?.[1]).toBe("/api/agents/w-3f2a/events?after=4");
     // The stream keeps going from where it was: a read does not restart it.
     expect(watchEvents).toHaveBeenCalledTimes(1);
   });

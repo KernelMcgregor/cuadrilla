@@ -86,6 +86,7 @@ async function main(): Promise<void> {
   // One agent's new events for each window that shows its session: a window watches one agent
   // at a time, and its watch ends with it.
   const watches = new Map<number, { agentId: string; stop: () => void }>();
+  const watched = new Set<number>(); // the windows whose end is already listened for
   const unwatch = (sender: number, agentId?: string) => {
     const watch = watches.get(sender);
     if (watch === undefined || (agentId !== undefined && watch.agentId !== agentId)) return;
@@ -104,7 +105,13 @@ async function main(): Promise<void> {
     } catch {
       return; // not an agent id or an event id: nothing to watch
     }
-    sender.once("destroyed", () => unwatch(sender.id));
+    if (!watched.has(sender.id)) {
+      watched.add(sender.id);
+      sender.once("destroyed", () => {
+        unwatch(sender.id);
+        watched.delete(sender.id);
+      });
+    }
   });
   ipcMain.on("agentd:unwatch", (event, agentId: unknown) => {
     if (isText(agentId)) unwatch(event.sender.id, agentId);
