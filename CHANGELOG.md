@@ -9,6 +9,12 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- The desktop app's Session panel: open an agent from the Tasks panel (its name, or **Open
+  session** in its menu) to see its prompts and replies, its tool calls folded into groups, the
+  bus messages it sent or received and the decisions it asked for, in time order, with its
+  routed skills, owned paths and the memory it reads. New events stream in. The service's
+  `GET /api/agents/<id>/events` now gives the agent's `skills` and `owned_paths`, its latest
+  `messages` and its `decisions` ([apps/desktop/README.md](apps/desktop/README.md)).
 - The desktop app's Workflows panel: edit a workflow file in a form generated from its JSON
   Schema, or as YAML, with the first mistake shown at its field; save it to the repo's or your
   `.agents/workflows/`, a built-in one as a copy. The service gives it through

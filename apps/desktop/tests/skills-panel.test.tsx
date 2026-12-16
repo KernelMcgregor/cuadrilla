@@ -81,6 +81,7 @@ beforeEach(() => {
     service: { status: async () => RUNNING, onStatus: () => () => {} },
     layout: { load: async () => null, save: async () => {} },
     agentd: {
+      watchEvents: () => () => {},
       call: call as unknown as typeof window.openfleet.agentd.call,
       current: async () => state,
       onState: () => () => {},

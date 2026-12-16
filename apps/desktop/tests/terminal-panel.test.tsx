@@ -66,7 +66,12 @@ function bridge(fake: ReturnType<typeof fakeTerminal>, state: unknown = null) {
   window.openfleet = {
     service: { status: async () => RUNNING, onStatus: () => () => {} },
     layout: { load: async () => null, save: async () => {} },
-    agentd: { call: vi.fn(async () => ({})), current: async () => state, onState: () => () => {} },
+    agentd: {
+      call: vi.fn(async () => ({})),
+      current: async () => state,
+      onState: () => () => {},
+      watchEvents: () => () => {},
+    },
     terminal: fake.api,
   };
 }

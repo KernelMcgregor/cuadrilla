@@ -51,6 +51,7 @@ class Facade(Protocol):
 
 QUEUE_PREVIEW_CHARS = 120
 QUEUE_LISTED = 20  # waiting runs in the detail view's `queue`; `queued_runs` has the count
+SESSION_MESSAGES = 200  # the latest bus messages of an agent that its session lists
 WAIT_POLL_SECONDS = 1.0
 
 
@@ -92,7 +93,9 @@ def view(
     `model_override`/`effort_override` (the values set on the agent),
     `last_run.usage` (that run's own tokens, cost and reported model),
     `last_run.result_file` (the full final answer on disk) and `queue` (the waiting
-    runs: id, kind, sender, created_at, prompt preview).
+    runs: id, kind, sender, created_at, prompt preview), and its spawn record: `skills` (the
+    skills routed to it; null: no routing, it sees every skill) and `owned_paths` (the only
+    paths it may edit; null: no restriction).
     `children_running` is how many descendants have a queued or running turn.
     `paused_by_user`: the user has the agent taken over (core/takeover.py), since
     `paused_at` (null otherwise); no turn of it starts until it is handed back.
@@ -166,6 +169,8 @@ def view(
             }
         view["model_override"] = agent.model
         view["effort_override"] = agent.effort
+        view["skills"] = json.loads(agent.skills) if agent.skills is not None else None
+        view["owned_paths"] = json.loads(agent.owned_paths) if agent.owned_paths else None
         if mark := orch.store.archived(agent.project).get(agent.id):
             view["archived"] = mark
         meta = timeline.meta

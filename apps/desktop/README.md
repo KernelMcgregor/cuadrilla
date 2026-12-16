@@ -50,12 +50,16 @@ fetch it itself: its content security policy allows only its own origin, and the
 refuses a POST whose `Origin` isn't its own address.
 
 - The main process calls the few routes the IDE uses: `GET /api/state`, `POST /api/agents`,
-  an agent's `stop`, `compact`, `archive` and `model`, the ledger's, the memory's
+  an agent's `stop`, `compact`, `archive` and `model`, its session
+  (`GET /api/agents/<id>/events`), the ledger's, the memory's
   (`GET /api/memory`, `POST /api/memory/edit`, `validate` and `delete`), `GET /api/skills`,
   and the workflow editor's (`GET /api/workflows` and `/api/workflows/schema`,
   `POST /api/workflows/check` and `save`). It refuses any other route.
 - While the service runs, the main process reads its live state (`GET /api/live`). It sends
   each new state to the windows and keeps the last one for a window that opens later.
+- For a window that shows an agent's session, it also reads that agent's new events
+  (`GET /api/live?agent=<id>&after=<event>`) and sends them to that window only. A window
+  watches one agent at a time; a dropped stream resumes after the last event it passed on.
 - After a dropped stream it reconnects with the last state's id. It waits the service's
   `retry` time, doubled for each attempt in a row that brought nothing, up to 30 seconds.
 
@@ -90,7 +94,8 @@ orchestrator, an archived agent) is at the top. Archived agents are not shown.
 - **Context:** how full its conversation is, or "compacted".
 - **"Waiting on you":** a badge while it has a question open for you.
 
-The `⋯` menu of a row stops the agent, compacts its conversation, archives it, changes its
+A click on an agent's name opens its session in the Session panel, as **Open session** in the
+`⋯` menu does. The menu also stops the agent, compacts its conversation, archives it, changes its
 model and effort, opens its terminal, or takes it over. An empty model or effort goes back to
 the default. To archive an agent with
 unmerged work, you confirm first. While the service is not running, the tree is dimmed: it may
@@ -104,6 +109,21 @@ branch. The dialog has these fields:
 - **Workflow:** only the default until workflow files exist.
 - **Base branch:** starts at the project's own, and follows the project you pick until you
   edit it.
+
+## The Session panel
+
+The Session panel (`src/renderer/session/`) shows the agent opened from the Tasks panel, as the
+service's `GET /api/agents/<id>/events` gives it (`events()` in `web/app.py`):
+
+- **Spawn record:** the skills routed to it (every skill when none were routed), the paths it
+  owns (anywhere when it owns none), and the memory entries it reads: the user memory and its
+  project's project and private memory.
+- **Session:** its prompts, replies, notifications and errors; each run of tool calls and notes
+  folded into one group that opens on a click; and the bus messages it sent or received (the
+  latest 200) and the decisions it asked for, placed by time.
+
+New events stream in while the panel is open. The messages and decisions are read again with
+each new live state. It stays at the bottom while you have not scrolled up.
 
 ## The Terminal panel
 

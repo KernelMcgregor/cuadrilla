@@ -24,6 +24,8 @@ describe("allowed", () => {
     for (const action of ["stop", "compact", "archive", "model"]) {
       expect(allowed("POST", `/api/agents/fix-login-3f2a/${action}`)).toBe(true);
     }
+    expect(allowed("GET", "/api/agents/fix-login-3f2a/events")).toBe(true);
+    expect(allowed("GET", "/api/agents/fix-login-3f2a/events?after=42")).toBe(true);
   });
 
   it("refuses every other method, route or shape", () => {
@@ -43,6 +45,8 @@ describe("allowed", () => {
     expect(allowed("GET", "/api/memory?q=a#b")).toBe(false);
     expect(allowed("GET", "/api/memory?q=../x")).toBe(false);
     expect(allowed("POST", "/api/agents/fix-login-3f2a/remove")).toBe(false);
+    expect(allowed("POST", "/api/agents/fix-login-3f2a/events")).toBe(false);
+    expect(allowed("GET", "/api/agents/fix-login-3f2a/events?tail=1")).toBe(false);
     expect(allowed("POST", "/api/projects")).toBe(false);
     expect(allowed("POST", "/api/agents/../settings/stop")).toBe(false);
     expect(allowed("POST", "/api/agents/a/stop?x=1")).toBe(false);
@@ -263,5 +267,63 @@ describe("AgentdClient.live", () => {
     await expect.poll(() => sent.length).toBe(1);
     stop();
     expect(sent[0].init.signal?.aborted).toBe(true);
+  });
+});
+
+describe("AgentdClient.agentEvents", () => {
+  const events = (agent: string, rows: string) =>
+    `event: events\ndata: {"agent_id":"${agent}","events":${rows}}\n\n`;
+
+  it("passes on the agent's new events and resumes after the last one", async () => {
+    const answers = [
+      () =>
+        stream([
+          'id: d1\nevent: state\ndata: {"n":1}\n\n',
+          events("fix-login-3f2a", '[{"id":7},{"id":8}]'),
+        ]),
+      () => stream([events("fix-login-3f2a", '[{"id":9}]')], true),
+    ];
+    const { deps, sent, sleeps } = fakeDeps(() => answers[sent.length - 1]());
+    const batches: unknown[][] = [];
+    const stop = new AgentdClient(deps, BASE).agentEvents("fix-login-3f2a", 6, (rows) =>
+      batches.push(rows),
+    );
+    await expect.poll(() => batches.length).toBe(2);
+    stop();
+
+    expect(batches).toEqual([[{ id: 7 }, { id: 8 }], [{ id: 9 }]]);
+    expect(sent.map((s) => s.url)).toEqual([
+      `${BASE}/api/live?agent=fix-login-3f2a&after=6`,
+      `${BASE}/api/live?agent=fix-login-3f2a&after=8`,
+    ]);
+    // It resumes from the last event, never from a state's id.
+    expect(sent[1].init.headers).toEqual({});
+    expect(sleeps).toEqual([2000]);
+  });
+
+  it("skips frames that are not this agent's events", async () => {
+    const frames = [
+      events("other-0000", '[{"id":1}]'),
+      "event: events\ndata: {bad\n\n",
+      events("fix-login-3f2a", '"no"'),
+      events("fix-login-3f2a", '[{"id":2}]'),
+    ];
+    const { deps } = fakeDeps(() => stream(frames, true));
+    const batches: unknown[][] = [];
+    const stop = new AgentdClient(deps, BASE).agentEvents("fix-login-3f2a", 0, (rows) =>
+      batches.push(rows),
+    );
+    await expect.poll(() => batches.length).toBe(1);
+    stop();
+    expect(batches).toEqual([[{ id: 2 }]]);
+  });
+
+  it("refuses an id that is not an agent's, or a cursor that is not an event id", () => {
+    const { deps, sent } = fakeDeps(() => stream([], true));
+    const client = new AgentdClient(deps, BASE);
+    expect(() => client.agentEvents("../state", 0, () => {})).toThrow("not an agent id");
+    expect(() => client.agentEvents("fix-login-3f2a", -1, () => {})).toThrow("not an event id");
+    expect(() => client.agentEvents("fix-login-3f2a", 1.5, () => {})).toThrow("not an event id");
+    expect(sent).toEqual([]);
   });
 });

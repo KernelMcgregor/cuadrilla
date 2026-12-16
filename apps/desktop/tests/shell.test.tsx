@@ -36,6 +36,7 @@ beforeEach(() => {
       }),
     },
     agentd: {
+      watchEvents: () => () => {},
       call: vi.fn(async () => ({})),
       current: async () => null,
       onState: () => () => {},

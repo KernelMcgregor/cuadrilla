@@ -22,7 +22,12 @@ function setup(state: LiveState = TWO) {
   const onClose = vi.fn();
   window.openfleet = {
     ...window.openfleet,
-    agentd: { call: call as never, current: async () => null, onState: () => () => {} },
+    agentd: {
+      call: call as never,
+      current: async () => null,
+      onState: () => () => {},
+      watchEvents: () => () => {},
+    },
   };
   render(<NewTaskDialog state={state} onClose={onClose} />);
   const dialog = screen.getByRole("dialog", { name: "New task" });

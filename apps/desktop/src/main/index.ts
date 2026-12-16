@@ -83,6 +83,32 @@ async function main(): Promise<void> {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
   });
+  // One agent's new events for each window that shows its session: a window watches one agent
+  // at a time, and its watch ends with it.
+  const watches = new Map<number, { agentId: string; stop: () => void }>();
+  const unwatch = (sender: number, agentId?: string) => {
+    const watch = watches.get(sender);
+    if (watch === undefined || (agentId !== undefined && watch.agentId !== agentId)) return;
+    watch.stop();
+    watches.delete(sender);
+  };
+  ipcMain.on("agentd:watch", (event, agentId: unknown, after: unknown) => {
+    if (!isText(agentId) || typeof after !== "number") return;
+    const sender = event.sender;
+    unwatch(sender.id);
+    try {
+      const stop = agentd.agentEvents(agentId, after, (rows) => {
+        if (!sender.isDestroyed()) sender.send("agentd:events", agentId, rows);
+      });
+      watches.set(sender.id, { agentId, stop });
+    } catch {
+      return; // not an agent id or an event id: nothing to watch
+    }
+    sender.once("destroyed", () => unwatch(sender.id));
+  });
+  ipcMain.on("agentd:unwatch", (event, agentId: unknown) => {
+    if (isText(agentId)) unwatch(event.sender.id, agentId);
+  });
   // The live state is read while the service runs, and the last one kept for new windows.
   let liveState: unknown = null;
   let stopLive: (() => void) | null = null;

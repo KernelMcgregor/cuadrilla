@@ -26,6 +26,7 @@ const ROUTES: [Method, RegExp][] = [
   ["POST", /^\/api\/workflows\/(check|save)$/],
   ["POST", /^\/api\/agents$/],
   ["POST", new RegExp(`^/api/agents/${AGENT}/(stop|compact|archive|model)$`)],
+  ["GET", new RegExp(`^/api/agents/${AGENT}/events(\\?after=\\d+)?$`)],
 ];
 
 function agentPath(agentId: string, action: string): string {
@@ -146,20 +147,72 @@ export class AgentdClient {
    *  A dropped stream reconnects after agentd's `retry`, doubled for each attempt in a row
    *  that brought nothing (up to 30 s), and resumes from the last state's id. */
   live(onState: (state: unknown) => void): () => void {
+    let lastId: string | null = null;
+    return this.stream(
+      (): { path: string; headers: Record<string, string> } => ({
+        path: "/api/live",
+        headers: lastId ? { "Last-Event-ID": lastId } : {},
+      }),
+      (frame) => {
+        if (frame.event !== "state") return;
+        let state: unknown;
+        try {
+          state = JSON.parse(frame.data);
+        } catch {
+          return;
+        }
+        if (frame.id !== null) lastId = frame.id;
+        onState(state);
+      },
+    );
+  }
+
+  /** Read one agent's new events until stopped: `onEvents` gets the rows (`/api/agents/<id>/
+   *  events`' shape) agentd pushes after event `after`. A dropped stream reconnects as `live`
+   *  does, after the last event it passed on. */
+  agentEvents(agentId: string, after: number, onEvents: (rows: unknown[]) => void): () => void {
+    if (!new RegExp(`^${AGENT}$`).test(agentId)) throw new Error(`not an agent id: ${agentId}`);
+    if (!Number.isInteger(after) || after < 0) throw new Error(`not an event id: ${after}`);
+    let cursor = after;
+    return this.stream(
+      () => ({ path: `/api/live?agent=${agentId}&after=${cursor}`, headers: {} }),
+      (frame) => {
+        if (frame.event !== "events") return;
+        let body: { agent_id?: unknown; events?: unknown };
+        try {
+          body = JSON.parse(frame.data);
+        } catch {
+          return;
+        }
+        if (body?.agent_id !== agentId || !Array.isArray(body.events)) return;
+        const last = body.events.at(-1) as { id?: unknown } | undefined;
+        if (typeof last?.id === "number") cursor = last.id;
+        onEvents(body.events);
+      },
+    );
+  }
+
+  private stream(
+    target: () => { path: string; headers: Record<string, string> },
+    onFrame: (frame: SseFrame) => void,
+  ): () => void {
     const stop = new AbortController();
-    void this.readLive(onState, stop.signal);
+    void this.readStream(target, onFrame, stop.signal);
     return () => stop.abort();
   }
 
-  private async readLive(onState: (state: unknown) => void, signal: AbortSignal): Promise<void> {
-    let lastId: string | null = null;
+  private async readStream(
+    target: () => { path: string; headers: Record<string, string> },
+    onFrame: (frame: SseFrame) => void,
+    signal: AbortSignal,
+  ): Promise<void> {
     let retry = RETRY_MS;
     let failures = 0;
     while (!signal.aborted) {
       let received = false;
       try {
-        const headers: Record<string, string> = lastId ? { "Last-Event-ID": lastId } : {};
-        const response = await this.deps.fetch(`${this.baseUrl}/api/live`, { headers, signal });
+        const { path, headers } = target();
+        const response = await this.deps.fetch(this.baseUrl + path, { headers, signal });
         if (!response.ok || response.body === null) throw new Error(`HTTP ${response.status}`);
         const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
         const parser = new SseParser();
@@ -169,15 +222,7 @@ export class AgentdClient {
           for (const frame of parser.push(value)) {
             received = true;
             if (frame.retry !== null) retry = frame.retry;
-            if (frame.event !== "state") continue;
-            let state: unknown;
-            try {
-              state = JSON.parse(frame.data);
-            } catch {
-              continue;
-            }
-            if (frame.id !== null) lastId = frame.id;
-            onState(state);
+            onFrame(frame);
           }
         }
       } catch {

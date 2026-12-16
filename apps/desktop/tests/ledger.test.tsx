@@ -71,6 +71,7 @@ beforeEach(() => {
     },
     layout: { load: async () => null, save: async () => {} },
     agentd: {
+      watchEvents: () => () => {},
       call: call as unknown as typeof window.openfleet.agentd.call,
       current: async () => live([agent("lead-1a2b")]),
       onState: (callback) => {
