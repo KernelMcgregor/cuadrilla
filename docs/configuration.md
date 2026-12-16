@@ -619,7 +619,8 @@ openfleet's own repository vendors these sets, for its agents to use:
 | `ecc` | [Everything Claude Code](https://github.com/affaan-m/everything-claude-code) (MIT) | `tdd-workflow`, `security-review`, `verification-loop`, `search-first`, `python-testing`, `python-patterns`, `typescript-patterns`, `e2e-testing` |
 
 Only the skill folders are copied, with their own files: no hooks, plugin manifests or agent
-definitions, so superpowers' session hook runs for no agent. Each `vendor.toml` names the pinned commit, the reviewed skills and why
+definitions, so superpowers' session hook runs for no agent. Leads get its
+`using-superpowers` skill another way ([skill routing](#skill-routing)). Each `vendor.toml` names the pinned commit, the reviewed skills and why
 the others were left out: those are for a person to invoke. The licences are kept beside the
 skills and listed in `NOTICE`.
 
@@ -653,6 +654,13 @@ the registry, so a skill to route must be in a repo, user or vendored folder, no
 Each skill an agent invokes is logged as a `skill` event (not those of Claude Code's own
 subagents inside its session). Other providers get the preload but no hiding. A chosen skill
 that is no longer in the agent's working directory is left out, and the info event names it.
+
+Every agent of a lead role (`lead: true`) also gets superpowers' `using-superpowers` preloaded
+on each turn, in place of the session hook that gives it to every Claude Code session, when its
+working directory can route it (a reviewed vendored copy, or a repo or user one). Nothing is
+hidden for it, and a lead without a slice still sees every skill; an info event records it:
+`skills preloaded for a lead: using-superpowers (745 tokens)`. Workers never get it, routed
+or not. A project without the skill preloads nothing.
 
 ## Providers and permissions
 

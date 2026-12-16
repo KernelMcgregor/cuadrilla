@@ -344,3 +344,77 @@ def test_a_routed_skill_gone_from_the_working_directory_is_named(
     (note,) = [text for text in infos if text.startswith("skills routed")]
     assert note.startswith("skills routed: none (0 of ")
     assert note.endswith(f"; not found in {worker.cwd}: renderer-change")
+
+
+# using-superpowers: every lead's turn, never a worker's
+
+
+def turn_of(orch: Orchestrator, agent_id: str) -> tuple[str, list[str]]:
+    """The system prompt and the argv of the agent's last turn, after running one."""
+    orch.send(agent_id, "hello")
+    done, _ = orch.wait([agent_id], timeout=30)
+    assert done
+    run = orch.store.runs_of(agent_id)[-1]
+    assert run.status is RunStatus.DONE, run.error
+    (seen,) = claude_runs(config.run_dir(run.id))
+    argv = seen["argv"]
+    return argv[argv.index("--append-system-prompt") + 1], argv
+
+
+def with_superpowers(orch: Orchestrator, project: str, reviewed: bool = True) -> None:
+    vendored(Path(orch.project(project).path), "using-superpowers", reviewed=reviewed)
+
+
+def test_a_leads_turn_preloads_using_superpowers_and_hides_nothing(
+    orch: Orchestrator, claude: str
+) -> None:
+    with_superpowers(orch, claude)
+    lead = orch.create_agent(claude, role="lead", provider="claude")
+
+    system, argv = turn_of(orch, lead.id)
+
+    assert "### using-superpowers" in system
+    assert "Other skills are not available" not in system
+    assert "skillOverrides" not in (settings_of(argv) if "--settings" in argv else {})
+    assert orch.agent(lead.id).skills is None
+    infos = [event.text for event in orch.store.events(lead.id) if event.kind == "info"]
+    assert any(
+        re.match(r"skills preloaded for a lead: using-superpowers \(\d+ tokens\)", t) for t in infos
+    )
+
+
+def test_a_workers_turn_does_not_preload_using_superpowers(orch: Orchestrator, claude: str) -> None:
+    with_superpowers(orch, claude)
+    plain = orch.create_agent(claude, provider="claude", worktree=False)
+    routed = orch.create_agent(claude, provider="claude", worktree=False, owned_paths=[RENDERER])
+
+    plain_system, _ = turn_of(orch, plain.id)
+    routed_system, routed_argv = turn_of(orch, routed.id)
+
+    assert "using-superpowers" not in plain_system
+    assert "using-superpowers" not in routed_system
+    assert "using-superpowers" in settings_of(routed_argv)["skillOverrides"]
+
+
+def test_a_routed_lead_keeps_using_superpowers(orch: Orchestrator, claude: str) -> None:
+    with_superpowers(orch, claude)
+    lead = orch.create_agent(claude, role="lead", provider="claude", skills=["check"])
+
+    system, argv = turn_of(orch, lead.id)
+
+    assert "### check" in system and "### using-superpowers" in system
+    assert "using-superpowers" not in settings_of(argv)["skillOverrides"]
+    assert json.loads(orch.agent(lead.id).skills) == ["check"]
+
+
+@pytest.mark.parametrize("vendor", ["none", "unreviewed"])
+def test_a_lead_gets_no_using_superpowers_the_project_cannot_route(
+    orch: Orchestrator, claude: str, vendor: str
+) -> None:
+    if vendor == "unreviewed":
+        with_superpowers(orch, claude, reviewed=False)
+    lead = orch.create_agent(claude, role="lead", provider="claude")
+
+    system, _ = turn_of(orch, lead.id)
+
+    assert "using-superpowers" not in system and "## Skills" not in system
