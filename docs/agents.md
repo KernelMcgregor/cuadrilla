@@ -29,7 +29,7 @@ can act on every project.
 | `list_projects()` | projects with their number of agents |
 | `add_project(path, name, default_provider)` | register a repository; `default_provider` must be available (default: the first available one) (orchestrator only) |
 | `set_project_provider(project, provider)` | the provider of a project's new agents; it must be available, existing agents keep theirs (orchestrator only) |
-| `remove_project(project, confirm)` | unregister a project with its settings, budget, board items and decisions; archived agents with safe work deleted only with `confirm`: their ids, as the first reply names them (orchestrator only) |
+| `remove_project(project, confirm)` | unregister a project with its settings, budget, board items, decisions and messages; archived agents with safe work deleted only with `confirm`: their ids, as the first reply names them (orchestrator only) |
 | `list_roles(project)` | roles available, with `lead` and `worktree` flags |
 | `spawn_agent(task, project, name, role, provider, model, effort, worktree, share_worktree_with, base, after, output_schema, freeform, notify, capabilities, owned_paths)` | start an agent; returns at once |
 | `ask_project_lead(project, message, notify, provider)` | message a project's lead, creating it; `provider` applies to a new lead only (orchestrator only) |
@@ -122,6 +122,8 @@ Delivery:
   turn is done (or that is archived) goes to its lead instead, its body starting with
   `[for <worker>, which has finished its task]`; `post_message` answers with the lead in `to`
   and a `note`. A lead's own blocking message to its worker still wakes the worker.
+- **Removal:** deleting an agent withdraws the waiting messages to and from it, except those a
+  starting turn has already taken; removing a project deletes all of its messages.
 
 `read_inbox` returns the waiting messages, oldest first: `id`, `from`, `body`, `blocking`,
 `at`, and `attachment` and `contract` when set. Read in a turn, they count as delivered by that
