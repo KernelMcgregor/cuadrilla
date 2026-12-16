@@ -117,9 +117,12 @@ def schema_file(ctx: RunContext) -> Path:
 
 def with_role_prefix(ctx: RunContext) -> str:
     """The prompt for a CLI without a system-prompt option: the role prompt opens the first
-    turn of a session; a resumed session has it already."""
+    turn of a session; a resumed session has it already, but may have compacted the
+    agent's identity away, so that opens every resumed turn but a compaction."""
     if ctx.system_prompt and not ctx.agent.session_id:
         return f"{ctx.system_prompt}\n\n---\n\n{ctx.prompt}"
+    if ctx.identity and ctx.compact_below is None:
+        return f"{ctx.identity}\n\n---\n\n{ctx.prompt}"
     return ctx.prompt
 
 

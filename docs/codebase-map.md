@@ -236,10 +236,15 @@ principle 1). Each point below is where the change starts, not a design.
    `wait_for_agents`, [`core/delivery.py:92`](../services/agentd/src/agentd/core/delivery.py#L92)
    `wait_for_agents`) and gives up when a message waits for the caller. Its refusal to wait
    for an ancestor is the start of the deadlock guard two agents blocking on each other need.
-5. **Team awareness.** The roster (lead, siblings, their roles and owned paths) goes into the
-   Context section of [`runner.py:153`](../services/agentd/src/agentd/runner.py#L153)
-   `system_prompt`, which every Claude turn receives; `list_agents` for workers answers the
-   rest. Digests for leads are a variant of
+5. **Team awareness.** Done (#38): the system prompt
+   ([`runner.py`](../services/agentd/src/agentd/runner.py) `system_prompt`) gets a Team
+   section ([`core/bus.py`](../services/agentd/src/agentd/core/bus.py) `team_prompt`: the
+   roster with roles and owned paths, and the bus rules) and an Identity section
+   ([`runner.py`](../services/agentd/src/agentd/runner.py) `identity_section`: the agent's
+   `.agents/identity/<agent-id>.md`). Codex, which has no system prompt on a resumed turn, gets
+   the identity at the start of its prompt
+   ([`providers/kit.py`](../services/agentd/src/agentd/providers/kit.py) `with_role_prefix`).
+   Digests for leads are a variant of
    [`notify.py:322`](../services/agentd/src/agentd/notify.py#L322) `render`.
 6. **Ownership enforcement.** A shared worktree is only a shared `cwd`
    ([`core/dispatch.py:91`](../services/agentd/src/agentd/core/dispatch.py#L91)

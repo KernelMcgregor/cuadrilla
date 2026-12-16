@@ -129,6 +129,21 @@ Delivery:
 `at`, and `attachment` and `contract` when set. Read in a turn, they count as delivered by that
 turn and are not returned again.
 
+### Team and identity
+
+Every turn's system prompt has a **Team** section: the agents `list_team` would return (at
+most 20; the rest through `list_team`), each with its role and its owned paths (at most 5)
+or, for the parent, "your lead"; the agent's own owned paths; and the rules above in three
+lines. An agent without a team (a lead with no agents yet, the orchestrator) gets none.
+
+Each agent keeps an identity file, `.agents/identity/<agent-id>.md` in its working directory:
+5 to 15 lines with its role, owned paths and current focus. An **Identity** section of the
+system prompt names the file and holds its first 15 lines, so the identity comes back at the
+start of every session, after a compaction too. Claude and opencode get the system prompt on
+every turn. Codex only gets it on a session's first turn, so a resumed Codex turn (not a
+compaction) starts with the Identity section instead. An agent with owned paths may also
+write its own identity file.
+
 ## Turns and the queue
 
 - A message continues the agent's session (`claude --resume`, `codex exec resume`); the agent

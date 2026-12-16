@@ -82,7 +82,12 @@ class Caller:
 
 def is_lead(orch: Facade, agent: Agent) -> bool:
     """Whether the agent's role is a lead role; a role that cannot be loaded is not."""
-    project = orch.store.get_project(agent.project) if agent.project else None
+    return lead_role(orch.store, agent)
+
+
+def lead_role(store: Store, agent: Agent) -> bool:
+    """is_lead with the store only (the runner has no facade)."""
+    project = store.get_project(agent.project) if agent.project else None
     try:
         return roles.load(agent.role, project.path if project else None).lead
     except KeyError, ValueError, OSError, roles.SchemaError:  # fail closed
@@ -93,8 +98,13 @@ def team(orch: Facade, agent: Agent) -> list[Agent]:
     """Whom the agent may message, in the order they were created: its parent and the
     agents with the same parent, and for a lead every agent below it as well. Never
     itself, and never an agent of another project (nor the orchestrator, which has none)."""
-    agents = orch.store.list_agents(agent.project) if agent.project else []
-    below = descendants(agents, agent.id) if is_lead(orch, agent) else set()
+    return members(orch.store, agent)
+
+
+def members(store: Store, agent: Agent) -> list[Agent]:
+    """team with the store only (the runner has no facade)."""
+    agents = store.list_agents(agent.project) if agent.project else []
+    below = descendants(agents, agent.id) if lead_role(store, agent) else set()
     return [
         other
         for other in agents

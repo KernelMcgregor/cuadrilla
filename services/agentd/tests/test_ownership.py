@@ -188,7 +188,7 @@ def test_an_agent_without_owned_paths_has_no_restriction() -> None:
 
     assert ownership(agent) is None
     agent.owned_paths = json.dumps(["a/"])
-    assert ownership(agent) == ("/w", ["a/"])
+    assert ownership(agent) == ("/w", ["a/", config.identity_path("w")])  # its own identity too
 
 
 # -- spawning ------------------------------------------------------------------------------
@@ -265,7 +265,8 @@ def test_a_turn_with_owned_paths_runs_the_guard(orch: Orchestrator, claude: str)
     assert run.status is RunStatus.DONE, run.error
     (seen,) = claude_runs(config.run_dir(run.id))
     (guard,) = settings_of(seen["argv"])["hooks"]["PreToolUse"]
-    assert guard["hooks"][0]["command"].endswith(f"{worker.cwd} src/api/ || exit 2")
+    identity = config.identity_path(worker.id)
+    assert guard["hooks"][0]["command"].endswith(f"{worker.cwd} src/api/ {identity} || exit 2")
 
 
 def test_without_hooks_a_turn_with_owned_paths_fails_and_never_runs_unguarded(
