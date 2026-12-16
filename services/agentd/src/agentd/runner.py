@@ -216,9 +216,9 @@ def routed_skills(
     routable = skill_routing.routable(registry)
     extra = [name for name in skill_routing.LEAD_SKILLS if name in routable] if lead else []
     if agent.skills is None:
-        if not extra:
-            return "", ()
         loaded = skill_routing.preload(cwd, registry, extra, header=skill_routing.LEAD_HEADER)
+        if not loaded.names:
+            return "", ()
         note = f"skills preloaded for a lead: {', '.join(loaded.names)} ({loaded.tokens} tokens)"
         store.add_event(run_id, agent.id, "info", note)
         return f"\n\n{loaded.text}", ()
