@@ -22,6 +22,17 @@ The scenario words of the prompt:
   empty result.
 Any other prompt is answered with `done: <prompt>`.
 
+The agent's actions, one per line of the prompt (a dialect that has them, see engine.py), in
+order before the scenario words; the answer gets a line `<CALL tool|EDIT path> -> <outcome>`
+for each:
+- `CALL <tool> <json arguments>`: calls the tool of its MCP server, as the agent would.
+  The rest of the line is the JSON, so a task given to another agent there (with SLEEP or
+  FAIL in it) is no scenario of this one.
+- `EDIT <path>`: edits the file at `path`, relative to the working directory, if the CLI's
+  hooks let it.
+A message prepended to the prompt (`[from <id>]: <body>`) is part of it: an action line in its
+body is done too, as an agent acts on what it reads.
+
 FAKE_<DIALECT>_MISSING=1: the command line starts with a name that is not installed.
 
 This module and the dialects use only the standard library: the engine imports them in a
