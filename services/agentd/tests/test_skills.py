@@ -115,6 +115,7 @@ def test_the_registry_is_written_as_json(project: Path, user_dir: Path) -> None:
         "source": {"kind": "repo"},
         "trust": "yours",
         "claude_only": ["paths"],
+        "claude_overlay": {},
     }
 
 
@@ -277,6 +278,62 @@ def test_a_broken_manifest_is_a_problem(project: Path, user_dir: Path) -> None:
     assert problem.file == ".agents/skills/vendor/set/vendor.toml"
 
 
+def test_a_sets_claude_tables_become_its_skills_overlays(project: Path, user_dir: Path) -> None:
+    root = project / ".agents" / "skills" / "vendor" / "set"
+    write_skill(root, "tdd", basic("tdd"))
+    write_skill(root, "plain", basic("plain"))
+    write_skill(project / ".claude" / "skills", "tdd", basic("tdd"))
+    (root / "vendor.toml").write_text(
+        'reviewed = ["tdd"]\n\n[claude.tdd]\nargument-hint = "<plan>"\nmodel = "opus"\n',
+        encoding="utf-8",
+    )
+
+    registry = skills.scan(project, user_dir=user_dir)
+
+    overlays = {(s.source["kind"], s.name): s.claude_overlay for s in registry.skills}
+    assert overlays == {
+        ("repo", "tdd"): {},
+        ("vendored", "plain"): {},
+        ("vendored", "tdd"): {"argument-hint": "<plan>", "model": "opus"},
+    }
+    assert registry.problems == []
+
+
+@pytest.mark.parametrize(
+    ("table", "reason"),
+    [
+        ('[claude.gone]\nmodel = "opus"\n', "[claude.gone] names no skill of the set"),
+        ('[claude]\ntdd = "opus"\n', "[claude.tdd] is not a table"),
+        ('claude = "opus"\n', "[claude] is not a table"),
+        ('[claude.tdd]\nname = "other"\nmodel = "opus"\n', "[claude.tdd] cannot set name"),
+    ],
+)
+def test_a_bad_overlay_is_a_problem(project: Path, user_dir: Path, table: str, reason: str) -> None:
+    root = project / ".agents" / "skills" / "vendor" / "set"
+    write_skill(root, "tdd", basic("tdd"))
+    (root / "vendor.toml").write_text(table, encoding="utf-8")
+
+    registry = skills.scan(project, user_dir=user_dir)
+
+    [problem] = registry.problems
+    assert problem.file == ".agents/skills/vendor/set/vendor.toml"
+    assert reason in problem.reason
+    assert registry.skills[0].claude_overlay == ({"model": "opus"} if "name" in table else {})
+
+
+def test_frontmatter_merges_the_overlay_over_the_skills_own(project: Path) -> None:
+    path = write_skill(project, "tdd", basic("tdd", "license: MIT"), body="Write a test.\n")
+
+    front = skills.frontmatter(path, {"argument-hint": "<plan>", "license": "Apache-2.0"})
+
+    assert front == {
+        "name": "tdd",
+        "description": "Does tdd. Use when tdd is needed.",
+        "license": "Apache-2.0",
+        "argument-hint": "<plan>",
+    }
+
+
 # Problems
 
 
@@ -397,3 +454,9 @@ def test_reviewed_and_overlay_names_are_skills_of_the_set(name: str) -> None:
 def test_vendored_skills_use_only_agent_skills_frontmatter(vendored: skills.Registry) -> None:
     # Claude-only keys go in the set's [claude.<skill>] overlay in vendor.toml.
     assert {s.name: s.claude_only for s in vendored.skills if s.claude_only} == {}
+
+
+def test_tdd_workflows_overlay_is_read_from_its_set(vendored: skills.Registry) -> None:
+    found = {s.name: s.claude_overlay for s in vendored.skills if s.claude_overlay}
+
+    assert found == {"tdd-workflow": {"argument-hint": "<path/to/*.plan.md>"}}

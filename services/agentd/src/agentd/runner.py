@@ -210,7 +210,8 @@ def routed_skills(store: Store, run_id: int, agent: Agent) -> tuple[str, tuple[s
     chosen = json.loads(agent.skills)
     cwd = Path(agent.cwd)
     registry = skill_registry.scan(cwd)
-    loaded = skill_routing.preload(cwd, registry, chosen)
+    claude = getattr(providers.PROVIDERS.get(agent.provider), "claude_skills", False)
+    loaded = skill_routing.preload(cwd, registry, chosen, claude=claude)
     every = skill_routing.tokens(registry, skill_routing.routable(registry).keys())
     names = ", ".join(loaded.names) or "none"
     note = f"skills routed: {names} ({loaded.tokens} of {every} tokens)"

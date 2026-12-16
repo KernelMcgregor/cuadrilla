@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 import pytest
-from fakeprovider import FakeClaude, claude_runs
+from fakeprovider import FakeClaude, FakeCodex, claude_runs, codex_runs
 from test_skills import basic, write_skill
 
 from agentd import config, mcp_server, providers, skill_routing, skills
@@ -36,11 +36,17 @@ def repo(project: Path, name: str, extra: str = "", body: str = "Do the thing.\n
     write_skill(project / ".claude" / "skills", name, basic(name, extra), body)
 
 
-def vendored(project: Path, name: str, reviewed: bool) -> None:
+def vendored(
+    project: Path, name: str, reviewed: bool, overlay: str = "", body: str = "Do the thing.\n"
+) -> None:
     set_dir = project / ".agents" / "skills" / "vendor" / "upstream-set"
-    write_skill(set_dir, name, basic(name))
+    write_skill(set_dir, name, basic(name), body)
     listed = f'"{name}"' if reviewed else ""
-    (set_dir / "vendor.toml").write_text(f"reviewed = [{listed}]\n", encoding="utf-8")
+    table = f"\n[claude.{name}]\n{overlay}" if overlay else ""
+    (set_dir / "vendor.toml").write_text(f"reviewed = [{listed}]\n{table}", encoding="utf-8")
+
+
+OVERLAY = 'argument-hint = "<path/to/*.plan.md>"\n'
 
 
 def the_app(app: Path) -> None:
@@ -171,6 +177,34 @@ def test_the_preload_holds_each_chosen_skills_body(app: Path, user_dir: Path) ->
     assert "Run the checks." not in loaded.text
     assert loaded.names == ["renderer-change"]
     assert loaded.tokens == skill_routing.tokens(registry, ["renderer-change"])
+
+
+def test_a_claude_agent_gets_a_vendored_skills_overlay_merged_into_its_frontmatter(
+    app: Path, user_dir: Path
+) -> None:
+    vendored(app, "tdd", reviewed=True, overlay=OVERLAY, body="Write the test first.\n")
+    repo(app, "check", "model: opus", body="Run the checks.\n")
+    registry = scan(app, user_dir)
+
+    loaded = skill_routing.preload(app, registry, ["tdd", "check"], user_dir, claude=True)
+
+    front = (
+        "---\nname: tdd\ndescription: Does tdd. Use when tdd is needed.\n"
+        "argument-hint: <path/to/*.plan.md>\n---"
+    )
+    assert f"### tdd\n\n{front}\n\nWrite the test first." in loaded.text
+    assert "### check\n\nRun the checks." in loaded.text  # no overlay: the body alone
+    assert loaded.names == ["tdd", "check"]
+
+
+def test_another_provider_gets_the_vendored_skill_as_is(app: Path, user_dir: Path) -> None:
+    vendored(app, "tdd", reviewed=True, overlay=OVERLAY, body="Write the test first.\n")
+    registry = scan(app, user_dir)
+
+    loaded = skill_routing.preload(app, registry, ["tdd"], user_dir)
+
+    assert "### tdd\n\nWrite the test first." in loaded.text
+    assert "argument-hint" not in loaded.text
 
 
 def test_a_skill_gone_since_the_spawn_is_left_out_of_the_preload(app: Path, user_dir: Path) -> None:
@@ -344,3 +378,44 @@ def test_a_routed_skill_gone_from_the_working_directory_is_named(
     (note,) = [text for text in infos if text.startswith("skills routed")]
     assert note.startswith("skills routed: none (0 of ")
     assert note.endswith(f"; not found in {worker.cwd}: renderer-change")
+
+
+@pytest.fixture
+def both(orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch) -> str:
+    """FakeClaude as `claude` and FakeCodex as `codex`, and a reviewed vendored skill with a
+    Claude overlay in the project. Returns the project."""
+    monkeypatch.setenv(
+        "ORCH_PROVIDERS",
+        "fake=fakeprovider:FakeProvider,claude=fakeprovider:FakeClaude,"
+        "codex=fakeprovider:FakeCodex",
+    )
+    monkeypatch.setitem(providers.PROVIDERS, "claude", FakeClaude())
+    monkeypatch.setitem(providers.PROVIDERS, "codex", FakeCodex())
+    path = Path(orch.project(project).path)
+    vendored(path, "tdd", reviewed=True, overlay=OVERLAY, body="Write the test first.\n")
+    return project
+
+
+def routed_system_prompt(orch: Orchestrator, project: str, provider: str) -> str:
+    worker = orch.create_agent(project, provider=provider, worktree=False, skills=["tdd"])
+    orch.send(worker.id, "hello")
+    done, _ = orch.wait([worker.id], timeout=30)
+    assert done
+    run = orch.store.runs_of(worker.id)[-1]
+    assert run.status is RunStatus.DONE, run.error
+    if provider == "claude":
+        (seen,) = claude_runs(config.run_dir(run.id))
+        return seen["argv"][seen["argv"].index("--append-system-prompt") + 1]
+    (seen,) = codex_runs(config.run_dir(run.id))
+    return seen["prompt"]
+
+
+def test_a_routed_vendored_skill_carries_its_overlay_to_claude_only(
+    orch: Orchestrator, both: str
+) -> None:
+    claude = routed_system_prompt(orch, both, "claude")
+    codex = routed_system_prompt(orch, both, "codex")
+
+    assert "### tdd\n\n---\n" in claude and "argument-hint: <path/to/*.plan.md>" in claude
+    assert "### tdd\n\nWrite the test first." in codex
+    assert "argument-hint" not in codex
