@@ -83,6 +83,22 @@ def test_save_writes_a_new_file_and_refuses_to_replace_one_unasked(tmp_path: Pat
     assert path.read_text().startswith("# kept\n")
 
 
+def test_save_writes_a_plain_file_and_leaves_no_temporary_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "workflows"
+    path = workflows.save(folder, VALID, None)
+    assert path.stat().st_mode & 0o777 == 0o644
+
+    def fail(*args: Any) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(workflows.os, "replace", fail)
+    with pytest.raises(OSError):
+        workflows.save(folder, VALID, None, replace=True)
+    assert sorted(each.name for each in folder.iterdir()) == ["mine.yaml"]
+
+
 def test_save_keeps_a_yml_file_and_refuses_an_invalid_workflow(tmp_path: Path) -> None:
     folder = tmp_path / "workflows"
     folder.mkdir()

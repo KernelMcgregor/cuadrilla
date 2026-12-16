@@ -198,9 +198,16 @@ def save(folder: Path, data: dict[str, Any], text: str | None, *, replace: bool 
         raise WorkflowError(f"a workflow '{name}' is already in {folder}; choose another name")
     folder.mkdir(parents=True, exist_ok=True)
     fd, temp = tempfile.mkstemp(dir=folder, prefix=f".{name}.", suffix=".tmp")
-    with os.fdopen(fd, "w", encoding="utf-8") as out:
-        out.write(text if text is not None else dump(data))
-    os.replace(temp, path)
+    try:
+        # mkstemp makes the file private; a workflow is a plain file like the repo's others.
+        # (Not the umask's mode: reading the umask changes it for every thread meanwhile.)
+        os.fchmod(fd, 0o644)
+        with os.fdopen(fd, "w", encoding="utf-8") as out:
+            out.write(text if text is not None else dump(data))
+        os.replace(temp, path)
+    except BaseException:
+        Path(temp).unlink(missing_ok=True)
+        raise
     return path
 
 
