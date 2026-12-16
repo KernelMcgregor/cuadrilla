@@ -116,7 +116,10 @@ afterEach(cleanup);
 async function open(id = "w-3f2a") {
   selectAgent(id);
   render(<SessionPanel />);
-  return screen.findByRole("list", { name: /^Session of / });
+  const log = await screen.findByRole("list", { name: /^Session of / });
+  // The watch starts in an effect after the session shows.
+  await waitFor(() => expect(watchEvents).toHaveBeenCalled());
+  return log;
 }
 
 describe("SessionPanel", () => {
