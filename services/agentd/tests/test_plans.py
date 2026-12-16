@@ -166,6 +166,7 @@ def test_a_planning_turn_runs_in_plan_mode_with_the_guard(orch: Orchestrator, cl
     assert run.status is RunStatus.DONE, run.error
     argv = argv_of(run)
     assert option(argv, "--permission-mode") == "plan"
+    assert option(argv, "--permission-prompt-tool") == "stdio"  # offers ExitPlanMode
     settings = json.loads(option(argv, "--settings"))
     assert settings["plansDirectory"] == f"./.agents/tasks/{lead.id}/plans"
     guards = [g for g in settings["hooks"]["PreToolUse"] if g["matcher"] == "ExitPlanMode"]
@@ -208,6 +209,7 @@ def test_approve_starts_a_fresh_session_that_executes_the_plan(
     argv = argv_of(run)
     assert "--resume" not in argv and "--session-id" in argv  # a new session
     assert option(argv, "--permission-mode") == "auto"
+    assert "--permission-prompt-tool" not in argv
     assert str(path) in run.prompt and "Link the plan" in run.prompt
     assert orch.agent(lead_id).plan_state is None
     assert decisions.get(orch.store, decision.id).answer == plans.APPROVE

@@ -6,6 +6,7 @@
 - Reads the prompt as one stream-json user message with `--input-format stream-json`.
 - `PLAN` / `PLAN_PARTIAL` in the prompt: an ExitPlanMode call with PLAN_TEXT (without its
   `## Tests` section), through the PreToolUse hooks of `--settings` whose matcher names it.
+  Without `--permission-prompt-tool` the CLI does not offer ExitPlanMode: no call, no hook.
 - Reports a `system`/`init` line whose `mcp_servers` lists every server of its MCP
   configuration as `connected`, changed by FAKE_MCP_STATUS (JSON {"<name>": "<status>"};
   null leaves a server out); FAKE_MCP_STATUS=none: no `mcp_servers`.
@@ -79,6 +80,8 @@ class Dialect:
             plan = re.sub(r"## Tests\n.*?\n\n", "", PLAN_TEXT, flags=re.DOTALL)
         else:
             return None
+        if self.option("--permission-prompt-tool") is None:  # as Claude Code 2.1.330 does
+            return [], "No such tool available: ExitPlanMode. ExitPlanMode is disabled"
         call = {
             "hook_event_name": "PreToolUse",
             "tool_name": "ExitPlanMode",

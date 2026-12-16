@@ -23,7 +23,8 @@ The scenario words of the prompt:
 - `PLAN` (Claude): calls ExitPlanMode with PLAN_TEXT: runs the PreToolUse hooks of
   `--settings` that match it, as the CLI does, and answers with `hook <exit code>: <stderr>`
   of each; `PLAN_PARTIAL`: the same with a plan without its `## Tests` section; with
-  `FAIL` as well, the turn then ends with an error result.
+  `FAIL` as well, the turn then ends with an error result. Without `--permission-prompt-tool`
+  it answers that ExitPlanMode is disabled and runs no hook, as Claude Code 2.1.330 does.
 Any other prompt is answered with `done: <prompt>`.
 
 FAKE_<DIALECT>_MISSING=1: the command line starts with a name that is not installed.
