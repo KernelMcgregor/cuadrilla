@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 
 import { LedgerPanel } from "../ledger/LedgerPanel";
 import { MemoryPanel } from "../memory/MemoryPanel";
+import { SkillsPanel } from "../skills/SkillsPanel";
 import { TasksPanel } from "../tasks/TasksPanel";
 import { TerminalPanel } from "../terminal/TerminalPanel";
 import type { PanelId } from "./model";
@@ -32,6 +33,7 @@ export const PANELS: Record<PanelId, PanelSpec> = {
   },
   graph: { title: "Graph", body: <Placeholder>The branch graph will show here.</Placeholder> },
   pr: { title: "Pull request", body: <Placeholder>The task's pull request will show here.</Placeholder> },
+  skills: { title: "Skills", body: <SkillsPanel /> },
   bus: {
     title: "Message bus",
     body: <Placeholder>Messages between agents will show here.</Placeholder>,

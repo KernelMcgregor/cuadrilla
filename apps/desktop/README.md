@@ -51,8 +51,8 @@ refuses a POST whose `Origin` isn't its own address.
 
 - The main process calls the few routes the IDE uses: `GET /api/state`, `POST /api/agents`,
   an agent's `stop`, `compact`, `archive` and `model`, the ledger's, and the memory's
-  (`GET /api/memory`, `POST /api/memory/edit`, `validate` and `delete`). It refuses any other
-  route.
+  (`GET /api/memory`, `POST /api/memory/edit`, `validate` and `delete`), and
+  `GET /api/skills`. It refuses any other route.
 - While the service runs, the main process reads its live state (`GET /api/live`). It sends
   each new state to the windows and keeps the last one for a window that opens later.
 - After a dropped stream it reconnects with the last state's id. It waits the service's
@@ -61,7 +61,7 @@ refuses a POST whose `Origin` isn't its own address.
 ## The layout
 
 Three areas (`src/renderer/layout/`): tasks and issues on the left; session, terminal, preview,
-graph and pull request as tabs in the centre; message bus, token ledger, questions and memory on
+graph, pull request and skills as tabs in the centre; message bus, token ledger, questions and memory on
 the right. The side areas stack their panels, and a panel's title folds it.
 
 - Drag a splitter, or focus it and press the left and right arrow keys, to resize a side column.
@@ -173,6 +173,22 @@ came from, and when it was last validated.
 
 The panel reads the listing when it opens, when a filter changes, after each change, and on
 **Refresh**.
+
+## The Skills panel
+
+The Skills panel (`src/renderer/skills/`) shows a project's skill registry, as the service's
+`GET /api/skills` reads it from the project's, your user and the vendored skill folders
+([the skill registry](../../docs/configuration.md#skill-registry)). It lists the skills under
+their source (repo, user, or a vendored set), each with its trust and its usage in the project:
+
+- **Routed:** how many of the project's agents it was routed to, when they were created. An
+  agent without routing sees every skill and isn't counted.
+- **Invoked:** how many times the project's agents invoked it.
+
+Filter by text (name, description or tag) or by trust. A skill's name opens its description,
+file and size, paths, tags, a vendored skill's upstream and commit, and the frontmatter keys
+only Claude Code reads. Skills that could not be read are listed below, with the reason. The
+panel reads the registry when it opens, when you pick another project, and on **Refresh**.
 
 ## Checks
 

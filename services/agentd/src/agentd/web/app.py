@@ -592,6 +592,24 @@ def get_ledger(orch: Orchestrator, request: Request, body: dict) -> dict[str, An
     return orch.ledger()
 
 
+def own_site(endpoint: Any) -> Any:
+    """Refuse a read that another site's page makes (code_api.foreign), for the reads of the
+    owner's files."""
+
+    async def guarded(request: Request) -> Any:
+        if code_api.foreign(request):
+            return JSONResponse({"error": "cross-origin request refused"}, status_code=403)
+        return await endpoint(request)
+
+    return guarded
+
+
+def list_skills(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """`?project=`: the project's skill registry with each skill's usage (core/skill_list.py),
+    for the IDE's Skills panel."""
+    return orch.skill_list(required(dict(request.query_params), "project"))
+
+
 def set_weekly_limit(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
     """Set the weekly limit in USD (`limit_usd`; null or absent: remove it)."""
     return {"limit_usd": orch.set_weekly_limit(body.get("limit_usd"))}
@@ -659,6 +677,7 @@ app = Starlette(
         Route("/api/cost", api(cost)),
         Route("/api/ledger", api(get_ledger)),
         Route("/api/ledger/limit", api(set_weekly_limit), methods=["POST"]),
+        Route("/api/skills", own_site(api(list_skills))),
         Route("/api/board/add", api(add_board_item), methods=["POST"]),
         Route("/api/board/dispatch", api(dispatch_board), methods=["POST"]),
         Route("/api/board/{item_id:int}", api(update_board_item), methods=["POST"]),

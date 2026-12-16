@@ -9,6 +9,10 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- The desktop app's Skills panel: a project's skills by source, with their trust and how often
+  they were routed to its agents and invoked, a filter, each skill's details and the skills that
+  could not be read. The service gives it through `GET /api/skills?project=`
+  ([apps/desktop/README.md](apps/desktop/README.md)).
 - The desktop app's Memory panel: the user memory and a project's project and private memory
   as cards, filtered by scope, type and text, with the stale and conflict flags; edit an entry,
   mark it still valid or delete it ([apps/desktop/README.md](apps/desktop/README.md)).

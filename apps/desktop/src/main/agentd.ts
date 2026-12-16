@@ -20,6 +20,7 @@ const ROUTES: [Method, RegExp][] = [
   ["POST", /^\/api\/ledger\/limit$/],
   ["GET", new RegExp(`^/api/memory${QUERY}$`)],
   ["POST", /^\/api\/memory\/(edit|validate|delete)$/],
+  ["GET", new RegExp(`^/api/skills${QUERY}$`)],
   ["POST", /^\/api\/agents$/],
   ["POST", new RegExp(`^/api/agents/${AGENT}/(stop|compact|archive|model)$`)],
 ];

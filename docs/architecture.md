@@ -153,6 +153,7 @@ services/agentd/src/agentd/
     board_git.py     the cached git state of the board items' branches
     code_view.py     an agent's worktree, read-only: changed files, patches, files, contents
     memories.py      memory as the owner sees it: entries with their flags, edit, delete
+    skill_list.py    a project's skill registry with each skill's usage, for the IDE
     state.py         backups of the state: making, listing and restoring them
     costs.py         cost reports from the recorded usage; budgets, their warnings and
                      the opt-in hard stop
