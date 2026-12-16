@@ -14,6 +14,9 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   then tags, then name), preloaded into its system prompt; with Claude Code every other skill
   is hidden from it. Each turn logs the routed skills' size against every skill's, and each
   skill an agent invokes is logged ([configuration.md](docs/configuration.md#skill-routing)).
+- Leads start each turn with superpowers' `using-superpowers` skill preloaded, when the project
+  can route it (a reviewed vendored copy, or a repo or user one); workers never get it
+  ([configuration.md](docs/configuration.md#skill-routing)).
 - Workflow files: YAML files in a repo's `.agents/workflows/`, in `~/.agents/workflows/` or
   built in that set a task's roles and models, team, message bus policy, gates, review and
   finish, checked against a JSON Schema when they load. An unknown model, a lead weaker than
