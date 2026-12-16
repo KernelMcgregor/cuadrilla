@@ -229,6 +229,10 @@ class Orchestrator:
                 self.send(requester.id, decisions.withdrawn_message(decision, agent_id))
         return decision
 
+    def agent_decisions(self, agent_id: str) -> list[decisions.Decision]:
+        """The decisions the agent asked for, open and closed, oldest first."""
+        return decisions.asked_by(self.store, agent_id)
+
     def list_decisions(self, closed: bool = False) -> list[dict[str, Any]]:
         """Open decisions (with `closed` all), each with the requesting agent's display
         name and whether it is archived (an answer restores it) or gone."""
@@ -336,6 +340,10 @@ class Orchestrator:
 
     def team_messages(self, team_lead_id: str) -> list[messages.Message]:
         return messages.team_listing(self.store, team_lead_id)
+
+    def agent_messages(self, agent_id: str) -> list[messages.Message]:
+        """The latest messages the agent sent or received (its session), oldest first."""
+        return messages.of_agent(self.store, agent_id, views.SESSION_MESSAGES)
 
     # -- the bus as agents use it (core/bus.py) ----------------------------
 

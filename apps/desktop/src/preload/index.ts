@@ -1,5 +1,6 @@
 // What the UI may ask of the main process: the service's status and its changes, the layout
-// saved for a repo, agentd's routes and live state, and the agents' terminals.
+// saved for a repo, agentd's routes, live state and an agent's new events, and the agents'
+// terminals.
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 
@@ -38,6 +39,19 @@ const api = {
       const listener = (_event: IpcRendererEvent, state: unknown) => callback(state);
       ipcRenderer.on("agentd:state", listener);
       return () => ipcRenderer.removeListener("agentd:state", listener);
+    },
+    /** The agent's new events (rows of `/api/agents/<id>/events`) after event `after`, until
+     *  the returned stop. A window watches one agent at a time: a new watch ends the last. */
+    watchEvents(agentId: string, after: number, callback: (rows: unknown[]) => void): () => void {
+      const listener = (_event: IpcRendererEvent, id: unknown, rows: unknown) => {
+        if (id === agentId && Array.isArray(rows)) callback(rows);
+      };
+      ipcRenderer.on("agentd:events", listener);
+      ipcRenderer.send("agentd:watch", agentId, after);
+      return () => {
+        ipcRenderer.removeListener("agentd:events", listener);
+        ipcRenderer.send("agentd:unwatch", agentId);
+      };
     },
   },
   terminal: {

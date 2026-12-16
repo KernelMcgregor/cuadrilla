@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 
 import { LedgerPanel } from "../ledger/LedgerPanel";
 import { MemoryPanel } from "../memory/MemoryPanel";
+import { SessionPanel } from "../session/SessionPanel";
 import { SkillsPanel } from "../skills/SkillsPanel";
 import { TasksPanel } from "../tasks/TasksPanel";
 import { TerminalPanel } from "../terminal/TerminalPanel";
@@ -23,10 +24,7 @@ function Placeholder({ children }: { children: ReactNode }) {
 export const PANELS: Record<PanelId, PanelSpec> = {
   tasks: { title: "Tasks", body: <TasksPanel /> },
   issues: { title: "Issues", body: <Placeholder>The repo's issues will show here.</Placeholder> },
-  session: {
-    title: "Session",
-    body: <Placeholder>The selected agent's session will show here.</Placeholder>,
-  },
+  session: { title: "Session", body: <SessionPanel /> },
   terminal: { title: "Terminal", body: <TerminalPanel /> },
   preview: {
     title: "Preview",

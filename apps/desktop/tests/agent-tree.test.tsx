@@ -5,6 +5,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ServiceStatus } from "../src/main/service";
+import { RevealContext } from "../src/renderer/layout/reveal";
+import { onSelectAgent } from "../src/renderer/session/selection";
 import { TasksPanel } from "../src/renderer/tasks/TasksPanel";
 import { agent, live } from "./fixtures/live";
 import { fakeTerminal } from "./fixtures/terminal";
@@ -36,6 +38,7 @@ beforeEach(() => {
     },
     layout: { load: async () => null, save: async () => {} },
     agentd: {
+      watchEvents: () => () => {},
       call: call as unknown as typeof window.openfleet.agentd.call,
       current: async () => current,
       onState: (callback) => {
@@ -130,6 +133,26 @@ describe("TasksPanel", () => {
     current = live([], { projects: [] });
     render(<TasksPanel />);
     expect(await screen.findByText("No projects yet.")).toBeTruthy();
+  });
+
+  it("opens an agent's session from its name or its menu", async () => {
+    current = TEAM;
+    const reveal = vi.fn();
+    const opened: string[] = [];
+    const stop = onSelectAgent((id) => opened.push(id));
+    render(
+      <RevealContext.Provider value={reveal}>
+        <TasksPanel />
+      </RevealContext.Provider>,
+    );
+    await screen.findByRole("list", { name: "Agents of my-app" });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "tests" }));
+    await user.click(screen.getByRole("button", { name: "Actions for fix-login" }));
+    await user.click(screen.getByRole("menuitem", { name: "Open session" }));
+    stop();
+    expect(opened).toEqual(["w-3f2a", "lead-1a2b"]);
+    expect(reveal.mock.calls).toEqual([["session"], ["session"]]);
   });
 
   it("stops and compacts an agent", async () => {

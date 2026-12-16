@@ -1,11 +1,12 @@
 // The Tasks panel: every project's agents as a live tree, each with its status, model, context
-// and whether it waits on you, the actions agentd already has for one agent, a terminal in its
-// worktree, and a new task.
+// and whether it waits on you, the actions agentd already has for one agent, its session, a
+// terminal in its worktree, and a new task.
 
 import { useState, type FormEvent } from "react";
 
 import { useReveal } from "../layout/reveal";
 import { Menu } from "../Menu";
+import { selectAgent } from "../session/selection";
 import { openTerminal, takeOverAgent } from "../terminal/selection";
 import { NewTaskDialog } from "./NewTaskDialog";
 import type { AgentView, LiveState, ProviderView } from "./state";
@@ -98,6 +99,10 @@ function AgentRow({
   const status = statusOf(agent);
   const context = contextLabel(agent.context);
   const nameId = `agent-${agent.id}-name`;
+  const openSession = () => {
+    selectAgent(agent.id);
+    reveal("session");
+  };
 
   async function run(action: () => Promise<void>) {
     setError(null);
@@ -128,9 +133,9 @@ function AgentRow({
     >
       <div className="line">
         <span className="dot" data-testid="status" data-status={status} title={status} />
-        <span className="name" id={nameId}>
+        <button type="button" className="name" id={nameId} onClick={openSession}>
           {agent.name}
-        </span>
+        </button>
         <span className="role">{agent.role}</span>
         {agent.model !== null && <span className="model">{agent.model}</span>}
         {context !== null && <span className="context">{context}</span>}
@@ -143,6 +148,7 @@ function AgentRow({
         <Menu
           label={`Actions for ${agent.name}`}
           items={[
+            ["Open session", openSession],
             ["Stop", () => run(async () => void (await call("stop")))],
             ["Compact", () => run(async () => void (await call("compact")))],
             ["Archive", archive],

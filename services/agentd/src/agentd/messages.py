@@ -202,6 +202,18 @@ def involving(conn: sqlite3.Connection, agent_id: str, since: str) -> list[Messa
     return [Message.from_row(row) for row in rows]
 
 
+def of_agent(store: Store, agent_id: str, limit: int) -> list[Message]:
+    """The latest `limit` messages the agent sent or received, oldest first, delivered and
+    withdrawn ones too."""
+    with store.connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM (SELECT * FROM messages WHERE sender_id = ? OR recipient_id = ?"
+            " ORDER BY id DESC LIMIT ?) ORDER BY id",
+            (agent_id, agent_id, limit),
+        ).fetchall()
+    return [Message.from_row(row) for row in rows]
+
+
 def team_listing(store: Store, team_lead_id: str) -> list[Message]:
     """Every message of the lead's team, oldest first, delivered and withdrawn ones too."""
     with store.connection() as conn:

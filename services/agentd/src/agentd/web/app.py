@@ -211,6 +211,9 @@ def list_providers(orch: Orchestrator, request: Request, body: dict) -> dict[str
 
 
 def events(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """The agent's detail and events (the latest 400, or those after `?after=`), with what
+    its session shows besides: the latest bus messages it sent or received, and the decisions
+    it asked for."""
     agent = orch.agent(request.path_params["agent_id"])
     after = int(request.query_params.get("after", 0))
     rows = orch.events(agent.id, after=after, tail=None if after else 400)
@@ -228,6 +231,8 @@ def events(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
             "recent_runs": orch.run_history(agent, limit=10),
         },
         "events": event_rows(rows),
+        "messages": [message.to_dict() for message in orch.agent_messages(agent.id)],
+        "decisions": [decision.to_dict() for decision in orch.agent_decisions(agent.id)],
     }
 
 
