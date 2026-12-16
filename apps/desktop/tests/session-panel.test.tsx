@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -199,8 +199,11 @@ describe("SessionPanel", () => {
     await open();
     act(() => selectAgent("lead-1a2b"));
     expect(await screen.findByRole("heading", { name: "fix-login" })).toBeTruthy();
+    // The new watch starts in an effect after the heading shows.
+    await waitFor(() =>
+      expect(watchEvents).toHaveBeenLastCalledWith("lead-1a2b", 0, expect.any(Function)),
+    );
     expect(stopWatch).toHaveBeenCalled();
-    expect(watchEvents).toHaveBeenLastCalledWith("lead-1a2b", 0, expect.any(Function));
   });
 
   it("says why a session can't be read", async () => {
