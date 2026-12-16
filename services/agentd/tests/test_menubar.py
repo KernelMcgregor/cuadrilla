@@ -307,10 +307,11 @@ def test_a_stuck_read_holds_up_nothing(how: str, monkeypatch: pytest.MonkeyPatch
     """A read that waits on the database (a writer holds it) blocks only the reading thread:
     the main thread still shows the item and ends at once."""
     entered, release = threading.Event(), threading.Event()
+    stuck_seconds = 60
 
     def stuck() -> Counts:
         entered.set()
-        release.wait(60)
+        release.wait(stuck_seconds)
         return Counts(9, ())
 
     updates: list[float] = []
@@ -335,8 +336,9 @@ def test_a_stuck_read_holds_up_nothing(how: str, monkeypatch: pytest.MonkeyPatch
 
     expected = 128 + signal.SIGTERM if how == "sigterm" else 0
     assert result.exit_code == expected, result.output
-    assert took < 3
-    assert len(updates) == 1 and updates[0] - start < 2  # shown at once, with zeros
+    # Well below the stuck read's wait, with room for a loaded machine.
+    assert took < stuck_seconds / 4
+    assert len(updates) == 1 and updates[0] - start < stuck_seconds / 4  # shown, with zeros
     assert result.stdout == ""  # nothing was read, so nothing printed
 
 

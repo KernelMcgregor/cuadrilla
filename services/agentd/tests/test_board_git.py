@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from conftest import SLOW_START_SECONDS
 
 from agentd import board, git
 from agentd.core import board_git
@@ -46,6 +47,17 @@ def init_repo(path: Path) -> Path:
     run_git(path, "init", "-q", "-b", "main")
     run_git(path, "commit", "-q", "--allow-empty", "-m", "init")
     return path
+
+
+# Below the 30 s a database wait takes by default, so a test sees that the pass bounds it.
+BOUNDING_BUDGET = 10.0
+
+
+@pytest.fixture(autouse=True)
+def patient_pass(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A pass checks every item however loaded the machine is (each git call starts a
+    process); a test of the budget sets one of its own."""
+    monkeypatch.setattr(board_git, "SYNC_BUDGET", SLOW_START_SECONDS)
 
 
 @pytest.fixture
@@ -585,6 +597,7 @@ def test_one_failing_item_skips_only_itself(
     run_git(other.path, "branch", "feat")
     elsewhere = board.add(store, "other", "elsewhere", state="ready", branch="feat")
     save, agents = store.save_board_git, store.list_agents
+    monkeypatch.setattr(board_git, "SYNC_BUDGET", BOUNDING_BUDGET)
 
     def locked_save(row: dict[str, Any], conn: Any = None, wait: float = 30) -> None:
         assert wait <= board_git.SYNC_BUDGET  # bounded by the pass
@@ -881,6 +894,7 @@ def test_moving_to_done_waits_for_the_lock_only_within_the_pass(
         return real(wait)
 
     monkeypatch.setattr(store, "transaction", recorded)
+    monkeypatch.setattr(board_git, "SYNC_BUDGET", BOUNDING_BUDGET)
     assert board_git.check(store)["done"] == [entry.id]
     assert waits and all(0 < wait <= board_git.SYNC_BUDGET for wait in waits)
 
