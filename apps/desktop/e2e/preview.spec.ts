@@ -127,11 +127,12 @@ test("the drawer shows a page's console.log and its fetch", async () => {
   const app = await launch(home, await freePort());
   try {
     const page = await app.firstWindow();
-    await page.getByRole("tab", { name: "Preview", exact: true }).click();
+    // No agent has a launch config here: the Preview tab shows once a preview tab is open.
     await page.evaluate(([worktree, url]) => window.openfleet.preview.open(worktree, url), [
       worktree,
       `${origin}/`,
     ] as const);
+    await page.getByRole("tab", { name: "Preview", exact: true }).click();
 
     await page.getByRole("tab", { name: /^Console/ }).click();
     const console = page.getByRole("tabpanel", { name: "Console" });
