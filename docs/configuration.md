@@ -509,6 +509,7 @@ model: sonnet
 effort: medium
 advisor: opus
 output_schema: none
+owns: docs/api/, README.md
 tools: Bash,Read,Edit,Write,Glob,Grep
 ---
 You are a documentation agent. ...
@@ -524,6 +525,7 @@ You are a documentation agent. ...
 | `effort` | the role's effort, likewise | none |
 | `advisor` | model for Claude's advisor tool ([The advisor](#the-advisor)); only for agents of the role's `provider` | none |
 | `output_schema` | file name of a JSON Schema for the final answer; `none` = free text | `none` |
+| `owns` | comma-separated paths, relative to the agent's working directory, that its file-writing tools alone may change ([Owned paths](#owned-paths)) | none: no restriction |
 | loadout keys | see [Loadout](#loadout) | see there |
 
 ### Packaged roles
@@ -541,8 +543,21 @@ You are a documentation agent. ...
 | `curator` | Claude, Sonnet | keeps the knowledge base in `.knowledge/`; no shell |
 
 A role with a `provider` starts its agents on that provider unless the request names another
-([providers.md](providers.md#how-a-provider-is-chosen)). The curator's rule to edit only
-`.knowledge/` is in its prompt; nothing enforces it yet.
+([providers.md](providers.md#how-a-provider-is-chosen)). The curator owns `.knowledge/`
+([Owned paths](#owned-paths)): its edits anywhere else are refused.
+
+### Owned paths
+
+`owns` gives every agent of the role owned paths: its `Write`, `Edit`, `MultiEdit` and
+`NotebookEdit` calls may change only files under them, and a `PreToolUse` hook refuses the
+rest. They are the agent's owned paths when the spawn names none (`spawn_agent`'s
+`owned_paths`); a spawn that names some may only narrow the role's, so `owned_paths:
+docs/api/v2/` works for a role that owns `docs/api/` and `src/` is refused. The paths are
+fixed when the agent is created; a later change to the role file does not reach it.
+
+Only a provider that enforces owned paths (Claude) runs such a role: an agent of it is
+refused on any other, including when the role's provider is not available and another would
+be chosen.
 
 ### Output schemas
 
