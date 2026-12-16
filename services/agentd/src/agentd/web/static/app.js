@@ -946,12 +946,11 @@ async function loadFile(view, target, path) {
   if (data.content != null) target.append(el('pre', 'code-text', data.content));
 }
 
-// -- model and effort of the selected agent ---------------------------------
-
 // -- the team's messages (the message bus), in place of the conversation while open ------
 // The thread of the agent's team (its lead's: every message of the team, waiting, delivered
 // or withdrawn, oldest first) and how many wait in the agent's own inbox. Each poll loads it
 // again; it is drawn again only when something changed, so the scroll stays where it is.
+// It borrows the code view's frame: the `code-view` box and classes, and codeMessage.
 
 let busShown = null;  // {id, lead} while the messages view is open
 let busTicket = 0;
@@ -1015,6 +1014,8 @@ function renderBus(view, thread, inbox) {
   box.replaceChildren(head, body);
   body.scrollTop = pinned ? body.scrollHeight : old.scrollTop;
 }
+
+// -- model and effort of the selected agent ---------------------------------
 
 let setupData = null;
 const OTHER = '\u0000other';
