@@ -266,6 +266,9 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 - Plan review works with a real Claude Code (checked with 2.1.330). Run with `claude -p`, the
   CLI offers no `ExitPlanMode`, so an agent's plan never reached review; a planning turn now
   runs with `--permission-prompt-tool stdio`, which brings the tool back.
+- Stopping a lead just after it answered keeps the answer: the turn ends `done`, not
+  `stopped`. A stop that came while the runner was still handling the answer (on a busy
+  machine, while it looked up the turn's processes) dropped it.
 
 ## [0.2.0] - 2026-11-13
 
