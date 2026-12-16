@@ -12,7 +12,9 @@ message bus turned off and a team of zero.
 from __future__ import annotations
 
 import json
+import os
 import re
+import tempfile
 from dataclasses import dataclass, field
 from functools import cache
 from importlib import resources
@@ -32,6 +34,7 @@ RANKS = {"haiku": 1, "sonnet": 2, "opus": 3, "opusplan": 3, "fable": 4}
 FULL_ID = re.compile(r"^claude-(fable|opus|sonnet|haiku)(-[a-z0-9.]+)+$")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")  # Claude Code's levels
 BUS_OFF = "the message bus can be tuned but not turned off"
+FIELD_PREFIX = re.compile(r"([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*): ")
 
 
 class WorkflowError(Exception):
@@ -120,15 +123,13 @@ def _files(project: str | Path | None) -> dict[str, tuple[str, Path]]:
 def load(path: Path, origin: str = "") -> Workflow:
     """Read and validate one workflow file. Raises WorkflowError naming the file."""
     try:
-        data = yaml.safe_load(path.read_text())
+        text = path.read_text()
     except OSError as exc:
         raise WorkflowError(f"{path}: cannot be read ({exc.strerror})") from None
-    except yaml.YAMLError as exc:
-        mark = getattr(exc, "problem_mark", None)
-        where = f" (line {mark.line + 1})" if mark else ""
-        raise WorkflowError(f"{path}: not valid YAML{where}") from None
-    if not isinstance(data, dict):
-        raise WorkflowError(f"{path}: a workflow must be a mapping of fields")
+    try:
+        data = parse(text)
+    except WorkflowError as exc:
+        raise WorkflowError(f"{path}: {exc}") from None
     try:
         _check(data, path.stem)
     except _Invalid as exc:
@@ -149,8 +150,76 @@ def load(path: Path, origin: str = "") -> Workflow:
     )
 
 
+def parse(text: str) -> dict[str, Any]:
+    """A workflow's fields from its YAML, unchecked. Raises WorkflowError."""
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError as exc:
+        mark = getattr(exc, "problem_mark", None)
+        where = f" (line {mark.line + 1})" if mark else ""
+        raise WorkflowError(f"not valid YAML{where}") from None
+    if not isinstance(data, dict):
+        raise WorkflowError("a workflow must be a mapping of fields")
+    return data
+
+
+def dump(data: dict[str, Any]) -> str:
+    """The workflow as YAML, its top-level fields in the schema's order (others after them)."""
+    order = list(json.loads(schema_path().read_text())["properties"])
+    ordered = {key: data[key] for key in order if key in data}
+    ordered.update((key, value) for key, value in data.items() if key not in ordered)
+    return yaml.safe_dump(ordered, sort_keys=False, allow_unicode=True, width=100)
+
+
+def check(data: dict[str, Any], stem: str) -> tuple[str, str] | None:
+    """None for a valid workflow to be saved as `<stem>.yaml`; else the first mistake as
+    (field, message), the field dotted (`roles.lead.model`) or "" for the whole file."""
+    try:
+        _check(data, stem)
+    except _Invalid as exc:
+        return exc.field, exc.text
+    return None
+
+
+def save(folder: Path, data: dict[str, Any], text: str | None, *, replace: bool = False) -> Path:
+    """Write the workflow into `folder` as `<name>.yaml` (or the `.yml` already there): `text`
+    as given, so its comments are kept, else `data` as YAML. Refuses an invalid workflow, and
+    one whose file exists unless `replace`. Raises WorkflowError."""
+    name = data.get("name")
+    if not isinstance(name, str) or not NAME.match(name):
+        raise WorkflowError("name: lowercase letters, digits and dashes, the file's name")
+    mistake = check(data, name)
+    if mistake is not None:
+        field, message = mistake
+        raise WorkflowError(f"{field}: {message}" if field else message)
+    existing = [folder / f"{name}{suffix}" for suffix in SUFFIXES]
+    path = next((each for each in existing if each.is_file()), existing[0])
+    if path.exists() and not replace:
+        raise WorkflowError(f"a workflow '{name}' is already in {folder}; choose another name")
+    folder.mkdir(parents=True, exist_ok=True)
+    fd, temp = tempfile.mkstemp(dir=folder, prefix=f".{name}.", suffix=".tmp")
+    try:
+        # mkstemp makes the file private; a workflow is a plain file like the repo's others.
+        # (Not the umask's mode: reading the umask changes it for every thread meanwhile.)
+        os.fchmod(fd, 0o644)
+        with os.fdopen(fd, "w", encoding="utf-8") as out:
+            out.write(text if text is not None else dump(data))
+        os.replace(temp, path)
+    except BaseException:
+        Path(temp).unlink(missing_ok=True)
+        raise
+    return path
+
+
 class _Invalid(Exception):
-    pass
+    """A mistake: its message, and the field it is about ("" for the whole file), taken from
+    the message's `field: ` prefix unless given."""
+
+    def __init__(self, message: str, field: str | None = None) -> None:
+        super().__init__(message)
+        prefix = FIELD_PREFIX.match(message)
+        self.field = field if field is not None else (prefix.group(1) if prefix else "")
+        self.text = message[prefix.end() :] if prefix and field is None else message
 
 
 def _check(data: dict[str, Any], stem: str) -> None:
@@ -164,7 +233,7 @@ def _check(data: dict[str, Any], stem: str) -> None:
         raise _Invalid("team.max_subagents: a team needs at least one sub-agent")
     name = data.get("name")
     if isinstance(name, str) and name != stem:
-        raise _Invalid(f"name '{name}' must match the file name '{stem}'")
+        raise _Invalid(f"name '{name}' must match the file name '{stem}'", field="name")
     roles = data.get("roles")
     if isinstance(roles, dict):
         if LEAD not in roles:

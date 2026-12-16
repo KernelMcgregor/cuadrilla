@@ -9,6 +9,11 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- The desktop app's Workflows panel: edit a workflow file in a form generated from its JSON
+  Schema, or as YAML, with the first mistake shown at its field; save it to the repo's or your
+  `.agents/workflows/`, a built-in one as a copy. The service gives it through
+  `/api/workflows`, `/api/workflows/schema`, `/api/workflows/check` and `/api/workflows/save`
+  ([apps/desktop/README.md](apps/desktop/README.md)).
 - The desktop app's Skills panel: a project's skills by source, with their trust and how often
   they were routed to its agents and invoked, a filter, each skill's details and the skills that
   could not be read. The service gives it through `GET /api/skills?project=`

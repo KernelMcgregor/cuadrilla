@@ -217,3 +217,7 @@ openfleet workflow show NAME [-p PROJECT]
 `list` shows each workflow the lookup finds and where it came from, and lists the files that
 failed to load with the reason. `show` resolves one workflow, validates it and prints it. `-p`
 looks in the project's `.agents/workflows/` first. See [usage.md](usage.md#workflows).
+
+The desktop app edits workflows too, in a form generated from the JSON Schema or as YAML, and
+saves them to the repo's or your `.agents/workflows/`; a built-in one is saved as a copy
+([the Workflows panel](../apps/desktop/README.md#the-workflows-panel)).

@@ -30,6 +30,7 @@ describe("the default layout", () => {
       "graph",
       "pr",
       "skills",
+      "workflows",
     ]);
     expect(DEFAULT_LAYOUT.areas.right.panels).toEqual(["bus", "ledger", "questions", "memory"]);
     expect(DEFAULT_LAYOUT.areas.centre.active).toBe("session");
@@ -60,6 +61,7 @@ describe("movePanel", () => {
       "preview",
       "graph",
       "skills",
+      "workflows",
     ]);
     // An index past the moved panel's old place counts in the list without it.
     expect(movePanel(DEFAULT_LAYOUT, "session", "centre", 2).areas.centre.panels).toEqual([
@@ -69,6 +71,7 @@ describe("movePanel", () => {
       "graph",
       "pr",
       "skills",
+      "workflows",
     ]);
   });
 
@@ -80,7 +83,7 @@ describe("movePanel", () => {
   it("gives the source area a new active tab when its active one leaves", () => {
     const moved = movePanel(DEFAULT_LAYOUT, "session", "right");
     expect(moved.areas.centre.active).toBe("terminal");
-    const emptied = ["session", "terminal", "preview", "graph", "pr", "skills"].reduce(
+    const emptied = ["session", "terminal", "preview", "graph", "pr", "skills", "workflows"].reduce(
       (layout, id) => movePanel(layout, id as never, "left"),
       DEFAULT_LAYOUT,
     );
@@ -156,6 +159,7 @@ describe("parseLayout", () => {
       "graph",
       "pr",
       "skills",
+      "workflows",
     ]);
     expect(parsed.areas.centre.active).toBe("session");
     expect(parsed.areas.right.panels).toEqual(["bus", "questions", "memory"]);
@@ -180,6 +184,7 @@ describe("parseLayout", () => {
       "graph",
       "pr",
       "skills",
+      "workflows",
     ]);
     expect(parsed.areas.centre.active).toBe("terminal");
   });

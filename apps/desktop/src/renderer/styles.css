@@ -895,3 +895,162 @@ button {
   margin: 0;
   padding-left: 18px;
 }
+
+/* The Workflows panel: the list beside the editor, the generated form and the YAML view. */
+.workflows {
+  margin: 8px;
+}
+
+.workflows .stale {
+  margin: 0 0 8px;
+  color: var(--busy);
+}
+
+.workflows .error,
+.schema-form .field-error {
+  margin: 4px 0;
+  color: var(--bad);
+}
+
+.workflows label,
+.schema-form label {
+  display: grid;
+  gap: 2px;
+  color: var(--muted);
+}
+
+.workflows input,
+.workflows select,
+.workflows textarea {
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 2px 6px;
+}
+
+.workflows-filters {
+  margin-bottom: 8px;
+}
+
+.workflows-body {
+  display: grid;
+  grid-template-columns: minmax(140px, 200px) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.workflows nav ul {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+}
+
+.workflows nav li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 2px;
+}
+
+.workflows nav [aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.workflows .tag {
+  font-size: 11px;
+  border-radius: 8px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.workflows .problems {
+  color: var(--bad);
+  font-size: 12px;
+}
+
+.workflows .editor header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.workflows .editor h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.workflows .origin,
+.workflows .hint,
+.schema-form .hint {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 2px 0;
+}
+
+.workflows .views {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.workflows .views [aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.workflows textarea.yaml {
+  width: 100%;
+  min-height: 320px;
+  box-sizing: border-box;
+  font-family: ui-monospace, monospace;
+}
+
+.workflows .editor footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.workflows .notice {
+  color: var(--ok);
+}
+
+.schema-form .section,
+.schema-form .entry {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  margin: 8px 0;
+  padding: 4px 8px 8px;
+}
+
+.schema-form .section[aria-invalid="true"],
+.schema-form .field[aria-invalid="true"] input,
+.schema-form .field[aria-invalid="true"] select {
+  border-color: var(--bad);
+}
+
+.schema-form legend {
+  font-weight: 600;
+  padding: 0 4px;
+}
+
+.schema-form .field {
+  margin: 6px 0;
+}
+
+.schema-form .required {
+  color: var(--bad);
+}
+
+.schema-form .add-entry {
+  display: flex;
+  gap: 4px;
+  margin-top: 6px;
+}
