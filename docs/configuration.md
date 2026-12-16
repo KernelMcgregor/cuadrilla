@@ -553,7 +553,8 @@ A role with a `provider` starts its agents on that provider unless the request n
 rest. They are the agent's owned paths when the spawn names none (`spawn_agent`'s
 `owned_paths`); a spawn that names some may only narrow the role's, so `owned_paths:
 docs/api/v2/` works for a role that owns `docs/api/` and `src/` is refused. The paths are
-fixed when the agent is created; a later change to the role file does not reach it.
+fixed when the agent is created; a later change to the role file does not reach it, so a
+curator created before its role had `owns` stays unrestricted: start a new one.
 
 Only a provider that enforces owned paths (Claude) runs such a role: an agent of it is
 refused on any other, including when the role's provider is not available and another would

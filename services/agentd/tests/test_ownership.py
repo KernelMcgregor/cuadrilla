@@ -338,7 +338,8 @@ def test_a_curators_turn_runs_the_guard_on_the_knowledge_base(
     assert run.status is RunStatus.DONE, run.error
     (seen,) = claude_runs(config.run_dir(run.id))
     (guard,) = settings_of(seen["argv"])["hooks"]["PreToolUse"]
-    assert guard["hooks"][0]["command"].endswith(f"{curator.cwd} .knowledge/ || exit 2")
+    identity = config.identity_path(curator.id)
+    assert guard["hooks"][0]["command"].endswith(f"{curator.cwd} .knowledge/ {identity} || exit 2")
 
 
 def test_a_spawn_may_narrow_a_roles_owned_paths_but_never_widen_them(
