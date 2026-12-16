@@ -423,6 +423,7 @@ dispatching named items:
 ```sh
 openfleet config show [-p PROJECT]
 openfleet config set TIER [--provider claude] [--model M] [--effort E] [-p PROJECT]
+openfleet config set --role ROLE [--provider claude] [--model M] [--effort E] [--advisor A] [-p PROJECT]
 openfleet config compact-at TOKENS [-p PROJECT]
 openfleet config archive-after HOURS [-p PROJECT]
 openfleet config keep-awake on|off

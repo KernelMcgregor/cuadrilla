@@ -9,6 +9,11 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- Per-role models in the settings. `openfleet config set --role ROLE` sets a role's model,
+  effort and Claude advisor per provider, globally or with `-p` for one project, without copying
+  the role file; the values win over the role file's and the tier's. `openfleet config show`
+  lists them and the dashboard's Settings window has a Per role tab
+  ([configuration.md](docs/configuration.md#per-role-models-role_models)).
 - Skill routing. A sub-agent with owned paths, or skills or tags named in `spawn_agent`'s new
   `skills` and `skill_tags`, starts with at most 8 skills that fit its slice (by their `paths`,
   then tags, then name), preloaded into its system prompt; with Claude Code every other skill

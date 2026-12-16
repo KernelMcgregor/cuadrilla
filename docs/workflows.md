@@ -130,9 +130,10 @@ there is kept, so you can edit a task's roles, and the next turns use the edit.
 The task's agents load their role from that folder before any other
 ([configuration.md](configuration.md#roles)). So:
 
-- the workflow's `model` and `effort` win over the tier settings, as a role file's do, and its
-  `advisor` is passed to Claude. Workflows name Claude models, so these values apply only to
-  agents on Claude; an agent of the task on another provider keeps its settings;
+- the workflow's `model`, `effort` and `advisor` win over the per-role settings
+  ([configuration.md](configuration.md#per-role-models-role_models)) and the tier settings.
+  Workflows name Claude models, so these values apply only to agents on Claude; an agent of
+  the task on another provider keeps its settings;
 - `tools` sets the role's built-in tools;
 - `skills` are the skills an agent of the role starts with when its lead routes none
   ([configuration.md](configuration.md#skill-routing));

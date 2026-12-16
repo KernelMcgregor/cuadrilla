@@ -36,7 +36,14 @@ from ..service import (
     Orchestrator,
     OrchestratorError,
 )
-from ..settings import ARCHIVE_AFTER, ARCHIVE_AFTER_DEFAULT, COMPACT_AT, COMPACT_AT_DEFAULT, TIERS
+from ..settings import (
+    ARCHIVE_AFTER,
+    ARCHIVE_AFTER_DEFAULT,
+    COMPACT_AT,
+    COMPACT_AT_DEFAULT,
+    ROLE_MODELS,
+    TIERS,
+)
 from . import board_api, code_api
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
@@ -180,6 +187,7 @@ def state(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
         "archive_after_key": ARCHIVE_AFTER,
         "compact_at_default": COMPACT_AT_DEFAULT,
         "compact_at_key": COMPACT_AT,
+        "role_models_key": ROLE_MODELS,
         "settings": {
             "global": orch.settings(),
             "projects": {p.name: orch.settings(p.name) for p in orch.projects()},

@@ -357,6 +357,8 @@ dialog form { display: flex; flex-direction: column; max-height: calc(100vh - 50
 .tier .about { color: var(--muted); font-size: 12px; margin: 0 0 8px; }
 .tier-row { display: grid; grid-template-columns: 104px 1fr 130px; gap: 8px; align-items: center; margin-top: 6px; }
 .tier-row .who { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12.5px; }
+.tier-row.role-model-row { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
+.tier .role-models + .btn { margin-top: 8px; }
 .switch-row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .tier-row .avatar { width: 20px; height: 20px; font-size: 10px; border-radius: 6px; }
 

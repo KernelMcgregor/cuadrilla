@@ -173,20 +173,22 @@ role sees the same skills.
 
 ## Model resolution
 
-The model and effort of a turn come from, first hit wins: the agent's own value, the role's
-`model` and `effort` (for agents of the role's provider), the project's settings, then the
-global settings. Settings are keyed by **tier** (`orchestrator`, `lead`, `worker`) and
-provider; a per-role value lives in the role file. The role's `advisor` alone sets Claude's
-`--advisor`.
+The model and effort of a turn come from, first hit wins: the agent's own value, a task's
+workflow role, the `role_models` settings (project, then global), the role file's `model` and
+`effort` (for agents of the role's provider), the project's settings, then the global settings.
+Tier settings are keyed by **tier** (`orchestrator`, `lead`, `worker`) and provider;
+`role_models` by role and provider. Claude's `--advisor` comes from the same layers above the
+tiers.
 
 | What | Where |
 | --- | --- |
-| The tiers | [`settings.py:48`](../services/agentd/src/agentd/settings.py#L48) `TIERS` |
-| An agent's tier | [`settings.py:84`](../services/agentd/src/agentd/settings.py#L84) `tier_of` |
-| Resolve model, effort and advisor for a turn | [`settings.py:246`](../services/agentd/src/agentd/settings.py#L246) `resolve` |
+| The tiers | [`settings.py:54`](../services/agentd/src/agentd/settings.py#L54) `TIERS` |
+| An agent's tier | [`settings.py:95`](../services/agentd/src/agentd/settings.py#L95) `tier_of` |
+| Validate the `role_models` setting | [`settings.py:276`](../services/agentd/src/agentd/settings.py#L276) `clean_role_models` |
+| Resolve model, effort and advisor for a turn | [`settings.py:301`](../services/agentd/src/agentd/settings.py#L301) `resolve` |
 | Where the runner uses it | [`runner.py:255`](../services/agentd/src/agentd/runner.py#L255) `settings.resolve` |
-| What the dashboard and `get_agent` show | [`core/setup.py:150`](../services/agentd/src/agentd/core/setup.py#L150) `effective` |
-| Per-agent overrides | [`core/setup.py:196`](../services/agentd/src/agentd/core/setup.py#L196) `set_overrides` |
+| What the dashboard and `get_agent` show | [`core/setup.py:151`](../services/agentd/src/agentd/core/setup.py#L151) `effective` |
+| Per-agent overrides | [`core/setup.py:197`](../services/agentd/src/agentd/core/setup.py#L197) `set_overrides` |
 
 ## Dashboard
 
@@ -195,10 +197,10 @@ uses only the facade.
 
 | What | Where |
 | --- | --- |
-| The routes | [`web/app.py:566`](../services/agentd/src/agentd/web/app.py#L566) `Route("/", index)` |
-| The polled state of everything | [`web/app.py:152`](../services/agentd/src/agentd/web/app.py#L152) `state` |
-| Spawn an agent | [`web/app.py:305`](../services/agentd/src/agentd/web/app.py#L305) `spawn_agent` |
-| Message an agent | [`web/app.py:323`](../services/agentd/src/agentd/web/app.py#L323) `message_agent` |
+| The routes | [`web/app.py:574`](../services/agentd/src/agentd/web/app.py#L574) `Route("/", index)` |
+| The polled state of everything | [`web/app.py:159`](../services/agentd/src/agentd/web/app.py#L159) `state` |
+| Spawn an agent | [`web/app.py:313`](../services/agentd/src/agentd/web/app.py#L313) `spawn_agent` |
+| Message an agent | [`web/app.py:331`](../services/agentd/src/agentd/web/app.py#L331) `message_agent` |
 | The agent view the page and tools show | [`core/views.py:81`](../services/agentd/src/agentd/core/views.py#L81) `view` |
 
 The board and code views have their own route lists in `web/board_api.py` and
@@ -252,10 +254,10 @@ principle 1). Each point below is where the change starts, not a design.
    [`providers/claude.py:221`](../services/agentd/src/agentd/providers/claude.py#L221)
    `memory_settings`). The same hook can refuse `git commit` to non-leads (principle 6).
 7. **Per-role models.** Done in #19:
-   [`settings.py:246`](../services/agentd/src/agentd/settings.py#L246) `resolve` puts the
-   role file's `model`, `effort` and `advisor` before the tier settings. A per-role layer in
-   the settings themselves (stored the way `role_capabilities` are, with a command and a
-   dashboard field) is still open.
+   [`settings.py:301`](../services/agentd/src/agentd/settings.py#L301) `resolve` puts the
+   role file's `model`, `effort` and `advisor` before the tier settings. #100 added the
+   per-role layer in the settings themselves (`role_models`, with `config set --role` and the
+   dashboard's Per role tab), above the role file.
 
 ## Extension points for M2
 
