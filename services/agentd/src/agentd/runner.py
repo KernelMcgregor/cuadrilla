@@ -39,7 +39,7 @@ from . import (
     roles,
     settings,
 )
-from .core import costs, lifecycle
+from .core import bus, costs, lifecycle
 from .models import (
     COMPACT,
     CONTEXT_FIELDS,
@@ -151,9 +151,42 @@ def render_prompt(store: Store, prompt: str) -> str:
     return RESULT_REF.sub(substitute, prompt)
 
 
+IDENTITY_LINES = 15  # of the identity file given back to the agent
+
+
+def identity_section(agent: Agent) -> str:
+    """The Identity section of the agent's system prompt: where it keeps its identity file
+    (config.identity_path) and, when there is one, the file's first IDENTITY_LINES lines.
+    Given back at the start of every session, so the identity survives a compaction."""
+    path = config.identity_path(agent.id)
+    lines = [
+        "## Identity",
+        f"Keep `{path}` (5 to 15 lines: your role, owned paths, current focus) up to date;"
+        " it is given back to you at the start of every session.",
+    ]
+    try:
+        text = (Path(agent.cwd) / path).read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        text = ""
+    if text:
+        kept = text.splitlines()
+        lines += kept[:IDENTITY_LINES]
+        if len(kept) > IDENTITY_LINES:
+            lines.append(f"[cut at {IDENTITY_LINES} lines]")
+    return "\n".join(lines)
+
+
 def system_prompt(
-    agent: Agent, project: Project | None, role: roles.Role, *, bot_coauthor: bool
+    agent: Agent,
+    project: Project | None,
+    role: roles.Role,
+    *,
+    bot_coauthor: bool,
+    team: str = "",
+    identity: str = "",
 ) -> str:
+    """The role prompt, the attribution rule and the agent's context, then its Team
+    (bus.team_prompt) and Identity (identity_section) sections when given."""
     context = [
         f"You are agent `{agent.id}` (role: {agent.role})"
         + (f" in project `{project.name}`." if project else "."),
@@ -168,7 +201,8 @@ def system_prompt(
         getattr(providers.PROVIDERS.get(agent.provider), "credit", None), bot_coauthor=bot_coauthor
     )
     prompt = f"{role.prompt}\n\n{credit}" if credit else role.prompt
-    return f"{prompt}\n\n## Context\n" + "\n".join(context)
+    sections = ["## Context\n" + "\n".join(context), team, identity]
+    return "\n\n".join([prompt, *filter(None, sections)])
 
 
 def passed_env(registered: Iterable[providers.Provider]) -> tuple[str, ...]:
@@ -249,13 +283,20 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
         store.add_event(
             run.id, agent.id, "info", f"delivered {len(inbox)} message(s) from {senders}"
         )
+    identity = identity_section(agent)
     ctx = RunContext(
         agent=agent,
         prompt=prompt,
         system_prompt=system_prompt(
-            agent, project, role, bot_coauthor=settings.bot_coauthor(store)
+            agent,
+            project,
+            role,
+            bot_coauthor=settings.bot_coauthor(store),
+            team=bus.team_prompt(store, agent),
+            identity=identity,
         ),
         scratch=scratch,
+        identity=identity,
         mcp=mcp_server(agent),  # every agent; one that is not a lead gets the messaging tools
         lead=role.lead,
         output_schema=None if compact else run.output_schema,

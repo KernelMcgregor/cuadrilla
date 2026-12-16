@@ -13,7 +13,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from .. import memory_guard, ownership_guard
+from .. import config, memory_guard, ownership_guard
 from ..loadout import Loadout
 from ..models import Agent, Event, Usage
 from . import kit
@@ -229,10 +229,12 @@ type Ownership = tuple[str, list[str]]
 
 
 def ownership(agent: Agent) -> Ownership | None:
-    """The agent's owned paths (agents.owned_paths), None when it has no restriction."""
+    """The agent's owned paths (agents.owned_paths) and its identity file, None when it has
+    no restriction."""
     if not agent.owned_paths:
         return None
-    return agent.cwd, ownership_guard.check_owned(json.loads(agent.owned_paths))
+    owned = [*json.loads(agent.owned_paths), config.identity_path(agent.id)]
+    return agent.cwd, ownership_guard.check_owned(owned)
 
 
 def _guard(module: Any, *args: str) -> dict:
