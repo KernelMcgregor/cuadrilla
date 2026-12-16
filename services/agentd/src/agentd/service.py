@@ -319,6 +319,10 @@ class Orchestrator:
     def team_of(self, agent_id: str | None) -> list[dict[str, Any]]:
         return bus.team_view(self, agent_id)
 
+    def team_lead_of(self, agent: Agent) -> str | None:
+        """The lead whose team thread the agent's messages go to (access.team_lead)."""
+        return access.team_lead(self, agent)
+
     def gets_lead_tools(self, agent: Agent) -> bool:
         """Whether the agent's MCP server keeps the lead tools (access.is_lead): an unreadable
         role does not. The facade's own `is_lead` (core/archive.py) counts one as a lead, so

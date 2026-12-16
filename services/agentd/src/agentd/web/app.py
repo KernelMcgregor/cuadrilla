@@ -226,12 +226,26 @@ def events(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
             "cache_effect": setup["cache_effect"],
             "cache_hint": setup["cache_hint"],
             "recent_runs": orch.run_history(agent, limit=10),
+            # whose team thread its messages are in (/api/teams/<id>/messages); null: none
+            "team_lead": orch.team_lead_of(agent),
         },
         "events": [
             {"id": e.id, "run_id": e.run_id, "ts": e.ts, "kind": e.kind, "text": e.text}
             for e in rows
         ],
     }
+
+
+def inbox(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """The agent's waiting messages, oldest first: neither delivered nor withdrawn."""
+    agent = orch.agent(request.path_params["agent_id"])
+    return {"agent_id": agent.id, "messages": [m.to_dict() for m in orch.inbox(agent.id)]}
+
+
+def team_messages(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """Every message of the lead's team, oldest first, delivered and withdrawn ones too."""
+    lead = orch.agent(request.path_params["lead_id"])
+    return {"lead_id": lead.id, "messages": [m.to_dict() for m in orch.team_messages(lead.id)]}
 
 
 def _is_repo(path: Path) -> bool:
@@ -571,6 +585,8 @@ app = Starlette(
         Route("/api/browse", api(browse)),
         Mount("/static", NoCacheStatic(directory=Path(__file__).parent / "static")),
         Route("/api/agents/{agent_id}/events", api(events)),
+        Route("/api/agents/{agent_id}/inbox", api(inbox)),
+        Route("/api/teams/{lead_id}/messages", api(team_messages)),
         Route("/api/archive", api(archived_agents)),
         Route("/api/projects", api(add_project), methods=["POST"]),
         Route("/api/projects/{name}/remove", api(remove_project), methods=["POST"]),

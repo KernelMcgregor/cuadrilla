@@ -20,7 +20,7 @@ NAMES = (
 )  # fmt: skip
 
 PRELUDE = r"""
-let lastEvent = 0, toolGroup = null, codeShown = null, detailsOpen = false, detailTab = 'capabilities';
+let lastEvent = 0, toolGroup = null, codeShown = null, busShown = null, detailsOpen = false, detailTab = 'capabilities';
 function stopAgent() {}
 const saved = [];
 store = (key, value) => saved.push([key, JSON.parse(JSON.stringify(value))]);

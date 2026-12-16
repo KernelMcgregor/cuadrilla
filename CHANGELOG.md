@@ -27,6 +27,10 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   for each, how many messages it sent and received during that work, its contract questions
   and whether it spent its blocking messages; every message is in full in a `messages.md`
   file the notification names ([agents.md](docs/agents.md#notifications)).
+- The message bus in the dashboard. **Messages** in an agent's header shows its team's
+  messages as a thread, with each one waiting, delivered or withdrawn; the routes
+  `/api/agents/<id>/inbox` and `/api/teams/<lead-id>/messages` serve them
+  ([usage.md](docs/usage.md#dashboard)).
 - File ownership in a shared worktree. `spawn_agent` takes `owned_paths`, the paths a worker
   may edit in the worktree it shares with its lead; Write and Edit outside them are refused as
   they happen, with the reason (Claude only, by a `PreToolUse` hook)
