@@ -9,6 +9,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from conftest import SLOW_START_SECONDS
 
 from agentd.loadout import Loadout
 from agentd.models import Agent, Event, Usage
@@ -506,7 +507,7 @@ def fake_claude(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         monkeypatch.setenv("PATH", f"{script.parent}{os.pathsep}{os.environ['PATH']}")
         return out
 
-    monkeypatch.setattr(claude, "MODEL_LIST_TIMEOUT", 5)  # an answering script takes ~0.1 s
+    monkeypatch.setattr(claude, "MODEL_LIST_TIMEOUT", SLOW_START_SECONDS)
     return install
 
 

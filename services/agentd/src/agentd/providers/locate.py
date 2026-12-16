@@ -187,14 +187,16 @@ def probe(
     executable: str,
     version_args: tuple[str, ...] = ("--version",),
     login_args: tuple[str, ...] | None = None,
-    timeout: float = PROBE_SECONDS,
+    timeout: float | None = None,
     logged_in: Callable[[str], bool | str | None] | None = None,
 ) -> Probe:
     """Whether `executable` is there and answers `version_args`; with `login_args`, whether
     that command exits 0 (logged in). `logged_in`: reads that command's output as well
     (False: not logged in; a text: it lists no login, but one it does not see may still
     work, so the status is `unknown` with that text as the reason; None: it cannot tell,
-    the login counts as not checked). Runs nothing else."""
+    the login counts as not checked). `timeout`: per command, PROBE_SECONDS when None.
+    Runs nothing else."""
+    timeout = PROBE_SECONDS if timeout is None else timeout
     path, on_path = find(executable)
     if path is None:
         return Probe(NOT_INSTALLED, None, None, not_found(executable))
