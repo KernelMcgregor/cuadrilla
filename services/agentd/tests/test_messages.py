@@ -7,8 +7,10 @@ from pathlib import Path
 
 import pytest
 from test_store import OLD_SCHEMA, columns
+from typer.testing import CliRunner
 
-from agentd import messages
+from agentd import cli, messages
+from agentd.models import MESSAGE
 from agentd.service import Orchestrator, OrchestratorError
 from agentd.store import Store
 
@@ -115,6 +117,82 @@ def test_team_listing_has_every_message_of_one_team(store: Store) -> None:
 
     assert [message.id for message in listed] == [waiting.id, delivered.id, withdrawn.id]
     assert messages.team_listing(store, "lead-3") == []
+
+
+def test_withdraw_all_takes_back_the_waiting_messages_to_and_from_an_agent(store: Store) -> None:
+    to_it, from_it = post(store, recipient="w-1", sender_id="w-2"), post(store)
+    read, others = post(store), post(store, recipient="w-3", sender_id="w-2")
+    messages.mark_delivered(store, [read.id], run_id=7)
+
+    assert messages.withdraw_all(store, "w-1") == 2
+
+    assert messages.get(store, to_it.id).withdrawn_at  # type: ignore[union-attr]
+    assert messages.get(store, from_it.id).withdrawn_at  # type: ignore[union-attr]
+    for kept in (read, others):
+        assert messages.get(store, kept.id).withdrawn_at is None  # type: ignore[union-attr]
+    assert messages.withdraw_all(store, "w-1") == 0  # once only
+
+
+def test_delete_project_deletes_every_message_of_one_project(store: Store) -> None:
+    waiting, read, withdrawn = post(store), post(store), post(store)
+    messages.mark_delivered(store, [read.id], run_id=7)
+    messages.withdraw(store, withdrawn.id)
+    elsewhere = post(store, project="q")
+
+    assert messages.delete_project(store, "p") == [waiting.id, read.id, withdrawn.id]
+
+    assert messages.team_listing(store, "lead-1") == [messages.get(store, elsewhere.id)]
+    assert messages.delete_project(store, "p") == []
+
+
+def test_removing_an_agent_withdraws_its_waiting_messages(orch: Orchestrator, project: str) -> None:
+    gone = orch.create_agent(project, name="gone", worktree=False)
+    stays = orch.create_agent(project, name="stays", worktree=False)
+    to_gone = orch.post_message(stays.id, gone.id, "Still there?", project=project)
+    read = orch.post_message(gone.id, stays.id, "Read this", project=project)
+    orch.mark_messages_delivered([read.id], run_id=3)
+    taken = orch.post_message(gone.id, stays.id, "Taken", project=project)
+    run = orch.store.add_run(stays.id, "work")
+    assert orch.store.take_turn(run, MESSAGE) is True  # a starting turn of `stays` holds it
+    from_gone = orch.post_message(gone.id, stays.id, "Over to you", project=project)
+    orch.archive(gone.id)
+
+    orch.remove(gone.id)
+
+    assert orch.inbox(gone.id) == [] and [m.id for m in orch.inbox(stays.id)] == [taken.id]
+    assert [m.id for m in messages.delivered_by(orch.store, run.id)] == [taken.id]
+    assert messages.get(orch.store, to_gone.id).withdrawn_at  # type: ignore[union-attr]
+    assert messages.get(orch.store, from_gone.id).withdrawn_at  # type: ignore[union-attr]
+    assert messages.get(orch.store, read.id).withdrawn_at is None  # type: ignore[union-attr]
+
+
+def test_removing_a_project_deletes_its_messages(orch: Orchestrator, project: str) -> None:
+    lead = orch.create_agent(project, name="lead", worktree=False)
+    worker = orch.create_agent(project, name="worker", worktree=False)
+    sent = [
+        orch.post_message(lead.id, worker.id, "Start", project=project, team_lead_id=lead.id),
+        orch.post_message(worker.id, lead.id, "Done", project=project, team_lead_id=lead.id),
+    ]
+    elsewhere = orch.post_message("w-1", "w-2", "Not this one", project="other")
+    for agent in (lead, worker):
+        orch.archive(agent.id)
+
+    result = orch.remove_project(project, [lead.id, worker.id])
+
+    assert result["messages"] == [message.id for message in sent]
+    assert all(messages.get(orch.store, message.id) is None for message in sent)
+    assert messages.get(orch.store, elsewhere.id) == elsewhere
+
+
+def test_project_rm_names_the_deleted_messages(orch: Orchestrator, project: str) -> None:
+    gone = orch.create_agent(project, name="gone", worktree=False)
+    orch.post_message("w-1", gone.id, "Hello", project=project)
+    orch.archive(gone.id)
+
+    result = CliRunner().invoke(cli.app, ["project", "rm", project, "--yes"])
+
+    assert result.exit_code == 0, result.output
+    assert f"removed {project} (1 message deleted)" in result.output
 
 
 def test_the_facade_reaches_the_messages(store: Store) -> None:

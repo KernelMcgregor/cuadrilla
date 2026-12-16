@@ -1523,7 +1523,7 @@ function removeProject(project) {
   };
   confirmDialog({
     title: `Remove project ${project.name}?`,
-    text: 'The registration, its settings, board items and decisions are removed; the repository and its branches are not touched. '
+    text: 'The registration, its settings, board items, decisions and messages are removed; the repository and its branches are not touched. '
       + 'Agents that are not archived must be archived first, and archived ones with unmerged or uncommitted work deleted by hand.',
     ok: 'Remove',
     action: async () => {

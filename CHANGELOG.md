@@ -16,7 +16,8 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   blocking messages ([agents.md](docs/agents.md#messages)).
 - Message delivery. Waiting messages are put at the start of the recipient's next turn,
   each exactly once; a blocking message starts a turn, and one to a worker that has finished
-  its task goes to its lead ([agents.md](docs/agents.md#messages)).
+  its task goes to its lead ([agents.md](docs/agents.md#messages)). Deleting an agent
+  withdraws its waiting messages, and removing a project deletes its messages.
 - A digest of team messages for leads. When a lead's agents finish, the notification lists,
   for each, how many messages it sent and received during that work, its contract questions
   and whether it spent its blocking messages; every message is in full in a `messages.md`
