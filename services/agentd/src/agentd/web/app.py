@@ -37,6 +37,7 @@ from ..service import (
     OrchestratorError,
 )
 from ..settings import (
+    ADVISOR_PROVIDER,
     ARCHIVE_AFTER,
     ARCHIVE_AFTER_DEFAULT,
     COMPACT_AT,
@@ -188,6 +189,7 @@ def state(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
         "compact_at_default": COMPACT_AT_DEFAULT,
         "compact_at_key": COMPACT_AT,
         "role_models_key": ROLE_MODELS,
+        "advisor_providers": [ADVISOR_PROVIDER],  # the per-role tab's advisor field
         "settings": {
             "global": orch.settings(),
             "projects": {p.name: orch.settings(p.name) for p in orch.projects()},

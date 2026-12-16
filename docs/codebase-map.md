@@ -197,10 +197,10 @@ uses only the facade.
 
 | What | Where |
 | --- | --- |
-| The routes | [`web/app.py:574`](../services/agentd/src/agentd/web/app.py#L574) `Route("/", index)` |
-| The polled state of everything | [`web/app.py:159`](../services/agentd/src/agentd/web/app.py#L159) `state` |
-| Spawn an agent | [`web/app.py:313`](../services/agentd/src/agentd/web/app.py#L313) `spawn_agent` |
-| Message an agent | [`web/app.py:331`](../services/agentd/src/agentd/web/app.py#L331) `message_agent` |
+| The routes | [`web/app.py:576`](../services/agentd/src/agentd/web/app.py#L576) `Route("/", index)` |
+| The polled state of everything | [`web/app.py:160`](../services/agentd/src/agentd/web/app.py#L160) `state` |
+| Spawn an agent | [`web/app.py:315`](../services/agentd/src/agentd/web/app.py#L315) `spawn_agent` |
+| Message an agent | [`web/app.py:333`](../services/agentd/src/agentd/web/app.py#L333) `message_agent` |
 | The agent view the page and tools show | [`core/views.py:81`](../services/agentd/src/agentd/core/views.py#L81) `view` |
 
 The board and code views have their own route lists in `web/board_api.py` and

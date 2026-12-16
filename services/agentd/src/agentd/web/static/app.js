@@ -2693,7 +2693,7 @@ function roleModelsBox(scope, data) {
     + 'A task’s workflow still sets its own roles. Empty fields inherit.'));
   const global = scope ? state.settings.global?.[key] || {} : {};
   let count = 0;
-  const addRow = (role = '', providerName = state.providers[0]?.name || 'claude', values = {}) => {
+  const addRow = (role = '', providerName = state.providers[0]?.name || '', values = {}) => {
     const n = count++, row = el('div', 'tier-row role-model-row');
     const field = (tag, name, label) => {
       const node = el(tag, 'input'); node.name = `roleModel.${n}.${name}`;
@@ -2713,7 +2713,7 @@ function roleModelsBox(scope, data) {
       model.placeholder = base.model ? `${base.model} (global)` : 'model';
       options(effort, [['', base.effort ? `${base.effort} (global)` : 'effort'], ...(p.efforts || []).map(e => [e, e])],
         effort.value || values.effort || '');
-      advisor.disabled = providerField.value !== 'claude';
+      advisor.disabled = !(state.advisor_providers || []).includes(providerField.value);
       advisor.placeholder = advisor.disabled ? 'no advisor' : base.advisor ? `${base.advisor} (global)` : 'advisor';
       if (advisor.disabled) advisor.value = '';
     };

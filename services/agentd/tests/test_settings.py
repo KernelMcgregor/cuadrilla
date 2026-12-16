@@ -470,5 +470,8 @@ def test_the_settings_dialog_has_a_per_role_tab(orch: Orchestrator) -> None:
     script = (Path(settings.__file__).parent / "web" / "static" / "app.js").read_text()
     client = TestClient(app, base_url="http://localhost")
 
-    assert client.get("/api/state").json()["role_models_key"] == settings.ROLE_MODELS
-    assert "add('roles', roleModelsBox(" in script
+    state = client.get("/api/state").json()
+
+    assert state["role_models_key"] == settings.ROLE_MODELS
+    assert state["advisor_providers"] == [settings.ADVISOR_PROVIDER]
+    assert "add('roles', roleModelsBox(" in script  # its behaviour: test_dashboard_providers.py
