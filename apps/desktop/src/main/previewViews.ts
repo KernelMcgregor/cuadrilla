@@ -57,6 +57,10 @@ function previewSession(dir: string): Session {
     const to = (details: WebRequest) =>
       details.webContentsId === undefined ? undefined : viewEvents.get(details.webContentsId);
     ses.webRequest.onSendHeaders((details) => to(details)?.requestStarted(requestOf(details)));
+    // A redirect ends one hop; the next hop starts again under the same id.
+    ses.webRequest.onBeforeRedirect((details) =>
+      to(details)?.requestEnded({ ...requestOf(details), status: details.statusCode }),
+    );
     ses.webRequest.onCompleted((details) =>
       to(details)?.requestEnded({ ...requestOf(details), status: details.statusCode }),
     );

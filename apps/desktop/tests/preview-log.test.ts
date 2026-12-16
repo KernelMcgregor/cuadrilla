@@ -56,6 +56,18 @@ describe("TabLog", () => {
     ]);
   });
 
+  it("shows each hop of a redirect, which keeps the request's id, as a row of its own", () => {
+    const log = new TabLog();
+    log.requestStarted(request(4, { timestamp: 1_000 }));
+    log.requestEnded({ ...request(4, { timestamp: 1_002 }), status: 302 });
+    log.requestStarted(request(4, { url: "http://localhost:3000/login", timestamp: 1_003 }));
+    log.requestEnded({ ...request(4, { url: "http://localhost:3000/login", timestamp: 1_010 }), status: 200 });
+    expect(log.snapshot().network.map(({ url, status, time }) => [url, status, time])).toEqual([
+      ["http://localhost:3000/api/4", 302, 2],
+      ["http://localhost:3000/login", 200, 7],
+    ]);
+  });
+
   it("records a failed request's error", () => {
     const log = new TabLog();
     log.requestStarted(request(3));
