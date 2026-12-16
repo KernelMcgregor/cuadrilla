@@ -201,18 +201,34 @@ def system_prompt(
     return f"{prompt}\n\n{workflow}" if workflow else prompt
 
 
-def routed_skills(store: Store, run_id: int, agent: Agent) -> tuple[str, tuple[str, ...]]:
+def routed_skills(
+    store: Store, run_id: int, agent: Agent, *, lead: bool = False
+) -> tuple[str, tuple[str, ...]]:
     """For an agent whose skills are routed (agents.skills): the system prompt section that
     preloads them, and every other skill of its working directory, to hide. Logs what was
-    routed and its size against every skill's. ("", ()) for an agent without routing."""
-    if agent.skills is None:
+    routed and its size against every skill's. A `lead` also gets the LEAD_SKILLS its working
+    directory can route (skill_routing.py), never hidden. ("", ()) for an agent without
+    routing or lead skills."""
+    if agent.skills is None and not lead:
         return "", ()
-    chosen = json.loads(agent.skills)
     cwd = Path(agent.cwd)
     registry = skill_registry.scan(cwd)
+    routable = skill_routing.routable(registry)
+    extra = [name for name in skill_routing.LEAD_SKILLS if name in routable] if lead else []
     claude = getattr(providers.PROVIDERS.get(agent.provider), "claude_skills", False)
-    loaded = skill_routing.preload(cwd, registry, chosen, claude=claude)
-    every = skill_routing.tokens(registry, skill_routing.routable(registry).keys())
+    if agent.skills is None:
+        loaded = skill_routing.preload(
+            cwd, registry, extra, header=skill_routing.LEAD_HEADER, claude=claude
+        )
+        if not loaded.names:
+            return "", ()
+        note = f"skills preloaded for a lead: {', '.join(loaded.names)} ({loaded.tokens} tokens)"
+        store.add_event(run_id, agent.id, "info", note)
+        return f"\n\n{loaded.text}", ()
+    chosen = json.loads(agent.skills)
+    names = list(dict.fromkeys([*chosen, *extra]))
+    loaded = skill_routing.preload(cwd, registry, names, claude=claude)
+    every = skill_routing.tokens(registry, routable.keys())
     names = ", ".join(loaded.names) or "none"
     note = f"skills routed: {names} ({loaded.tokens} of {every} tokens)"
     if missing := [name for name in chosen if name not in loaded.names]:
@@ -293,7 +309,7 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
     # Every kind of turn, compactions too: one is a turn of the same session, and the same
     # tools keep its prompt cache (an "off" wiring must reach it as well).
     granted = capabilities.resolve(store, agent)
-    preloaded, hidden = routed_skills(store, run.id, agent)
+    preloaded, hidden = routed_skills(store, run.id, agent, lead=role.lead)
     # Every process the CLI starts inherits this mark, also those that leave its session.
     token = f"{run.id}-{uuid.uuid4().hex}"
     mark = f"{TURN_ENV}={token}"

@@ -7,6 +7,9 @@ of the agent's owned paths, when it shares a tag with the ones the lead named, w
 named it. The chosen skills' full text is preloaded into the agent's system prompt; the
 provider hides the others (providers/claude.py). A Claude agent also gets the Claude-only
 frontmatter of a vendored skill's overlay (skills.py).
+
+A lead also gets LEAD_SKILLS preloaded on every turn, when its project can route them, and
+hides nothing for them.
 """
 
 from __future__ import annotations
@@ -27,6 +30,13 @@ PRELOAD_HEADER = (
     "## Skills\n\n"
     "These skills were chosen for your part of the task, and their full text is below. "
     "Follow them where they apply. Other skills are not available to you."
+)
+# Superpowers gives using-superpowers to every session through a session hook, which is not
+# vendored; openfleet gives it to leads only, never to workers (build plan, M2).
+LEAD_SKILLS = ("using-superpowers",)
+LEAD_HEADER = (
+    "## Skills\n\nThese skills are preloaded for every lead, and their full text is below. "
+    "Follow them where they apply."
 )
 
 
@@ -96,6 +106,7 @@ def preload(
     registry: skills.Registry,
     names: Sequence[str],
     user_dir: Path | None = None,
+    header: str = PRELOAD_HEADER,
     claude: bool = False,
 ) -> Preload:
     """The system prompt section holding these skills' full text. A name no longer in the
@@ -103,7 +114,7 @@ def preload(
     vendored skill with a `claude_overlay` comes with its frontmatter, the overlay merged in."""
     user_dir = config.claude_user_dir() / "skills" if user_dir is None else Path(user_dir)
     candidates = routable(registry)
-    parts = [PRELOAD_HEADER]
+    parts = [header]
     loaded = []
     for name in names:
         skill = candidates.get(name)

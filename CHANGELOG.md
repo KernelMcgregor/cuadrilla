@@ -18,6 +18,9 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   `vendor.toml` merged into its frontmatter; other providers get the skill as it is. The
   skill registry lists the table as `claude_overlay`, and a bad one under `problems`
   ([configuration.md](docs/configuration.md#skill-registry)).
+- Leads start each turn with superpowers' `using-superpowers` skill preloaded, when the project
+  can route it (a reviewed vendored copy, or a repo or user one); workers never get it
+  ([configuration.md](docs/configuration.md#skill-routing)).
 - Workflow files: YAML files in a repo's `.agents/workflows/`, in `~/.agents/workflows/` or
   built in that set a task's roles and models, team, message bus policy, gates, review and
   finish, checked against a JSON Schema when they load. An unknown model, a lead weaker than
