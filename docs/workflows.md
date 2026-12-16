@@ -153,6 +153,10 @@ reason:
   than the workflow's `worker` model.
 
 Agents outside a task, such as a worker started by the orchestrator, have no team limits.
+The lead's `## Workflow` section states them on a `Team` line, for example "at most 6
+sub-agents at once; a hard slice may go to `hard-worker` (opus)", so that the built-in
+`lead-task` skill sizes the team within them
+([configuration.md](configuration.md#skill-routing)).
 
 ### Message bus
 
@@ -181,7 +185,9 @@ section that states the questions and pull request gates:
   assumption under `## Questions and answers` in its plan. Checking memory before asking comes
   with the question gate of Milestone 3.
 - `plan`: `true` starts the lead in plan mode, and its plan waits for your approval
-  ([plans.md](plans.md)); `false` (the default when it is missing) starts it working. Plan
+  ([plans.md](plans.md)); `false` (the default when it is missing) starts it working, and
+  the `## Workflow` section names the file it writes its plan to,
+  `.agents/tasks/<task>/plans/<task>-plan.md`, before it spawns anyone. Plan
   mode needs a provider that can hold a plan for review (Claude): a lead on another one starts
   without the gate.
 - `pr`: `true` (the default) has the lead ask you with `request_decision` before it opens a

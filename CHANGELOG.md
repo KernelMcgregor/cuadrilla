@@ -9,6 +9,13 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- Leads size their team with a built-in `lead-task` skill, preloaded on every lead's turn in
+  any project: read the issue, the knowledge base and memory; one worker for small work, two
+  or three on separate paths for large work; owned paths, done conditions and contract files
+  per slice; the workflow's worker model by default and `hard-worker` only for hard slices;
+  the plan with why each agent exists; and a brief template for each worker. A project's own
+  `lead-task` replaces it. The lead's `## Workflow` section now states the team limits, and,
+  without a plan gate, the file the plan goes to.
 - Per-role models in the settings. `openfleet config set --role ROLE` sets a role's model,
   effort and Claude advisor per provider, globally or with `-p` for one project, without copying
   the role file; the values win over the role file's and the tier's. `openfleet config show`

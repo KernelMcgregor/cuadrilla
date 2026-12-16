@@ -53,7 +53,12 @@ def turn(orch: Orchestrator, agent_id: str, prompt: str | None = None):
 
 
 def infos(orch: Orchestrator, agent_id: str) -> list[str]:
-    return [event.text for event in orch.store.events(agent_id) if event.kind == "info"]
+    """The agent's info events, but the note on the skills a lead's turn preloads."""
+    return [
+        event.text
+        for event in orch.store.events(agent_id)
+        if event.kind == "info" and not event.text.startswith("skills preloaded for a lead:")
+    ]
 
 
 def launches(cwd: str) -> list[str]:

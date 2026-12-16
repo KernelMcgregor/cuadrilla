@@ -8,7 +8,7 @@ import pytest
 from fakeprovider import FakeClaude, FakeCodex, claude_runs, codex_runs
 from test_skills import basic, write_skill
 
-from agentd import config, mcp_server, providers, skill_routing, skills
+from agentd import config, mcp_server, plan_guard, providers, skill_routing, skills
 from agentd.errors import OrchestratorError
 from agentd.loadout import Loadout
 from agentd.models import RunStatus
@@ -454,7 +454,8 @@ def test_a_leads_turn_preloads_using_superpowers_and_hides_nothing(
     assert orch.agent(lead.id).skills is None
     infos = [event.text for event in orch.store.events(lead.id) if event.kind == "info"]
     assert any(
-        re.match(r"skills preloaded for a lead: using-superpowers \(\d+ tokens\)", t) for t in infos
+        re.match(r"skills preloaded for a lead: using-superpowers, lead-task \(\d+ tokens\)", t)
+        for t in infos
     )
 
 
@@ -492,4 +493,75 @@ def test_a_lead_gets_no_using_superpowers_the_project_cannot_route(
 
     system, _ = turn_of(orch, lead.id)
 
-    assert "using-superpowers" not in system and "## Skills" not in system
+    assert "using-superpowers" not in system
+    assert "### lead-task" in system  # built in: every project can route it
+
+
+# lead-task: built into agentd, preloaded for every lead
+
+
+def test_the_built_in_lead_task_skill_reads_without_problems() -> None:
+    registry = skill_routing.with_built_in(skills.Registry())
+
+    (skill,) = [s for s in registry.skills if s.name == "lead-task"]
+    assert skill.source == {"kind": "built-in"} and skill.trust == "yours"
+    assert skill.description and skill.tokens < 2500
+    assert registry.problems == []
+
+
+def test_the_lead_task_skill_covers_sizing_slices_models_the_plan_and_briefs() -> None:
+    (skill,) = skill_routing.with_built_in(skills.Registry()).skills
+    text = skills.body(skill_routing.location(skill, Path("."), Path(".")))
+
+    for section in plan_guard.SECTIONS:
+        assert f"## {section}" in text, section
+    for term in ("owned_paths", "after", "hard-worker", "one worker", "contract", "spawn_agent"):
+        assert term in text, term
+    for heading in ("Goal:", "Context:", "Owned paths:", "Done when:", "Report:"):
+        assert heading in text, heading
+
+
+def test_a_project_or_user_copy_wins_over_the_built_in_one(app: Path, user_dir: Path) -> None:
+    repo(app, "lead-task", body="Our own way to plan.\n")
+
+    registry = skill_routing.with_built_in(scan(app, user_dir))
+    loaded = skill_routing.preload(app, registry, ["lead-task"], user_dir=user_dir)
+
+    assert skill_routing.routable(registry)["lead-task"].source["kind"] == "repo"
+    assert "Our own way to plan." in loaded.text
+
+
+def test_an_unreviewed_vendored_copy_leaves_the_built_in_one(app: Path, user_dir: Path) -> None:
+    vendored(app, "lead-task", reviewed=False, body="Not reviewed.\n")
+
+    registry = skill_routing.with_built_in(scan(app, user_dir))
+
+    assert skill_routing.routable(registry)["lead-task"].source["kind"] == "built-in"
+
+
+def test_a_leads_turn_preloads_lead_task_in_a_project_without_skills(
+    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(
+        "ORCH_PROVIDERS", "fake=fakeprovider:FakeProvider,claude=fakeprovider:FakeClaude"
+    )
+    monkeypatch.setitem(providers.PROVIDERS, "claude", FakeClaude())
+    lead = orch.create_agent(project, role="lead", provider="claude")
+
+    system, argv = turn_of(orch, lead.id)
+
+    assert "### lead-task" in system and "## Size the task" in system
+    assert "skillOverrides" not in (settings_of(argv) if "--settings" in argv else {})
+    infos = [event.text for event in orch.store.events(lead.id) if event.kind == "info"]
+    assert any(re.match(r"skills preloaded for a lead: lead-task \(\d+ tokens\)", t) for t in infos)
+
+
+def test_a_worker_never_gets_lead_task(orch: Orchestrator, claude: str) -> None:
+    plain = orch.create_agent(claude, provider="claude", worktree=False)
+    routed = orch.create_agent(claude, provider="claude", worktree=False, owned_paths=[RENDERER])
+
+    plain_system, _ = turn_of(orch, plain.id)
+    routed_system, routed_argv = turn_of(orch, routed.id)
+
+    assert "lead-task" not in plain_system and "lead-task" not in routed_system
+    assert "lead-task" not in settings_of(routed_argv)["skillOverrides"]

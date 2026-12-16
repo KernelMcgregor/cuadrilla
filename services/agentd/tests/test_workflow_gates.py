@@ -25,8 +25,14 @@ def claude(orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch) ->
     return project
 
 
-def gated(orch: Orchestrator, project: str, provider: str = "claude", **gates: object) -> str:
-    """A lead of the workflow `gated`, with these `gates`; returns its id."""
+def gated(
+    orch: Orchestrator,
+    project: str,
+    provider: str = "claude",
+    team: dict | None = None,
+    **gates: object,
+) -> str:
+    """A lead of the workflow `gated`, with these `gates` (and `team`); returns its id."""
     folder = Path(orch.project(project).path) / ".agents" / "workflows"
     folder.mkdir(parents=True, exist_ok=True)
     data = {
@@ -34,6 +40,7 @@ def gated(orch: Orchestrator, project: str, provider: str = "claude", **gates: o
         "description": "Gates to test.",
         "roles": {"lead": {"model": "opus"}, "worker": {"model": "sonnet"}},
         "gates": gates,
+        **({"team": team} if team is not None else {}),
     }
     (folder / "gated.yaml").write_text(yaml.safe_dump(data))
     return orch.create_agent(
@@ -109,6 +116,51 @@ def test_the_brief_tells_the_lead_to_assume_and_open_the_pr(
 
     assert "write each assumption you made under `## Questions and answers`" in brief
     assert "open it when the work is checked, without asking" in brief
+
+
+def test_without_the_plan_gate_the_brief_names_the_plan_file(
+    orch: Orchestrator, project: str
+) -> None:
+    lead = gated(orch, project, provider="fake", plan=False)
+
+    brief = task_workflow.brief(orch.store, orch.agent(lead))
+
+    assert f"write it to `./.agents/tasks/{lead}/plans/{lead}-plan.md`" in brief
+
+
+def test_with_the_plan_gate_the_brief_names_no_plan_file(orch: Orchestrator, claude: str) -> None:
+    lead = gated(orch, claude, plan=True)
+
+    brief = task_workflow.brief(orch.store, orch.agent(lead))
+
+    assert "Plan: your plan waits for the user's approval (plan mode)." in brief
+    assert "-plan.md" not in brief
+
+
+def test_the_brief_gives_the_default_workflows_team_limits(
+    orch: Orchestrator, project: str
+) -> None:
+    lead = orch.create_agent(project, role="lead", provider="fake", worktree=False)
+
+    brief = task_workflow.brief(orch.store, orch.agent(lead.id))
+
+    assert (
+        "- Team: at most 6 sub-agents at once; a hard slice may go to `hard-worker` (opus)."
+        in brief
+    )
+
+
+def test_the_brief_says_when_no_hard_slice_worker_is_allowed(
+    orch: Orchestrator, project: str
+) -> None:
+    team = {"hard_slice_worker": False}
+    lead = gated(orch, project, provider="fake", team=team)
+
+    brief = task_workflow.brief(orch.store, orch.agent(lead))
+
+    assert (
+        "- Team: no limit on sub-agents; no hard-slice worker: every worker runs sonnet." in brief
+    )
 
 
 def test_only_a_task_lead_gets_the_gates(orch: Orchestrator, project: str) -> None:

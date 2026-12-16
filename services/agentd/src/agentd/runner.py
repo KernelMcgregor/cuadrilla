@@ -206,13 +206,15 @@ def routed_skills(
 ) -> tuple[str, tuple[str, ...]]:
     """For an agent whose skills are routed (agents.skills): the system prompt section that
     preloads them, and every other skill of its working directory, to hide. Logs what was
-    routed and its size against every skill's. A `lead` also gets the LEAD_SKILLS its working
-    directory can route (skill_routing.py), never hidden. ("", ()) for an agent without
-    routing or lead skills."""
+    routed and its size against every skill's. A `lead` also gets the LEAD_SKILLS it can
+    route, its working directory's or built in (skill_routing.py), never hidden. ("", ()) for
+    an agent without routing or lead skills."""
     if agent.skills is None and not lead:
         return "", ()
     cwd = Path(agent.cwd)
     registry = skill_registry.scan(cwd)
+    if lead:
+        registry = skill_routing.with_built_in(registry)
     routable = skill_routing.routable(registry)
     extra = [name for name in skill_routing.LEAD_SKILLS if name in routable] if lead else []
     claude = getattr(providers.PROVIDERS.get(agent.provider), "claude_skills", False)
