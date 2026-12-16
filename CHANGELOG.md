@@ -31,6 +31,9 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   may edit in the worktree it shares with its lead; Write and Edit outside them are refused as
   they happen, with the reason (Claude only, by a `PreToolUse` hook)
   ([agents.md](docs/agents.md#dependencies-and-results)).
+- Owned paths for roles. A role file's new `owns` key gives its agents owned paths, which a
+  spawn's `owned_paths` may only narrow; the packaged `curator` now owns `.knowledge/`, and
+  its edits anywhere else are refused ([configuration.md](docs/configuration.md#owned-paths)).
 - Per-role models and the advisor. A role file's `model` and new `effort` now win over the
   tier settings (for agents of the role's provider), and its new `advisor` field turns on
   Claude Code's advisor tool with that model (`--advisor`). New packaged roles: `explorer`

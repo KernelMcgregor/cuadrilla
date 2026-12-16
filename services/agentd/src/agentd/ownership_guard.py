@@ -59,6 +59,20 @@ def check_owned(paths: Sequence[str]) -> list[str]:
     return clean
 
 
+def outside(paths: Sequence[str], within: Sequence[str]) -> list[str]:
+    """The checked `paths` that do not lie inside one of the checked `within`, compared as
+    written (normalized); the guard resolves links when a tool writes."""
+    roots = [os.path.normpath(root) for root in within]
+    return [
+        path
+        for path in paths
+        if not any(
+            (normal := os.path.normpath(path)) == root or normal.startswith(root + os.sep)
+            for root in roots
+        )
+    ]
+
+
 def refusal(call: Any, root: str, owned: Sequence[str]) -> str | None:
     """Why this tool call must not run, or None when it writes inside an owned path."""
     if not isinstance(call, dict) or call.get("hook_event_name") != "PreToolUse":

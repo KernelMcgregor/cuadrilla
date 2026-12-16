@@ -15,6 +15,10 @@ Frontmatter keys (all optional):
   output_schema  a JSON Schema file for the final answer when an agent hands off to another
                (MCP spawn_agent/send_message); looked up like roles, first hit wins.
                `none` or absent: free text
+  owns         `src/api/, docs/api.md`: the only paths, relative to the agent's working
+               directory, that its file-writing tools may change (ownership_guard.py); used
+               when a spawn names no `owned_paths`, which may only narrow them. Absent: no
+               restriction. Only a provider that enforces ownership can run the role
 
 Loadout keys (`tools`, `mcp`, `setting_sources`, `slash_commands`, `codex_user_config`,
 `opencode_user_config`, `memory`, `tool_search`) declare what the agent loads besides this
@@ -49,6 +53,7 @@ class Role:
     loadout: dict[str, str] = field(default_factory=dict)  # declared loadout keys only
     source: str = ""  # the role file, for error messages
     output_schema: str | None = None  # schema file name; None: free text
+    owns: list[str] | None = None  # owned paths as written, checked at spawn; None: no limit
 
 
 class SchemaError(Exception):
@@ -132,6 +137,8 @@ def _parse(name: str, text: str, source: str) -> Role:
         output_schema=None
         if meta.get("output_schema", "none").lower() in ("", "none")
         else meta["output_schema"],
+        # Present but empty stays a list, refused at spawn rather than read as "unrestricted".
+        owns=[path.strip() for path in meta["owns"].split(",")] if "owns" in meta else None,
     )
 
 
