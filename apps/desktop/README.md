@@ -111,7 +111,7 @@ forward and reload. The device menu shows the page at a phone's, a tablet's or a
 
 The browser is an add-on: the Preview tab shows only when an agent's worktree has a
 `.claude/launch.json` (its dev servers, [configuration.md](../../docs/configuration.md#dev-servers-claudelaunchjson)),
-or while a preview tab is open, one an agent opened say (`src/renderer/preview/shown.ts`). Hidden,
+or while a preview tab is open, one an agent opened, say (`src/renderer/preview/shown.ts`). Hidden,
 it keeps its place in the saved layout and comes back there.
 
 The pages are kept by the main process (`src/main/previews.ts`): one `WebContentsView` per tab,
