@@ -217,6 +217,8 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Fixed
 
+- The Graph panel shows the checks of a GitLab merge request whose pipelines run as merged
+  results or on a merge train; they run on a merge ref, not the branch's head, and were missed.
 - The tabs of **Settings & usage** and of the Settings dialog switch again: only the panel of
   the active tab is shown. The agent's groups were all left visible, so a click or an arrow key
   changed the tab's highlight but not what was on screen; the Settings dialog rebuilt its strip

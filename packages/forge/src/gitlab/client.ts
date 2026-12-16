@@ -43,7 +43,7 @@ export class GitLabClient {
     let page: string | null = "1";
     while (page && items.length < limit) {
       const response: { data: T[]; headers: Headers } = await this.send<T[]>("GET", path, {
-        query: { ...query, per_page: PAGE, page },
+        query: { ...query, per_page: Math.min(PAGE, limit), page },
       });
       items.push(...response.data);
       page = response.headers.get("x-next-page") || null;

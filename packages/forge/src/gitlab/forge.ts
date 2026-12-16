@@ -195,11 +195,12 @@ export class GitLabForge implements Forge {
 
   // -- checks -----------------------------------------------------------------------------------
 
-  /** The jobs of the commit's latest pipeline; none when it has no pipeline. */
+  /**
+   * The jobs of the commit's latest pipeline, or else of the latest pipeline of the merge request
+   * it heads; none when neither has one.
+   */
   async listChecks(repo: RepoRef, sha: string): Promise<Check[]> {
-    const [pipeline] = await this.api.request<{ id: number }[]>("GET", `${project(repo)}/pipelines`, {
-      query: { sha, order_by: "id", sort: "desc", per_page: 1 },
-    });
+    const pipeline = (await this.latestPipeline(repo, sha)) ?? (await this.latestMergeRequestPipeline(repo, sha));
     if (!pipeline) {
       return [];
     }
@@ -227,6 +228,35 @@ export class GitLabForge implements Forge {
 
   private rawMergeRequest(repo: RepoRef, number: number): Promise<map.RawMergeRequest> {
     return this.api.request("GET", `${project(repo)}/merge_requests/${number}`);
+  }
+
+  private async latestPipeline(repo: RepoRef, sha: string): Promise<{ id: number } | undefined> {
+    const [pipeline] = await this.api.request<{ id: number }[]>("GET", `${project(repo)}/pipelines`, {
+      query: { sha, order_by: "id", sort: "desc", per_page: 1 },
+    });
+    return pipeline;
+  }
+
+  /**
+   * Merged-results and merge-train pipelines run on a merge ref's SHA, not the head's: find them
+   * through the merge request whose current head is the commit. That endpoint takes no sort and
+   * lists newest first.
+   */
+  private async latestMergeRequestPipeline(repo: RepoRef, sha: string): Promise<{ id: number } | undefined> {
+    const mrs = await this.api.request<map.RawMergeRequest[]>(
+      "GET",
+      `${project(repo)}/repository/commits/${sha}/merge_requests`,
+    );
+    const mr = mrs.find((m) => m.state === "opened" && m.sha === sha);
+    if (!mr) {
+      return undefined;
+    }
+    const [pipeline] = await this.api.request<{ id: number }[]>(
+      "GET",
+      `${project(repo)}/merge_requests/${mr.iid}/pipelines`,
+      { query: { per_page: 1 } },
+    );
+    return pipeline;
   }
 
   /** GitLab assigns by user id; the Forge speaks in logins. */
