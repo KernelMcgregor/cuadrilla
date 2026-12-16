@@ -46,8 +46,9 @@ naming the missing sections:
 
 ## Submitting
 
-Claude Code in plan mode first writes the plan to a file of its own in the task folder (a
-generated name such as `fix-the-login-redirect-<id>.md`). When the agent then calls
+Claude Code in plan mode first writes the plan to a file of its own in its `plansDirectory`,
+which the runner sets to the task folder (a generated name such as
+`fix-the-login-redirect-<id>.md`). When the agent then calls
 `ExitPlanMode`, a `PreToolUse` hook (`plan_guard.py`) holds the call. If
 the plan is complete, the hook writes it to the next `<agent id>-plan-<n>.md`, keeps an
 untouched copy next to it as `<agent id>-plan-<n>.submitted.md`, and tells the agent to end its
