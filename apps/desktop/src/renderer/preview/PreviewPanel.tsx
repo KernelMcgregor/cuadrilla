@@ -10,6 +10,7 @@ import { Menu, type MenuItem } from "../Menu";
 import type { LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { DEVICES } from "./devices";
+import { PreviewDrawer } from "./PreviewDrawer";
 
 interface Worktree {
   path: string;
@@ -293,6 +294,7 @@ export function PreviewPanel() {
           )
         )}
       </div>
+      {active !== null && <PreviewDrawer tab={active.id} />}
     </div>
   );
 }

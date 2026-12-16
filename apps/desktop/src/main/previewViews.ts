@@ -24,14 +24,45 @@ import {
 
 const prepared = new WeakSet<Session>();
 
+/** Each open view's events, by its `webContents` id: a session's requests are told to the tab
+ *  that made them. */
+const viewEvents = new Map<number, PreviewEvents>();
+
+interface WebRequest {
+  id: number;
+  method: string;
+  url: string;
+  resourceType: string;
+  timestamp: number;
+  webContentsId?: number;
+}
+
+const requestOf = ({ id, method, url, resourceType, timestamp }: WebRequest) => ({
+  id,
+  method,
+  url,
+  type: resourceType,
+  timestamp,
+});
+
 /** The session kept in `dir`, which grants a preview no permission: no camera, microphone,
- *  location, notifications or the like for whatever page a tab shows. */
+ *  location, notifications or the like for whatever page a tab shows. Its requests go to their
+ *  tabs' network logs; the listeners only watch, so no request waits for them. */
 function previewSession(dir: string): Session {
   mkdirSync(dir, { recursive: true });
   const ses = session.fromPath(dir);
   if (!prepared.has(ses)) {
     ses.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     ses.setPermissionCheckHandler(() => false);
+    const to = (details: WebRequest) =>
+      details.webContentsId === undefined ? undefined : viewEvents.get(details.webContentsId);
+    ses.webRequest.onSendHeaders((details) => to(details)?.requestStarted(requestOf(details)));
+    ses.webRequest.onCompleted((details) =>
+      to(details)?.requestEnded({ ...requestOf(details), status: details.statusCode }),
+    );
+    ses.webRequest.onErrorOccurred((details) =>
+      to(details)?.requestEnded({ ...requestOf(details), error: details.error }),
+    );
     prepared.add(ses);
   }
   return ses;
@@ -117,6 +148,10 @@ class ElectronView implements PreviewView {
       },
     });
     const contents = this.view.webContents;
+    viewEvents.set(contents.id, events);
+    contents.on("console-message", ({ level, message, sourceId, lineNumber }) =>
+      events.console({ level, message, source: sourceId, line: lineNumber }),
+    );
     contents.setWindowOpenHandler(({ url }) => {
       events.open(url);
       return { action: "deny" };
@@ -209,6 +244,7 @@ class ElectronView implements PreviewView {
     this.parent?.contentView.addChildView(this.view);
   }
   close(): void {
+    viewEvents.delete(this.view.webContents.id);
     this.moveTo(null);
     this.view.webContents.close();
   }
@@ -219,7 +255,8 @@ export interface ElectronPreviewDeps extends PreviewDeps {
   dispose(): void;
 }
 
-/** The preview's dependencies on `window`; `changed` gets the tabs after every change.
+/** The preview's dependencies on `window`; `changed` gets the tabs after every change, and
+ *  `logged` the id of a tab whose console or network log changed.
  *
  *  A tab that isn't shown lives in an offstage window: hidden, the size an agent's tab renders
  *  at. Without a window a page has nothing to render into on some systems (Linux), so an agent
@@ -227,6 +264,7 @@ export interface ElectronPreviewDeps extends PreviewDeps {
 export function previewDeps(
   window: () => BaseWindow | null,
   changed: (tabs: PreviewTab[]) => void,
+  logged: (id: string) => void,
 ): ElectronPreviewDeps {
   let offstage: BrowserWindow | null = null;
   const stage = (): BrowserWindow => {
@@ -253,6 +291,7 @@ export function previewDeps(
       (view as ElectronView).moveTo(stage());
     },
     changed,
+    logged,
     dispose() {
       if (offstage && !offstage.isDestroyed()) offstage.destroy();
       offstage = null;

@@ -556,3 +556,126 @@ button {
   flex: 1;
   min-height: 0;
 }
+
+/* The console and network drawer, under the page: its bar alone until a view is open. */
+.preview-drawer {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+}
+
+.preview-drawer[data-open="true"] {
+  height: 35%;
+  min-height: 120px;
+}
+
+.preview-drawer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px;
+}
+
+.preview-drawer-bar [role="tab"] {
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  padding: 2px 8px;
+  cursor: pointer;
+  color: var(--muted);
+  font: inherit;
+}
+
+.preview-drawer-bar [role="tab"][aria-selected="true"] {
+  background: var(--line);
+  color: var(--fg);
+}
+
+.preview-drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+
+.preview-console {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.preview-console li {
+  display: flex;
+  gap: 8px;
+  padding: 2px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.preview-console li[data-level="warning"] {
+  color: var(--busy);
+}
+
+.preview-console li[data-level="error"],
+.preview-network tr[data-failed="true"] {
+  color: var(--bad);
+}
+
+.preview-level {
+  flex: none;
+  width: 56px;
+  color: var(--muted);
+}
+
+.preview-message {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.preview-source {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.preview-network {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.preview-network th,
+.preview-network td {
+  padding: 2px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preview-network th:nth-child(1) {
+  width: 64px;
+}
+
+.preview-network th:nth-child(2) {
+  width: auto;
+}
+
+.preview-network th:nth-child(3) {
+  width: 120px;
+}
+
+.preview-network th:nth-child(4) {
+  width: 80px;
+}
+
+.preview-network th:nth-child(5) {
+  width: 72px;
+}

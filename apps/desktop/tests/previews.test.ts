@@ -76,6 +76,7 @@ function setup(prepare: (view: FakeView) => void = () => {}) {
   const views: FakeView[] = [];
   const shown: FakeView[] = [];
   const lists: PreviewTab[][] = [];
+  const logged: string[] = [];
   const deps: PreviewDeps = {
     createView(sessionDir, events) {
       const view = new FakeView(sessionDir, events);
@@ -93,8 +94,11 @@ function setup(prepare: (view: FakeView) => void = () => {}) {
     changed(tabs) {
       lists.push(tabs);
     },
+    logged(id) {
+      logged.push(id);
+    },
   };
-  return { manager: new PreviewManager(deps, HOME), views, shown, lists };
+  return { manager: new PreviewManager(deps, HOME), views, shown, lists, logged };
 }
 
 const AREA: Rect = { x: 300, y: 80, width: 900, height: 600 };
@@ -400,5 +404,46 @@ describe("agents' tabs", () => {
     const id = manager.open("/wt/a", "localhost:3000");
     expect(() => manager.share(id, "")).toThrow();
     expect(() => manager.share("p99", ALICE.agent)).toThrow(/no preview tab/);
+  });
+});
+
+describe("a tab's console and network log", () => {
+  const request = { method: "GET", url: "http://localhost:3000/api", type: "xhr" };
+
+  it("keeps what each tab's page logs and fetches, apart from the other tabs'", () => {
+    const { manager, views, logged } = setup();
+    const first = manager.open("/wt/a", "localhost:3000");
+    const second = manager.open("/wt/a", "localhost:3000");
+    views[0].events.console({ level: "info", message: "hello", source: "app.js", line: 3 });
+    views[1].events.requestStarted({ id: 1, ...request, timestamp: 10 });
+    views[1].events.requestEnded({ id: 1, ...request, timestamp: 15, status: 200 });
+
+    expect(manager.log(first)).toEqual({
+      console: [{ level: "info", message: "hello", source: "app.js", line: 3 }],
+      network: [],
+    });
+    expect(manager.log(second).network).toEqual([
+      { id: 1, ...request, status: 200, time: 5, error: null },
+    ]);
+    expect(logged).toEqual([first, second, second]);
+  });
+
+  it("clears a tab's log", () => {
+    const { manager, views, logged } = setup();
+    const id = manager.open("/wt/a", "localhost:3000");
+    views[0].events.console({ level: "error", message: "boom", source: "", line: 0 });
+    manager.clearLog(id);
+    expect(manager.log(id)).toEqual({ console: [], network: [] });
+    expect(logged).toEqual([id, id]);
+  });
+
+  it("ignores what a closed tab's page still reports", () => {
+    const { manager, views, logged } = setup();
+    const id = manager.open("/wt/a", "localhost:3000");
+    manager.close(id);
+    views[0].events.console({ level: "info", message: "late", source: "", line: 0 });
+    expect(logged).toEqual([]);
+    expect(() => manager.log(id)).toThrow(/no preview tab/);
+    expect(() => manager.clearLog(id)).toThrow(/no preview tab/);
   });
 });

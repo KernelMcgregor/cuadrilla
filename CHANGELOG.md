@@ -56,6 +56,10 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 - The Preview panel names the agent that opened a tab, and its **Share** menu shares the active
   tab with an agent, or stops sharing it, so that agent's browser tools can use it
   ([apps/desktop/README.md](apps/desktop/README.md#agents-in-the-preview)).
+- A drawer under the preview shows the active tab's **Console** (each message's level, source
+  and line) and **Network** (each request's method, URL, status, type and time), as plain text.
+  Each tab keeps its newest 500 messages and 500 requests; **Clear** empties them
+  ([apps/desktop/README.md](apps/desktop/README.md#the-preview)).
 - OpenCode (`opencode`, 2.2.3 or later; tested with 2.3.2) is the third supported harness,
   after Claude Code and Codex: projects and agents can run on it, and `spartito providers`
   checks its version, lists its models (outside any project) and reads which providers are

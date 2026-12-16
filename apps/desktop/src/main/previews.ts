@@ -20,6 +20,14 @@ import {
   type PageInfo,
 } from "@openfleet/browser-tools";
 
+import {
+  TabLog,
+  type ConsoleMessage,
+  type PreviewLog,
+  type RequestDetails,
+  type RequestEnd,
+} from "./previewLog";
+
 export interface Rect {
   x: number;
   y: number;
@@ -40,6 +48,11 @@ export interface PreviewEvents {
   open(url: string): void;
   /** Whether the page may navigate to this URL. */
   allowed(url: string): boolean;
+  /** The page logged to its console. */
+  console(message: ConsoleMessage): void;
+  /** One of the page's requests started, or ended. */
+  requestStarted(details: RequestDetails): void;
+  requestEnded(end: RequestEnd): void;
 }
 
 /** One tab's page: a `WebContentsView` in the app. */
@@ -70,6 +83,8 @@ export interface PreviewDeps {
   hide(view: PreviewView): void;
   /** The tabs, after any change. */
   changed(tabs: PreviewTab[]): void;
+  /** The tab's console or network log changed. */
+  logged(id: string): void;
 }
 
 export interface PreviewTab {
@@ -137,6 +152,7 @@ interface Tab {
   owner: string | null;
   sharedWith: Set<string>;
   state: PageState | null;
+  log: TabLog;
 }
 
 export class PreviewManager {
@@ -183,6 +199,13 @@ export class PreviewManager {
     const target = url === undefined ? "about:blank" : normaliseUrl(url);
     const id = `p${this.next++}`;
     const { owner, background = false } = options;
+    const log = new TabLog();
+    // What a page reports after its tab closed is dropped.
+    const record = (write: () => void) => {
+      if (!this.tabs.some((tab) => tab.id === id)) return;
+      write();
+      this.deps.logged(id);
+    };
     const events: PreviewEvents = {
       changed: () => this.changed(),
       // A window the page opens belongs to whoever owns the page; an agent's stays in the
@@ -191,6 +214,9 @@ export class PreviewManager {
         if (isAllowed(url)) this.open(worktree, url, { owner, background: owner !== undefined });
       },
       allowed: isAllowed,
+      console: (message) => record(() => log.console(message)),
+      requestStarted: (details) => record(() => log.requestStarted(details)),
+      requestEnded: (end) => record(() => log.requestEnded(end)),
     };
     const tab: Tab = {
       id,
@@ -199,6 +225,7 @@ export class PreviewManager {
       owner: owner ?? null,
       sharedWith: new Set(),
       state: null,
+      log,
     };
     // An agent's tab is attached before it loads, so its console has the page's first
     // messages; `agentHost().open` waits for this and reports a failure.
@@ -218,6 +245,16 @@ export class PreviewManager {
     tab.view.load(target);
     this.render();
     return id;
+  }
+
+  /** What the tab's page has logged and fetched, the newest up to a limit. */
+  log(id: string): PreviewLog {
+    return this.tab(id).log.snapshot();
+  }
+
+  clearLog(id: string): void {
+    this.tab(id).log.clear();
+    this.deps.logged(id);
   }
 
   /** Lets `agent` use the tab through the browser tools. */

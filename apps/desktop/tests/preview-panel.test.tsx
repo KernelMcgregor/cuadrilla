@@ -141,7 +141,8 @@ describe("PreviewPanel", () => {
 
     await user.click(screen.getByRole("button", { name: "Close http://localhost:3000/" }));
     expect(preview.calls.at(-1)).toEqual({ name: "close", args: ["p1"] });
-    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+    const tabs = within(screen.getByRole("tablist", { name: "Preview tabs" }));
+    expect(tabs.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
       "http://localhost:3001/",
     ]);
   });
@@ -264,5 +265,108 @@ describe("sharing with agents", () => {
     await user.click(screen.getByRole("button", { name: "Share" }));
     const offered = screen.getAllByRole("menuitemcheckbox").map((item) => item.textContent);
     expect(offered).not.toContain("my-app / tests");
+  });
+});
+
+describe("the console and network drawer", () => {
+  const LOG = {
+    console: [
+      { level: "info", message: "hello from my-app", source: "http://localhost:3000/app.js", line: 4 },
+      // The page's text: shown as text, never as markup.
+      { level: "error", message: '<img src="x" onerror="alert(1)">', source: "", line: 0 },
+    ],
+    network: [
+      {
+        id: 1,
+        method: "GET",
+        url: "http://localhost:3000/api/ping",
+        type: "xhr",
+        status: 200,
+        time: 12,
+        error: null,
+      },
+      {
+        id: 2,
+        method: "POST",
+        url: "http://localhost:3000/api/save",
+        type: "xhr",
+        status: null,
+        time: 3,
+        error: "net::ERR_CONNECTION_REFUSED",
+      },
+    ],
+  };
+
+  async function withTab() {
+    await showPanel();
+    await act(() => preview.api.open("/src/my-app/.worktrees/fix-login-3f2a", "localhost:3000"));
+    preview.logs.p1 = LOG;
+    await act(async () => preview.logged(["p1"]));
+  }
+
+  it("shows the active tab's console, with level and source, as text", async () => {
+    const user = userEvent.setup();
+    await withTab();
+    await user.click(await screen.findByRole("tab", { name: "Console (2)" }));
+    const panel = screen.getByRole("tabpanel", { name: "Console" });
+    const rows = within(panel).getAllByRole("listitem");
+    expect(rows.map((row) => row.textContent)).toEqual([
+      "infohello from my-apphttp://localhost:3000/app.js:4",
+      'error<img src="x" onerror="alert(1)">',
+    ]);
+    expect(rows[1].getAttribute("data-level")).toBe("error");
+    expect(panel.querySelector("img")).toBeNull();
+  });
+
+  it("shows the active tab's requests: method, URL, status, type and time", async () => {
+    const user = userEvent.setup();
+    await withTab();
+    await user.click(await screen.findByRole("tab", { name: "Network (2)" }));
+    const panel = screen.getByRole("tabpanel", { name: "Network" });
+    const rows = within(panel)
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => within(row).getAllByRole("cell").map((cell) => cell.textContent));
+    expect(rows).toEqual([
+      ["GET", "http://localhost:3000/api/ping", "200", "xhr", "12 ms"],
+      ["POST", "http://localhost:3000/api/save", "net::ERR_CONNECTION_REFUSED", "xhr", "3 ms"],
+    ]);
+  });
+
+  it("follows the log as it changes, and only the active tab's", async () => {
+    const user = userEvent.setup();
+    await withTab();
+    await user.click(await screen.findByRole("tab", { name: "Console (2)" }));
+    preview.logs.p1 = {
+      console: [...LOG.console, { ...LOG.console[0], message: "again" }],
+      network: [],
+    };
+    await act(async () => preview.logged(["p9"]));
+    expect(screen.getByRole("tab", { name: "Console (2)" })).toBeTruthy();
+    await act(async () => preview.logged(["p1"]));
+    expect(await screen.findByText("again")).toBeTruthy();
+
+    // Another tab in front: its own, empty, log.
+    await act(() => preview.api.open("/src/my-app/.worktrees/fix-login-3f2a", "localhost:3001"));
+    expect(await screen.findByText("Nothing logged yet.")).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Network (0)" })).toBeTruthy();
+  });
+
+  it("clears the log, and closes when its open tab is clicked again", async () => {
+    const user = userEvent.setup();
+    await withTab();
+    await user.click(await screen.findByRole("tab", { name: "Console (2)" }));
+    await user.click(screen.getByRole("button", { name: "Clear the log" }));
+    expect(preview.calls.at(-1)).toEqual({ name: "clearLog", args: ["p1"] });
+    expect(await screen.findByRole("tab", { name: "Console (0)" })).toBeTruthy();
+
+    await user.click(screen.getByRole("tab", { name: "Console (0)" }));
+    expect(screen.queryByRole("tabpanel", { name: "Console" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Clear the log" })).toBeNull();
+  });
+
+  it("isn't there without a tab", async () => {
+    await showPanel();
+    expect(screen.queryByRole("tab", { name: /Console/ })).toBeNull();
   });
 });
