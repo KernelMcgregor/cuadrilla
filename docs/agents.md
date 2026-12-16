@@ -130,9 +130,9 @@ turn and are not returned again.
 ### Team and identity
 
 Every turn's system prompt has a **Team** section: the agents `list_team` would return (at
-most 20; the rest through `list_team`), each with its role and its owned paths or, for the
-parent, "your lead"; the agent's own owned paths; and the rules above in three lines. An agent
-without a team (a lead with no agents yet, the orchestrator) gets none.
+most 20; the rest through `list_team`), each with its role and its owned paths (at most 5)
+or, for the parent, "your lead"; the agent's own owned paths; and the rules above in three
+lines. An agent without a team (a lead with no agents yet, the orchestrator) gets none.
 
 Each agent keeps an identity file, `.agents/identity/<agent-id>.md` in its working directory:
 5 to 15 lines with its role, owned paths and current focus. An **Identity** section of the

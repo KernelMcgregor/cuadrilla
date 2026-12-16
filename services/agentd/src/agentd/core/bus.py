@@ -25,6 +25,7 @@ from . import access
 
 MAX_BODY = 2000
 TEAM_LINES = 20  # members listed in the system prompt; list_team has the rest
+OWNED_SHOWN = 5  # owned paths shown per member
 BLOCKING_BUDGET = messages.BLOCKING_BUDGET
 NOTES_DIR = ".agents/notes/"
 
@@ -180,4 +181,9 @@ def team_prompt(store: Store, agent: Agent) -> str:
 
 
 def _owns(agent: Agent) -> str:
-    return f"owns {', '.join(json.loads(agent.owned_paths))}" if agent.owned_paths else ""
+    """A member's owned paths, at most OWNED_SHOWN of them."""
+    if not agent.owned_paths:
+        return ""
+    paths = json.loads(agent.owned_paths)
+    more = f" and {len(paths) - OWNED_SHOWN} more" if len(paths) > OWNED_SHOWN else ""
+    return f"owns {', '.join(paths[:OWNED_SHOWN])}{more}"

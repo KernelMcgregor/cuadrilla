@@ -84,6 +84,17 @@ def test_a_long_roster_is_cut_with_a_pointer_to_list_team(orch: Orchestrator, cl
     assert "and 3 more (list_team)" in section
 
 
+def test_a_members_owned_paths_are_cut(orch: Orchestrator, claude: str) -> None:
+    lead = orch.create_agent(claude, name="lead", role="lead", provider="claude")
+    paths = [f"src/m{n}/" for n in range(bus.OWNED_SHOWN + 2)]
+    orch.create_agent(claude, name="w", provider="claude", parent_id=lead.id, owned_paths=paths)
+
+    section = bus.team_prompt(orch.store, orch.agent(lead.id))
+
+    shown = ", ".join(paths[: bus.OWNED_SHOWN])
+    assert f"owns {shown} and 2 more" in section and paths[-1] not in section
+
+
 # -- identity ------------------------------------------------------------------------------
 
 

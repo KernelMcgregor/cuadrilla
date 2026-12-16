@@ -67,7 +67,9 @@ def test_a_codex_turn_and_its_resumed_turn_on_the_fake_cli(
     assert run.status is RunStatus.FAILED and "boom" in (run.error or "")
     (seen,) = codex_runs(config.run_dir(second.id))
     assert seen["argv"][:3] == ["exec", "resume", codex_dialect.SESSION]
-    assert seen["prompt"] == "FAIL"  # a resumed thread has its role already
+    # A resumed thread has its role already; only the agent's identity opens the prompt.
+    assert seen["prompt"].startswith("## Identity\n")
+    assert seen["prompt"].endswith("\n\n---\n\nFAIL") and "## Context" not in seen["prompt"]
 
     third = orch.send(agent.id, "TOKENS 10")  # the fake keeps no running total of a thread
     finished(orch, agent.id)
