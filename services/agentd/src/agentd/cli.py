@@ -1191,6 +1191,137 @@ def board_dispatch_items(ids: list[int], project: str | None) -> None:
         typer.echo("nothing sent")
 
 
+# -- memory -----------------------------------------------------------------
+
+memory_app = typer.Typer(
+    rich_markup_mode=MARKUP,
+    help=(
+        "What agents remember: user memory, and with --project the project's project and "
+        "private memory. Alone, it lists the entries by scope, marked [stale] (not validated "
+        "for 90 days) or [conflict] (the same title with different text)."
+    ),
+)
+app.add_typer(memory_app, name="memory")
+ScopeOption = Annotated[str | None, typer.Option("--scope", "-s", help="user|project|private")]
+NeedScope = Annotated[str, typer.Option("--scope", "-s", help="user|project|private")]
+TypeOption = Annotated[
+    str | None, typer.Option("--type", "-t", help="preference|feedback|decision|fact")
+]
+AllOption = Annotated[bool, typer.Option("--all", "-a", help="Superseded and expired entries too.")]
+
+
+def memory_rows(project, scope, type, query, all) -> None:
+    rows = board_fail(lambda: orch().memory_list(project, scope, type, query, all))
+    if not rows:
+        typer.echo("no memory entries" + (" match" if query else ""))
+    heading = None
+    for row in rows:
+        if row["scope"] != heading:
+            heading = row["scope"]
+            typer.secho(f"{heading} memory", bold=True)
+        typer.echo(memory_line(row))
+
+
+def memory_line(row: dict) -> str:
+    marks = [] if row["active"] else [row["status"]]
+    marks += row["flags"]
+    flags = "".join(f"  [{mark}]" for mark in marks)
+    return f"  {row['id']}  {row['type']}: {row['title']}{flags}"
+
+
+@memory_app.callback(invoke_without_command=True)
+def memory_list(
+    ctx: typer.Context,
+    project: ProjectOption = None,
+    scope: ScopeOption = None,
+    type: TypeOption = None,
+    all: AllOption = False,
+) -> None:
+    """List memory entries by scope (the group's help says how they are marked)."""
+    if not ctx.invoked_subcommand:
+        memory_rows(project, scope, type, None, all)
+
+
+@memory_app.command("search")
+def memory_search(
+    text: str,
+    project: ProjectOption = None,
+    scope: ScopeOption = None,
+    type: TypeOption = None,
+    all: AllOption = False,
+) -> None:
+    """List the entries whose title, text or source holds TEXT (any case)."""
+    memory_rows(project, scope, type, text, all)
+
+
+@memory_app.command("show")
+def memory_show(entry_id: str, project: ProjectOption = None, scope: ScopeOption = None) -> None:
+    """Show an entry with its source, dates and flags."""
+    rows = board_fail(lambda: orch().memory_list(project, scope, all=True))
+    found = [row for row in rows if row["id"] == entry_id]
+    if not found:
+        raise fail(f"no memory entry {entry_id!r}")
+    if len(found) > 1:
+        scopes = " or ".join(row["scope"] for row in found)
+        raise fail(f"{entry_id} is in {scopes} memory: name one with --scope")
+    row = found[0]
+    typer.secho(f"{row['title']}", bold=True)
+    typer.echo(f"  {row['scope']} · {row['id']} · {row['type']} · {row['file']}")
+    for key in ("source", "origin", "created", "last_validated", "expires", "paths"):
+        if row[key]:
+            typer.echo(f"  {key}: {row[key]}")
+    status = row["status"] + (f" by {row['superseded_by']}" if row["superseded_by"] else "")
+    typer.echo(f"  status: {status}" + "".join(f"  [{flag}]" for flag in row["flags"]))
+    for line in row["body"].splitlines():
+        typer.echo(f"  | {line}")
+
+
+@memory_app.command("edit")
+def memory_edit(
+    entry_id: str,
+    scope: NeedScope,
+    project: ProjectOption = None,
+    title: Annotated[str | None, typer.Option("--title")] = None,
+    body: Annotated[str | None, typer.Option("--body", "-b")] = None,
+    type: TypeOption = None,
+    paths: Annotated[str | None, typer.Option("--paths", help='A glob; "" clears.')] = None,
+    expires: Annotated[
+        str | None, typer.Option("--expires", help='The last day, 2027-03-01; "" clears.')
+    ] = None,
+) -> None:
+    """Change an entry in place; it counts as validated today."""
+    given = {"title": title, "body": body, "type": type, "paths": paths, "expires": expires}
+    changes = {key: value for key, value in given.items() if value is not None}
+    if not changes:
+        raise fail("nothing to change")
+    row = board_fail(lambda: orch().memory_edit(project, scope, entry_id, changes))
+    typer.echo(f"{row['scope']} memory:")
+    typer.echo(memory_line(row))
+
+
+@memory_app.command("validate")
+def memory_validate(entry_id: str, scope: NeedScope, project: ProjectOption = None) -> None:
+    """Mark an entry as still holding, which clears [stale]."""
+    row = board_fail(lambda: orch().memory_validate(project, scope, entry_id))
+    typer.echo(f"{row['id']} validated {row['last_validated']}")
+
+
+@memory_app.command("rm")
+def memory_rm(
+    entry_id: str,
+    scope: NeedScope,
+    project: ProjectOption = None,
+    yes: Annotated[bool, typer.Option("--yes", "-y", help="Delete without asking.")] = False,
+) -> None:
+    """Delete an entry for good (to replace it, edit it instead)."""
+    o = orch()
+    row = board_fail(lambda: o.memory_entry(project, scope, entry_id))
+    if not yes and not typer.confirm(f"Delete {row['id']} {row['title']!r} from {scope} memory?"):
+        raise typer.Exit(1)
+    board_fail(lambda: o.memory_remove(project, scope, entry_id))
+    typer.echo(f"{row['id']} deleted from {scope} memory")
+
+
 # -- agents -----------------------------------------------------------------
 
 
