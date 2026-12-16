@@ -48,6 +48,18 @@ def plain_help(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("_TYPER_FORCE_DISABLE_TERMINAL", "1")
 
 
+# For a timeout that is not what a test checks: a fake CLI is a new script, which can take
+# seconds to start on a loaded machine (macOS checks each new one before it first runs).
+SLOW_START_SECONDS = 60
+
+
+@pytest.fixture(autouse=True)
+def patient_probe(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The probe waits for a fake CLI however loaded the machine is; a test of its timeout
+    passes one of its own."""
+    monkeypatch.setattr(locate, "PROBE_SECONDS", SLOW_START_SECONDS)
+
+
 # Stands in for caffeinate and systemd-inhibit, so no test touches the power settings.
 # Lasts until the runner pid it was given (its last argument) has ended, as the real ones
 # do. Notes in $FAKE_INHIBIT_LOG "<pid> start <name> <ORCH_TURN or unmarked> <args>", then

@@ -11,6 +11,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from conftest import SLOW_START_SECONDS
 from minimalprovider import MinimalProvider
 
 from agentd import autostart, providers, runner
@@ -23,7 +24,7 @@ from agentd.service import Orchestrator
 
 def gone(pid: int) -> bool:
     """The process is gone (reaped; an orphan is reaped by init within moments)."""
-    deadline = time.monotonic() + 2
+    deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
         try:
             os.kill(pid, 0)
@@ -46,13 +47,15 @@ def script(tmp_path: Path, body: str) -> Path:
 def test_run_cli_gives_the_exit_code_and_both_outputs_and_takes_stdin(tmp_path: Path) -> None:
     cli = script(tmp_path, 'read line\necho "got $line"\necho oops >&2\nexit 3')
 
-    assert kit.run_cli([str(cli)], 5, stdin="hello\n") == (3, "got hello\n", "oops\n")
+    answer = kit.run_cli([str(cli)], SLOW_START_SECONDS, stdin="hello\n")
+
+    assert answer == (3, "got hello\n", "oops\n")
 
 
 def test_run_cli_has_no_input_by_default(tmp_path: Path) -> None:
     cli = script(tmp_path, 'cat\necho "end"')
 
-    assert kit.run_cli([str(cli)], 5) == (0, "end\n", "")
+    assert kit.run_cli([str(cli)], SLOW_START_SECONDS) == (0, "end\n", "")
 
 
 def test_run_cli_appends_the_usual_install_dirs_to_the_given_path(
@@ -63,7 +66,9 @@ def test_run_cli_appends_the_usual_install_dirs_to_the_given_path(
     monkeypatch.setattr(locate, "EXTRA_DIRS", (str(extra),))
     cli = script(tmp_path, 'echo "$PATH"\necho "$ONLY_HERE"')
 
-    code, out, _ = kit.run_cli([str(cli)], 5, env={"PATH": "/usr/bin:/bin", "ONLY_HERE": "yes"})
+    code, out, _ = kit.run_cli(
+        [str(cli)], SLOW_START_SECONDS, env={"PATH": "/usr/bin:/bin", "ONLY_HERE": "yes"}
+    )
 
     assert code == 0 and out.splitlines() == [f"/usr/bin:/bin:{extra}", "yes"]
 
