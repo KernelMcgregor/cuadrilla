@@ -251,6 +251,9 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   launcher has a shorter `PATH`.
 - A second `spartito app` started while the first one's window is still starting is answered
   and its target shown, instead of waiting 5 seconds for "the window did not answer".
+- Plan review works with a real Claude Code (checked with 2.1.330). Run with `claude -p`, the
+  CLI offers no `ExitPlanMode`, so an agent's plan never reached review; a planning turn now
+  runs with `--permission-prompt-tool stdio`, which brings the tool back.
 
 ## [0.2.0] - 2026-11-13
 

@@ -46,7 +46,9 @@ naming the missing sections:
 
 ## Submitting
 
-When the agent calls `ExitPlanMode`, a `PreToolUse` hook (`plan_guard.py`) holds the call. If
+Claude Code in plan mode first writes the plan to a file of its own in the task folder (a
+generated name such as `fix-the-login-redirect-<id>.md`). When the agent then calls
+`ExitPlanMode`, a `PreToolUse` hook (`plan_guard.py`) holds the call. If
 the plan is complete, the hook writes it to the next `<agent id>-plan-<n>.md`, keeps an
 untouched copy next to it as `<agent id>-plan-<n>.submitted.md`, and tells the agent to end its
 turn. The agent then waits for review:
@@ -94,8 +96,9 @@ Only the lead that started the worker may answer its plan.
 ## Limits
 
 - Claude Code only.
-- Not yet checked against a real Claude Code: whether `PreToolUse` hooks run for `ExitPlanMode`
-  in `claude -p --permission-mode plan` with the plan in `tool_input.plan`, and how
-  `plansDirectory` resolves a relative path. The tests play this with the fake CLI.
+- Checked with Claude Code 2.1.330. Run with `claude -p`, Claude Code offers `ExitPlanMode`
+  only when something answers its permission prompts, so a planning turn runs with
+  `--permission-prompt-tool stdio`. Nothing answers on that channel: a permission prompt
+  during a planning turn is refused, as it would be without the option.
 - The answer to a decision is at most 4,000 characters, so long reviews belong in the plan
   file as edits (Approve with my edits), not in comments.

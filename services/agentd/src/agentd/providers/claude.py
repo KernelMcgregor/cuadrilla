@@ -43,6 +43,11 @@ PARENT_SESSION_ENV = [
 
 DEFAULT_PERMISSION = "auto"
 PLAN_PERMISSION = "plan"  # a planning turn (plans.py), whatever the agent's own mode
+# `claude -p` offers no ExitPlanMode unless a host answers permission prompts (verified with
+# Claude Code 2.1.330), so a planning turn names one: `stdio`, the stream-json control
+# protocol. The runner closes stdin after the prompt, so a prompt that does come up fails
+# with "Stream closed" and the call is refused; plan_guard refuses ExitPlanMode before that.
+PLAN_PROMPT_TOOL = "stdio"
 
 # Removes `run_in_background` from the Bash tool and keeps commands in the foreground
 # (verified with Claude Code 2.1.322). Set for leads: a background command keeps the CLI
@@ -275,6 +280,10 @@ def agent_settings(
     Verified with Claude Code 2.1.322: with `--input-format stream-json` SessionStart hooks
     run before the CLI reads any input, on fresh and resumed turns; hooks from `--settings`
     load with `--setting-sources project,local`.
+    Verified with Claude Code 2.1.330, in `-p --permission-mode plan` with
+    `--permission-prompt-tool` (PLAN_PROMPT_TOOL): PreToolUse hooks run for ExitPlanMode,
+    whose input carries the plan as `tool_input.plan` (and the CLI's own plan file as
+    `planFilePath`), and a relative `plansDirectory` resolves against the working directory.
     """
     touch = {"type": "command", "command": shlex.join(["touch", str(canary)])}
     settings: dict[str, Any] = {
@@ -427,6 +436,8 @@ class ClaudeProvider:
             argv += ["--session-id", str(uuid.uuid4()), "--name", agent.id]
         permission = PLAN_PERMISSION if ctx.planning else agent.permission or DEFAULT_PERMISSION
         argv += ["--permission-mode", permission]
+        if ctx.planning:
+            argv += ["--permission-prompt-tool", PLAN_PROMPT_TOOL]
         # Named at random: nothing else in the session can know it in advance.
         owned = ownership(agent)
         guarded = (
