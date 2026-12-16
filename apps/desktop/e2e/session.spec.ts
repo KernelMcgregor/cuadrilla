@@ -12,6 +12,8 @@ import { expect, test } from "@playwright/test";
 import { fakeClaude, freePort, launch, repo } from "./helpers";
 
 test("shows a running agent's session, streams its reply and sends it a message", async () => {
+  // A cold service start (up to a minute) and two turns of the fake CLI.
+  test.setTimeout(180_000);
   const dir = mkdtempSync(join(tmpdir(), "desktop-e2e-"));
   const home = join(dir, "home");
   const bin = fakeClaude(dir);
@@ -40,7 +42,7 @@ test("shows a running agent's session, streams its reply and sends it a message"
     await expect(tasks.getByRole("region", { name: "my-app" })).toBeVisible({ timeout: 15_000 });
     await tasks.getByRole("button", { name: "New task" }).click();
     const dialog = page.getByRole("dialog", { name: "New task" });
-    await dialog.getByLabel("Task").fill("SLEEP 4 build the login form");
+    await dialog.getByLabel("Task").fill("SLEEP 8 build the login form");
     await dialog.getByRole("button", { name: "Start task" }).click();
     await expect(dialog).toBeHidden();
 
