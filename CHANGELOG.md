@@ -308,6 +308,9 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   launcher has a shorter `PATH`.
 - A second `spartito app` started while the first one's window is still starting is answered
   and its target shown, instead of waiting 5 seconds for "the window did not answer".
+- Stopping a lead just after it answered keeps the answer: the turn ends `done`, not
+  `stopped`. A stop that came while the runner was still handling the answer (on a busy
+  machine, while it looked up the turn's processes) dropped it.
 
 ## [0.2.0] - 2026-11-13
 

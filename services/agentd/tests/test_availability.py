@@ -22,7 +22,7 @@ from typing import Any
 
 import click
 import pytest
-from conftest import FAKED_PROBE
+from conftest import FAKED_PROBE, SLOW_START_SECONDS
 from fakeprovider import FakeProvider
 from starlette.testclient import TestClient
 from typer.testing import CliRunner
@@ -182,7 +182,7 @@ def test_a_cli_that_does_not_answer_is_unknown(bare_path: Path) -> None:
 
 
 def test_a_helper_that_leaves_the_group_does_not_hold_the_probe(
-    bare_path: Path, tmp_path: Path
+    bare_path: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The CLI starts a helper in a session of its own that keeps its output open: the
     group's kill does not reach it, and the probe stops waiting for the output. The CLI
@@ -193,11 +193,23 @@ def test_a_helper_that_leaves_the_group_does_not_hold_the_probe(
     body = f'{python} "{helper}; time.sleep(20)" "{pid_file}" &\n'
     body += f'while [ ! -s "{pid_file}" ]; do :; done\n'
     script(bare_path, "codex", body + f'exec {python} "import time; time.sleep(20)"')
+    started: list[float] = []
 
-    started = time.monotonic()
+    class StartsTheClockOnceTheHelperIsOnItsOwn(subprocess.Popen):
+        """A loaded machine may take longer than the timeout to start the helper: killed
+        while still in the group, it would prove nothing."""
+
+        def communicate(self, input=None, timeout=None):
+            if not started:
+                until(lambda: pid_file.exists() and pid_file.read_text())
+                started.append(time.monotonic())
+            return super().communicate(input, timeout)
+
+    monkeypatch.setattr(locate.subprocess, "Popen", StartsTheClockOnceTheHelperIsOnItsOwn)
+
     try:
         found = locate.probe("codex", timeout=3)
-        elapsed = time.monotonic() - started
+        elapsed = time.monotonic() - started[0]
     finally:
         helper_pid = int(until(lambda: pid_file.exists() and pid_file.read_text()))
         os.kill(helper_pid, signal.SIGKILL)
@@ -572,7 +584,7 @@ def test_state_never_waits_for_a_model_list(
     release = threading.Event()
 
     def slow_models(self: FakeProvider) -> list[str]:
-        release.wait(10)
+        release.wait(30)
         return ["fake-small"]
 
     monkeypatch.setattr(FakeProvider, "models", slow_models)
@@ -581,7 +593,8 @@ def test_state_never_waits_for_a_model_list(
         started = time.monotonic()
         first = client.get("/api/state").json()["providers"]
         second = client.get("/api/state").json()["providers"]
-        assert time.monotonic() - started < 1
+        # Well below the model list's wait, with room for a loaded machine.
+        assert time.monotonic() - started < 10
     finally:
         release.set()
     fake = next(e for e in second if e["name"] == "fake")
@@ -664,7 +677,7 @@ def test_a_child_of_the_suite_runs_only_the_fake_clis(
             return None
 
     try:
-        entries = until(listed)
+        entries = until(listed, timeout=SLOW_START_SECONDS)  # a dashboard starts slowly under load
     finally:
         proc.terminate()
         proc.communicate(timeout=30)
