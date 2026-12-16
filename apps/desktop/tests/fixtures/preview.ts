@@ -3,6 +3,7 @@
 
 import { vi } from "vitest";
 
+import type { PreviewLog } from "../../src/main/previewLog";
 import type { PreviewTab, Rect, Size } from "../../src/main/previews";
 import type { OpenfleetApi } from "../../src/preload";
 
@@ -12,12 +13,24 @@ export interface FakePreview {
   calls: { name: string; args: unknown[] }[];
   /** The last `place` since the last `hide`, or null while hidden. */
   placed: { area: Rect; device: Size | null } | null;
+  /** Each tab's log, as `log` answers; empty for a tab not in it. */
+  logs: Record<string, PreviewLog>;
+  /** Tells the panel these tabs' logs changed, as the main process does. */
+  logged(ids: string[]): void;
 }
 
 export function fakePreview(): FakePreview {
   let listener: ((tabs: PreviewTab[]) => void) | null = null;
+  let logListener: ((ids: string[]) => void) | null = null;
   let next = 1;
-  const fake: FakePreview = { api: null as never, tabs: [], calls: [], placed: null };
+  const fake: FakePreview = {
+    api: null as never,
+    tabs: [],
+    calls: [],
+    placed: null,
+    logs: {},
+    logged: (ids) => logListener?.(ids),
+  };
   const push = () => listener?.(fake.tabs.map((tab) => ({ ...tab })));
   const record = (name: string, args: unknown[]) => fake.calls.push({ name, args });
   const find = (id: string) => {
@@ -78,6 +91,17 @@ export function fakePreview(): FakePreview {
       if (wasActive && next) activate(next.id);
       push();
     }),
+    log: vi.fn(async (id: string) => {
+      find(id);
+      const log = fake.logs[id] ?? { console: [], network: [] };
+      return { console: [...log.console], network: [...log.network] };
+    }),
+    clearLog: vi.fn(async (id: string) => {
+      record("clearLog", [id]);
+      find(id);
+      fake.logs[id] = { console: [], network: [] };
+      logListener?.([id]);
+    }),
     share: vi.fn(async (id: string, agent: string) => {
       record("share", [id, agent]);
       const tab = find(id);
@@ -102,6 +126,12 @@ export function fakePreview(): FakePreview {
       listener = callback;
       return () => {
         listener = null;
+      };
+    },
+    onLogged: (callback) => {
+      logListener = callback;
+      return () => {
+        logListener = null;
       };
     },
   };

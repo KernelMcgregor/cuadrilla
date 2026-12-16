@@ -4,6 +4,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 
 import type { Method } from "../main/agentd";
+import type { PreviewLog } from "../main/previewLog";
 import type { PreviewTab, Rect, Size } from "../main/previews";
 import type { ServiceStatus } from "../main/service";
 
@@ -57,6 +58,9 @@ const api = {
     reload: (id: string): Promise<void> => invoke("preview:reload", id),
     select: (id: string): Promise<void> => invoke("preview:select", id),
     close: (id: string): Promise<void> => invoke("preview:close", id),
+    /** What the tab's page has logged and fetched: text, to be shown as text. */
+    log: (id: string): Promise<PreviewLog> => invoke("preview:log", id),
+    clearLog: (id: string): Promise<void> => invoke("preview:clearLog", id),
     /** Lets the agent use the tab through its browser tools, or stops letting it. */
     share: (id: string, agent: string): Promise<void> => invoke("preview:share", id, agent),
     unshare: (id: string, agent: string): Promise<void> => invoke("preview:unshare", id, agent),
@@ -69,6 +73,12 @@ const api = {
       const listener = (_event: IpcRendererEvent, tabs: PreviewTab[]) => callback(tabs);
       ipcRenderer.on("preview:tabs", listener);
       return () => ipcRenderer.removeListener("preview:tabs", listener);
+    },
+    /** The ids of the tabs whose logs changed, a few times a second at most. */
+    onLogged(callback: (ids: string[]) => void): () => void {
+      const listener = (_event: IpcRendererEvent, ids: string[]) => callback(ids);
+      ipcRenderer.on("preview:logged", listener);
+      return () => ipcRenderer.removeListener("preview:logged", listener);
     },
   },
 };

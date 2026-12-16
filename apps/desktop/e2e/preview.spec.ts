@@ -1,5 +1,5 @@
 // The preview's sessions: two worktrees' tabs on the same address don't share storage or
-// cookies, and two tabs of one worktree do.
+// cookies, and two tabs of one worktree do. Its drawer shows a page's console and requests.
 
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -102,5 +102,49 @@ test("refuses an address that isn't http or https", async () => {
   } finally {
     await app.close();
     rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("the drawer shows a page's console.log and its fetch", async () => {
+  const home = mkdtempSync(join(tmpdir(), "desktop-e2e-"));
+  const worktree = mkdtempSync(join(tmpdir(), "worktree-a-"));
+  const web = createServer((request, response) => {
+    if (request.url === "/api/ping") {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end('{"ok":true}');
+      return;
+    }
+    response.writeHead(200, { "content-type": "text/html" });
+    response.end(
+      "<!doctype html><title>my-app</title><script>" +
+        "console.log('hello from my-app'); fetch('/api/ping');" +
+        "</script>",
+    );
+  });
+  await new Promise<void>((done) => web.listen(0, "127.0.0.1", done));
+  const address = web.address();
+  const origin = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
+  const app = await launch(home, await freePort());
+  try {
+    const page = await app.firstWindow();
+    await page.getByRole("tab", { name: "Preview", exact: true }).click();
+    await page.evaluate(([worktree, url]) => window.openfleet.preview.open(worktree, url), [
+      worktree,
+      `${origin}/`,
+    ] as const);
+
+    await page.getByRole("tab", { name: /^Console/ }).click();
+    const console = page.getByRole("tabpanel", { name: "Console" });
+    await expect(console.getByText("hello from my-app")).toBeVisible({ timeout: 30_000 });
+
+    await page.getByRole("tab", { name: /^Network/ }).click();
+    const ping = page.getByRole("tabpanel", { name: "Network" }).getByRole("row", {
+      name: new RegExp(`GET ${origin}/api/ping 200`),
+    });
+    await expect(ping).toBeVisible({ timeout: 30_000 });
+  } finally {
+    await app.close();
+    web.close();
+    for (const dir of [home, worktree]) rmSync(dir, { recursive: true, force: true });
   }
 });
