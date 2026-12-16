@@ -213,15 +213,23 @@ export interface RawDiffFile {
   diff: string;
 }
 
-/** GitLab gives each file's hunks; put the file headers back to make one unified diff. */
+/**
+ * GitLab gives each file's hunks; put the file headers back to make one unified diff. A file
+ * with no hunks (a pure rename, a binary, one too large to show) gets no `---`/`+++` lines, as
+ * in `git diff`.
+ */
 export function unifiedDiff(files: RawDiffFile[]): string {
   return files
     .map((f) => {
+      const rename = f.renamed_file ? `rename from ${f.old_path}\nrename to ${f.new_path}\n` : "";
+      const header = `diff --git a/${f.old_path} b/${f.new_path}\n${rename}`;
+      if (f.diff === "") {
+        return header;
+      }
       const from = f.new_file ? "/dev/null" : `a/${f.old_path}`;
       const to = f.deleted_file ? "/dev/null" : `b/${f.new_path}`;
-      const hunks = f.diff.endsWith("\n") || f.diff === "" ? f.diff : `${f.diff}\n`;
-      const rename = f.renamed_file ? `rename from ${f.old_path}\nrename to ${f.new_path}\n` : "";
-      return `diff --git a/${f.old_path} b/${f.new_path}\n${rename}--- ${from}\n+++ ${to}\n${hunks}`;
+      const hunks = f.diff.endsWith("\n") ? f.diff : `${f.diff}\n`;
+      return `${header}--- ${from}\n+++ ${to}\n${hunks}`;
     })
     .join("");
 }

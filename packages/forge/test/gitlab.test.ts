@@ -52,15 +52,14 @@ describe("GitLabForge issues", () => {
     ]);
   });
 
-  it("stops at the limit without fetching more pages", async () => {
-    const issues = await forge("issues", "listIssues").listIssues(REPO, {
+  it("asks for no more than the limit and stops there", async () => {
+    const issues = await forge("issues", "listIssuesSmallLimit").listIssues(REPO, {
       labels: ["bug", "agent"],
       assignee: "dev-one",
       limit: 1,
     });
     expect(issues.map((i) => i.number)).toEqual([12]);
     expect(fake?.requests).toHaveLength(1);
-    fake = undefined;
   });
 
   it("creates an issue, assigning by user id", async () => {
@@ -151,6 +150,7 @@ describe("GitLabForge merge requests", () => {
   });
 
   it("puts the file headers back to make one unified diff", async () => {
+    // A file with no hunks (a pure rename, a binary, a collapsed file) gets no ---/+++, as in `git diff`.
     expect(await forge("merge-requests", "getPullRequestDiff").getPullRequestDiff(REPO, 7)).toBe(
       [
         "diff --git a/src/theme.ts b/src/theme.ts",
@@ -167,8 +167,7 @@ describe("GitLabForge merge requests", () => {
         "diff --git a/src/old-theme.ts b/src/themes.ts",
         "rename from src/old-theme.ts",
         "rename to src/themes.ts",
-        "--- a/src/old-theme.ts",
-        "+++ b/src/themes.ts",
+        "diff --git a/assets/logo.png b/assets/logo.png",
         "",
       ].join("\n"),
     );
@@ -269,6 +268,13 @@ describe("GitLabForge checks", () => {
       expect.objectContaining({ id: "job:9002", status: "completed", conclusion: "neutral" }),
       expect.objectContaining({ id: "job:9003", status: "in_progress" }),
       expect.objectContaining({ id: "job:9004", status: "completed", conclusion: "action_required" }),
+    ]);
+  });
+
+  it("finds a merged-results pipeline through the merge request whose head is the commit", async () => {
+    // The pipeline ran on the merge ref's SHA, so the head SHA's lookup finds none.
+    expect(await forge("checks", "mergedResults").listChecks(REPO, "6".repeat(40))).toEqual([
+      expect.objectContaining({ id: "job:9101", name: "test", status: "completed", conclusion: "success" }),
     ]);
   });
 

@@ -62,6 +62,37 @@
       ]
     }
   ],
+  "listIssuesSmallLimit": [
+    {
+      "method": "GET",
+      "path": "/projects/my-group%2Fmy-app/issues",
+      "query": {
+        "state": "opened",
+        "labels": "bug,agent",
+        "assignee_username": "dev-one",
+        "with_labels_details": "true",
+        "per_page": "1",
+        "page": "1"
+      },
+      "headers": { "x-next-page": "2", "x-page": "1" },
+      "response": [
+        {
+          "id": 9012,
+          "iid": 12,
+          "project_id": 42,
+          "title": "Login fails after a password reset",
+          "description": "Steps: reset the password, then sign in.",
+          "state": "opened",
+          "author": { "id": 1002, "username": "dev-two", "name": "Dev Two", "web_url": "https://gitlab.com/dev-two" },
+          "labels": [{ "id": 1, "name": "bug", "color": "#d9534f" }],
+          "assignees": [{ "id": 1001, "username": "dev-one", "name": "Dev One", "web_url": "https://gitlab.com/dev-one" }],
+          "created_at": "2026-11-02T09:15:00.000Z",
+          "updated_at": "2026-11-03T10:00:00.000Z",
+          "web_url": "https://gitlab.com/my-group/my-app/-/issues/12"
+        }
+      ]
+    }
+  ],
   "createIssue": [
     {
       "method": "GET",

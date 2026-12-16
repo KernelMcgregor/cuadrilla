@@ -69,6 +69,76 @@
       "path": "/projects/my-group%2Fmy-app/pipelines",
       "query": { "sha": "4444444444444444444444444444444444444444", "order_by": "id", "sort": "desc", "per_page": "1" },
       "response": []
+    },
+    {
+      "method": "GET",
+      "path": "/projects/my-group%2Fmy-app/repository/commits/4444444444444444444444444444444444444444/merge_requests",
+      "response": []
+    }
+  ],
+  "mergedResults": [
+    {
+      "method": "GET",
+      "path": "/projects/my-group%2Fmy-app/pipelines",
+      "query": { "sha": "6666666666666666666666666666666666666666", "order_by": "id", "sort": "desc", "per_page": "1" },
+      "response": []
+    },
+    {
+      "method": "GET",
+      "path": "/projects/my-group%2Fmy-app/repository/commits/6666666666666666666666666666666666666666/merge_requests",
+      "response": [
+        {
+          "id": 8006,
+          "iid": 6,
+          "state": "merged",
+          "sha": "5555555555555555555555555555555555555555",
+          "source_branch": "fix-login-3f2a",
+          "target_branch": "main",
+          "web_url": "https://gitlab.com/my-group/my-app/-/merge_requests/6"
+        },
+        {
+          "id": 8008,
+          "iid": 8,
+          "state": "opened",
+          "sha": "6666666666666666666666666666666666666666",
+          "source_branch": "fix-login-3f2a",
+          "target_branch": "main",
+          "web_url": "https://gitlab.com/my-group/my-app/-/merge_requests/8"
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/projects/my-group%2Fmy-app/merge_requests/8/pipelines",
+      "query": { "per_page": "1" },
+      "response": [
+        {
+          "id": 601,
+          "iid": 61,
+          "sha": "7777777777777777777777777777777777777777",
+          "ref": "refs/merge-requests/8/merge",
+          "status": "success",
+          "source": "merge_request_event",
+          "web_url": "https://gitlab.com/my-group/my-app/-/pipelines/601"
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/projects/my-group%2Fmy-app/pipelines/601/jobs",
+      "query": { "per_page": "100", "page": "1" },
+      "response": [
+        {
+          "id": 9101,
+          "name": "test",
+          "stage": "test",
+          "status": "success",
+          "allow_failure": false,
+          "web_url": "https://gitlab.com/my-group/my-app/-/jobs/9101",
+          "started_at": "2026-11-04T08:01:00.000Z",
+          "finished_at": "2026-11-04T08:04:00.000Z"
+        }
+      ]
     }
   ],
   "getCheckLog": [
