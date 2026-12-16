@@ -38,7 +38,10 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   own: tabs, back, forward, reload, a URL bar and device sizes (responsive, phone, tablet,
   laptop). Each worktree has its own session, kept in `<ORCH_HOME>/desktop/previews/`, so two
   tasks' apps never share cookies or storage. A preview opens only http and https addresses,
-  is granted no permissions, and opens a page's new windows as tabs.
+  is granted no permissions, and opens a page's new windows as tabs. The Preview tab shows only
+  when an agent's worktree has a `.claude/launch.json`, or while a preview tab is open: a repo
+  that runs no app sees no browser. An agent's view says which worktrees have one
+  (`launch_config`).
 - The desktop app serves browser tools for agents (`packages/browser-tools`): open, navigate,
   read, screenshot, click, hover, type, dialogs and the console, as an MCP server on
   `127.0.0.1`. The tools reach the preview through `webContents.debugger`, with no debugging

@@ -23,6 +23,8 @@ export interface AgentView {
   parent_id: string | null;
   /** Where its turns run: its worktree, or the one it shares. */
   cwd: string | null;
+  /** Whether that worktree has a `.claude/launch.json`: the IDE shows its preview then. */
+  launch_config?: boolean;
   branch: string | null;
   status: AgentStatus;
   /** Its agents (at any depth) with a turn running or queued. */

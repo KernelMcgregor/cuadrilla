@@ -10,6 +10,7 @@ import { Menu, type MenuItem } from "../Menu";
 import type { LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { DEVICES } from "./devices";
+import { usePreviewTabs } from "./usePreviewTabs";
 
 interface Worktree {
   path: string;
@@ -65,7 +66,7 @@ export function PreviewPanel() {
   const agents = useMemo(() => agentsOf(state), [state]);
   // An agent the live state no longer has (archived, say) is shown by its id.
   const agentName = (id: string) => agents.find((agent) => agent.id === id)?.name ?? id;
-  const [tabs, setTabs] = useState<PreviewTab[]>([]);
+  const tabs = usePreviewTabs();
   const [chosen, setChosen] = useState<string | null>(null);
   const [address, setAddress] = useState("");
   const [deviceId, setDeviceId] = useState(DEVICES[0].id);
@@ -82,22 +83,6 @@ export function PreviewPanel() {
     .map((id) => ({ id, name: id, label: id }));
   const shareable = [...agents, ...gone].filter((agent) => agent.id !== active?.owner);
   const sharedCount = active?.sharedWith.length ?? 0;
-
-  // The tabs: the main process's list at once, then each change.
-  useEffect(() => {
-    let pushed = false;
-    const stop = preview.onTabs((next) => {
-      pushed = true;
-      setTabs(next);
-    });
-    preview
-      .list()
-      .then((first) => {
-        if (!pushed) setTabs(first);
-      })
-      .catch(() => {});
-    return stop;
-  }, [preview]);
 
   // The URL bar and the worktree picker follow the active tab: when it changes, or navigates.
   const activeUrl = active?.url ?? null;

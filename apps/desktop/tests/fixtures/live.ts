@@ -13,6 +13,7 @@ export function agent(id: string, fields: Partial<AgentView> = {}): AgentView {
     effort: null,
     parent_id: null,
     cwd: null,
+    launch_config: false,
     branch: null,
     status: "done",
     children_running: 0,

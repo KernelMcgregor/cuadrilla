@@ -50,6 +50,11 @@ class LaunchConfig:
         )
 
 
+def present(worktree: str | Path | None) -> bool:
+    """Whether the worktree has a launch file, read or not: the IDE shows its preview then."""
+    return worktree is not None and (Path(worktree) / LAUNCH_FILE).is_file()
+
+
 def read(worktree: str | Path) -> list[LaunchConfig]:
     """The configurations of the worktree's launch file, in its order; none without one."""
     path = Path(worktree) / LAUNCH_FILE

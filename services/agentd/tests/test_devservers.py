@@ -102,6 +102,28 @@ def test_a_worktree_without_a_launch_file_has_no_dev_servers(tmp_path: Path) -> 
     assert launch.read(tmp_path) == []
 
 
+def test_whether_a_worktree_has_a_launch_file(tmp_path: Path) -> None:
+    assert not launch.present(tmp_path)
+    assert not launch.present(None)
+    (tmp_path / ".claude").mkdir()
+    (tmp_path / ".claude" / "launch.json").write_text("{not json")
+    # Present even when broken: the error shows when a server is started.
+    assert launch.present(tmp_path)
+
+
+def test_an_agents_view_says_whether_its_worktree_has_a_launch_file(
+    orch: Orchestrator, project: str, repo: Path
+) -> None:
+    with_launch = with_worktree(orch, project, repo, "one")
+    without = with_worktree(orch, project, repo, "two")
+    write_launch(with_launch.cwd, web())
+
+    views = {view["id"]: view for view in orch.overview()}
+
+    assert views[with_launch.id]["launch_config"] is True
+    assert views[without.id]["launch_config"] is False
+
+
 def test_the_launch_file_reads_as_claude_codes(tmp_path: Path) -> None:
     write_launch(
         tmp_path,

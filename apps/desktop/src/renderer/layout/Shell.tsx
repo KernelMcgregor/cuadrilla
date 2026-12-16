@@ -1,15 +1,22 @@
 // The IDE's frame: tasks on the left, tabs in the centre, bus and ledger on the right, with the
-// layout saved per repo.
+// layout saved per repo. The Preview panel shows only when the repo runs an app (preview/shown.ts);
+// hidden, it keeps its place in the saved layout.
 
 import type { ReactNode } from "react";
 
+import { previewShown } from "../preview/shown";
+import { usePreviewTabs } from "../preview/usePreviewTabs";
+import { useLiveState } from "../tasks/useLiveState";
 import { Area, type AreaActions } from "./Area";
 import {
   DEFAULT_LAYOUT,
+  hidePanels,
   movePanel,
   resize,
   setActive,
+  storedIndex,
   toggleCollapsed,
+  type PanelId,
   type Side,
 } from "./model";
 import { Splitter } from "./Splitter";
@@ -17,9 +24,16 @@ import { useSavedLayout } from "./useSavedLayout";
 
 export function Shell({ repo, statusBar }: { repo: string; statusBar: ReactNode }) {
   const [layout, update] = useSavedLayout(repo);
+  const { state } = useLiveState();
+  const tabs = usePreviewTabs();
+  const hidden: PanelId[] = previewShown(state, tabs) ? [] : ["preview"];
+  const shown = layout && hidePanels(layout, hidden);
 
   const actions: AreaActions = {
-    move: (id, area, index) => update((current) => movePanel(current, id, area, index)),
+    move: (id, area, index) =>
+      update((current) =>
+        movePanel(current, id, area, storedIndex(current, hidden, id, area, index)),
+      ),
     activate: (id) => update((current) => setActive(current, id)),
     toggle: (id) => update((current) => toggleCollapsed(current, id)),
   };
@@ -33,21 +47,21 @@ export function Shell({ repo, statusBar }: { repo: string; statusBar: ReactNode 
           Reset layout
         </button>
       </header>
-      {layout === null ? (
+      {shown === null ? (
         <p className="placeholder loading">Loading the layout…</p>
       ) : (
         <main
           className="shell"
           data-testid="shell"
           style={{
-            gridTemplateColumns: `${layout.widths.left}px 5px minmax(0, 1fr) 5px ${layout.widths.right}px`,
+            gridTemplateColumns: `${shown.widths.left}px 5px minmax(0, 1fr) 5px ${shown.widths.right}px`,
           }}
         >
-          <Area area="left" layout={layout} actions={actions} />
-          <Splitter side="left" width={layout.widths.left} onResize={onResize("left")} />
-          <Area area="centre" layout={layout} actions={actions} />
-          <Splitter side="right" width={layout.widths.right} onResize={onResize("right")} />
-          <Area area="right" layout={layout} actions={actions} />
+          <Area area="left" layout={shown} actions={actions} />
+          <Splitter side="left" width={shown.widths.left} onResize={onResize("left")} />
+          <Area area="centre" layout={shown} actions={actions} />
+          <Splitter side="right" width={shown.widths.right} onResize={onResize("right")} />
+          <Area area="right" layout={shown} actions={actions} />
         </main>
       )}
       {statusBar}
