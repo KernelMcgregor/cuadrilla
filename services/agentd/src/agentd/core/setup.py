@@ -91,6 +91,7 @@ def update_settings(orch: Facade, data: Any, project: str | None = None) -> dict
         settings.COMPACT_AT,
         settings.CAPABILITIES,
         settings.ROLE_CAPABILITIES,
+        settings.ROLE_MODELS,
     )
     readable = capabilities.readable(stored)
     for key in kept if project else kept + settings.SWITCHES:

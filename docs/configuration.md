@@ -52,25 +52,51 @@ For each turn, the first value found applies:
 
 1. the agent's own value (`openfleet spawn --model/--effort`, the dashboard's new-agent form,
    `openfleet model`, the agent header in the dashboard);
-2. the role's `model` and `effort` frontmatter fields ([Roles](#roles)), only for agents of
+2. in a task, the role its workflow wrote ([workflows.md](workflows.md#at-run-time)), for
+   agents on Claude;
+3. the project's [per-role setting](#per-role-models-role_models) for the agent's role and
+   provider;
+4. the global per-role setting;
+5. the role's `model` and `effort` frontmatter fields ([Roles](#roles)), only for agents of
    the role's `provider` (any agent when the role names none): a model name means nothing to
    another provider's CLI;
-3. the project's setting for the agent's tier and provider;
-4. the global setting;
-5. nothing: the CLI's own default.
+6. the project's setting for the agent's tier and provider;
+7. the global setting;
+8. nothing: the CLI's own default.
 
 So a role that names a model runs on it whatever its tier says: the packaged `explorer` runs
-on Haiku while the worker tier is set to Sonnet. To change a role's model, override the role
-file, for one project in `<project>/.orch/roles/` or for every project in
-`~/.orchestrator/roles/`.
+on Haiku while the worker tier is set to Sonnet. Each field is looked up on its own: a
+per-role setting that names only a model leaves the effort to the role file or the tier.
+
+### Per-role models: `role_models`
+
+To change a role's model, effort or advisor, set it per role, globally or for one project,
+instead of copying the role file:
+
+```sh
+openfleet config set --role explorer --model sonnet
+openfleet config set --role reviewer --model sonnet --effort high --advisor opus
+openfleet config set --role tester --provider codex --model gpt-6-luna -p my-app
+openfleet config set --role reviewer --advisor ""          # clear one value
+```
+
+`--provider` is `claude` unless named, as for the tiers. The values are stored per role and
+provider:
+`{"explorer": {"claude": {"model": "haiku", "effort": "low", "advisor": "opus"}}}`. They are
+checked like the tier values, and only Claude takes an `advisor`. The role may be any role
+name, also one that exists in one project only. `openfleet config show` lists them, and the
+dashboard's Settings window has a **Per role** tab. A task's workflow still sets its own
+roles' values ([Precedence](#precedence)).
 
 ### The advisor
 
-A role's `advisor` field names a model for Claude Code's advisor tool: the agent runs on its
-own model and consults the advisor (normally a stronger model) when it needs a second
-opinion. openfleet passes it to Claude as `--advisor <model>`; Codex and OpenCode have no
-advisor and ignore it. Only the role sets it, for agents of the role's provider, and Claude
-Code itself leaves out an advisor that is less capable than the agent's model.
+The `advisor` names a model for Claude Code's advisor tool: the agent runs on its own model
+and consults the advisor (normally a stronger model) when it needs a second opinion. openfleet
+passes it to Claude as `--advisor <model>`; Codex and OpenCode have no advisor and ignore it.
+It comes from a task's workflow role, the [per-role settings](#per-role-models-role_models)
+or the role file's `advisor` field (for agents of the role's provider), in that order; the
+tiers name none. Claude Code itself leaves out an advisor that is less capable than the
+agent's model.
 
 Values are resolved when a turn starts, so a changed setting applies to existing agents from
 their next turn. `openfleet chat` uses the global Claude setting of the `orchestrator` tier;
@@ -98,6 +124,7 @@ starting with `-`.
 | key | command | scope | default |
 |---|---|---|---|
 | tier values (model and effort) | `openfleet config set <tier>` | global, project | none: the CLI's default |
+| `role_models` (model, effort and advisor per role) | `openfleet config set --role <role>` | global, project | none: the role file's |
 | `compact_at_tokens` | `openfleet config compact-at <tokens>` | global, project | `256000` |
 | `archive_after_hours` | `openfleet config archive-after <hours>` | global, project | `24` |
 | `keep_awake` | `openfleet config keep-awake on\|off` | global | `on` |
@@ -524,7 +551,7 @@ You are a documentation agent. ...
 | `lead` | `true` gives the agent the `orch` MCP tools so it can start agents | `false` |
 | `worktree` | `false` makes the agent work in the main checkout by default | `true` |
 | `provider` | default provider for the role (falls back when not available, [providers.md](providers.md#how-a-provider-is-chosen)) | the project's |
-| `model` | the role's model, above the tier settings in precedence ([Precedence](#precedence)); only for agents of the role's `provider` | none |
+| `model` | the role's model, above the tier settings and below the per-role settings in precedence ([Precedence](#precedence)); only for agents of the role's `provider` | none |
 | `effort` | the role's effort, likewise | none |
 | `advisor` | model for Claude's advisor tool ([The advisor](#the-advisor)); only for agents of the role's `provider` | none |
 | `output_schema` | file name of a JSON Schema for the final answer; `none` = free text | `none` |

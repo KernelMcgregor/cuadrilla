@@ -2451,6 +2451,7 @@ function renderSettings() {
   field.setAttribute('aria-label', 'Archive after idle hours');
   const row = el('div', 'tier-row'); row.append(el('span', 'who', 'hours'), field);
   box.append(row);
+  add('roles', roleModelsBox(scope, data));
   add('compact', compactAtBox(scope, data));
   if (state.capabilities?.length) add('capabilities', capabilitiesBox(scope, redraws));
   if (!scope) SWITCHES.forEach((item, i) => add(`switch-${i}`, switchBox(item)));
@@ -2683,6 +2684,70 @@ function compactAtBox(scope, data) {
   return box;
 }
 
+// Per role (settings.ROLE_MODELS): one row per role and provider, and an empty row to add one.
+// The rows' fields are named `roleModel.<n>.<field>`; openSettings collects them.
+function roleModelsBox(scope, data) {
+  const key = state.role_models_key, box = el('div', 'tier'), rows = el('div', 'role-models');
+  box.append(el('h4', '', 'Per role'), el('p', 'about',
+    'A role’s model, effort and advisor (Claude only), over its role file’s and its tier’s. '
+    + 'A task’s workflow still sets its own roles. Empty fields inherit.'));
+  const global = scope ? state.settings.global?.[key] || {} : {};
+  let count = 0;
+  const addRow = (role = '', providerName = state.providers[0]?.name || '', values = {}) => {
+    const n = count++, row = el('div', 'tier-row role-model-row');
+    const field = (tag, name, label) => {
+      const node = el(tag, 'input'); node.name = `roleModel.${n}.${name}`;
+      node.setAttribute('aria-label', label); if (tag === 'input') node.autocomplete = 'off';
+      return node;
+    };
+    const roleField = field('input', 'role', 'Role'), list = el('datalist');
+    list.id = `role-models-roles-${n}`; roleField.setAttribute('list', list.id);
+    list.append(...state.roles.map(r => { const o = el('option'); o.value = r.name; return o; }));
+    roleField.value = role; roleField.placeholder = 'role';
+    const providerField = field('select', 'provider', 'Provider');
+    options(providerField, state.providers.map(p => [p.name, p.label || p.name]), providerName);
+    const model = field('input', 'model', 'Model'), effort = field('select', 'effort', 'Effort');
+    const advisor = field('input', 'advisor', 'Advisor model');
+    const draw = () => {
+      const p = provider(providerField.value) || {}, base = global[roleField.value]?.[providerField.value] || {};
+      model.placeholder = base.model ? `${base.model} (global)` : 'model';
+      options(effort, [['', base.effort ? `${base.effort} (global)` : 'effort'], ...(p.efforts || []).map(e => [e, e])],
+        effort.value || values.effort || '');
+      advisor.disabled = !(state.advisor_providers || []).includes(providerField.value);
+      advisor.placeholder = advisor.disabled ? 'no advisor' : base.advisor ? `${base.advisor} (global)` : 'advisor';
+      if (advisor.disabled) advisor.value = '';
+    };
+    model.value = values.model || ''; advisor.value = values.advisor || '';
+    providerField.onchange = draw; roleField.onchange = draw;
+    draw();
+    row.append(roleField, providerField, model, effort, advisor, list);
+    rows.append(row);
+  };
+  for (const [role, perProvider] of Object.entries(data?.[key] || {})) {
+    for (const [providerName, values] of Object.entries(perProvider)) addRow(role, providerName, values);
+  }
+  addRow();
+  const more = el('button', 'btn ghost', 'Add a role');
+  more.type = 'button'; more.onclick = () => addRow();
+  box.append(rows, more);
+  return box;
+}
+
+// The Settings dialog's per-role rows as a `role_models` value; rows without a role are left out.
+function roleModelsFrom(form) {
+  const rows = {}, result = {};
+  for (const [name, value] of form) {
+    const [prefix, n, field] = name.split('.');
+    if (prefix === 'roleModel') (rows[n] ??= {})[field] = value.trim();
+  }
+  for (const { role, provider: providerName, ...values } of Object.values(rows)) {
+    if (!role) continue;
+    const kept = (result[role] ??= {})[providerName] ??= {};
+    for (const [field, value] of Object.entries(values)) if (value) kept[field] = value;
+  }
+  return result;
+}
+
 // Global-only on/off settings, on unless set to false (settings.SWITCHES).
 const SWITCHES = [
   { key: 'keep_awake', title: 'Keep awake', label: 'Keep the machine awake while agents work',
@@ -2712,8 +2777,10 @@ function openSettings() {
   renderSettings();
   openDialog(dialog, async form => {
     const data = {};
+    data[state.role_models_key] = roleModelsFrom(form);
     for (const [name, value] of form) {
       const [tier, providerName, key] = name.split('.');
+      if (tier === 'roleModel') continue;
       if (key) ((data[tier] ??= {})[providerName] ??= {})[key] = value;
       else if (name === state.archive_after_key || name === state.compact_at_key) data[name] = value;
     }

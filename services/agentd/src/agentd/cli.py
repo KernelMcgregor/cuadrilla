@@ -37,6 +37,7 @@ from .settings import (
     COMPACT_AT_DEFAULT,
     DESKTOP_NOTIFICATIONS,
     KEEP_AWAKE,
+    ROLE_MODELS,
     TIERS,
 )
 from .textfmt import fit_line as one_line
@@ -701,6 +702,12 @@ def config_show(project: Annotated[str | None, typer.Option("--project", "-p")] 
         typer.echo(
             "  (none: agents use the CLI defaults)" if not project else "  (none: inherits global)"
         )
+    for role, per_provider in data.get(ROLE_MODELS, {}).items():
+        for provider, values in per_provider.items():
+            setup = " ".join(
+                f"{key}={values.get(key, '-')}" for key in ("model", "effort", "advisor")
+            )
+            typer.echo(f"  role {role:<8} {provider:<7} {setup}")
     if ARCHIVE_AFTER in data:
         typer.echo(f"  archive after {hours_text(data[ARCHIVE_AFTER])}")
     elif not project:
@@ -731,10 +738,20 @@ def hours_text(hours: float) -> str:
 
 @config_app.command("set")
 def config_set(
-    tier: Annotated[str, typer.Argument(help=f"One of: {', '.join(TIERS)}.")],
+    tier: Annotated[
+        str | None, typer.Argument(help=f"One of: {', '.join(TIERS)}. Or use --role.")
+    ] = None,
+    role: Annotated[
+        str | None,
+        typer.Option("--role", "-r", help="Set the values for agents of this role, not a tier."),
+    ] = None,
     provider: Annotated[str, typer.Option(help="Provider the values apply to.")] = "claude",
     model: Annotated[str | None, typer.Option(help='Model name; "" clears it.')] = None,
     effort: Annotated[str | None, typer.Option(help='Effort level; "" clears it.')] = None,
+    advisor: Annotated[
+        str | None,
+        typer.Option(help='Model of Claude\'s advisor tool, with --role only; "" clears it.'),
+    ] = None,
     project: Annotated[
         str | None,
         typer.Option(
@@ -742,12 +759,22 @@ def config_set(
         ),
     ] = None,
 ) -> None:
-    """Set the default model and/or effort for a tier, globally or for one project."""
+    """Set the default model and/or effort for a tier, or the model, effort and advisor for a
+    role (`--role`), globally or for one project. A role's values win over its role file's
+    and the tier's."""
+    if (tier is None) == (role is None):
+        raise fail("name a tier or --role, not both" if tier else "name a tier or --role")
+    if advisor is not None and role is None:
+        raise fail("--advisor needs --role: the tiers name no advisor")
     o = orch()
     try:
         data = o.settings(project)
-        values = data.setdefault(tier, {}).setdefault(provider, {})
-        for key, value in (("model", model), ("effort", effort)):
+        if role is not None:
+            per_provider = data.setdefault(ROLE_MODELS, {}).setdefault(role, {})
+        else:
+            per_provider = data.setdefault(tier, {})
+        values = per_provider.setdefault(provider, {})
+        for key, value in (("model", model), ("effort", effort), ("advisor", advisor)):
             if value is not None:
                 values[key] = value
         o.update_settings(data, project)
