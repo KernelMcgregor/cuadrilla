@@ -124,6 +124,12 @@ drawn over the panel, so a tab keeps its page while another centre tab is in fro
   worktree.
 - The page is drawn above the window's own content, so while a menu or the New task dialog is
   open, the preview steps aside.
+- **The drawer** under the page shows the active tab's **Console** (each message's level,
+  source and line, from the page's `console-message`) and **Network** (each request's method,
+  URL, status, type and time, from its session's `webRequest`). Click a view to open it and
+  again to close it; **Clear** empties the tab's log. Each tab keeps its newest 500 messages
+  and 500 requests, across navigations (`src/main/previewLog.ts`). What a page logs is shown
+  as text, never as markup.
 
 ### Agents in the preview
 

@@ -62,6 +62,9 @@ function asSize(value: unknown): Size | null {
   return { width, height };
 }
 
+/** How often the renderer hears which tabs' logs changed. */
+const LOGGED_MS = 100;
+
 function broadcast(channel: string, value: unknown): void {
   for (const window of BrowserWindow.getAllWindows()) window.webContents.send(channel, value);
 }
@@ -74,9 +77,21 @@ async function main(): Promise<void> {
   // The preview's tabs (previews.ts), on the app's one window, and the browser tools agents
   // drive them with (browserBridge.ts), whose URL and secret the service gets.
   let mainWindow: BrowserWindow | null = null;
+  // A busy page logs many times a second: the tabs whose logs changed go out together, at most
+  // every LOGGED_MS.
+  const loggedTabs = new Set<string>();
+  let loggedTimer: ReturnType<typeof setTimeout> | null = null;
   const views = previewDeps(
     () => mainWindow,
     (tabs) => broadcast("preview:tabs", tabs),
+    (id) => {
+      loggedTabs.add(id);
+      loggedTimer ??= setTimeout(() => {
+        loggedTimer = null;
+        broadcast("preview:logged", [...loggedTabs]);
+        loggedTabs.clear();
+      }, LOGGED_MS);
+    },
   );
   const previews = new PreviewManager(views, home);
   const bridge = await startBridge(previews.agentHost());
@@ -153,6 +168,8 @@ async function main(): Promise<void> {
   preview("reload", (id) => previews.reload(tabId(id)));
   preview("select", (id) => previews.select(tabId(id)));
   preview("close", (id) => previews.close(tabId(id)));
+  preview("log", (id) => previews.log(tabId(id)));
+  preview("clearLog", (id) => previews.clearLog(tabId(id)));
   // Only from the window, which is yours: an agent never shares a tab with itself.
   const agentId = (agent: unknown): string => {
     if (!isText(agent) || agent === "") throw new Error("share a tab with an agent's id");
