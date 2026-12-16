@@ -109,6 +109,11 @@ worktree's own. Pick the worktree (each agent's, from the live state), type the 
 forward and reload. The device menu shows the page at a phone's, a tablet's or a laptop's size
 (390 × 844, 820 × 1180, 1280 × 800), never larger than the panel, or filling it (Responsive).
 
+The browser is an add-on: the Preview tab shows only when an agent's worktree has a
+`.claude/launch.json` (its dev servers, [configuration.md](../../docs/configuration.md#dev-servers-claudelaunchjson)),
+or while a preview tab is open, one an agent opened, say (`src/renderer/preview/shown.ts`). Hidden,
+it keeps its place in the saved layout and comes back there.
+
 The pages are kept by the main process (`src/main/previews.ts`): one `WebContentsView` per tab,
 drawn over the panel, so a tab keeps its page while another centre tab is in front.
 

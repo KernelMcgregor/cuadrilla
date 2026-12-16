@@ -85,6 +85,34 @@ export function movePanel(layout: Layout, id: PanelId, area: AreaId, index?: num
   return { ...layout, areas };
 }
 
+/** The layout as shown: the `hidden` panels left out of their areas, an area whose active panel
+ *  is hidden showing its first other one. The stored layout keeps them, so they come back where
+ *  they were. */
+export function hidePanels(layout: Layout, hidden: readonly PanelId[]): Layout {
+  if (hidden.length === 0) return layout;
+  const areas = {} as Record<AreaId, AreaLayout>;
+  for (const name of AREA_IDS) {
+    const area = layout.areas[name];
+    areas[name] = withPanels(area, area.panels.filter((panel) => !hidden.includes(panel)));
+  }
+  return { ...layout, areas };
+}
+
+/** Where a move made in the shown layout lands in the stored one: `index` counts the shown
+ *  panels of `area` without `id`, the result all of them, so a hidden panel keeps its place.
+ *  Undefined (appended) at or past the last shown panel. */
+export function storedIndex(
+  layout: Layout,
+  hidden: readonly PanelId[],
+  id: PanelId,
+  area: AreaId,
+  index?: number,
+): number | undefined {
+  const others = layout.areas[area].panels.filter((panel) => panel !== id);
+  const target = others.filter((panel) => !hidden.includes(panel))[index ?? others.length];
+  return target === undefined ? undefined : others.indexOf(target);
+}
+
 export function setActive(layout: Layout, id: PanelId): Layout {
   const area = areaOf(layout, id);
   return { ...layout, areas: { ...layout.areas, [area]: { ...layout.areas[area], active: id } } };
