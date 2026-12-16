@@ -64,6 +64,7 @@ export function WorkflowsPanel() {
       const query = project ? `?${new URLSearchParams({ project })}` : "";
       const next = asWorkflowList(await call("GET", `/api/workflows${query}`));
       if (ticket !== latest.current) return null;
+      if (next === null) throw new Error("agentd sent no list of workflows");
       setList(next);
       setLoadError(null);
       return next;
