@@ -20,6 +20,7 @@ from .models import ACTIVE
 from .store import Store, now
 
 QUEUED, BLOCKING = "queued", "blocking"
+USER = "user"  # the sender of a message the owner queues for an agent (the Session panel)
 MODES = (QUEUED, BLOCKING)
 # The bus's defaults and safe bounds; a task's workflow sets its own within them
 # (task_workflow.Messaging). The cap is a body's characters, the budget the blocking messages

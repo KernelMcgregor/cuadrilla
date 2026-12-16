@@ -9,6 +9,9 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- The Session panel's composer: **Queue** a message for an agent's next turn without starting
+  one (the service's new `POST /api/agents/<id>/inbox`, sender `user`), or **Send now** to start
+  a turn. A queued message shows in the session until a turn reads it.
 - The desktop app's Session panel: open an agent from the Tasks panel (its name, or **Open
   session** in its menu) to see its prompts and replies, its tool calls folded into groups, the
   bus messages it sent or received and the decisions it asked for, in time order, with its

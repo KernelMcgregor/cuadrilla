@@ -51,7 +51,7 @@ refuses a POST whose `Origin` isn't its own address.
 
 - The main process calls the few routes the IDE uses: `GET /api/state`, `POST /api/agents`,
   an agent's `stop`, `compact`, `archive` and `model`, its session
-  (`GET /api/agents/<id>/events`), the ledger's, the memory's
+  (`GET /api/agents/<id>/events`), a message to it (`messages` and `inbox`), the ledger's, the memory's
   (`GET /api/memory`, `POST /api/memory/edit`, `validate` and `delete`), `GET /api/skills`,
   and the workflow editor's (`GET /api/workflows` and `/api/workflows/schema`,
   `POST /api/workflows/check` and `save`). It refuses any other route.
@@ -124,6 +124,15 @@ service's `GET /api/agents/<id>/events` gives it (`events()` in `web/app.py`):
 
 New events stream in while the panel is open. The messages and decisions are read again with
 each new live state. It stays at the bottom while you have not scrolled up.
+
+The composer under the session sends the agent a message:
+
+- **Queue:** into its inbox (`POST /api/agents/<id>/inbox`), from `user`, for its next turn. It
+  starts none, and shows in the session as "for its next turn" until a turn reads it.
+- **Send now** (or ⌘↩, Ctrl+Enter): a turn of its own (`POST /api/agents/<id>/messages`), after
+  the one that runs. That turn also reads the queued messages.
+
+Enter alone starts a new line. A refused message stays in the box, with the reason.
 
 ## The Terminal panel
 

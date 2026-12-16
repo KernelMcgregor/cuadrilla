@@ -77,7 +77,8 @@ let stopWatch: ReturnType<typeof vi.fn>;
 let pushState: (state: unknown) => void;
 
 beforeEach(() => {
-  call = vi.fn(async (_method: string, path: string) => {
+  call = vi.fn(async (method: string, path: string) => {
+    if (method === "POST") return {};
     if (path.startsWith("/api/memory")) {
       return { entries: [{ scope: "project", id: "tabs", title: "tabs not spaces" }] };
     }
@@ -207,6 +208,24 @@ describe("SessionPanel", () => {
       expect(watchEvents).toHaveBeenLastCalledWith("lead-1a2b", 0, expect.any(Function)),
     );
     expect(stopWatch).toHaveBeenCalled();
+  });
+
+  it("reads the session again after a message is queued", async () => {
+    await open();
+    const user = userEvent.setup();
+    await user.type(screen.getByRole("textbox", { name: "Message to tests" }), "use the v2 API");
+    const before = call.mock.calls.length;
+    await user.click(screen.getByRole("button", { name: "Queue" }));
+    expect(call.mock.calls[before]).toEqual([
+      "POST",
+      "/api/agents/w-3f2a/inbox",
+      { message: "use the v2 API" },
+    ]);
+    await waitFor(() =>
+      expect(call.mock.calls.slice(before + 1).map(([, path]) => path)).toContain(
+        "/api/agents/w-3f2a/events?after=4",
+      ),
+    );
   });
 
   it("says why a session can't be read", async () => {

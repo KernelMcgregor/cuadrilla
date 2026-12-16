@@ -1,6 +1,7 @@
 // An agent's session in the Session panel, opened from the agent tree while its turn runs
 // against the test suite's fake Claude CLI (services/agentd/tests/fakecli): the prompt shows at
-// once, and the reply streams in when the turn ends.
+// once, and the reply streams in when the turn ends. Then the composer: a queued message waits
+// for the next turn, and Send now runs one that reads it.
 
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,7 +11,7 @@ import { expect, test } from "@playwright/test";
 
 import { fakeClaude, freePort, launch, repo } from "./helpers";
 
-test("shows a running agent's session and streams its reply", async () => {
+test("shows a running agent's session, streams its reply and sends it a message", async () => {
   const dir = mkdtempSync(join(tmpdir(), "desktop-e2e-"));
   const home = join(dir, "home");
   const bin = fakeClaude(dir);
@@ -57,6 +58,24 @@ test("shows a running agent's session and streams its reply", async () => {
     // The fake CLI answers `done: <prompt>` when the turn ends.
     await expect(log.locator(".turn.agent")).toContainText("done:", { timeout: 60_000 });
     await expect(session.getByLabel("Spawn record")).toContainText("Skills");
+
+    const box = session.getByRole("textbox", { name: "Message to lead" });
+    await box.fill("use the v2 API");
+    await session.getByRole("button", { name: "Queue" }).click();
+    const queued = log.locator(".bus", { hasText: "use the v2 API" });
+    await expect(queued).toContainText("From you");
+    await expect(queued).toContainText("for its next turn");
+
+    await box.fill("add a logout button");
+    await session.getByRole("button", { name: "Send now" }).click();
+    await expect(log.locator(".turn.you").last()).toContainText("add a logout button", {
+      timeout: 30_000,
+    });
+    // The turn read the queued message: the fake CLI echoes the prompt it got.
+    await expect(log.locator(".turn.agent").last()).toContainText("[from user]: use the v2 API", {
+      timeout: 60_000,
+    });
+    await expect(queued).not.toContainText("for its next turn");
   } finally {
     await app.close();
     rmSync(dir, { recursive: true, force: true });

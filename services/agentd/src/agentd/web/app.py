@@ -364,6 +364,12 @@ def message_agent(orch: Orchestrator, request: Request, body: dict) -> dict[str,
     return queued(agent_id, orch.send(agent_id, required(body, "message")).id)
 
 
+def queue_agent_message(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """The owner's message in the agent's inbox, for its next turn; it starts none."""
+    message = orch.queue_message(request.path_params["agent_id"], required(body, "message"))
+    return {"message": message.to_dict()}
+
+
 def message_orchestrator(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
     agent = orch.orchestrator()
     run = orch.send(agent.id, required(body, "message"))
@@ -662,6 +668,7 @@ app = Starlette(
         Route("/api/capabilities", api(set_capability), methods=["POST"]),
         Route("/api/agents", api(spawn_agent), methods=["POST"]),
         Route("/api/agents/{agent_id}/messages", api(message_agent), methods=["POST"]),
+        Route("/api/agents/{agent_id}/inbox", api(queue_agent_message), methods=["POST"]),
         Route("/api/agents/{agent_id}/model", api(set_agent_model), methods=["POST"]),
         Route("/api/agents/{agent_id}/capabilities", api(set_agent_capabilities), methods=["POST"]),
         Route("/api/agents/{agent_id}/stop", api(stop_agent), methods=["POST"]),

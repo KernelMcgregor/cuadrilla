@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from starlette.testclient import TestClient
 
-from agentd import config, notify
+from agentd import config, notify, runner
 from agentd.core.views import QUEUE_LISTED, SESSION_MESSAGES
 from agentd.models import RunStatus
 from agentd.service import ORCHESTRATOR_ID, Orchestrator
@@ -318,3 +318,46 @@ def test_an_agents_session_lists_its_latest_messages(
 
     assert len(listed) == SESSION_MESSAGES
     assert listed[-1]["body"] == f"note {SESSION_MESSAGES + 1}"
+
+
+def test_a_queued_message_waits_for_the_agents_next_turn(
+    client: TestClient, orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    launched: list[int] = []
+    monkeypatch.setattr(Orchestrator, "_launch", lambda self, run: launched.append(run.id))
+    lead = orch.create_agent(project, name="boss", role="lead", worktree=False)
+    kid = orch.create_agent(project, name="kid", worktree=False, parent_id=lead.id)
+
+    reply = client.post(
+        f"/api/agents/{kid.id}/inbox", json={"message": "  use the v2 API "}, headers=ORIGIN
+    )
+
+    assert reply.status_code == 200, reply.text
+    sent = reply.json()["message"]
+    assert (sent["sender_id"], sent["recipient_id"]) == ("user", kid.id)
+    assert sent["body"] == "use the v2 API"
+    assert (sent["project"], sent["team_lead_id"], sent["mode"]) == (project, lead.id, "queued")
+    assert sent["delivered_at"] is None
+    assert launched == [] and orch.store.runs_of(kid.id) == []  # no turn of its own
+
+    # The session lists it, undelivered, until a turn reads it.
+    (listed,) = client.get(f"/api/agents/{kid.id}/events").json()["messages"]
+    assert listed["id"] == sent["id"] and listed["delivered_at"] is None
+    run = orch.store.add_run(kid.id, "carry on")
+    runner.main(run.id)
+    assert orch.store.get_run(run.id).result == "echo[new]: [from user]: use the v2 API\n\ncarry on"
+
+
+def test_a_queued_message_needs_an_agent_and_a_body(
+    client: TestClient, orch: Orchestrator, project: str
+) -> None:
+    kid = orch.create_agent(project, name="kid", worktree=False)
+    assert (
+        client.post(
+            "/api/agents/nobody-0000/inbox", json={"message": "hi"}, headers=ORIGIN
+        ).status_code
+        == 400
+    )
+    empty = client.post(f"/api/agents/{kid.id}/inbox", json={"message": "   "}, headers=ORIGIN)
+    assert empty.status_code == 400
+    assert client.post(f"/api/agents/{kid.id}/inbox", json={}, headers=ORIGIN).status_code == 400

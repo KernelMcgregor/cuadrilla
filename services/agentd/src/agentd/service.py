@@ -329,6 +329,18 @@ class Orchestrator:
         except ValueError as exc:
             raise OrchestratorError(str(exc)) from None
 
+    def queue_message(self, agent_id: str, body: Any) -> messages.Message:
+        """The owner's message to the agent, read at its next turn without starting one
+        (core/delivery.py). Raises KeyError for an unknown agent."""
+        agent = self.agent(agent_id)
+        return self.post_message(
+            messages.USER,
+            agent.id,
+            body,
+            project=agent.project,
+            team_lead_id=access.team_lead(self, agent),
+        )
+
     def inbox(self, recipient_id: str) -> list[messages.Message]:
         return messages.undelivered(self.store, recipient_id)
 
