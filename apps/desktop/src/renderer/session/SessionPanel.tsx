@@ -1,13 +1,15 @@
 // The Session panel: the agent opened from the Tasks panel, its spawn record (routed skills,
 // owned paths, the memory it reads) and its session: prompts and replies, tool calls folded into
-// groups, and the bus messages and decisions in time order. New events stream in from the main
-// process; the messages and decisions are read again with each live state.
+// groups, and the bus messages and decisions in time order; and a composer to queue a message or
+// send it now. New events stream in from the main process; the messages and decisions are read
+// again with each live state and after a message is sent.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { asEntries, memoryPath, type MemoryEntry } from "../memory/memory";
 import type { LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
+import { Composer } from "./Composer";
 import { onSelectAgent, selectedAgent } from "./selection";
 import {
   appendEvents,
@@ -184,6 +186,14 @@ function AgentSession({
           ))}
         </ol>
       )}
+      <Composer
+        agentId={agentId}
+        agentName={agent.name}
+        onSent={() => {
+          pinned.current = true;
+          void read();
+        }}
+      />
     </div>
   );
 }

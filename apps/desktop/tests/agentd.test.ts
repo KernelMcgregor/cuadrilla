@@ -21,7 +21,7 @@ describe("allowed", () => {
     for (const action of ["edit", "validate", "delete"]) {
       expect(allowed("POST", `/api/memory/${action}`)).toBe(true);
     }
-    for (const action of ["stop", "compact", "archive", "model"]) {
+    for (const action of ["stop", "compact", "archive", "model", "messages", "inbox"]) {
       expect(allowed("POST", `/api/agents/fix-login-3f2a/${action}`)).toBe(true);
     }
     expect(allowed("GET", "/api/agents/fix-login-3f2a/events")).toBe(true);
@@ -46,6 +46,7 @@ describe("allowed", () => {
     expect(allowed("GET", "/api/memory?q=../x")).toBe(false);
     expect(allowed("POST", "/api/agents/fix-login-3f2a/remove")).toBe(false);
     expect(allowed("POST", "/api/agents/fix-login-3f2a/events")).toBe(false);
+    expect(allowed("GET", "/api/agents/fix-login-3f2a/inbox")).toBe(false);
     expect(allowed("GET", "/api/agents/fix-login-3f2a/events?tail=1")).toBe(false);
     expect(allowed("POST", "/api/projects")).toBe(false);
     expect(allowed("POST", "/api/agents/../settings/stop")).toBe(false);
