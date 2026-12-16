@@ -67,7 +67,7 @@ export class TabLog {
 
   console(message: ConsoleMessage): void {
     this.messages.push({ ...message, message: clip(message.message), source: clip(message.source) });
-    if (this.messages.length > CONSOLE_LIMIT) this.messages.splice(0, 1);
+    if (this.messages.length > CONSOLE_LIMIT) this.messages.shift();
   }
 
   requestStarted(details: RequestDetails): void {
@@ -110,7 +110,7 @@ export class TabLog {
     this.requests.push(entry);
     this.byId.set(details.id, { entry, started: details.timestamp });
     if (this.requests.length > NETWORK_LIMIT) {
-      const [dropped] = this.requests.splice(0, 1);
+      const dropped = this.requests.shift()!;
       if (this.byId.get(dropped.id)?.entry === dropped) this.byId.delete(dropped.id);
     }
     return entry;
