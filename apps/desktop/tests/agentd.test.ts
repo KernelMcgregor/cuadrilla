@@ -10,6 +10,7 @@ describe("allowed", () => {
     expect(allowed("POST", "/api/agents")).toBe(true);
     expect(allowed("GET", "/api/ledger")).toBe(true);
     expect(allowed("POST", "/api/ledger/limit")).toBe(true);
+    expect(allowed("GET", "/api/skills?project=my-app")).toBe(true);
     for (const action of ["stop", "compact", "archive", "model"]) {
       expect(allowed("POST", `/api/agents/fix-login-3f2a/${action}`)).toBe(true);
     }
@@ -20,6 +21,8 @@ describe("allowed", () => {
     expect(allowed("GET", "/api/agents")).toBe(false);
     expect(allowed("POST", "/api/ledger")).toBe(false);
     expect(allowed("GET", "/api/ledger/limit")).toBe(false);
+    expect(allowed("POST", "/api/skills?project=my-app")).toBe(false);
+    expect(allowed("GET", "/api/skills/check")).toBe(false);
     expect(allowed("POST", "/api/agents/fix-login-3f2a/remove")).toBe(false);
     expect(allowed("POST", "/api/projects")).toBe(false);
     expect(allowed("POST", "/api/agents/../settings/stop")).toBe(false);

@@ -77,7 +77,7 @@ describe("the IDE shell", () => {
     const tabs = area("Centre")
       .getAllByRole("tab")
       .map((tab) => tab.textContent);
-    expect(tabs).toEqual(["Session", "Terminal", "Preview", "Graph", "Pull request"]);
+    expect(tabs).toEqual(["Session", "Terminal", "Preview", "Graph", "Pull request", "Skills"]);
     for (const name of ["Message bus", "Token ledger", "Questions", "Memory"]) {
       expect(area("Right").getByRole("region", { name })).toBeTruthy();
     }
@@ -211,7 +211,7 @@ describe("the IDE shell", () => {
   it("uses the default layout when the saved one is damaged", async () => {
     stored = { version: 1, areas: "garbage" };
     await renderApp();
-    expect(area("Centre").getAllByRole("tab")).toHaveLength(5);
+    expect(area("Centre").getAllByRole("tab")).toHaveLength(6);
   });
 
   it("resets the layout", async () => {

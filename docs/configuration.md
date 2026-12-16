@@ -609,6 +609,10 @@ Each entry of the registry holds:
 A skill that cannot be read (no frontmatter, invalid YAML, no name or description, a name that
 differs from its folder) is left out and listed under `problems` with the reason.
 
+The desktop app's Skills panel shows a project's registry, read fresh from these sources
+(`GET /api/skills?project=`), with each skill's usage in the project: how many of its agents
+it was routed to, and how many times its agents invoked it.
+
 ### Vendored sets
 
 openfleet's own repository vendors these sets, for its agents to use:

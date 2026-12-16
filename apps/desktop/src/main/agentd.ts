@@ -12,10 +12,13 @@ export type Method = "GET" | "POST";
 
 // An agent id is `<slug>-<4 hex>` (agentd's `create_agent`); anything else is refused here.
 const AGENT = "[A-Za-z0-9][A-Za-z0-9._-]*";
+// A query string as URLSearchParams writes it.
+const QUERY = "(\\?[A-Za-z0-9=&%+._~-]*)?";
 const ROUTES: [Method, RegExp][] = [
   ["GET", /^\/api\/state$/],
   ["GET", /^\/api\/ledger$/],
   ["POST", /^\/api\/ledger\/limit$/],
+  ["GET", new RegExp(`^/api/skills${QUERY}$`)],
   ["POST", /^\/api\/agents$/],
   ["POST", new RegExp(`^/api/agents/${AGENT}/(stop|compact|archive|model)$`)],
 ];

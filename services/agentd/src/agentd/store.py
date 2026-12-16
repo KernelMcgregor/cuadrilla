@@ -2133,6 +2133,16 @@ class Store:
                 ).fetchall()
         return [from_row(Event, row) for row in rows]
 
+    def skill_invocations(self, project: str) -> dict[str, int]:
+        """How many times the project's agents invoked each skill (`skill` events), by name."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT e.text, COUNT(*) FROM events e JOIN agents a ON a.id = e.agent_id"
+                " WHERE e.kind = 'skill' AND a.project = ? GROUP BY e.text",
+                (project,),
+            ).fetchall()
+        return {row[0]: row[1] for row in rows}
+
     # -- board git (cache of core/board_git) -----------------------------------
 
     BOARD_GIT_COLUMNS = (

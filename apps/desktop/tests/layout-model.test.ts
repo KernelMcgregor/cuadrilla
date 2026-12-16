@@ -29,6 +29,7 @@ describe("the default layout", () => {
       "preview",
       "graph",
       "pr",
+      "skills",
     ]);
     expect(DEFAULT_LAYOUT.areas.right.panels).toEqual(["bus", "ledger", "questions", "memory"]);
     expect(DEFAULT_LAYOUT.areas.centre.active).toBe("session");
@@ -58,6 +59,7 @@ describe("movePanel", () => {
       "terminal",
       "preview",
       "graph",
+      "skills",
     ]);
     // An index past the moved panel's old place counts in the list without it.
     expect(movePanel(DEFAULT_LAYOUT, "session", "centre", 2).areas.centre.panels).toEqual([
@@ -66,6 +68,7 @@ describe("movePanel", () => {
       "session",
       "graph",
       "pr",
+      "skills",
     ]);
   });
 
@@ -77,7 +80,7 @@ describe("movePanel", () => {
   it("gives the source area a new active tab when its active one leaves", () => {
     const moved = movePanel(DEFAULT_LAYOUT, "session", "right");
     expect(moved.areas.centre.active).toBe("terminal");
-    const emptied = ["session", "terminal", "preview", "graph", "pr"].reduce(
+    const emptied = ["session", "terminal", "preview", "graph", "pr", "skills"].reduce(
       (layout, id) => movePanel(layout, id as never, "left"),
       DEFAULT_LAYOUT,
     );
@@ -146,12 +149,39 @@ describe("parseLayout", () => {
       collapsed: ["issues", "nope", 7],
     });
     expect(parsed.areas.left.panels).toEqual(["tasks", "ledger", "issues"]);
-    expect(parsed.areas.centre.panels).toEqual(["session", "terminal", "preview", "graph", "pr"]);
+    expect(parsed.areas.centre.panels).toEqual([
+      "session",
+      "terminal",
+      "preview",
+      "graph",
+      "pr",
+      "skills",
+    ]);
     expect(parsed.areas.centre.active).toBe("session");
     expect(parsed.areas.right.panels).toEqual(["bus", "questions", "memory"]);
     expect(parsed.widths).toEqual({ left: 300, right: DEFAULT_LAYOUT.widths.right });
     expect(parsed.collapsed).toEqual(["issues"]);
     expect(allPanels(parsed)).toEqual([...PANEL_IDS].sort());
+  });
+
+  it("adds a panel newer than the saved layout last in its default area", () => {
+    const saved = {
+      ...DEFAULT_LAYOUT,
+      areas: {
+        ...DEFAULT_LAYOUT.areas,
+        centre: { panels: ["terminal", "session", "preview", "graph", "pr"], active: "terminal" },
+      },
+    };
+    const parsed = parseLayout(JSON.parse(JSON.stringify(saved)));
+    expect(parsed.areas.centre.panels).toEqual([
+      "terminal",
+      "session",
+      "preview",
+      "graph",
+      "pr",
+      "skills",
+    ]);
+    expect(parsed.areas.centre.active).toBe("terminal");
   });
 
   it("clamps stored widths", () => {

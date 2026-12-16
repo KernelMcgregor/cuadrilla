@@ -24,6 +24,7 @@ from .core import (
     lifecycle,
     memories,
     reads,
+    skill_list,
     takeover,
     upgrade,
     views,
@@ -483,6 +484,10 @@ class Orchestrator:
             return workflow_files.find(name, self.project(project).path if project else None)
         except workflow_files.WorkflowError as exc:
             raise OrchestratorError(str(exc)) from None
+
+    # -- the skill registry with each skill's usage (core/skill_list.py) --
+
+    skill_list = skill_list.skill_list
 
     # -- settings (core/setup.py) ----------------------------------------
 
