@@ -13,6 +13,9 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   they were routed to its agents and invoked, a filter, each skill's details and the skills that
   could not be read. The service gives it through `GET /api/skills?project=`
   ([apps/desktop/README.md](apps/desktop/README.md)).
+- The desktop app's Memory panel: the user memory and a project's project and private memory
+  as cards, filtered by scope, type and text, with the stale and conflict flags; edit an entry,
+  mark it still valid or delete it ([apps/desktop/README.md](apps/desktop/README.md)).
 - The desktop app's Terminal panel: **Open terminal** in an agent's menu opens a shell in its
   worktree, one per agent, as a tab. The shells run in the app's main process, so a reload of
   the window keeps them and their output; a tab is marked when its terminal asks for attention

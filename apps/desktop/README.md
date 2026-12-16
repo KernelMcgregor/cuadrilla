@@ -50,8 +50,9 @@ fetch it itself: its content security policy allows only its own origin, and the
 refuses a POST whose `Origin` isn't its own address.
 
 - The main process calls the few routes the IDE uses: `GET /api/state`, `POST /api/agents`,
-  an agent's `stop`, `compact`, `archive` and `model`, the ledger's, and `GET /api/skills`. It
-  refuses any other route.
+  an agent's `stop`, `compact`, `archive` and `model`, the ledger's, and the memory's
+  (`GET /api/memory`, `POST /api/memory/edit`, `validate` and `delete`), and
+  `GET /api/skills`. It refuses any other route.
 - While the service runs, the main process reads its live state (`GET /api/live`). It sends
   each new state to the windows and keeps the last one for a window that opens later.
 - After a dropped stream it reconnects with the last state's id. It waits the service's
@@ -153,6 +154,25 @@ after the live state changes, at most every 10 seconds.
 
 The figures are the recorded usage the cost report counts (`docs/usage.md`, "Cost and
 budgets").
+
+## The Memory panel
+
+The Memory panel (`src/renderer/memory/`) shows what the agents remember, as the service's
+`GET /api/memory` lists it (`core/memories.py`): the user memory, and with a project picked, its
+project and private memory too. Each entry is a card with its type, scope, body, the words it
+came from, and when it was last validated.
+
+- **Filters:** project, scope (project and private need a project), type, and text in the
+  title, body or source. **Show inactive** adds superseded and expired entries.
+- **Flags:** *Stale* marks an entry not validated for 90 days; *Conflict* one whose title
+  clashes with another entry's but whose body differs.
+- **Edit** changes the title, type, body, paths and expiry date in the card; an empty paths or
+  expiry clears it. The service refuses what it would refuse from an agent, such as text that
+  looks like a secret, and the card says why. **Still valid** sets its validation date to
+  today. **Delete** asks first, and is for good.
+
+The panel reads the listing when it opens, when a filter changes, after each change, and on
+**Refresh**.
 
 ## The Skills panel
 

@@ -4,6 +4,7 @@
 import type { ReactNode } from "react";
 
 import { LedgerPanel } from "../ledger/LedgerPanel";
+import { MemoryPanel } from "../memory/MemoryPanel";
 import { SkillsPanel } from "../skills/SkillsPanel";
 import { TasksPanel } from "../tasks/TasksPanel";
 import { TerminalPanel } from "../terminal/TerminalPanel";
@@ -42,5 +43,5 @@ export const PANELS: Record<PanelId, PanelSpec> = {
     title: "Questions",
     body: <Placeholder>Questions the agents ask you will show here.</Placeholder>,
   },
-  memory: { title: "Memory", body: <Placeholder>Memory cards will show here.</Placeholder> },
+  memory: { title: "Memory", body: <MemoryPanel /> },
 };
