@@ -11,6 +11,7 @@ export const PANEL_IDS = [
   "graph",
   "pr",
   "skills",
+  "workflows",
   "bus",
   "ledger",
   "questions",
@@ -49,7 +50,7 @@ export const DEFAULT_LAYOUT: Layout = {
   areas: {
     left: { panels: ["tasks", "issues"], active: "tasks" },
     centre: {
-      panels: ["session", "terminal", "preview", "graph", "pr", "skills"],
+      panels: ["session", "terminal", "preview", "graph", "pr", "skills", "workflows"],
       active: "session",
     },
     right: { panels: ["bus", "ledger", "questions", "memory"], active: "bus" },

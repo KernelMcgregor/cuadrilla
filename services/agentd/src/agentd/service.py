@@ -28,6 +28,7 @@ from .core import (
     takeover,
     upgrade,
     views,
+    workflow_editor,
 )
 from .core import archive as archiving
 from .core import code_view as code_views
@@ -484,6 +485,12 @@ class Orchestrator:
             return workflow_files.find(name, self.project(project).path if project else None)
         except workflow_files.WorkflowError as exc:
             raise OrchestratorError(str(exc)) from None
+
+    # the IDE's workflow editor (core/workflow_editor.py)
+    workflow_list = workflow_editor.workflow_list
+    workflow_schema = workflow_editor.workflow_schema
+    workflow_check = workflow_editor.workflow_check
+    workflow_save = workflow_editor.workflow_save
 
     # -- the skill registry with each skill's usage (core/skill_list.py) --
 

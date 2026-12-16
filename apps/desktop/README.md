@@ -50,9 +50,10 @@ fetch it itself: its content security policy allows only its own origin, and the
 refuses a POST whose `Origin` isn't its own address.
 
 - The main process calls the few routes the IDE uses: `GET /api/state`, `POST /api/agents`,
-  an agent's `stop`, `compact`, `archive` and `model`, the ledger's, and the memory's
-  (`GET /api/memory`, `POST /api/memory/edit`, `validate` and `delete`), and
-  `GET /api/skills`. It refuses any other route.
+  an agent's `stop`, `compact`, `archive` and `model`, the ledger's, the memory's
+  (`GET /api/memory`, `POST /api/memory/edit`, `validate` and `delete`), `GET /api/skills`,
+  and the workflow editor's (`GET /api/workflows` and `/api/workflows/schema`,
+  `POST /api/workflows/check` and `save`). It refuses any other route.
 - While the service runs, the main process reads its live state (`GET /api/live`). It sends
   each new state to the windows and keeps the last one for a window that opens later.
 - After a dropped stream it reconnects with the last state's id. It waits the service's
@@ -61,7 +62,7 @@ refuses a POST whose `Origin` isn't its own address.
 ## The layout
 
 Three areas (`src/renderer/layout/`): tasks and issues on the left; session, terminal, preview,
-graph, pull request and skills as tabs in the centre; message bus, token ledger, questions and memory on
+graph, pull request, skills and workflows as tabs in the centre; message bus, token ledger, questions and memory on
 the right. The side areas stack their panels, and a panel's title folds it.
 
 - Drag a splitter, or focus it and press the left and right arrow keys, to resize a side column.
@@ -189,6 +190,26 @@ Filter by text (name, description or tag) or by trust. A skill's name opens its 
 file and size, paths, tags, a vendored skill's upstream and commit, and the frontmatter keys
 only Claude Code reads. Skills that could not be read are listed below, with the reason. The
 panel reads the registry when it opens, when you pick another project, and on **Refresh**.
+
+## The Workflows panel
+
+The Workflows panel (`src/renderer/workflows/`) edits [workflow files](../../docs/workflows.md)
+without editing them by hand. It lists the workflows the lookup finds for the project you pick
+(or with no project, yours and the built-in ones), with where each comes from, and the files
+that could not be read.
+
+- **Form:** a form generated from the workflow JSON Schema: a section per part of the file, a
+  menu for each choice, numbers within their bounds, lists as comma-separated text, and the
+  roles, which you add by name and remove (the lead stays). A field left at "(default)" stays
+  out of the file.
+- **YAML:** the file's own text. Switching views converts through the service, which checks
+  the workflow as it does when a task loads it; YAML that doesn't parse stays in its view.
+- **Check** and **Save** show the first mistake at its field, or above the YAML. **Save to**
+  picks this repo's `.agents/workflows/` or your `~/.agents/workflows/`; a workflow saves over
+  its own file there, and a new one or a copy is refused when its name is taken. A built-in
+  workflow is never written: saving it writes a copy, which then comes first in the lookup.
+
+Edits in the form write the file anew, so its comments go; edit in the YAML view to keep them.
 
 ## Checks
 
