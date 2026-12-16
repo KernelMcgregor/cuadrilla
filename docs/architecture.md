@@ -122,6 +122,7 @@ services/agentd/src/agentd/
     board_api.py     the JSON API of the board view across projects
     code_api.py      the JSON API of the code view of an agent's worktree (read-only)
     live.py          `/api/live`: the state and an agent's new events, pushed as server-sent events
+    memory_api.py    the JSON API of the memory window: list, edit, validate, delete
     serve.py         running the dashboard server, shared by `openfleet web` and `openfleet app`
   gui/             `openfleet app`: the window (window.py), finding a running server (locate.py),
                    the launcher (launcher.py), notifications posted by openfleet itself
@@ -142,12 +143,16 @@ services/agentd/src/agentd/
     views.py         agent views, listings, run history and context, waiting until settled
     delivery.py      waiting for agents and delivering each result once per caller
     access.py        who calls through the MCP server and in which project it may act
+                     and whom an agent may message (its team)
+    bus.py           the message bus as agents use it: posting within the team, the limits,
+                     reading the inbox
     reads.py         plain store reads the interfaces show
     notices.py       notices for whoever shows desktop notifications (page, openfleet)
     boards.py        the task board across projects: the joined view, placing, dispatching
                      named items, an item's history
     board_git.py     the cached git state of the board items' branches
     code_view.py     an agent's worktree, read-only: changed files, patches, files, contents
+    memories.py      memory as the owner sees it: entries with their flags, edit, delete
     state.py         backups of the state: making, listing and restoring them
     costs.py         cost reports from the recorded usage; budgets, their warnings and
                      the opt-in hard stop
@@ -168,10 +173,17 @@ services/agentd/src/agentd/
   errors.py        the exceptions the interfaces catch from the core
   roles.py         role loading; roles/*.md are the packaged roles
   loadout.py       what an agent loads (tools, MCP servers, setting sources)
+  memory.py        memory files: user, project and private; index caps, supersede, refusals
   memory_guard.py  hook that confines the `memory` key's file writes to the memory directory
+  ownership_guard.py  hook that confines a worker's file writes to its owned paths
+  plan_guard.py    hook that holds ExitPlanMode and hands the plan over for review
   settings.py      tiers and settings, global and per project
   board.py         task board: one item's rules
   decisions.py     decisions
+  plans.py         plan review: the reviewer, the answers, the task folder
+  messages.py      messages between agents: the message bus's inbox
+  skills.py        the skill registry: every skill an agent could be given
+  skill_routing.py the skills of a sub-agent's slice, preloaded; the rest hidden
   keep_awake.py    sleep inhibitor
   desktop.py       desktop notifications: the one route of a notice (openfleet's window, its
                    launcher's app, a page, notify-send, `osascript`), its helper and trace

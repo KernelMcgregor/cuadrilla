@@ -1,0 +1,9 @@
+# Anthropic's skills: skill-creator only (docs/configuration.md#vendored-sets).
+upstream = "https://github.com/anthropics/skills"
+commit = "c82f95bc9d46711013adb11f692bcd915f559ce0"
+license = "Apache-2.0"  # skill-creator/LICENSE.txt
+
+# Read in full for #31. Left out, for people to invoke rather than for routing:
+# - skill-creator: starts an eval viewer on 127.0.0.1:3117 (and stops whatever holds the port),
+#   runs many `claude -p` subprocesses, writes into .claude/commands/ and opens a browser.
+reviewed = []

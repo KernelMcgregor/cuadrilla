@@ -27,7 +27,7 @@ lists as `#12`. *Project lead* or *lead* is the agent with role `lead` of a proj
 | `openfleet service install/uninstall/status/logs` | dashboard as a background service |
 | `openfleet notices` | how the recent desktop notifications were shown, and why |
 | `openfleet ask <project> "…"` | message the project lead (creates it; `--provider` for a new one) |
-| `openfleet spawn -p <project> "…"` | start an agent (`-r` role, `-n` name, `--provider`, `--after`, `--share`, `--base`, `--capabilities`) |
+| `openfleet spawn -p <project> "…"` | start an agent (`-r` role, `-n` name, `--provider`, `--after`, `--share`, `--base`, `--capabilities`, `--plan`) |
 | `openfleet send <agent> "…"` | follow-up message, queued if the agent is busy |
 | `openfleet ps` | tree of projects and agents: state, model/effort, context, tokens, cost |
 | `openfleet status <agent>` | one agent: last result, queue, context, capabilities, commits and changes |
@@ -41,6 +41,7 @@ lists as `#12`. *Project lead* or *lead* is the agent with role `lead` of a proj
 | `openfleet compact <agent>` | compact its conversation |
 | `openfleet archive`, `openfleet restore`, `openfleet rm` | archive, bring back, delete for good |
 | `openfleet board …`, `openfleet decisions`, `openfleet decide` | task board and decisions |
+| `openfleet memory …` | memory entries: list, search, show, edit, validate, delete |
 | `openfleet config …` | settings |
 | `openfleet cost` | spend of the recorded turns per project, day, agent, model or role |
 | `openfleet budget …` | budgets: list, set, remove |
@@ -48,6 +49,7 @@ lists as `#12`. *Project lead* or *lead* is the agent with role `lead` of a proj
 | `openfleet --version`, `openfleet version [--check]` | the version, the kind of install, a check for a newer release |
 | `openfleet upgrade` | prepare an upgrade: backup, the command for this install, what to restart |
 | `openfleet roles` | available roles |
+| `openfleet workflow list/show` | workflow files: the ones the lookup finds, and one resolved and validated |
 
 ## Command reference
 
@@ -258,7 +260,7 @@ Details: [desktop.md](desktop.md).
 ```sh
 openfleet spawn TASK -p PROJECT [-n NAME] [-r ROLE] [--provider P] [--model M] [--effort E]
            [--worktree|--no-worktree] [--share AGENT] [--base REF_OR_AGENT]
-           [--after AGENT_OR_RUN ...] [--permission MODE] [--capabilities LIST]
+           [--after AGENT_OR_RUN ...] [--permission MODE] [--capabilities LIST] [--plan]
 openfleet ask PROJECT MESSAGE [--provider P]
 openfleet send AGENT MESSAGE [--after AGENT_OR_RUN ...]
 ```
@@ -278,6 +280,8 @@ openfleet send AGENT MESSAGE [--after AGENT_OR_RUN ...]
   capabilities, comma-separated: `"chrome"` turns one on, `"-chrome"` off
   ([capabilities.md](capabilities.md#turning-them-on-and-off)); one its provider does not
   support is kept, skipped in its turns, and `spawn` prints a `note: …` line about it.
+  `--plan` has the agent write a plan in plan mode first; you review it with `decide`
+  ([plans.md](plans.md)). Claude only.
 - `ask` sends a message to the project's lead, creating it on first use. `--provider` is the
   lead's provider when this message creates it (default: as for `spawn`); an existing lead
   keeps its own, and `ask` prints a `note: …` line about it, as for a fallback.
@@ -422,6 +426,31 @@ dispatching named items:
 [board.md](board.md#command-line-mcp-and-api). See [agents.md](agents.md#task-board) and
 [agents.md](agents.md#decisions).
 
+### Memory
+
+```sh
+openfleet memory [-p PROJECT] [--scope|-s SCOPE] [--type|-t TYPE] [--all|-a]
+openfleet memory search TEXT [-p PROJECT] [-s SCOPE] [-t TYPE] [-a]
+openfleet memory show ENTRY_ID [-p PROJECT] [-s SCOPE]
+openfleet memory edit ENTRY_ID -s SCOPE [-p PROJECT] [--title T] [--body|-b TEXT] [-t TYPE] [--paths GLOB] [--expires YYYY-MM-DD]
+openfleet memory validate ENTRY_ID -s SCOPE [-p PROJECT]
+openfleet memory rm ENTRY_ID -s SCOPE [-p PROJECT] [--yes|-y]
+```
+
+Memory lives in three places: user memory (`~/.agents/memory/`), and a project's project memory
+(`.agents/memory/`, committed) and private memory (`.agents/memory.local/`). Without `-p`, only
+user memory is listed. Scopes are `user`, `project` and `private`; types are `preference`,
+`feedback`, `decision` and `fact`. An entry is named by its id and scope, because ids are
+unique only within one place. `--all` also lists superseded and expired entries.
+
+Entries are marked `[stale]` when they were last validated more than 90 days ago, and
+`[conflict]` when active entries share a title (the same id, in any scope) but say different
+things. The conflict check compares titles only: two entries that disagree under different
+titles are not caught. `edit` changes an entry in place and counts as validating it. `""`
+clears `--paths` or `--expires`. `validate` only marks the entry as still holding. `rm`
+deletes the entry for good after a question (`--yes` skips it). The dashboard's **Memory**
+window does the same ([Dashboard](#dashboard)).
+
 ### Settings and roles
 
 ```sh
@@ -436,6 +465,21 @@ openfleet roles
 ```
 
 See [configuration.md](configuration.md).
+
+### Workflows
+
+```sh
+openfleet workflow list [-p PROJECT]
+openfleet workflow show NAME [-p PROJECT]
+```
+
+- `workflow list` lists the workflows the lookup finds, one line each: name, where it came
+  from (`repo`, `user` or `built-in`) and its description. A file that fails to load is
+  listed below as `broken:` with the reason.
+- `workflow show` resolves one workflow and validates it, then prints its roles and settings,
+  or fails with the file, the field and what is wrong.
+- `-p` looks in the project's `.agents/workflows/` first. The format, the lookup and the
+  checks: [workflows.md](workflows.md).
 
 ### Cost and budgets
 
@@ -670,6 +714,13 @@ options, recommendation and age; answer with an option or free text.
 
 **Task board** window: one list per state; add, edit, move up or down, change state, and
 **Dispatch ready items** (after a confirmation).
+
+**Memory** window (the book in a project's row): the user memory and the project's project and
+private memory, filtered by scope and type, with a search, and the superseded and expired
+entries on request. Each entry shows its scope, its flags (**stale**, **conflict**; see
+[Memory](#memory)), text, type, id, the day it was last validated, and its source. **Still
+valid** clears **stale**, the pencil edits title, text, type, paths and the last day (saving
+validates it), and the bin deletes it after a confirmation.
 
 **Security.** There is no login. Bound to a loopback address (the default), the dashboard
 answers only requests addressed to `127.0.0.1`, `localhost` or `::1`, and every write must come

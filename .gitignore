@@ -18,3 +18,5 @@ node_modules/
 apps/desktop/out/
 apps/desktop/test-results/
 apps/desktop/playwright-report/
+# The generated skill index (docs/configuration.md#skill-registry)
+.agents/skills/registry.json

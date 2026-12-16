@@ -616,3 +616,143 @@ button {
 .terminal-bar .error {
   margin: 0;
 }
+
+/* The Memory panel: the filters, then one card per entry. */
+.memory {
+  margin: 8px;
+}
+
+.memory[data-stale="true"] .cards {
+  opacity: 0.6;
+}
+
+.memory .stale {
+  margin: 0 0 8px;
+  color: var(--busy);
+}
+
+.memory .error {
+  margin: 4px 0;
+  color: var(--bad);
+}
+
+.memory-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.memory label,
+.memory-edit label {
+  display: grid;
+  gap: 2px;
+  color: var(--muted);
+}
+
+.memory label.check {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.memory input:not([type="checkbox"]),
+.memory select,
+.memory textarea {
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 2px 6px;
+}
+
+.memory .cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.memory .card {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 8px;
+  background: var(--panel);
+}
+
+.memory .card[data-active="false"] {
+  opacity: 0.7;
+}
+
+.memory .card header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.memory .card h3 {
+  margin: 0 auto 0 0;
+  font-size: 13px;
+}
+
+.memory .tag,
+.memory .flag {
+  font-size: 11px;
+  border-radius: 8px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.memory .flag {
+  border-color: var(--busy);
+  color: var(--busy);
+}
+
+.memory .flag[data-flag="conflict"] {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+.memory .inactive {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-style: italic;
+}
+
+.memory .body {
+  margin: 6px 0;
+  white-space: pre-wrap;
+}
+
+.memory dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 8px;
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.memory dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.memory .actions,
+.memory .confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.memory-edit {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+}

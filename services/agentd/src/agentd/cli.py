@@ -1191,6 +1191,137 @@ def board_dispatch_items(ids: list[int], project: str | None) -> None:
         typer.echo("nothing sent")
 
 
+# -- memory -----------------------------------------------------------------
+
+memory_app = typer.Typer(
+    rich_markup_mode=MARKUP,
+    help=(
+        "What agents remember: user memory, and with --project the project's project and "
+        "private memory. Alone, it lists the entries by scope, marked [stale] (not validated "
+        "for 90 days) or [conflict] (the same title with different text)."
+    ),
+)
+app.add_typer(memory_app, name="memory")
+ScopeOption = Annotated[str | None, typer.Option("--scope", "-s", help="user|project|private")]
+NeedScope = Annotated[str, typer.Option("--scope", "-s", help="user|project|private")]
+TypeOption = Annotated[
+    str | None, typer.Option("--type", "-t", help="preference|feedback|decision|fact")
+]
+AllOption = Annotated[bool, typer.Option("--all", "-a", help="Superseded and expired entries too.")]
+
+
+def memory_rows(project, scope, type, query, all) -> None:
+    rows = board_fail(lambda: orch().memory_list(project, scope, type, query, all))
+    if not rows:
+        typer.echo("no memory entries" + (" match" if query else ""))
+    heading = None
+    for row in rows:
+        if row["scope"] != heading:
+            heading = row["scope"]
+            typer.secho(f"{heading} memory", bold=True)
+        typer.echo(memory_line(row))
+
+
+def memory_line(row: dict) -> str:
+    marks = [] if row["active"] else [row["status"]]
+    marks += row["flags"]
+    flags = "".join(f"  [{mark}]" for mark in marks)
+    return f"  {row['id']}  {row['type']}: {row['title']}{flags}"
+
+
+@memory_app.callback(invoke_without_command=True)
+def memory_list(
+    ctx: typer.Context,
+    project: ProjectOption = None,
+    scope: ScopeOption = None,
+    type: TypeOption = None,
+    all: AllOption = False,
+) -> None:
+    """List memory entries by scope (the group's help says how they are marked)."""
+    if not ctx.invoked_subcommand:
+        memory_rows(project, scope, type, None, all)
+
+
+@memory_app.command("search")
+def memory_search(
+    text: str,
+    project: ProjectOption = None,
+    scope: ScopeOption = None,
+    type: TypeOption = None,
+    all: AllOption = False,
+) -> None:
+    """List the entries whose title, text or source holds TEXT (any case)."""
+    memory_rows(project, scope, type, text, all)
+
+
+@memory_app.command("show")
+def memory_show(entry_id: str, project: ProjectOption = None, scope: ScopeOption = None) -> None:
+    """Show an entry with its source, dates and flags."""
+    rows = board_fail(lambda: orch().memory_list(project, scope, all=True))
+    found = [row for row in rows if row["id"] == entry_id]
+    if not found:
+        raise fail(f"no memory entry {entry_id!r}")
+    if len(found) > 1:
+        scopes = " or ".join(row["scope"] for row in found)
+        raise fail(f"{entry_id} is in {scopes} memory: name one with --scope")
+    row = found[0]
+    typer.secho(f"{row['title']}", bold=True)
+    typer.echo(f"  {row['scope']} · {row['id']} · {row['type']} · {row['file']}")
+    for key in ("source", "origin", "created", "last_validated", "expires", "paths"):
+        if row[key]:
+            typer.echo(f"  {key}: {row[key]}")
+    status = row["status"] + (f" by {row['superseded_by']}" if row["superseded_by"] else "")
+    typer.echo(f"  status: {status}" + "".join(f"  [{flag}]" for flag in row["flags"]))
+    for line in row["body"].splitlines():
+        typer.echo(f"  | {line}")
+
+
+@memory_app.command("edit")
+def memory_edit(
+    entry_id: str,
+    scope: NeedScope,
+    project: ProjectOption = None,
+    title: Annotated[str | None, typer.Option("--title")] = None,
+    body: Annotated[str | None, typer.Option("--body", "-b")] = None,
+    type: TypeOption = None,
+    paths: Annotated[str | None, typer.Option("--paths", help='A glob; "" clears.')] = None,
+    expires: Annotated[
+        str | None, typer.Option("--expires", help='The last day, 2027-03-01; "" clears.')
+    ] = None,
+) -> None:
+    """Change an entry in place; it counts as validated today."""
+    given = {"title": title, "body": body, "type": type, "paths": paths, "expires": expires}
+    changes = {key: value for key, value in given.items() if value is not None}
+    if not changes:
+        raise fail("nothing to change")
+    row = board_fail(lambda: orch().memory_edit(project, scope, entry_id, changes))
+    typer.echo(f"{row['scope']} memory:")
+    typer.echo(memory_line(row))
+
+
+@memory_app.command("validate")
+def memory_validate(entry_id: str, scope: NeedScope, project: ProjectOption = None) -> None:
+    """Mark an entry as still holding, which clears [stale]."""
+    row = board_fail(lambda: orch().memory_validate(project, scope, entry_id))
+    typer.echo(f"{row['id']} validated {row['last_validated']}")
+
+
+@memory_app.command("rm")
+def memory_rm(
+    entry_id: str,
+    scope: NeedScope,
+    project: ProjectOption = None,
+    yes: Annotated[bool, typer.Option("--yes", "-y", help="Delete without asking.")] = False,
+) -> None:
+    """Delete an entry for good (to replace it, edit it instead)."""
+    o = orch()
+    row = board_fail(lambda: o.memory_entry(project, scope, entry_id))
+    if not yes and not typer.confirm(f"Delete {row['id']} {row['title']!r} from {scope} memory?"):
+        raise typer.Exit(1)
+    board_fail(lambda: o.memory_remove(project, scope, entry_id))
+    typer.echo(f"{row['id']} deleted from {scope} memory")
+
+
 # -- agents -----------------------------------------------------------------
 
 
@@ -1231,6 +1362,13 @@ def spawn(
             ' "-chrome" off; comma-separated.',
         ),
     ] = None,
+    plan: Annotated[
+        bool,
+        typer.Option(
+            "--plan",
+            help=f"Plan first, in plan mode; you review the plan with `{CLI} decide` (Claude).",
+        ),
+    ] = False,
 ) -> None:
     """Start a new agent on a task and return immediately."""
     try:
@@ -1242,7 +1380,7 @@ def spawn(
         agent, run = o.spawn(
             project, task, name=name, role=role, provider=provider, model=model, effort=effort,
             worktree=worktree, share_with=share, base=base, after=after, permission=permission,
-            capabilities=own, granter=calling_agent(o) if own else None,
+            capabilities=own, granter=calling_agent(o) if own else None, plan=plan,
         )  # fmt: skip
     except OrchestratorError as exc:
         raise fail(exc) from None
@@ -1774,6 +1912,66 @@ def list_roles() -> None:
     for role in roles.available():
         flags = ("lead " if role.lead else "") + ("worktree" if role.worktree else "checkout")
         typer.echo(f"{role.name:<13} {flags:<14} {role.description}")
+
+
+# -- workflows ------------------------------------------------------------------
+
+workflow_app = typer.Typer(
+    no_args_is_help=True,
+    rich_markup_mode=MARKUP,
+    help="Workflows: per task, the roles and their models, the team, the message bus, gates,"
+    " review and finish. Looked up in the repo's .agents/workflows/, then ~/.agents/workflows/,"
+    " then the built-in ones.",
+)
+app.add_typer(workflow_app, name="workflow")
+WorkflowProject = Annotated[
+    str | None,
+    typer.Option("--project", "-p", help="Look in this project's .agents/workflows/ first."),
+]
+
+
+@workflow_app.command("list")
+def workflow_list(project: WorkflowProject = None) -> None:
+    """List the workflows the lookup finds, and the files that failed to load."""
+    try:
+        found, problems = orch().workflows(project)
+    except OrchestratorError as exc:
+        raise fail(exc) from None
+    for workflow in found:
+        typer.echo(f"{workflow.name:<16} {workflow.origin:<9} {one_line(workflow.description, 80)}")
+    for problem in problems:
+        typer.secho(f"broken: {problem.file}: {problem.reason}", fg=typer.colors.RED, err=True)
+
+
+def yaml_value(value: object) -> str:
+    return str(value).lower() if isinstance(value, bool) else str(value)
+
+
+@workflow_app.command("show")
+def workflow_show(name: str, project: WorkflowProject = None) -> None:
+    """Show a workflow as the lookup resolves it, after validation."""
+    try:
+        workflow = orch().workflow(name, project)
+    except OrchestratorError as exc:
+        raise fail(exc) from None
+    typer.secho(f"{workflow.name} ({workflow.origin}: {workflow.source})", bold=True)
+    typer.echo(workflow.description)
+    typer.echo("roles:")
+    for role, values in workflow.roles.items():
+        setup = " ".join(
+            f"{key}={values[key]}" for key in ("model", "effort", "advisor") if key in values
+        )
+        extras = " ".join(
+            f"{key}={','.join(values[key])}" for key in ("tools", "skills") if values.get(key)
+        )
+        typer.echo(f"  {role:<14} {setup} {extras}".rstrip())
+    for section in ("team", "messaging", "gates", "review", "finish"):
+        values = getattr(workflow, section)
+        if values:
+            pairs = " ".join(f"{key}={yaml_value(value)}" for key, value in values.items())
+            typer.echo(f"{section}: {pairs}")
+    if workflow.allow_weaker_lead:
+        typer.echo("allow_weaker_lead: true")
 
 
 # -- capabilities ---------------------------------------------------------------
