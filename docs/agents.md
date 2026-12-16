@@ -29,7 +29,7 @@ can act on every project.
 | `list_projects()` | projects with their number of agents |
 | `add_project(path, name, default_provider)` | register a repository; `default_provider` must be available (default: the first available one) (orchestrator only) |
 | `set_project_provider(project, provider)` | the provider of a project's new agents; it must be available, existing agents keep theirs (orchestrator only) |
-| `remove_project(project, confirm)` | unregister a project with its settings, budget, board items and decisions; archived agents with safe work deleted only with `confirm`: their ids, as the first reply names them (orchestrator only) |
+| `remove_project(project, confirm)` | unregister a project with its settings, budget, board items, decisions and messages; archived agents with safe work deleted only with `confirm`: their ids, as the first reply names them (orchestrator only) |
 | `list_roles(project)` | roles available, with `lead` and `worktree` flags |
 | `spawn_agent(task, project, name, role, provider, model, effort, worktree, share_worktree_with, base, after, output_schema, freeform, notify, capabilities, owned_paths)` | start an agent; returns at once |
 | `ask_project_lead(project, message, notify, provider)` | message a project's lead, creating it; `provider` applies to a new lead only (orchestrator only) |
@@ -122,10 +122,27 @@ Delivery:
   turn is done (or that is archived) goes to its lead instead, its body starting with
   `[for <worker>, which has finished its task]`; `post_message` answers with the lead in `to`
   and a `note`. A lead's own blocking message to its worker still wakes the worker.
+- **Removal:** deleting an agent withdraws the waiting messages to and from it, except those a
+  starting turn has already taken; removing a project deletes all of its messages.
 
 `read_inbox` returns the waiting messages, oldest first: `id`, `from`, `body`, `blocking`,
 `at`, and `attachment` and `contract` when set. Read in a turn, they count as delivered by that
 turn and are not returned again.
+
+### Team and identity
+
+Every turn's system prompt has a **Team** section: the agents `list_team` would return (at
+most 20; the rest through `list_team`), each with its role and its owned paths (at most 5)
+or, for the parent, "your lead"; the agent's own owned paths; and the rules above in three
+lines. An agent without a team (a lead with no agents yet, the orchestrator) gets none.
+
+Each agent keeps an identity file, `.agents/identity/<agent-id>.md` in its working directory:
+5 to 15 lines with its role, owned paths and current focus. An **Identity** section of the
+system prompt names the file and holds its first 15 lines, so the identity comes back at the
+start of every session, after a compaction too. Claude and opencode get the system prompt on
+every turn. Codex only gets it on a session's first turn, so a resumed Codex turn (not a
+compaction) starts with the Identity section instead. An agent with owned paths may also
+write its own identity file.
 
 ## Turns and the queue
 

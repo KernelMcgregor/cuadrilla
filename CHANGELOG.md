@@ -9,6 +9,11 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- Team awareness. Every agent's system prompt lists its team (each member's role and owned
+  paths) and the messaging rules, and the identity file each agent keeps
+  (`.agents/identity/<agent-id>.md`: its role, owned paths and current focus) is given back
+  at the start of every session, so it survives a compaction
+  ([agents.md](docs/agents.md#team-and-identity)).
 - Messaging for every agent. Every agent now gets the `orch` MCP server; one that is not a
   lead sees only the new `post_message`, `read_inbox` and `list_team` tools. An agent may
   message its parent and siblings, and a lead every agent below it; a body is at most 2,000
@@ -16,7 +21,8 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   blocking messages ([agents.md](docs/agents.md#messages)).
 - Message delivery. Waiting messages are put at the start of the recipient's next turn,
   each exactly once; a blocking message starts a turn, and one to a worker that has finished
-  its task goes to its lead ([agents.md](docs/agents.md#messages)).
+  its task goes to its lead ([agents.md](docs/agents.md#messages)). Deleting an agent
+  withdraws its waiting messages, and removing a project deletes its messages.
 - A digest of team messages for leads. When a lead's agents finish, the notification lists,
   for each, how many messages it sent and received during that work, its contract questions
   and whether it spent its blocking messages; every message is in full in a `messages.md`

@@ -651,8 +651,8 @@ def project_rm(
         bool, typer.Option("--yes", "-y", help="Delete its archived agents without asking.")
     ] = False,
 ) -> None:
-    """Unregister a project with its settings, budget, board items and decisions. The
-    repository and its branches are not touched.
+    """Unregister a project with its settings, budget, board items, decisions and messages.
+    The repository and its branches are not touched.
 
     Agents that are not archived must be archived first (`{cli} archive`), and archived ones
     with work that is not merged or committed deleted by hand (`{cli} rm`); the refusal names
@@ -676,6 +676,8 @@ def project_rm(
     items, asked = len(result["board_items"]), len(result["decisions"])
     extra = [f"{items} board item{'s' * (items != 1)}"] if items else []
     extra += [f"{asked} decision{'s' * (asked != 1)}"] if asked else []
+    sent = len(result["messages"])
+    extra += [f"{sent} message{'s' * (sent != 1)}"] if sent else []
     deleted = f" ({' and '.join(extra)} deleted)" if extra else ""
     typer.echo(f"removed {result['removed']}{deleted}")
 

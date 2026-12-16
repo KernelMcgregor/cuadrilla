@@ -196,7 +196,9 @@ def test_moving_back_continues_the_earlier_conversation(
 
     orch.set_provider(agent.id, "fake-codex", confirm=True)
     text, later = turn(orch, agent.id, "later")
-    assert text == "echo[resumed]: later"  # no role prompt again in a resumed session
+    # No role prompt again in a resumed session, only the agent's identity.
+    assert text.startswith("echo[resumed]: ## Identity\n") and text.endswith("---\n\nlater")
+    assert "## Context" not in text
     assert resumed_session(later) == "fake-codex-session"
     assert orch.store.provider_sessions(agent.id) == {"fake": "fake-session"}
 
