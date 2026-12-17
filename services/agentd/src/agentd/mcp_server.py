@@ -537,11 +537,12 @@ def request_decision(
     options: list[str] | None = None,
     recommendation: str | None = None,
     item: int = 0,
+    more: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Ask the owner for a decision only they can make; it waits in their decisions list.
     `question` at most 500 chars; `options` up to 6 short choices (they may also answer
     freely); `recommendation`: what you would choose and why, in a sentence. `item`: the
-    board item it blocks."""
+    board item it blocks. `more`: up to 5 more questions alike, answered together."""
     orch = _orch()
     access = Caller.from_env(orch)
     caller = access.agent()
@@ -552,20 +553,20 @@ def request_decision(
         )
     if item:
         access.project(orch.board_item(item).project)  # a lead stays within its project
-    decision = orch.request_decision(caller.id, question, options, recommendation)
-    if decision.state == decisions.ANSWERED:  # asked before in the project: not asked again
-        return {
-            "already_answered": decision.id,
-            "question": decision.question,
-            "answer": decision.answer,
-            "next": ANSWERED_NEXT,
-        }
-    if item:
-        orch.link_decision(item, decision.id, actor=_actor(access))
-    return {"decision_id": decision.id, "next": DECISION_NEXT}
+    first = decisions.item(question, options, recommendation)
+    asked = orch.ask_owner(caller.id, [first, *(more or [])])
+    reply: dict[str, Any] = {}
+    if asked.decision is not None:
+        if item:
+            orch.link_decision(item, asked.decision.id, actor=_actor(access))
+        reply["decision_id"] = asked.decision.id
+    if asked.earlier:  # asked before in the project: not asked again
+        reply["already_answered"] = [vars(each) for each in asked.earlier]
+    reply["next"] = DECISION_NEXT if asked.decision is not None else ANSWERED_NEXT
+    return reply
 
 
-_lean("request_decision", "item")
+_lean("request_decision", "item", "more")
 
 
 @server.tool(structured_output=False)

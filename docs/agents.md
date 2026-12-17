@@ -45,7 +45,7 @@ can act on every project.
 | `list_team()` | whom you may message, with role, status and parent (every agent) |
 | `memory_read(scope, topic)` | the full entries of a memory topic that the Memory section lists; without `topic`, the scope's topics (every agent); see [Memory](#memory) |
 | `archive_agent(agent_id, confirm, restore)` | archive (unmerged work only with `confirm`), or restore |
-| `request_decision(question, options, recommendation, item)` | ask the owner (headless lead roles only); `item`: the board item it blocks |
+| `request_decision(question, options, recommendation, item, more)` | ask the owner (headless lead roles only); `item`: the board item it blocks; `more`: up to 5 more questions on the same card |
 | `review_plan(agent_id, choice, comments)` | answer the plan of a worker you started with `plan`: `Approve`, `Approve with my edits` or `Keep planning` ([plans.md](plans.md#answering)) |
 | `withdraw_decision(decision_id)` | close an open decision: your own; a lead also its project's, the orchestrator any |
 | `list_board(project, state, live)` | the project's task board, shortened to fit; `live` adds agent and git status |
@@ -300,24 +300,40 @@ any. A decision withdrawn by anyone other than its agent notes who did it, and t
 a message (`Decision #12 — <question>` and `Withdrawn by <who>: no answer will come.`) unless
 it is archived. The interactive session asks you directly instead of recording decisions.
 
+Several questions go on one card: `request_decision(..., more=[{question, options,
+recommendation}, …])` adds up to 5 more, each with the same limits, and no question twice.
+You answer every question of a card at once (an option number or free text each), and the
+agent gets one message, so one turn:
+
+```text
+Decision #12
+1. Which database?
+Answer: postgres
+2. Which port?
+Answer: 8080
+```
+
 A question you have answered before in the same project is not asked again: when an agent's
-question matches an answered one (ignoring case, spacing and the closing punctuation),
-`request_decision` records nothing and replies with `already_answered` (the decision's
-number), the question and your answer. A lead's `## Workflow` section lists the project's
-last 10 answers, so it can check them before it asks
-([workflows.md](workflows.md#gates)). Plan reviews are not compared.
+question matches an answered one (ignoring case, spacing and the closing punctuation), it is
+left off the card, and `request_decision` replies with `already_answered`: for each such
+question the decision it was answered in, the question and your answer. When every question
+was answered before, nothing is recorded and the reply has no `decision_id`. A lead's
+`## Workflow` section lists the project's last 10 answers, so it can check them before it
+asks ([workflows.md](workflows.md#gates)). Plan reviews are not compared.
 
 A refused tool call (here: someone else's decision, one already closed) returns an error with
 the reason, `Error executing tool withdraw_decision: you have no decision #12`.
 
 Open decisions from all projects are listed in one place: the dashboard's question-mark button
 (with their number) opens the **Decisions** window (project, agent, question, options,
-recommendation, age); on the command line:
+recommendation, age; a card shows each question with an answer field of its own, its options
+fill that field in, and one button sends them all); on the command line:
 
 ```sh
 openfleet decisions            # open decisions; --all includes closed ones
 openfleet decide 12 2          # option 2
 openfleet decide 12 "Use Postgres"
+openfleet decide 13 2 8080     # a card of two questions: one answer each, in order
 ```
 
 The answer reaches the agent as an ordinary message from you (`Decision #12 — <question>` and

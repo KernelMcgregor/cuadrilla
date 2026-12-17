@@ -190,6 +190,39 @@ describe("SessionPanel", () => {
     expect(within(log).getByText("now the logout")).toBeTruthy();
   });
 
+  it("shows each question of a card with its own answer", async () => {
+    const card = {
+      ...SESSION.decisions[0],
+      questions: [
+        { question: "Which port?", options: ["8790", "8791"], recommendation: "8790" },
+        { question: "Which host?", options: [], recommendation: null },
+      ],
+      answers: ["8791", "localhost"],
+      answer: "1. 8791\n2. localhost",
+    };
+    const plain = call.getMockImplementation() as (method: string, path: string) => Promise<object>;
+    call.mockImplementation(async (method: string, path: string) => {
+      const read = await plain(method, path);
+      return path.startsWith("/api/agents/w-3f2a/events") ? { ...read, decisions: [card] } : read;
+    });
+
+    const log = await open();
+
+    const decision = await waitFor(() => {
+      const found = log.querySelector(".decision");
+      expect(found?.querySelector(".questions")).toBeTruthy();
+      return found!;
+    });
+    const questions = [...decision.querySelectorAll(".questions > li")];
+    expect(questions.map((li) => li.querySelector(".body")?.textContent)).toEqual([
+      "Which port?",
+      "Which host?",
+    ]);
+    expect(questions[0].querySelector(".answer")?.textContent).toBe("Answer: 8791");
+    expect(questions[1].querySelector(".answer")?.textContent).toBe("Answer: localhost");
+    expect(questions[1].querySelector(".options")).toBeNull();
+  });
+
   it("reads the messages and decisions again with a new live state", async () => {
     await open();
     const reads = () =>
