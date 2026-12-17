@@ -1,6 +1,8 @@
 """Memory as the owner sees it: list, search, edit, validate and delete entries (memory.py) of
 the user location and, given a project, of its project and private locations. The facade binds
-these; the dashboard (web/memory_api.py) and the `memory` command call them.
+these; the dashboard (web/memory_api.py) and the `memory` command call them. And memory as an
+agent reads it: memory_read, the MCP tool's, gives the entries of its Memory section in full
+(memory_prompt.py).
 
 An entry is named by its scope and id: ids are unique within one location only. A refusal or an
 unknown entry is an OrchestratorError.
@@ -9,16 +11,19 @@ unknown entry is an OrchestratorError.
 from __future__ import annotations
 
 import datetime as dt
+import json
 from typing import Any, Protocol
 
-from .. import memory
+from .. import memory, memory_prompt
 from ..errors import OrchestratorError
 from ..memory import Entry, MemoryRefused, Scope
-from ..models import Project
+from ..models import Agent, Project
 
 
 class Facade(Protocol):
     def project(self, name: str) -> Project: ...
+
+    def agent(self, agent_id: str) -> Agent: ...
 
 
 def memory_list(
@@ -82,6 +87,27 @@ def memory_remove(orch: Facade, project: str | None, scope: str, entry_id: str) 
     return _apply(orch, project, scope, entry_id, memory.remove)
 
 
+def memory_read(orch: Facade, agent_id: str | None, scope: str, topic: str = "") -> dict[str, Any]:
+    """For the agent `agent_id` (None: the interactive session, user memory only): the entries
+    of one topic of one scope that its Memory section shows, in full; without `topic`, the
+    topics of that scope it has entries in."""
+    where = _scope(scope)
+    agent = orch.agent(agent_id) if agent_id else None
+    repo = orch.project(agent.project).path if agent and agent.project else None
+    if repo is None and where is not Scope.USER:
+        raise OrchestratorError(f"{where} memory needs a project: you have user memory only")
+    if topic and (not memory.TOPIC.match(topic) or topic in memory.RESERVED_TOPICS):
+        raise OrchestratorError(f"topic {topic!r}: use {memory.TOPIC_RULE}")
+    owned = json.loads(agent.owned_paths) if agent and agent.owned_paths else None
+    today = dt.date.today()
+    entries = [e for e in memory_prompt.visible(repo, owned, today) if e.scope == where]
+    if not topic:
+        topics = sorted({e.file.removesuffix(".md") for e in entries})
+        return {"scope": where.value, "topics": topics}
+    rows = [_row(e, [], today) for e in entries if e.file == f"{topic}.md"]
+    return {"scope": where.value, "topic": topic, "entries": rows}
+
+
 def _apply(
     orch: Facade, project: str | None, scope: str, entry_id: str, action: Any, *args: Any
 ) -> dict[str, Any]:
@@ -131,6 +157,7 @@ def _row(entry: Entry, flags: list[str], today: dt.date) -> dict[str, Any]:
         "last_validated": entry.last_validated.isoformat(),
         "expires": entry.expires.isoformat() if entry.expires else None,
         "paths": entry.paths,
+        "global": entry.is_global,
         "status": entry.status,
         "superseded_by": entry.superseded_by,
         "active": entry.active_on(today),

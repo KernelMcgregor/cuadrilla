@@ -13,6 +13,12 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   project's earlier answers (its `## Workflow` section lists the last 10) and asks only what
   they leave open; a question you answered before in the project gets your earlier answer
   back instead of a new decision ([agents.md](docs/agents.md#decisions)).
+- Agents read memory. Every agent's system prompt lists the memory entries that apply to it,
+  each with the date it was last validated: user memory and its project's project and private
+  memory, entries with `paths` only for agents whose owned paths they match. Private wins over
+  project, and project over user, unless a user entry is marked `global: true`. A new
+  `memory_read` tool, which workers get too, reads a topic's entries in full
+  ([agents.md](docs/agents.md#memory)).
 - Team awareness. Every agent's system prompt lists its team (each member's role and owned
   paths) and the messaging rules, and the identity file each agent keeps
   (`.agents/identity/<agent-id>.md`: its role, owned paths and current focus) is given back
@@ -377,6 +383,11 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Fixed
 
+- Plan review works for a lead and for a worker with owned paths. Claude Code writes its plan
+  to a file in the plans folder before `ExitPlanMode`, and the hooks that limit where these
+  agents may write refused that file, so every plan was sent back as empty. On a planning
+  turn they now allow a plan file in the task's plans folder, but not the submitted plans
+  ([plans.md](docs/plans.md#submitting)).
 - The Graph panel shows the checks of a GitLab merge request whose pipelines run as merged
   results or on a merge train; they run on a merge ref, not the branch's head, and were missed.
 - The tabs of **Settings & usage** and of the Settings dialog switch again: only the panel of

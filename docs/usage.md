@@ -451,6 +451,11 @@ clears `--paths` or `--expires`. `validate` only marks the entry as still holdin
 deletes the entry for good after a question (`--yes` skips it). The dashboard's **Memory**
 window does the same ([Dashboard](#dashboard)).
 
+Every agent reads the entries that apply to it at the start of each turn, private over project
+over user ([agents.md](agents.md#memory)). A user entry with the line `- global: true` in its
+topic file wins over the project's and the private entries on the same subject; only user
+entries can be global.
+
 ### Settings and roles
 
 ```sh

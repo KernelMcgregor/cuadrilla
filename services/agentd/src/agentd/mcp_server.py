@@ -839,7 +839,16 @@ def list_team() -> dict[str, Any]:
     return {"team": orch.team_of(Caller.from_env(orch).sender())}
 
 
+@server.tool(structured_output=False)
+def memory_read(scope: str, topic: str = "") -> dict[str, Any]:
+    """The full entries of one memory topic, as your Memory section lists them: scope `user`,
+    `project` or `private`, topic the file name before `.md`. Without a topic: the topics."""
+    orch = _orch()
+    return orch.memory_read(Caller.from_env(orch).sender(), scope, topic)
+
+
 _without_titles("post_message")
+_without_titles("memory_read")
 _without_titles("read_inbox")
 _without_titles("list_team")
 _lean("post_message", "blocking", "attachment", "contract")
@@ -883,7 +892,7 @@ def removed_tools(caller: str | None) -> list[str]:
 # running agents, which it cannot).
 TEAM_INSTRUCTIONS = (
     "Tools to message your team: list_team shows whom you may message, post_message sends,"
-    " read_inbox reads what waits for you."
+    " read_inbox reads what waits for you; memory_read reads the memory your prompt lists."
 )
 
 

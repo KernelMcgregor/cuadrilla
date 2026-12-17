@@ -4,9 +4,12 @@
 - Runs the SessionStart hooks of `--settings` (the canary) before it reads stdin;
   FAKE_HOOKS=off: none, as in a session whose hooks are disabled.
 - Reads the prompt as one stream-json user message with `--input-format stream-json`.
-- `PLAN` / `PLAN_PARTIAL` in the prompt: an ExitPlanMode call with PLAN_TEXT (without its
-  `## Tests` section), through the PreToolUse hooks of `--settings` whose matcher names it.
-  Without `--permission-prompt-tool` the CLI does not offer ExitPlanMode: no call, no hook.
+- `PLAN` / `PLAN_PARTIAL` in the prompt: plan mode as Claude Code 2.1.330 plays it. A Write of
+  PLAN_TEXT (without its `## Tests` section) to PLAN_FILE in the `plansDirectory` of
+  `--settings`, then an ExitPlanMode call with empty input that the CLI fills from that file
+  (`plan`, empty when the write was refused, and `planFilePath`); each call goes through the
+  PreToolUse hooks of `--settings` whose matcher names its tool, and runs only if they all
+  exit 0. Without `--permission-prompt-tool` the CLI does not offer ExitPlanMode: no call.
 - Reports a `system`/`init` line whose `mcp_servers` lists every server of its MCP
   configuration as `connected`, changed by FAKE_MCP_STATUS (JSON {"<name>": "<status>"};
   null leaves a server out); FAKE_MCP_STATUS=none: no `mcp_servers`.
@@ -31,6 +34,7 @@ from pathlib import Path
 from fakecli import mcpclient, private_file
 
 SESSION = "fake-claude-session"
+PLAN_FILE = "fix-the-login-redirect.md"  # the CLI's generated name
 MODEL = "fake-model-1"
 PLAN_TEXT = """# Plan: fix the login
 
@@ -136,25 +140,41 @@ class Dialect:
             return None
         if self.option("--permission-prompt-tool") is None:  # as Claude Code 2.1.330 does
             return [], "No such tool available: ExitPlanMode. ExitPlanMode is disabled"
-        call = {
-            "hook_event_name": "PreToolUse",
-            "tool_name": "ExitPlanMode",
-            "tool_input": {"plan": plan},
-        }
-        use = {"type": "tool_use", "name": "ExitPlanMode", "input": call["tool_input"]}
-        lines = [{"type": "assistant", "message": {"content": [use]}}]
         settings = json.loads(self.option("--settings") or "{}")
-        answers = []
+        # A relative plansDirectory resolves against the working directory.
+        path = os.path.abspath(os.path.join(settings["plansDirectory"], PLAN_FILE))
+        lines: list[dict] = []
+        answers: list[str] = []
+        written = self.tool(settings, "Write", {"file_path": path, "content": plan}, lines, answers)
+        if written:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as file:
+                file.write(plan)
+        filled = {"plan": plan if written else "", "planFilePath": path}
+        self.tool(settings, "ExitPlanMode", filled, lines, answers)
+        return lines, "\n".join(answers) or "no hook"
+
+    @staticmethod
+    def tool(settings: dict, name: str, tool_input: dict, lines: list, answers: list) -> bool:
+        """A tool call through the matching PreToolUse hooks: its line in `lines`, what a hook
+        said in `answers`. Whether they all let it run."""
+        use = {"type": "tool_use", "name": name, "input": tool_input}
+        lines.append({"type": "assistant", "message": {"content": [use]}})
+        call = {"hook_event_name": "PreToolUse", "tool_name": name, "tool_input": tool_input}
+        env = {**os.environ, "CLAUDE_PROJECT_DIR": os.getcwd()}  # as the CLI sets it for hooks
+        allowed = True
         for group in settings.get("hooks", {}).get("PreToolUse", []):
-            if not re.fullmatch(group.get("matcher", ""), "ExitPlanMode"):
+            if not re.fullmatch(group.get("matcher", ""), name):
                 continue
             for hook in group["hooks"]:
                 done = subprocess.run(
                     hook["command"], shell=True, input=json.dumps(call), text=True,
-                    capture_output=True,
+                    capture_output=True, env=env,
                 )  # fmt: skip
-                answers.append(f"hook {done.returncode}: {done.stderr.strip()}")
-        return lines, "\n".join(answers) or "no hook"
+                allowed = allowed and done.returncode == 0
+                if done.returncode or done.stderr.strip():
+                    answers.append(f"hook {done.returncode}: {done.stderr.strip()}")
+        return allowed
 
     def prompt(self, raw: str) -> str:
         if self.option("--input-format") == "stream-json":

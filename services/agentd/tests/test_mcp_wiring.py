@@ -384,7 +384,9 @@ def record(orch: Orchestrator, run_id: int) -> dict:
     return json.loads(orch.store.meta(run_id).capabilities)
 
 
-WORKER_ALLOWED = "mcp__orch__post_message,mcp__orch__read_inbox,mcp__orch__list_team"
+WORKER_ALLOWED = (
+    "mcp__orch__post_message,mcp__orch__read_inbox,mcp__orch__list_team,mcp__orch__memory_read"
+)
 
 
 def brought(config_: dict) -> dict:

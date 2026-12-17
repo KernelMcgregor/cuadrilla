@@ -16,8 +16,8 @@ a role with `lead: true`: the orchestrator and the project leads.
 ## MCP tools
 
 Every agent gets the `orch` MCP server. An agent whose role is not a lead role sees only its
-three messaging tools (`post_message`, `read_inbox`, `list_team`), and its provider allows only
-those; so does an agent the server cannot find. The CLI of each agent, and `openfleet chat`, start it
+three messaging tools (`post_message`, `read_inbox`, `list_team`) and `memory_read`, and its
+provider allows only those; so does an agent the server cannot find. The CLI of each agent, and `openfleet chat`, start it
 as `<python> -m agentd.mcp_server` with the tool's own Python, never through the command
 (`openfleet mcp serve` runs the same server by hand; there is no need to). An agent's own id reaches the server in
 `ORCH_AGENT_ID`: agents it starts become its children, and a project lead is confined to its
@@ -43,6 +43,7 @@ can act on every project.
 | `post_message(to, body, blocking, attachment, contract)` | message a team member (every agent); see [Messages](#messages) |
 | `read_inbox()` | your waiting messages, oldest first; read in a turn, each is returned once (every agent) |
 | `list_team()` | whom you may message, with role, status and parent (every agent) |
+| `memory_read(scope, topic)` | the full entries of a memory topic that the Memory section lists; without `topic`, the scope's topics (every agent); see [Memory](#memory) |
 | `archive_agent(agent_id, confirm, restore)` | archive (unmerged work only with `confirm`), or restore |
 | `request_decision(question, options, recommendation, item)` | ask the owner (headless lead roles only); `item`: the board item it blocks |
 | `review_plan(agent_id, choice, comments)` | answer the plan of a worker you started with `plan`: `Approve`, `Approve with my edits` or `Keep planning` ([plans.md](plans.md#answering)) |
@@ -148,6 +149,27 @@ every turn. Codex only gets it on a session's first turn, so a resumed Codex tur
 compaction) starts with the Identity section instead. An agent with owned paths may also
 write its own identity file.
 
+### Memory
+
+Every turn's system prompt also has a **Memory** section, between Team and Identity: one line
+per active memory entry ([usage.md](usage.md#memory)) of user memory and, for an agent in a
+project, of its project and private memory. A line gives the entry's scope, topic file and id,
+its title, type and `last_validated` date, and the first line of its text. `memory_read(scope,
+topic)` returns a topic's entries in full; without a topic it lists the scope's topics.
+
+- **Routing:** an entry with `paths` reaches only an agent whose owned paths it matches, the
+  way [skills are routed](configuration.md#skill-routing). An agent without owned paths sees
+  every entry.
+- **Precedence:** entries whose titles make the same id are about the same thing, and the
+  agent sees only the strongest: private over project over user, unless the user entry is
+  marked `global`, which wins over all three. The order is fixed, not left to the model
+  ([ADR 0006](adr/0006-memory-precedence.md)).
+- **Cap:** at most 200 lines and 25 KB, like a memory index. What does not fit is left out from
+  the weakest end, with a line saying how many entries; `memory_read` still reads them.
+
+An agent without memory gets no section. Memory that cannot be read leaves the section out
+with a note in the agent's log, and the turn goes on.
+
 ## Turns and the queue
 
 - A message continues the agent's session (`claude --resume`, `codex exec resume`); the agent
@@ -180,9 +202,10 @@ write its own identity file.
   agent with owned paths cannot be created on or moved to another provider, and its turn
   fails, without running, when Claude Code's hooks are disabled in the session. Such an agent
   gets no memory writes from the loadout's `memory` key: its Write and Edit are for its owned
-  paths only. Limit: commands run through Bash are not checked. A role with `owns` (the
-  packaged `curator`) gives its agents owned paths without this option, which may then only
-  narrow them ([configuration.md](configuration.md#owned-paths)).
+  paths only, and, while it plans, for its plan file ([plans.md](plans.md#submitting)).
+  Limit: commands run through Bash are not checked. A role with `owns` (the packaged
+  `curator`) gives its agents owned paths without this option, which may then only narrow
+  them ([configuration.md](configuration.md#owned-paths)).
 - **`skills`**, **`skill_tags`**: comma-separated skill names (`"renderer-change,check"`) and
   tags (`"ui,tests"`). An agent with owned paths or either of these gets only the skills of
   its slice, at most 8, preloaded into its system prompt; the reply's `skills` lists them

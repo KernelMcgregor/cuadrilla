@@ -12,7 +12,7 @@ import pytest
 import yaml
 from typer.testing import CliRunner
 
-from agentd import cli, workflows
+from agentd import cli, memory, workflows
 from agentd.service import Orchestrator
 
 VALID: dict[str, Any] = {
@@ -59,7 +59,7 @@ def error_of(tmp_path: Path, data: Any) -> str:
 
 
 def user_dir() -> Path:
-    return Path(os.environ["ORCH_AGENTS_DIR"]) / "workflows"
+    return Path(os.environ["ORCH_AGENTS_HOME"]) / "workflows"
 
 
 # -- the format ---------------------------------------------------------------
@@ -107,6 +107,22 @@ def test_the_repo_shadows_the_user_folder_which_shadows_the_builtin(tmp_path: Pa
 
     assert (found.origin, found.description) == ("repo", "repo")
     assert workflows.find("default").origin == "user"  # no project: the repo is not looked at
+
+
+def test_one_variable_moves_the_user_workflows_and_the_user_memory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ORCH_AGENTS_HOME", str(tmp_path / "elsewhere"))
+    write(
+        tmp_path / "elsewhere" / "workflows",
+        changed(name="default", description="moved"),
+        "default",
+    )
+
+    found = workflows.find("default")
+
+    assert (found.origin, found.description) == ("user", "moved")
+    assert memory.root(memory.Scope.USER, None) == tmp_path / "elsewhere" / "memory"
 
 
 def test_a_yml_file_is_found_too(tmp_path: Path) -> None:
