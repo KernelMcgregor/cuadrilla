@@ -812,7 +812,7 @@ an agent included, can start a process this way, as they could with the project'
 | variable | meaning |
 |---|---|
 | `ORCH_HOME` | state directory (default `~/.orchestrator`) |
-| `ORCH_AGENTS_HOME` | the user's agent files across repos (default `~/.agents`); user memory is in its `memory/` |
+| `ORCH_AGENTS_HOME` | the user's agent files across repos (default `~/.agents`); user workflows are in its `workflows/`, user memory in its `memory/` |
 | `ORCH_PROVIDERS` | extra providers, `name=package.module:Class`, comma-separated |
 | `ORCH_CAPABILITIES` | extra capabilities, `package.module:attribute`, comma-separated ([capabilities.md](capabilities.md#adding-a-capability)) |
 | `ORCH_NOTIFY_DELAY` | seconds a notification turn waits to collect results (default 5) |
