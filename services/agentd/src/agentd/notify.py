@@ -12,6 +12,11 @@ to hear about that child on its own (`notify: each`, the default) or every child
 work to is settled. Then one notification run is queued on P; its text is written only
 when it starts, after a short settle delay, so completions that arrive meanwhile share one
 turn. Only the end of a run triggers this check (`run_ended`), never a read.
+
+Each reported agent comes with a digest of its team messages during the reported work
+(from its oldest reported run on): how many it sent and received, its contract questions,
+and whether it spent its blocking budget. Every one of those messages is written in full to
+LOG_NAME in the notification run's directory, which the text names.
 """
 
 from __future__ import annotations
@@ -23,8 +28,10 @@ import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Literal
 
+from . import config, messages, roles
 from .models import ACTIVE, COMPACT, MESSAGE, NOTIFICATION, Run, RunStatus
 from .replies import run_reply
 from .store import Store, now, subtree_sql
@@ -35,6 +42,8 @@ AGENT_CHARS = 4000  # answer text per agent in one notification
 MESSAGE_CHARS = 10000  # the whole notification text
 LISTED_IDS = 50  # earlier undelivered runs of one agent listed by id
 LISTED_AGENTS = 20  # agents listed in not_shown and still_running; the rest are counted
+LISTED_CONTRACT_IDS = 20  # contract questions of one agent listed by id; the rest are counted
+LOG_NAME = "messages.md"  # the full messages of a notification, in its run directory
 POLL_SECONDS = 0.5
 RECONCILE_EVERY = 10  # polls
 
@@ -261,7 +270,9 @@ def _begin(store: Store, run: Run) -> Run | None | Literal[False]:
             "UPDATE run_meta SET origin = ?, cause_run = ?, claimed = ? WHERE run_id = ?",
             (origin, cause, json.dumps(claimed), run.id),
         )
-        store.start_run(conn, run.id, prompt=render(conn, kids, due_now))
+        log = config.run_dir(run.id) / LOG_NAME
+        store.claim_inbox(conn, run.id, run.agent_id)
+        store.start_run(conn, run.id, prompt=render(conn, kids, due_now, log))
     started = store.get_run(run.id)
     if started is None:
         raise Gone
@@ -293,9 +304,88 @@ def _compact(data: Any) -> str:
     return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
 
 
-def _text(shown: list[dict[str, Any]], unshown: list[dict[str, Any]], running: list[str]) -> str:
+def _is_lead(conn: sqlite3.Connection, agent_id: str) -> bool:
+    """As core.access.is_lead: a role that cannot be loaded is not a lead's."""
+    row = conn.execute(
+        "SELECT a.role, p.path FROM agents a LEFT JOIN projects p ON p.name = a.project"
+        " WHERE a.id = ?",
+        (agent_id,),
+    ).fetchone()
+    try:
+        return bool(row) and roles.load(row["role"], row["path"]).lead
+    except KeyError, ValueError, OSError, roles.SchemaError:
+        return False
+
+
+def _digest(
+    conn: sqlite3.Connection, kid: Child
+) -> tuple[dict[str, Any] | None, list[messages.Message]]:
+    """The digest of the agent's messages during the reported work (None: nothing to say),
+    and those messages."""
+    marks = ", ".join("?" * len(kid.deliverable))
+    since = conn.execute(
+        f"SELECT MIN(created_at) FROM runs WHERE id IN ({marks})", kid.deliverable
+    ).fetchone()[0]
+    found = messages.involving(conn, kid.id, since) if since else []
+    sent = [message for message in found if message.sender_id == kid.id]
+    contract = [message.id for message in sent if message.contract]
+    digest: dict[str, Any] = {
+        "sent": len(sent),
+        "received": len(found) - len(sent),
+        "blocking": sum(message.mode == messages.BLOCKING for message in sent),
+    }
+    if contract:
+        digest["contract_ids"] = contract[:LISTED_CONTRACT_IDS]
+        if len(contract) > LISTED_CONTRACT_IDS:
+            digest["contract_more"] = len(contract) - LISTED_CONTRACT_IDS
+    spent = messages.count_sent(conn, kid.id, messages.BLOCKING) >= messages.BLOCKING_BUDGET
+    if spent and not _is_lead(conn, kid.id):
+        digest["blocking_budget_spent"] = True
+    return (digest if found or "blocking_budget_spent" in digest else None), found
+
+
+def _write_log(log: Path, found: list[messages.Message]) -> bool:
+    """Write the messages in full to `log`; False if that failed."""
+    parts = [f"# Team messages of the agents in notification {log.parent.name}\n"]
+    for message in found:
+        tags = [message.mode] + (["contract"] if message.contract else [])
+        parts.append(
+            f"\n## {message.id}: {message.sender_id} to {message.recipient_id},"
+            f" {message.created_at} ({', '.join(tags)})\n\n"
+        )
+        if message.attachment_path:
+            parts.append(f"Attachment: {message.attachment_path}\n\n")
+        parts.append(message.body.rstrip() + "\n")
+    try:
+        log.parent.mkdir(parents=True, exist_ok=True)
+        log.write_text("".join(parts), encoding="utf-8")
+    except OSError:
+        return False
+    return True
+
+
+def _text(
+    shown: list[dict[str, Any]],
+    unshown: list[dict[str, Any]],
+    running: list[str],
+    log: Path | None = None,
+) -> str:
     body: dict[str, Any] = {"agents": shown}
     notes = []
+    digests = [agent["messages"] for agent in shown if "messages" in agent]
+    if digests:
+        note = "messages: what an agent sent and received during this work"
+        if any("contract_ids" in digest for digest in digests):
+            note += "; contract_ids: its contract questions"
+        if any("blocking_budget_spent" in digest for digest in digests):
+            note += (
+                f"; blocking_budget_spent: it has sent its {messages.BLOCKING_BUDGET}"
+                " blocking messages and more are refused"
+            )
+        notes.append(note)
+    if log is not None:
+        body["messages_log"] = str(log)
+        notes.append("messages_log has every one of these messages in full")
     if any("earlier_run_ids" in agent for agent in shown):
         notes.append(
             "earlier_run_ids count as delivered without being shown;"
@@ -319,13 +409,25 @@ def _text(shown: list[dict[str, Any]], unshown: list[dict[str, Any]], running: l
     return HEADER + _compact(body)
 
 
-def render(conn: sqlite3.Connection, kids: list[Child], due_now: list[Child]) -> str:
+def render(
+    conn: sqlite3.Connection, kids: list[Child], due_now: list[Child], log: Path | None = None
+) -> str:
     """The notification text, at most MESSAGE_CHARS: header, then compact JSON per reported
-    agent (its latest finished run that is not a compaction, with an answer of at most
-    AGENT_CHARS, ids of earlier undelivered runs), the agents that did not fit (by id and
-    status) and the children still running, both lists capped at LISTED_AGENTS with a count
-    of the rest."""
+    agent (its latest finished run that is not a compaction and the digest of its messages,
+    together at most AGENT_CHARS, ids of earlier undelivered runs), the agents that did not
+    fit (by id and status) and the children still running, both lists capped at
+    LISTED_AGENTS with a count of the rest. With `log`, the messages of every reported agent
+    are written there in full."""
     running = [kid.id for kid in kids if not kid.settled]
+    digests: dict[str, dict[str, Any]] = {}
+    found: dict[int, messages.Message] = {}
+    for kid in due_now:
+        digest, theirs = _digest(conn, kid)
+        if digest is not None:
+            digests[kid.id] = digest
+        found.update((message.id, message) for message in theirs)
+    if log is not None and not (found and _write_log(log, [found[i] for i in sorted(found)])):
+        log = None
     latest = {}
     for kid in due_now:
         # Its latest answer: never a compaction (housekeeping, see models.answers).
@@ -343,23 +445,30 @@ def render(conn: sqlite3.Connection, kids: list[Child], due_now: list[Child]) ->
         last = latest[kid.id]
         later = [shorts[other.id] for other in due_now[index + 1 :]]
         entry: dict[str, Any] = {"id": kid.id, "status": last.status.value, "branch": kid.branch}
+        own = AGENT_CHARS
+        if kid.id in digests:
+            entry["messages"] = digests[kid.id]
+            own -= len(_compact(digests[kid.id]))
         earlier = [run_id for run_id in kid.deliverable if run_id != last.id][-LISTED_IDS:]
-        floor = len(_text([*shown, {**entry, "last_run": {}}], unshown + later, running))
-        budget = min(AGENT_CHARS, MESSAGE_CHARS - floor - len(_compact(earlier)) - 200)
+        floor = len(_text([*shown, {**entry, "last_run": {}}], unshown + later, running, log))
+        budget = min(own, MESSAGE_CHARS - floor - len(_compact(earlier)) - 200)
         while budget >= 100:
             reply, _ = run_reply(last, budget)
             candidate = {**entry, "last_run": reply}
             if earlier:
                 candidate["earlier_run_ids"] = earlier
-            over = len(_text([*shown, candidate], unshown + later, running)) - MESSAGE_CHARS
+            over = max(
+                len(_text([*shown, candidate], unshown + later, running, log)) - MESSAGE_CHARS,
+                len(_compact(reply)) - own,  # the reply's wrapper and cut note count too
+            )
             if over <= 0:
                 shown.append(candidate)
                 break
             budget -= over + 50
         else:
             unshown.append(shorts[kid.id])
-    text = _text(shown, unshown, running)
+    text = _text(shown, unshown, running, log)
     while len(text) > MESSAGE_CHARS and shown:  # the lists are capped; this is a last resort
         unshown.insert(0, shorts[shown.pop()["id"]])
-        text = _text(shown, unshown, running)
+        text = _text(shown, unshown, running, log)
     return text[:MESSAGE_CHARS]

@@ -11,7 +11,7 @@ import fakecli
 import pytest
 from conftest import PROVIDER_CLIS
 from fakecli import codex as codex_dialect
-from fakeprovider import FakeCodex, codex_runs
+from fakeprovider import FakeClaude, FakeCodex, codex_runs
 
 from agentd import config, providers
 from agentd.models import RunStatus
@@ -67,10 +67,59 @@ def test_a_codex_turn_and_its_resumed_turn_on_the_fake_cli(
     assert run.status is RunStatus.FAILED and "boom" in (run.error or "")
     (seen,) = codex_runs(config.run_dir(second.id))
     assert seen["argv"][:3] == ["exec", "resume", codex_dialect.SESSION]
-    assert seen["prompt"] == "FAIL"  # a resumed thread has its role already
+    # A resumed thread has its role already; only the agent's identity opens the prompt.
+    assert seen["prompt"].startswith("## Identity\n")
+    assert seen["prompt"].endswith("\n\n---\n\nFAIL") and "## Context" not in seen["prompt"]
 
     third = orch.send(agent.id, "TOKENS 10")  # the fake keeps no running total of a thread
     finished(orch, agent.id)
 
     run = orch.store.get_run(third.id)
     assert run.status is RunStatus.FAILED and "no TOKENS on a resumed thread" in run.error
+
+
+@pytest.fixture
+def claude_turns(orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch) -> str:
+    """FakeClaude as `claude`, here and in runners. Returns the project."""
+    monkeypatch.setenv(
+        "ORCH_PROVIDERS", "fake=fakeprovider:FakeProvider,claude=fakeprovider:FakeClaude"
+    )
+    monkeypatch.setitem(providers.PROVIDERS, "claude", FakeClaude())
+    return project
+
+
+def test_the_fake_claude_calls_tools_and_edits_through_its_hooks(
+    orch: Orchestrator, claude_turns: str
+) -> None:
+    worker = orch.create_agent(claude_turns, provider="claude", owned_paths=["src/"])
+    prompt = "\n".join(
+        [
+            "EDIT src/ok.py",
+            "EDIT docs/no.md",
+            "CALL list_team {}",
+            'CALL spawn_agent {"project": "x", "prompt": "SLEEP 600"}',  # not a worker's tool
+            "CALL mcp__elsewhere__tool {}",
+        ]
+    )
+    run = orch.send(worker.id, prompt)
+    finished(orch, worker.id)
+
+    done = orch.store.get_run(run.id)
+    assert done.status is RunStatus.DONE, done.error
+    outcomes = done.result.splitlines()[-5:]
+    assert outcomes[0] == "EDIT src/ok.py -> edited"
+    assert outcomes[1].startswith("EDIT docs/no.md -> refused: Refused (file ownership)")
+    assert outcomes[2].startswith("CALL list_team -> ") and '"team"' in outcomes[2]
+    assert outcomes[3].startswith("CALL spawn_agent -> error: ")
+    assert outcomes[4] == "CALL mcp__elsewhere__tool -> error: no MCP server elsewhere"
+    root = Path(worker.cwd)
+    assert (root / "src/ok.py").exists() and not (root / "docs/no.md").exists()
+    assert orch.store.list_agents(claude_turns) == [orch.agent(worker.id)]  # spawned nothing
+
+
+def test_a_cli_without_actions_says_so(orch: Orchestrator, codex_turns: str) -> None:
+    agent, run = orch.spawn(codex_turns, "CALL list_team {}\nEDIT a.txt", provider="codex")
+    finished(orch, agent.id)
+
+    result = orch.store.get_run(run.id).result
+    assert result.splitlines()[-2:] == ["CALL list_team -> no tool calls", "EDIT a.txt -> no edits"]

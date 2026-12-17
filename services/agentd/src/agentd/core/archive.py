@@ -13,7 +13,7 @@ from collections.abc import Callable, Collection
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
-from .. import board, config, decisions, git, notify, roles, settings
+from .. import board, config, decisions, git, messages, notify, roles, settings
 from ..errors import ConfirmAgents, NeedsConfirmation, OrchestratorError
 from ..models import Agent, Project, RunStatus
 from ..store import ARCHIVE_AUTO, ARCHIVE_MANUAL, Store
@@ -283,6 +283,7 @@ def remove(orch: Facade, agent_id: str, delete_branch: bool = False) -> None:
         except git.GitError as exc:
             raise OrchestratorError(str(exc)) from None
     decisions.withdraw_all(orch.store, agent.id, decisions.REMOVED)
+    messages.withdraw_all(orch.store, agent.id)
     orch.store.delete_agent(agent.id)
     shutil.rmtree(config.agent_files_dir(agent.id), ignore_errors=True)  # a provider's files
 
@@ -307,11 +308,12 @@ def remove_project(
     exactly those agents, as ConfirmAgents named them (else, or when they changed since, it
     is raised again): they are deleted as `remove` deletes one (record, conversation,
     worktree), their branches kept. Then the project's board items (with their history,
-    sources and links) and all its decisions, open and closed, are deleted, and its settings,
-    its budget and its empty worktrees folder go with the registration. Not one transaction:
+    sources and links), all its decisions, open and closed, and all its messages are deleted,
+    and its settings, its budget and its empty worktrees folder go with the registration. Not
+    one transaction:
     a failure on the way says what is done and that running it again completes it. Returns
-    {removed, agents, branches, board_items, decisions}: the agents deleted, the branches
-    kept, the item and decision ids deleted."""
+    {removed, agents, branches, board_items, decisions, messages}: the agents deleted, the
+    branches kept, the item, decision and message ids deleted."""
     if isinstance(confirm, (bool, str)):
         raise OrchestratorError("confirm with the ids of the archived agents to delete")
     project = orch.project(name)
@@ -357,6 +359,7 @@ def remove_project(
             removed.append(agent.id)
         items = board.delete_project(orch.store, project.name)
         deleted = decisions.delete_project(orch.store, project.name)
+        sent = messages.delete_project(orch.store, project.name)
         orch.store.delete_project(project.name)  # with its settings and budget
     except Exception as exc:
         done = f"agents deleted so far: {', '.join(removed)}" if removed else "no agent deleted"
@@ -374,4 +377,5 @@ def remove_project(
         "branches": branches,
         "board_items": items,
         "decisions": deleted,
+        "messages": sent,
     }

@@ -7,7 +7,9 @@ A dialect module defines `Dialect(argv)` with:
 - `session()`, `compaction(trigger, pre, post)`, `result(text, error, usage)`: the CLI's
   output lines (dicts) for these events; `usage` has the keys of TOKENS (see __init__).
 Optional: `command()`, the exit code of a call that is no turn (it has answered it; None: a
-turn), and `exit_code`, the turn's (default 0).
+turn), `exit_code`, the turn's (default 0), and the agent's actions of a turn (see __init__):
+`call_tool(name, arguments)` and `edit(path)`, each returning one line of outcome, and
+`finish()`, called after them.
 """
 
 import importlib
@@ -23,6 +25,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # the fakecli pack
 def emit(lines: list[dict]) -> None:
     for line in lines:
         print(json.dumps(line), flush=True)
+
+
+ACTIONS = ("CALL ", "EDIT ")
+
+
+def act(cli, line: str) -> str:
+    """Do what one action line of the prompt says; its outcome, `<line head> -> <outcome>`."""
+    word, rest = line.split(" ", 1)
+    if word == "CALL":
+        name, _, arguments = rest.strip().partition(" ")
+        handler = getattr(cli, "call_tool", None)
+        outcome = handler(name, json.loads(arguments or "{}")) if handler else "no tool calls"
+        return f"CALL {name} -> {outcome}"
+    handler = getattr(cli, "edit", None)
+    return f"EDIT {rest.strip()} -> {handler(rest.strip()) if handler else 'no edits'}"
 
 
 def main() -> None:
@@ -41,7 +58,12 @@ def main() -> None:
     with open(os.environ[f"FAKE_{name.upper()}_LOG"], "a") as log:
         log.write(json.dumps(seen) + "\n")
     emit(cli.session())
-    words = prompt.split()
+    lines = prompt.splitlines()
+    outcomes = [act(cli, line) for line in lines if line.startswith(ACTIONS)]
+    if finish := getattr(cli, "finish", None):  # e.g. stops the MCP servers it started
+        finish()
+    # A CALL line's arguments are no scenario words (a task sent to another agent).
+    words = " ".join(line for line in lines if not line.startswith("CALL ")).split()
     usage = None
     for flag, value in zip(words, words[1:], strict=False):
         if flag == "SLEEP":
@@ -61,7 +83,7 @@ def main() -> None:
     elif "FAIL" in words:
         emit(cli.result("boom", True, usage))
     else:
-        emit(cli.result(f"done: {prompt}", False, usage))
+        emit(cli.result("\n".join([f"done: {prompt}", *outcomes]), False, usage))
     sys.exit(getattr(cli, "exit_code", 0))
 
 

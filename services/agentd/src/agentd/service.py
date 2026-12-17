@@ -8,11 +8,12 @@ import contextlib
 from pathlib import Path
 from typing import Any
 
-from . import app_open, board, decisions, desktop, git, providers
+from . import app_open, board, decisions, desktop, git, messages, providers
 from .core import (
     access,
     availability,
     boards,
+    bus,
     compaction,
     costs,
     delivery,
@@ -248,6 +249,85 @@ class Orchestrator:
         except ValueError as exc:
             raise OrchestratorError(str(exc)) from None
         return {"decision": decision.to_dict(), "agent_id": decision.agent_id, "run_id": run_id}
+
+    # -- messages (messages.py) -------------------------------------------
+
+    def post_message(
+        self,
+        sender_id: str,
+        recipient_id: str,
+        body: Any,
+        *,
+        project: str | None = None,
+        team_lead_id: str | None = None,
+        attachment_path: str | None = None,
+        mode: str = messages.QUEUED,
+        contract: bool = False,
+    ) -> messages.Message:
+        try:
+            return messages.add(
+                self.store,
+                sender_id=sender_id,
+                recipient_id=recipient_id,
+                body=body,
+                project=project,
+                team_lead_id=team_lead_id,
+                attachment_path=attachment_path,
+                mode=mode,
+                contract=contract,
+            )
+        except ValueError as exc:
+            raise OrchestratorError(str(exc)) from None
+
+    def inbox(self, recipient_id: str) -> list[messages.Message]:
+        return messages.undelivered(self.store, recipient_id)
+
+    def mark_messages_delivered(self, message_ids: list[int], run_id: int) -> int:
+        return messages.mark_delivered(self.store, message_ids, run_id)
+
+    def withdraw_message(self, message_id: int, sender_id: str | None = None) -> bool:
+        return messages.withdraw(self.store, message_id, sender_id)
+
+    def team_messages(self, team_lead_id: str) -> list[messages.Message]:
+        return messages.team_listing(self.store, team_lead_id)
+
+    # -- the bus as agents use it (core/bus.py) ----------------------------
+
+    def post_to_team(
+        self,
+        sender_id: str | None,
+        recipient_id: str,
+        body: Any,
+        *,
+        blocking: bool = False,
+        attachment: str | None = None,
+        contract: bool = False,
+    ) -> messages.Message:
+        return bus.post(
+            self,
+            sender_id,
+            recipient_id,
+            body,
+            blocking=blocking,
+            attachment=attachment,
+            contract=contract,
+        )
+
+    def read_inbox(self, agent_id: str | None) -> list[messages.Message]:
+        return bus.read_inbox(self, agent_id)
+
+    def team_of(self, agent_id: str | None) -> list[dict[str, Any]]:
+        return bus.team_view(self, agent_id)
+
+    def team_lead_of(self, agent: Agent) -> str | None:
+        """The lead whose team thread the agent's messages go to (access.team_lead)."""
+        return access.team_lead(self, agent)
+
+    def gets_lead_tools(self, agent: Agent) -> bool:
+        """Whether the agent's MCP server keeps the lead tools (access.is_lead): an unreadable
+        role does not. The facade's own `is_lead` (core/archive.py) counts one as a lead, so
+        that archiving errs towards keeping."""
+        return access.is_lead(self, agent)
 
     # -- task board (board.py) --------------------------------------------
 

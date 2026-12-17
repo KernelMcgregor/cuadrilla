@@ -221,7 +221,11 @@ def test_agent_detail_lists_the_usage_of_recent_runs(
     )
     assert listed["tokens"]["out"] == 10 and listed["cost_usd"] == 0.001
     assert "model_override" in detail and "model_override" not in listed
-    assert detail["effective"] == {"model": detail["model"], "effort": detail["effort"]}
+    assert detail["effective"] == {
+        "model": detail["model"],
+        "effort": detail["effort"],
+        "advisor": None,
+    }
 
 
 def test_idle_parents_queue_and_notifications_reach_the_dashboard(

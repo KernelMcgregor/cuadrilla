@@ -557,8 +557,8 @@ itself is idle while agents it started are working; you can still write to it.
 
 **Agent header.** Name, status, role, the provider, model and effort drop-downs, the context
 bar (for example `780k/1M 78%`, with the automatic compaction threshold), the branch, and the
-buttons **Compact** (with optional instructions), **Code**, **Settings & usage**, **Stop** and
-**Archive** / **Restore**. The model and effort drop-downs:
+buttons **Compact** (with optional instructions), **Messages**, **Code**, **Settings & usage**,
+**Stop** and **Archive** / **Restore**. The model and effort drop-downs:
 
 - list the provider's models (for Claude, the models the installed Claude Code offers, read
   once per process without a model request; if that fails, the aliases, marked
@@ -586,6 +586,13 @@ last):
 - **Changes**: the commits of its branch and its uncommitted changes (not for Maestro).
 
 For Maestro before its first message it holds only **Capabilities**.
+
+**Messages.** **Messages** in the header of an agent in a team (not Maestro) shows the
+team's messages in place of the conversation, read-only: every message of its lead's team,
+oldest first, with sender, recipient, time, `blocking` and `contract` when they apply, an
+attachment's path and whether it is waiting, delivered or withdrawn. Messages still waiting
+for the shown agent are outlined, and the line above counts them. It reloads with the page
+while open; **Close** returns to the conversation.
 
 **Code view.** **Code** in the header of an agent with a worktree of its own shows its code in
 place of the conversation, read-only, and loads it only when opened (**Refresh** loads it
@@ -702,6 +709,10 @@ convenient from scripts:
 - `GET /api/cost?by=project|day|agent|model|role&since=YYYY-MM-DD&until=YYYY-MM-DD&project=<name>`:
   the cost report (with `days`, every local day of the range, and `series`, the spend per day
   and group) and the budgets with their state, as the **Cost** view shows them.
+- `GET /api/agents/<id>/inbox`: the agent's waiting messages (neither delivered nor
+  withdrawn), oldest first; `GET /api/teams/<lead-id>/messages`: every message of that lead's
+  team, oldest first. `GET /api/agents/<id>/events` names the agent's `team_lead` (`null`:
+  none). An unknown id is a 400.
 - `GET /api/agents/<id>/code/changes`, `…/code/patch?path=<path>`, `…/code/tree` and
   `…/code/file?path=<path>`: the code view (`web/code_api.py`). Besides the Host check, these
   refuse a request whose `Origin` or `Sec-Fetch-Site` names another site, GET included.

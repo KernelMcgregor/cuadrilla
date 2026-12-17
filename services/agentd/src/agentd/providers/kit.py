@@ -20,9 +20,12 @@ from .base import Event, McpServer, RunContext, wired_servers
 # ways round.
 from .locate import run_cli as run_cli
 
-# openfleet's own MCP server (`mcp__orch__…`), in every lead's turn; a capability's server of
+# openfleet's own MCP server (`mcp__orch__…`), in every agent's turn; a capability's server of
 # that name is left out.
 OWN_SERVER = "orch"
+# Its only tools in the turn of an agent that is not a lead (the server keeps only these for
+# such a caller; the providers allow only these).
+MESSAGING_TOOLS = ("post_message", "read_inbox", "list_team")
 
 
 # A provider's model list and its note (shown next to the picker; None: nothing to say).
@@ -114,9 +117,12 @@ def schema_file(ctx: RunContext) -> Path:
 
 def with_role_prefix(ctx: RunContext) -> str:
     """The prompt for a CLI without a system-prompt option: the role prompt opens the first
-    turn of a session; a resumed session has it already."""
+    turn of a session; a resumed session has it already, but may have compacted the
+    agent's identity away, so that opens every resumed turn but a compaction."""
     if ctx.system_prompt and not ctx.agent.session_id:
         return f"{ctx.system_prompt}\n\n---\n\n{ctx.prompt}"
+    if ctx.identity and ctx.compact_below is None:
+        return f"{ctx.identity}\n\n---\n\n{ctx.prompt}"
     return ctx.prompt
 
 

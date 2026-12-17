@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 from typing import Any, Protocol
 
+from .. import roles
 from ..errors import OrchestratorError
 from ..models import Agent, Project
 from ..store import ANYONE, Store
@@ -77,6 +78,71 @@ class Caller:
         """Whose queued runs the caller may withdraw or replace: its own; the interactive
         session may act on any run."""
         return self.sender() or ANYONE
+
+
+def is_lead(orch: Facade, agent: Agent) -> bool:
+    """Whether the agent's role is a lead role; a role that cannot be loaded is not."""
+    return lead_role(orch.store, agent)
+
+
+def lead_role(store: Store, agent: Agent) -> bool:
+    """is_lead with the store only (the runner has no facade)."""
+    project = store.get_project(agent.project) if agent.project else None
+    try:
+        return roles.load(agent.role, project.path if project else None).lead
+    except KeyError, ValueError, OSError, roles.SchemaError:  # fail closed
+        return False
+
+
+def team(orch: Facade, agent: Agent) -> list[Agent]:
+    """Whom the agent may message, in the order they were created: its parent and the
+    agents with the same parent, and for a lead every agent below it as well. Never
+    itself, and never an agent of another project (nor the orchestrator, which has none)."""
+    return members(orch.store, agent)
+
+
+def members(store: Store, agent: Agent) -> list[Agent]:
+    """team with the store only (the runner has no facade)."""
+    agents = store.list_agents(agent.project) if agent.project else []
+    below = descendants(agents, agent.id) if lead_role(store, agent) else set()
+    return [
+        other
+        for other in agents
+        if other.id != agent.id
+        and (
+            other.id in below
+            or (agent.parent_id is not None and other.id == agent.parent_id)
+            or (agent.parent_id is not None and other.parent_id == agent.parent_id)
+        )
+    ]
+
+
+def descendants(agents: list[Agent], agent_id: str) -> set[str]:
+    """The ids of every agent below `agent_id` among `agents`."""
+    children: dict[str | None, list[str]] = {}
+    for other in agents:
+        children.setdefault(other.parent_id, []).append(other.id)
+    found: set[str] = set()
+    pending = list(children.get(agent_id, []))
+    while pending:
+        current = pending.pop()
+        if current not in found:
+            found.add(current)
+            pending += children.get(current, [])
+    return found
+
+
+def team_lead(orch: Facade, agent: Agent) -> str | None:
+    """The lead whose team the agent's messages belong to: the agent itself when it is a
+    lead, else the nearest lead above it (None: there is none)."""
+    seen: set[str] = set()
+    current: Agent | None = agent
+    while current and current.id not in seen:
+        if is_lead(orch, current):
+            return current.id
+        seen.add(current.id)
+        current = orch.store.get_agent(current.parent_id) if current.parent_id else None
+    return None
 
 
 def lineage(orch: Facade, agent_id: str) -> set[str]:

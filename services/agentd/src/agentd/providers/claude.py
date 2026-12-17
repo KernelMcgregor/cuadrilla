@@ -13,7 +13,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from .. import memory_guard
+from .. import config, memory_guard, ownership_guard
 from ..loadout import Loadout
 from ..models import Agent, Event, Usage
 from . import kit
@@ -210,37 +210,71 @@ def compaction_text(usage: Usage) -> str:
     return f"context compacted ({usage.compact_trigger}): {sizes}"
 
 
-def memory_guarded(loadout: Loadout) -> bool:
+def memory_guarded(loadout: Loadout, owned: Ownership | None = None) -> bool:
     """Whether `memory` adds Write/Edit behind the guard: only where the tools grant no
     writing of their own (confining a worker's Write would break it, and the CLI's default
-    set writes anywhere already)."""
+    set writes anywhere already), and not for an agent with owned paths (both guards would
+    refuse every write)."""
     tools = loadout.tools
-    return loadout.memory and tools is not None and not set(tools) & set(memory_guard.PATH_FIELDS)
+    return (
+        loadout.memory
+        and owned is None
+        and tools is not None
+        and not set(tools) & set(memory_guard.PATH_FIELDS)
+    )
+
+
+# An agent's owned paths: (its working directory, the paths relative to it).
+type Ownership = tuple[str, list[str]]
+
+
+def ownership(agent: Agent) -> Ownership | None:
+    """The agent's owned paths (agents.owned_paths) and its identity file, None when it has
+    no restriction."""
+    if not agent.owned_paths:
+        return None
+    owned = [*json.loads(agent.owned_paths), config.identity_path(agent.id)]
+    return agent.cwd, ownership_guard.check_owned(owned)
+
+
+def _guard(module: Any, *args: str) -> dict:
+    """A PreToolUse entry that runs a guard script before the file-writing tools. The CLI
+    runs commands through /bin/sh; `|| exit 2` refuses the write when the guard's
+    interpreter cannot start."""
+    command = shlex.join([sys.executable, "-I", module.__file__, *args]) + " || exit 2"
+    return {"matcher": module.MATCHER, "hooks": [{"type": "command", "command": command}]}
+
+
+def memory_hook() -> dict:
+    """The guard that confines the file-writing tools to the session's memory directory."""
+    return _guard(memory_guard)
+
+
+def ownership_hook(owned: Ownership) -> dict:
+    """The guard that confines the file-writing tools to the agent's owned paths."""
+    root, paths = owned
+    return _guard(ownership_guard, root, *paths)
+
+
+def agent_settings(canary: Path, guards: Sequence[dict]) -> dict:
+    """A turn's `--settings`: a SessionStart hook that creates `canary` as proof that this
+    session runs its hooks, and the PreToolUse `guards` (memory_hook, ownership_hook). Every
+    guard must let a call through for it to run.
+
+    Hooks may be off in a session (`disableAllHooks` at any level, a policy's
+    `allowManagedHooksOnly`): the runner sends the prompt only once `canary` exists. Without
+    it, a turn relaunches without `memory`, and a turn with owned paths fails (runner.py).
+    Verified with Claude Code 2.1.322: with `--input-format stream-json` SessionStart hooks
+    run before the CLI reads any input, on fresh and resumed turns; hooks from `--settings`
+    load with `--setting-sources project,local`.
+    """
+    touch = {"type": "command", "command": shlex.join(["touch", str(canary)])}
+    return {"hooks": {"SessionStart": [{"hooks": [touch]}], "PreToolUse": list(guards)}}
 
 
 def memory_settings(canary: Path) -> dict:
-    """`--settings` that confine the file-writing tools to the session's memory directory,
-    with a SessionStart hook that creates `canary` as proof that this session runs them.
-
-    Hooks may be off in a session (`disableAllHooks` at any level, a policy's
-    `allowManagedHooksOnly`), and that is respected: the runner sends the prompt only once
-    `canary` exists, otherwise it relaunches the turn without `memory` (runner.py).
-    Verified with Claude Code 2.1.322: with `--input-format stream-json` SessionStart hooks
-    run before the CLI reads any input, on fresh and resumed turns; hooks from `--settings`
-    load with `--setting-sources project,local`; the CLI runs commands through /bin/sh, and
-    `|| exit 2` refuses the write when the guard's interpreter cannot start.
-    """
-    guard = shlex.join([sys.executable, "-I", memory_guard.__file__]) + " || exit 2"
-    return {
-        "hooks": {
-            "SessionStart": [
-                {"hooks": [{"type": "command", "command": shlex.join(["touch", str(canary)])}]}
-            ],
-            "PreToolUse": [
-                {"matcher": memory_guard.MATCHER, "hooks": [{"type": "command", "command": guard}]}
-            ],
-        }
-    }
+    """`--settings` that confine the file-writing tools to the session's memory directory."""
+    return agent_settings(canary, [memory_hook()])
 
 
 def tool_search(
@@ -268,18 +302,31 @@ def stream_json_prompt(prompt: str) -> str:
     return json.dumps(line) + "\n"
 
 
-def loadout_flags(loadout: Loadout, canary: Path | None = None, search: bool = False) -> list[str]:
+def loadout_flags(
+    loadout: Loadout,
+    canary: Path | None = None,
+    search: bool = False,
+    owned: Ownership | None = None,
+) -> list[str]:
     """CLI flags for a loadout. Needed on every turn: `--resume` does not remember them.
 
-    `memory` takes effect only with a `canary` (see memory_settings) and a caller that
+    `memory` takes effect only with a `canary` (see agent_settings) and a caller that
     waits for it before the prompt; `openfleet chat` passes none, so it gets no Write/Edit.
-    `search`: add ToolSearch to a restricted tool list (tool_search).
+    `search`: add ToolSearch to a restricted tool list (tool_search). `owned`: the agent's
+    owned paths, guarded by the same settings; they need a `canary` as well.
     """
+    if owned is not None and canary is None:
+        raise ValueError("owned paths are enforced by hooks: a canary must prove they run")
     flags = []
     tools = loadout.tools
-    if canary is not None and memory_guarded(loadout):
+    guards = []
+    if canary is not None and memory_guarded(loadout, owned):
         tools = (*tools, "Write", "Edit")
-        flags += ["--settings", json.dumps(memory_settings(canary))]
+        guards.append(memory_hook())
+    if owned is not None:
+        guards.append(ownership_hook(owned))
+    if canary is not None and guards:
+        flags += ["--settings", json.dumps(agent_settings(canary, guards))]
     if search and tools is not None and TOOL_SEARCH not in tools:
         tools = (*tools, TOOL_SEARCH)
     if tools is not None:
@@ -309,6 +356,7 @@ class ClaudeProvider:
     # home's variable, whether it reports the context size and takes capabilities' MCP servers.
     reports_context = True
     carries_mcp_servers = True
+    enforces_ownership = True  # a PreToolUse hook (ownership_guard.py)
     credit = kit.Credit("[Claude Code](https://claude.com/claude-code)", kit.TRAILER_AS_ASKED)
     cache_effect = {"model": "restarts", "effort": "may restart"}
     config_env = ("CLAUDE_CONFIG_DIR",)
@@ -335,15 +383,17 @@ class ClaudeProvider:
             argv += ["--session-id", str(uuid.uuid4()), "--name", agent.id]
         argv += ["--permission-mode", agent.permission or DEFAULT_PERMISSION]
         # Named at random: nothing else in the session can know it in advance.
-        canary = (
-            ctx.scratch / f"hooks-ran-{uuid.uuid4().hex}" if memory_guarded(ctx.loadout) else None
-        )
+        owned = ownership(agent)
+        guarded = memory_guarded(ctx.loadout, owned) or owned is not None
+        canary = ctx.scratch / f"hooks-ran-{uuid.uuid4().hex}" if guarded else None
         search, keep_own = tool_search(ctx.loadout, ctx.mcp is not None, ctx.wirings)
-        argv += loadout_flags(ctx.loadout, canary, search)
+        argv += loadout_flags(ctx.loadout, canary, search, owned)
         if ctx.model:
             argv += ["--model", ctx.model]
         if ctx.effort:
             argv += ["--effort", ctx.effort]
+        if ctx.advisor:  # a hidden option; the CLI drops an advisor weaker than the model
+            argv += ["--advisor", ctx.advisor]
         extra_argv, extra_env = wired(ctx.wirings)
         argv += extra_argv
         if ctx.system_prompt:
@@ -363,8 +413,9 @@ class ClaudeProvider:
             argv += ["--mcp-config", str(ctx.mcp_config)]
         elif servers:
             argv += ["--mcp-config", json.dumps({"mcpServers": servers})]
-        if ctx.mcp:
-            argv += ["--allowedTools", "mcp__orch"]
+        if ctx.mcp:  # an agent that is not a lead: the messaging tools only
+            own = (f"mcp__{OWN_SERVER}__{name}" for name in kit.MESSAGING_TOOLS)
+            argv += ["--allowedTools", f"mcp__{OWN_SERVER}" if ctx.lead else ",".join(own)]
         if ctx.output_schema:
             argv += ["--json-schema", json.dumps(ctx.output_schema)]
         stdin = ctx.prompt

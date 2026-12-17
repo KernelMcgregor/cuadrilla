@@ -1,8 +1,8 @@
 """MCP server (stdio) that exposes the orchestrator to an agent.
 
-The top-level orchestrator session and every `lead` agent get this server. An agent's own
-identity arrives in ORCH_AGENT_ID: agents it spawns become its children, and it is confined
-to its own project. The top-level orchestrator has no project (or no ORCH_AGENT_ID at all,
+Every agent gets this server; one that is not a lead sees only the messaging tools
+(MESSAGING_TOOLS). An agent's own identity arrives in ORCH_AGENT_ID: agents it spawns become
+its children, and it is confined to its own project. The top-level orchestrator has no project (or no ORCH_AGENT_ID at all,
 for the interactive `openfleet chat` session) and may act everywhere.
 """
 
@@ -16,10 +16,11 @@ import anyio
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 
-from . import board, capabilities, providers, roles
+from . import board, capabilities, messages, providers, roles
 from .core.access import Caller
 from .core.delivery import delivery_floor as _delivery_floor  # noqa: F401 (old import path)
 from .core.delivery import wait_for_agents as _wait  # noqa: F401 (old import path)
+from .providers.kit import MESSAGING_TOOLS
 from .replies import clip, structured_page
 from .service import (
     ORCHESTRATOR_ID,
@@ -177,6 +178,7 @@ def spawn_agent(
     freeform: bool = False,
     notify: str = "each",
     capabilities: str = "",
+    owned_paths: str = "",
 ) -> dict[str, Any]:
     """Start a new agent on a task. Returns immediately; end your turn, you are notified.
 
@@ -191,6 +193,7 @@ def spawn_agent(
     capabilities: "chrome" adds one, "-chrome" drops it.
     worktree: own git worktree and branch (default for most roles) or the main checkout.
     share_worktree_with: agent id whose worktree to work in instead (review, test, fix).
+    owned_paths: `src/api/,docs/x.md`: the only paths it may edit (Claude; relative).
     base: branch/ref, or an agent id whose branch to start from; default is the project's
       base branch.
     after: agent ids (or run ids) that must finish successfully first. If one fails, this
@@ -222,8 +225,17 @@ def spawn_agent(
         notify=notify,
         capabilities=_granted(capabilities),
         granter=caller,
+        owned_paths=_owned(owned_paths),
     )
     return _queued(orch, agent.id, run.id, notify, agent.provider_note)
+
+
+def _owned(text: str) -> list[str] | None:
+    """`src/api/,docs/api.md` as a list; None when empty. A text of separators only is an
+    empty list, which create_agent refuses, so it never means "no restriction"."""
+    if not text:
+        return None
+    return [path.strip() for path in text.split(",") if path.strip()]
 
 
 def _granted(text: str) -> dict[str, bool]:
@@ -733,6 +745,70 @@ def set_project_provider(project: str, provider: str) -> dict[str, Any]:
 
 
 _without_titles("set_project_provider")
+
+
+# The messaging tools every agent gets; the listing is short, since all of them pay for it.
+@server.tool(structured_output=False)
+def post_message(
+    to: str,
+    body: str,
+    blocking: bool = False,
+    attachment: str = "",
+    contract: bool = False,
+) -> dict[str, Any]:
+    """Message a team member (list_team). `body` at most 2000 chars; longer: a file under
+    .agents/notes/, its path as `attachment`. `blocking`: you need the answer to go on
+    (workers: 5 per task). `contract`: it fixes an interface others rely on."""
+    orch = _orch()
+    message = orch.post_to_team(
+        Caller.from_env(orch).sender(),
+        to,
+        body,
+        blocking=blocking,
+        attachment=attachment,
+        contract=contract,
+    )
+    reply = {"id": message.id, "to": message.recipient_id}
+    if message.recipient_id != orch.agent(to).id:  # a blocking message to a finished worker
+        reply["note"] = (
+            f"{to} has finished its task: your message went to its lead {message.recipient_id}"
+        )
+    return reply
+
+
+@server.tool(structured_output=False)
+def read_inbox() -> dict[str, Any]:
+    """Your waiting messages, oldest first; each is returned once."""
+    orch = _orch()
+    return {"messages": [_inbox_line(m) for m in orch.read_inbox(Caller.from_env(orch).sender())]}
+
+
+def _inbox_line(message: Any) -> dict[str, Any]:
+    line = {
+        "id": message.id,
+        "from": message.sender_id,
+        "body": message.body,
+        "blocking": message.mode == messages.BLOCKING,
+        "at": message.created_at,
+    }
+    if message.attachment_path:
+        line["attachment"] = message.attachment_path
+    if message.contract:
+        line["contract"] = True
+    return line
+
+
+@server.tool(structured_output=False)
+def list_team() -> dict[str, Any]:
+    """Whom you may message: your parent and siblings (a lead: also all below it)."""
+    orch = _orch()
+    return {"team": orch.team_of(Caller.from_env(orch).sender())}
+
+
+_without_titles("post_message")
+_without_titles("read_inbox")
+_without_titles("list_team")
+_lean("post_message", "blocking", "attachment", "contract")
 _lean("add_project", "default_provider")
 _lean("spawn_agent", "capabilities")
 _lean("send_message", "capabilities")
@@ -750,11 +826,37 @@ ORCHESTRATOR_TOOLS = (
 )
 
 
+def removed_tools(caller: str | None) -> list[str]:
+    """The tools a caller does not get: the orchestrator's tools for any agent but the
+    orchestrator, and every tool but the messaging ones for an agent that is not a lead
+    (or that cannot be found: fail closed)."""
+    if not caller or caller == ORCHESTRATOR_ID:
+        return []
+    orch = _orch()
+    try:
+        lead = orch.gets_lead_tools(orch.agent(caller))
+    except OrchestratorError:  # unknown agent
+        lead = False
+    if lead:
+        return list(ORCHESTRATOR_TOOLS)
+    every = [tool.name for tool in server._tool_manager.list_tools()]
+    return [name for name in every if name not in MESSAGING_TOOLS]
+
+
+# The instructions of a caller left with the messaging tools only (the default ones describe
+# running agents, which it cannot).
+TEAM_INSTRUCTIONS = (
+    "Tools to message your team: list_team shows whom you may message, post_message sends,"
+    " read_inbox reads what waits for you."
+)
+
+
 def main() -> None:
-    caller = os.environ.get("ORCH_AGENT_ID")
-    if caller and caller != ORCHESTRATOR_ID:
-        for name in ORCHESTRATOR_TOOLS:
-            server.remove_tool(name)
+    removed = removed_tools(os.environ.get("ORCH_AGENT_ID"))
+    for name in removed:
+        server.remove_tool(name)
+    if "spawn_agent" in removed:
+        server._lowlevel_server.instructions = TEAM_INSTRUCTIONS
     server.run("stdio")
 
 

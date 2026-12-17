@@ -67,7 +67,10 @@ linters, the scripts and the link and command-name tests once on Linux.
 The suite runs on a fake provider (`tests/fakeprovider.py`) with real git repositories and
 worktrees in temporary directories. Tests of a provider's own command line run Claude's,
 Codex's or opencode's provider with a fake CLI in its place (`tests/fakecli/`: one engine, one
-dialect per CLI). It never calls `claude`, `codex` or `opencode` and needs no network.
+dialect per CLI). The fake Claude CLI can also act as an agent within a turn: it calls a tool
+of the `orch` MCP server (`CALL`) or edits a file through its hooks (`EDIT`), so
+`tests/test_team_scenario.py` runs a lead and two workers end to end. The suite never calls
+`claude`, `codex` or `opencode` and needs no network.
 `tests/conftest.py` sets a temporary `ORCH_HOME` for every test. The suite also replaces an
 inherited `ORCH_HOME` with a temporary one for the whole run and fails a test that reaches a
 real home (`tests/home_guard.py`), so tests must not undo the suite's environment patches.

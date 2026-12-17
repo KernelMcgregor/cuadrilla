@@ -68,7 +68,10 @@ CREATE TABLE IF NOT EXISTS agents (
     provider_sessions TEXT,
     -- The agent's own capabilities (capabilities.py) as a JSON object {"<name>": true|false};
     -- NULL: none (and in rows of older code).
-    capabilities TEXT
+    capabilities TEXT,
+    -- The paths the agent may edit, relative to its working directory, as a JSON list
+    -- (ownership_guard.py); NULL: no restriction (and in rows of older code).
+    owned_paths TEXT
 );
 CREATE TABLE IF NOT EXISTS settings (
     scope TEXT PRIMARY KEY,  -- '' is global, otherwise a project name
@@ -177,6 +180,27 @@ CREATE TABLE IF NOT EXISTS decisions (
     note TEXT
 );
 CREATE INDEX IF NOT EXISTS decisions_state ON decisions(state, id);
+-- Messages between agents (messages.py); a table of its own, unknown to older code. A message
+-- waits in the recipient's inbox until a run delivers it (delivered_run_id, delivered_at) or
+-- its sender withdraws it (withdrawn_at). team_lead_id: the lead whose team it belongs to;
+-- mode: 'queued' | 'blocking'; contract_flag: 1 for a question about a shared contract;
+-- attachment_path: a file for anything longer than the body. Plain text ids, no foreign key.
+CREATE TABLE IF NOT EXISTS messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project TEXT,
+    team_lead_id TEXT,
+    sender_id TEXT NOT NULL,
+    recipient_id TEXT NOT NULL,
+    body TEXT NOT NULL,
+    attachment_path TEXT,
+    mode TEXT NOT NULL DEFAULT 'queued',
+    contract_flag INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    delivered_run_id INTEGER,
+    delivered_at TEXT,
+    withdrawn_at TEXT
+);
+CREATE INDEX IF NOT EXISTS messages_inbox ON messages(recipient_id, delivered_at);
 -- The task board of each project (board.py); a table of its own, unknown to older code.
 -- state: 'idea' | 'ready' | 'in_progress' | 'done'; position: order within one state of one
 -- project; agent_id, branch: optional links (plain text, no foreign key).
@@ -355,9 +379,14 @@ RUN_META_ADDED = (
     ("capabilities", "TEXT"),
 )
 # agents columns added after its first version, in the order of SCHEMA's CREATE TABLE (a
-# rebuild copies the rows with SELECT *): effort, provider_sessions (Store.move_provider) and
-# capabilities (Store.set_agent_capabilities).
-AGENTS_ADDED = (("effort", "TEXT"), ("provider_sessions", "TEXT"), ("capabilities", "TEXT"))
+# rebuild copies the rows with SELECT *): effort, provider_sessions (Store.move_provider),
+# capabilities (Store.set_agent_capabilities) and owned_paths (set at creation).
+AGENTS_ADDED = (
+    ("effort", "TEXT"),
+    ("provider_sessions", "TEXT"),
+    ("capabilities", "TEXT"),
+    ("owned_paths", "TEXT"),
+)
 # notices columns added after its first version (desktop.py). route: whom the notice is left
 # to ('window', 'helper', 'page', 'banner', 'waiting'; 'osascript' or 'linux' when shown at
 # once, 'quiet' when the environment says nothing is shown; both claimed at once; NULL:
@@ -844,8 +873,8 @@ class Store:
         with self._conn() as conn:
             conn.execute(
                 "INSERT INTO agents (id, project, parent_id, name, role, provider, model, cwd,"
-                " branch, base_ref, session_id, permission, created_at, effort, capabilities)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " branch, base_ref, session_id, permission, created_at, effort, capabilities,"
+                " owned_paths) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     agent.id,
                     agent.project,
@@ -862,6 +891,7 @@ class Store:
                     agent.created_at,
                     agent.effort,
                     agent.capabilities,
+                    agent.owned_paths,
                 ),
             )
         return agent
@@ -1378,8 +1408,25 @@ class Store:
                 return None
             if not self.may_start(conn, run.id, run.agent_id, kind):
                 return False
+            meta = conn.execute("SELECT kind FROM run_meta WHERE run_id = ?", (run.id,)).fetchone()
+            if not (meta and meta["kind"] == COMPACT):  # a compaction's prompt stays as it is
+                self.claim_inbox(conn, run.id, run.agent_id)
             self.start_run(conn, run.id)
             return True
+
+    @staticmethod
+    def claim_inbox(conn: sqlite3.Connection, run_id: int, agent_id: str) -> None:
+        """Reserve the agent's waiting messages (messages.py) for this run, in the
+        transaction that takes its turn: no other turn takes them meanwhile. They count as
+        delivered once the runner hands the prompt to the CLI (messages.mark_handed); a run
+        that ends before that holds them no longer, and the next turn takes them."""
+        conn.execute(
+            "UPDATE messages SET delivered_run_id = ?"
+            " WHERE recipient_id = ? AND delivered_at IS NULL AND withdrawn_at IS NULL"
+            " AND (delivered_run_id IS NULL OR delivered_run_id NOT IN"
+            f" (SELECT id FROM runs WHERE status IN ('{ACTIVE[0]}', '{ACTIVE[1]}')))",
+            (run_id, agent_id),
+        )
 
     def could_start(self, run: Run, kind: str) -> bool:
         """`may_start` without the write lock: a cheap check while waiting, to be repeated

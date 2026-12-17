@@ -114,6 +114,15 @@ def agent_files_dir(agent_id: str) -> Path:
     return runtime_dir() / PRIVATE_DIR / AGENT_FILES_DIR / agent_id
 
 
+IDENTITY_DIR = ".agents/identity"
+
+
+def identity_path(agent_id: str) -> str:
+    """Where an agent keeps its identity file (role, owned paths, current focus), relative to
+    its working directory: the runner gives it back at the start of every session."""
+    return f"{IDENTITY_DIR}/{agent_id}.md"
+
+
 def run_dir(run_id: int) -> Path:
     """Per-run files: the CLI's raw output stream, stderr, schemas, the final answer."""
     return logs_dir() / f"run-{run_id}"

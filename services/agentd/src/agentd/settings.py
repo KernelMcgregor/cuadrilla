@@ -7,8 +7,11 @@ names and effort levels are provider-specific:
     {"worker": {"claude": {"model": "haiku", "effort": "low"}, "codex": {"model": "gpt-6-luna"}}}
 
 Precedence for one turn, first hit wins:
-    explicit value on the agent -> project setting -> global setting -> the role's model
-    -> nothing (the CLI's own default)
+    explicit value on the agent -> the role's model or effort -> project setting
+    -> global setting -> nothing (the CLI's own default)
+
+The role's values (its file: project, home, packaged; roles.py) count only for agents of
+the role's provider. The role alone names Claude's advisor model (resolve).
 
 Values are resolved when a turn starts, so a changed setting applies to an existing
 agent's next message.
@@ -241,17 +244,19 @@ def clean(data: Any) -> dict[str, Any]:
 
 
 def resolve(store: Store, agent: Agent, role: Role) -> dict[str, str | None]:
-    """The model and effort an agent's next turn runs with. A role's `model` is the last
-    resort, and only for agents of the role's provider (any agent when it names none): a
-    model name means nothing to another provider's CLI."""
+    """The model, effort and advisor an agent's next turn runs with. The role's values win
+    over the tier settings, and only for agents of the role's provider (any agent when it
+    names none): a model name means nothing to another provider's CLI. The advisor comes
+    from the role alone."""
     tier = tier_of(agent, role)
     scopes = [store.get_settings(agent.project)] if agent.project else []
     scopes.append(store.get_settings(GLOBAL))
-    role_model = role.model if role.provider in (None, agent.provider) else None
+    own_role = role.provider in (None, agent.provider)
     resolved: dict[str, str | None] = {}
     for key in FIELDS:
-        value = getattr(agent, key)
+        value = getattr(agent, key) or (getattr(role, key) if own_role else None)
         for scope in scopes:
             value = value or scope.get(tier, {}).get(agent.provider, {}).get(key)
-        resolved[key] = value or (role_model if key == "model" else None)
+        resolved[key] = value
+    resolved["advisor"] = role.advisor if own_role else None
     return resolved

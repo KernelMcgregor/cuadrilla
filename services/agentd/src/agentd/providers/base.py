@@ -106,11 +106,15 @@ class RunContext:
     prompt: str
     system_prompt: str
     scratch: Path  # per-run directory for files the CLI needs (schemas, configs)
+    # The agent's identity section (in system_prompt too), for a CLI that gets the system
+    # prompt on a session's first turn only (kit.with_role_prefix).
+    identity: str = ""
     mcp: McpServer | None = None
     lead: bool = False  # the role runs sub-agents and must stay reachable between turns
     output_schema: dict[str, Any] | None = None
     model: str | None = None  # resolved from the agent and the settings
     effort: str | None = None
+    advisor: str | None = None  # Claude's advisor tool model; other providers ignore it
     writable_dirs: list[str] = field(default_factory=list)  # beyond the cwd, e.g. the shared .git
     loadout: Loadout = field(default_factory=Loadout)  # the default restricts nothing
     # A compaction turn (Codex): have the CLI compact once the conversation exceeds this
@@ -228,6 +232,9 @@ class Provider(Protocol):
     #                                   None: not said
     #   carries_mcp_servers: bool       whether it takes MCP servers from capabilities;
     #                                   default False
+    #   enforces_ownership: bool        whether it confines an agent's edits to its owned
+    #                                   paths (ownership_guard.py); default False, and an
+    #                                   agent with owned paths cannot run on it
     #   min_version: tuple[int, ...]    the oldest CLI version it supports; none: any
     # Invocation.notes (default empty) holds info lines the runner logs for the turn.
 

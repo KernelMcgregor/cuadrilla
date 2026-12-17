@@ -8,10 +8,17 @@ Frontmatter keys (all optional):
   lead         "true" gives the agent the orchestrator MCP tools so it can run sub-agents
   worktree     "false" makes the agent work in the project checkout by default
   provider     default provider for the role
-  model        default model for the role
+  model        default model for the role; with `effort` and `advisor` it wins over the
+               tier settings, for agents of the role's provider (settings.resolve)
+  effort       default effort for the role
+  advisor      model for Claude's advisor tool (`--advisor`); other providers ignore it
   output_schema  a JSON Schema file for the final answer when an agent hands off to another
                (MCP spawn_agent/send_message); looked up like roles, first hit wins.
                `none` or absent: free text
+  owns         `src/api/, docs/api.md`: the only paths, relative to the agent's working
+               directory, that its file-writing tools may change (ownership_guard.py); used
+               when a spawn names no `owned_paths`, which may only narrow them. Absent: no
+               restriction. Only a provider that enforces ownership can run the role
 
 Loadout keys (`tools`, `mcp`, `setting_sources`, `slash_commands`, `codex_user_config`,
 `opencode_user_config`, `memory`, `tool_search`) declare what the agent loads besides this
@@ -41,9 +48,12 @@ class Role:
     worktree: bool = True
     provider: str | None = None
     model: str | None = None
+    effort: str | None = None
+    advisor: str | None = None  # Claude's advisor tool model
     loadout: dict[str, str] = field(default_factory=dict)  # declared loadout keys only
     source: str = ""  # the role file, for error messages
     output_schema: str | None = None  # schema file name; None: free text
+    owns: list[str] | None = None  # owned paths as written, checked at spawn; None: no limit
 
 
 class SchemaError(Exception):
@@ -119,12 +129,16 @@ def _parse(name: str, text: str, source: str) -> Role:
         worktree=meta.get("worktree", "true").lower() != "false",
         provider=meta.get("provider") or None,
         model=meta.get("model") or None,
+        effort=meta.get("effort") or None,
+        advisor=meta.get("advisor") or None,
         # An empty value is kept so that it is reported, not read as "unrestricted".
         loadout={key: meta[key] for key in LOADOUT_KEYS if key in meta},
         source=source,
         output_schema=None
         if meta.get("output_schema", "none").lower() in ("", "none")
         else meta["output_schema"],
+        # Present but empty stays a list, refused at spawn rather than read as "unrestricted".
+        owns=[path.strip() for path in meta["owns"].split(",")] if "owns" in meta else None,
     )
 
 

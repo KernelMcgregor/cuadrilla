@@ -43,6 +43,9 @@ Every agent has a role, a Markdown prompt with a few settings:
 | `worker` | own worktree | implements one task and commits it |
 | `reviewer` | main checkout or a shared worktree, read-only | reviews changes, reports findings |
 | `tester` | own or shared worktree | writes and runs tests for a change |
+| `explorer` | main checkout, read-only | finds things in the codebase and answers questions (Haiku) |
+| `test-runner` | main checkout or a shared worktree, read-only | runs tests and reports the outcome (Haiku) |
+| `curator` | own or shared worktree | keeps the knowledge base in `.knowledge/` (Sonnet) |
 
 Roles with `lead: true` get the `orch` MCP tools and can start agents. `openfleet roles` lists the
 roles available; custom roles are Markdown files, described in
