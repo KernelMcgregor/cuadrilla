@@ -74,6 +74,20 @@ export function parseRemote(url: string): Remote | null {
   return { kind, host, repo: { owner: parts.slice(0, -1).join("/"), name: parts.at(-1)! } };
 }
 
+/** The host and repo of the repo's `origin` remote, or why there is none to read. */
+export async function originOf(run: GitRunner, repoPath: string): Promise<Remote | string> {
+  let url: string;
+  try {
+    url = await run(["remote", "get-url", "origin"], repoPath);
+  } catch {
+    return "The repo has no origin remote, so it has no pull requests to show.";
+  }
+  const remote = parseRemote(url);
+  if (remote !== null) return remote;
+  const host = /^(?:[a-z]+:\/\/)?(?:[^@/\s]+@)?([^:/\s]+)/i.exec(url.trim())?.[1] ?? "this host";
+  return `Pull requests from ${host} aren't supported yet.`;
+}
+
 const FAILED = new Set(["failure", "cancelled", "timed_out", "action_required"]);
 
 /** One state for a commit's checks: any failure fails, any unfinished check waits. */
@@ -120,21 +134,8 @@ export class PullReader {
   }
 
   private async fetch(repoPath: string): Promise<PullsResult> {
-    let url: string;
-    try {
-      url = await this.deps.run(["remote", "get-url", "origin"], repoPath);
-    } catch {
-      return {
-        ok: false,
-        error: "The repo has no origin remote, so it has no pull requests to show.",
-      };
-    }
-    const remote = parseRemote(url);
-    if (remote === null) {
-      const host =
-        /^(?:[a-z]+:\/\/)?(?:[^@/\s]+@)?([^:/\s]+)/i.exec(url.trim())?.[1] ?? "this host";
-      return { ok: false, error: `Pull requests from ${host} aren't supported yet.` };
-    }
+    const remote = await originOf(this.deps.run, repoPath);
+    if (typeof remote === "string") return { ok: false, error: remote };
     try {
       const forge = await this.deps.forge(remote.kind, remote.host);
       const listed = await forge.listPullRequests(remote.repo, { state: "open", limit: PULL_LIMIT });
@@ -169,12 +170,24 @@ export class PullReader {
   }
 }
 
+/** The GitLab usernames whose comments are a bot's: CodeRabbit's `coderabbitai`, and those in
+ *  `OPENFLEET_GITLAB_BOTS` (comma-separated). GitLab doesn't mark a bot's notes as GitHub does,
+ *  so a bot is known by its account, never by what it writes. */
+export function gitlabBots(env: Record<string, string | undefined>): string[] {
+  const listed = (env.OPENFLEET_GITLAB_BOTS ?? "")
+    .split(",")
+    .map((name) => name.trim())
+    .filter((name) => name !== "");
+  return [...new Set(["coderabbitai", ...listed])];
+}
+
 /** A Forge signed in with the user's `gh` or `glab` token for the host. */
 export async function cliForge(kind: ForgeKind, host: string): Promise<Forge> {
   const token = await tokenFromCli(kind, { hostname: host });
   if (kind === "github") return new GitHubForge({ token });
   return new GitLabForge({
     token,
+    botUsernames: gitlabBots(process.env),
     ...(host !== "gitlab.com" && { baseUrl: `https://${host}/api/v4` }),
   });
 }

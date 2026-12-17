@@ -11,6 +11,7 @@ import { cliForge, PullReader, type PullsResult } from "./forge";
 import { findProject, readGraph } from "./git";
 import { startBridge } from "./browserBridge";
 import { LayoutStore } from "./layouts";
+import { type CheckLogResult, PullViewReader, type PullViewResult, taskBranch } from "./pullView";
 import { fixSpawnHelper, terminalDeps } from "./pty";
 import { previewDeps } from "./previewViews";
 import { PreviewManager, type Rect, type Size } from "./previews";
@@ -206,6 +207,31 @@ async function main(): Promise<void> {
     if (found === null) return { ok: false, error: `no project ${String(project)}` };
     return pulls.read(found.path);
   });
+  // The pull request of an agent's task: its project and branch come from the live state, so
+  // the renderer names only the agent.
+  const pullView = new PullViewReader({ run: runGit, forge: cliForge, now: Date.now });
+  const taskRepo = (agentId: unknown) => {
+    const task = isText(agentId) ? taskBranch(liveState, agentId) : null;
+    const found = task && findProject(liveState, task.project);
+    return task && found ? { path: found.path, branch: task.branch } : null;
+  };
+  const NO_TASK = {
+    ok: false,
+    error: "This agent's task has no branch, so no pull request.",
+  } as const;
+  ipcMain.handle("git:pull", async (_event, agentId: unknown): Promise<PullViewResult> => {
+    const repo = taskRepo(agentId);
+    return repo === null ? NO_TASK : pullView.read(repo.path, repo.branch);
+  });
+  ipcMain.handle(
+    "git:checkLog",
+    async (_event, agentId: unknown, checkId: unknown): Promise<CheckLogResult> => {
+      const repo = taskRepo(agentId);
+      if (repo === null) return NO_TASK;
+      if (!isText(checkId)) return { ok: false, error: "git:checkLog needs a check" };
+      return pullView.checkLog(repo.path, checkId);
+    },
+  );
 
   // The terminals, in the agents' worktrees as the live state gives them: never a path from
   // the renderer.
