@@ -1,11 +1,15 @@
 // What the composer attaches to a message: a file of the agent's worktree (by its path, which
-// the agent reads itself), the text selected in its terminal, or one hunk of its changes. They
-// are written into the message, so a queued message and one sent now carry them alike.
+// the agent reads itself), the text selected in its terminal, one hunk of its changes, or an
+// element selected in the preview. They are written into the message, so a queued message and
+// one sent now carry them alike.
+
+import type { PickedElement } from "../../main/elementPick";
 
 export type Attachment =
   | { kind: "file"; path: string }
   | { kind: "terminal"; text: string }
-  | { kind: "hunk"; path: string; header: string; text: string };
+  | { kind: "hunk"; path: string; header: string; text: string }
+  | ({ kind: "element" } & PickedElement);
 
 export interface Hunk {
   /** Its `@@ … @@` line. */
@@ -47,6 +51,35 @@ function block(text: string, language = ""): string {
   return `${marks}${language}\n${text}\n${marks}`;
 }
 
+/** Inline code that holds any backticks in the text. */
+function code(text: string): string {
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  const marks = "`".repeat(longest + 1);
+  const pad = text.startsWith("`") || text.endsWith("`") ? " " : "";
+  return `${marks}${pad}${text}${pad}${marks}`;
+}
+
+/** An element of the preview. What it says comes from the page, so all of it is code. */
+function element(picked: PickedElement): string {
+  const { x, y, width, height } = picked.box;
+  const styles = Object.entries(picked.styles).map(([name, value]) => `${name}: ${value};`);
+  const lines = [
+    `An element selected in the preview of ${code(picked.url)}: ${code(`<${picked.tag}>`)}`,
+    picked.source === null
+      ? "Source: not known; find it by its selector and HTML"
+      : `Source: ${code(picked.source)}`,
+    picked.components.length > 0 &&
+      `React components, the nearest first: ${picked.components.map(code).join(" < ")}`,
+    `Selector: ${code(picked.selector)}`,
+    picked.text !== "" && `Text: ${code(picked.text)}`,
+    `Box: ${Math.round(width)} × ${Math.round(height)} at (${Math.round(x)}, ${Math.round(y)}) in the viewport`,
+    styles.length > 0 && `Computed styles:\n${block(styles.join("\n"), "css")}`,
+    `HTML:\n${block(picked.html, "html")}`,
+    picked.screenshot !== null && `Screenshot: ${code(picked.screenshot)} (read it to see it)`,
+  ];
+  return lines.filter((line) => line !== false).join("\n");
+}
+
 function written(attachment: Attachment): string {
   switch (attachment.kind) {
     case "file":
@@ -55,6 +88,8 @@ function written(attachment: Attachment): string {
       return `Selected in your terminal:\n${block(attachment.text)}`;
     case "hunk":
       return `A hunk of your changes in \`${attachment.path}\`:\n${block(attachment.text, "diff")}`;
+    case "element":
+      return element(attachment);
   }
 }
 
@@ -75,5 +110,13 @@ export function label(attachment: Attachment): string {
     }
     case "hunk":
       return `${attachment.path} ${attachment.header.match(/^@@[^@]*@@/)?.[0] ?? attachment.header}`;
+    case "element": {
+      const where = attachment.source ?? attachment.selector;
+      const short = where.length > LABEL_WHERE ? `…${where.slice(-(LABEL_WHERE - 1))}` : where;
+      return `<${attachment.tag}> ${short}`;
+    }
   }
 }
+
+/** How much of an element's source or selector its label shows. */
+const LABEL_WHERE = 60;

@@ -4,8 +4,12 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import type { PickedElement } from "../src/main/elementPick";
 import type { ServiceStatus } from "../src/main/service";
+import { RevealContext } from "../src/renderer/layout/reveal";
 import { PreviewPanel } from "../src/renderer/preview/PreviewPanel";
+import { takeOffered } from "../src/renderer/session/offered";
+import { selectedAgent } from "../src/renderer/session/selection";
 import { noGit } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview, type FakePreview } from "./fixtures/preview";
@@ -275,6 +279,97 @@ describe("sharing with agents", () => {
     await user.click(screen.getByRole("button", { name: "Share" }));
     const offered = screen.getAllByRole("menuitemcheckbox").map((item) => item.textContent);
     expect(offered).not.toContain("my-app / tests");
+  });
+});
+
+describe("selecting an element", () => {
+  const ELEMENT: PickedElement = {
+    url: "http://localhost:3000/",
+    tag: "button",
+    selector: "main > button",
+    text: "Save",
+    html: "<button>Save</button>",
+    styles: {},
+    box: { x: 0, y: 0, width: 10, height: 10 },
+    source: "src/Save.tsx:4:7",
+    components: [],
+    screenshot: null,
+  };
+  const FIX_LOGIN = "/src/my-app/.worktrees/fix-login-3f2a";
+
+  /** The panel, with what it reveals; a tab on `worktree`, opened by `owner`. */
+  async function withTab(worktree: string, owner: string | null = null) {
+    const revealed: string[] = [];
+    render(
+      <RevealContext.Provider value={(id) => revealed.push(id)}>
+        <PreviewPanel />
+      </RevealContext.Provider>,
+    );
+    await screen.findByRole("option", { name: /add-search/ });
+    await act(async () => {
+      await preview.api.open(worktree, "localhost:3000");
+      preview.tabs[0].owner = owner;
+      await preview.api.select("p1");
+    });
+    return revealed;
+  }
+
+  const selectButton = () => screen.getByRole("button", { name: "Select an element" });
+
+  it("offers the element to the agent that opened the tab, and opens its session", async () => {
+    const revealed = await withTab(FIX_LOGIN, "w-3f2a");
+    await userEvent.setup().click(selectButton());
+    expect(preview.calls.at(-1)).toEqual({ name: "pick", args: ["p1"] });
+    expect(selectButton().getAttribute("aria-pressed")).toBe("true");
+    await act(async () => preview.choose(ELEMENT));
+    expect(selectButton().getAttribute("aria-pressed")).toBe("false");
+    expect(takeOffered("w-3f2a")).toEqual([{ kind: "element", ...ELEMENT }]);
+    expect(selectedAgent()).toBe("w-3f2a");
+    expect(revealed).toEqual(["session"]);
+  });
+
+  it("offers it to the agent of the tab's worktree when you opened the tab", async () => {
+    const revealed = await withTab(FIX_LOGIN);
+    await userEvent.setup().click(selectButton());
+    await act(async () => preview.choose(ELEMENT));
+    // The lead, not the worker that shares its worktree.
+    expect(takeOffered("lead-1a2b")).toHaveLength(1);
+    expect(selectedAgent()).toBe("lead-1a2b");
+    expect(revealed).toEqual(["session"]);
+  });
+
+  it("stops pointing when clicked again, and offers nothing", async () => {
+    const revealed = await withTab(FIX_LOGIN);
+    const user = userEvent.setup();
+    await user.click(selectButton());
+    await user.click(selectButton());
+    expect(preview.calls.at(-1)?.name).toBe("cancelPick");
+    expect(selectButton().getAttribute("aria-pressed")).toBe("false");
+    expect(takeOffered("lead-1a2b")).toEqual([]);
+    expect(revealed).toEqual([]);
+  });
+
+  it("says why when no agent works in the tab's worktree, or the pick fails", async () => {
+    await withTab("/src/elsewhere");
+    const user = userEvent.setup();
+    await user.click(selectButton());
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "No agent works in /src/elsewhere to send it to.",
+    );
+    expect(preview.calls.some((call) => call.name === "pick")).toBe(false);
+
+    cleanup();
+    preview = fakePreview();
+    window.openfleet.preview = preview.api;
+    await withTab(FIX_LOGIN);
+    await user.click(selectButton());
+    await act(async () => preview.choose(new Error("the element is gone")));
+    expect((await screen.findByRole("alert")).textContent).toBe("the element is gone");
+  });
+
+  it("can't select without a tab", async () => {
+    await showPanel();
+    expect(selectButton().hasAttribute("disabled")).toBe(true);
   });
 });
 

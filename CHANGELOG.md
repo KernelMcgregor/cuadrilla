@@ -9,6 +9,12 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- Select an element in the desktop app's preview to chat about it. **Select** in the Preview
+  panel lets you point at the page, as the browser's inspector does; the element you click
+  goes to the composer of the agent that opened the tab (else the agent of its worktree), with
+  its selector, HTML, text, computed styles, box, a screenshot and, when the build tags it with
+  `data-source` or React's dev build records it, the file and line that made it.
+
 - Choose a task's workflow when its lead starts: `openfleet spawn -r lead --workflow NAME`,
   `workflow` in the `spawn_agent` tool and in `POST /api/agents`. A repo sets its default in
   `.agents/config.yaml` (`workflow: NAME`); without either a lead runs its task's workflow,

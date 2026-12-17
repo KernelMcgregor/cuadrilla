@@ -1,3 +1,7 @@
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import type { Caller, Cdp } from "@openfleet/browser-tools";
 import { describe, expect, it } from "vitest";
 
@@ -27,6 +31,9 @@ class FakeView implements PreviewView {
    *  test detaches it. */
   sent: string[] = [];
   protocol: Cdp | null = null;
+  /** The parts of the page captured, and what a capture gives. */
+  captured: Rect[] = [];
+  screenshot: Uint8Array | null = new Uint8Array([137, 80, 78, 71]);
 
   constructor(
     readonly sessionDir: string,
@@ -66,13 +73,17 @@ class FakeView implements PreviewView {
   setBounds(rect: Rect): void {
     this.bounds = rect;
   }
+  async capture(rect: Rect): Promise<Uint8Array | null> {
+    this.captured.push(rect);
+    return this.screenshot;
+  }
   close(): void {
     this.closed = true;
   }
 }
 
 /** A manager on fake views; `prepare` changes each view as it is made. */
-function setup(prepare: (view: FakeView) => void = () => {}) {
+function setup(prepare: (view: FakeView) => void = () => {}, home = HOME) {
   const views: FakeView[] = [];
   const shown: FakeView[] = [];
   const lists: PreviewTab[][] = [];
@@ -98,7 +109,7 @@ function setup(prepare: (view: FakeView) => void = () => {}) {
       logged.push(id);
     },
   };
-  return { manager: new PreviewManager(deps, HOME), views, shown, lists, logged };
+  return { manager: new PreviewManager(deps, home), views, shown, lists, logged };
 }
 
 const AREA: Rect = { x: 300, y: 80, width: 900, height: 600 };
@@ -285,6 +296,7 @@ describe("PreviewManager", () => {
         active: true,
         owner: null,
         sharedWith: [],
+        picking: false,
       },
     ]);
   });
@@ -445,5 +457,126 @@ describe("a tab's console and network log", () => {
     expect(logged).toEqual([]);
     expect(() => manager.log(id)).toThrow(/no preview tab/);
     expect(() => manager.clearLog(id)).toThrow(/no preview tab/);
+  });
+});
+
+describe("selecting an element", () => {
+  /** A page in which `pick` gets to point: it describes `value` for the element clicked, once
+   *  `click` is called. */
+  function pointable(view: FakeView, value: Record<string, unknown>) {
+    const listeners = new Set<(method: string, params: Record<string, unknown>) => void>();
+    view.protocol = {
+      send: async (method, params) => {
+        view.sent.push(params?.mode ? `${method} ${params.mode}` : method);
+        if (method === "DOM.resolveNode") return { object: { objectId: "obj-1" } };
+        if (method === "Runtime.callFunctionOn") return { result: { value } };
+        return {};
+      },
+      on: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    };
+    return {
+      click: (node = 42) =>
+        listeners.forEach((listener) =>
+          listener("Overlay.inspectNodeRequested", { backendNodeId: node }),
+        ),
+    };
+  }
+
+  const BUTTON = {
+    tag: "button",
+    selector: "main > button",
+    text: "Save",
+    html: "<button>Save</button>",
+    styles: { display: "flex" },
+    box: { x: 10, y: 20, width: 100, height: 40 },
+    viewport: { width: 1280, height: 800 },
+    dataSource: "src/Save.tsx:4:7",
+  };
+  const settled = () => new Promise((done) => setTimeout(done, 0));
+
+  it("describes the element clicked in the tab in front, with a screenshot of it", async () => {
+    const home = mkdtempSync(join(tmpdir(), "orch-home-"));
+    const { manager, views } = setup(() => {}, home);
+    const id = manager.open("/wt/a", "localhost:3000");
+    const page = pointable(views[0], BUTTON);
+    const picking = manager.pick(id);
+    await settled();
+    expect(manager.list()[0].picking).toBe(true);
+    expect(views[0].sent).toContain("Overlay.setInspectMode searchForNode");
+    page.click();
+    const element = await picking;
+    expect(element).toMatchObject({
+      url: "http://localhost:3000/",
+      tag: "button",
+      selector: "main > button",
+      source: "src/Save.tsx:4:7",
+    });
+    expect(views[0].captured).toEqual([{ x: 10, y: 20, width: 100, height: 40 }]);
+    expect(element?.screenshot?.startsWith(join(home, "desktop", "selections"))).toBe(true);
+    expect(readFileSync(element!.screenshot!)).toHaveLength(4);
+    expect(manager.list()[0].picking).toBe(false);
+  });
+
+  it("gives no screenshot of an element out of sight, or when the capture fails", async () => {
+    const home = mkdtempSync(join(tmpdir(), "orch-home-"));
+    const { manager, views } = setup((view) => (view.screenshot = null), home);
+    const id = manager.open("/wt/a", "localhost:3000");
+    const page = pointable(views[0], BUTTON);
+    const failed = manager.pick(id);
+    await settled();
+    page.click();
+    expect((await failed)?.screenshot).toBeNull();
+
+    // Below the fold: nothing to capture, though a capture would work.
+    const below = pointable(views[0], { ...BUTTON, box: { x: 0, y: 900, width: 10, height: 10 } });
+    views[0].screenshot = new Uint8Array([1]);
+    const out = manager.pick(id);
+    await settled();
+    below.click();
+    expect((await out)?.screenshot).toBeNull();
+    expect(views[0].captured).toHaveLength(1);
+    expect(existsSync(join(home, "desktop", "selections"))).toBe(false);
+  });
+
+  it("stops pointing when the tab closes, navigates or goes behind another", async () => {
+    const { manager, views } = setup();
+    const first = manager.open("/wt/a", "localhost:3000");
+    pointable(views[0], BUTTON);
+    const cases: [string, () => void][] = [
+      ["cancel", () => manager.cancelPick()],
+      ["navigate", () => manager.navigate(first, "localhost:3001")],
+      ["reload", () => manager.reload(first)],
+      ["back", () => manager.back(first)],
+      ["select", () => manager.select(manager.open("/wt/a", "localhost:3002"))],
+    ];
+    for (const [, stop] of cases) {
+      manager.select(first);
+      const picking = manager.pick(first);
+      await settled();
+      stop();
+      expect(await picking).toBeNull();
+      expect(views[0].sent.at(-1)).toBe("Overlay.setInspectMode none");
+    }
+    manager.select(first);
+    const picking = manager.pick(first);
+    manager.close(first);
+    expect(await picking).toBeNull();
+    expect(manager.list().some((tab) => tab.picking)).toBe(false);
+  });
+
+  it("points in one tab at a time, and only in the tab in front", async () => {
+    const { manager, views } = setup();
+    const first = manager.open("/wt/a", "localhost:3000");
+    const second = manager.open("/wt/a", "localhost:3001");
+    pointable(views[1], BUTTON);
+    await expect(manager.pick(first)).rejects.toThrow("the tab in front");
+    const earlier = manager.pick(second);
+    const later = manager.pick(second);
+    expect(await earlier).toBeNull();
+    manager.cancelPick();
+    expect(await later).toBeNull();
   });
 });

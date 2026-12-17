@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { fence, hunks, label, withAttachments } from "../src/renderer/session/attachments";
+import {
+  fence,
+  hunks,
+  label,
+  withAttachments,
+  type Attachment,
+} from "../src/renderer/session/attachments";
 
 const PATCH = [
   "diff --git a/src/login.ts b/src/login.ts",
@@ -88,6 +94,76 @@ describe("label", () => {
     expect(label({ kind: "terminal", text: "a\nb\nc" })).toBe("Terminal selection (3 lines)");
     expect(label({ kind: "hunk", path: "src/login.ts", header: "@@ -10,2 +11,2 @@", text: "" })).toBe(
       "src/login.ts @@ -10,2 +11,2 @@",
+    );
+  });
+});
+
+describe("an element selected in the preview", () => {
+  const ELEMENT: Attachment = {
+    kind: "element",
+    url: "http://localhost:3000/",
+    tag: "button",
+    selector: "main > div:nth-of-type(2) > button",
+    text: "Save",
+    html: '<button class="primary">Save</button>',
+    styles: { display: "flex", "font-size": "14px" },
+    box: { x: 10, y: 20.4, width: 100, height: 40 },
+    source: "src/Save.tsx:4:7",
+    components: ["SaveButton", "Toolbar"],
+    screenshot: "/tmp/orch-home/desktop/selections/1.png",
+  };
+
+  it("is written with where it comes from, its styles, its HTML and its screenshot", () => {
+    expect(withAttachments("make this bigger", [ELEMENT])).toBe(
+      [
+        "make this bigger",
+        [
+          "An element selected in the preview of `http://localhost:3000/`: `<button>`",
+          "Source: `src/Save.tsx:4:7`",
+          "React components, the nearest first: `SaveButton` < `Toolbar`",
+          "Selector: `main > div:nth-of-type(2) > button`",
+          "Text: `Save`",
+          "Box: 100 × 40 at (10, 20) in the viewport",
+          "Computed styles:\n```css\ndisplay: flex;\nfont-size: 14px;\n```",
+          'HTML:\n```html\n<button class="primary">Save</button>\n```',
+          "Screenshot: `/tmp/orch-home/desktop/selections/1.png` (read it to see it)",
+        ].join("\n"),
+      ].join("\n\n"),
+    );
+  });
+
+  it("says when its source isn't known, and leaves out what it hasn't", () => {
+    const bare: Attachment = {
+      ...ELEMENT,
+      source: null,
+      components: [],
+      text: "",
+      styles: {},
+      screenshot: null,
+    };
+    expect(withAttachments("", [bare])).toBe(
+      [
+        "An element selected in the preview of `http://localhost:3000/`: `<button>`",
+        "Source: not known; find it by its selector and HTML",
+        "Selector: `main > div:nth-of-type(2) > button`",
+        "Box: 100 × 40 at (10, 20) in the viewport",
+        'HTML:\n```html\n<button class="primary">Save</button>\n```',
+      ].join("\n"),
+    );
+  });
+
+  it("keeps the page's backticks inside its code", () => {
+    const sly: Attachment = { ...ELEMENT, text: "a `b` c", html: "<p>```</p>", source: null };
+    const written = withAttachments("", [sly]);
+    expect(written).toContain("Text: ``a `b` c``");
+    expect(written).toContain("HTML:\n````html\n<p>```</p>\n````");
+  });
+
+  it("is labelled by its tag and source, else its selector", () => {
+    expect(label(ELEMENT)).toBe("<button> src/Save.tsx:4:7");
+    expect(label({ ...ELEMENT, source: null })).toBe("<button> main > div:nth-of-type(2) > button");
+    expect(label({ ...ELEMENT, source: null, selector: `main > ${"div > ".repeat(20)}a` })).toMatch(
+      /^<button> …/,
     );
   });
 });

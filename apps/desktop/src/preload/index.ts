@@ -5,6 +5,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 
 import type { Method } from "../main/agentd";
+import type { PickedElement } from "../main/elementPick";
 import type { PullsResult } from "../main/forge";
 import type { GitGraph } from "../main/git";
 import type { PreviewLog } from "../main/previewLog";
@@ -121,6 +122,10 @@ const api = {
     reload: (id: string): Promise<void> => invoke("preview:reload", id),
     select: (id: string): Promise<void> => invoke("preview:select", id),
     close: (id: string): Promise<void> => invoke("preview:close", id),
+    /** Lets you point at an element of the tab in front: the one you click, described, or null
+     *  when you stop first. What it says of the element comes from the page: show it as text. */
+    pick: (id: string): Promise<PickedElement | null> => invoke("preview:pick", id),
+    cancelPick: (): Promise<void> => invoke("preview:cancelPick"),
     /** What the tab's page has logged and fetched: text, to be shown as text. */
     log: (id: string): Promise<PreviewLog> => invoke("preview:log", id),
     clearLog: (id: string): Promise<void> => invoke("preview:clearLog", id),

@@ -142,6 +142,8 @@ Enter alone starts a new line. A refused message stays in the box, with the reas
 - **Terminal selection:** the text last selected in one of the agent's terminals. The Terminal
   panel keeps a terminal's selection after you switch to the Session tab.
 - **Change hunk…:** one hunk of a file the agent changed against its base branch.
+- **An element of the preview,** which the Preview panel's **Select** adds
+  ([Selecting an element](#selecting-an-element)).
 
 The attachments are written into the message after your text, the selection and the hunk as
 fenced blocks, so a queued message and one sent now carry them alike. Attachments alone can be
@@ -319,6 +321,28 @@ drawn over the panel, so a tab keeps its page while another centre tab is in fro
   and 500 requests, across navigations (`src/main/previewLog.ts`). What a page logs is shown
   as text, never as markup.
 
+### Selecting an element
+
+**Select** in the bar lets you point at the active tab's page: the element under the mouse is
+highlighted, and a click selects it. **Select** again, another tab, a navigation or Escape in
+the page stops without one. The element goes to the composer of the agent that opened the tab,
+else of the agent at the top of the tab's worktree (a lead rather than its workers), whose
+Session panel opens with it attached. The attachment is written into the message as:
+
+- **Source:** the `file:line:col` that made it, from a `data-source` attribute on it or an
+  element around it, else from React's dev build (`_debugSource`, React 18 and older), made
+  relative to the worktree. Without either, the agent finds it by its selector and HTML.
+- **React components** around it, the nearest first, when the page uses React.
+- Its **selector**, **text** (200 characters), **box** in the viewport, a few **computed
+  styles** (layout, spacing, font, colours, border) and its **HTML** (2,000 characters).
+- A **screenshot** of the part of it in view, a PNG kept in `<ORCH_HOME>/desktop/selections/`
+  (the newest 100), by its path: the agent reads it there.
+
+The highlight is Chromium's own inspector, driven through the tab's `webContents.debugger`
+(`src/main/elementPick.ts`): nothing is injected into the page, and the page can't make up a
+selection. What it says of the element comes from the page, so the main process checks and
+trims it, and the message gives it to the agent as code.
+
 ### Agents in the preview
 
 Agents use the preview through the browser tools ([packages/browser-tools](../../packages/browser-tools/README.md),
@@ -359,6 +383,9 @@ that it refuses.
 test suite's fake CLI (`services/agentd/tests/fakecli`), so no real Claude runs. It then
 registers a temporary repo, starts a task from the New task dialog, and watches the lead go from
 running to done in the tree.
+
+`e2e/select-element.spec.ts` selects a button of a served page tagged with `data-source`, and
+then sends it to a task's lead, whose turn gets its source.
 
 `e2e/preview.spec.ts` serves a page locally and opens it for two temporary worktrees. A cookie and
 `localStorage` set in the first worktree's tab are seen by its second tab, and not by the
