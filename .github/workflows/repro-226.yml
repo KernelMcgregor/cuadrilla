@@ -1,4 +1,5 @@
-# Temporary (#226): cold-starts the agent-browser spec 20 times under xvfb. Removed before merge.
+# Temporary (#226): the Desktop app job of ci.yml, 20 times over, with Chromium's output kept.
+# Removed before merge.
 name: repro-226
 
 on:
@@ -10,7 +11,13 @@ permissions:
   contents: read
 
 jobs:
-  repeat:
+  desktop:
+    strategy:
+      fail-fast: false
+      # Leaves runners for the other branches' CI.
+      max-parallel: 4
+      matrix:
+        run: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -30,21 +37,15 @@ jobs:
       - run: uv sync --locked
         working-directory: services/agentd
       - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm --filter @openfleet/browser-tools lint
+      - run: pnpm --filter @openfleet/browser-tools test
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - run: pnpm exec electron-vite build
-      - name: 20 cold runs
+      - name: e2e
         env:
           DEBUG: pw:browser
         run: |
-          failed=0
-          for i in $(seq 1 20); do
-            sync && echo 3 | sudo tee /proc/sys/vm/drop_caches > /dev/null
-            if xvfb-run --auto-servernum pnpm exec playwright test e2e/agent-browser.spec.ts > "run-$i.log" 2>&1; then
-              echo "run $i: passed"
-            else
-              echo "run $i: FAILED"; failed=$((failed + 1))
-              grep -iE "screenshot|gpu|viz|egl|gl_" "run-$i.log" | head -40
-            fi
-          done
-          echo "failed: $failed of 20"
-          [ "$failed" -eq 0 ]
+          set -o pipefail
+          xvfb-run --auto-servernum pnpm test:e2e 2> chromium.log | tee e2e.log || {
+            grep -iE "gpu|viz|egl|gl_|crash|fontconfig" chromium.log | head -60; exit 1; }
