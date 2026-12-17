@@ -9,6 +9,11 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- A daily memory log. Each finished turn and each compaction of an agent in a project adds a
+  line to `.agents/memory/log/YYYY-MM-DD.md`: the agent, its role, the run and its summary
+  (a compaction: what the last turn did). The folder is kept out of git, and notes that look
+  like secrets are left out ([agents.md](docs/agents.md#the-daily-log)).
+
 - Writing memory with your confirmation. A lead proposes an entry with `propose_memory`, from
   your correction, a "remember ..." request or a worker's result, whose new `memory` field lists
   candidates; you choose This project, All projects, Private or Don't remember on a decision
