@@ -2,11 +2,15 @@
 // The pages are views the main process keeps (src/main/previews.ts) and draws over this panel's
 // viewport, so they outlive the panel when another centre tab is in front. A view is drawn above
 // the page: while a menu or a modal dialog is open, the panel takes it off so it covers neither.
+// Select points at an element of the page, which goes to the owning agent's composer (#56).
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import type { PreviewTab } from "../../main/previews";
+import { useReveal } from "../layout/reveal";
 import { Menu, type MenuItem } from "../Menu";
+import { offerAttachment } from "../session/offered";
+import { selectAgent } from "../session/selection";
 import type { LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { DEVICES } from "./devices";
@@ -49,6 +53,18 @@ function agentsOf(state: LiveState | null): AgentName[] {
   );
 }
 
+/** The agent an element selected in the tab goes to: the one that opened it, else the one at
+ *  the top of its worktree (a lead rather than a worker in the lead's worktree). */
+function owningAgent(tab: PreviewTab, state: LiveState | null): string | null {
+  if (tab.owner !== null) return tab.owner;
+  const archived = new Set(state?.archived ?? []);
+  const inTree = (state?.projects ?? [])
+    .flatMap((project) => project.agents)
+    .filter((agent) => agent.cwd === tab.worktree && !archived.has(agent.id));
+  const top = inTree.find((agent) => !inTree.some((other) => other.id === agent.parent_id));
+  return (top ?? inTree[0])?.id ?? null;
+}
+
 function tabName(tab: PreviewTab): string {
   if (tab.title) return tab.title;
   return tab.url === "" || tab.url === "about:blank" ? "New tab" : tab.url;
@@ -67,6 +83,7 @@ export function PreviewPanel() {
   const agents = useMemo(() => agentsOf(state), [state]);
   // An agent the live state no longer has (archived, say) is shown by its id.
   const agentName = (id: string) => agents.find((agent) => agent.id === id)?.name ?? id;
+  const reveal = useReveal();
   const tabs = usePreviewTabs();
   const [chosen, setChosen] = useState<string | null>(null);
   const [address, setAddress] = useState("");
@@ -138,6 +155,29 @@ export function PreviewPanel() {
       () => setError(null),
       (failure) => setError(message(failure)),
     );
+  }
+
+  // Select an element of the active tab: it goes to the owning agent's composer, whose session
+  // opens. A second click stops pointing.
+  const picking = active?.picking ?? false;
+  async function selectElement() {
+    if (active === null) return;
+    if (picking) return run(preview.cancelPick());
+    const agent = owningAgent(active, state);
+    if (agent === null) {
+      setError(`No agent works in ${active.worktree} to send it to.`);
+      return;
+    }
+    setError(null);
+    try {
+      const element = await preview.pick(active.id);
+      if (element === null) return;
+      offerAttachment(agent, { kind: "element", ...element });
+      selectAgent(agent);
+      reveal("session");
+    } catch (failure) {
+      setError(message(failure));
+    }
   }
 
   function go(event: FormEvent) {
@@ -249,6 +289,16 @@ export function PreviewPanel() {
             </option>
           ))}
         </select>
+        <button
+          type="button"
+          aria-label="Select an element"
+          aria-pressed={picking}
+          title={picking ? "Stop selecting" : "Point at an element to chat about it"}
+          disabled={active === null}
+          onClick={() => void selectElement()}
+        >
+          {picking ? "Selecting…" : "Select"}
+        </button>
         <Menu
           label="Share with an agent"
           text={sharedCount > 0 ? `Shared (${sharedCount})` : "Share"}

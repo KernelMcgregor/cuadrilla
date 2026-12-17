@@ -1,12 +1,14 @@
 // The Session panel's composer: a message to the agent, queued for its next turn (agentd's
 // inbox, which starts no turn) or sent now (a turn of its own, after any that runs), with
-// attachments: a file of its worktree, the text selected in its terminal, a hunk of its changes.
+// attachments: a file of its worktree, the text selected in its terminal, a hunk of its changes,
+// or an element the Preview panel selected for it.
 
 import { useEffect, useId, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import { Menu } from "../Menu";
 import { terminalSelection } from "../terminal/selection";
 import { hunks, label, withAttachments, type Attachment, type Hunk } from "./attachments";
+import { onOffered, takeOffered } from "./offered";
 
 const message = (failure: unknown) =>
   failure instanceof Error ? failure.message : String(failure);
@@ -29,6 +31,18 @@ export function Composer({
   const [error, setError] = useState<string | null>(null);
   const empty = text.trim() === "" && attachments.length === 0;
   const codePath = (what: string) => `/api/agents/${encodeURIComponent(agentId)}/code/${what}`;
+
+  // What another panel offered this agent (an element of the preview): now, and as it comes.
+  useEffect(() => {
+    const take = () => {
+      const offered = takeOffered(agentId);
+      if (offered.length > 0) setAttachments((now) => [...now, ...offered]);
+    };
+    take();
+    return onOffered((id) => {
+      if (id === agentId) take();
+    });
+  }, [agentId]);
 
   async function send(route: "inbox" | "messages") {
     if (empty || busy) return;

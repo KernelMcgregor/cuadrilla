@@ -3,6 +3,7 @@
 
 import { vi } from "vitest";
 
+import type { PickedElement } from "../../src/main/elementPick";
 import type { PreviewLog } from "../../src/main/previewLog";
 import type { PreviewTab, Rect, Size } from "../../src/main/previews";
 import type { OpenfleetApi } from "../../src/preload";
@@ -17,6 +18,8 @@ export interface FakePreview {
   logs: Record<string, PreviewLog>;
   /** Tells the panel these tabs' logs changed, as the main process does. */
   logged(ids: string[]): void;
+  /** Ends the pick under way: the element clicked, null for a cancel, or a failure. */
+  choose(element: PickedElement | null | Error): void;
 }
 
 export function fakePreview(): FakePreview {
@@ -30,6 +33,7 @@ export function fakePreview(): FakePreview {
     placed: null,
     logs: {},
     logged: (ids) => logListener?.(ids),
+    choose: () => {},
   };
   const push = () => listener?.(fake.tabs.map((tab) => ({ ...tab })));
   const record = (name: string, args: unknown[]) => fake.calls.push({ name, args });
@@ -64,6 +68,7 @@ export function fakePreview(): FakePreview {
         active: true,
         owner: null,
         sharedWith: [],
+        picking: false,
       });
       activate(id);
       push();
@@ -90,6 +95,25 @@ export function fakePreview(): FakePreview {
       const next = fake.tabs[at] ?? fake.tabs[at - 1];
       if (wasActive && next) activate(next.id);
       push();
+    }),
+    pick: vi.fn((id: string) => {
+      record("pick", [id]);
+      const tab = find(id);
+      tab.picking = true;
+      push();
+      return new Promise<PickedElement | null>((resolve, reject) => {
+        fake.choose = (element) => {
+          fake.choose = () => {};
+          tab.picking = false;
+          push();
+          if (element instanceof Error) reject(element);
+          else resolve(element);
+        };
+      });
+    }),
+    cancelPick: vi.fn(async () => {
+      record("cancelPick", []);
+      fake.choose(null);
     }),
     log: vi.fn(async (id: string) => {
       find(id);

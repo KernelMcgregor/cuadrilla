@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { Attachment } from "../src/renderer/session/attachments";
 import { Composer } from "../src/renderer/session/Composer";
+import { offerAttachment, takeOffered } from "../src/renderer/session/offered";
 import { noteSelection } from "../src/renderer/terminal/selection";
 import { fakeTerminal, terminalInfo } from "./fixtures/terminal";
 
@@ -203,5 +205,36 @@ describe("Composer", () => {
     await user.click(queue);
     expect((await screen.findByRole("alert")).textContent).toBe("no agent w-3f2a");
     expect(screen.getByRole("list", { name: "Attachments" })).toBeTruthy();
+  });
+
+  it("takes the elements the preview offers its agent, before it opens and after", async () => {
+    const element = (selector: string): Attachment => ({
+      kind: "element",
+      url: "http://localhost:3000/",
+      tag: "button",
+      selector,
+      text: "",
+      html: "<button></button>",
+      styles: {},
+      box: { x: 0, y: 0, width: 10, height: 10 },
+      source: null,
+      components: [],
+      screenshot: null,
+    });
+    offerAttachment("w-3f2a", element("main > button"));
+    offerAttachment("lead-1a2b", element("not > this > agent"));
+    const { now } = compose();
+    expect(screen.getByText("<button> main > button")).toBeTruthy();
+    act(() => offerAttachment("w-3f2a", element("nav > button")));
+    expect(screen.getByText("<button> nav > button")).toBeTruthy();
+    expect(screen.queryByText(/not > this > agent/)).toBeNull();
+    // Taken: they don't come again.
+    expect(takeOffered("w-3f2a")).toEqual([]);
+    expect(takeOffered("lead-1a2b")).toHaveLength(1);
+
+    await userEvent.setup().click(now);
+    const sent = call.mock.lastCall?.[2] as { message: string };
+    expect(sent.message).toContain("Selector: `main > button`");
+    expect(sent.message).toContain("Selector: `nav > button`");
   });
 });

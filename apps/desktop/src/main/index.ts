@@ -279,9 +279,9 @@ async function main(): Promise<void> {
 
   // A failure comes back as a value, as for agentd:call: a URL the preview won't open, say.
   const preview = (channel: string, run: (...args: unknown[]) => unknown) =>
-    ipcMain.handle(`preview:${channel}`, (_event, ...args: unknown[]) => {
+    ipcMain.handle(`preview:${channel}`, async (_event, ...args: unknown[]) => {
       try {
-        return { ok: true, data: run(...args) ?? null };
+        return { ok: true, data: (await run(...args)) ?? null };
       } catch (error) {
         return { ok: false, error: error instanceof Error ? error.message : String(error) };
       }
@@ -306,6 +306,8 @@ async function main(): Promise<void> {
   preview("reload", (id) => previews.reload(tabId(id)));
   preview("select", (id) => previews.select(tabId(id)));
   preview("close", (id) => previews.close(tabId(id)));
+  preview("pick", (id) => previews.pick(tabId(id)));
+  preview("cancelPick", () => previews.cancelPick());
   preview("log", (id) => previews.log(tabId(id)));
   preview("clearLog", (id) => previews.clearLog(tabId(id)));
   // Only from the window, which is yours: an agent never shares a tab with itself.

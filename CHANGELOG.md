@@ -9,6 +9,11 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- Select an element in the desktop app's preview to chat about it. **Select** in the Preview
+  panel lets you point at the page, as the browser's inspector does; the element you click
+  goes to the composer of the agent that opened the tab (else the agent of its worktree), with
+  its selector, HTML, text, computed styles, box, a screenshot and, when the build tags it with
+  `data-source` or React's dev build records it, the file and line that made it.
 - The built-in `frontier` workflow: a Fable lead with Opus workers, for hard or high-stakes
   work. Fable spends usage credits, so a lead whose workflow runs a role on Fable needs your
   consent, `openfleet config fable-usage-credits on` (off by default; also in the dashboard's
