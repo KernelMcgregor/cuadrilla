@@ -1,0 +1,50 @@
+# Temporary (#226): cold-starts the agent-browser spec 20 times under xvfb. Removed before merge.
+name: repro-226
+
+on:
+  push:
+    branches:
+      - test/226-xvfb-screenshot
+
+permissions:
+  contents: read
+
+jobs:
+  repeat:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: "3.14"
+      - run: uv sync --locked
+        working-directory: services/agentd
+      - run: pnpm install --frozen-lockfile
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: pnpm exec electron-vite build
+      - name: 20 cold runs
+        env:
+          DEBUG: pw:browser
+        run: |
+          failed=0
+          for i in $(seq 1 20); do
+            sync && echo 3 | sudo tee /proc/sys/vm/drop_caches > /dev/null
+            if xvfb-run --auto-servernum pnpm exec playwright test e2e/agent-browser.spec.ts > "run-$i.log" 2>&1; then
+              echo "run $i: passed"
+            else
+              echo "run $i: FAILED"; failed=$((failed + 1))
+              grep -iE "screenshot|gpu|viz|egl|gl_" "run-$i.log" | head -40
+            fi
+          done
+          echo "failed: $failed of 20"
+          [ "$failed" -eq 0 ]
