@@ -538,11 +538,13 @@ def request_decision(
     recommendation: str | None = None,
     item: int = 0,
     more: list[dict[str, Any]] | None = None,
+    for_message: int = 0,
 ) -> dict[str, Any]:
     """Ask the owner for a decision only they can make; it waits in their decisions list.
     `question` at most 500 chars; `options` up to 6 short choices (they may also answer
     freely); `recommendation`: what you would choose and why, in a sentence. `item`: the
-    board item it blocks. `more`: up to 5 more questions alike, answered together."""
+    board item it blocks. `more`: up to 5 more questions alike, answered together.
+    `for_message`: a team message you forward; its sender gets the answer too."""
     orch = _orch()
     access = Caller.from_env(orch)
     caller = access.agent()
@@ -554,7 +556,7 @@ def request_decision(
     if item:
         access.project(orch.board_item(item).project)  # a lead stays within its project
     first = decisions.item(question, options, recommendation)
-    asked = orch.ask_owner(caller.id, [first, *(more or [])])
+    asked = orch.ask_owner(caller.id, [first, *(more or [])], for_message or None)
     reply: dict[str, Any] = {}
     if asked.decision is not None:
         if item:
@@ -566,7 +568,7 @@ def request_decision(
     return reply
 
 
-_lean("request_decision", "item", "more")
+_lean("request_decision", "item", "more", "for_message")
 
 
 @server.tool(structured_output=False)

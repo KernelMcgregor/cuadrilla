@@ -168,7 +168,9 @@ def test_only_a_task_lead_gets_the_gates(orch: Orchestrator, project: str) -> No
     worker = orch.create_agent(project, parent_id=lead)  # in a worktree of its own
     alone = orch.create_agent(project, worktree=False)
 
-    assert task_workflow.brief(orch.store, orch.agent(worker.id)) == ""
+    worker_brief = task_workflow.brief(orch.store, orch.agent(worker.id))
+    assert "Plan:" not in worker_brief and "Pull request" not in worker_brief
+    assert "- Questions: " in worker_brief  # how it asks (test_worker_questions)
     assert task_workflow.brief(orch.store, orch.agent(alone.id)) == ""
 
 

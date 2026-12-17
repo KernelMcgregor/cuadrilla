@@ -185,7 +185,10 @@ section that states the questions and pull request gates:
   they leave open; a question you answered before gets your earlier answer back instead of a
   new decision ([agents.md](agents.md#decisions)). `wait` (the default) has the lead ask what
   its plan needs with `request_decision` and wait for your answers; `assume` has it decide and
-  write each assumption under `## Questions and answers` in its plan.
+  write each assumption under `## Questions and answers` in its plan. The task's other agents
+  ask the lead instead, which answers or forwards the question to you, and the same gate says
+  whether they wait for the answer or go on with a stated assumption
+  ([agents.md](agents.md#questions-from-a-team)).
 - `plan`: `true` starts the lead in plan mode, and its plan waits for your approval
   ([plans.md](plans.md)); `false` (the default when it is missing) starts it working, and
   the `## Workflow` section names the file it writes its plan to,
