@@ -219,7 +219,8 @@ Each turn that ends done, of an agent in a project, adds a line to the project's
 A turn gives its report's summary, or its answer's first line; a compaction gives its result
 and what the agent's last turn did, which the compaction takes out of its context. Each note
 is cut to 200 characters, and a note that looks like a secret is written as `(left out: it
-looks like it holds a secret)`. A run is logged once. The folder holds a `.gitignore` of `*`,
+looks like it holds a secret)`. A run is logged once in a day's file (one ended again after
+midnight, by a later check, can appear in the next day's too). The folder holds a `.gitignore` of `*`,
 as private memory does: the log is raw notes nobody reviewed, so it stays out of git, and the
 memory files never read it as entries. A log that cannot be written (a folder that is a
 symbolic link) is noted in the service's output; the turn ends as usual.

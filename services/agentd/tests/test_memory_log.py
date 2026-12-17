@@ -129,6 +129,25 @@ def test_a_run_is_logged_once(orch: Orchestrator, project: str) -> None:
     assert len(lines(orch, project)) == 1
 
 
+def test_only_the_start_of_a_line_counts_as_logged(repo: Path) -> None:
+    def logged(key: str) -> re.Pattern:
+        return re.compile(rf"- \d\d:\d\d {re.escape(key)}: ")
+
+    day = dt.date(2026, 12, 17)
+    first = "- 09:00 data (worker, run 1): saw a (worker, run 1): in the output"
+    assert memory.append_log(repo, first, day, unless=logged("data (worker, run 1)"))
+
+    # Another id that ends the same way, quoted in a note too: not logged yet.
+    assert memory.append_log(
+        repo, "- 09:01 a (worker, run 1): one", day, unless=logged("a (worker, run 1)")
+    )
+    assert not memory.append_log(
+        repo, "- 09:02 a (worker, run 1): again", day, unless=logged("a (worker, run 1)")
+    )
+    text = (repo / ".agents" / "memory" / "log" / "2026-12-17.md").read_text()
+    assert text.count("\n- ") == 2
+
+
 def test_a_log_folder_that_is_a_link_is_refused_and_the_turn_ends_anyway(
     orch: Orchestrator, project: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

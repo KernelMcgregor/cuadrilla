@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 from typing import Any, Protocol
 
 from .. import decisions, memory, memory_prompt
@@ -237,8 +238,9 @@ def log_run(store: Store, run_id: int, agent_id: str) -> bool:
     note = fit_line(note, LOG_LINE_CHARS)
     key = f"{agent.id} ({agent.role}, run {run.id})"
     now = dt.datetime.now()
+    logged = re.compile(rf"- \d\d:\d\d {re.escape(key)}: ")  # at a line's start, not in a note
     return memory.append_log(
-        project.path, f"- {now:%H:%M} {key}: {note}", now.date(), unless=f"{key}:"
+        project.path, f"- {now:%H:%M} {key}: {note}", now.date(), unless=logged
     )
 
 

@@ -268,11 +268,11 @@ def promote(
 
 
 def append_log(
-    repo: Path | str, line: str, today: dt.date | None = None, unless: str | None = None
+    repo: Path | str, line: str, today: dt.date | None = None, unless: re.Pattern | None = None
 ) -> bool:
     """Appends `line` (one line) to the project's daily log, `.agents/memory/log/<day>.md`,
-    which starts with a `# Memory log <day>` title; with `unless`, only when the file does
-    not hold that text yet. Returns whether it was written. Refuses (MemoryRefused) a folder
+    which starts with a `# Memory log <day>` title; with `unless`, only when no line of the
+    file starts with a match of it. Returns whether it was written. Refuses (MemoryRefused) a folder
     or file a symbolic link takes elsewhere. Not entries: `read` never looks into log/. The
     folder holds a `.gitignore` of `*`, as private memory does: the log is raw notes of
     agents' turns, kept out of git (and of a clean checkout's status) until the curator
@@ -287,7 +287,7 @@ def append_log(
     if path.is_symlink() or path.exists() and not path.is_file():
         raise MemoryRefused(f"{path} is not a plain file: it may point outside")
     old = path.read_text() if path.exists() else ""
-    if unless is not None and unless in old:
+    if unless is not None and any(unless.match(each) for each in old.splitlines()):
         return False
     folder.mkdir(parents=True, exist_ok=True)
     ignore = folder / ".gitignore"
