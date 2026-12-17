@@ -3,10 +3,16 @@
 A worker that shares its lead's worktree owns a set of paths in it (spawn_agent's
 `owned_paths`, stored in agents.owned_paths). The Claude provider runs this guard before each
 Write, Edit, MultiEdit and NotebookEdit call as
-`<python> -I ownership_guard.py <root> <owned>... || exit 2` (providers/claude.py), with the
-agent's working directory as <root> and its owned paths relative to it. The CLI passes the
-call as JSON on stdin. Exit 0 hands the call on to the CLI's own permission checks; exit 2
-refuses it and shows stderr to the model.
+`<python> -I ownership_guard.py [--plans <dir>] <root> <owned>... || exit 2`
+(providers/claude.py), with the agent's working directory as <root> and its owned paths
+relative to it. The CLI passes the call as JSON on stdin. Exit 0 hands the call on to the
+CLI's own permission checks; exit 2 refuses it and shows stderr to the model.
+
+On a planning turn, `--plans` names the task's plans directory (plans.py): Claude Code in
+plan mode writes its plan to a file of its own there before it calls ExitPlanMode, and fills
+the call's plan from that file. A `.md` file directly in it may be written too, except the
+plan guard's records (`<agent id>-plan-<n>.md` and its `.submitted.md`), which no agent may
+change.
 
 Fails closed, as memory_guard.py does: input that is not such a call, a tool it does not
 know, a path that is not plain and absolute, a hard link, or a crash refuses the write; the
@@ -23,6 +29,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from collections.abc import Sequence
 from typing import Any
@@ -35,6 +42,8 @@ PATH_FIELDS = {
     "NotebookEdit": "notebook_path",
 }
 MATCHER = "|".join(PATH_FIELDS)
+# plan_guard.py's files: a submitted plan and its untouched copy.
+PLAN_RECORD = re.compile(r".+-plan-\d+(\.submitted)?\.md")
 
 
 def check_owned(paths: Sequence[str]) -> list[str]:
@@ -73,8 +82,22 @@ def outside(paths: Sequence[str], within: Sequence[str]) -> list[str]:
     ]
 
 
-def refusal(call: Any, root: str, owned: Sequence[str]) -> str | None:
-    """Why this tool call must not run, or None when it writes inside an owned path."""
+def plan_file(resolved: str, plans: str) -> bool:
+    """Whether `resolved` (a real path) is a plan file Claude Code may write in `plans`, the
+    plans directory: a `.md` file directly in it that is not one of plan_guard's records."""
+    if not os.path.isabs(plans):
+        raise ValueError(f"the plans directory {plans!r} is not an absolute path")
+    name = os.path.basename(resolved)
+    return (
+        os.path.dirname(resolved) == os.path.realpath(plans)
+        and name.endswith(".md")
+        and not PLAN_RECORD.fullmatch(name)
+    )
+
+
+def refusal(call: Any, root: str, owned: Sequence[str], plans: str | None = None) -> str | None:
+    """Why this tool call must not run, or None when it writes inside an owned path, or
+    writes a plan file in `plans`, the plans directory of a planning turn."""
     if not isinstance(call, dict) or call.get("hook_event_name") != "PreToolUse":
         return "not a PreToolUse call"
     tool = call.get("tool_name")
@@ -97,7 +120,8 @@ def refusal(call: Any, root: str, owned: Sequence[str]) -> str | None:
         if resolved == allowed or os.path.commonpath([allowed, resolved]) == allowed:
             break
     else:
-        return f"{where}; {target} is outside them. Ask your lead to make this change"
+        if plans is None or not plan_file(resolved, plans):
+            return f"{where}; {target} is outside them. Ask your lead to make this change"
     if os.path.isfile(resolved) and os.stat(resolved).st_nlink > 1:
         return f"{where}; {target} is a hard link to a file that may lie outside them"
     return None
@@ -105,9 +129,12 @@ def refusal(call: Any, root: str, owned: Sequence[str]) -> str | None:
 
 def main(argv: Sequence[str]) -> int:
     try:
+        plans = None
+        if argv[:1] == ["--plans"]:
+            plans, argv = argv[1], argv[2:]
         if len(argv) < 2:
-            raise ValueError("usage: ownership_guard.py <root> <owned path>...")
-        reason = refusal(json.loads(sys.stdin.read()), argv[0], argv[1:])
+            raise ValueError("usage: ownership_guard.py [--plans <dir>] <root> <owned path>...")
+        reason = refusal(json.loads(sys.stdin.read()), argv[0], argv[1:], plans)
     except Exception as exc:  # fail closed  # noqa: BLE001
         reason = f"the ownership guard failed: {type(exc).__name__}: {exc}"
     if reason is None:

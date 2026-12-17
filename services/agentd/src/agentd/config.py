@@ -60,13 +60,8 @@ def claude_user_dir() -> Path:
     return Path(os.environ.get("CLAUDE_CONFIG_DIR", "~/.claude")).expanduser()
 
 
-def agents_user_dir() -> Path:
-    """The user's `.agents` folder, for things kept across repos (workflows):
-    ORCH_AGENTS_DIR, else ~/.agents."""
-    return Path(os.environ.get("ORCH_AGENTS_DIR", "~/.agents")).expanduser()
-
-
-# The user's own agent files, across repos and tools: user memory in its memory/ (memory.py).
+# The user's own agent files, across repos and tools: user workflows in its workflows/
+# (workflows.py) and user memory in its memory/ (memory.py).
 AGENTS_HOME_ENV = "ORCH_AGENTS_HOME"
 
 

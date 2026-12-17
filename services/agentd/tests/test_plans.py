@@ -9,7 +9,7 @@ import sqlite3
 from pathlib import Path
 
 import pytest
-from fakecli.claude import PLAN_TEXT
+from fakecli.claude import PLAN_FILE, PLAN_TEXT
 from fakeprovider import FakeClaude, claude_runs
 
 from agentd import config, decisions, plan_guard, plans, providers
@@ -286,6 +286,30 @@ def test_a_workers_plan_goes_to_its_lead(orch: Orchestrator, claude: str) -> Non
     assert orch.agent(worker.id).plan_state is None
     with pytest.raises(OrchestratorError, match="no plan waiting"):
         orch.review_plan(lead.id, worker.id, "Approve")
+
+
+def test_a_worker_with_owned_paths_writes_its_plan_file_through_the_guards(
+    orch: Orchestrator, claude: str
+) -> None:
+    lead = orch.create_agent(claude, role="lead", provider="claude")
+    worker = orch.create_agent(
+        claude,
+        provider="claude",
+        share_with=lead.id,
+        parent_id=lead.id,
+        plan=True,
+        owned_paths=["src/api/"],
+    )
+
+    run = turn(orch, worker.id, "PLAN")
+
+    folder = Path(lead.cwd) / ".agents/tasks" / lead.id / "plans"
+    assert run.status is RunStatus.DONE, run.error
+    assert (folder / PLAN_FILE).read_text() == PLAN_TEXT  # the CLI's own plan file
+    assert (folder / f"{worker.id}-plan-1.md").read_text() == PLAN_TEXT
+    settings = json.loads(option(argv_of(run), "--settings"))
+    (owned,) = [g for g in settings["hooks"]["PreToolUse"] if "ownership_guard" in str(g)]
+    assert f"--plans {folder} {lead.cwd} src/api/" in owned["hooks"][0]["command"]
 
 
 def test_a_failed_turn_after_its_plan_was_submitted_still_tells_the_lead(

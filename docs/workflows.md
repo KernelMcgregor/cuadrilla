@@ -90,7 +90,7 @@ An editor that reads JSON Schema can use it to check a workflow file as you type
 A workflow is looked up by name, and the first hit wins:
 
 1. the repo: `<project>/.agents/workflows/`
-2. you, across repos: `~/.agents/workflows/` (`ORCH_AGENTS_DIR` moves it)
+2. you, across repos: `~/.agents/workflows/` (`ORCH_AGENTS_HOME` moves it)
 3. the workflows built into openfleet (`default` for now)
 
 So a repo can replace a built-in workflow by adding a file of the same name, and so can you for

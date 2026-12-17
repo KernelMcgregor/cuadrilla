@@ -3,7 +3,7 @@ gates, the review and the finish (docs/workflows.md).
 
 Lookup order, first hit wins:
   <project>/.agents/workflows/<name>.yaml  ->  ~/.agents/workflows/<name>.yaml
-  (config.agents_user_dir)  ->  packaged defaults
+  (config.agents_home)  ->  packaged defaults
 `.yml` is read too. A lead with no workflow of its own takes its task's, then the repo's default
 (`workflow:` in <project>/.agents/config.yaml, repo_default), then the built-in `default`.
 The JSON Schema is schemas/workflow.schema.json; a few mistakes are caught before it, with
@@ -76,7 +76,7 @@ def _validator() -> jsonschema.Draft202012Validator:
 
 def folders(project: str | Path | None = None) -> list[tuple[str, Path]]:
     """Where workflows are looked up, most specific first, with each folder's origin."""
-    found = [("user", config.agents_user_dir() / "workflows")]
+    found = [("user", config.agents_home() / "workflows")]
     found.append(("built-in", Path(str(resources.files("agentd") / "workflows"))))
     if project:
         found.insert(0, ("repo", Path(project) / ".agents" / "workflows"))

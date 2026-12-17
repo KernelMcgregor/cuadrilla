@@ -214,6 +214,31 @@ def test_a_worktree_of_a_bare_repository(tmp_path: Path) -> None:
         memory_dir(env)
 
 
+def test_a_planning_turn_may_write_its_plan_file_as_well(env: dict[str, str]) -> None:
+    plans = Path(env["CLAUDE_PROJECT_DIR"]) / ".agents/tasks/lead-1a2b/plans"
+
+    assert refusal(call(str(plans / "fix-the-login.md")), env, str(plans)) is None
+    assert refusal(call(str(memory(env) / "f.md")), env, str(plans)) is None
+    for name in ("lead-1a2b-plan-1.md", "lead-1a2b-plan-1.submitted.md", "x.txt", "a/b.md"):
+        assert "outside it" in refusal(call(str(plans / name)), env, str(plans))
+    assert "outside it" in refusal(call(str(plans / "fix-the-login.md")), env)  # not planning
+
+
+def test_the_hook_takes_only_a_plans_directory(
+    env: dict[str, str], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    plans = Path(env["CLAUDE_PROJECT_DIR"]) / "plans"
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr("sys.stdin.read", lambda: json.dumps(call(str(plans / "p.md"))))
+
+    assert memory_guard.main(["--plans", str(plans)]) == 0
+    assert memory_guard.main([]) == 2
+    for argv in (["--plans"], [str(plans)], ["--plans", str(plans), "x"]):
+        assert memory_guard.main(argv) == 2  # fails closed
+        assert "usage" in capsys.readouterr().err
+
+
 def run_hook(
     stdin: str, env: dict[str, str], python: str | None = None
 ) -> subprocess.CompletedProcess:

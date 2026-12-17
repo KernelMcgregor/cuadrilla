@@ -153,7 +153,7 @@ def test_save_to_the_repo_or_the_user_folder(orch: Orchestrator, project: str) -
 
     copy = with_(name="default", description="My default.")
     saved = orch.workflow_save(None, "user", data=copy)
-    assert Path(saved["file"]) == config.agents_user_dir() / "workflows" / "default.yaml"
+    assert Path(saved["file"]) == config.agents_home() / "workflows" / "default.yaml"
     # The user's default now shadows the built-in one.
     assert orch.workflow("default").description == "My default."
 

@@ -2,8 +2,10 @@
 
 The loadout key `memory` (see loadout.py) gives a role Write and Edit together with this hook
 (providers/claude.py). The CLI runs it before each of those calls as
-`<python> -I memory_guard.py || exit 2` and passes the call as JSON on stdin. Exit 0 hands the
-call on to the CLI's own permission checks; exit 2 refuses it and shows stderr to the model.
+`<python> -I memory_guard.py [--plans <dir>] || exit 2` and passes the call as JSON on stdin.
+Exit 0 hands the call on to the CLI's own permission checks; exit 2 refuses it and shows
+stderr to the model. On a planning turn, `--plans` names the task's plans directory, where a
+plan file may be written as well (plan_file, as in ownership_guard.py).
 Fails closed: input that is not such a call, a tool it does not know, a path it cannot place,
 or a crash refuses the write; the `|| exit 2` covers an interpreter that does not even start.
 
@@ -27,9 +29,10 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import unicodedata
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 # Tool name -> the input field naming the file it writes.
@@ -40,6 +43,8 @@ PATH_FIELDS = {
     "NotebookEdit": "notebook_path",
 }
 MATCHER = "|".join(PATH_FIELDS)
+# plan_guard.py's files: a submitted plan and its untouched copy.
+PLAN_RECORD = re.compile(r".+-plan-\d+(\.submitted)?\.md")
 KEY_LIMIT = 200  # longer keys are cut and get a hash suffix, as in the CLI
 # Move the memory directory or rename the project's key in ways the guard does not follow.
 OVERRIDES = (
@@ -150,8 +155,22 @@ def memory_dir(env: Mapping[str, str]) -> str:
     return unicodedata.normalize("NFC", path)
 
 
-def refusal(call: Any, env: Mapping[str, str]) -> str | None:
-    """Why this tool call must not run, or None when it writes inside the memory directory."""
+def plan_file(resolved: str, plans: str) -> bool:
+    """Whether `resolved` (a real path) is a plan file Claude Code may write in `plans`, the
+    plans directory: a `.md` file directly in it that is not one of plan_guard's records."""
+    if not os.path.isabs(plans):
+        raise ValueError(f"the plans directory {plans!r} is not an absolute path")
+    name = os.path.basename(resolved)
+    return (
+        os.path.dirname(resolved) == os.path.realpath(plans)
+        and name.endswith(".md")
+        and not PLAN_RECORD.fullmatch(name)
+    )
+
+
+def refusal(call: Any, env: Mapping[str, str], plans: str | None = None) -> str | None:
+    """Why this tool call must not run, or None when it writes inside the memory directory,
+    or writes a plan file in `plans`, the plans directory of a planning turn."""
     if not isinstance(call, dict) or call.get("hook_event_name") != "PreToolUse":
         return "not a PreToolUse call"
     tool = call.get("tool_name")
@@ -168,16 +187,20 @@ def refusal(call: Any, env: Mapping[str, str]) -> str | None:
     root = os.path.realpath(allowed)
     resolved = os.path.realpath(target)  # `..`, and symlinks along the way, resolved
     where = f"{tool} may only change files in your memory directory {allowed}"
-    if resolved == root or os.path.commonpath([root, resolved]) != root:
+    outside = resolved == root or os.path.commonpath([root, resolved]) != root
+    if outside and (plans is None or not plan_file(resolved, plans)):
         return f"{where}; {target} is outside it"
     if os.path.isfile(resolved) and os.stat(resolved).st_nlink > 1:
         return f"{where}; {target} is a hard link to a file that may lie outside it"
     return None
 
 
-def main() -> int:
+def main(argv: Sequence[str]) -> int:
     try:
-        reason = refusal(json.loads(sys.stdin.read()), os.environ)
+        if argv and (len(argv) != 2 or argv[0] != "--plans"):
+            raise ValueError("usage: memory_guard.py [--plans <dir>]")
+        plans = argv[1] if argv else None
+        reason = refusal(json.loads(sys.stdin.read()), os.environ, plans)
     except Exception as exc:  # fail closed  # noqa: BLE001
         reason = f"the memory guard failed: {type(exc).__name__}: {exc}"
     if reason is None:
@@ -187,4 +210,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))
