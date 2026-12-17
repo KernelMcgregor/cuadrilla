@@ -392,6 +392,10 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Fixed
 
+- Agents no longer commit their identity files and message notes into your project. The
+  runner keeps `.agents/identity/` and `.agents/notes/` out of git with a `.gitignore` of
+  `*` in each, without touching the project's own `.gitignore`
+  ([agents.md](docs/agents.md#team-and-identity)).
 - Plan review works for a lead and for a worker with owned paths. Claude Code writes its plan
   to a file in the plans folder before `ExitPlanMode`, and the hooks that limit where these
   agents may write refused that file, so every plan was sent back as empty. On a planning
