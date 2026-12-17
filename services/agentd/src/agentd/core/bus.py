@@ -15,6 +15,7 @@ blocking message to a worker that has finished its task goes to the worker's lea
 
 from __future__ import annotations
 
+import json
 from typing import Any, Protocol
 
 from .. import messages, task_workflow
@@ -24,6 +25,8 @@ from ..store import Store
 from ..timeline import AgentRuns
 from . import access
 
+TEAM_LINES = 20  # members listed in the system prompt; list_team has the rest
+OWNED_SHOWN = 5  # owned paths shown per member
 NOTES_DIR = ".agents/notes/"
 
 
@@ -152,3 +155,39 @@ def team_view(orch: Facade, agent_id: str | None) -> list[dict[str, Any]]:
         }
         for member in access.team(orch, agent)
     ]
+
+
+def team_prompt(store: Store, agent: Agent) -> str:
+    """The Team section of the agent's system prompt (runner.system_prompt): whom it may
+    message (access.members), with each one's role and owned paths, and the bus rules.
+    Empty for an agent without a team."""
+    team = access.members(store, agent)
+    if not team:
+        return ""
+    lines = ["## Team", "You may message (list_team: their status):"]
+    for member in team[:TEAM_LINES]:
+        what = "your lead" if member.id == agent.parent_id else _owns(member)
+        lines.append(f"- `{member.id}` ({member.role})" + (f": {what}" if what else ""))
+    if len(team) > TEAM_LINES:
+        lines.append(f"- and {len(team) - TEAM_LINES} more (list_team)")
+    if agent.owned_paths:
+        lines.append(f"You own {', '.join(json.loads(agent.owned_paths))}: edit nothing else.")
+    bus = task_workflow.messaging(store, agent)
+    lines += [
+        "post_message sends; a message reaches its recipient at the start of its next turn,"
+        " read_inbox reads what waits for you.",
+        f"A body is at most {bus.cap_chars} characters: longer goes in a file under {NOTES_DIR},"
+        " its path as `attachment`.",
+        f"`blocking` only when you cannot go on without the answer (workers: {bus.blocking_budget}"
+        " per task); `contract` when it fixes an interface others rely on.",
+    ]
+    return "\n".join(lines)
+
+
+def _owns(agent: Agent) -> str:
+    """A member's owned paths, at most OWNED_SHOWN of them."""
+    if not agent.owned_paths:
+        return ""
+    paths = json.loads(agent.owned_paths)
+    more = f" and {len(paths) - OWNED_SHOWN} more" if len(paths) > OWNED_SHOWN else ""
+    return f"owns {', '.join(paths[:OWNED_SHOWN])}{more}"

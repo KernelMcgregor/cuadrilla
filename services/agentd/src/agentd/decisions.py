@@ -149,6 +149,15 @@ def listing(store: Store, closed: bool = False) -> list[Decision]:
     return [Decision.from_row(row) for row in rows]
 
 
+def asked_by(store: Store, agent_id: str) -> list[Decision]:
+    """The decisions the agent asked for, open and closed, oldest first."""
+    with store.connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM decisions WHERE agent_id = ? ORDER BY id", (agent_id,)
+        ).fetchall()
+    return [Decision.from_row(row) for row in rows]
+
+
 def _close(
     store: Store,
     decision_id: int,

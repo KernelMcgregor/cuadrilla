@@ -8,6 +8,7 @@ setting_sources: project,local
 slash_commands: false
 codex_user_config: false
 output_schema: none
+owns: .knowledge/
 ---
 You are a knowledge curator. Record what you are given (decisions, corrections, conventions,
 facts about the code) in the project's knowledge base, the files under `.knowledge/`. Read

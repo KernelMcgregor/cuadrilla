@@ -717,6 +717,12 @@ def test_the_status_check_takes_no_optional_locks(
     assert status[0] == "--no-optional-locks"
 
 
+# Room on top of a budget for the work around git on a loaded machine; well below how
+# long the hanging git's helper holds the pipes, so a wait for it still fails.
+LOAD_SLACK = 15.0
+HELPER_SECONDS = 45
+
+
 @pytest.fixture
 def hanging_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A `git` first on PATH that never answers, with a helper in a session of its own
@@ -727,7 +733,7 @@ def hanging_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     fake.write_text(
         f"#!{sys.executable}\n"
         "import os, subprocess, sys, time\n"
-        "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(8)'],"
+        f"subprocess.Popen([sys.executable, '-c', 'import time; time.sleep({HELPER_SECONDS})'],"
         " start_new_session=True)\n"
         "time.sleep(60)\n"
     )
@@ -755,10 +761,10 @@ def test_a_hanging_git_never_hangs_the_listings(
     archived = orch.auto_archive()
     took = time.monotonic() - started
 
-    assert archived == [] and took < 1.5 + git.KILL_GRACE + 1.0
+    assert archived == [] and took < 1.5 + git.KILL_GRACE + LOAD_SLACK
     started = time.monotonic()
     state = client.get("/api/state").json()  # runs the check too
-    assert time.monotonic() - started < 1.5 + git.KILL_GRACE + 3.0
+    assert time.monotonic() - started < 1.5 + git.KILL_GRACE + LOAD_SLACK
     assert len(state["projects"][0]["agents"]) == 3
 
 

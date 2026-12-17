@@ -30,6 +30,9 @@ class McpServer:
     command: str
     args: list[str]
     env: dict[str, str]
+    # Its environment holds a secret: a provider passes its entry only in a private file,
+    # never on the command line, where ps shows it.
+    private: bool = False
 
 
 @dataclass(frozen=True)
@@ -117,6 +120,9 @@ class RunContext:
     prompt: str
     system_prompt: str
     scratch: Path  # per-run directory for files the CLI needs (schemas, configs)
+    # The agent's identity section (in system_prompt too), for a CLI that gets the system
+    # prompt on a session's first turn only (kit.with_role_prefix).
+    identity: str = ""
     mcp: McpServer | None = None
     lead: bool = False  # the role runs sub-agents and must stay reachable between turns
     output_schema: dict[str, Any] | None = None

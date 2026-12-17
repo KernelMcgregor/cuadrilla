@@ -4,7 +4,7 @@
 #   label `status: agent working` added      -> In Progress
 #   that label removed, no PR open for it     -> Todo        (the agent stopped or is blocked)
 #   PR opened or ready with `Closes #N`       -> In Review, and the label comes off
-#   that PR merged                            -> Done; if it merged into a task branch (not main), the
+#   that PR merged                            -> Done; if it merged into next (not main), the
 #                                               issue is also closed here, since GitHub only closes
 #                                               linked issues on merges into the default branch
 #   that PR closed or made a draft again      -> Todo (In Progress if the label is on), unless another open PR closes it
@@ -98,8 +98,8 @@ jobs:
 
               if (p.action === 'closed' && pr.merged) {
                 // GitHub only closes linked issues when a PR merges into the default branch. In the
-                // stacked flow (docs/branching.md) an issue's PR merges into its task branch, so close
-                // the issue here and say where it went; the task PR into main carries it the rest of the way.
+                // flow of docs/branching.md an issue's PR merges into next, so close the issue here and
+                // say where it went; next's PR into main carries it the rest of the way.
                 const intoTask = pr.base.ref !== p.repository.default_branch;
                 for (const n of refs) {
                   const issue = await realIssue(n);
@@ -107,7 +107,7 @@ jobs:
                   moves.push([n, 'Done']);
                   if (intoTask && issue.state === 'open') {
                     await github.rest.issues.createComment({ owner, repo, issue_number: n,
-                      body: `Merged into \`${pr.base.ref}\` in PR #${pr.number}. It reaches \`${p.repository.default_branch}\` with that task branch's PR.` });
+                      body: `Merged into \`${pr.base.ref}\` in PR #${pr.number}. It reaches \`${p.repository.default_branch}\` when \`${pr.base.ref}\` is merged into it.` });
                     await github.rest.issues.update({ owner, repo, issue_number: n, state: 'closed', state_reason: 'completed' });
                   }
                 }

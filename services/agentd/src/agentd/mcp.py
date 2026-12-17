@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
 
-from . import config
+from . import config, preview
 from .store import Store
 
 PREFIX = "mcp:"  # a server's capability name: mcp:<name>
@@ -133,6 +133,11 @@ def check_name(name: Any) -> str:
         )
     if name.lower() in RESERVED:
         raise ValueError(f"{name!r} is a name Claude Code reserves; choose another")
+    if name.lower() == preview.SERVER:
+        raise ValueError(
+            f"{name!r} is the name of the desktop app's browser tools (the `preview`"
+            " capability); choose another"
+        )
     return name
 
 

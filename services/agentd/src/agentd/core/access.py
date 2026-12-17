@@ -82,7 +82,12 @@ class Caller:
 
 def is_lead(orch: Facade, agent: Agent) -> bool:
     """Whether the agent's role is a lead role; a role that cannot be loaded is not."""
-    return task_workflow.is_lead(orch.store, agent)
+    return lead_role(orch.store, agent)
+
+
+def lead_role(store: Store, agent: Agent) -> bool:
+    """is_lead with the store only (the runner has no facade)."""
+    return task_workflow.is_lead(store, agent)
 
 
 def team(orch: Facade, agent: Agent) -> list[Agent]:
@@ -90,10 +95,15 @@ def team(orch: Facade, agent: Agent) -> list[Agent]:
     agents with the same parent, and for a lead every agent below it as well; in a task
     whose workflow sets `messaging.scope: task`, every agent of the task too. Never
     itself, and never an agent of another project (nor the orchestrator, which has none)."""
-    agents = orch.store.list_agents(agent.project) if agent.project else []
-    reached = descendants(agents, agent.id) if is_lead(orch, agent) else set()
-    if task_workflow.messaging(orch.store, agent).scope == task_workflow.TASK:
-        reached |= {other.id for other in task_workflow.task_agents(orch.store, agent)}
+    return members(orch.store, agent)
+
+
+def members(store: Store, agent: Agent) -> list[Agent]:
+    """team with the store only (the runner has no facade)."""
+    agents = store.list_agents(agent.project) if agent.project else []
+    reached = descendants(agents, agent.id) if lead_role(store, agent) else set()
+    if task_workflow.messaging(store, agent).scope == task_workflow.TASK:
+        reached |= {other.id for other in task_workflow.task_agents(store, agent)}
     return [
         other
         for other in agents

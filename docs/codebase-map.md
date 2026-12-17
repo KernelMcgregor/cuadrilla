@@ -197,15 +197,22 @@ uses only the facade.
 
 | What | Where |
 | --- | --- |
-| The routes | [`web/app.py:576`](../services/agentd/src/agentd/web/app.py#L576) `Route("/", index)` |
+| The routes | [`web/app.py:674`](../services/agentd/src/agentd/web/app.py#L674) `Route("/", index)` |
 | The polled state of everything | [`web/app.py:160`](../services/agentd/src/agentd/web/app.py#L160) `state` |
-| Spawn an agent | [`web/app.py:315`](../services/agentd/src/agentd/web/app.py#L315) `spawn_agent` |
-| Message an agent | [`web/app.py:333`](../services/agentd/src/agentd/web/app.py#L333) `message_agent` |
+| Spawn an agent | [`web/app.py:368`](../services/agentd/src/agentd/web/app.py#L368) `spawn_agent` |
+| Message an agent | [`web/app.py:386`](../services/agentd/src/agentd/web/app.py#L386) `message_agent` |
 | The agent view the page and tools show | [`core/views.py:81`](../services/agentd/src/agentd/core/views.py#L81) `view` |
 
 The board and code views have their own route lists in `web/board_api.py` and
 `web/code_api.py`. M4 replaces the page with the Electron shell; the JSON API is what it
 starts from.
+
+`GET /api/live` pushes what `/api/state` returns instead of being polled: server-sent events
+(`web/live.py`), an `event: state` whenever the state changes, its `id` a digest of the body,
+so a reconnect with that `Last-Event-ID` gets nothing until the next change. With
+`?agent=<id>` it also sends `event: events`, that agent's new events after `?after=` (default:
+its latest when the stream opens), after the `retry` and the first state frame. Actions
+stay on the REST routes.
 
 ## Extension points for M1
 
@@ -238,10 +245,15 @@ principle 1). Each point below is where the change starts, not a design.
    `wait_for_agents`, [`core/delivery.py:92`](../services/agentd/src/agentd/core/delivery.py#L92)
    `wait_for_agents`) and gives up when a message waits for the caller. Its refusal to wait
    for an ancestor is the start of the deadlock guard two agents blocking on each other need.
-5. **Team awareness.** The roster (lead, siblings, their roles and owned paths) goes into the
-   Context section of [`runner.py:153`](../services/agentd/src/agentd/runner.py#L153)
-   `system_prompt`, which every Claude turn receives; `list_agents` for workers answers the
-   rest. Digests for leads are a variant of
+5. **Team awareness.** Done (#38): the system prompt
+   ([`runner.py`](../services/agentd/src/agentd/runner.py) `system_prompt`) gets a Team
+   section ([`core/bus.py`](../services/agentd/src/agentd/core/bus.py) `team_prompt`: the
+   roster with roles and owned paths, and the bus rules) and an Identity section
+   ([`runner.py`](../services/agentd/src/agentd/runner.py) `identity_section`: the agent's
+   `.agents/identity/<agent-id>.md`). Codex, which has no system prompt on a resumed turn, gets
+   the identity at the start of its prompt
+   ([`providers/kit.py`](../services/agentd/src/agentd/providers/kit.py) `with_role_prefix`).
+   Digests for leads are a variant of
    [`notify.py:322`](../services/agentd/src/agentd/notify.py#L322) `render`.
 6. **Ownership enforcement.** A shared worktree is only a shared `cwd`
    ([`core/dispatch.py:91`](../services/agentd/src/agentd/core/dispatch.py#L91)

@@ -1,0 +1,252 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import { ForgeUnsupportedError, GitHubForge } from "../src/index.js";
+import type { RepoRef } from "../src/index.js";
+import { type FakeFetch, fakeFetch, loadRecordings } from "./fake-fetch.js";
+
+const API = "https://api.github.com";
+const REPO: RepoRef = { owner: "my-org", name: "my-app" };
+const DEV_ONE = { login: "dev-one", isBot: false, url: "https://github.com/dev-one" };
+const DEV_TWO = { login: "dev-two", isBot: false, url: "https://github.com/dev-two" };
+const BASE = "0".repeat(40);
+const HEAD = "3".repeat(40);
+
+let fake: FakeFetch | undefined;
+
+/** A GitHubForge whose requests are answered by one scenario of a fixture file, or by nothing. */
+function forge(file?: string, scenario?: string): GitHubForge {
+  const recordings =
+    file && scenario ? loadRecordings(new URL(`fixtures/github/${file}.json`, import.meta.url), scenario) : [];
+  fake = fakeFetch(API, recordings);
+  return new GitHubForge({ token: "placeholder-token", fetch: fake.fetch });
+}
+
+afterEach(() => {
+  fake?.assertAllUsed();
+  fake = undefined;
+});
+
+describe("GitHubForge issues", () => {
+  it("lists issues with the query's filters and leaves out pull requests", async () => {
+    const issues = await forge("issues", "listIssues").listIssues(REPO, {
+      labels: ["bug", "agent"],
+      assignee: "dev-one",
+    });
+    expect(issues).toEqual([
+      {
+        number: 12,
+        title: "Login fails after a password reset",
+        body: "Steps: reset the password, then sign in.",
+        state: "open",
+        author: DEV_TWO,
+        labels: [
+          { name: "bug", color: "d73a4a" },
+          { name: "agent", color: "0e8a16" },
+        ],
+        assignees: [DEV_ONE],
+        createdAt: "2026-11-02T09:15:00Z",
+        updatedAt: "2026-11-03T10:00:00Z",
+        url: "https://github.com/my-org/my-app/issues/12",
+      },
+    ]);
+  });
+
+  it("gets an issue with a deleted author, no body and labels given as names", async () => {
+    const issue = await forge("issues", "getIssue").getIssue(REPO, 14);
+    expect(issue).toMatchObject({
+      number: 14,
+      body: "",
+      state: "closed",
+      author: { login: "ghost", isBot: false },
+      labels: [{ name: "enhancement" }],
+      assignees: [],
+    });
+  });
+
+  it("creates an issue", async () => {
+    const issue = await forge("issues", "createIssue").createIssue(REPO, {
+      title: "Flaky login test",
+      body: "Fails one run in ten.",
+      labels: ["bug"],
+      assignees: ["dev-one"],
+    });
+    expect(issue).toMatchObject({ number: 15, assignees: [DEV_ONE] });
+  });
+
+  it("lists comments and recognises a bot by its account type", async () => {
+    const comments = await forge("issues", "listIssueComments").listIssueComments(REPO, 12);
+    expect(comments.map((c) => [c.id, c.author])).toEqual([
+      ["5000000001", DEV_ONE],
+      ["5000000002", { login: "coderabbitai[bot]", isBot: true, url: "https://github.com/apps/coderabbitai" }],
+    ]);
+  });
+
+  it("adds a comment", async () => {
+    const comment = await forge("issues", "addIssueComment").addIssueComment(REPO, 12, "Picked up by an agent.");
+    expect(comment).toEqual({
+      id: "5000000003",
+      author: DEV_ONE,
+      body: "Picked up by an agent.",
+      createdAt: "2026-11-03T09:00:00Z",
+      url: "https://github.com/my-org/my-app/issues/12#issuecomment-5000000003",
+    });
+  });
+
+  it("replaces labels and assignees", async () => {
+    expect(await forge("issues", "setIssueLabels").setIssueLabels(REPO, 12, ["bug", "in progress"])).toEqual([
+      { name: "bug", color: "d73a4a" },
+      { name: "in progress", color: "fbca04" },
+    ]);
+    fake?.assertAllUsed();
+    expect(await forge("issues", "setIssueAssignees").setIssueAssignees(REPO, 12, ["dev-two"])).toEqual([DEV_TWO]);
+  });
+});
+
+describe("GitHubForge pull requests", () => {
+  it("lists merged pull requests as the closed ones with a merge time", async () => {
+    const prs = await forge("pulls", "listPullRequests").listPullRequests(REPO, {
+      state: "merged",
+      sourceBranch: "fix-login-3f2a",
+      targetBranch: "main",
+    });
+    expect(prs.map((pr) => [pr.number, pr.state])).toEqual([[9, "merged"]]);
+  });
+
+  it("gets a pull request", async () => {
+    expect(await forge("pulls", "getPullRequest").getPullRequest(REPO, 7)).toEqual({
+      number: 7,
+      title: "feat: dark theme",
+      body: "Adds a dark theme.",
+      state: "open",
+      draft: true,
+      author: DEV_TWO,
+      sourceBranch: "feat/dark-theme",
+      targetBranch: "main",
+      headSha: HEAD,
+      baseSha: BASE,
+      labels: [{ name: "ui", color: "1d76db" }],
+      assignees: [DEV_TWO],
+      reviewers: [DEV_ONE],
+      createdAt: "2026-11-01T08:00:00Z",
+      updatedAt: "2026-11-02T08:00:00Z",
+      url: "https://github.com/my-org/my-app/pull/7",
+    });
+  });
+
+  it("gets the diff as text", async () => {
+    const diff = await forge("pulls", "getPullRequestDiff").getPullRequestDiff(REPO, 7);
+    expect(diff).toMatch(/^diff --git a\/src\/theme.ts/);
+    expect(diff).toContain('+themes.push("dark");');
+  });
+
+  it("creates a pull request and requests a review", async () => {
+    const pr = await forge("pulls", "createPullRequest").createPullRequest(REPO, {
+      title: "feat: dark theme",
+      body: "Adds a dark theme.",
+      sourceBranch: "feat/dark-theme",
+      targetBranch: "main",
+      draft: true,
+    });
+    expect(pr).toMatchObject({ number: 7, draft: true, state: "open" });
+    fake?.assertAllUsed();
+    await forge("pulls", "requestReview").requestReview(REPO, 7, ["dev-one"]);
+  });
+});
+
+describe("GitHubForge review threads", () => {
+  it("lists every page of threads with their resolved state and position", async () => {
+    const threads = await forge("threads", "listReviewThreads").listReviewThreads(REPO, 7);
+    expect(threads).toHaveLength(3);
+    const [open, resolved, fileLevel] = threads;
+
+    expect(open).toMatchObject({
+      id: "PRRT_kwDOAAAAAc4AAAAB",
+      resolved: false,
+      current: true,
+      position: { path: "src/theme.ts", newLine: 2, baseSha: BASE, headSha: HEAD },
+    });
+    // GraphQL drops the `[bot]` suffix that REST has; the adapter puts it back.
+    expect(open?.comments.map((c) => c.author)).toEqual([
+      { login: "coderabbitai[bot]", isBot: true, url: "https://github.com/apps/coderabbitai" },
+      DEV_TWO,
+    ]);
+
+    expect(resolved).toMatchObject({ resolved: true, current: false });
+    expect(resolved?.position).toEqual({ path: "src/old-theme.ts", oldLine: 10, baseSha: BASE, headSha: "4".repeat(40) });
+
+    expect(fileLevel?.position).toEqual({ path: "README.md", baseSha: BASE, headSha: HEAD });
+    expect(fileLevel?.comments[0]?.author).toEqual({ login: "ghost", isBot: false });
+  });
+
+  it("replies to a thread and resolves it", async () => {
+    const reply = await forge("threads", "replyToThread").replyToThread(REPO, 7, "PRRT_kwDOAAAAAc4AAAAB", "Fixed in 5555555.");
+    expect(reply).toMatchObject({ id: "PRRC_kwDOAAAAAc4AAAAF", body: "Fixed in 5555555.", author: DEV_TWO });
+    fake?.assertAllUsed();
+    await forge("threads", "resolveThread").resolveThread(REPO, 7, "PRRT_kwDOAAAAAc4AAAAB");
+  });
+});
+
+describe("GitHubForge checks", () => {
+  it("lists check runs and commit statuses of a commit", async () => {
+    expect(await forge("checks", "listChecks").listChecks(REPO, HEAD)).toEqual([
+      {
+        id: "run:60000001",
+        name: "test",
+        status: "completed",
+        conclusion: "failure",
+        url: "https://github.com/my-org/my-app/actions/runs/700/job/60000001",
+        startedAt: "2026-11-01T08:01:00Z",
+        completedAt: "2026-11-01T08:05:00Z",
+      },
+      {
+        id: "run:60000002",
+        name: "lint",
+        status: "in_progress",
+        url: "https://github.com/my-org/my-app/actions/runs/700/job/60000002",
+        startedAt: "2026-11-01T08:01:00Z",
+      },
+      {
+        id: "status:80000001",
+        name: "ci/legacy",
+        status: "completed",
+        conclusion: "failure",
+        url: "https://ci.example.com/builds/1",
+        startedAt: "2026-11-01T08:00:00Z",
+        completedAt: "2026-11-01T08:03:00Z",
+      },
+      { id: "status:80000002", name: "deploy/preview", status: "in_progress", startedAt: "2026-11-01T08:00:00Z" },
+    ]);
+  });
+
+  it("gets the log of a GitHub Actions job", async () => {
+    const log = await forge("checks", "getCheckLog").getCheckLog(REPO, "run:60000001");
+    expect(log).toContain("FAIL test/login.test.ts");
+  });
+
+  it("reports logs it cannot get as unsupported", async () => {
+    await expect(forge("checks", "getCheckLogOfAnApp").getCheckLog(REPO, "run:60000009")).rejects.toBeInstanceOf(
+      ForgeUnsupportedError,
+    );
+    fake?.assertAllUsed();
+    // A commit status has only a link: refused without a request.
+    await expect(forge().getCheckLog(REPO, "status:80000001")).rejects.toThrow(
+      /does not support logs of commit statuses/,
+    );
+    expect(fake?.requests).toEqual([]);
+  });
+});
+
+describe("GitHubForge requests", () => {
+  it("never reaches the network: an unrecorded request fails", async () => {
+    await expect(forge().getIssue(REPO, 99)).rejects.toThrow(
+      /Unrecorded request: GET \/repos\/my-org\/my-app\/issues\/99/,
+    );
+  });
+
+  it("sends the token in the authorization header only", async () => {
+    await forge("issues", "getIssue").getIssue(REPO, 14);
+    const [request] = fake?.requests ?? [];
+    expect(request?.headers.get("authorization")).toBe("token placeholder-token");
+    expect(request?.url).toBe(`${API}/repos/my-org/my-app/issues/14`);
+  });
+});

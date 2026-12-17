@@ -1,0 +1,82 @@
+{
+  "listChecks": [
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/commits/3333333333333333333333333333333333333333/check-runs",
+      "query": { "per_page": "100" },
+      "response": {
+        "total_count": 2,
+        "check_runs": [
+          {
+            "id": 60000001,
+            "name": "test",
+            "status": "completed",
+            "conclusion": "failure",
+            "head_sha": "3333333333333333333333333333333333333333",
+            "html_url": "https://github.com/my-org/my-app/actions/runs/700/job/60000001",
+            "started_at": "2026-11-01T08:01:00Z",
+            "completed_at": "2026-11-01T08:05:00Z",
+            "app": { "slug": "github-actions" }
+          },
+          {
+            "id": 60000002,
+            "name": "lint",
+            "status": "in_progress",
+            "conclusion": null,
+            "head_sha": "3333333333333333333333333333333333333333",
+            "html_url": "https://github.com/my-org/my-app/actions/runs/700/job/60000002",
+            "started_at": "2026-11-01T08:01:00Z",
+            "completed_at": null,
+            "app": { "slug": "github-actions" }
+          }
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/commits/3333333333333333333333333333333333333333/status",
+      "query": { "per_page": "100" },
+      "response": {
+        "state": "pending",
+        "sha": "3333333333333333333333333333333333333333",
+        "total_count": 2,
+        "statuses": [
+          {
+            "id": 80000001,
+            "context": "ci/legacy",
+            "state": "error",
+            "description": "The build errored",
+            "target_url": "https://ci.example.com/builds/1",
+            "created_at": "2026-11-01T08:00:00Z",
+            "updated_at": "2026-11-01T08:03:00Z"
+          },
+          {
+            "id": 80000002,
+            "context": "deploy/preview",
+            "state": "pending",
+            "description": null,
+            "target_url": null,
+            "created_at": "2026-11-01T08:00:00Z",
+            "updated_at": "2026-11-01T08:00:00Z"
+          }
+        ]
+      }
+    }
+  ],
+  "getCheckLog": [
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/actions/jobs/60000001/logs",
+      "contentType": "text/plain",
+      "response": "2026-11-01T08:01:00Z ##[group]Run pnpm test\n2026-11-01T08:04:59Z FAIL test/login.test.ts\n"
+    }
+  ],
+  "getCheckLogOfAnApp": [
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/actions/jobs/60000009/logs",
+      "status": 404,
+      "response": { "message": "Not Found", "documentation_url": "https://docs.github.com/rest" }
+    }
+  ]
+}

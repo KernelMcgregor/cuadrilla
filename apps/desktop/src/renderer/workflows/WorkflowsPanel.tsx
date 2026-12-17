@@ -1,0 +1,344 @@
+// The Workflows panel: the workflows the lookup finds (a project's, the user's and the built-in
+// ones), and an editor with a form generated from the workflow JSON Schema and a raw YAML view.
+// agentd converts between the two and checks the workflow (`/api/workflows/check`) when the
+// view changes, on Check and before a save; the save goes to the repo's or the user's folder.
+
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { useLiveState } from "../tasks/useLiveState";
+import { SchemaForm, type FieldError } from "./SchemaForm";
+import type { Schema } from "./schema";
+import {
+  asChecked,
+  asWorkflowList,
+  blank,
+  ORIGIN_LABEL,
+  type Checked,
+  type Target,
+  type WorkflowList,
+  type WorkflowRow,
+} from "./workflows";
+
+type View = "form" | "yaml";
+
+interface Draft {
+  /** The workflow it started from; null for a new one. */
+  original: WorkflowRow | null;
+  data: Record<string, unknown>;
+  text: string;
+  /** Whether `data` and `text` say the same: the other view's edits are not converted yet. */
+  dataFresh: boolean;
+  textFresh: boolean;
+  /** Bumped when the draft is replaced, so the form starts over. */
+  key: number;
+}
+
+const message = (failure: unknown) =>
+  failure instanceof Error ? failure.message : String(failure);
+
+const call = (method: "GET" | "POST", path: string, body?: unknown) =>
+  window.openfleet.agentd.call(method, path, body);
+
+export function WorkflowsPanel() {
+  const { state, running } = useLiveState();
+  const projects = state?.projects.map((project) => project.name) ?? [];
+  const [picked, setPicked] = useState<string | null>(null);
+  // The first project until one is picked; "" is no project (the user's and built-in ones).
+  const project = picked !== null && (picked === "" || projects.includes(picked)) ? picked : (projects[0] ?? "");
+  const [list, setList] = useState<WorkflowList | null>(null);
+  const [schema, setSchema] = useState<Schema | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [view, setView] = useState<View>("form");
+  const [error, setError] = useState<FieldError | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [target, setTarget] = useState<Target>("user");
+  const [busy, setBusy] = useState(false);
+  const latest = useRef(0);
+
+  const read = useCallback(async (): Promise<WorkflowList | null> => {
+    // Only the last read counts: the project settles once the live state comes.
+    const ticket = ++latest.current;
+    try {
+      const query = project ? `?${new URLSearchParams({ project })}` : "";
+      const next = asWorkflowList(await call("GET", `/api/workflows${query}`));
+      if (ticket !== latest.current) return null;
+      if (next === null) throw new Error("agentd sent no list of workflows");
+      setList(next);
+      setLoadError(null);
+      return next;
+    } catch (failed) {
+      if (ticket === latest.current) setLoadError(message(failed));
+      return null;
+    }
+  }, [project]);
+
+  useEffect(() => {
+    setDraft(null);
+    void read();
+  }, [read]);
+
+  useEffect(() => {
+    call("GET", "/api/workflows/schema")
+      .then((raw) => setSchema(raw as Schema))
+      .catch((failed) => setLoadError(message(failed)));
+  }, []);
+
+  function open(row: WorkflowRow | null, targets: Target[]) {
+    setDraft({
+      original: row,
+      data: row ? row.data : blank(),
+      text: row ? row.text : "",
+      dataFresh: true,
+      textFresh: row !== null,
+      key: Date.now(),
+    });
+    setError(null);
+    setFailure(null);
+    setNotice(null);
+    const own = row && (targets as string[]).includes(row.origin) ? (row.origin as Target) : null;
+    setTarget(own ?? targets[0] ?? "user");
+  }
+
+  /** agentd's check of the draft as the current view holds it. */
+  async function check(from: View, current: Draft): Promise<Checked | null> {
+    try {
+      const body = from === "yaml" ? { text: current.text } : { data: current.data };
+      const checked = asChecked(await call("POST", "/api/workflows/check", body));
+      setFailure(null);
+      return checked;
+    } catch (failed) {
+      setFailure(message(failed));
+      return null;
+    }
+  }
+
+  async function switchTo(next: View) {
+    if (draft === null || next === view) return;
+    setNotice(null);
+    const stale = next === "yaml" ? !draft.textFresh : !draft.dataFresh;
+    if (stale) {
+      const checked = await check(view, draft);
+      if (checked === null) return;
+      setError(checked.error);
+      if (checked.data === null) return; // YAML that does not parse stays in the YAML view
+      setDraft({
+        ...draft,
+        data: checked.data,
+        text: checked.text,
+        dataFresh: true,
+        textFresh: true,
+        key: next === "form" ? draft.key + 1 : draft.key,
+      });
+    }
+    setView(next);
+  }
+
+  async function checkNow() {
+    if (draft === null) return;
+    const checked = await check(view, draft);
+    if (checked === null) return;
+    setError(checked.error);
+    setNotice(checked.error === null ? "No problems found." : null);
+  }
+
+  async function save() {
+    if (draft === null || list === null) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const checked = await check(view, draft);
+      if (checked === null) return;
+      setError(checked.error);
+      if (checked.error !== null || checked.data === null) return;
+      const { original } = draft;
+      const replace =
+        original !== null && original.origin === target && original.name === checked.data.name;
+      // The text when it is current, so an untouched form keeps the file's comments.
+      const body =
+        view === "yaml" || draft.textFresh ? { text: draft.text } : { data: draft.data };
+      const reply = (await call("POST", "/api/workflows/save", {
+        project: project || null,
+        to: target,
+        replace,
+        ...body,
+      })) as { workflow?: WorkflowRow };
+      const saved = reply.workflow;
+      const fresh = await read();
+      const row = fresh?.workflows.find((each) => each.name === saved?.name) ?? saved ?? null;
+      if (row) open(row, fresh?.targets ?? list.targets);
+      setNotice(`Saved to ${saved?.file ?? "the file"}.`);
+    } catch (failed) {
+      setFailure(message(failed));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const targets = list?.targets ?? ["user"];
+  const selected = draft?.original?.name ?? null;
+
+  return (
+    <div className="workflows" data-stale={!running}>
+      {!running && <p className="stale">The service is not running; this may be out of date.</p>}
+      <div className="workflows-filters">
+        <label>
+          Project
+          <select value={project} onChange={(event) => setPicked(event.target.value)}>
+            <option value="">No project (yours and built-in)</option>
+            {projects.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {loadError !== null && (
+        <p className="error" role="alert">
+          {loadError}
+        </p>
+      )}
+      <div className="workflows-body">
+        <nav aria-label="Workflows">
+          {list === null ? (
+            loadError === null && <p className="placeholder">Reading the workflows…</p>
+          ) : (
+            <>
+              <ul>
+                {list.workflows.map((row) => (
+                  <li key={row.name}>
+                    <button
+                      type="button"
+                      aria-pressed={selected === row.name}
+                      title={row.description}
+                      onClick={() => {
+                        setView("form");
+                        open(row, targets);
+                      }}
+                    >
+                      {row.name}
+                    </button>
+                    <span className="tag">{row.origin}</span>
+                  </li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                onClick={() => {
+                  setView("form");
+                  open(null, targets);
+                }}
+              >
+                New workflow
+              </button>
+              {list.problems.length > 0 && (
+                <ul className="problems" aria-label="Workflows that could not be read">
+                  {list.problems.map((problem) => (
+                    <li key={problem.file}>
+                      <code>{problem.file}</code>: {problem.reason}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+        </nav>
+        {draft === null ? (
+          <p className="placeholder">Pick a workflow to edit, or start a new one.</p>
+        ) : (
+          <section className="editor" aria-label="Workflow editor">
+            <header>
+              <h3>{draft.original ? draft.original.name : "New workflow"}</h3>
+              {draft.original && (
+                <span className="origin">
+                  {ORIGIN_LABEL[draft.original.origin]}
+                  {draft.original.origin === "built-in" &&
+                    ": saving writes a copy, which then comes first"}
+                </span>
+              )}
+              <div className="views" role="group" aria-label="View">
+                <button
+                  type="button"
+                  aria-pressed={view === "form"}
+                  onClick={() => void switchTo("form")}
+                >
+                  Form
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={view === "yaml"}
+                  onClick={() => void switchTo("yaml")}
+                >
+                  YAML
+                </button>
+              </div>
+            </header>
+            {failure !== null && (
+              <p className="error" role="alert">
+                {failure}
+              </p>
+            )}
+            {error !== null && (view === "yaml" || error.field === "") && (
+              <p className="error" role="alert">
+                {error.field ? `${error.field}: ${error.message}` : error.message}
+              </p>
+            )}
+            {view === "form" ? (
+              schema === null ? (
+                <p className="placeholder">Reading the schema…</p>
+              ) : (
+                <>
+                  <p className="hint">
+                    A save after edits in the form writes the file anew, without its comments;
+                    edit in the YAML view to keep them.
+                  </p>
+                  <SchemaForm
+                    key={draft.key}
+                    schema={schema}
+                    value={draft.data}
+                    error={error}
+                    onChange={(data) => setDraft({ ...draft, data, textFresh: false })}
+                  />
+                </>
+              )
+            ) : (
+              <textarea
+                className="yaml"
+                aria-label="YAML"
+                spellCheck={false}
+                value={draft.text}
+                onChange={(event) =>
+                  setDraft({ ...draft, text: event.target.value, dataFresh: false })
+                }
+              />
+            )}
+            <footer>
+              <label>
+                Save to
+                <select
+                  value={target}
+                  onChange={(event) => setTarget(event.target.value as Target)}
+                >
+                  {targets.map((name) => (
+                    <option key={name} value={name}>
+                      {ORIGIN_LABEL[name]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button type="button" onClick={() => void checkNow()}>
+                Check
+              </button>
+              <button type="button" disabled={busy} onClick={() => void save()}>
+                Save
+              </button>
+              {notice !== null && <span className="notice">{notice}</span>}
+            </footer>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}

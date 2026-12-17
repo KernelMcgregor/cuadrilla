@@ -40,10 +40,14 @@ overrides the global one; without either it is COMPACT_AT_DEFAULT.
 And `capabilities` ({"chrome": true}) and `role_capabilities` ({"reviewer": {"chrome":
 false}}), globally and per project: which capabilities agents get (capabilities.py, where
 the precedence is).
+
+And `weekly_limit_usd`, global only: the weekly spend in USD the token ledger measures the
+week against (core/ledger.py); entered by hand, as no provider reports its plan's limit.
 """
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from . import capabilities, providers
@@ -67,6 +71,7 @@ DESKTOP_NOTIFICATIONS = "desktop_notifications"
 BOT_COAUTHOR = "bot_coauthor"
 # Global on/off keys, on unless set to false.
 SWITCHES = (KEEP_AWAKE, DESKTOP_NOTIFICATIONS, BOT_COAUTHOR)
+WEEKLY_LIMIT = "weekly_limit_usd"
 CAPABILITIES = capabilities.SETTING
 ROLE_CAPABILITIES = capabilities.ROLE_SETTING
 
@@ -184,6 +189,22 @@ def compact_tokens(value: Any) -> int | None:
     return int(tokens)
 
 
+def weekly_limit(value: Any) -> float | None:
+    """A `weekly_limit_usd` value: a positive number of USD, None for empty (no limit).
+    Raises ValueError."""
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    if isinstance(value, bool):
+        raise ValueError(f"{WEEKLY_LIMIT} must be a positive number of USD")
+    try:
+        amount = float(value)
+    except TypeError, ValueError:
+        raise ValueError(f"{WEEKLY_LIMIT} must be a positive number of USD") from None
+    if not (math.isfinite(amount) and amount > 0):
+        raise ValueError(f"{WEEKLY_LIMIT} must be a positive number of USD")
+    return int(amount) if amount.is_integer() else amount
+
+
 def compact_at(store: Store, project: str | None) -> int:
     """Context tokens above which a finished turn queues an automatic compaction; 0: never."""
     for scope in ([project] if project else []) + [GLOBAL]:
@@ -211,6 +232,11 @@ def clean(data: Any) -> dict[str, Any]:
             tokens = compact_tokens(per_provider)
             if tokens is not None:
                 result[COMPACT_AT] = tokens
+            continue
+        if tier == WEEKLY_LIMIT:
+            amount = weekly_limit(per_provider)
+            if amount is not None:
+                result[WEEKLY_LIMIT] = amount
             continue
         if tier == CAPABILITIES:
             if per_provider is not None and (flags := capabilities.clean(per_provider)):

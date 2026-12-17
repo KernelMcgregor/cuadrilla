@@ -32,7 +32,7 @@ def test_the_page_loads_board_js_before_app_js_and_its_stylesheet(client: TestCl
     scripts = re.findall(r'<script src="([^"]+)"></script>', page)
     sheets = re.findall(r'<link rel="stylesheet" href="([^"]+)">', page)
 
-    assert scripts == ["/static/board.js", "/static/app.js"]
+    assert scripts == ["/static/board.js", "/static/memory.js", "/static/app.js"]
     assert sheets == ["/static/app.css", "/static/board.css"]
 
 

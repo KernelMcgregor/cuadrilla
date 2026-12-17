@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from fakeprovider import FakeClaude, claude_runs
 
-from agentd import config, mcp_server, ownership_guard, providers
+from agentd import config, mcp_server, ownership_guard, providers, roles
 from agentd.errors import OrchestratorError
 from agentd.loadout import Loadout
 from agentd.models import Agent, RunStatus
@@ -188,7 +188,7 @@ def test_an_agent_without_owned_paths_has_no_restriction() -> None:
 
     assert ownership(agent) is None
     agent.owned_paths = json.dumps(["a/"])
-    assert ownership(agent) == ("/w", ["a/"])
+    assert ownership(agent) == ("/w", ["a/", config.identity_path("w")])  # its own identity too
 
 
 # -- spawning ------------------------------------------------------------------------------
@@ -265,7 +265,8 @@ def test_a_turn_with_owned_paths_runs_the_guard(orch: Orchestrator, claude: str)
     assert run.status is RunStatus.DONE, run.error
     (seen,) = claude_runs(config.run_dir(run.id))
     (guard,) = settings_of(seen["argv"])["hooks"]["PreToolUse"]
-    assert guard["hooks"][0]["command"].endswith(f"{worker.cwd} src/api/ || exit 2")
+    identity = config.identity_path(worker.id)
+    assert guard["hooks"][0]["command"].endswith(f"{worker.cwd} src/api/ {identity} || exit 2")
 
 
 def test_without_hooks_a_turn_with_owned_paths_fails_and_never_runs_unguarded(
@@ -296,3 +297,79 @@ def test_a_turn_on_a_provider_that_cannot_enforce_owned_paths_never_starts(
     assert run.status is RunStatus.FAILED
     assert run.error == OWNERSHIP_UNENFORCED.format(provider="fake")
     assert not (Path(worker.cwd) / "escaped.txt").exists()
+
+
+# -- a role's owned paths ------------------------------------------------------------------
+
+
+def write_role(name: str, owns: str, provider: str = "claude") -> None:
+    config.user_roles_dir().mkdir(parents=True, exist_ok=True)
+    text = f"---\nprovider: {provider}\nowns: {owns}\n---\nYou edit docs.\n"
+    (config.user_roles_dir() / f"{name}.md").write_text(text)
+
+
+def test_a_role_reads_its_owned_paths_from_the_frontmatter() -> None:
+    write_role("docs-writer", "docs/, README.md")
+
+    assert roles.load("docs-writer").owns == ["docs/", "README.md"]
+    assert roles.load("worker").owns is None
+    assert roles.load("curator").owns == [".knowledge/"]
+
+
+def test_a_curator_may_edit_only_the_knowledge_base(
+    orch: Orchestrator, claude: str, root: Path
+) -> None:
+    curator = orch.create_agent(claude, role="curator")
+
+    owned = json.loads(orch.agent(curator.id).owned_paths)
+    assert owned == [".knowledge/"]
+    assert refusal(call(str(root / ".knowledge/decisions.md")), str(root), owned) is None
+    reason = refusal(call(str(root / "src/api/handler.py")), str(root), owned)
+    assert reason is not None and "owned paths (.knowledge/)" in reason
+
+
+def test_a_curators_turn_runs_the_guard_on_the_knowledge_base(
+    orch: Orchestrator, claude: str
+) -> None:
+    curator = orch.create_agent(claude, role="curator")
+
+    run = turn(orch, curator.id, "hello")
+
+    assert run.status is RunStatus.DONE, run.error
+    (seen,) = claude_runs(config.run_dir(run.id))
+    (guard,) = settings_of(seen["argv"])["hooks"]["PreToolUse"]
+    identity = config.identity_path(curator.id)
+    assert guard["hooks"][0]["command"].endswith(f"{curator.cwd} .knowledge/ {identity} || exit 2")
+
+
+def test_a_spawn_may_narrow_a_roles_owned_paths_but_never_widen_them(
+    orch: Orchestrator, claude: str
+) -> None:
+    write_role("docs-writer", "docs/, README.md")
+
+    narrow = orch.create_agent(claude, role="docs-writer", owned_paths=["docs/api/", "./README.md"])
+
+    assert json.loads(orch.agent(narrow.id).owned_paths) == ["docs/api/", "./README.md"]
+    for wider in (["src/"], ["docs/", "src/x.py"], ["docs/../src/"], ["READMEs/"]):
+        with pytest.raises(OrchestratorError, match="docs-writer role owns only docs/, README.md"):
+            orch.create_agent(claude, role="docs-writer", owned_paths=wider)
+    assert [a.id for a in orch.store.list_agents(claude)] == [narrow.id]
+
+
+def test_a_role_with_owned_paths_never_starts_on_a_provider_that_cannot_enforce_them(
+    orch: Orchestrator, claude: str
+) -> None:
+    write_role("fake-writer", "docs/", provider="fake")
+
+    with pytest.raises(OrchestratorError, match="fake cannot enforce owned paths"):
+        orch.create_agent(claude, role="curator", provider="fake")
+    with pytest.raises(OrchestratorError, match="fake cannot enforce owned paths"):
+        orch.create_agent(claude, role="fake-writer")
+    assert not orch.store.list_agents(claude)
+
+
+def test_a_role_with_unusable_owned_paths_is_refused(orch: Orchestrator, claude: str) -> None:
+    write_role("bad", "/etc")
+
+    with pytest.raises(OrchestratorError, match="role 'bad'.*relative"):
+        orch.create_agent(claude, role="bad")

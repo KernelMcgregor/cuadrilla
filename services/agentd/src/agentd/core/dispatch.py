@@ -133,8 +133,9 @@ def create_agent(
     that starts it; None: the owner), checked as grants.granted does; one its provider does
     not support is kept, and `provider_note` says so.
     `owned_paths`: the only paths, relative to its working directory, that the agent's
-    file-writing tools may change (ownership_guard.py); None: no restriction. Refused on a
-    provider that cannot enforce them.
+    file-writing tools may change (ownership_guard.py); None: the role's `owns`, or no
+    restriction. With a role that owns paths it may only narrow them. Refused on a provider
+    that cannot enforce them.
     `skills`, `skill_tags`: the skills the lead chose for the agent, by name and by tag. An
     agent with owned paths or either of them gets only the skills of its slice
     (skill_routing.py); any other agent gets every skill.
@@ -201,7 +202,7 @@ def create_agent(
     if effort and effort not in providers.get(provider_name).efforts:
         allowed = ", ".join(providers.get(provider_name).efforts)
         raise OrchestratorError(f"{provider_name} has no effort '{effort}' (use: {allowed})")
-    owned = _owned(owned_paths, provider_name)
+    owned = _owned(owned_paths, role_def, provider_name)
     routing = _routing(project.path, owned, skills, skill_tags)
     # The workflow's plan gate: the lead plans first, for the owner's approval, on a provider
     # that can hold a plan for review (on another one it starts without the gate).
@@ -271,15 +272,29 @@ def _routing(
         raise OrchestratorError(str(exc)) from None
 
 
-def _owned(paths: list[str] | None, provider_name: str) -> list[str] | None:
-    """The owned paths to store, checked; None for no restriction."""
+def _owned(paths: list[str] | None, role_def: roles.Role, provider_name: str) -> list[str] | None:
+    """The owned paths to store, checked; None for no restriction. The role's `owns` when
+    the spawn names none; named ones must lie inside the role's."""
+    role_owns = None
+    if role_def.owns is not None:
+        try:
+            role_owns = ownership_guard.check_owned(role_def.owns)
+        except ValueError as exc:
+            raise OrchestratorError(f"role '{role_def.name}' ({role_def.source}): {exc}") from None
     if paths is None:
-        return None
-    try:
-        owned = ownership_guard.check_owned(paths)
-    except ValueError as exc:
-        raise OrchestratorError(str(exc)) from None
-    check_enforces(provider_name)
+        owned = role_owns
+    else:
+        try:
+            owned = ownership_guard.check_owned(paths)
+        except ValueError as exc:
+            raise OrchestratorError(str(exc)) from None
+        if role_owns is not None and (wider := ownership_guard.outside(owned, role_owns)):
+            raise OrchestratorError(
+                f"owned paths {', '.join(wider)}: the {role_def.name} role owns only "
+                f"{', '.join(role_owns)}; a spawn may only narrow them"
+            )
+    if owned is not None:
+        check_enforces(provider_name)
     return owned
 
 
