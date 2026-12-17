@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from fakeprovider import FakeClaude
 
-from agentd import mcp_server, memory, memory_prompt, providers, roles
+from agentd import mcp_server, memory, memory_prompt, providers, roles, runner
 from agentd.errors import OrchestratorError
 from agentd.memory import MemoryRefused, Scope
 from agentd.models import Agent
@@ -127,6 +127,28 @@ def test_global_round_trips_through_the_topic_file(repo: Path) -> None:
     assert "global" not in (memory.root(Scope.USER, None) / "typography.md").read_text()
 
 
+def test_global_by_hand_on_a_project_or_private_entry_is_ignored(repo: Path) -> None:
+    write(repo, Scope.PROJECT, body="Project: Inter.")
+    write(repo, Scope.PRIVATE, body="Private: Geist.")
+    topic = memory.root(Scope.PROJECT, repo) / "typography.md"
+    topic.write_text(
+        topic.read_text().replace("- status: active", "- global: true\n- status: active")
+    )
+
+    assert not memory.read(Scope.PROJECT, repo)[0].is_global
+    assert seen(repo) == [(Scope.PRIVATE, "fonts-are-inter")]
+
+
+def test_an_entry_without_a_body_by_hand_is_listed_by_its_title(repo: Path) -> None:
+    write(repo)
+    topic = memory.root(Scope.PROJECT, repo) / "typography.md"
+    topic.write_text(topic.read_text().replace("Use Inter for every font.", ""))
+
+    section = memory_prompt.section(memory_prompt.visible(repo, None, today=DAY))
+
+    assert "- project typography.md#fonts-are-inter: Fonts are Inter (preference," in section
+
+
 def test_only_a_user_entry_can_be_global(repo: Path) -> None:
     entry = write(repo, Scope.PROJECT)
 
@@ -163,6 +185,23 @@ def test_a_global_entry_is_marked(repo: Path) -> None:
     section = memory_prompt.section(memory_prompt.visible(repo, None, today=DAY))
 
     assert "(preference, global, validated 2026-12-14)" in section
+
+
+@pytest.mark.parametrize(
+    "error", [OSError("denied"), UnicodeDecodeError("utf-8", b"\xff", 0, 1, "bad")]
+)
+def test_memory_that_cannot_be_read_leaves_the_section_out(
+    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    def fail(*args: object) -> None:
+        raise error
+
+    monkeypatch.setattr(memory_prompt, "visible", fail)
+    agent = orch.create_agent(project, name="api")
+    run = orch.store.add_run(agent.id, "go")
+
+    assert runner.memory_section(orch.store, run.id, agent, orch.project(project)) == ""
+    assert "memory not read" in orch.store.events(agent.id)[-1].text
 
 
 def test_no_entries_no_section() -> None:

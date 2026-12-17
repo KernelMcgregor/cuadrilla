@@ -239,7 +239,7 @@ def memory_section(store: Store, run_id: int, agent: Agent, project: Project | N
     owned = json.loads(agent.owned_paths) if agent.owned_paths else None
     try:
         entries = memory_prompt.visible(project.path if project else None, owned)
-    except OSError as exc:
+    except (OSError, ValueError) as exc:  # ValueError: a file that is not UTF-8, say
         store.add_event(run_id, agent.id, "info", f"memory not read: {exc}")
         return ""
     return memory_prompt.section(entries)

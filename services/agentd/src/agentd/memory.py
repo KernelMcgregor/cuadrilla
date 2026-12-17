@@ -510,7 +510,9 @@ def _entry(
         entry_id, title, file, scope, fields["type"], str(source), fields["origin"],
         dt.date.fromisoformat(fields["created"]), dt.date.fromisoformat(fields["last_validated"]),
         dt.date.fromisoformat(expires) if expires else None, fields.get("paths") or None,
-        status, superseded_by, "\n".join(body).strip(), fields.get("global") == "true",
+        status, superseded_by, "\n".join(body).strip(),
+        # Only a user entry can be global: on another, a hand-written field is ignored.
+        scope is Scope.USER and fields.get("global") == "true",
     )  # fmt: skip
 
 

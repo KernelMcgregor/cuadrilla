@@ -75,8 +75,10 @@ def line(entry: Entry) -> str:
         [entry.type, *(["global"] if entry.is_global else [])]
         + [f"validated {entry.last_validated.isoformat()}"]
     )
-    summary = entry.body.splitlines()[0].strip()
-    return f"- {entry.scope} {entry.file}#{entry.id}: {entry.title} ({marks}): {summary}"
+    # A body is required on a write, but a hand edit may leave one empty.
+    summary = next(iter(entry.body.splitlines()), "").strip()
+    text = f"- {entry.scope} {entry.file}#{entry.id}: {entry.title} ({marks})"
+    return f"{text}: {summary}" if summary else text
 
 
 def section(entries: Sequence[Entry]) -> str:

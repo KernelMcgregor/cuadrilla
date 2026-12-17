@@ -20,8 +20,9 @@ In `services/agentd/src/agentd/memory_prompt.py`:
 - **Same subject:** two entries are about the same subject when their titles make the same id,
   the test `memory.flags` already uses for conflicts. Only the strongest location's are kept.
 - **Order:** a user entry marked `global` first, then private, project, user.
-- **Global:** a new optional field, `- global: true`, valid on user entries only. The owner sets
-  it by hand or through `memory.edit`; an agent's write never sets it.
+- **Global:** a new optional field, `- global: true`, valid on user entries only (written by hand
+  on another entry, it is ignored). The owner sets it by hand or through `memory.edit`; an
+  agent's write never sets it.
 - **The prompt:** a Memory section, one line per entry with its `last_validated` date, capped
   like an index (200 lines, 25 KB) and cut from the weakest end. The full text is read with the
   `memory_read` MCP tool, which every agent gets, workers included.
