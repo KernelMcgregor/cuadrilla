@@ -120,3 +120,5 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Types and tests of packages/forge
         run: pnpm --filter @openfleet/forge run lint && pnpm --filter @openfleet/forge run test
+      - name: Types and tests of packages/source-tags
+        run: pnpm --filter @openfleet/source-tags run lint && pnpm --filter @openfleet/source-tags run test

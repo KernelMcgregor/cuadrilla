@@ -1,15 +1,20 @@
 // Selecting an element in the preview (#56): Chromium's inspect mode through the tab's
 // debugger, a click on the page, and the element it describes, mapped to its source by a
-// `data-source` attribute. Then the whole way: the element goes to the composer of the agent
-// whose worktree the tab shows, and is sent to it.
+// `data-source` attribute: written by hand, and by packages/source-tags in a React app's dev
+// server. Then the whole way: the element goes to the composer of the agent whose worktree the
+// tab shows, and is sent to it.
 
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 
-import { expect, test, type ElectronApplication } from "@playwright/test";
+import { sourceTags } from "@openfleet/source-tags";
+import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import react from "@vitejs/plugin-react";
+import { createServer as createViteServer } from "vite";
 
+import type { PickedElement } from "../src/main/elementPick";
 import { fakeClaude, freePort, launch, repo } from "./helpers";
 
 const PAGE =
@@ -58,6 +63,31 @@ async function loaded(app: ElectronApplication, url: string) {
     .toBe(true);
 }
 
+/** Picks in tab `id` and clicks the page at `url` at (x, y): the element picked. */
+async function pickAt(
+  app: ElectronApplication,
+  page: Page,
+  id: string,
+  url: string,
+  x: number,
+  y: number,
+): Promise<PickedElement> {
+  const picked = page.evaluate((id) => window.openfleet.preview.pick(id), id);
+  const picking = async () => {
+    const tabs = await page.evaluate(() => window.openfleet.preview.list());
+    return tabs.find((tab) => tab.id === id)?.picking;
+  };
+  await expect.poll(picking).toBe(true);
+  // Clicked until the inspect mode, which turns on after `picking` shows, takes it.
+  let element: PickedElement | null = null;
+  await expect(async () => {
+    await clickPage(app, url, x, y);
+    element = await Promise.race([picked, new Promise<null>((done) => setTimeout(done, 1_000, null))]);
+    expect(element).not.toBeNull();
+  }).toPass({ timeout: 20_000 });
+  return element!;
+}
+
 test("picks the element clicked in the preview, mapped to its source", async () => {
   const home = mkdtempSync(join(tmpdir(), "desktop-e2e-"));
   const worktree = mkdtempSync(join(tmpdir(), "worktree-a-"));
@@ -88,16 +118,7 @@ test("picks the element clicked in the preview, mapped to its source", async () 
     }).toPass({ timeout: 20_000 });
     expect(await stopped).toBeNull();
 
-    const picked = page.evaluate((id) => window.openfleet.preview.pick(id), id);
-    await expect.poll(picking).toBe(true);
-    // Clicked until the inspect mode, which turns on after `picking` shows, takes it.
-    let element: Awaited<typeof picked> = null;
-    await expect(async () => {
-      await clickPage(app, origin, 100, 140);
-      element = await Promise.race([picked, new Promise<null>((done) => setTimeout(done, 1_000, null))]);
-      expect(element).not.toBeNull();
-    }).toPass({ timeout: 20_000 });
-
+    const element = await pickAt(app, page, id, origin, 100, 140);
     expect(element).toMatchObject({
       url: origin,
       tag: "button",
@@ -106,18 +127,64 @@ test("picks the element clicked in the preview, mapped to its source", async () 
       source: "src/Save.tsx:4:7",
       box: { x: 40, y: 120, width: 120, height: 40 },
     });
-    expect(element!.html).toContain('id="save"');
-    expect(element!.styles).toMatchObject({ position: "absolute", width: "120px" });
+    expect(element.html).toContain('id="save"');
+    expect(element.styles).toMatchObject({ position: "absolute", width: "120px" });
     // The click went to the inspector, not to the page; and the page browses normally again.
     const tabs = await page.evaluate(() => window.openfleet.preview.list());
     expect(tabs[0].picking).toBe(false);
     // A screenshot of it, kept under the home.
-    expect(element!.screenshot).toContain(join(home, "desktop", "selections"));
-    expect(existsSync(element!.screenshot!)).toBe(true);
+    expect(element.screenshot).toContain(join(home, "desktop", "selections"));
+    expect(existsSync(element.screenshot!)).toBe(true);
   } finally {
     await app.close();
     server.close();
     for (const dir of [home, worktree]) rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/** `file:line:col` of the first `text` in the fixture app's `file`. */
+function whereIs(root: string, file: string, text: string): string {
+  const lines = readFileSync(join(root, file), "utf8").split("\n");
+  const line = lines.findIndex((each) => each.includes(text));
+  return `${file}:${line + 1}:${lines[line]!.indexOf(text) + 1}`;
+}
+
+test("maps an element of a React app to its file, through the source tags", async () => {
+  const home = mkdtempSync(join(tmpdir(), "desktop-e2e-"));
+  // The fixture app stands for an agent's worktree, served by its Vite dev server.
+  const root = join(__dirname, "fixtures", "react-app");
+  const vite = await createViteServer({
+    root,
+    configFile: false,
+    logLevel: "silent",
+    cacheDir: join(home, "vite-cache"),
+    server: { host: "127.0.0.1", port: 0, strictPort: false },
+    plugins: [sourceTags({ root }), react()],
+  });
+  await vite.listen();
+  const address = vite.httpServer?.address();
+  const origin = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}/`;
+  const app = await launch(home, await freePort());
+  try {
+    const page = await app.firstWindow();
+    const id = await page.evaluate(([worktree, url]) => window.openfleet.preview.open(worktree, url), [
+      root,
+      origin,
+    ] as const);
+    await page.getByRole("tab", { name: "Preview", exact: true }).click();
+    await loaded(app, origin);
+
+    const element = await pickAt(app, page, id, origin, 100, 140);
+    expect(element).toMatchObject({
+      tag: "button",
+      text: "Save",
+      source: whereIs(root, "src/App.tsx", "<button"),
+      components: ["SaveButton", "App"],
+    });
+  } finally {
+    await app.close();
+    await vite.close();
+    rmSync(home, { recursive: true, force: true });
   }
 });
 
