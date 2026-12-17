@@ -33,6 +33,7 @@ from . import (
     keep_awake,
     loadout,
     mcp,
+    memory_prompt,
     messages,
     notify,
     plans,
@@ -207,11 +208,12 @@ def system_prompt(
     bot_coauthor: bool,
     workflow: str = "",
     team: str = "",
+    memory: str = "",
     identity: str = "",
 ) -> str:
     """The role prompt, the attribution rule and the agent's context, then, when given, a
-    task lead's workflow section (task_workflow.brief), its Team (bus.team_prompt) and its
-    Identity (identity_section)."""
+    task lead's workflow section (task_workflow.brief), its Team (bus.team_prompt), its Memory
+    (memory_section) and its Identity (identity_section)."""
     context = [
         f"You are agent `{agent.id}` (role: {agent.role})"
         + (f" in project `{project.name}`." if project else "."),
@@ -226,8 +228,21 @@ def system_prompt(
         getattr(providers.PROVIDERS.get(agent.provider), "credit", None), bot_coauthor=bot_coauthor
     )
     prompt = f"{role.prompt}\n\n{credit}" if credit else role.prompt
-    sections = ["## Context\n" + "\n".join(context), workflow, team, identity]
+    sections = ["## Context\n" + "\n".join(context), workflow, team, memory, identity]
     return "\n\n".join([prompt, *filter(None, sections)])
+
+
+def memory_section(store: Store, run_id: int, agent: Agent, project: Project | None) -> str:
+    """The Memory section of the agent's system prompt (memory_prompt.py): user memory, and its
+    project's project and private memory, routed by its owned paths. Memory that cannot be
+    read leaves the section out, with a note, and the turn goes on."""
+    owned = json.loads(agent.owned_paths) if agent.owned_paths else None
+    try:
+        entries = memory_prompt.visible(project.path if project else None, owned)
+    except OSError as exc:
+        store.add_event(run_id, agent.id, "info", f"memory not read: {exc}")
+        return ""
+    return memory_prompt.section(entries)
 
 
 def routed_skills(
@@ -373,6 +388,7 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
             bot_coauthor=settings.bot_coauthor(store),
             workflow=task_workflow.brief(store, agent),
             team=bus.team_prompt(store, agent),
+            memory=memory_section(store, run.id, agent, project),
             identity=identity,
         )
         + preloaded,

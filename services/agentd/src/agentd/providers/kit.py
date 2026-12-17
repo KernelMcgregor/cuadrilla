@@ -25,7 +25,7 @@ from .locate import run_cli as run_cli
 OWN_SERVER = "orch"
 # Its only tools in the turn of an agent that is not a lead (the server keeps only these for
 # such a caller; the providers allow only these).
-MESSAGING_TOOLS = ("post_message", "read_inbox", "list_team")
+MESSAGING_TOOLS = ("post_message", "read_inbox", "list_team", "memory_read")
 
 
 # A provider's model list and its note (shown next to the picker; None: nothing to say).

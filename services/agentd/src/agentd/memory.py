@@ -21,11 +21,13 @@ limits of Claude Code's auto memory). An entry in a topic file:
     - last_validated: 2026-12-14
     - expires: 2027-03-01
     - paths: apps/web/**
+    - global: true
     - status: active
 
     Use Inter for every font.
 
-`expires` (the last day the entry holds) and `paths` (a glob of the files it is about) are
+`expires` (the last day the entry holds), `paths` (a glob of the files it is about) and
+`global` (a user entry that wins over project and private ones, memory_prompt.py) are
 optional; `source` is the exact words it came from, JSON-quoted so they stay on one line;
 `status` is `active` or `superseded by <file>#<id>`. Text outside entries (a title, notes
 above the first entry) is kept as it is.
@@ -66,7 +68,7 @@ TOPIC_RULE = (
 )
 RESERVED_TOPICS = ("memory", "log")  # the index; the daily log directory (build plan, Part 3.3)
 ID_MAX = 60
-EDITABLE = ("title", "body", "type", "paths", "expires")
+EDITABLE = ("title", "body", "type", "paths", "expires", "global")
 STALE_AFTER = dt.timedelta(days=90)  # an active entry not validated for longer is flagged
 HEADING = re.compile(r"## ([a-z0-9][a-z0-9-]*): (.+)\Z")
 FIELD = re.compile(r"- ([a-z_]+): (.*)\Z")
@@ -118,6 +120,7 @@ class Entry:
     status: str
     superseded_by: str | None  # "<file>#<id>" of the entry that replaced it
     body: str
+    is_global: bool = False  # `global: true`, user entries only: wins over the repo's entries
 
     def active_on(self, day: dt.date) -> bool:
         return self.status == ACTIVE and (self.expires is None or day <= self.expires)
@@ -192,7 +195,7 @@ def write(
         )
     title, body, origin = title.strip(), body.strip(), origin.strip()
     _check(title, body, type, source, origin, paths, expires, day)
-    slug = _slug(title)
+    base = slug(title)
 
     folder, texts, entries = _load(scope, repo)
     current = {e.id: e for e in entries if e.active_on(day)}
@@ -205,10 +208,10 @@ def write(
         texts[same.file] = _set_field(texts[same.file], same.id, "last_validated", day.isoformat())
     else:
         taken = {e.id for e in entries}
-        entry_id, n = slug, 1
+        entry_id, n = base, 1
         while entry_id in taken:
             n += 1
-            entry_id = f"{slug}-{n}"
+            entry_id = f"{base}-{n}"
         stored = Entry(
             entry_id, title, f"{topic}.md", scope, type, source, origin, day, day,
             expires, paths or None, ACTIVE, None, body,
@@ -232,8 +235,9 @@ def edit(
 ) -> Entry:
     """Changes the entry `entry_id` in place and sets its `last_validated` to today: an edit by
     the owner validates it. `changes` holds any of EDITABLE; `paths` "" or None and `expires`
-    None clear those. The id, file, source, origin and `created` stay. Unknown fields a hand
-    edit added to the entry are dropped. Returns the entry as stored."""
+    None clear those; `global` (True or False) only for a user entry. The id, file, source,
+    origin and `created` stay. Unknown fields a hand edit added to the entry are dropped.
+    Returns the entry as stored."""
     day = today or dt.date.today()
     unknown = sorted(set(changes) - set(EDITABLE))
     if unknown:
@@ -245,6 +249,11 @@ def edit(
             raise MemoryRefused(f"{key} must be text")
     if not isinstance(changes.get("paths"), str | None):
         raise MemoryRefused("paths must be text, or empty to clear it")
+    if "global" in changes:
+        if not isinstance(changes["global"], bool):
+            raise MemoryRefused("global must be true or false")
+        if changes["global"] and scope is not Scope.USER:
+            raise MemoryRefused("only user entries can be global")
     folder, texts, entries = _load(scope, repo)
     entry = _find(entries, entry_id)
     title = cast(str, changes.get("title", entry.title)).strip()
@@ -266,7 +275,7 @@ def edit(
         raise MemoryRefused(f"the active entry {same.id} already says that")
     stored = replace(
         entry, title=title, body=body, type=type, paths=paths, expires=expires,
-        last_validated=day,
+        last_validated=day, is_global=bool(changes.get("global", entry.is_global)),
     )  # fmt: skip
     texts[entry.file] = _replace_block(texts[entry.file], entry.id, _render(stored))
     _commit(scope, folder, texts, [e for e in entries if e.active_on(day)], day)
@@ -309,7 +318,7 @@ def flags(entries: list[Entry], today: dt.date | None = None) -> dict[tuple[Scop
     for entry in live:
         if day - entry.last_validated > STALE_AFTER:
             found.setdefault((entry.scope, entry.id), []).append("stale")
-        groups.setdefault(_slug(entry.title), []).append(entry)
+        groups.setdefault(slug(entry.title), []).append(entry)
     for group in groups.values():
         if len({_norm(e.body) for e in group}) > 1:
             for entry in group:
@@ -373,11 +382,13 @@ def _check(
         raise MemoryRefused("source and origin are required: where the entry came from")
     if expires is not None and expires < day:
         raise MemoryRefused(f"expires {expires} is before today")
-    if not _slug(title):
+    if not slug(title):
         raise MemoryRefused(f"title {title!r} needs a letter or digit")
 
 
-def _slug(title: str) -> str:
+def slug(title: str) -> str:
+    """The id a title makes: entries of different locations with the same one are about the
+    same thing (flags, memory_prompt.visible)."""
     return re.sub(r"[^a-z0-9]+", "-", title.lower())[:ID_MAX].strip("-")
 
 
@@ -499,7 +510,7 @@ def _entry(
         entry_id, title, file, scope, fields["type"], str(source), fields["origin"],
         dt.date.fromisoformat(fields["created"]), dt.date.fromisoformat(fields["last_validated"]),
         dt.date.fromisoformat(expires) if expires else None, fields.get("paths") or None,
-        status, superseded_by, "\n".join(body).strip(),
+        status, superseded_by, "\n".join(body).strip(), fields.get("global") == "true",
     )  # fmt: skip
 
 
@@ -513,6 +524,7 @@ def _render(entry: Entry) -> str:
         "last_validated": entry.last_validated.isoformat(),
         "expires": entry.expires.isoformat() if entry.expires else None,
         "paths": entry.paths,
+        "global": "true" if entry.is_global else None,
         "status": entry.status,
     }
     meta = "".join(f"- {key}: {value}\n" for key, value in fields.items() if value is not None)
