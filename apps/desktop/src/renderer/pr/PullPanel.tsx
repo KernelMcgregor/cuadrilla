@@ -56,6 +56,8 @@ function TaskPull({ agentId }: { agentId: string }) {
   const { state } = useLiveState();
   const [result, setResult] = useState<PullViewResult | null>(null);
   const [reading, setReading] = useState(false);
+  // Kept here: once cleaned up, the task leaves the live state and the pull request with it.
+  const [cleaned, setCleaned] = useState<string | null>(null);
   const latest = useRef(0);
 
   const project = state?.projects.find((p) => p.agents.some((a) => a.id === agentId));
@@ -98,7 +100,11 @@ function TaskPull({ agentId }: { agentId: string }) {
           Refresh
         </button>
       </div>
-      {result === null ? (
+      {cleaned !== null ? (
+        <p className="sent" role="status">
+          {cleaned}
+        </p>
+      ) : result === null ? (
         <p className="placeholder">Reading the pull request…</p>
       ) : !result.ok ? (
         <p className="error">{result.error}</p>
@@ -107,7 +113,7 @@ function TaskPull({ agentId }: { agentId: string }) {
           No pull request from <code>{result.branch}</code> yet.
         </p>
       ) : (
-        <Pull agentId={agentId} view={result.view} task={task} />
+        <Pull agentId={agentId} view={result.view} task={task} onCleaned={setCleaned} />
       )}
     </div>
   );
@@ -129,10 +135,12 @@ function Pull({
   agentId,
   view,
   task,
+  onCleaned,
 }: {
   agentId: string;
   view: PullView;
   task: { lead: AgentView; team: AgentView[] } | null;
+  onCleaned(text: string): void;
 }) {
   const { pull } = view;
   const shown = pull.draft && pull.state === "open" ? "draft" : pull.state;
@@ -182,7 +190,7 @@ function Pull({
       </header>
 
       {task !== null && pull.state === "merged" && (
-        <CleanUp lead={task.lead} headSha={pull.headSha} />
+        <CleanUp lead={task.lead} headSha={pull.headSha} onCleaned={onCleaned} />
       )}
 
       {task !== null && (
@@ -258,14 +266,22 @@ function Pull({
 
 /** After the merge: the task's agents, worktrees and branches removed, once confirmed. agentd
  *  refuses, changing nothing, while any of them has work the merged head lacks. */
-function CleanUp({ lead, headSha }: { lead: AgentView; headSha: string }) {
+function CleanUp({
+  lead,
+  headSha,
+  onCleaned,
+}: {
+  lead: AgentView;
+  headSha: string;
+  onCleaned(text: string): void;
+}) {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [outcome, setOutcome] = useState<{ text: string; error: boolean } | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const clean = async () => {
     setBusy(true);
-    setOutcome(null);
+    setError(null);
     try {
       const path = `/api/agents/${encodeURIComponent(lead.id)}/cleanup`;
       const done = (await window.openfleet.agentd.call("POST", path, {
@@ -274,10 +290,9 @@ function CleanUp({ lead, headSha }: { lead: AgentView; headSha: string }) {
       const removed = done.removed ?? [];
       const what = removed.length === 1 ? "1 agent" : `${removed.length} agents`;
       const text = `Cleaned up: removed ${what} with their worktrees and branches.`;
-      setOutcome({ text, error: false });
-      setAsking(false);
+      onCleaned(text);
     } catch (failure) {
-      setOutcome({ text: message(failure), error: true });
+      setError(message(failure));
     } finally {
       setBusy(false);
     }
@@ -301,9 +316,9 @@ function CleanUp({ lead, headSha }: { lead: AgentView; headSha: string }) {
           </button>
         </p>
       )}
-      {outcome && (
-        <p className={outcome.error ? "error" : "sent"} role="status">
-          {outcome.text}
+      {error && (
+        <p className="error" role="status">
+          {error}
         </p>
       )}
     </section>

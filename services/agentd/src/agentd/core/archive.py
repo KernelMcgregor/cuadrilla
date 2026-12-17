@@ -348,11 +348,19 @@ def clean_up_task(orch: Facade, lead_id: str, merged_head: str) -> dict[str, Any
     if problems:
         raise OrchestratorError(f"the task was not cleaned up: {'; '.join(problems)}")
     archived = orch.store.archived(lead.project)
+    removed: list[str] = []
     for agent in order:
-        if agent.id not in archived:
-            orch.archive(agent.id, confirm=True)
-        orch.remove(agent.id, delete_branch=agent.owns_worktree)
-    return {"removed": [agent.id for agent in order]}
+        try:
+            if agent.id not in archived:
+                orch.archive(agent.id, confirm=True)
+            orch.remove(agent.id, delete_branch=agent.owns_worktree)
+        except OrchestratorError as exc:
+            done = f" (removed so far: {', '.join(removed)})" if removed else ""
+            raise OrchestratorError(
+                f"the cleanup stopped at {agent.id}{done}: {exc}. Running it again completes it"
+            ) from None
+        removed.append(agent.id)
+    return {"removed": removed}
 
 
 UNSAVED_BUDGET = 10.0  # seconds for the git checks of one archived agent

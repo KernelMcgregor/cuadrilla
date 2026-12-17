@@ -229,9 +229,13 @@ describe("PullPanel cleans up a merged task", () => {
     expect(call).toHaveBeenCalledWith("POST", `/api/agents/${LEAD.id}/cleanup`, {
       merged_head: recorded.pull.headSha,
     });
-    expect((await within(section).findByRole("status")).textContent).toBe(
-      "Cleaned up: removed 2 agents with their worktrees and branches.",
-    );
+    const done = "Cleaned up: removed 2 agents with their worktrees and branches.";
+    expect((await screen.findByRole("status")).textContent).toBe(done);
+    // The task leaves the live state, and its pull request can't be read any more.
+    readPull.mockResolvedValue({ ok: false, error: "This agent's task has no branch." });
+    act(() => pushState(live([])));
+    await waitFor(() => expect(readPull).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("status").textContent).toBe(done);
   });
 
   it("says why agentd refused", async () => {

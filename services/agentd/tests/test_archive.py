@@ -1158,6 +1158,29 @@ def test_work_the_merged_head_lacks_refuses_the_cleanup_and_changes_nothing(
     assert git.branch_exists(repo, own.branch) and Path(lead.cwd).exists()
 
 
+def test_a_cleanup_that_fails_part_way_says_what_it_removed_and_completes_when_run_again(
+    orch: Orchestrator, project: str, repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lead, _shared, _own = merged_task(orch, project, repo)
+    merged = head(lead.cwd)
+    real, calls = git.remove_worktree, []
+
+    def second_fails(*args, **kwargs):
+        calls.append(args)
+        if len(calls) == 2:
+            raise git.GitError("fatal: simulated failure")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(git, "remove_worktree", second_fails)
+    with pytest.raises(OrchestratorError) as stopped:
+        orch.clean_up_task(lead.id, merged)
+
+    assert f"the cleanup stopped at {lead.id} (removed so far: " in str(stopped.value)
+    assert "fatal: simulated failure" in str(stopped.value)
+    assert orch.clean_up_task(lead.id, merged)["removed"] == [lead.id]
+    assert orch.store.list_agents(project) == []
+
+
 def test_only_an_idle_task_lead_is_cleaned_up_and_only_with_a_commit(
     orch: Orchestrator, project: str, repo: Path
 ) -> None:
