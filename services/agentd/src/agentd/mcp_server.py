@@ -182,6 +182,7 @@ def spawn_agent(
     skills: str = "",
     skill_tags: str = "",
     plan: bool = False,
+    workflow: str = "",
 ) -> dict[str, Any]:
     """Start a new agent on a task. Returns immediately; end your turn, you are notified.
 
@@ -199,6 +200,7 @@ def spawn_agent(
     owned_paths: `src/api/,docs/x.md`: the only paths it may edit (Claude; relative).
     skills, skill_tags: `a,b`: skills by name, by tag; it then gets only its slice's skills.
     plan: it plans first, and you review the plan (review_plan; Claude).
+    workflow: a lead's, by name (default: its task's, else the repo's).
     base: branch/ref, or an agent id whose branch to start from; default is the project's
       base branch.
     after: agent ids (or run ids) that must finish successfully first. If one fails, this
@@ -234,6 +236,7 @@ def spawn_agent(
         skills=_names(skills),
         skill_tags=_names(skill_tags),
         plan=plan,
+        workflow=workflow or None,
     )
     reply = _queued(orch, agent.id, run.id, notify, agent.provider_note)
     return {**reply, "skills": json.loads(agent.skills)} if agent.skills is not None else reply
@@ -856,7 +859,7 @@ _without_titles("read_inbox")
 _without_titles("list_team")
 _lean("post_message", "blocking", "attachment", "contract")
 _lean("add_project", "default_provider")
-_lean("spawn_agent", "capabilities", "plan")
+_lean("spawn_agent", "capabilities", "plan", "workflow")
 _without_titles("review_plan")
 _lean("review_plan", "comments")
 _lean("send_message", "capabilities")

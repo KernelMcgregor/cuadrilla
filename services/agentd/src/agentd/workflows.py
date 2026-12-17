@@ -4,9 +4,11 @@ gates, the review and the finish (docs/workflows.md).
 Lookup order, first hit wins:
   <project>/.agents/workflows/<name>.yaml  ->  ~/.agents/workflows/<name>.yaml
   (config.agents_home)  ->  packaged defaults
-`.yml` is read too. The JSON Schema is schemas/workflow.schema.json; a few mistakes are caught
-before it, with messages of their own: an unknown model, a lead weaker than its workers, the
-message bus turned off and a team of zero.
+`.yml` is read too. A lead with no workflow of its own takes its task's, then the repo's default
+(`workflow:` in <project>/.agents/config.yaml, repo_default), then the built-in `default`.
+The JSON Schema is schemas/workflow.schema.json; a few mistakes are caught before it, with
+messages of their own: an unknown model, a lead weaker than its workers, the message bus turned
+off and a team of zero.
 """
 
 from __future__ import annotations
@@ -118,6 +120,45 @@ def _files(project: str | Path | None) -> dict[str, tuple[str, Path]]:
                 if NAME.match(path.stem):
                     files.setdefault(path.stem, (origin, path))
     return files
+
+
+def repo_config_path(project: str | Path) -> Path:
+    """The repo's own settings, kept in the repo (spec, principle 8)."""
+    return Path(project) / ".agents" / "config.yaml"
+
+
+def repo_default(project: str | Path | None) -> str | None:
+    """The repo's default workflow, `workflow:` in its `.agents/config.yaml`; None without
+    one. Its other keys are left to whatever reads them. Raises WorkflowError naming the file
+    when the file is broken; the name itself is checked when it is looked up."""
+    if not project:
+        return None
+    path = repo_config_path(project)
+    if not path.is_file():
+        return None
+    data = _read(path)
+    if data is None:
+        return None
+    if not isinstance(data, dict):
+        raise WorkflowError(f"{path}: the repo's settings must be a mapping of fields")
+    name = data.get("workflow")
+    if name is None:
+        return None
+    if not isinstance(name, str):
+        raise WorkflowError(f"{path}: workflow: must be a workflow's name")
+    return name
+
+
+def _read(path: Path) -> Any:
+    """A YAML file's data. Raises WorkflowError naming the file."""
+    try:
+        return yaml.safe_load(path.read_text())
+    except OSError as exc:
+        raise WorkflowError(f"{path}: cannot be read ({exc.strerror})") from None
+    except yaml.YAMLError as exc:
+        mark = getattr(exc, "problem_mark", None)
+        where = f" (line {mark.line + 1})" if mark else ""
+        raise WorkflowError(f"{path}: not valid YAML{where}") from None
 
 
 def load(path: Path, origin: str = "") -> Workflow:

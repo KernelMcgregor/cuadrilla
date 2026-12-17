@@ -9,6 +9,11 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- Choose a task's workflow when its lead starts: `openfleet spawn -r lead --workflow NAME`,
+  `workflow` in the `spawn_agent` tool and in `POST /api/agents`. A repo sets its default in
+  `.agents/config.yaml` (`workflow: NAME`); without either a lead runs its task's workflow,
+  else the built-in `default`. An unknown or invalid workflow is refused before the lead
+  exists, and the lead keeps the workflow it started with when the repo's default changes.
 - A project's vendored agent definitions are roles. A Claude Code agent file under
   `.agents/agents/vendor/<set>/` that its set's `vendor.toml` lists as `reviewed` can be given
   to a sub-agent with `spawn_agent(role=…)` and is listed by `list_roles`; openfleet-only keys

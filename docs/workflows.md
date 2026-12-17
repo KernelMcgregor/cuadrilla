@@ -3,8 +3,7 @@
 A workflow sets how a task runs: which roles it uses and on which models, how big the team may
 get, how agents message each other, where it stops for you, who reviews and how it finishes
 (spec, "What it does" 4). This page covers the file format, where workflows are looked up, how
-they are checked and what a task takes from its workflow. Choosing a workflow for a task comes
-in a later issue of Milestone 2.
+they are checked, how a task gets its workflow and what it takes from it.
 
 ## A workflow file
 
@@ -114,11 +113,41 @@ is wrong. These checks have messages of their own:
 
 Everything else, such as an unknown field or a value out of range, is caught by the schema.
 
-## At run time
+## Choosing a workflow
 
 A task is a lead and the agents below it, up to the next lead. The lead records the task's
-workflow when it is created; a lead with none runs the built-in `default`, and a lead started
-inside a task takes that task's workflow.
+workflow when it is created, the first of:
+
+1. the one you choose when it starts: `openfleet spawn -r lead --workflow <name>`
+   ([usage.md](usage.md#starting-and-talking-to-agents)), `workflow` in `spawn_agent`
+   ([agents.md](agents.md)) or in `POST /api/agents`;
+2. for a lead started inside a task, that task's workflow;
+3. the repo's default, `workflow:` in `<project>/.agents/config.yaml`;
+4. the built-in `default`.
+
+The repo's default is a file in the repo (spec, principle 8), so the whole team gets it with
+the code:
+
+```yaml
+# .agents/config.yaml
+workflow: careful
+```
+
+The name goes through the lookup above, so it may name a workflow of the repo, yours or a
+built-in one. The project's lead takes it too when it is first created
+(`openfleet ask`). Only a lead runs a workflow: `--workflow` on another role is refused.
+
+The choice is checked before the lead exists. An unknown or invalid workflow, chosen or the
+repo's default, fails with the validation message of the file (the repo's default also names
+`.agents/config.yaml`), and so does a `config.yaml` that is not valid YAML or whose
+`workflow` is not a name. Nothing is created then. A broken `config.yaml` stops only a lead
+with neither `--workflow` nor a task to take one from; a lead given `--workflow`, a lead
+inside a task and every other role start as usual.
+
+The name is recorded at creation, so a task keeps its workflow when the repo's default
+changes later; the workflow file itself is read again at each turn (below).
+
+## At run time
 
 At the task's start, on the lead's first turn, the workflow's roles are written into the task
 folder, `.agents/tasks/<task>/roles/<role>.md` in the lead's working directory (`<task>` is
