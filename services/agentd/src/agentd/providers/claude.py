@@ -13,13 +13,14 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from .. import config, memory_guard, ownership_guard
+from .. import commit_guard, config, memory_guard, ownership_guard, plan_guard
 from ..loadout import Loadout
 from ..models import Agent, Event, Usage
 from . import kit
 from .base import (
     NOTIFICATION_RESULT,
     Invocation,
+    Planning,
     RunContext,
     Support,
     Wiring,
@@ -41,6 +42,12 @@ PARENT_SESSION_ENV = [
 ]
 
 DEFAULT_PERMISSION = "auto"
+PLAN_PERMISSION = "plan"  # a planning turn (plans.py), whatever the agent's own mode
+# `claude -p` offers no ExitPlanMode unless a host answers permission prompts (verified with
+# Claude Code 2.1.330), so a planning turn names one: `stdio`, the stream-json control
+# protocol. The runner closes stdin after the prompt, so a prompt that does come up fails
+# with "Stream closed" and the call is refused; plan_guard refuses ExitPlanMode before that.
+PLAN_PROMPT_TOOL = "stdio"
 
 # Removes `run_in_background` from the Bash tool and keeps commands in the foreground
 # (verified with Claude Code 2.1.322). Set for leads: a background command keeps the CLI
@@ -256,10 +263,18 @@ def ownership_hook(owned: Ownership) -> dict:
     return _guard(ownership_guard, root, *paths)
 
 
-def agent_settings(canary: Path, guards: Sequence[dict]) -> dict:
+def plan_hook(planning: Planning) -> dict:
+    """The guard that holds ExitPlanMode and hands the plan over for review."""
+    return _guard(plan_guard, str(planning.plans_dir), planning.agent_id, str(planning.record))
+
+
+def agent_settings(
+    canary: Path, guards: Sequence[dict], plans_directory: str | None = None
+) -> dict:
     """A turn's `--settings`: a SessionStart hook that creates `canary` as proof that this
-    session runs its hooks, and the PreToolUse `guards` (memory_hook, ownership_hook). Every
-    guard must let a call through for it to run.
+    session runs its hooks, and the PreToolUse `guards` (memory_hook, ownership_hook,
+    plan_hook). Every guard must let a call through for it to run. `plans_directory`: where
+    plan mode keeps its plan files (a planning turn's task folder).
 
     Hooks may be off in a session (`disableAllHooks` at any level, a policy's
     `allowManagedHooksOnly`): the runner sends the prompt only once `canary` exists. Without
@@ -267,9 +282,28 @@ def agent_settings(canary: Path, guards: Sequence[dict]) -> dict:
     Verified with Claude Code 2.1.322: with `--input-format stream-json` SessionStart hooks
     run before the CLI reads any input, on fresh and resumed turns; hooks from `--settings`
     load with `--setting-sources project,local`.
+    Verified with Claude Code 2.1.330, in `-p --permission-mode plan` with
+    `--permission-prompt-tool` (PLAN_PROMPT_TOOL): PreToolUse hooks run for ExitPlanMode,
+    whose input carries the plan as `tool_input.plan` (and the CLI's own plan file as
+    `planFilePath`), and a relative `plansDirectory` resolves against the working directory.
     """
     touch = {"type": "command", "command": shlex.join(["touch", str(canary)])}
-    return {"hooks": {"SessionStart": [{"hooks": [touch]}], "PreToolUse": list(guards)}}
+    settings: dict[str, Any] = {
+        "hooks": {"SessionStart": [{"hooks": [touch]}], "PreToolUse": list(guards)}
+    }
+    if plans_directory is not None:
+        settings["plansDirectory"] = plans_directory
+    return settings
+
+
+def skill_settings(hidden: Sequence[str]) -> dict:
+    """`--settings` that hide skills from the session: `skillOverrides` drops them from the
+    listing and the `/` menu; the deny rules refuse the Skill tool under any of their names,
+    plugin skills too, which `skillOverrides` does not reach."""
+    return {
+        "skillOverrides": dict.fromkeys(hidden, "off"),
+        "permissions": {"deny": [f"Skill(skill:{name})" for name in hidden]},
+    }
 
 
 def memory_settings(canary: Path) -> dict:
@@ -307,16 +341,26 @@ def loadout_flags(
     canary: Path | None = None,
     search: bool = False,
     owned: Ownership | None = None,
+    hidden_skills: Sequence[str] = (),
+    planning: Planning | None = None,
+    no_commit: bool = False,
 ) -> list[str]:
     """CLI flags for a loadout. Needed on every turn: `--resume` does not remember them.
 
     `memory` takes effect only with a `canary` (see agent_settings) and a caller that
     waits for it before the prompt; `openfleet chat` passes none, so it gets no Write/Edit.
     `search`: add ToolSearch to a restricted tool list (tool_search). `owned`: the agent's
-    owned paths, guarded by the same settings; they need a `canary` as well.
+    owned paths, guarded by the same settings; they need a `canary` as well, and so does
+    `planning` (a planning turn's ExitPlanMode guard and plans directory).
+    `hidden_skills`: the skills a routed agent does not get (skill_settings), in the same
+    settings. `no_commit`: refuse commits (commit_guard.py), with a `canary` too.
     """
     if owned is not None and canary is None:
         raise ValueError("owned paths are enforced by hooks: a canary must prove they run")
+    if planning is not None and canary is None:
+        raise ValueError("plan review is held by a hook: a canary must prove hooks run")
+    if no_commit and canary is None:
+        raise ValueError("commits are refused by a hook: a canary must prove hooks run")
     flags = []
     tools = loadout.tools
     guards = []
@@ -325,8 +369,18 @@ def loadout_flags(
         guards.append(memory_hook())
     if owned is not None:
         guards.append(ownership_hook(owned))
+    if planning is not None:
+        guards.append(plan_hook(planning))
+    if no_commit:
+        guards.append(_guard(commit_guard))
+    settings = {}
     if canary is not None and guards:
-        flags += ["--settings", json.dumps(agent_settings(canary, guards))]
+        plans_directory = planning.setting if planning else None
+        settings = agent_settings(canary, guards, plans_directory)
+    if hidden_skills:
+        settings |= skill_settings(hidden_skills)
+    if settings:
+        flags += ["--settings", json.dumps(settings)]
     if search and tools is not None and TOOL_SEARCH not in tools:
         tools = (*tools, TOOL_SEARCH)
     if tools is not None:
@@ -357,6 +411,8 @@ class ClaudeProvider:
     reports_context = True
     carries_mcp_servers = True
     enforces_ownership = True  # a PreToolUse hook (ownership_guard.py)
+    reviews_plans = True  # plan mode, ExitPlanMode held by a PreToolUse hook (plan_guard.py)
+    claude_skills = True  # routed vendored skills get their [claude.<skill>] overlays
     credit = kit.Credit("[Claude Code](https://claude.com/claude-code)", kit.TRAILER_AS_ASKED)
     cache_effect = {"model": "restarts", "effort": "may restart"}
     config_env = ("CLAUDE_CONFIG_DIR",)
@@ -381,13 +437,23 @@ class ClaudeProvider:
             argv += ["--resume", agent.session_id]
         else:
             argv += ["--session-id", str(uuid.uuid4()), "--name", agent.id]
-        argv += ["--permission-mode", agent.permission or DEFAULT_PERMISSION]
+        permission = PLAN_PERMISSION if ctx.planning else agent.permission or DEFAULT_PERMISSION
+        argv += ["--permission-mode", permission]
+        if ctx.planning:
+            argv += ["--permission-prompt-tool", PLAN_PROMPT_TOOL]
         # Named at random: nothing else in the session can know it in advance.
         owned = ownership(agent)
-        guarded = memory_guarded(ctx.loadout, owned) or owned is not None
+        guarded = (
+            memory_guarded(ctx.loadout, owned)
+            or owned is not None
+            or bool(ctx.planning)
+            or ctx.no_commit
+        )
         canary = ctx.scratch / f"hooks-ran-{uuid.uuid4().hex}" if guarded else None
         search, keep_own = tool_search(ctx.loadout, ctx.mcp is not None, ctx.wirings)
-        argv += loadout_flags(ctx.loadout, canary, search, owned)
+        argv += loadout_flags(
+            ctx.loadout, canary, search, owned, ctx.hidden_skills, ctx.planning, ctx.no_commit
+        )
         if ctx.model:
             argv += ["--model", ctx.model]
         if ctx.effort:
@@ -581,6 +647,10 @@ class Stream(kit.JsonLines):
                 events.append(
                     Event("tool", f"{prefix}{block.get('name')} {brief(block.get('input'))}")
                 )
+                given = block.get("input")
+                skill = given.get("skill") if isinstance(given, dict) else None
+                if block.get("name") == "Skill" and isinstance(skill, str) and not prefix:
+                    events.append(Event("skill", skill))  # which skills an agent invoked
         return events
 
     @staticmethod

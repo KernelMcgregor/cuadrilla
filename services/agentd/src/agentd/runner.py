@@ -35,10 +35,15 @@ from . import (
     mcp,
     messages,
     notify,
+    plans,
     providers,
     roles,
     settings,
+    skill_routing,
+    task_workflow,
+    workflows,
 )
+from . import skills as skill_registry
 from .core import bus, costs, lifecycle
 from .models import (
     COMPACT,
@@ -56,6 +61,7 @@ from .providers import McpServer, RunContext, locate
 from .providers.base import (
     NOTIFICATION_RESULT,
     Invocation,
+    Planning,
     Wiring,
     server_references,
     turn_stream,
@@ -124,6 +130,22 @@ def prepare_workspace(agent: Agent, project: Project | None) -> list[str]:
     return [] if shared_git.is_relative_to(cwd) else [str(shared_git)]
 
 
+def task_roles(store: Store, agent: Agent, project: Project | None) -> bool:
+    """On a task lead's turn, write the roles of the task's workflow that its task folder
+    does not have yet (task_workflow.py); whether any was written. Raises TurnRefused for a
+    workflow that does not load."""
+    if project is None or task_workflow.lead_of(store, agent) != agent:
+        return False
+    name = task_workflow.workflow_name(store, agent) or task_workflow.DEFAULT
+    folder = task_workflow.roles_dir(store, agent)
+    try:
+        return bool(
+            task_workflow.generate(workflows.find(name, project.path), folder, project.path)
+        )
+    except (workflows.WorkflowError, KeyError) as exc:
+        raise TurnRefused(f"the task's workflow cannot be used: {exc}") from None
+
+
 def render_prompt(store: Store, prompt: str) -> str:
     """Replace {{result:<agent-id>}} with the last successful result of that agent (not a
     compaction):
@@ -182,11 +204,13 @@ def system_prompt(
     role: roles.Role,
     *,
     bot_coauthor: bool,
+    workflow: str = "",
     team: str = "",
     identity: str = "",
 ) -> str:
-    """The role prompt, the attribution rule and the agent's context, then its Team
-    (bus.team_prompt) and Identity (identity_section) sections when given."""
+    """The role prompt, the attribution rule and the agent's context, then, when given, a
+    task lead's workflow section (task_workflow.brief), its Team (bus.team_prompt) and its
+    Identity (identity_section)."""
     context = [
         f"You are agent `{agent.id}` (role: {agent.role})"
         + (f" in project `{project.name}`." if project else "."),
@@ -201,8 +225,47 @@ def system_prompt(
         getattr(providers.PROVIDERS.get(agent.provider), "credit", None), bot_coauthor=bot_coauthor
     )
     prompt = f"{role.prompt}\n\n{credit}" if credit else role.prompt
-    sections = ["## Context\n" + "\n".join(context), team, identity]
+    sections = ["## Context\n" + "\n".join(context), workflow, team, identity]
     return "\n\n".join([prompt, *filter(None, sections)])
+
+
+def routed_skills(
+    store: Store, run_id: int, agent: Agent, *, lead: bool = False
+) -> tuple[str, tuple[str, ...]]:
+    """For an agent whose skills are routed (agents.skills): the system prompt section that
+    preloads them, and every other skill of its working directory, to hide. Logs what was
+    routed and its size against every skill's. A `lead` also gets the LEAD_SKILLS it can
+    route, its working directory's or built in (skill_routing.py), never hidden. ("", ()) for
+    an agent without routing or lead skills."""
+    if agent.skills is None and not lead:
+        return "", ()
+    cwd = Path(agent.cwd)
+    registry = skill_registry.scan(cwd)
+    if lead:
+        registry = skill_routing.with_built_in(registry)
+    routable = skill_routing.routable(registry)
+    extra = [name for name in skill_routing.LEAD_SKILLS if name in routable] if lead else []
+    claude = getattr(providers.PROVIDERS.get(agent.provider), "claude_skills", False)
+    if agent.skills is None:
+        loaded = skill_routing.preload(
+            cwd, registry, extra, header=skill_routing.LEAD_HEADER, claude=claude
+        )
+        if not loaded.names:
+            return "", ()
+        note = f"skills preloaded for a lead: {', '.join(loaded.names)} ({loaded.tokens} tokens)"
+        store.add_event(run_id, agent.id, "info", note)
+        return f"\n\n{loaded.text}", ()
+    chosen = json.loads(agent.skills)
+    names = list(dict.fromkeys([*chosen, *extra]))
+    loaded = skill_routing.preload(cwd, registry, names, claude=claude)
+    every = skill_routing.tokens(registry, routable.keys())
+    names = ", ".join(loaded.names) or "none"
+    note = f"skills routed: {names} ({loaded.tokens} of {every} tokens)"
+    if missing := [name for name in chosen if name not in loaded.names]:
+        note += f"; not found in {cwd}: {', '.join(missing)}"
+    store.add_event(run_id, agent.id, "info", note)
+    hidden = sorted({skill.name for skill in registry.skills} - set(loaded.names))
+    return (f"\n\n{loaded.text}" if loaded.text else ""), tuple(hidden)
 
 
 def passed_env(registered: Iterable[providers.Provider]) -> tuple[str, ...]:
@@ -238,10 +301,15 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
     # server); nothing this runner starts (git, hooks) may carry it. The turn's home
     # (config.TURN_HOME_ENV) stays: it says which instance this one runs under.
     os.environ.pop(TURN_ENV, None)
-    role = roles.load(agent.role, project.path if project else None)
+    project_path = project.path if project else None
+    # Loaded before anything is made on disk, so a role that is gone fails the turn first; a
+    # task lead's is loaded again once its task's roles are written (task_roles).
+    role = task_workflow.role_of(store, agent, project_path)
     provider = providers.get(agent.provider)
     if agent.owned_paths and not getattr(provider, "enforces_ownership", False):
         raise TurnRefused(OWNERSHIP_UNENFORCED.format(provider=agent.provider))
+    if agent.plan_state and not getattr(provider, "reviews_plans", False):
+        raise TurnRefused(PLAN_UNSUPPORTED.format(provider=agent.provider))
     kind = store.meta(run.id).kind
     compact = kind == COMPACT
     began = now()
@@ -257,6 +325,8 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
         note = "the repository had no commits: created an empty initial commit to branch from"
         store.add_event(run.id, agent.id, "info", note)
     writable = prepare_workspace(agent, project)
+    if task_roles(store, agent, project):
+        role = task_workflow.role_of(store, agent, project_path)
     scratch = config.run_dir(run.id)
     scratch.mkdir(exist_ok=True)
     resolved = loadout.resolve(
@@ -269,6 +339,7 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
     # Every kind of turn, compactions too: one is a turn of the same session, and the same
     # tools keep its prompt cache (an "off" wiring must reach it as well).
     granted = capabilities.resolve(store, agent)
+    preloaded, hidden = routed_skills(store, run.id, agent, lead=role.lead)
     # Every process the CLI starts inherits this mark, also those that leave its session.
     token = f"{run.id}-{uuid.uuid4().hex}"
     mark = f"{TURN_ENV}={token}"
@@ -292,9 +363,11 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
             project,
             role,
             bot_coauthor=settings.bot_coauthor(store),
+            workflow=task_workflow.brief(store, agent),
             team=bus.team_prompt(store, agent),
             identity=identity,
-        ),
+        )
+        + preloaded,
         scratch=scratch,
         identity=identity,
         mcp=mcp_server(agent),  # every agent; one that is not a lead gets the messaging tools
@@ -305,6 +378,12 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
         compact_below=compact_limit(before) if compact else None,
         wirings=granted.wirings,
         mcp_config=config.mcp_config_file(run.id),
+        hidden_skills=hidden,
+        planning=None if compact else planning(store, agent, scratch),
+        # A provider that enforces owned paths runs PreToolUse guards (claude.py), the
+        # commit guard among them; elsewhere the system prompt alone says who commits.
+        no_commit=getattr(provider, "enforces_ownership", False)
+        and task_workflow.commits_refused(store, agent),
         **settings.resolve(store, agent, role),
     )
     invocation = provider.invocation(ctx)
@@ -316,8 +395,9 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
     record = note_capabilities(store, run.id, agent.id, granted, timeline, unset)
     given = set(wired_servers(granted.wirings))  # the servers the turn has from capabilities
     plain_ctx = dataclasses.replace(ctx, loadout=dataclasses.replace(ctx.loadout, memory=False))
-    # Owned paths have no fallback: their canary is tried on every turn.
-    if invocation.canary is not None and not agent.owned_paths and hooks_known_off(agent):
+    # Owned paths and plan review have no fallback: their canary is tried on every turn.
+    unguarded = not agent.owned_paths and ctx.planning is None and not ctx.no_commit
+    if invocation.canary is not None and unguarded and hooks_known_off(agent):
         invocation = _plain(provider, plain_ctx)
     note_invocation(store, run.id, agent.id, invocation)
 
@@ -381,6 +461,10 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
             if outcome == HOOKS_OFF and agent.owned_paths:  # no turn without the guard
                 slow = invocation.canary.exists()
                 raise TurnRefused(OWNERSHIP_SLOW if slow else OWNERSHIP_NEEDS_HOOKS)
+            if outcome == HOOKS_OFF and ctx.planning:  # nor without the plan's
+                raise TurnRefused(PLAN_SLOW if invocation.canary.exists() else PLAN_NEEDS_HOOKS)
+            if outcome == HOOKS_OFF and ctx.no_commit:  # nor without the commit guard
+                raise TurnRefused(COMMIT_SLOW if invocation.canary.exists() else COMMIT_NEEDS_HOOKS)
             # EXITED: no relaunch; the turn fails below with the CLI's own error.
             if outcome == HOOKS_RAN:
                 note_hooks(store, run.id, agent.id, off=False)
@@ -483,6 +567,13 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
         answer = one_line(result.text or last_text)
         failure = NOT_COMPACTED + (f" (the CLI answered: {answer})" if answer else "")
         result = dataclasses.replace(result, text=failure, is_error=True)
+    submitted = None  # the note on a plan it submitted, which its reviewer must hear of
+    if ctx.planning and ctx.planning.record.exists():  # its plan awaits review
+        path = ctx.planning.record.read_text(encoding="utf-8")
+        submitted, _ = plans.submitted(store, store.get_agent(agent.id) or agent, path)
+        store.add_event(run.id, agent.id, "info", submitted)
+        if result and not result.is_error and code == 0:
+            result = dataclasses.replace(result, text=submitted)
     if result and not result.is_error and code == 0:
         text = compact_summary(measured) if compact else result.text or last_text
         structured = result.structured
@@ -505,6 +596,8 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
         or stderr_tail
         or f"{invocation.argv[0]} exited with code {code} without a result"
     )
+    if submitted:  # a failed turn still reaches a lead through its error
+        error = f"{error}\n{submitted}"
     store.add_event(run.id, agent.id, "error", error)
     write_result(store, run, scratch, last_text or error, None)
     store.finish_run(run.id, RunStatus.FAILED, error=error, result=last_text or None, cost_usd=cost)
@@ -702,10 +795,44 @@ OWNERSHIP_UNENFORCED = (
     "this agent has owned paths, and {provider} cannot enforce them: the turn did not start; "
     "move the agent to a provider that can (claude)"
 )
+PLAN_NEEDS_HOOKS = (
+    "this agent's plan is held for review by a Claude Code hook, and hooks are disabled by "
+    "settings or policy in this session: the planning turn did not start"
+)
+PLAN_UNSUPPORTED = (
+    "this agent is in plan review, and {provider} cannot hold a plan for review: the turn did "
+    "not start; move the agent to a provider that can (claude)"
+)
+PLAN_SLOW = (
+    "the CLI started too slowly to prove that the hook holding this agent's plan runs: the "
+    "planning turn did not start; send the message again"
+)
+COMMIT_NEEDS_HOOKS = (
+    "the task's workflow has its lead commit, which a Claude Code hook enforces for this "
+    "agent, and hooks are disabled by settings or policy in this session: the turn did not "
+    "start, so nothing ran unguarded"
+)
+COMMIT_SLOW = (
+    "the CLI started too slowly to prove that the hook refusing this agent's commits runs: "
+    "the turn did not start; send the message again"
+)
 OWNERSHIP_SLOW = (
     "the CLI started too slowly to prove that the hook enforcing this agent's owned paths "
     "runs: the turn did not start; send the message again"
 )
+
+
+def planning(store: Store, agent: Agent, scratch: Path) -> Planning | None:
+    """The turn's plan review, for an agent planning or waiting for its review: until it is
+    approved, every turn of the agent runs in plan mode."""
+    if agent.plan_state not in (plans.PLANNING, plans.REVIEW):
+        return None
+    return Planning(
+        agent_id=agent.id,
+        plans_dir=plans.plans_dir(store, agent),
+        setting=plans.relative_plans_dir(store, agent),
+        record=scratch / "plan-submitted",
+    )
 
 
 def _plain(provider: Any, ctx: RunContext) -> Invocation:

@@ -37,6 +37,7 @@ from .settings import (
     COMPACT_AT_DEFAULT,
     DESKTOP_NOTIFICATIONS,
     KEEP_AWAKE,
+    ROLE_MODELS,
     TIERS,
 )
 from .textfmt import fit_line as one_line
@@ -703,6 +704,12 @@ def config_show(project: Annotated[str | None, typer.Option("--project", "-p")] 
         typer.echo(
             "  (none: agents use the CLI defaults)" if not project else "  (none: inherits global)"
         )
+    for role, per_provider in data.get(ROLE_MODELS, {}).items():
+        for provider, values in per_provider.items():
+            setup = " ".join(
+                f"{key}={values.get(key, '-')}" for key in ("model", "effort", "advisor")
+            )
+            typer.echo(f"  role {role:<8} {provider:<7} {setup}")
     if ARCHIVE_AFTER in data:
         typer.echo(f"  archive after {hours_text(data[ARCHIVE_AFTER])}")
     elif not project:
@@ -733,10 +740,20 @@ def hours_text(hours: float) -> str:
 
 @config_app.command("set")
 def config_set(
-    tier: Annotated[str, typer.Argument(help=f"One of: {', '.join(TIERS)}.")],
+    tier: Annotated[
+        str | None, typer.Argument(help=f"One of: {', '.join(TIERS)}. Or use --role.")
+    ] = None,
+    role: Annotated[
+        str | None,
+        typer.Option("--role", "-r", help="Set the values for agents of this role, not a tier."),
+    ] = None,
     provider: Annotated[str, typer.Option(help="Provider the values apply to.")] = "claude",
     model: Annotated[str | None, typer.Option(help='Model name; "" clears it.')] = None,
     effort: Annotated[str | None, typer.Option(help='Effort level; "" clears it.')] = None,
+    advisor: Annotated[
+        str | None,
+        typer.Option(help='Model of Claude\'s advisor tool, with --role only; "" clears it.'),
+    ] = None,
     project: Annotated[
         str | None,
         typer.Option(
@@ -744,12 +761,22 @@ def config_set(
         ),
     ] = None,
 ) -> None:
-    """Set the default model and/or effort for a tier, globally or for one project."""
+    """Set the default model and/or effort for a tier, or the model, effort and advisor for a
+    role (`--role`), globally or for one project. A role's values win over its role file's
+    and the tier's."""
+    if (tier is None) == (role is None):
+        raise fail("name a tier or --role, not both" if tier else "name a tier or --role")
+    if advisor is not None and role is None:
+        raise fail("--advisor needs --role: the tiers name no advisor")
     o = orch()
     try:
         data = o.settings(project)
-        values = data.setdefault(tier, {}).setdefault(provider, {})
-        for key, value in (("model", model), ("effort", effort)):
+        if role is not None:
+            per_provider = data.setdefault(ROLE_MODELS, {}).setdefault(role, {})
+        else:
+            per_provider = data.setdefault(tier, {})
+        values = per_provider.setdefault(provider, {})
+        for key, value in (("model", model), ("effort", effort), ("advisor", advisor)):
             if value is not None:
                 values[key] = value
         o.update_settings(data, project)
@@ -1231,6 +1258,13 @@ def spawn(
             ' "-chrome" off; comma-separated.',
         ),
     ] = None,
+    plan: Annotated[
+        bool,
+        typer.Option(
+            "--plan",
+            help=f"Plan first, in plan mode; you review the plan with `{CLI} decide` (Claude).",
+        ),
+    ] = False,
 ) -> None:
     """Start a new agent on a task and return immediately."""
     try:
@@ -1242,7 +1276,7 @@ def spawn(
         agent, run = o.spawn(
             project, task, name=name, role=role, provider=provider, model=model, effort=effort,
             worktree=worktree, share_with=share, base=base, after=after, permission=permission,
-            capabilities=own, granter=calling_agent(o) if own else None,
+            capabilities=own, granter=calling_agent(o) if own else None, plan=plan,
         )  # fmt: skip
     except OrchestratorError as exc:
         raise fail(exc) from None
@@ -1745,6 +1779,66 @@ def list_roles() -> None:
     for role in roles.available():
         flags = ("lead " if role.lead else "") + ("worktree" if role.worktree else "checkout")
         typer.echo(f"{role.name:<13} {flags:<14} {role.description}")
+
+
+# -- workflows ------------------------------------------------------------------
+
+workflow_app = typer.Typer(
+    no_args_is_help=True,
+    rich_markup_mode=MARKUP,
+    help="Workflows: per task, the roles and their models, the team, the message bus, gates,"
+    " review and finish. Looked up in the repo's .agents/workflows/, then ~/.agents/workflows/,"
+    " then the built-in ones.",
+)
+app.add_typer(workflow_app, name="workflow")
+WorkflowProject = Annotated[
+    str | None,
+    typer.Option("--project", "-p", help="Look in this project's .agents/workflows/ first."),
+]
+
+
+@workflow_app.command("list")
+def workflow_list(project: WorkflowProject = None) -> None:
+    """List the workflows the lookup finds, and the files that failed to load."""
+    try:
+        found, problems = orch().workflows(project)
+    except OrchestratorError as exc:
+        raise fail(exc) from None
+    for workflow in found:
+        typer.echo(f"{workflow.name:<16} {workflow.origin:<9} {one_line(workflow.description, 80)}")
+    for problem in problems:
+        typer.secho(f"broken: {problem.file}: {problem.reason}", fg=typer.colors.RED, err=True)
+
+
+def yaml_value(value: object) -> str:
+    return str(value).lower() if isinstance(value, bool) else str(value)
+
+
+@workflow_app.command("show")
+def workflow_show(name: str, project: WorkflowProject = None) -> None:
+    """Show a workflow as the lookup resolves it, after validation."""
+    try:
+        workflow = orch().workflow(name, project)
+    except OrchestratorError as exc:
+        raise fail(exc) from None
+    typer.secho(f"{workflow.name} ({workflow.origin}: {workflow.source})", bold=True)
+    typer.echo(workflow.description)
+    typer.echo("roles:")
+    for role, values in workflow.roles.items():
+        setup = " ".join(
+            f"{key}={values[key]}" for key in ("model", "effort", "advisor") if key in values
+        )
+        extras = " ".join(
+            f"{key}={','.join(values[key])}" for key in ("tools", "skills") if values.get(key)
+        )
+        typer.echo(f"  {role:<14} {setup} {extras}".rstrip())
+    for section in ("team", "messaging", "gates", "review", "finish"):
+        values = getattr(workflow, section)
+        if values:
+            pairs = " ".join(f"{key}={yaml_value(value)}" for key, value in values.items())
+            typer.echo(f"{section}: {pairs}")
+    if workflow.allow_weaker_lead:
+        typer.echo("allow_weaker_lead: true")
 
 
 # -- capabilities ---------------------------------------------------------------

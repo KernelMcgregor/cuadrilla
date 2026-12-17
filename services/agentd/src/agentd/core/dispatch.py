@@ -7,9 +7,21 @@ import json
 import re
 import uuid
 from dataclasses import replace
+from pathlib import Path
 from typing import Any, Protocol
 
-from .. import config, ownership_guard, providers, roles, settings
+from .. import (
+    config,
+    ownership_guard,
+    plans,
+    providers,
+    roles,
+    settings,
+    skill_routing,
+    task_workflow,
+    workflows,
+)
+from .. import skills as skill_registry
 from ..errors import OrchestratorError
 from ..models import COMPACT, MESSAGE, NOTIFICATION, NOTIFY_MODES, Agent, Project, Run, RunStatus
 from ..store import ANYONE, Store
@@ -43,6 +55,9 @@ class Facade(Protocol):
         capabilities: dict[str, bool] | None = None,
         granter: Agent | None = None,
         owned_paths: list[str] | None = None,
+        skills: list[str] | None = None,
+        skill_tags: list[str] | None = None,
+        plan: bool = False,
     ) -> Agent: ...
 
     def send(
@@ -106,6 +121,10 @@ def create_agent(
     capabilities: dict[str, bool] | None = None,
     granter: Agent | None = None,
     owned_paths: list[str] | None = None,
+    skills: list[str] | None = None,
+    skill_tags: list[str] | None = None,
+    plan: bool = False,
+    workflow: str | None = None,
 ) -> Agent:
     """Register an agent. Its worktree is created lazily, when its first run starts.
 
@@ -115,12 +134,44 @@ def create_agent(
     `owned_paths`: the only paths, relative to its working directory, that the agent's
     file-writing tools may change (ownership_guard.py); None: the role's `owns`, or no
     restriction. With a role that owns paths it may only narrow them. Refused on a provider
-    that cannot enforce them."""
+    that cannot enforce them.
+    `skills`, `skill_tags`: the skills the lead chose for the agent, by name and by tag. An
+    agent with owned paths or either of them gets only the skills of its slice
+    (skill_routing.py); any other agent gets every skill.
+    `plan`: its turns run in plan mode until its plan is approved (plans.py). Refused on a
+    provider that cannot hold a plan for review.
+    `workflow`: a lead's, by name (workflows.py); a lead without one takes the workflow of
+    the task it is started in, else the built-in `default`. A workflow with `gates.plan`
+    starts its lead in plan mode, on a provider that can hold a plan for review. Its role
+    comes from the task's roles, generated from the workflow (task_workflow.py), when it has
+    them."""
     project = orch.project(project_name)
+    parent = orch.agent(parent_id) if parent_id else None
+    task_roles = task_workflow.roles_dir(orch.store, parent) if parent else None
+    if parent:
+        try:
+            task_workflow.check_team(orch.store, parent, role, model, project.path)
+        except (ValueError, workflows.WorkflowError) as exc:
+            raise OrchestratorError(str(exc)) from None
     try:
-        role_def = roles.load(role, project.path)
+        role_def = roles.load(role, project.path, task_roles)
     except KeyError as exc:
         raise OrchestratorError(str(exc.args[0])) from None
+    if workflow and not role_def.lead:
+        raise OrchestratorError(f"only a lead runs a workflow, and '{role}' is not a lead role")
+    gates = task_workflow.Gates()
+    if role_def.lead:
+        workflow = workflow or (task_workflow.workflow_name(orch.store, parent) if parent else None)
+        try:
+            gates = task_workflow.Gates.of(
+                workflows.find(workflow or task_workflow.DEFAULT, project.path).gates
+            )
+        except workflows.WorkflowError as exc:
+            if workflow:
+                raise OrchestratorError(str(exc)) from None
+            # The built-in default replaced by a broken file: the lead's first turn says why.
+    if not skills and not skill_tags:
+        skills = role_def.skills or None
     choice = availability.choose(
         provider,
         [
@@ -138,8 +189,13 @@ def create_agent(
         allowed = ", ".join(providers.get(provider_name).efforts)
         raise OrchestratorError(f"{provider_name} has no effort '{effort}' (use: {allowed})")
     owned = _owned(owned_paths, role_def, provider_name)
-    if parent_id:
-        orch.agent(parent_id)
+    routing = _routing(project.path, owned, skills, skill_tags)
+    # The workflow's plan gate: the lead plans first, for the owner's approval, on a provider
+    # that can hold a plan for review (on another one it starts without the gate).
+    if role_def.lead and gates.plan and not plan:
+        plan = getattr(providers.get(provider_name), "reviews_plans", False)
+    if plan:
+        check_reviews_plans(provider_name)
     draft = Agent(id="", project=project.name, name="", role=role, provider=provider_name, cwd="")
     own = grants.granted(orch, draft, capabilities or {}, granter)
 
@@ -170,12 +226,36 @@ def create_agent(
             permission=permission,
             capabilities=json.dumps(own) if own else None,
             owned_paths=json.dumps(owned) if owned is not None else None,
+            skills=json.dumps(routing.chosen) if routing is not None else None,
+            plan_state=plans.PLANNING if plan else None,
+            workflow=workflow if role_def.lead else None,
         )
     )
     agent = _noted(agent, choice.note)
     if unsupported := grants.unsupported_note(provider_name, own, orch.store):  # the runner too
         agent.provider_note = "; ".join(filter(None, (agent.provider_note, unsupported)))
+    if routing is not None and routing.dropped:
+        dropped = f"skills past the limit of {skill_routing.LIMIT}, not routed: " + ", ".join(
+            routing.dropped
+        )
+        agent.provider_note = "; ".join(filter(None, (agent.provider_note, dropped)))
     return agent
+
+
+def _routing(
+    project_path: str,
+    owned: list[str] | None,
+    names: list[str] | None,
+    tags: list[str] | None,
+) -> skill_routing.Routing | None:
+    """The skills of the agent's slice; None for an agent without a slice (every skill)."""
+    if owned is None and not names and not tags:
+        return None
+    registry = skill_registry.scan(Path(project_path))
+    try:
+        return skill_routing.choose(registry, owned or (), tags or (), names or ())
+    except ValueError as exc:
+        raise OrchestratorError(str(exc)) from None
 
 
 def _owned(paths: list[str] | None, role_def: roles.Role, provider_name: str) -> list[str] | None:
@@ -209,6 +289,14 @@ def check_enforces(provider_name: str) -> None:
     if not getattr(providers.get(provider_name), "enforces_ownership", False):
         raise OrchestratorError(
             f"{provider_name} cannot enforce owned paths; use a provider that can (claude)"
+        )
+
+
+def check_reviews_plans(provider_name: str) -> None:
+    """Refuse a provider that cannot hold a plan for review, for an agent in plan review."""
+    if not getattr(providers.get(provider_name), "reviews_plans", False):
+        raise OrchestratorError(
+            f"{provider_name} cannot hold a plan for review; use a provider that can (claude)"
         )
 
 

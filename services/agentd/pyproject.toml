@@ -33,7 +33,9 @@ classifiers = [
 ]
 dependencies = [
     "anyio>=4.16.0",
+    "jsonschema>=4.26.0",
     "mcp>=2.3.0",
+    "pyyaml>=6.0.4",
     "starlette>=1.10.0",
     "typer>=0.29.0",
     "uvicorn>=0.54.0",

@@ -312,8 +312,12 @@ def test_a_failed_last_turn_is_not_shown_as_idle_while_children_work(
 def test_ps_keeps_columns_aligned_with_two_digit_counts(orch: Orchestrator, project: str) -> None:
     lead = orch.create_agent(project, name="boss", role="lead", worktree=False)
     plain = orch.create_agent(project, name="plain", worktree=False)
-    for n in range(12):
-        child = orch.create_agent(project, name=f"kid{n}", worktree=False, parent_id=lead.id)
+    # All created first: past the workflow's team limit only while they are idle.
+    kids = [
+        orch.create_agent(project, name=f"kid{n}", worktree=False, parent_id=lead.id)
+        for n in range(12)
+    ]
+    for child in kids:
         orch.store.add_run(child.id, "work")
     for n in range(11):
         orch.store.add_run(lead.id, f"message {n}")

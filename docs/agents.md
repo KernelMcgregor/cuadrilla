@@ -31,7 +31,7 @@ can act on every project.
 | `set_project_provider(project, provider)` | the provider of a project's new agents; it must be available, existing agents keep theirs (orchestrator only) |
 | `remove_project(project, confirm)` | unregister a project with its settings, budget, board items, decisions and messages; archived agents with safe work deleted only with `confirm`: their ids, as the first reply names them (orchestrator only) |
 | `list_roles(project)` | roles available, with `lead` and `worktree` flags |
-| `spawn_agent(task, project, name, role, provider, model, effort, worktree, share_worktree_with, base, after, output_schema, freeform, notify, capabilities, owned_paths)` | start an agent; returns at once |
+| `spawn_agent(task, project, name, role, provider, model, effort, worktree, share_worktree_with, base, after, output_schema, freeform, notify, capabilities, owned_paths, skills, skill_tags, plan)` | start an agent; returns at once; `plan`: it plans first and you review the plan ([plans.md](plans.md)) |
 | `ask_project_lead(project, message, notify, provider)` | message a project's lead, creating it; `provider` applies to a new lead only (orchestrator only) |
 | `send_message(agent_id, message, after, output_schema, freeform, notify, capabilities)` | follow-up to an agent; queued if busy |
 | `withdraw_message(run_id, replacement)` | withdraw a message you sent that has not started, or replace its text |
@@ -45,6 +45,7 @@ can act on every project.
 | `list_team()` | whom you may message, with role, status and parent (every agent) |
 | `archive_agent(agent_id, confirm, restore)` | archive (unmerged work only with `confirm`), or restore |
 | `request_decision(question, options, recommendation, item)` | ask the owner (headless lead roles only); `item`: the board item it blocks |
+| `review_plan(agent_id, choice, comments)` | answer the plan of a worker you started with `plan`: `Approve`, `Approve with my edits` or `Keep planning` ([plans.md](plans.md#answering)) |
 | `withdraw_decision(decision_id)` | close an open decision: your own; a lead also its project's, the orchestrator any |
 | `list_board(project, state, live)` | the project's task board, shortened to fit; `live` adds agent and git status |
 | `add_board_item(project, title, description, state)` | add an item |
@@ -96,15 +97,18 @@ which `read_inbox` reads. Who may message whom (the caller is the agent in `ORCH
 
 - every agent: its parent and the agents with the same parent;
 - a lead, as well: every agent below it;
+- in a task whose workflow sets `messaging.scope: task`, every agent of the task
+  ([workflows.md](workflows.md#message-bus));
 - never an agent of another project, nor the orchestrator, and never yourself.
 
 `list_team` lists exactly these agents. A message outside them is refused.
 
-- **Body:** at most 2,000 characters. A longer one is refused; write it to a file under
-  `.agents/notes/` and send its path as `attachment`.
+- **Body:** at most 2,000 characters, or the task workflow's `messaging.cap_chars`. A longer
+  one is refused; write it to a file under `.agents/notes/` and send its path as `attachment`.
 - **Blocking:** `blocking=true` marks a message whose answer the sender needs to go on. An agent
-  that is not a lead may send 5 (withdrawn ones not counted); the sixth is refused with the
-  advice to send it queued or ask its lead. Leads have no such budget.
+  that is not a lead may send 5, or the task workflow's `messaging.blocking_budget` (withdrawn
+  ones not counted); one more is refused with the advice to send it queued or ask its lead.
+  Leads have no such budget.
 - **Contract:** `contract=true` marks a message that fixes an interface others rely on.
 
 Delivery:
@@ -179,6 +183,10 @@ write its own identity file.
   paths only. Limit: commands run through Bash are not checked. A role with `owns` (the
   packaged `curator`) gives its agents owned paths without this option, which may then only
   narrow them ([configuration.md](configuration.md#owned-paths)).
+- **`skills`**, **`skill_tags`**: comma-separated skill names (`"renderer-change,check"`) and
+  tags (`"ui,tests"`). An agent with owned paths or either of these gets only the skills of
+  its slice, at most 8, preloaded into its system prompt; the reply's `skills` lists them
+  ([skill routing](configuration.md#skill-routing)).
 - **`output_schema`**: the final answer follows a JSON Schema and is returned as `structured`
   data. Without one, `spawn_agent` and `send_message` use the role's schema (compact, fixed
   fields for worker, planner, reviewer, tester; prose for the lead roles); `freeform: true`
@@ -218,7 +226,8 @@ running.
   the rest counted in `contract_more`) and `blocking_budget_spent` once it has sent all its
   blocking messages. The digest counts against the agent's 4000 characters. Every one of these
   messages is written in full to `messages.md` in the notification turn's log directory, named
-  in `messages_log`.
+  in `messages_log`. A lead whose task's workflow sets `messaging.digest: false` gets no
+  digests, only `messages_log`.
 
 ## Task board
 
@@ -287,6 +296,10 @@ message restores an archived agent; if the agent was deleted, the decision close
 answer, with a note. Removing a project deletes all of its decisions, open and closed. A
 waiting decision also triggers a desktop notification (see
 [configuration.md](configuration.md#desktop-notifications-desktop_notifications)).
+
+An agent started with `plan` asks for a plan review the same way: a decision whose options
+are `Approve`, `Approve with my edits` and `Keep planning`, answered with `openfleet decide`
+([plans.md](plans.md)).
 
 ## Archiving
 

@@ -1,10 +1,12 @@
 """The message bus as agents use it (the MCP tools post_message, read_inbox, list_team):
 who may message whom (access.team) and the limits on a message. messages.py stores them.
 
-A body is at most MAX_BODY characters: anything longer goes in a file under `.agents/notes/`
-whose path the message carries. An agent that is not a lead may send BLOCKING_BUDGET
-blocking messages (withdrawn ones not counted); a worker is spawned for one task, so the
-budget is the worker's. Leads have none.
+A body is at most the task's cap of characters (messages.MAX_BODY by default): anything
+longer goes in a file under `.agents/notes/` whose path the message carries. An agent that is
+not a lead may send the task's budget of blocking messages (messages.BLOCKING_BUDGET by
+default; withdrawn ones not counted); a worker is spawned for one task, so the budget is the
+worker's. Leads have none. The task's workflow sets both, and the scope, within safe bounds
+(task_workflow.Messaging).
 
 A queued message waits for the recipient's next turn (Store.claim_inbox, runner.execute); a
 blocking one also queues a turn for it (dispatch.send), after any turn it is running. A
@@ -16,17 +18,15 @@ from __future__ import annotations
 import json
 from typing import Any, Protocol
 
-from .. import messages
+from .. import messages, task_workflow
 from ..errors import OrchestratorError
 from ..models import Agent, Run, RunStatus
 from ..store import Store
 from ..timeline import AgentRuns
 from . import access
 
-MAX_BODY = 2000
 TEAM_LINES = 20  # members listed in the system prompt; list_team has the rest
 OWNED_SHOWN = 5  # owned paths shown per member
-BLOCKING_BUDGET = messages.BLOCKING_BUDGET
 NOTES_DIR = ".agents/notes/"
 
 
@@ -64,11 +64,14 @@ def post(
     if recipient.id not in {member.id for member in access.team(orch, sender)}:
         raise OrchestratorError(
             f"agent '{recipient.id}' is not on your team: you may message your parent, the"
-            " agents with the same parent and, as a lead, the agents below you (list_team)"
+            " agents with the same parent and, as a lead, the agents below you (list_team);"
+            " a task's workflow can widen this to the whole task (messaging.scope: task)"
         )
-    if isinstance(body, str) and len(body) > MAX_BODY:
+    policy = task_workflow.messaging(orch.store, sender)
+    if isinstance(body, str) and len(body) > policy.cap_chars:
         raise OrchestratorError(
-            f"the body is {len(body)} characters, at most {MAX_BODY} characters are allowed:"
+            f"the body is {len(body)} characters, at most {policy.cap_chars} characters are"
+            " allowed:"
             f" write it to a file under {NOTES_DIR} and send its path as `attachment`"
         )
     mode = messages.BLOCKING if blocking else messages.QUEUED
@@ -77,11 +80,11 @@ def post(
     if (
         blocking
         and not access.is_lead(orch, sender)
-        and messages.sent_count(orch.store, sender.id, messages.BLOCKING) >= BLOCKING_BUDGET
+        and messages.sent_count(orch.store, sender.id, messages.BLOCKING) >= policy.blocking_budget
     ):
         raise OrchestratorError(
-            f"you have sent your {BLOCKING_BUDGET} blocking messages for this task: send it"
-            " queued (blocking=false), or ask your lead instead"
+            f"you have sent your {policy.blocking_budget} blocking messages for this task:"
+            " send it queued (blocking=false), or ask your lead instead"
         )
     lead = _lead_instead(orch, sender, recipient) if blocking else None
     if lead is not None and isinstance(body, str):
@@ -169,12 +172,13 @@ def team_prompt(store: Store, agent: Agent) -> str:
         lines.append(f"- and {len(team) - TEAM_LINES} more (list_team)")
     if agent.owned_paths:
         lines.append(f"You own {', '.join(json.loads(agent.owned_paths))}: edit nothing else.")
+    bus = task_workflow.messaging(store, agent)
     lines += [
         "post_message sends; a message reaches its recipient at the start of its next turn,"
         " read_inbox reads what waits for you.",
-        f"A body is at most {MAX_BODY} characters: longer goes in a file under {NOTES_DIR},"
+        f"A body is at most {bus.cap_chars} characters: longer goes in a file under {NOTES_DIR},"
         " its path as `attachment`.",
-        f"`blocking` only when you cannot go on without the answer (workers: {BLOCKING_BUDGET}"
+        f"`blocking` only when you cannot go on without the answer (workers: {bus.blocking_budget}"
         " per task); `contract` when it fixes an interface others rely on.",
     ]
     return "\n".join(lines)

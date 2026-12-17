@@ -20,6 +20,11 @@ The scenario words of the prompt:
 - `FAIL`: ends with an error result (`boom`).
 - a prompt that starts with `/compact`: a manual compaction (48450 -> 901 tokens) and an
   empty result.
+- `PLAN` (Claude): calls ExitPlanMode with PLAN_TEXT: runs the PreToolUse hooks of
+  `--settings` that match it, as the CLI does, and answers with `hook <exit code>: <stderr>`
+  of each; `PLAN_PARTIAL`: the same with a plan without its `## Tests` section; with
+  `FAIL` as well, the turn then ends with an error result. Without `--permission-prompt-tool`
+  it answers that ExitPlanMode is disabled and runs no hook, as Claude Code 2.1.330 does.
 Any other prompt is answered with `done: <prompt>`.
 
 The agent's actions, one per line of the prompt (a dialect that has them, see engine.py), in

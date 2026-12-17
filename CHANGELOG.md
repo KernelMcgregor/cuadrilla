@@ -14,6 +14,64 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   (`.agents/identity/<agent-id>.md`: its role, owned paths and current focus) is given back
   at the start of every session, so it survives a compaction
   ([agents.md](docs/agents.md#team-and-identity)).
+- Leads size their team with a built-in `lead-task` skill, preloaded on every lead's turn in
+  any project: read the issue, the knowledge base and memory; one worker for small work, two
+  or three on separate paths for large work; owned paths, done conditions and contract files
+  per slice; the workflow's worker model by default and `hard-worker` only for hard slices;
+  the plan with why each agent exists; and a brief template for each worker. A project's own
+  `lead-task` replaces it. The lead's `## Workflow` section now states the team limits, and,
+  without a plan gate, the file the plan goes to.
+- Per-role models in the settings. `openfleet config set --role ROLE` sets a role's model,
+  effort and Claude advisor per provider, globally or with `-p` for one project, without copying
+  the role file; the values win over the role file's and the tier's. `openfleet config show`
+  lists them and the dashboard's Settings window has a Per role tab
+  ([configuration.md](docs/configuration.md#per-role-models-role_models)).
+- Skill routing. A sub-agent with owned paths, or skills or tags named in `spawn_agent`'s new
+  `skills` and `skill_tags`, starts with at most 8 skills that fit its slice (by their `paths`,
+  then tags, then name), preloaded into its system prompt; with Claude Code every other skill
+  is hidden from it. Each turn logs the routed skills' size against every skill's, and each
+  skill an agent invokes is logged ([configuration.md](docs/configuration.md#skill-routing)).
+- A vendored skill routed to a Claude agent comes with its set's `[claude.<skill>]` table from
+  `vendor.toml` merged into its frontmatter; other providers get the skill as it is. The
+  skill registry lists the table as `claude_overlay`, and a bad one under `problems`
+  ([configuration.md](docs/configuration.md#skill-registry)).
+- Leads start each turn with superpowers' `using-superpowers` skill preloaded, when the project
+  can route it (a reviewed vendored copy, or a repo or user one); workers never get it
+  ([configuration.md](docs/configuration.md#skill-routing)).
+- Workflow files: YAML files in a repo's `.agents/workflows/`, in `~/.agents/workflows/` or
+  built in that set a task's roles and models, team, message bus policy, gates, review and
+  finish, checked against a JSON Schema when they load. An unknown model, a lead weaker than
+  its workers, the message bus turned off and a team of zero fail with a clear message.
+  `openfleet workflow list` and `openfleet workflow show NAME` list and check them. A built-in
+  `default` workflow ships. Choosing a workflow for a task comes later.
+- A task runs its workflow's roles. A lead's first turn writes them into
+  `.agents/tasks/<task>/roles/`, and the task's agents on Claude run with the workflow's
+  model, effort, advisor, tools and skills; an edited role file there is kept. A lead with no
+  workflow runs the built-in `default`: an Opus lead at high effort, and Sonnet workers with
+  an Opus advisor ([workflows.md](docs/workflows.md#at-run-time)).
+- Team limits. `spawn_agent` refuses a sub-agent past the workflow's `team.max_subagents`
+  running at once, and, when `team.hard_slice_worker` is false, a `hard-worker` or a model
+  stronger than the workflow's worker, saying why
+  ([workflows.md](docs/workflows.md#team-limits)).
+- Message bus settings from the workflow. A task's `messaging.cap_chars`,
+  `messaging.blocking_budget`, `messaging.scope` (`task` lets any agent of the task message any
+  other) and `messaging.digest` apply to its agents, held within safe bounds
+  ([workflows.md](docs/workflows.md#message-bus)).
+- Workflow gates. A lead whose workflow sets `gates.plan` starts in plan mode, and its plan
+  waits for your approval; the built-in `default` does, so a new Claude lead now plans first.
+  The lead's system prompt states `gates.questions` (`wait` or `assume`) and `gates.pr` (ask
+  you with `request_decision` before a pull request)
+  ([workflows.md](docs/workflows.md#gates)).
+- Finishing as the workflow says. With `finish.commits: lead` (the default) the agents that
+  share the lead's worktree may not commit: on Claude a hook refuses `git commit`. The lead's
+  system prompt states whether it opens a pull request (`finish.pr`) and starts the curator
+  (`finish.curator`); with `finish.curator: false`, `spawn_agent` refuses the curator
+  ([workflows.md](docs/workflows.md#finish)).
+- Plan review. `openfleet spawn --plan` (and `spawn_agent(plan: true)`) has an agent plan
+  first, in Claude Code's plan mode. Its plan, with the required sections, goes to
+  `.agents/tasks/<task>/plans/`, and you approve it, approve it with your edits, or send it
+  back with comments that quote its lines (`openfleet decide`). A lead reviews its workers'
+  plans with `review_plan` ([plans.md](docs/plans.md)).
 - Messaging for every agent. Every agent now gets the `orch` MCP server; one that is not a
   lead sees only the new `post_message`, `read_inbox` and `list_team` tools. An agent may
   message its parent and siblings, and a lead every agent below it; a body is at most 2,000
@@ -225,6 +283,9 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   launcher has a shorter `PATH`.
 - A second `spartito app` started while the first one's window is still starting is answered
   and its target shown, instead of waiting 5 seconds for "the window did not answer".
+- Plan review works with a real Claude Code (checked with 2.1.330). Run with `claude -p`, the
+  CLI offers no `ExitPlanMode`, so an agent's plan never reached review; a planning turn now
+  runs with `--permission-prompt-tool stdio`, which brings the tool back.
 - Stopping a lead just after it answered keeps the answer: the turn ends `done`, not
   `stopped`. A stop that came while the runner was still handling the answer (on a busy
   machine, while it looked up the turn's processes) dropped it.

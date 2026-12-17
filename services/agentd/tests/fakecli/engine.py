@@ -7,7 +7,8 @@ A dialect module defines `Dialect(argv)` with:
 - `session()`, `compaction(trigger, pre, post)`, `result(text, error, usage)`: the CLI's
   output lines (dicts) for these events; `usage` has the keys of TOKENS (see __init__).
 Optional: `command()`, the exit code of a call that is no turn (it has answered it; None: a
-turn), `exit_code`, the turn's (default 0), and the agent's actions of a turn (see __init__):
+turn), `exit_code`, the turn's (default 0), `scenario(words)`, output lines and the answer
+of a scenario of its own (None: none), and the agent's actions of a turn (see __init__):
 `call_tool(name, arguments)` and `edit(path)`, each returning one line of outcome, and
 `finish()`, called after them.
 """
@@ -77,7 +78,12 @@ def main() -> None:
                 "cache_creation_tokens": n // 2,
                 "cost_usd": n / 100000,
             }
-    if prompt.startswith("/compact"):
+    played = cli.scenario(words) if hasattr(cli, "scenario") else None
+    if played is not None:
+        lines, answer = played
+        emit(lines)
+        emit(cli.result(answer, "FAIL" in words, usage))
+    elif prompt.startswith("/compact"):
         emit(cli.compaction("manual", 48450, 901))
         emit(cli.result("", False, usage))
     elif "FAIL" in words:

@@ -7,11 +7,17 @@ names and effort levels are provider-specific:
     {"worker": {"claude": {"model": "haiku", "effort": "low"}, "codex": {"model": "gpt-6-luna"}}}
 
 Precedence for one turn, first hit wins:
-    explicit value on the agent -> the role's model or effort -> project setting
+    explicit value on the agent -> a task's workflow role -> the project's `role_models`
+    -> the global `role_models` -> the role file's model or effort -> project setting
     -> global setting -> nothing (the CLI's own default)
 
+`role_models` sets a role's model, effort and Claude's advisor per provider, without
+copying the role file:
+
+    {"explorer": {"claude": {"model": "haiku", "effort": "low", "advisor": "opus"}}}
+
 The role's values (its file: project, home, packaged; roles.py) count only for agents of
-the role's provider. The role alone names Claude's advisor model (resolve).
+the role's provider. The advisor comes from `role_models` and the role (resolve).
 
 Values are resolved when a turn starts, so a changed setting applies to an existing
 agent's next message.
@@ -48,6 +54,10 @@ from .store import Store
 TIERS = ("orchestrator", "lead", "worker")
 GLOBAL = ""
 FIELDS = ("model", "effort")
+ROLE_MODELS = "role_models"
+ROLE_FIELDS = (*FIELDS, "advisor")
+ADVISOR_PROVIDER = "claude"  # the only CLI with an advisor tool (providers/claude.py)
+WORKFLOW_PROVIDER = "claude"  # the provider whose models workflows name (workflows.py)
 ARCHIVE_AFTER = "archive_after_hours"
 ARCHIVE_AFTER_DEFAULT = 24.0
 KEEP_AWAKE = "keep_awake"
@@ -64,20 +74,21 @@ ROLE_CAPABILITIES = capabilities.ROLE_SETTING
 MODEL_MAX_CHARS = 200
 
 
-def check_model(value: Any) -> str:
+def check_model(value: Any, what: str = "model") -> str:
     """A model name an agent may be set to: any name the provider might accept, but one
-    safe as the single argument after `--model`/`-m`. Raises ValueError."""
+    safe as the single argument after `--model`/`-m` (or `--advisor`); `what` names it in
+    the error. Raises ValueError."""
     if not isinstance(value, str):
-        raise ValueError("model must be a string (or null to inherit)")
+        raise ValueError(f"{what} must be a string (or null to inherit)")
     shown = repr(value[:40] + ("…" if len(value) > 40 else ""))
     if not value:
-        raise ValueError("model must not be empty; clear it to inherit the default instead")
+        raise ValueError(f"{what} must not be empty; clear it to inherit the default instead")
     if len(value) > MODEL_MAX_CHARS:
-        raise ValueError(f"model {shown} is too long (at most {MODEL_MAX_CHARS} characters)")
+        raise ValueError(f"{what} {shown} is too long (at most {MODEL_MAX_CHARS} characters)")
     if any(char.isspace() for char in value) or not value.isprintable():
-        raise ValueError(f"model {shown} must be one word, without spaces or control characters")
+        raise ValueError(f"{what} {shown} must be one word, without spaces or control characters")
     if value.startswith("-"):
-        raise ValueError(f"model {shown} must not start with '-'")
+        raise ValueError(f"{what} {shown} must not start with '-'")
     return value
 
 
@@ -209,6 +220,10 @@ def clean(data: Any) -> dict[str, Any]:
             if per_provider is not None and (per_role := capabilities.clean_roles(per_provider)):
                 result[ROLE_CAPABILITIES] = per_role
             continue
+        if tier == ROLE_MODELS:
+            if per_provider is not None and (per_role := clean_role_models(per_provider)):
+                result[ROLE_MODELS] = per_role
+            continue
         if tier in SWITCHES:
             on = on_off(per_provider, tier)
             if on is not None:
@@ -216,47 +231,93 @@ def clean(data: Any) -> dict[str, Any]:
             continue
         if tier not in TIERS:
             raise ValueError(f"unknown tier '{tier}' (use: {', '.join(TIERS)})")
-        for provider_name, values in (per_provider or {}).items():
-            try:
-                provider = providers.get(provider_name)
-            except KeyError as exc:
-                raise ValueError(exc.args[0]) from None
-            kept = {
-                key: str(values[key]).strip()
-                for key in FIELDS
-                if str((values or {}).get(key) or "").strip()
-            }
-            where = f"{tier}/{provider_name}"
-            if "model" in kept:
-                try:
-                    check_model(kept["model"])
-                except ValueError as exc:
-                    raise ValueError(f"{where}: {exc}") from None
-            effort = kept.get("effort")
-            if effort and effort not in provider.efforts:
-                raise ValueError(
-                    f"{where}: {provider_name} has no effort '{effort}'"
-                    f" (use: {', '.join(provider.efforts)})"
-                )
-            if kept:
-                result.setdefault(tier, {})[provider_name] = kept
+        if kept := clean_providers(per_provider, tier, FIELDS):
+            result[tier] = kept
     return result
 
 
+def clean_providers(
+    per_provider: Any, where: str, fields: tuple[str, ...]
+) -> dict[str, dict[str, str]]:
+    """{provider: {field: value}} with empty values dropped. Raises ValueError."""
+    if per_provider is not None and not isinstance(per_provider, dict):
+        raise ValueError(f"{where} must be an object of providers")
+    result = {}
+    for provider_name, values in (per_provider or {}).items():
+        try:
+            provider = providers.get(provider_name)
+        except KeyError as exc:
+            raise ValueError(exc.args[0]) from None
+        kept = {
+            key: str(values[key]).strip()
+            for key in fields
+            if str((values or {}).get(key) or "").strip()
+        }
+        place = f"{where}/{provider_name}"
+        for key in ("model", "advisor"):
+            if key in kept:
+                try:
+                    check_model(kept[key], key)
+                except ValueError as exc:
+                    raise ValueError(f"{place}: {exc}") from None
+        effort = kept.get("effort")
+        if effort and effort not in provider.efforts:
+            raise ValueError(
+                f"{place}: {provider_name} has no effort '{effort}'"
+                f" (use: {', '.join(provider.efforts)})"
+            )
+        if "advisor" in kept and provider_name != ADVISOR_PROVIDER:
+            raise ValueError(f"{place}: only Claude has an advisor")
+        if kept:
+            result[provider_name] = kept
+    return result
+
+
+def clean_role_models(value: Any) -> dict[str, dict[str, dict[str, str]]]:
+    """A `role_models` setting to store: {role: {provider: {model, effort, advisor}}}.
+    Raises ValueError."""
+    if not isinstance(value, dict):
+        raise ValueError(f"{ROLE_MODELS} must be an object of role names")
+    result = {}
+    for role, per_provider in value.items():
+        if not isinstance(role, str) or not role.strip():
+            raise ValueError(f"{ROLE_MODELS}: role names must be non-empty strings")
+        if kept := clean_providers(per_provider, f"{ROLE_MODELS}.{role}", ROLE_FIELDS):
+            result[role] = kept
+    return result
+
+
+def role_entry(scope: dict[str, Any], role: str, provider: str) -> dict[str, str]:
+    """A scope's `role_models` values for a role and provider; only the readable ones, so
+    that a value another version stored fails no turn."""
+    entry: Any = scope.get(ROLE_MODELS)
+    for key in (role, provider):
+        entry = entry.get(key) if isinstance(entry, dict) else None
+    if not isinstance(entry, dict):
+        return {}
+    return {key: entry[key] for key in ROLE_FIELDS if isinstance(entry.get(key), str)}
+
+
 def resolve(store: Store, agent: Agent, role: Role) -> dict[str, str | None]:
-    """The model, effort and advisor an agent's next turn runs with. The role's values win
-    over the tier settings, and only for agents of the role's provider (any agent when it
-    names none): a model name means nothing to another provider's CLI. The advisor comes
-    from the role alone."""
+    """The model, effort and advisor an agent's next turn runs with. The `role_models`
+    settings and then the role's values win over the tier settings; the role's only for
+    agents of the role's provider (any agent when it names none): a model name means nothing
+    to another provider's CLI. A role generated from a workflow (task_workflow.py) names
+    Claude models, so its values are for Claude agents only; it was picked for this one
+    task, so it also wins over `role_models`. The tiers name no advisor."""
     tier = tier_of(agent, role)
     scopes = [store.get_settings(agent.project)] if agent.project else []
     scopes.append(store.get_settings(GLOBAL))
-    own_role = role.provider in (None, agent.provider)
-    resolved: dict[str, str | None] = {}
-    for key in FIELDS:
-        value = getattr(agent, key) or (getattr(role, key) if own_role else None)
-        for scope in scopes:
-            value = value or scope.get(tier, {}).get(agent.provider, {}).get(key)
-        resolved[key] = value
-    resolved["advisor"] = role.advisor if own_role else None
-    return resolved
+    own_role = role.provider in (None, agent.provider) and (
+        role.workflow is None or agent.provider == WORKFLOW_PROVIDER
+    )
+    from_role = {key: getattr(role, key) for key in ROLE_FIELDS} if own_role else {}
+    layers: list[dict[str, Any]] = [{key: getattr(agent, key) for key in FIELDS}]
+    if role.workflow is not None:
+        layers.append(from_role)
+    layers += [role_entry(scope, role.name, agent.provider) for scope in scopes]
+    layers.append(from_role)
+    layers += [scope.get(tier, {}).get(agent.provider, {}) for scope in scopes]
+    return {
+        key: next((layer[key] for layer in layers if layer.get(key)), None) for key in ROLE_FIELDS
+    }

@@ -5,6 +5,7 @@
 - [Budgets](#budgets)
 - [Loadout](#loadout)
 - [Roles](#roles)
+- [Skill registry](#skill-registry)
 - [Providers and permissions](#providers-and-permissions)
 - [Environment variables](#environment-variables)
 - [Files](#files)
@@ -51,25 +52,51 @@ For each turn, the first value found applies:
 
 1. the agent's own value (`openfleet spawn --model/--effort`, the dashboard's new-agent form,
    `openfleet model`, the agent header in the dashboard);
-2. the role's `model` and `effort` frontmatter fields ([Roles](#roles)), only for agents of
+2. in a task, the role its workflow wrote ([workflows.md](workflows.md#at-run-time)), for
+   agents on Claude;
+3. the project's [per-role setting](#per-role-models-role_models) for the agent's role and
+   provider;
+4. the global per-role setting;
+5. the role's `model` and `effort` frontmatter fields ([Roles](#roles)), only for agents of
    the role's `provider` (any agent when the role names none): a model name means nothing to
    another provider's CLI;
-3. the project's setting for the agent's tier and provider;
-4. the global setting;
-5. nothing: the CLI's own default.
+6. the project's setting for the agent's tier and provider;
+7. the global setting;
+8. nothing: the CLI's own default.
 
 So a role that names a model runs on it whatever its tier says: the packaged `explorer` runs
-on Haiku while the worker tier is set to Sonnet. To change a role's model, override the role
-file, for one project in `<project>/.orch/roles/` or for every project in
-`~/.orchestrator/roles/`.
+on Haiku while the worker tier is set to Sonnet. Each field is looked up on its own: a
+per-role setting that names only a model leaves the effort to the role file or the tier.
+
+### Per-role models: `role_models`
+
+To change a role's model, effort or advisor, set it per role, globally or for one project,
+instead of copying the role file:
+
+```sh
+openfleet config set --role explorer --model sonnet
+openfleet config set --role reviewer --model sonnet --effort high --advisor opus
+openfleet config set --role tester --provider codex --model gpt-6-luna -p my-app
+openfleet config set --role reviewer --advisor ""          # clear one value
+```
+
+`--provider` is `claude` unless named, as for the tiers. The values are stored per role and
+provider:
+`{"explorer": {"claude": {"model": "haiku", "effort": "low", "advisor": "opus"}}}`. They are
+checked like the tier values, and only Claude takes an `advisor`. The role may be any role
+name, also one that exists in one project only. `openfleet config show` lists them, and the
+dashboard's Settings window has a **Per role** tab. A task's workflow still sets its own
+roles' values ([Precedence](#precedence)).
 
 ### The advisor
 
-A role's `advisor` field names a model for Claude Code's advisor tool: the agent runs on its
-own model and consults the advisor (normally a stronger model) when it needs a second
-opinion. openfleet passes it to Claude as `--advisor <model>`; Codex and OpenCode have no
-advisor and ignore it. Only the role sets it, for agents of the role's provider, and Claude
-Code itself leaves out an advisor that is less capable than the agent's model.
+The `advisor` names a model for Claude Code's advisor tool: the agent runs on its own model
+and consults the advisor (normally a stronger model) when it needs a second opinion. openfleet
+passes it to Claude as `--advisor <model>`; Codex and OpenCode have no advisor and ignore it.
+It comes from a task's workflow role, the [per-role settings](#per-role-models-role_models)
+or the role file's `advisor` field (for agents of the role's provider), in that order; the
+tiers name none. Claude Code itself leaves out an advisor that is less capable than the
+agent's model.
 
 Values are resolved when a turn starts, so a changed setting applies to existing agents from
 their next turn. `openfleet chat` uses the global Claude setting of the `orchestrator` tier;
@@ -97,6 +124,7 @@ starting with `-`.
 | key | command | scope | default |
 |---|---|---|---|
 | tier values (model and effort) | `openfleet config set <tier>` | global, project | none: the CLI's default |
+| `role_models` (model, effort and advisor per role) | `openfleet config set --role <role>` | global, project | none: the role file's |
 | `compact_at_tokens` | `openfleet config compact-at <tokens>` | global, project | `256000` |
 | `archive_after_hours` | `openfleet config archive-after <hours>` | global, project | `24` |
 | `keep_awake` | `openfleet config keep-awake on\|off` | global | `on` |
@@ -486,9 +514,12 @@ turn:
 
 A role is a Markdown file: frontmatter, then the prompt. Lookup order, first hit wins:
 
-1. `<project>/.orch/roles/<name>.md`
-2. `~/.orchestrator/roles/<name>.md`
-3. the packaged roles (`src/agentd/roles/`)
+1. for an agent in a task, the task's roles, generated from its workflow:
+   `.agents/tasks/<task>/roles/<name>.md` in the lead's working directory
+   ([workflows.md](workflows.md#at-run-time))
+2. `<project>/.orch/roles/<name>.md`
+3. `~/.orchestrator/roles/<name>.md`
+4. the packaged roles (`src/agentd/roles/`)
 
 A file with the name of a packaged role overrides it completely: copy the packaged file and
 change it, rather than writing only the keys that differ. `openfleet roles` lists the packaged roles
@@ -521,7 +552,7 @@ You are a documentation agent. ...
 | `lead` | `true` gives the agent the `orch` MCP tools so it can start agents | `false` |
 | `worktree` | `false` makes the agent work in the main checkout by default | `true` |
 | `provider` | default provider for the role (falls back when not available, [providers.md](providers.md#how-a-provider-is-chosen)) | the project's |
-| `model` | the role's model, above the tier settings in precedence ([Precedence](#precedence)); only for agents of the role's `provider` | none |
+| `model` | the role's model, above the tier settings and below the per-role settings in precedence ([Precedence](#precedence)); only for agents of the role's `provider` | none |
 | `effort` | the role's effort, likewise | none |
 | `advisor` | model for Claude's advisor tool ([The advisor](#the-advisor)); only for agents of the role's `provider` | none |
 | `output_schema` | file name of a JSON Schema for the final answer; `none` = free text | `none` |
@@ -573,6 +604,124 @@ prose.
 The schema must be strict enough for both Claude's `--json-schema` and Codex's
 `--output-schema`: every property listed in `required`, `additionalProperties: false`, and an
 optional value expressed as nullable or as an empty list.
+
+## Skill registry
+
+Skills are routed per agent, so openfleet keeps an index of every skill an agent could be given,
+outside any agent's always-on context: `<project>/.agents/skills/registry.json` (generated; keep
+it out of Git). It is built from these sources, in this order; each skill is a folder holding a
+`SKILL.md` in the [Agent Skills](https://agentskills.io/specification) format:
+
+| source | where | trust |
+|---|---|---|
+| `repo` | `<project>/.claude/skills/<name>/`, `<project>/.agents/skills/<name>/` | `yours` |
+| `user` | `~/.claude/skills/<name>/` (`$CLAUDE_CONFIG_DIR/skills/` when set) | `yours` |
+| `vendored` | `<project>/.agents/skills/vendor/<set>/`, at any depth | `reviewed` or `unreviewed` |
+
+A vendored set is pinned to a commit and described by `vendor/<set>/vendor.toml`:
+
+```toml
+upstream = "https://github.com/example/skill-set.git"
+commit = "0123abcd"
+license = "MIT"
+reviewed = ["brainstorming", "debugging"]  # the skills someone has reviewed
+
+[claude.debugging]                         # Claude-only frontmatter for one skill
+argument-hint = "<file>"
+```
+
+The skills it lists are `reviewed`; every other skill of the set, and every skill of a set
+without the file, is `unreviewed`. Unreviewed skills are never routed to an agent automatically.
+A vendored `SKILL.md` keeps to the Agent Skills frontmatter, so that every provider reads it the
+same way; a field only Claude Code reads goes in the set's `[claude.<skill>]` table instead.
+When the skill is routed to a Claude agent, that table is merged into its frontmatter
+([skill routing](#skill-routing)). A table may not set a key of the Agent Skills format
+(`name`, `description`, `license`, `compatibility`, `metadata`, `allowed-tools`), which stays
+in `SKILL.md`; such a key, a table that is not a table, or one that names no skill of the set
+is listed under `problems`.
+
+Each entry of the registry holds:
+
+| field | meaning |
+|---|---|
+| `name`, `description` | from the frontmatter; `name` must match the skill's folder |
+| `tags` | `metadata.tags` (a comma-separated string, the portable form) or a `tags` list |
+| `paths` | the file globs the skill applies to: Claude Code's `paths`, a list or a comma-separated string |
+| `tokens` | an estimate of the body's size (characters / 4) |
+| `file` | the `SKILL.md`, relative to the project (`~/` for user skills) |
+| `source` | `kind` (`repo`, `user`, `vendored`); vendored skills add `set`, `upstream` and `commit` |
+| `trust` | `yours`, `reviewed` or `unreviewed` |
+| `claude_only` | the frontmatter keys outside the Agent Skills format, such as `paths` or `model` |
+| `claude_overlay` | a vendored skill's `[claude.<skill>]` table from its set's `vendor.toml`; `{}` for every other skill |
+
+A skill that cannot be read (no frontmatter, invalid YAML, no name or description, a name that
+differs from its folder) is left out and listed under `problems` with the reason.
+
+### Vendored sets
+
+openfleet's own repository vendors these sets, for its agents to use:
+
+| set | upstream | skills |
+|---|---|---|
+| `superpowers` | [obra/superpowers](https://github.com/obra/superpowers) (MIT) | all 15 |
+| `anthropic` | [anthropics/skills](https://github.com/anthropics/skills) (Apache 2.0) | `skill-creator` |
+| `ecc` | [Everything Claude Code](https://github.com/affaan-m/everything-claude-code) (MIT) | `tdd-workflow`, `security-review`, `verification-loop`, `search-first`, `python-testing`, `python-patterns`, `typescript-patterns`, `e2e-testing` |
+
+Only the skill folders are copied, with their own files: no hooks, plugin manifests or agent
+definitions, so superpowers' session hook runs for no agent. Leads get its
+`using-superpowers` skill another way ([skill routing](#skill-routing)). Each `vendor.toml` names the pinned commit, the reviewed skills and why
+the others were left out: those are for a person to invoke. The licences are kept beside the
+skills and listed in `NOTICE`.
+
+To update a set, copy its skill folders from the new commit over the old ones, set `commit`,
+carry over the `[claude.<skill>]` moves, and read every changed skill again before it stays in
+`reviewed`.
+
+### Skill routing
+
+A sub-agent with a slice starts with only the skills that fit it, at most 8, instead of every
+skill. An agent has a slice when `spawn_agent` gives it `owned_paths`, `skills` (names) or
+`skill_tags` ([agents.md](agents.md#dependencies-and-results)); every other agent sees every
+skill, as before. Its skills are chosen once, when it is created, in this order:
+
+1. skills whose `paths` reach into one of its owned paths (a renderer slice,
+   `apps/desktop/src/renderer/`, gets a skill with `paths: "apps/desktop/src/renderer/**"`);
+2. skills with one of the given `skill_tags`;
+3. the skills the lead named in `skills`.
+
+One copy of each name is used: the user's over the repo's over a vendored one, as Claude Code
+orders them. `unreviewed` skills are never routed, and a name that no routable skill has is
+refused. Matches past the limit are left out, and the `spawn_agent` reply says which.
+
+On each turn the chosen skills' full text is preloaded into the agent's system prompt
+(`--append-system-prompt`; openfleet's agents are top-level sessions, so a subagent's
+`skills:` field does not apply), and an info event records it with its size against every
+skill's: `skills routed: renderer-change (412 of 6,900 tokens)`. For a Claude agent, a
+vendored skill with a `[claude.<skill>]` table is preloaded with its frontmatter, the table
+merged in, as a `---` block above its text; other providers get its text as it is. With Claude Code, the turn's
+`--settings` hide every other skill of the registry: `skillOverrides` set to `"off"` and a
+`Skill(skill:<name>)` deny rule for each. Plugin skills ignore `skillOverrides` and are not in
+the registry, so a skill to route must be in a repo, user or vendored folder, not a plugin.
+Each skill an agent invokes is logged as a `skill` event (not those of Claude Code's own
+subagents inside its session). Other providers get the preload but no hiding. A chosen skill
+that is no longer in the agent's working directory is left out, and the info event names it.
+
+Every agent of a lead role (`lead: true`) also gets superpowers' `using-superpowers` preloaded
+on each turn, in place of the session hook that gives it to every Claude Code session, when its
+working directory can route it (a reviewed vendored copy, or a repo or user one). Nothing is
+hidden for it, and a lead without a slice still sees every skill; an info event records it:
+`skills preloaded for a lead: using-superpowers (745 tokens)`. Workers never get it, routed
+or not. A project without the skill preloads nothing.
+
+Every lead also gets `lead-task`, the skill that takes a task from goal to team: it reads the
+issue, the knowledge base and memory, sizes the task (one worker for small work, two or three
+on paths that do not overlap for large work), splits it into slices with owned paths, done
+conditions and contract files, picks a model per slice within the workflow's
+[team limits](workflows.md#team-limits), writes the plan and briefs each worker from a
+template. It is built into openfleet (`services/agentd/src/agentd/lead_skills/lead-task/`), so
+a lead has it in any project; a repo, user or reviewed vendored `lead-task` wins over the
+built-in one, to tailor it. Built-in skills reach leads only, and are not in a project's
+registry.
 
 ## Providers and permissions
 

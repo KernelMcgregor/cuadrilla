@@ -100,6 +100,17 @@ def server_references(entry: Mapping[str, Any]) -> list[str]:
     return list(dict.fromkeys(found))
 
 
+@dataclass(frozen=True)
+class Planning:
+    """A turn of an agent in plan review (plans.py): it runs in plan mode, and its
+    ExitPlanMode hands the plan over (plan_guard.py)."""
+
+    agent_id: str
+    plans_dir: Path  # the task folder's plans directory, absolute
+    setting: str  # the same as Claude Code's `plansDirectory` takes it
+    record: Path  # where plan_guard writes the path of a submitted plan
+
+
 @dataclass
 class RunContext:
     agent: Agent
@@ -127,6 +138,14 @@ class RunContext:
     # Where the turn's MCP configuration goes when it has MCP servers from its wirings
     # (Claude: a file, see Invocation.private_files); None: the caller writes no file.
     mcp_config: Path | None = None
+    # The skills to hide from an agent whose skills are routed (skill_routing.py; the routed
+    # ones are in its system prompt); empty: no routing. Claude hides them; others ignore it.
+    hidden_skills: tuple[str, ...] = ()
+    # A planning turn (plans.py); a provider without `reviews_plans` is never given one.
+    planning: Planning | None = None
+    # The task's workflow has its lead commit and the agent shares the lead's worktree
+    # (task_workflow.commits_refused): its commits are refused, on a provider that can.
+    no_commit: bool = False
 
 
 @dataclass
@@ -235,6 +254,10 @@ class Provider(Protocol):
     #   enforces_ownership: bool        whether it confines an agent's edits to its owned
     #                                   paths (ownership_guard.py); default False, and an
     #                                   agent with owned paths cannot run on it
+    #   claude_skills: bool             whether it reads Claude Code's skill frontmatter, so
+    #                                   a routed vendored skill comes with its set's
+    #                                   [claude.<skill>] overlay (skill_routing.preload);
+    #                                   default False
     #   min_version: tuple[int, ...]    the oldest CLI version it supports; none: any
     # Invocation.notes (default empty) holds info lines the runner logs for the turn.
 

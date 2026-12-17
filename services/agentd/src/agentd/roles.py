@@ -1,7 +1,8 @@
 """Roles: a markdown prompt plus a few defaults, in the spirit of Claude Code agents.
 
 Lookup order, first hit wins:
-  <project>/.orch/roles/<name>.md  ->  $ORCH_HOME/roles/<name>.md  ->  packaged defaults
+  for an agent in a task, its task's roles (generated from its workflow, task_workflow.py)
+  ->  <project>/.orch/roles/<name>.md  ->  $ORCH_HOME/roles/<name>.md  ->  packaged defaults
 
 Frontmatter keys (all optional):
   description  one line shown in listings
@@ -19,6 +20,10 @@ Frontmatter keys (all optional):
                directory, that its file-writing tools may change (ownership_guard.py); used
                when a spawn names no `owned_paths`, which may only narrow them. Absent: no
                restriction. Only a provider that enforces ownership can run the role
+  skills       comma-separated skills an agent of the role starts with when its lead routes
+               none (skill_routing.py)
+  workflow     the workflow a task's role was generated from; its model, effort and advisor
+               then apply to Claude agents only (settings.resolve)
 
 Loadout keys (`tools`, `mcp`, `setting_sources`, `slash_commands`, `codex_user_config`,
 `opencode_user_config`, `memory`, `tool_search`) declare what the agent loads besides this
@@ -54,6 +59,8 @@ class Role:
     source: str = ""  # the role file, for error messages
     output_schema: str | None = None  # schema file name; None: free text
     owns: list[str] | None = None  # owned paths as written, checked at spawn; None: no limit
+    skills: list[str] = field(default_factory=list)  # routed when the lead routes none
+    workflow: str | None = None  # the workflow it was generated from (task_workflow.py)
 
 
 class SchemaError(Exception):
@@ -139,6 +146,8 @@ def _parse(name: str, text: str, source: str) -> Role:
         else meta["output_schema"],
         # Present but empty stays a list, refused at spawn rather than read as "unrestricted".
         owns=[path.strip() for path in meta["owns"].split(",")] if "owns" in meta else None,
+        skills=[name.strip() for name in meta.get("skills", "").split(",") if name.strip()],
+        workflow=meta.get("workflow") or None,
     )
 
 
@@ -183,8 +192,11 @@ def output_schema(role: Role, project_path: str | Path | None = None) -> dict | 
     return schema
 
 
-def load(name: str, project_path: str | Path | None = None) -> Role:
-    for path in _user_files(f"{name}.md", project_path):
+def load(name: str, project_path: str | Path | None = None, task_dir: Path | None = None) -> Role:
+    """The role `name`: from the task's roles (`task_dir`, task_workflow.py) first, then the
+    project's, the user's and the packaged ones. Raises KeyError for an unknown one."""
+    task_file = [task_dir / f"{name}.md"] if task_dir else []
+    for path in [*task_file, *_user_files(f"{name}.md", project_path)]:
         if path.is_file():
             return _parse(name, path.read_text(encoding="utf-8"), str(path))
     packaged = _packaged()

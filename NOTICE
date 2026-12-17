@@ -6,3 +6,15 @@ It is a standalone project, not a fork, and does not track Spartito.
 
 Spartito is released under the MIT License, Copyright (c) 2026 Spartito contributors.
 Its license text is kept in LICENSE, as the MIT License requires.
+
+Vendored skill sets
+
+Some skills are copied, unchanged unless their vendor.toml says otherwise, from other projects
+into .agents/skills/vendor/<set>/, each pinned to the commit its vendor.toml names:
+
+- superpowers (https://github.com/obra/superpowers), MIT License.
+  Its license text is kept in .agents/skills/vendor/superpowers/LICENSE.
+- skill-creator, from Anthropic's skills (https://github.com/anthropics/skills), Apache License 2.0.
+  Its license text is kept in .agents/skills/vendor/anthropic/skill-creator/LICENSE.txt.
+- Everything Claude Code (https://github.com/affaan-m/everything-claude-code), MIT License.
+  Its license text is kept in .agents/skills/vendor/ecc/LICENSE.

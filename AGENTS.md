@@ -118,6 +118,8 @@ for f in src/agentd/web/static/*.js; do node --check "$f"; done
 - `docs/mcp.md`: MCP servers as capabilities: what works today, and the design of later phases.
 - `docs/desktop.md`: background service, notifications, `openfleet app`, launcher, menu bar.
 - `docs/board.md`: the task board.
+- `docs/plans.md`: plan review: plan mode, the required sections, the answers.
+- `docs/workflows.md`: workflow files: format, lookup, validation.
 - `docs/state.md`: backup and restore of the state, moving a home.
 - `docs/releasing.md`: the version, PyPI and the release workflow.
 - `CHANGELOG.md`: what each release changed.

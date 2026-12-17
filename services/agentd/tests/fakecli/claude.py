@@ -4,6 +4,9 @@
 - Runs the SessionStart hooks of `--settings` (the canary) before it reads stdin;
   FAKE_HOOKS=off: none, as in a session whose hooks are disabled.
 - Reads the prompt as one stream-json user message with `--input-format stream-json`.
+- `PLAN` / `PLAN_PARTIAL` in the prompt: an ExitPlanMode call with PLAN_TEXT (without its
+  `## Tests` section), through the PreToolUse hooks of `--settings` whose matcher names it.
+  Without `--permission-prompt-tool` the CLI does not offer ExitPlanMode: no call, no hook.
 - Reports a `system`/`init` line whose `mcp_servers` lists every server of its MCP
   configuration as `connected`, changed by FAKE_MCP_STATUS (JSON {"<name>": "<status>"};
   null leaves a server out); FAKE_MCP_STATUS=none: no `mcp_servers`.
@@ -29,6 +32,26 @@ from fakecli import mcpclient, private_file
 
 SESSION = "fake-claude-session"
 MODEL = "fake-model-1"
+PLAN_TEXT = """# Plan: fix the login
+
+## Goal and issue
+Fix the login redirect (#12).
+
+## Questions and answers
+None open.
+
+## Team
+- api worker: src/api/, sonnet, skill python, owns the redirect.
+
+## Contract changes
+None.
+
+## Tests
+- A test for the redirect after login.
+
+## Risks and out of scope
+Sessions stay as they are.
+"""
 
 
 class Dialect:
@@ -102,6 +125,36 @@ class Dialect:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("edited by the fake claude\n")
         return "edited"
+
+    def scenario(self, words: list[str]) -> tuple[list[dict], str] | None:
+        """PLAN / PLAN_PARTIAL: ExitPlanMode through the matching PreToolUse hooks."""
+        if "PLAN" in words:
+            plan = PLAN_TEXT
+        elif "PLAN_PARTIAL" in words:
+            plan = re.sub(r"## Tests\n.*?\n\n", "", PLAN_TEXT, flags=re.DOTALL)
+        else:
+            return None
+        if self.option("--permission-prompt-tool") is None:  # as Claude Code 2.1.330 does
+            return [], "No such tool available: ExitPlanMode. ExitPlanMode is disabled"
+        call = {
+            "hook_event_name": "PreToolUse",
+            "tool_name": "ExitPlanMode",
+            "tool_input": {"plan": plan},
+        }
+        use = {"type": "tool_use", "name": "ExitPlanMode", "input": call["tool_input"]}
+        lines = [{"type": "assistant", "message": {"content": [use]}}]
+        settings = json.loads(self.option("--settings") or "{}")
+        answers = []
+        for group in settings.get("hooks", {}).get("PreToolUse", []):
+            if not re.fullmatch(group.get("matcher", ""), "ExitPlanMode"):
+                continue
+            for hook in group["hooks"]:
+                done = subprocess.run(
+                    hook["command"], shell=True, input=json.dumps(call), text=True,
+                    capture_output=True,
+                )  # fmt: skip
+                answers.append(f"hook {done.returncode}: {done.stderr.strip()}")
+        return lines, "\n".join(answers) or "no hook"
 
     def prompt(self, raw: str) -> str:
         if self.option("--input-format") == "stream-json":

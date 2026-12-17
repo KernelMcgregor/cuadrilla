@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 from typing import Any, Protocol
 
-from .. import roles
+from .. import task_workflow
 from ..errors import OrchestratorError
 from ..models import Agent, Project
 from ..store import ANYONE, Store
@@ -87,16 +87,13 @@ def is_lead(orch: Facade, agent: Agent) -> bool:
 
 def lead_role(store: Store, agent: Agent) -> bool:
     """is_lead with the store only (the runner has no facade)."""
-    project = store.get_project(agent.project) if agent.project else None
-    try:
-        return roles.load(agent.role, project.path if project else None).lead
-    except KeyError, ValueError, OSError, roles.SchemaError:  # fail closed
-        return False
+    return task_workflow.is_lead(store, agent)
 
 
 def team(orch: Facade, agent: Agent) -> list[Agent]:
     """Whom the agent may message, in the order they were created: its parent and the
-    agents with the same parent, and for a lead every agent below it as well. Never
+    agents with the same parent, and for a lead every agent below it as well; in a task
+    whose workflow sets `messaging.scope: task`, every agent of the task too. Never
     itself, and never an agent of another project (nor the orchestrator, which has none)."""
     return members(orch.store, agent)
 
@@ -104,13 +101,15 @@ def team(orch: Facade, agent: Agent) -> list[Agent]:
 def members(store: Store, agent: Agent) -> list[Agent]:
     """team with the store only (the runner has no facade)."""
     agents = store.list_agents(agent.project) if agent.project else []
-    below = descendants(agents, agent.id) if lead_role(store, agent) else set()
+    reached = descendants(agents, agent.id) if lead_role(store, agent) else set()
+    if task_workflow.messaging(store, agent).scope == task_workflow.TASK:
+        reached |= {other.id for other in task_workflow.task_agents(store, agent)}
     return [
         other
         for other in agents
         if other.id != agent.id
         and (
-            other.id in below
+            other.id in reached
             or (agent.parent_id is not None and other.id == agent.parent_id)
             or (agent.parent_id is not None and other.parent_id == agent.parent_id)
         )
