@@ -18,3 +18,12 @@ into .agents/skills/vendor/<set>/, each pinned to the commit its vendor.toml nam
   Its license text is kept in .agents/skills/vendor/anthropic/skill-creator/LICENSE.txt.
 - Everything Claude Code (https://github.com/affaan-m/everything-claude-code), MIT License.
   Its license text is kept in .agents/skills/vendor/ecc/LICENSE.
+
+Vendored agent definitions
+
+Some Claude Code agent definitions are copied, unchanged, from other projects into
+.agents/agents/vendor/<set>/, each pinned to the commit its vendor.toml names:
+
+- Everything Claude Code (https://github.com/affaan-m/everything-claude-code), MIT License:
+  python-reviewer and typescript-reviewer.
+  Its license text is kept in .agents/agents/vendor/ecc/LICENSE.

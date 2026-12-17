@@ -14,6 +14,12 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   `.agents/config.yaml` (`workflow: NAME`); without either a lead runs its task's workflow,
   else the built-in `default`. An unknown or invalid workflow is refused before the lead
   exists, and the lead keeps the workflow it started with when the repo's default changes.
+- A project's vendored agent definitions are roles. A Claude Code agent file under
+  `.agents/agents/vendor/<set>/` that its set's `vendor.toml` lists as `reviewed` can be given
+  to a sub-agent with `spawn_agent(role=…)` and is listed by `list_roles`; openfleet-only keys
+  go in a `[role.<name>]` table so the file stays as it is upstream. This repository vendors
+  Everything Claude Code's `python-reviewer` and `typescript-reviewer`, read-only, each with
+  its language's patterns skill ([configuration.md](docs/configuration.md#vendored-agents)).
 - A question gate. Before planning, a lead checks its memory, the knowledge base and the
   project's earlier answers (its `## Workflow` section lists the last 10) and asks only what
   they leave open; a question you answered before in the project gets your earlier answer
