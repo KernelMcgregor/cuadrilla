@@ -45,6 +45,7 @@ LAYERS = {
     "workflows": "domain",  # workflow files: format, lookup and validation
     "plans": "domain",  # plan review: the reviewer, the answers, the task folder
     "task_workflow": "domain",  # a task's workflow at run time: its lead and its roles
+    "memory": "domain",  # memory files: user, project and private (M3)
     "store": "infra",
     "git": "infra",
     "providers": "infra",

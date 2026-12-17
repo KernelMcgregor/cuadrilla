@@ -22,6 +22,7 @@ from .core import (
     grants,
     launcher,
     lifecycle,
+    memories,
     reads,
     upgrade,
     views,
@@ -523,6 +524,14 @@ class Orchestrator:
     code_patch = code_views.code_patch
     code_tree = code_views.code_tree
     code_file = code_views.code_file
+
+    # -- memory: user, project and private entries (core/memories.py) --------
+
+    memory_list = memories.memory_list
+    memory_entry = memories.memory_entry
+    memory_edit = memories.memory_edit
+    memory_validate = memories.memory_validate
+    memory_remove = memories.memory_remove
 
     # -- plain reads (core/reads.py) --------------------------------------
 

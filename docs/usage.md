@@ -40,6 +40,7 @@ lists as `#12`. *Project lead* or *lead* is the agent with role `lead` of a proj
 | `openfleet compact <agent>` | compact its conversation |
 | `openfleet archive`, `openfleet restore`, `openfleet rm` | archive, bring back, delete for good |
 | `openfleet board …`, `openfleet decisions`, `openfleet decide` | task board and decisions |
+| `openfleet memory …` | memory entries: list, search, show, edit, validate, delete |
 | `openfleet config …` | settings |
 | `openfleet cost` | spend of the recorded turns per project, day, agent, model or role |
 | `openfleet budget …` | budgets: list, set, remove |
@@ -418,6 +419,31 @@ dispatching named items:
 [board.md](board.md#command-line-mcp-and-api). See [agents.md](agents.md#task-board) and
 [agents.md](agents.md#decisions).
 
+### Memory
+
+```sh
+openfleet memory [-p PROJECT] [--scope|-s SCOPE] [--type|-t TYPE] [--all|-a]
+openfleet memory search TEXT [-p PROJECT] [-s SCOPE] [-t TYPE] [-a]
+openfleet memory show ENTRY_ID [-p PROJECT] [-s SCOPE]
+openfleet memory edit ENTRY_ID -s SCOPE [-p PROJECT] [--title T] [--body|-b TEXT] [-t TYPE] [--paths GLOB] [--expires YYYY-MM-DD]
+openfleet memory validate ENTRY_ID -s SCOPE [-p PROJECT]
+openfleet memory rm ENTRY_ID -s SCOPE [-p PROJECT] [--yes|-y]
+```
+
+Memory lives in three places: user memory (`~/.agents/memory/`), and a project's project memory
+(`.agents/memory/`, committed) and private memory (`.agents/memory.local/`). Without `-p`, only
+user memory is listed. Scopes are `user`, `project` and `private`; types are `preference`,
+`feedback`, `decision` and `fact`. An entry is named by its id and scope, because ids are
+unique only within one place. `--all` also lists superseded and expired entries.
+
+Entries are marked `[stale]` when they were last validated more than 90 days ago, and
+`[conflict]` when active entries share a title (the same id, in any scope) but say different
+things. The conflict check compares titles only: two entries that disagree under different
+titles are not caught. `edit` changes an entry in place and counts as validating it. `""`
+clears `--paths` or `--expires`. `validate` only marks the entry as still holding. `rm`
+deletes the entry for good after a question (`--yes` skips it). The dashboard's **Memory**
+window does the same ([Dashboard](#dashboard)).
+
 ### Settings and roles
 
 ```sh
@@ -689,6 +715,13 @@ options, recommendation and age; answer with an option or free text.
 
 **Task board** window: one list per state; add, edit, move up or down, change state, and
 **Dispatch ready items** (after a confirmation).
+
+**Memory** window (the book in a project's row): the user memory and the project's project and
+private memory, filtered by scope and type, with a search, and the superseded and expired
+entries on request. Each entry shows its scope, its flags (**stale**, **conflict**; see
+[Memory](#memory)), text, type, id, the day it was last validated, and its source. **Still
+valid** clears **stale**, the pencil edits title, text, type, paths and the last day (saving
+validates it), and the bin deletes it after a confirmation.
 
 **Security.** There is no login. Bound to a loopback address (the default), the dashboard
 answers only requests addressed to `127.0.0.1`, `localhost` or `::1`, and every write must come

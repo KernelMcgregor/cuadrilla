@@ -102,6 +102,11 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   and `test-runner` (Claude, Haiku, read-only) and `curator` (Claude, Sonnet, edits the
   knowledge base in `.knowledge/`) ([configuration.md](docs/configuration.md#precedence),
   [the advisor](docs/configuration.md#the-advisor)).
+- Memory you can see and change: `openfleet memory` lists, searches and shows the user memory and
+  a project's project and private memory, and `memory edit`, `memory validate` and `memory rm`
+  change, revalidate and delete entries. The dashboard has a **Memory** window per project,
+  backed by `/api/memory`. Entries not validated for 90 days are marked stale, and entries
+  with the same title but different text are marked as conflicts.
 - OpenCode (`opencode`, 2.2.3 or later; tested with 2.3.2) is the third supported harness,
   after Claude Code and Codex: projects and agents can run on it, and `spartito providers`
   checks its version, lists its models (outside any project) and reads which providers are

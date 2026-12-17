@@ -45,7 +45,7 @@ from ..settings import (
     ROLE_MODELS,
     TIERS,
 )
-from . import board_api, code_api
+from . import board_api, code_api, memory_api
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
@@ -631,6 +631,7 @@ app = Starlette(
         Route("/api/board/{item_id:int}/move", api(move_board_item), methods=["POST"]),
         *board_api.ROUTES,
         *code_api.ROUTES,
+        *memory_api.ROUTES,
     ],
     middleware=[Middleware(LocalOnly)],
 )

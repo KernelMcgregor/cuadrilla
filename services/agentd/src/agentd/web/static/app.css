@@ -457,6 +457,22 @@ div.folder > button.folder:hover { background: none; }
 .board-item .links { display: flex; gap: 6px; margin-top: 4px; font-size: 12px; }
 .board-item .links .link { border: 0; background: none; padding: 0; color: var(--accent); font-weight: 500; }
 .board-item .links .link:hover { text-decoration: underline; }
+/* the memory of a project and the user (memory.js) */
+.memory-dialog { width: min(760px, calc(100vw - 32px)); }
+.memory-dialog .dialog-head .count { color: var(--muted); font-size: 12.5px; margin-left: auto; }
+.memory-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 10px; }
+.memory-filters .input { width: auto; padding: 6px 10px; font-size: 12.5px; }
+.memory-filters input[type="search"] { flex: 1; min-width: 140px; }
+.memory-filters .check { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
+.list-item.memory-item { padding: 8px 10px; margin-bottom: 6px; }
+.memory-item.inactive { opacity: .65; }
+.memory-item .item-head .title { color: var(--text); font-size: 13.5px; font-weight: 500; overflow-wrap: anywhere; }
+.memory-item .item-head .item-tools { margin-left: auto; display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+.memory-item .item-head .chip { flex-shrink: 0; }
+.memory-item .chip.flag-stale { color: var(--waiting); }
+.memory-item .chip.flag-conflict { color: var(--failed); background: var(--failed-soft); }
+.memory-item .description { margin: 4px 0 0; color: var(--text); font-size: 12.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.memory-item .meta, .memory-item .source { margin: 4px 0 0; color: var(--muted); font-size: 11.5px; overflow-wrap: anywhere; }
 /* notifications from this page: the permission line in the settings; a decision opened by one */
 .tier .page-notify { margin: 8px 0 0; }
 .tier .page-notify .btn { height: 26px; padding: 0 8px; color: var(--accent); }

@@ -21,6 +21,7 @@ const ICONS = {
   archive: '<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11h14V8M10 12h4"/>',
   coin: '<circle cx="12" cy="12" r="9"/><path d="M15 9.2c-.5-.8-1.6-1.3-3-1.3-1.7 0-3 .8-3 2s1.3 1.7 3 2.1 3 .9 3 2.1-1.3 2-3 2c-1.4 0-2.5-.5-3-1.3M12 6v1.9M12 16.1V18"/>',
   restore: '<path d="M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4"/>',
+  memory: '<path d="M6 4h11a1 1 0 0 1 1 1v15H7a2 2 0 0 1-2-2V5a1 1 0 0 1 1-1zM5 18a2 2 0 0 1 2-2h11M9 8h6"/>',
   pencil: '<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>',
   compress: '<path d="M4 9h16M4 15h16M12 3v4M10 5l2 2 2-2M12 21v-4M10 19l2-2 2 2"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
@@ -336,6 +337,7 @@ function renderNav() {
       button('ghost icon', 'chat', '', () => select(leadOf(project)?.id || `lead:${project.name}`), 'Talk to the project lead'),
       button('ghost icon', 'plus', '', () => openAgentDialog(project), 'New agent'),
       button('ghost icon', 'board', '', () => openBoard(project.name), 'Task board'),
+      button('ghost icon', 'memory', '', () => window.MemoryDialog?.open(project.name), 'Memory: user, project and private'),
       button('ghost icon', 'archive', '', () => archiveSafe(project), 'Archive every finished agent whose work is safe'),
       button('ghost icon', 'x', '', () => removeProject(project), 'Remove project'));
     head.append(toggle, actions);
@@ -3132,6 +3134,7 @@ $('themeButton').onclick = () => {
 $('settingsButton').onclick = openSettings;
 for (const spec of Object.values(LIST_DIALOGS)) setupListDialog(spec);
 setupBoard();
+window.MemoryDialog?.setup();  // absent when memory.js failed to load
 window.addEventListener('pagehide', () => flushSetup(true));
 function applyAppRequest(request) {
   if (appRequest === null || !request || !(request.id > appRequest)) return;
