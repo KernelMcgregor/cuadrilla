@@ -6,7 +6,7 @@
 #                                     them, or no PR are kept
 #                                     and listed in the log
 #
-# A deleted branch can be restored from its PR page ("Restore branch"). main is never touched.
+# A deleted branch can be restored from its PR page ("Restore branch"). main and next are never touched.
 name: Branch cleanup
 
 on:
@@ -41,7 +41,7 @@ jobs:
             const { owner, repo } = context.repo;
             const dry = process.env.DRY_RUN === 'true';
             const { data: info } = await github.rest.repos.get({ owner, repo });
-            const keep = new Set([info.default_branch, 'main']);
+            const keep = new Set([info.default_branch, 'main', 'next']);
 
             const branchInfo = async (name) => {
               try { const { data } = await github.rest.repos.getBranch({ owner, repo, branch: name }); return data; }

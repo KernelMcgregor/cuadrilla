@@ -43,12 +43,12 @@ jobs:
                (tests/test_architecture.py exceptions may only shrink), the command name through
                config.CLI_NAME, no real names, paths, hostnames or credentials, tests never
                touching a real ~/.orchestrator, docs links valid.
-            2. Branch flow: an issue PR targets its task branch, a task PR targets main
-               (docs/branching.md). Closing keywords name the issues it finishes.
+            2. Branch flow: an issue PR targets next (a small fix may target main), and next
+               targets main (docs/branching.md). Closing keywords name the issues it finishes.
             3. Scope: does it do what its issue asks, and one concern only?
             4. Correctness bugs, and missing tests for new behaviour.
             5. If behaviour departs from docs/spec.md, is the spec updated with an ADR?
-            For a task branch PR into main, review the whole branch as one change.
+            For next into main, review the whole branch as one change.
             If earlier reviews exist on this PR, check whether their blockers and should-fix
             items are now fixed, and don't repeat findings that are resolved.
 
