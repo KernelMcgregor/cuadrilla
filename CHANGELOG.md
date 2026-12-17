@@ -101,6 +101,12 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   review thread under the line it points at. A bot's comments, CodeRabbit's included, carry a
   badge, known by the account; on GitLab, name more bot accounts in `OPENFLEET_GITLAB_BOTS`
   ([apps/desktop/README.md](apps/desktop/README.md#the-pull-request-panel)).
+- Review threads go to the agent that owns the code. In the Pull request panel, **Send to
+  agent** on a thread, or **Send all unresolved**, sends the task's lead one message with each
+  thread's file, line and comments and the agent that owns the file. The lead passes them on,
+  replies on each thread once the fix is pushed, and resolves it only if you allowed that when
+  sending. `/api/state` now gives each agent's `owned_paths`
+  ([apps/desktop/README.md](apps/desktop/README.md#sending-review-threads-to-the-lead)).
 - The desktop app's Terminal panel: **Open terminal** in an agent's menu opens a shell in its
   worktree, one per agent, as a tab. The shells run in the app's main process, so a reload of
   the window keeps them and their output; a tab is marked when its terminal asks for attention

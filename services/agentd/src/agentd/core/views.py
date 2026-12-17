@@ -93,9 +93,10 @@ def view(
     `model_override`/`effort_override` (the values set on the agent),
     `last_run.usage` (that run's own tokens, cost and reported model),
     `last_run.result_file` (the full final answer on disk) and `queue` (the waiting
-    runs: id, kind, sender, created_at, prompt preview), and its spawn record: `skills` (the
-    skills routed to it; null: no routing, it sees every skill) and `owned_paths` (the only
-    paths it may edit; null: no restriction).
+    runs: id, kind, sender, created_at, prompt preview), and its spawn record's `skills` (the
+    skills routed to it; null: no routing, it sees every skill).
+    `owned_paths`: the only paths it may edit (null: no restriction); in the summary too,
+    since the IDE sends a review thread to the agent that owns its file.
     `children_running` is how many descendants have a queued or running turn.
     `paused_by_user`: the user has the agent taken over (core/takeover.py), since
     `paused_at` (null otherwise); no turn of it starts until it is handed back.
@@ -133,6 +134,7 @@ def view(
         "parent_id": agent.parent_id,
         "status": status,
         "branch": agent.branch,
+        "owned_paths": json.loads(agent.owned_paths) if agent.owned_paths else None,
         "cwd": agent.cwd,
         "launch_config": launch.present(agent.cwd),
         "session_id": agent.session_id,
@@ -172,7 +174,6 @@ def view(
         view["model_override"] = agent.model
         view["effort_override"] = agent.effort
         view["skills"] = json.loads(agent.skills) if agent.skills is not None else None
-        view["owned_paths"] = json.loads(agent.owned_paths) if agent.owned_paths else None
         if mark := orch.store.archived(agent.project).get(agent.id):
             view["archived"] = mark
         meta = timeline.meta

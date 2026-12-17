@@ -2,16 +2,28 @@
 // branch, or its lead's), from the main process (src/main/pullView.ts). Its checks, with the
 // log of a failed one on demand, then its diff by file with the review threads under the lines
 // they point at. Host text is shown as text, never as markup; a bot's comments (CodeRabbit's
-// among them) carry a badge, from the author's account. It is read again when the selection
-// changes, when an agent of the project changes status, and on Refresh.
+// among them) carry a badge, from the author's account. An unresolved thread, or all of them
+// at once, can be sent to the task's lead, naming the agent that owns each file (./review.ts).
+// It is read again when the selection changes, when an agent of the project changes status,
+// and on Refresh.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import type { Check, ReviewThread } from "@openfleet/forge";
 
 import type { DiffLine, PullFile, PullView, PullViewResult } from "../../main/pullView";
 import { onSelectAgent, selectedAgent } from "../session/selection";
+import type { AgentView } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
+import { members, taskLead, threadMessage } from "./review";
 
 const STATE_LABEL = { open: "Open", draft: "Draft", merged: "Merged", closed: "Closed" } as const;
 
@@ -47,6 +59,12 @@ function TaskPull({ agentId }: { agentId: string }) {
   const latest = useRef(0);
 
   const project = state?.projects.find((p) => p.agents.some((a) => a.id === agentId));
+  const lead = project ? taskLead(project, agentId) : null;
+  const team = useMemo(
+    () => (project && lead ? members(project, lead) : []),
+    [project, lead],
+  );
+  const task = useMemo(() => (lead ? { lead, team } : null), [lead, team]);
   // Commits land when an agent's turn ends: a change of status is worth a new read.
   const key =
     state === null
@@ -89,17 +107,63 @@ function TaskPull({ agentId }: { agentId: string }) {
           No pull request from <code>{result.branch}</code> yet.
         </p>
       ) : (
-        <Pull agentId={agentId} view={result.view} />
+        <Pull agentId={agentId} view={result.view} task={task} />
       )}
     </div>
   );
 }
 
-function Pull({ agentId, view }: { agentId: string; view: PullView }) {
+/** Every review thread of the view: general ones, on files and their lines, and elsewhere. */
+function allThreads(view: PullView): ReviewThread[] {
+  return [
+    ...view.general,
+    ...view.files.flatMap((f) => [...f.threads, ...f.lines.flatMap((l) => l.threads ?? [])]),
+    ...view.elsewhere,
+  ];
+}
+
+/** Sends threads to the task's lead; null when the panel has no lead to send them to. */
+const SendThreads = createContext<((threads: ReviewThread[]) => void) | null>(null);
+
+function Pull({
+  agentId,
+  view,
+  task,
+}: {
+  agentId: string;
+  view: PullView;
+  task: { lead: AgentView; team: AgentView[] } | null;
+}) {
   const { pull } = view;
   const shown = pull.draft && pull.state === "open" ? "draft" : pull.state;
+  const [resolve, setResolve] = useState(false);
+  const [sent, setSent] = useState<{ text: string; error: boolean } | null>(null);
+  const [sending, setSending] = useState(false);
+  const unresolved = allThreads(view).filter((thread) => !thread.resolved);
+
+  const send = useCallback(
+    async (threads: ReviewThread[]) => {
+      if (task === null || threads.length === 0) return;
+      setSending(true);
+      setSent(null);
+      try {
+        const path = `/api/agents/${encodeURIComponent(task.lead.id)}/messages`;
+        const body = threadMessage(view, threads, { team: task.team, resolve });
+        await window.openfleet.agentd.call("POST", path, { message: body });
+        const what = threads.length === 1 ? "a thread" : `${threads.length} threads`;
+        setSent({ text: `Sent ${what} to ${task.lead.name}.`, error: false });
+      } catch (failure) {
+        setSent({ text: message(failure), error: true });
+      } finally {
+        setSending(false);
+      }
+    },
+    [task, view, resolve],
+  );
+  const sendOne = task === null || sending ? null : (threads: ReviewThread[]) => void send(threads);
+
   return (
-    <>
+    <SendThreads.Provider value={sendOne}>
       <header className="pr-head">
         <h3>
           <span className="number">#{pull.number}</span> {pull.title}
@@ -116,6 +180,31 @@ function Pull({ agentId, view }: { agentId: string; view: PullView }) {
         </p>
         <p className="pr-url">{pull.url}</p>
       </header>
+
+      {task !== null && (
+        <section className="pr-send" aria-label="Send to the lead">
+          <button
+            type="button"
+            disabled={sending || unresolved.length === 0}
+            onClick={() => void send(unresolved)}
+          >
+            Send all unresolved ({unresolved.length})
+          </button>
+          <label>
+            <input
+              type="checkbox"
+              checked={resolve}
+              onChange={(event) => setResolve(event.target.checked)}
+            />{" "}
+            Let {task.lead.name} resolve threads once their fix is pushed
+          </label>
+          {sent && (
+            <p className={sent.error ? "error" : "sent"} role="status">
+              {sent.text}
+            </p>
+          )}
+        </section>
+      )}
 
       <section className="pr-checks" aria-label="Checks">
         <h4>Checks</h4>
@@ -159,7 +248,7 @@ function Pull({ agentId, view }: { agentId: string; view: PullView }) {
           ))}
         </section>
       )}
-    </>
+    </SendThreads.Provider>
   );
 }
 
@@ -268,6 +357,7 @@ function DiffRow({ line }: { line: DiffLine }) {
 function Thread({ thread, showPath = false }: { thread: ReviewThread; showPath?: boolean }) {
   const position = thread.position;
   const line = position?.newLine ?? position?.oldLine;
+  const send = useContext(SendThreads);
   return (
     <article className="pr-thread" data-resolved={thread.resolved} aria-label="Review thread">
       {(showPath || thread.resolved || !thread.current) && (
@@ -293,6 +383,11 @@ function Thread({ thread, showPath = false }: { thread: ReviewThread; showPath?:
           <div className="pr-comment-body">{comment.body}</div>
         </div>
       ))}
+      {send && !thread.resolved && (
+        <button type="button" className="pr-send-one" onClick={() => send([thread])}>
+          Send to agent
+        </button>
+      )}
     </article>
   );
 }

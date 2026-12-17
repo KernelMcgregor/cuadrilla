@@ -15,6 +15,7 @@ import { type CheckLogResult, PullViewReader, type PullViewResult, taskBranch } 
 import { fixSpawnHelper, terminalDeps } from "./pty";
 import { previewDeps } from "./previewViews";
 import { PreviewManager, type Rect, type Size } from "./previews";
+import { recordedForge } from "./recordedForge";
 import { ServiceSupervisor } from "./service";
 import { serviceSettings } from "./settings";
 import { agentdDeps, homeDigest, runGit, systemDeps } from "./system";
@@ -201,7 +202,9 @@ async function main(): Promise<void> {
     }
   });
   // Its open pull requests, from the host of its origin remote; a failure is part of the answer.
-  const pulls = new PullReader({ run: runGit, forge: cliForge, now: Date.now });
+  // The host: the user's sign-in, or recorded responses in an end-to-end run.
+  const forge = recordedForge(process.env) ?? cliForge;
+  const pulls = new PullReader({ run: runGit, forge, now: Date.now });
   ipcMain.handle("git:pulls", async (_event, project: unknown): Promise<PullsResult> => {
     const found = isText(project) ? findProject(liveState, project) : null;
     if (found === null) return { ok: false, error: `no project ${String(project)}` };
@@ -209,7 +212,7 @@ async function main(): Promise<void> {
   });
   // The pull request of an agent's task: its project and branch come from the live state, so
   // the renderer names only the agent.
-  const pullView = new PullViewReader({ run: runGit, forge: cliForge, now: Date.now });
+  const pullView = new PullViewReader({ run: runGit, forge, now: Date.now });
   const taskRepo = (agentId: unknown) => {
     const task = isText(agentId) ? taskBranch(liveState, agentId) : null;
     const found = task && findProject(liveState, task.project);

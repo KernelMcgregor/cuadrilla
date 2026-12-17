@@ -7,6 +7,7 @@ import {
   type Check,
   type Forge,
   ForgeAuthError,
+  type ForgeKind,
   ForgeUnsupportedError,
   type PullRequestState,
   type RepoRef,
@@ -14,7 +15,8 @@ import {
   type User,
 } from "@openfleet/forge";
 
-import { type ChecksState, originOf, type PullDeps, summariseChecks } from "./forge";
+import { type ChecksState, originOf, type PullDeps, type Remote, summariseChecks } from "./forge";
+import { type TaskAgent, taskLeadOf } from "./task";
 
 export type FileStatus = "added" | "deleted" | "renamed" | "modified";
 
@@ -55,7 +57,9 @@ export interface PullInfo {
 }
 
 export interface PullView {
+  kind: ForgeKind;
   host: string;
+  repo: RepoRef;
   pull: PullInfo;
   files: PullFile[];
   /** Threads on the pull request as a whole (GitLab's general discussions). */
@@ -202,7 +206,7 @@ export class PullViewReader {
 
   /** The newest pull request from the branch, open ones first, or null when it has none. */
   async read(repoPath: string, branch: string): Promise<PullViewResult> {
-    return this.withForge(repoPath, "pull request", async (forge, repo, host) => {
+    return this.withForge(repoPath, "pull request", async (forge, { kind, host, repo }) => {
       const listed = await forge.listPullRequests(repo, {
         sourceBranch: branch,
         state: "all",
@@ -222,7 +226,9 @@ export class PullViewReader {
         ok: true,
         branch,
         view: {
+          kind,
           host,
+          repo,
           pull: {
             number: pr.number,
             title: pr.title,
@@ -246,7 +252,7 @@ export class PullViewReader {
   /** The end of a check's log. */
   async checkLog(repoPath: string, checkId: string): Promise<CheckLogResult> {
     if (!CHECK_ID.test(checkId)) return { ok: false, error: `Not a check: ${checkId}` };
-    return this.withForge(repoPath, "log", async (forge, repo) => ({
+    return this.withForge(repoPath, "log", async (forge, { repo }) => ({
       ok: true,
       log: logTail(await forge.getCheckLog(repo, checkId)),
     }));
@@ -255,12 +261,12 @@ export class PullViewReader {
   private async withForge<T extends { ok: true }>(
     repoPath: string,
     what: string,
-    work: (forge: Forge, repo: RepoRef, host: string) => Promise<T>,
+    work: (forge: Forge, remote: Remote) => Promise<T>,
   ): Promise<T | { ok: false; error: string }> {
     const remote = await originOf(this.deps.run, repoPath);
     if (typeof remote === "string") return { ok: false, error: remote };
     try {
-      return await work(await this.deps.forge(remote.kind, remote.host), remote.repo, remote.host);
+      return await work(await this.deps.forge(remote.kind, remote.host), remote);
     } catch (error) {
       // The sign-in error says what to run and carries no token; an unsupported feature names
       // itself; a host's own error might carry anything.
@@ -283,22 +289,12 @@ export function taskBranch(
   for (const project of projects) {
     const { name, agents } = (project ?? {}) as { name?: unknown; agents?: unknown };
     if (typeof name !== "string" || !Array.isArray(agents)) continue;
-    const byId = new Map<string, { branch?: unknown; parent_id?: unknown }>();
-    for (const agent of agents) {
-      const id = (agent as { id?: unknown } | null)?.id;
-      if (typeof id === "string") byId.set(id, agent as { branch?: unknown; parent_id?: unknown });
-    }
-    let current = byId.get(agentId);
-    if (current === undefined) continue;
-    const seen = new Set<unknown>();
-    while (current !== undefined && !seen.has(current)) {
-      seen.add(current);
-      if (typeof current.branch === "string" && current.branch !== "") {
-        return { project: name, branch: current.branch };
-      }
-      current = typeof current.parent_id === "string" ? byId.get(current.parent_id) : undefined;
-    }
-    return null;
+    const listed = agents.filter(
+      (agent): agent is TaskAgent => typeof (agent as { id?: unknown } | null)?.id === "string",
+    );
+    if (!listed.some((agent) => agent.id === agentId)) continue;
+    const lead = taskLeadOf(listed, agentId);
+    return lead === null ? null : { project: name, branch: lead.branch as string };
   }
   return null;
 }
