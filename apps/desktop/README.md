@@ -179,6 +179,36 @@ pauses an agent without a terminal that hands it back. node-pty
 1.1.0's macOS prebuilds lack the execute bit on their `spawn-helper`; the main process restores
 it before the first shell (`src/main/pty.ts`).
 
+## The Graph panel
+
+The Graph panel (`src/renderer/graph/`) draws a project's commits, on every branch, with
+[react-git-log](https://github.com/TomPlum/react-git-log). With more than one project, a picker
+chooses which.
+
+- **Agent badges:** each agent sits at the head of the branch it works on, with its status dot.
+  A click selects the agent and shows the Session panel. Archived agents are not shown.
+- **Branches:** each local branch, with how many commits it is ahead of and behind the base
+  branch, and whether a worktree has it checked out.
+- **Far behind:** a task branch (`task/…`) more than 20 commits behind the base gets a
+  warning to merge the base into it.
+- **Pull requests:** a branch with an open pull or merge request shows its number, a dot for
+  its checks (passed, failed, running) and its count of unresolved review threads.
+
+The pull requests come from the host of the repo's `origin` remote: GitHub (`github.com`) or
+GitLab (`gitlab.com`, or a host with `gitlab` as one of its labels, such as
+`gitlab.example.com`), through
+[`packages/forge`](../../packages/forge) with the token of your `gh` or `glab` sign-in. They
+are read at most once a minute per project. Without a remote, a sign-in or a supported host,
+the panel says so and still draws the graph.
+
+The main process reads the graph with `git` (`src/main/git.ts`) in the project's repo, which it
+finds by name in the live state. The renderer never names a path. It reads the latest 500
+commits, and says so when there are more. A branch whose head is older than that still shows in
+the branch list, but its agents get no badge on the graph. If reading the graph again fails, the
+last graph stays, with the error above it. The graph is read again when the project changes, or
+when an agent's branch or status changes, which is when commits land. Its reads take no
+optional locks (`GIT_OPTIONAL_LOCKS=0`), so they never hold up an agent's commit.
+
 ## The Token ledger panel
 
 The Token ledger panel (`src/renderer/ledger/`) shows the recorded spend, as the service's

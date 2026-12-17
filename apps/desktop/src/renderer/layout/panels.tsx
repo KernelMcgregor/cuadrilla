@@ -3,6 +3,7 @@
 
 import type { ReactNode } from "react";
 
+import { GraphPanel } from "../graph/GraphPanel";
 import { LedgerPanel } from "../ledger/LedgerPanel";
 import { MemoryPanel } from "../memory/MemoryPanel";
 import { SessionPanel } from "../session/SessionPanel";
@@ -30,7 +31,7 @@ export const PANELS: Record<PanelId, PanelSpec> = {
     title: "Preview",
     body: <Placeholder>The browser preview will show here.</Placeholder>,
   },
-  graph: { title: "Graph", body: <Placeholder>The branch graph will show here.</Placeholder> },
+  graph: { title: "Graph", body: <GraphPanel /> },
   pr: { title: "Pull request", body: <Placeholder>The task's pull request will show here.</Placeholder> },
   skills: { title: "Skills", body: <SkillsPanel /> },
   workflows: { title: "Workflows", body: <WorkflowsPanel /> },

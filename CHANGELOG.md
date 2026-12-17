@@ -49,6 +49,12 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 - The desktop app's Memory panel: the user memory and a project's project and private memory
   as cards, filtered by scope, type and text, with the stale and conflict flags; edit an entry,
   mark it still valid or delete it ([apps/desktop/README.md](apps/desktop/README.md)).
+- The desktop app's Graph panel: a project's commits on every branch, each agent's badge at
+  the head of the branch it works on (a click shows its session), each branch's count of
+  commits ahead of and behind the base, its open pull or merge request with checks and
+  unresolved threads (GitHub or GitLab, through your `gh` or `glab` sign-in), and a warning when
+  a `task/…` branch falls more than 20 commits behind
+  ([apps/desktop/README.md](apps/desktop/README.md)).
 - The desktop app's Terminal panel: **Open terminal** in an agent's menu opens a shell in its
   worktree, one per agent, as a tab. The shells run in the app's main process, so a reload of
   the window keeps them and their output; a tab is marked when its terminal asks for attention
@@ -338,6 +344,8 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Fixed
 
+- The Graph panel shows the checks of a GitLab merge request whose pipelines run as merged
+  results or on a merge train; they run on a merge ref, not the branch's head, and were missed.
 - The tabs of **Settings & usage** and of the Settings dialog switch again: only the panel of
   the active tab is shown. The agent's groups were all left visible, so a click or an arrow key
   changed the tab's highlight but not what was on screen; the Settings dialog rebuilt its strip

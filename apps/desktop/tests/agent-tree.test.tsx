@@ -9,6 +9,7 @@ import { RevealContext } from "../src/renderer/layout/reveal";
 import { onSelectAgent } from "../src/renderer/session/selection";
 import { TasksPanel } from "../src/renderer/tasks/TasksPanel";
 import { agent, live } from "./fixtures/live";
+import { noGit } from "./fixtures/git";
 import { fakeTerminal } from "./fixtures/terminal";
 
 const RUNNING: ServiceStatus = {
@@ -47,6 +48,7 @@ beforeEach(() => {
       },
     },
     terminal: fakeTerminal().api,
+    git: noGit(),
   };
 });
 

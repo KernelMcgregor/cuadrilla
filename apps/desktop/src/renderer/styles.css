@@ -1297,3 +1297,129 @@ button {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* The Graph panel: warnings, the branch list and react-git-log's graph and rows. */
+.graph {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px;
+}
+
+.graph[data-stale="true"] .graph-log {
+  opacity: 0.6;
+}
+
+.graph .error {
+  margin: 0;
+  color: var(--bad);
+}
+
+.graph .warning {
+  margin: 0;
+  color: var(--busy);
+}
+
+.branches {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.branch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 20px;
+}
+
+.branch-name {
+  font-family: ui-monospace, monospace;
+}
+
+.branch .counts,
+.branch .worktree {
+  color: var(--muted);
+}
+
+.branch[data-far-behind="true"] .counts {
+  color: var(--busy);
+}
+
+.commit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.commit .message {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.commit .head {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.commit .head .branch-name {
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: 11px;
+}
+
+.agent-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--panel);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.graph .notice {
+  margin: 0;
+  color: var(--muted);
+}
+
+.branch .pull {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.branch .pull[data-draft="true"] .number {
+  color: var(--muted);
+}
+
+.branch .checks {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.branch .checks[data-checks="passed"] {
+  background: var(--ok);
+}
+
+.branch .checks[data-checks="failed"] {
+  background: var(--bad);
+}
+
+.branch .checks[data-checks="pending"] {
+  background: var(--busy);
+}
+
+.branch .unresolved {
+  color: var(--busy);
+}

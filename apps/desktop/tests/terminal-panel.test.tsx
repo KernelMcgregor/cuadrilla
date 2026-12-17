@@ -9,6 +9,7 @@ import { RevealContext } from "../src/renderer/layout/reveal";
 import { TasksPanel } from "../src/renderer/tasks/TasksPanel";
 import { selectTerminal, terminalSelection } from "../src/renderer/terminal/selection";
 import { TerminalPanel } from "../src/renderer/terminal/TerminalPanel";
+import { noGit } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakeTerminal, terminalInfo } from "./fixtures/terminal";
 
@@ -90,6 +91,7 @@ function bridge(fake: ReturnType<typeof fakeTerminal>, state: unknown = null) {
       watchEvents: () => () => {},
     },
     terminal: fake.api,
+    git: noGit(),
   };
 }
 

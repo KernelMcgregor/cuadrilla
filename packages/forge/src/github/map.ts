@@ -1,0 +1,182 @@
+// GitHub's API shapes to the Forge's host-neutral ones.
+
+import type { RestEndpointMethodTypes } from "@octokit/rest";
+
+import type {
+  Check,
+  CheckConclusion,
+  CheckStatus,
+  Comment,
+  Issue,
+  Label,
+  PullRequest,
+  ReviewThread,
+  User,
+} from "../types.js";
+
+type Rest = RestEndpointMethodTypes;
+type RawIssue = Rest["issues"]["get"]["response"]["data"];
+type RawComment = Rest["issues"]["getComment"]["response"]["data"];
+type RawPull = Rest["pulls"]["get"]["response"]["data"];
+type RawPullListItem = Rest["pulls"]["list"]["response"]["data"][number];
+type RawCheckRun = Rest["checks"]["get"]["response"]["data"];
+type RawStatus = Rest["repos"]["getCombinedStatusForRef"]["response"]["data"]["statuses"][number];
+type RawUser = { login: string; type?: string; html_url?: string } | null | undefined;
+type RawLabel = string | { name?: string; color?: string | null };
+
+const GHOST: User = { login: "ghost", isBot: false };
+
+export function user(raw: RawUser): User {
+  if (!raw) {
+    return GHOST;
+  }
+  return { login: raw.login, isBot: raw.type === "Bot", ...(raw.html_url && { url: raw.html_url }) };
+}
+
+function users(raw: RawUser[] | null | undefined): User[] {
+  return (raw ?? []).map(user);
+}
+
+export function label(raw: RawLabel): Label {
+  if (typeof raw === "string") {
+    return { name: raw };
+  }
+  return { name: raw.name ?? "", ...(raw.color && { color: raw.color }) };
+}
+
+export function issue(raw: RawIssue): Issue {
+  return {
+    number: raw.number,
+    title: raw.title,
+    body: raw.body ?? "",
+    state: raw.state === "closed" ? "closed" : "open",
+    author: user(raw.user),
+    labels: raw.labels.map(label),
+    assignees: users(raw.assignees),
+    createdAt: raw.created_at,
+    updatedAt: raw.updated_at,
+    url: raw.html_url,
+  };
+}
+
+export function comment(raw: RawComment): Comment {
+  return {
+    id: String(raw.id),
+    author: user(raw.user),
+    body: raw.body ?? "",
+    createdAt: raw.created_at,
+    url: raw.html_url,
+  };
+}
+
+export function pullRequest(raw: RawPull | RawPullListItem): PullRequest {
+  return {
+    number: raw.number,
+    title: raw.title,
+    body: raw.body ?? "",
+    state: raw.merged_at ? "merged" : raw.state === "closed" ? "closed" : "open",
+    draft: raw.draft ?? false,
+    author: user(raw.user),
+    sourceBranch: raw.head.ref,
+    targetBranch: raw.base.ref,
+    headSha: raw.head.sha,
+    baseSha: raw.base.sha,
+    labels: raw.labels.map(label),
+    assignees: users(raw.assignees),
+    reviewers: users(raw.requested_reviewers),
+    createdAt: raw.created_at,
+    updatedAt: raw.updated_at,
+    url: raw.html_url,
+  };
+}
+
+/** The part of a GraphQL `PullRequestReviewThread` the adapter asks for. */
+export interface RawThread {
+  id: string;
+  isResolved: boolean;
+  isOutdated: boolean;
+  path: string;
+  line: number | null;
+  originalLine: number | null;
+  diffSide: "LEFT" | "RIGHT";
+  comments: { nodes: RawThreadComment[] };
+}
+
+export interface RawThreadComment {
+  id: string;
+  body: string;
+  createdAt: string;
+  url: string;
+  author: { __typename: string; login: string; url: string } | null;
+  originalCommit: { oid: string } | null;
+}
+
+/** GraphQL names a bot `coderabbitai`; REST names it `coderabbitai[bot]`. Screens see the REST name. */
+function graphqlUser(raw: RawThreadComment["author"]): User {
+  if (!raw) {
+    return GHOST;
+  }
+  const isBot = raw.__typename === "Bot";
+  return { login: isBot ? `${raw.login}[bot]` : raw.login, isBot, url: raw.url };
+}
+
+export function threadComment(raw: RawThreadComment): Comment {
+  return { id: raw.id, author: graphqlUser(raw.author), body: raw.body, createdAt: raw.createdAt, url: raw.url };
+}
+
+export function reviewThread(raw: RawThread, baseSha: string, headSha: string): ReviewThread {
+  const line = raw.line ?? raw.originalLine;
+  const side = raw.diffSide === "LEFT" ? "oldLine" : "newLine";
+  return {
+    id: raw.id,
+    resolved: raw.isResolved,
+    current: !raw.isOutdated,
+    position: {
+      path: raw.path,
+      ...(line !== null && { [side]: line }),
+      baseSha,
+      headSha: raw.comments.nodes[0]?.originalCommit?.oid ?? headSha,
+    },
+    comments: raw.comments.nodes.map(threadComment),
+  };
+}
+
+const CONCLUSIONS: Record<string, CheckConclusion> = {
+  success: "success",
+  failure: "failure",
+  neutral: "neutral",
+  cancelled: "cancelled",
+  skipped: "skipped",
+  timed_out: "timed_out",
+  action_required: "action_required",
+  stale: "neutral",
+  startup_failure: "failure",
+};
+
+export function checkRun(raw: RawCheckRun): Check {
+  const status: CheckStatus =
+    raw.status === "completed" ? "completed" : raw.status === "in_progress" ? "in_progress" : "queued";
+  const conclusion = raw.conclusion ? CONCLUSIONS[raw.conclusion] : undefined;
+  return {
+    id: `run:${raw.id}`,
+    name: raw.name,
+    status,
+    ...(status === "completed" && conclusion && { conclusion }),
+    ...(raw.html_url && { url: raw.html_url }),
+    ...(raw.started_at && { startedAt: raw.started_at }),
+    ...(raw.completed_at && { completedAt: raw.completed_at }),
+  };
+}
+
+export function commitStatus(raw: RawStatus): Check {
+  const pending = raw.state === "pending";
+  return {
+    id: `status:${raw.id}`,
+    name: raw.context,
+    status: pending ? "in_progress" : "completed",
+    ...(!pending && { conclusion: raw.state === "success" ? "success" : "failure" }),
+    ...(raw.target_url && { url: raw.target_url }),
+    startedAt: raw.created_at,
+    ...(!pending && { completedAt: raw.updated_at }),
+  };
+}

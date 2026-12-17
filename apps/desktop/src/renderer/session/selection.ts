@@ -1,5 +1,6 @@
 // Which agent the Session panel shows. It outlives the panel, which unmounts while another
-// centre tab is shown, and the agent tree sets it when an agent's session is opened.
+// centre tab is shown. The agent tree sets it when an agent's session is opened, and the
+// Graph panel when an agent's badge is clicked.
 
 let selected: string | null = null;
 const listeners = new Set<(id: string) => void>();

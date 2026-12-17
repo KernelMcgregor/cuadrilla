@@ -33,9 +33,13 @@ Adapters, in order:
 1. **GitHub**, with Octokit: issues, `pulls/{n}/comments` for review comments, `pulls/{n}/reviews`,
    check runs and statuses per commit, and GraphQL `reviewThreads` for whether a thread is
    resolved.
-2. **GitLab**, with a GitLab client library: `merge_requests/:iid/discussions` for threads, diff
-   positions from the base, head and start SHAs of the MR's `/versions` endpoint, and resolving
-   with `PUT …/discussions/:id?resolved=true`.
+2. **GitLab**, over its REST API through a small `fetch` client: `merge_requests/:iid/discussions`
+   for threads, diff positions from the base, head and start SHAs of the MR's `/versions`
+   endpoint, and resolving with `PUT …/discussions/:id?resolved=true`.
+
+   *Amended 2026-12-14 (#89):* this first named "a GitLab client library". The adapter needs
+   a handful of endpoints, and `@gitbeaker/rest`, the main one, requires Node 24.16 or later and
+   does not easily take the injected `fetch` that recorded-response tests need.
 
 Authentication reuses the user's CLI sign-ins (`gh auth token`, `glab`).
 
