@@ -52,8 +52,8 @@ refuses a POST whose `Origin` isn't its own address.
 - The main process calls the few routes the IDE uses: `GET /api/state`, `POST /api/agents`,
   an agent's `stop`, `compact`, `archive` and `model`, its session
   (`GET /api/agents/<id>/events`), a message to it (`messages` and `inbox`), its changed files,
-  file list and one file's patch for attachments (`code/changes`, `code/tree`, `code/patch`), the ledger's, the memory's
-  (`GET /api/memory`, `POST /api/memory/edit`, `validate` and `delete`), `GET /api/skills`,
+  file list and one file's patch for attachments (`code/changes`, `code/tree`, `code/patch`),
+  the ledger's, the memory's (`GET /api/memory`, `POST /api/memory/edit`, `validate` and `delete`), `GET /api/skills`,
   and the workflow editor's (`GET /api/workflows` and `/api/workflows/schema`,
   `POST /api/workflows/check` and `save`). It refuses any other route.
 - While the service runs, the main process reads its live state (`GET /api/live`). It sends
