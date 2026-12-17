@@ -385,7 +385,9 @@ Session panel opens with it attached. The attachment is written into the message
 
 - **Source:** the `file:line:col` that made it, from a `data-source` attribute on it or an
   element around it, else from React's dev build (`_debugSource`, React 18 and older), made
-  relative to the worktree. Without either, the agent finds it by its selector and HTML.
+  relative to the worktree. Without either, the agent finds it by its selector and HTML. A
+  Vite app's dev server writes `data-source` on every JSX element with
+  [packages/source-tags](../../packages/source-tags/README.md).
 - **React components** around it, the nearest first, when the page uses React.
 - Its **selector**, **text** (200 characters), **box** in the viewport, a few **computed
   styles** (layout, spacing, font, colours, border) and its **HTML** (2,000 characters).
@@ -439,7 +441,9 @@ registers a temporary repo, starts a task from the New task dialog, and watches 
 running to done in the tree.
 
 `e2e/select-element.spec.ts` selects a button of a served page tagged with `data-source`, and
-then sends it to a task's lead, whose turn gets its source.
+of a React app (`e2e/fixtures/react-app`) that Vite's dev server serves with
+`packages/source-tags`, which maps to its line in `src/App.tsx`. Then it sends one to a task's
+lead, whose turn gets its source.
 
 `e2e/pull-request.spec.ts` never reaches GitHub. With `OPENFLEET_E2E=1`,
 `OPENFLEET_FORGE_RECORDINGS` names a file of recorded host responses that every read answers
