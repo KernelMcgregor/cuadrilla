@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 
 import pytest
+from conftest import SLOW_START_SECONDS
 from starlette.testclient import TestClient
 from typer.testing import CliRunner
 
@@ -33,7 +34,7 @@ def set_threshold(orch: Orchestrator, value: object, project: str | None = None)
 
 def settle(orch: Orchestrator, agent_id: str) -> dict:
     """Wait until the agent is idle: its turn and an automatic compaction after it."""
-    done, (view,) = orch.wait([agent_id], timeout=30)
+    done, (view,) = orch.wait([agent_id], timeout=SLOW_START_SECONDS)
     assert done, "agent did not finish in time"
     return view
 
