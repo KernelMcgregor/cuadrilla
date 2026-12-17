@@ -23,7 +23,17 @@ const RUNNING: ServiceStatus = {
   error: null,
 };
 
-const LEAD = agent("lead-1a2b", { role: "lead", status: "running", branch: BRANCH });
+const LEAD = agent("lead-1a2b", { name: "lead", role: "lead", status: "running", branch: BRANCH });
+const THEME = agent("theme-3f2a", {
+  name: "theme",
+  parent_id: LEAD.id,
+  branch: null,
+  owned_paths: ["src/"],
+});
+
+let call: ReturnType<
+  typeof vi.fn<(method: string, path: string, body?: unknown) => Promise<unknown>>
+>;
 
 let pushState: (state: unknown) => void;
 let readPull: ReturnType<typeof vi.fn<(agentId: string) => Promise<PullViewResult>>>;
@@ -49,12 +59,13 @@ beforeEach(() => {
     ok: true,
     log: "$ pnpm test\nFAIL test/login.test.ts\n",
   }));
-  const state: LiveState = live([LEAD]);
+  const state: LiveState = live([LEAD, THEME]);
+  call = vi.fn(async () => ({}));
   window.openfleet = {
     service: { status: async () => RUNNING, onStatus: () => () => {} },
     layout: { load: async () => null, save: async () => {} },
     agentd: {
-      call: async () => ({}),
+      call,
       current: async () => state,
       watchEvents: () => () => {},
       onState: (callback) => {
@@ -189,5 +200,53 @@ describe("PullPanel", () => {
     await screen.findByText("feat: dark theme");
     act(() => selectAgent("worker-9"));
     await waitFor(() => expect(readPull).toHaveBeenLastCalledWith("worker-9"));
+  });
+});
+
+describe("PullPanel sends review threads to the task's lead", () => {
+  const sentMessage = () => {
+    const [method, path, body] = call.mock.calls.at(-1)!;
+    expect([method, path]).toEqual(["POST", `/api/agents/${LEAD.id}/messages`]);
+    return (body as { message: string }).message;
+  };
+
+  it("sends one thread, naming the member that owns its file", async () => {
+    render(<PullPanel />);
+    const files = await screen.findByRole("region", { name: "Files" });
+    const [first] = within(files).getAllByRole("button", { name: "Send to agent" });
+    await userEvent.click(first);
+    const status = await screen.findByRole("status");
+    expect(status.textContent).toBe("Sent a thread to lead.");
+    const message = sentMessage();
+    expect(message).toContain("## Thread 1: `src/theme.ts:2`");
+    expect(message).toContain("Owner: theme (`theme-3f2a`)");
+    expect(message).toContain("Do not resolve the threads");
+  });
+
+  it("sends every unresolved thread in one message, resolvable when allowed", async () => {
+    render(<PullPanel />);
+    const bar = await screen.findByRole("region", { name: "Send to the lead" });
+    await userEvent.click(within(bar).getByRole("checkbox"));
+    await userEvent.click(within(bar).getByRole("button", { name: "Send all unresolved (2)" }));
+    expect(call).toHaveBeenCalledTimes(1);
+    const message = sentMessage();
+    expect(message).toContain("2 review threads on pull request #7");
+    expect(message).toContain("`README.md`");
+    expect(message).not.toContain("src/old-theme.ts"); // resolved
+    expect(message).toContain("The user allows you to resolve each thread");
+  });
+
+  it("offers no Send to agent on a resolved thread", async () => {
+    render(<PullPanel />);
+    const elsewhere = await screen.findByRole("region", { name: "Threads on other files" });
+    expect(within(elsewhere).queryByRole("button", { name: "Send to agent" })).toBeNull();
+  });
+
+  it("says why a message couldn't be sent", async () => {
+    call.mockRejectedValueOnce(new Error("agent lead-1a2b is taken over"));
+    render(<PullPanel />);
+    const bar = await screen.findByRole("region", { name: "Send to the lead" });
+    await userEvent.click(within(bar).getByRole("button", { name: /Send all unresolved/ }));
+    expect((await screen.findByRole("status")).textContent).toBe("agent lead-1a2b is taken over");
   });
 });

@@ -292,6 +292,10 @@ def test_an_agents_session_has_its_spawn_record_messages_and_decisions(
     assert body["agent"]["owned_paths"] == ["src/api/", "docs/x.md"]
     assert body["agent"]["skills"] == ["renderer-change"]
     assert plain["agent"]["owned_paths"] is None and plain["agent"]["skills"] is None
+    # The owned paths are in the live state too: the IDE routes a review thread by them.
+    listed = {a["id"]: a for p in client.get("/api/state").json()["projects"] for a in p["agents"]}
+    assert listed[kid.id]["owned_paths"] == ["src/api/", "docs/x.md"]
+    assert listed[other.id]["owned_paths"] is None
     assert [(m["id"], m["sender_id"], m["recipient_id"], m["mode"]) for m in body["messages"]] == [
         (to_kid.id, lead.id, kid.id, "queued"),
         (from_kid.id, kid.id, lead.id, "blocking"),

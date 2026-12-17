@@ -1887,3 +1887,19 @@ button {
   font-size: 11px;
   font-weight: normal;
 }
+
+.pr-send {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pr-send .sent {
+  margin: 0;
+  color: var(--ok);
+}
+
+.pr-send-one {
+  margin-top: 6px;
+}

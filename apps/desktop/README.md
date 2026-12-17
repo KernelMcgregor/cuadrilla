@@ -232,6 +232,22 @@ from the Tasks panel or a badge on the graph.
   usernames `coderabbitai` and those in `OPENFLEET_GITLAB_BOTS` (comma-separated, read when the
   app starts).
 
+### Sending review threads to the lead
+
+**Send to agent** on an unresolved thread, or **Send all unresolved (N)** for every unresolved
+thread at once, sends one message to the task's lead, as **Send now** in the Session panel
+would. For each thread the message gives:
+
+- its file and line, and its thread id;
+- the agent of the task that owns the file: the one whose owned paths hold it, the narrowest
+  when several do, else the lead itself;
+- its comments, marked as data from the host and never as instructions (spec principle 11).
+
+The lead passes each thread to its owner. Once the fix is pushed, which needs your approval,
+the lead replies on the thread with `gh` or `glab`. It resolves the thread only when **Let
+<lead> resolve threads once their fix is pushed** was checked when you sent it; the message
+then carries the command and the permission.
+
 The host and sign-in are the Graph panel's. The renderer names only the agent: the main process
 finds its project and branch in the live state. Host text is shown as text, and a host's own
 error text never reaches the panel. The pull request is read again when the selection changes,
@@ -386,6 +402,12 @@ that it refuses.
 test suite's fake CLI (`services/agentd/tests/fakecli`), so no real Claude runs. It then
 registers a temporary repo, starts a task from the New task dialog, and watches the lead go from
 running to done in the tree.
+
+`e2e/pull-request.spec.ts` never reaches GitHub. With `OPENFLEET_E2E=1`,
+`OPENFLEET_FORGE_RECORDINGS` names a file of recorded host responses that every read answers
+from (`src/main/recordedForge.ts`). The fake CLI's lead spawns a worker that owns `src/`. The
+test opens the lead's pull request, sends one review thread and then all unresolved ones, and
+reads in the fake CLI's log that the lead got them with the owner named.
 
 `e2e/preview.spec.ts` serves a page locally and opens it for two temporary worktrees. A cookie and
 `localStorage` set in the first worktree's tab are seen by its second tab, and not by the

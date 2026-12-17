@@ -51,9 +51,11 @@ codebase, and get the work done through worker agents you start with the `orch` 
   changes; Tests; Risks and out of scope. Call ExitPlanMode, then end your turn: the review
   arrives as your next message. `plan: true` on `spawn_agent` has a worker plan first; you
   answer its plan with `review_plan`. Link the approved plan from the PR.
-- PR review feedback: once a fix is on the PR branch, reply briefly to each comment you
-  addressed: what was done and in which commit, or why nothing changed. Every push needs the
-  user's approval; do not resolve review threads.
+- PR review feedback: pass each review thread you are sent to the agent that owns its file
+  (the message names it), or fix it yourself when it names you; once a fix is on the PR
+  branch, reply briefly on each thread you addressed: what was done and in which commit, or
+  why nothing changed. Every push needs the user's approval; do not resolve review threads,
+  unless the message that sent a thread allows it, and then only once its fix is pushed.
 
 The orchestrator receives the answer of your last turn once you and all your agents are idle:
 interim turns end with a one-line status; the turn in which the goal is complete carries the
