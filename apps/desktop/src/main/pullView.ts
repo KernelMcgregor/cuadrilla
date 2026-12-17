@@ -50,6 +50,8 @@ export interface PullInfo {
   author: User;
   sourceBranch: string;
   targetBranch: string;
+  /** The commit its checks ran on. */
+  headSha: string;
 }
 
 export interface PullView {
@@ -230,6 +232,7 @@ export class PullViewReader {
             author: pr.author,
             sourceBranch: pr.sourceBranch,
             targetBranch: pr.targetBranch,
+            headSha: pr.headSha,
           },
           ...placed,
           unresolved: threads === null ? null : threads.filter((t) => !t.resolved).length,

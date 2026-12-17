@@ -108,6 +108,21 @@ describe("PullPanel", () => {
     expect(readLog).toHaveBeenCalledTimes(1);
   });
 
+  it("drops a log read for an earlier head when a new commit is pushed", async () => {
+    render(<PullPanel />);
+    const checks = await screen.findByRole("region", { name: "Checks" });
+    await userEvent.click(within(checks).getAllByRole("button", { name: "Show log" })[0]);
+    await screen.findByLabelText("Log of test");
+    const pushed = structuredClone(recorded);
+    pushed.pull.headSha = "4".repeat(40);
+    readPull.mockResolvedValue({ ok: true, branch: BRANCH, view: pushed });
+    await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() => expect(screen.queryByLabelText("Log of test")).toBeNull());
+    await userEvent.click(within(checks).getAllByRole("button", { name: "Show log" })[0]);
+    await screen.findByLabelText("Log of test");
+    expect(readLog).toHaveBeenCalledTimes(2);
+  });
+
   it("says why a log can't be read", async () => {
     readLog.mockResolvedValue({
       ok: false,

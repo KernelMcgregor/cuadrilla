@@ -126,7 +126,8 @@ function Pull({ agentId, view }: { agentId: string; view: PullView }) {
         ) : (
           <ul>
             {view.checks.map((check) => (
-              <CheckRow key={check.id} agentId={agentId} check={check} />
+              // A new head is a new row: a log read for an earlier commit is not kept.
+              <CheckRow key={`${pull.headSha}:${check.id}`} agentId={agentId} check={check} />
             ))}
           </ul>
         )}
