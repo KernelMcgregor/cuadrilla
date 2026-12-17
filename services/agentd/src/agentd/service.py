@@ -275,10 +275,15 @@ class Orchestrator:
     def answer_decision(self, decision_id: int, answer: Any) -> dict[str, Any]:
         """Answer an open decision (an option number picks that option); the answer goes
         to the agent as a user message. A plan review's answer is checked and worded by
-        plans.prepare."""
+        plans.prepare, a memory card's by memories.prepare (which writes the entry)."""
         asked = decisions.get(self.store, decision_id)
         prepare = None
-        if asked is not None and asked.kind == plans.KIND:
+        if asked is not None and asked.kind == memories.KIND:
+
+            def prepare(decision: decisions.Decision, agent: Agent, given: Any) -> Any:
+                return memories.prepare(self, decision, agent, given)
+
+        elif asked is not None and asked.kind == plans.KIND:
             if isinstance(answer, list):  # the command line gives a list of answers
                 if len(answer) != 1:
                     raise OrchestratorError("a plan review takes one answer")
@@ -602,6 +607,7 @@ class Orchestrator:
     memory_validate = memories.memory_validate
     memory_remove = memories.memory_remove
     memory_read = memories.memory_read
+    propose_memory = memories.propose_memory
 
     # -- dev servers per worktree, from .claude/launch.json (core/devservers.py) --
 

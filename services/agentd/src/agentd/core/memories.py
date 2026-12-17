@@ -2,7 +2,12 @@
 the user location and, given a project, of its project and private locations. The facade binds
 these; the dashboard (web/memory_api.py) and the `memory` command call them. And memory as an
 agent reads it: memory_read, the MCP tool's, gives the entries of its Memory section in full
-(memory_prompt.py).
+(memory_prompt.py). And memory as it is written (build plan, Part 3.3): a lead or the
+orchestrator proposes a candidate (`propose`, the MCP tool propose_memory) from a worker's
+report, the owner's correction or a "remember ..." request; the owner picks where it goes on a
+decision card of kind KIND (CHOICES), and the answer writes it (`prepare`, memory.promote).
+Nothing is written before that answer, and workers propose nothing: they list candidates in
+their report's `memory` field (roles/worker.schema.json).
 
 An entry is named by its scope and id: ids are unique within one location only. A refusal or an
 unknown entry is an OrchestratorError.
@@ -14,13 +19,31 @@ import datetime as dt
 import json
 from typing import Any, Protocol
 
-from .. import memory, memory_prompt
+from .. import decisions, memory, memory_prompt
+from ..decisions import Decision, Delivery
 from ..errors import OrchestratorError
-from ..memory import Entry, MemoryRefused, Scope
+from ..memory import Candidate, Entry, MemoryRefused, Scope
 from ..models import Agent, Project
+from ..store import Store
+from ..textfmt import fit_line
+from . import access
+
+KIND = "memory"  # decisions.kind of a memory card
+THIS_PROJECT, ALL_PROJECTS, PRIVATE = "This project", "All projects", "Private"
+DONT_REMEMBER = "Don't remember"
+# A card's choices, in order, and the location each writes to (None: nothing is written).
+CHOICES: dict[str, Scope | None] = {
+    THIS_PROJECT: Scope.PROJECT,
+    ALL_PROJECTS: Scope.USER,
+    PRIVATE: Scope.PRIVATE,
+    DONT_REMEMBER: None,
+}
+CANDIDATE_FIELDS = ("title", "body", "type", "source", "topic", "paths")
 
 
 class Facade(Protocol):
+    store: Store
+
     def project(self, name: str) -> Project: ...
 
     def agent(self, agent_id: str) -> Agent: ...
@@ -106,6 +129,101 @@ def memory_read(orch: Facade, agent_id: str | None, scope: str, topic: str = "")
         return {"scope": where.value, "topics": topics}
     rows = [_row(e, [], today) for e in entries if e.file == f"{topic}.md"]
     return {"scope": where.value, "topic": topic, "entries": rows}
+
+
+def propose_memory(orch: Facade, agent_id: str, fields: dict[str, Any]) -> Decision:
+    """Records a memory card for the candidate in `fields`: CANDIDATE_FIELDS (`paths`
+    optional) and `recommendation` (optional: the choice the agent would make, and why).
+    memory's own checks run first, so a candidate that could not be written is refused now.
+    Only a lead or the orchestrator proposes; a card without a project offers All projects
+    and Don't remember only."""
+    agent = orch.agent(agent_id)
+    if agent.project is not None and not access.is_lead(orch, agent):
+        raise OrchestratorError(
+            "workers never write memory: list memory candidates in your report's `memory`"
+            " field, and your lead decides what to propose"
+        )
+    unknown = sorted(set(fields) - {*CANDIDATE_FIELDS, "recommendation"})
+    if unknown:
+        raise OrchestratorError(f"unknown fields: {', '.join(unknown)}")
+    texts = {key: fields.get(key) for key in CANDIDATE_FIELDS}
+    if not all(isinstance(texts[key], str) for key in CANDIDATE_FIELDS[:-1]):
+        raise OrchestratorError(f"{', '.join(CANDIDATE_FIELDS[:-1])} must be text")
+    if not isinstance(texts["paths"], str | None):
+        raise OrchestratorError("paths must be text")
+    texts["paths"] = (texts["paths"] or "").strip() or None
+    candidate = _candidate(texts, f"proposed by {agent.id}")
+    try:
+        memory.check(candidate)
+    except MemoryRefused as exc:
+        raise OrchestratorError(str(exc)) from None
+    options = [
+        label for label, scope in CHOICES.items() if agent.project or scope in (Scope.USER, None)
+    ]
+    try:
+        return decisions.record(
+            orch.store,
+            agent,
+            _question(candidate),
+            options,
+            fields.get("recommendation") or None,
+            kind=KIND,
+            candidate=texts,
+        )
+    except ValueError as exc:
+        raise OrchestratorError(str(exc)) from None
+
+
+def prepare(orch: Facade, decision: Decision, agent: Agent, given: Any) -> tuple[str, Delivery]:
+    """Checks an answer to a memory card: one of its options, by number or by name (in any
+    case). Returns (the choice, its delivery); applying the delivery writes the entry
+    (memory.promote), and a refused write, a MemoryRefused, leaves the card open. Raises
+    ValueError."""
+    if isinstance(given, list) and len(given) == 1:  # the command line gives a list
+        given = given[0]
+    text = given.strip() if isinstance(given, str) else ""
+    named = {option.casefold(): option for option in decision.options}
+    if text.isdigit() and 1 <= int(text) <= len(decision.options):
+        choice = decision.options[int(text) - 1]
+    elif text.casefold() in named:
+        choice = named[text.casefold()]
+    else:
+        raise ValueError(f"a memory card takes one answer: choose one of {decision.options}")
+    texts = decision.candidate or {}
+    asked = f"Decision #{decision.id} — Remember {texts.get('title')!r}?"
+    scope = CHOICES[choice]
+    if scope is None:
+        return choice, Delivery(f"{asked}\nAnswer: {choice}: nothing was saved.")
+    candidate = _candidate(texts, f"owner, decision #{decision.id}, proposed by {agent.id}")
+    repo = orch.project(agent.project).path if agent.project else None
+    delivery = Delivery(asked)
+
+    # No undo: if sending fails, the card opens again but the entry stays; answering again
+    # is harmless, as promote only refreshes an entry that already says the same.
+    def apply() -> None:  # the message names the entry, known once it is written
+        stored, gone = memory.promote(scope, repo, candidate)
+        also = f" (supersedes {gone.file}#{gone.id})" if gone else ""
+        delivery.message = (
+            f"{asked}\nAnswer: {choice}: saved as {scope} memory {stored.file}#{stored.id}{also}."
+        )
+
+    delivery.apply = apply
+    return choice, delivery
+
+
+def _candidate(texts: dict[str, Any], origin: str) -> Candidate:
+    return Candidate(
+        texts["title"], texts["body"], texts["type"], texts["source"], origin,
+        texts["topic"], texts.get("paths"),
+    )  # fmt: skip
+
+
+def _question(candidate: Candidate) -> str:
+    """The card's question: the candidate and the owner's words it came from, within the
+    decision's limit."""
+    title, quote = fit_line(candidate.title, 100), fit_line(candidate.source, 160)
+    head = f'Remember "{title}"? From your words "{quote}":'
+    return f"{head} {fit_line(candidate.body, decisions.QUESTION_CHARS - len(head) - 1)}"
 
 
 def _apply(

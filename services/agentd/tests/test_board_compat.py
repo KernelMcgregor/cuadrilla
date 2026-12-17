@@ -33,8 +33,9 @@ LEAD_EXTRA_CHARS["list_board"] = 64  # P3: `live`
 # by what withdrawing others' decisions (11), deleting a board item (258) and owned paths
 # (157) need, by the messaging tools every agent gets (837), by skill routing (226) and by
 # plan review (492), by memory_read, which every agent gets (363), by question cards (174),
-# by forwarding a team member's question (112) and by choosing a lead's workflow (101).
-LEAD_EXTRA_BUDGET = 298 + 11 + 258 + 157 + 837 + 226 + 492 + 363 + 174 + 112 + 101
+# by forwarding a team member's question (112), by choosing a lead's workflow (101) and by
+# proposing memory (534).
+LEAD_EXTRA_BUDGET = 298 + 11 + 258 + 157 + 837 + 226 + 492 + 363 + 174 + 112 + 101 + 534
 LEAD_EXTRA_CHARS["request_decision"] = 64  # P5: `item`
 LEAD_EXTRA_CHARS["request_decision"] += 174  # `more`: the other questions of a card
 LEAD_EXTRA_CHARS["request_decision"] += 112  # `for_message`: a team question forwarded
@@ -48,6 +49,7 @@ LEAD_EXTRA_CHARS["review_plan"] = 393  # the whole tool, as listed
 LEAD_EXTRA_CHARS["send_message"] = 70  # `capabilities`, and that it stays
 LEAD_EXTRA_CHARS["withdraw_decision"] = 11  # whose decisions a lead withdraws
 LEAD_EXTRA_CHARS["delete_board_item"] = 258  # the whole tool, as listed
+LEAD_EXTRA_CHARS["propose_memory"] = 534  # the whole tool, as listed
 # The messaging tools, whole, as listed: all a worker's listing holds.
 MESSAGING_CHARS = {"post_message": 514, "read_inbox": 153, "list_team": 168, "memory_read": 363}
 LEAD_EXTRA_CHARS.update(MESSAGING_CHARS)

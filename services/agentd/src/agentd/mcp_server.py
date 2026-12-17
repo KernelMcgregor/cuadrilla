@@ -853,6 +853,40 @@ def memory_read(scope: str, topic: str = "") -> dict[str, Any]:
     return orch.memory_read(Caller.from_env(orch).sender(), scope, topic)
 
 
+MEMORY_NEXT = (
+    "nothing is saved until the owner picks where it goes; their answer arrives as a user"
+    " message naming the entry"
+)
+
+
+@server.tool(structured_output=False)
+def propose_memory(
+    title: str,
+    body: str,
+    type: str,
+    source: str,
+    topic: str,
+    paths: str = "",
+    recommendation: str = "",
+) -> dict[str, Any]:
+    """Propose a memory entry; the owner picks where it is kept. type: preference, feedback,
+    decision or fact; source: the owner's exact words; topic: its file (`typography`)."""
+    orch = _orch()
+    caller = Caller.from_env(orch).agent()
+    if caller is None:
+        raise OrchestratorError(
+            "this session talks to the user directly: ask them here where to keep it;"
+            " memory cards are recorded only for headless agents (orchestrator, leads)"
+        )
+    fields = {"title": title, "body": body, "type": type, "source": source, "topic": topic}
+    asked = orch.propose_memory(
+        caller.id, {**fields, "paths": paths, "recommendation": recommendation}
+    )
+    return {"decision_id": asked.id, "next": MEMORY_NEXT}
+
+
+_without_titles("propose_memory")
+_lean("propose_memory", "paths", "recommendation")
 _without_titles("post_message")
 _without_titles("memory_read")
 _without_titles("read_inbox")

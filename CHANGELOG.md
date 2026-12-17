@@ -9,6 +9,11 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- Writing memory with your confirmation. A lead proposes an entry with `propose_memory`, from
+  your correction, a "remember ..." request or a worker's result, whose new `memory` field lists
+  candidates; you choose This project, All projects, Private or Don't remember on a decision
+  card, and only then is it written. An entry with the same title and other text in that place
+  is superseded, not kept beside the new one ([agents.md](docs/agents.md#writing-memory)).
 - Select an element in the desktop app's preview to chat about it. **Select** in the Preview
   panel lets you point at the page, as the browser's inspector does; the element you click
   goes to the composer of the agent that opened the tab (else the agent of its worktree), with

@@ -44,6 +44,7 @@ can act on every project.
 | `read_inbox()` | your waiting messages, oldest first; read in a turn, each is returned once (every agent) |
 | `list_team()` | whom you may message, with role, status and parent (every agent) |
 | `memory_read(scope, topic)` | the full entries of a memory topic that the Memory section lists; without `topic`, the scope's topics (every agent); see [Memory](#memory) |
+| `propose_memory(title, body, type, source, topic, paths, recommendation)` | propose a memory entry; the owner picks where it goes (headless lead roles only); see [Writing memory](#writing-memory) |
 | `archive_agent(agent_id, confirm, restore)` | archive (unmerged work only with `confirm`), or restore |
 | `request_decision(question, options, recommendation, item, more)` | ask the owner (headless lead roles only); `item`: the board item it blocks; `more`: up to 5 more questions on the same card |
 | `review_plan(agent_id, choice, comments)` | answer the plan of a worker you started with `plan`: `Approve`, `Approve with my edits` or `Keep planning` ([plans.md](plans.md#answering)) |
@@ -176,6 +177,32 @@ topic)` returns a topic's entries in full; without a topic it lists the scope's 
 
 An agent without memory gets no section. Memory that cannot be read leaves the section out
 with a note in the agent's log, and the turn goes on.
+
+### Writing memory
+
+Nothing is saved to memory without your answer, and workers never write it.
+
+- **Candidates.** A worker lists what should outlast its task in its result's `memory`: for
+  each, a title, the text to remember, a type (`preference`, `feedback`, `decision`, `fact`)
+  and your exact words as `source`. Its lead reads them. A lead, or the headless orchestrator,
+  also proposes from your corrections (the preference it infers from "make all the fonts like
+  this", with your words quoted) and from "remember ..." requests.
+- **Your confirmation.** `propose_memory(title, body, type, source, topic, paths,
+  recommendation)` checks the entry as a write would (the topic name, no secrets) and records a
+  [decision](#decisions) card of kind `memory` with four choices: **This project**
+  (`.agents/memory/`, committed), **All projects** (user memory), **Private**
+  (`.agents/memory.local/`) and **Don't remember**. Without a project, only **All projects** and
+  **Don't remember** are offered. Answer with the option's number or its name; other text is
+  refused, and the card stays open.
+- **The write.** Your answer writes the entry to the topic file it names, with `source` as
+  given and the origin `owner, decision #N, proposed by <agent>`. An active entry of the same
+  title in that location that says something else is superseded by it and linked
+  (`status: superseded by <file>#<id>`): it updates, it does not pile up. An entry that already
+  says the same is only marked validated again. A write the location refuses (an index past its
+  cap, a folder that is a link) leaves the card open with the reason.
+- The agent gets your answer as a message: `Answer: This project: saved as project memory
+  typography.md#fonts-are-inter (supersedes typography.md#fonts-are-geist).`, or `nothing was
+  saved`.
 
 ## Turns and the queue
 
@@ -326,7 +353,8 @@ left off the card, and `request_decision` replies with `already_answered`: for e
 question the decision it was answered in, the question and your answer. When every question
 was answered before, nothing is recorded and the reply has no `decision_id`. A lead's
 `## Workflow` section lists the project's last 10 answers, so it can check them before it
-asks ([workflows.md](workflows.md#gates)). Plan reviews are not compared.
+asks ([workflows.md](workflows.md#gates)). Plan reviews and memory cards
+([Writing memory](#writing-memory)) are not compared.
 
 A refused tool call (here: someone else's decision, one already closed) returns an error with
 the reason, `Error executing tool withdraw_decision: you have no decision #12`.
