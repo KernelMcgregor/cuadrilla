@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { GraphPanel } from "../graph/GraphPanel";
 import { LedgerPanel } from "../ledger/LedgerPanel";
 import { MemoryPanel } from "../memory/MemoryPanel";
+import { PullPanel } from "../pr/PullPanel";
 import { PreviewPanel } from "../preview/PreviewPanel";
 import { SessionPanel } from "../session/SessionPanel";
 import { SkillsPanel } from "../skills/SkillsPanel";
@@ -30,7 +31,7 @@ export const PANELS: Record<PanelId, PanelSpec> = {
   terminal: { title: "Terminal", body: <TerminalPanel /> },
   preview: { title: "Preview", body: <PreviewPanel /> },
   graph: { title: "Graph", body: <GraphPanel /> },
-  pr: { title: "Pull request", body: <Placeholder>The task's pull request will show here.</Placeholder> },
+  pr: { title: "Pull request", body: <PullPanel /> },
   skills: { title: "Skills", body: <SkillsPanel /> },
   workflows: { title: "Workflows", body: <WorkflowsPanel /> },
   bus: {

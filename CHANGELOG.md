@@ -85,6 +85,11 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   unresolved threads (GitHub or GitLab, through your `gh` or `glab` sign-in), and a warning when
   a `task/…` branch falls more than 20 commits behind
   ([apps/desktop/README.md](apps/desktop/README.md)).
+- The desktop app's Pull request panel: the selected agent's task's pull or merge request, with
+  its checks (**Show log** on a failed one reads the end of its log) and its diff by file, each
+  review thread under the line it points at. A bot's comments, CodeRabbit's included, carry a
+  badge, known by the account; on GitLab, name more bot accounts in `OPENFLEET_GITLAB_BOTS`
+  ([apps/desktop/README.md](apps/desktop/README.md#the-pull-request-panel)).
 - The desktop app's Terminal panel: **Open terminal** in an agent's menu opens a shell in its
   worktree, one per agent, as a tab. The shells run in the app's main process, so a reload of
   the window keeps them and their output; a tab is marked when its terminal asks for attention
