@@ -418,12 +418,14 @@ AGENTS_ADDED = (
 # `answers` (JSON lists); the first question stays in question/options/recommendation, so
 # older code shows it. NULL in both for a decision of one question. `for_message`: the team
 # message (messages.id) a lead forwarded to the owner; its sender gets the answer too.
+# `candidate`: a decision of kind 'memory', the memory entry proposed (JSON; core/memories.py).
 DECISIONS_ADDED = (
     ("kind", "TEXT"),
     ("plan_path", "TEXT"),
     ("questions", "TEXT"),
     ("answers", "TEXT"),
     ("for_message", "INTEGER"),
+    ("candidate", "TEXT"),
 )
 # notices columns added after its first version (desktop.py). route: whom the notice is left
 # to ('window', 'helper', 'page', 'banner', 'waiting'; 'osascript' or 'linux' when shown at

@@ -47,6 +47,42 @@
       "items": {
         "type": "string"
       }
+    },
+    "memory": {
+      "type": "array",
+      "description": "Memory candidates for your lead: preferences, corrections and facts the owner gave that should outlast this task. Usually empty.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string",
+            "description": "What to remember, as an instruction."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "preference",
+              "feedback",
+              "decision",
+              "fact"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "description": "The owner's exact words it comes from."
+          }
+        },
+        "required": [
+          "title",
+          "body",
+          "type",
+          "source"
+        ],
+        "additionalProperties": false
+      }
     }
   },
   "required": [
@@ -55,7 +91,8 @@
     "branch",
     "commits",
     "tests",
-    "open"
+    "open",
+    "memory"
   ],
   "additionalProperties": false
 }

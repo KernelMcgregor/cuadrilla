@@ -9,6 +9,12 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- Writing memory with your confirmation. A lead proposes an entry with `propose_memory`, from
+  your correction, a "remember ..." request or a worker's result, whose new `memory` field lists
+  candidates; you choose This project, All projects, Private or Don't remember on a decision
+  card, and only then is it written. An entry with the same title and other text in that place
+  is superseded, not kept beside the new one ([agents.md](docs/agents.md#writing-memory)).
+
 - Choose a task's workflow when its lead starts: `openfleet spawn -r lead --workflow NAME`,
   `workflow` in the `spawn_agent` tool and in `POST /api/agents`. A repo sets its default in
   `.agents/config.yaml` (`workflow: NAME`); without either a lead runs its task's workflow,
