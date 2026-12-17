@@ -201,7 +201,14 @@ describe("hidePanels and storedIndex", () => {
   it("leaves hidden panels out of the layout shown, and the stored one as it is", () => {
     const stored = setActive(DEFAULT_LAYOUT, "preview");
     const shown = hidePanels(stored, ["preview"]);
-    expect(shown.areas.centre.panels).toEqual(["session", "terminal", "graph", "pr"]);
+    expect(shown.areas.centre.panels).toEqual([
+      "session",
+      "terminal",
+      "graph",
+      "pr",
+      "skills",
+      "workflows",
+    ]);
     // Its area shows another tab while the active one is hidden.
     expect(shown.areas.centre.active).toBe("session");
     expect(stored.areas.centre.panels).toContain("preview");
@@ -210,7 +217,7 @@ describe("hidePanels and storedIndex", () => {
 
   it("maps an index among the shown panels onto the stored ones, so a hidden panel keeps its place", () => {
     const hidden = ["preview"] as const;
-    // Graph one earlier, among session, terminal, (preview), pr: before terminal.
+    // Graph one earlier, among session, terminal, (preview), pr, skills, workflows: before terminal.
     const index = storedIndex(DEFAULT_LAYOUT, hidden, "graph", "centre", 1);
     expect(movePanel(DEFAULT_LAYOUT, "graph", "centre", index).areas.centre.panels).toEqual([
       "session",
@@ -218,6 +225,8 @@ describe("hidePanels and storedIndex", () => {
       "terminal",
       "preview",
       "pr",
+      "skills",
+      "workflows",
     ]);
     // Terminal one later, past graph: after the hidden preview too.
     const later = storedIndex(DEFAULT_LAYOUT, hidden, "terminal", "centre", 2);
@@ -227,9 +236,11 @@ describe("hidePanels and storedIndex", () => {
       "graph",
       "terminal",
       "pr",
+      "skills",
+      "workflows",
     ]);
     // Last, or without an index: appended.
-    expect(storedIndex(DEFAULT_LAYOUT, hidden, "bus", "centre", 4)).toBeUndefined();
+    expect(storedIndex(DEFAULT_LAYOUT, hidden, "bus", "centre", 6)).toBeUndefined();
     expect(storedIndex(DEFAULT_LAYOUT, hidden, "bus", "centre")).toBeUndefined();
     expect(storedIndex(DEFAULT_LAYOUT, [], "graph", "centre", 1)).toBe(1);
   });

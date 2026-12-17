@@ -275,7 +275,15 @@ describe("the preview, an add-on", () => {
     ]);
     await renderApp();
     await screen.findByRole("tab", { name: "Preview" });
-    expect(centreTabs()).toEqual(["Session", "Terminal", "Preview", "Graph", "Pull request"]);
+    expect(centreTabs()).toEqual([
+      "Session",
+      "Terminal",
+      "Preview",
+      "Graph",
+      "Pull request",
+      "Skills",
+      "Workflows",
+    ]);
   });
 
   it("keeps the Preview tab while a preview tab is open, as one an agent opened", async () => {
@@ -291,7 +299,14 @@ describe("the preview, an add-on", () => {
     await user.click(area("Centre").getByRole("tab", { name: "Graph" }));
     await user.click(screen.getByRole("button", { name: "Move Graph" }));
     await user.click(screen.getByRole("menuitem", { name: "Earlier" }));
-    expect(centreTabs()).toEqual(["Session", "Graph", "Terminal", "Pull request"]);
+    expect(centreTabs()).toEqual([
+      "Session",
+      "Graph",
+      "Terminal",
+      "Pull request",
+      "Skills",
+      "Workflows",
+    ]);
     await waitFor(() =>
       expect(saved.at(-1)?.layout.areas.centre.panels).toEqual([
         "session",
@@ -299,6 +314,8 @@ describe("the preview, an add-on", () => {
         "terminal",
         "preview",
         "pr",
+        "skills",
+        "workflows",
       ]),
     );
   });

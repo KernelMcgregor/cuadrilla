@@ -40,7 +40,8 @@ const TEAM = live([
     cwd: "/src/my-app/.worktrees/add-search-9c1d",
     branch: "orch/add-search-9c1d",
   }),
-  agent("new-0000", { name: "not-started" }),
+  // Not started: no working directory yet.
+  agent("new-0000", { name: "not-started", cwd: "" }),
 ]);
 
 let preview: FakePreview;
@@ -86,7 +87,7 @@ describe("PreviewPanel", () => {
   });
 
   it("says so when no agent has a worktree yet", async () => {
-    current = live([agent("new-0000")]);
+    current = live([agent("new-0000", { cwd: "" })]);
     render(<PreviewPanel />);
     expect(await screen.findByText(/No agent has a worktree yet/)).toBeTruthy();
   });
