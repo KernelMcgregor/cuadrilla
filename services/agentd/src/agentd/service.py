@@ -201,10 +201,15 @@ class Orchestrator:
     def request_decision(
         self, agent_id: str, question: Any, options: Any = None, recommendation: Any = None
     ) -> decisions.Decision:
+        """Record an open decision; or, when the owner has answered the same question in the
+        agent's project, return that answered decision and record nothing (no re-asking)."""
+        agent = self.agent(agent_id)
         try:
-            return decisions.record(
-                self.store, self.agent(agent_id), question, options, recommendation
-            )
+            checked, _, _ = decisions.check(question, options, recommendation)
+            earlier = decisions.earlier_answer(self.store, agent.project, checked)
+            if earlier is not None:
+                return earlier
+            return decisions.record(self.store, agent, question, options, recommendation)
         except ValueError as exc:
             raise OrchestratorError(str(exc)) from None
 

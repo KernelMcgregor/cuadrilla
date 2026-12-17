@@ -16,7 +16,7 @@ import anyio
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 
-from . import board, capabilities, messages, providers, roles
+from . import board, capabilities, decisions, messages, providers, roles
 from .core.access import Caller
 from .core.delivery import delivery_floor as _delivery_floor  # noqa: F401 (old import path)
 from .core.delivery import wait_for_agents as _wait  # noqa: F401 (old import path)
@@ -525,6 +525,10 @@ DECISION_NEXT = (
     "the owner's answer arrives as a user message; continue with whatever does not depend"
     " on it (withdraw_decision if it is no longer needed)"
 )
+ANSWERED_NEXT = (
+    "the owner answered this question before in this project: go on with that answer; ask"
+    " again only if something changed, and say what"
+)
 
 
 @server.tool()
@@ -549,6 +553,13 @@ def request_decision(
     if item:
         access.project(orch.board_item(item).project)  # a lead stays within its project
     decision = orch.request_decision(caller.id, question, options, recommendation)
+    if decision.state == decisions.ANSWERED:  # asked before in the project: not asked again
+        return {
+            "already_answered": decision.id,
+            "question": decision.question,
+            "answer": decision.answer,
+            "next": ANSWERED_NEXT,
+        }
     if item:
         orch.link_decision(item, decision.id, actor=_actor(access))
     return {"decision_id": decision.id, "next": DECISION_NEXT}
