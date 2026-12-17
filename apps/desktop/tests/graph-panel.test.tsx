@@ -13,6 +13,7 @@ import type { PanelId } from "../src/renderer/layout/model";
 import { RevealContext } from "../src/renderer/layout/reveal";
 import { onSelectAgent } from "../src/renderer/session/selection";
 import type { LiveState } from "../src/renderer/tasks/state";
+import { noGit } from "./fixtures/git";
 import { graph } from "./fixtures/graph";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
@@ -65,7 +66,7 @@ beforeEach(() => {
       },
     },
     terminal: fakeTerminal().api,
-    git: { graph: readGraph, pulls: readPulls },
+    git: { ...noGit(), graph: readGraph, pulls: readPulls },
     preview: fakePreview().api,
   };
 });

@@ -274,6 +274,9 @@ def test_packaged_lead_and_orchestrator_carry_the_pr_review_rule(home: Path) -> 
     assert (
         "Every push needs the user's approval" in lead and "do not resolve review threads" in lead
     )
+    # A thread from the IDE goes to its file's owner, and is resolved only when allowed.
+    assert "to the agent that owns its file" in lead
+    assert "unless the message that sent a thread allows it" in lead
     assert "PR review feedback goes to the project lead" in orchestrator
     assert "push approval requests to the user; never grant them yourself" in orchestrator
 

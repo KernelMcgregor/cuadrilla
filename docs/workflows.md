@@ -91,10 +91,32 @@ A workflow is looked up by name, and the first hit wins:
 
 1. the repo: `<project>/.agents/workflows/`
 2. you, across repos: `~/.agents/workflows/` (`ORCH_AGENTS_HOME` moves it)
-3. the workflows built into openfleet (`default` for now)
+3. the workflows built into openfleet ([below](#built-in-workflows))
 
 So a repo can replace a built-in workflow by adding a file of the same name, and so can you for
 every repo. In each folder, `<name>.yaml` comes before `<name>.yml`.
+
+## Built-in workflows
+
+openfleet ships these, in
+[`services/agentd/src/agentd/workflows/`](../services/agentd/src/agentd/workflows/).
+`openfleet workflow show NAME` prints one in full, and its description says when to use it.
+
+| Workflow | Team | Use it for |
+| --- | --- | --- |
+| `default` | Opus lead; Sonnet workers with an Opus advisor; Haiku explorer and test runner; Sonnet reviewer and curator. Every gate on. | Most features and fixes. |
+| `solo` | One Sonnet lead with an Opus advisor and at most one Haiku helper. No plan gate, reviewer or curator. | Small issues, where a team would cost more than it saves. |
+| `frontier` | Fable lead at `xhigh` effort; Opus workers and reviewer; Haiku explorer and test runner; Sonnet curator. Every gate on. Needs your consent to spend usage credits on Fable ([below](#fable)). | Hard or high-stakes work. |
+| `budget` | A lead on `opusplan` (plans with Opus, works with Sonnet) with an Opus advisor; Sonnet workers without an advisor; Haiku for the rest, the curator included. No hard-slice worker. | When the weekly limit is tight. |
+| `review-pr` | Opus lead; a read-only team (`Bash`, `Read`, `Glob`, `Grep`): Sonnet reviewers, one per concern, and Haiku helpers. No commits and no pull request: the lead writes the review. | A pull request assigned to you. |
+| `research` | Opus lead; read-only Sonnet explorers in parallel; the curator records what was found. No pull request: the lead writes a report. | Questions about the codebase, spikes. |
+| `best-of-n` | Opus lead; Sonnet workers with an Opus advisor, each on a different approach in a worktree of its own (`worktrees: separate`); the reviewer checks each slice. | Uncertain designs. |
+| `debug` | Opus lead; Sonnet workers with an Opus advisor, each testing one hypothesis in a worktree of its own, messaging anyone in the task to share evidence (`scope: task`). | Bugs with unclear causes. |
+
+Read-only here means the roles' built-in tools: `Bash` stays, for searching and running
+tests, and each role's prompt tells it not to modify any files. `worktrees` is recorded
+but not applied yet: the lead gives every worker a worktree of its own whatever it says
+([#240](https://github.com/KernelMcgregor/openfleet/issues/240)).
 
 ## Validation
 
@@ -146,6 +168,24 @@ inside a task and every other role start as usual.
 
 The name is recorded at creation, so a task keeps its workflow when the repo's default
 changes later; the workflow file itself is read again at each turn (below).
+
+### Fable
+
+Fable spends usage credits, so a lead on Claude whose workflow runs a role on Fable (its
+`model` or its `advisor`), such as the built-in `frontier`, runs that workflow only when:
+
+- you agreed to spend usage credits on Fable: `openfleet config fable-usage-credits on`, off
+  by default ([configuration.md](configuration.md#fable-usage-credits-fable_usage_credits));
+- and your account offers Fable. openfleet reads the model list that the Claude CLI last gave
+  for your account (`openfleet providers`). A list that names no Fable model stops the
+  workflow. No list yet, or the generic list the CLI gives before it knows the account, lets it
+  through, and the CLI then says what is wrong.
+
+Otherwise the lead is created with `default` instead, and its note says why: `openfleet spawn`
+prints it, `spawn_agent` returns it, and the log of the lead's first turn starts with it. The check runs
+when the lead is created, a lead started inside a `frontier` task included; a running task
+keeps its workflow when you turn the consent off. A lead on another provider is not checked,
+since workflows' models apply only to Claude.
 
 ## At run time
 

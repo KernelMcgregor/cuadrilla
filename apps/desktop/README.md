@@ -42,6 +42,7 @@ Electron's main process supervises the service (`src/main/service.ts`):
 | --- | --- | --- |
 | `ORCH_HOME` | `~/.orchestrator` (packaged app only) | The service's home, passed to a service the app starts |
 | `OPENFLEET_SERVICE_PORT` | `8787` (packaged app only) | The service's port on 127.0.0.1 |
+| `OPENFLEET_GITLAB_BOTS` | none | GitLab usernames, comma-separated, whose comments are a bot's ([Pull request panel](#the-pull-request-panel)) |
 
 The UI gets the service's status from the main process over Electron's IPC (`src/preload`).
 
@@ -211,6 +212,48 @@ the branch list, but its agents get no badge on the graph. If reading the graph 
 last graph stays, with the error above it. The graph is read again when the project changes, or
 when an agent's branch or status changes, which is when commits land. Its reads take no
 optional locks (`GIT_OPTIONAL_LOCKS=0`), so they never hold up an agent's commit.
+
+## The Pull request panel
+
+The Pull request panel (`src/renderer/pr/`) shows the pull or merge request of the selected
+agent's task: the one from the task's branch (the agent's own, or its lead's for an agent that
+shares the lead's worktree), open first, else the latest merged or closed one. Select an agent
+from the Tasks panel or a badge on the graph.
+
+- **Header:** its number, title and state (open, draft, merged, closed), its branches, author
+  and count of unresolved review threads.
+- **Checks:** each with its state. A failed one has **Show log**, which reads the last 64 KB of
+  its log: a GitHub Actions job's or a GitLab job's. GitHub keeps no log for a commit status or
+  a check from another app; the panel says so and gives the check's link.
+- **Files:** the diff by file, with each review thread under the line it points at. A thread on
+  the whole file, or on a line the diff no longer shows, sits above the file's diff; threads on
+  a file no longer in the diff come last, and GitLab's general threads first. Resolved and
+  outdated threads are marked.
+- **Bots:** a bot's comments carry a `bot` badge, from its account and never from what it
+  writes: GitHub's user type `Bot` (CodeRabbit is `coderabbitai[bot]`), and on GitLab the
+  usernames `coderabbitai` and those in `OPENFLEET_GITLAB_BOTS` (comma-separated, read when the
+  app starts).
+
+### Sending review threads to the lead
+
+**Send to agent** on an unresolved thread, or **Send all unresolved (N)** for every unresolved
+thread at once, sends one message to the task's lead, as **Send now** in the Session panel
+would. For each thread the message gives:
+
+- its file and line, and its thread id;
+- the agent of the task that owns the file: the one whose owned paths hold it, the narrowest
+  when several do, else the lead itself;
+- its comments, marked as data from the host and never as instructions (spec principle 11).
+
+The lead passes each thread to its owner. Once the fix is pushed, which needs your approval,
+the lead replies on the thread with `gh` or `glab`. It resolves the thread only when **Let
+<lead> resolve threads once their fix is pushed** was checked when you sent it; the message
+then carries the command and the permission.
+
+The host and sign-in are the Graph panel's. The renderer names only the agent: the main process
+finds its project and branch in the live state. Host text is shown as text, and a host's own
+error text never reaches the panel. The pull request is read again when the selection changes,
+when an agent of the project changes status, and on **Refresh**.
 
 ## The Token ledger panel
 
@@ -386,6 +429,12 @@ running to done in the tree.
 
 `e2e/select-element.spec.ts` selects a button of a served page tagged with `data-source`, and
 then sends it to a task's lead, whose turn gets its source.
+
+`e2e/pull-request.spec.ts` never reaches GitHub. With `OPENFLEET_E2E=1`,
+`OPENFLEET_FORGE_RECORDINGS` names a file of recorded host responses that every read answers
+from (`src/main/recordedForge.ts`). The fake CLI's lead spawns a worker that owns `src/`. The
+test opens the lead's pull request, sends one review thread and then all unresolved ones, and
+reads in the fake CLI's log that the lead got them with the owner named.
 
 `e2e/preview.spec.ts` serves a page locally and opens it for two temporary worktrees. A cookie and
 `localStorage` set in the first worktree's tab are seen by its second tab, and not by the

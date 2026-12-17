@@ -1,0 +1,28 @@
+name: solo
+description: >-
+  One Sonnet agent with an Opus advisor does the whole task itself, with at most one Haiku helper
+  to map code or run the tests. No reviewer and no curator. Use it for small issues, such as a
+  bug with a known cause or a contained change, where a team would cost more than it saves.
+roles:
+  lead:
+    model: sonnet
+    effort: high
+    advisor: opus
+  explorer:
+    model: haiku
+  test-runner:
+    model: haiku
+team:
+  max_subagents: 1
+  hard_slice_worker: false
+  worktrees: shared
+gates:
+  questions: wait
+  plan: false
+  pr: true
+review:
+  target: none
+finish:
+  commits: lead
+  pr: true
+  curator: false

@@ -473,6 +473,7 @@ openfleet config archive-after HOURS [-p PROJECT]
 openfleet config keep-awake on|off
 openfleet config desktop-notifications on|off
 openfleet config bot-coauthor on|off
+openfleet config fable-usage-credits on|off
 openfleet roles
 ```
 

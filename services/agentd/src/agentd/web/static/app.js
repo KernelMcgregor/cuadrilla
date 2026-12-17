@@ -2871,7 +2871,8 @@ function roleModelsFrom(form) {
   return result;
 }
 
-// Global-only on/off settings, on unless set to false (settings.SWITCHES).
+// Global-only on/off settings, on unless set to false, or with `off` the other way round
+// (settings.SWITCHES).
 const SWITCHES = [
   { key: 'keep_awake', title: 'Keep awake', label: 'Keep the machine awake while agents work',
     about: 'While an agent’s turn runs, this machine does not go to sleep on idle (the display may).' },
@@ -2882,10 +2883,15 @@ const SWITCHES = [
   { key: 'bot_coauthor', title: 'Bot co-author', label: 'Credit openfleet’s bot in agents’ commits',
     about: 'Agents add a Co-Authored-By trailer for spartito-dev[bot] to every commit message, so that GitHub lists Spartito under a repository’s Contributors. '
       + 'From the next turn on. Attribution lines set by an organization’s managed settings take precedence: then agents add no bot trailer.' },
+  { key: 'fable_usage_credits', off: true, title: 'Fable', label: 'Spend usage credits on Fable workflows',
+    about: 'A lead whose workflow runs a role on Fable, such as the built-in frontier, runs it only when this is on; '
+      + 'otherwise it runs default and says why. Off by default. For leads created afterwards.' },
 ];
-function switchBox({ key, title, label: text, about }) {
+// `off`: a switch that is off unless set to true.
+function switchBox({ key, off, title, label: text, about }) {
   const box = el('div', 'tier'), label = el('label', 'switch-row'), check = el('input');
-  check.type = 'checkbox'; check.name = key; check.checked = state.settings.global?.[key] !== false;
+  const value = state.settings.global?.[key];
+  check.type = 'checkbox'; check.name = key; check.checked = off ? value === true : value !== false;
   label.append(check, text);
   box.append(el('h4', '', title), el('p', 'about', about), label);
   if (key === 'desktop_notifications' && PageNotification) box.append(pagePermission());

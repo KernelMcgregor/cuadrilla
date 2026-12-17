@@ -14,7 +14,17 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   goes to the composer of the agent that opened the tab (else the agent of its worktree), with
   its selector, HTML, text, computed styles, box, a screenshot and, when the build tags it with
   `data-source` or React's dev build records it, the file and line that made it.
-
+- The built-in `frontier` workflow: a Fable lead with Opus workers, for hard or high-stakes
+  work. Fable spends usage credits, so a lead whose workflow runs a role on Fable needs your
+  consent, `openfleet config fable-usage-credits on` (off by default; also in the dashboard's
+  Settings), and an account whose model list offers Fable; otherwise it runs `default` and its
+  note says why ([workflows.md](docs/workflows.md#fable)).
+- Six more built-in workflows next to `default`: `solo` (one Sonnet agent with an Opus
+  advisor), `budget` (an `opusplan` lead and a cheaper team), `review-pr` (a read-only team
+  reviews a pull request), `research` (read-only explorers and a report), `best-of-n`
+  (competing approaches in separate worktrees) and `debug` (competing hypotheses for a bug).
+  `openfleet workflow list` shows each with when to use it
+  ([workflows.md](docs/workflows.md#built-in-workflows)).
 - Choose a task's workflow when its lead starts: `openfleet spawn -r lead --workflow NAME`,
   `workflow` in the `spawn_agent` tool and in `POST /api/agents`. A repo sets its default in
   `.agents/config.yaml` (`workflow: NAME`); without either a lead runs its task's workflow,
@@ -91,6 +101,17 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   unresolved threads (GitHub or GitLab, through your `gh` or `glab` sign-in), and a warning when
   a `task/…` branch falls more than 20 commits behind
   ([apps/desktop/README.md](apps/desktop/README.md)).
+- The desktop app's Pull request panel: the selected agent's task's pull or merge request, with
+  its checks (**Show log** on a failed one reads the end of its log) and its diff by file, each
+  review thread under the line it points at. A bot's comments, CodeRabbit's included, carry a
+  badge, known by the account; on GitLab, name more bot accounts in `OPENFLEET_GITLAB_BOTS`
+  ([apps/desktop/README.md](apps/desktop/README.md#the-pull-request-panel)).
+- Review threads go to the agent that owns the code. In the Pull request panel, **Send to
+  agent** on a thread, or **Send all unresolved**, sends the task's lead one message with each
+  thread's file, line and comments and the agent that owns the file. The lead passes them on,
+  replies on each thread once the fix is pushed, and resolves it only if you allowed that when
+  sending. `/api/state` now gives each agent's `owned_paths`
+  ([apps/desktop/README.md](apps/desktop/README.md#sending-review-threads-to-the-lead)).
 - The desktop app's Terminal panel: **Open terminal** in an agent's menu opens a shell in its
   worktree, one per agent, as a tab. The shells run in the app's main process, so a reload of
   the window keeps them and their output; a tab is marked when its terminal asks for attention

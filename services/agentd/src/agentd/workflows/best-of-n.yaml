@@ -1,0 +1,34 @@
+name: best-of-n
+description: >-
+  Several Sonnet workers with an Opus advisor each build a different approach to the same task,
+  each in a worktree of its own; the reviewer checks each one, and the Opus lead compares them,
+  keeps the best and says why. Costs a few times a single attempt. Use it when the design is
+  uncertain and trying beats arguing.
+roles:
+  lead:
+    model: opus
+    effort: high
+  worker:
+    model: sonnet
+    advisor: opus
+  test-runner:
+    model: haiku
+  reviewer:
+    model: sonnet
+  curator:
+    model: sonnet
+team:
+  max_subagents: 4
+  hard_slice_worker: false
+  worktrees: separate
+gates:
+  questions: wait
+  plan: true
+  pr: true
+review:
+  reviewer: reviewer
+  target: slices
+finish:
+  commits: lead
+  pr: true
+  curator: true

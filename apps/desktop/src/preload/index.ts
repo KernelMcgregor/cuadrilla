@@ -1,12 +1,14 @@
 // What the UI may ask of the main process: the service's status and its changes, the layout
 // saved for a repo, agentd's routes, live state and an agent's new events, the agents'
-// terminals, a project's graph and pull requests, and the browser preview's tabs.
+// terminals, a project's graph and pull requests, a task's pull request, and the browser
+// preview's tabs.
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 
 import type { Method } from "../main/agentd";
 import type { PickedElement } from "../main/elementPick";
 import type { PullsResult } from "../main/forge";
+import type { CheckLogResult, PullViewResult } from "../main/pullView";
 import type { GitGraph } from "../main/git";
 import type { PreviewLog } from "../main/previewLog";
 import type { PreviewTab, Rect, Size } from "../main/previews";
@@ -73,6 +75,11 @@ const api = {
     },
     /** The project's open pull requests, or why they can't be read (no remote, no sign-in). */
     pulls: (project: string): Promise<PullsResult> => ipcRenderer.invoke("git:pulls", project),
+    /** The pull request of the agent's task branch, or why it can't be read. */
+    pull: (agentId: string): Promise<PullViewResult> => ipcRenderer.invoke("git:pull", agentId),
+    /** The end of the log of one of that pull request's checks. */
+    checkLog: (agentId: string, checkId: string): Promise<CheckLogResult> =>
+      ipcRenderer.invoke("git:checkLog", agentId, checkId),
   },
   terminal: {
     /** The agent's live terminal, or a new shell in its worktree; a thrown error says why not. */
