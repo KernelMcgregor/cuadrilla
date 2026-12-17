@@ -17,6 +17,7 @@ from agentd.errors import OrchestratorError
 from agentd.loadout import Loadout
 from agentd.models import Agent, RunStatus
 from agentd.ownership_guard import check_owned, refusal
+from agentd.providers.base import Planning
 from agentd.providers.claude import (
     agent_settings,
     loadout_flags,
@@ -120,6 +121,34 @@ def test_owned_paths_are_kept_in_order_without_duplicates() -> None:
     assert check_owned([" src/api/", "docs/api.md", "src/api/"]) == OWNED
 
 
+@pytest.mark.parametrize(
+    ("name", "allowed"),
+    [
+        ("fix-the-login-redirect.md", True),  # plan mode's own plan file
+        ("lead-1a2b-plan-1.md", False),  # plan_guard's records: no agent changes them
+        ("api-3c4d-plan-12.submitted.md", False),
+        ("notes.txt", False),
+        ("sub/plan.md", False),
+        ("../escape.md", False),
+    ],
+)
+def test_a_planning_turn_may_write_its_plan_file_and_nothing_else_there(
+    root: Path, name: str, allowed: bool
+) -> None:
+    plans = root / ".agents/tasks/lead-1a2b/plans"
+    target = str(plans / name)
+
+    reason = refusal(call(target, "Write"), str(root), OWNED, str(plans))
+
+    assert (reason is None) is allowed, reason
+    assert refusal(call(target, "Write"), str(root), OWNED) is not None  # not planning
+
+
+def test_a_plans_directory_must_be_absolute(root: Path) -> None:
+    with pytest.raises(ValueError, match="not an absolute path"):
+        refusal(call(str(root / "p/x.md"), "Write"), str(root), OWNED, "p")
+
+
 def run_hook(stdin: str, root: Path, python: str | None = None) -> subprocess.CompletedProcess:
     """The hook command exactly as the CLI gets it, run through /bin/sh as the CLI does."""
     command = ownership_hook((str(root), OWNED))["hooks"][0]["command"]
@@ -160,6 +189,28 @@ def test_the_generated_settings_are_valid_json_with_the_canary_and_the_guard(
     (guard,) = settings["hooks"]["PreToolUse"]
     assert guard["matcher"] == "Write|Edit|MultiEdit|NotebookEdit"
     assert guard["hooks"][0]["command"].endswith(f"{root} src/api/ docs/api.md || exit 2")
+
+
+def test_on_a_planning_turn_the_file_guards_get_the_plans_directory(root: Path) -> None:
+    plans = root / ".agents/tasks/lead-1a2b/plans"
+    planning = Planning("lead-1a2b", plans, "./.agents/tasks/lead-1a2b/plans", root / "r")
+    memory = Loadout(tools=("Read",), memory=True)
+
+    owned = settings_of(
+        loadout_flags(Loadout(), Path("/c"), owned=(str(root), OWNED), planning=planning)
+    )
+    remembering = settings_of(loadout_flags(memory, Path("/c"), planning=planning))
+
+    command = owned["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+    assert f"ownership_guard.py --plans {plans} {root} src/api/" in command
+    command = remembering["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+    assert command.endswith(f"memory_guard.py --plans {plans} || exit 2")
+    stdin = json.dumps(call(str(plans / "fix-the-login.md"), "Write"))
+    done = subprocess.run(
+        ["/bin/sh", "-c", owned["hooks"]["PreToolUse"][0]["hooks"][0]["command"]],
+        input=stdin, capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    assert done.returncode == 0, done.stderr
 
 
 def test_the_generator_composes_guards() -> None:

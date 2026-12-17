@@ -48,8 +48,13 @@ naming the missing sections:
 
 Claude Code in plan mode first writes the plan to a file of its own in its `plansDirectory`,
 which the runner sets to the task folder (a generated name such as
-`fix-the-login-redirect-<id>.md`). When the agent then calls
-`ExitPlanMode`, a `PreToolUse` hook (`plan_guard.py`) holds the call. If
+`fix-the-login-redirect-<id>.md`). It writes that file with `Write`, so the hooks that limit
+where an agent may write let it through on a planning turn: a worker with owned paths
+(`ownership_guard.py`) and an agent with the `memory` loadout, such as a lead
+(`memory_guard.py`), may also write a `.md` file directly in the plans folder. They may not
+change the submitted plans (`<agent id>-plan-<n>.md` and their `.submitted.md` copies). When
+the agent then calls `ExitPlanMode`, the CLI fills the plan in from that file, and a
+`PreToolUse` hook (`plan_guard.py`) holds the call. If
 the plan is complete, the hook writes it to the next `<agent id>-plan-<n>.md`, keeps an
 untouched copy next to it as `<agent id>-plan-<n>.submitted.md`, and tells the agent to end its
 turn. The agent then waits for review:
@@ -97,6 +102,9 @@ Only the lead that started the worker may answer its plan.
 ## Limits
 
 - Claude Code only.
+- The plan-file write through the guards is checked with the test suite's fake Claude Code,
+  which writes the plan file and then calls `ExitPlanMode` as 2.1.330 does. It has not been
+  run with a real Claude Code for a worker with owned paths or an agent with `memory`.
 - Checked with Claude Code 2.1.330. Run with `claude -p`, Claude Code offers `ExitPlanMode`
   only when something answers its permission prompts, so a planning turn runs with
   `--permission-prompt-tool stdio`. Nothing answers on that channel: a permission prompt
