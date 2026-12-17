@@ -70,6 +70,8 @@ export interface PullRequest {
   author: User;
   sourceBranch: string;
   targetBranch: string;
+  /** The source branch is in another repo (a fork, or one since deleted), not this one. */
+  fromFork: boolean;
   headSha: string;
   baseSha: string;
   labels: Label[];
