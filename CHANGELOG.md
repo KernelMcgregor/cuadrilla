@@ -112,6 +112,12 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   replies on each thread once the fix is pushed, and resolves it only if you allowed that when
   sending. `/api/state` now gives each agent's `owned_paths`
   ([apps/desktop/README.md](apps/desktop/README.md#sending-review-threads-to-the-lead)).
+- Clean up a merged task. Once its pull request is merged, the Pull request panel's **Clean up
+  the task** removes the lead and its agents with their worktrees and local branches
+  (`POST /api/agents/<lead>/cleanup`). It refuses, changing nothing, while any of them has
+  commits the merged pull request lacks or uncommitted changes. A lead now starts the curator
+  before it opens the pull request, so the knowledge base's notes are part of what you merge
+  ([apps/desktop/README.md](apps/desktop/README.md#after-you-merge)).
 - The desktop app's Terminal panel: **Open terminal** in an agent's menu opens a shell in its
   worktree, one per agent, as a tab. The shells run in the app's main process, so a reload of
   the window keeps them and their output; a tab is marked when its terminal asks for attention

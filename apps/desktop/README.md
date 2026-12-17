@@ -51,7 +51,7 @@ fetch it itself: its content security policy allows only its own origin, and the
 refuses a POST whose `Origin` isn't its own address.
 
 - The main process calls the few routes the IDE uses: `GET /api/state`, `POST /api/agents`,
-  an agent's `stop`, `compact`, `archive` and `model`, its session
+  an agent's `stop`, `compact`, `archive`, `model` and a merged task's `cleanup`, its session
   (`GET /api/agents/<id>/events`), a message to it (`messages` and `inbox`), its changed files,
   file list and one file's patch for attachments (`code/changes`, `code/tree`, `code/patch`),
   the ledger's, the memory's (`GET /api/memory`, `POST /api/memory/edit`, `validate` and `delete`), `GET /api/skills`,
@@ -249,6 +249,17 @@ The lead passes each thread to its owner. Once the fix is pushed, which needs yo
 the lead replies on the thread with `gh` or `glab`. It resolves the thread only when **Let
 <lead> resolve threads once their fix is pushed** was checked when you sent it; the message
 then carries the command and the permission.
+
+### After you merge
+
+Merging stays yours, on the host. Once the panel sees the task's pull request merged, it shows
+**Clean up the task**. After you confirm, the service's `POST /api/agents/<lead>/cleanup`
+removes the lead and every agent below it, deepest first, with their worktrees and local
+branches. It is given the merged pull request's head commit. If any of the task's branches or
+worktrees has commits that head lacks, or uncommitted changes, it refuses, says which, and
+changes nothing. The curator has run by then: a task's lead starts it before opening the pull
+request, so its `.knowledge/` notes are part of what you merged
+([workflows.md](../../docs/workflows.md)).
 
 The host and sign-in are the Graph panel's. The renderer names only the agent: the main process
 finds its project and branch in the live state. Host text is shown as text, and a host's own

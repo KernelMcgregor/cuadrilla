@@ -197,6 +197,21 @@ def test_the_leads_brief_states_the_finish(orch: Orchestrator, project: str) -> 
 
     assert "- Commits: you commit the task's work; the agents in your worktree may not." in brief
     assert "- Pull request: before you open one, ask the user" in brief
+    # Before the pull request: its notes ride in it, and nothing runs once it is merged.
+    assert (
+        "- Knowledge base: once the work is done and before you open the pull request, spawn"
+        " the `curator`" in brief
+    )
+    assert "its notes go in the pull request" in brief
+
+
+def test_without_a_pull_request_the_curator_runs_once_the_task_is_done(
+    orch: Orchestrator, project: str
+) -> None:
+    lead = finishing(orch, project, pr=False, curator=True)
+
+    brief = task_workflow.brief(orch.store, orch.agent(lead))
+
     assert "- Knowledge base: once the task is done, spawn the `curator`" in brief
 
 

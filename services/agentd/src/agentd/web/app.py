@@ -522,6 +522,12 @@ def restore_agent(orch: Orchestrator, request: Request, body: dict) -> dict[str,
     return orch.restore(request.path_params["agent_id"])
 
 
+def clean_up_task(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """Delete a task whose pull request was merged (`merged_head`: its head commit), with its
+    agents' worktrees and branches; refused, changing nothing, while work would be lost."""
+    return orch.clean_up_task(request.path_params["agent_id"], body.get("merged_head"))
+
+
 def remove_agent(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
     agent_id = request.path_params["agent_id"]
     orch.remove(agent_id, delete_branch=bool(body.get("delete_branch")))
@@ -707,6 +713,7 @@ app = Starlette(
         Route("/api/agents/{agent_id}/archive", api(archive_agent), methods=["POST"]),
         Route("/api/agents/{agent_id}/restore", api(restore_agent), methods=["POST"]),
         Route("/api/agents/{agent_id}/remove", api(remove_agent), methods=["POST"]),
+        Route("/api/agents/{agent_id}/cleanup", api(clean_up_task), methods=["POST"]),
         Route("/api/runs/{run_id:int}", api(get_run)),
         Route("/api/runs/{run_id:int}/withdraw", api(withdraw_run), methods=["POST"]),
         Route("/api/runs/{run_id:int}/edit", api(edit_run), methods=["POST"]),

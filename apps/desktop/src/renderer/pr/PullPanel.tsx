@@ -56,6 +56,8 @@ function TaskPull({ agentId }: { agentId: string }) {
   const { state } = useLiveState();
   const [result, setResult] = useState<PullViewResult | null>(null);
   const [reading, setReading] = useState(false);
+  // Kept here: once cleaned up, the task leaves the live state and the pull request with it.
+  const [cleaned, setCleaned] = useState<string | null>(null);
   const latest = useRef(0);
 
   const project = state?.projects.find((p) => p.agents.some((a) => a.id === agentId));
@@ -98,7 +100,11 @@ function TaskPull({ agentId }: { agentId: string }) {
           Refresh
         </button>
       </div>
-      {result === null ? (
+      {cleaned !== null ? (
+        <p className="sent" role="status">
+          {cleaned}
+        </p>
+      ) : result === null ? (
         <p className="placeholder">Reading the pull request…</p>
       ) : !result.ok ? (
         <p className="error">{result.error}</p>
@@ -107,7 +113,7 @@ function TaskPull({ agentId }: { agentId: string }) {
           No pull request from <code>{result.branch}</code> yet.
         </p>
       ) : (
-        <Pull agentId={agentId} view={result.view} task={task} />
+        <Pull agentId={agentId} view={result.view} task={task} onCleaned={setCleaned} />
       )}
     </div>
   );
@@ -129,10 +135,12 @@ function Pull({
   agentId,
   view,
   task,
+  onCleaned,
 }: {
   agentId: string;
   view: PullView;
   task: { lead: AgentView; team: AgentView[] } | null;
+  onCleaned(text: string): void;
 }) {
   const { pull } = view;
   const shown = pull.draft && pull.state === "open" ? "draft" : pull.state;
@@ -180,6 +188,10 @@ function Pull({
         </p>
         <p className="pr-url">{pull.url}</p>
       </header>
+
+      {task !== null && pull.state === "merged" && (
+        <CleanUp lead={task.lead} headSha={pull.headSha} onCleaned={onCleaned} />
+      )}
 
       {task !== null && (
         <section className="pr-send" aria-label="Send to the lead">
@@ -249,6 +261,67 @@ function Pull({
         </section>
       )}
     </SendThreads.Provider>
+  );
+}
+
+/** After the merge: the task's agents, worktrees and branches removed, once confirmed. agentd
+ *  refuses, changing nothing, while any of them has work the merged head lacks. */
+function CleanUp({
+  lead,
+  headSha,
+  onCleaned,
+}: {
+  lead: AgentView;
+  headSha: string;
+  onCleaned(text: string): void;
+}) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const clean = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const path = `/api/agents/${encodeURIComponent(lead.id)}/cleanup`;
+      const done = (await window.openfleet.agentd.call("POST", path, {
+        merged_head: headSha,
+      })) as { removed?: string[] };
+      const removed = done.removed ?? [];
+      const what = removed.length === 1 ? "1 agent" : `${removed.length} agents`;
+      const text = `Cleaned up: removed ${what} with their worktrees and branches.`;
+      onCleaned(text);
+    } catch (failure) {
+      setError(message(failure));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="pr-cleanup" aria-label="Clean up">
+      <p>Merged: the task's worktree and branch are no longer needed.</p>
+      {!asking ? (
+        <button type="button" onClick={() => setAsking(true)} disabled={busy}>
+          Clean up the task
+        </button>
+      ) : (
+        <p>
+          Remove {lead.name} and its agents, with their worktrees and local branches?{" "}
+          <button type="button" onClick={() => void clean()} disabled={busy}>
+            Remove
+          </button>{" "}
+          <button type="button" onClick={() => setAsking(false)} disabled={busy}>
+            Cancel
+          </button>
+        </p>
+      )}
+      {error && (
+        <p className="error" role="status">
+          {error}
+        </p>
+      )}
+    </section>
   );
 }
 

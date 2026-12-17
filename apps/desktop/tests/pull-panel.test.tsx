@@ -203,6 +203,54 @@ describe("PullPanel", () => {
   });
 });
 
+describe("PullPanel cleans up a merged task", () => {
+  const merged = () => {
+    const view = structuredClone(recorded);
+    view.pull.state = "merged";
+    readPull.mockResolvedValue({ ok: true, branch: BRANCH, view });
+  };
+
+  it("offers no cleanup while the pull request is open", async () => {
+    render(<PullPanel />);
+    await screen.findByText("feat: dark theme");
+    expect(screen.queryByRole("button", { name: "Clean up the task" })).toBeNull();
+  });
+
+  it("removes the task once confirmed, giving agentd the merged head", async () => {
+    merged();
+    call.mockResolvedValue({ removed: [THEME.id, LEAD.id] });
+    render(<PullPanel />);
+    const section = await screen.findByRole("region", { name: "Clean up" });
+    await userEvent.click(within(section).getByRole("button", { name: "Clean up the task" }));
+    await userEvent.click(within(section).getByRole("button", { name: "Cancel" }));
+    expect(call).not.toHaveBeenCalled();
+    await userEvent.click(within(section).getByRole("button", { name: "Clean up the task" }));
+    await userEvent.click(within(section).getByRole("button", { name: "Remove" }));
+    expect(call).toHaveBeenCalledWith("POST", `/api/agents/${LEAD.id}/cleanup`, {
+      merged_head: recorded.pull.headSha,
+    });
+    const done = "Cleaned up: removed 2 agents with their worktrees and branches.";
+    expect((await screen.findByRole("status")).textContent).toBe(done);
+    // The task leaves the live state, and its pull request can't be read any more.
+    readPull.mockResolvedValue({ ok: false, error: "This agent's task has no branch." });
+    act(() => pushState(live([])));
+    await waitFor(() => expect(readPull).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("status").textContent).toBe(done);
+  });
+
+  it("says why agentd refused", async () => {
+    merged();
+    call.mockRejectedValue(new Error("the task was not cleaned up: lead-1a2b has 1 commit"));
+    render(<PullPanel />);
+    const section = await screen.findByRole("region", { name: "Clean up" });
+    await userEvent.click(within(section).getByRole("button", { name: "Clean up the task" }));
+    await userEvent.click(within(section).getByRole("button", { name: "Remove" }));
+    expect((await within(section).findByRole("status")).textContent).toBe(
+      "the task was not cleaned up: lead-1a2b has 1 commit",
+    );
+  });
+});
+
 describe("PullPanel sends review threads to the task's lead", () => {
   const sentMessage = () => {
     const [method, path, body] = call.mock.calls.at(-1)!;
