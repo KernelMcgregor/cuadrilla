@@ -444,6 +444,9 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Fixed
 
+- **Open terminal** on an agent you just started no longer fails with "is not a directory".
+  The desktop app now waits up to 10 seconds for the agent's worktree to be made, and says
+  the worktree may still be being created if it doesn't appear in time.
 - Agents no longer commit their identity files and message notes into your project. The
   runner keeps `.agents/identity/` and `.agents/notes/` out of git with a `.gitignore` of
   `*` in each, without touching the project's own `.gitignore`
