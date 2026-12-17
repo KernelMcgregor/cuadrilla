@@ -9,6 +9,10 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- A question gate. Before planning, a lead checks its memory, the knowledge base and the
+  project's earlier answers (its `## Workflow` section lists the last 10) and asks only what
+  they leave open; a question you answered before in the project gets your earlier answer
+  back instead of a new decision ([agents.md](docs/agents.md#decisions)).
 - Team awareness. Every agent's system prompt lists its team (each member's role and owned
   paths) and the messaging rules, and the identity file each agent keeps
   (`.agents/identity/<agent-id>.md`: its role, owned paths and current focus) is given back

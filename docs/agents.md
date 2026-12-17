@@ -277,6 +277,13 @@ any. A decision withdrawn by anyone other than its agent notes who did it, and t
 a message (`Decision #12 — <question>` and `Withdrawn by <who>: no answer will come.`) unless
 it is archived. The interactive session asks you directly instead of recording decisions.
 
+A question you have answered before in the same project is not asked again: when an agent's
+question matches an answered one (ignoring case, spacing and the closing punctuation),
+`request_decision` records nothing and replies with `already_answered` (the decision's
+number), the question and your answer. A lead's `## Workflow` section lists the project's
+last 10 answers, so it can check them before it asks
+([workflows.md](workflows.md#gates)). Plan reviews are not compared.
+
 A refused tool call (here: someone else's decision, one already closed) returns an error with
 the reason, `Error executing tool withdraw_decision: you have no decision #12`.
 

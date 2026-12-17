@@ -28,6 +28,7 @@ from typing import Any
 from . import desktop
 from .models import Agent
 from .store import Store, now
+from .textfmt import fit_line
 
 OPEN, ANSWERED, WITHDRAWN = "open", "answered", "withdrawn"
 QUESTION_CHARS = 500
@@ -156,6 +157,51 @@ def asked_by(store: Store, agent_id: str) -> list[Decision]:
             "SELECT * FROM decisions WHERE agent_id = ? ORDER BY id", (agent_id,)
         ).fetchall()
     return [Decision.from_row(row) for row in rows]
+
+
+def same_question(question: str) -> str:
+    """The question as compared with earlier ones: case, spacing and its closing punctuation
+    do not count."""
+    return " ".join(question.casefold().split()).rstrip("?.! ")
+
+
+def answered_in(store: Store, project: str, limit: int | None = None) -> list[Decision]:
+    """The project's answered questions (not plan reviews), newest first (at most `limit`)."""
+    query = (
+        "SELECT * FROM decisions WHERE project = ? AND state = ? AND kind IS NULL ORDER BY id DESC"
+    )
+    args: tuple[Any, ...] = (project, ANSWERED)
+    if limit is not None:
+        query, args = query + " LIMIT ?", (*args, limit)
+    with store.connection() as conn:
+        rows = conn.execute(query, args).fetchall()
+    return [Decision.from_row(row) for row in rows]
+
+
+def earlier_answer(store: Store, project: str | None, question: str) -> Decision | None:
+    """The latest answered decision of the project that asked the same question
+    (same_question); None outside a project, whose questions are not compared."""
+    if project is None:
+        return None
+    wanted = same_question(question)
+    return next(
+        (each for each in answered_in(store, project) if same_question(each.question) == wanted),
+        None,
+    )
+
+
+EARLIER_ANSWERS = 10  # the project's answered questions a lead's system prompt lists
+EARLIER_LINE = 200  # characters per listed answer
+
+
+def earlier_answers(store: Store, project: str | None) -> str:
+    """The section of a lead's system prompt that lists the project's latest answered
+    questions, newest first (after its `## Workflow` section); "" when there are none."""
+    answered = answered_in(store, project, EARLIER_ANSWERS) if project else []
+    if not answered:
+        return ""
+    lines = [fit_line(f"- {each.question} — {each.answer}", EARLIER_LINE) for each in answered]
+    return "\n### Earlier answers\n" + "\n".join(lines)
 
 
 def _close(

@@ -29,6 +29,7 @@ from typing import Any
 from . import (
     capabilities,
     config,
+    decisions,
     git,
     keep_awake,
     loadout,
@@ -172,6 +173,15 @@ def render_prompt(store: Store, prompt: str) -> str:
         return f"{text[:RESULT_CHARS]}\n[cut at {RESULT_CHARS} of {len(text)} chars{where}]"
 
     return RESULT_REF.sub(substitute, prompt)
+
+
+def workflow_brief(store: Store, agent: Agent, role: roles.Role) -> str:
+    """The `## Workflow` section (task_workflow.brief); a lead's ends with its project's
+    earlier answers, which its questions line tells it to check before it asks."""
+    brief = task_workflow.brief(store, agent)
+    if brief and role.lead:
+        brief += decisions.earlier_answers(store, agent.project)
+    return brief
 
 
 IDENTITY_LINES = 15  # of the identity file given back to the agent
@@ -371,7 +381,7 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
             project,
             role,
             bot_coauthor=settings.bot_coauthor(store),
-            workflow=task_workflow.brief(store, agent),
+            workflow=workflow_brief(store, agent, role),
             team=bus.team_prompt(store, agent),
             identity=identity,
         )
