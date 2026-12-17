@@ -27,7 +27,7 @@ lists as `#12`. *Project lead* or *lead* is the agent with role `lead` of a proj
 | `openfleet service install/uninstall/status/logs` | dashboard as a background service |
 | `openfleet notices` | how the recent desktop notifications were shown, and why |
 | `openfleet ask <project> "…"` | message the project lead (creates it; `--provider` for a new one) |
-| `openfleet spawn -p <project> "…"` | start an agent (`-r` role, `-n` name, `--provider`, `--after`, `--share`, `--base`, `--capabilities`, `--plan`) |
+| `openfleet spawn -p <project> "…"` | start an agent (`-r` role, `-n` name, `--provider`, `--after`, `--share`, `--base`, `--capabilities`, `--plan`, `--workflow`) |
 | `openfleet send <agent> "…"` | follow-up message, queued if the agent is busy |
 | `openfleet ps` | tree of projects and agents: state, model/effort, context, tokens, cost |
 | `openfleet status <agent>` | one agent: last result, queue, context, capabilities, commits and changes |
@@ -259,6 +259,7 @@ Details: [desktop.md](desktop.md).
 openfleet spawn TASK -p PROJECT [-n NAME] [-r ROLE] [--provider P] [--model M] [--effort E]
            [--worktree|--no-worktree] [--share AGENT] [--base REF_OR_AGENT]
            [--after AGENT_OR_RUN ...] [--permission MODE] [--capabilities LIST] [--plan]
+           [--workflow NAME]
 openfleet ask PROJECT MESSAGE [--provider P]
 openfleet send AGENT MESSAGE [--after AGENT_OR_RUN ...]
 ```
@@ -280,6 +281,10 @@ openfleet send AGENT MESSAGE [--after AGENT_OR_RUN ...]
   support is kept, skipped in its turns, and `spawn` prints a `note: …` line about it.
   `--plan` has the agent write a plan in plan mode first; you review it with `decide`
   ([plans.md](plans.md)). Claude only.
+  `--workflow` is a lead's workflow, by name; without it a lead takes its task's workflow,
+  else the repo's default in `.agents/config.yaml`, else `default`. An unknown or invalid one
+  is refused before the agent exists, and so is `--workflow` on a role that is not a lead
+  ([workflows.md](workflows.md#choosing-a-workflow)).
 - `ask` sends a message to the project's lead, creating it on first use. `--provider` is the
   lead's provider when this message creates it (default: as for `spawn`); an existing lead
   keeps its own, and `ask` prints a `note: …` line about it, as for a fallback.
@@ -717,6 +722,8 @@ convenient from scripts:
   turn runs now (the change applies from the next one). `POST /api/agents` takes
   `"capabilities": {"chrome": true}` for a new agent. A refused change is a 400 with
   `{"error": "…"}`.
+- `POST /api/agents` takes `"workflow": "<name>"` for a new lead, as `spawn --workflow`; an
+  unknown one is a 400 with `{"error": "…"}`.
 - `POST /api/agents/<id>/compact` with `{"instructions": "..."}`.
 - `GET /api/cost?by=project|day|agent|model|role&since=YYYY-MM-DD&until=YYYY-MM-DD&project=<name>`:
   the cost report (with `days`, every local day of the range, and `series`, the spend per day

@@ -9,6 +9,11 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- Choose a task's workflow when its lead starts: `openfleet spawn -r lead --workflow NAME`,
+  `workflow` in the `spawn_agent` tool and in `POST /api/agents`. A repo sets its default in
+  `.agents/config.yaml` (`workflow: NAME`); without either a lead runs its task's workflow,
+  else the built-in `default`. An unknown or invalid workflow is refused before the lead
+  exists, and the lead keeps the workflow it started with when the repo's default changes.
 - Leads size their team with a built-in `lead-task` skill, preloaded on every lead's turn in
   any project: read the issue, the knowledge base and memory; one worker for small work, two
   or three on separate paths for large work; owned paths, done conditions and contract files

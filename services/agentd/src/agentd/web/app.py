@@ -326,6 +326,7 @@ def spawn_agent(orch: Orchestrator, request: Request, body: dict) -> dict[str, A
         base=optional(body, "base"),
         after=optional(body, "after"),
         capabilities=body.get("capabilities") or None,
+        workflow=optional(body, "workflow"),
     )
     return dispatched(agent, run.id)
 

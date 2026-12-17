@@ -58,6 +58,7 @@ class Facade(Protocol):
         skills: list[str] | None = None,
         skill_tags: list[str] | None = None,
         plan: bool = False,
+        workflow: str | None = None,
     ) -> Agent: ...
 
     def send(
@@ -140,7 +141,9 @@ def create_agent(
     `plan`: its turns run in plan mode until its plan is approved (plans.py). Refused on a
     provider that cannot hold a plan for review.
     `workflow`: a lead's, by name (workflows.py); a lead without one takes the workflow of
-    the task it is started in, else the built-in `default`. A workflow with `gates.plan`
+    the task it is started in, else the repo's default (`.agents/config.yaml`), else the
+    built-in `default`. The name is recorded at creation, so a later change to the repo's
+    default leaves the task as it is. A workflow with `gates.plan`
     starts its lead in plan mode, on a provider that can hold a plan for review. Its role
     comes from the task's roles, generated from the workflow (task_workflow.py), when it has
     them."""
@@ -161,11 +164,22 @@ def create_agent(
     gates = task_workflow.Gates()
     if role_def.lead:
         workflow = workflow or (task_workflow.workflow_name(orch.store, parent) if parent else None)
+        from_repo = not workflow
+        if from_repo:
+            try:
+                workflow = workflows.repo_default(project.path)
+            except workflows.WorkflowError as exc:
+                raise OrchestratorError(str(exc)) from None
         try:
             gates = task_workflow.Gates.of(
                 workflows.find(workflow or task_workflow.DEFAULT, project.path).gates
             )
         except workflows.WorkflowError as exc:
+            if workflow and from_repo:
+                where = workflows.repo_config_path(project.path)
+                raise OrchestratorError(
+                    f"{exc} (the repo's default workflow, in {where})"
+                ) from None
             if workflow:
                 raise OrchestratorError(str(exc)) from None
             # The built-in default replaced by a broken file: the lead's first turn says why.
