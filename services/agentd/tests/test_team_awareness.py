@@ -5,6 +5,7 @@ team_prompt), and the agent's identity file is given back at the start of every 
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -16,7 +17,7 @@ from agentd.models import Agent, RunStatus
 from agentd.providers import kit
 from agentd.providers.base import RunContext
 from agentd.providers.claude import ownership
-from agentd.runner import IDENTITY_LINES, identity_section, system_prompt
+from agentd.runner import IDENTITY_LINES, identity_section, prepare_workspace, system_prompt
 from agentd.service import Orchestrator
 
 FAKES = "fake=fakeprovider:FakeProvider,claude=fakeprovider:FakeClaude"
@@ -193,3 +194,67 @@ def test_the_identity_is_given_again_after_a_resume(
     assert seen["prompt"].startswith("## Identity\n")
     assert seen["prompt"].endswith("---\n\nsecond")
     assert "I am the API worker, on the login endpoint." in seen["prompt"]
+
+
+# -- kept out of commits -------------------------------------------------------------------
+
+
+def porcelain(cwd: Path) -> str:
+    return subprocess.run(
+        ["git", "-C", str(cwd), "status", "--porcelain", "--untracked-files=all"],
+        check=True, capture_output=True, text=True,
+    ).stdout  # fmt: skip
+
+
+def test_a_worktree_agents_identity_file_and_notes_stay_out_of_git_status(
+    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(Orchestrator, "_launch", lambda self, run: None)
+    worker = orch.create_agent(project, name="api")
+    assert worker.owns_worktree
+
+    prepare_workspace(worker, orch.project(project))
+    cwd = Path(worker.cwd)
+    write_identity(cwd, worker.id, "I am the API worker.")
+    (cwd / bus.NOTES_DIR).mkdir(parents=True, exist_ok=True)
+    (cwd / bus.NOTES_DIR / "design.md").write_text("a long note")
+
+    assert porcelain(cwd) == ""
+    (cwd / "src.py").write_text("x = 1\n")
+    assert porcelain(cwd) == "?? src.py\n"  # the agent's real work still shows
+
+
+def test_an_agent_in_the_repository_itself_keeps_them_out_too(repo: Path) -> None:
+    prepare_workspace(agent(repo), None)
+    write_identity(repo, "api-1a2b", "I am the API worker.")
+
+    assert porcelain(repo) == ""
+
+
+def test_a_gitignore_already_there_is_kept(repo: Path) -> None:
+    kept = repo / config.IDENTITY_DIR / ".gitignore"
+    kept.parent.mkdir(parents=True)
+    kept.write_text("draft-*\n")
+
+    prepare_workspace(agent(repo), None)
+
+    assert kept.read_text() == "draft-*\n"
+    assert (repo / bus.NOTES_DIR / ".gitignore").read_text() == "*\n"
+
+
+def test_a_working_directory_outside_git_gets_no_agents_folder(tmp_path: Path) -> None:
+    prepare_workspace(agent(tmp_path), None)
+
+    assert not (tmp_path / ".agents").exists()
+
+
+def test_nothing_is_written_through_a_linked_folder(tmp_path: Path, repo: Path) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (repo / ".agents").mkdir()
+    (repo / config.IDENTITY_DIR).symlink_to(outside)
+
+    prepare_workspace(agent(repo), None)
+
+    assert list(outside.iterdir()) == []
+    assert (repo / bus.NOTES_DIR / ".gitignore").exists()

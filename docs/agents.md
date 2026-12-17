@@ -149,6 +149,13 @@ every turn. Codex only gets it on a session's first turn, so a resumed Codex tur
 compaction) starts with the Identity section instead. An agent with owned paths may also
 write its own identity file.
 
+Identity files and message notes are the agents' working files, not the project's. Before
+every turn in a git checkout, the runner writes a `.gitignore` of `*` into
+`.agents/identity/` and `.agents/notes/`, so `git status` doesn't list them and `git add -A`
+leaves them out of the agent's commits. The project's own `.gitignore` is not touched, and a
+`.gitignore` already in either folder is kept. Project memory (`.agents/memory/`) and the
+task folders (`.agents/tasks/`) are not covered: they stay visible to git.
+
 ### Memory
 
 Every turn's system prompt also has a **Memory** section, between Team and Identity: one line
