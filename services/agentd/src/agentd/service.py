@@ -572,6 +572,7 @@ class Orchestrator:
     memory_edit = memories.memory_edit
     memory_validate = memories.memory_validate
     memory_remove = memories.memory_remove
+    memory_read = memories.memory_read
 
     # -- dev servers per worktree, from .claude/launch.json (core/devservers.py) --
 

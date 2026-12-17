@@ -14,6 +14,12 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   `.agents/config.yaml` (`workflow: NAME`); without either a lead runs its task's workflow,
   else the built-in `default`. An unknown or invalid workflow is refused before the lead
   exists, and the lead keeps the workflow it started with when the repo's default changes.
+- Agents read memory. Every agent's system prompt lists the memory entries that apply to it,
+  each with the date it was last validated: user memory and its project's project and private
+  memory, entries with `paths` only for agents whose owned paths they match. Private wins over
+  project, and project over user, unless a user entry is marked `global: true`. A new
+  `memory_read` tool, which workers get too, reads a topic's entries in full
+  ([agents.md](docs/agents.md#memory)).
 - Team awareness. Every agent's system prompt lists its team (each member's role and owned
   paths) and the messaging rules, and the identity file each agent keeps
   (`.agents/identity/<agent-id>.md`: its role, owned paths and current focus) is given back

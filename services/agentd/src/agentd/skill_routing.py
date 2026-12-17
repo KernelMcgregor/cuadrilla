@@ -109,7 +109,7 @@ def choose(
     ordered = sorted(candidates.values(), key=lambda skill: skill.name)
     wanted_tags = set(tags)
     matches = [
-        *(s.name for s in ordered if any(_reaches(g, p) for g in s.paths for p in owned_paths)),
+        *(s.name for s in ordered if any(reaches(g, p) for g in s.paths for p in owned_paths)),
         *(s.name for s in ordered if wanted_tags & set(s.tags)),
         *names,
     ]
@@ -169,7 +169,7 @@ def _yaml(front: dict) -> str:
     return yaml.safe_dump(front, sort_keys=False, allow_unicode=True, width=float("inf"))
 
 
-def _reaches(glob: str, owned: str) -> bool:
+def reaches(glob: str, owned: str) -> bool:
     """Whether a skill's `paths` glob can match a file in the owned path: the owned file
     itself, or a file below the owned directory."""
     path = PurePosixPath(owned)
