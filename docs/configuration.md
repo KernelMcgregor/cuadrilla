@@ -520,7 +520,9 @@ A role is a Markdown file: frontmatter, then the prompt. Lookup order, first hit
    ([workflows.md](workflows.md#at-run-time))
 2. `<project>/.orch/roles/<name>.md`
 3. `~/.orchestrator/roles/<name>.md`
-4. the packaged roles (`src/agentd/roles/`)
+4. `<project>/.agents/agents/vendor/<set>/<name>.md`, the project's reviewed
+   [vendored agents](#vendored-agents)
+5. the packaged roles (`src/agentd/roles/`)
 
 A file with the name of a packaged role overrides it completely: copy the packaged file and
 change it, rather than writing only the keys that differ. `openfleet roles` lists the packaged roles
@@ -577,6 +579,42 @@ You are a documentation agent. ...
 A role with a `provider` starts its agents on that provider unless the request names another
 ([providers.md](providers.md#how-a-provider-is-chosen)). The curator owns `.knowledge/`
 ([Owned paths](#owned-paths)): its edits anywhere else are refused.
+
+### Vendored agents
+
+A project can copy Claude Code agent definitions (a `.md` file with `name`, `description`,
+`tools` and `model`, then the prompt) from another project into
+`.agents/agents/vendor/<set>/`. They are roles: openfleet's agents are top-level sessions and
+never Claude Code's built-in subagents, so a lead gives one to a sub-agent with
+`spawn_agent(role="<name>")`. The set's `vendor.toml` names where they came from and decides
+which are roles:
+
+```toml
+upstream = "https://github.com/affaan-m/everything-claude-code"
+commit = "49ae5e42129ef79f41eab659eb65068dbd7df0b2"
+license = "MIT"  # LICENSE
+reviewed = ["python-reviewer"]
+
+[role.python-reviewer]
+worktree = false
+provider = "claude"
+skills = "python-patterns"
+```
+
+Only the files listed in `reviewed` are roles; a set without a readable `vendor.toml` has none.
+Of the file's frontmatter, the [role keys](#frontmatter) are kept (`description`, `tools`,
+`model`, ...) and the rest (`name`, `color`) left out, as is `model: inherit`. A
+`[role.<name>]` table holds the keys only openfleet reads and is merged over the frontmatter,
+so the file stays as it is upstream. A role of the project, of `~/.orchestrator/roles/` or of a
+task wins over a vendored one; between sets, the first in name order wins.
+
+openfleet's own repository vendors two of
+[Everything Claude Code](https://github.com/affaan-m/everything-claude-code)'s agents (MIT),
+from the commit its skill set pins: `python-reviewer` and `typescript-reviewer`. Both are
+read-only, with the packaged `reviewer`'s loadout, and start with their language's patterns
+skill. They report findings in prose. Their licence is kept beside them and listed in
+`NOTICE`; to update them, follow the steps of [vendored sets](#vendored-sets) and read each
+changed file again before it stays in `reviewed`.
 
 ### Owned paths
 
@@ -672,8 +710,9 @@ openfleet's own repository vendors these sets, for its agents to use:
 | `anthropic` | [anthropics/skills](https://github.com/anthropics/skills) (Apache 2.0) | `skill-creator` |
 | `ecc` | [Everything Claude Code](https://github.com/affaan-m/everything-claude-code) (MIT) | `tdd-workflow`, `security-review`, `verification-loop`, `search-first`, `python-testing`, `python-patterns`, `typescript-patterns`, `e2e-testing` |
 
-Only the skill folders are copied, with their own files: no hooks, plugin manifests or agent
-definitions, so superpowers' session hook runs for no agent. Leads get its
+Only the skill folders are copied, with their own files: no hooks or plugin manifests, so
+superpowers' session hook runs for no agent. Agent definitions are vendored apart, as roles
+([vendored agents](#vendored-agents)). Leads get its
 `using-superpowers` skill another way ([skill routing](#skill-routing)). Each `vendor.toml` names the pinned commit, the reviewed skills and why
 the others were left out: those are for a person to invoke. The licences are kept beside the
 skills and listed in `NOTICE`.

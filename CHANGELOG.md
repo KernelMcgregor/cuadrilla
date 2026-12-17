@@ -9,6 +9,12 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- A project's vendored agent definitions are roles. A Claude Code agent file under
+  `.agents/agents/vendor/<set>/` that its set's `vendor.toml` lists as `reviewed` can be given
+  to a sub-agent with `spawn_agent(role=…)` and is listed by `list_roles`; openfleet-only keys
+  go in a `[role.<name>]` table so the file stays as it is upstream. This repository vendors
+  Everything Claude Code's `python-reviewer` and `typescript-reviewer`, read-only, each with
+  its language's patterns skill ([configuration.md](docs/configuration.md#vendored-agents)).
 - Agents read memory. Every agent's system prompt lists the memory entries that apply to it,
   each with the date it was last validated: user memory and its project's project and private
   memory, entries with `paths` only for agents whose owned paths they match. Private wins over
