@@ -16,6 +16,7 @@ import {
 } from "@openfleet/forge";
 
 import { type ChecksState, originOf, type PullDeps, type Remote, summariseChecks } from "./forge";
+import { type TaskAgent, taskLeadOf } from "./task";
 
 export type FileStatus = "added" | "deleted" | "renamed" | "modified";
 
@@ -288,22 +289,12 @@ export function taskBranch(
   for (const project of projects) {
     const { name, agents } = (project ?? {}) as { name?: unknown; agents?: unknown };
     if (typeof name !== "string" || !Array.isArray(agents)) continue;
-    const byId = new Map<string, { branch?: unknown; parent_id?: unknown }>();
-    for (const agent of agents) {
-      const id = (agent as { id?: unknown } | null)?.id;
-      if (typeof id === "string") byId.set(id, agent as { branch?: unknown; parent_id?: unknown });
-    }
-    let current = byId.get(agentId);
-    if (current === undefined) continue;
-    const seen = new Set<unknown>();
-    while (current !== undefined && !seen.has(current)) {
-      seen.add(current);
-      if (typeof current.branch === "string" && current.branch !== "") {
-        return { project: name, branch: current.branch };
-      }
-      current = typeof current.parent_id === "string" ? byId.get(current.parent_id) : undefined;
-    }
-    return null;
+    const listed = agents.filter(
+      (agent): agent is TaskAgent => typeof (agent as { id?: unknown } | null)?.id === "string",
+    );
+    if (!listed.some((agent) => agent.id === agentId)) continue;
+    const lead = taskLeadOf(listed, agentId);
+    return lead === null ? null : { project: name, branch: lead.branch as string };
   }
   return null;
 }
