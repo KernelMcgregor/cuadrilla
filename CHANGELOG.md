@@ -9,6 +9,202 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- Team awareness. Every agent's system prompt lists its team (each member's role and owned
+  paths) and the messaging rules, and the identity file each agent keeps
+  (`.agents/identity/<agent-id>.md`: its role, owned paths and current focus) is given back
+  at the start of every session, so it survives a compaction
+  ([agents.md](docs/agents.md#team-and-identity)).
+- Leads size their team with a built-in `lead-task` skill, preloaded on every lead's turn in
+  any project: read the issue, the knowledge base and memory; one worker for small work, two
+  or three on separate paths for large work; owned paths, done conditions and contract files
+  per slice; the workflow's worker model by default and `hard-worker` only for hard slices;
+  the plan with why each agent exists; and a brief template for each worker. A project's own
+  `lead-task` replaces it. The lead's `## Workflow` section now states the team limits, and,
+  without a plan gate, the file the plan goes to.
+- Per-role models in the settings. `openfleet config set --role ROLE` sets a role's model,
+  effort and Claude advisor per provider, globally or with `-p` for one project, without copying
+  the role file; the values win over the role file's and the tier's. `openfleet config show`
+  lists them and the dashboard's Settings window has a Per role tab
+  ([configuration.md](docs/configuration.md#per-role-models-role_models)).
+- Attachments in the Session panel's composer: a file of the agent's worktree, the text
+  selected in its terminal, or one hunk of its changes, written into the message.
+- The Session panel's composer: **Queue** a message for an agent's next turn without starting
+  one (the service's new `POST /api/agents/<id>/inbox`, sender `user`), or **Send now** to start
+  a turn. A queued message shows in the session until a turn reads it.
+- The desktop app's Session panel: open an agent from the Tasks panel (its name, or **Open
+  session** in its menu) to see its prompts and replies, its tool calls folded into groups, the
+  bus messages it sent or received and the decisions it asked for, in time order, with its
+  routed skills, owned paths and the memory it reads. New events stream in. The service's
+  `GET /api/agents/<id>/events` now gives the agent's `skills` and `owned_paths`, its latest
+  `messages` and its `decisions` ([apps/desktop/README.md](apps/desktop/README.md)).
+- The desktop app's Workflows panel: edit a workflow file in a form generated from its JSON
+  Schema, or as YAML, with the first mistake shown at its field; save it to the repo's or your
+  `.agents/workflows/`, a built-in one as a copy. The service gives it through
+  `/api/workflows`, `/api/workflows/schema`, `/api/workflows/check` and `/api/workflows/save`
+  ([apps/desktop/README.md](apps/desktop/README.md)).
+- The desktop app's Skills panel: a project's skills by source, with their trust and how often
+  they were routed to its agents and invoked, a filter, each skill's details and the skills that
+  could not be read. The service gives it through `GET /api/skills?project=`
+  ([apps/desktop/README.md](apps/desktop/README.md)).
+- The desktop app's Memory panel: the user memory and a project's project and private memory
+  as cards, filtered by scope, type and text, with the stale and conflict flags; edit an entry,
+  mark it still valid or delete it ([apps/desktop/README.md](apps/desktop/README.md)).
+- The desktop app's Graph panel: a project's commits on every branch, each agent's badge at
+  the head of the branch it works on (a click shows its session), each branch's count of
+  commits ahead of and behind the base, its open pull or merge request with checks and
+  unresolved threads (GitHub or GitLab, through your `gh` or `glab` sign-in), and a warning when
+  a `task/…` branch falls more than 20 commits behind
+  ([apps/desktop/README.md](apps/desktop/README.md)).
+- The desktop app's Terminal panel: **Open terminal** in an agent's menu opens a shell in its
+  worktree, one per agent, as a tab. The shells run in the app's main process, so a reload of
+  the window keeps them and their output; a tab is marked when its terminal asks for attention
+  (OSC 9 or OSC 777).
+- Take-over in the desktop app: **Take over** in an agent's menu continues its conversation
+  in a terminal (`claude --resume`) while its turns wait; **Hand back**, leaving the CLI,
+  closing the tab or quitting the app gives it back, and the queued turns run in order.
+- The desktop app's Token ledger panel: the recorded spend per task, agent and day, the week's
+  spend against a weekly limit you enter in USD, and a flag for a lead whose context keeps
+  growing ([apps/desktop/README.md](apps/desktop/README.md)). The service gives it through
+  `GET /api/ledger`, and keeps the limit as the global setting `weekly_limit_usd`.
+- Take-over: `openfleet attach` now pauses the agent while you drive its session, so no
+  headless turn starts alongside you; messages queue and run in order when you leave. The
+  state shows `paused_by_user`, `POST /api/agents/{id}/takeover` and `/handback` do the same
+  for the desktop app, and `openfleet handback` clears a take-over left behind.
+- `GET /api/live`: the dashboard's state, and with `?agent=` an agent's new events, pushed as
+  server-sent events when they change, for the desktop app; a client that reconnects with its
+  `Last-Event-ID` gets only what changed since.
+- The desktop app's first skeleton in `apps/desktop/` (Electron, TypeScript and React):
+  `pnpm dev` opens a window that shows the service's health. The app uses a running service
+  of the same `ORCH_HOME`, starts one when none answers and restarts it when it dies
+  ([apps/desktop/README.md](apps/desktop/README.md)). In development it refuses to start
+  unless `ORCH_HOME` and `OPENFLEET_SERVICE_PORT` name a home other than `~/.orchestrator`
+  and a port other than 8787.
+- The desktop app's IDE layout: tasks and issues on the left, tabs for session, terminal,
+  preview, graph and pull request in the centre, and message bus, token ledger, questions and
+  memory on the right. Columns resize, panels fold and move between areas (drag them, or use
+  their "⋯" menu), and the arrangement is saved in `<ORCH_HOME>/desktop/layouts/`. The panels
+  are placeholders until their screens are built.
+- The desktop app's way to the service, for the IDE's screens. Its main process calls a few
+  routes on the window's behalf: the state, spawning an agent, and an agent's stop, compact,
+  archive and model. It refuses any other route. While the service runs, it reads the live
+  state (`GET /api/live`) and passes each change to the windows
+  ([apps/desktop/README.md](apps/desktop/README.md)).
+- The desktop app's Tasks panel shows each project's agents as a live tree. Each agent shows a
+  status dot, its model, how full its context is, and a "Waiting on you" badge while it has a
+  question open. Its `⋯` menu stops, compacts or archives it, or changes its model and effort.
+- The desktop app's New task dialog starts a task in a registered project, from free text and a
+  base branch: a lead agent in a worktree of its own. The workflow is the default until
+  workflow files exist.
+- Skill routing. A sub-agent with owned paths, or skills or tags named in `spawn_agent`'s new
+  `skills` and `skill_tags`, starts with at most 8 skills that fit its slice (by their `paths`,
+  then tags, then name), preloaded into its system prompt; with Claude Code every other skill
+  is hidden from it. Each turn logs the routed skills' size against every skill's, and each
+  skill an agent invokes is logged ([configuration.md](docs/configuration.md#skill-routing)).
+- A vendored skill routed to a Claude agent comes with its set's `[claude.<skill>]` table from
+  `vendor.toml` merged into its frontmatter; other providers get the skill as it is. The
+  skill registry lists the table as `claude_overlay`, and a bad one under `problems`
+  ([configuration.md](docs/configuration.md#skill-registry)).
+- Leads start each turn with superpowers' `using-superpowers` skill preloaded, when the project
+  can route it (a reviewed vendored copy, or a repo or user one); workers never get it
+  ([configuration.md](docs/configuration.md#skill-routing)).
+- Workflow files: YAML files in a repo's `.agents/workflows/`, in `~/.agents/workflows/` or
+  built in that set a task's roles and models, team, message bus policy, gates, review and
+  finish, checked against a JSON Schema when they load. An unknown model, a lead weaker than
+  its workers, the message bus turned off and a team of zero fail with a clear message.
+  `openfleet workflow list` and `openfleet workflow show NAME` list and check them. A built-in
+  `default` workflow ships. Choosing a workflow for a task comes later.
+- A task runs its workflow's roles. A lead's first turn writes them into
+  `.agents/tasks/<task>/roles/`, and the task's agents on Claude run with the workflow's
+  model, effort, advisor, tools and skills; an edited role file there is kept. A lead with no
+  workflow runs the built-in `default`: an Opus lead at high effort, and Sonnet workers with
+  an Opus advisor ([workflows.md](docs/workflows.md#at-run-time)).
+- Team limits. `spawn_agent` refuses a sub-agent past the workflow's `team.max_subagents`
+  running at once, and, when `team.hard_slice_worker` is false, a `hard-worker` or a model
+  stronger than the workflow's worker, saying why
+  ([workflows.md](docs/workflows.md#team-limits)).
+- Message bus settings from the workflow. A task's `messaging.cap_chars`,
+  `messaging.blocking_budget`, `messaging.scope` (`task` lets any agent of the task message any
+  other) and `messaging.digest` apply to its agents, held within safe bounds
+  ([workflows.md](docs/workflows.md#message-bus)).
+- Workflow gates. A lead whose workflow sets `gates.plan` starts in plan mode, and its plan
+  waits for your approval; the built-in `default` does, so a new Claude lead now plans first.
+  The lead's system prompt states `gates.questions` (`wait` or `assume`) and `gates.pr` (ask
+  you with `request_decision` before a pull request)
+  ([workflows.md](docs/workflows.md#gates)).
+- Finishing as the workflow says. With `finish.commits: lead` (the default) the agents that
+  share the lead's worktree may not commit: on Claude a hook refuses `git commit`. The lead's
+  system prompt states whether it opens a pull request (`finish.pr`) and starts the curator
+  (`finish.curator`); with `finish.curator: false`, `spawn_agent` refuses the curator
+  ([workflows.md](docs/workflows.md#finish)).
+- Plan review. `openfleet spawn --plan` (and `spawn_agent(plan: true)`) has an agent plan
+  first, in Claude Code's plan mode. Its plan, with the required sections, goes to
+  `.agents/tasks/<task>/plans/`, and you approve it, approve it with your edits, or send it
+  back with comments that quote its lines (`openfleet decide`). A lead reviews its workers'
+  plans with `review_plan` ([plans.md](docs/plans.md)).
+- Messaging for every agent. Every agent now gets the `orch` MCP server; one that is not a
+  lead sees only the new `post_message`, `read_inbox` and `list_team` tools. An agent may
+  message its parent and siblings, and a lead every agent below it; a body is at most 2,000
+  characters (longer ones go in a file under `.agents/notes/`), and a worker may send 5
+  blocking messages ([agents.md](docs/agents.md#messages)).
+- Message delivery. Waiting messages are put at the start of the recipient's next turn,
+  each exactly once; a blocking message starts a turn, and one to a worker that has finished
+  its task goes to its lead ([agents.md](docs/agents.md#messages)). Deleting an agent
+  withdraws its waiting messages, and removing a project deletes its messages.
+- A digest of team messages for leads. When a lead's agents finish, the notification lists,
+  for each, how many messages it sent and received during that work, its contract questions
+  and whether it spent its blocking messages; every message is in full in a `messages.md`
+  file the notification names ([agents.md](docs/agents.md#notifications)).
+- The message bus in the dashboard. **Messages** in an agent's header shows its team's
+  messages as a thread, with each one waiting, delivered or withdrawn; the routes
+  `/api/agents/<id>/inbox` and `/api/teams/<lead-id>/messages` serve them
+  ([usage.md](docs/usage.md#dashboard)).
+- File ownership in a shared worktree. `spawn_agent` takes `owned_paths`, the paths a worker
+  may edit in the worktree it shares with its lead; Write and Edit outside them are refused as
+  they happen, with the reason (Claude only, by a `PreToolUse` hook)
+  ([agents.md](docs/agents.md#dependencies-and-results)).
+- Owned paths for roles. A role file's new `owns` key gives its agents owned paths, which a
+  spawn's `owned_paths` may only narrow; the packaged `curator` now owns `.knowledge/`, and
+  its edits anywhere else are refused ([configuration.md](docs/configuration.md#owned-paths)).
+- Per-role models and the advisor. A role file's `model` and new `effort` now win over the
+  tier settings (for agents of the role's provider), and its new `advisor` field turns on
+  Claude Code's advisor tool with that model (`--advisor`). New packaged roles: `explorer`
+  and `test-runner` (Claude, Haiku, read-only) and `curator` (Claude, Sonnet, edits the
+  knowledge base in `.knowledge/`) ([configuration.md](docs/configuration.md#precedence),
+  [the advisor](docs/configuration.md#the-advisor)).
+- Memory you can see and change: `openfleet memory` lists, searches and shows the user memory and
+  a project's project and private memory, and `memory edit`, `memory validate` and `memory rm`
+  change, revalidate and delete entries. The dashboard has a **Memory** window per project,
+  backed by `/api/memory`. Entries not validated for 90 days are marked stale, and entries
+  with the same title but different text are marked as conflicts.
+- The desktop app's Preview panel shows the app an agent builds, in a browser of its worktree's
+  own: tabs, back, forward, reload, a URL bar and device sizes (responsive, phone, tablet,
+  laptop). Each worktree has its own session, kept in `<ORCH_HOME>/desktop/previews/`, so two
+  tasks' apps never share cookies or storage. A preview opens only http and https addresses,
+  is granted no permissions, and opens a page's new windows as tabs. The Preview tab shows only
+  when an agent's worktree has a `.claude/launch.json`, or while a preview tab is open: a repo
+  that runs no app sees no browser. An agent's view says which worktrees have one
+  (`launch_config`).
+- The desktop app serves browser tools for agents (`packages/browser-tools`): open, navigate,
+  read, screenshot, click, hover, type, dialogs and the console, as an MCP server on
+  `127.0.0.1`. The tools reach the preview through `webContents.debugger`, with no debugging
+  port. An agent sees only the tabs it opened and those shared with it, and its own tabs open in
+  the background, in its worktree's session. The app passes the server's address and a secret
+  to the service it starts; only a caller signed with that secret gets an answer
+  ([ADR 0005](docs/adr/0005-agent-browser-tools.md)).
+- The `preview` capability gives a Claude agent the desktop app's browser tools, as an MCP
+  server signed for the agent and its worktree. It is off by default (`openfleet capabilities on
+  preview --role worker`), and `unavailable`, and skipped, in a service the desktop app didn't
+  start. The secret never reaches what an agent runs. Workers and testers that change a web page
+  check it in the preview (a screenshot and the console) before they report done. No MCP
+  server you add may be named `preview`
+  ([docs/capabilities.md](docs/capabilities.md#preview-preview-browser-tools)).
+- The Preview panel names the agent that opened a tab, and its **Share** menu shares the active
+  tab with an agent, or stops sharing it, so that agent's browser tools can use it
+  ([apps/desktop/README.md](apps/desktop/README.md#agents-in-the-preview)).
+- A drawer under the preview shows the active tab's **Console** (each message's level, source
+  and line) and **Network** (each request's method, URL, status, type and time), as plain text.
+  Each tab keeps its newest 500 messages and 500 requests; **Clear** empties them
+  ([apps/desktop/README.md](apps/desktop/README.md#the-preview)).
 - OpenCode (`opencode`, 2.2.3 or later; tested with 2.3.2) is the third supported harness,
   after Claude Code and Codex: projects and agents can run on it, and `spartito providers`
   checks its version, lists its models (outside any project) and reads which providers are
@@ -102,6 +298,12 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Changed
 
+- A role file's `model` now wins over the project and global tier settings; it used to be
+  the last resort. A role file of your own that names a model runs on it even where a tier
+  setting names another ([configuration.md](docs/configuration.md#precedence)).
+- The packaged `reviewer` role runs on Claude with Sonnet, whatever the worker tier says
+  and on a project of another provider too, unless the request names a provider; override
+  the role file to change it ([configuration.md](docs/configuration.md#packaged-roles)).
 - Renamed to the working name openfleet: the command is `openfleet` (was `spartito`), and the
   Python package and distribution are `agentd` (were `orchestrator` and `spartito`), so every
   process runs `<python> -m agentd`. The window, notifications and messages say openfleet; the
@@ -171,6 +373,8 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Fixed
 
+- The Graph panel shows the checks of a GitLab merge request whose pipelines run as merged
+  results or on a merge train; they run on a merge ref, not the branch's head, and were missed.
 - The tabs of **Settings & usage** and of the Settings dialog switch again: only the panel of
   the active tab is shown. The agent's groups were all left visible, so a click or an arrow key
   changed the tab's highlight but not what was on screen; the Settings dialog rebuilt its strip
@@ -184,6 +388,9 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   launcher has a shorter `PATH`.
 - A second `spartito app` started while the first one's window is still starting is answered
   and its target shown, instead of waiting 5 seconds for "the window did not answer".
+- Plan review works with a real Claude Code (checked with 2.1.330). Run with `claude -p`, the
+  CLI offers no `ExitPlanMode`, so an agent's plan never reached review; a planning turn now
+  runs with `--permission-prompt-tool stdio`, which brings the tool back.
 - Stopping a lead just after it answered keeps the answer: the turn ends `done`, not
   `stopped`. A stop that came while the runner was still handling the answer (on a busy
   machine, while it looked up the turn's processes) dropped it.

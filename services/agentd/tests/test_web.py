@@ -6,8 +6,8 @@ from pathlib import Path
 import pytest
 from starlette.testclient import TestClient
 
-from agentd import config, notify
-from agentd.core.views import QUEUE_LISTED
+from agentd import config, notify, runner
+from agentd.core.views import QUEUE_LISTED, SESSION_MESSAGES
 from agentd.models import RunStatus
 from agentd.service import ORCHESTRATOR_ID, Orchestrator
 from agentd.store import NOTIFICATION, Store
@@ -221,7 +221,11 @@ def test_agent_detail_lists_the_usage_of_recent_runs(
     )
     assert listed["tokens"]["out"] == 10 and listed["cost_usd"] == 0.001
     assert "model_override" in detail and "model_override" not in listed
-    assert detail["effective"] == {"model": detail["model"], "effort": detail["effort"]}
+    assert detail["effective"] == {
+        "model": detail["model"],
+        "effort": detail["effort"],
+        "advisor": None,
+    }
 
 
 def test_idle_parents_queue_and_notifications_reach_the_dashboard(
@@ -263,3 +267,97 @@ def test_the_listed_queue_is_capped_but_queued_runs_counts_all(
 
     # The dashboard shows `+N more` for queued_runs beyond the listed queue.
     assert (len(detail["queue"]), detail["queued_runs"]) == (QUEUE_LISTED, QUEUE_LISTED + 3)
+
+
+def test_an_agents_session_has_its_spawn_record_messages_and_decisions(
+    client: TestClient, orch: Orchestrator, project: str
+) -> None:
+    lead = orch.create_agent(project, name="boss", role="lead", worktree=False)
+    kid = orch.create_agent(project, name="kid", worktree=False, parent_id=lead.id)
+    other = orch.create_agent(project, name="other", worktree=False, parent_id=lead.id)
+    with orch.store.connection() as conn:  # the fake provider can't own paths: as spawned
+        conn.execute(
+            "UPDATE agents SET owned_paths = ?, skills = ? WHERE id = ?",
+            ('["src/api/", "docs/x.md"]', '["renderer-change"]', kid.id),
+        )
+    to_kid = orch.post_message(lead.id, kid.id, "check the api", project=project)
+    from_kid = orch.post_message(kid.id, lead.id, "done", project=project, mode="blocking")
+    orch.post_message(lead.id, other.id, "not for the kid", project=project)
+    asked = orch.request_decision(kid.id, "Which port?", ["8790", "8791"], "8790")
+    orch.request_decision(other.id, "Not the kid's?")
+
+    body = client.get(f"/api/agents/{kid.id}/events").json()
+    plain = client.get(f"/api/agents/{other.id}/events").json()
+
+    assert body["agent"]["owned_paths"] == ["src/api/", "docs/x.md"]
+    assert body["agent"]["skills"] == ["renderer-change"]
+    assert plain["agent"]["owned_paths"] is None and plain["agent"]["skills"] is None
+    assert [(m["id"], m["sender_id"], m["recipient_id"], m["mode"]) for m in body["messages"]] == [
+        (to_kid.id, lead.id, kid.id, "queued"),
+        (from_kid.id, kid.id, lead.id, "blocking"),
+    ]
+    assert body["messages"][0]["body"] == "check the api" and body["messages"][0]["created_at"]
+    (decision,) = body["decisions"]
+    assert (decision["id"], decision["question"], decision["state"]) == (
+        asked.id,
+        "Which port?",
+        "open",
+    )
+    assert decision["options"] == ["8790", "8791"] and decision["created_at"]
+
+
+def test_an_agents_session_lists_its_latest_messages(
+    client: TestClient, orch: Orchestrator, project: str
+) -> None:
+    lead = orch.create_agent(project, name="boss", role="lead", worktree=False)
+    kid = orch.create_agent(project, name="kid", worktree=False, parent_id=lead.id)
+    for n in range(SESSION_MESSAGES + 2):
+        orch.post_message(lead.id, kid.id, f"note {n}", project=project)
+
+    listed = client.get(f"/api/agents/{kid.id}/events").json()["messages"]
+
+    assert len(listed) == SESSION_MESSAGES
+    assert listed[-1]["body"] == f"note {SESSION_MESSAGES + 1}"
+
+
+def test_a_queued_message_waits_for_the_agents_next_turn(
+    client: TestClient, orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    launched: list[int] = []
+    monkeypatch.setattr(Orchestrator, "_launch", lambda self, run: launched.append(run.id))
+    lead = orch.create_agent(project, name="boss", role="lead", worktree=False)
+    kid = orch.create_agent(project, name="kid", worktree=False, parent_id=lead.id)
+
+    reply = client.post(
+        f"/api/agents/{kid.id}/inbox", json={"message": "  use the v2 API "}, headers=ORIGIN
+    )
+
+    assert reply.status_code == 200, reply.text
+    sent = reply.json()["message"]
+    assert (sent["sender_id"], sent["recipient_id"]) == ("user", kid.id)
+    assert sent["body"] == "use the v2 API"
+    assert (sent["project"], sent["team_lead_id"], sent["mode"]) == (project, lead.id, "queued")
+    assert sent["delivered_at"] is None
+    assert launched == [] and orch.store.runs_of(kid.id) == []  # no turn of its own
+
+    # The session lists it, undelivered, until a turn reads it.
+    (listed,) = client.get(f"/api/agents/{kid.id}/events").json()["messages"]
+    assert listed["id"] == sent["id"] and listed["delivered_at"] is None
+    run = orch.store.add_run(kid.id, "carry on")
+    runner.main(run.id)
+    assert orch.store.get_run(run.id).result == "echo[new]: [from user]: use the v2 API\n\ncarry on"
+
+
+def test_a_queued_message_needs_an_agent_and_a_body(
+    client: TestClient, orch: Orchestrator, project: str
+) -> None:
+    kid = orch.create_agent(project, name="kid", worktree=False)
+    assert (
+        client.post(
+            "/api/agents/nobody-0000/inbox", json={"message": "hi"}, headers=ORIGIN
+        ).status_code
+        == 400
+    )
+    empty = client.post(f"/api/agents/{kid.id}/inbox", json={"message": "   "}, headers=ORIGIN)
+    assert empty.status_code == 400
+    assert client.post(f"/api/agents/{kid.id}/inbox", json={}, headers=ORIGIN).status_code == 400

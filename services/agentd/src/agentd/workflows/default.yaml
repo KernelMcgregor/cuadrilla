@@ -1,0 +1,42 @@
+name: default
+description: >-
+  An Opus lead that plans and checks the work, Sonnet workers with an Opus advisor for most of
+  the tokens, and Haiku for mapping code and running tests. Use it unless the task calls for
+  another.
+roles:
+  lead:
+    model: opus
+    effort: high
+  worker:
+    model: sonnet
+    advisor: opus
+  hard-worker:
+    model: opus
+  explorer:
+    model: haiku
+  test-runner:
+    model: haiku
+  reviewer:
+    model: sonnet
+  curator:
+    model: sonnet
+team:
+  max_subagents: 6
+  hard_slice_worker: true
+  worktrees: shared
+messaging:
+  scope: siblings
+  cap_chars: 2000
+  blocking_budget: 5
+  digest: true
+gates:
+  questions: wait
+  plan: true
+  pr: true
+review:
+  reviewer: reviewer
+  target: diff
+finish:
+  commits: lead
+  pr: true
+  curator: true

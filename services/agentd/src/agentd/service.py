@@ -8,11 +8,13 @@ import contextlib
 from pathlib import Path
 from typing import Any
 
-from . import app_open, board, decisions, desktop, git, providers
+from . import app_open, board, decisions, desktop, git, messages, plans, providers
+from . import workflows as workflow_files
 from .core import (
     access,
     availability,
     boards,
+    bus,
     compaction,
     costs,
     delivery,
@@ -20,12 +22,18 @@ from .core import (
     grants,
     launcher,
     lifecycle,
+    memories,
     reads,
+    skill_list,
+    takeover,
     upgrade,
     views,
+    workflow_editor,
 )
 from .core import archive as archiving
 from .core import code_view as code_views
+from .core import devservers as dev_server_ops
+from .core import ledger as ledgers
 from .core import mcp as mcp_entries
 from .core import notices as notice_reads
 from .core import setup as agent_setup
@@ -183,6 +191,11 @@ class Orchestrator:
         the caller is ending a run and must not fail because of this."""
         lifecycle.run_ended(self.store, run_id, agent_id, self._launch, recheck)
 
+    # -- take-over (core/takeover.py) -------------------------------------
+
+    take_over = takeover.take_over
+    hand_back = takeover.hand_back
+
     # -- decisions (decisions.py) -----------------------------------------
 
     def request_decision(
@@ -217,6 +230,10 @@ class Orchestrator:
                 self.send(requester.id, decisions.withdrawn_message(decision, agent_id))
         return decision
 
+    def agent_decisions(self, agent_id: str) -> list[decisions.Decision]:
+        """The decisions the agent asked for, open and closed, oldest first."""
+        return decisions.asked_by(self.store, agent_id)
+
     def list_decisions(self, closed: bool = False) -> list[dict[str, Any]]:
         """Open decisions (with `closed` all), each with the requesting agent's display
         name and whether it is archived (an answer restores it) or gone."""
@@ -240,14 +257,144 @@ class Orchestrator:
 
     def answer_decision(self, decision_id: int, answer: Any) -> dict[str, Any]:
         """Answer an open decision (an option number picks that option); the answer goes
-        to the agent as a user message."""
+        to the agent as a user message. A plan review's answer is checked and worded by
+        plans.prepare."""
+        asked = decisions.get(self.store, decision_id)
+        prepare = None
+        if asked is not None and asked.kind == plans.KIND:
+
+            def prepare(_: decisions.Decision, agent: Agent, given: Any) -> Any:
+                return plans.prepare(self.store, agent, given)
+
         try:
             decision, run_id = decisions.answer(
-                self.store, decision_id, answer, lambda agent_id, text: self.send(agent_id, text).id
+                self.store,
+                decision_id,
+                answer,
+                lambda agent_id, text: self.send(agent_id, text).id,
+                prepare,
             )
         except ValueError as exc:
             raise OrchestratorError(str(exc)) from None
         return {"decision": decision.to_dict(), "agent_id": decision.agent_id, "run_id": run_id}
+
+    def review_plan(
+        self, reviewer_id: str, agent_id: str, choice: str, comments: str = ""
+    ) -> dict[str, Any]:
+        """A lead's answer to the plan of a worker it spawned with `plan` (plans.py): one of
+        plans.CHOICES, with comments for Keep planning. Delivered as a message from the
+        lead, so that the lead hears when the worker is done."""
+        agent = self.agent(agent_id)
+        lead = plans.reviewer(self.store, agent)
+        if lead is None or lead.id != reviewer_id:
+            raise OrchestratorError(f"you do not review the plans of {agent_id}")
+        given = f"{choice}\n{comments}" if comments.strip() else choice
+        try:
+            run_id = plans.review(
+                self.store,
+                agent,
+                given,
+                f"your lead {reviewer_id}",
+                lambda target, text: self.send(target, text, sender=reviewer_id).id,
+            )
+        except ValueError as exc:
+            raise OrchestratorError(str(exc)) from None
+        return {"agent_id": agent.id, "run_id": run_id}
+
+    # -- messages (messages.py) -------------------------------------------
+
+    def post_message(
+        self,
+        sender_id: str,
+        recipient_id: str,
+        body: Any,
+        *,
+        project: str | None = None,
+        team_lead_id: str | None = None,
+        attachment_path: str | None = None,
+        mode: str = messages.QUEUED,
+        contract: bool = False,
+    ) -> messages.Message:
+        try:
+            return messages.add(
+                self.store,
+                sender_id=sender_id,
+                recipient_id=recipient_id,
+                body=body,
+                project=project,
+                team_lead_id=team_lead_id,
+                attachment_path=attachment_path,
+                mode=mode,
+                contract=contract,
+            )
+        except ValueError as exc:
+            raise OrchestratorError(str(exc)) from None
+
+    def queue_message(self, agent_id: str, body: Any) -> messages.Message:
+        """The owner's message to the agent, read at its next turn without starting one
+        (core/delivery.py). Raises KeyError for an unknown agent."""
+        agent = self.agent(agent_id)
+        return self.post_message(
+            messages.USER,
+            agent.id,
+            body,
+            project=agent.project,
+            team_lead_id=access.team_lead(self, agent),
+        )
+
+    def inbox(self, recipient_id: str) -> list[messages.Message]:
+        return messages.undelivered(self.store, recipient_id)
+
+    def mark_messages_delivered(self, message_ids: list[int], run_id: int) -> int:
+        return messages.mark_delivered(self.store, message_ids, run_id)
+
+    def withdraw_message(self, message_id: int, sender_id: str | None = None) -> bool:
+        return messages.withdraw(self.store, message_id, sender_id)
+
+    def team_messages(self, team_lead_id: str) -> list[messages.Message]:
+        return messages.team_listing(self.store, team_lead_id)
+
+    def agent_messages(self, agent_id: str) -> list[messages.Message]:
+        """The latest messages the agent sent or received (its session), oldest first."""
+        return messages.of_agent(self.store, agent_id, views.SESSION_MESSAGES)
+
+    # -- the bus as agents use it (core/bus.py) ----------------------------
+
+    def post_to_team(
+        self,
+        sender_id: str | None,
+        recipient_id: str,
+        body: Any,
+        *,
+        blocking: bool = False,
+        attachment: str | None = None,
+        contract: bool = False,
+    ) -> messages.Message:
+        return bus.post(
+            self,
+            sender_id,
+            recipient_id,
+            body,
+            blocking=blocking,
+            attachment=attachment,
+            contract=contract,
+        )
+
+    def read_inbox(self, agent_id: str | None) -> list[messages.Message]:
+        return bus.read_inbox(self, agent_id)
+
+    def team_of(self, agent_id: str | None) -> list[dict[str, Any]]:
+        return bus.team_view(self, agent_id)
+
+    def team_lead_of(self, agent: Agent) -> str | None:
+        """The lead whose team thread the agent's messages go to (access.team_lead)."""
+        return access.team_lead(self, agent)
+
+    def gets_lead_tools(self, agent: Agent) -> bool:
+        """Whether the agent's MCP server keeps the lead tools (access.is_lead): an unreadable
+        role does not. The facade's own `is_lead` (core/archive.py) counts one as a lead, so
+        that archiving errs towards keeping."""
+        return access.is_lead(self, agent)
 
     # -- task board (board.py) --------------------------------------------
 
@@ -348,6 +495,32 @@ class Orchestrator:
 
     provider_list = availability.provider_list
 
+    # -- workflow files (workflows.py) ----------------------------------
+
+    def workflows(
+        self, project: str | None = None
+    ) -> tuple[list[workflow_files.Workflow], list[workflow_files.Problem]]:
+        """Every workflow the lookup finds for `project` (or outside any project), and the
+        files that failed to load."""
+        return workflow_files.available(self.project(project).path if project else None)
+
+    def workflow(self, name: str, project: str | None = None) -> workflow_files.Workflow:
+        """The workflow `name` as the lookup resolves it, validated."""
+        try:
+            return workflow_files.find(name, self.project(project).path if project else None)
+        except workflow_files.WorkflowError as exc:
+            raise OrchestratorError(str(exc)) from None
+
+    # the IDE's workflow editor (core/workflow_editor.py)
+    workflow_list = workflow_editor.workflow_list
+    workflow_schema = workflow_editor.workflow_schema
+    workflow_check = workflow_editor.workflow_check
+    workflow_save = workflow_editor.workflow_save
+
+    # -- the skill registry with each skill's usage (core/skill_list.py) --
+
+    skill_list = skill_list.skill_list
+
     # -- settings (core/setup.py) ----------------------------------------
 
     settings = agent_setup.stored_settings
@@ -392,6 +565,20 @@ class Orchestrator:
     code_tree = code_views.code_tree
     code_file = code_views.code_file
 
+    # -- memory: user, project and private entries (core/memories.py) --------
+
+    memory_list = memories.memory_list
+    memory_entry = memories.memory_entry
+    memory_edit = memories.memory_edit
+    memory_validate = memories.memory_validate
+    memory_remove = memories.memory_remove
+
+    # -- dev servers per worktree, from .claude/launch.json (core/devservers.py) --
+
+    dev_servers = dev_server_ops.dev_servers
+    dev_server_start = dev_server_ops.dev_server_start
+    dev_server_stop = dev_server_ops.dev_server_stop
+
     # -- plain reads (core/reads.py) --------------------------------------
 
     projects = reads.projects
@@ -415,6 +602,11 @@ class Orchestrator:
     budget_list = costs.budget_list
     set_budget = costs.set_budget
     remove_budget = costs.remove_budget
+
+    # -- the token ledger (core/ledger.py) ----------------------------------
+
+    ledger = ledgers.ledger
+    set_weekly_limit = ledgers.set_weekly_limit
 
     # -- notices: pages, openfleet's window and posting process (core/notices.py) --
 

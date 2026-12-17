@@ -1,0 +1,110 @@
+// The real dependencies of the service supervisor, the agentd client and the graph: fetch,
+// child processes, timers, the home, git.
+
+import { execFile, spawn as spawnProcess } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdirSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+import type { AgentdDeps } from "./agentd";
+import type { GitRunner } from "./git";
+import type { Child, Deps, SpawnSpec } from "./service";
+
+/** The service's home: ORCH_HOME, else ~/.orchestrator (as `config.home()` in agentd). */
+export function orchHome(env: Record<string, string | undefined>): string {
+  const home = env.ORCH_HOME || "~/.orchestrator";
+  return home === "~" || home.startsWith("~/") ? join(homedir(), home.slice(1)) : home;
+}
+
+/** The digest `/api/ping` reports for a home: the first 16 hex characters of the SHA-256 of
+ *  its resolved path. The service creates the home, so it is created here before resolving. */
+export function homeDigest(home: string): string {
+  mkdirSync(home, { recursive: true });
+  return createHash("sha256").update(realpathSync(home)).digest("hex").slice(0, 16);
+}
+
+export async function getJson(url: string): Promise<unknown> {
+  const response = await fetch(url, { signal: AbortSignal.timeout(2000) });
+  if (!response.ok) return null;
+  try {
+    return await response.json();
+  } catch {
+    return null;
+  }
+}
+
+/** Start the service in a process group of its own on Unix, so a kill reaches `uv` and the
+ *  Python process it runs. */
+export function spawn(spec: SpawnSpec): Child {
+  const group = process.platform !== "win32";
+  const proc = spawnProcess(spec.command, spec.args, {
+    cwd: spec.cwd,
+    env: spec.env,
+    detached: group,
+    stdio: ["ignore", "inherit", "inherit"],
+  });
+  let exited = false;
+  const waiting: (() => void)[] = [];
+  const done = () => {
+    if (exited) return;
+    exited = true;
+    for (const callback of waiting.splice(0)) callback();
+  };
+  proc.on("exit", done);
+  proc.on("error", (error) => {
+    console.error(`service: ${error.message}`);
+    done();
+  });
+  return {
+    pid: proc.pid ?? null,
+    kill(signal) {
+      if (exited) return;
+      try {
+        if (group && proc.pid) process.kill(-proc.pid, signal);
+        else proc.kill(signal);
+      } catch {
+        // Already gone.
+      }
+    },
+    onExit(callback) {
+      if (exited) callback();
+      else waiting.push(callback);
+    },
+  };
+}
+
+export function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) return resolve();
+    const timer = setTimeout(finish, ms);
+    signal.addEventListener("abort", finish, { once: true });
+    function finish() {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", finish);
+      resolve();
+    }
+  });
+}
+
+export const systemDeps: Deps = { getJson, spawn, sleep };
+
+export const agentdDeps: AgentdDeps = { fetch: (url, init) => fetch(url, init), sleep };
+
+/** `git` for the graph. Optional locks are off, so a read never blocks an agent's commit. The
+ *  error names only the subcommand: stderr may hold the repo's paths. */
+export const runGit: GitRunner = (args, cwd) =>
+  new Promise((resolve, reject) => {
+    execFile(
+      "git",
+      args,
+      {
+        cwd,
+        env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
+        encoding: "utf8",
+        maxBuffer: 32 * 1024 * 1024,
+        timeout: 15_000,
+      },
+      (error, stdout) => (error ? reject(new Error(`git ${args[0]} failed`)) : resolve(stdout)),
+    );
+  });

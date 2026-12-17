@@ -1,0 +1,180 @@
+{
+  "listPullRequests": [
+    {
+      "method": "GET",
+      "path": "/projects/my-group%2Fmy-app/merge_requests",
+      "query": {
+        "state": "merged",
+        "source_branch": "fix-login-3f2a",
+        "target_branch": "main",
+        "with_labels_details": "true",
+        "per_page": "100",
+        "page": "1"
+      },
+      "response": [
+        {
+          "id": 8009,
+          "iid": 9,
+          "title": "fix: keep the session after a password reset",
+          "description": "Closes #12.",
+          "state": "merged",
+          "draft": false,
+          "author": { "id": 1001, "username": "dev-one", "web_url": "https://gitlab.com/dev-one" },
+          "source_branch": "fix-login-3f2a",
+          "target_branch": "main",
+          "sha": "1111111111111111111111111111111111111111",
+          "labels": [],
+          "assignees": [],
+          "reviewers": [],
+          "created_at": "2026-11-03T11:00:00.000Z",
+          "updated_at": "2026-11-04T15:00:00.000Z",
+          "web_url": "https://gitlab.com/my-group/my-app/-/merge_requests/9"
+        }
+      ]
+    }
+  ],
+  "getPullRequest": [
+    {
+      "method": "GET",
+      "path": "/projects/my-group%2Fmy-app/merge_requests/7",
+      "response": {
+        "id": 8007,
+        "iid": 7,
+        "title": "Draft: feat: dark theme",
+        "description": "Adds a dark theme.",
+        "state": "opened",
+        "draft": true,
+        "author": { "id": 1002, "username": "dev-two", "web_url": "https://gitlab.com/dev-two" },
+        "source_branch": "feat/dark-theme",
+        "target_branch": "main",
+        "sha": "3333333333333333333333333333333333333333",
+        "diff_refs": {
+          "base_sha": "0000000000000000000000000000000000000000",
+          "head_sha": "3333333333333333333333333333333333333333",
+          "start_sha": "0000000000000000000000000000000000000000"
+        },
+        "labels": [{ "id": 4, "name": "ui", "color": "#428bca" }],
+        "assignees": [{ "id": 1002, "username": "dev-two", "web_url": "https://gitlab.com/dev-two" }],
+        "reviewers": [{ "id": 1001, "username": "dev-one", "web_url": "https://gitlab.com/dev-one" }],
+        "created_at": "2026-11-01T08:00:00.000Z",
+        "updated_at": "2026-11-02T08:00:00.000Z",
+        "web_url": "https://gitlab.com/my-group/my-app/-/merge_requests/7"
+      }
+    }
+  ],
+  "getPullRequestDiff": [
+    {
+      "method": "GET",
+      "path": "/projects/my-group%2Fmy-app/merge_requests/7/diffs",
+      "query": { "per_page": "100", "page": "1" },
+      "response": [
+        {
+          "old_path": "src/theme.ts",
+          "new_path": "src/theme.ts",
+          "a_mode": "100644",
+          "b_mode": "100644",
+          "new_file": false,
+          "renamed_file": false,
+          "deleted_file": false,
+          "diff": "@@ -1,3 +1,4 @@\n export const themes = [\"light\"];\n+themes.push(\"dark\");\n"
+        },
+        {
+          "old_path": "src/dark.css",
+          "new_path": "src/dark.css",
+          "a_mode": "0",
+          "b_mode": "100644",
+          "new_file": true,
+          "renamed_file": false,
+          "deleted_file": false,
+          "diff": "@@ -0,0 +1 @@\n+body { background: #000; }"
+        },
+        {
+          "old_path": "src/old-theme.ts",
+          "new_path": "src/themes.ts",
+          "a_mode": "100644",
+          "b_mode": "100644",
+          "new_file": false,
+          "renamed_file": true,
+          "deleted_file": false,
+          "diff": ""
+        },
+        {
+          "old_path": "assets/logo.png",
+          "new_path": "assets/logo.png",
+          "a_mode": "100644",
+          "b_mode": "100644",
+          "new_file": false,
+          "renamed_file": false,
+          "deleted_file": false,
+          "diff": ""
+        }
+      ]
+    }
+  ],
+  "createPullRequest": [
+    {
+      "method": "POST",
+      "path": "/projects/my-group%2Fmy-app/merge_requests",
+      "body": {
+        "title": "Draft: feat: dark theme",
+        "source_branch": "feat/dark-theme",
+        "target_branch": "main",
+        "description": "Adds a dark theme."
+      },
+      "status": 201,
+      "response": {
+        "id": 8007,
+        "iid": 7,
+        "title": "Draft: feat: dark theme",
+        "description": "Adds a dark theme.",
+        "state": "opened",
+        "draft": true,
+        "author": { "id": 1002, "username": "dev-two", "web_url": "https://gitlab.com/dev-two" },
+        "source_branch": "feat/dark-theme",
+        "target_branch": "main",
+        "sha": "3333333333333333333333333333333333333333",
+        "diff_refs": null,
+        "labels": [],
+        "assignees": [],
+        "reviewers": [],
+        "created_at": "2026-11-01T08:00:00.000Z",
+        "updated_at": "2026-11-01T08:00:00.000Z",
+        "web_url": "https://gitlab.com/my-group/my-app/-/merge_requests/7"
+      }
+    }
+  ],
+  "requestReview": [
+    {
+      "method": "GET",
+      "path": "/projects/my-group%2Fmy-app/merge_requests/7",
+      "response": {
+        "iid": 7,
+        "title": "Draft: feat: dark theme",
+        "description": "",
+        "state": "opened",
+        "author": null,
+        "source_branch": "feat/dark-theme",
+        "target_branch": "main",
+        "sha": "3333333333333333333333333333333333333333",
+        "labels": [],
+        "assignees": [],
+        "reviewers": [{ "id": 1001, "username": "dev-one", "web_url": "https://gitlab.com/dev-one" }],
+        "created_at": "2026-11-01T08:00:00.000Z",
+        "updated_at": "2026-11-01T08:00:00.000Z",
+        "web_url": "https://gitlab.com/my-group/my-app/-/merge_requests/7"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/users",
+      "query": { "username": "dev-three" },
+      "response": [{ "id": 1003, "username": "dev-three", "web_url": "https://gitlab.com/dev-three" }]
+    },
+    {
+      "method": "PUT",
+      "path": "/projects/my-group%2Fmy-app/merge_requests/7",
+      "body": { "reviewer_ids": [1001, 1003] },
+      "response": { "iid": 7 }
+    }
+  ]
+}

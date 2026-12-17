@@ -12,6 +12,9 @@ answer reaches the agent as an ordinary user message (Orchestrator.send, sender 
 
 A message to an archived agent restores it, as any message does. Recording one shows a
 desktop notification (desktop.py).
+
+A decision of kind 'plan' asks the owner to review an agent's plan (plans.py): its answer is
+checked and delivered by plans.prepare, passed to `answer` as `prepare`.
 """
 
 from __future__ import annotations
@@ -49,6 +52,8 @@ class Decision:
     closed_at: str | None = None
     run_id: int | None = None
     note: str | None = None
+    kind: str | None = None  # 'plan': a plan review (plans.py); None: a question
+    plan_path: str | None = None
 
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> Decision:
@@ -94,7 +99,14 @@ def check(question: Any, options: Any, recommendation: Any) -> tuple[str, list[s
 
 
 def record(
-    store: Store, agent: Agent, question: Any, options: Any, recommendation: Any
+    store: Store,
+    agent: Agent,
+    question: Any,
+    options: Any,
+    recommendation: Any,
+    *,
+    kind: str | None = None,
+    plan_path: str | None = None,
 ) -> Decision:
     """Record an open decision for the agent and its project, and say so on the desktop.
     Raises ValueError."""
@@ -102,8 +114,18 @@ def record(
     with store.connection() as conn:
         cursor = conn.execute(
             "INSERT INTO decisions (agent_id, project, question, options, recommendation,"
-            " state, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (agent.id, agent.project, question, json.dumps(options), recommendation, OPEN, now()),
+            " state, created_at, kind, plan_path) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                agent.id,
+                agent.project,
+                question,
+                json.dumps(options),
+                recommendation,
+                OPEN,
+                now(),
+                kind,
+                plan_path,
+            ),
         )
         decision_id = cursor.lastrowid
     decision = get(store, decision_id)
@@ -124,6 +146,15 @@ def listing(store: Store, closed: bool = False) -> list[Decision]:
     query = "SELECT * FROM decisions" + ("" if closed else " WHERE state = ?") + " ORDER BY id"
     with store.connection() as conn:
         rows = conn.execute(query, () if closed else (OPEN,)).fetchall()
+    return [Decision.from_row(row) for row in rows]
+
+
+def asked_by(store: Store, agent_id: str) -> list[Decision]:
+    """The decisions the agent asked for, open and closed, oldest first."""
+    with store.connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM decisions WHERE agent_id = ? ORDER BY id", (agent_id,)
+        ).fetchall()
     return [Decision.from_row(row) for row in rows]
 
 
@@ -201,6 +232,16 @@ def withdraw_all(store: Store, agent_id: str, note: str) -> None:
         )
 
 
+def withdraw_kind(store: Store, agent_id: str, kind: str, note: str) -> int:
+    """Close the agent's open decisions of `kind` without an answer; how many."""
+    with store.connection() as conn:
+        return conn.execute(
+            "UPDATE decisions SET state = ?, note = ?, closed_at = ?"
+            " WHERE agent_id = ? AND state = ? AND kind = ?",
+            (WITHDRAWN, note, now(), agent_id, OPEN, kind),
+        ).rowcount
+
+
 def delete_project(store: Store, project: str) -> list[int]:
     """Delete every decision of the project (recorded with its agents' project), open or
     closed, with their links to board items, in one transaction (the project is being
@@ -228,26 +269,61 @@ def message(decision: Decision, answer: str) -> str:
     return f"Decision #{decision.id} — {decision.question}\nAnswer: {answer}"
 
 
+@dataclass
+class Delivery:
+    """An answer's message, and the changes to the agent that must hold before its turn is
+    queued (`apply`) and be undone if it could not be (`undo`)."""
+
+    message: str
+    apply: Callable[[], None] = lambda: None
+    undo: Callable[[], None] = lambda: None
+
+
+# Checks an answer to a decision of another kind (plans.prepare): (the answer as recorded,
+# its delivery). Raises ValueError.
+type Prepare = Callable[[Decision, Agent, Any], tuple[str, Delivery]]
+
+
+def deliver(delivery: Delivery, send: Callable[[], int]) -> int:
+    """Apply the delivery's changes, then send it; undone if sending fails."""
+    delivery.apply()
+    try:
+        return send()
+    except BaseException:
+        delivery.undo()
+        raise
+
+
 def answer(
-    store: Store, decision_id: int, given: Any, send: Callable[[str, str], int]
+    store: Store,
+    decision_id: int,
+    given: Any,
+    send: Callable[[str, str], int],
+    prepare: Prepare | None = None,
 ) -> tuple[Decision, int]:
     """Answer an open decision: close it as answered, then deliver the answer to its agent
     with `send(agent_id, text)` (returns the run id). A closed decision is refused; one
-    whose agent no longer exists is closed with a note and refused. Raises ValueError."""
+    whose agent no longer exists is closed with a note and refused. `prepare` checks and
+    words the answer to a decision of another kind than a question. Raises ValueError."""
     decision = get(store, decision_id)
     if decision is None or decision.state != OPEN:
         raise ValueError(refusal(decision, decision_id))
-    text = choose(decision, given)
-    if store.get_agent(decision.agent_id) is None:
+    agent = store.get_agent(decision.agent_id)
+    if agent is None:
         _close(store, decision_id, WITHDRAWN, note=REMOVED)
         raise ValueError(
             f"decision #{decision_id}: agent '{decision.agent_id}' no longer exists;"
             " the decision was closed without an answer"
         )
+    if prepare is None:
+        text = choose(decision, given)
+        delivery = Delivery(message(decision, text))
+    else:
+        text, delivery = prepare(decision, agent, given)
     if not _close(store, decision_id, ANSWERED, answer=text):  # someone else was quicker
         raise ValueError(refusal(get(store, decision_id), decision_id))
     try:
-        run_id = send(decision.agent_id, message(decision, text))
+        run_id = deliver(delivery, lambda: send(decision.agent_id, delivery.message))
     except BaseException:
         with store.connection() as conn:  # not delivered: open again
             conn.execute(

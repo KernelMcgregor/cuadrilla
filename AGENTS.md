@@ -25,14 +25,13 @@ If a request conflicts with the spec, stop and ask. If a decision changes the sp
 3. **Small changes.** One concern per PR, reviewable in about five minutes.
 4. **Verify before claiming.** Run the checks below and show the output.
 5. **Branches and PRs follow `docs/branching.md`:** each issue in its own worktree
-   (`.claude/worktrees/issue-<N>/`), an issue branch from its task branch, a PR
-   back into that task branch; the task branch into `main` when its issues are done. Never push
-   to `main` directly.
+   (`.claude/worktrees/issue-<N>/`), an issue branch from `next`, a PR back into `next`; `next`
+   into `main` when the owner chooses. Never push to `main` directly.
 6. **Review before opening the PR, then own the review loop.** Run the `spec-reviewer` agent on
    the diff and fix its blockers. The Claude review runs on every push: wait for it, fix what it
    flags, reply on each thread, push, and repeat until it says `REVIEW RESULT: no blockers` and
-   CI is green (step 5a of `work-an-issue`). Then merge an issue PR into its task branch
-   yourself. Never merge into `main`.
+   CI is green (step 5a of `work-an-issue`). Then merge an issue PR into `next` yourself.
+   Never merge into `main`.
 7. **Track work on its issue** with the `work-an-issue` skill: plan when you start, decisions when
    the plan changes, a report when you open the PR. One finding outside your task, one issue.
 
@@ -118,6 +117,8 @@ for f in src/agentd/web/static/*.js; do node --check "$f"; done
 - `docs/mcp.md`: MCP servers as capabilities: what works today, and the design of later phases.
 - `docs/desktop.md`: background service, notifications, `openfleet app`, launcher, menu bar.
 - `docs/board.md`: the task board.
+- `docs/plans.md`: plan review: plan mode, the required sections, the answers.
+- `docs/workflows.md`: workflow files: format, lookup, validation.
 - `docs/state.md`: backup and restore of the state, moving a home.
 - `docs/releasing.md`: the version, PyPI and the release workflow.
 - `CHANGELOG.md`: what each release changed.

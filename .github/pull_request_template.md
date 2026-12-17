@@ -1,4 +1,4 @@
-<!-- Base branch: the task branch (task/<slug>) for an issue, main for a task branch or a small fix. See docs/branching.md. -->
+<!-- Base branch: next for an issue, main for next or a small fix. See docs/branching.md. -->
 
 Closes #<issue>. Part of #<epic>.
 

@@ -52,8 +52,8 @@ def test_model_and_effort_are_set_and_cleared_independently(
     assert own(orch, agent.id) == ("fake-large", "high")
     setup = orch.set_overrides(agent.id, {"model": None})
     assert own(orch, agent.id) == (None, "high")
-    assert setup["effective"] == {"model": "fake-small", "effort": "high"}
-    assert setup["inherited"] == {"model": "fake-small", "effort": "low"}
+    assert setup["effective"] == {"model": "fake-small", "effort": "high", "advisor": None}
+    assert setup["inherited"] == {"model": "fake-small", "effort": "low", "advisor": None}
     assert (setup["model_override"], setup["effort_override"]) == (None, "high")
     orch.set_overrides(agent.id, {"model": "my-model", "effort": None})
     assert own(orch, agent.id) == ("my-model", None)
@@ -134,11 +134,11 @@ def test_the_orchestrator_is_shown_before_it_exists_and_created_by_a_change(
 
     before = orch.setup(ORCHESTRATOR_ID)
     assert before["exists"] is False and orch.store.get_agent(ORCHESTRATOR_ID) is None
-    assert before["inherited"] == {"model": "fake-large", "effort": None}
+    assert before["inherited"] == {"model": "fake-large", "effort": None, "advisor": None}
 
     after = orch.set_overrides(ORCHESTRATOR_ID, {"effort": "high"})
     assert after["exists"] is True and after["provider"] == "fake"
-    assert after["effective"] == {"model": "fake-large", "effort": "high"}
+    assert after["effective"] == {"model": "fake-large", "effort": "high", "advisor": None}
     orch.send(ORCHESTRATOR_ID, "WHOAMI")
     assert answer(orch, ORCHESTRATOR_ID) == "fake-large/high"
 
@@ -222,16 +222,20 @@ def test_the_api_sets_and_clears_the_model_and_effort(
 
     set_both = client.post(url, json={"model": "fake-large", "effort": "high"}, headers=ORIGIN)
     assert set_both.status_code == 200, set_both.text
-    assert set_both.json()["effective"] == {"model": "fake-large", "effort": "high"}
-    assert set_both.json()["inherited"] == {"model": "fake-small", "effort": None}
+    assert set_both.json()["effective"] == {
+        "model": "fake-large",
+        "effort": "high",
+        "advisor": None,
+    }
+    assert set_both.json()["inherited"] == {"model": "fake-small", "effort": None, "advisor": None}
     cleared = client.post(url, json={"model": None}, headers=ORIGIN).json()
     assert (cleared["model_override"], cleared["effort_override"]) == (None, "high")
-    assert cleared["effective"] == {"model": "fake-small", "effort": "high"}
+    assert cleared["effective"] == {"model": "fake-small", "effort": "high", "advisor": None}
 
     detail = client.get(f"/api/agents/{agent.id}/events").json()["agent"]
-    assert detail["effective"] == {"model": "fake-small", "effort": "high"}
+    assert detail["effective"] == {"model": "fake-small", "effort": "high", "advisor": None}
     assert (detail["model_override"], detail["effort_override"]) == (None, "high")
-    assert detail["inherited"] == {"model": "fake-small", "effort": None}
+    assert detail["inherited"] == {"model": "fake-small", "effort": None, "advisor": None}
 
 
 def test_the_api_refuses_invalid_values_and_foreign_requests(
