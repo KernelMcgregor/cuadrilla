@@ -59,7 +59,7 @@ describe("summariseChecks", () => {
   });
 });
 
-function pull(number: number, branch: string): PullRequest {
+function pull(number: number, branch: string, fromFork = false): PullRequest {
   const user = { login: "dev", isBot: false };
   return {
     number,
@@ -70,6 +70,7 @@ function pull(number: number, branch: string): PullRequest {
     author: user,
     sourceBranch: branch,
     targetBranch: "main",
+    fromFork,
     headSha: `sha${number}`,
     baseSha: "base",
     labels: [],
@@ -169,6 +170,15 @@ describe("PullReader", () => {
         },
       ],
     });
+  });
+
+  it("leaves out a pull request from a fork, even one whose branch matches a local one", async () => {
+    const forge = fakeForge({
+      listPullRequests: vi.fn(async () => [pull(7, "task/m5-git"), pull(9, "main", true)]),
+    });
+    const result = await new PullReader(deps(forge)).read("/work/my-app");
+    expect(result.ok && result.pulls.map((p) => [p.number, p.branch])).toEqual([[7, "task/m5-git"]]);
+    expect(forge.listChecks).toHaveBeenCalledTimes(1);
   });
 
   it("keeps a pull request whose checks or threads can't be read", async () => {

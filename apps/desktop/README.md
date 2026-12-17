@@ -198,8 +198,9 @@ The pull requests come from the host of the repo's `origin` remote: GitHub (`git
 GitLab (`gitlab.com`, or a host with `gitlab` as one of its labels, such as
 `gitlab.example.com`), through
 [`packages/forge`](../../packages/forge) with the token of your `gh` or `glab` sign-in. They
-are read at most once a minute per project. Without a remote, a sign-in or a supported host,
-the panel says so and still draws the graph.
+are read at most once a minute per project, and only the first 100 open ones. A pull request
+from a fork isn't shown, since its branch isn't one of the repo's, even when the names match.
+Without a remote, a sign-in or a supported host, the panel says so and still draws the graph.
 
 The main process reads the graph with `git` (`src/main/git.ts`) in the project's repo, which it
 finds by name in the live state. The renderer never names a path. It reads the latest 500

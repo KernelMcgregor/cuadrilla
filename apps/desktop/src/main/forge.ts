@@ -137,7 +137,9 @@ export class PullReader {
     }
     try {
       const forge = await this.deps.forge(remote.kind, remote.host);
-      const pulls = await forge.listPullRequests(remote.repo, { state: "open", limit: PULL_LIMIT });
+      const listed = await forge.listPullRequests(remote.repo, { state: "open", limit: PULL_LIMIT });
+      // A fork's branch isn't one of this repo's, even when its name matches a local branch.
+      const pulls = listed.filter((pr) => !pr.fromFork);
       const summaries = await inBatches(pulls, CONCURRENCY, async (pr): Promise<PullSummary> => {
         const [checks, unresolved] = await Promise.all([
           forge

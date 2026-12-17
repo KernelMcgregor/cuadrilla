@@ -79,6 +79,8 @@ export function pullRequest(raw: RawPull | RawPullListItem): PullRequest {
     author: user(raw.user),
     sourceBranch: raw.head.ref,
     targetBranch: raw.base.ref,
+    // A deleted fork leaves the head with no repo.
+    fromFork: raw.head.repo?.id !== raw.base.repo.id,
     headSha: raw.head.sha,
     baseSha: raw.base.sha,
     labels: raw.labels.map(label),
