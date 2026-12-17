@@ -21,6 +21,12 @@ import { serviceSettings } from "./settings";
 import { agentdDeps, homeDigest, runGit, systemDeps } from "./system";
 import { findAgent, TerminalManager } from "./terminals";
 
+// The end-to-end tests run under xvfb, where the GPU process fails to start and Chromium falls
+// back to software drawing partway through the launch; a hidden window made before that may
+// never draw again, so a preview tab gives no screenshot (#226). Software drawing from the
+// start has no fallback.
+if (process.env.OPENFLEET_E2E === "1") app.disableHardwareAcceleration();
+
 function createWindow(): BrowserWindow {
   const window = new BrowserWindow({
     width: 1200,

@@ -449,10 +449,6 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Fixed
 
-- An agent's screenshot of a preview tab in the background no longer fails with "the page
-  gave no screenshot" on Linux when Chromium has fallen back from the GPU to software drawing:
-  the desktop app asks the page for a fresh frame, and gives it a new hidden window if that
-  one has stopped drawing.
 - **Open terminal** on an agent you just started no longer fails with "is not a directory".
   The desktop app now waits up to 10 seconds for the agent's worktree to be made, and says
   the worktree may still be being created if it doesn't appear in time.

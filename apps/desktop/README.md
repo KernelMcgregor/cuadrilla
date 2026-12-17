@@ -431,7 +431,7 @@ pnpm --filter @openfleet/desktop test:e2e   # build, then Playwright: the app ag
 ```
 
 The end-to-end test starts the app with a temporary `ORCH_HOME` on a free port, and keeps its
-window hidden (`OPENFLEET_E2E=1`). Another changes the layout, restarts the app on the same
+window hidden and its GPU off (`OPENFLEET_E2E=1`). Another changes the layout, restarts the app on the same
 home and checks the layout came back. A third starts it with neither variable set and checks
 that it refuses.
 
