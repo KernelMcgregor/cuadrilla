@@ -14,6 +14,7 @@ import {
   type WebContents,
 } from "electron";
 
+import { type Shot, untilShot } from "./capture";
 import {
   BACKGROUND_SIZE,
   type PreviewDeps,
@@ -88,33 +89,14 @@ async function inTime<T>(work: Promise<T>, what: string): Promise<T> {
   }
 }
 
-/** How long a screenshot waits for a page's first frame: a page that has loaded may not have
- *  painted yet, the more so in the hidden window. */
-const FIRST_FRAME_MS = 5_000;
-const RETRY_MS = 250;
-
-/** A PNG of what the page shows, as CDP's `Page.captureScreenshot` answers, tried until the page
- *  has painted. The last failures are in the error when it never has. */
-async function capture(
-  contents: WebContents,
-  cdp: () => Promise<unknown>,
-): Promise<{ data: string }> {
-  const deadline = Date.now() + FIRST_FRAME_MS;
-  for (;;) {
-    const shot = await captureOnce(contents, cdp);
-    if ("data" in shot || Date.now() >= deadline) {
-      if ("data" in shot) return shot;
-      throw new Error(`the page gave no screenshot (${shot.failures.join("; ")})`);
-    }
-    await new Promise((done) => setTimeout(done, RETRY_MS));
-  }
-}
+/** How long a screenshot waits for a page's frame: a page that has loaded may not have painted
+ *  yet, the more so in the hidden window. */
+const FRAME_RETRY = { withinMs: 5_000, everyMs: 250 };
+/** Every so many failed tries, the view is put back into its window. */
+const REATTACH_EVERY = 4;
 
 /** Electron's capture, else CDP's; what went wrong with each when neither gives an image. */
-async function captureOnce(
-  contents: WebContents,
-  cdp: () => Promise<unknown>,
-): Promise<{ data: string } | { failures: string[] }> {
+async function captureOnce(contents: WebContents, cdp: () => Promise<unknown>): Promise<Shot> {
   const failures: string[] = [];
   const why = (error: unknown) => (error instanceof Error ? error.message : String(error));
   try {
@@ -198,14 +180,17 @@ class ElectronView implements PreviewView {
     if (!debug.isAttached()) debug.attach("1.3");
     const contents = this.view.webContents;
     const cdp: Cdp = {
-      send(method, params) {
+      send: (method, params) =>
         // CDP's screenshot needs the page on screen, and hangs or fails for a hidden one on
         // some systems (Linux). Electron's capture renders a hidden page for the purpose, as
         // long as it is in a window (the offstage one, below).
-        return method === "Page.captureScreenshot"
-          ? capture(contents, () => debug.sendCommand(method, params))
-          : debug.sendCommand(method, params);
-      },
+        method === "Page.captureScreenshot"
+          ? untilShot(
+              () => captureOnce(contents, () => debug.sendCommand(method, params)),
+              (failed) => this.repaint(failed),
+              FRAME_RETRY,
+            )
+          : debug.sendCommand(method, params),
       on(listener) {
         const forward = (_event: unknown, method: string, params: Record<string, unknown>) =>
           listener(method, params);
@@ -219,6 +204,20 @@ class ElectronView implements PreviewView {
     });
     this.attached = cdp;
     return cdp;
+  }
+  /** Makes the page draw a frame for a screenshot that got none. A hidden page that has
+   *  drawn once draws nothing new by itself, and if its compositor started over (the GPU
+   *  process restarting under xvfb), its surface has no frame to copy. Invalidating asks for a
+   *  frame; putting the view back into its window gives it a new surface. */
+  private repaint(failed: number): void {
+    const contents = this.view.webContents;
+    if (contents.isDestroyed()) return;
+    contents.invalidate();
+    const parent = this.parent;
+    if (failed % REATTACH_EVERY === 0 && parent && !parent.isDestroyed()) {
+      parent.contentView.removeChildView(this.view);
+      parent.contentView.addChildView(this.view);
+    }
   }
   goBack(): void {
     this.view.webContents.navigationHistory.goBack();

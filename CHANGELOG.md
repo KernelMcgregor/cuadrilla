@@ -444,6 +444,9 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Fixed
 
+- An agent's screenshot of a preview tab no longer fails with "the page gave no screenshot"
+  when the page has drawn nothing new, as happened on Linux: the desktop app asks the page for
+  a fresh frame between tries.
 - Agents no longer commit their identity files and message notes into your project. The
   runner keeps `.agents/identity/` and `.agents/notes/` out of git with a `.gitignore` of
   `*` in each, without touching the project's own `.gitignore`
