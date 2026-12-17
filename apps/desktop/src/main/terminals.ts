@@ -91,6 +91,9 @@ export interface TerminalEvents {
  *  CLI still writes (ADR 0005). */
 export const CLOSE_GRACE_MS = 5000;
 export const KILL_GRACE_MS = 2000;
+/** How long Open terminal waits for a new agent's worktree, and how often it looks. */
+export const WORKTREE_WAIT_MS = 10_000;
+export const WORKTREE_POLL_MS = 250;
 
 /** How much output each terminal keeps for a renderer that comes back, in characters. */
 export const SCROLLBACK_LIMIT = 256 * 1024;
@@ -169,13 +172,26 @@ export class TerminalManager {
     private events: TerminalEvents,
   ) {}
 
-  /** The agent's live shell, or a new one in its worktree. */
-  open(agentId: string): TerminalInfo {
+  /** The agent's live shell, or a new one in its worktree. A new agent's worktree may not be
+   *  made yet (the live state names it first): it waits up to WORKTREE_WAIT_MS for it. */
+  async open(agentId: string): Promise<TerminalInfo> {
     const live = this.live(agentId, "shell");
     if (live) return { ...live.info };
-    const agent = this.findAgent(agentId);
+    let agent = this.findAgent(agentId);
     if (agent === null) throw new Error(`no agent ${agentId}`);
-    this.checkDirectory(agent.cwd);
+    for (let waited = 0; !this.isDirectory(agent.cwd) && waited < WORKTREE_WAIT_MS; ) {
+      await this.deps.wait(WORKTREE_POLL_MS);
+      waited += WORKTREE_POLL_MS;
+      agent = this.findAgent(agentId);
+      if (agent === null) throw new Error(`no agent ${agentId}`);
+    }
+    // Another open may have started its shell meanwhile.
+    const started = this.live(agentId, "shell");
+    if (started) return { ...started.info };
+    if (!this.isDirectory(agent.cwd)) {
+      const where = agent.cwd ?? "its directory";
+      throw new Error(`${where} is not a directory yet: its worktree may still be being created`);
+    }
     return this.start(agent, "shell", this.shell(), [], agent.cwd!);
   }
 
@@ -262,8 +278,12 @@ export class TerminalManager {
     );
   }
 
+  private isDirectory(cwd: string | null): boolean {
+    return cwd !== null && cwd !== "" && this.deps.isDirectory(cwd);
+  }
+
   private checkDirectory(cwd: string | null): void {
-    if (!cwd || !this.deps.isDirectory(cwd)) {
+    if (!this.isDirectory(cwd)) {
       throw new Error(`${cwd ?? "its directory"} is not a directory`);
     }
   }

@@ -9,6 +9,11 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- A daily memory log. Each finished turn and each compaction of an agent in a project adds a
+  line to `.agents/memory/log/YYYY-MM-DD.md`: the agent, its role, the run and its summary
+  (a compaction: what the last turn did). The folder is kept out of git, and notes that look
+  like secrets are left out ([agents.md](docs/agents.md#the-daily-log)).
+
 - Writing memory with your confirmation. A lead proposes an entry with `propose_memory`, from
   your correction, a "remember ..." request or a worker's result, whose new `memory` field lists
   candidates; you choose This project, All projects, Private or Don't remember on a decision
@@ -444,9 +449,13 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Fixed
 
-- An agent's screenshot of a preview tab no longer fails with "the page gave no screenshot"
-  when the page has drawn nothing new, as happened on Linux: the desktop app asks the page for
-  a fresh frame between tries.
+- An agent's screenshot of a preview tab in the background no longer fails with "the page
+  gave no screenshot" on Linux when Chromium has fallen back from the GPU to software drawing:
+  the desktop app asks the page for a fresh frame, and gives it a new hidden window if that
+  one has stopped drawing.
+- **Open terminal** on an agent you just started no longer fails with "is not a directory".
+  The desktop app now waits up to 10 seconds for the agent's worktree to be made, and says
+  the worktree may still be being created if it doesn't appear in time.
 - Agents no longer commit their identity files and message notes into your project. The
   runner keeps `.agents/identity/` and `.agents/notes/` out of git with a `.gitignore` of
   `*` in each, without touching the project's own `.gitignore`

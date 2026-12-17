@@ -46,8 +46,9 @@ test("opens a shell in the agent's worktree that survives a reload", async () =>
     await row.getByRole("button", { name: "Actions for builder" }).click({ timeout: 15_000 });
     await page.getByRole("menuitem", { name: "Open terminal" }).click();
 
+    // Open terminal waits for the worktree, which the new agent may not have yet.
     const terminals = page.getByRole("tablist", { name: "Terminals" });
-    await expect(terminals.getByRole("tab", { name: "builder" })).toBeVisible();
+    await expect(terminals.getByRole("tab", { name: "builder" })).toBeVisible({ timeout: 15_000 });
     const view = page.getByTestId("terminal-view");
     await view.click();
     await page.keyboard.type("echo cwd=$(pwd)\n");
