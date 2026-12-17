@@ -1,0 +1,73 @@
+// What the end-to-end tests share: a free port, launching the built app against the real
+// service in a temporary home, with nothing shown on the desktop, a fake Claude CLI and a repo.
+
+import { execFileSync } from "node:child_process";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { join, resolve } from "node:path";
+
+import { _electron as electron } from "@playwright/test";
+
+export function freePort(): Promise<number> {
+  return new Promise((done, fail) => {
+    const server = createServer();
+    server.on("error", fail);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      server.close(() => done(typeof address === "object" && address ? address.port : 0));
+    });
+  });
+}
+
+export function launch(home: string, port: number, env: Record<string, string> = {}) {
+  return electron.launch({
+    args: [resolve(__dirname, "..")],
+    env: {
+      ...process.env,
+      ORCH_HOME: home,
+      OPENFLEET_SERVICE_PORT: String(port),
+      OPENFLEET_E2E: "1",
+      ORCH_DESKTOP_NOTIFICATIONS: "off",
+      ...env,
+    },
+  });
+}
+
+const AGENTD = resolve(__dirname, "../../../services/agentd");
+const ENGINE = join(AGENTD, "tests/fakecli/engine.py");
+const PYTHON = join(AGENTD, ".venv/bin/python");
+
+/** A `claude` that answers the availability check itself, plays an interactive session for a
+ *  take-over (`claude --resume <session>` alone: it says so and ends on a line `exit`), and
+ *  runs every other call (a turn, the model list) through the fake CLI's engine. */
+export function fakeClaude(dir: string): string {
+  const bin = join(dir, "bin");
+  mkdirSync(bin);
+  const script = [
+    "#!/bin/sh",
+    'if [ "$1" = "--version" ]; then echo "2.1.0 (Claude Code)"; exit 0; fi',
+    'if [ "$1" = "--resume" ] && [ "$#" -eq 2 ]; then',
+    '  echo "interactive session $2"',
+    '  while read -r line; do [ "$line" = exit ] && exit 0; echo "you said: $line"; done',
+    "  exit 0",
+    "fi",
+    `exec "${PYTHON}" "${ENGINE}" claude "$@"`,
+    "",
+  ].join("\n");
+  writeFileSync(join(bin, "claude"), script);
+  chmodSync(join(bin, "claude"), 0o755);
+  return bin;
+}
+
+/** A repo with one commit on `main`, for the task's worktree to branch from. */
+export function repo(dir: string): string {
+  const path = join(dir, "my-app");
+  mkdirSync(path);
+  const git = (...args: string[]) =>
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], {
+      cwd: path,
+    });
+  git("init", "-q", "-b", "main");
+  git("commit", "-q", "--allow-empty", "-m", "start");
+  return path;
+}

@@ -1,0 +1,178 @@
+// The Graph panel's pull requests: for a project's repo, the open pull or merge requests on its
+// host, each with its checks and unresolved review threads (ADR 0003). The host comes from the
+// repo's `origin` remote and the token from the user's CLI sign-in; neither the token nor a
+// host's own error text reaches the renderer.
+
+import {
+  type Check,
+  type Forge,
+  ForgeAuthError,
+  type ForgeKind,
+  GitHubForge,
+  GitLabForge,
+  type RepoRef,
+  tokenFromCli,
+} from "@openfleet/forge";
+
+import type { GitRunner } from "./git";
+
+export interface Remote {
+  kind: ForgeKind;
+  host: string;
+  repo: RepoRef;
+}
+
+export type ChecksState = "passed" | "failed" | "pending" | "none" | "unknown";
+
+export interface PullSummary {
+  branch: string;
+  number: number;
+  title: string;
+  url: string;
+  draft: boolean;
+  checks: ChecksState;
+  /** Null when the threads couldn't be read. */
+  unresolved: number | null;
+}
+
+export type PullsResult =
+  { ok: true; host: string; pulls: PullSummary[] } | { ok: false; error: string };
+
+export interface PullDeps {
+  run: GitRunner;
+  /** A signed-in Forge for the host; throws `ForgeAuthError` when there is no sign-in. */
+  forge(kind: ForgeKind, host: string): Promise<Forge>;
+  now(): number;
+}
+
+/** How long a project's pull requests are kept before they are read again. */
+export const PULLS_TTL_MS = 60_000;
+const PULL_LIMIT = 100;
+const CONCURRENCY = 6;
+
+function kindOf(host: string): ForgeKind | null {
+  if (host === "github.com") return "github";
+  if (host === "gitlab.com" || host.split(".").includes("gitlab")) return "gitlab";
+  return null;
+}
+
+/** The host and repo of a remote URL (`git@host:owner/name.git`, `https://host/owner/name`,
+ *  `ssh://git@host/owner/name.git`), or null for a host that isn't GitHub or GitLab. */
+export function parseRemote(url: string): Remote | null {
+  const text = url.trim();
+  const scp = /^[^@/\s]+@([^:/\s]+):(.+)$/.exec(text);
+  const full = /^(?:https?|ssh|git):\/\/(?:[^@/\s]+@)?([^:/\s]+)(?::\d+)?\/(.+)$/.exec(text);
+  const match = scp ?? full;
+  if (match === null) return null;
+  const host = match[1].toLowerCase();
+  const kind = kindOf(host);
+  const parts = match[2]
+    .replace(/\/+$/, "")
+    .replace(/\.git$/, "")
+    .split("/");
+  if (kind === null || parts.length < 2 || parts.some((part) => part === "")) return null;
+  return { kind, host, repo: { owner: parts.slice(0, -1).join("/"), name: parts.at(-1)! } };
+}
+
+const FAILED = new Set(["failure", "cancelled", "timed_out", "action_required"]);
+
+/** One state for a commit's checks: any failure fails, any unfinished check waits. */
+export function summariseChecks(checks: Check[]): ChecksState {
+  if (checks.length === 0) return "none";
+  if (checks.some((c) => c.conclusion !== undefined && FAILED.has(c.conclusion))) return "failed";
+  if (checks.some((c) => c.status !== "completed")) return "pending";
+  return "passed";
+}
+
+async function inBatches<T, R>(
+  items: T[],
+  size: number,
+  work: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = [];
+  for (let start = 0; start < items.length; start += size) {
+    results.push(...(await Promise.all(items.slice(start, start + size).map(work))));
+  }
+  return results;
+}
+
+export class PullReader {
+  /** Per repo path: a read in flight, or the last good one and when it was made. */
+  private readonly cache = new Map<string, { at: number; result: Promise<PullsResult> }>();
+
+  constructor(
+    private readonly deps: PullDeps,
+    private readonly ttlMs = PULLS_TTL_MS,
+  ) {}
+
+  /** The open pull requests of the repo at this path; a failure comes back as a message. */
+  read(repoPath: string): Promise<PullsResult> {
+    const now = this.deps.now();
+    const kept = this.cache.get(repoPath);
+    if (kept && now - kept.at < this.ttlMs) return kept.result;
+    const result = this.fetch(repoPath).then((value) => {
+      // A failure is not kept: signing in, or the network coming back, shows at the next read.
+      if (!value.ok) this.cache.delete(repoPath);
+      return value;
+    });
+    this.cache.set(repoPath, { at: now, result });
+    return result;
+  }
+
+  private async fetch(repoPath: string): Promise<PullsResult> {
+    let url: string;
+    try {
+      url = await this.deps.run(["remote", "get-url", "origin"], repoPath);
+    } catch {
+      return {
+        ok: false,
+        error: "The repo has no origin remote, so it has no pull requests to show.",
+      };
+    }
+    const remote = parseRemote(url);
+    if (remote === null) {
+      const host =
+        /^(?:[a-z]+:\/\/)?(?:[^@/\s]+@)?([^:/\s]+)/i.exec(url.trim())?.[1] ?? "this host";
+      return { ok: false, error: `Pull requests from ${host} aren't supported yet.` };
+    }
+    try {
+      const forge = await this.deps.forge(remote.kind, remote.host);
+      const pulls = await forge.listPullRequests(remote.repo, { state: "open", limit: PULL_LIMIT });
+      const summaries = await inBatches(pulls, CONCURRENCY, async (pr): Promise<PullSummary> => {
+        const [checks, unresolved] = await Promise.all([
+          forge
+            .listChecks(remote.repo, pr.headSha)
+            .then(summariseChecks, (): ChecksState => "unknown"),
+          forge.listReviewThreads(remote.repo, pr.number).then(
+            (threads) => threads.filter((thread) => !thread.resolved).length,
+            () => null,
+          ),
+        ]);
+        return {
+          branch: pr.sourceBranch,
+          number: pr.number,
+          title: pr.title,
+          url: pr.url,
+          draft: pr.draft,
+          checks,
+          unresolved,
+        };
+      });
+      return { ok: true, host: remote.host, pulls: summaries };
+    } catch (error) {
+      // The sign-in error says what to run and carries no token; a host's own error might.
+      if (error instanceof ForgeAuthError) return { ok: false, error: error.message };
+      return { ok: false, error: `Couldn't read the pull requests from ${remote.host}.` };
+    }
+  }
+}
+
+/** A Forge signed in with the user's `gh` or `glab` token for the host. */
+export async function cliForge(kind: ForgeKind, host: string): Promise<Forge> {
+  const token = await tokenFromCli(kind, { hostname: host });
+  if (kind === "github") return new GitHubForge({ token });
+  return new GitLabForge({
+    token,
+    ...(host !== "gitlab.com" && { baseUrl: `https://${host}/api/v4` }),
+  });
+}

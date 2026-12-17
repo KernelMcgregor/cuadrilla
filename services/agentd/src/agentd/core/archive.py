@@ -13,7 +13,7 @@ from collections.abc import Callable, Collection
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
-from .. import board, config, decisions, git, notify, roles, settings
+from .. import board, config, decisions, git, messages, notify, roles, settings
 from ..errors import ConfirmAgents, NeedsConfirmation, OrchestratorError
 from ..models import Agent, Project, RunStatus
 from ..store import ARCHIVE_AUTO, ARCHIVE_MANUAL, Store
@@ -44,6 +44,8 @@ class Facade(Protocol):
     def stop(self, agent_id: str) -> int: ...
 
     def remove(self, agent_id: str, delete_branch: bool = False) -> None: ...
+
+    def dev_server_stop(self, agent_id: str, name: str | None = None) -> list[dict]: ...
 
 
 # The automatic archive check runs from the listings (dashboard poll, `openfleet ps`,
@@ -148,6 +150,7 @@ def archive(orch: Facade, agent_id: str, confirm: bool = False) -> dict[str, Any
     refused = orch.store.archive(agent.id, ARCHIVE_MANUAL, held=orch._held(agent, False))
     if refused:
         raise OrchestratorError(busy if refused is True else f"{agent.id}: {refused}")
+    _stop_dev_servers(orch, agent.id)
     return {"archived": agent.id, "unsaved": unsaved}
 
 
@@ -179,6 +182,7 @@ def archive_safe(orch: Facade, project_name: str | None = None) -> dict[str, Any
             reason = refused if isinstance(refused, str) else None
             if refused is None:
                 archived.append(agent.id)
+                _stop_dev_servers(orch, agent.id)
         if reason:
             kept[agent.id] = reason
     return {"archived": archived, "kept": kept}
@@ -222,7 +226,17 @@ def auto_archive(orch: Facade) -> list[str]:
         held = orch._held(agent, undelivered=True)
         if orch.store.archive(agent.id, ARCHIVE_AUTO, idle_since=cutoff, held=held) is None:
             archived.append(agent.id)
+            _stop_dev_servers(orch, agent.id)
     return archived
+
+
+def _stop_dev_servers(orch: Facade, agent_id: str) -> None:
+    """Stop the dev servers of an agent that was just archived or is being deleted: they end
+    with its task. The archive or the deletion goes on even if this fails."""
+    try:
+        orch.dev_server_stop(agent_id)
+    except Exception as exc:
+        print(f"stopping the dev servers of {agent_id} failed: {exc!r}", file=sys.stderr)
 
 
 def due(name: str, every: float) -> bool:
@@ -267,6 +281,7 @@ def remove(orch: Facade, agent_id: str, delete_branch: bool = False) -> None:
     if not orch.store.archived(agent.project).get(agent.id):
         raise OrchestratorError(f"{agent.id} is not archived; only archived agents are deleted")
     orch.stop(agent.id)
+    _stop_dev_servers(orch, agent.id)
     if agent.owns_worktree:
         project = orch.project(agent.project)
         sharing = [
@@ -283,6 +298,7 @@ def remove(orch: Facade, agent_id: str, delete_branch: bool = False) -> None:
         except git.GitError as exc:
             raise OrchestratorError(str(exc)) from None
     decisions.withdraw_all(orch.store, agent.id, decisions.REMOVED)
+    messages.withdraw_all(orch.store, agent.id)
     orch.store.delete_agent(agent.id)
     shutil.rmtree(config.agent_files_dir(agent.id), ignore_errors=True)  # a provider's files
 
@@ -307,11 +323,12 @@ def remove_project(
     exactly those agents, as ConfirmAgents named them (else, or when they changed since, it
     is raised again): they are deleted as `remove` deletes one (record, conversation,
     worktree), their branches kept. Then the project's board items (with their history,
-    sources and links) and all its decisions, open and closed, are deleted, and its settings,
-    its budget and its empty worktrees folder go with the registration. Not one transaction:
+    sources and links), all its decisions, open and closed, and all its messages are deleted,
+    and its settings, its budget and its empty worktrees folder go with the registration. Not
+    one transaction:
     a failure on the way says what is done and that running it again completes it. Returns
-    {removed, agents, branches, board_items, decisions}: the agents deleted, the branches
-    kept, the item and decision ids deleted."""
+    {removed, agents, branches, board_items, decisions, messages}: the agents deleted, the
+    branches kept, the item, decision and message ids deleted."""
     if isinstance(confirm, (bool, str)):
         raise OrchestratorError("confirm with the ids of the archived agents to delete")
     project = orch.project(name)
@@ -357,6 +374,7 @@ def remove_project(
             removed.append(agent.id)
         items = board.delete_project(orch.store, project.name)
         deleted = decisions.delete_project(orch.store, project.name)
+        sent = messages.delete_project(orch.store, project.name)
         orch.store.delete_project(project.name)  # with its settings and budget
     except Exception as exc:
         done = f"agents deleted so far: {', '.join(removed)}" if removed else "no agent deleted"
@@ -374,4 +392,5 @@ def remove_project(
         "branches": branches,
         "board_items": items,
         "decisions": deleted,
+        "messages": sent,
     }

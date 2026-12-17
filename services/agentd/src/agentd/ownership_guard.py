@@ -68,6 +68,20 @@ def check_owned(paths: Sequence[str]) -> list[str]:
     return clean
 
 
+def outside(paths: Sequence[str], within: Sequence[str]) -> list[str]:
+    """The checked `paths` that do not lie inside one of the checked `within`, compared as
+    written (normalized); the guard resolves links when a tool writes."""
+    roots = [os.path.normpath(root) for root in within]
+    return [
+        path
+        for path in paths
+        if not any(
+            (normal := os.path.normpath(path)) == root or normal.startswith(root + os.sep)
+            for root in roots
+        )
+    ]
+
+
 def plan_file(resolved: str, plans: str) -> bool:
     """Whether `resolved` (a real path) is a plan file Claude Code may write in `plans`, the
     plans directory: a `.md` file directly in it that is not one of plan_guard's records."""

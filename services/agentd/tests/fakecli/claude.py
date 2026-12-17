@@ -13,16 +13,25 @@
 - Reports a `system`/`init` line whose `mcp_servers` lists every server of its MCP
   configuration as `connected`, changed by FAKE_MCP_STATUS (JSON {"<name>": "<status>"};
   null leaves a server out); FAKE_MCP_STATUS=none: no `mcp_servers`.
+- `CALL <tool> <json>` calls the tool on the `orch` server of its MCP configuration
+  (`mcp__<server>__<tool>`: on that server) over stdio (mcpclient.py, one server process
+  for the turn); the outcome is the reply's text on one line (JSON compacted), or
+  `error: <text>`.
+- `EDIT <path>` (relative to its working directory) runs the PreToolUse hooks of
+  `--settings` whose matcher takes `Edit`, as Claude does before an edit: one that exits 2
+  refuses it (`refused: <its stderr>`); otherwise the file is written (`edited`).
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
 import subprocess
+from pathlib import Path
 
-from fakecli import private_file
+from fakecli import mcpclient, private_file
 
 SESSION = "fake-claude-session"
 PLAN_FILE = "fix-the-login-redirect.md"  # the CLI's generated name
@@ -53,6 +62,7 @@ class Dialect:
     def __init__(self, argv: list[str]) -> None:
         self.argv = argv
         self.servers: dict = {}
+        self.started: dict[str, mcpclient.Server] = {}  # by name, for the turn
 
     def option(self, name: str) -> str | None:
         return self.argv[self.argv.index(name) + 1] if name in self.argv else None
@@ -75,6 +85,50 @@ class Dialect:
             for group in json.loads(settings)["hooks"].get("SessionStart", []):
                 for hook in group["hooks"]:
                     subprocess.run(hook["command"], shell=True, check=True)
+
+    def call_tool(self, name: str, arguments: dict) -> str:
+        server, tool = "orch", name
+        if name.startswith("mcp__"):
+            server, tool = name.removeprefix("mcp__").split("__", 1)
+        if server not in self.servers:
+            return f"error: no MCP server {server}"
+        if server not in self.started:
+            self.started[server] = mcpclient.Server(self.servers[server])
+        reply = self.started[server].call_tool(tool, arguments)
+        text = " ".join(reply["text"].split())  # one line of outcome
+        with contextlib.suppress(ValueError):
+            text = json.dumps(json.loads(reply["text"]))
+        return f"error: {text}" if reply.get("error") else text
+
+    def finish(self) -> None:
+        for server in self.started.values():
+            server.close()
+
+    def edit(self, path: str) -> str:
+        target = Path.cwd() / path
+        call = {
+            "hook_event_name": "PreToolUse",
+            "tool_name": "Edit",
+            "tool_input": {"file_path": str(target)},
+        }
+        settings = json.loads(self.option("--settings") or "{}")
+        for group in settings.get("hooks", {}).get("PreToolUse", []):
+            if not re.fullmatch(group.get("matcher") or ".*", "Edit"):
+                continue
+            for hook in group["hooks"]:
+                done = subprocess.run(
+                    hook["command"],
+                    shell=True,
+                    input=json.dumps(call),
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                if done.returncode == 2:
+                    return f"refused: {done.stderr.strip()}"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("edited by the fake claude\n")
+        return "edited"
 
     def scenario(self, words: list[str]) -> tuple[list[dict], str] | None:
         """PLAN / PLAN_PARTIAL: ExitPlanMode through the matching PreToolUse hooks."""

@@ -50,6 +50,9 @@ Three processes, talking over loopback HTTP and WebSocket only:
 
 - Preview tabs are `WebContentsView`s driven through `webContents.debugger`; Electron's
   `<webview>` tag, which its docs advise against, is not used.
+- "Loopback HTTP and WebSocket only" is the boundary with the Python service. Between Electron's
+  main process and the React UI, what only the main process knows (such as the service's
+  supervision status) goes over Electron's IPC, through a context-isolated preload.
 - Memory and download size are the known cost. Heavy work stays out of the UI process, and
   long-lived state (terminals, browser sessions, agent processes) lives outside it, so a UI
   reload loses nothing.

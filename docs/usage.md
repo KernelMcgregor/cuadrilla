@@ -35,11 +35,13 @@ lists as `#12`. *Project lead* or *lead* is the agent with role `lead` of a proj
 | `openfleet wait <agent>…` | block until idle; exit code 0 done, 1 failed, 2 timeout |
 | `openfleet withdraw <run>`, `openfleet edit <run> "…"` | withdraw or rewrite a queued message |
 | `openfleet stop <agent>` | stop its running and queued turns |
-| `openfleet attach <agent>` | continue its session interactively in `claude` / `codex` |
+| `openfleet attach <agent>` | continue its session interactively in `claude` / `codex`; its turns wait meanwhile |
+| `openfleet handback <agent>` | end a take-over that was left behind |
 | `openfleet model <agent>` | show or set its own model and effort, or move it to another provider |
 | `openfleet compact <agent>` | compact its conversation |
 | `openfleet archive`, `openfleet restore`, `openfleet rm` | archive, bring back, delete for good |
 | `openfleet board …`, `openfleet decisions`, `openfleet decide` | task board and decisions |
+| `openfleet memory …` | memory entries: list, search, show, edit, validate, delete |
 | `openfleet config …` | settings |
 | `openfleet cost` | spend of the recorded turns per project, day, agent, model or role |
 | `openfleet budget …` | budgets: list, set, remove |
@@ -330,14 +332,20 @@ openfleet withdraw RUN_ID
 openfleet edit RUN_ID MESSAGE
 openfleet stop AGENT
 openfleet attach AGENT
+openfleet handback AGENT
 ```
 
 - `withdraw` removes a queued message or compaction before it starts; `edit` replaces a queued
   message's text. Both are refused once the turn has started. A compaction can be withdrawn but
   not edited; a notification turn can be neither (its text is written when it starts).
 - `stop` stops the agent's running and queued turns; the agent and its worktree stay.
-- `attach` continues the agent's session interactively (`claude --resume` or `codex resume`)
-  in its working directory. The agent must be idle.
+- `attach` takes the agent over: it continues the agent's session interactively
+  (`claude --resume` or `codex resume`) in its working directory. It is refused while a turn
+  runs. While you drive it, no turn of the agent starts: messages, compactions and
+  notifications queue, and run in order once you leave the CLI
+  ([ADR 0005](adr/0005-take-over.md)). The state shows the agent as `paused_by_user`.
+- `handback` ends a take-over whose session ended without handing back (for example when the
+  desktop app crashed), so the agent's queued turns run.
 
 ### Model, effort and compaction of one agent
 
@@ -417,6 +425,31 @@ created a project's lead on a fallback provider
 dispatching named items:
 [board.md](board.md#command-line-mcp-and-api). See [agents.md](agents.md#task-board) and
 [agents.md](agents.md#decisions).
+
+### Memory
+
+```sh
+openfleet memory [-p PROJECT] [--scope|-s SCOPE] [--type|-t TYPE] [--all|-a]
+openfleet memory search TEXT [-p PROJECT] [-s SCOPE] [-t TYPE] [-a]
+openfleet memory show ENTRY_ID [-p PROJECT] [-s SCOPE]
+openfleet memory edit ENTRY_ID -s SCOPE [-p PROJECT] [--title T] [--body|-b TEXT] [-t TYPE] [--paths GLOB] [--expires YYYY-MM-DD]
+openfleet memory validate ENTRY_ID -s SCOPE [-p PROJECT]
+openfleet memory rm ENTRY_ID -s SCOPE [-p PROJECT] [--yes|-y]
+```
+
+Memory lives in three places: user memory (`~/.agents/memory/`), and a project's project memory
+(`.agents/memory/`, committed) and private memory (`.agents/memory.local/`). Without `-p`, only
+user memory is listed. Scopes are `user`, `project` and `private`; types are `preference`,
+`feedback`, `decision` and `fact`. An entry is named by its id and scope, because ids are
+unique only within one place. `--all` also lists superseded and expired entries.
+
+Entries are marked `[stale]` when they were last validated more than 90 days ago, and
+`[conflict]` when active entries share a title (the same id, in any scope) but say different
+things. The conflict check compares titles only: two entries that disagree under different
+titles are not caught. `edit` changes an entry in place and counts as validating it. `""`
+clears `--paths` or `--expires`. `validate` only marks the entry as still holding. `rm`
+deletes the entry for good after a question (`--yes` skips it). The dashboard's **Memory**
+window does the same ([Dashboard](#dashboard)).
 
 ### Settings and roles
 
@@ -576,8 +609,8 @@ itself is idle while agents it started are working; you can still write to it.
 
 **Agent header.** Name, status, role, the provider, model and effort drop-downs, the context
 bar (for example `780k/1M 78%`, with the automatic compaction threshold), the branch, and the
-buttons **Compact** (with optional instructions), **Code**, **Settings & usage**, **Stop** and
-**Archive** / **Restore**. The model and effort drop-downs:
+buttons **Compact** (with optional instructions), **Messages**, **Code**, **Settings & usage**,
+**Stop** and **Archive** / **Restore**. The model and effort drop-downs:
 
 - list the provider's models (for Claude, the models the installed Claude Code offers, read
   once per process without a model request; if that fails, the aliases, marked
@@ -605,6 +638,13 @@ last):
 - **Changes**: the commits of its branch and its uncommitted changes (not for Maestro).
 
 For Maestro before its first message it holds only **Capabilities**.
+
+**Messages.** **Messages** in the header of an agent in a team (not Maestro) shows the
+team's messages in place of the conversation, read-only: every message of its lead's team,
+oldest first, with sender, recipient, time, `blocking` and `contract` when they apply, an
+attachment's path and whether it is waiting, delivered or withdrawn. Messages still waiting
+for the shown agent are outlined, and the line above counts them. It reloads with the page
+while open; **Close** returns to the conversation.
 
 **Code view.** **Code** in the header of an agent with a worktree of its own shows its code in
 place of the conversation, read-only, and loads it only when opened (**Refresh** loads it
@@ -683,6 +723,13 @@ options, recommendation and age; answer with an option or free text.
 **Task board** window: one list per state; add, edit, move up or down, change state, and
 **Dispatch ready items** (after a confirmation).
 
+**Memory** window (the book in a project's row): the user memory and the project's project and
+private memory, filtered by scope and type, with a search, and the superseded and expired
+entries on request. Each entry shows its scope, its flags (**stale**, **conflict**; see
+[Memory](#memory)), text, type, id, the day it was last validated, and its source. **Still
+valid** clears **stale**, the pencil edits title, text, type, paths and the last day (saving
+validates it), and the bin deletes it after a confirmation.
+
 **Security.** There is no login. Bound to a loopback address (the default), the dashboard
 answers only requests addressed to `127.0.0.1`, `localhost` or `::1`, and every write must come
 from the page itself (same origin, JSON body), so other websites cannot write to it. Binding
@@ -721,6 +768,14 @@ convenient from scripts:
 - `GET /api/cost?by=project|day|agent|model|role&since=YYYY-MM-DD&until=YYYY-MM-DD&project=<name>`:
   the cost report (with `days`, every local day of the range, and `series`, the spend per day
   and group) and the budgets with their state, as the **Cost** view shows them.
+- `GET /api/agents/<id>/inbox`: the agent's waiting messages (neither delivered nor
+  withdrawn), oldest first; `GET /api/teams/<lead-id>/messages`: every message of that lead's
+  team, oldest first. `GET /api/agents/<id>/events` names the agent's `team_lead` (`null`:
+  none). An unknown id is a 400.
+- `GET /api/ledger`: the desktop app's token ledger (`core/ledger.py`): the spend per task,
+  agent and the last 14 days, the week's spend against the weekly limit, and flags.
+  `POST /api/ledger/limit` with `{"limit_usd": 40}` (`null`: none) sets the weekly limit, the
+  global setting `weekly_limit_usd`.
 - `GET /api/agents/<id>/code/changes`, `…/code/patch?path=<path>`, `…/code/tree` and
   `…/code/file?path=<path>`: the code view (`web/code_api.py`). Besides the Host check, these
   refuse a request whose `Origin` or `Sec-Fetch-Site` names another site, GET included.

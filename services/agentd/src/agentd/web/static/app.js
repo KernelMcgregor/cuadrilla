@@ -21,6 +21,7 @@ const ICONS = {
   archive: '<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11h14V8M10 12h4"/>',
   coin: '<circle cx="12" cy="12" r="9"/><path d="M15 9.2c-.5-.8-1.6-1.3-3-1.3-1.7 0-3 .8-3 2s1.3 1.7 3 2.1 3 .9 3 2.1-1.3 2-3 2c-1.4 0-2.5-.5-3-1.3M12 6v1.9M12 16.1V18"/>',
   restore: '<path d="M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4"/>',
+  memory: '<path d="M6 4h11a1 1 0 0 1 1 1v15H7a2 2 0 0 1-2-2V5a1 1 0 0 1 1-1zM5 18a2 2 0 0 1 2-2h11M9 8h6"/>',
   pencil: '<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>',
   compress: '<path d="M4 9h16M4 15h16M12 3v4M10 5l2 2 2-2M12 21v-4M10 19l2-2 2 2"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
@@ -336,6 +337,7 @@ function renderNav() {
       button('ghost icon', 'chat', '', () => select(leadOf(project)?.id || `lead:${project.name}`), 'Talk to the project lead'),
       button('ghost icon', 'plus', '', () => openAgentDialog(project), 'New agent'),
       button('ghost icon', 'board', '', () => openBoard(project.name), 'Task board'),
+      button('ghost icon', 'memory', '', () => window.MemoryDialog?.open(project.name), 'Memory: user, project and private'),
       button('ghost icon', 'archive', '', () => archiveSafe(project), 'Archive every finished agent whose work is safe'),
       button('ghost icon', 'x', '', () => removeProject(project), 'Remove project'));
     head.append(toggle, actions);
@@ -413,6 +415,9 @@ function buildView() {
   const codeButton = button('ghost', 'code', 'Code', () => toggleCode());
   codeButton.id = 'codeButton'; codeButton.hidden = true;
   codeButton.title = 'The files of its worktree and its changes against the base branch (read-only)';
+  const busButton = button('ghost', 'chat', 'Messages', () => toggleBus());
+  busButton.id = 'busButton'; busButton.hidden = true;
+  busButton.title = 'The messages of its team, between its agents (read-only)';
   const stop = button('danger', 'stop', 'Stop', stopAgent);
   const compact = button('ghost', 'compress', 'Compact', () => compactAgent(selected));
   compact.id = 'compact';
@@ -421,7 +426,7 @@ function buildView() {
   const remove = button('ghost icon', 'trash', '', () => removeAgent(selected), 'Delete agent for good');
   detailsButton.id = 'detailsButton'; stop.id = 'stop'; archive.id = 'archive'; restore.id = 'restore'; remove.id = 'remove';
   archive.title = 'Hide it from the lists; everything is kept and it can be restored';
-  top.append(face, who, compact, codeButton, detailsButton, stop, archive, restore, remove);
+  top.append(face, who, compact, busButton, codeButton, detailsButton, stop, archive, restore, remove);
 
   const details = buildDetails(caps);
 
@@ -430,6 +435,7 @@ function buildView() {
   const welcome = el('div', 'welcome'); welcome.id = 'welcome';
   log.append(welcome, thread);
   const code = el('div', 'code-view'); code.id = 'code'; code.hidden = true;
+  const bus = el('div', 'code-view'); bus.id = 'bus'; bus.hidden = true;
   const busy = el('div'); busy.id = 'busy';
   const queue = el('div', 'queue'); queue.id = 'queue'; queue.hidden = true;
 
@@ -455,8 +461,8 @@ function buildView() {
     catch (error) { toast(error.message, true); }
     finally { send.disabled = false; input.focus(); }
   };
-  view.append(top, details, code, log, queue, busy, form);
-  shown = selected; lastEvent = 0; toolGroup = null; setupData = null; codeShown = null; capabilityNote = null;
+  view.append(top, details, code, bus, log, queue, busy, form);
+  shown = selected; lastEvent = 0; toolGroup = null; setupData = null; codeShown = null; busShown = null; capabilityNote = null;
   input.focus();
 }
 
@@ -693,6 +699,11 @@ function renderHeader(agent, setupFreshness = true) {
   // The code view: only for an agent with a worktree of its own (a branch).
   $('codeButton').hidden = !agent?.branch;
   if (!agent?.branch && codeShown) toggleCode(false);
+  // The team's messages: for an agent in a team (the Maestro has none), reloaded while open.
+  const lead = agent && agent.id !== ORCH ? agent.team_lead : null;
+  $('busButton').hidden = !lead;
+  if (busShown && busShown.lead !== lead) toggleBus(false);
+  else if (busShown) loadBus();
   renderWelcome(agent, leadProject);
 
   const busy = $('busy');
@@ -845,6 +856,7 @@ function codeMessage(box, text, isError) {
 }
 
 function toggleCode(open = !codeShown) {
+  if (open && busShown) toggleBus(false);
   const box = $('code');
   codeShown = open ? { id: selected, tab: 'changes' } : null;
   box.hidden = !open; $('log').hidden = open;
@@ -934,6 +946,75 @@ async function loadFile(view, target, path) {
   if (data.error) { target.append(el('div', 'code-note error', data.error)); return; }
   if (codeNote(data)) target.append(el('div', 'code-note', codeNote(data)));
   if (data.content != null) target.append(el('pre', 'code-text', data.content));
+}
+
+// -- the team's messages (the message bus), in place of the conversation while open ------
+// The thread of the agent's team (its lead's: every message of the team, waiting, delivered
+// or withdrawn, oldest first) and how many wait in the agent's own inbox. Each poll loads it
+// again; it is drawn again only when something changed, so the scroll stays where it is.
+// It borrows the code view's frame: the `code-view` box and classes, and codeMessage.
+
+let busShown = null;  // {id, lead} while the messages view is open
+let busTicket = 0;
+const busName = id => (id === ORCH ? state.orchestrator_name : id);
+const busState = m => (m.withdrawn_at ? 'withdrawn' : m.delivered_at ? 'delivered' : 'waiting');
+
+function toggleBus(open = !busShown) {
+  if (open && codeShown) toggleCode(false);
+  const box = $('bus');
+  busShown = open ? { id: selected, lead: shownAgent?.team_lead, key: null } : null;
+  box.hidden = !open; $('log').hidden = open;
+  $('busButton').classList.toggle('active', open);
+  if (!open) { box.replaceChildren(); return; }
+  codeMessage(box, 'Loading…');
+  loadBus();
+}
+
+async function loadBus() {
+  const view = busShown, ticket = ++busTicket;
+  if (!view?.lead) return;
+  let team, inbox;
+  try {
+    [team, inbox] = await Promise.all([
+      call(`/api/teams/${encodeURIComponent(view.lead)}/messages`),
+      call(`/api/agents/${encodeURIComponent(view.id)}/inbox`),
+    ]);
+  } catch (error) {
+    if (busShown === view && ticket === busTicket) { codeMessage($('bus'), error.message, true); view.key = null; }
+    return;
+  }
+  if (busShown !== view || ticket !== busTicket) return;  // closed, or a newer load is on its way
+  const key = JSON.stringify([team.messages, inbox.messages.map(m => m.id)]);
+  if (key !== view.key) { view.key = key; renderBus(view, team.messages, inbox.messages); }
+}
+
+function renderBus(view, thread, inbox) {
+  const box = $('bus'), old = box.querySelector('.code-body');
+  const pinned = !old || old.scrollHeight - old.scrollTop - old.clientHeight < 140;
+  const head = el('div', 'code-tabs');
+  const lead = view.lead === view.id ? 'its own team' : `the team of ${busName(view.lead)}`;
+  head.append(
+    el('span', 'bus-head', `${plural(thread.length, 'message')} in ${lead} · ${inbox.length} waiting for ${busName(view.id)}`),
+    el('span', 'grow'),
+    button('ghost', 'x', 'Close', () => toggleBus(false)),
+  );
+  const body = el('div', 'code-body');
+  if (!thread.length) body.append(el('div', 'code-note', 'No messages in this team yet.'));
+  const waiting = new Set(inbox.map(m => m.id));
+  for (const m of thread) {
+    const item = el('div', `bus-msg s-${busState(m)}${waiting.has(m.id) ? ' mine' : ''}`), meta = el('div', 'bus-meta');
+    const when = el('span', 'when', clock(m.created_at));
+    when.title = new Date(m.created_at).toLocaleString();
+    meta.append(el('strong', '', busName(m.sender_id)), el('span', '', '→'), el('strong', '', busName(m.recipient_id)), when);
+    if (m.mode === 'blocking') meta.append(el('span', 'chip', 'blocking'));
+    if (m.contract) meta.append(el('span', 'chip', 'contract'));
+    meta.append(el('span', `chip bus-state s-${busState(m)}`, busState(m)));
+    item.append(meta, el('div', 'bus-body', m.body));
+    if (m.attachment_path) item.append(el('div', 'bus-attachment mono', `attachment: ${m.attachment_path}`));
+    body.append(item);
+  }
+  box.replaceChildren(head, body);
+  body.scrollTop = pinned ? body.scrollHeight : old.scrollTop;
 }
 
 // -- model and effort of the selected agent ---------------------------------
@@ -1523,7 +1604,7 @@ function removeProject(project) {
   };
   confirmDialog({
     title: `Remove project ${project.name}?`,
-    text: 'The registration, its settings, board items and decisions are removed; the repository and its branches are not touched. '
+    text: 'The registration, its settings, board items, decisions and messages are removed; the repository and its branches are not touched. '
       + 'Agents that are not archived must be archived first, and archived ones with unmerged or uncommitted work deleted by hand.',
     ok: 'Remove',
     action: async () => {
@@ -3053,6 +3134,7 @@ $('themeButton').onclick = () => {
 $('settingsButton').onclick = openSettings;
 for (const spec of Object.values(LIST_DIALOGS)) setupListDialog(spec);
 setupBoard();
+window.MemoryDialog?.setup();  // absent when memory.js failed to load
 window.addEventListener('pagehide', () => flushSetup(true));
 function applyAppRequest(request) {
   if (appRequest === null || !request || !(request.id > appRequest)) return;

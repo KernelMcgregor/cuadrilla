@@ -16,6 +16,10 @@ Frontmatter keys (all optional):
   output_schema  a JSON Schema file for the final answer when an agent hands off to another
                (MCP spawn_agent/send_message); looked up like roles, first hit wins.
                `none` or absent: free text
+  owns         `src/api/, docs/api.md`: the only paths, relative to the agent's working
+               directory, that its file-writing tools may change (ownership_guard.py); used
+               when a spawn names no `owned_paths`, which may only narrow them. Absent: no
+               restriction. Only a provider that enforces ownership can run the role
   skills       comma-separated skills an agent of the role starts with when its lead routes
                none (skill_routing.py)
   workflow     the workflow a task's role was generated from; its model, effort and advisor
@@ -54,6 +58,7 @@ class Role:
     loadout: dict[str, str] = field(default_factory=dict)  # declared loadout keys only
     source: str = ""  # the role file, for error messages
     output_schema: str | None = None  # schema file name; None: free text
+    owns: list[str] | None = None  # owned paths as written, checked at spawn; None: no limit
     skills: list[str] = field(default_factory=list)  # routed when the lead routes none
     workflow: str | None = None  # the workflow it was generated from (task_workflow.py)
 
@@ -139,6 +144,8 @@ def _parse(name: str, text: str, source: str) -> Role:
         output_schema=None
         if meta.get("output_schema", "none").lower() in ("", "none")
         else meta["output_schema"],
+        # Present but empty stays a list, refused at spawn rather than read as "unrestricted".
+        owns=[path.strip() for path in meta["owns"].split(",")] if "owns" in meta else None,
         skills=[name.strip() for name in meta.get("skills", "").split(",") if name.strip()],
         workflow=meta.get("workflow") or None,
     )

@@ -3,8 +3,9 @@ starting one (table `messages`).
 
 A message is added for one recipient and stays undelivered until a run takes it
 (Store.claim_inbox then `mark_handed`, or `mark_delivered`, with that run's id), or its
-sender withdraws it first. Delivered and
-withdrawn messages stay in the table: `team_listing` shows a lead the whole team's traffic.
+sender withdraws it first, or its sender or recipient is removed (`withdraw_all`). Delivered
+and withdrawn messages stay in the table, `team_listing` shows a lead the whole team's
+traffic, until their project is removed (`delete_project`).
 This module only stores them; who may message whom and the limits on a message are the
 callers' rules.
 """
@@ -20,6 +21,7 @@ from .models import ACTIVE
 from .store import Store, now
 
 QUEUED, BLOCKING = "queued", "blocking"
+USER = "user"  # the sender of a message the owner queues for an agent (the Session panel)
 MODES = (QUEUED, BLOCKING)
 # The bus's defaults and safe bounds; a task's workflow sets its own within them
 # (task_workflow.Messaging). The cap is a body's characters, the budget the blocking messages
@@ -160,20 +162,43 @@ def mark_delivered(store: Store, message_ids: Iterable[int], run_id: int) -> int
         ).rowcount
 
 
+# Waiting: neither delivered nor withdrawn, and not taken by a turn that is starting.
+_WAITING = (
+    "delivered_at IS NULL AND withdrawn_at IS NULL"
+    " AND (delivered_run_id IS NULL OR delivered_run_id NOT IN"
+    f" (SELECT id FROM runs WHERE status IN ('{ACTIVE[0]}', '{ACTIVE[1]}')))"
+)
+
+
 def withdraw(store: Store, message_id: int, sender_id: str | None = None) -> bool:
     """Take back a waiting message (of `sender_id` only, when given); False if it was
     delivered or withdrawn already, a starting turn has taken it, or it is not there."""
-    query = (
-        "UPDATE messages SET withdrawn_at = ?"
-        " WHERE id = ? AND delivered_at IS NULL AND withdrawn_at IS NULL"
-        " AND (delivered_run_id IS NULL OR delivered_run_id NOT IN"
-        f" (SELECT id FROM runs WHERE status IN ('{ACTIVE[0]}', '{ACTIVE[1]}')))"
-    )
+    query = f"UPDATE messages SET withdrawn_at = ? WHERE id = ? AND {_WAITING}"
     args: tuple[Any, ...] = (now(), message_id)
     if sender_id is not None:
         query, args = query + " AND sender_id = ?", (*args, sender_id)
     with store.connection() as conn:
         return conn.execute(query, args).rowcount == 1
+
+
+def withdraw_all(store: Store, agent_id: str) -> int:
+    """Take back every waiting message to or from the agent (it is being removed), as
+    `withdraw` takes back one; how many."""
+    with store.connection() as conn:
+        return conn.execute(
+            "UPDATE messages SET withdrawn_at = ?"
+            f" WHERE (sender_id = ? OR recipient_id = ?) AND {_WAITING}",
+            (now(), agent_id, agent_id),
+        ).rowcount
+
+
+def delete_project(store: Store, project: str) -> list[int]:
+    """Delete every message of the project, delivered and withdrawn ones too (the project is
+    being removed); their ids. Matched by project only, as decisions.delete_project."""
+    with store.transaction() as conn:
+        rows = conn.execute("SELECT id FROM messages WHERE project = ?", (project,)).fetchall()
+        conn.execute("DELETE FROM messages WHERE project = ?", (project,))
+    return sorted(row["id"] for row in rows)
 
 
 def sent_count(store: Store, sender_id: str, mode: str) -> int:
@@ -199,6 +224,18 @@ def involving(conn: sqlite3.Connection, agent_id: str, since: str) -> list[Messa
         " AND withdrawn_at IS NULL ORDER BY id",
         (agent_id, agent_id, since),
     ).fetchall()
+    return [Message.from_row(row) for row in rows]
+
+
+def of_agent(store: Store, agent_id: str, limit: int) -> list[Message]:
+    """The latest `limit` messages the agent sent or received, oldest first, delivered and
+    withdrawn ones too."""
+    with store.connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM (SELECT * FROM messages WHERE sender_id = ? OR recipient_id = ?"
+            " ORDER BY id DESC LIMIT ?) ORDER BY id",
+            (agent_id, agent_id, limit),
+        ).fetchall()
     return [Message.from_row(row) for row in rows]
 
 

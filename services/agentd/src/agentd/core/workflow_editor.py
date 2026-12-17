@@ -1,0 +1,114 @@
+"""Workflow files as the IDE's editor reads and writes them (workflows.py): every workflow the
+lookup finds with its text and fields, the JSON Schema, checking a workflow given as YAML or as
+fields, and saving one into the repo's or the user's folder. A built-in workflow is never
+written: saving it writes a copy there. The facade binds these; web/workflow_api.py serves them.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any, Protocol
+
+from .. import workflows
+from ..errors import OrchestratorError
+from ..models import Project
+
+TARGETS = ("repo", "user")  # the folders a workflow may be saved into
+
+
+class Facade(Protocol):
+    def project(self, name: str) -> Project: ...
+
+
+def workflow_list(orch: Facade, project: str | None) -> dict[str, Any]:
+    """{workflows: [name, description, origin, file, text, data], problems: [file, reason],
+    targets: the folders a save may go to}."""
+    path = orch.project(project).path if project else None
+    found, problems = workflows.available(path)
+    return {
+        "workflows": [_row(workflow) for workflow in found],
+        "problems": [{"file": problem.file, "reason": problem.reason} for problem in problems],
+        "targets": list(TARGETS) if path else ["user"],
+    }
+
+
+def workflow_schema(orch: Facade) -> dict[str, Any]:
+    return json.loads(workflows.schema_path().read_text())
+
+
+def workflow_check(
+    orch: Facade, text: str | None = None, data: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """The workflow given as `text` (YAML) or `data` (its fields), in both forms, and its first
+    mistake as {field, message}, or None. Text that is no YAML mapping has no data."""
+    text, data = _forms(text, data)
+    if data is None:
+        return {"text": text, "data": None, "error": {"field": "", "message": _parse_error(text)}}
+    mistake = workflows.check(data, _stem(data))
+    error = None if mistake is None else {"field": mistake[0], "message": mistake[1]}
+    return {"text": text, "data": data, "error": error}
+
+
+def workflow_save(
+    orch: Facade,
+    project: str | None,
+    to: str,
+    text: str | None = None,
+    data: dict[str, Any] | None = None,
+    replace: bool = False,
+) -> dict[str, Any]:
+    """Save the workflow into the project's `.agents/workflows/` (`to` repo) or the user's
+    (`to` user); `replace` lets it overwrite the file of the same name there. Returns it as
+    the listing shows it."""
+    if to not in TARGETS:
+        raise OrchestratorError(f"save a workflow to repo or user, not {to!r}")
+    if to == "repo" and not project:
+        raise OrchestratorError("saving to the repo needs a project")
+    repo = orch.project(project).path if project else None
+    folder = dict(workflows.folders(repo))[to]
+    text, data = _forms(text, data)
+    if data is None:
+        raise OrchestratorError(_parse_error(text))
+    try:
+        path = workflows.save(folder, data, text, replace=replace)
+        return _row(workflows.load(path, to))
+    except workflows.WorkflowError as exc:
+        raise OrchestratorError(str(exc)) from None
+
+
+def _row(workflow: workflows.Workflow) -> dict[str, Any]:
+    return {
+        "name": workflow.name,
+        "description": workflow.description,
+        "origin": workflow.origin,
+        "file": workflow.source,
+        "text": Path(workflow.source).read_text(),
+        "data": workflow.data,
+    }
+
+
+def _forms(text: Any, data: Any) -> tuple[str, dict[str, Any] | None]:
+    """(text, data) from whichever is given; data is None for text that does not parse."""
+    if isinstance(text, str):
+        try:
+            return text, workflows.parse(text)
+        except workflows.WorkflowError:
+            return text, None
+    if isinstance(data, dict):
+        return workflows.dump(data), data
+    raise OrchestratorError("give the workflow as 'text' (YAML) or as 'data' (an object)")
+
+
+def _parse_error(text: str) -> str:
+    try:
+        workflows.parse(text)
+    except workflows.WorkflowError as exc:
+        return str(exc)
+    return "not a workflow"
+
+
+def _stem(data: dict[str, Any]) -> str:
+    """The file name a check assumes: the workflow's own name, so only a save's name counts."""
+    name = data.get("name")
+    return name if isinstance(name, str) else ""

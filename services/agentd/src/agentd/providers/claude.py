@@ -13,7 +13,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from .. import commit_guard, memory_guard, ownership_guard, plan_guard
+from .. import commit_guard, config, memory_guard, ownership_guard, plan_guard
 from ..loadout import Loadout
 from ..models import Agent, Event, Usage
 from . import kit
@@ -236,10 +236,12 @@ type Ownership = tuple[str, list[str]]
 
 
 def ownership(agent: Agent) -> Ownership | None:
-    """The agent's owned paths (agents.owned_paths), None when it has no restriction."""
+    """The agent's owned paths (agents.owned_paths) and its identity file, None when it has
+    no restriction."""
     if not agent.owned_paths:
         return None
-    return agent.cwd, ownership_guard.check_owned(json.loads(agent.owned_paths))
+    owned = [*json.loads(agent.owned_paths), config.identity_path(agent.id)]
+    return agent.cwd, ownership_guard.check_owned(owned)
 
 
 def _guard(module: Any, *args: str) -> dict:
@@ -475,7 +477,7 @@ class ClaudeProvider:
             servers[OWN_SERVER]["alwaysLoad"] = True
         brought = [name for name in servers if name != OWN_SERVER]
         private_files = {}
-        if brought:
+        if brought or (ctx.mcp is not None and ctx.mcp.private):
             if ctx.mcp_config is None:
                 raise ValueError("a turn with MCP servers needs a path for its configuration")
             for name in brought:

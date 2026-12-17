@@ -132,6 +132,7 @@ starting with `-`.
 | `bot_coauthor` | `openfleet config bot-coauthor on\|off` | global | `on` |
 | `capabilities` | `openfleet capabilities on\|off\|inherit <name> [-p <project>]` | global, project | none: each capability's default (off) |
 | `role_capabilities` | `openfleet capabilities on\|off\|inherit <name> --role <role> [-p <project>]` | global, project | none |
+| `weekly_limit_usd` | the desktop app's Token ledger panel (`POST /api/ledger/limit`) | global | none |
 
 A project value overrides the global one. An empty value (`""`) clears a setting, so that the
 global value or the default applies; `0` or `off` turns compaction and archiving off.
@@ -540,6 +541,7 @@ model: sonnet
 effort: medium
 advisor: opus
 output_schema: none
+owns: docs/api/, README.md
 tools: Bash,Read,Edit,Write,Glob,Grep
 ---
 You are a documentation agent. ...
@@ -555,6 +557,7 @@ You are a documentation agent. ...
 | `effort` | the role's effort, likewise | none |
 | `advisor` | model for Claude's advisor tool ([The advisor](#the-advisor)); only for agents of the role's `provider` | none |
 | `output_schema` | file name of a JSON Schema for the final answer; `none` = free text | `none` |
+| `owns` | comma-separated paths, relative to the agent's working directory, that its file-writing tools alone may change ([Owned paths](#owned-paths)) | none: no restriction |
 | loadout keys | see [Loadout](#loadout) | see there |
 
 ### Packaged roles
@@ -572,8 +575,22 @@ You are a documentation agent. ...
 | `curator` | Claude, Sonnet | keeps the knowledge base in `.knowledge/`; no shell |
 
 A role with a `provider` starts its agents on that provider unless the request names another
-([providers.md](providers.md#how-a-provider-is-chosen)). The curator's rule to edit only
-`.knowledge/` is in its prompt; nothing enforces it yet.
+([providers.md](providers.md#how-a-provider-is-chosen)). The curator owns `.knowledge/`
+([Owned paths](#owned-paths)): its edits anywhere else are refused.
+
+### Owned paths
+
+`owns` gives every agent of the role owned paths: its `Write`, `Edit`, `MultiEdit` and
+`NotebookEdit` calls may change only files under them, and a `PreToolUse` hook refuses the
+rest. They are the agent's owned paths when the spawn names none (`spawn_agent`'s
+`owned_paths`); a spawn that names some may only narrow the role's, so `owned_paths:
+docs/api/v2/` works for a role that owns `docs/api/` and `src/` is refused. The paths are
+fixed when the agent is created; a later change to the role file does not reach it, so a
+curator created before its role had `owns` stays unrestricted: start a new one.
+
+Only a provider that enforces owned paths (Claude) runs such a role: an agent of it is
+refused on any other, including when the role's provider is not available and another would
+be chosen.
 
 ### Output schemas
 
@@ -640,6 +657,10 @@ Each entry of the registry holds:
 
 A skill that cannot be read (no frontmatter, invalid YAML, no name or description, a name that
 differs from its folder) is left out and listed under `problems` with the reason.
+
+The desktop app's Skills panel shows a project's registry, read fresh from these sources
+(`GET /api/skills?project=`), with each skill's usage in the project: how many of its agents
+it was routed to, and how many times its agents invoked it.
 
 ### Vendored sets
 
@@ -739,11 +760,59 @@ The building blocks for multi-step pipelines (planning, breakdown, implementatio
 test) are `--after`, `{{result:…}}`, `--base`, shared worktrees and output schemas; there is
 no declarative pipeline layer.
 
+## Dev servers: `.claude/launch.json`
+
+A project with a web front end describes its dev servers in `.claude/launch.json`, in the format
+of Claude Code desktop's, so the same file works in both. openfleet reads it from the agent's
+worktree, so a branch can change it; a project without the file has no dev servers, and the
+desktop app shows it no Preview tab (an agent's view has `launch_config`: whether its worktree
+has the file).
+
+```json
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "web",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev", "--", "--port", "${port}"],
+      "port": 3000,
+      "cwd": "app",
+      "env": {"API_URL": "http://localhost:${port}/api"},
+      "autoPort": true,
+      "url": "http://localhost:${port}"
+    }
+  ]
+}
+```
+
+| key | meaning |
+|---|---|
+| `name` | the server's name, unique in the file |
+| `runtimeExecutable`, `runtimeArgs` | the command and its arguments |
+| `port` | the port it should get; none: any free port |
+| `cwd` | the directory it runs in, relative to the worktree (default: the worktree) |
+| `env` | extra environment variables; `PORT` is always set to the port it gets |
+| `autoPort` | `true` (the default): another free port when `port` is taken; `false`: refuse to start |
+| `url` | where it is reached (default `http://localhost:${port}`) |
+
+`${port}` in `runtimeArgs`, `env` and `url` becomes the port the server gets. Each agent's
+worktree gets its own server on its own port: a port another dev server of openfleet holds or
+another program listens on is skipped, so five tasks can run the same configuration side by side.
+A server starts when it is asked for, runs in a process group of its own (a turn's end does not
+stop it), and stops when its agent is archived or deleted. Its output goes to
+`logs/devserver-<agent-id>-<name>.log`.
+
+The service runs the command, with the service's environment, outside the agent's sandbox and
+permission prompts: running this file's commands is the feature. Whoever can write a worktree,
+an agent included, can start a process this way, as they could with the project's own scripts.
+
 ## Environment variables
 
 | variable | meaning |
 |---|---|
 | `ORCH_HOME` | state directory (default `~/.orchestrator`) |
+| `ORCH_AGENTS_HOME` | the user's agent files across repos (default `~/.agents`); user memory is in its `memory/` |
 | `ORCH_PROVIDERS` | extra providers, `name=package.module:Class`, comma-separated |
 | `ORCH_CAPABILITIES` | extra capabilities, `package.module:attribute`, comma-separated ([capabilities.md](capabilities.md#adding-a-capability)) |
 | `ORCH_NOTIFY_DELAY` | seconds a notification turn waits to collect results (default 5) |
@@ -775,6 +844,7 @@ The main files under `~/.orchestrator/` (or `$ORCH_HOME`):
 | `logs/web.log` | output of the background service (macOS; emptied at install above 5 MB) |
 | `hooks-off/` | agents whose memory hook did not run (see [Loadout](#notes)) |
 | `run/web.json` | the running dashboard server: pid, host, port, start time |
+| `run/devservers.json` | the running dev servers: agent, name, pid, port, URL ([Dev servers](#dev-servers-claudelaunchjson)) |
 | `run/app.lock` | held by the open `openfleet app` window |
 | `run/page-notifier` | touched by a dashboard page that shows notifications |
 | `run/app-notifier`, `run/app-notifier.json` | the open native window's pid, start time and notification state |

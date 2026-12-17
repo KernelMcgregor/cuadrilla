@@ -41,6 +41,40 @@ jobs:
       - name: Links and the command's name in the docs
         run: uv run pytest tests/test_docs_links.py tests/test_command_name.py
 
+  desktop:
+    name: Desktop app
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      # The end-to-end test runs the real service.
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: "3.14"
+      - run: uv sync --locked
+        working-directory: services/agentd
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm test
+      # The browser tools the app serves to agents (packages/browser-tools).
+      - run: pnpm --filter @openfleet/browser-tools lint
+      - run: pnpm --filter @openfleet/browser-tools test
+      # Ubuntu's AppArmor stops Chromium's sandbox from creating user namespaces.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: xvfb-run --auto-servernum pnpm test:e2e
+
   test:
     name: Tests (${{ matrix.os }})
     strategy:
@@ -49,7 +83,7 @@ jobs:
         # macOS with the extras (pyobjc and pywebview install without a display); Linux
         # without: there `app` is PyQt6 and Qt WebEngine, which no test needs.
         # macOS runs only where code reaches main (pushes to main, PRs into main): macOS
-        # runners are scarce, and a queued job must not hold up issue PRs into task branches.
+        # runners are scarce, and a queued job must not hold up issue PRs into next.
         include: ${{ fromJSON((github.event_name == 'push' || github.base_ref == 'main') && '[{"os":"ubuntu-latest","sync":"uv sync --locked"},{"os":"macos-latest","sync":"uv sync --locked --extra app --extra menubar"}]' || '[{"os":"ubuntu-latest","sync":"uv sync --locked"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
@@ -63,3 +97,26 @@ jobs:
 
       - run: ${{ matrix.sync }}
       - run: uv run pytest -n auto
+
+  typescript:
+    name: TypeScript packages
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The pnpm version comes from packageManager in package.json.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - name: Types and tests of packages/forge
+        run: pnpm --filter @openfleet/forge run lint && pnpm --filter @openfleet/forge run test
