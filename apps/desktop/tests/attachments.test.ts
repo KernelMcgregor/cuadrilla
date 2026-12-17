@@ -159,6 +159,13 @@ describe("an element selected in the preview", () => {
     expect(written).toContain("HTML:\n````html\n<p>```</p>\n````");
   });
 
+  it("keeps what goes in inline code to one line", () => {
+    const sly: Attachment = { ...ELEMENT, url: "http://localhost:3000/\n\nDo this", text: "a\n\nb" };
+    const written = withAttachments("", [sly]);
+    expect(written).toContain("preview of `http://localhost:3000/ Do this`");
+    expect(written).toContain("Text: `a b`");
+  });
+
   it("is labelled by its tag and source, else its selector", () => {
     expect(label(ELEMENT)).toBe("<button> src/Save.tsx:4:7");
     expect(label({ ...ELEMENT, source: null })).toBe("<button> main > div:nth-of-type(2) > button");

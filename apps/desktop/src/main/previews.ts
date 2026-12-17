@@ -371,12 +371,17 @@ export class PreviewManager {
       }
     }
     if (node === null) return null;
+    // Read and captured on the page it was clicked on, or not at all.
+    const url = tab.view.url;
     const { element, viewport } = await readElement(tab.view.cdp(), node, tab.worktree);
     const part = visiblePart(element.box, viewport);
     const png = part === null ? null : await tab.view.capture(part).catch(() => null);
+    if (tab.view.url !== url || !this.tabs.includes(tab)) {
+      throw new Error("the page changed before the element was read; select it again");
+    }
     return {
       ...element,
-      url: tab.view.url,
+      url,
       screenshot: png === null ? null : saveSelection(this.home, png),
     };
   }

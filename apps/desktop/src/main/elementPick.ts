@@ -213,6 +213,11 @@ function trimmed(value: unknown, limit: number): string {
   return value.length > limit ? `${value.slice(0, limit)}…` : value;
 }
 
+/** `trimmed`, on one line: the message quotes it inline, where a blank line would end the
+ *  quote and let the page write prose of its own. */
+const oneLine = (value: unknown, limit: number): string =>
+  trimmed(typeof value === "string" ? value.replace(/\s+/g, " ").trim() : value, limit);
+
 const number = (value: unknown): number =>
   typeof value === "number" && Number.isFinite(value) ? value : 0;
 
@@ -222,10 +227,10 @@ const record = (value: unknown): Record<string, unknown> =>
 /** `file:line:col` from data-source, else from React's `_debugSource`; a path in the worktree
  *  made relative to it. */
 function sourceOf(raw: Record<string, unknown>, worktree: string): string | null {
-  const tagged = trimmed(raw.dataSource, LIMITS.source).trim();
+  const tagged = oneLine(raw.dataSource, LIMITS.source);
   if (tagged !== "") return tagged;
   const debug = record(raw.debugSource);
-  const file = trimmed(debug.fileName, LIMITS.source);
+  const file = oneLine(debug.fileName, LIMITS.source);
   const line = debug.lineNumber;
   if (file === "" || typeof line !== "number" || !Number.isInteger(line)) return null;
   const root = worktree.endsWith("/") ? worktree : `${worktree}/`;
@@ -243,18 +248,18 @@ function checked(value: unknown, worktree: string): { element: ElementDescriptio
   const styles: Record<string, string> = {};
   const rawStyles = record(raw.styles);
   for (const name of STYLES) {
-    const style = trimmed(rawStyles[name], LIMITS.style);
+    const style = oneLine(rawStyles[name], LIMITS.style);
     if (style !== "") styles[name] = style;
   }
   const components = (Array.isArray(raw.components) ? raw.components : [])
-    .filter((name): name is string => typeof name === "string" && name !== "")
-    .slice(0, COMPONENTS)
-    .map((name) => trimmed(name, LIMITS.component));
+    .map((name) => oneLine(name, LIMITS.component))
+    .filter((name) => name !== "")
+    .slice(0, COMPONENTS);
   return {
     element: {
       tag: /^[a-z][a-z0-9-]*$/.test(String(raw.tag)) ? String(raw.tag) : "",
-      selector: trimmed(raw.selector, LIMITS.selector),
-      text: trimmed(raw.text, LIMITS.text),
+      selector: oneLine(raw.selector, LIMITS.selector),
+      text: oneLine(raw.text, LIMITS.text),
       html: trimmed(raw.html, LIMITS.html),
       styles,
       box: {

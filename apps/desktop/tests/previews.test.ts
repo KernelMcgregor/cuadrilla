@@ -567,6 +567,20 @@ describe("selecting an element", () => {
     expect(manager.list().some((tab) => tab.picking)).toBe(false);
   });
 
+  it("fails when the page navigates while the element is read", async () => {
+    const { manager, views } = setup();
+    const id = manager.open("/wt/a", "localhost:3000");
+    const page = pointable(views[0], BUTTON);
+    views[0].capture = async () => {
+      views[0].url = "http://localhost:3000/other";
+      return null;
+    };
+    const picking = manager.pick(id);
+    await settled();
+    page.click();
+    await expect(picking).rejects.toThrow("the page changed before the element was read");
+  });
+
   it("points in one tab at a time, and only in the tab in front", async () => {
     const { manager, views } = setup();
     const first = manager.open("/wt/a", "localhost:3000");

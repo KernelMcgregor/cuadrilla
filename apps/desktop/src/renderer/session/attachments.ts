@@ -51,8 +51,9 @@ function block(text: string, language = ""): string {
   return `${marks}${language}\n${text}\n${marks}`;
 }
 
-/** Inline code that holds any backticks in the text. */
-function code(text: string): string {
+/** Inline code that holds any backticks in the text, on one line: a blank line would end it. */
+function code(raw: string): string {
+  const text = raw.replace(/\s+/g, " ");
   const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
   const marks = "`".repeat(longest + 1);
   const pad = text.startsWith("`") || text.endsWith("`") ? " " : "";
