@@ -19,13 +19,16 @@ export function hunks(patch: string): Hunk[] {
   const found: Hunk[] = [];
   let lines: string[] | null = null;
   const close = () => {
-    if (lines !== null) found.push({ header: lines[0], text: lines.join("\n") });
+    if (lines === null) return;
+    // An empty line is a context line whose space was stripped, unless nothing follows it.
+    while (lines.length > 1 && lines.at(-1) === "") lines.pop();
+    found.push({ header: lines[0], text: lines.join("\n") });
   };
   for (const line of patch.split("\n")) {
     if (line.startsWith("@@")) {
       close();
       lines = [line];
-    } else if (lines !== null && /^[ +\-\\]/.test(line)) {
+    } else if (lines !== null && /^([ +\-\\]|$)/.test(line)) {
       lines.push(line);
     }
   }

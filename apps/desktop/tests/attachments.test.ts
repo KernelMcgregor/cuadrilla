@@ -28,6 +28,12 @@ describe("hunks", () => {
     ]);
   });
 
+  it("keeps a context line whose space was stripped, but not the patch's last newline", () => {
+    expect(hunks("@@ -1,3 +1,3 @@\n a\n\n-b\n+c\n")).toEqual([
+      { header: "@@ -1,3 +1,3 @@", text: "@@ -1,3 +1,3 @@\n a\n\n-b\n+c" },
+    ]);
+  });
+
   it("finds none in a patch without hunks", () => {
     expect(hunks("")).toEqual([]);
     expect(hunks("Binary files a/x.png and b/x.png differ")).toEqual([]);

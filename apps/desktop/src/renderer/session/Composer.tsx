@@ -295,8 +295,8 @@ function HunkPicker({
           <p className="placeholder">No hunk to attach: binary, too large or empty.</p>
         ) : (
           <ul className="hunks">
-            {found.map((hunk) => (
-              <li key={hunk.header + hunk.text.length}>
+            {found.map((hunk, index) => (
+              <li key={index}>
                 <pre>{hunk.text}</pre>
                 <button type="button" aria-label={`Attach ${hunk.header}`} onClick={() => onPick(path, hunk)}>
                   Attach
