@@ -250,15 +250,23 @@ def _guard(module: Any, *args: str) -> dict:
     return {"matcher": module.MATCHER, "hooks": [{"type": "command", "command": command}]}
 
 
-def memory_hook() -> dict:
-    """The guard that confines the file-writing tools to the session's memory directory."""
-    return _guard(memory_guard)
+def _plans_args(planning: Planning | None) -> list[str]:
+    """A file guard's `--plans`: on a planning turn, plan mode writes its plan file to the
+    plans directory before ExitPlanMode, and the guard must let that write through."""
+    return ["--plans", str(planning.plans_dir)] if planning else []
 
 
-def ownership_hook(owned: Ownership) -> dict:
-    """The guard that confines the file-writing tools to the agent's owned paths."""
+def memory_hook(planning: Planning | None = None) -> dict:
+    """The guard that confines the file-writing tools to the session's memory directory
+    (and, on a planning turn, its plan file)."""
+    return _guard(memory_guard, *_plans_args(planning))
+
+
+def ownership_hook(owned: Ownership, planning: Planning | None = None) -> dict:
+    """The guard that confines the file-writing tools to the agent's owned paths (and, on a
+    planning turn, its plan file)."""
     root, paths = owned
-    return _guard(ownership_guard, root, *paths)
+    return _guard(ownership_guard, *_plans_args(planning), root, *paths)
 
 
 def plan_hook(planning: Planning) -> dict:
@@ -364,9 +372,9 @@ def loadout_flags(
     guards = []
     if canary is not None and memory_guarded(loadout, owned):
         tools = (*tools, "Write", "Edit")
-        guards.append(memory_hook())
+        guards.append(memory_hook(planning))
     if owned is not None:
-        guards.append(ownership_hook(owned))
+        guards.append(ownership_hook(owned, planning))
     if planning is not None:
         guards.append(plan_hook(planning))
     if no_commit:

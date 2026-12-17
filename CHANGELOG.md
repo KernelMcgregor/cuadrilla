@@ -257,6 +257,11 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Fixed
 
+- Plan review works for a lead and for a worker with owned paths. Claude Code writes its plan
+  to a file in the plans folder before `ExitPlanMode`, and the hooks that limit where these
+  agents may write refused that file, so every plan was sent back as empty. On a planning
+  turn they now allow a plan file in the task's plans folder, but not the submitted plans
+  ([plans.md](docs/plans.md#submitting)).
 - The tabs of **Settings & usage** and of the Settings dialog switch again: only the panel of
   the active tab is shown. The agent's groups were all left visible, so a click or an arrow key
   changed the tab's highlight but not what was on screen; the Settings dialog rebuilt its strip

@@ -163,7 +163,8 @@ turn and are not returned again.
   agent with owned paths cannot be created on or moved to another provider, and its turn
   fails, without running, when Claude Code's hooks are disabled in the session. Such an agent
   gets no memory writes from the loadout's `memory` key: its Write and Edit are for its owned
-  paths only. Limit: commands run through Bash are not checked.
+  paths only, and, while it plans, for its plan file ([plans.md](plans.md#submitting)).
+  Limit: commands run through Bash are not checked.
 - **`skills`**, **`skill_tags`**: comma-separated skill names (`"renderer-change,check"`) and
   tags (`"ui,tests"`). An agent with owned paths or either of these gets only the skills of
   its slice, at most 8, preloaded into its system prompt; the reply's `skills` lists them
