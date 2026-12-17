@@ -198,6 +198,8 @@ def prepare(orch: Facade, decision: Decision, agent: Agent, given: Any) -> tuple
     repo = orch.project(agent.project).path if agent.project else None
     delivery = Delivery(asked)
 
+    # No undo: if sending fails, the card opens again but the entry stays; answering again
+    # is harmless, as promote only refreshes an entry that already says the same.
     def apply() -> None:  # the message names the entry, known once it is written
         stored, gone = memory.promote(scope, repo, candidate)
         also = f" (supersedes {gone.file}#{gone.id})" if gone else ""
