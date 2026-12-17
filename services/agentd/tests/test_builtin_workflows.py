@@ -11,23 +11,25 @@ import pytest
 import yaml
 from fakeprovider import FakeClaude, claude_runs
 
-from agentd import config, providers, workflows
+from agentd import config, providers, settings, workflows
 from agentd.models import RunStatus
 from agentd.service import Orchestrator
 
 BUILTIN = Path(str(workflows.folders()[-1][1]))
-NAMES = ["default", "solo", "budget", "review-pr", "research", "best-of-n", "debug"]
+NAMES = ["default", "solo", "frontier", "budget", "review-pr", "research", "best-of-n", "debug"]
 READ_ONLY = ["Bash", "Read", "Glob", "Grep"]
 WRITING = {"Edit", "Write", "NotebookEdit"}
 
 
 @pytest.fixture
 def claude(orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch) -> str:
-    """FakeClaude as `claude`, here and in runners. Returns the project."""
+    """FakeClaude as `claude`, here and in runners, with the consent `frontier` needs
+    (test_frontier.py). Returns the project."""
     monkeypatch.setenv(
         "ORCH_PROVIDERS", "fake=fakeprovider:FakeProvider,claude=fakeprovider:FakeClaude"
     )
     monkeypatch.setitem(providers.PROVIDERS, "claude", FakeClaude())
+    orch.update_settings({**orch.settings(), settings.FABLE_CREDITS: True})
     return project
 
 

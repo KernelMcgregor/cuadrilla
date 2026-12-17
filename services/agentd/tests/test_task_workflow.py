@@ -11,7 +11,7 @@ import yaml
 from fakeprovider import FakeClaude, claude_runs
 from test_skills import basic, write_skill
 
-from agentd import config, providers, roles, task_workflow, workflows
+from agentd import config, providers, roles, settings, task_workflow, workflows
 from agentd.errors import OrchestratorError
 from agentd.models import RunStatus
 from agentd.service import Orchestrator
@@ -31,11 +31,13 @@ CAREFUL = {
 
 @pytest.fixture
 def claude(orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch) -> str:
-    """FakeClaude as `claude`, here and in runners. Returns the project."""
+    """FakeClaude as `claude`, here and in runners, with the consent that `careful`'s Fable
+    role needs (test_frontier.py). Returns the project."""
     monkeypatch.setenv(
         "ORCH_PROVIDERS", "fake=fakeprovider:FakeProvider,claude=fakeprovider:FakeClaude"
     )
     monkeypatch.setitem(providers.PROVIDERS, "claude", FakeClaude())
+    orch.update_settings({**orch.settings(), settings.FABLE_CREDITS: True})
     return project
 
 

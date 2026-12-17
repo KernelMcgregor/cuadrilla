@@ -1,0 +1,38 @@
+name: frontier
+description: >-
+  A Fable lead that plans, decides and checks the work, Opus workers for the slices, and Sonnet
+  and Haiku for reviewing, mapping code and running tests. Fable spends usage credits, so it
+  runs only with your consent (the setting fable_usage_credits) and on an account that offers
+  Fable; otherwise the lead runs default and says why. Use it for hard or high-stakes work.
+roles:
+  lead:
+    model: fable
+    effort: xhigh
+  worker:
+    model: opus
+  explorer:
+    model: haiku
+  test-runner:
+    model: haiku
+  reviewer:
+    model: opus
+  curator:
+    model: sonnet
+team:
+  max_subagents: 6
+  hard_slice_worker: false
+  worktrees: shared
+messaging:
+  scope: siblings
+  digest: true
+gates:
+  questions: wait
+  plan: true
+  pr: true
+review:
+  reviewer: reviewer
+  target: diff
+finish:
+  commits: lead
+  pr: true
+  curator: true

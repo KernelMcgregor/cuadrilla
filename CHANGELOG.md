@@ -9,6 +9,11 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- The built-in `frontier` workflow: a Fable lead with Opus workers, for hard or high-stakes
+  work. Fable spends usage credits, so a lead whose workflow runs a role on Fable needs your
+  consent, `openfleet config fable-usage-credits on` (off by default; also in the dashboard's
+  Settings), and an account whose model list offers Fable; otherwise it runs `default` and its
+  note says why ([workflows.md](docs/workflows.md#fable)).
 - Six more built-in workflows next to `default`: `solo` (one Sonnet agent with an Opus
   advisor), `budget` (an `opusplan` lead and a cheaper team), `review-pr` (a read-only team
   reviews a pull request), `research` (read-only explorers and a report), `best-of-n`
