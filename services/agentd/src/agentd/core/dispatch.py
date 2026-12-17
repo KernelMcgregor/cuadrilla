@@ -165,10 +165,10 @@ def create_agent(
     gates = task_workflow.Gates()
     if role_def.lead:
         workflow = workflow or (task_workflow.workflow_name(orch.store, parent) if parent else None)
-        from_repo = not workflow
-        if from_repo:
+        repo_name = None
+        if not workflow:
             try:
-                workflow = workflows.repo_default(project.path)
+                repo_name = workflow = workflows.repo_default(project.path)
             except workflows.WorkflowError as exc:
                 raise OrchestratorError(str(exc)) from None
         try:
@@ -176,7 +176,7 @@ def create_agent(
                 workflows.find(workflow or task_workflow.DEFAULT, project.path).gates
             )
         except workflows.WorkflowError as exc:
-            if workflow and from_repo:
+            if repo_name:
                 where = workflows.repo_config_path(project.path)
                 raise OrchestratorError(
                     f"{exc} (the repo's default workflow, in {where})"

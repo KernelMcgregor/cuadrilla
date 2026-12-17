@@ -140,9 +140,9 @@ built-in one. The project's lead takes it too when it is first created
 The choice is checked before the lead exists. An unknown or invalid workflow, chosen or the
 repo's default, fails with the validation message of the file (the repo's default also names
 `.agents/config.yaml`), and so does a `config.yaml` that is not valid YAML or whose
-`workflow` is not a name. Nothing is created then. A broken `config.yaml` stops only leads
-that would read it: a lead given `--workflow`, a lead inside a task and every other role start
-as usual.
+`workflow` is not a name. Nothing is created then. A broken `config.yaml` stops only a lead
+with neither `--workflow` nor a task to take one from; a lead given `--workflow`, a lead
+inside a task and every other role start as usual.
 
 The name is recorded at creation, so a task keeps its workflow when the repo's default
 changes later; the workflow file itself is read again at each turn (below).
