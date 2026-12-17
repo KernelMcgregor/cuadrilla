@@ -17,6 +17,7 @@ import time
 from pathlib import Path
 
 import pytest
+from conftest import SLOW_START_SECONDS
 from test_decisions import calls
 from test_desktop_paths import fake_bundle, left_to, steps_of
 from test_notifications import lead, until
@@ -281,7 +282,9 @@ def codex_env(env: dict[str, str]) -> dict[str, str]:
 
 def raise_decision(env: dict[str, str], fake_osascript: Path) -> None:
     assert os.environ["FAKE_OSASCRIPT_LOG"] == str(fake_osascript)
-    subprocess.run([sys.executable, "-c", RAISE], env=codex_env(env), check=True, timeout=60)
+    # A margin, not what the test checks: the server imports agentd and mcp in a new process.
+    budget = 2 * SLOW_START_SECONDS
+    subprocess.run([sys.executable, "-c", RAISE], env=codex_env(env), check=True, timeout=budget)
 
 
 PROBE = (
