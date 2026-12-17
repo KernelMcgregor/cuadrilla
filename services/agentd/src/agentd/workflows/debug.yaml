@@ -1,0 +1,40 @@
+name: debug
+description: >-
+  The Opus lead lists the likely causes of a bug, and Sonnet workers with an Opus advisor each
+  test one hypothesis in a worktree of their own, sharing evidence with each other to rule
+  causes out; Haiku maps code and runs tests. The lead picks the fix the evidence supports, and
+  the reviewer checks it. Use it for bugs whose cause is unclear.
+roles:
+  lead:
+    model: opus
+    effort: high
+  worker:
+    model: sonnet
+    advisor: opus
+  hard-worker:
+    model: opus
+  explorer:
+    model: haiku
+  test-runner:
+    model: haiku
+  reviewer:
+    model: sonnet
+  curator:
+    model: sonnet
+team:
+  max_subagents: 5
+  hard_slice_worker: true
+  worktrees: separate
+messaging:
+  scope: task
+gates:
+  questions: wait
+  plan: false
+  pr: true
+review:
+  reviewer: reviewer
+  target: diff
+finish:
+  commits: lead
+  pr: true
+  curator: true
