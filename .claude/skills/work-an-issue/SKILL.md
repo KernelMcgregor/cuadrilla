@@ -36,24 +36,23 @@ The worktree starts on a throwaway branch (`worktree-issue-<N>`); step 1b create
 
 ## 1b. Pick the branch (docs/branching.md)
 
-- **The issue has a parent epic with a task branch** (`task/<slug>`, named in the epic's body): branch from it. If the task branch doesn't exist yet and this is the epic's first issue, cut it from the latest `main` and push it, then add `Task branch: \`task/<slug>\`` to the epic's body.
-- **No epic** (a small fix): branch from `main`.
+- **Any issue of an epic or milestone:** branch from `next`, the shared working branch. (The old `task/<slug>` branches are retired: ignore a "Task branch" line in an epic's body.)
+- **A small fix with no epic** (a flaky test, a typo): branch from `main`.
 
-**Bring `main` into the task branch first.** The Claude review skips itself when the PR's `claude-review.yml` differs from `main`'s, and the skill you are reading comes from your branch, so a task branch behind `main` means no review and stale instructions. If `main` has commits the task branch lacks, merge them in and push (a merge commit, never a force-push; no PR, because the PR's own review would skip itself):
+**Bring `main` into `next` first.** The Claude review skips itself when the PR's `claude-review.yml` differs from `main`'s, and the skill you are reading comes from your branch, so a `next` behind `main` means no review and stale instructions. If `main` has commits `next` lacks, merge them in and push (a merge commit, never a force-push; no PR, because the PR's own review would skip itself):
 
 ```bash
 git fetch origin
-if [ -n "$(git rev-list origin/task/<slug>..origin/main)" ]; then
-  git switch -c sync-task origin/task/<slug> && git merge --no-edit origin/main \
-    && git push origin HEAD:task/<slug> && git fetch origin && git switch --detach && git branch -D sync-task
+if [ -n "$(git rev-list origin/next..origin/main)" ]; then
+  git switch -c sync-next origin/next && git merge --no-edit origin/main \
+    && git push origin HEAD:next && git fetch origin && git switch --detach && git branch -D sync-next
 fi
 ```
 
 If the merge conflicts, run `git merge --abort` and stop (step 7): the owner resolves it. Then re-read this skill from the updated branch if the merge changed it.
 
 ```bash
-git push origin origin/main:refs/heads/task/<slug>                     # only when creating the task branch
-git switch -c <kind>/<N>-<slug> origin/task/<slug>                      # or origin/main for a small fix
+git switch -c <kind>/<N>-<slug> origin/next                             # or origin/main for a small fix
 ```
 
 `<kind>` is `feat`, `fix`, `docs`, `test`, `refactor` or `chore`.
@@ -107,11 +106,11 @@ A decision only the owner can make gets `needs owner` on the new issue, with the
 
 ## 5. Open the PR: card to In Review
 
-Run the `spec-reviewer` agent on your diff first and fix its blockers. Then open the PR **into the branch you started from**: the task branch, or `main` for a small fix.
+Run the `spec-reviewer` agent on your diff first and fix its blockers. Then open the PR **into the branch you started from**: `next`, or `main` for a small fix.
 
 ```bash
 gh api repos/KernelMcgregor/openfleet/pulls -f title='<conventional title>' -f head='<branch>' \
-  -f base='task/<slug>' -f body="$(cat <<'MD'
+  -f base='next' -f body="$(cat <<'MD'
 Closes #<N>. Part of #<epic>.
 
 <what changed and why, in a few lines>
@@ -154,31 +153,29 @@ The Claude review runs on every push to the PR. Don't stop after opening the PR,
    gh api "$R/pulls/$PR/comments" --jq ".[] | select(.user.type==\"Bot\" and .commit_id==\"$SHA\") | \"\\(.id) \\(.path):\\(.line) \\(.body)\""
    ```
 
-   PRs into a task branch run the tests on Ubuntu only; macOS joins on PRs into `main`. If a macOS job sits queued with no runner until it is cancelled, re-run it once; if that happens again, stop (step 7): it is GitHub's capacity, not your change.
+   PRs into `next` run the tests on Ubuntu only; macOS joins on PRs into `main`. If a macOS job sits queued with no runner until it is cancelled, re-run it once; if that happens again, stop (step 7): it is GitHub's capacity, not your change.
 
    The review is done when a comment contains `Reviewed commit: <your SHA>`; its last line is `REVIEW RESULT: no blockers` or `REVIEW RESULT: changes requested`.
 
-   **A green `review` check is not a review.** If the checks are done and there is no such comment, read the review job's log (`gh run view <run-id> --log | grep -i "workflow validation"`). A skip for workflow validation means your base is behind `main`: bring `main` into the task branch (step 1b), merge the task branch into your branch, push, and go back to 1. Any other missing review: wait one more round of the command above, then stop (step 7).
+   **A green `review` check is not a review.** If the checks are done and there is no such comment, read the review job's log (`gh run view <run-id> --log | grep -i "workflow validation"`). A skip for workflow validation means your base is behind `main`: bring `main` into `next` (step 1b), merge `next` into your branch, push, and go back to 1. Any other missing review: wait one more round of the command above, then stop (step 7).
 2. **If changes are requested:** fix every blocker and should-fix item on the same branch (nits: fix if quick). Reply on each inline thread with what you changed: `gh api $R/pulls/$PR/comments/<id>/replies -f body='Fixed in <sha>: <what>.'`. If you disagree with a finding, reply with why instead of changing the code. Run the checks and `spec-reviewer`, commit, push. Go back to 1.
 3. **If CI fails:** read the failing job's log (`gh run view <run-id> --log-failed`) and fix the cause. If it's a known flaky test with an open issue (for example #72), re-run once: `gh run rerun <run-id> --failed`.
 4. **Stop after 3 review rounds** that still request changes, or CI that fails for a reason outside your change: comment on the PR and the issue with what's left, and stop (step 7). That's the only point where the owner needs to look.
 
-## 5c. Merge into the task branch
+## 5c. Merge into `next`
 
 Only when a review comment for your latest commit (`Reviewed commit: <SHA>`) ends in `REVIEW RESULT: no blockers` and every check passed. No comment, no merge:
 
-- **Base is a task branch** (`task/<slug>`): merge it yourself, then post the step 5 report.
+- **Base is `next`:** merge it yourself, then post the step 5 report.
 
   ```bash
   gh api -X PUT repos/KernelMcgregor/openfleet/pulls/<P>/merge -f merge_method=merge
   ```
-- **Base is `main`** (a task PR or a small fix): never merge. Comment on the PR "Review clean, CI green, ready for the owner to merge." and stop.
+- **Base is `main`** (`next` itself, or a small fix): never merge. Comment on the PR "Review clean, CI green, ready for the owner to merge." and stop.
 
-After merging, if this was the last open sub-issue of its epic, open the task PR (step 5b).
+## 5b. `next` into `main`
 
-## 5b. Finishing a task
-
-When every sub-issue of an epic is merged into its task branch, open the task PR: `task/<slug>` into `main`, with `Closes #<epic>` and `Includes #<a>, #<b>, …` in the body. Run the review loop (step 5a) on it too, then stop at "ready for the owner to merge". Only the owner merges into `main`.
+Only when the owner asks, or when the last open sub-issue of a milestone's epic has merged: open the PR `next` into `main`, with `Closes #<epic>` for each finished epic and `Includes #<a>, #<b>, …` in the body. Run the review loop (step 5a) on it too, then stop at "ready for the owner to merge". Only the owner merges into `main`.
 
 ## 7. Stop or blocked: card back to Todo
 
@@ -189,12 +186,12 @@ gh api -X DELETE "repos/KernelMcgregor/openfleet/issues/<N>/labels/status:%20age
 
 ## After merge (or close)
 
-The card moves to Done and the issue closes (for a PR into a task branch, the board workflow closes it). The remote branch is deleted by `.github/workflows/branch-cleanup.yml` when the PR closes; Claude Code can't delete remote branches, so don't try. Clean up locally:
+The card moves to Done and the issue closes (for a PR into `next`, the board workflow closes it). The remote branch is deleted by `.github/workflows/branch-cleanup.yml` when the PR closes; Claude Code can't delete remote branches, so don't try. Clean up locally:
 
 ```bash
-git switch main && git pull origin main      # or the task branch you return to
+git switch --detach origin/next      # or origin/main after a small fix
 git worktree remove <path>        # if you used a worktree
 git branch -D <branch>
 ```
 
-If you abandon work, close its PR (with a comment on the issue saying why) so the branch is cleaned up too. Never push to a branch whose PR is closed; start a new branch from the task branch (or `main`). If an epic's sub-issues are all closed and your PR didn't say `Closes #<epic>`, close it with a one-line comment.
+If you abandon work, close its PR (with a comment on the issue saying why) so the branch is cleaned up too. Never push to a branch whose PR is closed; start a new branch from `next` (or `main`). If an epic's sub-issues are all closed and your PR didn't say `Closes #<epic>`, close it with a one-line comment.

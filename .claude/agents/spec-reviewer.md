@@ -12,7 +12,7 @@ Check, in order:
 2. Does it break a rule in `AGENTS.md`? In particular: a schema change that isn't additive; a new exception in `tests/test_architecture.py`; the command name hard-coded instead of `config.CLI_NAME`; real names, paths, hostnames or credentials; a test or manual run against a real `~/.orchestrator`, port 8787, or the desktop.
 3. Does behaviour match `docs/spec.md`? If the spec should change, is it updated in the same change, with an ADR in `docs/adr/`?
 4. Are there tests for the new behaviour, and do the checks pass? Run them in `services/agentd/`: `uv run pytest -n auto`, `uv run ruff check`, `uv run ruff format --check`, and `node --check` on `src/agentd/web/static/*.js`.
-5. Is the branch right (`docs/branching.md`): issue branch into its task branch, task branch into `main`?
+5. Is the branch right (`docs/branching.md`): issue branch into `next` (a small fix may go into `main`), `next` into `main`?
 6. Does a change users notice add a line under `## [Unreleased]` in `CHANGELOG.md`?
 7. Is the change small and focused?
 
