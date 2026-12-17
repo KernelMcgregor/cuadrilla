@@ -104,16 +104,54 @@ def post(
         )
     except ValueError as exc:
         raise OrchestratorError(str(exc)) from None
-    if blocking:  # the turn takes the message from the inbox like any other (runner.execute)
-        try:
-            orch.send(
-                recipient.id,
-                f"Answer the blocking message {message.id} from {sender.id} (post_message).",
-                sender=sender.id,
-            )
-        except Exception:  # not sent after all: nor stored, nor counted in the budget
-            messages.withdraw(orch.store, message.id)
-            raise
+    if blocking:
+        _wake(orch, message)
+    return message
+
+
+def _wake(orch: Facade, message: messages.Message) -> None:
+    """Queue a turn on a blocking message's recipient; the turn takes the message from the
+    inbox like any other (runner.execute). If it cannot be queued, the message is withdrawn:
+    not sent after all, nor counted in a budget."""
+    try:
+        orch.send(
+            message.recipient_id,
+            f"Answer the blocking message {message.id} from {message.sender_id} (post_message).",
+            sender=message.sender_id,
+        )
+    except Exception:
+        messages.withdraw(orch.store, message.id)
+        raise
+
+
+def forwardable(orch: Facade, agent: Agent, message_id: int) -> messages.Message:
+    """The team message `agent` received that it forwards to the owner
+    (request_decision's for_message). Raises OrchestratorError."""
+    message = messages.get(orch.store, message_id)
+    if message is None or message.recipient_id != agent.id or message.withdrawn_at:
+        raise OrchestratorError(
+            f"message {message_id} was not sent to you: forward a question a team member"
+            " asked you (read_inbox shows their ids)"
+        )
+    return message
+
+
+def pass_on(orch: Facade, forwarded: messages.Message, text: str) -> messages.Message | None:
+    """Send the owner's answer to a forwarded message's sender, as a blocking message from
+    the agent that forwarded it, which starts the sender's turn. The owner's words, so the
+    team's cap does not apply. None: the sender no longer exists."""
+    if orch.store.get_agent(forwarded.sender_id) is None:
+        return None
+    message = messages.add(
+        orch.store,
+        sender_id=forwarded.recipient_id,
+        recipient_id=forwarded.sender_id,
+        body=f"The owner's answer to your message {forwarded.id}:\n{text}",
+        project=forwarded.project,
+        team_lead_id=forwarded.team_lead_id,
+        mode=messages.BLOCKING,
+    )
+    _wake(orch, message)
     return message
 
 

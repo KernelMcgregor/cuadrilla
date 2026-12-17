@@ -347,6 +347,28 @@ An agent started with `plan` asks for a plan review the same way: a decision who
 are `Approve`, `Approve with my edits` and `Keep planning`, answered with `openfleet decide`
 ([plans.md](plans.md)).
 
+### Questions from a team
+
+Only the orchestrator and the leads ask you. Every other agent of a task asks up its team:
+its `## Workflow` section tells it to check its memory and `.knowledge/` first, then to ask
+its lead (its parent, if that is not the lead) with one blocking `post_message`, and, as the
+workflow's `gates.questions` says, to end its turn and wait for the answer (`wait`) or go on
+with a stated assumption and name it in its result (`assume`).
+
+The lead answers what it can. A question only you can answer it forwards with
+`request_decision(..., for_message=<the message's id>)`, which takes a message a team member
+sent the lead. Your answer reaches the lead as usual, with a last line
+`Passed on to <agent> (its message <id>).`, and the agent that asked as a blocking message
+from the lead, which starts its turn:
+
+```text
+The owner's answer to your message 7:
+Decision #12 — Should the login page remember the user?
+Answer: yes
+```
+
+If that agent was removed meanwhile, only the lead gets the answer.
+
 ## Archiving
 
 An archived agent disappears from `openfleet ps`, the dashboard's list and `list_agents`; its

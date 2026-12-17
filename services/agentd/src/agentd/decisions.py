@@ -65,6 +65,7 @@ class Decision:
     # recommendation}; and once answered, one answer per question.
     questions: list[dict[str, Any]] = field(default_factory=list)
     answers: list[str] = field(default_factory=list)
+    for_message: int | None = None  # the team message a lead forwarded (its sender is told)
 
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> Decision:
@@ -173,15 +174,17 @@ def record_card(
     questions: list[dict[str, Any]],
     kind: str | None = None,
     plan_path: str | None = None,
+    for_message: int | None = None,
 ) -> Decision:
     """Record an open decision of the questions (as check_card returns them), and say so on
-    the desktop. The first question also goes where older code reads it."""
+    the desktop. The first question also goes where older code reads it. `for_message`: the
+    team message it forwards (checked by the caller)."""
     first = questions[0]
     with store.connection() as conn:
         cursor = conn.execute(
             "INSERT INTO decisions (agent_id, project, question, options, recommendation,"
-            " state, created_at, kind, plan_path, questions)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " state, created_at, kind, plan_path, questions, for_message)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 agent.id,
                 agent.project,
@@ -193,6 +196,7 @@ def record_card(
                 kind,
                 plan_path,
                 json.dumps(questions) if len(questions) > 1 else None,
+                for_message,
             ),
         )
         decision_id = cursor.lastrowid
@@ -285,10 +289,10 @@ class Asked:
     earlier: list[Earlier]
 
 
-def ask(store: Store, agent: Agent, questions: Any) -> Asked:
+def ask(store: Store, agent: Agent, questions: Any, for_message: int | None = None) -> Asked:
     """Record an open decision of the questions (check_card) that the owner has not answered
-    before in the agent's project; the others come back with their earlier answers. Raises
-    ValueError."""
+    before in the agent's project; the others come back with their earlier answers.
+    `for_message`: the team message the agent forwards (record_card). Raises ValueError."""
     checked = check_card(questions)
     earlier, left = [], []
     for question in checked:
@@ -297,7 +301,8 @@ def ask(store: Store, agent: Agent, questions: Any) -> Asked:
             left.append(question)
         else:
             earlier.append(found)
-    return Asked(record_card(store, agent, left) if left else None, earlier)
+    recorded = record_card(store, agent, left, for_message=for_message) if left else None
+    return Asked(recorded, earlier)
 
 
 EARLIER_ANSWERS = 10  # the project's answered questions a lead's system prompt lists
@@ -486,11 +491,13 @@ def answer(
     given: Any,
     send: Callable[[str, str], int],
     prepare: Prepare | None = None,
+    note: str | None = None,
 ) -> tuple[Decision, int]:
     """Answer an open decision: close it as answered, then deliver the answer to its agent
     with `send(agent_id, text)` (returns the run id). A closed decision is refused; one
     whose agent no longer exists is closed with a note and refused. `prepare` checks and
-    words the answer to a decision of another kind than a question. Raises ValueError."""
+    words the answer to a decision of another kind than a question; `note` ends a question's
+    message. Raises ValueError."""
     decision = get(store, decision_id)
     if decision is None or decision.state != OPEN:
         raise ValueError(refusal(decision, decision_id))
@@ -510,7 +517,7 @@ def answer(
             else "\n".join(f"{n}. {a}" for n, a in enumerate(chosen, 1))
         )
         answers = chosen if len(chosen) > 1 else None
-        delivery = Delivery(message(decision, chosen))
+        delivery = Delivery(message(decision, chosen) + (f"\n{note}" if note else ""))
     else:
         text, delivery = prepare(decision, agent, given)
     if not _close(store, decision_id, ANSWERED, answer=text, answers=answers):  # someone else

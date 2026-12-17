@@ -128,7 +128,7 @@ def test_workers_commit_when_the_workflow_says_so(orch: Orchestrator, project: s
     shared = orch.create_agent(project, parent_id=lead, worktree=False)
 
     assert not task_workflow.commits_refused(orch.store, orch.agent(shared.id))
-    assert task_workflow.brief(orch.store, orch.agent(shared.id)) == ""
+    assert "Commits" not in task_workflow.brief(orch.store, orch.agent(shared.id))
 
 
 def guards_of(orch: Orchestrator, agent_id: str) -> list[str]:
@@ -180,9 +180,10 @@ def test_a_refused_worker_is_told_who_commits(orch: Orchestrator, project: str) 
 
     brief = task_workflow.brief(orch.store, orch.agent(shared.id))
 
-    assert brief == (
-        "## Workflow `finishing`\n- Commits: your lead commits this task's work. Leave your"
-        " changes uncommitted and tell your lead they are ready."
+    assert brief.startswith("## Workflow `finishing`\n- Questions: ")
+    assert brief.endswith(
+        "\n- Commits: your lead commits this task's work. Leave your changes uncommitted and"
+        " tell your lead they are ready."
     )
 
 
