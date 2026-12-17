@@ -12,6 +12,8 @@ import {
   type TerminalDeps,
   type TerminalInfo,
   TerminalManager,
+  WORKTREE_POLL_MS,
+  WORKTREE_WAIT_MS,
 } from "../src/main/terminals";
 
 class FakePty implements Pty {
@@ -69,13 +71,15 @@ function setup(env: Record<string, string> = { SHELL: "/bin/zsh", HOME: "/home/d
   const changes: TerminalInfo[][] = [];
   // Timers that run only when the test lets the time pass.
   const timers: { ms: number; done: () => void }[] = [];
+  // Worktrees agentd has not made yet.
+  const missing = new Set<string>();
   const deps: TerminalDeps = {
     spawn: (file, args, options) => {
       const pty = new FakePty(file, args, options);
       ptys.push(pty);
       return pty;
     },
-    isDirectory: (path) => path !== "/nowhere",
+    isDirectory: (path) => path !== "/nowhere" && !missing.has(path),
     wait: (ms) => new Promise<void>((done) => timers.push({ ms, done })),
     env,
     platform: "darwin",
@@ -89,7 +93,7 @@ function setup(env: Record<string, string> = { SHELL: "/bin/zsh", HOME: "/home/d
     for (const timer of timers.splice(0)) timer.done();
     await settled();
   };
-  return { manager, ptys, data, changes, driver, timers, elapse };
+  return { manager, ptys, data, changes, driver, timers, elapse, missing };
 }
 
 /** agentd's take-over and hand-back as the manager sees them. */
@@ -114,7 +118,7 @@ class FakeDriver implements TakeoverDriver {
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("TerminalManager", () => {
-  it("opens the user's shell in the agent's worktree", () => {
+  it("opens the user's shell in the agent's worktree", async () => {
     const { manager, ptys, changes } = setup({
       SHELL: "/bin/zsh",
       HOME: "/home/dev",
@@ -122,7 +126,7 @@ describe("TerminalManager", () => {
       ORCH_HOME: "/tmp/home",
     });
 
-    const opened = manager.open("fix-login-3f2a");
+    const opened = await manager.open("fix-login-3f2a");
 
     expect(opened).toMatchObject({ agentId: "fix-login-3f2a", title: "fix login", exited: false });
     const [pty] = ptys;
@@ -133,29 +137,77 @@ describe("TerminalManager", () => {
     expect(changes.at(-1)).toEqual([opened]);
   });
 
-  it("falls back to the platform's shell", () => {
+  it("falls back to the platform's shell", async () => {
     const { manager, ptys } = setup({ HOME: "/home/dev" });
-    manager.open("fix-login-3f2a");
+    await manager.open("fix-login-3f2a");
     expect(ptys[0].file).toBe("/bin/zsh");
   });
 
-  it("gives back the agent's live terminal instead of a second one", () => {
+  it("gives back the agent's live terminal instead of a second one", async () => {
     const { manager, ptys } = setup();
-    const first = manager.open("fix-login-3f2a");
-    expect(manager.open("fix-login-3f2a").id).toBe(first.id);
+    const first = await manager.open("fix-login-3f2a");
+    expect((await manager.open("fix-login-3f2a")).id).toBe(first.id);
     expect(ptys).toHaveLength(1);
   });
 
-  it("refuses an unknown agent and a worktree that is not there", () => {
-    const { manager, ptys } = setup();
-    expect(() => manager.open("nobody")).toThrow("no agent nobody");
-    expect(() => manager.open("no-dir-1a2b")).toThrow("/nowhere is not a directory");
+  it("refuses an unknown agent at once", async () => {
+    const { manager, ptys, timers } = setup();
+    await expect(manager.open("nobody")).rejects.toThrow("no agent nobody");
+    expect(timers).toHaveLength(0);
     expect(ptys).toHaveLength(0);
   });
 
-  it("passes input and sizes to the shell, and pushes its output", () => {
+  it("waits for a worktree that is still being made, then opens the shell in it", async () => {
+    const { manager, ptys, timers, elapse, missing } = setup();
+    const cwd = AGENTS["fix-login-3f2a"].cwd!;
+    missing.add(cwd);
+
+    const opening = manager.open("fix-login-3f2a");
+    await settled();
+    expect(timers.map((timer) => timer.ms)).toEqual([WORKTREE_POLL_MS]);
+    expect(ptys).toHaveLength(0);
+
+    missing.delete(cwd);
+    await elapse();
+    expect(await opening).toMatchObject({ agentId: "fix-login-3f2a", exited: false });
+    expect(ptys).toHaveLength(1);
+    expect(ptys[0].options.cwd).toBe(cwd);
+  });
+
+  it("gives two opens during the wait one shell", async () => {
+    const { manager, ptys, elapse, missing } = setup();
+    const cwd = AGENTS["fix-login-3f2a"].cwd!;
+    missing.add(cwd);
+
+    const first = manager.open("fix-login-3f2a");
+    const second = manager.open("fix-login-3f2a");
+    await settled();
+    missing.delete(cwd);
+    await elapse();
+
+    expect((await first).id).toBe((await second).id);
+    expect(ptys).toHaveLength(1);
+  });
+
+  it("refuses a worktree that is not there by the end of the wait", async () => {
+    const { manager, ptys, timers, elapse } = setup();
+    const refused = expect(manager.open("no-dir-1a2b")).rejects.toThrow(
+      "/nowhere is not a directory yet: its worktree may still be being created",
+    );
+    let waited = 0;
+    await settled();
+    while (timers.length > 0) {
+      waited += timers.reduce((sum, timer) => sum + timer.ms, 0);
+      await elapse();
+    }
+    await refused;
+    expect(waited).toBe(WORKTREE_WAIT_MS);
+    expect(ptys).toHaveLength(0);
+  });
+
+  it("passes input and sizes to the shell, and pushes its output", async () => {
     const { manager, ptys, data } = setup();
-    const { id } = manager.open("fix-login-3f2a");
+    const { id } = await manager.open("fix-login-3f2a");
 
     manager.write(id, "pwd\r");
     manager.resize(id, 120, 40);
@@ -166,9 +218,9 @@ describe("TerminalManager", () => {
     expect(data).toEqual([[id, "/work/my-app\r\n"]]);
   });
 
-  it("keeps the latest output for a renderer that comes back", () => {
+  it("keeps the latest output for a renderer that comes back", async () => {
     const { manager, ptys } = setup();
-    const { id } = manager.open("fix-login-3f2a");
+    const { id } = await manager.open("fix-login-3f2a");
     ptys[0].emit("a".repeat(SCROLLBACK_LIMIT));
     ptys[0].emit("tail");
 
@@ -178,27 +230,27 @@ describe("TerminalManager", () => {
     expect(scrollback.endsWith("tail")).toBe(true);
   });
 
-  it("drops whole lines when the output outgrows the limit", () => {
+  it("drops whole lines when the output outgrows the limit", async () => {
     const { manager, ptys } = setup();
-    const { id } = manager.open("fix-login-3f2a");
+    const { id } = await manager.open("fix-login-3f2a");
     ptys[0].emit("\x1b[31m" + "a".repeat(SCROLLBACK_LIMIT) + "\x1b[0m\r\n");
     ptys[0].emit("next line\r\n");
 
     expect(manager.attach(id)).toBe("next line\r\n");
   });
 
-  it("starts a replay without newlines at an escape sequence, not inside one", () => {
+  it("starts a replay without newlines at an escape sequence, not inside one", async () => {
     const { manager, ptys } = setup();
-    const { id } = manager.open("fix-login-3f2a");
+    const { id } = await manager.open("fix-login-3f2a");
     ptys[0].emit("\x1b[2J" + "a".repeat(SCROLLBACK_LIMIT));
     ptys[0].emit("\x1b[Hredrawn");
 
     expect(manager.attach(id)).toBe("\x1b[Hredrawn");
   });
 
-  it("raises attention on a notification and clears it once seen", () => {
+  it("raises attention on a notification and clears it once seen", async () => {
     const { manager, ptys } = setup();
-    const { id } = manager.open("fix-login-3f2a");
+    const { id } = await manager.open("fix-login-3f2a");
 
     ptys[0].emit("done\x1b]9;Build finished\x07");
     expect(manager.list()[0].attention).toBe("Build finished");
@@ -207,13 +259,13 @@ describe("TerminalManager", () => {
     expect(manager.list()[0].attention).toBeNull();
   });
 
-  it("records the shell's exit, starts anew on the next open, and closes", () => {
+  it("records the shell's exit, starts anew on the next open, and closes", async () => {
     const { manager, ptys } = setup();
-    const first = manager.open("fix-login-3f2a");
+    const first = await manager.open("fix-login-3f2a");
     ptys[0].end(130);
     expect(manager.list()).toEqual([{ ...first, exited: true, exitCode: 130 }]);
 
-    const second = manager.open("fix-login-3f2a");
+    const second = await manager.open("fix-login-3f2a");
     expect(second.id).not.toBe(first.id);
     expect(manager.list().map((t) => t.id)).toEqual([second.id]);
 
@@ -222,9 +274,9 @@ describe("TerminalManager", () => {
     expect(manager.list()).toEqual([]);
   });
 
-  it("kills every shell when the app quits", () => {
+  it("kills every shell when the app quits", async () => {
     const { manager, ptys } = setup();
-    manager.open("fix-login-3f2a");
+    await manager.open("fix-login-3f2a");
     manager.closeAll();
     expect(ptys[0].killed).toBe(true);
     expect(manager.list()).toEqual([]);
@@ -252,11 +304,11 @@ describe("TerminalManager take-over", () => {
 
   it("keeps a take-over apart from the agent's shell", async () => {
     const { manager } = setup();
-    const shell = manager.open("fix-login-3f2a");
+    const shell = await manager.open("fix-login-3f2a");
     const taken = await manager.takeOver("fix-login-3f2a");
     expect(taken.id).not.toBe(shell.id);
     expect((await manager.takeOver("fix-login-3f2a")).id).toBe(taken.id);
-    expect(manager.open("fix-login-3f2a").id).toBe(shell.id);
+    expect((await manager.open("fix-login-3f2a")).id).toBe(shell.id);
   });
 
   it("hands back once when the CLI exits", async () => {
@@ -352,7 +404,7 @@ describe("TerminalManager take-over", () => {
   it("hands back every take-over before the app quits", async () => {
     const { manager, ptys, driver } = setup();
     await manager.takeOver("fix-login-3f2a");
-    manager.open("fix-login-3f2a");
+    await manager.open("fix-login-3f2a");
 
     const quit = manager.closeAll();
     await settled();
