@@ -83,7 +83,7 @@ jobs:
         # macOS with the extras (pyobjc and pywebview install without a display); Linux
         # without: there `app` is PyQt6 and Qt WebEngine, which no test needs.
         # macOS runs only where code reaches main (pushes to main, PRs into main): macOS
-        # runners are scarce, and a queued job must not hold up issue PRs into task branches.
+        # runners are scarce, and a queued job must not hold up issue PRs into next.
         include: ${{ fromJSON((github.event_name == 'push' || github.base_ref == 'main') && '[{"os":"ubuntu-latest","sync":"uv sync --locked"},{"os":"macos-latest","sync":"uv sync --locked --extra app --extra menubar"}]' || '[{"os":"ubuntu-latest","sync":"uv sync --locked"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
