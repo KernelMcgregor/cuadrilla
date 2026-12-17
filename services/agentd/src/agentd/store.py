@@ -413,8 +413,16 @@ AGENTS_ADDED = (
     ("plan_state", "TEXT"),
     ("workflow", "TEXT"),
 )
-# decisions columns added after its first version (decisions.py, plans.py).
-DECISIONS_ADDED = (("kind", "TEXT"), ("plan_path", "TEXT"))
+# decisions columns added after its first version (decisions.py, plans.py). A question card
+# (several questions in one decision) keeps all of them in `questions` and their answers in
+# `answers` (JSON lists); the first question stays in question/options/recommendation, so
+# older code shows it. NULL in both for a decision of one question.
+DECISIONS_ADDED = (
+    ("kind", "TEXT"),
+    ("plan_path", "TEXT"),
+    ("questions", "TEXT"),
+    ("answers", "TEXT"),
+)
 # notices columns added after its first version (desktop.py). route: whom the notice is left
 # to ('window', 'helper', 'page', 'banner', 'waiting'; 'osascript' or 'linux' when shown at
 # once, 'quiet' when the environment says nothing is shown; both claimed at once; NULL:

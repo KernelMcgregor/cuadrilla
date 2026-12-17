@@ -36,6 +36,16 @@ export interface DecisionRecord {
   created_at: string;
   /** `plan`: a plan review; null: a question. */
   kind: string | null;
+  /** Every question, the first one included; several for a question card. Older agentd: none. */
+  questions?: DecisionQuestion[];
+  /** One answer per question once answered. */
+  answers?: string[];
+}
+
+export interface DecisionQuestion {
+  question: string;
+  options: string[];
+  recommendation: string | null;
 }
 
 export interface SessionAgent {

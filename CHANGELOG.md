@@ -13,6 +13,10 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   project's earlier answers (its `## Workflow` section lists the last 10) and asks only what
   they leave open; a question you answered before in the project gets your earlier answer
   back instead of a new decision ([agents.md](docs/agents.md#decisions)).
+- Question cards. An agent can put up to six questions, each with options, on one decision
+  (`request_decision`'s `more`); you answer them together in the dashboard's Decisions window
+  or with `openfleet decide ID ANSWER...`, and the agent gets every answer in one message. The
+  desktop app's Session panel shows each question with its answer.
 - Agents read memory. Every agent's system prompt lists the memory entries that apply to it,
   each with the date it was last validated: user memory and its project's project and private
   memory, entries with `paths` only for agents whose owned paths they match. Private wins over

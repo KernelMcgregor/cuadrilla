@@ -201,15 +201,22 @@ class Orchestrator:
     def request_decision(
         self, agent_id: str, question: Any, options: Any = None, recommendation: Any = None
     ) -> decisions.Decision:
-        """Record an open decision; or, when the owner has answered the same question in the
-        agent's project, return that answered decision and record nothing (no re-asking)."""
+        """Record an open decision of one question; or, when the owner has answered the same
+        question in the agent's project, return that answered decision (ask_owner)."""
+        asked = self.ask_owner(agent_id, [decisions.item(question, options, recommendation)])
+        if asked.decision is not None:
+            return asked.decision
+        earlier = decisions.get(self.store, asked.earlier[0].decision)
+        assert earlier is not None
+        return earlier
+
+    def ask_owner(self, agent_id: str, questions: Any) -> decisions.Asked:
+        """Record an open decision of the questions (a card: decisions.check_card), leaving
+        out each one the owner has answered before in the agent's project (no re-asking);
+        with none left, nothing is recorded."""
         agent = self.agent(agent_id)
         try:
-            checked, _, _ = decisions.check(question, options, recommendation)
-            earlier = decisions.earlier_answer(self.store, agent.project, checked)
-            if earlier is not None:
-                return earlier
-            return decisions.record(self.store, agent, question, options, recommendation)
+            return decisions.ask(self.store, agent, questions)
         except ValueError as exc:
             raise OrchestratorError(str(exc)) from None
 
@@ -267,6 +274,10 @@ class Orchestrator:
         asked = decisions.get(self.store, decision_id)
         prepare = None
         if asked is not None and asked.kind == plans.KIND:
+            if isinstance(answer, list):  # the command line gives a list of answers
+                if len(answer) != 1:
+                    raise OrchestratorError("a plan review takes one answer")
+                answer = answer[0]
 
             def prepare(_: decisions.Decision, agent: Agent, given: Any) -> Any:
                 return plans.prepare(self.store, agent, given)
