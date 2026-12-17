@@ -178,24 +178,28 @@ def workflow_of(store: Store, agent: Agent) -> workflows.Workflow | None:
 
 def brief(store: Store, agent: Agent) -> str:
     """The system prompt section on the agent's task's workflow: for its lead the gates and
-    the finish, for an agent that may not commit (commits_refused) that rule; "" for any
-    other agent. Raises WorkflowError for a lead whose workflow does not load."""
+    the finish; for the task's other agents how they ask (member_questions) and, for one that
+    may not commit (commits_refused), that rule; "" for an agent in no task. Raises
+    WorkflowError for a lead whose workflow does not load."""
     lead = lead_of(store, agent) if agent.project else None
     if lead is None:
         return ""
     if lead != agent:
-        if not commits_refused(store, agent):
-            return ""
-        return (
-            f"## Workflow `{lead.workflow or DEFAULT}`\n"
-            "- Commits: your lead commits this task's work. Leave your changes uncommitted"
-            " and tell your lead they are ready."
-        )
+        lines = [f"## Workflow `{lead.workflow or DEFAULT}`", member_questions(store, agent, lead)]
+        if commits_refused(store, agent):
+            lines.append(
+                "- Commits: your lead commits this task's work. Leave your changes uncommitted"
+                " and tell your lead they are ready."
+            )
+        return "\n".join(lines)
     workflow = workflow_of(store, agent)
     if workflow is None:
         return ""
     gates, finish = Gates.of(workflow.gates), Finish.of(workflow.finish)
     questions = (
+        "first check your memory, `.knowledge/` and the earlier answers (below, when there"
+        " are any), and ask only what they leave open; "
+    ) + (
         "ask the user what the plan needs with request_decision and wait for the answers"
         if gates.questions == WAIT
         else "do not wait for answers: decide, and write each assumption you made under"
@@ -231,6 +235,29 @@ def brief(store: Store, agent: Agent) -> str:
         f"- Commits: {commits}.\n"
         f"- Pull request: {pr}.\n"
         f"- Knowledge base: {curator}."
+    )
+
+
+def member_questions(store: Store, agent: Agent, lead: Agent) -> str:
+    """The Questions line of a task agent that is not its lead: it asks its parent (the lead,
+    usually), which answers or forwards the question to the owner; `gates.questions` says
+    whether it waits for the answer. A workflow that does not load: it waits."""
+    try:
+        workflow = workflow_of(store, agent)
+        gate = Gates.of(workflow.gates).questions if workflow else WAIT
+    except workflows.WorkflowError:
+        gate = WAIT
+    parent = agent.parent_id or lead.id
+    whom = f"your lead `{parent}`" if parent == lead.id else f"your parent `{parent}`"
+    then = (
+        "then end your turn: the answer starts your next one"
+        if gate == WAIT
+        else "do not wait for the answer: go on with the assumption you would make, and name"
+        " it in your result"
+    )
+    return (
+        f"- Questions: first check your memory and `.knowledge/`; ask {whom} with a blocking"
+        f" post_message what they leave open, all in one message; {then}."
     )
 
 

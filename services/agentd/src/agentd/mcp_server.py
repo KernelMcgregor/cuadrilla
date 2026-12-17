@@ -16,7 +16,7 @@ import anyio
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 
-from . import board, capabilities, messages, providers, roles
+from . import board, capabilities, decisions, messages, providers, roles
 from .core.access import Caller
 from .core.delivery import delivery_floor as _delivery_floor  # noqa: F401 (old import path)
 from .core.delivery import wait_for_agents as _wait  # noqa: F401 (old import path)
@@ -525,6 +525,10 @@ DECISION_NEXT = (
     "the owner's answer arrives as a user message; continue with whatever does not depend"
     " on it (withdraw_decision if it is no longer needed)"
 )
+ANSWERED_NEXT = (
+    "the owner answered this question before in this project: go on with that answer; ask"
+    " again only if something changed, and say what"
+)
 
 
 @server.tool()
@@ -533,11 +537,14 @@ def request_decision(
     options: list[str] | None = None,
     recommendation: str | None = None,
     item: int = 0,
+    more: list[dict[str, Any]] | None = None,
+    for_message: int = 0,
 ) -> dict[str, Any]:
     """Ask the owner for a decision only they can make; it waits in their decisions list.
     `question` at most 500 chars; `options` up to 6 short choices (they may also answer
     freely); `recommendation`: what you would choose and why, in a sentence. `item`: the
-    board item it blocks."""
+    board item it blocks. `more`: up to 5 more questions alike, answered together.
+    `for_message`: a team message you forward; its sender gets the answer too."""
     orch = _orch()
     access = Caller.from_env(orch)
     caller = access.agent()
@@ -548,13 +555,20 @@ def request_decision(
         )
     if item:
         access.project(orch.board_item(item).project)  # a lead stays within its project
-    decision = orch.request_decision(caller.id, question, options, recommendation)
-    if item:
-        orch.link_decision(item, decision.id, actor=_actor(access))
-    return {"decision_id": decision.id, "next": DECISION_NEXT}
+    first = decisions.item(question, options, recommendation)
+    asked = orch.ask_owner(caller.id, [first, *(more or [])], for_message or None)
+    reply: dict[str, Any] = {}
+    if asked.decision is not None:
+        if item:
+            orch.link_decision(item, asked.decision.id, actor=_actor(access))
+        reply["decision_id"] = asked.decision.id
+    if asked.earlier:  # asked before in the project: not asked again
+        reply["already_answered"] = [vars(each) for each in asked.earlier]
+    reply["next"] = DECISION_NEXT if asked.decision is not None else ANSWERED_NEXT
+    return reply
 
 
-_lean("request_decision", "item")
+_lean("request_decision", "item", "more", "for_message")
 
 
 @server.tool(structured_output=False)

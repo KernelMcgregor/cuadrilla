@@ -201,10 +201,27 @@ class Orchestrator:
     def request_decision(
         self, agent_id: str, question: Any, options: Any = None, recommendation: Any = None
     ) -> decisions.Decision:
+        """Record an open decision of one question; or, when the owner has answered the same
+        question in the agent's project, return that answered decision (ask_owner)."""
+        asked = self.ask_owner(agent_id, [decisions.item(question, options, recommendation)])
+        if asked.decision is not None:
+            return asked.decision
+        earlier = decisions.get(self.store, asked.earlier[0].decision)
+        assert earlier is not None
+        return earlier
+
+    def ask_owner(
+        self, agent_id: str, questions: Any, for_message: int | None = None
+    ) -> decisions.Asked:
+        """Record an open decision of the questions (a card: decisions.check_card), leaving
+        out each one the owner has answered before in the agent's project (no re-asking);
+        with none left, nothing is recorded. `for_message`: a team message the agent received
+        and forwards; its sender gets the answer too (answer_decision)."""
+        agent = self.agent(agent_id)
+        if for_message:
+            bus.forwardable(self, agent, for_message)
         try:
-            return decisions.record(
-                self.store, self.agent(agent_id), question, options, recommendation
-            )
+            return decisions.ask(self.store, agent, questions, for_message or None)
         except ValueError as exc:
             raise OrchestratorError(str(exc)) from None
 
@@ -262,10 +279,18 @@ class Orchestrator:
         asked = decisions.get(self.store, decision_id)
         prepare = None
         if asked is not None and asked.kind == plans.KIND:
+            if isinstance(answer, list):  # the command line gives a list of answers
+                if len(answer) != 1:
+                    raise OrchestratorError("a plan review takes one answer")
+                answer = answer[0]
 
             def prepare(_: decisions.Decision, agent: Agent, given: Any) -> Any:
                 return plans.prepare(self.store, agent, given)
 
+        # A forwarded question (ask_owner's for_message): its asker gets the answer too.
+        forwarded = messages.get(self.store, asked.for_message) if asked else None
+        asker = self.store.get_agent(forwarded.sender_id) if forwarded else None
+        note = f"Passed on to {asker.id} (its message {forwarded.id})." if asker else None
         try:
             decision, run_id = decisions.answer(
                 self.store,
@@ -273,9 +298,13 @@ class Orchestrator:
                 answer,
                 lambda agent_id, text: self.send(agent_id, text).id,
                 prepare,
+                note,
             )
         except ValueError as exc:
             raise OrchestratorError(str(exc)) from None
+        if forwarded is not None and asker is not None:
+            with contextlib.suppress(OrchestratorError):  # gone meanwhile: the lead has it
+                bus.pass_on(self, forwarded, decisions.message(decision, decision.answers))
         return {"decision": decision.to_dict(), "agent_id": decision.agent_id, "run_id": run_id}
 
     def review_plan(

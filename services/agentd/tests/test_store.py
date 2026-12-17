@@ -300,7 +300,13 @@ def test_a_master_era_database_gets_every_new_table_and_column(tmp_path: Path) -
     assert "first_context_tokens" in columns(path, "run_usage")
     assert "provider_sessions" in columns(path, "agents")
     assert columns(path, "agents")[-1] == "workflow"
-    assert columns(path, "decisions")[-2:] == ["kind", "plan_path"]
+    assert columns(path, "decisions")[-5:] == [
+        "kind",
+        "plan_path",
+        "questions",
+        "answers",
+        "for_message",
+    ]
     assert columns(path, "run_meta")[-1] == "capabilities"
     assert store.get_agent("a-1").capabilities is None and store.meta(1).capabilities is None
     assert store.provider_sessions("a-1") == {}
@@ -385,6 +391,9 @@ def test_a_decisions_table_from_before_plan_review_gets_its_columns(tmp_path: Pa
     store = Store(path)
     Store(path)  # a second open changes nothing
 
-    assert columns(path, "decisions")[-2:] == ["kind", "plan_path"]
+    added = ["kind", "plan_path", "questions", "answers", "for_message"]
+    assert columns(path, "decisions")[-5:] == added
     old = decisions.get(store, 1)
     assert old is not None and old.kind is None and old.plan_path is None
+    assert old.questions == [{"question": "q?", "options": [], "recommendation": None}]
+    assert old.answers == [] and old.for_message is None

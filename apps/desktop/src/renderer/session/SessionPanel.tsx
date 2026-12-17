@@ -273,23 +273,45 @@ function Bus({
 }
 
 function Decision({ decision }: { decision: DecisionRecord }) {
+  const card = decision.questions ?? [];
   return (
     <li className="decision" data-state={decision.state}>
       <span className="when">
         {decision.kind === "plan" ? "Plan review" : "Asked you"} · {clock(decision.created_at)}
         <span className="note">{decision.state}</span>
       </span>
-      <div className="body">{decision.question}</div>
-      {decision.options.length > 0 && (
-        <ul className="options">
-          {decision.options.map((option) => (
-            <li key={option} data-recommended={option === decision.recommendation}>
-              {option}
+      {card.length > 1 ? (
+        <ol className="questions">
+          {card.map((asked, n) => (
+            <li key={n}>
+              <div className="body">{asked.question}</div>
+              <Options options={asked.options} recommended={asked.recommendation} />
+              {decision.answers?.[n] !== undefined && (
+                <div className="answer">Answer: {decision.answers[n]}</div>
+              )}
             </li>
           ))}
-        </ul>
+        </ol>
+      ) : (
+        <>
+          <div className="body">{decision.question}</div>
+          <Options options={decision.options} recommended={decision.recommendation} />
+          {decision.answer !== null && <div className="answer">Answer: {decision.answer}</div>}
+        </>
       )}
-      {decision.answer !== null && <div className="answer">Answer: {decision.answer}</div>}
     </li>
+  );
+}
+
+function Options({ options, recommended }: { options: string[]; recommended: string | null }) {
+  if (options.length === 0) return null;
+  return (
+    <ul className="options">
+      {options.map((option) => (
+        <li key={option} data-recommended={option === recommended}>
+          {option}
+        </li>
+      ))}
+    </ul>
   );
 }

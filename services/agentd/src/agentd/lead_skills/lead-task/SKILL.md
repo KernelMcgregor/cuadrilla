@@ -13,8 +13,10 @@ where it and this skill differ, the workflow wins.
 2. Read the knowledge base (`.knowledge/map.md` and what it points to for the code involved)
    and check your memory for this project's earlier decisions and corrections.
 3. Read the code the task touches until you can name the files that will change.
-4. List what the goal leaves open. Ask or assume, as the Workflow section's "Questions" line
-   says; either way each question goes under `## Questions and answers` in your plan.
+4. List what the goal leaves open. Strike what your memory, the knowledge base or the
+   Workflow section's "Earlier answers" already settle; never ask those again. Ask or assume
+   the rest, as the "Questions" line says; either way each question goes under
+   `## Questions and answers` in your plan, with the answer or where it came from.
 
 ## Size the task
 

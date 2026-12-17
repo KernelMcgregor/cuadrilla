@@ -413,13 +413,14 @@ openfleet board show ITEM_ID
 openfleet board link ITEM_ID DECISION_ID [--remove]
 
 openfleet decisions [--all|-a]
-openfleet decide DECISION_ID ANSWER
+openfleet decide DECISION_ID ANSWER...
 ```
 
 States: `idea`, `ready`, `in_progress`, `done`. `openfleet board` without `-p` lists every
 project's board. In `board edit`, `""` clears `--agent` or `--branch`. `board rm` deletes an
 item for good, with its history and decision links, after a question (`--yes` skips it).
-`decide` takes an option number or free text. `board dispatch` prints a `note: …` line when it
+`decide` takes an option number or free text, one per question for a card of several
+([agents.md](agents.md#decisions)). `board dispatch` prints a `note: …` line when it
 created a project's lead on a fallback provider
 ([providers.md](providers.md#how-a-provider-is-chosen)). `--live`, `show`, `link` and
 dispatching named items:

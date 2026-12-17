@@ -2002,8 +2002,10 @@ function decisionItem(d) {
   const since = el('span', 'since', ago(d.created_at)); since.dataset.since = d.created_at;
   since.title = new Date(d.created_at).toLocaleString();
   head.append(el('span', 'chip', d.project || 'no project'), agent, el('span', '', `#${d.id}`), since);
-  item.append(head, el('p', 'question', d.question));
+  item.append(head);
   if (AGENT_NOTES[d.agent_state]) item.append(el('p', 'note', AGENT_NOTES[d.agent_state]));
+  if ((d.questions || []).length > 1) return cardItem(d, item);
+  item.append(el('p', 'question', d.question));
   if (d.recommendation) item.append(el('p', 'recommendation', `Recommends: ${d.recommendation}`));
   const form = el('form', 'answer'), input = el('input', 'input'), send = el('button', 'btn primary', 'Answer');
   const controls = [input, send];
@@ -2024,6 +2026,46 @@ function decisionItem(d) {
     if (input.value.trim()) answerDecision(d, input.value.trim(), controls);
   };
   form.append(input, send);
+  item.append(form);
+  return item;
+}
+// A question card: every question with its options and an answer of its own; an option fills
+// in that answer (it sends nothing), and one Answer button sends them all, one per question.
+function cardItem(d, item) {
+  const form = el('form', 'answer card'), send = el('button', 'btn primary', 'Answer all');
+  const inputs = [], controls = [send];
+  d.questions.forEach((asked, index) => {
+    const block = el('div', 'card-question');
+    block.append(el('p', 'question', `${index + 1}. ${asked.question}`));
+    if (asked.recommendation) block.append(el('p', 'recommendation', `Recommends: ${asked.recommendation}`));
+    const input = el('input', 'input');
+    input.placeholder = asked.options.length ? 'Pick an option or answer in your own words…' : 'Your answer…';
+    input.setAttribute('aria-label', `Answer to question ${index + 1} of decision ${d.id}`);
+    input.autocomplete = 'off';
+    if (asked.options.length) {
+      const list = el('div', 'options');
+      const choices = asked.options.map((option, n) => {
+        const choice = button('', '', `${n + 1}. ${option}`, () => {
+          input.value = option;
+          for (const other of choices) other.classList.toggle('chosen', other === choice);
+        });
+        choice.type = 'button'; choice.title = 'Answer with this option';
+        return choice;
+      });
+      input.oninput = () => choices.forEach((choice, n) => choice.classList.toggle('chosen', asked.options[n] === input.value));
+      controls.push(...choices); list.append(...choices); block.append(list);
+    }
+    inputs.push(input); controls.push(input); block.append(input);
+    form.append(block);
+  });
+  form.onsubmit = event => {
+    event.preventDefault();
+    const answers = inputs.map(input => input.value.trim());
+    const missing = answers.findIndex(answer => !answer);
+    if (missing >= 0) { toast(`Answer question ${missing + 1} too`, true); inputs[missing].focus(); return; }
+    answerDecision(d, answers, controls);
+  };
+  form.append(send);
   item.append(form);
   return item;
 }
@@ -2059,7 +2101,7 @@ async function showWantedDecision() {
 async function answerDecision(d, answer, controls) {
   for (const control of controls) control.disabled = true;
   try {
-    await call(`/api/decisions/${d.id}/answer`, { answer });
+    await call(`/api/decisions/${d.id}/answer`, Array.isArray(answer) ? { answers: answer } : { answer });
     toast(`Answer sent to ${d.agent_name}`);
   } catch (error) {
     toast(error.message, true);
