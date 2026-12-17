@@ -21,6 +21,7 @@ from .models import ACTIVE
 from .store import Store, now
 
 QUEUED, BLOCKING = "queued", "blocking"
+USER = "user"  # the sender of a message the owner queues for an agent (the Session panel)
 MODES = (QUEUED, BLOCKING)
 # The bus's defaults and safe bounds; a task's workflow sets its own within them
 # (task_workflow.Messaging). The cap is a body's characters, the budget the blocking messages
@@ -223,6 +224,18 @@ def involving(conn: sqlite3.Connection, agent_id: str, since: str) -> list[Messa
         " AND withdrawn_at IS NULL ORDER BY id",
         (agent_id, agent_id, since),
     ).fetchall()
+    return [Message.from_row(row) for row in rows]
+
+
+def of_agent(store: Store, agent_id: str, limit: int) -> list[Message]:
+    """The latest `limit` messages the agent sent or received, oldest first, delivered and
+    withdrawn ones too."""
+    with store.connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM (SELECT * FROM messages WHERE sender_id = ? OR recipient_id = ?"
+            " ORDER BY id DESC LIMIT ?) ORDER BY id",
+            (agent_id, agent_id, limit),
+        ).fetchall()
     return [Message.from_row(row) for row in rows]
 
 

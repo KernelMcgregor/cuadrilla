@@ -24,11 +24,15 @@ from .core import (
     lifecycle,
     memories,
     reads,
+    skill_list,
+    takeover,
     upgrade,
     views,
+    workflow_editor,
 )
 from .core import archive as archiving
 from .core import code_view as code_views
+from .core import ledger as ledgers
 from .core import mcp as mcp_entries
 from .core import notices as notice_reads
 from .core import setup as agent_setup
@@ -186,6 +190,11 @@ class Orchestrator:
         the caller is ending a run and must not fail because of this."""
         lifecycle.run_ended(self.store, run_id, agent_id, self._launch, recheck)
 
+    # -- take-over (core/takeover.py) -------------------------------------
+
+    take_over = takeover.take_over
+    hand_back = takeover.hand_back
+
     # -- decisions (decisions.py) -----------------------------------------
 
     def request_decision(
@@ -219,6 +228,10 @@ class Orchestrator:
             with contextlib.suppress(OrchestratorError):  # removed meanwhile: still withdrawn
                 self.send(requester.id, decisions.withdrawn_message(decision, agent_id))
         return decision
+
+    def agent_decisions(self, agent_id: str) -> list[decisions.Decision]:
+        """The decisions the agent asked for, open and closed, oldest first."""
+        return decisions.asked_by(self.store, agent_id)
 
     def list_decisions(self, closed: bool = False) -> list[dict[str, Any]]:
         """Open decisions (with `closed` all), each with the requesting agent's display
@@ -316,6 +329,18 @@ class Orchestrator:
         except ValueError as exc:
             raise OrchestratorError(str(exc)) from None
 
+    def queue_message(self, agent_id: str, body: Any) -> messages.Message:
+        """The owner's message to the agent, read at its next turn without starting one
+        (core/delivery.py). Raises KeyError for an unknown agent."""
+        agent = self.agent(agent_id)
+        return self.post_message(
+            messages.USER,
+            agent.id,
+            body,
+            project=agent.project,
+            team_lead_id=access.team_lead(self, agent),
+        )
+
     def inbox(self, recipient_id: str) -> list[messages.Message]:
         return messages.undelivered(self.store, recipient_id)
 
@@ -327,6 +352,10 @@ class Orchestrator:
 
     def team_messages(self, team_lead_id: str) -> list[messages.Message]:
         return messages.team_listing(self.store, team_lead_id)
+
+    def agent_messages(self, agent_id: str) -> list[messages.Message]:
+        """The latest messages the agent sent or received (its session), oldest first."""
+        return messages.of_agent(self.store, agent_id, views.SESSION_MESSAGES)
 
     # -- the bus as agents use it (core/bus.py) ----------------------------
 
@@ -481,6 +510,16 @@ class Orchestrator:
         except workflow_files.WorkflowError as exc:
             raise OrchestratorError(str(exc)) from None
 
+    # the IDE's workflow editor (core/workflow_editor.py)
+    workflow_list = workflow_editor.workflow_list
+    workflow_schema = workflow_editor.workflow_schema
+    workflow_check = workflow_editor.workflow_check
+    workflow_save = workflow_editor.workflow_save
+
+    # -- the skill registry with each skill's usage (core/skill_list.py) --
+
+    skill_list = skill_list.skill_list
+
     # -- settings (core/setup.py) ----------------------------------------
 
     settings = agent_setup.stored_settings
@@ -556,6 +595,11 @@ class Orchestrator:
     budget_list = costs.budget_list
     set_budget = costs.set_budget
     remove_budget = costs.remove_budget
+
+    # -- the token ledger (core/ledger.py) ----------------------------------
+
+    ledger = ledgers.ledger
+    set_weekly_limit = ledgers.set_weekly_limit
 
     # -- notices: pages, openfleet's window and posting process (core/notices.py) --
 

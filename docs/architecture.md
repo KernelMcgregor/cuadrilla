@@ -121,7 +121,9 @@ services/agentd/src/agentd/
     app.py           the page and the JSON API, with the guards against other origins
     board_api.py     the JSON API of the board view across projects
     code_api.py      the JSON API of the code view of an agent's worktree (read-only)
+    live.py          `/api/live`: the state and an agent's new events, pushed as server-sent events
     memory_api.py    the JSON API of the memory window: list, edit, validate, delete
+    workflow_api.py  the JSON API of the IDE's workflow editor: list, schema, check, save
     serve.py         running the dashboard server, shared by `openfleet web` and `openfleet app`
   gui/             `openfleet app`: the window (window.py), finding a running server (locate.py),
                    the launcher (launcher.py), notifications posted by openfleet itself
@@ -152,6 +154,8 @@ services/agentd/src/agentd/
     board_git.py     the cached git state of the board items' branches
     code_view.py     an agent's worktree, read-only: changed files, patches, files, contents
     memories.py      memory as the owner sees it: entries with their flags, edit, delete
+    skill_list.py    a project's skill registry with each skill's usage, for the IDE
+    workflow_editor.py  workflow files for the IDE's editor: listing, checking, saving
     state.py         backups of the state: making, listing and restoring them
     costs.py         cost reports from the recorded usage; budgets, their warnings and
                      the opt-in hard stop

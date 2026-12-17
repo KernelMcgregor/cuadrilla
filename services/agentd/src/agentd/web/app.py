@@ -45,7 +45,7 @@ from ..settings import (
     ROLE_MODELS,
     TIERS,
 )
-from . import board_api, code_api, memory_api
+from . import board_api, code_api, live, memory_api, workflow_api
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
@@ -221,6 +221,9 @@ def list_providers(orch: Orchestrator, request: Request, body: dict) -> dict[str
 
 
 def events(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """The agent's detail and events (the latest 400, or those after `?after=`), with what
+    its session shows besides: the latest bus messages it sent or received, and the decisions
+    it asked for."""
     agent = orch.agent(request.path_params["agent_id"])
     after = int(request.query_params.get("after", 0))
     rows = orch.events(agent.id, after=after, tail=None if after else 400)
@@ -239,10 +242,9 @@ def events(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
             # whose team thread its messages are in (/api/teams/<id>/messages); null: none
             "team_lead": orch.team_lead_of(agent),
         },
-        "events": [
-            {"id": e.id, "run_id": e.run_id, "ts": e.ts, "kind": e.kind, "text": e.text}
-            for e in rows
-        ],
+        "events": event_rows(rows),
+        "messages": [message.to_dict() for message in orch.agent_messages(agent.id)],
+        "decisions": [decision.to_dict() for decision in orch.agent_decisions(agent.id)],
     }
 
 
@@ -256,6 +258,43 @@ def team_messages(orch: Orchestrator, request: Request, body: dict) -> dict[str,
     """Every message of the lead's team, oldest first, delivered and withdrawn ones too."""
     lead = orch.agent(request.path_params["lead_id"])
     return {"lead_id": lead.id, "messages": [m.to_dict() for m in orch.team_messages(lead.id)]}
+
+
+def event_rows(rows: list[Any]) -> list[dict[str, Any]]:
+    return [
+        {"id": e.id, "run_id": e.run_id, "ts": e.ts, "kind": e.kind, "text": e.text} for e in rows
+    ]
+
+
+async def live_state(request: Request) -> Response:
+    """`/api/live`: the state, and with `?agent=` that agent's new events, pushed as
+    server-sent events (live.py). One facade for the whole stream: its ticks run one at a
+    time, and each opens its own database connection."""
+    orch = Orchestrator()
+
+    def snapshot() -> dict[str, Any]:
+        return state(orch, request, {})
+
+    agent_id = request.query_params.get("agent")
+    if not agent_id:
+        return live.response(request, snapshot)
+    after = request.query_params.get("after")
+    try:
+        if after is not None and not after.isdigit():
+            raise ValueError("'after' must be an event id, 0 for all")
+        agent = await anyio.to_thread.run_sync(orch.agent, agent_id)
+        if after is None:
+            latest = await anyio.to_thread.run_sync(lambda: orch.events(agent.id, tail=1))
+            start = latest[-1].id if latest else 0
+        else:
+            start = int(after)
+    except (OrchestratorError, KeyError, ValueError) as exc:
+        return live.refused(str(exc.args[0] if exc.args else exc))
+
+    def new_events(cursor: int) -> list[dict[str, Any]]:
+        return event_rows(orch.events(agent.id, after=cursor))
+
+    return live.response(request, snapshot, agent.id, new_events, start)
 
 
 def _is_repo(path: Path) -> bool:
@@ -349,6 +388,12 @@ def message_agent(orch: Orchestrator, request: Request, body: dict) -> dict[str,
     return queued(agent_id, orch.send(agent_id, required(body, "message")).id)
 
 
+def queue_agent_message(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """The owner's message in the agent's inbox, for its next turn; it starts none."""
+    message = orch.queue_message(request.path_params["agent_id"], required(body, "message"))
+    return {"message": message.to_dict()}
+
+
 def message_orchestrator(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
     agent = orch.orchestrator()
     run = orch.send(agent.id, required(body, "message"))
@@ -411,6 +456,16 @@ def save_settings(orch: Orchestrator, request: Request, body: dict) -> dict[str,
 
 def stop_agent(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
     return {"stopped_runs": orch.stop(request.path_params["agent_id"])}
+
+
+def take_over_agent(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """Pause the agent for the desktop's terminal; returns the command to run and where."""
+    taken = orch.take_over(request.path_params["agent_id"], by="desktop")
+    return {"argv": taken.argv, "cwd": taken.cwd}
+
+
+def hand_back_agent(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    return {"handed_back": orch.hand_back(request.path_params["agent_id"])}
 
 
 def compact_agent(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
@@ -566,6 +621,35 @@ def cost(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
     return {"report": report, "budgets": orch.budget_list()}
 
 
+def get_ledger(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """The token ledger of the IDE (core/ledger.py). Read-only, and only asked for by the
+    ledger panel: never part of /api/state."""
+    return orch.ledger()
+
+
+def own_site(endpoint: Any) -> Any:
+    """Refuse a read that another site's page makes (code_api.foreign), for the reads of the
+    owner's files."""
+
+    async def guarded(request: Request) -> Any:
+        if code_api.foreign(request):
+            return JSONResponse({"error": "cross-origin request refused"}, status_code=403)
+        return await endpoint(request)
+
+    return guarded
+
+
+def list_skills(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """`?project=`: the project's skill registry with each skill's usage (core/skill_list.py),
+    for the IDE's Skills panel."""
+    return orch.skill_list(required(dict(request.query_params), "project"))
+
+
+def set_weekly_limit(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """Set the weekly limit in USD (`limit_usd`; null or absent: remove it)."""
+    return {"limit_usd": orch.set_weekly_limit(body.get("limit_usd"))}
+
+
 def move_board_item(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
     return orch.move_board_item(request.path_params["item_id"], body.get("direction")).to_dict()
 
@@ -591,6 +675,7 @@ app = Starlette(
         Route("/manifest.webmanifest", manifest),
         Route("/api/ping", ping),
         Route("/api/state", api(state)),
+        Route("/api/live", live_state),
         Route("/api/providers", api(list_providers)),
         Route("/api/browse", api(browse)),
         Mount("/static", NoCacheStatic(directory=Path(__file__).parent / "static")),
@@ -609,9 +694,12 @@ app = Starlette(
         Route("/api/capabilities", api(set_capability), methods=["POST"]),
         Route("/api/agents", api(spawn_agent), methods=["POST"]),
         Route("/api/agents/{agent_id}/messages", api(message_agent), methods=["POST"]),
+        Route("/api/agents/{agent_id}/inbox", api(queue_agent_message), methods=["POST"]),
         Route("/api/agents/{agent_id}/model", api(set_agent_model), methods=["POST"]),
         Route("/api/agents/{agent_id}/capabilities", api(set_agent_capabilities), methods=["POST"]),
         Route("/api/agents/{agent_id}/stop", api(stop_agent), methods=["POST"]),
+        Route("/api/agents/{agent_id}/takeover", api(take_over_agent), methods=["POST"]),
+        Route("/api/agents/{agent_id}/handback", api(hand_back_agent), methods=["POST"]),
         Route("/api/agents/{agent_id}/compact", api(compact_agent), methods=["POST"]),
         Route("/api/agents/{agent_id}/archive", api(archive_agent), methods=["POST"]),
         Route("/api/agents/{agent_id}/restore", api(restore_agent), methods=["POST"]),
@@ -625,6 +713,9 @@ app = Starlette(
         Route("/api/notices/{notice_id:int}/claim", api(claim_notice), methods=["POST"]),
         Route("/api/board", api(list_board)),
         Route("/api/cost", api(cost)),
+        Route("/api/ledger", api(get_ledger)),
+        Route("/api/ledger/limit", api(set_weekly_limit), methods=["POST"]),
+        Route("/api/skills", own_site(api(list_skills))),
         Route("/api/board/add", api(add_board_item), methods=["POST"]),
         Route("/api/board/dispatch", api(dispatch_board), methods=["POST"]),
         Route("/api/board/{item_id:int}", api(update_board_item), methods=["POST"]),
@@ -632,6 +723,7 @@ app = Starlette(
         *board_api.ROUTES,
         *code_api.ROUTES,
         *memory_api.ROUTES,
+        *workflow_api.ROUTES,
     ],
     middleware=[Middleware(LocalOnly)],
 )

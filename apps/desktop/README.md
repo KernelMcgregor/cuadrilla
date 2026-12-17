@@ -1,6 +1,272 @@
 # apps/desktop
 
 The desktop app: the window around the agents, with Git, terminals, a browser preview and
-memory. Nothing is here yet; it will be built on Electron
-([ADR 0002](../../docs/adr/0002-desktop-shell.md)). Until then the Python service in
-[`services/agentd`](../../services/agentd) runs everything.
+memory. It is built on Electron with a TypeScript and React UI
+([ADR 0002](../../docs/adr/0002-desktop-shell.md)). So far it is the IDE's layout, with
+placeholder panels, and a status bar that shows the health of the Python service in
+[`services/agentd`](../../services/agentd).
+
+## Running it
+
+You need what `services/agentd` needs (Python 3.14 and uv, with `uv sync` run there), plus
+Node and pnpm. From the repository's root:
+
+```sh
+pnpm install
+export ORCH_HOME="$(mktemp -d)"
+export ORCH_DESKTOP_NOTIFICATIONS=off
+export OPENFLEET_SERVICE_PORT=8790
+pnpm dev
+```
+
+Set a temporary `ORCH_HOME` and a port other than 8787 while you develop, as for the service
+([CONTRIBUTING.md](../../CONTRIBUTING.md#setup)). The app checks this: unless it is packaged, it
+refuses to start, and prints why, when either variable is unset, `ORCH_HOME` is
+`~/.orchestrator` or the port is 8787 (`src/main/settings.ts`).
+
+## The service
+
+Electron's main process supervises the service (`src/main/service.ts`):
+
+- It asks `http://127.0.0.1:<port>/api/ping` who is there. A service of the same `ORCH_HOME`
+  is used as it is, and left running when the app quits.
+- Another home's service or another program on the port is an error; the app never starts a
+  second service over it.
+- When nothing answers, it starts `uv run python -m agentd web --host 127.0.0.1 --port <port>`
+  in `services/agentd`, and stops it when the app quits.
+- It checks the service's health every two seconds. When a service it started exits or stops
+  answering, it starts a new one: at once, then after 1, 2, 4… seconds. After five failed starts
+  in a row it gives up and shows the error.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `ORCH_HOME` | `~/.orchestrator` (packaged app only) | The service's home, passed to a service the app starts |
+| `OPENFLEET_SERVICE_PORT` | `8787` (packaged app only) | The service's port on 127.0.0.1 |
+
+The UI gets the service's status from the main process over Electron's IPC (`src/preload`).
+
+The UI reaches the service through the main process too (`src/main/agentd.ts`). The page can't
+fetch it itself: its content security policy allows only its own origin, and the service
+refuses a POST whose `Origin` isn't its own address.
+
+- The main process calls the few routes the IDE uses: `GET /api/state`, `POST /api/agents`,
+  an agent's `stop`, `compact`, `archive` and `model`, its session
+  (`GET /api/agents/<id>/events`), a message to it (`messages` and `inbox`), its changed files,
+  file list and one file's patch for attachments (`code/changes`, `code/tree`, `code/patch`),
+  the ledger's, the memory's (`GET /api/memory`, `POST /api/memory/edit`, `validate` and `delete`), `GET /api/skills`,
+  and the workflow editor's (`GET /api/workflows` and `/api/workflows/schema`,
+  `POST /api/workflows/check` and `save`). It refuses any other route.
+- While the service runs, the main process reads its live state (`GET /api/live`). It sends
+  each new state to the windows and keeps the last one for a window that opens later.
+- For a window that shows an agent's session, it also reads that agent's new events
+  (`GET /api/live?agent=<id>&after=<event>`) and sends them to that window only. A window
+  watches one agent at a time; a dropped stream resumes after the last event it passed on.
+- After a dropped stream it reconnects with the last state's id. It waits the service's
+  `retry` time, doubled for each attempt in a row that brought nothing, up to 30 seconds.
+
+## The layout
+
+Three areas (`src/renderer/layout/`): tasks and issues on the left; session, terminal, preview,
+graph, pull request, skills and workflows as tabs in the centre; message bus, token ledger, questions and memory on
+the right. The side areas stack their panels, and a panel's title folds it.
+
+- Drag a splitter, or focus it and press the left and right arrow keys, to resize a side column.
+- Drag a panel's header or tab onto another panel (it lands before it) or onto an area (it
+  lands last). The panel's `⋯` menu does the same from the keyboard: earlier, later, or to
+  another area.
+- **Reset layout** in the top bar restores the default.
+
+The layout is saved per repo, 300 ms after a change, by the main process
+(`src/main/layouts.ts`): `<ORCH_HOME>/desktop/layouts/<digest>.json`, where the digest is the
+first 16 hex characters of the SHA-256 of the repo's key. The file is in the home, so a
+development run with a temporary home leaves your real layout alone. A missing, damaged or
+older file gives the default layout. Until the app can choose a repo, every layout is saved
+under the key `default`.
+
+## The Tasks panel
+
+The Tasks panel (`src/renderer/tasks/`) shows each project's agents as a tree that follows the
+live state. An agent sits under the agent that started it; one whose parent is elsewhere (the
+orchestrator, an archived agent) is at the top. Archived agents are not shown.
+
+- **Status dot:** running, waiting, done, failed or stopped. An agent shows as idle when its own
+  turn ended well but its agents still work.
+- **Model:** the one its next turn runs with.
+- **Context:** how full its conversation is, or "compacted".
+- **"Waiting on you":** a badge while it has a question open for you.
+
+A click on an agent's name opens its session in the Session panel, as **Open session** in the
+`⋯` menu does. The menu also stops the agent, compacts its conversation, archives it, changes its
+model and effort, opens its terminal, or takes it over. An empty model or effort goes back to
+the default. To archive an agent with
+unmerged work, you confirm first. While the service is not running, the tree is dimmed: it may
+be out of date.
+
+**New task** starts a task: a lead agent in a worktree of its own, branched from the base
+branch. The dialog has these fields:
+
+- **Project:** one of the registered repos. Add one with `project add` on the command line.
+- **Task:** what to do, in your own words. Issues come as a source with the Git integration.
+- **Workflow:** only the default until workflow files exist.
+- **Base branch:** starts at the project's own, and follows the project you pick until you
+  edit it.
+
+## The Session panel
+
+The Session panel (`src/renderer/session/`) shows the agent opened from the Tasks panel, as the
+service's `GET /api/agents/<id>/events` gives it (`events()` in `web/app.py`):
+
+- **Spawn record:** the skills routed to it (every skill when none were routed), the paths it
+  owns (anywhere when it owns none), and the memory entries it reads: the user memory and its
+  project's project and private memory.
+- **Session:** its prompts, replies, notifications and errors; each run of tool calls and notes
+  folded into one group that opens on a click; and the bus messages it sent or received (the
+  latest 200) and the decisions it asked for, placed by time.
+
+New events stream in while the panel is open. The messages and decisions are read again with
+each new live state. It stays at the bottom while you have not scrolled up.
+
+The composer under the session sends the agent a message:
+
+- **Queue:** into its inbox (`POST /api/agents/<id>/inbox`), from `user`, for its next turn. It
+  starts none, and shows in the session as "for its next turn" until a turn reads it.
+- **Send now** (or ⌘↩, Ctrl+Enter): a turn of its own (`POST /api/agents/<id>/messages`), after
+  the one that runs. That turn also reads the queued messages.
+
+Enter alone starts a new line. A refused message stays in the box, with the reason.
+
+**Attach** adds to the message, as chips you can remove before it goes:
+
+- **File…:** a file of the agent's worktree (as git lists it), by its path; the agent reads it
+  in its own worktree.
+- **Terminal selection:** the text last selected in one of the agent's terminals. The Terminal
+  panel keeps a terminal's selection after you switch to the Session tab.
+- **Change hunk…:** one hunk of a file the agent changed against its base branch.
+
+The attachments are written into the message after your text, the selection and the hunk as
+fenced blocks, so a queued message and one sent now carry them alike. Attachments alone can be
+sent.
+
+## The Terminal panel
+
+**Open terminal** in an agent's `⋯` menu opens a shell in its working directory (its worktree,
+or the checkout it shares) and shows the Terminal panel. Each agent has one shell; opening it
+again shows the same one. The shell doesn't affect the agent: its turns go on as before.
+
+- **The shell** is your `$SHELL` (else `zsh` on macOS, `bash` elsewhere), with the app's
+  environment, so `openfleet` in it uses the app's home.
+- **Tabs:** one per open terminal. A dot marks a terminal that asked for your attention with an
+  OSC 9 or OSC 777 notification (its text is the tab's tooltip) until you show it. A tab whose
+  shell ended says "exited"; `×` closes a terminal and ends its shell.
+- **Reloads:** the shells run in the main process (`src/main/terminals.ts`, with node-pty), which
+  keeps the latest 256 KiB of each one's output. A reload of the window, or another centre tab
+  shown meanwhile, loses nothing. Quitting the app ends them.
+
+**Take over** (in an agent's `⋯` menu, or above its shell) continues the agent's conversation
+interactively in a terminal of its own, for example `claude --resume <session>` in its
+worktree. While you drive it, agentd starts no turn of the agent: messages to it queue, and
+the tree marks it **Taken over** ([ADR 0005](../../docs/adr/0005-take-over.md)).
+**Hand back** ends the CLI and gives the agent back, and its queued turns run in order.
+Leaving the CLI yourself, closing its tab or quitting the app hands back too, always once the
+CLI has exited, so no turn starts while it still writes the session: a closed one gets SIGHUP,
+then SIGKILL after 5 seconds, and one that outlives even that stays taken over. agentd refuses a
+take-over while a turn runs or before the agent's first turn, and the panel says why. If a
+hand-back fails (the service is down), the tab says so; `openfleet handback <agent>` clears it.
+
+The main process takes the directory from the live state, never from the page. It asks agentd
+for a take-over itself: the take-over routes are not among those the page may call, so nothing
+pauses an agent without a terminal that hands it back. node-pty
+1.1.0's macOS prebuilds lack the execute bit on their `spawn-helper`; the main process restores
+it before the first shell (`src/main/pty.ts`).
+
+## The Token ledger panel
+
+The Token ledger panel (`src/renderer/ledger/`) shows the recorded spend, as the service's
+`GET /api/ledger` builds it (`core/ledger.py`). It reads it when the panel opens and again
+after the live state changes, at most every 10 seconds.
+
+- **This week:** what the turns since Monday (local time) reported, against the weekly limit
+  you enter in USD. No provider reports its plan's limit, so you enter it here; it is kept as
+  the global setting `weekly_limit_usd`. Codex reports no cost, so its turns don't count.
+- **Flags:** a lead whose context grew in each of its last three turns and is at half the size
+  where it would be compacted (half its context window when compaction is off).
+- **By task, by agent, by day:** turns, input, output, cache read and cache write tokens, and
+  cost. A task is an agent at the top of its project's tree with every agent under it,
+  archived ones too; deleted agents have one row per project. "n/a" means no turn reported a
+  cost, and `*` marks turns without one. The days are the last 14.
+
+The figures are the recorded usage the cost report counts (`docs/usage.md`, "Cost and
+budgets").
+
+## The Memory panel
+
+The Memory panel (`src/renderer/memory/`) shows what the agents remember, as the service's
+`GET /api/memory` lists it (`core/memories.py`): the user memory, and with a project picked, its
+project and private memory too. Each entry is a card with its type, scope, body, the words it
+came from, and when it was last validated.
+
+- **Filters:** project, scope (project and private need a project), type, and text in the
+  title, body or source. **Show inactive** adds superseded and expired entries.
+- **Flags:** *Stale* marks an entry not validated for 90 days; *Conflict* one whose title
+  clashes with another entry's but whose body differs.
+- **Edit** changes the title, type, body, paths and expiry date in the card; an empty paths or
+  expiry clears it. The service refuses what it would refuse from an agent, such as text that
+  looks like a secret, and the card says why. **Still valid** sets its validation date to
+  today. **Delete** asks first, and is for good.
+
+The panel reads the listing when it opens, when a filter changes, after each change, and on
+**Refresh**.
+
+## The Skills panel
+
+The Skills panel (`src/renderer/skills/`) shows a project's skill registry, as the service's
+`GET /api/skills` reads it from the project's, your user and the vendored skill folders
+([the skill registry](../../docs/configuration.md#skill-registry)). It lists the skills under
+their source (repo, user, or a vendored set), each with its trust and its usage in the project:
+
+- **Routed:** how many of the project's agents it was routed to, when they were created. An
+  agent without routing sees every skill and isn't counted.
+- **Invoked:** how many times the project's agents invoked it.
+
+Filter by text (name, description or tag) or by trust. A skill's name opens its description,
+file and size, paths, tags, a vendored skill's upstream and commit, and the frontmatter keys
+only Claude Code reads. Skills that could not be read are listed below, with the reason. The
+panel reads the registry when it opens, when you pick another project, and on **Refresh**.
+
+## The Workflows panel
+
+The Workflows panel (`src/renderer/workflows/`) edits [workflow files](../../docs/workflows.md)
+without editing them by hand. It lists the workflows the lookup finds for the project you pick
+(or with no project, yours and the built-in ones), with where each comes from, and the files
+that could not be read.
+
+- **Form:** a form generated from the workflow JSON Schema: a section per part of the file, a
+  menu for each choice, numbers within their bounds, lists as comma-separated text, and the
+  roles, which you add by name and remove (the lead stays). A field left at "(default)" stays
+  out of the file.
+- **YAML:** the file's own text. Switching views converts through the service, which checks
+  the workflow as it does when a task loads it; YAML that doesn't parse stays in its view.
+- **Check** and **Save** show the first mistake at its field, or above the YAML. **Save to**
+  picks this repo's `.agents/workflows/` or your `~/.agents/workflows/`; a workflow saves over
+  its own file there, and a new one or a copy is refused when its name is taken. A built-in
+  workflow is never written: saving it writes a copy, which then comes first in the lookup.
+
+Edits in the form write the file anew, so its comments go; edit in the YAML view to keep them.
+
+## Checks
+
+```sh
+pnpm --filter @openfleet/desktop lint       # tsc
+pnpm --filter @openfleet/desktop test       # Vitest: supervisor, settings, layout, terminals (jsdom)
+pnpm --filter @openfleet/desktop test:e2e   # build, then Playwright: the app against the real service
+```
+
+The end-to-end test starts the app with a temporary `ORCH_HOME` on a free port, and keeps its
+window hidden (`OPENFLEET_E2E=1`). Another changes the layout, restarts the app on the same
+home and checks the layout came back. A third starts it with neither variable set and checks
+that it refuses.
+
+`e2e/tasks.spec.ts` runs a task end to end. It puts a `claude` first on `PATH` that runs the
+test suite's fake CLI (`services/agentd/tests/fakecli`), so no real Claude runs. It then
+registers a temporary repo, starts a task from the New task dialog, and watches the lead go from
+running to done in the tree.

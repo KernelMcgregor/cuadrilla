@@ -1,0 +1,78 @@
+// The live state as the IDE reads it: the part of agentd's `/api/state` body its screens use
+// (`state()` in services/agentd/src/agentd/web/app.py, an agent's fields from `view()` in
+// core/views.py).
+
+export type AgentStatus = "running" | "waiting" | "new" | "done" | "failed" | "stopped" | "skipped";
+
+export interface ContextView {
+  tokens: number | null;
+  window: number | null;
+  percent: number | null;
+  compacted: boolean;
+}
+
+export interface AgentView {
+  id: string;
+  project: string;
+  name: string;
+  role: string;
+  provider: string;
+  /** What the next turn runs with: the agent's own, else its project's or the default. */
+  model: string | null;
+  effort: string | null;
+  parent_id: string | null;
+  status: AgentStatus;
+  /** Its working directory: its own worktree, or the checkout it shares. */
+  cwd: string;
+  branch: string | null;
+  /** The provider's conversation, null before its first turn. */
+  session_id: string | null;
+  /** The user has it taken over: no turn of it starts until it is handed back. */
+  paused_by_user: boolean;
+  /** Its agents (at any depth) with a turn running or queued. */
+  children_running: number;
+  queued_runs: number;
+  context: ContextView | null;
+}
+
+export interface ProjectView {
+  name: string;
+  path: string;
+  base_branch: string;
+  agents: AgentView[];
+}
+
+export interface DecisionView {
+  id: number;
+  agent_id: string;
+  /** `open` while it waits for an answer; the state lists only open ones. */
+  state?: string;
+}
+
+export interface ProviderView {
+  name: string;
+  models: { value: string; label: string }[];
+  efforts: string[];
+}
+
+export interface LiveState {
+  projects: ProjectView[];
+  archived: string[];
+  decisions: DecisionView[];
+  providers: ProviderView[];
+}
+
+const list = <T,>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : []);
+
+/** The state from what the main process passed on, or null for anything without projects. */
+export function asLiveState(raw: unknown): LiveState | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const body = raw as Record<string, unknown>;
+  if (!Array.isArray(body.projects)) return null;
+  return {
+    projects: body.projects as ProjectView[],
+    archived: list<string>(body.archived),
+    decisions: list<DecisionView>(body.decisions),
+    providers: list<ProviderView>(body.providers),
+  };
+}

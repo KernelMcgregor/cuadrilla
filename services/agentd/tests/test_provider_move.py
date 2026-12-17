@@ -30,7 +30,7 @@ def exec_argv(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
     """What `attach` would run instead of the CLI (nothing is started)."""
     calls: list[list[str]] = []
     monkeypatch.setattr(cli.shutil, "which", lambda name, path=None: f"/bin/{name}")
-    monkeypatch.setattr(cli.os, "execvpe", lambda file, argv, env: calls.append(argv))
+    monkeypatch.setattr(cli, "drive", lambda argv, cwd, env: calls.append(argv) or 0)
     return calls
 
 
@@ -122,7 +122,7 @@ def test_moving_an_agent_with_a_conversation_needs_confirmation_and_starts_anew(
     assert orch.view(moved, detail=True)["context"] is None
     assert orch.compact_refusal(moved) == "it has no conversation yet"
     attach = CliRunner().invoke(cli.app, ["attach", agent.id])
-    assert attach.exit_code == 1 and "the agent has no session yet" in output(attach)
+    assert attach.exit_code == 1 and f"{agent.id} has no session yet" in output(attach)
     orch.send(agent.id, "again")
     text = answer(orch, agent.id)
     assert text.startswith("echo[new]: ")  # no session to resume

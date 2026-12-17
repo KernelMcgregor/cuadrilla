@@ -375,6 +375,15 @@ CREATE TABLE IF NOT EXISTS mcp_servers (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+-- Agents the user has taken over (core/takeover.py): while a row exists no turn of the agent
+-- starts (Store.may_start) and its messages queue; handing back deletes the row. by: who
+-- holds it ('cli', 'desktop'). A table of its own, unknown to older code (whose runners do
+-- not see a pause).
+CREATE TABLE IF NOT EXISTS agent_pauses (
+    agent_id TEXT PRIMARY KEY,
+    paused_at TEXT NOT NULL,
+    by TEXT NOT NULL
+);
 """
 
 ANYONE = object()  # withdraw_queued/replace_queued: whoever queued the run
@@ -1017,6 +1026,7 @@ class Store:
             )
             conn.execute("DELETE FROM runs WHERE agent_id = ?", (agent_id,))
             conn.execute("DELETE FROM archived_agents WHERE agent_id = ?", (agent_id,))
+            conn.execute("DELETE FROM agent_pauses WHERE agent_id = ?", (agent_id,))
             conn.execute("UPDATE agents SET parent_id = NULL WHERE parent_id = ?", (agent_id,))
             conn.execute("DELETE FROM agents WHERE id = ?", (agent_id,))
 
@@ -1372,7 +1382,8 @@ class Store:
     # -- turn order -------------------------------------------------------
     #
     # At most one run of an agent runs at a time. Message runs (and compaction runs, which
-    # are scheduled like them) keep their order among themselves, except that an automatic
+    # are scheduled like them) keep their order among themselves, while the agent is not
+    # taken over by the user (agent_pauses: then none starts), except that an automatic
     # compaction goes ahead of them (a queued message would otherwise pay for the whole
     # context; it still runs after the compaction, however that ends); a waiting
     # notification never holds a message back and starts only when
@@ -1383,6 +1394,8 @@ class Store:
 
     def may_start(self, conn: sqlite3.Connection, run_id: int, agent_id: str, kind: str) -> bool:
         """Whether the run may take the agent's turn now (dependencies aside for messages)."""
+        if conn.execute("SELECT 1 FROM agent_pauses WHERE agent_id = ?", (agent_id,)).fetchone():
+            return False  # the user drives it: everything waits for the hand-back
         rows = conn.execute(
             "SELECT r.id, r.status, r.depends_on, m.kind, m.auto FROM runs r"
             " LEFT JOIN run_meta m ON m.run_id = r.id"
@@ -1464,6 +1477,42 @@ class Store:
         in a transaction before starting. A run that is gone answers True (to be seen)."""
         with self._conn() as conn:
             return self.may_start(conn, run.id, run.agent_id, kind)
+
+    def pause_for_user(self, agent_id: str, by: str) -> str | None:
+        """Take the agent over for the user: from now on no turn of it starts. Atomic with
+        the turn starts (the same write lock). Returns why not (a turn is running, or
+        someone holds it already), or None when it is paused."""
+        with self.transaction() as conn:
+            held = conn.execute(
+                "SELECT paused_at, by FROM agent_pauses WHERE agent_id = ?", (agent_id,)
+            ).fetchone()
+            if held is not None:
+                return f"already taken over ({held['by']}, since {held['paused_at']})"
+            running = conn.execute(
+                "SELECT 1 FROM runs WHERE agent_id = ? AND status = ?",
+                (agent_id, RunStatus.RUNNING.value),
+            ).fetchone()
+            if running is not None:
+                return "a turn is running; stop it first or wait"
+            conn.execute(
+                "INSERT INTO agent_pauses (agent_id, paused_at, by) VALUES (?, ?, ?)",
+                (agent_id, now(), by),
+            )
+        return None
+
+    def resume_from_user(self, agent_id: str) -> bool:
+        """Hand the agent back: its waiting turns may start again. False: it was not paused."""
+        with self._conn() as conn:
+            gone = conn.execute("DELETE FROM agent_pauses WHERE agent_id = ?", (agent_id,))
+            return gone.rowcount > 0
+
+    def paused(self, agent_id: str) -> dict[str, str] | None:
+        """{"paused_at", "by"} while the user has the agent taken over, else None."""
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT paused_at, by FROM agent_pauses WHERE agent_id = ?", (agent_id,)
+            ).fetchone()
+        return dict(row) if row else None
 
     @staticmethod
     def start_run(conn: sqlite3.Connection, run_id: int, **fields: Any) -> None:
@@ -2083,6 +2132,16 @@ class Store:
                     (agent_id, after),
                 ).fetchall()
         return [from_row(Event, row) for row in rows]
+
+    def skill_invocations(self, project: str) -> dict[str, int]:
+        """How many times the project's agents invoked each skill (`skill` events), by name."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT e.text, COUNT(*) FROM events e JOIN agents a ON a.id = e.agent_id"
+                " WHERE e.kind = 'skill' AND a.project = ? GROUP BY e.text",
+                (project,),
+            ).fetchall()
+        return {row[0]: row[1] for row in rows}
 
     # -- board git (cache of core/board_git) -----------------------------------
 

@@ -35,7 +35,8 @@ lists as `#12`. *Project lead* or *lead* is the agent with role `lead` of a proj
 | `openfleet wait <agent>…` | block until idle; exit code 0 done, 1 failed, 2 timeout |
 | `openfleet withdraw <run>`, `openfleet edit <run> "…"` | withdraw or rewrite a queued message |
 | `openfleet stop <agent>` | stop its running and queued turns |
-| `openfleet attach <agent>` | continue its session interactively in `claude` / `codex` |
+| `openfleet attach <agent>` | continue its session interactively in `claude` / `codex`; its turns wait meanwhile |
+| `openfleet handback <agent>` | end a take-over that was left behind |
 | `openfleet model <agent>` | show or set its own model and effort, or move it to another provider |
 | `openfleet compact <agent>` | compact its conversation |
 | `openfleet archive`, `openfleet restore`, `openfleet rm` | archive, bring back, delete for good |
@@ -331,14 +332,20 @@ openfleet withdraw RUN_ID
 openfleet edit RUN_ID MESSAGE
 openfleet stop AGENT
 openfleet attach AGENT
+openfleet handback AGENT
 ```
 
 - `withdraw` removes a queued message or compaction before it starts; `edit` replaces a queued
   message's text. Both are refused once the turn has started. A compaction can be withdrawn but
   not edited; a notification turn can be neither (its text is written when it starts).
 - `stop` stops the agent's running and queued turns; the agent and its worktree stay.
-- `attach` continues the agent's session interactively (`claude --resume` or `codex resume`)
-  in its working directory. The agent must be idle.
+- `attach` takes the agent over: it continues the agent's session interactively
+  (`claude --resume` or `codex resume`) in its working directory. It is refused while a turn
+  runs. While you drive it, no turn of the agent starts: messages, compactions and
+  notifications queue, and run in order once you leave the CLI
+  ([ADR 0005](adr/0005-take-over.md)). The state shows the agent as `paused_by_user`.
+- `handback` ends a take-over whose session ended without handing back (for example when the
+  desktop app crashed), so the agent's queued turns run.
 
 ### Model, effort and compaction of one agent
 
@@ -765,6 +772,10 @@ convenient from scripts:
   withdrawn), oldest first; `GET /api/teams/<lead-id>/messages`: every message of that lead's
   team, oldest first. `GET /api/agents/<id>/events` names the agent's `team_lead` (`null`:
   none). An unknown id is a 400.
+- `GET /api/ledger`: the desktop app's token ledger (`core/ledger.py`): the spend per task,
+  agent and the last 14 days, the week's spend against the weekly limit, and flags.
+  `POST /api/ledger/limit` with `{"limit_usd": 40}` (`null`: none) sets the weekly limit, the
+  global setting `weekly_limit_usd`.
 - `GET /api/agents/<id>/code/changes`, `…/code/patch?path=<path>`, `…/code/tree` and
   `…/code/file?path=<path>`: the code view (`web/code_api.py`). Besides the Host check, these
   refuse a request whose `Origin` or `Sec-Fetch-Site` names another site, GET included.

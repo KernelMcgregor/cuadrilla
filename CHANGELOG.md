@@ -26,6 +26,69 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   the role file; the values win over the role file's and the tier's. `openfleet config show`
   lists them and the dashboard's Settings window has a Per role tab
   ([configuration.md](docs/configuration.md#per-role-models-role_models)).
+- Attachments in the Session panel's composer: a file of the agent's worktree, the text
+  selected in its terminal, or one hunk of its changes, written into the message.
+- The Session panel's composer: **Queue** a message for an agent's next turn without starting
+  one (the service's new `POST /api/agents/<id>/inbox`, sender `user`), or **Send now** to start
+  a turn. A queued message shows in the session until a turn reads it.
+- The desktop app's Session panel: open an agent from the Tasks panel (its name, or **Open
+  session** in its menu) to see its prompts and replies, its tool calls folded into groups, the
+  bus messages it sent or received and the decisions it asked for, in time order, with its
+  routed skills, owned paths and the memory it reads. New events stream in. The service's
+  `GET /api/agents/<id>/events` now gives the agent's `skills` and `owned_paths`, its latest
+  `messages` and its `decisions` ([apps/desktop/README.md](apps/desktop/README.md)).
+- The desktop app's Workflows panel: edit a workflow file in a form generated from its JSON
+  Schema, or as YAML, with the first mistake shown at its field; save it to the repo's or your
+  `.agents/workflows/`, a built-in one as a copy. The service gives it through
+  `/api/workflows`, `/api/workflows/schema`, `/api/workflows/check` and `/api/workflows/save`
+  ([apps/desktop/README.md](apps/desktop/README.md)).
+- The desktop app's Skills panel: a project's skills by source, with their trust and how often
+  they were routed to its agents and invoked, a filter, each skill's details and the skills that
+  could not be read. The service gives it through `GET /api/skills?project=`
+  ([apps/desktop/README.md](apps/desktop/README.md)).
+- The desktop app's Memory panel: the user memory and a project's project and private memory
+  as cards, filtered by scope, type and text, with the stale and conflict flags; edit an entry,
+  mark it still valid or delete it ([apps/desktop/README.md](apps/desktop/README.md)).
+- The desktop app's Terminal panel: **Open terminal** in an agent's menu opens a shell in its
+  worktree, one per agent, as a tab. The shells run in the app's main process, so a reload of
+  the window keeps them and their output; a tab is marked when its terminal asks for attention
+  (OSC 9 or OSC 777).
+- Take-over in the desktop app: **Take over** in an agent's menu continues its conversation
+  in a terminal (`claude --resume`) while its turns wait; **Hand back**, leaving the CLI,
+  closing the tab or quitting the app gives it back, and the queued turns run in order.
+- The desktop app's Token ledger panel: the recorded spend per task, agent and day, the week's
+  spend against a weekly limit you enter in USD, and a flag for a lead whose context keeps
+  growing ([apps/desktop/README.md](apps/desktop/README.md)). The service gives it through
+  `GET /api/ledger`, and keeps the limit as the global setting `weekly_limit_usd`.
+- Take-over: `openfleet attach` now pauses the agent while you drive its session, so no
+  headless turn starts alongside you; messages queue and run in order when you leave. The
+  state shows `paused_by_user`, `POST /api/agents/{id}/takeover` and `/handback` do the same
+  for the desktop app, and `openfleet handback` clears a take-over left behind.
+- `GET /api/live`: the dashboard's state, and with `?agent=` an agent's new events, pushed as
+  server-sent events when they change, for the desktop app; a client that reconnects with its
+  `Last-Event-ID` gets only what changed since.
+- The desktop app's first skeleton in `apps/desktop/` (Electron, TypeScript and React):
+  `pnpm dev` opens a window that shows the service's health. The app uses a running service
+  of the same `ORCH_HOME`, starts one when none answers and restarts it when it dies
+  ([apps/desktop/README.md](apps/desktop/README.md)). In development it refuses to start
+  unless `ORCH_HOME` and `OPENFLEET_SERVICE_PORT` name a home other than `~/.orchestrator`
+  and a port other than 8787.
+- The desktop app's IDE layout: tasks and issues on the left, tabs for session, terminal,
+  preview, graph and pull request in the centre, and message bus, token ledger, questions and
+  memory on the right. Columns resize, panels fold and move between areas (drag them, or use
+  their "⋯" menu), and the arrangement is saved in `<ORCH_HOME>/desktop/layouts/`. The panels
+  are placeholders until their screens are built.
+- The desktop app's way to the service, for the IDE's screens. Its main process calls a few
+  routes on the window's behalf: the state, spawning an agent, and an agent's stop, compact,
+  archive and model. It refuses any other route. While the service runs, it reads the live
+  state (`GET /api/live`) and passes each change to the windows
+  ([apps/desktop/README.md](apps/desktop/README.md)).
+- The desktop app's Tasks panel shows each project's agents as a live tree. Each agent shows a
+  status dot, its model, how full its context is, and a "Waiting on you" badge while it has a
+  question open. Its `⋯` menu stops, compacts or archives it, or changes its model and effort.
+- The desktop app's New task dialog starts a task in a registered project, from free text and a
+  base branch: a lead agent in a worktree of its own. The workflow is the default until
+  workflow files exist.
 - Skill routing. A sub-agent with owned paths, or skills or tags named in `spawn_agent`'s new
   `skills` and `skill_tags`, starts with at most 8 skills that fit its slice (by their `paths`,
   then tags, then name), preloaded into its system prompt; with Claude Code every other skill

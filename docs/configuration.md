@@ -132,6 +132,7 @@ starting with `-`.
 | `bot_coauthor` | `openfleet config bot-coauthor on\|off` | global | `on` |
 | `capabilities` | `openfleet capabilities on\|off\|inherit <name> [-p <project>]` | global, project | none: each capability's default (off) |
 | `role_capabilities` | `openfleet capabilities on\|off\|inherit <name> --role <role> [-p <project>]` | global, project | none |
+| `weekly_limit_usd` | the desktop app's Token ledger panel (`POST /api/ledger/limit`) | global | none |
 
 A project value overrides the global one. An empty value (`""`) clears a setting, so that the
 global value or the default applies; `0` or `off` turns compaction and archiving off.
@@ -656,6 +657,10 @@ Each entry of the registry holds:
 
 A skill that cannot be read (no frontmatter, invalid YAML, no name or description, a name that
 differs from its folder) is left out and listed under `problems` with the reason.
+
+The desktop app's Skills panel shows a project's registry, read fresh from these sources
+(`GET /api/skills?project=`), with each skill's usage in the project: how many of its agents
+it was routed to, and how many times its agents invoked it.
 
 ### Vendored sets
 
