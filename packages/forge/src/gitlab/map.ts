@@ -59,6 +59,8 @@ export interface RawMergeRequest {
   author: RawUser | null;
   source_branch: string;
   target_branch: string;
+  source_project_id: number;
+  target_project_id: number;
   sha: string;
   /** Only on a single merge request, not in lists. */
   diff_refs?: { base_sha: string; head_sha: string; start_sha: string } | null;
@@ -131,6 +133,7 @@ export function mergeRequest(raw: RawMergeRequest, isBot: BotCheck): PullRequest
     author: user(raw.author, isBot),
     sourceBranch: raw.source_branch,
     targetBranch: raw.target_branch,
+    fromFork: raw.source_project_id !== raw.target_project_id,
     headSha: raw.diff_refs?.head_sha ?? raw.sha,
     baseSha: raw.diff_refs?.base_sha ?? "",
     labels: raw.labels.map(label),

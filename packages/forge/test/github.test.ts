@@ -112,6 +112,14 @@ describe("GitHubForge pull requests", () => {
     expect(prs.map((pr) => [pr.number, pr.state])).toEqual([[9, "merged"]]);
   });
 
+  it("marks a pull request from a fork, or from a deleted one", async () => {
+    const prs = await forge("pulls", "listOpenPullRequests").listPullRequests(REPO);
+    expect(prs.map((pr) => [pr.number, pr.sourceBranch, pr.fromFork])).toEqual([
+      [10, "main", true],
+      [11, "main", true],
+    ]);
+  });
+
   it("gets a pull request", async () => {
     expect(await forge("pulls", "getPullRequest").getPullRequest(REPO, 7)).toEqual({
       number: 7,
@@ -122,6 +130,7 @@ describe("GitHubForge pull requests", () => {
       author: DEV_TWO,
       sourceBranch: "feat/dark-theme",
       targetBranch: "main",
+      fromFork: false,
       headSha: HEAD,
       baseSha: BASE,
       labels: [{ name: "ui", color: "1d76db" }],

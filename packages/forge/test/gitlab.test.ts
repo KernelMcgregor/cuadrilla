@@ -123,8 +123,9 @@ describe("GitLabForge merge requests", () => {
       targetBranch: "main",
     });
     // Lists carry no diff_refs: the head comes from `sha` and the base is unknown.
-    expect(prs.map((pr) => [pr.number, pr.state, pr.headSha, pr.baseSha])).toEqual([
-      [9, "merged", "1".repeat(40), ""],
+    expect(prs.map((pr) => [pr.number, pr.state, pr.headSha, pr.baseSha, pr.fromFork])).toEqual([
+      [9, "merged", "1".repeat(40), "", false],
+      [10, "merged", "2".repeat(40), "", true],
     ]);
   });
 
@@ -138,6 +139,7 @@ describe("GitLabForge merge requests", () => {
       author: DEV_TWO,
       sourceBranch: "feat/dark-theme",
       targetBranch: "main",
+      fromFork: false,
       headSha: "3".repeat(40),
       baseSha: "0".repeat(40),
       labels: [{ name: "ui", color: "#428bca" }],

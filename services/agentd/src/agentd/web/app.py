@@ -534,8 +534,10 @@ def list_decisions(orch: Orchestrator, request: Request, body: dict) -> dict[str
 
 
 def answer_decision(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
-    """Answer a decision with `answer` (an option's text, its number or free text)."""
-    return orch.answer_decision(request.path_params["decision_id"], body.get("answer"))
+    """Answer a decision with `answer` (an option's text, its number or free text), or a
+    question card with `answers`, one per question."""
+    given = body["answers"] if "answers" in body else body.get("answer")
+    return orch.answer_decision(request.path_params["decision_id"], given)
 
 
 SQLITE_MAX_INT = 2**63 - 1  # a larger id makes sqlite3 raise OverflowError

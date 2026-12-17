@@ -442,6 +442,12 @@ div.folder > button.folder:hover { background: none; }
 .list-item .options .btn { white-space: normal; height: auto; min-height: 30px; padding: 4px 10px; text-align: left; }
 .list-item form.answer { display: flex; flex-direction: row; gap: 8px; max-height: none; }
 .list-item .answer .input { flex: 1; padding: 6px 10px; }
+/* a question card: one block per question, one Answer button under them */
+.list-item form.answer.card { flex-direction: column; align-items: stretch; }
+.list-item .card-question { padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.list-item .card-question .input { width: 100%; box-sizing: border-box; }
+.list-item form.answer.card > .btn { align-self: flex-end; }
+.list-item .options .btn.chosen { border-color: var(--accent); color: var(--accent); }
 
 /* the task board of a project (a list dialog with one list per state) */
 .board-dialog { width: min(760px, calc(100vw - 32px)); }

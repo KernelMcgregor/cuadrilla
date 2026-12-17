@@ -1180,6 +1180,11 @@ button {
   border-left-width: 3px;
 }
 
+.session .decision .questions {
+  margin: 0;
+  padding-left: 18px;
+}
+
 .session .steps summary {
   display: flex;
   gap: 8px;

@@ -31,11 +31,13 @@ LEAD_EXTRA_CHARS: dict[str, int] = {}
 LEAD_EXTRA_CHARS["list_board"] = 64  # P3: `live`
 # 140 until the capabilities (6 left), raised by what they need beyond that (164 - 6), and
 # by what withdrawing others' decisions (11), deleting a board item (258) and owned paths
-# (157) need, by the messaging tools every agent gets (837), by skill routing (226), by plan
-# review (492), by memory_read, which every agent gets (363), and by choosing a lead's
-# workflow (101).
-LEAD_EXTRA_BUDGET = 298 + 11 + 258 + 157 + 837 + 226 + 492 + 363 + 101
+# (157) need, by the messaging tools every agent gets (837), by skill routing (226) and by
+# plan review (492), by memory_read, which every agent gets (363), by question cards (174),
+# by forwarding a team member's question (112) and by choosing a lead's workflow (101).
+LEAD_EXTRA_BUDGET = 298 + 11 + 258 + 157 + 837 + 226 + 492 + 363 + 174 + 112 + 101
 LEAD_EXTRA_CHARS["request_decision"] = 64  # P5: `item`
+LEAD_EXTRA_CHARS["request_decision"] += 174  # `more`: the other questions of a card
+LEAD_EXTRA_CHARS["request_decision"] += 112  # `for_message`: a team question forwarded
 LEAD_EXTRA_CHARS["spawn_agent"] = 6  # provider choice: the role's default
 LEAD_EXTRA_CHARS["spawn_agent"] += 94  # `capabilities`, and how to add and drop one
 LEAD_EXTRA_CHARS["spawn_agent"] += 157  # `owned_paths`: the paths a worker may edit

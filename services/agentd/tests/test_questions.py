@@ -47,7 +47,7 @@ def test_the_same_question_matches_whatever_its_case_spacing_and_end(
 
     earlier = decisions.earlier_answer(orch.store, project, asked)
 
-    assert earlier is not None and earlier.id == first and earlier.answer == "sqlite"
+    assert earlier == decisions.Earlier(first, "Which database?", "sqlite")
 
 
 def test_another_question_or_another_project_does_not_match(
@@ -77,7 +77,7 @@ def test_the_latest_answer_wins(orch: Orchestrator, project: str) -> None:
 
     earlier = decisions.earlier_answer(orch.store, project, "which database")
 
-    assert earlier is not None and (earlier.id, earlier.answer) == (latest, "postgres")
+    assert earlier is not None and (earlier.decision, earlier.answer) == (latest, "postgres")
 
 
 def test_request_decision_answers_a_question_asked_before_and_records_nothing(
@@ -91,9 +91,9 @@ def test_request_decision_answers_a_question_asked_before_and_records_nothing(
     reply = ask(as_agent, lead_id, "which database", options=["sqlite", "postgres"])
 
     assert reply == {
-        "already_answered": first,
-        "question": "Which database?",
-        "answer": "sqlite",
+        "already_answered": [
+            {"decision": first, "question": "Which database?", "answer": "sqlite"}
+        ],
         "next": mcp_server.ANSWERED_NEXT,
     }
     assert orch.list_decisions() == []
@@ -192,7 +192,9 @@ def test_a_lead_asking_again_gets_the_earlier_answer(orch: Orchestrator, claude:
         line for line in last.result.splitlines() if line.startswith("CALL request_decision -> ")
     )
     reply = json.loads(outcome.removeprefix("CALL request_decision -> "))
-    assert reply["already_answered"] == decision.id and reply["answer"] == "sqlite"
+    assert reply["already_answered"] == [
+        {"decision": decision.id, "question": "Which database?", "answer": "sqlite"}
+    ]
     (seen,) = claude_runs(config.run_dir(last.id))
     assert any("### Earlier answers\n- Which database? — sqlite" in arg for arg in seen["argv"])
 

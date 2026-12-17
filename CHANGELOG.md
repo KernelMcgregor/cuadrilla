@@ -18,6 +18,15 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   project's earlier answers (its `## Workflow` section lists the last 10) and asks only what
   they leave open; a question you answered before in the project gets your earlier answer
   back instead of a new decision ([agents.md](docs/agents.md#decisions)).
+- Question cards. An agent can put up to six questions, each with options, on one decision
+  (`request_decision`'s `more`); you answer them together in the dashboard's Decisions window
+  or with `openfleet decide ID ANSWER...`, and the agent gets every answer in one message. The
+  desktop app's Session panel shows each question with its answer.
+- Worker questions go through the lead. A task's other agents are told to check memory first,
+  ask their lead with a blocking message, and wait or go on with a stated assumption as the
+  workflow's question gate says. A lead forwards a question it cannot answer with
+  `request_decision`'s `for_message`, and your answer goes back to the agent that asked
+  ([agents.md](docs/agents.md#questions-from-a-team)).
 - Agents read memory. Every agent's system prompt lists the memory entries that apply to it,
   each with the date it was last validated: user memory and its project's project and private
   memory, entries with `paths` only for agents whose owned paths they match. Private wins over
@@ -388,6 +397,10 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Fixed
 
+- Agents no longer commit their identity files and message notes into your project. The
+  runner keeps `.agents/identity/` and `.agents/notes/` out of git with a `.gitignore` of
+  `*` in each, without touching the project's own `.gitignore`
+  ([agents.md](docs/agents.md#team-and-identity)).
 - Plan review works for a lead and for a worker with owned paths. Claude Code writes its plan
   to a file in the plans folder before `ExitPlanMode`, and the hooks that limit where these
   agents may write refused that file, so every plan was sent back as empty. On a planning
@@ -395,6 +408,8 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   ([plans.md](docs/plans.md#submitting)).
 - The Graph panel shows the checks of a GitLab merge request whose pipelines run as merged
   results or on a merge train; they run on a merge ref, not the branch's head, and were missed.
+- The Graph panel no longer shows a pull request from a fork on a local branch of the same
+  name: a fork's `main` showed on your `main`. Fork pull requests are left out.
 - The tabs of **Settings & usage** and of the Settings dialog switch again: only the panel of
   the active tab is shown. The agent's groups were all left visible, so a click or an arrow key
   changed the tab's highlight but not what was on screen; the Settings dialog rebuilt its strip

@@ -925,13 +925,19 @@ def decisions(
         typer.secho(head + note.get(item["agent_state"] or "", ""), bold=True, nl=False)
         if item["state"] != "open":
             typer.secho(f"  [{item['state']}]", fg=typer.colors.MAGENTA, nl=False)
-        typer.echo(f"\n  {item['question']}")
-        for number, option in enumerate(item["options"], 1):
-            typer.echo(f"    {number}) {option}")
-        if item["recommendation"]:
-            typer.echo(f"  recommends: {item['recommendation']}")
+        typer.echo("")
+        questions = item["questions"]
+        for number, asked in enumerate(questions, 1):  # a card's numbered, with their options
+            indent = "    " if len(questions) > 1 else "  "
+            head = f"{number}. " if len(questions) > 1 else ""
+            typer.echo(f"  {head}{asked['question']}")
+            for choice, option in enumerate(asked["options"], 1):
+                typer.echo(f"{indent}{choice}) {option}")
+            if asked["recommendation"]:
+                typer.echo(f"{indent}recommends: {asked['recommendation']}")
         if item["answer"] is not None:
-            typer.echo(f"  answer: {item['answer']}")
+            answer = "; ".join(item["answers"]) if len(questions) > 1 else item["answer"]
+            typer.echo(f"  answer: {answer}")
         if item["note"]:
             typer.echo(f"  note: {item['note']}")
 
@@ -973,14 +979,17 @@ def notices(
 @app.command()
 def decide(
     decision_id: int,
-    answer: Annotated[str, typer.Argument(help="An option number, or free text.")],
+    answer: Annotated[
+        list[str],
+        typer.Argument(help="An option number, or free text; one per question of a card."),
+    ],
 ) -> None:
     """Answer a decision; the agent receives it as a message from you."""
     try:
         result = orch().answer_decision(decision_id, answer)
     except OrchestratorError as exc:
         raise fail(exc) from None
-    chosen = result["decision"]["answer"]
+    chosen = "; ".join(result["decision"]["answers"])
     typer.echo(f"#{decision_id} answered: {chosen} -> {result['agent_id']}  run {result['run_id']}")
 
 

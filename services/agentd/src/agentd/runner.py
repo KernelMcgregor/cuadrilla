@@ -129,8 +129,27 @@ def prepare_workspace(agent: Agent, project: Project | None) -> list[str]:
         shared_git = git.common_dir(cwd)
     except git.GitError:
         return []
+    keep_out_of_git(cwd)
     # In a worktree commits land in the main repository's .git, outside the cwd.
     return [] if shared_git.is_relative_to(cwd) else [str(shared_git)]
+
+
+WORKING_DIRS = (config.IDENTITY_DIR, bus.NOTES_DIR)  # the agent's own files, not the project's
+
+
+def keep_out_of_git(cwd: Path) -> None:
+    """Give each of WORKING_DIRS a `.gitignore` of `*`, so `git add -A` leaves the agent's
+    identity file and notes out of its commits; the tracked `.gitignore` and `info/exclude`
+    (which the user's own checkout shares) stay as they are. One already there is kept, and
+    nothing is written through a link, which could point outside the working directory."""
+    for folder in WORKING_DIRS:
+        path = cwd / folder / ".gitignore"
+        steps = [cwd / ".agents", cwd / folder, path]
+        if path.exists() or any(step.is_symlink() for step in steps):
+            continue
+        with contextlib.suppress(OSError):  # e.g. the agent made a file of the folder
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("*\n", encoding="utf-8")
 
 
 def task_roles(store: Store, agent: Agent, project: Project | None) -> bool:
