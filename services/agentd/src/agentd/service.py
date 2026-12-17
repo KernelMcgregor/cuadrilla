@@ -32,6 +32,7 @@ from .core import (
 )
 from .core import archive as archiving
 from .core import code_view as code_views
+from .core import devservers as dev_server_ops
 from .core import ledger as ledgers
 from .core import mcp as mcp_entries
 from .core import notices as notice_reads
@@ -571,6 +572,12 @@ class Orchestrator:
     memory_edit = memories.memory_edit
     memory_validate = memories.memory_validate
     memory_remove = memories.memory_remove
+
+    # -- dev servers per worktree, from .claude/launch.json (core/devservers.py) --
+
+    dev_servers = dev_server_ops.dev_servers
+    dev_server_start = dev_server_ops.dev_server_start
+    dev_server_stop = dev_server_ops.dev_server_stop
 
     # -- plain reads (core/reads.py) --------------------------------------
 

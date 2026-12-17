@@ -722,7 +722,8 @@ def test_the_providers_command_prints_a_table(
     assert rows["claude"].startswith("  claude ") and "not_installed in this test" in rows["claude"]
     assert rows["codex"].startswith("* codex ") and " available " in rows["codex"]
     assert rows["fake"].split()[1:4] == ["available", "1.0", "-"]
-    assert rows["claude"][2:].split()[3] == "chrome" and rows["codex"][2:].split()[3] == "-"
+    assert rows["claude"][2:].split()[3] == "chrome,preview"
+    assert rows["codex"][2:].split()[3] == "-"
     assert calls.count("claude") == 2  # checked again, not taken from the cache
     # What to do after installing a CLI: once, below the table.
     assert lines[-2:] == ["", locate.install_advice()]

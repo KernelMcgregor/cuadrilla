@@ -760,6 +760,53 @@ The building blocks for multi-step pipelines (planning, breakdown, implementatio
 test) are `--after`, `{{result:…}}`, `--base`, shared worktrees and output schemas; there is
 no declarative pipeline layer.
 
+## Dev servers: `.claude/launch.json`
+
+A project with a web front end describes its dev servers in `.claude/launch.json`, in the format
+of Claude Code desktop's, so the same file works in both. openfleet reads it from the agent's
+worktree, so a branch can change it; a project without the file has no dev servers, and the
+desktop app shows it no Preview tab (an agent's view has `launch_config`: whether its worktree
+has the file).
+
+```json
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "web",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev", "--", "--port", "${port}"],
+      "port": 3000,
+      "cwd": "app",
+      "env": {"API_URL": "http://localhost:${port}/api"},
+      "autoPort": true,
+      "url": "http://localhost:${port}"
+    }
+  ]
+}
+```
+
+| key | meaning |
+|---|---|
+| `name` | the server's name, unique in the file |
+| `runtimeExecutable`, `runtimeArgs` | the command and its arguments |
+| `port` | the port it should get; none: any free port |
+| `cwd` | the directory it runs in, relative to the worktree (default: the worktree) |
+| `env` | extra environment variables; `PORT` is always set to the port it gets |
+| `autoPort` | `true` (the default): another free port when `port` is taken; `false`: refuse to start |
+| `url` | where it is reached (default `http://localhost:${port}`) |
+
+`${port}` in `runtimeArgs`, `env` and `url` becomes the port the server gets. Each agent's
+worktree gets its own server on its own port: a port another dev server of openfleet holds or
+another program listens on is skipped, so five tasks can run the same configuration side by side.
+A server starts when it is asked for, runs in a process group of its own (a turn's end does not
+stop it), and stops when its agent is archived or deleted. Its output goes to
+`logs/devserver-<agent-id>-<name>.log`.
+
+The service runs the command, with the service's environment, outside the agent's sandbox and
+permission prompts: running this file's commands is the feature. Whoever can write a worktree,
+an agent included, can start a process this way, as they could with the project's own scripts.
+
 ## Environment variables
 
 | variable | meaning |
@@ -797,6 +844,7 @@ The main files under `~/.orchestrator/` (or `$ORCH_HOME`):
 | `logs/web.log` | output of the background service (macOS; emptied at install above 5 MB) |
 | `hooks-off/` | agents whose memory hook did not run (see [Loadout](#notes)) |
 | `run/web.json` | the running dashboard server: pid, host, port, start time |
+| `run/devservers.json` | the running dev servers: agent, name, pid, port, URL ([Dev servers](#dev-servers-claudelaunchjson)) |
 | `run/app.lock` | held by the open `openfleet app` window |
 | `run/page-notifier` | touched by a dashboard page that shows notifications |
 | `run/app-notifier`, `run/app-notifier.json` | the open native window's pid, start time and notification state |

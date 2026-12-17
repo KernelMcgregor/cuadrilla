@@ -12,6 +12,7 @@
     "test:e2e": "electron-vite build && playwright test"
   },
   "dependencies": {
+    "@openfleet/browser-tools": "workspace:*",
     "@openfleet/forge": "workspace:*",
     "@tomplum/react-git-log": "3.5.1",
     "@xterm/addon-fit": "0.11.0",

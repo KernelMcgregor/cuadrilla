@@ -176,6 +176,35 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   change, revalidate and delete entries. The dashboard has a **Memory** window per project,
   backed by `/api/memory`. Entries not validated for 90 days are marked stale, and entries
   with the same title but different text are marked as conflicts.
+- The desktop app's Preview panel shows the app an agent builds, in a browser of its worktree's
+  own: tabs, back, forward, reload, a URL bar and device sizes (responsive, phone, tablet,
+  laptop). Each worktree has its own session, kept in `<ORCH_HOME>/desktop/previews/`, so two
+  tasks' apps never share cookies or storage. A preview opens only http and https addresses,
+  is granted no permissions, and opens a page's new windows as tabs. The Preview tab shows only
+  when an agent's worktree has a `.claude/launch.json`, or while a preview tab is open: a repo
+  that runs no app sees no browser. An agent's view says which worktrees have one
+  (`launch_config`).
+- The desktop app serves browser tools for agents (`packages/browser-tools`): open, navigate,
+  read, screenshot, click, hover, type, dialogs and the console, as an MCP server on
+  `127.0.0.1`. The tools reach the preview through `webContents.debugger`, with no debugging
+  port. An agent sees only the tabs it opened and those shared with it, and its own tabs open in
+  the background, in its worktree's session. The app passes the server's address and a secret
+  to the service it starts; only a caller signed with that secret gets an answer
+  ([ADR 0005](docs/adr/0005-agent-browser-tools.md)).
+- The `preview` capability gives a Claude agent the desktop app's browser tools, as an MCP
+  server signed for the agent and its worktree. It is off by default (`openfleet capabilities on
+  preview --role worker`), and `unavailable`, and skipped, in a service the desktop app didn't
+  start. The secret never reaches what an agent runs. Workers and testers that change a web page
+  check it in the preview (a screenshot and the console) before they report done. No MCP
+  server you add may be named `preview`
+  ([docs/capabilities.md](docs/capabilities.md#preview-preview-browser-tools)).
+- The Preview panel names the agent that opened a tab, and its **Share** menu shares the active
+  tab with an agent, or stops sharing it, so that agent's browser tools can use it
+  ([apps/desktop/README.md](apps/desktop/README.md#agents-in-the-preview)).
+- A drawer under the preview shows the active tab's **Console** (each message's level, source
+  and line) and **Network** (each request's method, URL, status, type and time), as plain text.
+  Each tab keeps its newest 500 messages and 500 requests; **Clear** empties them
+  ([apps/desktop/README.md](apps/desktop/README.md#the-preview)).
 - OpenCode (`opencode`, 2.2.3 or later; tested with 2.3.2) is the third supported harness,
   after Claude Code and Codex: projects and agents can run on it, and `spartito providers`
   checks its version, lists its models (outside any project) and reads which providers are

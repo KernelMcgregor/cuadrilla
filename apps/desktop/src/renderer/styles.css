@@ -235,7 +235,8 @@ button {
   box-shadow: 0 4px 16px rgb(0 0 0 / 0.15);
 }
 
-.menu [role="menuitem"] {
+.menu [role="menuitem"],
+.menu [role="menuitemcheckbox"] {
   background: none;
   border: 0;
   text-align: left;
@@ -244,8 +245,20 @@ button {
 }
 
 .menu [role="menuitem"]:hover,
-.menu [role="menuitem"]:focus-visible {
+.menu [role="menuitem"]:focus-visible,
+.menu [role="menuitemcheckbox"]:hover,
+.menu [role="menuitemcheckbox"]:focus-visible {
   background: var(--line);
+}
+
+.menu [role="menuitemcheckbox"]::before {
+  display: inline-block;
+  width: 1.2em;
+  content: "";
+}
+
+.menu [role="menuitemcheckbox"][aria-checked="true"]::before {
+  content: "✓";
 }
 
 /* The Tasks panel: each project's agents as a tree. */
@@ -1422,4 +1435,225 @@ button {
 
 .branch .unresolved {
   color: var(--busy);
+}
+
+/* The Preview panel: tabs, a bar, and the viewport the main process draws the page over. */
+.preview {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.preview-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  /* Room for the panel's Move menu, at the top right. */
+  padding: 4px 32px 0 4px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+
+.preview-tab {
+  display: flex;
+  align-items: center;
+  max-width: 220px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+}
+
+/* The agent that opened a tab, after its name. */
+.preview-owner {
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--line);
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
+.preview-tab[data-active="true"] {
+  background: var(--panel);
+  border-color: var(--line);
+}
+
+.preview-tab [role="tab"] {
+  background: none;
+  border: 0;
+  padding: 4px 6px 4px 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.preview-tab [role="tab"][aria-selected="true"] {
+  color: var(--fg);
+}
+
+.preview-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.preview-bar .icon {
+  font-size: 16px;
+  line-height: 22px;
+}
+
+.preview-bar .icon:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.preview-bar input {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font: inherit;
+}
+
+.preview-bar select {
+  max-width: 220px;
+  font: inherit;
+}
+
+.preview > .error {
+  margin: 4px 8px;
+  color: var(--bad);
+}
+
+.preview-viewport {
+  flex: 1;
+  min-height: 0;
+}
+
+/* The console and network drawer, under the page: its bar alone until a view is open. */
+.preview-drawer {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+}
+
+.preview-drawer[data-open="true"] {
+  height: 35%;
+  min-height: 120px;
+}
+
+.preview-drawer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px;
+}
+
+.preview-drawer-bar [role="tab"] {
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  padding: 2px 8px;
+  cursor: pointer;
+  color: var(--muted);
+  font: inherit;
+}
+
+.preview-drawer-bar [role="tab"][aria-selected="true"] {
+  background: var(--line);
+  color: var(--fg);
+}
+
+.preview-drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+
+.preview-console {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.preview-console li {
+  display: flex;
+  gap: 8px;
+  padding: 2px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.preview-console li[data-level="warning"] {
+  color: var(--busy);
+}
+
+.preview-console li[data-level="error"],
+.preview-network tr[data-failed="true"] {
+  color: var(--bad);
+}
+
+.preview-level {
+  flex: none;
+  width: 56px;
+  color: var(--muted);
+}
+
+.preview-message {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.preview-source {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.preview-network {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.preview-network th,
+.preview-network td {
+  padding: 2px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preview-network th:nth-child(1) {
+  width: 64px;
+}
+
+.preview-network th:nth-child(2) {
+  width: auto;
+}
+
+.preview-network th:nth-child(3) {
+  width: 120px;
+}
+
+.preview-network th:nth-child(4) {
+  width: 80px;
+}
+
+.preview-network th:nth-child(5) {
+  width: 72px;
 }

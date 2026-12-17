@@ -183,8 +183,8 @@ def test_an_unknown_name_that_is_on_is_skipped_at_turn_time(store: Store) -> Non
 
     found = capabilities.resolve(store, agent(own={"gone-plugin": True}))
 
-    assert [item.name for item in found.items] == ["chrome", "gone-plugin"]
-    item = found.items[1]
+    assert [item.name for item in found.items] == ["chrome", "preview", "gone-plugin"]
+    item = found.items[2]
     assert (item.state, item.source, item.note) == ("skipped", "agent", "not registered here")
     assert found.record()["skipped"] == {"gone-plugin": "not registered here"}
 
@@ -413,7 +413,7 @@ def test_plugins_load_one_entry_or_a_sequence(
 
     capabilities._load_plugins("fakecapability:BOTH")
 
-    assert list(registry) == ["chrome", "fake-tool", "fake-other"]
+    assert list(registry) == ["chrome", "preview", "fake-tool", "fake-other"]
     assert {"fake-tool", "fake-other"} == capabilities.PLUGINS
     with pytest.raises(ValueError, match="registered twice"):
         capabilities._load_plugins("fakecapability:FAKE_TOOL")

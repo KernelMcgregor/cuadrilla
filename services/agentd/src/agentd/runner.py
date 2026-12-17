@@ -36,6 +36,7 @@ from . import (
     messages,
     notify,
     plans,
+    preview,
     providers,
     roles,
     settings,
@@ -281,6 +282,9 @@ MCP_PASSED_ENV = passed_env(providers.PROVIDERS.values())
 
 def mcp_server(agent: Agent) -> McpServer:
     passed = {name: os.environ[name] for name in MCP_PASSED_ENV if os.environ.get(name)}
+    # So the sub-agents it starts can be signed for the desktop's browser tools; with the
+    # secret in it, the entry goes in the turn's private file only.
+    browser = preview.passed_env(agent)
     return McpServer(
         command=sys.executable,
         args=["-m", "agentd.mcp_server"],
@@ -291,8 +295,10 @@ def mcp_server(agent: Agent) -> McpServer:
             "ORCH_AGENT_ID": agent.id,
             "PATH": locate.search_path(),
             **passed,
+            **browser,
             **config.turn_env(),
         },
+        private=bool(browser),
     )
 
 
@@ -301,6 +307,8 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
     # server); nothing this runner starts (git, hooks) may carry it. The turn's home
     # (config.TURN_HOME_ENV) stays: it says which instance this one runs under.
     os.environ.pop(TURN_ENV, None)
+    # Nor the desktop's secret: kept in memory to sign the turn's browser tools (preview.py).
+    preview.take_secret()
     project_path = project.path if project else None
     # Loaded before anything is made on disk, so a role that is gone fails the turn first; a
     # task lead's is loaded again once its task's roles are written (task_roles).
@@ -886,6 +894,8 @@ def _child_env(invocation: Invocation, agent: Agent, token: str) -> dict[str, st
     """The environment of the turn's CLI."""
     env = {k: v for k, v in os.environ.items() if k not in invocation.unset_env}
     env.update(invocation.env)
+    # The desktop's secret signs for agents (preview.py); what an agent runs never sees it.
+    env.pop(preview.SECRET_ENV, None)
     # Who runs the commands of this turn, for the command (grants: what it may give); a
     # sub-agent's runner inherits its lead's id from the lead's MCP server.
     env["ORCH_AGENT_ID"] = agent.id

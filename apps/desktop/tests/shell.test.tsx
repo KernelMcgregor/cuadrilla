@@ -6,7 +6,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ServiceStatus } from "../src/main/service";
 import { App } from "../src/renderer/App";
-import { DEFAULT_LAYOUT, movePanel, resize, type Layout } from "../src/renderer/layout/model";
+import {
+  DEFAULT_LAYOUT,
+  movePanel,
+  resize,
+  setActive,
+  type Layout,
+} from "../src/renderer/layout/model";
+import { agent, live } from "./fixtures/live";
+import { fakePreview } from "./fixtures/preview";
 import { noGit } from "./fixtures/git";
 import { fakeTerminal } from "./fixtures/terminal";
 
@@ -21,10 +29,14 @@ const RUNNING: ServiceStatus = {
 
 let stored: unknown;
 let saved: { repo: string; layout: Layout }[];
+let current: unknown;
+let preview: ReturnType<typeof fakePreview>;
 
 beforeEach(() => {
   stored = null;
   saved = [];
+  current = null;
+  preview = fakePreview();
   window.openfleet = {
     service: {
       status: async () => RUNNING,
@@ -39,11 +51,12 @@ beforeEach(() => {
     agentd: {
       watchEvents: () => () => {},
       call: vi.fn(async () => ({})),
-      current: async () => null,
+      current: async () => current,
       onState: () => () => {},
     },
     terminal: fakeTerminal().api,
     git: noGit(),
+    preview: preview.api,
   };
 });
 
@@ -80,7 +93,8 @@ describe("the IDE shell", () => {
     const tabs = area("Centre")
       .getAllByRole("tab")
       .map((tab) => tab.textContent);
-    expect(tabs).toEqual(["Session", "Terminal", "Preview", "Graph", "Pull request", "Skills", "Workflows"]);
+    // No worktree has a launch config: no preview.
+    expect(tabs).toEqual(["Session", "Terminal", "Graph", "Pull request", "Skills", "Workflows"]);
     for (const name of ["Message bus", "Token ledger", "Questions", "Memory"]) {
       expect(area("Right").getByRole("region", { name })).toBeTruthy();
     }
@@ -154,7 +168,7 @@ describe("the IDE shell", () => {
       .map((panel) => panel.getAttribute("aria-label"));
     expect(left).toEqual(["Tasks", "Issues"]);
     drag("graph", area("Centre").getByRole("tab", { name: "Graph" }));
-    expect(area("Centre").getAllByRole("tab")[3].textContent).toBe("Graph");
+    expect(area("Centre").getAllByRole("tab")[2].textContent).toBe("Graph");
   });
 
   it("moves between the items of a panel's menu with the arrow keys", async () => {
@@ -214,7 +228,7 @@ describe("the IDE shell", () => {
   it("uses the default layout when the saved one is damaged", async () => {
     stored = { version: 1, areas: "garbage" };
     await renderApp();
-    expect(area("Centre").getAllByRole("tab")).toHaveLength(7);
+    expect(area("Centre").getAllByRole("tab")).toHaveLength(6);
   });
 
   it("resets the layout", async () => {
@@ -232,5 +246,60 @@ describe("the IDE shell", () => {
     expect(state.getAttribute("data-state")).toBe("running");
     expect(screen.getByTestId("service-version").textContent).toBe("0.1.0");
     expect(screen.getByText("by this app")).toBeTruthy();
+  });
+});
+
+describe("the preview, an add-on", () => {
+  const centreTabs = () =>
+    area("Centre")
+      .getAllByRole("tab")
+      .map((tab) => tab.textContent);
+
+  it("shows no preview UI for a repo without a launch config", async () => {
+    current = live([agent("web-1a2b", { cwd: "~/src/my-app/.worktrees/web-1a2b" })]);
+    // A saved layout with the preview in front still hides it.
+    stored = setActive(DEFAULT_LAYOUT, "preview");
+    await renderApp();
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    expect(centreTabs()).not.toContain("Preview");
+    expect(area("Centre").getByRole("tabpanel").getAttribute("aria-label")).toBe("Session");
+    expect(screen.queryByTestId("preview-viewport")).toBeNull();
+    expect(screen.queryByRole("button", { name: "New preview tab" })).toBeNull();
+    expect(preview.placed).toBeNull();
+  });
+
+  it("shows the Preview tab, in its place, when a worktree has a launch config", async () => {
+    current = live([
+      agent("api-3c4d", { cwd: "~/src/my-app/.worktrees/api-3c4d" }),
+      agent("web-1a2b", { cwd: "~/src/my-app/.worktrees/web-1a2b", launch_config: true }),
+    ]);
+    await renderApp();
+    await screen.findByRole("tab", { name: "Preview" });
+    expect(centreTabs()).toEqual(["Session", "Terminal", "Preview", "Graph", "Pull request"]);
+  });
+
+  it("keeps the Preview tab while a preview tab is open, as one an agent opened", async () => {
+    current = live([agent("web-1a2b", { cwd: "~/src/my-app/.worktrees/web-1a2b" })]);
+    await preview.api.open("~/src/my-app/.worktrees/web-1a2b", "http://localhost:3000");
+    await renderApp();
+    expect(await screen.findByRole("tab", { name: "Preview" })).toBeTruthy();
+  });
+
+  it("keeps a hidden panel's place when another moves past it", async () => {
+    await renderApp();
+    const user = userEvent.setup();
+    await user.click(area("Centre").getByRole("tab", { name: "Graph" }));
+    await user.click(screen.getByRole("button", { name: "Move Graph" }));
+    await user.click(screen.getByRole("menuitem", { name: "Earlier" }));
+    expect(centreTabs()).toEqual(["Session", "Graph", "Terminal", "Pull request"]);
+    await waitFor(() =>
+      expect(saved.at(-1)?.layout.areas.centre.panels).toEqual([
+        "session",
+        "graph",
+        "terminal",
+        "preview",
+        "pr",
+      ]),
+    );
   });
 });

@@ -156,6 +156,7 @@ services/agentd/src/agentd/
     memories.py      memory as the owner sees it: entries with their flags, edit, delete
     skill_list.py    a project's skill registry with each skill's usage, for the IDE
     workflow_editor.py  workflow files for the IDE's editor: listing, checking, saving
+    devservers.py    dev servers per worktree: started on demand, stopped with the agent
     state.py         backups of the state: making, listing and restoring them
     costs.py         cost reports from the recorded usage; budgets, their warnings and
                      the opt-in hard stop
@@ -180,6 +181,8 @@ services/agentd/src/agentd/
   memory_guard.py  hook that confines the `memory` key's file writes to the memory directory
   ownership_guard.py  hook that confines a worker's file writes to its owned paths
   plan_guard.py    hook that holds ExitPlanMode and hands the plan over for review
+  launch.py        a worktree's `.claude/launch.json`: its dev servers
+  devserver.py     dev server processes: a free port, a process group, `run/devservers.json`
   settings.py      tiers and settings, global and per project
   board.py         task board: one item's rules
   decisions.py     decisions

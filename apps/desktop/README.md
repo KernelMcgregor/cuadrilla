@@ -2,9 +2,9 @@
 
 The desktop app: the window around the agents, with Git, terminals, a browser preview and
 memory. It is built on Electron with a TypeScript and React UI
-([ADR 0002](../../docs/adr/0002-desktop-shell.md)). So far it is the IDE's layout, with
-placeholder panels, and a status bar that shows the health of the Python service in
-[`services/agentd`](../../services/agentd).
+([ADR 0002](../../docs/adr/0002-desktop-shell.md)). So far it is the IDE's layout, with the
+Tasks and Preview panels and placeholders for the rest, and a status bar that shows the health
+of the Python service in [`services/agentd`](../../services/agentd).
 
 ## Running it
 
@@ -283,11 +283,69 @@ that could not be read.
 
 Edits in the form write the file anew, so its comments go; edit in the YAML view to keep them.
 
+## The preview
+
+The Preview panel (`src/renderer/preview/`) shows the app an agent builds, in a browser of its
+worktree's own. Pick the worktree (each agent's, from the live state), type the app's address
+(`localhost:3000` gets `http://`) and press Enter. `+` opens a blank tab; each tab has back,
+forward and reload. The device menu shows the page at a phone's, a tablet's or a laptop's size
+(390 × 844, 820 × 1180, 1280 × 800), never larger than the panel, or filling it (Responsive).
+
+The browser is an add-on: the Preview tab shows only when an agent's worktree has a
+`.claude/launch.json` (its dev servers, [configuration.md](../../docs/configuration.md#dev-servers-claudelaunchjson)),
+or while a preview tab is open, one an agent opened, say (`src/renderer/preview/shown.ts`). Hidden,
+it keeps its place in the saved layout and comes back there.
+
+The pages are kept by the main process (`src/main/previews.ts`): one `WebContentsView` per tab,
+drawn over the panel, so a tab keeps its page while another centre tab is in front.
+
+- **One session per worktree:** cookies, storage and cache of the tabs of one worktree are
+  shared, and never those of another. A worktree's session is kept in
+  `<ORCH_HOME>/desktop/previews/<digest>`, the digest being the first 16 hex characters of the
+  SHA-256 of the worktree's path, so a development run with a temporary home leaves your real
+  sessions alone.
+- **What a page is:** the app under development, or whatever it links to: data, never trusted.
+  A tab opens only http and https addresses (and a blank page), and a page can't navigate
+  elsewhere. It has no preload and no Node, and every permission it asks for (camera,
+  location, notifications…) is refused. A page's new window opens as a tab of the same
+  worktree.
+- The page is drawn above the window's own content, so while a menu or the New task dialog is
+  open, the preview steps aside.
+- **The drawer** under the page shows the active tab's **Console** (each message's level,
+  source and line, from the page's `console-message`) and **Network** (each request's method,
+  URL, status, type and time, from its session's `webRequest`). Click a view to open it and
+  again to close it; **Clear** empties the tab's log. Each tab keeps its newest 500 messages
+  and 500 requests, across navigations (`src/main/previewLog.ts`). What a page logs is shown
+  as text, never as markup.
+
+### Agents in the preview
+
+Agents use the preview through the browser tools ([packages/browser-tools](../../packages/browser-tools/README.md),
+[ADR 0005](../../docs/adr/0005-agent-browser-tools.md)). The main process serves them as an MCP
+server on `127.0.0.1`, on a free port, and drives the pages through `webContents.debugger`, so
+no debugging port is opened (`src/main/browserBridge.ts`). At start the app makes a random
+secret, and it passes the server's URL and the secret to the service it starts
+(`OPENFLEET_BROWSER_URL`, `OPENFLEET_BROWSER_SECRET`). A service the app found already running
+doesn't get them.
+
+- **An agent sees only its own tabs and the ones you shared with it.** A tab an agent opens is
+  its own: it opens in that agent's worktree session, in the background, and doesn't take the
+  front from your tab. Until it's shown, it renders at 1280 × 800, so the agent can still read
+  it and take screenshots. A tab that isn't shown waits in a hidden window of that size: a
+  page outside any window has nothing to render into on Linux, so it can't be captured there. A tab you open is shared with no agent. Asking about any other tab
+  gets `not shared with you`, whether that tab exists or not.
+- A window opened by an agent's page belongs to that agent too, and also opens in the background.
+- **Sharing:** a tab an agent opened shows the agent's name. The **Share** menu in the bar lists
+  every agent but the tab's own, with a check mark on those it is shared with: pick one to
+  share the active tab with it, or to stop. The button says how many it is shared with
+  (`Shared (2)`). A shared tab can be used as well as read: share a signed-in tab only with an
+  agent you'd let act on that account.
+
 ## Checks
 
 ```sh
 pnpm --filter @openfleet/desktop lint       # tsc
-pnpm --filter @openfleet/desktop test       # Vitest: supervisor, settings, layout, terminals (jsdom)
+pnpm --filter @openfleet/desktop test       # Vitest: supervisor, settings, layout, terminals, preview (jsdom)
 pnpm --filter @openfleet/desktop test:e2e   # build, then Playwright: the app against the real service
 ```
 
@@ -300,3 +358,7 @@ that it refuses.
 test suite's fake CLI (`services/agentd/tests/fakecli`), so no real Claude runs. It then
 registers a temporary repo, starts a task from the New task dialog, and watches the lead go from
 running to done in the tree.
+
+`e2e/preview.spec.ts` serves a page locally and opens it for two temporary worktrees. A cookie and
+`localStorage` set in the first worktree's tab are seen by its second tab, and not by the
+other worktree's.

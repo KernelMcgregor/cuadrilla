@@ -46,6 +46,8 @@ LAYERS = {
     "plans": "domain",  # plan review: the reviewer, the answers, the task folder
     "task_workflow": "domain",  # a task's workflow at run time: its lead and its roles
     "memory": "domain",  # memory files: user, project and private (M3)
+    "preview": "domain",  # the desktop app's browser tools, signed for an agent's turn
+    "launch": "domain",  # a worktree's .claude/launch.json: its dev servers
     "store": "infra",
     "git": "infra",
     "providers": "infra",
@@ -58,6 +60,7 @@ LAYERS = {
     "ownership_guard": "infra",  # hook script used by the Claude provider
     "plan_guard": "infra",  # hook script used by the Claude provider
     "commit_guard": "infra",  # hook script used by the Claude provider
+    "devserver": "infra",  # dev server processes, their ports and their record
 }
 # The runner is a process entry point that uses the core (core/lifecycle); the core starts it
 # by command line (core/launcher), never by import.

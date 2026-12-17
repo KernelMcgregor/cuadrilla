@@ -9,7 +9,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol
 
-from .. import capabilities, config, git, notify, settings
+from .. import capabilities, config, git, launch, notify, settings
 from ..models import MESSAGE, Agent, Project, RunStatus, Usage
 from ..store import Store
 from ..timeline import AgentRuns
@@ -101,6 +101,7 @@ def view(
     `paused_at` (null otherwise); no turn of it starts until it is handed back.
     `capabilities`: the names the next turn has (with `detail` the breakdown of each one:
     capabilities.Resolution.breakdown).
+    `launch_config`: whether its worktree has a `.claude/launch.json` (launch.present).
     `context`: how full the conversation is (see context_view and _context: with the
     automatic compaction threshold), null when unknown.
     A compaction run is never `last_run` nor the status (see agent_state); with
@@ -133,6 +134,7 @@ def view(
         "status": status,
         "branch": agent.branch,
         "cwd": agent.cwd,
+        "launch_config": launch.present(agent.cwd),
         "session_id": agent.session_id,
         "queued_runs": len(active),
         "paused_by_user": paused is not None,
