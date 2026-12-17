@@ -216,7 +216,8 @@ def test_without_the_curator_its_role_is_refused(orch: Orchestrator, project: st
         orch.create_agent(project, role="curator", provider="fake", parent_id=lead)
 
 
-def test_with_the_curator_the_lead_may_start_it(orch: Orchestrator, project: str) -> None:
-    lead = finishing(orch, project, curator=True)
+def test_with_the_curator_the_lead_may_start_it(orch: Orchestrator, claude: str) -> None:
+    lead = finishing(orch, claude, provider="claude", curator=True)
 
-    orch.create_agent(project, role="curator", provider="fake", parent_id=lead, worktree=False)
+    # On a provider that enforces the curator's owned paths (.knowledge/).
+    orch.create_agent(claude, role="curator", provider="claude", parent_id=lead, worktree=False)

@@ -7,7 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServiceStatus } from "../src/main/service";
 import { asEntries, memoryPath, type MemoryEntry } from "../src/renderer/memory/memory";
 import { MemoryPanel } from "../src/renderer/memory/MemoryPanel";
+import { noGit } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
+import { fakePreview } from "./fixtures/preview";
 import { fakeTerminal } from "./fixtures/terminal";
 
 const RUNNING: ServiceStatus = {
@@ -64,6 +66,8 @@ beforeEach(() => {
       onState: () => () => {},
     },
     terminal: fakeTerminal().api,
+    git: noGit(),
+    preview: fakePreview().api,
   };
 });
 

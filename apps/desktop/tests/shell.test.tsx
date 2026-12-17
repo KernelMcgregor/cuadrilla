@@ -13,9 +13,9 @@ import {
   setActive,
   type Layout,
 } from "../src/renderer/layout/model";
+import { noGit } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
-import { noGit } from "./fixtures/git";
 import { fakeTerminal } from "./fixtures/terminal";
 
 const RUNNING: ServiceStatus = {

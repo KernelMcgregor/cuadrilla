@@ -7,7 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServiceStatus } from "../src/main/service";
 import { selectAgent } from "../src/renderer/session/selection";
 import { SessionPanel } from "../src/renderer/session/SessionPanel";
+import { noGit } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
+import { fakePreview } from "./fixtures/preview";
 import { fakeTerminal } from "./fixtures/terminal";
 
 const RUNNING: ServiceStatus = {
@@ -109,6 +111,8 @@ beforeEach(() => {
       watchEvents: watchEvents as unknown as typeof window.openfleet.agentd.watchEvents,
     },
     terminal: fakeTerminal().api,
+    git: noGit(),
+    preview: fakePreview().api,
   };
 });
 

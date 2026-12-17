@@ -6,8 +6,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { ServiceStatus } from "../src/main/service";
 import { PreviewPanel } from "../src/renderer/preview/PreviewPanel";
+import { noGit } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview, type FakePreview } from "./fixtures/preview";
+import { fakeTerminal } from "./fixtures/terminal";
 
 const RUNNING: ServiceStatus = {
   state: "running",
@@ -50,7 +52,14 @@ beforeEach(() => {
   window.openfleet = {
     service: { status: async () => RUNNING, onStatus: () => () => {} },
     layout: { load: async () => null, save: async () => {} },
-    agentd: { call: async () => ({}), current: async () => current, onState: () => () => {} },
+    agentd: {
+      call: async () => ({}),
+      current: async () => current,
+      onState: () => () => {},
+      watchEvents: () => () => {},
+    },
+    terminal: fakeTerminal().api,
+    git: noGit(),
     preview: preview.api,
   };
 });

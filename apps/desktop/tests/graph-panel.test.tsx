@@ -15,6 +15,7 @@ import { onSelectAgent } from "../src/renderer/session/selection";
 import type { LiveState } from "../src/renderer/tasks/state";
 import { graph } from "./fixtures/graph";
 import { agent, live } from "./fixtures/live";
+import { fakePreview } from "./fixtures/preview";
 import { fakeTerminal } from "./fixtures/terminal";
 
 const RUNNING: ServiceStatus = {
@@ -57,6 +58,7 @@ beforeEach(() => {
     agentd: {
       call: async () => ({}),
       current: async () => current,
+      watchEvents: () => () => {},
       onState: (callback) => {
         pushState = callback;
         return () => {};
@@ -64,6 +66,7 @@ beforeEach(() => {
     },
     terminal: fakeTerminal().api,
     git: { graph: readGraph, pulls: readPulls },
+    preview: fakePreview().api,
   };
 });
 

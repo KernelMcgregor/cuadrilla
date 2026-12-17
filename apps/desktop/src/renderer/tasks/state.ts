@@ -21,14 +21,11 @@ export interface AgentView {
   model: string | null;
   effort: string | null;
   parent_id: string | null;
-  /** Where its turns run: its worktree, or the one it shares. */
-  cwd: string | null;
-  /** Whether that worktree has a `.claude/launch.json`: the IDE shows its preview then. */
-  launch_config?: boolean;
-  branch: string | null;
   status: AgentStatus;
   /** Its working directory: its own worktree, or the checkout it shares. */
   cwd: string;
+  /** Whether that worktree has a `.claude/launch.json`: the IDE shows its preview then. */
+  launch_config?: boolean;
   branch: string | null;
   /** The provider's conversation, null before its first turn. */
   session_id: string | null;

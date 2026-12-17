@@ -8,10 +8,10 @@ import type { ServiceStatus } from "../src/main/service";
 import { RevealContext } from "../src/renderer/layout/reveal";
 import { onSelectAgent } from "../src/renderer/session/selection";
 import { TasksPanel } from "../src/renderer/tasks/TasksPanel";
-import { agent, live } from "./fixtures/live";
 import { noGit } from "./fixtures/git";
-import { fakeTerminal } from "./fixtures/terminal";
+import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
+import { fakeTerminal } from "./fixtures/terminal";
 
 const RUNNING: ServiceStatus = {
   state: "running",

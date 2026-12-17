@@ -7,7 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServiceStatus } from "../src/main/service";
 import { WorkflowsPanel } from "../src/renderer/workflows/WorkflowsPanel";
 import type { WorkflowRow } from "../src/renderer/workflows/workflows";
+import { noGit } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
+import { fakePreview } from "./fixtures/preview";
 import { fakeTerminal } from "./fixtures/terminal";
 import { WORKFLOW_SCHEMA } from "./fixtures/workflow-schema";
 
@@ -82,6 +84,8 @@ beforeEach(() => {
       onState: () => () => {},
     },
     terminal: fakeTerminal().api,
+    git: noGit(),
+    preview: fakePreview().api,
   };
 });
 

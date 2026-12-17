@@ -11,6 +11,7 @@ import { selectTerminal, terminalSelection } from "../src/renderer/terminal/sele
 import { TerminalPanel } from "../src/renderer/terminal/TerminalPanel";
 import { noGit } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
+import { fakePreview } from "./fixtures/preview";
 import { fakeTerminal, terminalInfo } from "./fixtures/terminal";
 
 // xterm.js needs a canvas and real layout: a stand-in records what it is given.
@@ -92,6 +93,7 @@ function bridge(fake: ReturnType<typeof fakeTerminal>, state: unknown = null) {
     },
     terminal: fake.api,
     git: noGit(),
+    preview: fakePreview().api,
   };
 }
 
