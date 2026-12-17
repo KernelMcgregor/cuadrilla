@@ -14,6 +14,10 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   `.agents/config.yaml` (`workflow: NAME`); without either a lead runs its task's workflow,
   else the built-in `default`. An unknown or invalid workflow is refused before the lead
   exists, and the lead keeps the workflow it started with when the repo's default changes.
+- A question gate. Before planning, a lead checks its memory, the knowledge base and the
+  project's earlier answers (its `## Workflow` section lists the last 10) and asks only what
+  they leave open; a question you answered before in the project gets your earlier answer
+  back instead of a new decision ([agents.md](docs/agents.md#decisions)).
 - Agents read memory. Every agent's system prompt lists the memory entries that apply to it,
   each with the date it was last validated: user memory and its project's project and private
   memory, entries with `paths` only for agents whose owned paths they match. Private wins over

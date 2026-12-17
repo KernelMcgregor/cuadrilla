@@ -196,6 +196,9 @@ def brief(store: Store, agent: Agent) -> str:
         return ""
     gates, finish = Gates.of(workflow.gates), Finish.of(workflow.finish)
     questions = (
+        "first check your memory, `.knowledge/` and the earlier answers (below, when there"
+        " are any), and ask only what they leave open; "
+    ) + (
         "ask the user what the plan needs with request_decision and wait for the answers"
         if gates.questions == WAIT
         else "do not wait for answers: decide, and write each assumption you made under"
