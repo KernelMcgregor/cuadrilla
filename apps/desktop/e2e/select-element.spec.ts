@@ -122,8 +122,9 @@ test("picks the element clicked in the preview, mapped to its source", async () 
 });
 
 test("sends the element selected to the agent whose worktree the tab shows", async () => {
-  // A cold service start (up to a minute) and a turn of the fake CLI.
-  test.setTimeout(180_000);
+  // A cold service start (up to a minute), a turn of the fake CLI to its end, and one more:
+  // its waits add up to more than three minutes on a cold machine.
+  test.setTimeout(300_000);
   const dir = mkdtempSync(join(tmpdir(), "desktop-e2e-"));
   const home = join(dir, "home");
   const bin = fakeClaude(dir);
