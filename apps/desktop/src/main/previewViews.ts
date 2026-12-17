@@ -238,6 +238,10 @@ class ElectronView implements PreviewView {
   setBounds(rect: { x: number; y: number; width: number; height: number }): void {
     this.view.setBounds(rect);
   }
+  async capture(rect: { x: number; y: number; width: number; height: number }) {
+    const image = await inTime(this.view.webContents.capturePage(rect), "capturePage");
+    return image.isEmpty() ? null : new Uint8Array(image.toPNG());
+  }
   /** Moves the view into `window`, out of the one it was in. */
   moveTo(window: BaseWindow | null): void {
     if (this.parent === window) return;

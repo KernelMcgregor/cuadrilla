@@ -1,6 +1,6 @@
 """Archiving agents: by hand (one, or all whose work is safe), restoring, deleting an
-archived one, the automatic archive check of idle agents (budget and stamp), and removing a
-project whose agents are all archived."""
+archived one, the automatic archive check of idle agents (budget and stamp), cleaning up a
+task whose pull request was merged, and removing a project whose agents are all archived."""
 
 from __future__ import annotations
 
@@ -42,6 +42,8 @@ class Facade(Protocol):
     def auto_archive(self) -> list[str]: ...
 
     def stop(self, agent_id: str) -> int: ...
+
+    def archive(self, agent_id: str, confirm: bool = False) -> dict[str, Any]: ...
 
     def remove(self, agent_id: str, delete_branch: bool = False) -> None: ...
 
@@ -301,6 +303,64 @@ def remove(orch: Facade, agent_id: str, delete_branch: bool = False) -> None:
     messages.withdraw_all(orch.store, agent.id)
     orch.store.delete_agent(agent.id)
     shutil.rmtree(config.agent_files_dir(agent.id), ignore_errors=True)  # a provider's files
+
+
+def clean_up_task(orch: Facade, lead_id: str, merged_head: str) -> dict[str, Any]:
+    """Delete a task whose pull request was merged: its lead and every agent below it, with
+    their worktrees and branches, deepest first. `merged_head` is the merged pull request's
+    head commit: work in a branch or worktree of the task that it lacks (commits not in it,
+    uncommitted changes) refuses the whole cleanup, as does a queued or running turn, and
+    nothing changes then. Returns the ids deleted, in order."""
+    if not isinstance(merged_head, str) or not git.is_commit(merged_head):
+        raise OrchestratorError("merged_head is not a full commit id")
+    lead = orch.agent(lead_id)
+    if not orch.is_lead(lead) or not lead.owns_worktree or lead.project is None:
+        raise OrchestratorError(f"{lead.id} is not a task: only a task's lead is cleaned up")
+    if orch.store.active_runs(lead.id) or orch.store.active_descendants(lead.id):
+        raise OrchestratorError(f"{lead.id} or one of its agents has a queued or running turn")
+    project = orch.project(lead.project)
+    agents = orch.store.list_agents(lead.project)
+    depth = {lead.id: 0}
+    grew = True
+    while grew:  # the agents below the lead, at any depth
+        grew = False
+        for agent in agents:
+            if agent.id not in depth and agent.parent_id in depth:
+                depth[agent.id] = depth[agent.parent_id] + 1
+                grew = True
+    # The deepest first: an agent in another's worktree goes before the worktree does.
+    order = sorted((a for a in agents if a.id in depth), key=lambda a: -depth[a.id])
+    problems = []
+    for agent in order:
+        if not agent.owns_worktree:
+            continue
+        try:
+            commits, changes = git.unsaved_work(project.path, agent.cwd, agent.branch, merged_head)
+        except (git.GitError, OSError, ValueError) as exc:
+            problems.append(f"{agent.id}'s work could not be checked ({exc})")
+            continue
+        if commits:
+            plural = "commit" if commits == 1 else "commits"
+            problems.append(f"{agent.id} has {commits} {plural} not in the merged pull request")
+        if changes:
+            plural = "change" if changes == 1 else "changes"
+            problems.append(f"{agent.id} has {changes} uncommitted {plural} in {agent.cwd}")
+    if problems:
+        raise OrchestratorError(f"the task was not cleaned up: {'; '.join(problems)}")
+    archived = orch.store.archived(lead.project)
+    removed: list[str] = []
+    for agent in order:
+        try:
+            if agent.id not in archived:
+                orch.archive(agent.id, confirm=True)
+            orch.remove(agent.id, delete_branch=agent.owns_worktree)
+        except OrchestratorError as exc:
+            done = f" (removed so far: {', '.join(removed)})" if removed else ""
+            raise OrchestratorError(
+                f"the cleanup stopped at {agent.id}{done}: {exc}. Running it again completes it"
+            ) from None
+        removed.append(agent.id)
+    return {"removed": removed}
 
 
 UNSAVED_BUDGET = 10.0  # seconds for the git checks of one archived agent

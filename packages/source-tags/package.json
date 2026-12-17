@@ -1,0 +1,25 @@
+{
+  "name": "@openfleet/source-tags",
+  "private": true,
+  "version": "0.0.0",
+  "description": "A Vite plugin that tags each JSX host element with the file, line and column that made it, for the preview's Select.",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "lint": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "magic-string": "^1.4.5"
+  },
+  "peerDependencies": {
+    "vite": ">=8"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2",
+    "vite": "~8.4.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -11,9 +11,11 @@ import { cliForge, PullReader, type PullsResult } from "./forge";
 import { findProject, readGraph } from "./git";
 import { startBridge } from "./browserBridge";
 import { LayoutStore } from "./layouts";
+import { type CheckLogResult, PullViewReader, type PullViewResult, taskBranch } from "./pullView";
 import { fixSpawnHelper, terminalDeps } from "./pty";
 import { previewDeps } from "./previewViews";
 import { PreviewManager, type Rect, type Size } from "./previews";
+import { recordedForge } from "./recordedForge";
 import { ServiceSupervisor } from "./service";
 import { serviceSettings } from "./settings";
 import { agentdDeps, homeDigest, runGit, systemDeps } from "./system";
@@ -200,12 +202,39 @@ async function main(): Promise<void> {
     }
   });
   // Its open pull requests, from the host of its origin remote; a failure is part of the answer.
-  const pulls = new PullReader({ run: runGit, forge: cliForge, now: Date.now });
+  // The host: the user's sign-in, or recorded responses in an end-to-end run.
+  const forge = recordedForge(process.env) ?? cliForge;
+  const pulls = new PullReader({ run: runGit, forge, now: Date.now });
   ipcMain.handle("git:pulls", async (_event, project: unknown): Promise<PullsResult> => {
     const found = isText(project) ? findProject(liveState, project) : null;
     if (found === null) return { ok: false, error: `no project ${String(project)}` };
     return pulls.read(found.path);
   });
+  // The pull request of an agent's task: its project and branch come from the live state, so
+  // the renderer names only the agent.
+  const pullView = new PullViewReader({ run: runGit, forge, now: Date.now });
+  const taskRepo = (agentId: unknown) => {
+    const task = isText(agentId) ? taskBranch(liveState, agentId) : null;
+    const found = task && findProject(liveState, task.project);
+    return task && found ? { path: found.path, branch: task.branch } : null;
+  };
+  const NO_TASK = {
+    ok: false,
+    error: "This agent's task has no branch, so no pull request.",
+  } as const;
+  ipcMain.handle("git:pull", async (_event, agentId: unknown): Promise<PullViewResult> => {
+    const repo = taskRepo(agentId);
+    return repo === null ? NO_TASK : pullView.read(repo.path, repo.branch);
+  });
+  ipcMain.handle(
+    "git:checkLog",
+    async (_event, agentId: unknown, checkId: unknown): Promise<CheckLogResult> => {
+      const repo = taskRepo(agentId);
+      if (repo === null) return NO_TASK;
+      if (!isText(checkId)) return { ok: false, error: "git:checkLog needs a check" };
+      return pullView.checkLog(repo.path, checkId);
+    },
+  );
 
   // The terminals, in the agents' worktrees as the live state gives them: never a path from
   // the renderer.
@@ -250,9 +279,9 @@ async function main(): Promise<void> {
 
   // A failure comes back as a value, as for agentd:call: a URL the preview won't open, say.
   const preview = (channel: string, run: (...args: unknown[]) => unknown) =>
-    ipcMain.handle(`preview:${channel}`, (_event, ...args: unknown[]) => {
+    ipcMain.handle(`preview:${channel}`, async (_event, ...args: unknown[]) => {
       try {
-        return { ok: true, data: run(...args) ?? null };
+        return { ok: true, data: (await run(...args)) ?? null };
       } catch (error) {
         return { ok: false, error: error instanceof Error ? error.message : String(error) };
       }
@@ -277,6 +306,8 @@ async function main(): Promise<void> {
   preview("reload", (id) => previews.reload(tabId(id)));
   preview("select", (id) => previews.select(tabId(id)));
   preview("close", (id) => previews.close(tabId(id)));
+  preview("pick", (id) => previews.pick(tabId(id)));
+  preview("cancelPick", () => previews.cancelPick());
   preview("log", (id) => previews.log(tabId(id)));
   preview("clearLog", (id) => previews.clearLog(tabId(id)));
   // Only from the window, which is yours: an agent never shares a tab with itself.

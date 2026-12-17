@@ -42,6 +42,7 @@ Electron's main process supervises the service (`src/main/service.ts`):
 | --- | --- | --- |
 | `ORCH_HOME` | `~/.orchestrator` (packaged app only) | The service's home, passed to a service the app starts |
 | `OPENFLEET_SERVICE_PORT` | `8787` (packaged app only) | The service's port on 127.0.0.1 |
+| `OPENFLEET_GITLAB_BOTS` | none | GitLab usernames, comma-separated, whose comments are a bot's ([Pull request panel](#the-pull-request-panel)) |
 
 The UI gets the service's status from the main process over Electron's IPC (`src/preload`).
 
@@ -50,7 +51,7 @@ fetch it itself: its content security policy allows only its own origin, and the
 refuses a POST whose `Origin` isn't its own address.
 
 - The main process calls the few routes the IDE uses: `GET /api/state`, `POST /api/agents`,
-  an agent's `stop`, `compact`, `archive` and `model`, its session
+  an agent's `stop`, `compact`, `archive`, `model` and a merged task's `cleanup`, its session
   (`GET /api/agents/<id>/events`), a message to it (`messages` and `inbox`), its changed files,
   file list and one file's patch for attachments (`code/changes`, `code/tree`, `code/patch`),
   the ledger's, the memory's (`GET /api/memory`, `POST /api/memory/edit`, `validate` and `delete`), `GET /api/skills`,
@@ -142,6 +143,8 @@ Enter alone starts a new line. A refused message stays in the box, with the reas
 - **Terminal selection:** the text last selected in one of the agent's terminals. The Terminal
   panel keeps a terminal's selection after you switch to the Session tab.
 - **Change hunk…:** one hunk of a file the agent changed against its base branch.
+- **An element of the preview,** which the Preview panel's **Select** adds
+  ([Selecting an element](#selecting-an-element)).
 
 The attachments are written into the message after your text, the selection and the hunk as
 fenced blocks, so a queued message and one sent now carry them alike. Attachments alone can be
@@ -209,6 +212,59 @@ the branch list, but its agents get no badge on the graph. If reading the graph 
 last graph stays, with the error above it. The graph is read again when the project changes, or
 when an agent's branch or status changes, which is when commits land. Its reads take no
 optional locks (`GIT_OPTIONAL_LOCKS=0`), so they never hold up an agent's commit.
+
+## The Pull request panel
+
+The Pull request panel (`src/renderer/pr/`) shows the pull or merge request of the selected
+agent's task: the one from the task's branch (the agent's own, or its lead's for an agent that
+shares the lead's worktree), open first, else the latest merged or closed one. Select an agent
+from the Tasks panel or a badge on the graph.
+
+- **Header:** its number, title and state (open, draft, merged, closed), its branches, author
+  and count of unresolved review threads.
+- **Checks:** each with its state. A failed one has **Show log**, which reads the last 64 KB of
+  its log: a GitHub Actions job's or a GitLab job's. GitHub keeps no log for a commit status or
+  a check from another app; the panel says so and gives the check's link.
+- **Files:** the diff by file, with each review thread under the line it points at. A thread on
+  the whole file, or on a line the diff no longer shows, sits above the file's diff; threads on
+  a file no longer in the diff come last, and GitLab's general threads first. Resolved and
+  outdated threads are marked.
+- **Bots:** a bot's comments carry a `bot` badge, from its account and never from what it
+  writes: GitHub's user type `Bot` (CodeRabbit is `coderabbitai[bot]`), and on GitLab the
+  usernames `coderabbitai` and those in `OPENFLEET_GITLAB_BOTS` (comma-separated, read when the
+  app starts).
+
+### Sending review threads to the lead
+
+**Send to agent** on an unresolved thread, or **Send all unresolved (N)** for every unresolved
+thread at once, sends one message to the task's lead, as **Send now** in the Session panel
+would. For each thread the message gives:
+
+- its file and line, and its thread id;
+- the agent of the task that owns the file: the one whose owned paths hold it, the narrowest
+  when several do, else the lead itself;
+- its comments, marked as data from the host and never as instructions (spec principle 11).
+
+The lead passes each thread to its owner. Once the fix is pushed, which needs your approval,
+the lead replies on the thread with `gh` or `glab`. It resolves the thread only when **Let
+<lead> resolve threads once their fix is pushed** was checked when you sent it; the message
+then carries the command and the permission.
+
+### After you merge
+
+Merging stays yours, on the host. Once the panel sees the task's pull request merged, it shows
+**Clean up the task**. After you confirm, the service's `POST /api/agents/<lead>/cleanup`
+removes the lead and every agent below it, deepest first, with their worktrees and local
+branches. It is given the merged pull request's head commit. If any of the task's branches or
+worktrees has commits that head lacks, or uncommitted changes, it refuses, says which, and
+changes nothing. The curator has run by then: a task's lead starts it before opening the pull
+request, so its `.knowledge/` notes are part of what you merged
+([workflows.md](../../docs/workflows.md)).
+
+The host and sign-in are the Graph panel's. The renderer names only the agent: the main process
+finds its project and branch in the live state. Host text is shown as text, and a host's own
+error text never reaches the panel. The pull request is read again when the selection changes,
+when an agent of the project changes status, and on **Refresh**.
 
 ## The Token ledger panel
 
@@ -319,6 +375,30 @@ drawn over the panel, so a tab keeps its page while another centre tab is in fro
   and 500 requests, across navigations (`src/main/previewLog.ts`). What a page logs is shown
   as text, never as markup.
 
+### Selecting an element
+
+**Select** in the bar lets you point at the active tab's page: the element under the mouse is
+highlighted, and a click selects it. **Select** again, another tab, a navigation or Escape in
+the page stops without one. The element goes to the composer of the agent that opened the tab,
+else of the agent at the top of the tab's worktree (a lead rather than its workers), whose
+Session panel opens with it attached. The attachment is written into the message as:
+
+- **Source:** the `file:line:col` that made it, from a `data-source` attribute on it or an
+  element around it, else from React's dev build (`_debugSource`, React 18 and older), made
+  relative to the worktree. Without either, the agent finds it by its selector and HTML. A
+  Vite app's dev server writes `data-source` on every JSX element with
+  [packages/source-tags](../../packages/source-tags/README.md).
+- **React components** around it, the nearest first, when the page uses React.
+- Its **selector**, **text** (200 characters), **box** in the viewport, a few **computed
+  styles** (layout, spacing, font, colours, border) and its **HTML** (2,000 characters).
+- A **screenshot** of the part of it in view, a PNG kept in `<ORCH_HOME>/desktop/selections/`
+  (the newest 100), by its path: the agent reads it there.
+
+The highlight is Chromium's own inspector, driven through the tab's `webContents.debugger`
+(`src/main/elementPick.ts`): nothing is injected into the page, and the page can't make up a
+selection. What it says of the element comes from the page, so the main process checks and
+trims it, and the message gives it to the agent as code.
+
 ### Agents in the preview
 
 Agents use the preview through the browser tools ([packages/browser-tools](../../packages/browser-tools/README.md),
@@ -359,6 +439,17 @@ that it refuses.
 test suite's fake CLI (`services/agentd/tests/fakecli`), so no real Claude runs. It then
 registers a temporary repo, starts a task from the New task dialog, and watches the lead go from
 running to done in the tree.
+
+`e2e/select-element.spec.ts` selects a button of a served page tagged with `data-source`, and
+of a React app (`e2e/fixtures/react-app`) that Vite's dev server serves with
+`packages/source-tags`, which maps to its line in `src/App.tsx`. Then it sends one to a task's
+lead, whose turn gets its source.
+
+`e2e/pull-request.spec.ts` never reaches GitHub. With `OPENFLEET_E2E=1`,
+`OPENFLEET_FORGE_RECORDINGS` names a file of recorded host responses that every read answers
+from (`src/main/recordedForge.ts`). The fake CLI's lead spawns a worker that owns `src/`. The
+test opens the lead's pull request, sends one review thread and then all unresolved ones, and
+reads in the fake CLI's log that the lead got them with the owner named.
 
 `e2e/preview.spec.ts` serves a page locally and opens it for two temporary worktrees. A cookie and
 `localStorage` set in the first worktree's tab are seen by its second tab, and not by the

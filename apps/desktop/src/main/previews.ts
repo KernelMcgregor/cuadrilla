@@ -8,6 +8,8 @@
 //
 // Agents drive tabs through the browser tools (packages/browser-tools, ADR 0005), and see only
 // the tabs they opened and those you shared with them: `agentHost` is their way in.
+//
+// You select an element of the tab in front to chat about it (`pick`, elementPick.ts).
 
 import { createHash } from "node:crypto";
 import { isAbsolute, join } from "node:path";
@@ -20,6 +22,14 @@ import {
   type PageInfo,
 } from "@openfleet/browser-tools";
 
+import {
+  inspect,
+  readElement,
+  saveSelection,
+  visiblePart,
+  type Inspection,
+  type PickedElement,
+} from "./elementPick";
 import {
   TabLog,
   type ConsoleMessage,
@@ -72,6 +82,9 @@ export interface PreviewView {
   canGoBack(): boolean;
   canGoForward(): boolean;
   setBounds(rect: Rect): void;
+  /** A PNG of `rect` of what the page shows (viewport coordinates), or null when there is no
+   *  image. */
+  capture(rect: Rect): Promise<Uint8Array | null>;
   close(): void;
 }
 
@@ -100,6 +113,8 @@ export interface PreviewTab {
   owner: string | null;
   /** The agents you shared it with. */
   sharedWith: string[];
+  /** You are selecting an element in it. */
+  picking: boolean;
 }
 
 /** `open`'s options: an agent opens its tabs as their owner, in the background. */
@@ -163,6 +178,7 @@ export class PreviewManager {
   private device: Size | null = null;
   private hidden = false;
   private next = 1;
+  private picking: { tab: Tab; inspection: Inspection } | null = null;
 
   constructor(
     private readonly deps: PreviewDeps,
@@ -189,6 +205,7 @@ export class PreviewManager {
       active: this.active?.id === id,
       owner,
       sharedWith: [...sharedWith],
+      picking: this.picking?.tab.id === id,
     }));
   }
 
@@ -241,7 +258,10 @@ export class PreviewManager {
     }
     this.tabs.push(tab);
     if (background) tab.view.setBounds({ x: 0, y: 0, ...BACKGROUND_SIZE });
-    if (!background || this.active === null) this.active = tab;
+    if (!background || this.active === null) {
+      if (this.active !== null) this.stopPicking(this.active);
+      this.active = tab;
+    }
     tab.view.load(target);
     this.render();
     return id;
@@ -331,29 +351,85 @@ export class PreviewManager {
     return tab.state;
   }
 
+  /** Lets you point at an element of the tab, which must be the one in front, and describes the
+   *  one you click, with a screenshot of it kept under the home; null when you stop first. A
+   *  new pick, a navigation, another tab in front or the tab's close stops it. */
+  async pick(id: string): Promise<PickedElement | null> {
+    const tab = this.tab(id);
+    if (tab !== this.active) throw new Error("select an element in the tab in front");
+    this.cancelPick();
+    const inspection = inspect(tab.view.cdp());
+    this.picking = { tab, inspection };
+    this.changed();
+    let node: number | null;
+    try {
+      node = await inspection.picked;
+    } finally {
+      if (this.picking?.inspection === inspection) {
+        this.picking = null;
+        this.changed();
+      }
+    }
+    if (node === null) return null;
+    // Read and captured on the page it was clicked on, or not at all.
+    const url = tab.view.url;
+    const { element, viewport } = await readElement(tab.view.cdp(), node, tab.worktree);
+    const part = visiblePart(element.box, viewport);
+    const png = part === null ? null : await tab.view.capture(part).catch(() => null);
+    if (tab.view.url !== url || !this.tabs.includes(tab)) {
+      throw new Error("the page changed before the element was read; select it again");
+    }
+    return {
+      ...element,
+      url,
+      screenshot: png === null ? null : saveSelection(this.home, png),
+    };
+  }
+
+  /** Stops pointing, if you are. */
+  cancelPick(): void {
+    this.picking?.inspection.cancel();
+  }
+
+  /** Stops pointing in `tab`: it navigates, closes or goes behind another. */
+  private stopPicking(tab: Tab): void {
+    if (this.picking?.tab === tab) this.cancelPick();
+  }
+
   navigate(id: string, url: string): void {
-    this.tab(id).view.load(normaliseUrl(url));
+    const tab = this.tab(id);
+    this.stopPicking(tab);
+    tab.view.load(normaliseUrl(url));
   }
 
   back(id: string): void {
-    this.tab(id).view.goBack();
+    const tab = this.tab(id);
+    this.stopPicking(tab);
+    tab.view.goBack();
   }
 
   forward(id: string): void {
-    this.tab(id).view.goForward();
+    const tab = this.tab(id);
+    this.stopPicking(tab);
+    tab.view.goForward();
   }
 
   reload(id: string): void {
-    this.tab(id).view.reload();
+    const tab = this.tab(id);
+    this.stopPicking(tab);
+    tab.view.reload();
   }
 
   select(id: string): void {
-    this.active = this.tab(id);
+    const tab = this.tab(id);
+    if (this.active !== null && this.active !== tab) this.stopPicking(this.active);
+    this.active = tab;
     this.render();
   }
 
   close(id: string): void {
     const tab = this.tab(id);
+    this.stopPicking(tab);
     const at = this.tabs.indexOf(tab);
     if (this.shown === tab) {
       this.deps.hide(tab.view);

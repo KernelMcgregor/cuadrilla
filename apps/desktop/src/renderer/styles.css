@@ -1662,3 +1662,252 @@ button {
 .preview-network th:nth-child(5) {
   width: 72px;
 }
+
+/* The Pull request panel: the task's pull request, its checks, and its diff by file with the
+   review threads under their lines. */
+.pr {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 8px;
+}
+
+.pr[aria-busy="true"] .pr-head {
+  opacity: 0.7;
+}
+
+.pr .error {
+  margin: 0;
+  color: var(--bad);
+}
+
+.pr h3,
+.pr h4 {
+  margin: 0 0 4px;
+}
+
+.pr-head .number,
+.pr-url {
+  color: var(--muted);
+}
+
+.pr-meta,
+.pr-url {
+  margin: 0;
+}
+
+.pr-url {
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+
+.pr-state {
+  padding: 0 6px;
+  border-radius: 8px;
+  color: #fff;
+  background: var(--muted);
+}
+
+.pr-state[data-state="open"] {
+  background: var(--ok);
+}
+
+.pr-state[data-state="merged"] {
+  background: var(--accent);
+}
+
+.pr .unresolved {
+  color: var(--busy);
+}
+
+.pr-checks ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pr-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+}
+
+.pr-check .checks {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.pr-check .checks[data-checks="passed"] {
+  background: var(--ok);
+}
+
+.pr-check .checks[data-checks="failed"] {
+  background: var(--bad);
+}
+
+.pr-check .checks[data-checks="pending"] {
+  background: var(--busy);
+}
+
+.pr-check .conclusion {
+  color: var(--muted);
+}
+
+.pr-check > .error,
+.pr-check > .placeholder,
+.pr-log {
+  flex-basis: 100%;
+}
+
+.pr-log {
+  max-height: 320px;
+  margin: 0;
+  padding: 6px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: 12px;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.pr-file {
+  margin-bottom: 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.pr-file > summary {
+  display: flex;
+  gap: 8px;
+  padding: 4px 6px;
+  cursor: pointer;
+  background: var(--bg);
+}
+
+.pr-file .path {
+  font-family: ui-monospace, monospace;
+  overflow-wrap: anywhere;
+}
+
+.pr-file .status {
+  color: var(--muted);
+}
+
+.pr-diff {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.pr-diff .old,
+.pr-diff .new {
+  width: 1%;
+  padding: 0 6px;
+  color: var(--muted);
+  text-align: right;
+  user-select: none;
+}
+
+.pr-diff .text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.pr-diff .line[data-kind="add"] {
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+}
+
+.pr-diff .line[data-kind="del"] {
+  background: color-mix(in srgb, var(--bad) 14%, transparent);
+}
+
+.pr-diff .line[data-kind="hunk"] {
+  color: var(--muted);
+  background: var(--bg);
+}
+
+.pr-thread {
+  margin: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-family: system-ui, sans-serif;
+  background: var(--panel);
+}
+
+.pr-thread[data-resolved="true"] {
+  opacity: 0.65;
+}
+
+.pr-thread-tags {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 4px;
+}
+
+.pr-thread .tag {
+  color: var(--muted);
+}
+
+.pr-comment + .pr-comment {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.pr-comment-head {
+  margin: 0 0 2px;
+  color: var(--muted);
+}
+
+.pr-comment-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.pr .author {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.pr .bot {
+  margin-left: 4px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: normal;
+}
+
+.pr-send {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pr-send .sent {
+  margin: 0;
+  color: var(--ok);
+}
+
+.pr-send-one {
+  margin-top: 6px;
+}
+
+.pr-cleanup p {
+  margin: 0 0 4px;
+}
+
+.pr-cleanup .sent {
+  color: var(--ok);
+}

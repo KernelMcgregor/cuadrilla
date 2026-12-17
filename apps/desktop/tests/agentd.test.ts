@@ -21,7 +21,7 @@ describe("allowed", () => {
     for (const action of ["edit", "validate", "delete"]) {
       expect(allowed("POST", `/api/memory/${action}`)).toBe(true);
     }
-    for (const action of ["stop", "compact", "archive", "model", "messages", "inbox"]) {
+    for (const action of ["stop", "compact", "archive", "model", "messages", "inbox", "cleanup"]) {
       expect(allowed("POST", `/api/agents/fix-login-3f2a/${action}`)).toBe(true);
     }
     expect(allowed("GET", "/api/agents/fix-login-3f2a/events")).toBe(true);

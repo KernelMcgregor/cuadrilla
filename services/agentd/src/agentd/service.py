@@ -687,6 +687,7 @@ class Orchestrator:
     auto_archive = archiving.auto_archive
     tidy = archiving.tidy
     remove = archiving.remove
+    clean_up_task = archiving.clean_up_task
 
     # -- state: backup, list, restore (core/state.py) ---------------------
 

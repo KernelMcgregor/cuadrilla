@@ -1099,3 +1099,99 @@ def test_a_removal_that_fails_part_way_says_so_and_completes_when_run_again(
     assert again.value.agents == [left.id]
     assert orch.remove_project(project, again.value.agents)["agents"] == [left.id]
     assert orch.store.get_project(project) is None and orch.board_items() == []
+
+
+# -- cleaning up a task whose pull request was merged ------------------------
+
+
+def head(path: str | Path) -> str:
+    return subprocess.run(
+        ["git", "-C", str(path), "rev-parse", "HEAD"], check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+def merged_task(orch: Orchestrator, project: str, repo: Path) -> tuple[Agent, Agent, Agent]:
+    """A lead with a worker in its worktree and one in a worktree of its own, whose branch the
+    lead merged: everything is in the lead's head, as when its pull request is merged."""
+    lead = with_worktree(orch, project, repo, name="lead", role="lead", worktree=True)
+    shared = orch.create_agent(project, name="shared", parent_id=lead.id, share_with=lead.id)
+    own = with_worktree(orch, project, repo, name="own", parent_id=lead.id)
+    commit(own.cwd, "own.txt")
+    commit(lead.cwd, "lead.txt")
+    run_git(lead.cwd, "merge", "-q", "--no-edit", own.branch)
+    return lead, shared, own
+
+
+def test_a_merged_task_is_cleaned_up_with_its_worktrees_and_branches(
+    orch: Orchestrator, project: str, repo: Path, client: TestClient
+) -> None:
+    lead, shared, own = merged_task(orch, project, repo)
+
+    done = client.post(
+        f"/api/agents/{lead.id}/cleanup", json={"merged_head": head(lead.cwd)}, headers=ORIGIN
+    )
+
+    assert done.status_code == 200, done.text
+    removed = done.json()["removed"]
+    assert removed[-1] == lead.id and set(removed) == {own.id, shared.id, lead.id}
+    assert orch.store.list_agents(project) == []
+    for agent in (lead, own):
+        assert not Path(agent.cwd).exists() and not git.branch_exists(repo, agent.branch)
+
+
+def test_work_the_merged_head_lacks_refuses_the_cleanup_and_changes_nothing(
+    orch: Orchestrator, project: str, repo: Path
+) -> None:
+    lead, shared, own = merged_task(orch, project, repo)
+    merged = head(lead.cwd)
+    commit(own.cwd, "late.txt")
+    (Path(lead.cwd) / "draft.txt").write_text("not committed")
+
+    with pytest.raises(OrchestratorError) as refused:
+        orch.clean_up_task(lead.id, merged)
+
+    message = str(refused.value)
+    assert f"{own.id} has 1 commit not in the merged pull request" in message
+    assert f"{lead.id} has 1 uncommitted change" in message
+    assert {a.id for a in orch.store.list_agents(project)} == {lead.id, shared.id, own.id}
+    assert orch.store.archived() == {}
+    assert git.branch_exists(repo, own.branch) and Path(lead.cwd).exists()
+
+
+def test_a_cleanup_that_fails_part_way_says_what_it_removed_and_completes_when_run_again(
+    orch: Orchestrator, project: str, repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lead, _shared, _own = merged_task(orch, project, repo)
+    merged = head(lead.cwd)
+    real, calls = git.remove_worktree, []
+
+    def second_fails(*args, **kwargs):
+        calls.append(args)
+        if len(calls) == 2:
+            raise git.GitError("fatal: simulated failure")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(git, "remove_worktree", second_fails)
+    with pytest.raises(OrchestratorError) as stopped:
+        orch.clean_up_task(lead.id, merged)
+
+    assert f"the cleanup stopped at {lead.id} (removed so far: " in str(stopped.value)
+    assert "fatal: simulated failure" in str(stopped.value)
+    assert orch.clean_up_task(lead.id, merged)["removed"] == [lead.id]
+    assert orch.store.list_agents(project) == []
+
+
+def test_only_an_idle_task_lead_is_cleaned_up_and_only_with_a_commit(
+    orch: Orchestrator, project: str, repo: Path
+) -> None:
+    lead, shared, _own = merged_task(orch, project, repo)
+    merged = head(lead.cwd)
+
+    with pytest.raises(OrchestratorError, match="not a full commit"):
+        orch.clean_up_task(lead.id, "main")
+    with pytest.raises(OrchestratorError, match="only a task's lead"):
+        orch.clean_up_task(shared.id, merged)
+    orch.store.add_run(shared.id, "still working")
+    with pytest.raises(OrchestratorError, match="has a queued or running turn"):
+        orch.clean_up_task(lead.id, merged)
+    assert orch.store.archived() == {}
