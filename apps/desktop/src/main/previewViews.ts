@@ -92,8 +92,8 @@ async function inTime<T>(work: Promise<T>, what: string): Promise<T> {
 /** How long a screenshot waits for a page's frame: a page that has loaded may not have painted
  *  yet, the more so in the hidden window. */
 const FRAME_RETRY = { withinMs: 5_000, everyMs: 250 };
-/** Every so many failed tries, the view is put back into its window. */
-const REATTACH_EVERY = 4;
+/** Every so many failed tries, the view is given a new window. */
+const RENEW_EVERY = 4;
 
 /** Electron's capture, else CDP's; what went wrong with each when neither gives an image. */
 async function captureOnce(contents: WebContents, cdp: () => Promise<unknown>): Promise<Shot> {
@@ -123,7 +123,12 @@ class ElectronView implements PreviewView {
   private pending: Promise<void> = Promise.resolve();
   private attached: Cdp | null = null;
 
-  constructor(dir: string, events: PreviewEvents) {
+  /** `renew` gives the view a new window to draw in when its own has stopped drawing. */
+  constructor(
+    dir: string,
+    events: PreviewEvents,
+    private readonly renew: (view: ElectronView) => void,
+  ) {
     // No preload and no Node: the page is the app under development, not the IDE.
     this.view = new WebContentsView({
       webPreferences: {
@@ -206,18 +211,14 @@ class ElectronView implements PreviewView {
     return cdp;
   }
   /** Makes the page draw a frame for a screenshot that got none. A hidden page that has
-   *  drawn once draws nothing new by itself, and if its compositor started over (the GPU
-   *  process restarting under xvfb), its surface has no frame to copy. Invalidating asks for a
-   *  frame; putting the view back into its window gives it a new surface. */
+   *  drawn once draws nothing new by itself: invalidating asks for a frame. A window made
+   *  before the GPU process gave up and Chromium fell back to software (under xvfb) may never
+   *  draw again, so every so often the view gets a new window too. */
   private repaint(failed: number): void {
     const contents = this.view.webContents;
     if (contents.isDestroyed()) return;
     contents.invalidate();
-    const parent = this.parent;
-    if (failed % REATTACH_EVERY === 0 && parent && !parent.isDestroyed()) {
-      parent.contentView.removeChildView(this.view);
-      parent.contentView.addChildView(this.view);
-    }
+    if (failed % RENEW_EVERY === 0) this.renew(this);
   }
   goBack(): void {
     this.view.webContents.navigationHistory.goBack();
@@ -274,6 +275,7 @@ export function previewDeps(
   logged: (id: string) => void,
 ): ElectronPreviewDeps {
   let offstage: BrowserWindow | null = null;
+  const views = new Set<ElectronView>();
   const stage = (): BrowserWindow => {
     if (offstage === null || offstage.isDestroyed()) {
       offstage = new BrowserWindow({
@@ -285,9 +287,27 @@ export function previewDeps(
     }
     return offstage;
   };
+  /** A hidden view's new window: the offstage one is replaced, its views moved into the new
+   *  one. A shown view is put back into the app's window, which gives it a new surface. */
+  const renew = (view: ElectronView) => {
+    const parent = view.parent;
+    if (parent === null || parent.isDestroyed()) return;
+    if (parent !== offstage) {
+      parent.contentView.removeChildView(view.view);
+      parent.contentView.addChildView(view.view);
+      return;
+    }
+    offstage = null;
+    for (const each of views) {
+      if (each.view.webContents.isDestroyed()) views.delete(each);
+      else if (each.parent === parent) each.moveTo(stage());
+    }
+    parent.destroy();
+  };
   return {
     createView(dir, events) {
-      const view = new ElectronView(dir, events);
+      const view = new ElectronView(dir, events, renew);
+      views.add(view);
       view.moveTo(stage());
       return view;
     },
