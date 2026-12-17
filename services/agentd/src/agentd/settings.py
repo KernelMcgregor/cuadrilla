@@ -69,8 +69,10 @@ COMPACT_AT = "compact_at_tokens"
 COMPACT_AT_DEFAULT = 256_000
 DESKTOP_NOTIFICATIONS = "desktop_notifications"
 BOT_COAUTHOR = "bot_coauthor"
-# Global on/off keys, on unless set to false.
-SWITCHES = (KEEP_AWAKE, DESKTOP_NOTIFICATIONS, BOT_COAUTHOR)
+# The owner's consent to spend usage credits on Fable (a workflow with a Fable role needs it).
+FABLE_CREDITS = "fable_usage_credits"
+# Global on/off keys: on unless set to false, except FABLE_CREDITS, off unless set to true.
+SWITCHES = (KEEP_AWAKE, DESKTOP_NOTIFICATIONS, BOT_COAUTHOR, FABLE_CREDITS)
 WEEKLY_LIMIT = "weekly_limit_usd"
 CAPABILITIES = capabilities.SETTING
 ROLE_CAPABILITIES = capabilities.ROLE_SETTING
@@ -159,6 +161,16 @@ def desktop_notifications(store: Store) -> bool:
 def bot_coauthor(store: Store) -> bool:
     """Whether agents add the project bot's commit trailer; unreadable counts as the default."""
     return switch(store, BOT_COAUTHOR)
+
+
+def fable_usage_credits(store: Store) -> bool:
+    """Whether the owner agreed to spend usage credits on Fable; off unless set to on, and an
+    unreadable value counts as off."""
+    data = store.get_settings(GLOBAL)
+    try:
+        return on_off(data.get(FABLE_CREDITS) if isinstance(data, dict) else None) is True
+    except ValueError:
+        return False
 
 
 def switch(store: Store, key: str) -> bool:

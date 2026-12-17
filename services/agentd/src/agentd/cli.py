@@ -38,6 +38,7 @@ from .settings import (
     COMPACT_AT,
     COMPACT_AT_DEFAULT,
     DESKTOP_NOTIFICATIONS,
+    FABLE_CREDITS,
     KEEP_AWAKE,
     ROLE_MODELS,
     TIERS,
@@ -726,6 +727,9 @@ def config_show(project: Annotated[str | None, typer.Option("--project", "-p")] 
         on = data.get(BOT_COAUTHOR, True) is not False
         default = "" if BOT_COAUTHOR in data else " (default)"
         typer.echo(f"  bot co-author trailer in agents' commits: {'on' if on else 'off'}{default}")
+        on = data.get(FABLE_CREDITS) is True
+        default = "" if FABLE_CREDITS in data else " (default)"
+        typer.echo(f"  usage credits for Fable workflows: {'on' if on else 'off'}{default}")
     if COMPACT_AT in data:
         typer.echo(f"  compact automatically {compact_text(data[COMPACT_AT])}")
     elif not project:
@@ -890,6 +894,26 @@ def config_bot_coauthor(
     try:
         data = o.settings()
         data[BOT_COAUTHOR] = value
+        o.update_settings(data)
+    except OrchestratorError as exc:
+        raise fail(exc) from None
+    config_show(None)
+
+
+@config_app.command("fable-usage-credits")
+def config_fable_usage_credits(
+    value: Annotated[str, typer.Argument(help='"on" or "off"; "" clears (default: off).')],
+) -> None:
+    """Your consent to spend usage credits on Fable (default off). A lead whose workflow
+    runs a role on Fable, such as the built-in `frontier`, runs it only when this is on;
+    otherwise it runs `default` and says why.
+
+    Applies to leads created after the change.
+    """
+    o = orch()
+    try:
+        data = o.settings()
+        data[FABLE_CREDITS] = value
         o.update_settings(data)
     except OrchestratorError as exc:
         raise fail(exc) from None

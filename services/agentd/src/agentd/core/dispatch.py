@@ -163,6 +163,7 @@ def create_agent(
     if workflow and not role_def.lead:
         raise OrchestratorError(f"only a lead runs a workflow, and '{role}' is not a lead role")
     gates = task_workflow.Gates()
+    chosen: workflows.Workflow | None = None
     if role_def.lead:
         workflow = workflow or (task_workflow.workflow_name(orch.store, parent) if parent else None)
         repo_name = None
@@ -172,9 +173,8 @@ def create_agent(
             except workflows.WorkflowError as exc:
                 raise OrchestratorError(str(exc)) from None
         try:
-            gates = task_workflow.Gates.of(
-                workflows.find(workflow or task_workflow.DEFAULT, project.path).gates
-            )
+            chosen = workflows.find(workflow or task_workflow.DEFAULT, project.path)
+            gates = task_workflow.Gates.of(chosen.gates)
         except workflows.WorkflowError as exc:
             if repo_name:
                 where = workflows.repo_config_path(project.path)
@@ -194,6 +194,22 @@ def create_agent(
         ],
     )
     provider_name = choice.provider
+    note = choice.note
+    # A workflow with a Fable role, without the owner's consent or access: the lead runs default.
+    if (
+        chosen is not None
+        and provider_name == settings.WORKFLOW_PROVIDER
+        and (refused := fable_refusal(orch.store, chosen))
+    ):
+        workflow = task_workflow.DEFAULT
+        try:
+            fallback = workflows.find(workflow, project.path)
+        except workflows.WorkflowError as exc:
+            raise OrchestratorError(f"{refused}; and {exc}") from None
+        if fable_refusal(orch.store, fallback):
+            raise OrchestratorError(f"{refused}; and '{workflow}' runs Fable too")
+        gates = task_workflow.Gates.of(fallback.gates)
+        note = "; ".join(filter(None, (note, f"{refused}: this lead runs '{workflow}'")))
     if model:
         try:
             settings.check_model(model)
@@ -245,7 +261,7 @@ def create_agent(
             workflow=workflow if role_def.lead else None,
         )
     )
-    agent = _noted(agent, choice.note)
+    agent = _noted(agent, note)
     if unsupported := grants.unsupported_note(provider_name, own, orch.store):  # the runner too
         agent.provider_note = "; ".join(filter(None, (agent.provider_note, unsupported)))
     if routing is not None and routing.dropped:
@@ -312,6 +328,33 @@ def check_reviews_plans(provider_name: str) -> None:
         raise OrchestratorError(
             f"{provider_name} cannot hold a plan for review; use a provider that can (claude)"
         )
+
+
+def fable_refusal(store: Store, workflow: workflows.Workflow) -> str | None:
+    """Why a lead on Claude may not run `workflow`, which runs a role (or its advisor) on
+    Fable: the owner has not agreed to spend usage credits on it (the setting
+    `fable_usage_credits`), or Claude's model list offers no Fable. None: it may, or no role
+    runs on Fable. A model list that does not know the account lets it through, and the CLI
+    says what is wrong."""
+    fable = workflows.RANKS["fable"]
+    if not any(
+        workflows.rank(value) == fable
+        for role in workflow.roles.values()
+        for value in (role.get("model"), role.get("advisor"))
+        if isinstance(value, str)
+    ):
+        return None
+    if not settings.fable_usage_credits(store):
+        return (
+            f"the workflow '{workflow.name}' runs Fable, which spends usage credits, and you"
+            f" have not agreed to that (`{config.CLI_NAME} config fable-usage-credits on`)"
+        )
+    if availability.offers(settings.WORKFLOW_PROVIDER, "fable") is False:
+        return (
+            f"the workflow '{workflow.name}' runs Fable, which your Claude account's model list"
+            " does not offer"
+        )
+    return None
 
 
 def _noted(agent: Agent, note: str | None) -> Agent:

@@ -130,6 +130,7 @@ starting with `-`.
 | `keep_awake` | `openfleet config keep-awake on\|off` | global | `on` |
 | `desktop_notifications` | `openfleet config desktop-notifications on\|off` | global | `on` |
 | `bot_coauthor` | `openfleet config bot-coauthor on\|off` | global | `on` |
+| `fable_usage_credits` | `openfleet config fable-usage-credits on\|off` | global | `off` |
 | `capabilities` | `openfleet capabilities on\|off\|inherit <name> [-p <project>]` | global, project | none: each capability's default (off) |
 | `role_capabilities` | `openfleet capabilities on\|off\|inherit <name> --role <role> [-p <project>]` | global, project | none |
 | `weekly_limit_usd` | the desktop app's Token ledger panel (`POST /api/ledger/limit`) | global | none |
@@ -231,6 +232,19 @@ A Codex agent gets its role prompt and the section only in the first turn of its
 keeps that version: an existing Codex agent goes on as it started, and new agents follow the
 new value. A running `openfleet chat` session keeps the section it started with; start the
 session again for the new value.
+
+### Fable usage credits: `fable_usage_credits`
+
+```sh
+openfleet config fable-usage-credits on     # off: the default again
+```
+
+Your consent to spend usage credits on Fable, off unless you turn it on (also in the
+dashboard's Settings window). A lead on Claude whose workflow runs a role on Fable, such as the
+built-in `frontier`, runs that workflow only with it, and on an account that offers Fable;
+otherwise the lead runs `default` and its note says why
+([workflows.md](workflows.md#fable)). The setting is read when a lead is created, so a
+change applies to leads created afterwards.
 
 ### Capabilities: `capabilities` and `role_capabilities`
 

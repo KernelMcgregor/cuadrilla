@@ -236,7 +236,7 @@ def test_the_setting_is_global_on_by_default_and_kept(orch: Orchestrator) -> Non
     result = CliRunner().invoke(cli.app, ["config", "bot-coauthor", "off"])
     assert result.exit_code == 0
     assert "bot co-author trailer in agents' commits: off" in result.output
-    assert "off (default)" not in result.output
+    assert "commits: off (default)" not in result.output
     assert orch.settings()[key] is False and not settings.bot_coauthor(orch.store)
     assert not settings.bot_coauthor(Orchestrator().store)  # kept in the database
     orch.update_settings({"worker": {}})  # the settings dialog of a project-less save

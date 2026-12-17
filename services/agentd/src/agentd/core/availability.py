@@ -241,6 +241,16 @@ def checked() -> list[dict[str, Any]]:
     ]
 
 
+def offers(name: str, family: str) -> bool | None:
+    """Whether the provider's last model list offers a model of `family` (`fable`), by value
+    or label; None when no list says: not checked yet, or the CLI's generic or fallback list
+    (a `models_note`), which does not know the account. Never starts a check."""
+    entry = next((each for each in checked() if each["name"] == name), None)
+    if entry is None or not entry["models"] or entry["models_note"]:
+        return None
+    return any(family in f"{model['value']} {model['label']}".lower() for model in entry["models"])
+
+
 def status(name: str, refresh: bool = False, wait: bool = True) -> dict[str, Any]:
     """One provider's entry of `listing`."""
     providers.get(name)  # KeyError for an unknown one
