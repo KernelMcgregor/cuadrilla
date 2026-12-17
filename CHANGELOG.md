@@ -9,6 +9,12 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- Six more built-in workflows next to `default`: `solo` (one Sonnet agent with an Opus
+  advisor), `budget` (an `opusplan` lead and a cheaper team), `review-pr` (a read-only team
+  reviews a pull request), `research` (read-only explorers and a report), `best-of-n`
+  (competing approaches in separate worktrees) and `debug` (competing hypotheses for a bug).
+  `openfleet workflow list` shows each with when to use it
+  ([workflows.md](docs/workflows.md#built-in-workflows)).
 - Choose a task's workflow when its lead starts: `openfleet spawn -r lead --workflow NAME`,
   `workflow` in the `spawn_agent` tool and in `POST /api/agents`. A repo sets its default in
   `.agents/config.yaml` (`workflow: NAME`); without either a lead runs its task's workflow,

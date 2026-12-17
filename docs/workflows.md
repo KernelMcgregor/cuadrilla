@@ -91,10 +91,31 @@ A workflow is looked up by name, and the first hit wins:
 
 1. the repo: `<project>/.agents/workflows/`
 2. you, across repos: `~/.agents/workflows/` (`ORCH_AGENTS_HOME` moves it)
-3. the workflows built into openfleet (`default` for now)
+3. the workflows built into openfleet ([below](#built-in-workflows))
 
 So a repo can replace a built-in workflow by adding a file of the same name, and so can you for
 every repo. In each folder, `<name>.yaml` comes before `<name>.yml`.
+
+## Built-in workflows
+
+openfleet ships these, in
+[`services/agentd/src/agentd/workflows/`](../services/agentd/src/agentd/workflows/).
+`openfleet workflow show NAME` prints one in full, and its description says when to use it.
+
+| Workflow | Team | Use it for |
+| --- | --- | --- |
+| `default` | Opus lead; Sonnet workers with an Opus advisor; Haiku explorer and test runner; Sonnet reviewer and curator. Every gate on. | Most features and fixes. |
+| `solo` | One Sonnet lead with an Opus advisor and at most one Haiku helper. No plan gate, reviewer or curator. | Small issues, where a team would cost more than it saves. |
+| `budget` | A lead on `opusplan` (plans with Opus, works with Sonnet) with an Opus advisor; Sonnet workers without an advisor; Haiku for the rest, the curator included. No hard-slice worker. | When the weekly limit is tight. |
+| `review-pr` | Opus lead; a read-only team (`Bash`, `Read`, `Glob`, `Grep`): Sonnet reviewers, one per concern, and Haiku helpers. No commits and no pull request: the lead writes the review. | A pull request assigned to you. |
+| `research` | Opus lead; read-only Sonnet explorers in parallel; the curator records what was found. No pull request: the lead writes a report. | Questions about the codebase, spikes. |
+| `best-of-n` | Opus lead; Sonnet workers with an Opus advisor, each on a different approach in a worktree of its own (`worktrees: separate`); the reviewer checks each slice. | Uncertain designs. |
+| `debug` | Opus lead; Sonnet workers with an Opus advisor, each testing one hypothesis in a worktree of its own, messaging anyone in the task to share evidence (`scope: task`). | Bugs with unclear causes. |
+
+Read-only here means the roles' built-in tools: `Bash` stays, for searching and running
+tests, and each role's prompt tells it not to modify any files. `worktrees` is recorded
+but not applied yet: the lead gives every worker a worktree of its own whatever it says
+([#240](https://github.com/KernelMcgregor/openfleet/issues/240)).
 
 ## Validation
 
