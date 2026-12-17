@@ -1,11 +1,13 @@
-# The checks of CONTRIBUTING.md on every push to main and every pull request (forks too:
-# `pull_request` runs without secrets and with a read-only token).
+# The checks of CONTRIBUTING.md on every push to main and next and every pull request (forks
+# too: `pull_request` runs without secrets and with a read-only token). A push to next tests
+# the PRs merged into it together, which no single PR's run does.
 name: ci
 
 on:
   push:
     branches:
       - main
+      - next
   pull_request:
 
 permissions:
@@ -82,9 +84,9 @@ jobs:
       matrix:
         # macOS with the extras (pyobjc and pywebview install without a display); Linux
         # without: there `app` is PyQt6 and Qt WebEngine, which no test needs.
-        # macOS runs only where code reaches main (pushes to main, PRs into main): macOS
+        # macOS runs only where code reaches main (pushes to main, PRs into main; not next): macOS
         # runners are scarce, and a queued job must not hold up issue PRs into next.
-        include: ${{ fromJSON((github.event_name == 'push' || github.base_ref == 'main') && '[{"os":"ubuntu-latest","sync":"uv sync --locked"},{"os":"macos-latest","sync":"uv sync --locked --extra app --extra menubar"}]' || '[{"os":"ubuntu-latest","sync":"uv sync --locked"}]') }}
+        include: ${{ fromJSON((github.ref == 'refs/heads/main' || github.base_ref == 'main') && '[{"os":"ubuntu-latest","sync":"uv sync --locked"},{"os":"macos-latest","sync":"uv sync --locked --extra app --extra menubar"}]' || '[{"os":"ubuntu-latest","sync":"uv sync --locked"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
