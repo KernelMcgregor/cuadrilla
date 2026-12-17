@@ -1,0 +1,35 @@
+# Everything Claude Code: two of its agent definitions, given to sub-agents as roles
+# (docs/configuration.md#vendored-agents).
+upstream = "https://github.com/affaan-m/everything-claude-code"
+commit = "49ae5e42129ef79f41eab659eb65068dbd7df0b2"
+license = "MIT"  # LICENSE
+
+# Read in full for #137. Both report findings only and change no file. Notes:
+# - both start with a "Prompt Defense Baseline" section, kept as it is;
+# - typescript-reviewer names ECC agents and skills that are not vendored (react-reviewer,
+#   /react-review, coding-standards, frontend-patterns, backend-patterns), and reads a pull
+#   request's state with `gh pr view` when it can.
+reviewed = [
+  "python-reviewer",
+  "typescript-reviewer",
+]
+
+# Not upstream: the role keys only openfleet reads, kept out of the agent files. Each table is
+# merged over its file's frontmatter. The loadout is the packaged reviewer's, read-only.
+[role.python-reviewer]
+worktree = false
+provider = "claude"
+mcp = "strict"
+setting_sources = "project,local"
+slash_commands = false
+codex_user_config = false
+skills = "python-patterns"
+
+[role.typescript-reviewer]
+worktree = false
+provider = "claude"
+mcp = "strict"
+setting_sources = "project,local"
+slash_commands = false
+codex_user_config = false
+skills = "typescript-patterns"
