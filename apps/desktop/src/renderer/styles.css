@@ -1222,3 +1222,78 @@ button {
 .composer-bar .error {
   margin: 0 auto 0 0;
 }
+
+.session .attachments {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.session .chip {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 0 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  font-size: 11px;
+}
+
+.session .picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.session .picker label {
+  display: grid;
+  gap: 2px;
+  color: var(--muted);
+}
+
+.session .picker input,
+.session .picker select {
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 2px 6px;
+}
+
+.session .picker .error {
+  flex-basis: 100%;
+}
+
+.session .hunks {
+  flex-basis: 100%;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.session .hunks li {
+  display: flex;
+  align-items: start;
+  gap: 6px;
+}
+
+.session .hunks pre {
+  flex: 1;
+  margin: 0;
+  font-size: 11px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

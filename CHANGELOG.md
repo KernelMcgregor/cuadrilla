@@ -9,6 +9,8 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- Attachments in the Session panel's composer: a file of the agent's worktree, the text
+  selected in its terminal, or one hunk of its changes, written into the message.
 - The Session panel's composer: **Queue** a message for an agent's next turn without starting
   one (the service's new `POST /api/agents/<id>/inbox`, sender `user`), or **Send now** to start
   a turn. A queued message shows in the session until a turn reads it.

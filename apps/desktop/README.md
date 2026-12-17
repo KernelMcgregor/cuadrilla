@@ -51,8 +51,9 @@ refuses a POST whose `Origin` isn't its own address.
 
 - The main process calls the few routes the IDE uses: `GET /api/state`, `POST /api/agents`,
   an agent's `stop`, `compact`, `archive` and `model`, its session
-  (`GET /api/agents/<id>/events`), a message to it (`messages` and `inbox`), the ledger's, the memory's
-  (`GET /api/memory`, `POST /api/memory/edit`, `validate` and `delete`), `GET /api/skills`,
+  (`GET /api/agents/<id>/events`), a message to it (`messages` and `inbox`), its changed files,
+  file list and one file's patch for attachments (`code/changes`, `code/tree`, `code/patch`),
+  the ledger's, the memory's (`GET /api/memory`, `POST /api/memory/edit`, `validate` and `delete`), `GET /api/skills`,
   and the workflow editor's (`GET /api/workflows` and `/api/workflows/schema`,
   `POST /api/workflows/check` and `save`). It refuses any other route.
 - While the service runs, the main process reads its live state (`GET /api/live`). It sends
@@ -133,6 +134,18 @@ The composer under the session sends the agent a message:
   the one that runs. That turn also reads the queued messages.
 
 Enter alone starts a new line. A refused message stays in the box, with the reason.
+
+**Attach** adds to the message, as chips you can remove before it goes:
+
+- **File…:** a file of the agent's worktree (as git lists it), by its path; the agent reads it
+  in its own worktree.
+- **Terminal selection:** the text last selected in one of the agent's terminals. The Terminal
+  panel keeps a terminal's selection after you switch to the Session tab.
+- **Change hunk…:** one hunk of a file the agent changed against its base branch.
+
+The attachments are written into the message after your text, the selection and the hunk as
+fenced blocks, so a queued message and one sent now carry them alike. Attachments alone can be
+sent.
 
 ## The Terminal panel
 

@@ -1,5 +1,6 @@
-// Which terminal the Terminal panel shows. It outlives the panel, which unmounts while another
-// centre tab is shown, and the agent tree sets it when it opens an agent's terminal.
+// Which terminal the Terminal panel shows, and the text last selected in each terminal. Both
+// outlive the panel, which unmounts while another centre tab is shown: the agent tree sets the
+// first when it opens an agent's terminal, and the Session composer attaches the second.
 
 let selected: string | null = null;
 const listeners = new Set<(id: string) => void>();
@@ -16,6 +17,19 @@ export function selectTerminal(id: string): void {
 export function onSelectTerminal(listener: (id: string) => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
+}
+
+const selections = new Map<string, string>();
+
+/** Note the text now selected in a terminal ("" when nothing is). */
+export function noteSelection(id: string, text: string): void {
+  if (text === "") selections.delete(id);
+  else selections.set(id, text);
+}
+
+/** The text last selected in the terminal, kept after its view closes; "" for none. */
+export function terminalSelection(id: string): string {
+  return selections.get(id) ?? "";
 }
 
 /** Open the agent's terminal (its live one, or a new shell in its worktree) and show it. */

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServiceStatus } from "../src/main/service";
 import { RevealContext } from "../src/renderer/layout/reveal";
 import { TasksPanel } from "../src/renderer/tasks/TasksPanel";
-import { selectTerminal } from "../src/renderer/terminal/selection";
+import { selectTerminal, terminalSelection } from "../src/renderer/terminal/selection";
 import { TerminalPanel } from "../src/renderer/terminal/TerminalPanel";
 import { agent, live } from "./fixtures/live";
 import { fakeTerminal, terminalInfo } from "./fixtures/terminal";
@@ -18,6 +18,7 @@ const xterm = vi.hoisted(() => ({
     written: string[];
     typed: ((data: string) => void) | null;
     disposed: boolean;
+    select: ((text: string) => void) | null;
   }[],
 }));
 
@@ -25,7 +26,13 @@ vi.mock("@xterm/xterm", () => ({
   Terminal: class {
     cols = 80;
     rows = 24;
-    record = { written: [] as string[], typed: null as ((data: string) => void) | null, disposed: false };
+    record = {
+      written: [] as string[],
+      typed: null as ((data: string) => void) | null,
+      disposed: false,
+      select: null as ((text: string) => void) | null,
+    };
+    selection = "";
     constructor() {
       xterm.instances.push(this.record);
     }
@@ -41,6 +48,16 @@ vi.mock("@xterm/xterm", () => ({
     }
     onResize() {
       return { dispose() {} };
+    }
+    onSelectionChange(listener: () => void) {
+      this.record.select = (text: string) => {
+        this.selection = text;
+        listener();
+      };
+      return { dispose() {} };
+    }
+    getSelection() {
+      return this.selection;
     }
     dispose() {
       this.record.disposed = true;
@@ -112,6 +129,26 @@ describe("TerminalPanel", () => {
 
     xterm.instances[0].typed!("ls\r");
     expect(terminal.api.write).toHaveBeenCalledWith("t-1", "ls\r");
+  });
+
+  it("notes a terminal's selection and keeps it after its view closes", async () => {
+    bridge(fakeTerminal([terminalInfo("t-1"), terminalInfo("t-2", { title: "tests" })]));
+    selectTerminal("t-1");
+    render(<TerminalPanel />);
+    await waitFor(() => expect(xterm.instances[0]?.select).toBeTruthy());
+
+    act(() => xterm.instances[0].select!("$ npm test\n1 failed"));
+    expect(terminalSelection("t-1")).toBe("$ npm test\n1 failed");
+    await userEvent.click(await screen.findByRole("tab", { name: "tests" }));
+    expect(xterm.instances[0].disposed).toBe(true);
+    expect(terminalSelection("t-1")).toBe("$ npm test\n1 failed");
+    expect(terminalSelection("t-2")).toBe("");
+
+    // A cleared selection is forgotten.
+    await waitFor(() => expect(xterm.instances[1]?.select).toBeTruthy());
+    act(() => xterm.instances[1].select!("x"));
+    act(() => xterm.instances[1].select!(""));
+    expect(terminalSelection("t-2")).toBe("");
   });
 
   it("switches terminals and closes one", async () => {

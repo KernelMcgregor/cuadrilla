@@ -26,6 +26,9 @@ describe("allowed", () => {
     }
     expect(allowed("GET", "/api/agents/fix-login-3f2a/events")).toBe(true);
     expect(allowed("GET", "/api/agents/fix-login-3f2a/events?after=42")).toBe(true);
+    expect(allowed("GET", "/api/agents/fix-login-3f2a/code/changes")).toBe(true);
+    expect(allowed("GET", "/api/agents/fix-login-3f2a/code/tree")).toBe(true);
+    expect(allowed("GET", "/api/agents/fix-login-3f2a/code/patch?path=src%2Flogin.ts")).toBe(true);
   });
 
   it("refuses every other method, route or shape", () => {
@@ -47,6 +50,11 @@ describe("allowed", () => {
     expect(allowed("POST", "/api/agents/fix-login-3f2a/remove")).toBe(false);
     expect(allowed("POST", "/api/agents/fix-login-3f2a/events")).toBe(false);
     expect(allowed("GET", "/api/agents/fix-login-3f2a/inbox")).toBe(false);
+    // The composer reads a patch, never a file's content, and only by a path.
+    expect(allowed("GET", "/api/agents/fix-login-3f2a/code/file?path=a.md")).toBe(false);
+    expect(allowed("GET", "/api/agents/fix-login-3f2a/code/patch")).toBe(false);
+    expect(allowed("GET", "/api/agents/fix-login-3f2a/code/patch?path=a&x=1")).toBe(false);
+    expect(allowed("GET", "/api/agents/fix-login-3f2a/code/patch?path=..%2Fx")).toBe(false);
     expect(allowed("GET", "/api/agents/fix-login-3f2a/events?tail=1")).toBe(false);
     expect(allowed("POST", "/api/projects")).toBe(false);
     expect(allowed("POST", "/api/agents/../settings/stop")).toBe(false);

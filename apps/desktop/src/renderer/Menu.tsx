@@ -1,11 +1,20 @@
-// A "⋯" button with a menu of actions. Opening it focuses the first item; Escape closes it, and
+// A "⋯" button (or one with words) with a menu of actions. Opening it focuses the first item; Escape closes it, and
 // the up and down arrows move between its items, wrapping around.
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 
 export type MenuItem = [label: string, action: () => void];
 
-export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
+export function Menu({
+  label,
+  items,
+  text = "⋯",
+}: {
+  label: string;
+  items: MenuItem[];
+  /** The button's own text; its accessible name stays `label`. */
+  text?: string;
+}) {
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -24,13 +33,13 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
     <div className="menu" onKeyDown={onKeyDown}>
       <button
         type="button"
-        className="icon"
+        className={text === "⋯" ? "icon" : undefined}
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        ⋯
+        {text}
       </button>
       {open && (
         <div role="menu" aria-label={label} ref={menu}>

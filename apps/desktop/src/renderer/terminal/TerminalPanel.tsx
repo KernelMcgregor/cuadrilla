@@ -10,7 +10,13 @@ import { Terminal } from "@xterm/xterm";
 import { useEffect, useRef, useState } from "react";
 
 import type { TerminalInfo } from "../../main/terminals";
-import { onSelectTerminal, selectedTerminal, selectTerminal, takeOverAgent } from "./selection";
+import {
+  noteSelection,
+  onSelectTerminal,
+  selectedTerminal,
+  selectTerminal,
+  takeOverAgent,
+} from "./selection";
 
 export function TerminalPanel() {
   const [terminals, setTerminals] = useState<TerminalInfo[] | null>(null);
@@ -149,6 +155,8 @@ function TerminalView({ id }: { id: string }) {
     });
     const input = term.onData((data) => api.write(id, data));
     const sized = term.onResize(({ cols, rows }) => api.resize(id, cols, rows));
+    // The selection stays noted when the view closes, for the Session composer to attach.
+    const selecting = term.onSelectionChange(() => noteSelection(id, term.getSelection()));
     const refit = () => {
       try {
         fit.fit();
@@ -167,6 +175,7 @@ function TerminalView({ id }: { id: string }) {
       stopData();
       input.dispose();
       sized.dispose();
+      selecting.dispose();
       term.dispose();
     };
   }, [id]);
