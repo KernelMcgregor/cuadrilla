@@ -178,8 +178,9 @@ def workflow_of(store: Store, agent: Agent) -> workflows.Workflow | None:
 
 def brief(store: Store, agent: Agent) -> str:
     """The system prompt section on the agent's task's workflow: for its lead the gates and
-    the finish, for an agent that may not commit (commits_refused) that rule; "" for any
-    other agent. Raises WorkflowError for a lead whose workflow does not load."""
+    the finish; for the task's other agents how they ask (member_questions) and, for one that
+    may not commit (commits_refused), that rule; "" for an agent in no task. Raises
+    WorkflowError for a lead whose workflow does not load."""
     lead = lead_of(store, agent) if agent.project else None
     if lead is None:
         return ""

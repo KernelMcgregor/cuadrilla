@@ -367,7 +367,9 @@ Decision #12 — Should the login page remember the user?
 Answer: yes
 ```
 
-If that agent was removed meanwhile, only the lead gets the answer.
+If that agent was removed meanwhile, only the lead gets the answer. A forwarded question you
+answered before records no decision: the lead gets your earlier answer in `already_answered`
+and passes it on itself.
 
 ## Archiving
 
