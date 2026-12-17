@@ -149,9 +149,10 @@ function whereIs(root: string, file: string, text: string): string {
   return `${file}:${line + 1}:${lines[line]!.indexOf(text) + 1}`;
 }
 
-test("maps an element of a React app to its file, through the source tags", async () => {
+/** The fixture React app, which stands for an agent's worktree, served by Vite's dev server
+ *  with or without the source tags; the element picked from its Save button. */
+async function pickInFixture(tagged: boolean): Promise<{ root: string; element: PickedElement }> {
   const home = mkdtempSync(join(tmpdir(), "desktop-e2e-"));
-  // The fixture app stands for an agent's worktree, served by its Vite dev server.
   const root = join(__dirname, "fixtures", "react-app");
   const vite = await createViteServer({
     root,
@@ -159,7 +160,7 @@ test("maps an element of a React app to its file, through the source tags", asyn
     logLevel: "silent",
     cacheDir: join(home, "vite-cache"),
     server: { host: "127.0.0.1", port: 0, strictPort: false },
-    plugins: [sourceTags({ root }), react()],
+    plugins: tagged ? [sourceTags({ root }), react()] : [react()],
   });
   await vite.listen();
   const address = vite.httpServer?.address();
@@ -173,19 +174,31 @@ test("maps an element of a React app to its file, through the source tags", asyn
     ] as const);
     await page.getByRole("tab", { name: "Preview", exact: true }).click();
     await loaded(app, origin);
-
-    const element = await pickAt(app, page, id, origin, 100, 140);
-    expect(element).toMatchObject({
-      tag: "button",
-      text: "Save",
-      source: whereIs(root, "src/App.tsx", "<button"),
-      components: ["SaveButton", "App"],
-    });
+    return { root, element: await pickAt(app, page, id, origin, 100, 140) };
   } finally {
     await app.close();
     await vite.close();
     rmSync(home, { recursive: true, force: true });
   }
+}
+
+test("maps an element of a React app to its file, through the source tags", async () => {
+  const { root, element } = await pickInFixture(true);
+  expect(element).toMatchObject({
+    tag: "button",
+    text: "Save",
+    source: whereIs(root, "src/App.tsx", "<button"),
+    components: ["SaveButton", "App"],
+  });
+});
+
+test("maps an element of a React 19 app without tags to its file, through its stack", async () => {
+  const { root, element } = await pickInFixture(false);
+  expect(element).toMatchObject({
+    tag: "button",
+    source: whereIs(root, "src/App.tsx", "<button"),
+    components: ["SaveButton", "App"],
+  });
 });
 
 test("sends the element selected to the agent whose worktree the tab shows", async () => {

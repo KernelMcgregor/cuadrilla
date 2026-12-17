@@ -129,8 +129,17 @@ describe("describeElement", () => {
     expect(describedInPage(button)).toMatchObject({
       dataSource: null,
       debugSource: { fileName: "/src/my-app/src/Button.tsx", lineNumber: 7, columnNumber: 5 },
+      debugStack: null,
       components: ["Button", "Card"],
     });
+  });
+
+  it("reads React 19's stack of where the element was made", () => {
+    document.body.innerHTML = "<button>Go</button>";
+    const button = document.querySelector("button")!;
+    const made = { stack: "Error: react-stack-top-frame\n    at SaveButton (http://localhost:5173/src/App.tsx:24:30)" };
+    Object.assign(button, { "__reactFiber$abc123": { type: "button", _debugStack: made, return: null } });
+    expect(describedInPage(button)).toMatchObject({ debugSource: null, debugStack: made.stack });
   });
 });
 
@@ -158,7 +167,8 @@ const RAW = {
 describe("readElement", () => {
   it("describes the node in the page, and lets the node go", async () => {
     const { cdp, sent } = pageAnswering(RAW);
-    const { element, viewport } = await readElement(cdp, 42, "/src/my-app");
+    const { element, viewport, stack } = await readElement(cdp, 42, "/src/my-app");
+    expect(stack).toBeNull();
     expect(element).toEqual({
       tag: "button",
       selector: "main > button",

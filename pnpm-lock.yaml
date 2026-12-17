@@ -191,6 +191,9 @@ importers:
 
   apps/desktop:
     dependencies:
+      '@jridgewell/trace-mapping':
+        specifier: ^0.3.31
+        version: 0.3.31
       '@openfleet/browser-tools':
         specifier: workspace:*
         version: link:../../packages/browser-tools
@@ -252,6 +255,9 @@ importers:
       jsdom:
         specifier: ^31.3.0
         version: 31.3.0
+      magic-string:
+        specifier: ^1.4.5
+        version: 1.4.5
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
