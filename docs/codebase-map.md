@@ -83,12 +83,12 @@ for changing the schema are in the `schema-change` skill and `AGENTS.md`.
 
 ## MCP tools
 
-The `orch` MCP server ([`mcp_server.py:69`](../services/agentd/src/agentd/mcp_server.py#L69)
+The `orch` MCP server ([`mcp_server.py:70`](../services/agentd/src/agentd/mcp_server.py#L70)
 `server`) runs once per turn, as a child of the CLI, with the calling agent's id in
 `ORCH_AGENT_ID`. Every agent gets it
-([`runner.py:249`](../services/agentd/src/agentd/runner.py#L249) `mcp=mcp_server(agent)`);
-for an agent that is not a lead the server keeps only the messaging tools
-([`mcp_server.py:824`](../services/agentd/src/agentd/mcp_server.py#L824) `removed_tools`),
+([`runner.py:397`](../services/agentd/src/agentd/runner.py#L397) `mcp=mcp_server(agent)`);
+for an agent that is not a lead the server keeps only the messaging tools and `memory_read`
+([`mcp_server.py:863`](../services/agentd/src/agentd/mcp_server.py#L863) `removed_tools`),
 and its provider allows only those
 ([`providers/claude.py:416`](../services/agentd/src/agentd/providers/claude.py#L416)
 `--allowedTools`).
