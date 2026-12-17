@@ -68,7 +68,8 @@ TOPIC = re.compile(r"[a-z0-9][a-z0-9-]{0,63}\Z")
 TOPIC_RULE = (
     "lowercase letters, digits and '-', at most 64 characters, starting with a letter or digit"
 )
-RESERVED_TOPICS = ("memory", "log")  # the index; the daily log directory (build plan, Part 3.3)
+LOG_DIR = "log"  # the daily log, in project memory (append_log)
+RESERVED_TOPICS = ("memory", LOG_DIR)  # the index; the daily log (build plan, Part 3.3)
 ID_MAX = 60
 EDITABLE = ("title", "body", "type", "paths", "expires", "global")
 STALE_AFTER = dt.timedelta(days=90)  # an active entry not validated for longer is flagged
@@ -264,6 +265,37 @@ def promote(
         paths=candidate.paths, replaces=clash.id if clash else None, today=day,
     )  # fmt: skip
     return stored, clash
+
+
+def append_log(
+    repo: Path | str, line: str, today: dt.date | None = None, unless: re.Pattern | None = None
+) -> bool:
+    """Appends `line` (one line) to the project's daily log, `.agents/memory/log/<day>.md`,
+    which starts with a `# Memory log <day>` title; with `unless`, only when no line of the
+    file starts with a match of it. Returns whether it was written. Refuses (MemoryRefused) a folder
+    or file a symbolic link takes elsewhere. Not entries: `read` never looks into log/. The
+    folder holds a `.gitignore` of `*`, as private memory does: the log is raw notes of
+    agents' turns, kept out of git (and of a clean checkout's status) until the curator
+    turns them into entries."""
+    day = today or dt.date.today()
+    if "\n" in line or "\r" in line:
+        raise MemoryRefused("a log line must be one line")
+    folder = _checked_root(Scope.PROJECT, repo) / LOG_DIR
+    path = folder / f"{day.isoformat()}.md"
+    if folder.is_symlink() or folder.exists() and not folder.is_dir():
+        raise MemoryRefused(f"{folder} is not a plain directory: it may point outside")
+    if path.is_symlink() or path.exists() and not path.is_file():
+        raise MemoryRefused(f"{path} is not a plain file: it may point outside")
+    old = path.read_text() if path.exists() else ""
+    if unless is not None and any(unless.match(each) for each in old.splitlines()):
+        return False
+    folder.mkdir(parents=True, exist_ok=True)
+    ignore = folder / ".gitignore"
+    if not ignore.exists() and not ignore.is_symlink():
+        _atomic(ignore, "*\n")
+    with path.open("a") as out:
+        out.write(("" if old else f"# Memory log {day.isoformat()}\n\n") + line + "\n")
+    return True
 
 
 def edit(

@@ -17,15 +17,17 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 from typing import Any, Protocol
 
 from .. import decisions, memory, memory_prompt
 from ..decisions import Decision, Delivery
 from ..errors import OrchestratorError
 from ..memory import Candidate, Entry, MemoryRefused, Scope
-from ..models import Agent, Project
+from ..models import Agent, Project, Run, RunStatus
 from ..store import Store
 from ..textfmt import fit_line
+from ..timeline import AgentRuns
 from . import access
 
 KIND = "memory"  # decisions.kind of a memory card
@@ -39,6 +41,7 @@ CHOICES: dict[str, Scope | None] = {
     DONT_REMEMBER: None,
 }
 CANDIDATE_FIELDS = ("title", "body", "type", "source", "topic", "paths")
+LOG_LINE_CHARS = 200  # a run's note in the daily log (log_run)
 
 
 class Facade(Protocol):
@@ -209,6 +212,43 @@ def prepare(orch: Facade, decision: Decision, agent: Agent, given: Any) -> tuple
 
     delivery.apply = apply
     return choice, delivery
+
+
+def log_run(store: Store, run_id: int, agent_id: str) -> bool:
+    """After a run ended (core/lifecycle): a turn that ended done, of an agent in a project,
+    adds a line to the project's daily log (memory.append_log), once per run. A turn gives the
+    summary of its report, else the first line of its answer; a compaction its result and the
+    summary of the agent's last turn before it. A note that looks like a secret is left out.
+    Returns whether a line was written."""
+    run = store.get_run(run_id)
+    agent = store.get_agent(agent_id)
+    if run is None or agent is None or run.status != RunStatus.DONE or not agent.project:
+        return False
+    project = store.get_project(agent.project)
+    if project is None:
+        return False
+    runs = AgentRuns.read(store, agent_id)
+    note = _note(run)
+    if run_id in runs.compactions:
+        before = [r for r in runs.answers() if r.id < run_id and r.status == RunStatus.DONE]
+        if before:
+            note = f"{note}; last turn: {_note(before[-1])}"
+    if memory.SECRETS.search(note):  # the whole note: a cut could hide part of a secret
+        note = "(left out: it looks like it holds a secret)"
+    note = fit_line(note, LOG_LINE_CHARS)
+    key = f"{agent.id} ({agent.role}, run {run.id})"
+    now = dt.datetime.now()
+    logged = re.compile(rf"- \d\d:\d\d {re.escape(key)}: ")  # at a line's start, not in a note
+    return memory.append_log(
+        project.path, f"- {now:%H:%M} {key}: {note}", now.date(), unless=logged
+    )
+
+
+def _note(run: Run) -> str:
+    """A finished run in a line: its report's summary, else its answer's first line."""
+    if isinstance(run.structured, dict) and isinstance(run.structured.get("summary"), str):
+        return " ".join(run.structured["summary"].split())
+    return next((line.strip() for line in (run.result or "").splitlines() if line.strip()), "")
 
 
 def _candidate(texts: dict[str, Any], origin: str) -> Candidate:
