@@ -181,6 +181,10 @@ function Pull({
         <p className="pr-url">{pull.url}</p>
       </header>
 
+      {task !== null && pull.state === "merged" && (
+        <CleanUp lead={task.lead} headSha={pull.headSha} />
+      )}
+
       {task !== null && (
         <section className="pr-send" aria-label="Send to the lead">
           <button
@@ -249,6 +253,60 @@ function Pull({
         </section>
       )}
     </SendThreads.Provider>
+  );
+}
+
+/** After the merge: the task's agents, worktrees and branches removed, once confirmed. agentd
+ *  refuses, changing nothing, while any of them has work the merged head lacks. */
+function CleanUp({ lead, headSha }: { lead: AgentView; headSha: string }) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [outcome, setOutcome] = useState<{ text: string; error: boolean } | null>(null);
+
+  const clean = async () => {
+    setBusy(true);
+    setOutcome(null);
+    try {
+      const path = `/api/agents/${encodeURIComponent(lead.id)}/cleanup`;
+      const done = (await window.openfleet.agentd.call("POST", path, {
+        merged_head: headSha,
+      })) as { removed?: string[] };
+      const removed = done.removed ?? [];
+      const what = removed.length === 1 ? "1 agent" : `${removed.length} agents`;
+      const text = `Cleaned up: removed ${what} with their worktrees and branches.`;
+      setOutcome({ text, error: false });
+      setAsking(false);
+    } catch (failure) {
+      setOutcome({ text: message(failure), error: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="pr-cleanup" aria-label="Clean up">
+      <p>Merged: the task's worktree and branch are no longer needed.</p>
+      {!asking ? (
+        <button type="button" onClick={() => setAsking(true)} disabled={busy}>
+          Clean up the task
+        </button>
+      ) : (
+        <p>
+          Remove {lead.name} and its agents, with their worktrees and local branches?{" "}
+          <button type="button" onClick={() => void clean()} disabled={busy}>
+            Remove
+          </button>{" "}
+          <button type="button" onClick={() => setAsking(false)} disabled={busy}>
+            Cancel
+          </button>
+        </p>
+      )}
+      {outcome && (
+        <p className={outcome.error ? "error" : "sent"} role="status">
+          {outcome.text}
+        </p>
+      )}
+    </section>
   );
 }
 

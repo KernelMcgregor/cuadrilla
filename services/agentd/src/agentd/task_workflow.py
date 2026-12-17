@@ -222,11 +222,17 @@ def brief(store: Store, agent: Agent) -> str:
         if finish.commits == LEAD_COMMITS
         else "each agent commits its own work"
     )
-    curator = (
-        f"once the task is done, spawn the `{CURATOR}` with what the task learned"
-        if finish.curator
-        else "this task runs no curator"
-    )
+    if not finish.curator:
+        curator = "this task runs no curator"
+    elif finish.pr:
+        # Its `.knowledge/` notes need a branch: the task's, before the pull request is merged.
+        curator = (
+            f"once the work is done and before you open the pull request, spawn the `{CURATOR}`"
+            " with what the task learned, and commit its changes: its notes go in the pull"
+            " request"
+        )
+    else:
+        curator = f"once the task is done, spawn the `{CURATOR}` with what the task learned"
     return (
         f"## Workflow `{workflow.name}`\n"
         f"- Questions before planning: {questions}.\n"

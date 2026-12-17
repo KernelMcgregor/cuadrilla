@@ -25,7 +25,10 @@ const ROUTES: [Method, RegExp][] = [
   ["GET", /^\/api\/workflows\/schema$/],
   ["POST", /^\/api\/workflows\/(check|save)$/],
   ["POST", /^\/api\/agents$/],
-  ["POST", new RegExp(`^/api/agents/${AGENT}/(stop|compact|archive|model|messages|inbox)$`)],
+  [
+    "POST",
+    new RegExp(`^/api/agents/${AGENT}/(stop|compact|archive|model|messages|inbox|cleanup)$`),
+  ],
   ["GET", new RegExp(`^/api/agents/${AGENT}/events(\\?after=\\d+)?$`)],
   ["GET", new RegExp(`^/api/agents/${AGENT}/code/(changes|tree)$`)],
   ["GET", new RegExp(`^/api/agents/${AGENT}/code/patch\\?path=[A-Za-z0-9%+._~-]+$`)],

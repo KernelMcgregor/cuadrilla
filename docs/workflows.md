@@ -75,7 +75,7 @@ finish:
 | `review.reviewer` | The role that reviews; it must be one of `roles`. |
 | `review.target` | What it reviews: the whole `diff`, each of the `slices`, or `none`. |
 | `finish.commits` | Who commits: `lead` or `workers`. |
-| `finish.pr`, `finish.curator` | Whether to open a pull request, and whether the curator updates the knowledge base afterwards. |
+| `finish.pr`, `finish.curator` | Whether to open a pull request, and whether the curator updates the knowledge base before it. |
 | `allow_weaker_lead` | `true` allows a lead on a weaker model than one of its other roles. |
 
 A model is a Claude Code alias (`fable`, `opus`, `sonnet`, `haiku`, `opusplan`) or a full id
@@ -280,9 +280,11 @@ The task's `finish` sets how it ends, and the lead's `## Workflow` section state
   each agent commit its own work.
 - `pr`: `true` (the default) has the lead open a pull request when the work is checked, after
   your approval if `gates.pr` asks for it; `false` has it report the checked work instead.
-- `curator`: `true` (the default) has the lead start the `curator` once the task is done, to
-  record what it learned in `.knowledge/`; `false` runs none, and `spawn_agent` refuses the
-  curator role in the task.
+- `curator`: `true` (the default) has the lead start the `curator` to record what the task
+  learned in `.knowledge/`: once the work is done and before it opens the pull request, so
+  the notes go in it (with `pr: false`, once the task is done); `false` runs none, and
+  `spawn_agent` refuses the curator role in the task. After you merge the pull request, the
+  desktop app's **Clean up the task** removes the task's agents, worktrees and branches.
 
 The commit guard is a guide rail: a commit made without naming `git commit` in the command
 (a script, an alias) gets past it. Like owned paths, it needs Claude Code's hooks: with hooks

@@ -1903,3 +1903,11 @@ button {
 .pr-send-one {
   margin-top: 6px;
 }
+
+.pr-cleanup p {
+  margin: 0 0 4px;
+}
+
+.pr-cleanup .sent {
+  color: var(--ok);
+}
