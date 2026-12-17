@@ -601,7 +601,9 @@ provider = "claude"
 skills = "python-patterns"
 ```
 
-Only the files listed in `reviewed` are roles; a set without a readable `vendor.toml` has none.
+Only the files listed in `reviewed` are roles; a set without a readable `vendor.toml` has none,
+and a listed name that is not a plain file name, or whose file has no readable frontmatter, is
+left out.
 Of the file's frontmatter, the [role keys](#frontmatter) are kept (`description`, `tools`,
 `model`, ...) and the rest (`name`, `color`) left out, as is `model: inherit`. A
 `[role.<name>]` table holds the keys only openfleet reads and is merged over the frontmatter,

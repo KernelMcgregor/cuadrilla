@@ -76,6 +76,29 @@ def test_an_unreviewed_vendored_agent_is_no_role(tmp_path: Path, manifest: str |
     assert "py-reviewer" not in {role.name for role in roles.available(tmp_path)}
 
 
+@pytest.mark.parametrize(
+    "text", ["no frontmatter\n", "---\nnot: [closed\n---\nBody.\n", "---\n- a list\n---\nBody.\n"]
+)
+def test_a_reviewed_agent_that_cannot_be_read_is_no_role(tmp_path: Path, text: str) -> None:
+    root = vendor(tmp_path, "py-reviewer", 'reviewed = ["py-reviewer", "broken"]\n')
+    (root / "broken.md").write_text(text, encoding="utf-8")
+    with pytest.raises(KeyError):
+        roles.load("broken", tmp_path)
+    names = {role.name for role in roles.available(tmp_path)}
+    assert "py-reviewer" in names and "broken" not in names
+
+
+@pytest.mark.parametrize("name", ["../outside", "sub/inner", "..", "."])
+def test_a_reviewed_name_must_be_a_plain_file_name(tmp_path: Path, name: str) -> None:
+    root = vendor(tmp_path, "inner", f"reviewed = [{name!r}]\n".replace("'", '"'))
+    (root / "sub").mkdir()
+    (root / "sub" / "inner.md").write_text(AGENT.format(name="inner"), encoding="utf-8")
+    (root.parent / "outside.md").write_text(AGENT.format(name="outside"), encoding="utf-8")
+    with pytest.raises(KeyError):
+        roles.load(name, tmp_path)
+    assert name not in {role.name for role in roles.available(tmp_path)}
+
+
 def test_vendored_agents_need_a_project(tmp_path: Path) -> None:
     vendor(tmp_path, "py-reviewer", 'reviewed = ["py-reviewer"]\n')
     with pytest.raises(KeyError):

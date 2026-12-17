@@ -46,7 +46,7 @@ import tomllib
 from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Protocol
 
 from . import config, skills
 from .loadout import KEYS as LOADOUT_KEYS
@@ -171,13 +171,14 @@ def _role(name: str, meta: dict[str, str], body: str, source: str) -> Role:
     )
 
 
-def _vendored(project_path: str | Path | None) -> dict[str, tuple[Path, dict[str, Any]]]:
-    """The project's reviewed vendored agent definitions: each name's file and its
-    `[role.<name>]` table. A set without a readable vendor.toml has none reviewed."""
+def _vendored(project_path: str | Path | None) -> dict[str, Role]:
+    """The project's reviewed vendored agent definitions, as roles. A set without a readable
+    vendor.toml has none reviewed; a reviewed name that is not a plain file name, or whose
+    file cannot be read, is left out."""
     root = Path(project_path).joinpath(*VENDOR) if project_path else None
     if root is None or not root.is_dir():
         return {}
-    found: dict[str, tuple[Path, dict[str, Any]]] = {}
+    found: dict[str, Role] = {}
     for set_dir in sorted(path for path in root.iterdir() if path.is_dir()):
         try:
             data = tomllib.loads((set_dir / MANIFEST).read_text(encoding="utf-8"))
@@ -187,19 +188,32 @@ def _vendored(project_path: str | Path | None) -> dict[str, tuple[Path, dict[str
         tables = data.get("role")
         tables = tables if isinstance(tables, dict) else {}
         for name in reviewed if isinstance(reviewed, list) else []:
-            path = set_dir / f"{name}.md"
-            if isinstance(name, str) and name not in found and path.is_file():
-                table = tables.get(name)
-                found[name] = (path, table if isinstance(table, dict) else {})
+            if not isinstance(name, str) or name in found or not _plain(name):
+                continue
+            table = tables.get(name)
+            role = _from_vendored(name, set_dir / f"{name}.md", table)
+            if role is not None:
+                found[name] = role
     return found
 
 
-def _from_vendored(name: str, path: Path, table: dict[str, Any]) -> Role:
-    meta = skills.frontmatter(path, table)
+def _plain(name: str) -> bool:
+    """Whether `name` is a file name that stays in its folder: no separator, not . or .."""
+    return name not in ("", ".", "..") and "/" not in name and "\\" not in name
+
+
+def _from_vendored(name: str, path: Path, table: object) -> Role | None:
+    """The role of a vendored agent file with its `[role.<name>]` table merged over its
+    frontmatter, or None for a file that cannot be read."""
+    try:
+        meta = skills.frontmatter(path, table if isinstance(table, dict) else None)
+        body = skills.body(path)
+    except OSError, UnicodeDecodeError, ValueError:
+        return None
     if meta.get("model") == "inherit":  # Claude Code's "the parent's model": no role model
         del meta["model"]
-    text = {key: _text(value) for key, value in meta.items() if key in KEYS}
-    return _role(name, text, skills.body(path), str(path))
+    values = {key: _text(value) for key, value in meta.items() if key in KEYS}
+    return _role(name, values, body, str(path))
 
 
 def _text(value: object) -> str:
@@ -261,7 +275,7 @@ def load(name: str, project_path: str | Path | None = None, task_dir: Path | Non
         if path.is_file():
             return _parse(name, path.read_text(encoding="utf-8"), str(path))
     if vendored := _vendored(project_path).get(name):
-        return _from_vendored(name, *vendored)
+        return vendored
     packaged = _packaged()
     if name not in packaged:
         raise KeyError(f"unknown role '{name}' (available: {', '.join(sorted(packaged))})")
