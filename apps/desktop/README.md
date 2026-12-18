@@ -431,9 +431,9 @@ pnpm --filter @openfleet/desktop test:e2e   # build, then Playwright: the app ag
 ```
 
 The end-to-end test starts the app with a temporary `ORCH_HOME` on a free port, and keeps its
-window hidden (`OPENFLEET_E2E=1`). Another changes the layout, restarts the app on the same
-home and checks the layout came back. A third starts it with neither variable set and checks
-that it refuses.
+window hidden and its GPU off (`OPENFLEET_E2E=1`). Another changes the layout, restarts the
+app on the same home and checks the layout came back. A third starts it with neither variable
+set and checks that it refuses.
 
 `e2e/tasks.spec.ts` runs a task end to end. It puts a `claude` first on `PATH` that runs the
 test suite's fake CLI (`services/agentd/tests/fakecli`), so no real Claude runs. It then
