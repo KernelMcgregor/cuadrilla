@@ -31,6 +31,9 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 - `packages/source-tags`, a Vite plugin for an app's dev server that tags each JSX element with
   `data-source="file:line:col"`, so an element selected in the preview maps to the line that
   made it ([packages/source-tags](packages/source-tags/README.md)).
+- An element selected in the preview of a React 19 app maps to its source without tags too:
+  the desktop app follows React's record of where the element's JSX ran back through the dev
+  server's source map.
 - The built-in `frontier` workflow: a Fable lead with Opus workers, for hard or high-stakes
   work. Fable spends usage credits, so a lead whose workflow runs a role on Fable needs your
   consent, `openfleet config fable-usage-credits on` (off by default; also in the dashboard's

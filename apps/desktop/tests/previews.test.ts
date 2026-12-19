@@ -567,6 +567,47 @@ describe("selecting an element", () => {
     expect(manager.list().some((tab) => tab.picking)).toBe(false);
   });
 
+  it("finds a React 19 element's source through its stack, when nothing tags it", async () => {
+    const asked: string[] = [];
+    const map = {
+      version: 3,
+      sources: ["/wt/a/src/Save.tsx"],
+      names: [],
+      // Line 1, column 0 of the module is line 4, column 2 of the original.
+      mappings: "AAGE",
+    };
+    const module = `x();\n//# sourceMappingURL=data:application/json;base64,${Buffer.from(JSON.stringify(map)).toString("base64")}`;
+    const fetchText = async (url: string) => {
+      asked.push(url);
+      return module;
+    };
+    const views: FakeView[] = [];
+    const manager = new PreviewManager(
+      {
+        createView: (dir, events) => {
+          const view = new FakeView(dir, events);
+          views.push(view);
+          return view;
+        },
+        show: () => {},
+        hide: () => {},
+        changed: () => {},
+        logged: () => {},
+      },
+      HOME,
+      fetchText,
+    );
+    const id = manager.open("/wt/a", "localhost:3000");
+    const stack = "Error: react-stack-top-frame\n    at Save (http://localhost:3000/src/Save.tsx:1:1)";
+    const page = pointable(views[0], { ...BUTTON, dataSource: null, debugStack: stack });
+    views[0].screenshot = null;
+    const picking = manager.pick(id);
+    await settled();
+    page.click();
+    expect((await picking)?.source).toBe("src/Save.tsx:4:3");
+    expect(asked).toEqual(["http://localhost:3000/src/Save.tsx"]);
+  });
+
   it("fails when the page navigates while the element is read", async () => {
     const { manager, views } = setup();
     const id = manager.open("/wt/a", "localhost:3000");

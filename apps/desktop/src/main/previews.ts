@@ -24,6 +24,7 @@ import {
 
 import {
   inspect,
+  located,
   readElement,
   saveSelection,
   visiblePart,
@@ -37,6 +38,7 @@ import {
   type RequestDetails,
   type RequestEnd,
 } from "./previewLog";
+import { fetchLimited, stackSource } from "./stackSource";
 
 export interface Rect {
   x: number;
@@ -183,6 +185,8 @@ export class PreviewManager {
   constructor(
     private readonly deps: PreviewDeps,
     private readonly home: string,
+    /** How a selected element's module and source map are read from the page's dev server. */
+    private readonly fetchText: (url: string) => Promise<string> = fetchLimited,
   ) {}
 
   /** The session of a worktree: `<home>/desktop/previews/<digest>`, the digest being the first
@@ -373,7 +377,12 @@ export class PreviewManager {
     if (node === null) return null;
     // Read and captured on the page it was clicked on, or not at all.
     const url = tab.view.url;
-    const { element, viewport } = await readElement(tab.view.cdp(), node, tab.worktree);
+    const { element, viewport, stack } = await readElement(tab.view.cdp(), node, tab.worktree);
+    if (element.source === null) {
+      // React 19: where its JSX ran, mapped back through the dev server's source map.
+      const found = await stackSource(stack, url, this.fetchText);
+      if (found !== null) element.source = located(found.file, found.line, found.column, tab.worktree);
+    }
     const part = visiblePart(element.box, viewport);
     const png = part === null ? null : await tab.view.capture(part).catch(() => null);
     if (tab.view.url !== url || !this.tabs.includes(tab)) {
