@@ -21,6 +21,7 @@ from .store import Store
 DEFAULT = "default"
 BASE_ROLE = "worker"  # what a role only the workflow names (`hard-worker`) is based on
 HARD_WORKER = "hard-worker"  # the stronger worker a lead may add for a hard slice
+SHARED = "shared"  # `team.worktrees`: the task's workers share one worktree
 
 
 def is_lead(store: Store, agent: Agent) -> bool:
@@ -268,14 +269,55 @@ def member_questions(store: Store, agent: Agent, lead: Agent) -> str:
 
 
 def team_line(workflow: workflows.Workflow) -> str:
-    """The lead's brief on its `team` limits (check_team enforces them)."""
+    """The lead's brief on its `team` limits (check_team enforces them) and worktrees
+    (shared_worktree applies them)."""
     limit = workflow.team.get("max_subagents")
     count = f"at most {limit} sub-agents at once" if limit is not None else "no limit on sub-agents"
     if workflow.team.get("hard_slice_worker", True):
         model = workflow.roles.get(HARD_WORKER, {}).get("model")
-        return f"{count}; a hard slice may go to `{HARD_WORKER}`" + (f" ({model})" if model else "")
-    worker = workflow.roles.get(BASE_ROLE, {}).get("model") or "the worker's model"
-    return f"{count}; no hard-slice worker: every worker runs {worker}"
+        slices = f"a hard slice may go to `{HARD_WORKER}`" + (f" ({model})" if model else "")
+    else:
+        worker = workflow.roles.get(BASE_ROLE, {}).get("model") or "the worker's model"
+        slices = f"no hard-slice worker: every worker runs {worker}"
+    if workflow.team.get("worktrees") == SHARED:
+        worktrees = (
+            "workers share the task's worktree: spawn_agent starts each one in it (the first"
+            " creates it), so give them slices whose files do not overlap"
+        )
+    else:
+        worktrees = (
+            "each worker gets its own worktree and branch; a reviewer or tester checks one"
+            " with share_worktree_with"
+        )
+    return f"{count}; {slices}; {worktrees}"
+
+
+def shared_worktree(store: Store, parent: Agent, project_path: str | None) -> Agent | None:
+    """The agent whose worktree a new sub-agent of `parent` joins: in a task whose workflow
+    shares its worktree (`team.worktrees: shared`), the first of the task's agents, its lead
+    first, that owns one and is not archived; a sub-lead's worktree is its own task's, not
+    this one's. None outside such a task, or before any of its agents owns a worktree (the
+    new one creates it). A workflow that does not load: None."""
+    lead = lead_of(store, parent) if parent.project else None
+    if lead is None:
+        return None
+    try:
+        workflow = workflows.find(lead.workflow or DEFAULT, project_path)
+    except workflows.WorkflowError:
+        return None
+    if workflow.team.get("worktrees") != SHARED:
+        return None
+    archived = store.archived(lead.project)
+    return next(
+        (
+            agent
+            for agent in [lead, *members(store, lead)]
+            if agent.owns_worktree
+            and agent.id not in archived
+            and (agent == lead or not is_lead(store, agent))
+        ),
+        None,
+    )
 
 
 def task_agents(store: Store, agent: Agent) -> list[Agent]:
