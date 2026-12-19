@@ -18,9 +18,17 @@ export interface RawIssue {
   author: RawUser | null;
   labels: RawLabel[];
   assignees: RawUser[] | null;
+  milestone?: { title: string } | null;
   created_at: string;
   updated_at: string;
   web_url: string;
+}
+
+/** An issue linked to another, as `issues/:iid/links` lists it. */
+export interface RawIssueLink {
+  iid: number;
+  state: "opened" | "closed";
+  link_type: "relates_to" | "blocks" | "is_blocked_by";
 }
 
 export interface RawNote {
@@ -106,6 +114,7 @@ export function issue(raw: RawIssue, isBot: BotCheck): Issue {
     author: user(raw.author, isBot),
     labels: raw.labels.map(label),
     assignees: (raw.assignees ?? []).map((a) => user(a, isBot)),
+    milestone: raw.milestone?.title ?? null,
     createdAt: raw.created_at,
     updatedAt: raw.updated_at,
     url: raw.web_url,

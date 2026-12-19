@@ -44,6 +44,7 @@ describe("GitHubForge issues", () => {
           { name: "agent", color: "0e8a16" },
         ],
         assignees: [DEV_ONE],
+        milestone: "v1.0",
         createdAt: "2026-11-02T09:15:00Z",
         updatedAt: "2026-11-03T10:00:00Z",
         url: "https://github.com/my-org/my-app/issues/12",
@@ -51,7 +52,7 @@ describe("GitHubForge issues", () => {
     ]);
   });
 
-  it("gets an issue with a deleted author, no body and labels given as names", async () => {
+  it("gets an issue with a deleted author, no body, no milestone and labels given as names", async () => {
     const issue = await forge("issues", "getIssue").getIssue(REPO, 14);
     expect(issue).toMatchObject({
       number: 14,
@@ -60,7 +61,16 @@ describe("GitHubForge issues", () => {
       author: { login: "ghost", isBot: false },
       labels: [{ name: "enhancement" }],
       assignees: [],
+      milestone: null,
     });
+  });
+
+  it("lists the open issues blocking an issue", async () => {
+    expect(await forge("issues", "listBlockers").listBlockers(REPO, 12)).toEqual([8, 10]);
+  });
+
+  it("gets the signed-in user", async () => {
+    expect(await forge("issues", "currentUser").currentUser()).toEqual(DEV_ONE);
   });
 
   it("creates an issue", async () => {

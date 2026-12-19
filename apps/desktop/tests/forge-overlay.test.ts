@@ -107,6 +107,8 @@ function fakeForge(overrides: Partial<Forge> = {}): Forge {
     addIssueComment: unused,
     setIssueLabels: unused,
     setIssueAssignees: unused,
+    listBlockers: unused,
+    currentUser: unused,
     getPullRequest: unused,
     getPullRequestDiff: unused,
     createPullRequest: unused,

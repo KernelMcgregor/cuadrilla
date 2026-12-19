@@ -39,6 +39,8 @@ export interface Issue {
   author: User;
   labels: Label[];
   assignees: User[];
+  /** The milestone's title, or null for none. */
+  milestone: string | null;
   createdAt: string;
   updatedAt: string;
   url: string;

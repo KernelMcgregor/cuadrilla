@@ -44,12 +44,22 @@ describe("GitLabForge issues", () => {
           { name: "agent", color: "#5cb85c" },
         ],
         assignees: [DEV_ONE],
+        milestone: "v1.0",
         createdAt: "2026-11-02T09:15:00.000Z",
         updatedAt: "2026-11-03T10:00:00.000Z",
         url: "https://gitlab.com/my-group/my-app/-/issues/12",
       },
-      expect.objectContaining({ number: 11, body: "", author: { login: "ghost", isBot: false } }),
+      expect.objectContaining({ number: 11, body: "", author: { login: "ghost", isBot: false }, milestone: null }),
     ]);
+  });
+
+  it("lists the open issues blocking an issue, from its links", async () => {
+    // Linked issues that relate to it, or that it blocks, are not its blockers.
+    expect(await forge("issues", "listBlockers").listBlockers(REPO, 12)).toEqual([8]);
+  });
+
+  it("gets the signed-in user", async () => {
+    expect(await forge("issues", "currentUser").currentUser()).toEqual(DEV_ONE);
   });
 
   it("asks for no more than the limit and stops there", async () => {
