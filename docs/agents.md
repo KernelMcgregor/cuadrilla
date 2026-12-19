@@ -46,6 +46,7 @@ can act on every project.
 | `memory_read(scope, topic)` | the full entries of a memory topic that the Memory section lists; without `topic`, the scope's topics (every agent); see [Memory](#memory) |
 | `propose_memory(title, body, type, source, topic, paths, recommendation)` | propose a memory entry; the owner picks where it goes (headless lead roles only); see [Writing memory](#writing-memory) |
 | `archive_agent(agent_id, confirm, restore)` | archive (unmerged work only with `confirm`), or restore |
+| `set_task_estimate(usd)` | record the estimated cost of your task in USD; the token ledger flags it once spent past that |
 | `request_decision(question, options, recommendation, item, more)` | ask the owner (headless lead roles only); `item`: the board item it blocks; `more`: up to 5 more questions on the same card |
 | `review_plan(agent_id, choice, comments)` | answer the plan of a worker you started with `plan`: `Approve`, `Approve with my edits` or `Keep planning` ([plans.md](plans.md#answering)) |
 | `withdraw_decision(decision_id)` | close an open decision: your own; a lead also its project's, the orchestrator any |

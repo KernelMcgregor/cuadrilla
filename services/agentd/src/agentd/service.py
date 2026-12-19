@@ -643,6 +643,8 @@ class Orchestrator:
 
     ledger = ledgers.ledger
     set_weekly_limit = ledgers.set_weekly_limit
+    task_estimate = ledgers.task_estimate
+    set_task_estimate = ledgers.set_task_estimate
 
     # -- notices: pages, openfleet's window and posting process (core/notices.py) --
 

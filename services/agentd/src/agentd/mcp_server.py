@@ -16,7 +16,7 @@ import anyio
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 
-from . import board, capabilities, decisions, messages, providers, roles
+from . import board, capabilities, config, decisions, messages, providers, roles
 from .core.access import Caller
 from .core.delivery import delivery_floor as _delivery_floor  # noqa: F401 (old import path)
 from .core.delivery import wait_for_agents as _wait  # noqa: F401 (old import path)
@@ -524,6 +524,20 @@ def archive_agent(agent_id: str, confirm: bool = False, restore: bool = False) -
     return orch.restore(agent_id) if restore else orch.archive(agent_id, confirm)
 
 
+@server.tool(structured_output=False)
+def set_task_estimate(usd: float) -> dict[str, Any]:
+    """Record your task's estimated cost in USD after sizing it; the ledger flags it once
+    spent past that."""
+    orch = _orch()
+    caller = Caller.from_env(orch).agent()
+    if caller is None:
+        raise OrchestratorError(
+            f"this session has no task of its own: `{config.CLI_NAME} estimate AGENT AMOUNT`"
+            " sets an agent's task estimate"
+        )
+    return orch.set_task_estimate(caller.id, usd)
+
+
 DECISION_NEXT = (
     "the owner's answer arrives as a user message; continue with whatever does not depend"
     " on it (withdraw_decision if it is no longer needed)"
@@ -891,6 +905,7 @@ _without_titles("post_message")
 _without_titles("memory_read")
 _without_titles("read_inbox")
 _without_titles("list_team")
+_without_titles("set_task_estimate")
 _lean("post_message", "blocking", "attachment", "contract")
 _lean("add_project", "default_provider")
 _lean("spawn_agent", "capabilities", "plan", "workflow")

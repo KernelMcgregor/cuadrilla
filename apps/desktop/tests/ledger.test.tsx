@@ -40,7 +40,7 @@ function row(key: string | null, label: string, cost: number | null, extra = {})
 function ledgerBody(limit: number | null = 40) {
   return {
     week: { start: "2026-12-14", spent_usd: 30, limit_usd: limit, percent: limit ? 75 : null },
-    tasks: [row("lead-1a2b", "fix-login", 7, { agents: 3 })],
+    tasks: [row("lead-1a2b", "fix-login", 7, { agents: 3, estimate_usd: 5 })],
     agents: [row("lead-1a2b", "lead-1a2b", 1), row("w-3f2a", "w-3f2a", 6)],
     days: [row("2026-12-15", "2026-12-15", null, { unpriced: 2 })],
     total: row(null, "total", 7),
@@ -50,6 +50,12 @@ function ledgerBody(limit: number | null = 40) {
         agent_id: "lead-1a2b",
         project: "my-app",
         text: "fix-login's context grew in each of its last 3 turns, to 170,000 tokens",
+      },
+      {
+        kind: "task_estimate",
+        agent_id: "lead-1a2b",
+        project: "my-app",
+        text: "fix-login's task spent $7.00 of its $5.00 estimate",
       },
     ],
   };
@@ -198,6 +204,7 @@ describe("LedgerPanel", () => {
     render(<LedgerPanel />);
     const flags = await screen.findByRole("list", { name: "Flags" });
     expect(within(flags).getByText(/grew in each of its last 3 turns/)).toBeTruthy();
+    expect(within(flags).getByText(/spent \$7\.00 of its \$5\.00 estimate/)).toBeTruthy();
   });
 
   it("refreshes on a new live state, at most once per interval", async () => {

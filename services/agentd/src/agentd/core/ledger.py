@@ -12,10 +12,13 @@ cost only, so Codex turns, which report none, are left out of it. Deleted agents
 left out of the week too, since it has no dates, while the total and the task rows hold it:
 the week can be below them.
 
+A task's estimate (`estimate_usd`, on its root agent) is set by its lead after sizing it
+(the `set_task_estimate` MCP tool) or by the owner (`openfleet estimate`).
+
 Flags: `lead_context`, a lead whose context grew in each of its last GROWING_TURNS turns
 and stands at half the point where it is compacted (half its context window when it never
-is). More kinds follow when what they read exists: message budgets (#134), task estimates
-(#135).
+is); `task_estimate`, a task, not archived, whose reported cost passed its estimate. More
+kinds follow when what they read exists: message budgets (#134).
 """
 
 from __future__ import annotations
@@ -50,20 +53,21 @@ def ledger(orch: Facade, today: date | None = None) -> dict[str, Any]:
     """The ledger: {week, tasks, agents, days, total, flags}. `agents` and `days` are rows of
     the cost report (costs.report) grouped by agent and by local day, the days limited to the
     last DAYS_SHOWN; `tasks` sums the agent rows per task (each row also has `agents`, how
-    many agents it holds); `total` is the report's; `week` is {start, spent_usd, limit_usd,
-    percent} (limit and percent None without a limit); `flags` is a list of {kind, agent_id,
-    project, text, ...}."""
+    many agents it holds, and `estimate_usd`, its estimate or None); `total` is the report's;
+    `week` is {start, spent_usd, limit_usd, percent} (limit and percent None without a limit);
+    `flags` is a list of {kind, agent_id, project, text, ...}."""
     today = today or _today()
     by_agent = costs.report(orch, by="agent")
     since = today - timedelta(days=DAYS_SHOWN - 1)
     by_day = costs.report(orch, by="day", since=since.isoformat())
+    tasks = _tasks(orch, by_agent["rows"])
     return {
         "week": _week(orch, today),
-        "tasks": _tasks(orch, by_agent["rows"]),
+        "tasks": tasks,
         "agents": by_agent["rows"],
         "days": by_day["rows"],
         "total": by_agent["total"],
-        "flags": _lead_context_flags(orch),
+        "flags": _lead_context_flags(orch) + _estimate_flags(orch, tasks),
     }
 
 
@@ -83,7 +87,9 @@ def _root(agent: Agent, agents: dict[str, Agent]) -> Agent:
     return agent
 
 
-def _task_row(key: str | None, label: str, project: str | None, removed: bool) -> dict[str, Any]:
+def _task_row(
+    key: str | None, label: str, project: str | None, removed: bool, estimate: float | None
+) -> dict[str, Any]:
     return {
         "key": key,
         "label": label,
@@ -94,6 +100,7 @@ def _task_row(key: str | None, label: str, project: str | None, removed: bool) -
         "unpriced": 0,
         "tokens": dict.fromkeys(("in", "out", "cache_read", "cache_write"), 0),
         "cost_usd": None,
+        "estimate_usd": estimate,
     }
 
 
@@ -117,13 +124,40 @@ def _tasks(orch: Facade, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         agent = agents.get(row["key"]) if not row["removed"] else None
         if agent is None:
             key = (True, row["project"], None)
-            task = tasks.setdefault(key, _task_row(None, costs.REMOVED_LABEL, row["project"], True))
+            task = tasks.setdefault(
+                key, _task_row(None, costs.REMOVED_LABEL, row["project"], True, None)
+            )
         else:
             root = _root(agent, agents)
             key = (False, root.project, root.id)
-            task = tasks.setdefault(key, _task_row(root.id, root.name, root.project, False))
+            task = tasks.setdefault(
+                key, _task_row(root.id, root.name, root.project, False, root.estimate_usd)
+            )
         _merge(task, row)
     return list(tasks.values())
+
+
+def set_task_estimate(orch: Facade, agent_id: str, amount: Any) -> dict[str, Any]:
+    """Set the estimate in USD of the task `agent_id` belongs to (None or "": remove it). It
+    is kept on the task's root. Returns {task (the root's id), estimate_usd}."""
+    try:
+        estimate = settings.usd_amount(amount, "the estimate")
+    except ValueError as exc:
+        raise OrchestratorError(str(exc)) from None
+    agents = {agent.id: agent for agent in orch.store.list_agents()}
+    root = _root(orch.agent(agent_id), agents)
+    orch.store.set_estimate(root.id, estimate)
+    return {"task": root.id, "estimate_usd": estimate}
+
+
+def task_estimate(orch: Facade, agent_id: str) -> dict[str, Any]:
+    """The estimate of the task `agent_id` belongs to and what it spent: {task (the root's
+    id), estimate_usd, cost_usd} (cost None while no turn of it reported one)."""
+    agents = {agent.id: agent for agent in orch.store.list_agents()}
+    root = _root(orch.agent(agent_id), agents)
+    rows = _tasks(orch, costs.report(orch, by="agent")["rows"])
+    cost = next((row["cost_usd"] for row in rows if row["key"] == root.id), None)
+    return {"task": root.id, "estimate_usd": root.estimate_usd, "cost_usd": cost}
 
 
 # -- the week ---------------------------------------------------------------------------------
@@ -196,6 +230,26 @@ def _lead_context_flags(orch: Facade) -> list[dict[str, Any]]:
                     f"{agent.name}'s context grew in each of its last {GROWING_TURNS} turns,"
                     f" to {tokens:,} tokens"
                 ),
+            }
+        )
+    return flags
+
+
+def _estimate_flags(orch: Facade, tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    archived = orch.store.archived()
+    flags = []
+    for task in tasks:
+        estimate, cost = task["estimate_usd"], task["cost_usd"]
+        if estimate is None or cost is None or cost <= estimate or task["key"] in archived:
+            continue
+        flags.append(
+            {
+                "kind": "task_estimate",
+                "agent_id": task["key"],
+                "project": task["project"],
+                "cost_usd": cost,
+                "estimate_usd": estimate,
+                "text": f"{task['label']}'s task spent ${cost:.2f} of its ${estimate:.2f} estimate",
             }
         )
     return flags
