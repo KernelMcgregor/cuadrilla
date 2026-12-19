@@ -195,12 +195,14 @@ Nothing is saved to memory without your answer, and workers never write it.
   memory would refuse (one that looks like a secret) or for a question an active entry already
   answers. An entry you keep stops the question being asked again.
 - **Where it came from.** Each candidate has a `provenance`: `owner` (your words), `agent`
-  (the agent's own finding) or `untrusted` (an issue, PR, review, web page or tool output),
-  which is the default when the agent gives none. The card says which: `From your words`,
-  `From <agent>'s work`, or `From untrusted text (…), check it`. An untrusted card carries no
-  recommendation, so the text cannot argue for itself. Memory never writes untrusted text
-  without your answer, and an entry you keep from it has `, from untrusted text` at the end
-  of its origin. Your answers to questions are `owner`. Claude Code's auto memory, read as
+  (an agent quoting you, or its own finding) or `untrusted` (an issue, PR, review, web page or
+  tool output). Only your answers to questions are `owner`: an agent may give `agent` or
+  `untrusted`, and `untrusted` is the default when it gives none. The card says which:
+  `From your words`, `<agent> quotes`, or `From untrusted text (…), check it`. An `agent`
+  label is only as honest as the agent that gives it, so check the quote. An untrusted card
+  carries no recommendation, so the text cannot argue for itself. Memory never writes
+  untrusted text without your answer, and an entry you keep from it has
+  `, from untrusted text` at the end of its origin. Claude Code's auto memory, read as
   candidates, is `untrusted`.
 - **Your confirmation.** `propose_memory(title, body, type, source, topic, paths,
   recommendation, provenance)` checks the entry as a write would (the topic name, no secrets,

@@ -13,9 +13,11 @@ an entry confirmed from one keeps the question from being asked again (decisions
 
 Each candidate says where its text came from (memory.PROVENANCES; build plan, Part 3.6): the
 owner's words, an agent's own finding, or untrusted text (an issue, a PR, a web page, a
-tool's output), the default. An untrusted card says so and carries no recommendation, so the
-text cannot argue for itself; only the owner's answer writes it (memory.promote's `confirmed`),
-and the entry's origin records it.
+tool's output), the default. Only the service marks text as the owner's (propose_answers): an
+agent proposes `agent` or `untrusted` (PROPOSABLE), and its label is only as honest as it
+is, so an `agent` card names who quotes. An untrusted card says so and carries no
+recommendation, so the text cannot argue for itself; only the owner's answer writes it
+(memory.promote's `confirmed`), and the entry's origin records it.
 
 An entry is named by its scope and id: ids are unique within one location only. A refusal or an
 unknown entry is an OrchestratorError.
@@ -50,6 +52,7 @@ CHOICES: dict[str, Scope | None] = {
 }
 CANDIDATE_FIELDS = ("title", "body", "type", "source", "topic", "paths")
 UNTRUSTED_ORIGIN = "from untrusted text"  # added to the origin of an entry kept from one
+PROPOSABLE = (memory.AGENT, memory.UNTRUSTED)  # the provenances an agent may give
 ANSWERS_TOPIC = "answers"  # the topic file of the owner's answers (propose_answers)
 ANSWER_TITLE_CHARS = 100
 LOG_LINE_CHARS = 200  # a run's note in the daily log (log_run)
@@ -147,7 +150,7 @@ def memory_read(orch: Facade, agent_id: str | None, scope: str, topic: str = "")
 
 def propose_memory(orch: Facade, agent_id: str, fields: dict[str, Any]) -> Decision:
     """Records a memory card for the candidate in `fields`: CANDIDATE_FIELDS (`paths`
-    optional), `provenance` (optional, memory.PROVENANCES, untrusted when left out) and
+    optional), `provenance` (optional, one of PROPOSABLE, untrusted when left out) and
     `recommendation` (optional: the choice the agent would make, and why; dropped for
     untrusted text). memory's own checks run first, so a candidate that could not be written
     is refused now. Only a lead or the orchestrator proposes; a card without a project offers
@@ -168,6 +171,11 @@ def propose_memory(orch: Facade, agent_id: str, fields: dict[str, Any]) -> Decis
         raise OrchestratorError("paths must be text")
     texts["paths"] = (texts["paths"] or "").strip() or None
     texts["provenance"] = fields.get("provenance") or memory.UNTRUSTED
+    if texts["provenance"] not in PROPOSABLE:
+        raise OrchestratorError(
+            f"provenance {texts['provenance']!r}: use {' or '.join(PROPOSABLE)}; only the"
+            " owner's answers are marked as the owner's words"
+        )
     candidate = _candidate(texts, f"proposed by {agent.id}")
     try:
         memory.check(candidate)
@@ -341,7 +349,7 @@ def _question(candidate: Candidate, agent_id: str) -> str:
     title, quote = fit_line(candidate.title, 100), fit_line(candidate.source, 160)
     said = {
         memory.OWNER: "From your words",
-        memory.AGENT: f"From {agent_id}'s work",
+        memory.AGENT: f"{agent_id} quotes",
         memory.UNTRUSTED: "From untrusted text (an issue, a PR, a web page or a tool), check it:",
     }[candidate.provenance]
     head = f'Remember "{title}"? {said} "{quote}":'

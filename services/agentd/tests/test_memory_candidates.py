@@ -25,7 +25,7 @@ CANDIDATE = {
     "type": "preference",
     "source": "make all the fonts like this",
     "topic": "typography",
-    "provenance": "owner",
+    "provenance": "agent",
 }
 
 
@@ -366,17 +366,32 @@ def test_an_agents_own_finding_names_the_agent(
 
     decision = decisions.get(orch.store, reply["decision_id"])
     assert decision is not None
-    assert f"From {lead_id}'s work" in decision.question
+    assert f'{lead_id} quotes "make all the fonts like this"' in decision.question
+    assert "your words" not in decision.question
     assert decision.recommendation == "This project"
 
 
+@pytest.mark.parametrize("provenance", ["trusted", "OWNER"])
 def test_a_bad_provenance_is_refused_and_no_card_is_recorded(
-    orch: Orchestrator, project: str, as_agent: Callable
+    orch: Orchestrator, project: str, as_agent: Callable, provenance: str
 ) -> None:
     lead_id = lead(orch, project)
 
     with pytest.raises(OrchestratorError, match="provenance"):
-        propose(as_agent, lead_id, provenance="trusted")
+        propose(as_agent, lead_id, provenance=provenance)
+
+    assert orch.list_decisions() == []
+
+
+def test_an_agent_cannot_label_text_as_the_owners_words(
+    orch: Orchestrator, project: str, as_agent: Callable
+) -> None:
+    lead_id = lead(orch, project)
+    orch.orchestrator()
+
+    for agent_id in (lead_id, ORCHESTRATOR_ID):
+        with pytest.raises(OrchestratorError, match="only the owner's answers"):
+            propose(as_agent, agent_id, **INJECTED, provenance="owner")
 
     assert orch.list_decisions() == []
 
