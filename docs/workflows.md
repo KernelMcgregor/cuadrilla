@@ -65,7 +65,7 @@ finish:
 | `roles.<role>` | One entry per role, keyed by role name. `lead` is required. Each role may set `model`, `effort` (`low`, `medium`, `high`, `xhigh`, `max`), `advisor` (a model), `tools` and `skills` (lists of names). |
 | `team.max_subagents` | The most sub-agents the lead may run at once, 1 to 32. |
 | `team.hard_slice_worker` | Whether the lead may add an Opus worker for a slice it judges hard. |
-| `team.worktrees` | `shared`: workers share the task's worktree; `separate`: each gets its own. |
+| `team.worktrees` | `shared`: workers share the task's worktree; `separate` (without it too): each gets its own ([Worktrees](#worktrees)). |
 | `messaging.scope` | Whom an agent may message: `siblings`, or anyone in the `task`. |
 | `messaging.cap_chars` | The longest message, 200 to 2,000 characters; anything longer goes in a file. |
 | `messaging.blocking_budget` | How many blocking messages an agent may send per task, 0 to 100. |
@@ -114,9 +114,7 @@ openfleet ships these, in
 | `debug` | Opus lead; Sonnet workers with an Opus advisor, each testing one hypothesis in a worktree of its own, messaging anyone in the task to share evidence (`scope: task`). | Bugs with unclear causes. |
 
 Read-only here means the roles' built-in tools: `Bash` stays, for searching and running
-tests, and each role's prompt tells it not to modify any files. `worktrees` is recorded
-but not applied yet: the lead gives every worker a worktree of its own whatever it says
-([#240](https://github.com/KernelMcgregor/openfleet/issues/240)).
+tests, and each role's prompt tells it not to modify any files.
 
 ## Validation
 
@@ -226,6 +224,26 @@ The lead's `## Workflow` section states them on a `Team` line, for example "at m
 sub-agents at once; a hard slice may go to `hard-worker` (opus)", so that the built-in
 `lead-task` skill sizes the team within them
 ([configuration.md](configuration.md#skill-routing)).
+
+### Worktrees
+
+The lead works in the project's main checkout and changes nothing itself, so the task's
+worktree is the first one a task agent owns: the lead's, if it was started with one, else the
+first worker's. `spawn_agent` applies `team.worktrees` to a sub-agent whose role gets a
+worktree (a worker, a tester), when the lead gives none of `worktree`,
+`share_worktree_with` or `base`:
+
+- `shared` (`default`, `solo`, `frontier`, `budget`, `review-pr`, `research`): it starts in
+  the task's worktree, on that worktree's branch; the first one creates it. An archived
+  agent's worktree is not joined: the next sub-agent creates a new one.
+- `separate` (`best-of-n`, `debug`), or a workflow without the field: it gets a worktree and
+  branch of its own.
+
+What the lead gives wins: `worktree: true` or a `base` starts a worktree of its own in a
+shared task, `worktree: false` the main checkout, and `share_worktree_with` the worktree it
+names, so a reviewer or tester can check one worker's worktree in a separate task. Roles
+without a worktree (the reviewer, the explorer, the test runner) stay in the main checkout.
+The lead's `Team` line says which way its task works.
 
 ### Message bus
 
