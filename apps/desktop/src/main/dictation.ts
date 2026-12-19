@@ -1,7 +1,7 @@
 // Dictation (spec item 11): the renderer captures the microphone and sends 16 kHz PCM here,
 // which streams it to Deepgram and sends the words back. The API key lives here, encrypted with
 // the OS keychain (Electron's safeStorage), and never goes back to the renderer; the renderer's
-// CSP stays closed to outside hosts. ADR 0008.
+// CSP stays closed to outside hosts. ADR 0009.
 
 import { randomUUID } from "node:crypto";
 import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";

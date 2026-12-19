@@ -154,7 +154,8 @@ def test_one_question_takes_its_answer_alone_or_in_a_list(orch: Orchestrator, pr
     assert decisions.get(orch.store, first.id).answer == "8080"
     assert decisions.get(orch.store, second.id).answers == ["localhost"]
     with orch.store.connection() as conn:
-        rows = conn.execute("SELECT answers FROM decisions ORDER BY id").fetchall()
+        query = "SELECT answers FROM decisions WHERE kind IS NULL ORDER BY id"
+        rows = conn.execute(query).fetchall()
     assert [row[0] for row in rows] == [None, None]  # stored as before
     settle(orch, lead_id)
 

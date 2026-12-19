@@ -1,7 +1,7 @@
 // Dictation into a text box (spec item 11): a microphone button that you tap to start and tap
 // again to stop, or hold while you talk. The words go after what the box held, and follow what
 // is said until the dictation ends; the box should be read-only meanwhile (`onActive`).
-// The audio goes to the main process, which streams it to Deepgram (ADR 0008).
+// The audio goes to the main process, which streams it to Deepgram (ADR 0009).
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 

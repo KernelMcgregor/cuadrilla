@@ -153,7 +153,7 @@ sent.
 ## Dictation
 
 The composer and the New task dialog have a microphone button
-([ADR 0008](../../docs/adr/0008-dictation.md)). Tap it to start and again to stop, or hold it
+([ADR 0009](../../docs/adr/0009-dictation.md)). Tap it to start and again to stop, or hold it
 while you talk. The words go after what the box holds and follow what you say; the box is
 read-only, and can't be sent, until the dictation ends.
 
@@ -409,11 +409,19 @@ the page stops without one. The element goes to the composer of the agent that o
 else of the agent at the top of the tab's worktree (a lead rather than its workers), whose
 Session panel opens with it attached. The attachment is written into the message as:
 
-- **Source:** the `file:line:col` that made it, from a `data-source` attribute on it or an
-  element around it, else from React's dev build (`_debugSource`, React 18 and older), made
-  relative to the worktree. Without either, the agent finds it by its selector and HTML. A
-  Vite app's dev server writes `data-source` on every JSX element with
-  [packages/source-tags](../../packages/source-tags/README.md).
+- **Source:** the `file:line:col` that made it, made relative to the worktree. The first that
+  tells wins:
+  1. A `data-source` attribute on it or an element around it. A Vite app's dev server writes
+     one on every JSX element with [packages/source-tags](../../packages/source-tags/README.md).
+  2. React's dev build, up to React 18 (`_debugSource`).
+  3. React 19's dev build (`_debugStack`, `src/main/stackSource.ts`): the stack of where its
+     JSX ran. Its first frame in the app's own code (on the page's origin, not
+     `node_modules`, Vite's prebundled dependencies or its `/@…` modules) is mapped back
+     through the source map of the module the dev server served. The main process reads that
+     module and its map from the page's origin only, each up to 5 MB and 5 seconds. A source
+     the map names by a relative URL is a path from the dev server's root.
+
+  Without any of these, the agent finds it by its selector and HTML.
 - **React components** around it, the nearest first, when the page uses React.
 - Its **selector**, **text** (200 characters), **box** in the viewport, a few **computed
   styles** (layout, spacing, font, colours, border) and its **HTML** (2,000 characters).
@@ -468,8 +476,8 @@ running to done in the tree.
 
 `e2e/select-element.spec.ts` selects a button of a served page tagged with `data-source`, and
 of a React app (`e2e/fixtures/react-app`) that Vite's dev server serves with
-`packages/source-tags`, which maps to its line in `src/App.tsx`. Then it sends one to a task's
-lead, whose turn gets its source.
+`packages/source-tags`, which maps to its line in `src/App.tsx`, and without it, through React
+19's stack and the source map. Then it sends one to a task's lead, whose turn gets its source.
 
 `e2e/pull-request.spec.ts` never reaches GitHub. With `OPENFLEET_E2E=1`,
 `OPENFLEET_FORGE_RECORDINGS` names a file of recorded host responses that every read answers

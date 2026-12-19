@@ -1,6 +1,6 @@
 // Electron's main process: the window, supervision of the Python service (ADR 0002), the
 // renderer's way to it, the browser preview's tabs, and the browser tools agents drive them
-// with (ADR 0005), and dictation (ADR 0008).
+// with (ADR 0005), and dictation (ADR 0009).
 
 import { join, resolve } from "node:path";
 

@@ -10,8 +10,9 @@ from datetime import date, datetime
 
 import pytest
 from starlette.testclient import TestClient
+from typer.testing import CliRunner
 
-from agentd import settings
+from agentd import cli, config, mcp_server, settings
 from agentd.core import ledger
 from agentd.errors import OrchestratorError
 from agentd.models import Agent, Project, RunStatus, Usage
@@ -280,6 +281,97 @@ def test_without_compaction_the_threshold_is_half_the_window(o):
     assert lead_flags(o) == []
     turn(o, "fix-login-3f2a", 0.1, context=500_000)
     assert len(lead_flags(o)) == 1
+
+
+def estimate_flags(orch: Orchestrator) -> list[dict]:
+    return [flag for flag in ledger.ledger(orch)["flags"] if flag["kind"] == "task_estimate"]
+
+
+def test_an_estimate_is_kept_on_the_root_of_the_task(o):
+    assert ledger.set_task_estimate(o, "fix-css-4c5d", 3) == {
+        "task": "fix-login-3f2a",
+        "estimate_usd": 3,
+    }
+    assert o.store.get_agent("fix-login-3f2a").estimate_usd == 3
+    assert o.store.get_agent("fix-css-4c5d").estimate_usd is None
+    turn(o, "fix-css-4c5d", 1.0)
+    turn(o, "write-guide-7b2e", 1.0)
+    tasks = by_key(ledger.ledger(o)["tasks"])
+    assert tasks["fix-login-3f2a"]["estimate_usd"] == 3
+    assert tasks["write-guide-7b2e"]["estimate_usd"] is None
+    assert ledger.set_task_estimate(o, "fix-login-3f2a", "") == {
+        "task": "fix-login-3f2a",
+        "estimate_usd": None,
+    }
+    assert o.store.get_agent("fix-login-3f2a").estimate_usd is None
+
+
+def test_a_bad_estimate_is_refused(o):
+    for bad in (0, -1, float("inf"), float("nan"), "ten", True):
+        with pytest.raises(OrchestratorError, match="estimate"):
+            ledger.set_task_estimate(o, "fix-login-3f2a", bad)
+    with pytest.raises(OrchestratorError):
+        ledger.set_task_estimate(o, "no-such-agent", 3)
+
+
+def test_a_task_over_its_estimate_is_flagged(o):
+    ledger.set_task_estimate(o, "fix-login-3f2a", 3)
+    turn(o, "fix-login-3f2a", 1.0)
+    turn(o, "fix-css-4c5d", 2.5)
+    (flag,) = estimate_flags(o)
+    assert flag == {
+        "kind": "task_estimate",
+        "agent_id": "fix-login-3f2a",
+        "project": "my-app",
+        "cost_usd": pytest.approx(3.5),
+        "estimate_usd": 3,
+        "text": "fix-login-3f2a's task spent $3.50 of its $3.00 estimate",
+    }
+
+
+def test_a_task_is_not_flagged_at_or_under_its_estimate_or_without_one(o):
+    ledger.set_task_estimate(o, "fix-login-3f2a", 3)
+    turn(o, "fix-login-3f2a", 1.0)
+    turn(o, "fix-tests-1a2b", 2.0)  # exactly the estimate
+    turn(o, "write-guide-7b2e", 50.0)  # no estimate
+    assert estimate_flags(o) == []
+
+
+def test_an_archived_task_is_not_flagged(o):
+    ledger.set_task_estimate(o, "write-guide-7b2e", 1)
+    turn(o, "write-guide-7b2e", 2.0)
+    assert len(estimate_flags(o)) == 1
+    o.store.archive("write-guide-7b2e")
+    assert estimate_flags(o) == []
+
+
+def test_a_lead_sets_its_task_estimate_and_workers_do_not_get_the_tool(o, monkeypatch):
+    monkeypatch.setenv("ORCH_AGENT_ID", "fix-login-3f2a")
+    assert mcp_server.set_task_estimate(4.5) == {"task": "fix-login-3f2a", "estimate_usd": 4.5}
+    assert o.store.get_agent("fix-login-3f2a").estimate_usd == 4.5
+    assert "set_task_estimate" not in mcp_server.removed_tools("fix-login-3f2a")
+    assert "set_task_estimate" in mcp_server.removed_tools("fix-tests-1a2b")
+    monkeypatch.delenv("ORCH_AGENT_ID")
+    with pytest.raises(OrchestratorError, match="estimate AGENT"):
+        mcp_server.set_task_estimate(4.5)
+
+
+def invoke(*args: str):
+    return CliRunner().invoke(cli.app, list(args), prog_name=config.CLI_NAME)
+
+
+def test_the_estimate_command_sets_shows_and_clears(o):
+    assert "no estimate" in invoke("estimate", "fix-css-4c5d").stdout
+    result = invoke("estimate", "fix-css-4c5d", "12.5")
+    assert result.exit_code == 0, result.output
+    assert "fix-login-3f2a's task: estimate $12.50" in result.stdout
+    turn(o, "fix-tests-1a2b", 2.0)
+    assert "estimate $12.50, spent $2.00" in invoke("estimate", "fix-login-3f2a").stdout
+    assert "removed" in invoke("estimate", "fix-login-3f2a", "--clear").stdout
+    assert o.store.get_agent("fix-login-3f2a").estimate_usd is None
+    bad = invoke("estimate", "fix-login-3f2a", "0")
+    assert bad.exit_code != 0
+    assert invoke("estimate", "fix-login-3f2a", "3", "--clear").exit_code != 0
 
 
 # -- routes -----------------------------------------------------------------------------------

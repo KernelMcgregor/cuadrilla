@@ -12,7 +12,18 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 - Dictation in the desktop app. A microphone button on the composer and the New task dialog:
   tap to start and stop, or hold while you talk. It streams to Deepgram with your project and
   agent names as hints; the API key is kept encrypted with the system keychain
-  ([apps/desktop](apps/desktop/README.md#dictation), ADR 0008).
+  ([apps/desktop](apps/desktop/README.md#dictation), ADR 0009).
+
+- Your answers become memory candidates. Each question you answer is proposed for memory on a
+  card of its own (This project, All projects, Private or Don't remember), as type `decision`
+  in `answers.md` with the question as its source. An answer you keep is never asked again,
+  even after the decision is gone ([agents.md](docs/agents.md#writing-memory)).
+
+- Task estimates in the token ledger. A lead records what its task should cost with
+  `set_task_estimate` after sizing it, and you can set, show or remove it with
+  `openfleet estimate AGENT [AMOUNT] [--clear]`. The desktop app's Token ledger panel flags a
+  task that spent past its estimate ([usage.md](docs/usage.md#cost-and-budgets)).
+
 - A daily memory log. Each finished turn and each compaction of an agent in a project adds a
   line to `.agents/memory/log/YYYY-MM-DD.md`: the agent, its role, the run and its summary
   (a compaction: what the last turn did). The folder is kept out of git, and notes that look
@@ -31,6 +42,9 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 - `packages/source-tags`, a Vite plugin for an app's dev server that tags each JSX element with
   `data-source="file:line:col"`, so an element selected in the preview maps to the line that
   made it ([packages/source-tags](packages/source-tags/README.md)).
+- An element selected in the preview of a React 19 app maps to its source without tags too:
+  the desktop app follows React's record of where the element's JSX ran back through the dev
+  server's source map.
 - The built-in `frontier` workflow: a Fable lead with Opus workers, for hard or high-stakes
   work. Fable spends usage credits, so a lead whose workflow runs a role on Fable needs your
   consent, `openfleet config fable-usage-credits on` (off by default; also in the dashboard's
@@ -64,8 +78,9 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 - Worker questions go through the lead. A task's other agents are told to check memory first,
   ask their lead with a blocking message, and wait or go on with a stated assumption as the
   workflow's question gate says. A lead forwards a question it cannot answer with
-  `request_decision`'s `for_message`, and your answer goes back to the agent that asked
-  ([agents.md](docs/agents.md#questions-from-a-team)).
+  `request_decision`'s `for_message`, and your answer goes back to the agent that asked. If
+  the decision is withdrawn instead, or the lead is removed, that agent is told no answer will
+  come ([agents.md](docs/agents.md#questions-from-a-team)).
 - Agents read memory. Every agent's system prompt lists the memory entries that apply to it,
   each with the date it was last validated: user memory and its project's project and private
   memory, entries with `paths` only for agents whose owned paths they match. Private wins over

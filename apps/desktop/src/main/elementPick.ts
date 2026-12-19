@@ -141,6 +141,7 @@ export function describeElement(this: Element) {
   // React keeps each element's fiber on it, under a key with a random suffix.
   const components = [];
   let debugSource = null;
+  let debugStack = null;
   const key = Object.keys(element).find(
     (name) => name.startsWith("__reactFiber$") || name.startsWith("__reactInternalInstance$"),
   );
@@ -154,6 +155,9 @@ export function describeElement(this: Element) {
         columnNumber: source.columnNumber,
       };
     }
+    // React 19 keeps where its JSX ran instead: an Error, mapped in the app (stackSource.ts).
+    const stack = fiber._debugStack && fiber._debugStack.stack;
+    if (debugStack === null && typeof stack === "string") debugStack = stack.slice(0, 4000);
     const type = fiber.type;
     if (type && typeof type !== "string") {
       const name =
@@ -201,11 +205,20 @@ export function describeElement(this: Element) {
     viewport: { width: innerWidth, height: innerHeight },
     dataSource: tagged === null ? null : tagged.getAttribute("data-source"),
     debugSource,
+    debugStack,
     components: components.slice(0, 50),
   };
 }
 
-const LIMITS = { selector: 500, text: 200, html: 2_000, style: 200, source: 300, component: 100 };
+const LIMITS = {
+  selector: 500,
+  text: 200,
+  html: 2_000,
+  style: 200,
+  source: 300,
+  component: 100,
+  stack: 4_000,
+};
 const COMPONENTS = 10;
 
 function trimmed(value: unknown, limit: number): string {
@@ -230,18 +243,35 @@ function sourceOf(raw: Record<string, unknown>, worktree: string): string | null
   const tagged = oneLine(raw.dataSource, LIMITS.source);
   if (tagged !== "") return tagged;
   const debug = record(raw.debugSource);
-  const file = oneLine(debug.fileName, LIMITS.source);
-  const line = debug.lineNumber;
+  return located(debug.fileName, debug.lineNumber, debug.columnNumber, worktree);
+}
+
+/** `file:line:col` (the column when there is one), the file made relative to the worktree when
+ *  it is in it; null without a file and a line. */
+export function located(
+  fileName: unknown,
+  line: unknown,
+  column: unknown,
+  worktree: string,
+): string | null {
+  const file = oneLine(fileName, LIMITS.source);
   if (file === "" || typeof line !== "number" || !Number.isInteger(line)) return null;
   const root = worktree.endsWith("/") ? worktree : `${worktree}/`;
   const path = file.startsWith(root) ? file.slice(root.length) : file;
-  const column = debug.columnNumber;
   return typeof column === "number" && Number.isInteger(column)
     ? `${path}:${line}:${column}`
     : `${path}:${line}`;
 }
 
-function checked(value: unknown, worktree: string): { element: ElementDescription; viewport: Size } {
+/** What `readElement` gives: the element, the page's viewport, and React 19's stack of where
+ *  the element was made (from the page: for `stackSource` to read, never to show). */
+export interface ReadElement {
+  element: ElementDescription;
+  viewport: Size;
+  stack: string | null;
+}
+
+function checked(value: unknown, worktree: string): ReadElement {
   const raw = record(value);
   const box = record(raw.box);
   const viewport = record(raw.viewport);
@@ -272,6 +302,7 @@ function checked(value: unknown, worktree: string): { element: ElementDescriptio
       components,
     },
     viewport: { width: Math.max(0, number(viewport.width)), height: Math.max(0, number(viewport.height)) },
+    stack: typeof raw.debugStack === "string" ? trimmed(raw.debugStack, LIMITS.stack) : null,
   };
 }
 
@@ -280,7 +311,7 @@ export async function readElement(
   cdp: Cdp,
   backendNodeId: number,
   worktree: string,
-): Promise<{ element: ElementDescription; viewport: Size }> {
+): Promise<ReadElement> {
   const node = record(await cdp.send("DOM.resolveNode", { backendNodeId }));
   const objectId = record(node.object).objectId;
   if (typeof objectId !== "string") throw new Error("the element is gone");

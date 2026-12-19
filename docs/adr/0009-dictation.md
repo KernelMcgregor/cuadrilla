@@ -1,4 +1,4 @@
-# ADR 0008: Dictation streams to Deepgram from the main process
+# ADR 0009: Dictation streams to Deepgram from the main process
 
 **Status:** accepted, 2026-12-19
 

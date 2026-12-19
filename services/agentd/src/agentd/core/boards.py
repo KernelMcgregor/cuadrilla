@@ -14,7 +14,7 @@ from ..errors import OrchestratorError
 from ..models import Agent, Project, Run
 from ..store import Store
 from ..timeline import AgentRuns
-from . import board_git
+from . import board_git, memories
 
 
 class Facade(Protocol):
@@ -179,8 +179,9 @@ def dispatch_items(
 
 def _blockers(orch: Facade, items: list[dict[str, Any]]) -> dict[int, list[dict[str, Any]]]:
     """The open decisions that block each item, by id: one linked to items blocks only
-    those; one without links blocks every item of its agent that is not done. Answered and
-    withdrawn decisions block nothing. [{id, question, agent_id, linked}] oldest first."""
+    those; one without links blocks every item of its agent that is not done, except a memory
+    card (memories.KIND), which is about memory, not the work. Answered and withdrawn
+    decisions block nothing. [{id, question, agent_id, linked}] oldest first."""
     found: dict[int, list[dict[str, Any]]] = {item["id"]: [] for item in items}
     open_ = decisions.listing(orch.store)
     linked: dict[int, set[int]] = {}
@@ -191,6 +192,8 @@ def _blockers(orch: Facade, items: list[dict[str, Any]]) -> dict[int, list[dict[
         for item in items:
             if named is not None:
                 blocks = item["id"] in named
+            elif decision.kind == memories.KIND:
+                blocks = False
             else:
                 blocks = item["agent_id"] == decision.agent_id and item["state"] != board.DONE
             if blocks:

@@ -46,6 +46,7 @@ can act on every project.
 | `memory_read(scope, topic)` | the full entries of a memory topic that the Memory section lists; without `topic`, the scope's topics (every agent); see [Memory](#memory) |
 | `propose_memory(title, body, type, source, topic, paths, recommendation)` | propose a memory entry; the owner picks where it goes (headless lead roles only); see [Writing memory](#writing-memory) |
 | `archive_agent(agent_id, confirm, restore)` | archive (unmerged work only with `confirm`), or restore |
+| `set_task_estimate(usd)` | record the estimated cost of your task in USD; the token ledger flags it once spent past that |
 | `request_decision(question, options, recommendation, item, more)` | ask the owner (headless lead roles only); `item`: the board item it blocks; `more`: up to 5 more questions on the same card |
 | `review_plan(agent_id, choice, comments)` | answer the plan of a worker you started with `plan`: `Approve`, `Approve with my edits` or `Keep planning` ([plans.md](plans.md#answering)) |
 | `withdraw_decision(decision_id)` | close an open decision: your own; a lead also its project's, the orchestrator any |
@@ -187,6 +188,12 @@ Nothing is saved to memory without your answer, and workers never write it.
   and your exact words as `source`. Its lead reads them. A lead, or the headless orchestrator,
   also proposes from your corrections (the preference it infers from "make all the fonts like
   this", with your words quoted) and from "remember ..." requests.
+- **Your answers.** Each question you answer on a decision card is proposed for you, a memory
+  card per question for the agent that asked: the question as title and `source`, your answer
+  as the text, type `decision`, topic `answers`, origin `owner, decision #N` (the question's
+  decision). A project's card recommends This project. No card is made for an answer that
+  memory would refuse (one that looks like a secret) or for a question an active entry already
+  answers. An entry you keep stops the question being asked again.
 - **Your confirmation.** `propose_memory(title, body, type, source, topic, paths,
   recommendation)` checks the entry as a write would (the topic name, no secrets) and records a
   [decision](#decisions) card of kind `memory` with four choices: **This project**
@@ -371,8 +378,12 @@ Answer: 8080
 A question you have answered before in the same project is not asked again: when an agent's
 question matches an answered one (ignoring case, spacing and the closing punctuation), it is
 left off the card, and `request_decision` replies with `already_answered`: for each such
-question the decision it was answered in, the question and your answer. When every question
-was answered before, nothing is recorded and the reply has no `decision_id`. A lead's
+question the decision it was answered in, the question and your answer. Memory counts too:
+an active entry of the project's private, project or user memory whose `source` is the same
+question answers it (an answer you kept, [Writing memory](#writing-memory)), and the reply
+names that entry in `memory` (`project memory answers.md#which-database`); its `decision` is
+the one named in the entry's origin, or null. When every question was answered before,
+nothing is recorded and the reply has no `decision_id`. A lead's
 `## Workflow` section lists the project's last 10 answers, so it can check them before it
 asks ([workflows.md](workflows.md#gates)). Plan reviews and memory cards
 ([Writing memory](#writing-memory)) are not compared.
@@ -423,9 +434,17 @@ Decision #12 — Should the login page remember the user?
 Answer: yes
 ```
 
-If that agent was removed meanwhile, only the lead gets the answer. A forwarded question you
-answered before records no decision: the lead gets your earlier answer in `already_answered`
-and passes it on itself.
+If that agent was removed meanwhile, only the lead gets the answer. If the decision is
+withdrawn instead (by you, the lead or the orchestrator, or because the lead is removed), the
+agent that asked is told in the same way, so that it asks again or goes on rather than waiting:
+
+```text
+Your message 7 went to the owner as decision #12, which was withdrawn: no answer will come from the owner. Ask again, or go on with a stated assumption.
+```
+
+With the lead removed, that comes as a plain message; an archived agent is not woken for it.
+A forwarded question you answered before records no decision: the lead gets your earlier
+answer in `already_answered` and passes it on itself.
 
 ## Archiving
 

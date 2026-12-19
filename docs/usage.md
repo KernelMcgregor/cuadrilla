@@ -45,6 +45,7 @@ lists as `#12`. *Project lead* or *lead* is the agent with role `lead` of a proj
 | `openfleet config …` | settings |
 | `openfleet cost` | spend of the recorded turns per project, day, agent, model or role |
 | `openfleet budget …` | budgets: list, set, remove |
+| `openfleet estimate <agent> [amount]` | show, set or remove the estimated cost of an agent's task |
 | `openfleet state backup/list/restore` | back up the state, list and restore backups |
 | `openfleet --version`, `openfleet version [--check]` | the version, the kind of install, a check for a newer release |
 | `openfleet upgrade` | prepare an upgrade: backup, the command for this install, what to restart |
@@ -503,6 +504,7 @@ openfleet cost [--by project|day|agent|model|role] [--since YYYY-MM-DD] [--until
 openfleet budget [list]
 openfleet budget set [AMOUNT] [-p PROJECT] [--period day|month|total] [--warn-at PERCENT] [--hard-stop|--no-hard-stop]
 openfleet budget remove [-p PROJECT]
+openfleet estimate AGENT [AMOUNT] [--clear]
 ```
 
 - `cost` reports what the recorded turns spent, grouped by project (the default), by day
@@ -528,6 +530,11 @@ openfleet budget remove [-p PROJECT]
   an existing one, every value not given stays as it was, so `budget set 20` raises the amount
   only and `budget set --no-hard-stop` turns the stop off.
 - `budget remove` removes the global budget, or a project's with `-p`.
+
+- `estimate AGENT` shows the estimate in USD of the task `AGENT` belongs to (its lead, or any
+  agent below it) and what the task has spent; `estimate AGENT AMOUNT` sets it, `--clear`
+  removes it. A lead records one itself after sizing its task (`set_task_estimate`); the
+  desktop app's token ledger flags a task that spent past it.
 
 How budgets count, warn and stop: [configuration.md](configuration.md#budgets).
 
@@ -789,7 +796,9 @@ convenient from scripts:
   team, oldest first. `GET /api/agents/<id>/events` names the agent's `team_lead` (`null`:
   none). An unknown id is a 400.
 - `GET /api/ledger`: the desktop app's token ledger (`core/ledger.py`): the spend per task,
-  agent and the last 14 days, the week's spend against the weekly limit, and flags.
+  agent and the last 14 days (each task with its `estimate_usd`), the week's spend against
+  the weekly limit, and flags: `lead_context` (a lead's context keeps growing) and
+  `task_estimate` (a task spent past its estimate).
   `POST /api/ledger/limit` with `{"limit_usd": 40}` (`null`: none) sets the weekly limit, the
   global setting `weekly_limit_usd`.
 - `GET /api/agents/<id>/code/changes`, `…/code/patch?path=<path>`, `…/code/tree` and

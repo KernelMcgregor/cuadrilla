@@ -28,6 +28,7 @@ from test_store import OLD_RUN_COLUMNS, OLD_SCHEMA, columns
 from typer.testing import CliRunner
 
 from agentd import cli, config, decisions, desktop, mcp_server, settings
+from agentd.core import memories
 from agentd.core.access import Caller
 from agentd.models import RunStatus
 from agentd.service import ORCHESTRATOR_ID, Orchestrator, OrchestratorError
@@ -383,7 +384,8 @@ def test_an_answer_is_a_user_message_to_the_agent_and_closes_the_decision(
     answered = result["decision"]
     assert answered["state"] == decisions.ANSWERED and answered["answer"] == "postgres"
     assert answered["run_id"] == run.id and answered["closed_at"]
-    assert [item["question"] for item in orch.list_decisions()] == ["Unrelated?"]
+    open_questions = [item["question"] for item in orch.list_decisions() if item["kind"] is None]
+    assert open_questions == ["Unrelated?"]  # besides the memory card of the answer
     with pytest.raises(OrchestratorError, match=f"decision #{decision_id} is already answered"):
         orch.answer_decision(decision_id, "sqlite")
     assert [r.id for r in orch.store.runs_of(lead_id)] == [run.id]
@@ -482,7 +484,9 @@ def test_cli_lists_and_answers(orch: Orchestrator, project: str, as_agent: Calla
     again = runner.invoke(cli.app, ["decide", str(decision_id), "2"])
     assert again.exit_code == 1 and "already answered" in again.output
 
-    assert runner.invoke(cli.app, ["decisions"]).output.strip() == "no open decisions"
+    still_open = runner.invoke(cli.app, ["decisions"]).output
+    assert f"#{decision_id}  " not in still_open
+    assert 'Remember your answer to "Which database?"? sqlite' in still_open  # its memory card
     everything = runner.invoke(cli.app, ["decisions", "--all"]).output
     assert "[answered]" in everything and "answer: sqlite" in everything
     settle(orch, lead_id)
@@ -506,8 +510,11 @@ def test_api_lists_and_answers(orch: Orchestrator, project: str, as_agent: Calla
     again = client.post(path, json={"answer": "sqlite"}, headers=ORIGIN)
     assert again.status_code == 400 and "already answered" in again.json()["error"]
 
-    assert client.get("/api/state").json()["decisions"] == []
-    (closed,) = client.get("/api/decisions?all=1").json()["decisions"]
+    (card,) = client.get("/api/state").json()["decisions"]
+    assert card["kind"] == memories.KIND  # the memory card of the answer
+    closed = next(
+        d for d in client.get("/api/decisions?all=1").json()["decisions"] if d["id"] == decision_id
+    )
     assert closed["state"] == decisions.ANSWERED
     settle(orch, lead_id)
 

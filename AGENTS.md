@@ -60,14 +60,24 @@ are placeholders for now. `docs/`, `README.md` and `CHANGELOG.md` stay at the ro
 
 ## Checks
 
-From `services/agentd/` (or `pnpm lint` and `pnpm test` from the root, which run the same):
+Several agents share one machine, so **locally run only the tests of what you changed, with two
+workers; CI runs everything** on every push, and a PR merges only when CI is green. From
+`services/agentd/`:
 
 ```sh
-uv run pytest -n auto
+uv run pytest -n 2 tests/test_<area>.py …   # the test files of the code you changed
 uv run ruff check
 uv run ruff format --check
 for f in src/agentd/web/static/*.js; do node --check "$f"; done
 ```
+
+For a change in `apps/desktop/`: `pnpm --filter @openfleet/desktop lint` and its Vitest files
+(`pnpm --filter @openfleet/desktop test -- tests/<file>`); the Electron end-to-end tests
+run in CI. Never `pytest -n auto` and never the whole suite locally. To reproduce a CI failure,
+run only the failing tests (`gh run view <id> --log-failed` names them). Add the cheap guards
+when they apply: `tests/test_architecture.py` for imports across layers,
+`tests/test_command_name.py` for help and messages, `tests/test_docs_links.py` for docs.
+Owners working alone may still run `pnpm lint` and `pnpm test` from the root.
 
 ## Rules
 

@@ -23,6 +23,8 @@ export interface LedgerRow {
   cost_usd: number | null;
   /** Task rows only: how many agents the task holds. */
   agents?: number;
+  /** Task rows only: the task's estimate in USD; null: none. */
+  estimate_usd?: number | null;
 }
 
 export interface Week {
