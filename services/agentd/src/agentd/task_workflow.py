@@ -295,8 +295,9 @@ def team_line(workflow: workflows.Workflow) -> str:
 def shared_worktree(store: Store, parent: Agent, project_path: str | None) -> Agent | None:
     """The agent whose worktree a new sub-agent of `parent` joins: in a task whose workflow
     shares its worktree (`team.worktrees: shared`), the first of the task's agents, its lead
-    first, that owns one and is not archived; None outside such a task, or before any of its
-    agents owns a worktree (the new one creates it). A workflow that does not load: None."""
+    first, that owns one and is not archived; a sub-lead's worktree is its own task's, not
+    this one's. None outside such a task, or before any of its agents owns a worktree (the
+    new one creates it). A workflow that does not load: None."""
     lead = lead_of(store, parent) if parent.project else None
     if lead is None:
         return None
@@ -311,7 +312,9 @@ def shared_worktree(store: Store, parent: Agent, project_path: str | None) -> Ag
         (
             agent
             for agent in [lead, *members(store, lead)]
-            if agent.owns_worktree and agent.id not in archived
+            if agent.owns_worktree
+            and agent.id not in archived
+            and (agent == lead or not is_lead(store, agent))
         ),
         None,
     )

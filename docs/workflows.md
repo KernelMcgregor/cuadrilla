@@ -234,8 +234,9 @@ worktree (a worker, a tester), when the lead gives none of `worktree`,
 `share_worktree_with` or `base`:
 
 - `shared` (`default`, `solo`, `frontier`, `budget`, `review-pr`, `research`): it starts in
-  the task's worktree, on that worktree's branch; the first one creates it. An archived
-  agent's worktree is not joined: the next sub-agent creates a new one.
+  the task's worktree, on that worktree's branch; the first one creates it, so the lead
+  starts it before the others (two spawned at the same moment may each create one). An
+  archived agent's worktree, or a sub-lead's, is not joined.
 - `separate` (`best-of-n`, `debug`), or a workflow without the field: it gets a worktree and
   branch of its own.
 

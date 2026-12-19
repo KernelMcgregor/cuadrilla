@@ -96,6 +96,15 @@ def test_a_role_without_a_worktree_stays_in_the_checkout(orch: Orchestrator, pro
     assert reviewer.cwd == orch.project(project).path
 
 
+def test_a_sub_leads_worktree_is_not_the_tasks(orch: Orchestrator, project: str) -> None:
+    lead = task(orch, project, "shared")
+    sub = spawn(orch, project, lead, role="lead", worktree=True)
+
+    worker = spawn(orch, project, lead)
+
+    assert worker.owns_worktree and worker.cwd != sub.cwd
+
+
 def test_an_archived_worktree_is_not_joined(orch: Orchestrator, project: str) -> None:
     lead = task(orch, project, "shared")
     first = spawn(orch, project, lead)
