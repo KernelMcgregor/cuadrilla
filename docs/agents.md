@@ -44,7 +44,7 @@ can act on every project.
 | `read_inbox()` | your waiting messages, oldest first; read in a turn, each is returned once (every agent) |
 | `list_team()` | whom you may message, with role, status and parent (every agent) |
 | `memory_read(scope, topic)` | the full entries of a memory topic that the Memory section lists; without `topic`, the scope's topics (every agent); see [Memory](#memory) |
-| `propose_memory(title, body, type, source, topic, paths, recommendation)` | propose a memory entry; the owner picks where it goes (headless lead roles only); see [Writing memory](#writing-memory) |
+| `propose_memory(title, body, type, source, topic, paths, recommendation, provenance)` | propose a memory entry; the owner picks where it goes (headless lead roles only); see [Writing memory](#writing-memory) |
 | `archive_agent(agent_id, confirm, restore)` | archive (unmerged work only with `confirm`), or restore |
 | `set_task_estimate(usd)` | record the estimated cost of your task in USD; the token ledger flags it once spent past that |
 | `request_decision(question, options, recommendation, item, more)` | ask the owner (headless lead roles only); `item`: the board item it blocks; `more`: up to 5 more questions on the same card |
@@ -194,9 +194,18 @@ Nothing is saved to memory without your answer, and workers never write it.
   decision). A project's card recommends This project. No card is made for an answer that
   memory would refuse (one that looks like a secret) or for a question an active entry already
   answers. An entry you keep stops the question being asked again.
+- **Where it came from.** Each candidate has a `provenance`: `owner` (your words), `agent`
+  (the agent's own finding) or `untrusted` (an issue, PR, review, web page or tool output),
+  which is the default when the agent gives none. The card says which: `From your words`,
+  `From <agent>'s work`, or `From untrusted text (…), check it`. An untrusted card carries no
+  recommendation, so the text cannot argue for itself. Memory never writes untrusted text
+  without your answer, and an entry you keep from it has `, from untrusted text` at the end
+  of its origin. Your answers to questions are `owner`. Claude Code's auto memory, read as
+  candidates, is `untrusted`.
 - **Your confirmation.** `propose_memory(title, body, type, source, topic, paths,
-  recommendation)` checks the entry as a write would (the topic name, no secrets) and records a
-  [decision](#decisions) card of kind `memory` with four choices: **This project**
+  recommendation, provenance)` checks the entry as a write would (the topic name, no secrets,
+  a title, origin or `paths` on one line by any line break, U+2028 too, the provenance) and
+  records a [decision](#decisions) card of kind `memory` with four choices: **This project**
   (`.agents/memory/`, committed), **All projects** (user memory), **Private**
   (`.agents/memory.local/`) and **Don't remember**. Without a project, only **All projects** and
   **Don't remember** are offered. Answer with the option's number or its name; other text is
