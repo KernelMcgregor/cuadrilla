@@ -14,6 +14,11 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   in `answers.md` with the question as its source. An answer you keep is never asked again,
   even after the decision is gone ([agents.md](docs/agents.md#writing-memory)).
 
+- Task estimates in the token ledger. A lead records what its task should cost with
+  `set_task_estimate` after sizing it, and you can set, show or remove it with
+  `openfleet estimate AGENT [AMOUNT] [--clear]`. The desktop app's Token ledger panel flags a
+  task that spent past its estimate ([usage.md](docs/usage.md#cost-and-budgets)).
+
 - A daily memory log. Each finished turn and each compaction of an agent in a project adds a
   line to `.agents/memory/log/YYYY-MM-DD.md`: the agent, its role, the run and its summary
   (a compaction: what the last turn did). The folder is kept out of git, and notes that look
@@ -65,8 +70,9 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 - Worker questions go through the lead. A task's other agents are told to check memory first,
   ask their lead with a blocking message, and wait or go on with a stated assumption as the
   workflow's question gate says. A lead forwards a question it cannot answer with
-  `request_decision`'s `for_message`, and your answer goes back to the agent that asked
-  ([agents.md](docs/agents.md#questions-from-a-team)).
+  `request_decision`'s `for_message`, and your answer goes back to the agent that asked. If
+  the decision is withdrawn instead, or the lead is removed, that agent is told no answer will
+  come ([agents.md](docs/agents.md#questions-from-a-team)).
 - Agents read memory. Every agent's system prompt lists the memory entries that apply to it,
   each with the date it was last validated: user memory and its project's project and private
   memory, entries with `paths` only for agents whose owned paths they match. Private wins over

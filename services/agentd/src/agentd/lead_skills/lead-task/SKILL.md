@@ -34,6 +34,10 @@ Count the areas that will change, and whether their files can be split cleanly.
 
 When unsure, take the smaller team: one worker that finishes beats three that collide.
 
+Then record what you expect the whole task to cost in USD, every agent of it included, with
+`set_task_estimate`. The owner's token ledger flags the task once it spends past that; raise
+the estimate with the same tool if the plan grows.
+
 ## Split into slices
 
 For each slice, write down:

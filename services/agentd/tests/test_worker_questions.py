@@ -152,6 +152,78 @@ def test_an_answer_for_an_asker_that_is_gone_still_reaches_the_lead(
     settle(orch, lead_id)
 
 
+# -- withdrawn -------------------------------------------------------------------------------
+
+
+def withdrawn_text(question_id: int, decision_id: int) -> str:
+    return (
+        f"Your message {question_id} went to the owner as decision #{decision_id}, which was"
+        " withdrawn: no answer will come from the owner. Ask again, or go on with a stated"
+        " assumption."
+    )
+
+
+@pytest.mark.parametrize("by", ["the lead", "the owner"])
+def test_a_withdrawn_forwarded_question_tells_the_asker(
+    orch: Orchestrator,
+    project: str,
+    as_agent: Callable,  # noqa: F811
+    by: str,
+) -> None:
+    lead_id, worker = team(orch, project)
+    question = asked(orch, worker, lead_id)
+    settle(orch, lead_id)
+    decision_id = forward(as_agent, lead_id, question.id)["decision_id"]
+
+    orch.withdraw_decision(decision_id, lead_id if by == "the lead" else "")
+
+    (back,) = [m for m in messages.of_agent(orch.store, worker, 10) if m.recipient_id == worker]
+    assert (back.sender_id, back.mode) == (lead_id, messages.BLOCKING)
+    assert back.body == withdrawn_text(question.id, decision_id)
+    (turn,) = orch.store.runs_of(worker)
+    assert turn.prompt == f"Answer the blocking message {back.id} from {lead_id} (post_message)."
+    settle(orch, worker)
+    settle(orch, lead_id)
+
+
+def test_a_withdrawn_forwarded_question_does_not_wake_an_archived_asker(
+    orch: Orchestrator,
+    project: str,
+    as_agent: Callable,  # noqa: F811
+) -> None:
+    lead_id, worker = team(orch, project)
+    question = asked(orch, worker, lead_id)
+    settle(orch, lead_id)
+    decision_id = forward(as_agent, lead_id, question.id)["decision_id"]
+    orch.archive(worker)
+
+    orch.withdraw_decision(decision_id, lead_id)
+
+    assert worker in orch.store.archived()
+    assert [m for m in messages.of_agent(orch.store, worker, 10) if m.recipient_id == worker] == []
+    assert orch.store.runs_of(worker) == []
+
+
+def test_removing_the_lead_tells_the_asker_its_question_is_withdrawn(
+    orch: Orchestrator,
+    project: str,
+    as_agent: Callable,  # noqa: F811
+) -> None:
+    lead_id, worker = team(orch, project)
+    question = asked(orch, worker, lead_id)
+    settle(orch, lead_id)
+    decision_id = forward(as_agent, lead_id, question.id)["decision_id"]
+    orch.archive(lead_id, confirm=True)
+
+    orch.remove(lead_id)
+
+    decision = decisions.get(orch.store, decision_id)
+    assert decision is not None and decision.state == decisions.WITHDRAWN
+    (turn,) = orch.store.runs_of(worker)  # the lead is gone: a message of its own
+    assert turn.prompt == withdrawn_text(question.id, decision_id)
+    settle(orch, worker)
+
+
 # -- end to end on the fake CLI ----------------------------------------------------------------
 
 
