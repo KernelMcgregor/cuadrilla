@@ -140,13 +140,38 @@ def pass_on(orch: Facade, forwarded: messages.Message, text: str) -> messages.Me
     """Send the owner's answer to a forwarded message's sender, as a blocking message from
     the agent that forwarded it, which starts the sender's turn. The owner's words, so the
     team's cap does not apply. None: the sender no longer exists."""
+    return _tell_asker(
+        orch, forwarded, f"The owner's answer to your message {forwarded.id}:\n{text}"
+    )
+
+
+def withdrawn(orch: Facade, forwarded: messages.Message, decision_id: int) -> None:
+    """Tell a forwarded message's sender that the owner's decision on it was withdrawn, so it
+    asks again or goes on instead of waiting: as a blocking message from the agent that
+    forwarded it, or, that agent removed, as a message of its own. An archived or removed
+    sender is left alone."""
+    asker = forwarded.sender_id
+    if orch.store.get_agent(asker) is None or asker in orch.store.archived():
+        return
+    text = (
+        f"Your message {forwarded.id} went to the owner as decision #{decision_id}, which was"
+        " withdrawn: no answer will come from the owner. Ask again, or go on with a stated"
+        " assumption."
+    )
+    if orch.store.get_agent(forwarded.recipient_id) is None:
+        orch.send(asker, text)
+    else:
+        _tell_asker(orch, forwarded, text)
+
+
+def _tell_asker(orch: Facade, forwarded: messages.Message, body: str) -> messages.Message | None:
     if orch.store.get_agent(forwarded.sender_id) is None:
         return None
     message = messages.add(
         orch.store,
         sender_id=forwarded.recipient_id,
         recipient_id=forwarded.sender_id,
-        body=f"The owner's answer to your message {forwarded.id}:\n{text}",
+        body=body,
         project=forwarded.project,
         team_lead_id=forwarded.team_lead_id,
         mode=messages.BLOCKING,
