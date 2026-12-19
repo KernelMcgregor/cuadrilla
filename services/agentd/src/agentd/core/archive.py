@@ -15,8 +15,9 @@ from typing import Any, Protocol
 
 from .. import board, config, decisions, git, messages, notify, roles, settings
 from ..errors import ConfirmAgents, NeedsConfirmation, OrchestratorError
-from ..models import Agent, Project, RunStatus
+from ..models import Agent, Project, Run, RunStatus
 from ..store import ARCHIVE_AUTO, ARCHIVE_MANUAL, Store
+from . import bus
 from .dispatch import LEAD_ROLE
 
 
@@ -28,6 +29,8 @@ class Facade(Protocol):
     def project(self, name: str) -> Project: ...
 
     def agent(self, agent_id: str) -> Agent: ...
+
+    def send(self, agent_id: str, message: str, *, sender: str | None = None) -> Run: ...
 
     def is_lead(self, agent: Agent) -> bool: ...
 
@@ -299,10 +302,20 @@ def remove(orch: Facade, agent_id: str, delete_branch: bool = False) -> None:
             git.remove_worktree(project.path, agent.cwd, agent.branch if delete_branch else None)
         except git.GitError as exc:
             raise OrchestratorError(str(exc)) from None
+    forwarded = [
+        (decision.id, message)
+        for decision in decisions.asked_by(orch.store, agent.id)
+        if decision.state == decisions.OPEN
+        and decision.for_message
+        and (message := messages.get(orch.store, decision.for_message)) is not None
+    ]
     decisions.withdraw_all(orch.store, agent.id, decisions.REMOVED)
     messages.withdraw_all(orch.store, agent.id)
     orch.store.delete_agent(agent.id)
     shutil.rmtree(config.agent_files_dir(agent.id), ignore_errors=True)  # a provider's files
+    for decision_id, message in forwarded:  # its askers wait for no answer
+        with contextlib.suppress(OrchestratorError):
+            bus.withdrawn(orch, message, decision_id)
 
 
 def clean_up_task(orch: Facade, lead_id: str, merged_head: str) -> dict[str, Any]:

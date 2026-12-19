@@ -60,8 +60,9 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 - Worker questions go through the lead. A task's other agents are told to check memory first,
   ask their lead with a blocking message, and wait or go on with a stated assumption as the
   workflow's question gate says. A lead forwards a question it cannot answer with
-  `request_decision`'s `for_message`, and your answer goes back to the agent that asked
-  ([agents.md](docs/agents.md#questions-from-a-team)).
+  `request_decision`'s `for_message`, and your answer goes back to the agent that asked. If
+  the decision is withdrawn instead, or the lead is removed, that agent is told no answer will
+  come ([agents.md](docs/agents.md#questions-from-a-team)).
 - Agents read memory. Every agent's system prompt lists the memory entries that apply to it,
   each with the date it was last validated: user memory and its project's project and private
   memory, entries with `paths` only for agents whose owned paths they match. Private wins over

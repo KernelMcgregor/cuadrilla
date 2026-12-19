@@ -423,9 +423,17 @@ Decision #12 — Should the login page remember the user?
 Answer: yes
 ```
 
-If that agent was removed meanwhile, only the lead gets the answer. A forwarded question you
-answered before records no decision: the lead gets your earlier answer in `already_answered`
-and passes it on itself.
+If that agent was removed meanwhile, only the lead gets the answer. If the decision is
+withdrawn instead (by you, the lead or the orchestrator, or because the lead is removed), the
+agent that asked is told in the same way, so that it asks again or goes on rather than waiting:
+
+```text
+Your message 7 went to the owner as decision #12, which was withdrawn: no answer will come from the owner. Ask again, or go on with a stated assumption.
+```
+
+With the lead removed, that comes as a plain message; an archived agent is not woken for it.
+A forwarded question you answered before records no decision: the lead gets your earlier
+answer in `already_answered` and passes it on itself.
 
 ## Archiving
 
