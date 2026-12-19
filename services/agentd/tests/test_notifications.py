@@ -22,6 +22,7 @@ from typing import Any
 
 import anyio
 import pytest
+from conftest import SLOW_START_SECONDS
 from test_store import OLD_RUN_COLUMNS, OLD_SCHEMA
 
 from agentd import mcp_server, notify
@@ -71,7 +72,7 @@ def reported(run: Run) -> list[str]:
     return [agent["id"] for agent in body(run)["agents"]]
 
 
-def settle(orch: Orchestrator, *agent_ids: str, timeout: float = 30) -> None:
+def settle(orch: Orchestrator, *agent_ids: str, timeout: float = SLOW_START_SECONDS) -> None:
     assert orch.wait_idle(list(agent_ids), timeout), "agents did not settle in time"
 
 
