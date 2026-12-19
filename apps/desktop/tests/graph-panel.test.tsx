@@ -13,6 +13,7 @@ import type { PanelId } from "../src/renderer/layout/model";
 import { RevealContext } from "../src/renderer/layout/reveal";
 import { onSelectAgent } from "../src/renderer/session/selection";
 import type { LiveState } from "../src/renderer/tasks/state";
+import { fakeDictation } from "./fixtures/dictation";
 import { noGit } from "./fixtures/git";
 import { graph } from "./fixtures/graph";
 import { agent, live } from "./fixtures/live";
@@ -54,6 +55,7 @@ beforeEach(() => {
   }));
   reveal = vi.fn<(id: PanelId) => void>();
   window.openfleet = {
+    dictation: fakeDictation().api,
     service: { status: async () => RUNNING, onStatus: () => () => {} },
     layout: { load: async () => null, save: async () => {} },
     agentd: {

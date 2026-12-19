@@ -13,6 +13,7 @@ import {
   setActive,
   type Layout,
 } from "../src/renderer/layout/model";
+import { fakeDictation } from "./fixtures/dictation";
 import { noGit } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
@@ -38,6 +39,7 @@ beforeEach(() => {
   current = null;
   preview = fakePreview();
   window.openfleet = {
+    dictation: fakeDictation().api,
     service: {
       status: async () => RUNNING,
       onStatus: () => () => {},

@@ -9,6 +9,7 @@ import { RevealContext } from "../src/renderer/layout/reveal";
 import { TasksPanel } from "../src/renderer/tasks/TasksPanel";
 import { selectTerminal, terminalSelection } from "../src/renderer/terminal/selection";
 import { TerminalPanel } from "../src/renderer/terminal/TerminalPanel";
+import { fakeDictation } from "./fixtures/dictation";
 import { noGit } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
@@ -83,6 +84,7 @@ let terminal: ReturnType<typeof fakeTerminal>;
 function bridge(fake: ReturnType<typeof fakeTerminal>, state: unknown = null) {
   terminal = fake;
   window.openfleet = {
+    dictation: fakeDictation().api,
     service: { status: async () => RUNNING, onStatus: () => () => {} },
     layout: { load: async () => null, save: async () => {} },
     agentd: {

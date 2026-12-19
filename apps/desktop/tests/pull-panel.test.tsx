@@ -9,6 +9,7 @@ import type { ServiceStatus } from "../src/main/service";
 import { PullPanel } from "../src/renderer/pr/PullPanel";
 import { selectAgent } from "../src/renderer/session/selection";
 import type { LiveState } from "../src/renderer/tasks/state";
+import { fakeDictation } from "./fixtures/dictation";
 import { BRANCH, recordedView } from "./fixtures/forge";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
@@ -62,6 +63,7 @@ beforeEach(() => {
   const state: LiveState = live([LEAD, THEME]);
   call = vi.fn(async () => ({}));
   window.openfleet = {
+    dictation: fakeDictation().api,
     service: { status: async () => RUNNING, onStatus: () => () => {} },
     layout: { load: async () => null, save: async () => {} },
     agentd: {

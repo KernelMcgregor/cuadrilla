@@ -9,6 +9,11 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- Dictation in the desktop app. A microphone button on the composer and the New task dialog:
+  tap to start and stop, or hold while you talk. It streams to Deepgram with your project and
+  agent names as hints; the API key is kept encrypted with the system keychain
+  ([apps/desktop](apps/desktop/README.md#dictation), ADR 0009).
+
 - Your answers become memory candidates. Each question you answer is proposed for memory on a
   card of its own (This project, All projects, Private or Don't remember), as type `decision`
   in `answers.md` with the question as its source. An answer you keep is never asked again,

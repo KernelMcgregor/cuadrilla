@@ -1,7 +1,7 @@
 // What the UI may ask of the main process: the service's status and its changes, the layout
 // saved for a repo, agentd's routes, live state and an agent's new events, the agents'
-// terminals, a project's graph and pull requests, a task's pull request, and the browser
-// preview's tabs.
+// terminals, a project's graph and pull requests, a task's pull request, dictation, and the
+// browser preview's tabs.
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 
@@ -114,6 +114,32 @@ const api = {
       const listener = (_event: IpcRendererEvent, list: TerminalInfo[]) => callback(list);
       ipcRenderer.on("terminal:changed", listener);
       return () => ipcRenderer.removeListener("terminal:changed", listener);
+    },
+  },
+  /** Dictation (src/main/dictation.ts): the main process holds the Deepgram key and the
+   *  stream; the page sends the microphone's PCM and hears the transcript back. */
+  dictation: {
+    /** Whether a key is kept; the key itself never comes back. */
+    hasKey: (): Promise<boolean> => ipcRenderer.invoke("dictation:hasKey"),
+    saveKey: (key: string): Promise<void> => invoke("dictation:saveKey", key),
+    forgetKey: (): Promise<void> => invoke("dictation:forgetKey"),
+    /** A new dictation's id; this window's last one ends. A thrown error says why not. */
+    start: (): Promise<string> => invoke("dictation:start"),
+    audio: (id: string, pcm: ArrayBuffer): void => ipcRenderer.send("dictation:audio", id, pcm),
+    /** No more audio: the last words come, then `onEnded`. */
+    stop: (id: string): void => ipcRenderer.send("dictation:stop", id),
+    /** The whole transcript of dictation `id` so far, each time it changes. */
+    onText(callback: (id: string, text: string) => void): () => void {
+      const listener = (_event: IpcRendererEvent, id: string, text: string) => callback(id, text);
+      ipcRenderer.on("dictation:text", listener);
+      return () => ipcRenderer.removeListener("dictation:text", listener);
+    },
+    /** Dictation `id` ended: stopped (null), or why it failed. */
+    onEnded(callback: (id: string, error: string | null) => void): () => void {
+      const listener = (_event: IpcRendererEvent, id: string, error: string | null) =>
+        callback(id, error);
+      ipcRenderer.on("dictation:ended", listener);
+      return () => ipcRenderer.removeListener("dictation:ended", listener);
     },
   },
   /** The browser preview's tabs, kept by the main process (src/main/previews.ts). Each call

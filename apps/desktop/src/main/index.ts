@@ -1,15 +1,16 @@
 // Electron's main process: the window, supervision of the Python service (ADR 0002), the
 // renderer's way to it, the browser preview's tabs, and the browser tools agents drive them
-// with (ADR 0005).
+// with (ADR 0005), and dictation (ADR 0009).
 
 import { join, resolve } from "node:path";
 
-import { app, BrowserWindow, ipcMain } from "electron";
+import { app, BrowserWindow, ipcMain, safeStorage, session, systemPreferences } from "electron";
 
 import { AgentdClient } from "./agentd";
 import { cliForge, PullReader, type PullsResult } from "./forge";
 import { findProject, readGraph } from "./git";
 import { startBridge } from "./browserBridge";
+import { DictationManager, hintsFrom, KeyStore, type Socket } from "./dictation";
 import { LayoutStore } from "./layouts";
 import { type CheckLogResult, PullViewReader, type PullViewResult, taskBranch } from "./pullView";
 import { fixSpawnHelper, terminalDeps } from "./pty";
@@ -86,6 +87,14 @@ async function main(): Promise<void> {
   // Before the window: a development run without a temporary home and port stops here.
   const { home, port } = serviceSettings(process.env, app.isPackaged);
   await app.whenReady();
+  // The windows may use the microphone, for dictation, but not the camera or the screen; any
+  // other request is granted, as Electron does with no handler. The preview's tabs have
+  // sessions of their own, which grant nothing (previewViews.ts).
+  session.defaultSession.setPermissionRequestHandler((_contents, permission, callback, details) => {
+    if (permission !== "media") return callback(true);
+    const types = "mediaTypes" in details ? (details.mediaTypes ?? []) : [];
+    callback(types.length > 0 && types.every((type) => type === "audio"));
+  });
 
   // The preview's tabs (previews.ts), on the app's one window, and the browser tools agents
   // drive them with (browserBridge.ts), whose URL and secret the service gets.
@@ -184,6 +193,55 @@ async function main(): Promise<void> {
   let liveState: unknown = null;
   let stopLive: (() => void) | null = null;
   ipcMain.handle("agentd:current", () => liveState);
+
+  // Dictation: the Deepgram key, encrypted with the OS keychain, and a stream for each window
+  // that dictates, with hints from the live state (dictation.ts). The key never leaves here.
+  const keys = new KeyStore(home, safeStorage);
+  const dictations = new DictationManager({
+    keys,
+    open: (url, protocols) => new WebSocket(url, protocols) as unknown as Socket,
+    hints: () => hintsFrom(liveState),
+    microphone: () =>
+      process.platform === "darwin"
+        ? systemPreferences.askForMediaAccess("microphone")
+        : Promise.resolve(true),
+  });
+  // A failure comes back as a value, as for agentd:call.
+  const answer = async (run: () => Promise<unknown>) => {
+    try {
+      return { ok: true, data: (await run()) ?? null };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  };
+  ipcMain.handle("dictation:hasKey", () => keys.has());
+  ipcMain.handle("dictation:saveKey", (_event, key: unknown) => answer(() => keys.save(key)));
+  ipcMain.handle("dictation:forgetKey", () => answer(() => keys.clear()));
+  const dictating = new Set<number>(); // the windows whose end is already listened for
+  ipcMain.handle("dictation:start", (event) => {
+    const sender = event.sender;
+    const tell = (channel: string, ...values: unknown[]) => {
+      if (!sender.isDestroyed()) sender.send(channel, ...values);
+    };
+    if (!dictating.has(sender.id)) {
+      dictating.add(sender.id);
+      sender.once("destroyed", () => {
+        dictations.cancel(sender.id);
+        dictating.delete(sender.id);
+      });
+    }
+    return answer(() =>
+      dictations.start(sender.id, (id) => ({
+        text: (text) => tell("dictation:text", id, text),
+        ended: (error) => tell("dictation:ended", id, error),
+      })),
+    );
+  });
+  // Audio and the stop are sent without waiting for an answer, as keystrokes are.
+  ipcMain.on("dictation:audio", (event, id: unknown, pcm: unknown) =>
+    dictations.audio(event.sender.id, id, pcm),
+  );
+  ipcMain.on("dictation:stop", (event, id: unknown) => dictations.stop(event.sender.id, id));
 
   // The graph of a project's repo, found by name in the live state: never a path from the
   // renderer.

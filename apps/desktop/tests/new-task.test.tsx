@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { LiveState } from "../src/renderer/tasks/state";
 import { NewTaskDialog } from "../src/renderer/tasks/NewTaskDialog";
+import { fakeDictation } from "./fixtures/dictation";
 import { live } from "./fixtures/live";
 
 afterEach(cleanup);
@@ -22,6 +23,7 @@ function setup(state: LiveState = TWO) {
   const onClose = vi.fn();
   window.openfleet = {
     ...window.openfleet,
+    dictation: fakeDictation().api,
     agentd: {
       call: call as never,
       current: async () => null,

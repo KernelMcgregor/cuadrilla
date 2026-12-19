@@ -150,6 +150,32 @@ The attachments are written into the message after your text, the selection and 
 fenced blocks, so a queued message and one sent now carry them alike. Attachments alone can be
 sent.
 
+## Dictation
+
+The composer and the New task dialog have a microphone button
+([ADR 0009](../../docs/adr/0009-dictation.md)). Tap it to start and again to stop, or hold it
+while you talk. The words go after what the box holds and follow what you say; the box is
+read-only, and can't be sent, until the dictation ends.
+
+Dictation uses Deepgram. The first time, the button asks for a Deepgram API key, which the main
+process keeps encrypted with the system keychain (`<home>/desktop/dictation-key.bin`) and never
+gives back to the page. **Change key** under an error, and **Forget key** in that form, replace
+or remove it. Without a key nothing leaves the machine.
+
+The page sends the microphone as 16 kHz PCM to the main process (`src/renderer/dictation/`),
+which streams it to Deepgram with the live state's project, agent and owned file names as
+hints (`src/main/dictation.ts`). The page's content security policy stays closed to Deepgram.
+
+To check it by hand, in a development run with a temporary home:
+
+- [ ] The button asks for a key; a key with a space is refused; **Save and dictate** starts.
+- [ ] Tap, speak, tap: the words appear while you talk, after the text already there.
+- [ ] Hold, speak, release: the same, and it stops on release.
+- [ ] While dictating, ⌘↩ and **Send now** do nothing; after it ends they send the words.
+- [ ] A project or agent name is spelled as in the Tasks panel.
+- [ ] A wrong key gives an error with **Change key**; **Forget key** asks for one again.
+- [ ] On macOS, a refused microphone gives an error that says where to allow it.
+
 ## The Terminal panel
 
 **Open terminal** in an agent's `⋯` menu opens a shell in its working directory (its worktree,

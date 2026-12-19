@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServiceStatus } from "../src/main/service";
 import { WorkflowsPanel } from "../src/renderer/workflows/WorkflowsPanel";
 import type { WorkflowRow } from "../src/renderer/workflows/workflows";
+import { fakeDictation } from "./fixtures/dictation";
 import { noGit } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
@@ -75,6 +76,7 @@ beforeEach(() => {
     throw new Error(`unexpected ${method} ${path}`);
   });
   window.openfleet = {
+    dictation: fakeDictation().api,
     service: { status: async () => RUNNING, onStatus: () => () => {} },
     layout: { load: async () => null, save: async () => {} },
     agentd: {
