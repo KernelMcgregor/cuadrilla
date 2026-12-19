@@ -20,7 +20,7 @@ from home_guard import (  # noqa: F401  (no test reaches a real home: its hooks 
     pytest_unconfigure,
 )
 
-from agentd import providers
+from agentd import desktop, providers
 from agentd.core import availability, views
 from agentd.providers import claude, codex, locate, opencode
 from agentd.service import Orchestrator
@@ -60,6 +60,13 @@ def patient_probe(monkeypatch: pytest.MonkeyPatch) -> None:
     """The probe waits for a fake CLI however loaded the machine is; a test of its timeout
     passes one of its own."""
     monkeypatch.setattr(locate, "PROBE_SECONDS", SLOW_START_SECONDS)
+
+
+@pytest.fixture(autouse=True)
+def patient_osascript(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A shown notice's osascript is killed after desktop.TIMEOUT_SECONDS: the fake one, slow
+    to start on a loaded machine, was killed before it noted its call."""
+    monkeypatch.setattr(desktop, "TIMEOUT_SECONDS", SLOW_START_SECONDS)
 
 
 # Stands in for caffeinate and systemd-inhibit, so no test touches the power settings.

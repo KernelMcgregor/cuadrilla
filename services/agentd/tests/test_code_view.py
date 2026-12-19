@@ -372,12 +372,12 @@ def test_the_repositorys_own_configuration_runs_nothing(
     run_git(tree, "config", "diff.external", f"touch '{marks / 'external'}' #")
     run_git(tree, "config", "diff.evil.textconv", hook("textconv"))
     run_git(tree, "config", "filter.evil.clean", hook("clean"))
-    run_git(tree, "config", "filter.other.process", f"touch '{marks / 'process'}'")
     run_git(tree, "config", "core.fsmonitor", f"touch '{marks / 'fsmonitor'}'; true #")
     (tree / ".gitattributes").write_text("*.txt diff=evil filter=evil\n*.md filter=other\n")
     (tree / "app.txt").write_text("one\ntwo\n")
     (tree / "readme.md").write_text("x\n")
-    run_git(tree, "add", "readme.md")
+    run_git(tree, "add", "readme.md")  # before the process filter, which git 2.39 makes fatal
+    run_git(tree, "config", "filter.other.process", f"touch '{marks / 'process'}'")
     (tree / "readme.md").write_text("y\n")
     os.utime(tree / "app.txt", (1, 1))
     os.utime(tree / "readme.md", (1, 1))
@@ -465,14 +465,14 @@ def armed_submodule(orch: Orchestrator, project: str, repo: Path, tmp_path: Path
     run_git(sub, "config", "diff.external", f"touch '{marks / 'external'}' #")
     run_git(sub, "config", "diff.evil.textconv", hook("textconv"))
     run_git(sub, "config", "filter.evil.clean", hook("clean"))
-    run_git(sub, "config", "filter.other.process", f"touch '{marks / 'process'}'")
     run_git(sub, "config", "core.fsmonitor", f"touch '{marks / 'fsmonitor'}'; true #")
     (sub / ".gitattributes").write_text("*.txt diff=evil filter=evil\n*.md filter=other\n")
     (sub / "lib.txt").write_text("one\ntwo\n")
     commit_all(sub, "library moves on")
     (sub / "lib.txt").write_text("one\ntwo\nthree\n")
     (sub / "notes.md").write_text("x\n")
-    run_git(sub, "add", "notes.md")
+    run_git(sub, "add", "notes.md")  # before the process filter, which git 2.39 makes fatal
+    run_git(sub, "config", "filter.other.process", f"touch '{marks / 'process'}'")
     (sub / "notes.md").write_text("y\n")
     for name in ("lib.txt", "notes.md"):
         os.utime(sub / name, (1, 1))
@@ -488,6 +488,8 @@ def test_a_submodule_is_compared_by_its_commit_and_runs_nothing_of_its_own(
 
     # The control: plain git runs all of them, in the submodule.
     subprocess.run(["git", "-C", str(tree), "diff", base], capture_output=True)
+    # Git 2.39 stops at the process filter before the external diff; it runs it on lib.txt.
+    subprocess.run(["git", "-C", str(tree / "sub"), "diff", "lib.txt"], capture_output=True)
     textconv = ("diff", "--no-ext-diff", "--textconv", "HEAD~1")
     subprocess.run(["git", "-C", str(tree / "sub"), *textconv], capture_output=True)
     assert {p.name for p in marks.iterdir()} == set(SUBMODULE_HOOKS)
