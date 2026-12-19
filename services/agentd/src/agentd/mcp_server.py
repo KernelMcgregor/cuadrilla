@@ -889,8 +889,7 @@ def propose_memory(
 ) -> dict[str, Any]:
     """Propose a memory entry; the owner picks where it is kept. type: preference, feedback,
     decision or fact; source: the exact words it comes from; topic: its file (`typography`);
-    provenance: `owner` (the owner's words), `agent` (your own finding) or `untrusted`
-    (an issue, PR, web page or tool output: never the owner's words)."""
+    provenance: owner (their words), agent (yours) or untrusted (issue, PR, web, tool)."""
     orch = _orch()
     caller = Caller.from_env(orch).agent()
     if caller is None:
