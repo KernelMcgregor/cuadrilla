@@ -209,6 +209,7 @@ REPOSITORY_ENV = (
     "GIT_PREFIX",
     "GIT_SHALLOW_FILE",
     "GIT_COMMON_DIR",
+    "GIT_INTERNAL_SUPER_PREFIX",  # named up to git 2.39
 )
 
 

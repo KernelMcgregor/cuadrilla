@@ -22,6 +22,7 @@ from typing import Any
 
 import anyio
 import pytest
+from conftest import SLOW_START_SECONDS
 from test_store import OLD_RUN_COLUMNS, OLD_SCHEMA
 
 from agentd import config, mcp_server, messages, notify
@@ -71,7 +72,7 @@ def reported(run: Run) -> list[str]:
     return [agent["id"] for agent in body(run)["agents"]]
 
 
-def settle(orch: Orchestrator, *agent_ids: str, timeout: float = 30) -> None:
+def settle(orch: Orchestrator, *agent_ids: str, timeout: float = SLOW_START_SECONDS) -> None:
     assert orch.wait_idle(list(agent_ids), timeout), "agents did not settle in time"
 
 
@@ -672,7 +673,10 @@ def test_runners_started_at_once_never_run_one_agent_twice(
 
 def _take(barrier: threading.Barrier, results: dict, run: Run, kind: str, store: Store) -> None:
     barrier.wait()
-    results[run.id] = store.take_turn(run, kind)
+    try:
+        results[run.id] = store.take_turn(run, kind)
+    except Exception as exc:  # raised by the test: a thread's own would only be a warning
+        results[run.id] = exc
 
 
 def test_taking_the_turn_is_atomic(orch: Orchestrator, project: str) -> None:
@@ -696,6 +700,9 @@ def test_taking_the_turn_is_atomic(orch: Orchestrator, project: str) -> None:
         for thread in threads:
             thread.join()
 
+        for result in results.values():
+            if isinstance(result, Exception):
+                raise result
         assert sorted(results.values()) == [False, True]
         running_runs = [r for r in store.active_runs(agent) if r.status is RunStatus.RUNNING]
         assert len(running_runs) == 1
