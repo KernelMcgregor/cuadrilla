@@ -9,6 +9,12 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- An Issues panel in the desktop app. It shows a project's open issues, grouped by milestone or
+  by label, and filters them to the ones assigned to you, the ones an agent may take, or the
+  ones that aren't blocked. Each issue shows the open issues blocking it, its task, the task's
+  branch and that branch's pull request
+  ([apps/desktop](apps/desktop/README.md#the-issues-panel)).
+
 - Dictation in the desktop app. A microphone button on the composer and the New task dialog:
   tap to start and stop, or hold while you talk. It streams to Deepgram with your project and
   agent names as hints; the API key is kept encrypted with the system keychain

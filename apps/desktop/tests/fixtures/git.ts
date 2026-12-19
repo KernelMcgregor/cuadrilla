@@ -6,6 +6,7 @@ export function noGit(): OpenfleetApi["git"] {
   return {
     graph: async () => Promise.reject(new Error("no graph")),
     pulls: async () => ({ ok: false, error: "no pull requests" }),
+    issues: async () => ({ ok: false, error: "no issues" }),
     pull: async () => ({ ok: false, error: "no pull request" }),
     checkLog: async () => ({ ok: false, error: "no log" }),
   };

@@ -48,7 +48,7 @@ export interface PullDeps {
 /** How long a project's pull requests are kept before they are read again. */
 export const PULLS_TTL_MS = 60_000;
 const PULL_LIMIT = 100;
-const CONCURRENCY = 6;
+export const CONCURRENCY = 6;
 
 function kindOf(host: string): ForgeKind | null {
   if (host === "github.com") return "github";
@@ -74,18 +74,23 @@ export function parseRemote(url: string): Remote | null {
   return { kind, host, repo: { owner: parts.slice(0, -1).join("/"), name: parts.at(-1)! } };
 }
 
-/** The host and repo of the repo's `origin` remote, or why there is none to read. */
-export async function originOf(run: GitRunner, repoPath: string): Promise<Remote | string> {
+/** The host and repo of the repo's `origin` remote, or why there is none to read; `what` names
+ *  what was to be read from it. */
+export async function originOf(
+  run: GitRunner,
+  repoPath: string,
+  what = "pull requests",
+): Promise<Remote | string> {
   let url: string;
   try {
     url = await run(["remote", "get-url", "origin"], repoPath);
   } catch {
-    return "The repo has no origin remote, so it has no pull requests to show.";
+    return `The repo has no origin remote, so it has no ${what} to show.`;
   }
   const remote = parseRemote(url);
   if (remote !== null) return remote;
   const host = /^(?:[a-z]+:\/\/)?(?:[^@/\s]+@)?([^:/\s]+)/i.exec(url.trim())?.[1] ?? "this host";
-  return `Pull requests from ${host} aren't supported yet.`;
+  return `${what[0].toUpperCase()}${what.slice(1)} from ${host} aren't supported yet.`;
 }
 
 const FAILED = new Set(["failure", "cancelled", "timed_out", "action_required"]);
@@ -98,7 +103,7 @@ export function summariseChecks(checks: Check[]): ChecksState {
   return "passed";
 }
 
-async function inBatches<T, R>(
+export async function inBatches<T, R>(
   items: T[],
   size: number,
   work: (item: T) => Promise<R>,
@@ -110,27 +115,42 @@ async function inBatches<T, R>(
   return results;
 }
 
+/** Reads per repo path, each kept for a while: a read in flight, or the last good one. */
+export class ReadCache<T extends { ok: boolean }> {
+  private readonly kept = new Map<string, { at: number; result: Promise<T> }>();
+
+  constructor(
+    private readonly now: () => number,
+    private readonly ttlMs: number,
+  ) {}
+
+  read(repoPath: string, fetch: () => Promise<T>): Promise<T> {
+    const now = this.now();
+    const kept = this.kept.get(repoPath);
+    if (kept && now - kept.at < this.ttlMs) return kept.result;
+    const result = fetch().then((value) => {
+      // A failure is not kept: signing in, or the network coming back, shows at the next read.
+      if (!value.ok) this.kept.delete(repoPath);
+      return value;
+    });
+    this.kept.set(repoPath, { at: now, result });
+    return result;
+  }
+}
+
 export class PullReader {
-  /** Per repo path: a read in flight, or the last good one and when it was made. */
-  private readonly cache = new Map<string, { at: number; result: Promise<PullsResult> }>();
+  private readonly cache: ReadCache<PullsResult>;
 
   constructor(
     private readonly deps: PullDeps,
-    private readonly ttlMs = PULLS_TTL_MS,
-  ) {}
+    ttlMs = PULLS_TTL_MS,
+  ) {
+    this.cache = new ReadCache(deps.now, ttlMs);
+  }
 
   /** The open pull requests of the repo at this path; a failure comes back as a message. */
   read(repoPath: string): Promise<PullsResult> {
-    const now = this.deps.now();
-    const kept = this.cache.get(repoPath);
-    if (kept && now - kept.at < this.ttlMs) return kept.result;
-    const result = this.fetch(repoPath).then((value) => {
-      // A failure is not kept: signing in, or the network coming back, shows at the next read.
-      if (!value.ok) this.cache.delete(repoPath);
-      return value;
-    });
-    this.cache.set(repoPath, { at: now, result });
-    return result;
+    return this.cache.read(repoPath, () => this.fetch(repoPath));
   }
 
   private async fetch(repoPath: string): Promise<PullsResult> {
