@@ -1,10 +1,11 @@
 // The Session panel's composer: a message to the agent, queued for its next turn (agentd's
 // inbox, which starts no turn) or sent now (a turn of its own, after any that runs), with
 // attachments: a file of its worktree, the text selected in its terminal, a hunk of its changes,
-// or an element the Preview panel selected for it.
+// or an element the Preview panel selected for it. Or dictated (dictation/Dictation.tsx).
 
 import { useEffect, useId, useState, type FormEvent, type KeyboardEvent } from "react";
 
+import { Dictation } from "../dictation/Dictation";
 import { Menu } from "../Menu";
 import { terminalSelection } from "../terminal/selection";
 import { hunks, label, withAttachments, type Attachment, type Hunk } from "./attachments";
@@ -29,6 +30,8 @@ export function Composer({
   const [picking, setPicking] = useState<Picking>({ kind: "none" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // While a dictation writes into the box, it is read-only and can't be sent.
+  const [dictating, setDictating] = useState(false);
   const empty = text.trim() === "" && attachments.length === 0;
   const codePath = (what: string) => `/api/agents/${encodeURIComponent(agentId)}/code/${what}`;
 
@@ -45,7 +48,7 @@ export function Composer({
   }, [agentId]);
 
   async function send(route: "inbox" | "messages") {
-    if (empty || busy) return;
+    if (empty || busy || dictating) return;
     setBusy(true);
     setError(null);
     try {
@@ -106,6 +109,7 @@ export function Composer({
         placeholder="Queue for its next turn, or send now (⌘↩)"
         rows={3}
         value={text}
+        readOnly={dictating}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={onKeyDown}
       />
@@ -149,6 +153,7 @@ export function Composer({
             {error}
           </p>
         )}
+        <Dictation value={text} onChange={setText} onActive={setDictating} />
         <Menu
           label="Attach"
           text="Attach"
@@ -158,10 +163,14 @@ export function Composer({
             ["Change hunk…", () => setPicking({ kind: "hunk" })],
           ]}
         />
-        <button type="button" disabled={empty || busy} onClick={() => void send("inbox")}>
+        <button
+          type="button"
+          disabled={empty || busy || dictating}
+          onClick={() => void send("inbox")}
+        >
           Queue
         </button>
-        <button type="submit" disabled={empty || busy}>
+        <button type="submit" disabled={empty || busy || dictating}>
           Send now
         </button>
       </div>

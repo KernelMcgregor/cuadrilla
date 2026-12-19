@@ -1,0 +1,362 @@
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  DictationManager,
+  DictationStream,
+  DRAIN_MS,
+  hintsFrom,
+  KeyStore,
+  listenUrl,
+  parseHeard,
+  Transcript,
+  type Listener,
+  type Secrets,
+  type Socket,
+} from "../src/main/dictation";
+
+/** A keychain that "encrypts" by reversing and tagging, so a test can see the file isn't plain. */
+function fakeSecrets(available = true): Secrets {
+  return {
+    isEncryptionAvailable: () => available,
+    encryptString: (text) => Buffer.from(`enc:${[...text].reverse().join("")}`),
+    decryptString: (encrypted) => {
+      const text = encrypted.toString();
+      if (!text.startsWith("enc:")) throw new Error("not ours");
+      return [...text.slice(4)].reverse().join("");
+    },
+  };
+}
+
+class FakeSocket implements Socket {
+  readyState = 0;
+  onopen: (() => void) | null = null;
+  onmessage: ((event: { data: unknown }) => void) | null = null;
+  onerror: (() => void) | null = null;
+  onclose: ((event: { code: number; reason: string }) => void) | null = null;
+  sent: (string | ArrayBuffer)[] = [];
+  closed = false;
+
+  constructor(
+    readonly url: string,
+    readonly protocols: string[],
+  ) {}
+
+  send(data: string | ArrayBuffer) {
+    if (this.readyState !== 1) throw new Error("not open");
+    this.sent.push(data);
+  }
+  close() {
+    this.closed = true;
+  }
+  open() {
+    this.readyState = 1;
+    this.onopen?.();
+  }
+  hear(text: string, final: boolean) {
+    const result = { type: "Results", is_final: final, channel: { alternatives: [{ transcript: text }] } };
+    this.onmessage?.({ data: JSON.stringify(result) });
+  }
+  end(code = 1000, reason = "") {
+    this.readyState = 3;
+    this.onclose?.({ code, reason });
+  }
+}
+
+function recorder() {
+  const texts: string[] = [];
+  const ended: (string | null)[] = [];
+  const listener: Listener = { text: (text) => texts.push(text), ended: (error) => ended.push(error) };
+  return { texts, ended, listener };
+}
+
+const chunk = (bytes: number) => new Uint8Array(bytes).buffer;
+
+let home: string;
+
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), "dictation-"));
+});
+
+afterEach(() => {
+  rmSync(home, { recursive: true, force: true });
+  vi.useRealTimers();
+});
+
+describe("KeyStore", () => {
+  it("keeps the key encrypted under the home's desktop folder, readable only by the user", async () => {
+    const keys = new KeyStore(home, fakeSecrets());
+    expect(await keys.has()).toBe(false);
+    await keys.save("  dg-secret-123 ");
+    expect(await keys.read()).toBe("dg-secret-123");
+    expect(await new KeyStore(home, fakeSecrets()).has()).toBe(true);
+    const file = join(home, "desktop", "dictation-key.bin");
+    expect(readFileSync(file, "utf8")).not.toContain("dg-secret-123");
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+  });
+
+  it("forgets the key", async () => {
+    const keys = new KeyStore(home, fakeSecrets());
+    await keys.save("dg-secret-123");
+    await keys.clear();
+    expect(await keys.read()).toBeNull();
+    await keys.clear(); // nothing to forget: fine
+  });
+
+  it("refuses to keep a key it can't encrypt", async () => {
+    const keys = new KeyStore(home, fakeSecrets(false));
+    await expect(keys.save("dg-secret-123")).rejects.toThrow("no keychain");
+    expect(await keys.has()).toBe(false);
+  });
+
+  it("refuses what isn't a key", async () => {
+    const keys = new KeyStore(home, fakeSecrets());
+    for (const bad of ["", "   ", "two words", "x".repeat(600), 42, null]) {
+      await expect(keys.save(bad)).rejects.toThrow("doesn't look like");
+    }
+  });
+
+  it("reads a key it can't decrypt as no key", async () => {
+    mkdirSync(join(home, "desktop"), { recursive: true });
+    writeFileSync(join(home, "desktop", "dictation-key.bin"), "from another machine");
+    expect(await new KeyStore(home, fakeSecrets()).read()).toBeNull();
+  });
+});
+
+describe("hintsFrom", () => {
+  it("takes project and agent names, then the names of owned files", () => {
+    const state = {
+      projects: [
+        {
+          name: "my-app",
+          agents: [
+            { name: "fix-login", owned_paths: ["src/login.ts", "src/auth/"] },
+            { name: "fix-login", owned_paths: null },
+            { name: "x" },
+          ],
+        },
+        { name: "billing", agents: [] },
+      ],
+    };
+    expect(hintsFrom(state)).toEqual(["my-app", "fix-login", "billing", "login", "auth"]);
+  });
+
+  it("gives nothing for no state, and keeps under Deepgram's limit", () => {
+    expect(hintsFrom(null)).toEqual([]);
+    expect(hintsFrom({ projects: "nope" })).toEqual([]);
+    const many = { projects: Array.from({ length: 80 }, (_, i) => ({ name: `project-${i}` })) };
+    expect(hintsFrom(many)).toHaveLength(50);
+  });
+});
+
+describe("listenUrl", () => {
+  it("asks for 16 kHz mono PCM with interim results, and repeats keyterm for each hint", () => {
+    const url = new URL(listenUrl(["my-app", "fix login"]));
+    expect(url.origin + url.pathname).toBe("wss://api.deepgram.com/v1/listen");
+    expect(url.searchParams.get("encoding")).toBe("linear16");
+    expect(url.searchParams.get("sample_rate")).toBe("16000");
+    expect(url.searchParams.get("channels")).toBe("1");
+    expect(url.searchParams.get("interim_results")).toBe("true");
+    expect(url.searchParams.getAll("keyterm")).toEqual(["my-app", "fix login"]);
+  });
+});
+
+describe("parseHeard and Transcript", () => {
+  it("reads Deepgram's results and ignores everything else", () => {
+    const result = (transcript: unknown, final: boolean) =>
+      JSON.stringify({ type: "Results", is_final: final, channel: { alternatives: [{ transcript }] } });
+    expect(parseHeard(result(" fix the login ", false))).toEqual({ text: "fix the login", final: false });
+    expect(parseHeard(result("done", true))).toEqual({ text: "done", final: true });
+    expect(parseHeard(JSON.stringify({ type: "Metadata" }))).toBeNull();
+    expect(parseHeard(result(7, true))).toBeNull();
+    expect(parseHeard("not json")).toBeNull();
+    expect(parseHeard(new ArrayBuffer(2))).toBeNull();
+  });
+
+  it("keeps the final pieces and replaces the guess still being said", () => {
+    const transcript = new Transcript();
+    transcript.add({ text: "fix", final: false });
+    expect(transcript.text).toBe("fix");
+    transcript.add({ text: "fix the login", final: true });
+    transcript.add({ text: "in my", final: false });
+    expect(transcript.text).toBe("fix the login in my");
+    transcript.add({ text: "in my-app", final: true });
+    transcript.add({ text: "", final: true });
+    expect(transcript.text).toBe("fix the login in my-app");
+  });
+});
+
+describe("DictationStream", () => {
+  function stream() {
+    let socket: FakeSocket | null = null;
+    const heard = recorder();
+    const dictation = new DictationStream(
+      (url, protocols) => (socket = new FakeSocket(url, protocols)),
+      "dg-secret-123",
+      ["my-app"],
+      heard.listener,
+    );
+    return { dictation, socket: socket as unknown as FakeSocket, ...heard };
+  }
+
+  it("authenticates with the key as a subprotocol, not in the URL", () => {
+    const { socket } = stream();
+    expect(socket.protocols).toEqual(["token", "dg-secret-123"]);
+    expect(socket.url).not.toContain("dg-secret-123");
+    expect(new URL(socket.url).searchParams.getAll("keyterm")).toEqual(["my-app"]);
+  });
+
+  it("holds the audio until the socket opens, then streams it", () => {
+    const { dictation, socket } = stream();
+    dictation.audio(chunk(320));
+    dictation.audio(chunk(0)); // nothing to send
+    socket.open();
+    dictation.audio(chunk(640));
+    expect(socket.sent.map((data) => (data as ArrayBuffer).byteLength)).toEqual([320, 640]);
+  });
+
+  it("drops audio past what it holds while connecting", () => {
+    const { dictation, socket } = stream();
+    for (let i = 0; i < 40; i++) dictation.audio(chunk(32000));
+    socket.open();
+    expect(socket.sent.length).toBe(32);
+  });
+
+  it("passes the transcript on as it changes", () => {
+    const { socket, texts } = stream();
+    socket.open();
+    socket.hear("fix", false);
+    socket.hear("fix", false); // the same: not passed on again
+    socket.hear("fix the login", true);
+    socket.onmessage?.({ data: JSON.stringify({ type: "Metadata" }) });
+    expect(texts).toEqual(["fix", "fix the login"]);
+  });
+
+  it("on stop, asks for the last words, takes no more audio, and ends when Deepgram closes", () => {
+    const { dictation, socket, texts, ended } = stream();
+    socket.open();
+    dictation.stop();
+    dictation.audio(chunk(320));
+    expect(socket.sent).toEqual([JSON.stringify({ type: "CloseStream" })]);
+    socket.hear("and test it", true);
+    socket.end(1000);
+    expect(texts).toEqual(["and test it"]);
+    expect(ended).toEqual([null]);
+  });
+
+  it("stopped before the socket opens, sends what it held, then asks for the last words", () => {
+    const { dictation, socket } = stream();
+    dictation.audio(chunk(320));
+    dictation.stop();
+    socket.open();
+    expect(socket.sent).toHaveLength(2);
+    expect(socket.sent[1]).toBe(JSON.stringify({ type: "CloseStream" }));
+  });
+
+  it("closes the socket itself when the last words don't come", () => {
+    vi.useFakeTimers();
+    const { dictation, socket, ended } = stream();
+    socket.open();
+    dictation.stop();
+    vi.advanceTimersByTime(DRAIN_MS);
+    expect(socket.closed).toBe(true);
+    expect(ended).toEqual([null]);
+    socket.end(1000); // the close that follows ends nothing twice
+    expect(ended).toEqual([null]);
+  });
+
+  it("says why when the socket never opens: no network, or a refused key", () => {
+    const { socket, ended } = stream();
+    socket.end(1006);
+    expect(ended).toEqual(["Couldn't reach Deepgram, or it refused the API key."]);
+  });
+
+  it("says why when Deepgram ends the stream", () => {
+    const { socket, ended } = stream();
+    socket.open();
+    socket.end(1011, "NET-0000");
+    expect(ended).toEqual(["Deepgram ended the dictation (1011: NET-0000)."]);
+  });
+
+  it("cancelled, closes the socket and tells no one", () => {
+    const { dictation, socket, ended } = stream();
+    socket.open();
+    dictation.cancel();
+    socket.end(1000);
+    expect(socket.closed).toBe(true);
+    expect(ended).toEqual([]);
+  });
+});
+
+describe("DictationManager", () => {
+  function manager(key: string | null = "dg-secret-123", microphone = true) {
+    const sockets: FakeSocket[] = [];
+    const dictations = new DictationManager({
+      keys: { read: async () => key },
+      open: (url, protocols) => {
+        const socket = new FakeSocket(url, protocols);
+        sockets.push(socket);
+        return socket;
+      },
+      hints: () => ["my-app"],
+      microphone: async () => microphone,
+    });
+    return { dictations, sockets };
+  }
+
+  it("won't start without a key or the microphone", async () => {
+    await expect(manager(null).dictations.start(1, () => recorder().listener)).rejects.toThrow(
+      "needs a Deepgram API key",
+    );
+    await expect(
+      manager("dg-secret-123", false).dictations.start(1, () => recorder().listener),
+    ).rejects.toThrow("microphone");
+  });
+
+  it("takes audio and stops only for the window and id that started it", async () => {
+    const { dictations, sockets } = manager();
+    const heard = recorder();
+    const id = await dictations.start(1, () => heard.listener);
+    sockets[0].open();
+    dictations.audio(2, id, chunk(320)); // another window
+    dictations.audio(1, "other-id", chunk(320));
+    dictations.audio(1, id, "not audio");
+    dictations.audio(1, id, chunk(320));
+    dictations.audio(1, id, Buffer.alloc(160)); // a view, as IPC may give it
+    expect(sockets[0].sent.map((data) => (data as ArrayBuffer).byteLength)).toEqual([320, 160]);
+    dictations.stop(2, id);
+    expect(sockets[0].sent).toHaveLength(2);
+    dictations.stop(1, id);
+    expect(sockets[0].sent[2]).toBe(JSON.stringify({ type: "CloseStream" }));
+  });
+
+  it("a window's new dictation ends the last one, silently", async () => {
+    const { dictations, sockets } = manager();
+    const first = recorder();
+    const second = recorder();
+    await dictations.start(1, () => first.listener);
+    const id = await dictations.start(1, () => second.listener);
+    expect(sockets[0].closed).toBe(true);
+    sockets[0].end(1000);
+    expect(first.ended).toEqual([]);
+    sockets[1].open();
+    sockets[1].hear("hello", true);
+    sockets[1].end(1000);
+    expect(second.texts).toEqual(["hello"]);
+    expect(second.ended).toEqual([null]);
+    dictations.audio(1, id, chunk(320)); // ended: nothing to send to
+    expect(sockets[1].sent).toEqual([]);
+  });
+
+  it("ends a closed window's dictation", async () => {
+    const { dictations, sockets } = manager();
+    const heard = recorder();
+    await dictations.start(1, () => heard.listener);
+    dictations.cancel(1);
+    expect(sockets[0].closed).toBe(true);
+    expect(heard.ended).toEqual([]);
+  });
+});

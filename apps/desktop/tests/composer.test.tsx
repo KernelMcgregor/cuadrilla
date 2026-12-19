@@ -8,6 +8,7 @@ import type { Attachment } from "../src/renderer/session/attachments";
 import { Composer } from "../src/renderer/session/Composer";
 import { offerAttachment, takeOffered } from "../src/renderer/session/offered";
 import { noteSelection } from "../src/renderer/terminal/selection";
+import { fakeDictation, type FakeDictation } from "./fixtures/dictation";
 import { fakeTerminal, terminalInfo } from "./fixtures/terminal";
 
 const PATCH = [
@@ -24,6 +25,11 @@ const PATCH = [
 
 let call: ReturnType<typeof vi.fn>;
 let sent: ReturnType<typeof vi.fn<() => void>>;
+let dictation: FakeDictation;
+
+vi.mock("../src/renderer/dictation/capture", () => ({
+  startCapture: async () => ({ stop: () => {} }),
+}));
 
 beforeEach(() => {
   call = vi.fn(async (method: string, path: string) => {
@@ -42,6 +48,7 @@ beforeEach(() => {
     terminalInfo("t-1", { agentId: "w-3f2a" }),
   ]);
   window.openfleet = {
+    dictation: (dictation = fakeDictation()).api,
     agentd: { call: call as unknown as typeof window.openfleet.agentd.call },
     terminal: terminals.api,
   } as unknown as typeof window.openfleet;
@@ -236,5 +243,28 @@ describe("Composer", () => {
     const sent = call.mock.lastCall?.[2] as { message: string };
     expect(sent.message).toContain("Selector: `main > button`");
     expect(sent.message).toContain("Selector: `nav > button`");
+  });
+
+  it("takes dictation after what it holds, and sends only once the dictation has ended", async () => {
+    const { box, now } = compose();
+    const user = userEvent.setup();
+    await user.type(box, "Please");
+    await user.click(screen.getByRole("button", { name: "Dictate" }));
+    await screen.findByRole("button", { name: "Stop dictating" });
+    act(() => dictation.hear("fix the login"));
+    expect(box.value).toBe("Please fix the login");
+    expect(box.readOnly).toBe(true);
+    expect(now.disabled).toBe(true);
+    box.focus();
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    expect(call).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Stop dictating" }));
+    act(() => dictation.end());
+    expect(box.readOnly).toBe(false);
+    await user.click(now);
+    expect(call).toHaveBeenCalledWith("POST", "/api/agents/w-3f2a/messages", {
+      message: "Please fix the login",
+    });
   });
 });

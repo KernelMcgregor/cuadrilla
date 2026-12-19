@@ -10,6 +10,7 @@ import { RevealContext } from "../src/renderer/layout/reveal";
 import { PreviewPanel } from "../src/renderer/preview/PreviewPanel";
 import { takeOffered } from "../src/renderer/session/offered";
 import { selectedAgent } from "../src/renderer/session/selection";
+import { fakeDictation } from "./fixtures/dictation";
 import { noGit } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview, type FakePreview } from "./fixtures/preview";
@@ -55,6 +56,7 @@ beforeEach(() => {
   preview = fakePreview();
   current = TEAM;
   window.openfleet = {
+    dictation: fakeDictation().api,
     service: { status: async () => RUNNING, onStatus: () => () => {} },
     layout: { load: async () => null, save: async () => {} },
     agentd: {

@@ -9,6 +9,10 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- Dictation in the desktop app. A microphone button on the composer and the New task dialog:
+  tap to start and stop, or hold while you talk. It streams to Deepgram with your project and
+  agent names as hints; the API key is kept encrypted with the system keychain
+  ([apps/desktop](apps/desktop/README.md#dictation), ADR 0008).
 - A daily memory log. Each finished turn and each compaction of an agent in a project adds a
   line to `.agents/memory/log/YYYY-MM-DD.md`: the agent, its role, the run and its summary
   (a compaction: what the last turn did). The folder is kept out of git, and notes that look

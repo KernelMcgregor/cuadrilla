@@ -1,9 +1,10 @@
 // The New task dialog: a task is a lead agent in a worktree of its own (spec item 2), started
 // from free text. The source is free text until issues can be assigned (M5), and the workflow
-// is the default until workflow files exist (M2).
+// is the default until workflow files exist (M2). The task can be dictated.
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
+import { Dictation } from "../dictation/Dictation";
 import type { LiveState } from "./state";
 
 export function NewTaskDialog({ state, onClose }: { state: LiveState; onClose(): void }) {
@@ -16,6 +17,8 @@ export function NewTaskDialog({ state, onClose }: { state: LiveState; onClose():
   const [baseEdited, setBaseEdited] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // While a dictation writes the task, it is read-only and can't be started.
+  const [dictating, setDictating] = useState(false);
   const taskField = useRef<HTMLTextAreaElement>(null);
   const dialog = useRef<HTMLDivElement>(null);
 
@@ -71,7 +74,7 @@ export function NewTaskDialog({ state, onClose }: { state: LiveState; onClose():
     }
   }
 
-  const ready = project !== "" && task.trim() !== "" && !sending;
+  const ready = project !== "" && task.trim() !== "" && !sending && !dictating;
   return (
     <div className="overlay">
       <div
@@ -105,10 +108,12 @@ export function NewTaskDialog({ state, onClose }: { state: LiveState; onClose():
               ref={taskField}
               rows={5}
               value={task}
+              readOnly={dictating}
               placeholder="What should the team do?"
               onChange={(event) => setTask(event.target.value)}
             />
           </label>
+          <Dictation value={task} onChange={setTask} onActive={setDictating} />
           <label>
             Workflow
             <select defaultValue="default">

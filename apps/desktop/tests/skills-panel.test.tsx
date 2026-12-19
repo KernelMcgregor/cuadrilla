@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServiceStatus } from "../src/main/service";
 import { asSkillList, groupOf, type SkillRow } from "../src/renderer/skills/skills";
 import { SkillsPanel } from "../src/renderer/skills/SkillsPanel";
+import { fakeDictation } from "./fixtures/dictation";
 import { noGit } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
@@ -80,6 +81,7 @@ beforeEach(() => {
   const state = live([agent("lead-1a2b")]);
   state.projects.push({ name: "api", path: "~/src/api", base_branch: "main", agents: [] });
   window.openfleet = {
+    dictation: fakeDictation().api,
     service: { status: async () => RUNNING, onStatus: () => () => {} },
     layout: { load: async () => null, save: async () => {} },
     agentd: {

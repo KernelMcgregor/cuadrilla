@@ -1241,6 +1241,57 @@ button {
   margin: 0 auto 0 0;
 }
 
+/* Dictation (dictation/Dictation.tsx): the microphone button, and the key form beside it. */
+.dictation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+}
+
+.dictation:has(.dictation-key) {
+  flex-basis: 100%;
+}
+
+.dictation .mic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 6px;
+  touch-action: none;
+}
+
+.dictation .mic[data-phase="starting"],
+.dictation .mic[data-phase="listening"] {
+  color: var(--bad);
+  border-color: var(--bad);
+}
+
+.dictation .error {
+  color: var(--bad);
+}
+
+.dictation .link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.dictation-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.dictation-key input {
+  flex: 1 1 200px;
+}
+
 .session .attachments {
   list-style: none;
   margin: 0;
