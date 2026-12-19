@@ -187,6 +187,12 @@ Nothing is saved to memory without your answer, and workers never write it.
   and your exact words as `source`. Its lead reads them. A lead, or the headless orchestrator,
   also proposes from your corrections (the preference it infers from "make all the fonts like
   this", with your words quoted) and from "remember ..." requests.
+- **Your answers.** Each question you answer on a decision card is proposed for you, a memory
+  card per question for the agent that asked: the question as title and `source`, your answer
+  as the text, type `decision`, topic `answers`, origin `owner, decision #N` (the question's
+  decision). A project's card recommends This project. No card is made for an answer that
+  memory would refuse (one that looks like a secret) or for a question an active entry already
+  answers. An entry you keep stops the question being asked again.
 - **Your confirmation.** `propose_memory(title, body, type, source, topic, paths,
   recommendation)` checks the entry as a write would (the topic name, no secrets) and records a
   [decision](#decisions) card of kind `memory` with four choices: **This project**
@@ -371,8 +377,12 @@ Answer: 8080
 A question you have answered before in the same project is not asked again: when an agent's
 question matches an answered one (ignoring case, spacing and the closing punctuation), it is
 left off the card, and `request_decision` replies with `already_answered`: for each such
-question the decision it was answered in, the question and your answer. When every question
-was answered before, nothing is recorded and the reply has no `decision_id`. A lead's
+question the decision it was answered in, the question and your answer. Memory counts too:
+an active entry of the project's private, project or user memory whose `source` is the same
+question answers it (an answer you kept, [Writing memory](#writing-memory)), and the reply
+names that entry in `memory` (`project memory answers.md#which-database`); its `decision` is
+the one named in the entry's origin, or null. When every question was answered before,
+nothing is recorded and the reply has no `decision_id`. A lead's
 `## Workflow` section lists the project's last 10 answers, so it can check them before it
 asks ([workflows.md](workflows.md#gates)). Plan reviews and memory cards
 ([Writing memory](#writing-memory)) are not compared.

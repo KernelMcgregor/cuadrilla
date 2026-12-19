@@ -566,7 +566,10 @@ def request_decision(
             orch.link_decision(item, asked.decision.id, actor=_actor(access))
         reply["decision_id"] = asked.decision.id
     if asked.earlier:  # asked before in the project: not asked again
-        reply["already_answered"] = [vars(each) for each in asked.earlier]
+        reply["already_answered"] = [
+            {key: value for key, value in vars(each).items() if key != "memory" or value}
+            for each in asked.earlier
+        ]  # `memory` only when an entry holds the answer
     reply["next"] = DECISION_NEXT if asked.decision is not None else ANSWERED_NEXT
     return reply
 

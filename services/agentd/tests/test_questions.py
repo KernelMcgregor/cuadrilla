@@ -186,7 +186,8 @@ def test_a_lead_asking_again_gets_the_earlier_answer(orch: Orchestrator, claude:
     orch.send(lead_id, ask_it.replace("Which database?", "which database"))
     assert orch.wait_idle([lead_id], TIMEOUT)
 
-    assert len(decisions.asked_by(orch.store, lead_id)) == 1
+    questions = [d for d in decisions.asked_by(orch.store, lead_id) if d.kind is None]
+    assert len(questions) == 1  # besides the memory card of its answer
     last = orch.store.runs_of(lead_id)[-1]
     outcome = next(
         line for line in last.result.splitlines() if line.startswith("CALL request_decision -> ")

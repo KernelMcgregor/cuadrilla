@@ -200,15 +200,15 @@ class Orchestrator:
 
     def request_decision(
         self, agent_id: str, question: Any, options: Any = None, recommendation: Any = None
-    ) -> decisions.Decision:
+    ) -> decisions.Decision | None:
         """Record an open decision of one question; or, when the owner has answered the same
-        question in the agent's project, return that answered decision (ask_owner)."""
+        question in the agent's project, return that answered decision (ask_owner), None when
+        only memory holds the answer."""
         asked = self.ask_owner(agent_id, [decisions.item(question, options, recommendation)])
         if asked.decision is not None:
             return asked.decision
-        earlier = decisions.get(self.store, asked.earlier[0].decision)
-        assert earlier is not None
-        return earlier
+        number = asked.earlier[0].decision
+        return decisions.get(self.store, number) if number is not None else None
 
     def ask_owner(
         self, agent_id: str, questions: Any, for_message: int | None = None
@@ -275,7 +275,8 @@ class Orchestrator:
     def answer_decision(self, decision_id: int, answer: Any) -> dict[str, Any]:
         """Answer an open decision (an option number picks that option); the answer goes
         to the agent as a user message. A plan review's answer is checked and worded by
-        plans.prepare, a memory card's by memories.prepare (which writes the entry)."""
+        plans.prepare, a memory card's by memories.prepare (which writes the entry). A
+        question's answers are then proposed for memory (memories.propose_answers)."""
         asked = decisions.get(self.store, decision_id)
         prepare = None
         if asked is not None and asked.kind == memories.KIND:
@@ -310,6 +311,7 @@ class Orchestrator:
         if forwarded is not None and asker is not None:
             with contextlib.suppress(OrchestratorError):  # gone meanwhile: the lead has it
                 bus.pass_on(self, forwarded, decisions.message(decision, decision.answers))
+        memories.propose_answers(self, decision)  # a question's answers, for memory
         return {"decision": decision.to_dict(), "agent_id": decision.agent_id, "run_id": run_id}
 
     def review_plan(

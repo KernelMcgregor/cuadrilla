@@ -12,7 +12,9 @@ answer reaches the agent as an ordinary user message (Orchestrator.send, sender 
 
 A question card holds up to MAX_QUESTIONS questions (Decision.questions), answered together
 with one answer per question and delivered as one message, each answer under its question.
-A question the owner answered before in the project is not asked again (`ask`).
+A question the owner answered before in the project is not asked again (`ask`), nor one that
+an active memory entry of the project's locations has as its `source`: an answer the owner
+confirmed for memory (core/memories.propose_answers).
 
 A message to an archived agent restores it, as any message does. Recording one shows a
 desktop notification (desktop.py).
@@ -26,12 +28,13 @@ writes it.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-from . import desktop
+from . import desktop, memory
 from .models import Agent
 from .store import Store, now
 from .textfmt import fit_line
@@ -253,11 +256,14 @@ def same_question(question: str) -> str:
 
 @dataclass(frozen=True)
 class Earlier:
-    """A question the owner answered: the decision it was asked in, the question, the answer."""
+    """A question the owner answered: the decision it was asked in (None: not known), the
+    question, the answer; and when memory holds it, the entry (`project memory
+    answers.md#port`)."""
 
-    decision: int
+    decision: int | None
     question: str
     answer: str
+    memory: str | None = None
 
 
 def answered_questions(store: Store, project: str) -> list[Earlier]:
@@ -277,8 +283,9 @@ def answered_questions(store: Store, project: str) -> list[Earlier]:
 
 
 def earlier_answer(store: Store, project: str | None, question: str) -> Earlier | None:
-    """The latest answer of the project to the same question (same_question); None outside a
-    project, whose questions are not compared."""
+    """The latest answer of the project to the same question (same_question), else an active
+    memory entry of the project's locations (private, project, then user) whose source is
+    that question; None outside a project, whose questions are not compared."""
     if project is None:
         return None
     wanted = same_question(question)
@@ -289,7 +296,33 @@ def earlier_answer(store: Store, project: str | None, question: str) -> Earlier 
             if same_question(each.question) == wanted
         ),
         None,
-    )
+    ) or remembered_answer(store, project, wanted)
+
+
+ORIGIN_DECISION = re.compile(r"\bdecision #(\d+)")
+
+
+def remembered_answer(store: Store, project: str, wanted: str) -> Earlier | None:
+    """The active memory entry whose source is the question `wanted` (as same_question
+    gives it); memory that cannot be read counts as none."""
+    known = store.get_project(project)
+    if known is None:
+        return None
+    for scope in (memory.Scope.PRIVATE, memory.Scope.PROJECT, memory.Scope.USER):
+        try:
+            entries = memory.active(scope, known.path)
+        except OSError, ValueError:
+            continue
+        for entry in entries:
+            if same_question(entry.source) == wanted:
+                number = ORIGIN_DECISION.search(entry.origin)
+                return Earlier(
+                    int(number.group(1)) if number else None,
+                    entry.source,
+                    entry.body,
+                    f"{scope} memory {entry.file}#{entry.id}",
+                )
+    return None
 
 
 @dataclass

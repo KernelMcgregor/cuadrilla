@@ -9,6 +9,11 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- Your answers become memory candidates. Each question you answer is proposed for memory on a
+  card of its own (This project, All projects, Private or Don't remember), as type `decision`
+  in `answers.md` with the question as its source. An answer you keep is never asked again,
+  even after the decision is gone ([agents.md](docs/agents.md#writing-memory)).
+
 - A daily memory log. Each finished turn and each compaction of an agent in a project adds a
   line to `.agents/memory/log/YYYY-MM-DD.md`: the agent, its role, the run and its summary
   (a compaction: what the last turn did). The folder is kept out of git, and notes that look

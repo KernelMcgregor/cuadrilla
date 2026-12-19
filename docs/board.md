@@ -65,8 +65,9 @@ project (the orchestrator's conversation asks which). The item keeps a link to t
 shows **On the board: #id** instead of a second item.
 
 **Blocking decisions.** An open decision blocks an item when it is linked to it; a decision
-linked to no item blocks every item of its agent that is not `done`. Answered or withdrawn
-decisions block nothing. A blocked card has a marked edge and a "⚑ N decisions" badge; the
+linked to no item blocks every item of its agent that is not `done`, except a memory card
+([agents.md](agents.md#writing-memory)), which blocks only the items it is linked to. Answered
+or withdrawn decisions block nothing. A blocked card has a marked edge and a "⚑ N decisions" badge; the
 detail lists the decisions (each opens in the decisions dialog), unlinks a linked one, and
 links another open decision: the project's or the orchestrator's (a decision of another
 project cannot be linked).
