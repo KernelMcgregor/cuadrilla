@@ -7,7 +7,9 @@ orchestrator proposes a candidate (`propose`, the MCP tool propose_memory) from 
 report, the owner's correction or a "remember ..." request; the owner picks where it goes on a
 decision card of kind KIND (CHOICES), and the answer writes it (`prepare`, memory.promote).
 Nothing is written before that answer, and workers propose nothing: they list candidates in
-their report's `memory` field (roles/worker.schema.json).
+their report's `memory` field (roles/worker.schema.json). The owner's answers to questions
+are proposed too, by the facade as it delivers them (`propose_answers`, build plan, Part 3.4):
+an entry confirmed from one keeps the question from being asked again (decisions.ask).
 
 An entry is named by its scope and id: ids are unique within one location only. A refusal or an
 unknown entry is an OrchestratorError.
@@ -41,6 +43,8 @@ CHOICES: dict[str, Scope | None] = {
     DONT_REMEMBER: None,
 }
 CANDIDATE_FIELDS = ("title", "body", "type", "source", "topic", "paths")
+ANSWERS_TOPIC = "answers"  # the topic file of the owner's answers (propose_answers)
+ANSWER_TITLE_CHARS = 100
 LOG_LINE_CHARS = 200  # a run's note in the daily log (log_run)
 
 
@@ -197,7 +201,8 @@ def prepare(orch: Facade, decision: Decision, agent: Agent, given: Any) -> tuple
     scope = CHOICES[choice]
     if scope is None:
         return choice, Delivery(f"{asked}\nAnswer: {choice}: nothing was saved.")
-    candidate = _candidate(texts, f"owner, decision #{decision.id}, proposed by {agent.id}")
+    origin = texts.get("origin") or f"owner, decision #{decision.id}, proposed by {agent.id}"
+    candidate = _candidate(texts, origin)
     repo = orch.project(agent.project).path if agent.project else None
     delivery = Delivery(asked)
 
@@ -212,6 +217,55 @@ def prepare(orch: Facade, decision: Decision, agent: Agent, given: Any) -> tuple
 
     delivery.apply = apply
     return choice, delivery
+
+
+def propose_answers(orch: Facade, decision: Decision) -> list[Decision]:
+    """After the owner answered a question decision: a memory card for each of its questions,
+    for the agent that asked (title and source the question, body the answer, type
+    `decision`, topic ANSWERS_TOPIC, origin `owner, decision #N`). Left out: an answer that
+    memory would refuse (a secret, a line that starts an entry), and a question an active
+    entry already answers (decisions.remembered_answer). Raises nothing for them: the answer
+    is delivered either way."""
+    agent = orch.store.get_agent(decision.agent_id)
+    if decision.kind is not None or decision.state != decisions.ANSWERED or agent is None:
+        return []
+    options = [
+        label for label, scope in CHOICES.items() if agent.project or scope in (Scope.USER, None)
+    ]
+    recommendation = (
+        f"{THIS_PROJECT}: the answer was given for this project" if agent.project else None
+    )
+    origin = f"owner, decision #{decision.id}"
+    cards = []
+    for asked, answer in zip(decision.questions, decision.answers, strict=False):
+        question = asked["question"]
+        wanted = decisions.same_question(question)
+        if agent.project and decisions.remembered_answer(orch.store, agent.project, wanted):
+            continue
+        texts = {
+            "title": fit_line(question, ANSWER_TITLE_CHARS),
+            "body": answer,
+            "type": "decision",
+            "source": question,
+            "topic": ANSWERS_TOPIC,
+            "paths": None,
+        }
+        candidate = _candidate(texts, origin)
+        try:
+            memory.check(candidate)
+            card = decisions.record(
+                orch.store,
+                agent,
+                _answer_question(question, answer),
+                options,
+                recommendation,
+                kind=KIND,
+                candidate={**texts, "origin": origin},
+            )
+        except ValueError:  # MemoryRefused is one
+            continue
+        cards.append(card)
+    return cards
 
 
 def log_run(store: Store, run_id: int, agent_id: str) -> bool:
@@ -264,6 +318,13 @@ def _question(candidate: Candidate) -> str:
     title, quote = fit_line(candidate.title, 100), fit_line(candidate.source, 160)
     head = f'Remember "{title}"? From your words "{quote}":'
     return f"{head} {fit_line(candidate.body, decisions.QUESTION_CHARS - len(head) - 1)}"
+
+
+def _answer_question(question: str, answer: str) -> str:
+    """The card's question for an answer: the question asked and the answer given, within
+    the decision's limit."""
+    head = f'Remember your answer to "{fit_line(question, 200)}"?'
+    return f"{head} {fit_line(answer, decisions.QUESTION_CHARS - len(head) - 1)}"
 
 
 def _apply(
