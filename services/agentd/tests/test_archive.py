@@ -1115,7 +1115,7 @@ def merged_task(orch: Orchestrator, project: str, repo: Path) -> tuple[Agent, Ag
     lead merged: everything is in the lead's head, as when its pull request is merged."""
     lead = with_worktree(orch, project, repo, name="lead", role="lead", worktree=True)
     shared = orch.create_agent(project, name="shared", parent_id=lead.id, share_with=lead.id)
-    own = with_worktree(orch, project, repo, name="own", parent_id=lead.id)
+    own = with_worktree(orch, project, repo, name="own", parent_id=lead.id, worktree=True)
     commit(own.cwd, "own.txt")
     commit(lead.cwd, "lead.txt")
     run_git(lead.cwd, "merge", "-q", "--no-edit", own.branch)

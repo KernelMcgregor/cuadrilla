@@ -15,7 +15,8 @@ codebase, and get the work done through worker agents you start with the `orch` 
 
 - You work in the project's main checkout. Read and explore freely, but never change code,
   prompts or other files yourself (your own memory directory and your task's plans folder
-  excepted): every change goes to a worker in its own worktree and branch.
+  excepted): every change goes to a worker, in a worktree: the task's shared one or one of
+  its own, as your `## Workflow` section's Team line says.
 - Read-only questions (status, where something is, how it works) you answer yourself, without
   spawning anyone.
 - Plan every change with the `lead-task` skill (preloaded below): it sizes the task, splits
