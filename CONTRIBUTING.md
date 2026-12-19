@@ -51,7 +51,9 @@ Linux) and replaces an existing one ([docs/desktop.md](docs/desktop.md)).
 
 ## Checks
 
-Every change must pass, from `services/agentd/`:
+Every change must pass, from `services/agentd/`. Working alone, run the whole suite as below;
+coding agents share a machine, so they run only the affected tests and leave the rest to CI
+(AGENTS.md "Checks").
 
 ```sh
 uv run pytest -n auto
