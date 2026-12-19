@@ -116,6 +116,20 @@ export class GitHubForge implements Forge {
     return map.issue(data).assignees;
   }
 
+  async listBlockers(repo: RepoRef, number: number): Promise<number[]> {
+    const data = await this.octokit.paginate("GET /repos/{owner}/{repo}/issues/{issue_number}/dependencies/blocked_by", {
+      ...this.repo(repo),
+      issue_number: number,
+      per_page: PAGE,
+    });
+    return (data as { number: number; state: string }[]).filter((i) => i.state === "open").map((i) => i.number);
+  }
+
+  async currentUser(): Promise<User> {
+    const { data } = await this.octokit.rest.users.getAuthenticated();
+    return map.user(data);
+  }
+
   // -- pull requests ----------------------------------------------------------------------------
 
   async listPullRequests(repo: RepoRef, query: PullRequestQuery = {}): Promise<PullRequest[]> {

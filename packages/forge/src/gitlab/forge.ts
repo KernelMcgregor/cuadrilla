@@ -116,6 +116,16 @@ export class GitLabForge implements Forge {
     return map.issue(raw, this.isBot).assignees;
   }
 
+  async listBlockers(repo: RepoRef, number: number): Promise<number[]> {
+    // The links come in one unpaginated list, whatever their kind.
+    const links = await this.api.request<map.RawIssueLink[]>("GET", `${project(repo)}/issues/${number}/links`);
+    return links.filter((l) => l.link_type === "is_blocked_by" && l.state === "opened").map((l) => l.iid);
+  }
+
+  async currentUser(): Promise<User> {
+    return map.user(await this.api.request<map.RawUser>("GET", "/user"), this.isBot);
+  }
+
   // -- merge requests ---------------------------------------------------------------------------
 
   async listPullRequests(repo: RepoRef, query: PullRequestQuery = {}): Promise<PullRequest[]> {

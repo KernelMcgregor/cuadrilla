@@ -18,6 +18,7 @@
             { "id": 2, "name": "agent", "color": "0e8a16", "default": false }
           ],
           "assignees": [{ "login": "dev-one", "id": 1001, "type": "User", "html_url": "https://github.com/dev-one" }],
+          "milestone": { "id": 900001, "number": 3, "title": "v1.0", "state": "open" },
           "comments": 2,
           "created_at": "2026-11-02T09:15:00Z",
           "updated_at": "2026-11-03T10:00:00Z",
@@ -56,6 +57,7 @@
         "user": null,
         "labels": ["enhancement"],
         "assignees": [],
+        "milestone": null,
         "created_at": "2026-10-01T08:00:00Z",
         "updated_at": "2026-10-20T08:00:00Z",
         "closed_at": "2026-10-20T08:00:00Z",
@@ -159,6 +161,52 @@
         "updated_at": "2026-11-04T09:00:00Z",
         "html_url": "https://github.com/my-org/my-app/issues/12"
       }
+    }
+  ],
+  "listBlockers": [
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/issues/12/dependencies/blocked_by",
+      "query": { "per_page": "100" },
+      "response": [
+        {
+          "id": 3000000008,
+          "number": 8,
+          "title": "Store the session server-side",
+          "state": "open",
+          "user": { "login": "dev-one", "id": 1001, "type": "User", "html_url": "https://github.com/dev-one" },
+          "labels": [],
+          "assignees": [],
+          "html_url": "https://github.com/my-org/my-app/issues/8"
+        },
+        {
+          "id": 3000000009,
+          "number": 9,
+          "title": "Pick a session store",
+          "state": "closed",
+          "user": { "login": "dev-one", "id": 1001, "type": "User", "html_url": "https://github.com/dev-one" },
+          "labels": [],
+          "assignees": [],
+          "html_url": "https://github.com/my-org/my-app/issues/9"
+        },
+        {
+          "id": 3000000010,
+          "number": 10,
+          "title": "Reset tokens expire too early",
+          "state": "open",
+          "user": { "login": "dev-two", "id": 1002, "type": "User", "html_url": "https://github.com/dev-two" },
+          "labels": [],
+          "assignees": [],
+          "html_url": "https://github.com/my-org/my-app/issues/10"
+        }
+      ]
+    }
+  ],
+  "currentUser": [
+    {
+      "method": "GET",
+      "path": "/user",
+      "response": { "login": "dev-one", "id": 1001, "type": "User", "html_url": "https://github.com/dev-one", "name": "Dev One" }
     }
   ]
 }

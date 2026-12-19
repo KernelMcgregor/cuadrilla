@@ -53,6 +53,7 @@ export function issue(raw: RawIssue): Issue {
     author: user(raw.user),
     labels: raw.labels.map(label),
     assignees: users(raw.assignees),
+    milestone: raw.milestone?.title ?? null,
     createdAt: raw.created_at,
     updatedAt: raw.updated_at,
     url: raw.html_url,

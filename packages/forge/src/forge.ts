@@ -31,6 +31,11 @@ export interface Forge {
   setIssueLabels(repo: RepoRef, number: number, labels: string[]): Promise<Label[]>;
   /** Replaces the issue's assignees, by login, and returns them. */
   setIssueAssignees(repo: RepoRef, number: number, logins: string[]): Promise<User[]>;
+  /** The numbers of the open issues that block this one. */
+  listBlockers(repo: RepoRef, number: number): Promise<number[]>;
+
+  /** The user the Forge is signed in as. */
+  currentUser(): Promise<User>;
 
   listPullRequests(repo: RepoRef, query?: PullRequestQuery): Promise<PullRequest[]>;
   getPullRequest(repo: RepoRef, number: number): Promise<PullRequest>;
