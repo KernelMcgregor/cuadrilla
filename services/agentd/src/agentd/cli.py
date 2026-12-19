@@ -2631,6 +2631,33 @@ def budget_remove(
     typer.echo(f"removed the {project or 'global'} budget")
 
 
+@app.command()
+def estimate(
+    agent: Annotated[str, typer.Argument(help="An agent of the task (its lead, or any below).")],
+    amount: Annotated[
+        float | None, typer.Argument(help="The task's estimate in USD; left out: show it.")
+    ] = None,
+    clear: Annotated[bool, typer.Option("--clear", help="Remove the task's estimate.")] = False,
+) -> None:
+    """Show, set or remove the estimated cost of the task an agent belongs to. A lead records
+    one after sizing its task; the token ledger flags a task that spent past it."""
+    if clear and amount is not None:
+        raise fail("give an amount or --clear, not both")
+    try:
+        if clear or amount is not None:
+            item = orch().set_task_estimate(agent, None if clear else amount)
+        else:
+            item = orch().task_estimate(agent)
+    except OrchestratorError as exc:
+        raise fail(exc) from None
+    if item["estimate_usd"] is None:
+        done = "estimate removed" if clear else "no estimate"
+        typer.echo(f"{item['task']}'s task: {done}")
+        return
+    spent = f", spent {money(item['cost_usd'])}" if "cost_usd" in item else ""
+    typer.echo(f"{item['task']}'s task: estimate {money(item['estimate_usd'])}{spent}")
+
+
 # -- state: backup, list, restore -------------------------------------------
 
 state_app = typer.Typer(

@@ -26,7 +26,9 @@ version of the product. The detailed plan is the
 9. **A terminal for every agent**, opened in its worktree, with a take-over mode.
 10. **A built-in browser preview**, which agents can drive, and select-an-element-to-chat.
 11. **Dictation** in every chat and comment box.
-12. **Token-efficient by design**, with a token ledger you can see.
+12. **Token-efficient by design**, with a token ledger you can see. Each task carries a cost
+    estimate its lead records after sizing it; the ledger flags a task that spends past it
+    ([ADR 0008](adr/0008-task-estimate.md)).
 
 ## Principles
 

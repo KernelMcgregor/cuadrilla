@@ -201,20 +201,25 @@ def compact_tokens(value: Any) -> int | None:
     return int(tokens)
 
 
-def weekly_limit(value: Any) -> float | None:
-    """A `weekly_limit_usd` value: a positive number of USD, None for empty (no limit).
-    Raises ValueError."""
+def usd_amount(value: Any, name: str) -> float | None:
+    """A positive number of USD, None for empty; `name` words the refusal. Raises ValueError."""
     if value is None or (isinstance(value, str) and not value.strip()):
         return None
     if isinstance(value, bool):
-        raise ValueError(f"{WEEKLY_LIMIT} must be a positive number of USD")
+        raise ValueError(f"{name} must be a positive number of USD")
     try:
         amount = float(value)
     except TypeError, ValueError:
-        raise ValueError(f"{WEEKLY_LIMIT} must be a positive number of USD") from None
+        raise ValueError(f"{name} must be a positive number of USD") from None
     if not (math.isfinite(amount) and amount > 0):
-        raise ValueError(f"{WEEKLY_LIMIT} must be a positive number of USD")
+        raise ValueError(f"{name} must be a positive number of USD")
     return int(amount) if amount.is_integer() else amount
+
+
+def weekly_limit(value: Any) -> float | None:
+    """A `weekly_limit_usd` value: a positive number of USD, None for empty (no limit).
+    Raises ValueError."""
+    return usd_amount(value, WEEKLY_LIMIT)
 
 
 def compact_at(store: Store, project: str | None) -> int:

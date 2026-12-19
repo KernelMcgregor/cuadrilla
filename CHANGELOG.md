@@ -9,6 +9,10 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- Task estimates in the token ledger. A lead records what its task should cost with
+  `set_task_estimate` after sizing it, and you can set, show or remove it with
+  `openfleet estimate AGENT [AMOUNT] [--clear]`. The desktop app's Token ledger panel flags a
+  task that spent past its estimate ([usage.md](docs/usage.md#cost-and-budgets)).
 - A daily memory log. Each finished turn and each compaction of an agent in a project adds a
   line to `.agents/memory/log/YYYY-MM-DD.md`: the agent, its role, the run and its summary
   (a compaction: what the last turn did). The folder is kept out of git, and notes that look
