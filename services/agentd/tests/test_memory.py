@@ -383,7 +383,7 @@ def test_bad_fields_refused(repo: Path, fields: dict[str, object], match: str) -
 
 # Poisoned text (issue #58): every character str.splitlines() breaks on, which the parser
 # splits topic files with, so a one-line field could forge a field or a heading.
-BREAKS = ("\n", "\r", "\v", "\f", "\x1c", "\x1d", "\x1e", "\x85", " ", " ")
+BREAKS = ("\n", "\r", "\v", "\f", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029")
 
 
 @pytest.mark.parametrize("brk", BREAKS)

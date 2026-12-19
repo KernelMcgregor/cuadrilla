@@ -437,7 +437,7 @@ def test_a_card_recorded_before_provenance_is_untrusted_unless_it_is_an_answer(
     settle(orch, lead_id)
 
 
-@pytest.mark.parametrize("brk", [" ", "\x85", "\v"])
+@pytest.mark.parametrize("brk", ["\u2028", "\x85", "\v"])
 def test_a_poisoned_title_is_refused_before_a_card_is_recorded(
     orch: Orchestrator, project: str, as_agent: Callable, brk: str
 ) -> None:

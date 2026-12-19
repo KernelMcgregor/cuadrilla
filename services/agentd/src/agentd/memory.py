@@ -72,7 +72,7 @@ ACTIVE, SUPERSEDED = "active", "superseded"
 OWNER, AGENT, UNTRUSTED = "owner", "agent", "untrusted"
 PROVENANCES = (OWNER, AGENT, UNTRUSTED)
 # Line breaks json.dumps leaves as they are and str.splitlines splits on: a `source` escapes them.
-UNESCAPED_BREAKS = {"\x85": "\\u0085", " ": "\\u2028", " ": "\\u2029"}
+UNESCAPED_BREAKS = {"\x85": "\\u0085", "\u2028": "\\u2028", "\u2029": "\\u2029"}
 TOPIC = re.compile(r"[a-z0-9][a-z0-9-]{0,63}\Z")
 TOPIC_RULE = (
     "lowercase letters, digits and '-', at most 64 characters, starting with a letter or digit"
@@ -642,7 +642,7 @@ def _one_line_json(text: str) -> str:
     """`text` as a JSON string on one line, by str.splitlines too: json.dumps escapes the
     control characters, and the breaks it leaves (UNESCAPED_BREAKS) are escaped here."""
     quoted = json.dumps(text, ensure_ascii=False)
-    return re.sub("[\x85  ]", lambda m: UNESCAPED_BREAKS[m[0]], quoted)
+    return re.sub("[\x85\u2028\u2029]", lambda m: UNESCAPED_BREAKS[m[0]], quoted)
 
 
 def _set_field(text: str, entry_id: str, key: str, value: str) -> str:
