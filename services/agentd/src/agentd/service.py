@@ -245,6 +245,11 @@ class Orchestrator:
         ):  # tell it, as an answer is delivered; an archived agent is not woken for this
             with contextlib.suppress(OrchestratorError):  # removed meanwhile: still withdrawn
                 self.send(requester.id, decisions.withdrawn_message(decision, agent_id))
+        # A forwarded question (ask_owner's for_message): its asker waits for no answer.
+        forwarded = messages.get(self.store, decision.for_message) if decision.for_message else None
+        if forwarded is not None:
+            with contextlib.suppress(OrchestratorError):
+                bus.withdrawn(self, forwarded, decision.id)
         return decision
 
     def agent_decisions(self, agent_id: str) -> list[decisions.Decision]:
@@ -275,10 +280,15 @@ class Orchestrator:
     def answer_decision(self, decision_id: int, answer: Any) -> dict[str, Any]:
         """Answer an open decision (an option number picks that option); the answer goes
         to the agent as a user message. A plan review's answer is checked and worded by
-        plans.prepare."""
+        plans.prepare, a memory card's by memories.prepare (which writes the entry)."""
         asked = decisions.get(self.store, decision_id)
         prepare = None
-        if asked is not None and asked.kind == plans.KIND:
+        if asked is not None and asked.kind == memories.KIND:
+
+            def prepare(decision: decisions.Decision, agent: Agent, given: Any) -> Any:
+                return memories.prepare(self, decision, agent, given)
+
+        elif asked is not None and asked.kind == plans.KIND:
             if isinstance(answer, list):  # the command line gives a list of answers
                 if len(answer) != 1:
                     raise OrchestratorError("a plan review takes one answer")
@@ -602,6 +612,7 @@ class Orchestrator:
     memory_validate = memories.memory_validate
     memory_remove = memories.memory_remove
     memory_read = memories.memory_read
+    propose_memory = memories.propose_memory
 
     # -- dev servers per worktree, from .claude/launch.json (core/devservers.py) --
 
@@ -637,6 +648,8 @@ class Orchestrator:
 
     ledger = ledgers.ledger
     set_weekly_limit = ledgers.set_weekly_limit
+    task_estimate = ledgers.task_estimate
+    set_task_estimate = ledgers.set_task_estimate
 
     # -- notices: pages, openfleet's window and posting process (core/notices.py) --
 

@@ -35,7 +35,9 @@ above the first entry) is kept as it is.
 `write` updates instead of appending: a body an active entry already holds only refreshes that
 entry's `last_validated`, and `replaces` supersedes the entry it names. It checks everything
 before it writes anything, and refuses (MemoryRefused) a topic name that is not a plain file
-name, a path a symbolic link takes elsewhere, and text that looks like a secret.
+name, a path a symbolic link takes elsewhere, and text that looks like a secret. `promote`
+writes a Candidate the owner confirmed (core/memories.py), superseding the active entry of
+the same title in that location that says something else.
 
 The owner's changes go through `edit` (in place, with the same checks), `validate` (the entry
 still holds) and `remove` (the only way an entry is deleted). `flags` marks what needs a look:
@@ -66,7 +68,8 @@ TOPIC = re.compile(r"[a-z0-9][a-z0-9-]{0,63}\Z")
 TOPIC_RULE = (
     "lowercase letters, digits and '-', at most 64 characters, starting with a letter or digit"
 )
-RESERVED_TOPICS = ("memory", "log")  # the index; the daily log directory (build plan, Part 3.3)
+LOG_DIR = "log"  # the daily log, in project memory (append_log)
+RESERVED_TOPICS = ("memory", LOG_DIR)  # the index; the daily log (build plan, Part 3.3)
 ID_MAX = 60
 EDITABLE = ("title", "body", "type", "paths", "expires", "global")
 STALE_AFTER = dt.timedelta(days=90)  # an active entry not validated for longer is flagged
@@ -128,13 +131,16 @@ class Entry:
 
 @dataclass(frozen=True)
 class Candidate:
-    """An entry proposed for memory and not written: the lead or the owner decides."""
+    """An entry proposed for memory and not written: the lead or the owner decides. `topic`
+    and `paths` as `write` takes them; `promote` needs a topic."""
 
     title: str
     body: str
     type: str
     source: str
     origin: str
+    topic: str = ""
+    paths: str | None = None
 
 
 def root(scope: Scope, repo: Path | str | None) -> Path:
@@ -189,10 +195,7 @@ def write(
     the new call's topic, title, type, source, `paths` and `expires` are not taken. To change
     those, write the entry under a new body with `replaces`."""
     day = today or dt.date.today()
-    if not TOPIC.match(topic) or topic in RESERVED_TOPICS:
-        raise MemoryRefused(
-            f"topic {topic!r}: use {TOPIC_RULE}, not {' or '.join(RESERVED_TOPICS)}"
-        )
+    _check_topic(topic)
     title, body, origin = title.strip(), body.strip(), origin.strip()
     _check(title, body, type, source, origin, paths, expires, day)
     base = slug(title)
@@ -224,6 +227,75 @@ def write(
         texts[gone.file] = _set_field(texts[gone.file], gone.id, "status", f"superseded by {link}")
     _commit(scope, folder, texts, current.values(), day)
     return stored
+
+
+def check(candidate: Candidate, today: dt.date | None = None) -> None:
+    """Refuses (MemoryRefused) a candidate that `promote` would refuse for what it says: its
+    topic and fields. The location's state (the index caps, a symbolic link) is checked
+    only when it is written."""
+    _check_topic(candidate.topic)
+    _check(
+        candidate.title.strip(), candidate.body.strip(), candidate.type,
+        candidate.source.strip(), candidate.origin.strip(), candidate.paths, None, today or dt.date.today(),
+    )  # fmt: skip
+
+
+def promote(
+    scope: Scope, repo: Path | str | None, candidate: Candidate, today: dt.date | None = None
+) -> tuple[Entry, Entry | None]:
+    """Writes the candidate to its topic in the location (`write`), superseding the active
+    entry there whose title makes the same id but whose body differs: update on write, not a
+    second answer beside the old one (build plan, Part 3.3). Returns (the entry as stored,
+    the entry it superseded or None). Another entry of that title, or one in another
+    location, is left to `flags`."""
+    day = today or dt.date.today()
+    check(candidate, day)
+    live = active(scope, repo, day)
+    held = any(_norm(e.body) == _norm(candidate.body) for e in live)
+    clash = (
+        None
+        if held
+        else next(  # a body held already is a refresh: it supersedes nothing
+            (e for e in live if slug(e.title) == slug(candidate.title)), None
+        )
+    )
+    stored = write(
+        scope, repo, topic=candidate.topic, title=candidate.title, body=candidate.body,
+        type=candidate.type, source=candidate.source, origin=candidate.origin,
+        paths=candidate.paths, replaces=clash.id if clash else None, today=day,
+    )  # fmt: skip
+    return stored, clash
+
+
+def append_log(
+    repo: Path | str, line: str, today: dt.date | None = None, unless: re.Pattern | None = None
+) -> bool:
+    """Appends `line` (one line) to the project's daily log, `.agents/memory/log/<day>.md`,
+    which starts with a `# Memory log <day>` title; with `unless`, only when no line of the
+    file starts with a match of it. Returns whether it was written. Refuses (MemoryRefused) a folder
+    or file a symbolic link takes elsewhere. Not entries: `read` never looks into log/. The
+    folder holds a `.gitignore` of `*`, as private memory does: the log is raw notes of
+    agents' turns, kept out of git (and of a clean checkout's status) until the curator
+    turns them into entries."""
+    day = today or dt.date.today()
+    if "\n" in line or "\r" in line:
+        raise MemoryRefused("a log line must be one line")
+    folder = _checked_root(Scope.PROJECT, repo) / LOG_DIR
+    path = folder / f"{day.isoformat()}.md"
+    if folder.is_symlink() or folder.exists() and not folder.is_dir():
+        raise MemoryRefused(f"{folder} is not a plain directory: it may point outside")
+    if path.is_symlink() or path.exists() and not path.is_file():
+        raise MemoryRefused(f"{path} is not a plain file: it may point outside")
+    old = path.read_text() if path.exists() else ""
+    if unless is not None and any(unless.match(each) for each in old.splitlines()):
+        return False
+    folder.mkdir(parents=True, exist_ok=True)
+    ignore = folder / ".gitignore"
+    if not ignore.exists() and not ignore.is_symlink():
+        _atomic(ignore, "*\n")
+    with path.open("a") as out:
+        out.write(("" if old else f"# Memory log {day.isoformat()}\n\n") + line + "\n")
+    return True
 
 
 def edit(
@@ -352,6 +424,13 @@ def claude_code_candidates(
         origin = f"Claude Code auto memory: {path.name}"
         candidates.append(Candidate(name, body, kind, description, origin))
     return candidates
+
+
+def _check_topic(topic: str) -> None:
+    if not TOPIC.match(topic) or topic in RESERVED_TOPICS:
+        raise MemoryRefused(
+            f"topic {topic!r}: use {TOPIC_RULE}, not {' or '.join(RESERVED_TOPICS)}"
+        )
 
 
 def _check(

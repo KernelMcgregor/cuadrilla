@@ -18,7 +18,9 @@ A message to an archived agent restores it, as any message does. Recording one s
 desktop notification (desktop.py).
 
 A decision of kind 'plan' asks the owner to review an agent's plan (plans.py): its answer is
-checked and delivered by plans.prepare, passed to `answer` as `prepare`.
+checked and delivered by plans.prepare, passed to `answer` as `prepare`. One of kind 'memory'
+asks where a memory candidate goes (Decision.candidate; core/memories.py), and its answer
+writes it.
 """
 
 from __future__ import annotations
@@ -59,13 +61,14 @@ class Decision:
     closed_at: str | None = None
     run_id: int | None = None
     note: str | None = None
-    kind: str | None = None  # 'plan': a plan review (plans.py); None: a question
+    kind: str | None = None  # 'plan': a plan review (plans.py); 'memory'; None: a question
     plan_path: str | None = None
     # Every question (a card of one for a single question), each {question, options,
     # recommendation}; and once answered, one answer per question.
     questions: list[dict[str, Any]] = field(default_factory=list)
     answers: list[str] = field(default_factory=list)
     for_message: int | None = None  # the team message a lead forwarded (its sender is told)
+    candidate: dict[str, Any] | None = None  # kind 'memory': the entry proposed (memories)
 
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> Decision:
@@ -76,6 +79,7 @@ class Decision:
         ]
         given = json.loads(data.get("answers") or "null")
         data["answers"] = given or ([data["answer"]] if data.get("answer") is not None else [])
+        data["candidate"] = json.loads(data.get("candidate") or "null")
         names = cls.__dataclass_fields__
         return cls(**{key: value for key, value in data.items() if key in names})
 
@@ -160,11 +164,17 @@ def record(
     *,
     kind: str | None = None,
     plan_path: str | None = None,
+    candidate: dict[str, Any] | None = None,
 ) -> Decision:
     """Record an open decision of one question for the agent and its project, and say so on
     the desktop. Raises ValueError."""
     return record_card(
-        store, agent, [item(*check(question, options, recommendation))], kind, plan_path
+        store,
+        agent,
+        [item(*check(question, options, recommendation))],
+        kind,
+        plan_path,
+        candidate=candidate,
     )
 
 
@@ -175,16 +185,17 @@ def record_card(
     kind: str | None = None,
     plan_path: str | None = None,
     for_message: int | None = None,
+    candidate: dict[str, Any] | None = None,
 ) -> Decision:
     """Record an open decision of the questions (as check_card returns them), and say so on
     the desktop. The first question also goes where older code reads it. `for_message`: the
-    team message it forwards (checked by the caller)."""
+    team message it forwards (checked by the caller); `candidate`: a memory candidate."""
     first = questions[0]
     with store.connection() as conn:
         cursor = conn.execute(
             "INSERT INTO decisions (agent_id, project, question, options, recommendation,"
-            " state, created_at, kind, plan_path, questions, for_message)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " state, created_at, kind, plan_path, questions, for_message, candidate)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 agent.id,
                 agent.project,
@@ -197,6 +208,7 @@ def record_card(
                 plan_path,
                 json.dumps(questions) if len(questions) > 1 else None,
                 for_message,
+                json.dumps(candidate) if candidate is not None else None,
             ),
         )
         decision_id = cursor.lastrowid

@@ -84,7 +84,18 @@ def test_an_old_database_gets_usage_without_changing_the_existing_tables(old_db:
         "skills",
         "plan_state",
         "workflow",
+        "estimate_usd",
     ]
+
+
+def test_an_old_database_has_no_task_estimate_and_keeps_one_from_now_on(old_db: Path) -> None:
+    store = Store(old_db)
+
+    assert store.get_agent("a-1").estimate_usd is None
+    store.set_estimate("a-1", 2.5)
+    assert store.get_agent("a-1").estimate_usd == 2.5
+    store.set_estimate("a-1", None)
+    assert store.get_agent("a-1").estimate_usd is None
 
 
 def test_an_old_database_has_no_workflow_and_keeps_one_from_now_on(old_db: Path) -> None:
@@ -299,13 +310,14 @@ def test_a_master_era_database_gets_every_new_table_and_column(tmp_path: Path) -
     assert {"auto", "stopping"} <= set(columns(path, "run_meta"))
     assert "first_context_tokens" in columns(path, "run_usage")
     assert "provider_sessions" in columns(path, "agents")
-    assert columns(path, "agents")[-1] == "workflow"
-    assert columns(path, "decisions")[-5:] == [
+    assert columns(path, "agents")[-1] == "estimate_usd"
+    assert columns(path, "decisions")[-6:] == [
         "kind",
         "plan_path",
         "questions",
         "answers",
         "for_message",
+        "candidate",
     ]
     assert columns(path, "run_meta")[-1] == "capabilities"
     assert store.get_agent("a-1").capabilities is None and store.meta(1).capabilities is None
@@ -337,7 +349,7 @@ def test_an_old_database_gets_the_mcp_servers_table(old_db: Path) -> None:
         "name", "origin", "transport", "definition", "reaches", "tools", "pin",
         "created_at", "updated_at",
     ]  # fmt: skip
-    assert columns(old_db, "agents")[-1] == "workflow"  # nothing else changed for it
+    assert columns(old_db, "agents")[-1] == "estimate_usd"  # nothing else changed for it
     Store(old_db)  # opening it again keeps the row
     assert [row["name"] for row in Store(old_db).mcp_servers()] == ["docs-db"]
     assert "mcp_servers" in known_schema()
@@ -391,9 +403,9 @@ def test_a_decisions_table_from_before_plan_review_gets_its_columns(tmp_path: Pa
     store = Store(path)
     Store(path)  # a second open changes nothing
 
-    added = ["kind", "plan_path", "questions", "answers", "for_message"]
-    assert columns(path, "decisions")[-5:] == added
+    added = ["kind", "plan_path", "questions", "answers", "for_message", "candidate"]
+    assert columns(path, "decisions")[-6:] == added
     old = decisions.get(store, 1)
     assert old is not None and old.kind is None and old.plan_path is None
     assert old.questions == [{"question": "q?", "options": [], "recommendation": None}]
-    assert old.answers == [] and old.for_message is None
+    assert old.answers == [] and old.for_message is None and old.candidate is None

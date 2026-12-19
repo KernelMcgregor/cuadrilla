@@ -9,6 +9,20 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- Task estimates in the token ledger. A lead records what its task should cost with
+  `set_task_estimate` after sizing it, and you can set, show or remove it with
+  `openfleet estimate AGENT [AMOUNT] [--clear]`. The desktop app's Token ledger panel flags a
+  task that spent past its estimate ([usage.md](docs/usage.md#cost-and-budgets)).
+- A daily memory log. Each finished turn and each compaction of an agent in a project adds a
+  line to `.agents/memory/log/YYYY-MM-DD.md`: the agent, its role, the run and its summary
+  (a compaction: what the last turn did). The folder is kept out of git, and notes that look
+  like secrets are left out ([agents.md](docs/agents.md#the-daily-log)).
+
+- Writing memory with your confirmation. A lead proposes an entry with `propose_memory`, from
+  your correction, a "remember ..." request or a worker's result, whose new `memory` field lists
+  candidates; you choose This project, All projects, Private or Don't remember on a decision
+  card, and only then is it written. An entry with the same title and other text in that place
+  is superseded, not kept beside the new one ([agents.md](docs/agents.md#writing-memory)).
 - Select an element in the desktop app's preview to chat about it. **Select** in the Preview
   panel lets you point at the page, as the browser's inspector does; the element you click
   goes to the composer of the agent that opened the tab (else the agent of its worktree), with
@@ -53,8 +67,9 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 - Worker questions go through the lead. A task's other agents are told to check memory first,
   ask their lead with a blocking message, and wait or go on with a stated assumption as the
   workflow's question gate says. A lead forwards a question it cannot answer with
-  `request_decision`'s `for_message`, and your answer goes back to the agent that asked
-  ([agents.md](docs/agents.md#questions-from-a-team)).
+  `request_decision`'s `for_message`, and your answer goes back to the agent that asked. If
+  the decision is withdrawn instead, or the lead is removed, that agent is told no answer will
+  come ([agents.md](docs/agents.md#questions-from-a-team)).
 - Agents read memory. Every agent's system prompt lists the memory entries that apply to it,
   each with the date it was last validated: user memory and its project's project and private
   memory, entries with `paths` only for agents whose owned paths they match. Private wins over
@@ -442,6 +457,9 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Fixed
 
+- **Open terminal** on an agent you just started no longer fails with "is not a directory".
+  The desktop app now waits up to 10 seconds for the agent's worktree to be made, and says
+  the worktree may still be being created if it doesn't appear in time.
 - Agents no longer commit their identity files and message notes into your project. The
   runner keeps `.agents/identity/` and `.agents/notes/` out of git with a `.gitignore` of
   `*` in each, without touching the project's own `.gitignore`

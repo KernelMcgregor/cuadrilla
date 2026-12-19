@@ -21,6 +21,12 @@ import { serviceSettings } from "./settings";
 import { agentdDeps, homeDigest, runGit, systemDeps } from "./system";
 import { findAgent, TerminalManager } from "./terminals";
 
+// The end-to-end tests run under xvfb, where the GPU process fails to start and Chromium falls
+// back to software drawing partway through the launch; a hidden window made before that may
+// never draw again, so a preview tab gives no screenshot (#226). Software drawing from the
+// start has no fallback.
+if (process.env.OPENFLEET_E2E === "1") app.disableHardwareAcceleration();
+
 function createWindow(): BrowserWindow {
   const window = new BrowserWindow({
     width: 1200,
@@ -72,16 +78,6 @@ const LOGGED_MS = 100;
 
 function broadcast(channel: string, ...values: unknown[]): void {
   for (const window of BrowserWindow.getAllWindows()) window.webContents.send(channel, ...values);
-}
-
-/** A handler's answer as a value: an error thrown in a handler reaches the renderer wrapped in
- *  Electron's words. */
-function result(work: () => unknown): { ok: true; data: unknown } | { ok: false; error: string } {
-  try {
-    return { ok: true, data: work() };
-  } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error) };
-  }
 }
 
 const isText = (value: unknown): value is string => typeof value === "string";
@@ -243,12 +239,16 @@ async function main(): Promise<void> {
     data: (id, chunk) => broadcast("terminal:data", id, chunk),
     changed: (list) => broadcast("terminal:changed", list),
   });
-  ipcMain.handle("terminal:open", (_event, agentId: unknown) =>
-    result(() => {
+  // A new agent's worktree may not be there yet: it waits a little for it. The answer is a
+  // value, as an error thrown in a handler reaches the renderer wrapped in Electron's words.
+  ipcMain.handle("terminal:open", async (_event, agentId: unknown) => {
+    try {
       if (!isText(agentId)) throw new Error("terminal:open needs an agent");
-      return terminals.open(agentId);
-    }),
-  );
+      return { ok: true, data: await terminals.open(agentId) };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
   // A take-over: agentd pauses the agent and gives the command, which runs here; the terminal
   // hands the agent back when that ends (or is ended by Hand back, closing it, or a quit).
   ipcMain.handle("terminal:takeover", async (_event, agentId: unknown) => {

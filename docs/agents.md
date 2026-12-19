@@ -44,7 +44,9 @@ can act on every project.
 | `read_inbox()` | your waiting messages, oldest first; read in a turn, each is returned once (every agent) |
 | `list_team()` | whom you may message, with role, status and parent (every agent) |
 | `memory_read(scope, topic)` | the full entries of a memory topic that the Memory section lists; without `topic`, the scope's topics (every agent); see [Memory](#memory) |
+| `propose_memory(title, body, type, source, topic, paths, recommendation)` | propose a memory entry; the owner picks where it goes (headless lead roles only); see [Writing memory](#writing-memory) |
 | `archive_agent(agent_id, confirm, restore)` | archive (unmerged work only with `confirm`), or restore |
+| `set_task_estimate(usd)` | record the estimated cost of your task in USD; the token ledger flags it once spent past that |
 | `request_decision(question, options, recommendation, item, more)` | ask the owner (headless lead roles only); `item`: the board item it blocks; `more`: up to 5 more questions on the same card |
 | `review_plan(agent_id, choice, comments)` | answer the plan of a worker you started with `plan`: `Approve`, `Approve with my edits` or `Keep planning` ([plans.md](plans.md#answering)) |
 | `withdraw_decision(decision_id)` | close an open decision: your own; a lead also its project's, the orchestrator any |
@@ -176,6 +178,53 @@ topic)` returns a topic's entries in full; without a topic it lists the scope's 
 
 An agent without memory gets no section. Memory that cannot be read leaves the section out
 with a note in the agent's log, and the turn goes on.
+
+### Writing memory
+
+Nothing is saved to memory without your answer, and workers never write it.
+
+- **Candidates.** A worker lists what should outlast its task in its result's `memory`: for
+  each, a title, the text to remember, a type (`preference`, `feedback`, `decision`, `fact`)
+  and your exact words as `source`. Its lead reads them. A lead, or the headless orchestrator,
+  also proposes from your corrections (the preference it infers from "make all the fonts like
+  this", with your words quoted) and from "remember ..." requests.
+- **Your confirmation.** `propose_memory(title, body, type, source, topic, paths,
+  recommendation)` checks the entry as a write would (the topic name, no secrets) and records a
+  [decision](#decisions) card of kind `memory` with four choices: **This project**
+  (`.agents/memory/`, committed), **All projects** (user memory), **Private**
+  (`.agents/memory.local/`) and **Don't remember**. Without a project, only **All projects** and
+  **Don't remember** are offered. Answer with the option's number or its name; other text is
+  refused, and the card stays open.
+- **The write.** Your answer writes the entry to the topic file it names, with `source` as
+  given and the origin `owner, decision #N, proposed by <agent>`. An active entry of the same
+  title in that location that says something else is superseded by it and linked
+  (`status: superseded by <file>#<id>`): it updates, it does not pile up. An entry that already
+  says the same is only marked validated again. A write the location refuses (an index past its
+  cap, a folder that is a link) leaves the card open with the reason.
+- The agent gets your answer as a message: `Answer: This project: saved as project memory
+  typography.md#fonts-are-inter (supersedes typography.md#fonts-are-geist).`, or `nothing was
+  saved`.
+
+### The daily log
+
+Each turn that ends done, of an agent in a project, adds a line to the project's daily log,
+`.agents/memory/log/YYYY-MM-DD.md` in its main checkout:
+
+```text
+# Memory log 2026-12-17
+
+- 14:03 fix-login-3f2a (worker, run 12): Fixed the login form; tests pass.
+- 14:10 lead-my-app (lead, run 13): compacted 48k -> 1k tokens; last turn: Sent the fix to review.
+```
+
+A turn gives its report's summary, or its answer's first line; a compaction gives its result
+and what the agent's last turn did, which the compaction takes out of its context. Each note
+is cut to 200 characters, and a note that looks like a secret is written as `(left out: it
+looks like it holds a secret)`. A run is logged once in a day's file (one ended again after
+midnight, by a later check, can appear in the next day's too). The folder holds a `.gitignore` of `*`,
+as private memory does: the log is raw notes nobody reviewed, so it stays out of git, and the
+memory files never read it as entries. A log that cannot be written (a folder that is a
+symbolic link) is noted in the service's output; the turn ends as usual.
 
 ## Turns and the queue
 
@@ -326,7 +375,8 @@ left off the card, and `request_decision` replies with `already_answered`: for e
 question the decision it was answered in, the question and your answer. When every question
 was answered before, nothing is recorded and the reply has no `decision_id`. A lead's
 `## Workflow` section lists the project's last 10 answers, so it can check them before it
-asks ([workflows.md](workflows.md#gates)). Plan reviews are not compared.
+asks ([workflows.md](workflows.md#gates)). Plan reviews and memory cards
+([Writing memory](#writing-memory)) are not compared.
 
 A refused tool call (here: someone else's decision, one already closed) returns an error with
 the reason, `Error executing tool withdraw_decision: you have no decision #12`.
@@ -374,9 +424,17 @@ Decision #12 — Should the login page remember the user?
 Answer: yes
 ```
 
-If that agent was removed meanwhile, only the lead gets the answer. A forwarded question you
-answered before records no decision: the lead gets your earlier answer in `already_answered`
-and passes it on itself.
+If that agent was removed meanwhile, only the lead gets the answer. If the decision is
+withdrawn instead (by you, the lead or the orchestrator, or because the lead is removed), the
+agent that asked is told in the same way, so that it asks again or goes on rather than waiting:
+
+```text
+Your message 7 went to the owner as decision #12, which was withdrawn: no answer will come from the owner. Ask again, or go on with a stated assumption.
+```
+
+With the lead removed, that comes as a plain message; an archived agent is not woken for it.
+A forwarded question you answered before records no decision: the lead gets your earlier
+answer in `already_answered` and passes it on itself.
 
 ## Archiving
 

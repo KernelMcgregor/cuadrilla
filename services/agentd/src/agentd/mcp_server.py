@@ -16,7 +16,7 @@ import anyio
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 
-from . import board, capabilities, decisions, messages, providers, roles
+from . import board, capabilities, config, decisions, messages, providers, roles
 from .core.access import Caller
 from .core.delivery import delivery_floor as _delivery_floor  # noqa: F401 (old import path)
 from .core.delivery import wait_for_agents as _wait  # noqa: F401 (old import path)
@@ -524,6 +524,20 @@ def archive_agent(agent_id: str, confirm: bool = False, restore: bool = False) -
     return orch.restore(agent_id) if restore else orch.archive(agent_id, confirm)
 
 
+@server.tool(structured_output=False)
+def set_task_estimate(usd: float) -> dict[str, Any]:
+    """Record your task's estimated cost in USD after sizing it; the ledger flags it once
+    spent past that."""
+    orch = _orch()
+    caller = Caller.from_env(orch).agent()
+    if caller is None:
+        raise OrchestratorError(
+            f"this session has no task of its own: `{config.CLI_NAME} estimate AGENT AMOUNT`"
+            " sets an agent's task estimate"
+        )
+    return orch.set_task_estimate(caller.id, usd)
+
+
 DECISION_NEXT = (
     "the owner's answer arrives as a user message; continue with whatever does not depend"
     " on it (withdraw_decision if it is no longer needed)"
@@ -853,10 +867,45 @@ def memory_read(scope: str, topic: str = "") -> dict[str, Any]:
     return orch.memory_read(Caller.from_env(orch).sender(), scope, topic)
 
 
+MEMORY_NEXT = (
+    "nothing is saved until the owner picks where it goes; their answer arrives as a user"
+    " message naming the entry"
+)
+
+
+@server.tool(structured_output=False)
+def propose_memory(
+    title: str,
+    body: str,
+    type: str,
+    source: str,
+    topic: str,
+    paths: str = "",
+    recommendation: str = "",
+) -> dict[str, Any]:
+    """Propose a memory entry; the owner picks where it is kept. type: preference, feedback,
+    decision or fact; source: the owner's exact words; topic: its file (`typography`)."""
+    orch = _orch()
+    caller = Caller.from_env(orch).agent()
+    if caller is None:
+        raise OrchestratorError(
+            "this session talks to the user directly: ask them here where to keep it;"
+            " memory cards are recorded only for headless agents (orchestrator, leads)"
+        )
+    fields = {"title": title, "body": body, "type": type, "source": source, "topic": topic}
+    asked = orch.propose_memory(
+        caller.id, {**fields, "paths": paths, "recommendation": recommendation}
+    )
+    return {"decision_id": asked.id, "next": MEMORY_NEXT}
+
+
+_without_titles("propose_memory")
+_lean("propose_memory", "paths", "recommendation")
 _without_titles("post_message")
 _without_titles("memory_read")
 _without_titles("read_inbox")
 _without_titles("list_team")
+_without_titles("set_task_estimate")
 _lean("post_message", "blocking", "attachment", "contract")
 _lean("add_project", "default_provider")
 _lean("spawn_agent", "capabilities", "plan", "workflow")

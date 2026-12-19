@@ -80,7 +80,10 @@ CREATE TABLE IF NOT EXISTS agents (
     plan_state TEXT,
     -- A task lead's workflow, by name (task_workflow.py); NULL: the built-in 'default'
     -- (and in rows of older code).
-    workflow TEXT
+    workflow TEXT,
+    -- The task's estimate in USD, on the agent at the root of a task (core/ledger.py); NULL:
+    -- none (and in rows of older code).
+    estimate_usd REAL
 );
 CREATE TABLE IF NOT EXISTS settings (
     scope TEXT PRIMARY KEY,  -- '' is global, otherwise a project name
@@ -403,7 +406,8 @@ RUN_META_ADDED = (
 # agents columns added after its first version, in the order of SCHEMA's CREATE TABLE (a
 # rebuild copies the rows with SELECT *): effort, provider_sessions (Store.move_provider),
 # capabilities (Store.set_agent_capabilities), owned_paths and skills (set at creation),
-# plan_state (Store.set_plan_state) and workflow (set at creation, on a task lead).
+# plan_state (Store.set_plan_state), workflow (set at creation, on a task lead) and
+# estimate_usd (Store.set_estimate, on a task's root).
 AGENTS_ADDED = (
     ("effort", "TEXT"),
     ("provider_sessions", "TEXT"),
@@ -412,18 +416,21 @@ AGENTS_ADDED = (
     ("skills", "TEXT"),
     ("plan_state", "TEXT"),
     ("workflow", "TEXT"),
+    ("estimate_usd", "REAL"),
 )
 # decisions columns added after its first version (decisions.py, plans.py). A question card
 # (several questions in one decision) keeps all of them in `questions` and their answers in
 # `answers` (JSON lists); the first question stays in question/options/recommendation, so
 # older code shows it. NULL in both for a decision of one question. `for_message`: the team
 # message (messages.id) a lead forwarded to the owner; its sender gets the answer too.
+# `candidate`: a decision of kind 'memory', the memory entry proposed (JSON; core/memories.py).
 DECISIONS_ADDED = (
     ("kind", "TEXT"),
     ("plan_path", "TEXT"),
     ("questions", "TEXT"),
     ("answers", "TEXT"),
     ("for_message", "INTEGER"),
+    ("candidate", "TEXT"),
 )
 # notices columns added after its first version (desktop.py). route: whom the notice is left
 # to ('window', 'helper', 'page', 'banner', 'waiting'; 'osascript' or 'linux' when shown at
@@ -962,6 +969,11 @@ class Store:
         """Where the agent is in plan review (plans.py); None: not in plan mode."""
         with self._conn() as conn:
             conn.execute("UPDATE agents SET plan_state = ? WHERE id = ?", (state, agent_id))
+
+    def set_estimate(self, agent_id: str, usd: float | None) -> None:
+        """The estimate in USD of the task `agent_id` is the root of; None: none."""
+        with self._conn() as conn:
+            conn.execute("UPDATE agents SET estimate_usd = ? WHERE id = ?", (usd, agent_id))
 
     def move_provider(self, agent_id: str, provider: str) -> tuple[bool, str | None]:
         """Move the agent to `provider`, unless it has a queued or running turn: (False,
