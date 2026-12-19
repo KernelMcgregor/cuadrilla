@@ -5,10 +5,9 @@
 
 import type { PullSummary } from "../../main/forge";
 import type { IssueSummary } from "../../main/issues";
+import { STOP_LABELS } from "../../main/issueRules";
+import { taskName } from "../../main/task";
 import type { AgentView } from "../tasks/state";
-
-/** Labels that stop an agent from taking an issue: work its sub-issues, or ask the owner. */
-export const STOP_LABELS = ["epic", "needs owner"];
 
 export interface IssueRow {
   issue: IssueSummary;
@@ -30,9 +29,6 @@ export interface Group {
   name: string;
   rows: IssueRow[];
 }
-
-/** The name of the lead that works an issue. */
-export const taskName = (number: number) => `issue-${number}`;
 
 export function rowsOf(
   issues: IssueSummary[],

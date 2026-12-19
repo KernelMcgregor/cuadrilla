@@ -1,5 +1,6 @@
 // A task's lead, as the main process finds the task's pull request and the renderer sends its
-// review threads: one walk, so both name the same agent. No imports: the renderer uses it too.
+// review threads: one walk, so both name the same agent; and an issue's lead. No imports: the
+// renderer uses it too.
 
 export interface TaskAgent {
   id: string;
@@ -20,3 +21,7 @@ export function taskLeadOf<A extends TaskAgent>(agents: A[], agentId: string): A
   }
   return null;
 }
+
+/** The name of the lead that works an issue, which Assign to agent gives it: the Issues panel
+ *  finds an issue's task by it. */
+export const taskName = (number: number) => `issue-${number}`;

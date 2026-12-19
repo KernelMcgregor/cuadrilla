@@ -15,6 +15,13 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   branch and that branch's pull request
   ([apps/desktop](apps/desktop/README.md#the-issues-panel)).
 
+- Assign to agent, from the Issues panel. New task opens from the issue, and the issue's text
+  is quoted to the lead as untrusted data. Start reads the issue again and refuses an epic, an
+  issue that needs its owner, or one that is blocked. Otherwise it starts the lead `issue-<N>`,
+  labels the issue `status: agent working` and comments the task's branch on it. New task's
+  Workflow field lists the project's workflows, and its default is now the project's own
+  ([apps/desktop](apps/desktop/README.md#assign-to-agent)).
+
 - Dictation in the desktop app. A microphone button on the composer and the New task dialog:
   tap to start and stop, or hold while you talk. It streams to Deepgram with your project and
   agent names as hints; the API key is kept encrypted with the system keychain

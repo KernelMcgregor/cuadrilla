@@ -82,6 +82,8 @@ beforeEach(() => {
       },
       pulls: async () => ({ ok: false, error: "not used" }),
       issues: async () => ({ ok: false, error: "not used" }),
+      issue: async () => ({ ok: false, error: "not used" }),
+      assignIssue: async () => ({ ok: false, error: "not used" }),
       pull: readPull,
       checkLog: readLog,
     },

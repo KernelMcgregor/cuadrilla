@@ -1,11 +1,12 @@
 // What the UI may ask of the main process: the service's status and its changes, the layout
 // saved for a repo, agentd's routes, live state and an agent's new events, the agents'
-// terminals, a project's graph, pull requests and issues, a task's pull request, dictation, and the
-// browser preview's tabs.
+// terminals, a project's graph, pull requests and issues, assigning an issue, a task's pull
+// request, dictation, and the browser preview's tabs.
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 
 import type { Method } from "../main/agentd";
+import type { AssignFields, AssignResult, IssueDetailResult } from "../main/assign";
 import type { PickedElement } from "../main/elementPick";
 import type { PullsResult } from "../main/forge";
 import type { CheckLogResult, PullViewResult } from "../main/pullView";
@@ -78,6 +79,12 @@ const api = {
     pulls: (project: string): Promise<PullsResult> => ipcRenderer.invoke("git:pulls", project),
     /** The project's open issues, or why they can't be read (no remote, no sign-in). */
     issues: (project: string): Promise<IssuesResult> => ipcRenderer.invoke("git:issues", project),
+    /** One issue read now, with its text and whether an agent may take it. */
+    issue: (project: string, number: number): Promise<IssueDetailResult> =>
+      ipcRenderer.invoke("git:issue", project, number),
+    /** Start the issue's task, if the repo's rules allow it, and mark the issue as taken. */
+    assignIssue: (project: string, number: number, fields: AssignFields): Promise<AssignResult> =>
+      ipcRenderer.invoke("git:assignIssue", project, number, fields),
     /** The pull request of the agent's task branch, or why it can't be read. */
     pull: (agentId: string): Promise<PullViewResult> => ipcRenderer.invoke("git:pull", agentId),
     /** The end of the log of one of that pull request's checks. */

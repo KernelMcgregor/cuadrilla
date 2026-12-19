@@ -7,6 +7,13 @@ import { join, resolve } from "node:path";
 import { app, BrowserWindow, ipcMain, safeStorage, session, systemPreferences } from "electron";
 
 import { AgentdClient } from "./agentd";
+import {
+  type AssignDeps,
+  assignIssue,
+  type AssignResult,
+  type IssueDetailResult,
+  readIssue,
+} from "./assign";
 import { cliForge, PullReader, type PullsResult } from "./forge";
 import { findProject, readGraph } from "./git";
 import { IssueReader, type IssuesResult } from "./issues";
@@ -272,6 +279,55 @@ async function main(): Promise<void> {
     if (found === null) return { ok: false, error: `no project ${String(project)}` };
     return issues.read(found.path);
   });
+  // Assign to agent: one issue read now, then its task started as the repo's rules allow.
+  const assignDeps: AssignDeps = {
+    run: runGit,
+    forge,
+    now: Date.now,
+    async spawn(body) {
+      const reply = (await agentd.call("POST", "/api/agents", body)) as { agent_id?: unknown };
+      if (!isText(reply?.agent_id)) throw new Error("agentd gave no agent id");
+      return { agent_id: reply.agent_id };
+    },
+    // The live state names the new task's branch soon after agentd starts it.
+    async branchOf(agentId) {
+      for (let tries = 0; tries < 20; tries += 1) {
+        const task = taskBranch(liveState, agentId);
+        if (task !== null) return task.branch;
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+      return null;
+    },
+  };
+  const issueNumber = (value: unknown): value is number =>
+    typeof value === "number" && Number.isInteger(value) && value > 0;
+  ipcMain.handle(
+    "git:issue",
+    async (_event, project: unknown, number: unknown): Promise<IssueDetailResult> => {
+      const found = isText(project) ? findProject(liveState, project) : null;
+      if (found === null) return { ok: false, error: `no project ${String(project)}` };
+      if (!issueNumber(number)) return { ok: false, error: "git:issue needs an issue number" };
+      return readIssue(assignDeps, found.path, number);
+    },
+  );
+  ipcMain.handle(
+    "git:assignIssue",
+    async (_event, project: unknown, number: unknown, fields: unknown): Promise<AssignResult> => {
+      const found = isText(project) ? findProject(liveState, project) : null;
+      if (found === null) return { ok: false, error: `no project ${String(project)}` };
+      const { task, base, workflow } = (fields ?? {}) as Record<string, unknown>;
+      const textOrNull = (value: unknown) =>
+        isText(value) && value.trim() !== "" ? value.trim() : null;
+      if (!issueNumber(number) || !isText(task) || task.trim() === "") {
+        return { ok: false, error: "git:assignIssue needs an issue number and a task" };
+      }
+      return assignIssue(assignDeps, found.path, project as string, number, {
+        task,
+        base: textOrNull(base),
+        workflow: textOrNull(workflow),
+      });
+    },
+  );
   // The pull request of an agent's task: its project and branch come from the live state, so
   // the renderer names only the agent.
   const pullView = new PullViewReader({ run: runGit, forge, now: Date.now });

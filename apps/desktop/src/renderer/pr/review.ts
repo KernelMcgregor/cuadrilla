@@ -56,7 +56,7 @@ export function ownerOf(path: string, team: AgentView[]): AgentView | null {
 const SAFE_ID = /^[A-Za-z0-9_=-]+$/;
 /** File paths: no backticks, line breaks, angle brackets or Markdown. */
 const SAFE_PATH = /^[A-Za-z0-9._@+-][A-Za-z0-9._@+/ -]*$/;
-const SAFE_URL = /^https?:\/\/[A-Za-z0-9.-]+(?::\d+)?\/[A-Za-z0-9._~%/+-]*$/;
+export const SAFE_URL = /^https?:\/\/[A-Za-z0-9.-]+(?::\d+)?\/[A-Za-z0-9._~%/+-]*$/;
 const SAFE_HOST = /^[A-Za-z0-9.-]+$/;
 
 /** Where a thread is, when its path can be quoted; null when it can't. */
