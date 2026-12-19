@@ -272,17 +272,22 @@ export interface DictationDeps {
 /** The dictations of the app's windows: one at a time per window, named by an id. */
 export class DictationManager {
   private readonly streams = new Map<number, { id: string; stream: DictationStream }>();
+  /** Bumped by each start and cancel: a start that waited past a later one opens nothing. */
+  private readonly generations = new Map<number, number>();
 
   constructor(private readonly deps: DictationDeps) {}
 
   /** Starts the window's dictation, ending one it had; its id. Throws when it can't start. */
   async start(owner: number, listener: (id: string) => Listener): Promise<string> {
     this.cancel(owner);
+    const generation = this.generations.get(owner) ?? 0;
     const key = await this.deps.keys.read();
     if (key === null) throw new Error("Dictation needs a Deepgram API key.");
     if (!(await this.deps.microphone())) {
       throw new Error("openfleet may not use the microphone: allow it in the system's settings.");
     }
+    // Another start, or the window's close, came while this one waited.
+    if (this.generations.get(owner) !== generation) throw new Error("Dictation was cancelled.");
     const id = randomUUID();
     const told = listener(id);
     const stream = new DictationStream(this.deps.open, key, this.deps.hints(), {
@@ -313,6 +318,7 @@ export class DictationManager {
 
   /** Ends the window's dictation without a word more: the window closed. */
   cancel(owner: number): void {
+    this.generations.set(owner, (this.generations.get(owner) ?? 0) + 1);
     this.streams.get(owner)?.stream.cancel();
     this.streams.delete(owner);
   }

@@ -351,6 +351,26 @@ describe("DictationManager", () => {
     expect(sockets[1].sent).toEqual([]);
   });
 
+  it("opens one stream for overlapping starts: the later one", async () => {
+    const { dictations, sockets } = manager();
+    const first = dictations.start(1, () => recorder().listener);
+    const second = dictations.start(1, () => recorder().listener);
+    await expect(first).rejects.toThrow("cancelled");
+    const id = await second;
+    expect(sockets).toHaveLength(1);
+    sockets[0].open();
+    dictations.audio(1, id, chunk(320));
+    expect(sockets[0].sent).toHaveLength(1);
+  });
+
+  it("opens no stream for a window cancelled while its dictation starts", async () => {
+    const { dictations, sockets } = manager();
+    const starting = dictations.start(1, () => recorder().listener);
+    dictations.cancel(1);
+    await expect(starting).rejects.toThrow("cancelled");
+    expect(sockets).toEqual([]);
+  });
+
   it("ends a closed window's dictation", async () => {
     const { dictations, sockets } = manager();
     const heard = recorder();
