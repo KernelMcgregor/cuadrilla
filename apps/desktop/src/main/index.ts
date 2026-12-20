@@ -9,6 +9,7 @@ import { app, BrowserWindow, ipcMain, safeStorage, session, systemPreferences } 
 import { AgentdClient } from "./agentd";
 import { cliForge, PullReader, type PullsResult } from "./forge";
 import { findProject, readGraph } from "./git";
+import { IssueReader, type IssuesResult } from "./issues";
 import { startBridge } from "./browserBridge";
 import { DictationManager, hintsFrom, KeyStore, type Socket } from "./dictation";
 import { LayoutStore } from "./layouts";
@@ -263,6 +264,13 @@ async function main(): Promise<void> {
     const found = isText(project) ? findProject(liveState, project) : null;
     if (found === null) return { ok: false, error: `no project ${String(project)}` };
     return pulls.read(found.path);
+  });
+  // Its open issues, from the same host.
+  const issues = new IssueReader({ run: runGit, forge, now: Date.now });
+  ipcMain.handle("git:issues", async (_event, project: unknown): Promise<IssuesResult> => {
+    const found = isText(project) ? findProject(liveState, project) : null;
+    if (found === null) return { ok: false, error: `no project ${String(project)}` };
+    return issues.read(found.path);
   });
   // The pull request of an agent's task: its project and branch come from the live state, so
   // the renderer names only the agent.

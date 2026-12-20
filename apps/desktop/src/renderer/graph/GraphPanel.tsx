@@ -200,7 +200,7 @@ function Graph({
   );
 }
 
-const CHECKS: Record<PullSummary["checks"], string> = {
+export const CHECKS: Record<PullSummary["checks"], string> = {
   passed: "Checks passed",
   failed: "Checks failed",
   pending: "Checks running",

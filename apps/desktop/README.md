@@ -239,6 +239,28 @@ last graph stays, with the error above it. The graph is read again when the proj
 when an agent's branch or status changes, which is when commits land. Its reads take no
 optional locks (`GIT_OPTIONAL_LOCKS=0`), so they never hold up an agent's commit.
 
+## The Issues panel
+
+The Issues panel (`src/renderer/issues/`) lists a project's open issues, grouped by milestone or
+by label. An issue with several labels shows under each of them. With more than one project, a
+picker chooses which one.
+
+- **Filters:**
+  - **Assigned to me:** the issues assigned to the user you are signed in as.
+  - **Agent-ready:** the issues an agent may take. Such an issue has no task yet, no `epic` or
+    `needs owner` label, and no open issue blocking it.
+  - **Not blocked:** the issues no open issue is known to block.
+- **Blockers:** an issue blocked by open issues names them. On GitHub these come from the
+  issue's dependencies. On GitLab they come from its "is blocked by" links.
+- **Task, branch and pull request:** an issue's task is the lead named `issue-<N>`. Its badge
+  shows the task's status, and a click on it shows the Session panel. The task's branch is
+  shown next to it, with that branch's open pull request and a dot for its checks.
+
+The issues come from the host and sign-in that the Graph panel uses (`src/main/issues.ts`). Up
+to 100 open issues are read, at most once a minute per project. They are read again when the
+project changes, or when an agent's branch or status changes. The panel never reads an issue's
+body.
+
 ## The Pull request panel
 
 The Pull request panel (`src/renderer/pr/`) shows the pull or merge request of the selected

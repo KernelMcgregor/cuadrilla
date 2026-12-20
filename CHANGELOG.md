@@ -9,6 +9,12 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- An Issues panel in the desktop app. It shows a project's open issues, grouped by milestone or
+  by label, and filters them to the ones assigned to you, the ones an agent may take, or the
+  ones that aren't blocked. Each issue shows the open issues blocking it, its task, the task's
+  branch and that branch's pull request
+  ([apps/desktop](apps/desktop/README.md#the-issues-panel)).
+
 - A workflow's `team.worktrees` applies at run time. In a `shared` task (`default` and most
   built-ins), the lead's workers start in the task's one worktree; in a `separate` task
   (`best-of-n`, `debug`), each gets its own. The lead's `Team` line says which

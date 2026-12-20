@@ -1460,36 +1460,105 @@ button {
   color: var(--muted);
 }
 
-.branch .pull {
+.branch .pull,
+.issue .pull {
   display: inline-flex;
   align-items: center;
   gap: 4px;
 }
 
-.branch .pull[data-draft="true"] .number {
+.branch .pull[data-draft="true"] .number,
+.issue .pull[data-draft="true"] .number {
   color: var(--muted);
 }
 
-.branch .checks {
+.branch .checks,
+.issue .checks {
   width: 8px;
   height: 8px;
   border-radius: 50%;
   background: var(--muted);
 }
 
-.branch .checks[data-checks="passed"] {
+.branch .checks[data-checks="passed"],
+.issue .checks[data-checks="passed"] {
   background: var(--ok);
 }
 
-.branch .checks[data-checks="failed"] {
+.branch .checks[data-checks="failed"],
+.issue .checks[data-checks="failed"] {
   background: var(--bad);
 }
 
-.branch .checks[data-checks="pending"] {
+.branch .checks[data-checks="pending"],
+.issue .checks[data-checks="pending"] {
   background: var(--busy);
 }
 
 .branch .unresolved {
+  color: var(--busy);
+}
+
+/* The Issues panel: a bar of choices, then the issues in groups. */
+.issues {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px;
+}
+
+.issues[data-stale="true"] .issue-group {
+  opacity: 0.6;
+}
+
+.issues-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.issues .notice {
+  margin: 0;
+  color: var(--muted);
+}
+
+.issue-group h3 {
+  margin: 4px 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.issue-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.issue {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.issue-title .number {
+  color: var(--muted);
+}
+
+.issue-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 11px;
+}
+
+.issue .label {
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.issue .blocked {
   color: var(--busy);
 }
 

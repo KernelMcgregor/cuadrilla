@@ -1,0 +1,188 @@
+// @vitest-environment jsdom
+
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { PullsResult } from "../src/main/forge";
+import type { IssuesResult, IssueSummary } from "../src/main/issues";
+import type { ServiceStatus } from "../src/main/service";
+import { IssuesPanel } from "../src/renderer/issues/IssuesPanel";
+import type { PanelId } from "../src/renderer/layout/model";
+import { RevealContext } from "../src/renderer/layout/reveal";
+import { onSelectAgent } from "../src/renderer/session/selection";
+import type { LiveState } from "../src/renderer/tasks/state";
+import { fakeDictation } from "./fixtures/dictation";
+import { noGit } from "./fixtures/git";
+import { agent, live } from "./fixtures/live";
+import { fakePreview } from "./fixtures/preview";
+import { fakeTerminal } from "./fixtures/terminal";
+
+const RUNNING: ServiceStatus = {
+  state: "running",
+  port: 8790,
+  version: "0.1.0",
+  owned: true,
+  pid: 42,
+  error: null,
+};
+
+function issue(number: number, fields: Partial<IssueSummary> = {}): IssueSummary {
+  return {
+    number,
+    title: `Issue ${number}`,
+    url: `https://github.com/my-org/my-app/issues/${number}`,
+    labels: [],
+    assignees: [],
+    milestone: null,
+    blockedBy: [],
+    ...fields,
+  };
+}
+
+const ISSUES: IssuesResult = {
+  ok: true,
+  host: "github.com",
+  me: "dev-one",
+  issues: [
+    issue(12, { title: "Login fails", milestone: "v1.0", labels: ["bug"], assignees: ["dev-one"] }),
+    issue(14, { title: "Dark theme", milestone: "v1.0", blockedBy: [12] }),
+    issue(15, { title: "Flaky test", labels: ["bug"] }),
+  ],
+};
+
+let current: LiveState | null;
+let readIssues: ReturnType<typeof vi.fn<(project: string) => Promise<IssuesResult>>>;
+let reveal: ReturnType<typeof vi.fn<(id: PanelId) => void>>;
+
+beforeEach(() => {
+  current = null;
+  readIssues = vi.fn(async () => ISSUES);
+  reveal = vi.fn<(id: PanelId) => void>();
+  window.openfleet = {
+    dictation: fakeDictation().api,
+    service: { status: async () => RUNNING, onStatus: () => () => {} },
+    layout: { load: async () => null, save: async () => {} },
+    agentd: {
+      call: async () => ({}),
+      current: async () => current,
+      watchEvents: () => () => {},
+      onState: () => () => {},
+    },
+    terminal: fakeTerminal().api,
+    git: {
+      ...noGit(),
+      issues: readIssues,
+      pulls: async (): Promise<PullsResult> => ({
+        ok: true,
+        host: "github.com",
+        pulls: [
+          {
+            branch: "orch/issue-12-1a2b",
+            number: 7,
+            title: "Fix login",
+            url: "https://github.com/my-org/my-app/pull/7",
+            draft: false,
+            checks: "passed",
+            unresolved: 0,
+          },
+        ],
+      }),
+    },
+    preview: fakePreview().api,
+  };
+});
+
+afterEach(cleanup);
+
+const TASK = agent("issue-12-1a2b", { name: "issue-12", role: "lead", status: "running" });
+
+function show(state: LiveState) {
+  current = state;
+  return render(
+    <RevealContext.Provider value={reveal}>
+      <IssuesPanel />
+    </RevealContext.Provider>,
+  );
+}
+
+const titles = (group: HTMLElement) =>
+  within(group)
+    .queryAllByRole("listitem")
+    .map((item) => item.getAttribute("aria-label"));
+
+describe("IssuesPanel", () => {
+  it("waits for the live state", () => {
+    render(<IssuesPanel />);
+    expect(screen.getByText("Waiting for the service…")).toBeTruthy();
+  });
+
+  it("groups the issues by milestone, and by label on demand", async () => {
+    show(live([TASK]));
+    const v1 = await screen.findByRole("region", { name: "v1.0" });
+    expect(readIssues).toHaveBeenCalledWith("my-app");
+    expect(titles(v1)).toEqual(["#12 Login fails", "#14 Dark theme"]);
+    expect(titles(screen.getByRole("region", { name: "No milestone" }))).toEqual([
+      "#15 Flaky test",
+    ]);
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Group by" }), "label");
+    expect(titles(screen.getByRole("region", { name: "bug" }))).toEqual([
+      "#12 Login fails",
+      "#15 Flaky test",
+    ]);
+  });
+
+  it("shows an issue's blockers, task, branch and pull request", async () => {
+    show(live([TASK]));
+    const login = await screen.findByRole("listitem", { name: "#12 Login fails" });
+    expect(within(login).getByText("orch/issue-12-1a2b")).toBeTruthy();
+    expect((await within(login).findByText("PR #7")).getAttribute("title")).toBe("Fix login");
+    const theme = screen.getByRole("listitem", { name: "#14 Dark theme" });
+    expect(within(theme).getByText("Blocked by #12")).toBeTruthy();
+  });
+
+  it("opens the task's session from its badge", async () => {
+    show(live([TASK]));
+    const selected: string[] = [];
+    const stop = onSelectAgent((id) => selected.push(id));
+    await userEvent.click(await screen.findByRole("button", { name: "Open issue-12's session" }));
+    expect(selected).toEqual(["issue-12-1a2b"]);
+    expect(reveal).toHaveBeenCalledWith("session");
+    stop();
+  });
+
+  it("filters to my issues, the agent-ready ones and the unblocked ones", async () => {
+    show(live([TASK]));
+    await screen.findByRole("region", { name: "v1.0" });
+    const shown = () => screen.queryAllByRole("listitem").map((i) => i.getAttribute("aria-label"));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Assigned to me" }));
+    expect(shown()).toEqual(["#12 Login fails"]);
+    await userEvent.click(screen.getByRole("checkbox", { name: "Assigned to me" }));
+    // #12 has a task already, and #14 is blocked.
+    await userEvent.click(screen.getByRole("checkbox", { name: "Agent-ready" }));
+    expect(shown()).toEqual(["#15 Flaky test"]);
+    await userEvent.click(screen.getByRole("checkbox", { name: "Agent-ready" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Not blocked" }));
+    expect(shown()).toEqual(["#12 Login fails", "#15 Flaky test"]);
+  });
+
+  it("says why the issues can't be read", async () => {
+    readIssues.mockResolvedValue({ ok: false, error: "Run gh auth login." });
+    show(live([]));
+    expect(await screen.findByText("Run gh auth login.")).toBeTruthy();
+  });
+
+  it("switches between projects", async () => {
+    const state = live([]);
+    state.projects.push({
+      name: "other-app",
+      path: "/work/other-app",
+      base_branch: "main",
+      agents: [],
+    });
+    show(state);
+    await screen.findByRole("region", { name: "v1.0" });
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Project" }), "other-app");
+    await waitFor(() => expect(readIssues).toHaveBeenLastCalledWith("other-app"));
+  });
+});

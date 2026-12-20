@@ -4,6 +4,7 @@
 import type { ReactNode } from "react";
 
 import { GraphPanel } from "../graph/GraphPanel";
+import { IssuesPanel } from "../issues/IssuesPanel";
 import { LedgerPanel } from "../ledger/LedgerPanel";
 import { MemoryPanel } from "../memory/MemoryPanel";
 import { PullPanel } from "../pr/PullPanel";
@@ -26,7 +27,7 @@ function Placeholder({ children }: { children: ReactNode }) {
 
 export const PANELS: Record<PanelId, PanelSpec> = {
   tasks: { title: "Tasks", body: <TasksPanel /> },
-  issues: { title: "Issues", body: <Placeholder>The repo's issues will show here.</Placeholder> },
+  issues: { title: "Issues", body: <IssuesPanel /> },
   session: { title: "Session", body: <SessionPanel /> },
   terminal: { title: "Terminal", body: <TerminalPanel /> },
   preview: { title: "Preview", body: <PreviewPanel /> },
