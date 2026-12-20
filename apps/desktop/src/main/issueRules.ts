@@ -14,7 +14,8 @@ export const WORKING_LABEL = "status: agent working";
 
 /** Why an agent may not take the issue, or null when it may. */
 export function refusalOf(number: number, labels: string[], blockers: number[]): string | null {
-  const stop = labels.find((label) => label in STOPS);
+  // Own keys only: a label is host text, and `constructor` is in every object.
+  const stop = labels.find((label) => Object.hasOwn(STOPS, label));
   if (stop !== undefined) return `#${number} ${STOPS[stop]}.`;
   if (blockers.length > 0) {
     return `#${number} is blocked by ${blockers.map((b) => `#${b}`).join(", ")}.`;

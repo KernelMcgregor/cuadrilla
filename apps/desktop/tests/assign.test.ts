@@ -80,6 +80,10 @@ describe("refusalOf", () => {
     );
     expect(refusalOf(12, [], [8, 10])).toBe("#12 is blocked by #8, #10.");
   });
+
+  it("takes no label for a stop because it names something every object has", () => {
+    expect(refusalOf(12, ["constructor", "toString", "__proto__"], [])).toBeNull();
+  });
 });
 
 describe("readIssue", () => {
