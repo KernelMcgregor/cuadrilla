@@ -183,6 +183,24 @@ def test_route_writes(client: TestClient, project: str) -> None:
 
 
 @pytest.mark.usefixtures("entries")
+def test_route_edit_global(client: TestClient, project: str) -> None:
+    named = {"project": project, "scope": "user", "id": "fonts-are-inter"}
+    for value in (True, False):
+        response = client.post(
+            "/api/memory/edit", json={**named, "changes": {"global": value}}, headers=ORIGIN
+        )
+        assert response.status_code == 200 and response.json()["entry"]["global"] is value
+        assert memory.read(Scope.USER, None)[0].is_global is value
+    for scope, value in (("user", "true"), ("project", True)):
+        refused = client.post(
+            "/api/memory/edit",
+            json={**named, "scope": scope, "changes": {"global": value}},
+            headers=ORIGIN,
+        )
+        assert refused.status_code == 400 and "global" in refused.json()["error"]
+
+
+@pytest.mark.usefixtures("entries")
 @pytest.mark.parametrize(
     ("path", "body"),
     [
@@ -286,6 +304,23 @@ def test_cli_edit_validate_rm(project: str) -> None:
     assert run("rm", "spacing", "-s", "project", "-p", project, "--yes").exit_code != 0
 
 
+@pytest.mark.usefixtures("entries")
+def test_cli_edit_global(project: str) -> None:
+    marked = run("edit", "fonts-are-inter", "-s", "user", "--global")
+    assert marked.exit_code == 0, marked.output
+    assert "  fonts-are-inter  preference: Fonts are Inter  [global]" in marked.output
+    assert memory.read(Scope.USER, None)[0].is_global
+    listed = run("-p", project, "-s", "user").output
+    assert "  fonts-are-inter  preference: Fonts are Inter  [global]  [conflict]" in listed
+    shown = run("show", "fonts-are-inter", "-s", "user").output
+    assert "  status: active  [global]" in shown
+    unmarked = run("edit", "fonts-are-inter", "-s", "user", "--no-global")
+    assert unmarked.exit_code == 0 and "[global]" not in unmarked.output
+    assert not memory.read(Scope.USER, None)[0].is_global
+    refused = run("edit", "spacing", "-s", "project", "-p", project, "--global")
+    assert refused.exit_code != 0 and "only user entries" in refused.output
+
+
 def project_repo(name: str) -> str:
     return Orchestrator().project(name).path
 
@@ -314,3 +349,4 @@ def test_app_js_works_without_memory_js() -> None:
 def test_the_page_has_the_memory_dialogs(client: TestClient) -> None:
     page = client.get("/").text
     assert 'id="memoryDialog"' in page and 'id="memoryEntryDialog"' in page
+    assert '<input type="checkbox" name="global">' in page
