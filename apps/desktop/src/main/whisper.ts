@@ -411,6 +411,8 @@ export class LocalStream implements Stream {
   private pieceBytes = 0;
   /** The piece's length at the last interim guess. */
   private guessedAt = 0;
+  /** Counts the cuts: a guess made before one covers audio a final piece now holds. */
+  private cuts = 0;
   private readonly finished: Uint8Array[] = [];
   private readonly finals: string[] = [];
   private interim = "";
@@ -467,6 +469,7 @@ export class LocalStream implements Stream {
     this.piece.set(rest);
     this.pieceBytes = rest.byteLength;
     this.guessedAt = 0;
+    this.cuts++;
   }
 
   /** One transcription at a time: the next finished piece, else a guess at the piece being
@@ -487,6 +490,7 @@ export class LocalStream implements Stream {
     } else {
       return;
     }
+    const cuts = this.cuts;
     let text = "";
     if (pcm.byteLength >= MIN_BYTES && rms(pcm) >= SILENCE_RMS) {
       this.busy = true;
@@ -504,9 +508,10 @@ export class LocalStream implements Stream {
       if (text !== "") this.finals.push(text);
       // The guess covered this piece; the next guess covers what follows it.
       if (this.finished.length === 0) this.interim = "";
-    } else {
+    } else if (this.cuts === cuts) {
       this.interim = text;
-    }
+    } // else a final piece took the audio guessed at: its words would show twice
+
     if (this.text !== before) this.listener.text(this.text);
     // The queue may hold more, or the stream may have been stopped meanwhile.
     if (this.finished.length > 0 || this.stopping) void this.pump();

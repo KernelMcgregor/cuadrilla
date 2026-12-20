@@ -192,7 +192,8 @@ describe("ModelStore", () => {
 
 /** A whisper-server that answers /health as told and transcribes as told. */
 function fakeServer(options: { loading?: number; text?: string; status?: number } = {}) {
-  const health = { loading: options.loading ?? 0 };
+  // `clock: false` stops time, so a server that keeps loading never times out.
+  const health = { loading: options.loading ?? 0, clock: true };
   const spawned: { command: string; args: string[]; process: ServerProcess & { exit(line: string): void; killed: boolean } }[] = [];
   const posted: { url: string; form: FormData }[] = [];
   let now = 0;
@@ -230,7 +231,7 @@ function fakeServer(options: { loading?: number; text?: string; status?: number 
     },
     freePort: async () => 40123,
     sleep: async (ms) => {
-      now += ms;
+      if (health.clock) now += ms;
       await new Promise((resolve) => setImmediate(resolve)); // a test may act meanwhile
     },
   };
@@ -271,6 +272,7 @@ describe("WhisperServer", () => {
 
   it("says why when the server stops while loading, and starts it again next time", async () => {
     const { deps, spawned, health } = fakeServer({ loading: Infinity });
+    health.clock = false;
     const server = new WhisperServer(deps, "whisper-server", "m.bin");
     const starting = server.ready();
     await vi.waitFor(() => expect(spawned).toHaveLength(1));
@@ -404,7 +406,7 @@ describe("LocalStream", () => {
     expect(texts).toEqual(["Fix the login."]);
   });
 
-  it("stopped while a guess is under way, finishes the guess, then the rest", async () => {
+  it("stopped while a guess is under way, drops the guess and transcribes the rest", async () => {
     const { local, send, tick, calls, texts, ended, hold, release } = stream(["Fix", "Fix the login."]);
     hold();
     send(speech(SECOND));
@@ -414,7 +416,7 @@ describe("LocalStream", () => {
     release();
     await vi.waitFor(() => expect(ended).toEqual([null]));
     expect(calls.map((call) => call.bytes)).toEqual([SECOND, SECOND * 1.5]);
-    expect(texts).toEqual(["Fix", "Fix the login."]);
+    expect(texts).toEqual(["Fix the login."]);
   });
 
   it("cuts long speech at a pause into final pieces, in order", async () => {
@@ -429,6 +431,18 @@ describe("LocalStream", () => {
     await vi.waitFor(() => expect(ended).toEqual([null]));
     expect(calls[1].bytes).toBe(SECOND);
     expect(texts).toEqual(["One.", "One. Two."]);
+  });
+
+  it("drops a guess whose audio was cut into a final piece while it was made", async () => {
+    const { local, send, tick, calls, texts, hold, release } = stream(["Fix the", "Fix the login."]);
+    hold();
+    send(speech(SECOND));
+    await tick(); // a guess at the first second, under way
+    send(speech(PIECE_BYTES)); // past a piece: cut, with that second in the final piece
+    release();
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    await vi.waitFor(() => expect(texts).toEqual(["Fix the login."]));
+    local.cancel();
   });
 
   it("sends whisper no silence, which it would make words up for", async () => {
