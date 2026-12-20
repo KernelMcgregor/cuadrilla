@@ -3,5 +3,8 @@ export { type Forge, ForgeUnsupportedError } from "./forge.js";
 export { GitHubForge, type GitHubForgeOptions } from "./github/forge.js";
 export { GitLabError } from "./gitlab/client.js";
 export { GitLabForge, type GitLabForgeOptions } from "./gitlab/forge.js";
+export { LinearError } from "./linear/client.js";
+export type { LinearIssue } from "./linear/map.js";
+export { LinearIssueSource, type LinearIssueSourceOptions } from "./linear/source.js";
 export type * from "./types.js";
 export { asUntrusted } from "./untrusted.js";
