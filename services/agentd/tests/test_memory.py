@@ -100,6 +100,15 @@ def test_user_import_kept_where_the_owner_moved_it(tmp_path: Path) -> None:
     assert claude_md.read_text() == f"# Mine\n  @{index}\nMore rules.\n"
 
 
+def test_unreadable_claude_md_leaves_the_memory_written(tmp_path: Path) -> None:
+    claude_md = tmp_path / "claude" / "CLAUDE.md"
+    claude_md.parent.mkdir()
+    claude_md.write_bytes(b"caf\xe9\n")  # Latin-1, not UTF-8
+    write(None, Scope.USER)  # type: ignore[arg-type]
+    assert memory.index_text(Scope.USER, None)
+    assert claude_md.read_bytes() == b"caf\xe9\n"
+
+
 def test_user_import_uses_home_when_the_index_is_under_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

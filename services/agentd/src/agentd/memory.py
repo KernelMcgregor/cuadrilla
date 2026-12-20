@@ -97,6 +97,8 @@ RULES = Path(".claude") / "rules" / "agents-memory.md"
 RULES_TEXT = """\
 # Agents' memory
 
+Written again on every project or private memory write: edit the memory, not this file.
+
 What the owner asked agents to remember, one line per entry, with a link to its topic file in
 .agents/. Where entries are about the same subject, follow private memory over project memory
 over user memory (imported by the user's CLAUDE.md), unless a user entry is marked global.
@@ -627,8 +629,9 @@ def _commit(
         else:
             _atomic(folder / name, text)
     _atomic(folder / INDEX_NAME, index)
-    # The memory is written: a session that cannot be linked only misses the import.
-    with contextlib.suppress(OSError):
+    # The memory is written: a session that cannot be linked only misses the import. ValueError:
+    # a CLAUDE.md that is not UTF-8.
+    with contextlib.suppress(OSError, ValueError):
         link(scope, None if scope is Scope.USER else folder.parent.parent)
 
 

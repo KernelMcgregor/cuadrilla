@@ -192,8 +192,8 @@ write adds:
   the project. It imports `.agents/memory.local/MEMORY.md` and `.agents/memory/MEMORY.md`, and
   says which memory wins on the same subject: private over project over user, unless a user
   entry is marked global (the index shows `global` after its type). Commit it with the
-  project memory; a clone without private memory skips that import. The service owns the
-  file and writes it again when it differs. A `.claude` or `.claude/rules` folder, or the file
+  project memory; a clone without private memory skips that import. The file is generated,
+  and says so: a memory write replaces it when it differs, edits to it included. A `.claude` or `.claude/rules` folder, or the file
   itself, that is a symbolic link is left alone.
 
 Claude Code itself gives no order between user and project instructions, so the order is
