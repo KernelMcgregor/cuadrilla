@@ -519,6 +519,8 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Fixed
 
+- On macOS, a dev server that has exited is no longer listed as running while its process
+  waits to be reaped.
 - Text from an issue, PR, web page or tool can no longer reach memory without you. A memory
   card now says where its text came from: your own answer, an agent quoting you, or
   untrusted text. Agents can't mark text as your words. An untrusted card warns you and drops the agent's recommendation, and an entry you
