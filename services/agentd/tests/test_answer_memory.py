@@ -39,6 +39,7 @@ def test_an_answer_proposes_a_memory_candidate(orch: Orchestrator, project: str)
         "source": "Which database?",
         "topic": memories.ANSWERS_TOPIC,
         "paths": None,
+        "provenance": "owner",
         "origin": f"owner, decision #{asked.id}",
     }
     assert card.options == list(memories.CHOICES)
@@ -103,7 +104,15 @@ def test_an_answer_memory_holds_already_proposes_nothing(orch: Orchestrator, pro
     memory.promote(
         Scope.PROJECT,
         repo_of(orch, project),
-        Candidate("Database", "sqlite", "decision", "which database", "owner", "answers"),
+        Candidate(
+            "Database",
+            "sqlite",
+            "decision",
+            "which database",
+            "owner",
+            "answers",
+            provenance="owner",
+        ),
     )
     asked = orch.ask_owner(lead_id, [decisions.item("Which port?", [], None)])
     assert asked.decision is not None
@@ -148,7 +157,9 @@ def test_a_hand_written_entry_with_the_question_as_source_answers_it(
     memory.promote(
         Scope.PROJECT,
         repo_of(orch, project),
-        Candidate("Port", "8080", "decision", "Which port?", "owner", "answers"),
+        Candidate(
+            "Port", "8080", "decision", "Which port?", "owner", "answers", provenance="owner"
+        ),
     )
 
     earlier = decisions.earlier_answer(orch.store, project, "which port")
@@ -166,7 +177,7 @@ def test_a_decision_answer_comes_before_memory(orch: Orchestrator, project: str)
     memory.promote(
         Scope.USER,
         None,
-        Candidate("Port", "80", "decision", "Which port?", "owner", "answers"),
+        Candidate("Port", "80", "decision", "Which port?", "owner", "answers", provenance="owner"),
     )
 
     earlier = decisions.earlier_answer(orch.store, project, "Which port?")
@@ -181,7 +192,9 @@ def test_request_decision_gives_none_when_only_memory_answers(
     memory.promote(
         Scope.PROJECT,
         repo_of(orch, project),
-        Candidate("Port", "8080", "decision", "Which port?", "owner", "answers"),
+        Candidate(
+            "Port", "8080", "decision", "Which port?", "owner", "answers", provenance="owner"
+        ),
     )
 
     assert orch.request_decision(lead_id, "Which port?") is None

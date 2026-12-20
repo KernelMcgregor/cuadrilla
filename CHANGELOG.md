@@ -473,6 +473,13 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Fixed
 
+- Text from an issue, PR, web page or tool can no longer reach memory without you. A memory
+  card now says where its text came from: your own answer, an agent quoting you, or
+  untrusted text. Agents can't mark text as your words. An untrusted card warns you and drops the agent's recommendation, and an entry you
+  keep from one says `from untrusted text` in its origin. Memory also refuses a title,
+  origin or `paths` with any kind of line break, including U+2028, and stores a `source`
+  with one safely. Before, such text could make an entry global or hide another entry
+  ([agents.md](docs/agents.md#writing-memory)).
 - **Open terminal** on an agent you just started no longer fails with "is not a directory".
   The desktop app now waits up to 10 seconds for the agent's worktree to be made, and says
   the worktree may still be being created if it doesn't appear in time.
