@@ -9,6 +9,12 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- An Inbox in the desktop app, in place of the Questions panel. It lists everything waiting on
+  you: questions and question cards, which you answer with an option or in your own words
+  (dictation too), memory cards, which you answer with a scope, and plan reviews. Each card
+  says who asked and what happens until you answer
+  ([apps/desktop](apps/desktop/README.md#the-inbox)).
+
 - The service serves a plan review's plan: `/api/decisions/<number>/plan` returns the plan
   with its heading, the submitted copy and its earlier versions. Posting to it saves your
   edits before Approve with my edits. Each listed decision also says what happens until you

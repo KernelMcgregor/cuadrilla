@@ -68,7 +68,7 @@ refuses a POST whose `Origin` isn't its own address.
 ## The layout
 
 Three areas (`src/renderer/layout/`): tasks and issues on the left; session, terminal, preview,
-graph, pull request, skills and workflows as tabs in the centre; message bus, token ledger, questions and memory on
+graph, pull request, skills and workflows as tabs in the centre; message bus, token ledger, inbox and memory on
 the right. The side areas stack their panels, and a panel's title folds it.
 
 - Drag a splitter, or focus it and press the left and right arrow keys, to resize a side column.
@@ -425,6 +425,23 @@ after the live state changes, at most every 10 seconds.
 
 The figures are the recorded usage the cost report counts (`docs/usage.md`, "Cost and
 budgets").
+
+## The Inbox
+
+The Inbox (`src/renderer/inbox/`) lists everything waiting on you, oldest first: the open
+decisions of the live state, from every project. Each card says who asked (the agent and its
+project), when, what it asks with the recommendation, and what happens until you answer
+(`without_answer`, from `core/inbox.py`).
+
+- **A question**, or each question of a card: pick an option, which fills the answer box, or
+  write or dictate your own answer. **Send** answers every question of the card at once.
+- **Remember this?**: a memory card shows the entry proposed. **This project**, **All
+  projects**, **Private** or **Don't remember** answers it at once.
+- **Plan review**: who asks you to review a plan, and that the agent stays in plan mode until
+  you answer.
+
+A refused answer stays on the card with the service's reason. An answered card leaves the Inbox
+with the next live state.
 
 ## The Memory panel
 

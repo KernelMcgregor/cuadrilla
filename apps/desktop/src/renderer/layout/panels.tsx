@@ -4,6 +4,7 @@
 import type { ReactNode } from "react";
 
 import { GraphPanel } from "../graph/GraphPanel";
+import { InboxPanel } from "../inbox/InboxPanel";
 import { IssuesPanel } from "../issues/IssuesPanel";
 import { LedgerPanel } from "../ledger/LedgerPanel";
 import { MemoryPanel } from "../memory/MemoryPanel";
@@ -40,9 +41,6 @@ export const PANELS: Record<PanelId, PanelSpec> = {
     body: <Placeholder>Messages between agents will show here.</Placeholder>,
   },
   ledger: { title: "Token ledger", body: <LedgerPanel /> },
-  questions: {
-    title: "Questions",
-    body: <Placeholder>Questions the agents ask you will show here.</Placeholder>,
-  },
+  questions: { title: "Inbox", body: <InboxPanel /> },
   memory: { title: "Memory", body: <MemoryPanel /> },
 };
