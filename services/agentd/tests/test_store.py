@@ -319,8 +319,9 @@ def test_a_master_era_database_gets_every_new_table_and_column(tmp_path: Path) -
         "for_message",
         "candidate",
     ]
-    assert columns(path, "run_meta")[-1] == "capabilities"
+    assert columns(path, "run_meta")[-2:] == ["capabilities", "memory"]
     assert store.get_agent("a-1").capabilities is None and store.meta(1).capabilities is None
+    assert store.meta(1).memory is None
     assert store.provider_sessions("a-1") == {}
     assert store.meta(1).auto == 0  # an old manual compaction stays manual
     assert store.meta(1).stopping == 0

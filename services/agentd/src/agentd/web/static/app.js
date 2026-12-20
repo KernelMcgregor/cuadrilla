@@ -780,6 +780,15 @@ function renderHeader(agent, setupFreshness = true) {
   fact('Agents working', agent.children_running && `${agent.children_running} below this agent`);
   fact('Last run model', agent.last_run && agent.last_run.usage && agent.last_run.usage.model);
   fact('Take over in a terminal', agent.session_id ? `${CLI} attach ${agent.id}` : '');
+  // The memory entries its latest turn was given, one per line (none from an older server).
+  const received = agent.memory;
+  if (received && received.run != null) {
+    facts.append(el('dt', '', `Memory (run #${received.run})`));
+    if (!received.entries.length) facts.append(el('dd', 'empty-note', 'No entries.'));
+    for (const entry of received.entries) {
+      facts.append(el('dd', '', `${entry.scope} ${entry.file}#${entry.id}: ${entry.title}`));
+    }
+  }
   const runs = $('runs'); runs.replaceChildren();
   const row = (cells, tag) => { const tr = el('tr'); for (const c of cells) tr.append(el(tag, '', c)); runs.append(tr); };
   if ((agent.recent_runs || []).length) row(['Run', 'Status', 'Ended', 'Tokens', 'Cost', 'Model'], 'th');

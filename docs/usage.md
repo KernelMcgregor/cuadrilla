@@ -437,6 +437,7 @@ dispatching named items:
 
 ```sh
 openfleet memory [-p PROJECT] [--scope|-s SCOPE] [--type|-t TYPE] [--all|-a]
+openfleet memory --agent AGENT
 openfleet memory search TEXT [-p PROJECT] [-s SCOPE] [-t TYPE] [-a]
 openfleet memory show ENTRY_ID [-p PROJECT] [-s SCOPE]
 openfleet memory edit ENTRY_ID -s SCOPE [-p PROJECT] [--title T] [--body|-b TEXT] [-t TYPE] [--paths GLOB] [--expires YYYY-MM-DD] [--global|--no-global]
@@ -457,6 +458,10 @@ titles are not caught. `edit` changes an entry in place and counts as validating
 clears `--paths` or `--expires`. `validate` only marks the entry as still holding. `rm`
 deletes the entry for good after a question (`--yes` skips it). The dashboard's **Memory**
 window does the same ([Dashboard](#dashboard)).
+
+`--agent` lists the entries an agent's latest turn was given in its Memory section, after
+routing, precedence and the cap, with the run they were recorded on; it cannot be combined
+with the other options. The agent view's **About** shows the same list.
 
 Every agent reads the entries that apply to it at the start of each turn, private over project
 over user ([agents.md](agents.md#memory)). New entries come from agents' proposals, as
@@ -655,8 +660,9 @@ last):
   *Capabilities* below);
 - **Usage**: the agent's tokens and cost, and its recent turns with the tokens, cost and model
   of each;
-- **About**: project, who started it, workspace, session, turns, the last run's model and the
-  command to take it over in a terminal (`openfleet attach`);
+- **About**: project, who started it, workspace, session, turns, the last run's model, the
+  command to take it over in a terminal (`openfleet attach`) and the memory entries its latest
+  turn was given;
 - **Changes**: the commits of its branch and its uncommitted changes (not for Maestro).
 
 For Maestro before its first message it holds only **Capabilities**.

@@ -2,7 +2,8 @@
 the user location and, given a project, of its project and private locations. The facade binds
 these; the dashboard (web/memory_api.py) and the `memory` command call them. And memory as an
 agent reads it: memory_read, the MCP tool's, gives the entries of its Memory section in full
-(memory_prompt.py). And memory as it is written (build plan, Part 3.3): a lead or the
+(memory_prompt.py), and each turn records which entries its section listed (record_received),
+which the owner sees per agent (memory_received). And memory as it is written (build plan, Part 3.3): a lead or the
 orchestrator proposes a candidate (`propose`, the MCP tool propose_memory) from a worker's
 report, the owner's correction or a "remember ..." request; the owner picks where it goes on a
 decision card of kind KIND (CHOICES), and the answer writes it (`prepare`, memory.promote).
@@ -39,7 +40,7 @@ from ..decisions import Decision, Delivery
 from ..errors import OrchestratorError
 from ..memory import Candidate, Entry, MemoryRefused, Scope
 from ..models import Agent, Project, Run, RunStatus
-from ..store import Store
+from ..store import RunMeta, Store
 from ..textfmt import fit_line
 from ..timeline import AgentRuns
 from . import access
@@ -153,6 +154,37 @@ def memory_read(orch: Facade, agent_id: str | None, scope: str, topic: str = "")
         return {"scope": where.value, "topics": topics}
     rows = [_row(e, [], today) for e in entries if e.file == f"{topic}.md"]
     return {"scope": where.value, "topic": topic, "entries": rows}
+
+
+def record_received(store: Store, run_id: int, entries: list[Entry]) -> None:
+    """Records on the run the entries its turn's Memory section lists (memory_prompt.listed):
+    scope, id, file and title, so the owner can see them after an entry changes or goes."""
+    store.set_run_memory(
+        run_id,
+        [{"scope": e.scope.value, "id": e.id, "file": e.file, "title": e.title} for e in entries],
+    )
+
+
+def memory_received(orch: Facade, agent_id: str) -> dict[str, Any]:
+    """The memory entries the agent's latest turn that recorded them was given: `run` (null:
+    no turn recorded any) and `entries` (scope, id, file, title; strongest first)."""
+    orch.agent(agent_id)  # an unknown agent is an error
+    return received(orch.store.meta_of(agent_id))
+
+
+def received(meta: dict[int, RunMeta]) -> dict[str, Any]:
+    """memory_received from an agent's run metadata."""
+    for run_id in sorted(meta, reverse=True):
+        stored = meta[run_id].memory
+        if stored is None:
+            continue
+        try:
+            entries = json.loads(stored)
+        except ValueError:
+            continue
+        if isinstance(entries, list):
+            return {"run": run_id, "entries": [e for e in entries if isinstance(e, dict)]}
+    return {"run": None, "entries": []}
 
 
 def propose_memory(orch: Facade, agent_id: str, fields: dict[str, Any]) -> Decision:

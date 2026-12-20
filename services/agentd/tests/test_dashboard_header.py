@@ -169,6 +169,24 @@ out({ chips, header: shownText(top()), usage, runs, group: $('details-tab-usage'
     assert result["empty"] == "Nothing used yet."
 
 
+def test_about_lists_the_memory_entries_the_latest_turn_was_given() -> None:
+    result = run_page(
+        """
+buildView();
+const entry = { scope: 'project', id: 'fonts-are-inter', file: 'typography.md', title: '<b>Fonts</b>' };
+const facts = fields => { renderHeader(agent(fields)); return $('facts').children.map(texts); };
+out({ given: facts({ memory: { run: 7, entries: [entry] } }), none: facts({ memory: { run: 7, entries: [] } }),
+  unrecorded: facts({ memory: { run: null, entries: [] } }), older: facts({}) });
+"""
+    )
+    assert result["given"][-2:] == [
+        "Memory (run #7)",
+        "project typography.md#fonts-are-inter: <b>Fonts</b>",  # as text, never markup
+    ]
+    assert result["none"][-2:] == ["Memory (run #7)", "No entries."]
+    assert not any(text.startswith("Memory") for text in result["unrecorded"] + result["older"])
+
+
 def test_the_open_section_and_its_tabs_survive_a_poll_and_a_rebuilt_view() -> None:
     result = run_page(
         """

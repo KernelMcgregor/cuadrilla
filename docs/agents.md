@@ -179,6 +179,10 @@ topic)` returns a topic's entries in full; without a topic it lists the scope's 
 An agent without memory gets no section. Memory that cannot be read leaves the section out
 with a note in the agent's log, and the turn goes on.
 
+Each turn records which entries its section listed, so you can check what an agent was told:
+`openfleet memory --agent AGENT`, or **About** in the agent view
+([usage.md](usage.md#memory)).
+
 ### Writing memory
 
 Nothing is saved to memory without your answer, and workers never write it.

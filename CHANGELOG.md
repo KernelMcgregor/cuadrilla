@@ -9,6 +9,10 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- See which memory entries an agent was given: `openfleet memory --agent AGENT` lists the
+  entries its latest turn's Memory section held, and the agent view's **About** shows them
+  too ([docs/usage.md](docs/usage.md#memory)).
+
 - The curator turns the day's memory log and its task's reports into memory candidates. A
   correction that came up more than once reaches you as one memory card, for the agent that
   started the curator; one that memory or an open card already holds isn't asked again
