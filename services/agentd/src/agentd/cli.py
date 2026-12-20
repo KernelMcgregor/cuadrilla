@@ -1260,7 +1260,8 @@ memory_app = typer.Typer(
     help=(
         "What agents remember: user memory, and with --project the project's project and "
         "private memory. Alone, it lists the entries by scope, marked [stale] (not validated "
-        "for 90 days) or [conflict] (the same title with different text)."
+        "for 90 days), [conflict] (the same title with different text) or [global] (a user "
+        "entry that wins over the project's and the private ones)."
     ),
 )
 app.add_typer(memory_app, name="memory")
@@ -1286,7 +1287,7 @@ def memory_rows(project, scope, type, query, all) -> None:
 
 def memory_line(row: dict) -> str:
     marks = [] if row["active"] else [row["status"]]
-    marks += row["flags"]
+    marks += ["global"] * row["global"] + row["flags"]
     flags = "".join(f"  [{mark}]" for mark in marks)
     return f"  {row['id']}  {row['type']}: {row['title']}{flags}"
 
@@ -1333,7 +1334,8 @@ def memory_show(entry_id: str, project: ProjectOption = None, scope: ScopeOption
         if row[key]:
             typer.echo(f"  {key}: {row[key]}")
     status = row["status"] + (f" by {row['superseded_by']}" if row["superseded_by"] else "")
-    typer.echo(f"  status: {status}" + "".join(f"  [{flag}]" for flag in row["flags"]))
+    marks = ["global"] * row["global"] + row["flags"]
+    typer.echo(f"  status: {status}" + "".join(f"  [{mark}]" for mark in marks))
     for line in row["body"].splitlines():
         typer.echo(f"  | {line}")
 
@@ -1350,9 +1352,19 @@ def memory_edit(
     expires: Annotated[
         str | None, typer.Option("--expires", help='The last day, 2027-03-01; "" clears.')
     ] = None,
+    is_global: Annotated[
+        bool | None,
+        typer.Option(
+            "--global/--no-global",
+            help="A user entry only: wins over the project's and the private entries.",
+        ),
+    ] = None,
 ) -> None:
     """Change an entry in place; it counts as validated today."""
-    given = {"title": title, "body": body, "type": type, "paths": paths, "expires": expires}
+    given = {
+        "title": title, "body": body, "type": type, "paths": paths, "expires": expires,
+        "global": is_global,
+    }  # fmt: skip
     changes = {key: value for key, value in given.items() if value is not None}
     if not changes:
         raise fail("nothing to change")
