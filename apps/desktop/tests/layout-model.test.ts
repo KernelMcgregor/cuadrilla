@@ -33,6 +33,7 @@ describe("the default layout", () => {
       "pr",
       "skills",
       "workflows",
+      "plan",
     ]);
     expect(DEFAULT_LAYOUT.areas.right.panels).toEqual(["bus", "ledger", "questions", "memory"]);
     expect(DEFAULT_LAYOUT.areas.centre.active).toBe("session");
@@ -64,6 +65,7 @@ describe("movePanel", () => {
       "graph",
       "skills",
       "workflows",
+      "plan",
     ]);
     // An index past the moved panel's old place counts in the list without it.
     expect(movePanel(DEFAULT_LAYOUT, "session", "centre", 2).areas.centre.panels).toEqual([
@@ -74,6 +76,7 @@ describe("movePanel", () => {
       "pr",
       "skills",
       "workflows",
+      "plan",
     ]);
   });
 
@@ -85,7 +88,16 @@ describe("movePanel", () => {
   it("gives the source area a new active tab when its active one leaves", () => {
     const moved = movePanel(DEFAULT_LAYOUT, "session", "right");
     expect(moved.areas.centre.active).toBe("terminal");
-    const emptied = ["session", "terminal", "preview", "graph", "pr", "skills", "workflows"].reduce(
+    const emptied = [
+      "session",
+      "terminal",
+      "preview",
+      "graph",
+      "pr",
+      "skills",
+      "workflows",
+      "plan",
+    ].reduce(
       (layout, id) => movePanel(layout, id as never, "left"),
       DEFAULT_LAYOUT,
     );
@@ -162,6 +174,7 @@ describe("parseLayout", () => {
       "pr",
       "skills",
       "workflows",
+      "plan",
     ]);
     expect(parsed.areas.centre.active).toBe("session");
     expect(parsed.areas.right.panels).toEqual(["bus", "questions", "memory"]);
@@ -187,6 +200,7 @@ describe("parseLayout", () => {
       "pr",
       "skills",
       "workflows",
+      "plan",
     ]);
     expect(parsed.areas.centre.active).toBe("terminal");
   });
@@ -208,6 +222,7 @@ describe("hidePanels and storedIndex", () => {
       "pr",
       "skills",
       "workflows",
+      "plan",
     ]);
     // Its area shows another tab while the active one is hidden.
     expect(shown.areas.centre.active).toBe("session");
@@ -217,7 +232,8 @@ describe("hidePanels and storedIndex", () => {
 
   it("maps an index among the shown panels onto the stored ones, so a hidden panel keeps its place", () => {
     const hidden = ["preview"] as const;
-    // Graph one earlier, among session, terminal, (preview), pr, skills, workflows: before terminal.
+    // Graph one earlier, among session, terminal, (preview), pr, skills, workflows, plan: before
+    // terminal.
     const index = storedIndex(DEFAULT_LAYOUT, hidden, "graph", "centre", 1);
     expect(movePanel(DEFAULT_LAYOUT, "graph", "centre", index).areas.centre.panels).toEqual([
       "session",
@@ -227,6 +243,7 @@ describe("hidePanels and storedIndex", () => {
       "pr",
       "skills",
       "workflows",
+      "plan",
     ]);
     // Terminal one later, past graph: after the hidden preview too.
     const later = storedIndex(DEFAULT_LAYOUT, hidden, "terminal", "centre", 2);
@@ -238,9 +255,10 @@ describe("hidePanels and storedIndex", () => {
       "pr",
       "skills",
       "workflows",
+      "plan",
     ]);
     // Last, or without an index: appended.
-    expect(storedIndex(DEFAULT_LAYOUT, hidden, "bus", "centre", 6)).toBeUndefined();
+    expect(storedIndex(DEFAULT_LAYOUT, hidden, "bus", "centre", 7)).toBeUndefined();
     expect(storedIndex(DEFAULT_LAYOUT, hidden, "bus", "centre")).toBeUndefined();
     expect(storedIndex(DEFAULT_LAYOUT, [], "graph", "centre", 1)).toBe(1);
   });

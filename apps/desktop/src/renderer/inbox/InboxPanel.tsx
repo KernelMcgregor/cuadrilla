@@ -7,6 +7,8 @@
 import { useState } from "react";
 
 import { Dictation } from "../dictation/Dictation";
+import { useReveal } from "../layout/reveal";
+import { selectPlan } from "../plan/selection";
 import type { DecisionView } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { answerBody, answerPath, kindOf, openDecisions, questionsOf } from "./inbox";
@@ -75,7 +77,7 @@ function Card({ decision }: { decision: DecisionView }) {
       </header>
       {kind === "question" && <Questions decision={decision} busy={busy} send={send} />}
       {kind === "memory" && <Memory decision={decision} busy={busy} send={send} />}
-      {kind === "plan" && <p className="body">{decision.question}</p>}
+      {kind === "plan" && <Plan decision={decision} />}
       {decision.without_answer && (
         <p className="without">Without an answer: {decision.without_answer}</p>
       )}
@@ -204,6 +206,27 @@ function Memory({ decision, busy, send }: Answering) {
             {option}
           </button>
         ))}
+      </div>
+    </>
+  );
+}
+
+/** A plan review: who asks, and the way to the Plan review tab. */
+function Plan({ decision }: { decision: DecisionView }) {
+  const reveal = useReveal();
+  return (
+    <>
+      <p className="body">{decision.question}</p>
+      <div className="options">
+        <button
+          type="button"
+          onClick={() => {
+            selectPlan(decision.id);
+            reveal("plan");
+          }}
+        >
+          Review plan
+        </button>
       </div>
     </>
   );

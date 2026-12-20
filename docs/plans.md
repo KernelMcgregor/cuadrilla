@@ -91,7 +91,9 @@ openfleet decide 12 $'3\n> None.\nName the API change.'
   every comment points at something in the plan. The agent revises the plan and calls
   `ExitPlanMode` again, which writes `<agent id>-plan-<n+1>.md`.
 
-The desktop app reviews a plan through the service. `GET /api/decisions/<number>/plan` returns
+In the desktop app, **Review plan** in the Inbox opens the
+[Plan review tab](../apps/desktop/README.md#the-plan-review-tab). Its comments, edits and
+answers are the ones above. The desktop app reviews a plan through the service. `GET /api/decisions/<number>/plan` returns
 the plan the decision is about: its number `n`, its heading, its text as it is now and the
 submitted copy's text. It also returns every version of the agent's plans in the folder,
 oldest first. `POST /api/decisions/<number>/plan` with `{"text": ...}` writes your edits to that

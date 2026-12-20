@@ -68,8 +68,8 @@ refuses a POST whose `Origin` isn't its own address.
 ## The layout
 
 Three areas (`src/renderer/layout/`): tasks and issues on the left; session, terminal, preview,
-graph, pull request, skills and workflows as tabs in the centre; message bus, token ledger, inbox and memory on
-the right. The side areas stack their panels, and a panel's title folds it.
+graph, pull request, skills, workflows and plan review as tabs in the centre; message bus, token
+ledger, inbox and memory on the right. The side areas stack their panels, and a panel's title folds it.
 
 - Drag a splitter, or focus it and press the left and right arrow keys, to resize a side column.
 - Drag a panel's header or tab onto another panel (it lands before it) or onto an area (it
@@ -438,10 +438,28 @@ project), when, what it asks with the recommendation, and what happens until you
 - **Remember this?**: a memory card shows the entry proposed. **This project**, **All
   projects**, **Private** or **Don't remember** answers it at once.
 - **Plan review**: who asks you to review a plan, and that the agent stays in plan mode until
-  you answer.
+  you answer. **Review plan** opens it in the [Plan review](#the-plan-review-tab) tab.
 
 A refused answer stays on the card with the service's reason. An answered card leaves the Inbox
 with the next live state.
+
+## The Plan review tab
+
+The Plan review tab (`src/renderer/plan/`) shows the plan a plan review is about, as the
+service's `GET /api/decisions/<number>/plan` returns it (`docs/plans.md`). The plan is rendered
+as Markdown, line by line, under its heading.
+
+- **Comment** on any line with the **+** at its end, and dictate into the comment if you like.
+  **Keep planning** sends every comment back to the agent, each after the line it is about,
+  quoted as `> line`.
+- **Edit** changes the Markdown itself. **Approve with my edits** saves your text to the plan
+  file, then answers, so the agent gets your changes as a diff. **Undo my edits** goes back to
+  the plan as it was.
+- **Approve** answers with the plan as it is. It takes no comments or edits.
+- **Plan 1**, **Plan 2** and so on show the agent's versions. An earlier one is read only.
+
+A closed review is read only. When the agent has submitted a newer plan, **Open the newer
+plan** shows it.
 
 ## The Memory panel
 
@@ -605,6 +623,11 @@ set and checks that it refuses.
 test suite's fake CLI (`services/agentd/tests/fakecli`), so no real Claude runs. It then
 registers a temporary repo, starts a task from the New task dialog, and watches the lead go from
 running to done in the tree.
+
+`e2e/plan-review.spec.ts` reviews a plan with the same fake CLI. A lead started from New task
+plans first, and the test comments on a line of its plan and sends it back with Keep planning.
+The lead submits a second version, the test shows the first one again, and Approve starts the
+lead on the plan.
 
 `e2e/select-element.spec.ts` selects a button of a served page tagged with `data-source`, and
 of a React app (`e2e/fixtures/react-app`) that Vite's dev server serves with

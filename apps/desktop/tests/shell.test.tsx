@@ -96,7 +96,15 @@ describe("the IDE shell", () => {
       .getAllByRole("tab")
       .map((tab) => tab.textContent);
     // No worktree has a launch config: no preview.
-    expect(tabs).toEqual(["Session", "Terminal", "Graph", "Pull request", "Skills", "Workflows"]);
+    expect(tabs).toEqual([
+      "Session",
+      "Terminal",
+      "Graph",
+      "Pull request",
+      "Skills",
+      "Workflows",
+      "Plan review",
+    ]);
     for (const name of ["Message bus", "Token ledger", "Inbox", "Memory"]) {
       expect(area("Right").getByRole("region", { name })).toBeTruthy();
     }
@@ -230,7 +238,7 @@ describe("the IDE shell", () => {
   it("uses the default layout when the saved one is damaged", async () => {
     stored = { version: 1, areas: "garbage" };
     await renderApp();
-    expect(area("Centre").getAllByRole("tab")).toHaveLength(6);
+    expect(area("Centre").getAllByRole("tab")).toHaveLength(7);
   });
 
   it("resets the layout", async () => {
@@ -285,6 +293,7 @@ describe("the preview, an add-on", () => {
       "Pull request",
       "Skills",
       "Workflows",
+      "Plan review",
     ]);
   });
 
@@ -308,6 +317,7 @@ describe("the preview, an add-on", () => {
       "Pull request",
       "Skills",
       "Workflows",
+      "Plan review",
     ]);
     await waitFor(() =>
       expect(saved.at(-1)?.layout.areas.centre.panels).toEqual([
@@ -318,6 +328,7 @@ describe("the preview, an add-on", () => {
         "pr",
         "skills",
         "workflows",
+        "plan",
       ]),
     );
   });

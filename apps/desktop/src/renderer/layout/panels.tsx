@@ -8,6 +8,7 @@ import { InboxPanel } from "../inbox/InboxPanel";
 import { IssuesPanel } from "../issues/IssuesPanel";
 import { LedgerPanel } from "../ledger/LedgerPanel";
 import { MemoryPanel } from "../memory/MemoryPanel";
+import { PlanPanel } from "../plan/PlanPanel";
 import { PullPanel } from "../pr/PullPanel";
 import { PreviewPanel } from "../preview/PreviewPanel";
 import { SessionPanel } from "../session/SessionPanel";
@@ -30,6 +31,7 @@ export const PANELS: Record<PanelId, PanelSpec> = {
   tasks: { title: "Tasks", body: <TasksPanel /> },
   issues: { title: "Issues", body: <IssuesPanel /> },
   session: { title: "Session", body: <SessionPanel /> },
+  plan: { title: "Plan review", body: <PlanPanel /> },
   terminal: { title: "Terminal", body: <TerminalPanel /> },
   preview: { title: "Preview", body: <PreviewPanel /> },
   graph: { title: "Graph", body: <GraphPanel /> },
