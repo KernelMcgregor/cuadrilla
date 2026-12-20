@@ -226,7 +226,12 @@ export function ReviewDraftPanel({ agentId, readKey }: { agentId: string; readKe
           </button>
         </section>
       ) : (
-        <button type="button" disabled={draft.moved !== null} onClick={() => setConfirming(true)}>
+        <button
+          type="button"
+          // The host would refuse it too: the pull request has moved on since the review.
+          disabled={draft.moved !== null || (newer?.moved ?? null) !== null}
+          onClick={() => setConfirming(true)}
+        >
           Submit review
         </button>
       )}
