@@ -519,6 +519,10 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Fixed
 
+- In a `shared` task whose lead commits (`finish.commits: lead`), only the lead commits in
+  the task's worktree, with `git -C`: its workers, the one that created the worktree
+  included, are refused, instead of each committing on that worktree's branch
+  ([docs/workflows.md](docs/workflows.md#finish)).
 - On macOS, a dev server that has exited is no longer listed as running while its process
   waits to be reaped.
 - Text from an issue, PR, web page or tool can no longer reach memory without you. A memory

@@ -161,11 +161,23 @@ def finish_of(store: Store, agent: Agent) -> Finish:
 
 def commits_refused(store: Store, agent: Agent) -> bool:
     """Whether the agent may not commit: its task's lead commits (`finish.commits: lead`)
-    and it works in the lead's worktree. An agent in a worktree of its own commits there."""
+    and it works in the lead's checkout or in the task's shared worktree (task_worktree),
+    whose owner included: the lead commits there with `git -C`. An agent in a worktree of
+    its own commits there."""
     lead = lead_of(store, agent) if agent.project else None
-    if lead is None or lead == agent or agent.cwd != lead.cwd:
+    if lead is None or lead == agent:
+        return False
+    host = task_worktree(store, lead)
+    if agent.cwd != lead.cwd and (host is None or agent.cwd != host.cwd):
         return False
     return finish_of(store, agent).commits == LEAD_COMMITS
+
+
+def task_worktree(store: Store, lead: Agent) -> Agent | None:
+    """The agent that owns the shared worktree of the lead's task (shared_worktree); None
+    when its workflow shares none or no agent of it owns one yet."""
+    project = store.get_project(lead.project) if lead.project else None
+    return shared_worktree(store, lead, project.path if project else None)
 
 
 def workflow_of(store: Store, agent: Agent) -> workflows.Workflow | None:
@@ -219,9 +231,9 @@ def brief(store: Store, agent: Agent) -> str:
     else:
         pr = "open it when the work is checked, without asking"
     commits = (
-        "you commit the task's work; the agents in your worktree may not"
+        lead_commits(store, agent, workflow)
         if finish.commits == LEAD_COMMITS
-        else "each agent commits its own work"
+        else ("each agent commits its own work")
     )
     if not finish.curator:
         curator = "this task runs no curator"
@@ -242,6 +254,22 @@ def brief(store: Store, agent: Agent) -> str:
         f"- Commits: {commits}.\n"
         f"- Pull request: {pr}.\n"
         f"- Knowledge base: {curator}."
+    )
+
+
+def lead_commits(store: Store, lead: Agent, workflow: workflows.Workflow) -> str:
+    """The lead's Commits line under `finish.commits: lead` (commits_refused): in a shared
+    task whose worktree is not the lead's, it commits there with `git -C`."""
+    if workflow.team.get("worktrees") != SHARED or lead.owns_worktree:
+        return "you commit the task's work; the agents in your worktree may not"
+    host = task_worktree(store, lead)
+    where = (
+        f"`git -C {host.cwd}`"
+        if host
+        else "`git -C` and its path (the first worker you start creates it)"
+    )
+    return (
+        f"you commit the task's work, in the task's worktree with {where}; the agents in it may not"
     )
 
 

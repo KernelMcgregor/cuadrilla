@@ -958,11 +958,13 @@ class Store:
         return from_row(Agent, row) if row else None
 
     def list_agents(self, project: str | None = None) -> list[Agent]:
+        """In the order they were added: `created_at` has whole seconds, the rowid breaks
+        ties (the first of a task's worktrees is its shared one, task_workflow)."""
         query, args = "SELECT * FROM agents", ()
         if project:
             query, args = query + " WHERE project = ?", (project,)
         with self._conn() as conn:
-            rows = conn.execute(query + " ORDER BY created_at, id", args).fetchall()
+            rows = conn.execute(query + " ORDER BY created_at, rowid", args).fetchall()
         return [from_row(Agent, row) for row in rows]
 
     def set_session(self, agent_id: str, session_id: str | None) -> None:
