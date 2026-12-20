@@ -9,6 +9,10 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- See which memory entries an agent was given: `openfleet memory --agent AGENT` lists the
+  entries its latest turn's Memory section held, and the agent view's **About** shows them
+  too ([docs/usage.md](docs/usage.md#memory)).
+
 - Dictation on this machine. In the dictation settings (right-click the microphone button),
   choose **On this machine**: whisper.cpp turns what you say into text locally, with no key and
   nothing sent anywhere. It needs `whisper-server` (`brew install whisper-cpp`) and a one-time

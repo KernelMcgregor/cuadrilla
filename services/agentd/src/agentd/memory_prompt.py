@@ -13,7 +13,8 @@ private locations, chosen as follows (docs/adr/0006-memory-precedence.md):
 
 The section lists one line per entry, strongest first, with its `last_validated` date, and keeps
 to the caps of a memory index (MAX_LINES, MAX_BYTES): what does not fit is left out from the
-weakest end, with a line saying how many and that memory_read lists the topics.
+weakest end, with a line saying how many and that memory_read lists the topics. The runner
+records the entries a turn's section lists (`listed`), which the owner sees per agent.
 """
 
 from __future__ import annotations
@@ -81,18 +82,24 @@ def line(entry: Entry) -> str:
     return f"{text}: {summary}" if summary else text
 
 
+def listed(entries: Sequence[Entry]) -> list[Entry]:
+    """The entries the section lists: the strongest that fit its caps."""
+    kept: list[Entry] = []
+    size = len(HEADER.encode())
+    for entry in entries:
+        text = line(entry)
+        if len(kept) == MAX_LINES or size + len(text.encode()) + 1 > MAX_BYTES:
+            break
+        kept.append(entry)
+        size += len(text.encode()) + 1
+    return kept
+
+
 def section(entries: Sequence[Entry]) -> str:
     """The Memory section of a system prompt; "" when there is nothing to remember."""
     if not entries:
         return ""
-    lines: list[str] = []
-    size = len(HEADER.encode())
-    for entry in entries:
-        text = line(entry)
-        if len(lines) == MAX_LINES or size + len(text.encode()) + 1 > MAX_BYTES:
-            break
-        lines.append(text)
-        size += len(text.encode()) + 1
+    lines = [line(entry) for entry in listed(entries)]
     left = len(entries) - len(lines)
     if left:
         noun = "entry" if left == 1 else "entries"

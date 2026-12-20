@@ -13,7 +13,7 @@ from .. import capabilities, config, git, launch, notify, settings
 from ..models import MESSAGE, Agent, Project, RunStatus, Usage
 from ..store import Store
 from ..timeline import AgentRuns
-from . import compaction
+from . import compaction, memories
 
 
 class Facade(Protocol):
@@ -108,7 +108,8 @@ def view(
     A compaction run is never `last_run` nor the status (see agent_state); with
     `detail`, `last_compaction` is the latest one that ended (id, status, result, error,
     ended_at, automatic), `last_run.kind` is `message` or `notification`, and `compact_refusal`
-    says why `compact` is not possible now (null: it is).
+    says why `compact` is not possible now (null: it is). With `detail`, `memory` is the
+    memory entries its latest turn was given (memories.received: run and entries).
     """
     timeline = AgentRuns.read(orch.store, agent.id)
     runs, compactions, usage = timeline.runs, timeline.compactions, timeline.usage
@@ -174,6 +175,7 @@ def view(
         view["model_override"] = agent.model
         view["effort_override"] = agent.effort
         view["skills"] = json.loads(agent.skills) if agent.skills is not None else None
+        view["memory"] = memories.received(timeline.meta)
         if mark := orch.store.archived(agent.project).get(agent.id):
             view["archived"] = mark
         meta = timeline.meta

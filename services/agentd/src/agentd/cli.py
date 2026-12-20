@@ -1299,10 +1299,31 @@ def memory_list(
     scope: ScopeOption = None,
     type: TypeOption = None,
     all: AllOption = False,
+    agent: Annotated[
+        str | None,
+        typer.Option("--agent", help="The entries this agent's latest turn was given instead."),
+    ] = None,
 ) -> None:
     """List memory entries by scope (the group's help says how they are marked)."""
-    if not ctx.invoked_subcommand:
+    if ctx.invoked_subcommand:
+        return
+    if agent is None:
         memory_rows(project, scope, type, None, all)
+        return
+    if project or scope or type or all:
+        raise fail("--agent cannot be combined with --project, --scope, --type or --all")
+    got = board_fail(lambda: orch().memory_received(agent))
+    if got["run"] is None:
+        typer.echo(f"no turn of {agent} has recorded its memory yet")
+        return
+    count = len(got["entries"])
+    typer.echo(
+        f"run {got['run']} of {agent} was given {count} memory entr{'y' if count == 1 else 'ies'}"
+    )
+    for entry in got["entries"]:
+        typer.echo(
+            f"  {entry.get('scope')}  {entry.get('file')}#{entry.get('id')}: {entry.get('title')}"
+        )
 
 
 @memory_app.command("search")

@@ -162,7 +162,8 @@ CREATE TABLE IF NOT EXISTS run_meta (
     checked INTEGER NOT NULL DEFAULT 0,
     auto INTEGER NOT NULL DEFAULT 0,
     stopping INTEGER NOT NULL DEFAULT 0,
-    capabilities TEXT
+    capabilities TEXT,
+    memory TEXT
 );
 -- Archived agents: hidden from the default listings, everything else kept. Its own table
 -- for the same reasons as run_usage. A row whose restored_at is set is no longer archived
@@ -402,6 +403,9 @@ RUN_META_ADDED = (
     # What the turn had of the capabilities, JSON {"on": [...], "skipped": {"<name>": why}},
     # written when it starts (runner.py); NULL: not recorded (older code, not started yet).
     ("capabilities", "TEXT"),
+    # The memory entries the turn's Memory section listed, JSON [{"scope", "id", "file",
+    # "title"}], written when it starts (runner.memory_section); NULL: not recorded.
+    ("memory", "TEXT"),
 )
 # agents columns added after its first version, in the order of SCHEMA's CREATE TABLE (a
 # rebuild copies the rows with SELECT *): effort, provider_sessions (Store.move_provider),
@@ -632,6 +636,7 @@ class RunMeta:
     auto: int = 0  # 1: an automatic compaction
     stopping: int = 0  # 1: a stop signalled its runner
     capabilities: str | None = None  # JSON: what the turn had (runner.note_capabilities)
+    memory: str | None = None  # JSON: the memory entries it was given (runner.memory_section)
     known: bool = True  # False: queued by code from before run metadata
 
     @classmethod
@@ -1295,6 +1300,14 @@ class Store:
         with self._conn() as conn:
             conn.execute(
                 "UPDATE run_meta SET capabilities = ? WHERE run_id = ?", (json.dumps(data), run_id)
+            )
+
+    def set_run_memory(self, run_id: int, entries: list[dict[str, str]]) -> None:
+        """Record the memory entries the run's turn was given (a run without a run_meta row,
+        queued by older code, keeps none)."""
+        with self._conn() as conn:
+            conn.execute(
+                "UPDATE run_meta SET memory = ? WHERE run_id = ?", (json.dumps(entries), run_id)
             )
 
     def meta_of(self, agent_id: str) -> dict[int, RunMeta]:
