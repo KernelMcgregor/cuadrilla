@@ -25,3 +25,7 @@ export function taskLeadOf<A extends TaskAgent>(agents: A[], agentId: string): A
 /** The name of the lead that works an issue, which Assign to agent gives it: the Issues panel
  *  finds an issue's task by it. */
 export const taskName = (number: number) => `issue-${number}`;
+
+/** The name of the lead that reviews a pull request, which Review with agents gives it: the
+ *  Pull request panel finds a request's review by it. */
+export const reviewName = (number: number) => `review-${number}`;

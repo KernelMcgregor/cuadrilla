@@ -201,6 +201,46 @@ describe("GitLabForge merge requests", () => {
   });
 });
 
+describe("GitLabForge reviews", () => {
+  const HEAD = "5".repeat(40);
+
+  it("posts each comment as a discussion at the reviewed version, then the body, then the approval", async () => {
+    const submitted = await forge("reviews", "submitReview").submitReview(REPO, 7, {
+      event: "APPROVE",
+      body: "Looks good apart from the contrast.",
+      comments: [{ path: "src/themes.ts", line: 12, body: "Check the contrast here." }],
+      commitSha: HEAD,
+    });
+    expect(submitted).toEqual({ url: MR_URL });
+    expect(fake?.requests.map((r) => r.url.replace(`${API}/projects/my-group%2Fmy-app/merge_requests/7`, ""))).toEqual([
+      "",
+      "/versions",
+      "/discussions",
+      "/notes",
+      "/approve",
+    ]);
+  });
+
+  it("refuses to request changes before posting anything", async () => {
+    const review = { event: "REQUEST_CHANGES" as const, body: "No.", comments: [], commitSha: HEAD };
+    await expect(forge().submitReview(REPO, 7, review)).rejects.toBeInstanceOf(ForgeUnsupportedError);
+    expect(fake?.requests).toEqual([]);
+  });
+
+  it("posts nothing when the comments' head is not a version of the merge request", async () => {
+    const review = {
+      event: "COMMENT" as const,
+      body: "Comments.",
+      comments: [{ path: "src/themes.ts", line: 12, body: "Here." }],
+      commitSha: "9".repeat(40),
+    };
+    await expect(forge("reviews", "submitReviewAtUnknownHead").submitReview(REPO, 7, review)).rejects.toThrow(
+      /no version at 9{40}/,
+    );
+    expect(fake?.requests.every((r) => r.method === "GET")).toBe(true);
+  });
+});
+
 describe("GitLabForge review threads", () => {
   it("lists resolvable discussions as threads with their positions", async () => {
     const threads = await forge("threads", "listReviewThreads").listReviewThreads(REPO, 7);

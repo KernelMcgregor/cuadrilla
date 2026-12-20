@@ -311,6 +311,27 @@ from the Tasks panel or a badge on the graph.
   usernames `coderabbitai` and those in `OPENFLEET_GITLAB_BOTS` (comma-separated, read when the
   app starts).
 
+### Review requests
+
+**Review requests**, at the top of the panel, lists a project's open pull or merge requests
+that wait for your review: those on which you are still a requested reviewer. It is open when
+no agent is selected, and folded otherwise. With several projects, a menu picks the project.
+
+**Review with agents** gives one of them a first pass by the read-only `review-pr` team
+([workflows.md](../../docs/workflows.md#built-in-workflows)):
+
+1. The pull request is read again; one that is no longer open is refused.
+2. Its head is fetched from `origin` (`pull/<N>/head` on GitHub, `merge-requests/<N>/head` on
+   GitLab), which works for a fork's too. If the commit the host names isn't there, because it
+   moved meanwhile, nothing starts and the panel says to try again.
+3. The lead `review-<N>` starts in a worktree of its own at that commit, and its session opens.
+   The pull request's title and description reach it as untrusted data. It is asked to change
+   nothing, post nothing, and end with the review as one JSON block: a summary, a verdict
+   (comment, approve or request changes) and comments on lines of the new files.
+
+A request whose review has started shows **Open review** instead. Nothing is posted to the
+host from here.
+
 ### Sending review threads to the lead
 
 **Send to agent** on an unresolved thread, or **Send all unresolved (N)** for every unresolved

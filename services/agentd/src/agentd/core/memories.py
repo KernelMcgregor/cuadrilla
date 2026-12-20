@@ -117,7 +117,8 @@ def memory_entry(orch: Facade, project: str | None, scope: str, entry_id: str) -
 def memory_edit(
     orch: Facade, project: str | None, scope: str, entry_id: str, changes: dict[str, Any]
 ) -> dict[str, Any]:
-    """Changes title, body, type, paths or expires (an ISO date, or "" or None to clear)."""
+    """Changes title, body, type, paths, expires (an ISO date, or "" or None to clear) or
+    global (True or False, a user entry only)."""
     if "expires" in changes and isinstance(changes["expires"], str):
         changes = {**changes, "expires": _date(changes["expires"])}
     return _apply(orch, project, scope, entry_id, memory.edit, changes)

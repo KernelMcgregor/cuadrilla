@@ -25,6 +25,12 @@ import { fixSpawnHelper, terminalDeps } from "./pty";
 import { previewDeps } from "./previewViews";
 import { PreviewManager, type Rect, type Size } from "./previews";
 import { recordedForge } from "./recordedForge";
+import {
+  ReviewRequestReader,
+  type ReviewRequestsResult,
+  startReview,
+  type StartReviewResult,
+} from "./reviews";
 import { ServiceSupervisor } from "./service";
 import { serviceSettings } from "./settings";
 import { agentdDeps, homeDigest, runGit, systemDeps } from "./system";
@@ -326,6 +332,26 @@ async function main(): Promise<void> {
         base: textOrNull(base),
         workflow: textOrNull(workflow),
       });
+    },
+  );
+  // The project's pull requests that wait for the user's review, and Review with agents: the
+  // pull request's head fetched and the read-only review team started on it.
+  const reviewRequests = new ReviewRequestReader({ run: runGit, forge, now: Date.now });
+  ipcMain.handle(
+    "git:reviewRequests",
+    async (_event, project: unknown): Promise<ReviewRequestsResult> => {
+      const found = isText(project) ? findProject(liveState, project) : null;
+      if (found === null) return { ok: false, error: `no project ${String(project)}` };
+      return reviewRequests.read(found.path);
+    },
+  );
+  ipcMain.handle(
+    "git:startReview",
+    async (_event, project: unknown, number: unknown): Promise<StartReviewResult> => {
+      const found = isText(project) ? findProject(liveState, project) : null;
+      if (found === null) return { ok: false, error: `no project ${String(project)}` };
+      if (!issueNumber(number)) return { ok: false, error: "git:startReview needs a number" };
+      return startReview(assignDeps, found.path, project as string, number);
     },
   );
   // The pull request of an agent's task: its project and branch come from the live state, so

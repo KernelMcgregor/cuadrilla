@@ -11,10 +11,12 @@ import type {
   Label,
   NewIssue,
   NewPullRequest,
+  NewReview,
   PullRequest,
   PullRequestQuery,
   RepoRef,
   ReviewThread,
+  SubmittedReview,
   User,
 } from "../types.js";
 import { GitLabClient } from "./client.js";
@@ -174,6 +176,49 @@ export class GitLabForge implements Forge {
     });
   }
 
+  /**
+   * GitLab has no review object: a discussion for each comment, placed in the version whose head
+   * is `commitSha`, then a note for the body, then an approval. It has no request for changes,
+   * which is refused before anything is posted.
+   */
+  async submitReview(repo: RepoRef, number: number, review: NewReview): Promise<SubmittedReview> {
+    if (review.event === "REQUEST_CHANGES") {
+      throw new ForgeUnsupportedError("gitlab", "requesting changes in a review (comment or approve instead)");
+    }
+    const path = `${project(repo)}/merge_requests/${number}`;
+    const [mr, versions] = await Promise.all([
+      this.rawMergeRequest(repo, number),
+      this.api.request<RawVersion[]>("GET", `${path}/versions`),
+    ]);
+    const version = versions.find((v) => v.head_commit_sha === review.commitSha);
+    if (review.comments.length > 0 && !version) {
+      throw new Error(`Merge request !${number} has no version at ${review.commitSha}`);
+    }
+    for (const comment of review.comments) {
+      await this.api.request("POST", `${path}/discussions`, {
+        body: {
+          body: comment.body,
+          position: {
+            position_type: "text",
+            base_sha: version?.base_commit_sha,
+            start_sha: version?.start_commit_sha,
+            head_sha: version?.head_commit_sha,
+            old_path: comment.path,
+            new_path: comment.path,
+            new_line: comment.line,
+          },
+        },
+      });
+    }
+    if (review.body.trim() !== "") {
+      await this.api.request("POST", `${path}/notes`, { body: { body: review.body } });
+    }
+    if (review.event === "APPROVE") {
+      await this.api.request("POST", `${path}/approve`, { body: { sha: review.commitSha } });
+    }
+    return { url: mr.web_url };
+  }
+
   // -- review threads ---------------------------------------------------------------------------
 
   async listReviewThreads(repo: RepoRef, number: number): Promise<ReviewThread[]> {
@@ -281,6 +326,12 @@ export class GitLabForge implements Forge {
       }),
     );
   }
+}
+
+interface RawVersion {
+  head_commit_sha: string;
+  base_commit_sha: string;
+  start_commit_sha: string;
 }
 
 /** A project by its full path, URL-encoded as GitLab wants (`my-group%2Fmy-app`). */

@@ -1806,6 +1806,34 @@ button {
   opacity: 0.7;
 }
 
+/* Review requests: the pull requests that wait for the user's review, above the task's. */
+.pr-requests {
+  margin: 8px;
+}
+
+.pr-requests > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.pr-requests .error {
+  color: var(--bad);
+}
+
+.pr-request-list {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pr-request-list li {
+  padding: 4px 0;
+}
+
+.pr-request-list .number {
+  color: var(--muted);
+}
+
 .pr .error {
   margin: 0;
   color: var(--bad);

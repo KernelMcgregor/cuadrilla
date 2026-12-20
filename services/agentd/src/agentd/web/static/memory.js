@@ -1,7 +1,8 @@
 'use strict';
 // The memory dialog (index.html #memoryDialog): the user memory and one project's project and
-// private memory, from /api/memory (web/memory_api.py), with the stale and conflict flags; edit
-// an entry in #memoryEntryDialog, mark it still valid, or delete it after a confirmation.
+// private memory, from /api/memory (web/memory_api.py), with the stale and conflict flags and
+// the global mark; edit an entry in #memoryEntryDialog (a user entry can be made global), mark it
+// still valid, or delete it after a confirmation.
 // app.js opens it through window.MemoryDialog.open(project); it uses only these helpers of
 // app.js, at call time: $, el, button, call, toast, confirmDialog, openDialog, options.
 (() => {
@@ -57,6 +58,11 @@
       button('ghost icon', 'pencil', '', () => edit(entry), 'Edit'),
       button('ghost icon', 'trash', '', () => remove(entry), 'Delete'));
     head.append(el('span', 'chip', entry.scope), el('span', 'title', entry.title));
+    if (entry.global) {
+      const chip = el('span', 'chip', 'global');
+      chip.title = 'Wins over the project’s and the private entries on the same subject';
+      head.append(chip);
+    }
     for (const flag of entry.flags) {
       const [label, help] = FLAGS[flag] || [flag, ''];
       const chip = el('span', `chip flag flag-${flag}`, label);
@@ -86,12 +92,16 @@
     form.elements.body.value = entry.body;
     form.elements.paths.value = entry.paths || '';
     form.elements.expires.value = entry.expires || '';
+    form.querySelector('[data-global]').hidden = entry.scope !== 'user';
+    form.elements.global.checked = entry.global;
     openDialog(box, async data => {
       const changes = {};
       for (const key of ['title', 'body', 'type', 'paths', 'expires']) {
         const value = data.get(key), old = entry[key] || '';
         if (value !== old) changes[key] = value;
       }
+      const global = data.get('global') === 'on';
+      if (entry.scope === 'user' && global !== entry.global) changes.global = global;
       if (Object.keys(changes).length) {
         await call('/api/memory/edit', { project, scope: entry.scope, id: entry.id, changes });
         toast('Memory entry saved');

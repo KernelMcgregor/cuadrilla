@@ -13,10 +13,12 @@ import type {
   Label,
   NewIssue,
   NewPullRequest,
+  NewReview,
   PullRequest,
   PullRequestQuery,
   RepoRef,
   ReviewThread,
+  SubmittedReview,
   User,
 } from "../types.js";
 import * as map from "./map.js";
@@ -186,6 +188,19 @@ export class GitHubForge implements Forge {
 
   async requestReview(repo: RepoRef, number: number, logins: string[]): Promise<void> {
     await this.octokit.rest.pulls.requestReviewers({ ...this.repo(repo), pull_number: number, reviewers: logins });
+  }
+
+  /** One review, its comments on the new side of the diff at `commitSha`. */
+  async submitReview(repo: RepoRef, number: number, review: NewReview): Promise<SubmittedReview> {
+    const { data } = await this.octokit.rest.pulls.createReview({
+      ...this.repo(repo),
+      pull_number: number,
+      commit_id: review.commitSha,
+      event: review.event,
+      body: review.body,
+      comments: review.comments.map((c) => ({ path: c.path, line: c.line, side: "RIGHT", body: c.body })),
+    });
+    return { url: data.html_url };
   }
 
   // -- review threads ---------------------------------------------------------------------------

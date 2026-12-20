@@ -469,7 +469,7 @@ div.folder > button.folder:hover { background: none; }
 .memory-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 10px; }
 .memory-filters .input { width: auto; padding: 6px 10px; font-size: 12.5px; }
 .memory-filters input[type="search"] { flex: 1; min-width: 140px; }
-.memory-filters .check { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
+.memory-filters .check, #memoryEntryDialog .check { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
 .list-item.memory-item { padding: 8px 10px; margin-bottom: 6px; }
 .memory-item.inactive { opacity: .65; }
 .memory-item .item-head .title { color: var(--text); font-size: 13.5px; font-weight: 500; overflow-wrap: anywhere; }
