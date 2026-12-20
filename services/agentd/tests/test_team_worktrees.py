@@ -87,6 +87,19 @@ def test_the_leads_explicit_choice_wins(orch: Orchestrator, project: str) -> Non
     assert reviewer.cwd == own.cwd
 
 
+def test_the_tasks_worktree_stays_the_first_within_one_second(
+    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("agentd.store.now", lambda: "2026-01-01T00:00:00+00:00")
+    lead = task(orch, project, "shared")
+    first = spawn(orch, project, lead, name="zz-worker")
+    spawn(orch, project, lead, name="aa-own", worktree=True)  # its id sorts before first's
+
+    joiner = spawn(orch, project, lead)
+
+    assert joiner.cwd == first.cwd
+
+
 def test_a_role_without_a_worktree_stays_in_the_checkout(orch: Orchestrator, project: str) -> None:
     lead = task(orch, project, "shared")
     spawn(orch, project, lead)

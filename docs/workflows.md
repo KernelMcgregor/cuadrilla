@@ -293,10 +293,13 @@ The built-in `default` turns every gate on, so a new Claude lead plans first.
 The task's `finish` sets how it ends, and the lead's `## Workflow` section states it:
 
 - `commits`: `lead` (the default; spec principle 6) has the lead commit the task's work. The
-  agents that share the lead's worktree may not: on Claude a `PreToolUse` hook refuses a Bash
-  command that runs `git commit`, and their system prompt tells them to leave their changes
-  for the lead. An agent in a worktree of its own commits on its own branch. `workers` lets
-  each agent commit its own work.
+  agents that share the lead's checkout may not, and in a `shared` task neither may the
+  agents in the task's worktree, the one that created it included: the lead, which works in
+  the main checkout, commits there with `git -C <task worktree>`, and its `## Workflow`
+  section names the path once the first worker has created it. On Claude a `PreToolUse` hook
+  refuses a Bash command of the refused agents that runs `git commit`, and their system
+  prompt tells them to leave their changes for the lead. An agent in a worktree of its own
+  commits on its own branch. `workers` lets each agent commit its own work.
 - `pr`: `true` (the default) has the lead open a pull request when the work is checked, after
   your approval if `gates.pr` asks for it; `false` has it report the checked work instead.
 - `curator`: `true` (the default) has the lead start the `curator` to record what the task

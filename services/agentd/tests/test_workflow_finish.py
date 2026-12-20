@@ -31,8 +31,15 @@ def claude(orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch) ->
     return project
 
 
-def finishing(orch: Orchestrator, project: str, provider: str = "fake", **finish: object) -> str:
-    """A lead (in the checkout) of the workflow `finishing` with this `finish`; its id."""
+def finishing(
+    orch: Orchestrator,
+    project: str,
+    provider: str = "fake",
+    worktrees: str | None = None,
+    **finish: object,
+) -> str:
+    """A lead (in the checkout) of the workflow `finishing` with this `finish` and
+    `team.worktrees`; its id."""
     folder = Path(orch.project(project).path) / ".agents" / "workflows"
     folder.mkdir(parents=True, exist_ok=True)
     data = {
@@ -40,6 +47,7 @@ def finishing(orch: Orchestrator, project: str, provider: str = "fake", **finish
         "description": "Finish to test.",
         "roles": {"lead": {"model": "opus"}, "worker": {"model": "sonnet"}},
         "gates": {"plan": False},
+        "team": {"worktrees": worktrees} if worktrees else {},
         "finish": finish,
     }
     (folder / "finishing.yaml").write_text(yaml.safe_dump(data))
@@ -121,6 +129,50 @@ def test_only_agents_in_the_leads_worktree_are_refused(orch: Orchestrator, proje
     assert refused(orch.store, orch.agent(shared.id))
     assert not refused(orch.store, orch.agent(own.id))
     assert not refused(orch.store, orch.agent(lead))
+
+
+def test_in_a_shared_worktree_only_the_lead_commits(orch: Orchestrator, project: str) -> None:
+    lead = finishing(orch, project, worktrees="shared", commits="lead")
+    host = orch.create_agent(project, parent_id=lead)  # creates the task's worktree
+    joiner = orch.create_agent(project, parent_id=lead)
+    own = orch.create_agent(project, parent_id=lead, worktree=True)
+
+    refused = task_workflow.commits_refused
+    assert host.owns_worktree and joiner.cwd == host.cwd
+    assert refused(orch.store, orch.agent(host.id))
+    assert refused(orch.store, orch.agent(joiner.id))
+    assert not refused(orch.store, orch.agent(own.id))
+    assert not refused(orch.store, orch.agent(lead))
+
+
+def test_in_a_shared_worktree_workers_commit_when_the_workflow_says_so(
+    orch: Orchestrator, project: str
+) -> None:
+    lead = finishing(orch, project, worktrees="shared", commits="workers")
+    host = orch.create_agent(project, parent_id=lead)
+    joiner = orch.create_agent(project, parent_id=lead)
+
+    assert not task_workflow.commits_refused(orch.store, orch.agent(host.id))
+    assert not task_workflow.commits_refused(orch.store, orch.agent(joiner.id))
+
+
+def test_the_leads_brief_names_the_shared_worktree_it_commits_in(
+    orch: Orchestrator, project: str
+) -> None:
+    lead = finishing(orch, project, worktrees="shared", commits="lead")
+
+    before = task_workflow.brief(orch.store, orch.agent(lead))
+    host = orch.create_agent(project, parent_id=lead)
+    after = task_workflow.brief(orch.store, orch.agent(lead))
+
+    assert (
+        "- Commits: you commit the task's work, in the task's worktree with `git -C` and its"
+        " path (the first worker you start creates it); the agents in it may not." in before
+    )
+    assert (
+        "- Commits: you commit the task's work, in the task's worktree with"
+        f" `git -C {host.cwd}`; the agents in it may not." in after
+    )
 
 
 def test_workers_commit_when_the_workflow_says_so(orch: Orchestrator, project: str) -> None:
