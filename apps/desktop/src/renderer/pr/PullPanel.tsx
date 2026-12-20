@@ -52,7 +52,7 @@ export function PullPanel() {
       {state !== null && (
         <ReviewRequests
           projects={projects}
-          archived={state.archived ?? []}
+          archived={state.archived}
           current={current}
           open={agentId === null}
         />
