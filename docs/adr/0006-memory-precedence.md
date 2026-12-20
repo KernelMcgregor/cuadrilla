@@ -40,5 +40,8 @@ In `services/agentd/src/agentd/memory_prompt.py`:
 - Two entries on one subject under different titles both reach the agent; the `[conflict]`
   mark does not catch them either.
 - An entry that loses is not in the prompt, nor in `memory_read`: the agent sees one answer.
-- Importing the indexes into `~/.claude/CLAUDE.md` and `.claude/rules/` for plain Claude Code
-  sessions (the optional part of issue #47) is left for later.
+- Plain Claude Code sessions import the raw indexes (issue #219): user memory from
+  `~/.claude/CLAUDE.md`, project and private memory from `.claude/rules/agents-memory.md`,
+  which states this order in words, and the index marks a global user entry. There the order
+  is an instruction the model follows, not code: Claude Code gives none between user and
+  project instructions ([agents.md](../agents.md#in-plain-claude-code)).

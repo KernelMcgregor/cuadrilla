@@ -179,6 +179,29 @@ topic)` returns a topic's entries in full; without a topic it lists the scope's 
 An agent without memory gets no section. Memory that cannot be read leaves the section out
 with a note in the agent's log, and the turn goes on.
 
+#### In plain Claude Code
+
+A plain Claude Code session reads the same memory through `@` imports, which every memory
+write adds:
+
+- **User memory:** a write to it appends an import of `~/.agents/memory/MEMORY.md` (an
+  absolute path when `ORCH_AGENTS_HOME` is outside your home) to `~/.claude/CLAUDE.md`, or
+  to `CLAUDE.md` in `CLAUDE_CONFIG_DIR`, with a line saying what it is. It is added once: a
+  line that is already that import, anywhere in the file, is kept where it is.
+- **Project and private memory:** a write to either writes `.claude/rules/agents-memory.md` in
+  the project. It imports `.agents/memory.local/MEMORY.md` and `.agents/memory/MEMORY.md`, and
+  says which memory wins on the same subject: private over project over user, unless a user
+  entry is marked global (the index shows `global` after its type). Commit it with the
+  project memory; a clone without private memory skips that import. The file is generated,
+  and says so: a memory write replaces it when it differs, edits to it included. A `.claude` or `.claude/rules` folder, or the file
+  itself, that is a symbolic link is left alone.
+
+Claude Code itself gives no order between user and project instructions, so the order is
+written into the rules file, and the session follows it as an instruction, not as code. Agents
+read the rules file too; it tells them to follow their Memory section instead (leaving it out
+of their turns is issue #289). A link that cannot be written leaves the memory written and
+the session without the import.
+
 ### Writing memory
 
 Nothing is saved to memory without your answer, and workers never write it.
