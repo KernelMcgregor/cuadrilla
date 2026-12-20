@@ -35,9 +35,12 @@ above the first entry) is kept as it is.
 `write` updates instead of appending: a body an active entry already holds only refreshes that
 entry's `last_validated`, and `replaces` supersedes the entry it names. It checks everything
 before it writes anything, and refuses (MemoryRefused) a topic name that is not a plain file
-name, a path a symbolic link takes elsewhere, and text that looks like a secret. `promote`
-writes a Candidate the owner confirmed (core/memories.py), superseding the active entry of
-the same title in that location that says something else.
+name, a path a symbolic link takes elsewhere, text that looks like a secret, and a one-line
+field with any line break `str.splitlines` splits on (U+2028 too), which could forge a field
+or a heading. `promote` writes a Candidate the owner confirmed (core/memories.py),
+superseding the active entry of the same title in that location that says something else. A
+candidate carries its provenance (PROVENANCES): text from an issue, a PR, a web page, a tool
+or another program is UNTRUSTED, the default, and `promote` refuses it unless `confirmed`.
 
 The owner's changes go through `edit` (in place, with the same checks), `validate` (the entry
 still holds) and `remove` (the only way an entry is deleted). `flags` marks what needs a look:
@@ -64,6 +67,12 @@ INDEX_MAX_LINES = 200
 INDEX_MAX_BYTES = 25 * 1024
 TYPES = ("preference", "feedback", "decision", "fact")
 ACTIVE, SUPERSEDED = "active", "superseded"
+# Where a candidate's text came from: the owner's own words, an agent's own finding, or text
+# anyone could have written (an issue, a PR, a review, a web page, a tool's output).
+OWNER, AGENT, UNTRUSTED = "owner", "agent", "untrusted"
+PROVENANCES = (OWNER, AGENT, UNTRUSTED)
+# Line breaks json.dumps leaves as they are and str.splitlines splits on: a `source` escapes them.
+UNESCAPED_BREAKS = {"\x85": "\\u0085", "\u2028": "\\u2028", "\u2029": "\\u2029"}
 TOPIC = re.compile(r"[a-z0-9][a-z0-9-]{0,63}\Z")
 TOPIC_RULE = (
     "lowercase letters, digits and '-', at most 64 characters, starting with a letter or digit"
@@ -132,7 +141,8 @@ class Entry:
 @dataclass(frozen=True)
 class Candidate:
     """An entry proposed for memory and not written: the lead or the owner decides. `topic`
-    and `paths` as `write` takes them; `promote` needs a topic."""
+    and `paths` as `write` takes them; `promote` needs a topic. `provenance`: one of
+    PROVENANCES, UNTRUSTED unless the proposer says otherwise."""
 
     title: str
     body: str
@@ -141,6 +151,7 @@ class Candidate:
     origin: str
     topic: str = ""
     paths: str | None = None
+    provenance: str = UNTRUSTED
 
 
 def root(scope: Scope, repo: Path | str | None) -> Path:
@@ -231,8 +242,12 @@ def write(
 
 def check(candidate: Candidate, today: dt.date | None = None) -> None:
     """Refuses (MemoryRefused) a candidate that `promote` would refuse for what it says: its
-    topic and fields. The location's state (the index caps, a symbolic link) is checked
-    only when it is written."""
+    topic, fields and provenance. The location's state (the index caps, a symbolic link) is
+    checked only when it is written."""
+    if candidate.provenance not in PROVENANCES:
+        raise MemoryRefused(
+            f"provenance {candidate.provenance!r}: use one of {', '.join(PROVENANCES)}"
+        )
     _check_topic(candidate.topic)
     _check(
         candidate.title.strip(), candidate.body.strip(), candidate.type,
@@ -241,15 +256,26 @@ def check(candidate: Candidate, today: dt.date | None = None) -> None:
 
 
 def promote(
-    scope: Scope, repo: Path | str | None, candidate: Candidate, today: dt.date | None = None
+    scope: Scope,
+    repo: Path | str | None,
+    candidate: Candidate,
+    today: dt.date | None = None,
+    *,
+    confirmed: bool = False,
 ) -> tuple[Entry, Entry | None]:
     """Writes the candidate to its topic in the location (`write`), superseding the active
     entry there whose title makes the same id but whose body differs: update on write, not a
     second answer beside the old one (build plan, Part 3.3). Returns (the entry as stored,
     the entry it superseded or None). Another entry of that title, or one in another
-    location, is left to `flags`."""
+    location, is left to `flags`. An UNTRUSTED candidate is refused unless `confirmed`: the
+    owner chose to keep it (build plan, Part 3.6)."""
     day = today or dt.date.today()
     check(candidate, day)
+    if candidate.provenance == UNTRUSTED and not confirmed:
+        raise MemoryRefused(
+            "a candidate from untrusted text needs the owner's confirmation: propose it on a"
+            " memory card"
+        )
     live = active(scope, repo, day)
     held = any(_norm(e.body) == _norm(candidate.body) for e in live)
     clash = (
@@ -447,8 +473,8 @@ def _check(
     if type not in TYPES:
         raise MemoryRefused(f"type {type!r}: use one of {', '.join(TYPES)}")
     one_line = {"title": title, "origin": origin, "paths": paths or ""}
-    for name, value in one_line.items():
-        if "\n" in value or "\r" in value:
+    for name, value in one_line.items():  # any break the parser splits on, U+2028 too
+        if len(f"{value}.".splitlines()) > 1:
             raise MemoryRefused(f"{name} must be one line")
     for name, value in {**one_line, "source": source, "body": body}.items():
         if SECRETS.search(value):
@@ -599,7 +625,7 @@ def _render(entry: Entry) -> str:
     fields = {
         "type": entry.type,
         "scope": entry.scope.value,
-        "source": json.dumps(entry.source, ensure_ascii=False),
+        "source": _one_line_json(entry.source),
         "origin": entry.origin,
         "created": entry.created.isoformat(),
         "last_validated": entry.last_validated.isoformat(),
@@ -610,6 +636,13 @@ def _render(entry: Entry) -> str:
     }
     meta = "".join(f"- {key}: {value}\n" for key, value in fields.items() if value is not None)
     return f"## {entry.id}: {entry.title}\n{meta}\n{entry.body}\n"
+
+
+def _one_line_json(text: str) -> str:
+    """`text` as a JSON string on one line, by str.splitlines too: json.dumps escapes the
+    control characters, and the breaks it leaves (UNESCAPED_BREAKS) are escaped here."""
+    quoted = json.dumps(text, ensure_ascii=False)
+    return re.sub("[\x85\u2028\u2029]", lambda m: UNESCAPED_BREAKS[m[0]], quoted)
 
 
 def _set_field(text: str, entry_id: str, key: str, value: str) -> str:

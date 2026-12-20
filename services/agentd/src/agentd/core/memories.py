@@ -11,6 +11,14 @@ their report's `memory` field (roles/worker.schema.json). The owner's answers to
 are proposed too, by the facade as it delivers them (`propose_answers`, build plan, Part 3.4):
 an entry confirmed from one keeps the question from being asked again (decisions.ask).
 
+Each candidate says where its text came from (memory.PROVENANCES; build plan, Part 3.6): the
+owner's words, an agent's own finding, or untrusted text (an issue, a PR, a web page, a
+tool's output), the default. Only the service marks text as the owner's (propose_answers): an
+agent proposes `agent` or `untrusted` (PROPOSABLE), and its label is only as honest as it
+is, so an `agent` card names who quotes. An untrusted card says so and carries no
+recommendation, so the text cannot argue for itself; only the owner's answer writes it
+(memory.promote's `confirmed`), and the entry's origin records it.
+
 An entry is named by its scope and id: ids are unique within one location only. A refusal or an
 unknown entry is an OrchestratorError.
 """
@@ -43,6 +51,8 @@ CHOICES: dict[str, Scope | None] = {
     DONT_REMEMBER: None,
 }
 CANDIDATE_FIELDS = ("title", "body", "type", "source", "topic", "paths")
+UNTRUSTED_ORIGIN = "from untrusted text"  # added to the origin of an entry kept from one
+PROPOSABLE = (memory.AGENT, memory.UNTRUSTED)  # the provenances an agent may give
 ANSWERS_TOPIC = "answers"  # the topic file of the owner's answers (propose_answers)
 ANSWER_TITLE_CHARS = 100
 LOG_LINE_CHARS = 200  # a run's note in the daily log (log_run)
@@ -140,17 +150,18 @@ def memory_read(orch: Facade, agent_id: str | None, scope: str, topic: str = "")
 
 def propose_memory(orch: Facade, agent_id: str, fields: dict[str, Any]) -> Decision:
     """Records a memory card for the candidate in `fields`: CANDIDATE_FIELDS (`paths`
-    optional) and `recommendation` (optional: the choice the agent would make, and why).
-    memory's own checks run first, so a candidate that could not be written is refused now.
-    Only a lead or the orchestrator proposes; a card without a project offers All projects
-    and Don't remember only."""
+    optional), `provenance` (optional, one of PROPOSABLE, untrusted when left out) and
+    `recommendation` (optional: the choice the agent would make, and why; dropped for
+    untrusted text). memory's own checks run first, so a candidate that could not be written
+    is refused now. Only a lead or the orchestrator proposes; a card without a project offers
+    All projects and Don't remember only."""
     agent = orch.agent(agent_id)
     if agent.project is not None and not access.is_lead(orch, agent):
         raise OrchestratorError(
             "workers never write memory: list memory candidates in your report's `memory`"
             " field, and your lead decides what to propose"
         )
-    unknown = sorted(set(fields) - {*CANDIDATE_FIELDS, "recommendation"})
+    unknown = sorted(set(fields) - {*CANDIDATE_FIELDS, "provenance", "recommendation"})
     if unknown:
         raise OrchestratorError(f"unknown fields: {', '.join(unknown)}")
     texts = {key: fields.get(key) for key in CANDIDATE_FIELDS}
@@ -159,6 +170,12 @@ def propose_memory(orch: Facade, agent_id: str, fields: dict[str, Any]) -> Decis
     if not isinstance(texts["paths"], str | None):
         raise OrchestratorError("paths must be text")
     texts["paths"] = (texts["paths"] or "").strip() or None
+    texts["provenance"] = fields.get("provenance") or memory.UNTRUSTED
+    if texts["provenance"] not in PROPOSABLE:
+        raise OrchestratorError(
+            f"provenance {texts['provenance']!r}: use {' or '.join(PROPOSABLE)}; only the"
+            " owner's answers are marked as the owner's words"
+        )
     candidate = _candidate(texts, f"proposed by {agent.id}")
     try:
         memory.check(candidate)
@@ -167,13 +184,14 @@ def propose_memory(orch: Facade, agent_id: str, fields: dict[str, Any]) -> Decis
     options = [
         label for label, scope in CHOICES.items() if agent.project or scope in (Scope.USER, None)
     ]
+    trusted = candidate.provenance != memory.UNTRUSTED
     try:
         return decisions.record(
             orch.store,
             agent,
-            _question(candidate),
+            _question(candidate, agent.id),
             options,
-            fields.get("recommendation") or None,
+            (fields.get("recommendation") or None) if trusted else None,
             kind=KIND,
             candidate=texts,
         )
@@ -202,6 +220,8 @@ def prepare(orch: Facade, decision: Decision, agent: Agent, given: Any) -> tuple
     if scope is None:
         return choice, Delivery(f"{asked}\nAnswer: {choice}: nothing was saved.")
     origin = texts.get("origin") or f"owner, decision #{decision.id}, proposed by {agent.id}"
+    if _provenance(texts) == memory.UNTRUSTED:
+        origin = f"{origin}, {UNTRUSTED_ORIGIN}"
     candidate = _candidate(texts, origin)
     repo = orch.project(agent.project).path if agent.project else None
     delivery = Delivery(asked)
@@ -209,7 +229,8 @@ def prepare(orch: Facade, decision: Decision, agent: Agent, given: Any) -> tuple
     # No undo: if sending fails, the card opens again but the entry stays; answering again
     # is harmless, as promote only refreshes an entry that already says the same.
     def apply() -> None:  # the message names the entry, known once it is written
-        stored, gone = memory.promote(scope, repo, candidate)
+        # The owner's answer is the confirmation untrusted text needs.
+        stored, gone = memory.promote(scope, repo, candidate, confirmed=True)
         also = f" (supersedes {gone.file}#{gone.id})" if gone else ""
         delivery.message = (
             f"{asked}\nAnswer: {choice}: saved as {scope} memory {stored.file}#{stored.id}{also}."
@@ -222,7 +243,8 @@ def prepare(orch: Facade, decision: Decision, agent: Agent, given: Any) -> tuple
 def propose_answers(orch: Facade, decision: Decision) -> list[Decision]:
     """After the owner answered a question decision: a memory card for each of its questions,
     for the agent that asked (title and source the question, body the answer, type
-    `decision`, topic ANSWERS_TOPIC, origin `owner, decision #N`). Left out: an answer that
+    `decision`, topic ANSWERS_TOPIC, origin `owner, decision #N`, provenance the owner's).
+    Left out: an answer that
     memory would refuse (a secret, a line that starts an entry), and a question an active
     entry already answers (decisions.remembered_answer). Raises nothing for them: the answer
     is delivered either way."""
@@ -249,6 +271,7 @@ def propose_answers(orch: Facade, decision: Decision) -> list[Decision]:
             "source": question,
             "topic": ANSWERS_TOPIC,
             "paths": None,
+            "provenance": memory.OWNER,
         }
         candidate = _candidate(texts, origin)
         try:
@@ -308,15 +331,28 @@ def _note(run: Run) -> str:
 def _candidate(texts: dict[str, Any], origin: str) -> Candidate:
     return Candidate(
         texts["title"], texts["body"], texts["type"], texts["source"], origin,
-        texts["topic"], texts.get("paths"),
+        texts["topic"], texts.get("paths"), _provenance(texts),
     )  # fmt: skip
 
 
-def _question(candidate: Candidate) -> str:
-    """The card's question: the candidate and the owner's words it came from, within the
-    decision's limit."""
+def _provenance(texts: dict[str, Any]) -> str:
+    """A card's provenance. A card recorded before cards had one: the owner's for an answer
+    (propose_answers, the only cards with an origin), else untrusted."""
+    if texts.get("provenance"):
+        return texts["provenance"]
+    return memory.OWNER if texts.get("origin") else memory.UNTRUSTED
+
+
+def _question(candidate: Candidate, agent_id: str) -> str:
+    """The card's question: the candidate and the words it came from, said as what they are
+    (the owner's, the agent's or untrusted), within the decision's limit."""
     title, quote = fit_line(candidate.title, 100), fit_line(candidate.source, 160)
-    head = f'Remember "{title}"? From your words "{quote}":'
+    said = {
+        memory.OWNER: "From your words",
+        memory.AGENT: f"{agent_id} quotes",
+        memory.UNTRUSTED: "From untrusted text (an issue, a PR, a web page or a tool), check it:",
+    }[candidate.provenance]
+    head = f'Remember "{title}"? {said} "{quote}":'
     return f"{head} {fit_line(candidate.body, decisions.QUESTION_CHARS - len(head) - 1)}"
 
 
