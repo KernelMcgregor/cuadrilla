@@ -6,7 +6,7 @@ import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Dictation, HOLD_MS, joinSpoken } from "../src/renderer/dictation/Dictation";
-import { fakeDictation, type FakeDictation } from "./fixtures/dictation";
+import { fakeDictation, type FakeDictation, MODEL_BYTES } from "./fixtures/dictation";
 
 // The microphone: what the button started, and the PCM a test makes it send.
 const microphone = vi.hoisted(() => ({
@@ -169,19 +169,82 @@ describe("Dictation", () => {
     await tap("Dictate");
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Cancel" }));
-    expect(screen.queryByRole("group", { name: "Deepgram API key" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Dictation settings" })).toBeNull();
 
     dictation.key = "dg-old";
     dictation.failStart = new Error("Couldn't reach Deepgram, or it refused the API key.");
     await tap("Dictate");
-    await user.click(await screen.findByRole("button", { name: "Change key" }));
-    await user.click(screen.getByRole("button", { name: "Forget key" }));
+    await user.click(await screen.findByRole("button", { name: "Dictation settings" }));
+    await user.click(await screen.findByRole("button", { name: "Forget key" }));
     expect(dictation.key).toBeNull();
 
     await tap("Dictate");
     const field = await screen.findByLabelText("Deepgram API key", { selector: "input" });
     await user.type(field, "{Escape}");
-    expect(screen.queryByRole("group", { name: "Deepgram API key" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Dictation settings" })).toBeNull();
+  });
+
+  it("dictates on this machine once chosen, with no key and no form", async () => {
+    dictation.key = null;
+    dictation.engine = "local";
+    dictation.server = "/opt/homebrew/bin/whisper-server";
+    dictation.model = true;
+    show();
+    await tap("Dictate");
+    await waitFor(() => expect(dictation.started).toEqual(["d-1"]));
+    expect(screen.queryByRole("group", { name: "Dictation settings" })).toBeNull();
+  });
+
+  it("sets up dictation on this machine: whisper.cpp, then the model's download", async () => {
+    dictation.key = null;
+    show();
+    await tap("Dictate");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("radio", { name: "On this machine" }));
+    expect(screen.getByText(/brew install whisper-cpp/)).toBeTruthy();
+    const dictate = screen.getByRole("button", { name: "Dictate on this machine" });
+    expect((dictate as HTMLButtonElement).disabled).toBe(true);
+
+    dictation.server = "/usr/local/bin/whisper-server";
+    await user.click(screen.getByRole("button", { name: "Check again" }));
+    await user.click(await screen.findByRole("button", { name: "Download the speech model (148 MB)" }));
+    act(() => dictation.downloaded(MODEL_BYTES / 2));
+    expect(screen.getByRole("status").textContent).toContain("50%");
+    await act(async () => dictation.finishDownload());
+    await waitFor(() => expect((dictate as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.queryByRole("status")).toBeNull();
+
+    await user.click(dictate);
+    expect(dictation.engine).toBe("local");
+    await waitFor(() => expect(dictation.started).toEqual(["d-1"]));
+  });
+
+  it("says why the model's download failed, and offers it again", async () => {
+    dictation.engine = "local";
+    dictation.server = "/usr/local/bin/whisper-server";
+    show();
+    await tap("Dictate");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /Download the speech model/ }));
+    await act(async () => dictation.finishDownload("Couldn't download the speech model."));
+    expect((await screen.findByRole("alert")).textContent).toContain("Couldn't download");
+    expect(screen.getByRole("button", { name: /Download the speech model/ })).toBeTruthy();
+    expect(dictation.model).toBe(false);
+  });
+
+  it("opens the settings on a right-click, and goes back to Deepgram with the key it keeps", async () => {
+    dictation.engine = "local";
+    show();
+    fireEvent.contextMenu(mic("Dictate"));
+    const user = userEvent.setup();
+    const deepgram = await screen.findByRole("radio", { name: "Deepgram" });
+    expect((screen.getByRole("radio", { name: "On this machine" }) as HTMLInputElement).checked).toBe(true);
+    await user.click(deepgram);
+    expect(screen.getByText(/A key is kept/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Save and dictate" }));
+    expect(dictation.engine).toBe("deepgram");
+    expect(dictation.key).toBe("dg-secret-123");
+    await waitFor(() => expect(dictation.started).toEqual(["d-1"]));
   });
 
   it("says why it couldn't start, and lets the microphone go", async () => {
