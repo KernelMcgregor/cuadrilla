@@ -9,6 +9,11 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- Plain Claude Code sessions read memory too. A memory write imports the user index into
+  `~/.claude/CLAUDE.md` and the project's indexes into `.claude/rules/agents-memory.md`, which
+  says which memory wins; a global user entry is marked `global` in the index
+  ([docs/agents.md](docs/agents.md#in-plain-claude-code)).
+
 - An Issues panel in the desktop app. It shows a project's open issues, grouped by milestone or
   by label, and filters them to the ones assigned to you, the ones an agent may take, or the
   ones that aren't blocked. Each issue shows the open issues blocking it, its task, the task's

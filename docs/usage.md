@@ -463,7 +463,9 @@ over user ([agents.md](agents.md#memory)). New entries come from agents' proposa
 decisions where you choose this project, all projects, private or don't remember
 ([agents.md](agents.md#writing-memory)). A user entry with the line `- global: true` in its
 topic file wins over the project's and the private entries on the same subject; only user
-entries can be global.
+entries can be global. A plain Claude Code session reads memory too, through imports that
+memory writes add to `~/.claude/CLAUDE.md` and `.claude/rules/agents-memory.md`
+([agents.md](agents.md#in-plain-claude-code)).
 
 ### Settings and roles
 

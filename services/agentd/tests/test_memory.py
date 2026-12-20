@@ -75,6 +75,85 @@ def test_project_memory_is_not_ignored(repo: Path) -> None:
     assert not (memory.root(Scope.PROJECT, repo) / ".gitignore").exists()
 
 
+# Links for plain Claude Code
+
+
+def test_user_write_imports_the_index_once(tmp_path: Path) -> None:
+    claude_md = tmp_path / "claude" / "CLAUDE.md"  # conftest's CLAUDE_CONFIG_DIR
+    claude_md.parent.mkdir()
+    claude_md.write_text("Answer in English.")
+    write(None, Scope.USER)  # type: ignore[arg-type]
+    write(None, Scope.USER, title="Tabs", body="Indent with tabs.")
+    index = tmp_path / "agents" / "memory" / "MEMORY.md"  # outside home: an absolute path
+    assert claude_md.read_text() == (
+        f"Answer in English.\n\n{memory.USER_IMPORT_NOTE}\n\n@{index}\n"
+    )
+    assert not memory.link(Scope.USER, None)
+
+
+def test_user_import_kept_where_the_owner_moved_it(tmp_path: Path) -> None:
+    index = tmp_path / "agents" / "memory" / "MEMORY.md"
+    claude_md = tmp_path / "claude" / "CLAUDE.md"
+    claude_md.parent.mkdir()
+    claude_md.write_text(f"# Mine\n  @{index}\nMore rules.\n")
+    write(None, Scope.USER)  # type: ignore[arg-type]
+    assert claude_md.read_text() == f"# Mine\n  @{index}\nMore rules.\n"
+
+
+def test_user_import_uses_home_when_the_index_is_under_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert memory.link(Scope.USER, None)
+    assert (tmp_path / "claude" / "CLAUDE.md").read_text() == (
+        f"{memory.USER_IMPORT_NOTE}\n\n@~/agents/memory/MEMORY.md\n"
+    )
+
+
+@pytest.mark.parametrize("scope", [Scope.PROJECT, Scope.PRIVATE])
+def test_repo_write_renders_the_rules_file(repo: Path, scope: Scope) -> None:
+    write(repo, scope)
+    rules = repo / ".claude" / "rules" / "agents-memory.md"
+    assert rules.read_text() == memory.RULES_TEXT
+    assert not memory.link(scope, repo)  # unchanged: not written again
+    rules.write_text("edited by hand")
+    assert memory.link(scope, repo)
+    assert rules.read_text() == memory.RULES_TEXT
+
+
+def test_rules_file_imports_resolve_to_the_indexes(repo: Path) -> None:
+    write(repo, Scope.PROJECT)
+    write(repo, Scope.PRIVATE)
+    rules = repo / memory.RULES
+    imports = [line[1:] for line in rules.read_text().splitlines() if line.startswith("@")]
+    assert [(rules.parent / path).resolve() for path in imports] == [
+        (memory.root(scope, repo) / memory.INDEX_NAME).resolve()
+        for scope in (Scope.PRIVATE, Scope.PROJECT)
+    ]
+
+
+@pytest.mark.parametrize("link", [".claude", ".claude/rules", ".claude/rules/agents-memory.md"])
+def test_symlinked_rules_path_is_skipped(repo: Path, tmp_path: Path, link: str) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    target = outside / "f.md" if link.endswith(".md") else outside
+    parent = (repo / link).parent
+    parent.mkdir(parents=True, exist_ok=True)
+    (repo / link).symlink_to(target)
+    write(repo)  # the memory is written all the same
+    assert memory.index_text(Scope.PROJECT, repo)
+    assert not any(outside.iterdir())
+
+
+def test_global_user_entry_is_marked_in_the_index() -> None:
+    entry = write(None, Scope.USER)  # type: ignore[arg-type]
+    memory.edit(Scope.USER, None, entry.id, {"global": True}, DAY)
+    assert memory.index_text(Scope.USER, None) == (
+        "- [Fonts are Inter](typography.md#fonts-are-inter) preference, global: "
+        "Use Inter for every font.\n"
+    )
+
+
 # Format
 
 

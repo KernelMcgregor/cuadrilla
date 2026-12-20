@@ -42,6 +42,12 @@ superseding the active entry of the same title in that location that says someth
 candidate carries its provenance (PROVENANCES): text from an issue, a PR, a web page, a tool
 or another program is UNTRUSTED, the default, and `promote` refuses it unless `confirmed`.
 
+Every write also links its location for plain Claude Code sessions (`link`, spec principle 8):
+a user write adds an `@` import of the user index to <Claude user dir>/CLAUDE.md, once; a
+project or private write renders <repo>/.claude/rules/agents-memory.md (RULES), which states
+the precedence of docs/adr/0006-memory-precedence.md and imports the private and project
+indexes. The index marks a user entry that is `global`, so a session can follow that order.
+
 The owner's changes go through `edit` (in place, with the same checks), `validate` (the entry
 still holds) and `remove` (the only way an entry is deleted). `flags` marks what needs a look:
 entries not validated for STALE_AFTER, and entries whose titles clash but whose bodies differ.
@@ -85,6 +91,29 @@ STALE_AFTER = dt.timedelta(days=90)  # an active entry not validated for longer 
 HEADING = re.compile(r"## ([a-z0-9][a-z0-9-]*): (.+)\Z")
 FIELD = re.compile(r"- ([a-z_]+): (.*)\Z")
 SUPERSEDED_BY = re.compile(r"superseded by (\S+)\Z")
+# What plain Claude Code reads of memory (link). Imports resolve from the importing file.
+RULES = Path(".claude") / "rules" / "agents-memory.md"
+RULES_TEXT = """\
+# Agents' memory
+
+What the owner asked agents to remember, one line per entry, with a link to its topic file in
+.agents/. Where entries are about the same subject, follow private memory over project memory
+over user memory (imported by the user's CLAUDE.md), unless a user entry is marked global.
+An agent whose system prompt has a Memory section follows that section instead: it applies
+the same order.
+
+Private memory, not in git:
+
+@../../.agents/memory.local/MEMORY.md
+
+Project memory:
+
+@../../.agents/memory/MEMORY.md
+"""
+USER_IMPORT_NOTE = (
+    "What the owner asked agents to remember in every project (user memory; a repo's "
+    ".claude/rules/agents-memory.md says which memory wins):"
+)
 
 # Text that looks like a credential. Better to refuse an odd preference than keep a key in a
 # file that may be committed.
@@ -404,6 +433,38 @@ def remove(scope: Scope, repo: Path | str | None, entry_id: str) -> Entry:
     return entry
 
 
+def link(scope: Scope, repo: Path | str | None) -> bool:
+    """Makes plain Claude Code sessions read the location's index: user memory through an `@`
+    import appended to <Claude user dir>/CLAUDE.md when no line of it is that import yet,
+    project and private memory through RULES in the repo, rendered whole. Returns whether a
+    file was written. Skips (False) a repo path a symbolic link takes elsewhere; the user's
+    own CLAUDE.md may be one."""
+    if scope is Scope.USER:
+        index = root(scope, None) / INDEX_NAME
+        home = Path.home()
+        target = f"~/{index.relative_to(home)}" if index.is_relative_to(home) else str(index)
+        path = config.claude_user_dir() / "CLAUDE.md"
+        old = path.read_text() if path.is_file() else ""
+        if f"@{target}" in (line.strip() for line in old.splitlines()):
+            return False
+        path.parent.mkdir(parents=True, exist_ok=True)
+        gap = "" if not old else "\n" if old.endswith("\n") else "\n\n"
+        with path.open("a") as out:
+            out.write(f"{gap}{USER_IMPORT_NOTE}\n\n@{target}\n")
+        return True
+    if repo is None:
+        raise MemoryRefused(f"{scope} memory needs a repo")
+    base = Path(repo)
+    path = base / RULES
+    if any(p.is_symlink() for p in (base / ".claude", path.parent, path)):
+        return False
+    if path.exists() and not path.is_file() or _read_or_none(path) == RULES_TEXT:
+        return False
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _atomic(path, RULES_TEXT)
+    return True
+
+
 def flags(entries: list[Entry], today: dt.date | None = None) -> dict[tuple[Scope, str], list[str]]:
     """What needs the owner's look, by (scope, id), for the entries active today: `stale`, not
     validated for more than STALE_AFTER; `conflict`, active entries (of any location given)
@@ -565,6 +626,10 @@ def _commit(
         else:
             _atomic(folder / name, text)
     _atomic(folder / INDEX_NAME, index)
+    try:  # the memory is written: a session that cannot be linked only misses the import
+        link(scope, None if scope is Scope.USER else folder.parent.parent)
+    except OSError:
+        pass
 
 
 def _checked_root(scope: Scope, repo: Path | str | None) -> Path:
@@ -661,7 +726,8 @@ def _set_field(text: str, entry_id: str, key: str, value: str) -> str:
 def _index_line(entry: Entry) -> str:
     summary = entry.body.splitlines()[0].strip()
     title = re.sub(r"([\\\[\]])", r"\\\1", entry.title)  # link text: \, [ and ] escaped
-    return f"- [{title}]({entry.file}#{entry.id}) {entry.type}: {summary}\n"
+    marks = f"{entry.type}, global" if entry.is_global else entry.type
+    return f"- [{title}]({entry.file}#{entry.id}) {marks}: {summary}\n"
 
 
 def _frontmatter(text: str) -> tuple[dict[str, str], str]:
