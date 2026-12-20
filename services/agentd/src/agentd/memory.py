@@ -55,6 +55,7 @@ entries not validated for STALE_AFTER, and entries whose titles clash but whose 
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import json
 import os
@@ -626,10 +627,9 @@ def _commit(
         else:
             _atomic(folder / name, text)
     _atomic(folder / INDEX_NAME, index)
-    try:  # the memory is written: a session that cannot be linked only misses the import
+    # The memory is written: a session that cannot be linked only misses the import.
+    with contextlib.suppress(OSError):
         link(scope, None if scope is Scope.USER else folder.parent.parent)
-    except OSError:
-        pass
 
 
 def _checked_root(scope: Scope, repo: Path | str | None) -> Path:

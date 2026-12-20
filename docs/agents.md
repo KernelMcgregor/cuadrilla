@@ -198,7 +198,8 @@ write adds:
 
 Claude Code itself gives no order between user and project instructions, so the order is
 written into the rules file, and the session follows it as an instruction, not as code. Agents
-read the rules file too; it tells them to follow their Memory section instead. A link that
+read the rules file too; it tells them to follow their Memory section instead (leaving it out
+of their turns is issue #289). A link that
 cannot be written leaves the memory written and the session without the import.
 
 ### Writing memory
