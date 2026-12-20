@@ -233,7 +233,7 @@ def brief(store: Store, agent: Agent) -> str:
     commits = (
         lead_commits(store, agent, workflow)
         if finish.commits == LEAD_COMMITS
-        else ("each agent commits its own work")
+        else "each agent commits its own work"
     )
     if not finish.curator:
         curator = "this task runs no curator"
