@@ -1,0 +1,114 @@
+{
+  "submitReview": [
+    {
+      "method": "GET",
+      "path": "/projects/my-group%2Fmy-app/merge_requests/7",
+      "response": {
+        "iid": 7,
+        "title": "feat: dark theme",
+        "description": "",
+        "state": "opened",
+        "author": null,
+        "source_branch": "feat/dark-theme",
+        "target_branch": "main",
+        "sha": "5555555555555555555555555555555555555555",
+        "labels": [],
+        "assignees": [],
+        "reviewers": [],
+        "created_at": "2026-11-01T08:00:00.000Z",
+        "updated_at": "2026-11-02T08:00:00.000Z",
+        "web_url": "https://gitlab.com/my-group/my-app/-/merge_requests/7"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/projects/my-group%2Fmy-app/merge_requests/7/versions",
+      "response": [
+        {
+          "id": 302,
+          "head_commit_sha": "5555555555555555555555555555555555555555",
+          "base_commit_sha": "0000000000000000000000000000000000000000",
+          "start_commit_sha": "1111111111111111111111111111111111111111",
+          "created_at": "2026-11-02T08:00:00.000Z",
+          "state": "collected"
+        },
+        {
+          "id": 301,
+          "head_commit_sha": "3333333333333333333333333333333333333333",
+          "base_commit_sha": "0000000000000000000000000000000000000000",
+          "start_commit_sha": "0000000000000000000000000000000000000000",
+          "created_at": "2026-11-01T08:00:00.000Z",
+          "state": "collected"
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/projects/my-group%2Fmy-app/merge_requests/7/discussions",
+      "body": {
+        "body": "Check the contrast here.",
+        "position": {
+          "position_type": "text",
+          "base_sha": "0000000000000000000000000000000000000000",
+          "start_sha": "1111111111111111111111111111111111111111",
+          "head_sha": "5555555555555555555555555555555555555555",
+          "old_path": "src/themes.ts",
+          "new_path": "src/themes.ts",
+          "new_line": 12
+        }
+      },
+      "status": 201,
+      "response": { "id": "7a9c1750b37d513a43987b574953fceb50b03ce7", "notes": [] }
+    },
+    {
+      "method": "POST",
+      "path": "/projects/my-group%2Fmy-app/merge_requests/7/notes",
+      "body": { "body": "Looks good apart from the contrast." },
+      "status": 201,
+      "response": { "id": 1301, "body": "Looks good apart from the contrast." }
+    },
+    {
+      "method": "POST",
+      "path": "/projects/my-group%2Fmy-app/merge_requests/7/approve",
+      "body": { "sha": "5555555555555555555555555555555555555555" },
+      "status": 201,
+      "response": { "id": 7, "approved": true }
+    }
+  ],
+  "submitReviewAtUnknownHead": [
+    {
+      "method": "GET",
+      "path": "/projects/my-group%2Fmy-app/merge_requests/7",
+      "response": {
+        "iid": 7,
+        "title": "feat: dark theme",
+        "description": "",
+        "state": "opened",
+        "author": null,
+        "source_branch": "feat/dark-theme",
+        "target_branch": "main",
+        "sha": "5555555555555555555555555555555555555555",
+        "labels": [],
+        "assignees": [],
+        "reviewers": [],
+        "created_at": "2026-11-01T08:00:00.000Z",
+        "updated_at": "2026-11-02T08:00:00.000Z",
+        "web_url": "https://gitlab.com/my-group/my-app/-/merge_requests/7"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/projects/my-group%2Fmy-app/merge_requests/7/versions",
+      "response": [
+        {
+          "id": 302,
+          "head_commit_sha": "5555555555555555555555555555555555555555",
+          "base_commit_sha": "0000000000000000000000000000000000000000",
+          "start_commit_sha": "1111111111111111111111111111111111111111",
+          "created_at": "2026-11-02T08:00:00.000Z",
+          "state": "collected"
+        }
+      ]
+    }
+  ]
+}

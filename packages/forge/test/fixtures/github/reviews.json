@@ -1,0 +1,25 @@
+{
+  "submitReview": [
+    {
+      "method": "POST",
+      "path": "/repos/my-org/my-app/pulls/7/reviews",
+      "body": {
+        "commit_id": "3333333333333333333333333333333333333333",
+        "event": "REQUEST_CHANGES",
+        "body": "The dark theme misses the contrast check.",
+        "comments": [
+          { "path": "src/theme.ts", "line": 12, "side": "RIGHT", "body": "Check the contrast here." }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "id": 4001,
+        "state": "CHANGES_REQUESTED",
+        "body": "The dark theme misses the contrast check.",
+        "commit_id": "3333333333333333333333333333333333333333",
+        "html_url": "https://github.com/my-org/my-app/pull/7#pullrequestreview-4001",
+        "user": { "login": "dev-two", "type": "User", "html_url": "https://github.com/dev-two" }
+      }
+    }
+  ]
+}
