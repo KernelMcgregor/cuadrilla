@@ -640,6 +640,285 @@ button {
   margin: 0;
 }
 
+/* The Inbox: one card per decision waiting on you. */
+.inbox {
+  margin: 8px;
+}
+
+.inbox[data-stale="true"] .cards {
+  opacity: 0.6;
+}
+
+.inbox .stale {
+  margin: 0 0 8px;
+  color: var(--busy);
+}
+
+.inbox .cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.inbox-card {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 4px;
+  background: var(--panel);
+}
+
+.inbox-card[data-kind="plan"] {
+  border-left-color: var(--busy);
+}
+
+.inbox-card[data-kind="memory"] {
+  border-left-color: var(--ok);
+}
+
+.inbox-card header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.inbox-card .kind {
+  font-weight: 600;
+}
+
+.inbox-card .who,
+.inbox-card .note,
+.inbox-card .without,
+.inbox-card .recommendation {
+  color: var(--muted);
+}
+
+.inbox-card p,
+.inbox-card blockquote {
+  margin: 0;
+}
+
+.inbox-card .body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.inbox-card .entry {
+  padding-left: 8px;
+  border-left: 2px solid var(--line);
+}
+
+.inbox-card .questions {
+  display: grid;
+  gap: 8px;
+}
+
+.inbox-card fieldset {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.inbox-card legend {
+  padding: 0;
+  margin-bottom: 4px;
+}
+
+.inbox-card .options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.inbox-card .options [data-recommended="true"] {
+  font-weight: 600;
+}
+
+.inbox-card .options [aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.inbox-card .answer {
+  display: flex;
+  gap: 4px;
+  align-items: start;
+}
+
+.inbox-card textarea {
+  flex: 1;
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 2px 6px;
+  resize: vertical;
+}
+
+.inbox-card .error {
+  color: var(--bad);
+}
+
+.inbox-card .sent {
+  color: var(--ok);
+}
+
+/* The Plan review tab: the plan's lines, each with its comment, then the answers. */
+.plan {
+  display: grid;
+  gap: 8px;
+  margin: 8px 12px;
+  max-width: 860px;
+}
+
+.plan header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.plan h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.plan .versions {
+  display: flex;
+  gap: 4px;
+}
+
+.plan .versions [aria-pressed="true"],
+.plan .note button {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.plan .note {
+  margin: 0;
+  color: var(--muted);
+}
+
+.plan .sent {
+  margin: 0;
+  color: var(--ok);
+}
+
+.plan-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel);
+}
+
+.plan-lines > li {
+  padding: 0 8px;
+}
+
+.plan-lines > li[data-commented="true"] {
+  background: var(--bg);
+}
+
+.plan-line {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  min-height: 20px;
+}
+
+.plan-line > :first-child {
+  flex: 1;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.plan .comment-button {
+  opacity: 0;
+  padding: 0 6px;
+}
+
+.plan-lines > li:hover .comment-button,
+.plan .comment-button:focus-visible {
+  opacity: 1;
+}
+
+.plan .md-heading {
+  font-weight: 600;
+}
+
+.plan .md-heading[data-level="1"] {
+  font-size: 15px;
+}
+
+.plan .md-bullet::before {
+  content: "• ";
+  color: var(--muted);
+}
+
+.plan .md-code,
+.plan code {
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.plan-comment {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: start;
+  margin: 2px 0 6px 12px;
+  padding-left: 8px;
+  border-left: 2px solid var(--accent);
+}
+
+.plan-comment .body {
+  flex: 1;
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.plan-comment textarea,
+.plan-edit {
+  flex: 1;
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 2px 6px;
+}
+
+.plan-edit {
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  resize: vertical;
+}
+
+.plan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.plan-actions .spacer {
+  flex: 1;
+}
+
+.plan-error {
+  margin: 8px 12px;
+  color: var(--bad);
+}
+
 /* The Memory panel: the filters, then one card per entry. */
 .memory {
   margin: 8px;

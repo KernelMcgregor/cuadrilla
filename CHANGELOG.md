@@ -9,6 +9,18 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- Plan review in the desktop app. **Review plan** in the Inbox opens the plan in a Plan review
+  tab, rendered as Markdown under its heading. Comment on any line and send the comments back
+  with **Keep planning**, edit the plan and **Approve with my edits**, or **Approve** it.
+  Earlier versions are one click away
+  ([apps/desktop](apps/desktop/README.md#the-plan-review-tab)).
+
+- An Inbox in the desktop app, in place of the Questions panel. It lists everything waiting on
+  you: questions and question cards, which you answer with an option or in your own words
+  (dictation too), memory cards, which you answer with a scope, and plan reviews. Each card
+  says who asked and what happens until you answer
+  ([apps/desktop](apps/desktop/README.md#the-inbox)).
+
 - The service serves a plan review's plan: `/api/decisions/<number>/plan` returns the plan
   with its heading, the submitted copy and its earlier versions. Posting to it saves your
   edits before Approve with my edits. Each listed decision also says what happens until you
@@ -528,6 +540,10 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Fixed
 
+- In a `shared` task whose lead commits (`finish.commits: lead`), only the lead commits in
+  the task's worktree, with `git -C`: its workers, the one that created the worktree
+  included, are refused, instead of each committing on that worktree's branch
+  ([docs/workflows.md](docs/workflows.md#finish)).
 - On macOS, a dev server that has exited is no longer listed as running while its process
   waits to be reaped.
 - Text from an issue, PR, web page or tool can no longer reach memory without you. A memory
