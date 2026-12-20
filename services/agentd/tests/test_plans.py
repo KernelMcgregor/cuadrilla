@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from fakecli.claude import PLAN_FILE, PLAN_TEXT
 from fakeprovider import FakeClaude, claude_runs
+from starlette.testclient import TestClient
 
 from agentd import config, decisions, plan_guard, plans, providers
 from agentd.errors import OrchestratorError
@@ -18,6 +19,7 @@ from agentd.models import RunStatus
 from agentd.plan_guard import SECTIONS, missing_sections, submit
 from agentd.runner import PLAN_NEEDS_HOOKS, PLAN_UNSUPPORTED
 from agentd.service import Orchestrator
+from agentd.web.app import app
 
 
 def call(plan: object, tool: str = "ExitPlanMode") -> dict:
@@ -356,3 +358,86 @@ def test_plan_review_needs_a_provider_that_can_hold_the_plan(
 
     assert run.status is RunStatus.FAILED
     assert run.error == PLAN_UNSUPPORTED.format(provider="fake")
+
+
+# -- the plan as the IDE reviews it --------------------------------------------------------
+
+
+def test_a_plan_decision_shows_its_versions_and_heading(orch: Orchestrator, claude: str) -> None:
+    lead_id, path = planned(orch, claude)
+    (first,) = decisions.listing(orch.store)
+    path.write_text(PLAN_TEXT.replace("None open.", "One open."))
+    turn(orch, lead_id, "PLAN")  # a newer plan replaces the open review
+    (second,) = decisions.listing(orch.store)
+
+    shown = orch.decision_plan(second.id)
+
+    assert shown["decision_id"] == second.id and shown["agent_id"] == lead_id
+    assert shown["n"] == 2 and shown["path"] == str(path.with_name(f"{lead_id}-plan-2.md"))
+    assert shown["heading"] == "Plan: fix the login" and shown["text"] == PLAN_TEXT
+    assert shown["submitted"] == PLAN_TEXT and shown["editable"] is True
+    assert [(v["n"], v["path"]) for v in shown["versions"]] == [(1, str(path)), (2, shown["path"])]
+    assert "One open." in shown["versions"][0]["text"]
+    assert shown["versions"][0]["heading"] == "Plan: fix the login"
+    earlier = orch.decision_plan(first.id)  # withdrawn: read only, still the plan it was about
+    assert earlier["n"] == 1 and earlier["editable"] is False and len(earlier["versions"]) == 2
+
+
+def test_a_plans_heading_is_its_first_title() -> None:
+    assert plans.heading("# Plan: x ##\n## Goal\n") == "Plan: x"
+    assert plans.heading("intro\n\n#  Later\n") == "Later"
+    assert plans.heading("## Goal and issue\nnone\n") is None
+
+
+def test_the_owners_edits_are_saved_to_the_plan_under_review(
+    orch: Orchestrator, claude: str
+) -> None:
+    lead_id, path = planned(orch, claude)
+    (decision,) = decisions.listing(orch.store)
+    edited = PLAN_TEXT.replace("Sessions stay", "Cookies stay")
+
+    shown = orch.save_decision_plan(decision.id, edited)
+    orch.answer_decision(decision.id, plans.APPROVE_EDITED)
+    run = wait(orch, lead_id)
+
+    assert shown["text"] == edited and shown["submitted"] == PLAN_TEXT
+    assert path.read_text() == edited
+    assert "+Cookies stay as they are." in run.prompt
+    with pytest.raises(OrchestratorError, match="no longer open"):
+        orch.save_decision_plan(decision.id, PLAN_TEXT)
+    assert path.read_text() == edited
+
+
+def test_only_a_plan_decision_has_a_plan(orch: Orchestrator, claude: str) -> None:
+    lead_id, path = planned(orch, claude)
+    (decision,) = decisions.listing(orch.store)
+    question = orch.request_decision(lead_id, "Which port?")
+
+    for wrong in (question.id, 9999):
+        with pytest.raises(OrchestratorError, match="no plan"):
+            orch.decision_plan(wrong)
+        with pytest.raises(OrchestratorError, match="no plan"):
+            orch.save_decision_plan(wrong, PLAN_TEXT)
+    for text in (None, 3, " \n", "x" * (plans.PLAN_CHARS + 1)):
+        with pytest.raises(OrchestratorError, match="plan"):
+            orch.save_decision_plan(decision.id, text)
+    assert path.read_text() == PLAN_TEXT
+    path.unlink()
+    with pytest.raises(OrchestratorError, match="cannot be read"):
+        orch.decision_plan(decision.id)
+
+
+def test_the_plan_routes(orch: Orchestrator, claude: str) -> None:
+    client = TestClient(app, base_url="http://localhost")
+    _, path = planned(orch, claude)
+    (decision,) = decisions.listing(orch.store)
+    route = f"/api/decisions/{decision.id}/plan"
+    origin = {"origin": "http://localhost"}
+
+    assert client.get(route).json()["heading"] == "Plan: fix the login"
+    saved = client.post(route, json={"text": PLAN_TEXT + "\nMore.\n"}, headers=origin)
+    refused = client.post(route, json={}, headers=origin)
+
+    assert saved.status_code == 200 and saved.json()["text"].endswith("More.\n")
+    assert path.read_text().endswith("More.\n")
+    assert refused.status_code == 400 and "plan" in refused.json()["error"]

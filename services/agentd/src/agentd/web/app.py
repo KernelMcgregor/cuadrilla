@@ -546,6 +546,16 @@ def answer_decision(orch: Orchestrator, request: Request, body: dict) -> dict[st
     return orch.answer_decision(request.path_params["decision_id"], given)
 
 
+def decision_plan(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """A plan decision's plan and its earlier versions."""
+    return orch.decision_plan(request.path_params["decision_id"])
+
+
+def save_decision_plan(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """Save the owner's edits (`text`) to an open plan decision's plan."""
+    return orch.save_decision_plan(request.path_params["decision_id"], body.get("text"))
+
+
 SQLITE_MAX_INT = 2**63 - 1  # a larger id makes sqlite3 raise OverflowError
 
 
@@ -719,6 +729,8 @@ app = Starlette(
         Route("/api/runs/{run_id:int}/edit", api(edit_run), methods=["POST"]),
         Route("/api/decisions", api(list_decisions)),
         Route("/api/decisions/{decision_id:int}/answer", api(answer_decision), methods=["POST"]),
+        Route("/api/decisions/{decision_id:int}/plan", api(decision_plan)),
+        Route("/api/decisions/{decision_id:int}/plan", api(save_decision_plan), methods=["POST"]),
         Route("/api/notices/poll", api(poll_notices), methods=["POST"]),
         Route("/api/notices/{notice_id:int}/claim", api(claim_notice), methods=["POST"]),
         Route("/api/board", api(list_board)),

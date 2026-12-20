@@ -21,12 +21,15 @@ The answers (`prepare`):
 - Keep planning: the agent stays in plan mode, in its session, and gets the reviewer's
   comments, each quoting the plan line it is about (`> line`, then the comment).
 
-Approved plans stay in the task folder.
+Approved plans stay in the task folder. The IDE reads a plan decision's plan and its earlier
+versions (`view`), and saves the owner's edits to it before Approve with my edits (`save`).
 """
 
 from __future__ import annotations
 
+import contextlib
 import difflib
+import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -41,6 +44,7 @@ KIND = "plan"
 APPROVE, APPROVE_EDITED, KEEP_PLANNING = "Approve", "Approve with my edits", "Keep planning"
 CHOICES = (APPROVE, APPROVE_EDITED, KEEP_PLANNING)
 DIFF_CHARS = 6000
+PLAN_CHARS = 200_000  # the owner's edited plan, saved from the IDE
 OWNER = "the owner"
 SUPERSEDED = "a newer plan was submitted"
 
@@ -165,6 +169,69 @@ def latest(store: Store, agent: Agent) -> Path:
     if not found:
         raise ValueError(f"{agent.id} has no plan in {folder}")
     return Path(found[max(found)])
+
+
+def heading(plan: str) -> str | None:
+    """The plan's title: its first `# ` heading, without trailing `#`s; None without one."""
+    found = re.search(r"^#\s+(.+?)\s*#*\s*$", plan, flags=re.MULTILINE)
+    return found.group(1).strip() if found else None
+
+
+def _plan_of(store: Store, decision_id: int) -> tuple[Decision, Path]:
+    decision = decisions.get(store, decision_id)
+    if decision is None or decision.kind != KIND or not decision.plan_path:
+        raise ValueError(f"decision #{decision_id} has no plan")
+    return decision, Path(decision.plan_path)
+
+
+def _read(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ValueError(f"the plan {path} cannot be read: {exc}") from None
+
+
+def view(store: Store, decision_id: int) -> dict[str, Any]:
+    """A plan decision's plan as the owner reviews it: the version it is about (`n`, its
+    text as it is now, with the owner's edits, and the submitted copy's), and every version of
+    the agent's plans in its folder, oldest first. Only an open decision's plan is
+    `editable`. Raises ValueError."""
+    decision, path = _plan_of(store, decision_id)
+    text = _read(path)
+    copy = submitted_copy(path)
+    versions = []
+    for n, found in sorted(plan_guard.numbered(str(path.parent), decision.agent_id).items()):
+        with contextlib.suppress(ValueError):  # one that cannot be read is left out
+            version = _read(Path(found))
+            versions.append({"n": n, "path": found, "heading": heading(version), "text": version})
+    number = next((v["n"] for v in versions if v["path"] == str(path)), None)
+    return {
+        "decision_id": decision.id,
+        "agent_id": decision.agent_id,
+        "path": str(path),
+        "n": number,
+        "heading": heading(text),
+        "text": text,
+        "submitted": _read(copy) if copy.exists() else None,
+        "editable": decision.state == decisions.OPEN,
+        "versions": versions,
+    }
+
+
+def save(store: Store, decision_id: int, text: Any) -> dict[str, Any]:
+    """Write the owner's edits to the plan an open decision is about, before they answer
+    Approve with my edits; returns the plan's view. Raises ValueError."""
+    decision, path = _plan_of(store, decision_id)
+    if decision.state != decisions.OPEN:
+        raise ValueError(f"decision #{decision_id} is no longer open: its plan stays as it is")
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("the plan must be non-empty text")
+    if len(text) > PLAN_CHARS:
+        raise ValueError(f"the plan is too long ({len(text)} chars; at most {PLAN_CHARS})")
+    if not path.exists():
+        _read(path)  # says why
+    path.write_text(text, encoding="utf-8")
+    return view(store, decision_id)
 
 
 def execute_message(path: Path, by: str, diff: str) -> str:

@@ -20,6 +20,7 @@ from .core import (
     delivery,
     dispatch,
     grants,
+    inbox,
     launcher,
     lifecycle,
     memories,
@@ -258,20 +259,37 @@ class Orchestrator:
 
     def list_decisions(self, closed: bool = False) -> list[dict[str, Any]]:
         """Open decisions (with `closed` all), each with the requesting agent's display
-        name and whether it is archived (an answer restores it) or gone."""
+        name, whether it is archived (an answer restores it) or gone, and what happens
+        until it is answered (core/inbox.py)."""
         archived = self.store.archived()
         listed = []
         for decision in decisions.listing(self.store, closed):
             agent = self.store.get_agent(decision.agent_id)
             state = "gone" if agent is None else "archived" if agent.id in archived else None
+            name = desktop.display_name(self.store, decision.agent_id)
             listed.append(
                 {
                     **decision.to_dict(),
-                    "agent_name": desktop.display_name(self.store, decision.agent_id),
+                    "agent_name": name,
                     "agent_state": state,
+                    "without_answer": inbox.without_answer(self.store, decision, name),
                 }
             )
         return listed
+
+    def decision_plan(self, decision_id: int) -> dict[str, Any]:
+        """A plan decision's plan and its earlier versions, as the owner reviews it."""
+        try:
+            return plans.view(self.store, decision_id)
+        except ValueError as exc:
+            raise OrchestratorError(str(exc)) from None
+
+    def save_decision_plan(self, decision_id: int, text: Any) -> dict[str, Any]:
+        """Save the owner's edits to an open plan decision's plan (Approve with my edits)."""
+        try:
+            return plans.save(self.store, decision_id, text)
+        except ValueError as exc:
+            raise OrchestratorError(str(exc)) from None
 
     def open_decisions(self) -> set[int]:
         """The numbers of the open decisions (one query)."""

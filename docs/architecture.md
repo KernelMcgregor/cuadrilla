@@ -149,6 +149,7 @@ services/agentd/src/agentd/
                      reading the inbox
     reads.py         plain store reads the interfaces show
     notices.py       notices for whoever shows desktop notifications (page, openfleet)
+    inbox.py         the owner's inbox: what happens while each decision waits for an answer
     boards.py        the task board across projects: the joined view, placing, dispatching
                      named items, an item's history
     board_git.py     the cached git state of the board items' branches
