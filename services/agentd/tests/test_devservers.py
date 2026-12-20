@@ -23,14 +23,18 @@ from agentd.models import Agent
 from agentd.service import Orchestrator
 
 # A dev server in a few lines: answers every GET with its port and its ORCH_TURN, if any.
+# A TCPServer, not an HTTPServer: HTTPServer looks up its host's name (getfqdn) between bind
+# and listen, and on CI's macOS runners that lookup takes 35 seconds (#305).
 SERVER = """
-import http.server, os
+import http.server, os, socketserver
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         body = (os.environ['PORT'] + ' ' + os.environ.get('ORCH_TURN', '-')).encode()
         self.send_response(200); self.end_headers(); self.wfile.write(body)
     def log_message(self, *args): pass
-http.server.HTTPServer(('127.0.0.1', int(os.environ['PORT'])), H).serve_forever()
+class S(socketserver.TCPServer):
+    allow_reuse_address = True
+S(('127.0.0.1', int(os.environ['PORT'])), H).serve_forever()
 """
 
 
