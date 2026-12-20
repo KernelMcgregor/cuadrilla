@@ -1362,9 +1362,13 @@ def memory_edit(
 ) -> None:
     """Change an entry in place; it counts as validated today."""
     given = {
-        "title": title, "body": body, "type": type, "paths": paths, "expires": expires,
+        "title": title,
+        "body": body,
+        "type": type,
+        "paths": paths,
+        "expires": expires,
         "global": is_global,
-    }  # fmt: skip
+    }
     changes = {key: value for key, value in given.items() if value is not None}
     if not changes:
         raise fail("nothing to change")
