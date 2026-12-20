@@ -459,6 +459,8 @@ def _curated(item: Any) -> dict[str, Any] | None:
     texts: dict[str, Any] = {key: item.get(key) for key in CANDIDATE_FIELDS[:-1]}
     if not all(isinstance(value, str) for value in texts.values()):
         return None
+    if not isinstance(item.get("recommendation", ""), str | None):
+        return None
     provenance = item.get("provenance")
     texts["paths"] = None
     texts["provenance"] = provenance if provenance in PROPOSABLE else memory.UNTRUSTED

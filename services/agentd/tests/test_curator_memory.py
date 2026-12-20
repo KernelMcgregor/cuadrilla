@@ -156,8 +156,9 @@ def test_untrusted_text_has_no_recommendation_and_a_secret_is_left_out(
     untrusted = {**CURATED, "provenance": "untrusted", "recommendation": "This project: sure"}
     secret = {**CURATED, "title": "Key", "body": "api_key = abcdefgh12345678", "topic": "keys"}
     unknown = {**CURATED, "title": "Odd", "provenance": "owner"}
+    bad = {**CURATED, "title": "Bad", "recommendation": ["not", "text"]}
 
-    run_id = finish(orch, curator, {"summary": "", "memory": [untrusted, secret, unknown, 3]})
+    run_id = finish(orch, curator, {"summary": "", "memory": [bad, untrusted, secret, unknown, 3]})
 
     by_title = {card.candidate["title"]: card for card in cards(orch)}
     assert sorted(by_title) == ["Odd", "Use pnpm"]
