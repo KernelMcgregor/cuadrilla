@@ -3,10 +3,11 @@ the user location and, given a project, of its project and private locations. Th
 these; the dashboard (web/memory_api.py) and the `memory` command call them. And memory as an
 agent reads it: memory_read, the MCP tool's, gives the entries of its Memory section in full
 (memory_prompt.py), and each turn records which entries its section listed (record_received),
-which the owner sees per agent (memory_received). And memory as it is written (build plan, Part 3.3): a lead or the
-orchestrator proposes a candidate (`propose`, the MCP tool propose_memory) from a worker's
-report, the owner's correction or a "remember ..." request; the owner picks where it goes on a
-decision card of kind KIND (CHOICES), and the answer writes it (`prepare`, memory.promote).
+which the owner sees per agent (memory_received). And memory as it is written (build plan,
+Part 3.3): a lead or the orchestrator proposes a candidate (`propose`, the MCP tool
+propose_memory) from a worker's report, the owner's correction or a "remember ..." request; the
+owner picks where it goes on a decision card of kind KIND (CHOICES), and the answer writes it
+(`prepare`, memory.promote).
 Nothing is written before that answer, and workers propose nothing: they list candidates in
 their report's `memory` field (roles/worker.schema.json). The owner's answers to questions
 are proposed too, by the facade as it delivers them (`propose_answers`, build plan, Part 3.4):
