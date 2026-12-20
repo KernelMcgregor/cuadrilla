@@ -243,6 +243,27 @@ as private memory does: the log is raw notes nobody reviewed, so it stays out of
 memory files never read it as entries. A log that cannot be written (a folder that is a
 symbolic link) is noted in the service's output; the turn ends as usual.
 
+### The curator's memory candidates
+
+The [curator](concepts.md) turns the log and the task's reports into memory candidates
+([ADR 0010](adr/0010-curator-memory.md)). When it runs in a project, its system prompt ends
+with a `## Memory to consolidate` section: the latest 80 lines of today's log (only its task's
+agents' lines when it is in a task) and the `memory` candidates of its task's reports, a
+repeated one shown once with the agents that reported it, one an active entry already says
+left out. Its report (`curator.schema.json`) lists in `memory` the candidates worth keeping,
+one per lesson however often it came up, each with a `topic`, a `provenance` and a
+`recommendation`.
+
+The curator proposes nothing itself. When its turn ends done, each candidate becomes a
+`memory` card for the agent that started it (its lead, or the orchestrator), which gets your
+answer; the card reads `<curator> quotes`, and the entry's origin is
+`owner, decision #N, proposed by <curator>`. Left out, with a note in the curator's events: a
+candidate whose title an open card of the project already asks, one whose text an active entry
+already says, one a write would refuse (a secret, a bad topic), and a repeat within the report.
+A provenance other than `agent` is taken as `untrusted`, so its card carries no recommendation.
+A run is proposed once, also when the service checks it again. A curator with no parent
+proposes nothing.
+
 ## Turns and the queue
 
 - A message continues the agent's session (`claude --resume`, `codex exec resume`); the agent

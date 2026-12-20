@@ -302,7 +302,9 @@ The task's `finish` sets how it ends, and the lead's `## Workflow` section state
 - `curator`: `true` (the default) has the lead start the `curator` to record what the task
   learned in `.knowledge/`: once the work is done and before it opens the pull request, so
   the notes go in it (with `pr: false`, once the task is done); `false` runs none, and
-  `spawn_agent` refuses the curator role in the task. After you merge the pull request, the
+  `spawn_agent` refuses the curator role in the task. The curator also turns the day's
+  memory log and the task's reports into memory candidates, which reach you as `memory` cards
+  ([agents.md](agents.md#the-curators-memory-candidates)). After you merge the pull request, the
   desktop app's **Clean up the task** removes the task's agents, worktrees and branches.
 
 The commit guard is a guide rail: a commit made without naming `git commit` in the command

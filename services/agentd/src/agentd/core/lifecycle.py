@@ -15,10 +15,13 @@ others after it:
      automatic compaction (compaction.compaction_ended);
   2. a line in the project's daily memory log for a run that ended done (memories.log_run,
      once per run);
-  3. the notifications (notify.run_ended): give back what a notification turn that did not
+  3. for a curator's run that ended done, a memory card for each candidate of its report,
+     for the agent that started it (memories.propose_curated, once per run), before that
+     agent hears the run ended;
+  4. the notifications (notify.run_ended): give back what a notification turn that did not
      succeed claimed, check the agent itself when due, then its parents and further up, and
      mark the run checked;
-  4. the desktop notification (desktop.turn_ended).
+  5. the desktop notification (desktop.turn_ended).
   A step that fails is printed and the next still runs: run_ended never raises.
 
 A runner that is killed outright runs neither; the reconcile of some later process finds the
@@ -63,6 +66,10 @@ def run_ended(
         memories.log_run(store, run_id, agent_id)
     except Exception as exc:
         print(f"writing the memory log failed: {exc!r}", file=sys.stderr)
+    try:
+        memories.propose_curated(store, run_id, agent_id)
+    except Exception as exc:
+        print(f"proposing the curator's memory failed: {exc!r}", file=sys.stderr)
     try:
         notify.run_ended(store, run_id, agent_id, launch, recheck)
     except Exception as exc:

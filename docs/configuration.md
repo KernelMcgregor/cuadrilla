@@ -653,8 +653,8 @@ directories as roles, so a project can override a packaged schema too. It is the
 default when the agent is started or messaged through the MCP tools (`spawn_agent`,
 `send_message`); the caller can pass its own `output_schema` or ask for prose with
 `freeform: true`. The command line and the dashboard always get prose. The packaged worker,
-planner, reviewer and tester roles have compact schemas; the lead and orchestrator answer in
-prose.
+planner, reviewer, tester and curator roles have compact schemas; the lead and orchestrator
+answer in prose.
 
 The schema must be strict enough for both Claude's `--json-schema` and Codex's
 `--output-schema`: every property listed in `required`, `additionalProperties: false`, and an

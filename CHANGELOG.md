@@ -9,6 +9,11 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- The curator turns the day's memory log and its task's reports into memory candidates. A
+  correction that came up more than once reaches you as one memory card, for the agent that
+  started the curator; one that memory or an open card already holds isn't asked again
+  ([docs/agents.md](docs/agents.md#the-curators-memory-candidates)).
+
 - An Issues panel in the desktop app. It shows a project's open issues, grouped by milestone or
   by label, and filters them to the ones assigned to you, the ones an agent may take, or the
   ones that aren't blocked. Each issue shows the open issues blocking it, its task, the task's
