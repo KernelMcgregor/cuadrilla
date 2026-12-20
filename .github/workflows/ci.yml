@@ -105,6 +105,8 @@ jobs:
           uv run python -c "import urllib.request as r; print('getproxies', r.getproxies()); print('bypass', r.proxy_bypass('127.0.0.1'))"
           /usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate --getstealthmode --getblockall || true
           sysctl net.inet.tcp.blackhole || true
+          time uv run python -c "import socket; print(socket.getfqdn('127.0.0.1'))"
+          time uv run python -c "import socket, subprocess, sys; subprocess.run([sys.executable, '-c', 'import socket; print(socket.getfqdn(\"127.0.0.1\"))'], start_new_session=True, stdin=subprocess.DEVNULL)"
       - name: Dev server tests alone (#305)
         if: runner.os == 'macOS'
         continue-on-error: true
