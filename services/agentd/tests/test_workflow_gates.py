@@ -145,8 +145,9 @@ def test_the_brief_gives_the_default_workflows_team_limits(
     brief = task_workflow.brief(orch.store, orch.agent(lead.id))
 
     assert (
-        "- Team: at most 6 sub-agents at once; a hard slice may go to `hard-worker` (opus)."
-        in brief
+        "- Team: at most 6 sub-agents at once; a hard slice may go to `hard-worker` (opus);"
+        " workers share the task's worktree: spawn_agent starts each one in it (the first"
+        " creates it), so give them slices whose files do not overlap." in brief
     )
 
 
@@ -159,7 +160,9 @@ def test_the_brief_says_when_no_hard_slice_worker_is_allowed(
     brief = task_workflow.brief(orch.store, orch.agent(lead))
 
     assert (
-        "- Team: no limit on sub-agents; no hard-slice worker: every worker runs sonnet." in brief
+        "- Team: no limit on sub-agents; no hard-slice worker: every worker runs sonnet; each"
+        " worker gets its own worktree and branch; a reviewer or tester checks one with"
+        " share_worktree_with." in brief
     )
 
 

@@ -22,6 +22,11 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   Workflow field lists the project's workflows, and its default is now the project's own
   ([apps/desktop](apps/desktop/README.md#assign-to-agent)).
 
+- A workflow's `team.worktrees` applies at run time. In a `shared` task (`default` and most
+  built-ins), the lead's workers start in the task's one worktree; in a `separate` task
+  (`best-of-n`, `debug`), each gets its own. The lead's `Team` line says which
+  ([workflows.md](docs/workflows.md#worktrees)).
+
 - Dictation in the desktop app. A microphone button on the composer and the New task dialog:
   tap to start and stop, or hold while you talk. It streams to Deepgram with your project and
   agent names as hints; the API key is kept encrypted with the system keychain

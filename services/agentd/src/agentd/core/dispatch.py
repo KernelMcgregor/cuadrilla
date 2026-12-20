@@ -231,6 +231,11 @@ def create_agent(
 
     agent_id = f"{slug(name or role)}-{uuid.uuid4().hex[:4]}"
     branch = base_ref = None
+    # A shared task's worktree, for a sub-agent its role would give a new one and the lead
+    # gave no worktree, share or base of its own.
+    if parent and role_def.worktree and worktree is None and not share_with and not base:
+        host = task_workflow.shared_worktree(orch.store, parent, project.path)
+        share_with = host.id if host else None
     if share_with:
         cwd = orch.agent(share_with).cwd
     elif role_def.worktree if worktree is None else worktree:
