@@ -5,7 +5,8 @@
 // among them) carry a badge, from the author's account. An unresolved thread, or all of them
 // at once, can be sent to the task's lead, naming the agent that owns each file (./review.ts).
 // It is read again when the selection changes, when an agent of the project changes status,
-// and on Refresh. Above it, the pull requests that wait for the user's review (./ReviewRequests).
+// and on Refresh. Above it, the pull requests that wait for the user's review (./ReviewRequests);
+// for a review task, its draft review instead of a pull request (./ReviewDraft).
 
 import {
   createContext,
@@ -20,10 +21,12 @@ import {
 import type { Check, ReviewThread } from "@openfleet/forge";
 
 import type { DiffLine, PullFile, PullView, PullViewResult } from "../../main/pullView";
+import { reviewNumber } from "../../main/task";
 import { onSelectAgent, selectedAgent } from "../session/selection";
 import type { AgentView, LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { members, taskLead, threadMessage } from "./review";
+import { ReviewDraftPanel } from "./ReviewDraft";
 import { ReviewRequests } from "./ReviewRequests";
 
 const STATE_LABEL = { open: "Open", draft: "Draft", merged: "Merged", closed: "Closed" } as const;
@@ -45,8 +48,12 @@ export function PullPanel() {
   const [agentId, setAgentId] = useState(selectedAgent);
   useEffect(() => onSelectAgent(setAgentId), []);
   const projects = state?.projects ?? [];
-  const current =
-    projects.find((p) => p.agents.some((a) => a.id === agentId))?.name ?? null;
+  const project = projects.find((p) => p.agents.some((a) => a.id === agentId)) ?? null;
+  const current = project?.name ?? null;
+  // A review task has no pull request of its own: it shows its draft review instead.
+  const lead = project && agentId !== null ? taskLead(project, agentId) : null;
+  const reviewing = lead !== null && reviewNumber(lead.name) !== null;
+  const statuses = project?.agents.map((a) => `${a.id}:${a.status}`).join("\n") ?? "";
   return (
     <>
       {state !== null && (
@@ -61,6 +68,9 @@ export function PullPanel() {
         <p className="placeholder">
           Open an agent's session from the Tasks panel to see its task's pull request.
         </p>
+      ) : reviewing && lead !== null ? (
+        // Keyed by the lead: selecting another agent of the same review keeps the edits.
+        <ReviewDraftPanel key={lead.id} agentId={lead.id} readKey={statuses} />
       ) : (
         <TaskPull key={agentId} agentId={agentId} state={state} />
       )}

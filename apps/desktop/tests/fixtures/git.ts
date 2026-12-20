@@ -11,6 +11,8 @@ export function noGit(): OpenfleetApi["git"] {
     assignIssue: async () => ({ ok: false, error: "no issue" }),
     reviewRequests: async () => ({ ok: false, error: "no review requests" }),
     startReview: async () => ({ ok: false, error: "no review" }),
+    reviewDraft: async () => ({ ok: false, error: "no review" }),
+    submitReview: async () => ({ ok: false, error: "no review" }),
     pull: async () => ({ ok: false, error: "no pull request" }),
     checkLog: async () => ({ ok: false, error: "no log" }),
   };

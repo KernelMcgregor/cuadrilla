@@ -86,6 +86,8 @@ beforeEach(() => {
       assignIssue: async () => ({ ok: false, error: "not used" }),
       reviewRequests: async () => ({ ok: true, host: "github.com", requests: [] }),
       startReview: async () => ({ ok: false, error: "not used" }),
+      reviewDraft: async () => ({ ok: false, error: "not used" }),
+      submitReview: async () => ({ ok: false, error: "not used" }),
       pull: readPull,
       checkLog: readLog,
     },
