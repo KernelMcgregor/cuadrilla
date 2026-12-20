@@ -25,6 +25,14 @@ interface Edits {
   comments: DraftComment[];
 }
 
+const editsOf = (draft: ReviewDraft): Edits => ({
+  event: draft.event,
+  body: draft.body,
+  comments: draft.comments,
+});
+
+const same = (a: ReviewDraft, b: ReviewDraft) => JSON.stringify(a) === JSON.stringify(b);
+
 export function ReviewDraftPanel({ agentId, readKey }: { agentId: string; readKey: string }) {
   const [result, setResult] = useState<ReviewDraftResult | null>(null);
   const [draft, setDraft] = useState<ReviewDraft | null>(null);
@@ -34,6 +42,8 @@ export function ReviewDraftPanel({ agentId, readKey }: { agentId: string; readKe
   const [posting, setPosting] = useState(false);
   const [posted, setPosted] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The draft as last read, when it differs from the one being edited.
+  const [newer, setNewer] = useState<ReviewDraft | null>(null);
   const latest = useRef(0);
 
   const read = useCallback(async () => {
@@ -45,8 +55,10 @@ export function ReviewDraftPanel({ agentId, readKey }: { agentId: string; readKe
       setResult(next);
       if (next.ok && next.draft !== null) {
         const found = next.draft;
+        // The first draft is the one edited; a different one later waits to be loaded.
         setDraft((kept) => kept ?? found);
-        setEdits((kept) => kept ?? { event: found.event, body: found.body, comments: found.comments });
+        setEdits((kept) => kept ?? editsOf(found));
+        setNewer(found);
       }
     } catch (failure) {
       if (ticket === latest.current) setResult({ ok: false, error: message(failure) });
@@ -119,6 +131,28 @@ export function ReviewDraftPanel({ agentId, readKey }: { agentId: string; readKe
           Written by the review team. Nothing is posted to {draft.host} until you submit it.
         </p>
       </div>
+      {draft.moved !== null && <p className="error">{draft.moved}</p>}
+      {newer !== null && !same(newer, draft) && posted === null && (
+        <section className="notice" aria-label="Newer draft">
+          <p>
+            {newer.headSha !== draft.headSha || newer.moved !== draft.moved
+              ? "The pull request or the review has changed since this draft was read."
+              : "The review lead has answered again since this draft was read."}
+          </p>
+          <button
+            type="button"
+            disabled={posting}
+            onClick={() => {
+              setDraft(newer);
+              setEdits(editsOf(newer));
+              setConfirming(false);
+              setError(null);
+            }}
+          >
+            Discard edits and load it
+          </button>
+        </section>
+      )}
       <label>
         Verdict{" "}
         <select
@@ -192,7 +226,7 @@ export function ReviewDraftPanel({ agentId, readKey }: { agentId: string; readKe
           </button>
         </section>
       ) : (
-        <button type="button" onClick={() => setConfirming(true)}>
+        <button type="button" disabled={draft.moved !== null} onClick={() => setConfirming(true)}>
           Submit review
         </button>
       )}

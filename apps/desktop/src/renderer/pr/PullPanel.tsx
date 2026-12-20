@@ -21,11 +21,11 @@ import {
 import type { Check, ReviewThread } from "@openfleet/forge";
 
 import type { DiffLine, PullFile, PullView, PullViewResult } from "../../main/pullView";
+import { reviewNumber } from "../../main/task";
 import { onSelectAgent, selectedAgent } from "../session/selection";
 import type { AgentView, LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { members, taskLead, threadMessage } from "./review";
-import { reviewNumber } from "../../main/task";
 import { ReviewDraftPanel } from "./ReviewDraft";
 import { ReviewRequests } from "./ReviewRequests";
 
@@ -68,8 +68,9 @@ export function PullPanel() {
         <p className="placeholder">
           Open an agent's session from the Tasks panel to see its task's pull request.
         </p>
-      ) : reviewing ? (
-        <ReviewDraftPanel key={agentId} agentId={agentId} readKey={statuses} />
+      ) : reviewing && lead !== null ? (
+        // Keyed by the lead: selecting another agent of the same review keeps the edits.
+        <ReviewDraftPanel key={lead.id} agentId={lead.id} readKey={statuses} />
       ) : (
         <TaskPull key={agentId} agentId={agentId} state={state} />
       )}

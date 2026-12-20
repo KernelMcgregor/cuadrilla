@@ -40,6 +40,7 @@ const DRAFT: ReviewDraft = {
   title: "fix: login after reset",
   url: "https://github.com/my-org/my-app/pull/8",
   headSha: HEAD,
+  moved: null,
   event: "REQUEST_CHANGES",
   body: "Resets the session, but not on a failed sign-in.",
   comments: [
@@ -88,7 +89,7 @@ describe("The draft review", () => {
     render(<PullPanel />);
     const heading = await screen.findByRole("heading", { level: 3 });
     expect(heading.textContent).toBe("Draft review of #8 fix: login after reset");
-    expect(readDraft).toHaveBeenCalledWith(REVIEWER.id);
+    expect(readDraft).toHaveBeenCalledWith(LEAD.id);
     expect((screen.getByLabelText("Review") as HTMLTextAreaElement).value).toBe(DRAFT.body);
     expect((screen.getByRole("combobox", { name: /Verdict/ }) as HTMLSelectElement).value).toBe(
       "REQUEST_CHANGES",
@@ -116,7 +117,7 @@ describe("The draft review", () => {
     expect(submit).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Post review" }));
     expect(submit).toHaveBeenCalledTimes(1);
-    expect(submit).toHaveBeenCalledWith(REVIEWER.id, {
+    expect(submit).toHaveBeenCalledWith(LEAD.id, {
       event: "COMMENT",
       body: "Needs one more reset.",
       comments: [DRAFT.comments[0]],
@@ -151,6 +152,37 @@ describe("The draft review", () => {
     render(<PullPanel />);
     expect(await screen.findByText("The review team is still working.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Submit review" })).toBeNull();
+  });
+
+  it("offers no Submit once the pull request has moved on since the review", async () => {
+    const why = "#8 has new commits since the team reviewed it.";
+    readDraft.mockResolvedValue({ ok: true, draft: { ...structuredClone(DRAFT), moved: why } });
+    render(<PullPanel />);
+    expect(await screen.findByText(why)).toBeTruthy();
+    const submitButton = screen.getByRole("button", { name: "Submit review" }) as HTMLButtonElement;
+    expect(submitButton.disabled).toBe(true);
+  });
+
+  it("tells of a newer answer, and loads it only when asked", async () => {
+    render(<PullPanel />);
+    const review = (await screen.findByLabelText("Review")) as HTMLTextAreaElement;
+    await userEvent.type(review, " Edited.");
+    readDraft.mockResolvedValue({ ok: true, draft: { ...structuredClone(DRAFT), body: "A second answer." } });
+    await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    const newer = await screen.findByRole("region", { name: "Newer draft" });
+    expect(newer.textContent).toContain("The review lead has answered again");
+    expect(review.value).toBe(`${DRAFT.body} Edited.`);
+    await userEvent.click(within(newer).getByRole("button", { name: "Discard edits and load it" }));
+    expect((screen.getByLabelText("Review") as HTMLTextAreaElement).value).toBe("A second answer.");
+    expect(screen.queryByRole("region", { name: "Newer draft" })).toBeNull();
+  });
+
+  it("keeps the edits when another agent of the same review is selected", async () => {
+    render(<PullPanel />);
+    const review = (await screen.findByLabelText("Review")) as HTMLTextAreaElement;
+    await userEvent.type(review, " Edited.");
+    act(() => selectAgent(LEAD.id));
+    expect((screen.getByLabelText("Review") as HTMLTextAreaElement).value).toBe(`${DRAFT.body} Edited.`);
   });
 
   it("offers no request for changes on GitLab", async () => {

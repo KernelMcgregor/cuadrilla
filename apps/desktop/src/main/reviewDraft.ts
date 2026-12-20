@@ -31,6 +31,8 @@ export interface ReviewDraft {
   url: string;
   /** The head the review is of: the commit the team's worktree started at. */
   headSha: string;
+  /** Why it can't be posted: the pull request has moved on since; null when it hasn't. */
+  moved: string | null;
   event: ReviewEvent;
   body: string;
   comments: DraftComment[];
@@ -67,11 +69,33 @@ const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 const MAX_BODY = 60_000;
 const MAX_COMMENTS = 200;
 
+export interface ReviewTask {
+  project: string;
+  leadId: string;
+  /** The lead's branch: the commit the team reviewed, since a review commits nothing. */
+  branch: string;
+  number: number;
+}
+
+// A task branch as agentd names it (`orch/<agent id>`), safe to give git.
+const TASK_BRANCH = /^orch\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+/** The commit the team reviewed: its worktree's start, which is its lead branch's tip. */
+async function reviewedCommit(deps: PullDeps, repoPath: string, branch: string): Promise<string | null> {
+  if (!TASK_BRANCH.test(branch)) return null;
+  try {
+    const sha = (await deps.run(["rev-parse", "--verify", `refs/heads/${branch}^{commit}`], repoPath)).trim();
+    return SHA.test(sha) ? sha : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The review a selected agent belongs to: its task's lead, when that is a `review-<N>`. */
 export function reviewTaskOf(
   state: unknown,
   agentId: string,
-): { project: string; leadId: string; number: number } | null {
+): ReviewTask | null {
   const projects = (state as { projects?: unknown } | null)?.projects;
   if (!Array.isArray(projects)) return null;
   for (const project of projects) {
@@ -84,7 +108,9 @@ export function reviewTaskOf(
     if (!listed.some((agent) => agent.id === agentId)) continue;
     const lead = taskLeadOf(listed, agentId);
     const number = lead ? reviewNumber(lead.name) : null;
-    return lead && number !== null ? { project: name, leadId: lead.id, number } : null;
+    if (lead === null || number === null) return null;
+    // taskLeadOf only finds an agent with a branch.
+    return { project: name, leadId: lead.id, branch: lead.branch as string, number };
   }
   return null;
 }
@@ -163,11 +189,15 @@ async function withForge<T>(
   }
 }
 
+const moved = (number: number) =>
+  `#${number} has new commits since the team reviewed it, so its line comments may no longer ` +
+  "fit: review it again to post a review.";
+
 /** The lead's review as a draft once it has answered; reads only. */
 export async function readDraft(
   deps: DraftDeps,
   repoPath: string,
-  review: { leadId: string; number: number },
+  review: ReviewTask,
 ): Promise<ReviewDraftResult> {
   let answer: Answer;
   try {
@@ -180,6 +210,10 @@ export async function readDraft(
     return { ok: true, draft: null, reason: "The review lead hasn't answered yet." };
   }
   const parsed = parseDraft(answer.text);
+  const reviewed = await reviewedCommit(deps, repoPath, review.branch);
+  if (reviewed === null) {
+    return { ok: false, error: `Couldn't find the commit the team reviewed (${review.branch}).` };
+  }
   return withForge(
     deps,
     repoPath,
@@ -197,7 +231,8 @@ export async function readDraft(
           number: pr.number,
           title: pr.title,
           url: pr.url,
-          headSha: pr.headSha,
+          headSha: reviewed,
+          moved: pr.headSha === reviewed ? null : moved(review.number),
           event: parsed.event,
           body,
           comments,
@@ -227,22 +262,29 @@ export function checkSubmission(value: unknown): ReviewSubmission | string {
   return { event: known, body, comments: checked as DraftComment[], commitSha };
 }
 
-/** Posts the review the user confirmed. */
+/** Posts the review the user confirmed, at the commit the team reviewed, while that is still
+ *  the pull request's head. */
 export async function submitDraft(
   deps: PullDeps,
   repoPath: string,
-  number: number,
+  task: ReviewTask,
   submission: unknown,
 ): Promise<SubmitReviewResult> {
   const review = checkSubmission(submission);
   if (typeof review === "string") return { ok: false, error: review };
+  const reviewed = await reviewedCommit(deps, repoPath, task.branch);
+  if (reviewed === null || reviewed !== review.commitSha) {
+    return { ok: false, error: "The draft is not of the commit the team reviewed: refresh it." };
+  }
   return withForge(
     deps,
     repoPath,
     async (forge, remote): Promise<SubmitReviewResult> => {
-      const { url } = await forge.submitReview(remote.repo, number, review);
+      const pr = await forge.getPullRequest(remote.repo, task.number);
+      if (pr.headSha !== reviewed) return { ok: false, error: moved(task.number) };
+      const { url } = await forge.submitReview(remote.repo, task.number, review);
       return { ok: true, url };
     },
-    (host) => `Couldn't post the review of #${number} to ${host}.`,
+    (host) => `Couldn't post the review of #${task.number} to ${host}.`,
   );
 }

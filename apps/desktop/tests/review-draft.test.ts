@@ -20,6 +20,7 @@ import recordings from "./fixtures/forge/reviews.json";
 
 const SCENARIOS = (recordings as unknown as { github: Record<string, Recording[]> }).github;
 const HEAD = "4".repeat(40);
+const TASK = { project: "my-app", leadId: "review-8-1a2b", branch: "orch/review-8-1a2b", number: 8 };
 
 let fake: FakeFetch | null = null;
 
@@ -30,7 +31,10 @@ afterEach(() => {
 
 function deps(scenario: string | null, answer = { busy: false, text: ANSWER as string | null }): DraftDeps {
   return {
-    run: vi.fn(async () => "git@github.com:my-org/my-app.git\n"),
+    // The origin remote, and the lead branch at the commit the team reviewed.
+    run: vi.fn(async (args: string[]) =>
+      args[0] === "rev-parse" ? `${HEAD}\n` : "git@github.com:my-org/my-app.git\n",
+    ),
     forge: vi.fn(async (): Promise<Forge> => {
       fake = fakeFetch("https://api.github.com", scenario === null ? [] : SCENARIOS[scenario]!);
       return new GitHubForge({ token: "placeholder-token", fetch: fake.fetch });
@@ -133,7 +137,7 @@ describe("reviewTaskOf", () => {
   };
 
   it("finds the review of the lead and of its team, and nothing for other tasks", () => {
-    const review = { project: "my-app", leadId: "review-8-1a2b", number: 8 };
+    const review = TASK;
     expect(reviewTaskOf(state, "review-8-1a2b")).toEqual(review);
     expect(reviewTaskOf(state, "reviewer-3f2a")).toEqual(review);
     expect(reviewTaskOf(state, "issue-12-9c0d")).toBeNull();
@@ -143,7 +147,7 @@ describe("reviewTaskOf", () => {
 
 describe("readDraft", () => {
   it("makes the draft from the answer and the pull request, reading only", async () => {
-    const result = await readDraft(deps("draft"), "/work/my-app", { leadId: "review-8-1a2b", number: 8 });
+    const result = await readDraft(deps("draft"), "/work/my-app", TASK);
     expect(result).toEqual({
       ok: true,
       draft: {
@@ -153,6 +157,7 @@ describe("readDraft", () => {
         title: "fix: login after reset",
         url: "https://github.com/my-org/my-app/pull/8",
         headSha: HEAD,
+        moved: null,
         event: "REQUEST_CHANGES",
         body:
           "Resets the session, but not on a failed sign-in.\n\n**On lines outside the diff:**\n\n" +
@@ -163,15 +168,31 @@ describe("readDraft", () => {
     expect(fake?.requests.map((r) => r.method)).toEqual(["GET", "GET"]);
   });
 
+  it("keeps the reviewed commit, and says so when the pull request has moved on since", async () => {
+    const d = deps("draft");
+    vi.mocked(d.run).mockImplementation(async (args: string[]) =>
+      args[0] === "rev-parse" ? `${"3".repeat(40)}\n` : "git@github.com:my-org/my-app.git\n",
+    );
+    const result = await readDraft(d, "/work/my-app", TASK);
+    expect(result).toMatchObject({
+      ok: true,
+      draft: { headSha: "3".repeat(40), moved: expect.stringContaining("#8 has new commits") },
+    });
+    expect(d.run).toHaveBeenCalledWith(
+      ["rev-parse", "--verify", "refs/heads/orch/review-8-1a2b^{commit}"],
+      "/work/my-app",
+    );
+  });
+
   it("has no draft while the team works or before the lead answers, and asks the host nothing", async () => {
     const working = deps(null, { busy: true, text: ANSWER });
-    expect(await readDraft(working, "/work/my-app", { leadId: "review-8-1a2b", number: 8 })).toEqual({
+    expect(await readDraft(working, "/work/my-app", TASK)).toEqual({
       ok: true,
       draft: null,
       reason: "The review team is still working.",
     });
     const silent = deps(null, { busy: false, text: null });
-    expect(await readDraft(silent, "/work/my-app", { leadId: "review-8-1a2b", number: 8 })).toEqual({
+    expect(await readDraft(silent, "/work/my-app", TASK)).toEqual({
       ok: true,
       draft: null,
       reason: "The review lead hasn't answered yet.",
@@ -190,10 +211,26 @@ describe("submitDraft", () => {
   };
 
   it("posts the confirmed review at the reviewed head", async () => {
-    expect(await submitDraft(deps("submitDraft"), "/work/my-app", 8, confirmed)).toEqual({
+    expect(await submitDraft(deps("submitDraft"), "/work/my-app", TASK, confirmed)).toEqual({
       ok: true,
       url: "https://github.com/my-org/my-app/pull/8#pullrequestreview-4002",
     });
+  });
+
+  it("posts nothing once the pull request has new commits", async () => {
+    const result = await submitDraft(deps("movedPullRequest"), "/work/my-app", TASK, confirmed);
+    expect(result).toMatchObject({ ok: false, error: expect.stringContaining("#8 has new commits") });
+    expect(fake?.requests.map((r) => r.method)).toEqual(["GET"]);
+  });
+
+  it("posts nothing for a draft of another commit than the one the team reviewed", async () => {
+    const d = deps(null);
+    const result = await submitDraft(d, "/work/my-app", TASK, { ...confirmed, commitSha: "5".repeat(40) });
+    expect(result).toEqual({
+      ok: false,
+      error: "The draft is not of the commit the team reviewed: refresh it.",
+    });
+    expect(d.forge).not.toHaveBeenCalled();
   });
 
   it("posts nothing that isn't a whole review", async () => {
@@ -205,7 +242,7 @@ describe("submitDraft", () => {
       { ...confirmed, comments: [{ path: "src/login.ts", line: -1, body: "x" }] },
       { ...confirmed, event: "COMMENT", body: " ", comments: [] },
     ]) {
-      expect(await submitDraft(d, "/work/my-app", 8, bad)).toMatchObject({ ok: false });
+      expect(await submitDraft(d, "/work/my-app", TASK, bad)).toMatchObject({ ok: false });
     }
     expect(d.forge).not.toHaveBeenCalled();
   });

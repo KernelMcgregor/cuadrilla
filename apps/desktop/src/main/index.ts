@@ -399,7 +399,7 @@ async function main(): Promise<void> {
     async (_event, agentId: unknown, submission: unknown): Promise<SubmitReviewResult> => {
       const repo = reviewRepo(agentId);
       if (repo === null) return NO_REVIEW;
-      return submitDraft(draftDeps, repo.path, repo.review.number, submission);
+      return submitDraft(draftDeps, repo.path, repo.review, submission);
     },
   );
   // The pull request of an agent's task: its project and branch come from the live state, so

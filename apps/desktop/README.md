@@ -344,7 +344,12 @@ then the panel says they are still working.
   block becomes the text whole, as a comment.
 - **Editing:** change the verdict (Comment, Approve or Request changes; GitLab has no request
   for changes), the text, and each line comment, or **Remove** one. Reading the draft again
-  (**Refresh**, or a team member's status changing) keeps your edits.
+  (**Refresh**, or a team member's status changing) keeps your edits; if the lead has answered
+  again since, the panel says so and **Discard edits and load it** loads the new answer.
+  Selecting another agent of the same review keeps them too.
+- **The reviewed commit:** the draft is of the commit the team's worktree started at. If the
+  pull request has new commits since, the panel says so and the review can't be posted, since
+  its line comments may no longer fit: start a new review.
 - **Posting:** **Submit review** only asks: it names the pull request, the host, the verdict
   and the number of line comments. **Post review** posts it, as you, at the commit the team
   reviewed; **Cancel** posts nothing. GitHub gets one review. GitLab gets a thread per line
