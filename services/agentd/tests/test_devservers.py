@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from agentd import devserver, git, launch
+from agentd import config, devserver, git, launch
 from agentd.errors import OrchestratorError
 from agentd.models import Agent
 from agentd.service import Orchestrator
@@ -58,14 +58,17 @@ def with_worktree(orch: Orchestrator, project: str, repo: Path, name: str) -> Ag
 
 # Generous: on a loaded machine (CI's macOS runners) a Python server can take seconds to listen.
 def answer(url: str, timeout: float = 30.0) -> str:
+    # The test server listens on 127.0.0.1; on macOS, localhost may resolve to ::1 only.
+    url = url.replace("//localhost:", "//127.0.0.1:")
     deadline = time.monotonic() + timeout
     while True:
         try:
             with urllib.request.urlopen(url, timeout=1) as response:
                 return response.read().decode()
-        except OSError:
+        except OSError as exc:
             if time.monotonic() > deadline:
-                raise
+                logs = {p.name: p.read_text() for p in config.logs_dir().glob("devserver-*.log")}
+                raise AssertionError(f"no answer from {url}: {exc}; server logs: {logs}") from exc
             time.sleep(0.05)
 
 
