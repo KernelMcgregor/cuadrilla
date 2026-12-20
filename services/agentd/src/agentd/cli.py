@@ -296,7 +296,7 @@ def chat(
         )
     data = orch().settings()
     tier = data.get("orchestrator", {}).get("claude", {})
-    bot_coauthor = data.get(BOT_COAUTHOR, True) is not False
+    bot_coauthor = data.get(BOT_COAUTHOR) is True
     model = model or tier.get("model")
     effort = effort or tier.get("effort")
     if effort and effort not in providers.get("claude").efforts:
@@ -724,9 +724,12 @@ def config_show(project: Annotated[str | None, typer.Option("--project", "-p")] 
         on = data.get(DESKTOP_NOTIFICATIONS, True) is not False
         default = "" if DESKTOP_NOTIFICATIONS in data else " (default)"
         typer.echo(f"  desktop notifications: {'on' if on else 'off'}{default}")
-        on = data.get(BOT_COAUTHOR, True) is not False
+        on = data.get(BOT_COAUTHOR) is True
         default = "" if BOT_COAUTHOR in data else " (default)"
-        typer.echo(f"  bot co-author trailer in agents' commits: {'on' if on else 'off'}{default}")
+        unused = " (no bot yet: no trailer)" if on and roles.bot_trailer() is None else ""
+        typer.echo(
+            f"  bot co-author trailer in agents' commits: {'on' if on else 'off'}{default}{unused}"
+        )
         on = data.get(FABLE_CREDITS) is True
         default = "" if FABLE_CREDITS in data else " (default)"
         typer.echo(f"  usage credits for Fable workflows: {'on' if on else 'off'}{default}")
@@ -881,12 +884,13 @@ def config_desktop_notifications(
 
 @config_app.command("bot-coauthor")
 def config_bot_coauthor(
-    value: Annotated[str, typer.Argument(help='"on" or "off"; "" clears (default: on).')],
+    value: Annotated[str, typer.Argument(help='"on" or "off"; "" clears (default: off).')],
 ) -> None:
     """Whether agents add the trailer that credits the project's GitHub App bot to every
-    commit message (default on), so that GitHub lists the project under a repository's
+    commit message (default off), so that GitHub lists the project under a repository's
     Contributors.
 
+    The project has no GitHub App yet, so for now no trailer is added even when on.
     Applies to turns started after the change. An organization's managed attribution
     settings take precedence: then agents add exactly those lines and no bot trailer.
     """

@@ -449,6 +449,10 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Changed
 
+- Agents no longer add a `Co-Authored-By` trailer for Spartito's bot (`spartito-dev[bot]`) to
+  their commits. openfleet has no GitHub App of its own yet, so `bot_coauthor` is off by
+  default and adds no trailer even when on. The pull request line links to openfleet's
+  repository ([configuration.md](docs/configuration.md#bot-co-author-bot_coauthor)).
 - A role file's `model` now wins over the project and global tier settings; it used to be
   the last resort. A role file of your own that names a model runs on it even where a tier
   setting names another ([configuration.md](docs/configuration.md#precedence)).

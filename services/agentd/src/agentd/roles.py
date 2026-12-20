@@ -100,10 +100,12 @@ def attribution(credit: Credit | None, *, bot_coauthor: bool) -> str:
     Every agent's system prompt carries it after the role prompt (a role file overrides only
     the prompt) and so does the orchestrator's session. Empty without a credit.
     `bot_coauthor` (the setting `bot_coauthor`) adds the project bot's trailer to every commit
-    message; without it the section is the one from before that setting.
+    message; without it, or without a bot (config.BOT_NAME), the section is the one from
+    before that setting.
     """
     if credit is None:
         return ""
+    bot_coauthor = bot_coauthor and bot_trailer() is not None
     project = config.PROJECT_NAME
     line = f"🤖 Generated with [{project}]({config.PROJECT_URL}) + {credit.link}"
     others = f"the pull request line below nor ` via {project}`"
@@ -131,8 +133,11 @@ def attribution(credit: Credit | None, *, bot_coauthor: bool) -> str:
     )
 
 
-def bot_trailer() -> str:
-    """The Co-Authored-By trailer that credits the project's GitHub App bot (config.BOT_*)."""
+def bot_trailer() -> str | None:
+    """The Co-Authored-By trailer that credits the project's GitHub App bot (config.BOT_*);
+    None while the project has no bot."""
+    if not config.BOT_NAME or not config.BOT_EMAIL:
+        return None
     return f"Co-Authored-By: {config.BOT_NAME} <{config.BOT_EMAIL}>"
 
 

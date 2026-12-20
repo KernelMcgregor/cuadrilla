@@ -30,8 +30,8 @@ And `keep_awake`, global only: whether a turn keeps the machine from sleeping on
 (keep_awake.py); on unless set to false. Likewise `desktop_notifications`, global only:
 whether this machine shows desktop notifications (desktop.py). And `bot_coauthor`, global
 only: whether the attribution section of the agents' system prompts asks for the project
-bot's Co-Authored-By trailer in every commit message (roles.attribution); read when a turn
-starts.
+bot's Co-Authored-By trailer in every commit message (roles.attribution); off unless set to
+true, and without a bot (config.BOT_NAME) on adds nothing; read when a turn starts.
 
 And `compact_at_tokens`: when a turn ends with the agent's context above this many tokens,
 an automatic compaction is queued (Orchestrator.auto_compact; 0: never). A project's value
@@ -71,8 +71,10 @@ DESKTOP_NOTIFICATIONS = "desktop_notifications"
 BOT_COAUTHOR = "bot_coauthor"
 # The owner's consent to spend usage credits on Fable (a workflow with a Fable role needs it).
 FABLE_CREDITS = "fable_usage_credits"
-# Global on/off keys: on unless set to false, except FABLE_CREDITS, off unless set to true.
+# Global on/off keys: on unless set to false, except those of OFF_SWITCHES, off unless set to
+# true.
 SWITCHES = (KEEP_AWAKE, DESKTOP_NOTIFICATIONS, BOT_COAUTHOR, FABLE_CREDITS)
+OFF_SWITCHES = (BOT_COAUTHOR, FABLE_CREDITS)
 WEEKLY_LIMIT = "weekly_limit_usd"
 CAPABILITIES = capabilities.SETTING
 ROLE_CAPABILITIES = capabilities.ROLE_SETTING
@@ -159,26 +161,25 @@ def desktop_notifications(store: Store) -> bool:
 
 
 def bot_coauthor(store: Store) -> bool:
-    """Whether agents add the project bot's commit trailer; unreadable counts as the default."""
+    """Whether agents add the project bot's commit trailer (with a bot: roles.bot_trailer);
+    off unless set to on, and an unreadable value counts as off."""
     return switch(store, BOT_COAUTHOR)
 
 
 def fable_usage_credits(store: Store) -> bool:
     """Whether the owner agreed to spend usage credits on Fable; off unless set to on, and an
     unreadable value counts as off."""
-    data = store.get_settings(GLOBAL)
-    try:
-        return on_off(data.get(FABLE_CREDITS) if isinstance(data, dict) else None) is True
-    except ValueError:
-        return False
+    return switch(store, FABLE_CREDITS)
 
 
 def switch(store: Store, key: str) -> bool:
+    """A global switch's value; empty or unreadable counts as its default (SWITCHES)."""
     data = store.get_settings(GLOBAL)
     try:
-        return on_off(data.get(key) if isinstance(data, dict) else None, key) is not False
+        value = on_off(data.get(key) if isinstance(data, dict) else None, key)
     except ValueError:
-        return True
+        value = None
+    return value is True if key in OFF_SWITCHES else value is not False
 
 
 def compact_tokens(value: Any) -> int | None:
