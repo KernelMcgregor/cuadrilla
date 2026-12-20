@@ -52,4 +52,51 @@ Option 2, with Deepgram's `nova-3` model.
 - The plan review and answer boxes (#53) and any later chat or comment box get the
   `Dictation` component when they are built.
 - Local whisper.cpp stays a later, private option: the main process's stream is the one piece
-  to swap, since the renderer only sends PCM and hears text back.
+  to swap, since the renderer only sends PCM and hears text back. Added by the amendment below.
+
+## Amendment: whisper.cpp on this machine (#267, 2026-12-20)
+
+Option 3 is added as a second engine, so dictation can work with no network and no key
+(principle 10). Deepgram stays the default.
+
+- **The engine** is chosen in the button's settings and kept in `<home>/desktop/dictation.json`.
+  The renderer is unchanged apart from the settings: it still sends PCM and hears the whole
+  transcript back. In the main process `DictationStream` (Deepgram) and `LocalStream`
+  (`src/main/whisper.ts`) are two streams behind one interface.
+- **The program** is whisper.cpp's `whisper-server`, found on the PATH or in Homebrew's folders
+  (an app started from the Dock has a shorter PATH). It is not bundled: building it for every
+  platform belongs to packaging (M7), and `brew install whisper-cpp` installs it. The first
+  local dictation starts it on 127.0.0.1 with a free port, waits on `/health` until the model is
+  loaded, and keeps it running, warm, until the app quits. One server serves every window.
+- **The model** is `ggml-base.en.bin` (148 MB), downloaded once from whisper.cpp's Hugging Face
+  repository into `<home>/desktop/whisper/`, through Electron's network stack, and kept only if
+  its size and sha256 match. Base rather than small: each interim guess transcribes the piece
+  again, so it has to run in well under a second on a laptop's CPU. English only, like the
+  Deepgram setup.
+- **Streaming:** whisper has no interim results, so `LocalStream` makes them. About every half
+  second, once at least half a second more has been said, it transcribes the piece being said
+  again for a guess. A piece longer than 20 seconds is cut at its quietest 100 ms in the last
+  three seconds, and the part before the cut is transcribed once more as final words. On stop,
+  the rest is transcribed as final, then the stream ends. One request is in flight at a time,
+  so a slow machine guesses less often rather than falling behind.
+- **Hints** become whisper's `prompt`: the names, then the last final words, since whisper keeps
+  the end of a prompt that is too long.
+- **Silence** (RMS under about -50 dBFS) is not sent: whisper makes up words for it. What it
+  writes for sounds (`[BLANK_AUDIO]`, `(wind blowing)`) is dropped.
+
+### Options not taken
+
+- **A native binding** (an npm addon over whisper.cpp): one process, but another native module
+  to rebuild for Electron, like node-pty, and none of them is maintained as well as whisper.cpp's
+  own server.
+- **`whisper-stream`:** it streams, but reads the microphone itself through SDL, not the PCM the
+  renderer already sends, and would need a second microphone permission.
+- **`whisper-cli` for each request:** no server, but it loads the model on every guess.
+
+### Consequences
+
+- With the local engine, nothing about a dictation leaves the machine. The model download is the
+  one time it uses the network.
+- Words appear about a second behind speech rather than word by word, and a word cut at a piece's
+  boundary may be split; the cut at a quiet moment makes that rare.
+- The user installs whisper.cpp; the settings say how. Bundling it is left to packaging.

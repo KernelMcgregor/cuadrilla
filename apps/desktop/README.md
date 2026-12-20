@@ -160,14 +160,27 @@ The composer and the New task dialog have a microphone button
 while you talk. The words go after what the box holds and follow what you say; the box is
 read-only, and can't be sent, until the dictation ends.
 
-Dictation uses Deepgram. The first time, the button asks for a Deepgram API key, which the main
-process keeps encrypted with the system keychain (`<home>/desktop/dictation-key.bin`) and never
-gives back to the page. **Change key** under an error, and **Forget key** in that form, replace
-or remove it. Without a key nothing leaves the machine.
+Dictation has two engines, chosen in its settings: right-click the button, or follow
+**Dictation settings** under an error. The button opens them by itself the first time, or
+whenever the engine chosen lacks what it needs. The choice is kept in
+`<home>/desktop/dictation.json`.
+
+- **Deepgram** (the default) needs a Deepgram API key, which the main process keeps encrypted
+  with the system keychain (`<home>/desktop/dictation-key.bin`) and never gives back to the page.
+  Paste another to replace it; **Forget key** removes it. What you say goes to Deepgram.
+- **On this machine** runs [whisper.cpp](https://github.com/ggml-org/whisper.cpp): nothing
+  leaves the machine and no key is needed. It needs whisper.cpp's `whisper-server` on the PATH
+  or in Homebrew's folders (`brew install whisper-cpp`), and its English speech model
+  (`ggml-base.en.bin`, 148 MB), which **Download the speech model** fetches once into
+  `<home>/desktop/whisper/` and checks against its checksum. After that it works offline.
+  The first dictation starts `whisper-server` on 127.0.0.1 and waits for it to load the model;
+  it then keeps running until the app quits.
 
 The page sends the microphone as 16 kHz PCM to the main process (`src/renderer/dictation/`),
-which streams it to Deepgram with the live state's project, agent and owned file names as
-hints (`src/main/dictation.ts`). The page's content security policy stays closed to Deepgram.
+which streams it to Deepgram, or to whisper.cpp (`src/main/whisper.ts`), with the live state's
+project, agent and owned file names as hints (`src/main/dictation.ts`). whisper.cpp writes the
+words when you pause, about a second behind, rather than as you say each one. The page's content
+security policy stays closed to both.
 
 To check it by hand, in a development run with a temporary home:
 
@@ -176,8 +189,14 @@ To check it by hand, in a development run with a temporary home:
 - [ ] Hold, speak, release: the same, and it stops on release.
 - [ ] While dictating, ⌘↩ and **Send now** do nothing; after it ends they send the words.
 - [ ] A project or agent name is spelled as in the Tasks panel.
-- [ ] A wrong key gives an error with **Change key**; **Forget key** asks for one again.
+- [ ] A wrong key gives an error with **Dictation settings**; **Forget key** asks for one again.
 - [ ] On macOS, a refused microphone gives an error that says where to allow it.
+- [ ] Right-click the button, choose **On this machine**: without whisper.cpp it says to install
+  it; after `brew install whisper-cpp`, **Check again** finds it.
+- [ ] **Download the speech model** shows its progress, then **Dictate on this machine** starts.
+- [ ] With the network off: tap, speak for a minute, tap. The words come while you talk and all
+  of them are there at the end, and a silent pause adds no words.
+- [ ] Quit the app: no `whisper-server` process is left running.
 
 ## The Terminal panel
 

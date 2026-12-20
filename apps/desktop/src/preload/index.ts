@@ -6,6 +6,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 
 import type { Method } from "../main/agentd";
+import type { DictationSetup, Engine } from "../main/dictation";
 import type { AssignFields, AssignResult, IssueDetailResult } from "../main/assign";
 import type { PickedElement } from "../main/elementPick";
 import type { PullsResult } from "../main/forge";
@@ -144,13 +145,24 @@ const api = {
       return () => ipcRenderer.removeListener("terminal:changed", listener);
     },
   },
-  /** Dictation (src/main/dictation.ts): the main process holds the Deepgram key and the
-   *  stream; the page sends the microphone's PCM and hears the transcript back. */
+  /** Dictation (src/main/dictation.ts): the main process holds the Deepgram key, whisper.cpp
+   *  and the stream; the page sends the microphone's PCM and hears the transcript back. */
   dictation: {
+    /** The engine chosen and what each has: never the key itself. */
+    setup: (): Promise<DictationSetup> => invoke("dictation:setup"),
+    setEngine: (engine: Engine): Promise<void> => invoke("dictation:setEngine", engine),
     /** Whether a key is kept; the key itself never comes back. */
     hasKey: (): Promise<boolean> => ipcRenderer.invoke("dictation:hasKey"),
     saveKey: (key: string): Promise<void> => invoke("dictation:saveKey", key),
     forgetKey: (): Promise<void> => invoke("dictation:forgetKey"),
+    /** Downloads whisper.cpp's speech model; `onDownload` tells how far it has come. */
+    downloadModel: (): Promise<void> => invoke("dictation:downloadModel"),
+    onDownload(callback: (received: number, total: number) => void): () => void {
+      const listener = (_event: IpcRendererEvent, received: number, total: number) =>
+        callback(received, total);
+      ipcRenderer.on("dictation:download", listener);
+      return () => ipcRenderer.removeListener("dictation:download", listener);
+    },
     /** A new dictation's id; this window's last one ends. A thrown error says why not. */
     start: (): Promise<string> => invoke("dictation:start"),
     audio: (id: string, pcm: ArrayBuffer): void => ipcRenderer.send("dictation:audio", id, pcm),

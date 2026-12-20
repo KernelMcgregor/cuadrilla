@@ -9,6 +9,12 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- Dictation on this machine. In the dictation settings (right-click the microphone button),
+  choose **On this machine**: whisper.cpp turns what you say into text locally, with no key and
+  nothing sent anywhere. It needs `whisper-server` (`brew install whisper-cpp`) and a one-time
+  download of its 148 MB speech model
+  ([apps/desktop](apps/desktop/README.md#dictation), ADR 0009).
+
 - The curator turns the day's memory log and its task's reports into memory candidates. A
   correction that came up more than once reaches you as one memory card, for the agent that
   started the curator; one that memory or an open card already holds isn't asked again

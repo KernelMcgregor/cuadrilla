@@ -4,7 +4,7 @@
 
 import { join, resolve } from "node:path";
 
-import { app, BrowserWindow, ipcMain, safeStorage, session, systemPreferences } from "electron";
+import { app, BrowserWindow, ipcMain, net, safeStorage, session, systemPreferences } from "electron";
 
 import { AgentdClient } from "./agentd";
 import {
@@ -18,7 +18,8 @@ import { cliForge, PullReader, type PullsResult } from "./forge";
 import { findProject, readGraph } from "./git";
 import { IssueReader, type IssuesResult } from "./issues";
 import { startBridge } from "./browserBridge";
-import { DictationManager, hintsFrom, KeyStore, type Socket } from "./dictation";
+import { DictationManager, EngineStore, hintsFrom, KeyStore, type Socket } from "./dictation";
+import { findServer, LocalEngine, serverDeps } from "./whisper";
 import { LayoutStore } from "./layouts";
 import { type CheckLogResult, PullViewReader, type PullViewResult, taskBranch } from "./pullView";
 import { fixSpawnHelper, terminalDeps } from "./pty";
@@ -216,11 +217,22 @@ async function main(): Promise<void> {
   let stopLive: (() => void) | null = null;
   ipcMain.handle("agentd:current", () => liveState);
 
-  // Dictation: the Deepgram key, encrypted with the OS keychain, and a stream for each window
-  // that dictates, with hints from the live state (dictation.ts). The key never leaves here.
+  // Dictation: the engine chosen, the Deepgram key, encrypted with the OS keychain, whisper.cpp
+  // for dictation on this machine (whisper.ts), and a stream for each window that dictates,
+  // with hints from the live state (dictation.ts). The key never leaves here.
+  const engines = new EngineStore(home);
   const keys = new KeyStore(home, safeStorage);
+  // The model downloads through Electron's network stack, which follows the system's proxy.
+  const local = new LocalEngine(
+    home,
+    serverDeps(fetch),
+    () => findServer(process.env, process.platform),
+    (url, init) => net.fetch(url, init),
+  );
   const dictations = new DictationManager({
+    engine: () => engines.read(),
     keys,
+    local: () => local.transcriber(),
     open: (url, protocols) => new WebSocket(url, protocols) as unknown as Socket,
     hints: () => hintsFrom(liveState),
     microphone: () =>
@@ -239,6 +251,24 @@ async function main(): Promise<void> {
   ipcMain.handle("dictation:hasKey", () => keys.has());
   ipcMain.handle("dictation:saveKey", (_event, key: unknown) => answer(() => keys.save(key)));
   ipcMain.handle("dictation:forgetKey", () => answer(() => keys.clear()));
+  ipcMain.handle("dictation:setup", () =>
+    answer(async () => ({
+      engine: await engines.read(),
+      hasKey: await keys.has(),
+      local: await local.status(),
+    })),
+  );
+  ipcMain.handle("dictation:setEngine", (_event, engine: unknown) =>
+    answer(() => engines.save(engine)),
+  );
+  ipcMain.handle("dictation:downloadModel", (event) => {
+    const sender = event.sender;
+    return answer(() =>
+      local.models.download((received, total) => {
+        if (!sender.isDestroyed()) sender.send("dictation:download", received, total);
+      }),
+    );
+  });
   const dictating = new Set<number>(); // the windows whose end is already listened for
   ipcMain.handle("dictation:start", (event) => {
     const sender = event.sender;
@@ -556,6 +586,7 @@ async function main(): Promise<void> {
     if (stopping) return;
     stopping = true;
     event.preventDefault();
+    local.stop();
     // The take-overs are handed back while the service still runs.
     terminals
       .closeAll()
