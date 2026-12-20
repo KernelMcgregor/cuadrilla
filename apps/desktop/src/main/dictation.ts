@@ -1,11 +1,14 @@
 // Dictation (spec item 11): the renderer captures the microphone and sends 16 kHz PCM here,
-// which streams it to Deepgram and sends the words back. The API key lives here, encrypted with
-// the OS keychain (Electron's safeStorage), and never goes back to the renderer; the renderer's
-// CSP stays closed to outside hosts. ADR 0009.
+// which streams it to Deepgram, or to whisper.cpp on this machine (whisper.ts), and sends the
+// words back. The API key lives here, encrypted with the OS keychain (Electron's safeStorage),
+// and never goes back to the renderer; the renderer's CSP stays closed to outside hosts.
+// ADR 0009.
 
 import { randomUUID } from "node:crypto";
 import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+
+import { LocalStream, type LocalStatus, type Transcribe } from "./whisper";
 
 /** Electron's safeStorage, or a fake in the tests. */
 export interface Secrets {
@@ -65,6 +68,40 @@ export class KeyStore {
 
   async clear(): Promise<void> {
     await rm(this.file, { force: true });
+  }
+}
+
+/** What transcribes: Deepgram, or whisper.cpp on this machine. */
+export type Engine = "deepgram" | "local";
+
+/** What the settings form shows: the engine chosen, and what each engine has of what it needs. */
+export interface DictationSetup {
+  engine: Engine;
+  hasKey: boolean;
+  local: LocalStatus;
+}
+
+/** The engine chosen, at <home>/desktop/dictation.json; Deepgram until another is chosen. */
+export class EngineStore {
+  private readonly file: string;
+
+  constructor(private readonly home: string) {
+    this.file = join(home, "desktop", "dictation.json");
+  }
+
+  async read(): Promise<Engine> {
+    try {
+      const saved = JSON.parse(await readFile(this.file, "utf8")) as { engine?: unknown };
+      return saved?.engine === "local" ? "local" : "deepgram";
+    } catch {
+      return "deepgram";
+    }
+  }
+
+  async save(engine: unknown): Promise<void> {
+    if (engine !== "deepgram" && engine !== "local") throw new Error(`No engine ${String(engine)}.`);
+    await mkdir(join(this.home, "desktop"), { recursive: true });
+    await writeFile(this.file, `${JSON.stringify({ engine })}\n`);
   }
 }
 
@@ -183,8 +220,17 @@ export interface Listener {
   ended(error: string | null): void;
 }
 
-/** One dictation: audio in, the transcript out, until it is stopped or fails. */
-export class DictationStream {
+/** One dictation: audio in, the transcript out (to a `Listener`), until it is stopped or fails. */
+export interface Stream {
+  audio(chunk: ArrayBuffer): void;
+  /** No more audio: the last words come, then the listener's `ended`. */
+  stop(): void;
+  /** Ends it now, without the last words or a call to the listener (its window is gone). */
+  cancel(): void;
+}
+
+/** A dictation through Deepgram. */
+export class DictationStream implements Stream {
   private readonly socket: Socket;
   private readonly transcript = new Transcript();
   private pending: ArrayBuffer[] = [];
@@ -261,17 +307,20 @@ export class DictationStream {
 }
 
 export interface DictationDeps {
+  engine(): Promise<Engine>;
   keys: { read(): Promise<string | null> };
   open: OpenSocket;
   /** The hints for a new dictation, from the live state as it is then. */
   hints(): string[];
   /** Whether the app may use the microphone, asking the system the first time. */
   microphone(): Promise<boolean>;
+  /** whisper.cpp, ready to transcribe; throws, saying what is missing, when it can't be. */
+  local(): Promise<Transcribe>;
 }
 
 /** The dictations of the app's windows: one at a time per window, named by an id. */
 export class DictationManager {
-  private readonly streams = new Map<number, { id: string; stream: DictationStream }>();
+  private readonly streams = new Map<number, { id: string; stream: Stream }>();
   /** Bumped by each start and cancel: a start that waited past a later one opens nothing. */
   private readonly generations = new Map<number, number>();
 
@@ -281,22 +330,31 @@ export class DictationManager {
   async start(owner: number, listener: (id: string) => Listener): Promise<string> {
     this.cancel(owner);
     const generation = this.generations.get(owner) ?? 0;
-    const key = await this.deps.keys.read();
-    if (key === null) throw new Error("Dictation needs a Deepgram API key.");
+    const engine = await this.deps.engine();
+    const key = engine === "deepgram" ? await this.deps.keys.read() : null;
+    if (engine === "deepgram" && key === null) {
+      throw new Error("Dictation needs a Deepgram API key.");
+    }
     if (!(await this.deps.microphone())) {
       throw new Error("openfleet may not use the microphone: allow it in the system's settings.");
     }
+    // whisper.cpp loads its model the first time, which can take a few seconds.
+    const transcribe = engine === "local" ? await this.deps.local() : null;
     // Another start, or the window's close, came while this one waited.
     if (this.generations.get(owner) !== generation) throw new Error("Dictation was cancelled.");
     const id = randomUUID();
     const told = listener(id);
-    const stream = new DictationStream(this.deps.open, key, this.deps.hints(), {
+    const ends: Listener = {
       text: told.text,
       ended: (error) => {
         if (this.streams.get(owner)?.id === id) this.streams.delete(owner);
         told.ended(error);
       },
-    });
+    };
+    const stream =
+      transcribe !== null
+        ? new LocalStream(transcribe, this.deps.hints(), ends)
+        : new DictationStream(this.deps.open, key!, this.deps.hints(), ends);
     this.streams.set(owner, { id, stream });
     return id;
   }
@@ -323,7 +381,7 @@ export class DictationManager {
     this.streams.delete(owner);
   }
 
-  private find(owner: number, id: unknown): DictationStream | undefined {
+  private find(owner: number, id: unknown): Stream | undefined {
     const current = this.streams.get(owner);
     return current !== undefined && current.id === id ? current.stream : undefined;
   }

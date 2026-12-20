@@ -13,6 +13,12 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   entries its latest turn's Memory section held, and the agent view's **About** shows them
   too ([docs/usage.md](docs/usage.md#memory)).
 
+- Dictation on this machine. In the dictation settings (right-click the microphone button),
+  choose **On this machine**: whisper.cpp turns what you say into text locally, with no key and
+  nothing sent anywhere. It needs `whisper-server` (`brew install whisper-cpp`) and a one-time
+  download of its 148 MB speech model
+  ([apps/desktop](apps/desktop/README.md#dictation), ADR 0009).
+
 - Plain Claude Code sessions read memory too. A memory write imports the user index into
   `~/.claude/CLAUDE.md` and the project's indexes into `.claude/rules/agents-memory.md`, which
   says which memory wins; a global user entry is marked `global` in the index

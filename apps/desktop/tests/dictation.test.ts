@@ -8,6 +8,8 @@ import {
   DictationManager,
   DictationStream,
   DRAIN_MS,
+  type Engine,
+  EngineStore,
   hintsFrom,
   KeyStore,
   listenUrl,
@@ -17,6 +19,7 @@ import {
   type Secrets,
   type Socket,
 } from "../src/main/dictation";
+import type { Transcribe } from "../src/main/whisper";
 
 /** A keychain that "encrypts" by reversing and tagging, so a test can see the file isn't plain. */
 function fakeSecrets(available = true): Secrets {
@@ -75,6 +78,13 @@ function recorder() {
 
 const chunk = (bytes: number) => new Uint8Array(bytes).buffer;
 
+/** PCM loud enough to be speech: a square wave. */
+function speech(bytes: number): ArrayBuffer {
+  const view = new DataView(new ArrayBuffer(bytes));
+  for (let i = 0; i < bytes / 2; i++) view.setInt16(i * 2, i % 40 < 20 ? 4000 : -4000, true);
+  return view.buffer;
+}
+
 let home: string;
 
 beforeEach(() => {
@@ -123,6 +133,28 @@ describe("KeyStore", () => {
     mkdirSync(join(home, "desktop"), { recursive: true });
     writeFileSync(join(home, "desktop", "dictation-key.bin"), "from another machine");
     expect(await new KeyStore(home, fakeSecrets()).read()).toBeNull();
+  });
+});
+
+describe("EngineStore", () => {
+  it("is Deepgram until another engine is chosen, and keeps the choice in the home", async () => {
+    const engines = new EngineStore(home);
+    expect(await engines.read()).toBe("deepgram");
+    await engines.save("local");
+    expect(await new EngineStore(home).read()).toBe("local");
+    expect(JSON.parse(readFileSync(join(home, "desktop", "dictation.json"), "utf8"))).toEqual({
+      engine: "local",
+    });
+    await engines.save("deepgram");
+    expect(await engines.read()).toBe("deepgram");
+  });
+
+  it("refuses an engine it doesn't know, and reads a broken file as Deepgram", async () => {
+    const engines = new EngineStore(home);
+    await expect(engines.save("cloud")).rejects.toThrow("No engine cloud");
+    mkdirSync(join(home, "desktop"), { recursive: true });
+    writeFileSync(join(home, "desktop", "dictation.json"), "{not json");
+    expect(await engines.read()).toBe("deepgram");
   });
 });
 
@@ -292,9 +324,17 @@ describe("DictationStream", () => {
 });
 
 describe("DictationManager", () => {
-  function manager(key: string | null = "dg-secret-123", microphone = true) {
+  function manager(
+    key: string | null = "dg-secret-123",
+    microphone = true,
+    engine: Engine = "deepgram",
+    local: () => Promise<Transcribe> = async () => {
+      throw new Error("not this engine");
+    },
+  ) {
     const sockets: FakeSocket[] = [];
     const dictations = new DictationManager({
+      engine: async () => engine,
       keys: { read: async () => key },
       open: (url, protocols) => {
         const socket = new FakeSocket(url, protocols);
@@ -303,9 +343,36 @@ describe("DictationManager", () => {
       },
       hints: () => ["my-app"],
       microphone: async () => microphone,
+      local,
     });
     return { dictations, sockets };
   }
+
+  it("dictates on this machine with no key and no socket", async () => {
+    const heard: { pcm: number; prompt: string }[] = [];
+    const transcribe: Transcribe = async (pcm, prompt) => {
+      heard.push({ pcm: pcm.byteLength, prompt });
+      return " Fix the login. ";
+    };
+    const { dictations, sockets } = manager(null, true, "local", async () => transcribe);
+    const said = recorder();
+    const id = await dictations.start(1, () => said.listener);
+    dictations.audio(1, id, speech(32000));
+    dictations.stop(1, id);
+    await vi.waitFor(() => expect(said.ended).toEqual([null]));
+    expect(said.texts).toEqual(["Fix the login."]);
+    expect(heard).toEqual([{ pcm: 32000, prompt: "my-app" }]);
+    expect(sockets).toEqual([]);
+  });
+
+  it("says what dictation on this machine is missing", async () => {
+    const missing = async (): Promise<Transcribe> => {
+      throw new Error("Dictation on this machine needs whisper.cpp.");
+    };
+    await expect(
+      manager(null, true, "local", missing).dictations.start(1, () => recorder().listener),
+    ).rejects.toThrow("needs whisper.cpp");
+  });
 
   it("won't start without a key or the microphone", async () => {
     await expect(manager(null).dictations.start(1, () => recorder().listener)).rejects.toThrow(

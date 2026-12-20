@@ -1,10 +1,12 @@
 // Dictation into a text box (spec item 11): a microphone button that you tap to start and tap
 // again to stop, or hold while you talk. The words go after what the box held, and follow what
 // is said until the dictation ends; the box should be read-only meanwhile (`onActive`).
-// The audio goes to the main process, which streams it to Deepgram (ADR 0009).
+// The audio goes to the main process, which streams it to Deepgram or to whisper.cpp on this
+// machine, as the settings say (ADR 0009).
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 
+import type { DictationSetup, Engine } from "../../main/dictation";
 import { startCapture, type Capture } from "./capture";
 
 /** Held at least this long, the button talks while held; shorter, it is a tap. */
@@ -22,11 +24,18 @@ export function joinSpoken(before: string, said: string): string {
   return `${before} ${said}`;
 }
 
+/** Whether the engine chosen has what it needs: a key, or whisper.cpp and its model. */
+export function isReady(setup: DictationSetup): boolean {
+  return setup.engine === "deepgram"
+    ? setup.hasKey
+    : setup.local.server !== null && setup.local.model;
+}
+
 /** One dictation at a time: its phase, and the error of the last one. */
 function useDictation(onText: (said: string) => void) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
-  const [needsKey, setNeedsKey] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const phaseNow = useRef<Phase>("idle");
   const id = useRef<string | null>(null);
   const capture = useRef<Capture | null>(null);
@@ -82,8 +91,8 @@ function useDictation(onText: (said: string) => void) {
     stopWanted.current = false;
     move("starting");
     try {
-      if (!(await api.hasKey())) {
-        setNeedsKey(true);
+      if (!isReady(await api.setup())) {
+        setSettingsOpen(true);
         move("idle");
         return;
       }
@@ -101,12 +110,7 @@ function useDictation(onText: (said: string) => void) {
     }
   }
 
-  async function saveKey(key: string) {
-    await window.openfleet.dictation.saveKey(key);
-    setNeedsKey(false);
-  }
-
-  return { phase, error, needsKey, setNeedsKey, start, stop, saveKey };
+  return { phase, error, settingsOpen, setSettingsOpen, start, stop };
 }
 
 const LABELS: Record<Phase, string> = {
@@ -166,13 +170,17 @@ export function Dictation({
         className="mic"
         aria-label={LABELS[phase]}
         aria-pressed={phase === "listening" || phase === "starting"}
-        title="Dictate: tap to start and stop, or hold while you talk"
+        title="Dictate: tap to start and stop, or hold while you talk. Right-click for settings."
         disabled={phase === "finishing"}
         data-phase={phase}
         onPointerDown={onPointerDown}
         onMouseDown={(event) => event.preventDefault()} // the box keeps the focus
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          if (phase === "idle") dictation.setSettingsOpen(true);
+        }}
         // The keyboard's Enter and Space give a click without a pointer: a tap.
         onClick={(event) => {
           if (event.detail !== 0) return;
@@ -182,20 +190,20 @@ export function Dictation({
       >
         <MicIcon />
       </button>
-      {dictation.needsKey && (
-        <KeyForm
-          onSave={async (key) => {
-            await dictation.saveKey(key);
+      {dictation.settingsOpen && (
+        <Settings
+          onReady={() => {
+            dictation.setSettingsOpen(false);
             begin();
           }}
-          onCancel={() => dictation.setNeedsKey(false)}
+          onCancel={() => dictation.setSettingsOpen(false)}
         />
       )}
-      {dictation.error !== null && !dictation.needsKey && (
+      {dictation.error !== null && !dictation.settingsOpen && (
         <span className="error" role="alert">
           {dictation.error}{" "}
-          <button type="button" className="link" onClick={() => dictation.setNeedsKey(true)}>
-            Change key
+          <button type="button" className="link" onClick={() => dictation.setSettingsOpen(true)}>
+            Dictation settings
           </button>
         </span>
       )}
@@ -203,70 +211,168 @@ export function Dictation({
   );
 }
 
-/** Asks for the Deepgram key, which the main process keeps encrypted in the OS keychain. */
-function KeyForm({ onSave, onCancel }: { onSave(key: string): Promise<void>; onCancel(): void }) {
+const megabytes = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB`;
+
+/** The engine that transcribes, and what it needs: a Deepgram key, which the main process keeps
+ *  encrypted in the OS keychain, or whisper.cpp on this machine and its speech model. */
+function Settings({ onReady, onCancel }: { onReady(): void; onCancel(): void }) {
+  const api = window.openfleet.dictation;
+  const [setup, setSetup] = useState<DictationSetup | null>(null);
+  const [engine, setEngine] = useState<Engine>("deepgram");
   const [key, setKey] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [download, setDownload] = useState<{ received: number; total: number } | null>(null);
 
-  async function save() {
-    if (key.trim() === "" || saving) return;
-    setSaving(true);
+  async function load(first = false) {
+    try {
+      const next = await api.setup();
+      setSetup(next);
+      if (first) setEngine(next.engine);
+    } catch (failure) {
+      setError(message(failure));
+    }
+  }
+
+  useEffect(() => {
+    void load(true);
+    return api.onDownload((received, total) => setDownload({ received, total }));
+  }, []);
+
+  async function run(action: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
     setError(null);
     try {
-      await onSave(key);
+      await action();
     } catch (failure) {
       setError(message(failure));
     } finally {
-      setSaving(false);
+      setBusy(false);
     }
   }
 
-  async function forget() {
-    setError(null);
-    try {
-      await window.openfleet.dictation.forgetKey();
+  const canUseDeepgram = key.trim() !== "" || setup?.hasKey === true;
+  const useDeepgram = () =>
+    run(async () => {
+      if (!canUseDeepgram) return;
+      if (key.trim() !== "") await api.saveKey(key);
+      await api.setEngine("deepgram");
+      onReady();
+    });
+  const forget = () =>
+    run(async () => {
+      await api.forgetKey();
       onCancel();
-    } catch (failure) {
-      setError(message(failure));
-    }
-  }
+    });
+  const getModel = () =>
+    run(async () => {
+      try {
+        await api.downloadModel();
+      } finally {
+        setDownload(null);
+      }
+      await load();
+    });
+  const useLocal = () =>
+    run(async () => {
+      await api.setEngine("local");
+      onReady();
+    });
 
   // Inside a composer's form: Enter saves the key rather than sending the message, and Escape
   // closes this rather than a dialog around it.
-  function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.key === "Enter") {
+  function onKeyDown(event: KeyboardEvent<HTMLElement>) {
+    if (event.key === "Enter" && event.target instanceof HTMLInputElement) {
       event.preventDefault();
-      void save();
+      if (event.target.type === "password") void useDeepgram();
     } else if (event.key === "Escape") {
       event.stopPropagation();
       onCancel();
     }
   }
 
+  const local = setup?.local;
   return (
-    <span className="dictation-key" role="group" aria-label="Deepgram API key">
-      <span>
-        Dictation sends what you say to Deepgram. Paste a Deepgram API key: it is kept in the
-        system keychain.
+    <span
+      className="dictation-settings"
+      role="group"
+      aria-label="Dictation settings"
+      onKeyDown={onKeyDown}
+    >
+      <span className="engines" role="radiogroup" aria-label="Dictation engine">
+        <label>
+          <input
+            type="radio"
+            checked={engine === "deepgram"}
+            onChange={() => setEngine("deepgram")}
+          />{" "}
+          Deepgram
+        </label>
+        <label>
+          <input type="radio" checked={engine === "local"} onChange={() => setEngine("local")} />{" "}
+          On this machine
+        </label>
       </span>
-      <input
-        type="password"
-        aria-label="Deepgram API key"
-        autoComplete="off"
-        autoFocus
-        value={key}
-        onChange={(event) => setKey(event.target.value)}
-        onKeyDown={onKeyDown}
-      />
-      <button type="button" disabled={key.trim() === "" || saving} onClick={() => void save()}>
-        Save and dictate
-      </button>
+      {engine === "deepgram" ? (
+        <>
+          <span>
+            Dictation sends what you say to Deepgram.{" "}
+            {setup?.hasKey
+              ? "A key is kept; paste another to replace it."
+              : "Paste a Deepgram API key: it is kept in the system keychain."}
+          </span>
+          <input
+            type="password"
+            aria-label="Deepgram API key"
+            autoComplete="off"
+            autoFocus
+            value={key}
+            onChange={(event) => setKey(event.target.value)}
+          />
+          <button type="button" disabled={!canUseDeepgram || busy} onClick={() => void useDeepgram()}>
+            Save and dictate
+          </button>
+          <button type="button" onClick={() => void forget()}>
+            Forget key
+          </button>
+        </>
+      ) : (
+        <>
+          <span>
+            whisper.cpp turns what you say into text on this machine: nothing leaves it, and no
+            key is needed.
+          </span>
+          {local !== undefined && local.server === null && (
+            <span>
+              Install whisper.cpp so that <code>whisper-server</code> is on the PATH, with{" "}
+              <code>brew install whisper-cpp</code>.{" "}
+              <button type="button" onClick={() => void load()}>
+                Check again
+              </button>
+            </span>
+          )}
+          {local !== undefined && !local.model && download === null && (
+            <button type="button" disabled={busy} onClick={() => void getModel()}>
+              Download the speech model ({megabytes(local.modelBytes)})
+            </button>
+          )}
+          {download !== null && (
+            <span role="status">
+              Downloading the speech model: {Math.floor((100 * download.received) / download.total)}%
+            </span>
+          )}
+          <button
+            type="button"
+            disabled={busy || setup === null || !isReady({ ...setup, engine: "local" })}
+            onClick={() => void useLocal()}
+          >
+            Dictate on this machine
+          </button>
+        </>
+      )}
       <button type="button" onClick={onCancel}>
         Cancel
-      </button>
-      <button type="button" onClick={() => void forget()}>
-        Forget key
       </button>
       {error !== null && (
         <span className="error" role="alert">
