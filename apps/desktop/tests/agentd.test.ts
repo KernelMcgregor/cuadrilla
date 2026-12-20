@@ -30,6 +30,8 @@ describe("allowed", () => {
     expect(allowed("GET", "/api/agents/fix-login-3f2a/code/tree")).toBe(true);
     expect(allowed("GET", "/api/agents/fix-login-3f2a/code/patch?path=src%2Flogin.ts")).toBe(true);
     expect(allowed("POST", "/api/decisions/12/answer")).toBe(true);
+    expect(allowed("GET", "/api/decisions/12/plan")).toBe(true);
+    expect(allowed("POST", "/api/decisions/12/plan")).toBe(true);
   });
 
   it("refuses every other method, route or shape", () => {
@@ -61,6 +63,7 @@ describe("allowed", () => {
     expect(allowed("GET", "/api/decisions/12/answer")).toBe(false);
     expect(allowed("POST", "/api/decisions/x/answer")).toBe(false);
     expect(allowed("POST", "/api/decisions/12/withdraw")).toBe(false);
+    expect(allowed("GET", "/api/decisions/12/plan?all=1")).toBe(false);
     expect(allowed("POST", "/api/agents/../settings/stop")).toBe(false);
     expect(allowed("POST", "/api/agents/a/stop?x=1")).toBe(false);
     expect(allowed("GET", "/api/state#x")).toBe(false);

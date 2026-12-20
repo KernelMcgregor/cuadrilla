@@ -9,6 +9,12 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- Plan review in the desktop app. **Review plan** in the Inbox opens the plan in a Plan review
+  tab, rendered as Markdown under its heading. Comment on any line and send the comments back
+  with **Keep planning**, edit the plan and **Approve with my edits**, or **Approve** it.
+  Earlier versions are one click away
+  ([apps/desktop](apps/desktop/README.md#the-plan-review-tab)).
+
 - An Inbox in the desktop app, in place of the Questions panel. It lists everything waiting on
   you: questions and question cards, which you answer with an option or in your own words
   (dictation too), memory cards, which you answer with a scope, and plan reviews. Each card

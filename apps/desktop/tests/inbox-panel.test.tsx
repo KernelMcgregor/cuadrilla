@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServiceStatus } from "../src/main/service";
 import { answerBody, answerPath, openDecisions, questionsOf } from "../src/renderer/inbox/inbox";
 import { InboxPanel } from "../src/renderer/inbox/InboxPanel";
+import { RevealContext } from "../src/renderer/layout/reveal";
+import { selectedPlan } from "../src/renderer/plan/selection";
 import type { DecisionView } from "../src/renderer/tasks/state";
 import { fakeDictation } from "./fixtures/dictation";
 import { noGit } from "./fixtures/git";
@@ -205,6 +207,23 @@ describe("InboxPanel", () => {
     );
     const send = within(question).getByRole("button", { name: "Send" });
     expect(send).toHaveProperty("disabled", false);
+  });
+
+  it("opens a plan review in the Plan review tab", async () => {
+    const user = userEvent.setup();
+    const reveal = vi.fn();
+    render(
+      <RevealContext.Provider value={reveal}>
+        <InboxPanel />
+      </RevealContext.Provider>,
+    );
+    const plan = await card(4);
+
+    await user.click(within(plan).getByRole("button", { name: "Review plan" }));
+
+    expect(selectedPlan()).toBe(4);
+    expect(reveal).toHaveBeenCalledWith("plan");
+    expect(call).not.toHaveBeenCalled();
   });
 
   it("says so when nothing waits", async () => {
