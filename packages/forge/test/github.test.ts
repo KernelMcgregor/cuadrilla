@@ -172,6 +172,18 @@ describe("GitHubForge pull requests", () => {
   });
 });
 
+describe("GitHubForge reviews", () => {
+  it("submits one review with its comments on the new side at the reviewed head", async () => {
+    const submitted = await forge("reviews", "submitReview").submitReview(REPO, 7, {
+      event: "REQUEST_CHANGES",
+      body: "The dark theme misses the contrast check.",
+      comments: [{ path: "src/theme.ts", line: 12, body: "Check the contrast here." }],
+      commitSha: HEAD,
+    });
+    expect(submitted).toEqual({ url: "https://github.com/my-org/my-app/pull/7#pullrequestreview-4001" });
+  });
+});
+
 describe("GitHubForge review threads", () => {
   it("lists every page of threads with their resolved state and position", async () => {
     const threads = await forge("threads", "listReviewThreads").listReviewThreads(REPO, 7);

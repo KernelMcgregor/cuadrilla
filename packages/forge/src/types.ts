@@ -99,6 +99,28 @@ export interface NewPullRequest {
   draft?: boolean;
 }
 
+/** What a review asks of the pull request. GitLab has no request for changes. */
+export type ReviewEvent = "COMMENT" | "APPROVE" | "REQUEST_CHANGES";
+
+/** A comment of a new review, on a line of the new file. */
+export interface NewReviewComment {
+  path: string;
+  line: number;
+  body: string;
+}
+
+export interface NewReview {
+  event: ReviewEvent;
+  body: string;
+  comments: NewReviewComment[];
+  /** The head the review was written against; the comments' lines are in that commit. */
+  commitSha: string;
+}
+
+export interface SubmittedReview {
+  url: string;
+}
+
 /** Where a review thread sits in the diff, with the commits it was written against. */
 export interface ThreadPosition {
   path: string;
