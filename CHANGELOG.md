@@ -15,6 +15,11 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   download of its 148 MB speech model
   ([apps/desktop](apps/desktop/README.md#dictation), ADR 0009).
 
+- Plain Claude Code sessions read memory too. A memory write imports the user index into
+  `~/.claude/CLAUDE.md` and the project's indexes into `.claude/rules/agents-memory.md`, which
+  says which memory wins; a global user entry is marked `global` in the index
+  ([docs/agents.md](docs/agents.md#in-plain-claude-code)).
+
 - The curator turns the day's memory log and its task's reports into memory candidates. A
   correction that came up more than once reaches you as one memory card, for the agent that
   started the curator; one that memory or an open card already holds isn't asked again
