@@ -43,6 +43,15 @@ Adapters, in order:
 
 Authentication reuses the user's CLI sign-ins (`gh auth token`, `glab`).
 
+*Amended 2026-12-20 (#24):* **Linear**, optionally, as a read-only source of issues for Assign
+to agent, not a `Forge` adapter. Linear issues belong to a team, not a repository, and are named
+by identifiers such as `ENG-123`. Linear has no pull requests, review threads or checks, and
+openfleet only reads from it. So it gets its own `LinearIssueSource`: it lists, gets and lists
+blockers, and returns the host-neutral issue shape with `identifier` in place of `number`. It
+uses GraphQL through a small `fetch` client, like GitLab. Linear has no CLI sign-in, so the key
+is a personal API key from `LINEAR_API_KEY`. Linear's agent mode needs a public webhook and
+stays out of scope.
+
 ## Consequences
 
 - Screens and agent messages use the interface's types, never a host's. A third host is one more

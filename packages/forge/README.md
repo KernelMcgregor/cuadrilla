@@ -22,6 +22,12 @@ app's main process.
   marks no bots in these APIs, so bots are the `botUsernames` it is given.
   `GitLabForge.fromCli()` signs in with `glab`.
 
+- `src/linear/`: `LinearIssueSource`, a read-only source of issues for Assign to agent, over
+  Linear's GraphQL API through a small `fetch` client. It is not a `Forge`: Linear issues belong
+  to a team, not a repository, and are named by identifiers such as `ENG-123`. It lists a team's
+  issues, gets one, and lists its open blockers. Linear marks integrations as apps, and those
+  are its bots. `LinearIssueSource.fromEnv()` reads a personal API key from `LINEAR_API_KEY`.
+
 Adapter tests answer every request from recordings in
 `test/fixtures/` (`test/fake-fetch.ts`) and fail on any other request, so they never call a live
 API.
