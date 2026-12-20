@@ -97,7 +97,7 @@ describe("the IDE shell", () => {
       .map((tab) => tab.textContent);
     // No worktree has a launch config: no preview.
     expect(tabs).toEqual(["Session", "Terminal", "Graph", "Pull request", "Skills", "Workflows"]);
-    for (const name of ["Message bus", "Token ledger", "Questions", "Memory"]) {
+    for (const name of ["Message bus", "Token ledger", "Inbox", "Memory"]) {
       expect(area("Right").getByRole("region", { name })).toBeTruthy();
     }
   });

@@ -51,6 +51,25 @@ export interface DecisionView {
   agent_id: string;
   /** `open` while it waits for an answer; the state lists only open ones. */
   state?: string;
+  // What the Inbox shows (`list_decisions` in services/agentd/src/agentd/service.py).
+  project?: string | null;
+  question?: string;
+  options?: string[];
+  recommendation?: string | null;
+  created_at?: string;
+  /** `plan`: a plan review; `memory`: a memory card; null: a question or a question card. */
+  kind?: string | null;
+  /** A plan review: the plan file it is about. */
+  plan_path?: string | null;
+  /** Every question, the first one included; several for a question card. */
+  questions?: { question: string; options: string[]; recommendation: string | null }[];
+  /** A memory card: the entry proposed. */
+  candidate?: { title?: string; body?: string; type?: string; topic?: string } | null;
+  agent_name?: string;
+  /** `archived` (an answer restores it), `gone`, or null. */
+  agent_state?: string | null;
+  /** What happens until it is answered; older agentd: none. */
+  without_answer?: string;
 }
 
 export interface ProviderView {
