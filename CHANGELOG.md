@@ -12,8 +12,10 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 - Review requests, in the desktop app's Pull request panel. It lists the open pull requests
   that wait for your review. **Review with agents** fetches one's head, a fork's too, and
   starts the read-only `review-pr` team on it in a worktree of its own, as the lead
-  `review-<N>`. Nothing is posted to the host
-  ([apps/desktop](apps/desktop/README.md#review-requests)).
+  `review-<N>`. Its answer opens in the panel as a draft review: edit the verdict, the text
+  and the line comments, then **Submit review** and confirm. Nothing is posted to the host
+  until you confirm
+  ([apps/desktop](apps/desktop/README.md#the-draft-review)).
 
 - Mark a user memory entry global without editing its file: `openfleet memory edit ENTRY_ID
   -s user --global` (or `--no-global`), or **Global** in the Memory window's edit dialog.

@@ -332,6 +332,25 @@ no agent is selected, and folded otherwise. With several projects, a menu picks 
 A request whose review has started shows **Open review** instead. Nothing is posted to the
 host from here.
 
+### The draft review
+
+Select the `review-<N>` lead, or any agent of its team, and the panel shows its draft review
+instead of a pull request. The draft appears once the lead and its team have finished; until
+then the panel says they are still working.
+
+- **What it holds:** the lead's JSON block becomes the verdict, the review's text and the line
+  comments. A comment on a line the pull request's diff doesn't show moves into the text,
+  under *On lines outside the diff*, since a host refuses it there. An answer without the
+  block becomes the text whole, as a comment.
+- **Editing:** change the verdict (Comment, Approve or Request changes; GitLab has no request
+  for changes), the text, and each line comment, or **Remove** one. Reading the draft again
+  (**Refresh**, or a team member's status changing) keeps your edits.
+- **Posting:** **Submit review** only asks: it names the pull request, the host, the verdict
+  and the number of line comments. **Post review** posts it, as you, at the commit the team
+  reviewed; **Cancel** posts nothing. GitHub gets one review. GitLab gets a thread per line
+  comment, a comment with the text, and the approval. After it is posted, the panel shows its
+  link.
+
 ### Sending review threads to the lead
 
 **Send to agent** on an unresolved thread, or **Send all unresolved (N)** for every unresolved
