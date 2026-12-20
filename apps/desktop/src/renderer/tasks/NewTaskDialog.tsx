@@ -1,16 +1,38 @@
 // The New task dialog: a task is a lead agent in a worktree of its own (spec item 2), started
-// from free text. The source is free text until issues can be assigned (M5), and the workflow
-// is the default until workflow files exist (M2). The task can be dictated.
+// from free text or from an issue (Assign to agent in the Issues panel), with the project's
+// workflow or one the user picks. The task can be dictated. A task from an issue starts through
+// the main process, which checks the issue against the repo's rules first (src/main/assign.ts).
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
+import type { IssueDetail } from "../../main/assign";
 import { Dictation } from "../dictation/Dictation";
+import { issueTask } from "../issues/task";
+import { asWorkflowList } from "../workflows/workflows";
 import type { LiveState } from "./state";
 
-export function NewTaskDialog({ state, onClose }: { state: LiveState; onClose(): void }) {
+/** An issue to start the task from, in its project. */
+export interface FromIssue {
+  project: string;
+  issue: IssueDetail;
+}
+
+export function NewTaskDialog({
+  state,
+  onClose,
+  from,
+}: {
+  state: LiveState;
+  /** With a notice when the task started but something after it went wrong. */
+  onClose(notice?: string): void;
+  from?: FromIssue;
+}) {
   const projects = state.projects;
-  const [project, setProject] = useState(projects[0]?.name ?? "");
-  const [task, setTask] = useState("");
+  const [project, setProject] = useState(from?.project ?? projects[0]?.name ?? "");
+  const [task, setTask] = useState(from ? issueTask(from.issue) : "");
+  // Empty: the project's own workflow (its `.agents/config.yaml`, else the built-in default).
+  const [workflow, setWorkflow] = useState("");
+  const [workflows, setWorkflows] = useState<string[]>([]);
   const baseOf = (name: string) => projects.find((p) => p.name === name)?.base_branch ?? "";
   const [base, setBase] = useState(baseOf(project));
   // The base branch follows the project until it is edited.
@@ -24,6 +46,25 @@ export function NewTaskDialog({ state, onClose }: { state: LiveState; onClose():
 
   useEffect(() => taskField.current?.focus(), []);
 
+  // The workflows the project can run; a choice the new project lacks goes back to its own.
+  useEffect(() => {
+    if (project === "") return;
+    let cancelled = false;
+    const query = new URLSearchParams({ project }).toString();
+    window.openfleet.agentd
+      .call("GET", `/api/workflows?${query}`)
+      .then((raw) => {
+        if (cancelled) return;
+        const names = asWorkflowList(raw)?.workflows.map((w) => w.name) ?? [];
+        setWorkflows(names);
+        setWorkflow((chosen) => (names.includes(chosen) ? chosen : ""));
+      })
+      .catch(() => !cancelled && setWorkflows([]));
+    return () => {
+      cancelled = true;
+    };
+  }, [project]);
+
   function chooseProject(name: string) {
     setProject(name);
     if (!baseEdited) setBase(baseOf(name));
@@ -34,6 +75,16 @@ export function NewTaskDialog({ state, onClose }: { state: LiveState; onClose():
     setSending(true);
     setError(null);
     try {
+      if (from) {
+        const result = await window.openfleet.git.assignIssue(project, from.issue.number, {
+          task: task.trim(),
+          base: base.trim() || null,
+          workflow: workflow || null,
+        });
+        if (!result.ok) throw new Error(result.error);
+        onClose(result.warning ?? undefined);
+        return;
+      }
       await window.openfleet.agentd.call("POST", "/api/agents", {
         project,
         task: task.trim(),
@@ -41,6 +92,7 @@ export function NewTaskDialog({ state, onClose }: { state: LiveState; onClose():
         worktree: true,
         // Empty: the project's base branch.
         base: base.trim() || null,
+        ...(workflow !== "" && { workflow }),
       });
       onClose();
     } catch (failure) {
@@ -74,7 +126,8 @@ export function NewTaskDialog({ state, onClose }: { state: LiveState; onClose():
     }
   }
 
-  const ready = project !== "" && task.trim() !== "" && !sending && !dictating;
+  const refusal = from?.issue.refusal ?? null;
+  const ready = project !== "" && task.trim() !== "" && !sending && !dictating && refusal === null;
   return (
     <div className="overlay">
       <div
@@ -92,9 +145,24 @@ export function NewTaskDialog({ state, onClose }: { state: LiveState; onClose():
               Add a project first: the task runs in a worktree of one of your repos.
             </p>
           )}
+          {from && (
+            <p className="from-issue">
+              From issue #{from.issue.number}: {from.issue.title}
+            </p>
+          )}
+          {refusal !== null && (
+            <p className="error" role="alert">
+              {refusal}
+            </p>
+          )}
           <label>
             Project
-            <select value={project} onChange={(event) => chooseProject(event.target.value)}>
+            <select
+              value={project}
+              // An issue's task runs in the issue's project.
+              disabled={from !== undefined}
+              onChange={(event) => chooseProject(event.target.value)}
+            >
               {projects.map((p) => (
                 <option key={p.name} value={p.name}>
                   {p.name}
@@ -116,8 +184,13 @@ export function NewTaskDialog({ state, onClose }: { state: LiveState; onClose():
           <Dictation value={task} onChange={setTask} onActive={setDictating} />
           <label>
             Workflow
-            <select defaultValue="default">
-              <option value="default">Default</option>
+            <select value={workflow} onChange={(event) => setWorkflow(event.target.value)}>
+              <option value="">Project default</option>
+              {workflows.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
             </select>
           </label>
           <label>

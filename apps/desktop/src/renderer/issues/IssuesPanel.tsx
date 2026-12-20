@@ -6,10 +6,12 @@
 import { useEffect, useMemo, useState } from "react";
 
 import type { PullsResult } from "../../main/forge";
+import type { IssueDetailResult } from "../../main/assign";
 import type { IssuesResult } from "../../main/issues";
 import { CHECKS } from "../graph/GraphPanel";
 import { useReveal } from "../layout/reveal";
 import { selectAgent } from "../session/selection";
+import { type FromIssue, NewTaskDialog } from "../tasks/NewTaskDialog";
 import type { AgentView } from "../tasks/state";
 import { statusOf } from "../tasks/tree";
 import { useLiveState } from "../tasks/useLiveState";
@@ -30,6 +32,9 @@ export function IssuesPanel() {
   const [pulls, setPulls] = useState<PullsResult | null>(null);
   const [groupBy, setGroupBy] = useState<GroupBy>("milestone");
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  // Assign to agent: the issue New task starts from, and what the last assignment said.
+  const [assigning, setAssigning] = useState<FromIssue | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const projects = state?.projects ?? [];
   const project = projects.find((p) => p.name === chosen) ?? projects[0] ?? null;
@@ -72,8 +77,32 @@ export function IssuesPanel() {
   const me = issues?.ok ? issues.me : null;
   const groups = groupRows(filterRows(rows, filters, me), groupBy);
 
+  // The issue is read again, for its text and whether an agent may take it now.
+  async function assign(number: number) {
+    setNotice(null);
+    const name = project!.name;
+    const result = await window.openfleet.git.issue(name, number).catch(
+      (error: unknown): IssueDetailResult => ({
+        ok: false,
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
+    if (result.ok) setAssigning({ project: name, issue: result.issue });
+    else setNotice(result.error);
+  }
+
   return (
     <div className="issues" data-stale={!running}>
+      {assigning !== null && (
+        <NewTaskDialog
+          state={state}
+          from={assigning}
+          onClose={(said) => {
+            setAssigning(null);
+            if (said !== undefined) setNotice(said);
+          }}
+        />
+      )}
       <div className="issues-bar">
         {projects.length > 1 && (
           <label>
@@ -114,6 +143,11 @@ export function IssuesPanel() {
           </label>
         ))}
       </div>
+      {notice !== null && (
+        <p className="notice" role="status">
+          {notice}
+        </p>
+      )}
       {issues === null && <p className="placeholder">Reading the issues…</p>}
       {issues !== null && !issues.ok && <p className="notice">{issues.error}</p>}
       {issues?.ok && groups.length === 0 && (
@@ -126,7 +160,11 @@ export function IssuesPanel() {
           <h3>{group.name}</h3>
           <ul>
             {group.rows.map((row) => (
-              <IssueItem key={row.issue.number} row={row} />
+              <IssueItem
+                key={row.issue.number}
+                row={row}
+                onAssign={running ? () => void assign(row.issue.number) : null}
+              />
             ))}
           </ul>
         </section>
@@ -135,7 +173,14 @@ export function IssuesPanel() {
   );
 }
 
-function IssueItem({ row }: { row: IssueRow }) {
+function IssueItem({
+  row,
+  onAssign,
+}: {
+  row: IssueRow;
+  /** Null while the service isn't running. */
+  onAssign: (() => void) | null;
+}) {
   const reveal = useReveal();
   const { issue, task, pull } = row;
   const open = (agent: AgentView) => {
@@ -178,6 +223,16 @@ function IssueItem({ row }: { row: IssueRow }) {
             </span>
             <span className="checks" data-checks={pull.checks} title={CHECKS[pull.checks]} />
           </span>
+        )}
+        {task === null && (
+          <button
+            type="button"
+            className="assign"
+            disabled={onAssign === null}
+            onClick={() => onAssign?.()}
+          >
+            Assign to agent
+          </button>
         )}
       </div>
     </li>

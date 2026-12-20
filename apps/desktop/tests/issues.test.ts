@@ -8,8 +8,8 @@ import {
   isAgentReady,
   type IssueRow,
   rowsOf,
-  taskName,
 } from "../src/renderer/issues/issues";
+import { taskName } from "../src/main/task";
 import { agent } from "./fixtures/live";
 
 function issue(number: number, fields: Partial<IssueSummary> = {}): IssueSummary {

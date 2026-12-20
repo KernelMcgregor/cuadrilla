@@ -107,8 +107,11 @@ be out of date.
 branch. The dialog has these fields:
 
 - **Project:** one of the registered repos. Add one with `project add` on the command line.
-- **Task:** what to do, in your own words. Issues come as a source with the Git integration.
-- **Workflow:** only the default until workflow files exist.
+- **Task:** what to do, in your own words, or the issue it starts from (Assign to agent in the
+  [Issues panel](#the-issues-panel)).
+- **Workflow:** **Project default** runs the workflow named in the repo's
+  `.agents/config.yaml`, or the built-in `default` when the repo names none. You can also pick
+  any other workflow the project can run.
 - **Base branch:** starts at the project's own, and follows the project you pick until you
   edit it.
 
@@ -258,8 +261,34 @@ picker chooses which one.
 
 The issues come from the host and sign-in that the Graph panel uses (`src/main/issues.ts`). Up
 to 100 open issues are read, at most once a minute per project. They are read again when the
-project changes, or when an agent's branch or status changes. The panel never reads an issue's
-body.
+project changes, or when an agent's branch or status changes. Listing the issues never reads
+their bodies.
+
+### Assign to agent
+
+An issue with no task has an **Assign to agent** button.
+
+1. **The issue is read again.** New task then opens in the issue's project with these fields:
+   - **Base branch:** the project's own.
+   - **Workflow:** Project default.
+   - **Task:** names the issue and tells the lead to follow the repo's rules for issues (its
+     `work-an-issue` skill, when it has one). The issue's title and body follow inside an
+     `<untrusted-data source="issue #N">` block (spec principle 11). The body can't close that
+     block early, and an issue URL that could carry Markdown is left out.
+
+   You can edit any of these fields before you start.
+2. **Start reads the issue once more and checks the repo's rules** (`src/main/assign.ts`). It
+   refuses, and says why, if the issue:
+   - is an `epic`;
+   - has `needs owner`;
+   - is blocked by an open issue;
+   - or if its blockers can't be read.
+
+   An issue the dialog already knows is refused can't be started at all.
+3. **Otherwise the task starts.** Its lead is named `issue-<N>`. The issue gets the label
+   `status: agent working` and a comment that names the task and its branch. The lead posts its
+   own plan on the issue. If the label or the comment fails, the task keeps running and the
+   panel says what failed.
 
 ## The Pull request panel
 
@@ -506,6 +535,14 @@ of a React app (`e2e/fixtures/react-app`) that Vite's dev server serves with
 from (`src/main/recordedForge.ts`). The fake CLI's lead spawns a worker that owns `src/`. The
 test opens the lead's pull request, sends one review thread and then all unresolved ones, and
 reads in the fake CLI's log that the lead got them with the owner named.
+
+`e2e/issues.spec.ts` uses the same recorded responses (scenario `issues`):
+1. It groups and filters a project's issues.
+2. It checks that an issue needing its owner can't be started.
+3. It assigns another issue to an agent: the label and the comment have recordings, and a
+   failed one would show as a notice.
+4. It reads in the fake CLI's log that the lead got the issue's text inside an untrusted-data
+   block.
 
 `e2e/preview.spec.ts` serves a page locally and opens it for two temporary worktrees. A cookie and
 `localStorage` set in the first worktree's tab are seen by its second tab, and not by the

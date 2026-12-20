@@ -1562,6 +1562,16 @@ button {
   color: var(--busy);
 }
 
+.issue .assign {
+  margin-left: auto;
+  font-size: 11px;
+}
+
+.dialog .from-issue {
+  margin: 0;
+  color: var(--muted);
+}
+
 /* The Preview panel: tabs, a bar, and the viewport the main process draws the page over. */
 .preview {
   display: flex;

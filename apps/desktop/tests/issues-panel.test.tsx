@@ -4,6 +4,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { IssueDetailResult } from "../src/main/assign";
 import type { PullsResult } from "../src/main/forge";
 import type { IssuesResult, IssueSummary } from "../src/main/issues";
 import type { ServiceStatus } from "../src/main/service";
@@ -164,6 +165,40 @@ describe("IssuesPanel", () => {
     await userEvent.click(screen.getByRole("checkbox", { name: "Agent-ready" }));
     await userEvent.click(screen.getByRole("checkbox", { name: "Not blocked" }));
     expect(shown()).toEqual(["#12 Login fails", "#15 Flaky test"]);
+  });
+
+  it("assigns an issue with no task: New task opens from the issue read again", async () => {
+    const readIssue = vi.fn(
+      async (): Promise<IssueDetailResult> => ({
+        ok: true,
+        issue: {
+          number: 15,
+          title: "Flaky test",
+          body: "Fails one run in ten.",
+          url: "https://github.com/my-org/my-app/issues/15",
+          refusal: null,
+        },
+      }),
+    );
+    window.openfleet.git.issue = readIssue;
+    show(live([TASK]));
+    const login = await screen.findByRole("listitem", { name: "#12 Login fails" });
+    // #12 has its task already.
+    expect(within(login).queryByRole("button", { name: "Assign to agent" })).toBeNull();
+    const flaky = screen.getByRole("listitem", { name: "#15 Flaky test" });
+    await userEvent.click(within(flaky).getByRole("button", { name: "Assign to agent" }));
+    expect(readIssue).toHaveBeenCalledWith("my-app", 15);
+    const dialog = await screen.findByRole("dialog", { name: "New task" });
+    expect(within(dialog).getByText("From issue #15: Flaky test")).toBeTruthy();
+  });
+
+  it("says why an issue can't be assigned when it can't be read", async () => {
+    window.openfleet.git.issue = async () => ({ ok: false, error: "Run gh auth login." });
+    show(live([]));
+    const flaky = await screen.findByRole("listitem", { name: "#15 Flaky test" });
+    await userEvent.click(within(flaky).getByRole("button", { name: "Assign to agent" }));
+    expect((await screen.findByRole("status")).textContent).toBe("Run gh auth login.");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("says why the issues can't be read", async () => {
