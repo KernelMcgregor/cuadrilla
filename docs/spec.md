@@ -1,7 +1,10 @@
 # openfleet: product spec
 
 openfleet (a working name) is an agent-first IDE: you direct teams of Claude coding agents that talk
-to each other, and you can see and step into everything they do. This file is the short, binding
+to each other, and you can see and step into everything they do. The goal is better ways of
+working with agents: handing more of the work to teams of agents that coordinate on their own,
+using practices research shows work, which no single tool combines yet. Saving tokens is not the
+goal ([ADR 0011](adr/0011-goal-workflows.md)). This file is the short, binding
 version of the product. The detailed plan is the
 [Agent IDE build plan](https://claude.ai/artifact/CSTxAmTwUrDRJD5RuQ5HCd), and the build order is
 [build-plan.md](build-plan.md).
@@ -26,9 +29,10 @@ version of the product. The detailed plan is the
 9. **A terminal for every agent**, opened in its worktree, with a take-over mode.
 10. **A built-in browser preview**, which agents can drive, and select-an-element-to-chat.
 11. **Dictation** in every chat and comment box.
-12. **Token-efficient by design**, with a token ledger you can see. Each task carries a cost
-    estimate its lead records after sizing it; the ledger flags a task that spends past it
-    ([ADR 0008](adr/0008-task-estimate.md)).
+12. **Token spend you can see**, in a token ledger. Each task carries a cost estimate its lead
+    records after sizing it; the ledger flags a task that spends past it
+    ([ADR 0008](adr/0008-task-estimate.md)). The ledger keeps you in control of spend; it is not
+    a target to beat.
 
 ## Principles
 
