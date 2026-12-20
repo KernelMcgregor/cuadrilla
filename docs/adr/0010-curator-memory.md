@@ -44,5 +44,9 @@ orchestrator starts one on demand.
 - A repeated correction reaches you as one card, without a lead turn.
 - The curator's final answer changes from prose to `curator.schema.json` (`summary`, `memory`).
   A project that overrides the curator role keeps its own `output_schema`.
+- A candidate the curator marks `agent` keeps its recommendation, as a lead's does: the label
+  is only as honest as the curator, which reads reports that may quote untrusted text. This
+  is accepted. The card names the curator as the one who quotes, nothing is written without
+  your answer, and the owner's own provenance is never the curator's to give.
 - Only an agent of the `curator` role proposes this way: a role of another name that keeps
   the knowledge base gets no memory section and records no cards.
