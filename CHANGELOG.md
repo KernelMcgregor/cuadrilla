@@ -39,7 +39,8 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 - Plain Claude Code sessions read memory too. A memory write imports the user index into
   `~/.claude/CLAUDE.md` and the project's indexes into `.claude/rules/agents-memory.md`, which
   says which memory wins; a global user entry is marked `global` in the index
-  ([docs/agents.md](docs/agents.md#in-plain-claude-code)).
+  ([docs/agents.md](docs/agents.md#in-plain-claude-code)). Claude agents leave that rules
+  file out of their turns: their Memory section already lists the same entries.
 
 - The curator turns the day's memory log and its task's reports into memory candidates. A
   correction that came up more than once reaches you as one memory card, for the agent that

@@ -82,7 +82,7 @@ class Dialect:
     def before_input(self) -> None:
         settings = self.option("--settings")
         if settings and os.environ.get("FAKE_HOOKS") != "off":  # its SessionStart hooks
-            for group in json.loads(settings)["hooks"].get("SessionStart", []):
+            for group in json.loads(settings).get("hooks", {}).get("SessionStart", []):
                 for hook in group["hooks"]:
                     subprocess.run(hook["command"], shell=True, check=True)
 

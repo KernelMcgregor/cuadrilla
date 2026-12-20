@@ -49,6 +49,10 @@ PLAN_PERMISSION = "plan"  # a planning turn (plans.py), whatever the agent's own
 # with "Stream closed" and the call is refused; plan_guard refuses ExitPlanMode before that.
 PLAN_PROMPT_TOOL = "stdio"
 
+# The file a memory write renders for plain Claude Code sessions: memory.RULES, which this
+# layer cannot import (a test keeps the two the same). An agent's turn leaves it out.
+MEMORY_RULES = ".claude/rules/agents-memory.md"
+
 # Removes `run_in_background` from the Bash tool and keeps commands in the foreground
 # (verified with Claude Code 2.1.322). Set for leads: a background command keeps the CLI
 # alive after its answer, and a lead must stay reachable between turns.
@@ -314,6 +318,14 @@ def skill_settings(hidden: Sequence[str]) -> dict:
     }
 
 
+def memory_rules_settings() -> dict:
+    """`--settings` that leave the memory rules file (MEMORY_RULES) out of an agent's turn: its
+    Memory section lists the same entries, with docs/adr/0006-memory-precedence.md applied in
+    code, and the file would repeat the raw indexes. Verified with Claude Code 2.1.330:
+    `claudeMdExcludes` from `--settings` drops a `.claude/rules/` file, and nothing else."""
+    return {"claudeMdExcludes": [f"**/{MEMORY_RULES}"]}
+
+
 def memory_settings(canary: Path) -> dict:
     """`--settings` that confine the file-writing tools to the session's memory directory."""
     return agent_settings(canary, [memory_hook()])
@@ -352,6 +364,7 @@ def loadout_flags(
     hidden_skills: Sequence[str] = (),
     planning: Planning | None = None,
     no_commit: bool = False,
+    memory_rules: bool = True,
 ) -> list[str]:
     """CLI flags for a loadout. Needed on every turn: `--resume` does not remember them.
 
@@ -362,6 +375,8 @@ def loadout_flags(
     `planning` (a planning turn's ExitPlanMode guard and plans directory).
     `hidden_skills`: the skills a routed agent does not get (skill_settings), in the same
     settings. `no_commit`: refuse commits (commit_guard.py), with a `canary` too.
+    `memory_rules`: False for an agent's turn, which leaves the memory rules file out
+    (memory_rules_settings); `openfleet chat` keeps it.
     """
     if owned is not None and canary is None:
         raise ValueError("owned paths are enforced by hooks: a canary must prove they run")
@@ -387,6 +402,8 @@ def loadout_flags(
         settings = agent_settings(canary, guards, plans_directory)
     if hidden_skills:
         settings |= skill_settings(hidden_skills)
+    if not memory_rules:
+        settings |= memory_rules_settings()
     if settings:
         flags += ["--settings", json.dumps(settings)]
     if search and tools is not None and TOOL_SEARCH not in tools:
@@ -460,7 +477,14 @@ class ClaudeProvider:
         canary = ctx.scratch / f"hooks-ran-{uuid.uuid4().hex}" if guarded else None
         search, keep_own = tool_search(ctx.loadout, ctx.mcp is not None, ctx.wirings)
         argv += loadout_flags(
-            ctx.loadout, canary, search, owned, ctx.hidden_skills, ctx.planning, ctx.no_commit
+            ctx.loadout,
+            canary,
+            search,
+            owned,
+            ctx.hidden_skills,
+            ctx.planning,
+            ctx.no_commit,
+            memory_rules=False,
         )
         if ctx.model:
             argv += ["--model", ctx.model]
