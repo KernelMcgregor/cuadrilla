@@ -56,7 +56,8 @@ def with_worktree(orch: Orchestrator, project: str, repo: Path, name: str) -> Ag
     return agent
 
 
-def answer(url: str, timeout: float = 10.0) -> str:
+# Generous: on a loaded machine (CI's macOS runners) a Python server can take seconds to listen.
+def answer(url: str, timeout: float = 30.0) -> str:
     deadline = time.monotonic() + timeout
     while True:
         try:
@@ -68,12 +69,12 @@ def answer(url: str, timeout: float = 10.0) -> str:
             time.sleep(0.05)
 
 
-def gone(pid: int, timeout: float = 10.0) -> bool:
+def gone(pid: int, timeout: float = 30.0) -> bool:
+    """Whether the process group `pid` has ended, as the dev servers judge it (a group of
+    unreaped exited processes has ended too, though macOS answers EPERM for it)."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        try:
-            os.killpg(pid, 0)
-        except ProcessLookupError:
+        if not devserver._group_alive(pid):
             return True
         time.sleep(0.05)
     return False
@@ -269,6 +270,34 @@ def test_a_server_that_died_is_forgotten(orch: Orchestrator, project: str, repo:
 
     assert orch.dev_servers() == []
     assert orch.dev_server_start(agent.id)["pid"] != started["pid"]
+
+
+def test_a_group_that_answers_eperm_has_ended_only_when_its_leader_is_a_zombie(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """macOS answers EPERM for a group of exited, unreaped processes; another user's running
+    group answers EPERM too."""
+
+    def eperm(pid: int, sig: int) -> None:
+        raise PermissionError(1, "Operation not permitted")
+
+    zombie = subprocess.Popen([sys.executable, "-c", "pass"], start_new_session=True)
+    running = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(30)"], start_new_session=True
+    )
+    try:
+        deadline = time.monotonic() + 30
+        while not devserver._ended(zombie.pid) and time.monotonic() < deadline:
+            time.sleep(0.05)  # exited, and not reaped: a zombie
+        monkeypatch.setattr(os, "killpg", eperm)
+
+        assert not devserver._group_alive(zombie.pid)
+        assert devserver._group_alive(running.pid)
+    finally:
+        monkeypatch.undo()
+        running.kill()
+        running.wait()
+        zombie.wait()
 
 
 def test_a_process_that_got_a_servers_pid_later_is_left_alone(

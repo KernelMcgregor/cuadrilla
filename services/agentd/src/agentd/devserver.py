@@ -157,5 +157,19 @@ def _group_alive(pid: object) -> bool:
     except ProcessLookupError:
         return False
     except PermissionError:
-        return True
+        # macOS answers EPERM, not ESRCH, for a group of exited processes that are not reaped
+        # yet: none can take a signal. Another user's group answers EPERM too, and runs.
+        return not _ended(pid)
     return True
+
+
+def _ended(pid: int) -> bool:
+    """Whether the process `pid` is gone or a zombie, as ps shows it."""
+    try:
+        done = subprocess.run(
+            ["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True, timeout=5
+        )
+    except OSError, subprocess.SubprocessError:
+        return False
+    state = done.stdout.strip()
+    return done.returncode != 0 or not state or state.startswith("Z")
