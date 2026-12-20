@@ -7,10 +7,12 @@ import type {
   Label,
   NewIssue,
   NewPullRequest,
+  NewReview,
   PullRequest,
   PullRequestQuery,
   RepoRef,
   ReviewThread,
+  SubmittedReview,
   User,
 } from "./types.js";
 
@@ -43,6 +45,8 @@ export interface Forge {
   getPullRequestDiff(repo: RepoRef, number: number): Promise<string>;
   createPullRequest(repo: RepoRef, pr: NewPullRequest): Promise<PullRequest>;
   requestReview(repo: RepoRef, number: number, logins: string[]): Promise<void>;
+  /** Posts a review with its line comments, as the signed-in user. */
+  submitReview(repo: RepoRef, number: number, review: NewReview): Promise<SubmittedReview>;
 
   listReviewThreads(repo: RepoRef, number: number): Promise<ReviewThread[]>;
   replyToThread(repo: RepoRef, number: number, threadId: string, body: string): Promise<Comment>;
