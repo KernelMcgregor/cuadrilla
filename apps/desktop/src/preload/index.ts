@@ -14,6 +14,12 @@ import type { GitGraph } from "../main/git";
 import type { IssuesResult } from "../main/issues";
 import type { PreviewLog } from "../main/previewLog";
 import type { PreviewTab, Rect, Size } from "../main/previews";
+import type {
+  ReviewDraftResult,
+  ReviewSubmission,
+  SubmitReviewResult,
+} from "../main/reviewDraft";
+import type { ReviewRequestsResult, StartReviewResult } from "../main/reviews";
 import type { ServiceStatus } from "../main/service";
 import type { TerminalInfo } from "../main/terminals";
 
@@ -85,6 +91,18 @@ const api = {
     /** Start the issue's task, if the repo's rules allow it, and mark the issue as taken. */
     assignIssue: (project: string, number: number, fields: AssignFields): Promise<AssignResult> =>
       ipcRenderer.invoke("git:assignIssue", project, number, fields),
+    /** The project's open pull requests that wait for the user's review, or why not. */
+    reviewRequests: (project: string): Promise<ReviewRequestsResult> =>
+      ipcRenderer.invoke("git:reviewRequests", project),
+    /** Fetch the pull request's head and start the read-only review team on it. */
+    startReview: (project: string, number: number): Promise<StartReviewResult> =>
+      ipcRenderer.invoke("git:startReview", project, number),
+    /** The draft review of the agent's review task, once its lead has answered. */
+    reviewDraft: (agentId: string): Promise<ReviewDraftResult> =>
+      ipcRenderer.invoke("git:reviewDraft", agentId),
+    /** Post the review the user edited and confirmed, to the review task's pull request. */
+    submitReview: (agentId: string, review: ReviewSubmission): Promise<SubmitReviewResult> =>
+      ipcRenderer.invoke("git:submitReview", agentId, review),
     /** The pull request of the agent's task branch, or why it can't be read. */
     pull: (agentId: string): Promise<PullViewResult> => ipcRenderer.invoke("git:pull", agentId),
     /** The end of the log of one of that pull request's checks. */

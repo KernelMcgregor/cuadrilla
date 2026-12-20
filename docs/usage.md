@@ -439,7 +439,7 @@ dispatching named items:
 openfleet memory [-p PROJECT] [--scope|-s SCOPE] [--type|-t TYPE] [--all|-a]
 openfleet memory search TEXT [-p PROJECT] [-s SCOPE] [-t TYPE] [-a]
 openfleet memory show ENTRY_ID [-p PROJECT] [-s SCOPE]
-openfleet memory edit ENTRY_ID -s SCOPE [-p PROJECT] [--title T] [--body|-b TEXT] [-t TYPE] [--paths GLOB] [--expires YYYY-MM-DD]
+openfleet memory edit ENTRY_ID -s SCOPE [-p PROJECT] [--title T] [--body|-b TEXT] [-t TYPE] [--paths GLOB] [--expires YYYY-MM-DD] [--global|--no-global]
 openfleet memory validate ENTRY_ID -s SCOPE [-p PROJECT]
 openfleet memory rm ENTRY_ID -s SCOPE [-p PROJECT] [--yes|-y]
 ```
@@ -461,9 +461,10 @@ window does the same ([Dashboard](#dashboard)).
 Every agent reads the entries that apply to it at the start of each turn, private over project
 over user ([agents.md](agents.md#memory)). New entries come from agents' proposals, as
 decisions where you choose this project, all projects, private or don't remember
-([agents.md](agents.md#writing-memory)). A user entry with the line `- global: true` in its
-topic file wins over the project's and the private entries on the same subject; only user
-entries can be global. A plain Claude Code session reads memory too, through imports that
+([agents.md](agents.md#writing-memory)). A global user entry wins over the project's and the
+private entries on the same subject; only user entries can be global. `edit --global` marks
+one (the line `- global: true` in its topic file), `--no-global` unmarks it, and listings
+show it as `[global]`. A plain Claude Code session reads memory too, through imports that
 memory writes add to `~/.claude/CLAUDE.md` and `.claude/rules/agents-memory.md`
 ([agents.md](agents.md#in-plain-claude-code)).
 
@@ -750,8 +751,9 @@ options, recommendation and age; answer with an option or free text.
 private memory, filtered by scope and type, with a search, and the superseded and expired
 entries on request. Each entry shows its scope, its flags (**stale**, **conflict**; see
 [Memory](#memory)), text, type, id, the day it was last validated, and its source. **Still
-valid** clears **stale**, the pencil edits title, text, type, paths and the last day (saving
-validates it), and the bin deletes it after a confirmation.
+valid** clears **stale**, the pencil edits title, text, type, paths, the last day and, for a
+user entry, **Global** (saving validates it), and the bin deletes it after a confirmation. A
+global user entry shows the chip **global**.
 
 **Security.** There is no login. Bound to a loopback address (the default), the dashboard
 answers only requests addressed to `127.0.0.1`, `localhost` or `::1`, and every write must come

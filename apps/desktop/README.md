@@ -311,6 +311,51 @@ from the Tasks panel or a badge on the graph.
   usernames `coderabbitai` and those in `OPENFLEET_GITLAB_BOTS` (comma-separated, read when the
   app starts).
 
+### Review requests
+
+**Review requests**, at the top of the panel, lists a project's open pull or merge requests
+that wait for your review: those on which you are still a requested reviewer. It is open when
+no agent is selected, and folded otherwise. With several projects, a menu picks the project.
+
+**Review with agents** gives one of them a first pass by the read-only `review-pr` team
+([workflows.md](../../docs/workflows.md#built-in-workflows)):
+
+1. The pull request is read again; one that is no longer open is refused.
+2. Its head is fetched from `origin` (`pull/<N>/head` on GitHub, `merge-requests/<N>/head` on
+   GitLab), which works for a fork's too. If the commit the host names isn't there, because it
+   moved meanwhile, nothing starts and the panel says to try again.
+3. The lead `review-<N>` starts in a worktree of its own at that commit, and its session opens.
+   The pull request's title and description reach it as untrusted data. It is asked to change
+   nothing, post nothing, and end with the review as one JSON block: a summary, a verdict
+   (comment, approve or request changes) and comments on lines of the new files.
+
+A request whose review has started shows **Open review** instead. Nothing is posted to the
+host from here.
+
+### The draft review
+
+Select the `review-<N>` lead, or any agent of its team, and the panel shows its draft review
+instead of a pull request. The draft appears once the lead and its team have finished; until
+then the panel says they are still working.
+
+- **What it holds:** the lead's JSON block becomes the verdict, the review's text and the line
+  comments. A comment on a line the pull request's diff doesn't show moves into the text,
+  under *On lines outside the diff*, since a host refuses it there. An answer without the
+  block becomes the text whole, as a comment.
+- **Editing:** change the verdict (Comment, Approve or Request changes; GitLab has no request
+  for changes), the text, and each line comment, or **Remove** one. Reading the draft again
+  (**Refresh**, or a team member's status changing) keeps your edits; if the lead has answered
+  again since, the panel says so and **Discard edits and load it** loads the new answer.
+  Selecting another agent of the same review keeps them too.
+- **The reviewed commit:** the draft is of the commit the team's worktree started at. If the
+  pull request has new commits since, the panel says so and the review can't be posted, since
+  its line comments may no longer fit: start a new review.
+- **Posting:** **Submit review** only asks: it names the pull request, the host, the verdict
+  and the number of line comments. **Post review** posts it, as you, at the commit the team
+  reviewed; **Cancel** posts nothing. GitHub gets one review. GitLab gets a thread per line
+  comment, a comment with the text, and the approval. After it is posted, the panel shows its
+  link.
+
 ### Sending review threads to the lead
 
 **Send to agent** on an unresolved thread, or **Send all unresolved (N)** for every unresolved

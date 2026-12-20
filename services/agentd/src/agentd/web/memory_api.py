@@ -63,7 +63,8 @@ def listing(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[
 
 @route("/api/memory/edit", post=True)
 def edit(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
-    """`changes`: any of title, body, type, paths and expires ("" clears those two)."""
+    """`changes`: any of title, body, type, paths and expires ("" clears those two), and
+    global (true or false, a user entry only)."""
     changes = body.get("changes")
     if not isinstance(changes, dict):
         raise OrchestratorError("'changes' must be an object")
