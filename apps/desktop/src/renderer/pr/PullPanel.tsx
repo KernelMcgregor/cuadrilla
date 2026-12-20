@@ -5,7 +5,7 @@
 // among them) carry a badge, from the author's account. An unresolved thread, or all of them
 // at once, can be sent to the task's lead, naming the agent that owns each file (./review.ts).
 // It is read again when the selection changes, when an agent of the project changes status,
-// and on Refresh.
+// and on Refresh. Above it, the pull requests that wait for the user's review (./ReviewRequests).
 
 import {
   createContext,
@@ -21,9 +21,10 @@ import type { Check, ReviewThread } from "@openfleet/forge";
 
 import type { DiffLine, PullFile, PullView, PullViewResult } from "../../main/pullView";
 import { onSelectAgent, selectedAgent } from "../session/selection";
-import type { AgentView } from "../tasks/state";
+import type { AgentView, LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { members, taskLead, threadMessage } from "./review";
+import { ReviewRequests } from "./ReviewRequests";
 
 const STATE_LABEL = { open: "Open", draft: "Draft", merged: "Merged", closed: "Closed" } as const;
 
@@ -40,20 +41,34 @@ const message = (failure: unknown) =>
   failure instanceof Error ? failure.message : String(failure);
 
 export function PullPanel() {
+  const { state } = useLiveState();
   const [agentId, setAgentId] = useState(selectedAgent);
   useEffect(() => onSelectAgent(setAgentId), []);
-  if (agentId === null) {
-    return (
-      <p className="placeholder">
-        Open an agent's session from the Tasks panel to see its task's pull request.
-      </p>
-    );
-  }
-  return <TaskPull key={agentId} agentId={agentId} />;
+  const projects = state?.projects ?? [];
+  const current =
+    projects.find((p) => p.agents.some((a) => a.id === agentId))?.name ?? null;
+  return (
+    <>
+      {state !== null && (
+        <ReviewRequests
+          projects={projects}
+          archived={state.archived ?? []}
+          current={current}
+          open={agentId === null}
+        />
+      )}
+      {agentId === null ? (
+        <p className="placeholder">
+          Open an agent's session from the Tasks panel to see its task's pull request.
+        </p>
+      ) : (
+        <TaskPull key={agentId} agentId={agentId} state={state} />
+      )}
+    </>
+  );
 }
 
-function TaskPull({ agentId }: { agentId: string }) {
-  const { state } = useLiveState();
+function TaskPull({ agentId, state }: { agentId: string; state: LiveState | null }) {
   const [result, setResult] = useState<PullViewResult | null>(null);
   const [reading, setReading] = useState(false);
   // Kept here: once cleaned up, the task leaves the live state and the pull request with it.

@@ -9,6 +9,12 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- Review requests, in the desktop app's Pull request panel. It lists the open pull requests
+  that wait for your review. **Review with agents** fetches one's head, a fork's too, and
+  starts the read-only `review-pr` team on it in a worktree of its own, as the lead
+  `review-<N>`. Nothing is posted to the host
+  ([apps/desktop](apps/desktop/README.md#review-requests)).
+
 - An Issues panel in the desktop app. It shows a project's open issues, grouped by milestone or
   by label, and filters them to the ones assigned to you, the ones an agent may take, or the
   ones that aren't blocked. Each issue shows the open issues blocking it, its task, the task's
