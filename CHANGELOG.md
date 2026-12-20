@@ -9,6 +9,11 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- The service serves a plan review's plan: `/api/decisions/<number>/plan` returns the plan
+  with its heading, the submitted copy and its earlier versions. Posting to it saves your
+  edits before Approve with my edits. Each listed decision also says what happens until you
+  answer it ([docs/plans.md](docs/plans.md#answering), [docs/agents.md](docs/agents.md#decisions)).
+
 - See which memory entries an agent was given: `openfleet memory --agent AGENT` lists the
   entries its latest turn's Memory section held, and the agent view's **About** shows them
   too ([docs/usage.md](docs/usage.md#memory)).

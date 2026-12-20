@@ -462,6 +462,14 @@ openfleet decide 12 "Use Postgres"
 openfleet decide 13 2 8080     # a card of two questions: one answer each, in order
 ```
 
+Each open decision the service lists (`/api/decisions` and the live state) also says what
+happens until you answer it, in `without_answer`:
+
+- A plan review: the agent stays in plan mode and changes nothing.
+- A memory card: nothing is remembered.
+- A question: the agent waits for your answer. If its task's workflow has `gates.questions:
+  assume`, it goes on with its own assumption instead, and your answer reaches it as a message.
+
 The answer reaches the agent as an ordinary message from you (`Decision #12 — <question>` and
 `Answer: <answer>`) and closes the decision; a closed decision takes no further answer. The
 message restores an archived agent; if the agent was deleted, the decision closes without an
