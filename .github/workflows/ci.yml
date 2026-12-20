@@ -98,6 +98,17 @@ jobs:
           python-version: "3.14"
 
       - run: ${{ matrix.sync }}
+      - name: Diagnostics (#305)
+        if: runner.os == 'macOS'
+        run: |
+          scutil --proxy || true
+          uv run python -c "import urllib.request as r; print('getproxies', r.getproxies()); print('bypass', r.proxy_bypass('127.0.0.1'))"
+          /usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate --getstealthmode --getblockall || true
+          sysctl net.inet.tcp.blackhole || true
+      - name: Dev server tests alone (#305)
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        run: uv run pytest tests/test_devservers.py -q -x
       - run: uv run pytest -n auto
 
   typescript:

@@ -68,7 +68,29 @@ def answer(url: str, timeout: float = 30.0) -> str:
         except OSError as exc:
             if time.monotonic() > deadline:
                 logs = {p.name: p.read_text() for p in config.logs_dir().glob("devserver-*.log")}
-                raise AssertionError(f"no answer from {url}: {exc}; server logs: {logs}") from exc
+                port = int(url.rsplit(":", 1)[1].split("/")[0])
+                notes = [f"proxies={urllib.request.getproxies()}"]
+                notes.append(f"bypass={urllib.request.proxy_bypass('127.0.0.1')}")
+                try:
+                    with socket.create_connection(("127.0.0.1", port), timeout=3) as raw:
+                        raw.sendall(b"GET / HTTP/1.0\r\n\r\n")
+                        raw.settimeout(3)
+                        notes.append(f"raw={raw.recv(200)!r}")
+                except OSError as err:
+                    notes.append(f"raw error={err!r}")
+                try:
+                    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                    with opener.open(url, timeout=3) as response:
+                        notes.append(f"no-proxy opener={response.read()!r}")
+                except OSError as err:
+                    notes.append(f"no-proxy opener error={err!r}")
+                lsof = subprocess.run(
+                    ["lsof", "-nP", f"-iTCP:{port}"], capture_output=True, text=True
+                ).stdout
+                notes.append(f"lsof={lsof!r}")
+                raise AssertionError(
+                    f"no answer from {url}: {exc}; server logs: {logs}; {'; '.join(notes)}"
+                ) from exc
             time.sleep(0.05)
 
 
