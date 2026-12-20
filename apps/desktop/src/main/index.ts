@@ -26,6 +26,14 @@ import { previewDeps } from "./previewViews";
 import { PreviewManager, type Rect, type Size } from "./previews";
 import { recordedForge } from "./recordedForge";
 import {
+  type DraftDeps,
+  readDraft,
+  type ReviewDraftResult,
+  reviewTaskOf,
+  submitDraft,
+  type SubmitReviewResult,
+} from "./reviewDraft";
+import {
   ReviewRequestReader,
   type ReviewRequestsResult,
   startReview,
@@ -352,6 +360,46 @@ async function main(): Promise<void> {
       if (found === null) return { ok: false, error: `no project ${String(project)}` };
       if (!issueNumber(number)) return { ok: false, error: "git:startReview needs a number" };
       return startReview(assignDeps, found.path, project as string, number);
+    },
+  );
+  // The draft review of a review task, and posting it once the user has confirmed it. The pull
+  // request and the repo come from the task's `review-<N>` lead in the live state, never from
+  // the renderer; only the edited review does, and it is checked before it is posted.
+  const draftDeps: DraftDeps = {
+    run: runGit,
+    forge,
+    now: Date.now,
+    async answer(agentId) {
+      // The detail has the whole answer, which the live state cuts short; no events wanted.
+      const reply = (await agentd.call(
+        "GET",
+        `/api/agents/${agentId}/events?after=${Number.MAX_SAFE_INTEGER}`,
+      )) as { agent?: Record<string, unknown> } | null;
+      const agent = reply?.agent ?? {};
+      const lastRun = agent.last_run as { result?: unknown } | null | undefined;
+      const busy =
+        agent.status === "running" ||
+        Number(agent.children_running ?? 0) > 0 ||
+        Number(agent.queued_runs ?? 0) > 0;
+      return { busy, text: typeof lastRun?.result === "string" ? lastRun.result : null };
+    },
+  };
+  const reviewRepo = (agentId: unknown) => {
+    const review = isText(agentId) ? reviewTaskOf(liveState, agentId) : null;
+    const found = review && findProject(liveState, review.project);
+    return review && found ? { path: found.path, review } : null;
+  };
+  const NO_REVIEW = { ok: false, error: "This agent's task is not a review." } as const;
+  ipcMain.handle("git:reviewDraft", async (_event, agentId: unknown): Promise<ReviewDraftResult> => {
+    const repo = reviewRepo(agentId);
+    return repo === null ? NO_REVIEW : readDraft(draftDeps, repo.path, repo.review);
+  });
+  ipcMain.handle(
+    "git:submitReview",
+    async (_event, agentId: unknown, submission: unknown): Promise<SubmitReviewResult> => {
+      const repo = reviewRepo(agentId);
+      if (repo === null) return NO_REVIEW;
+      return submitDraft(draftDeps, repo.path, repo.review.number, submission);
     },
   );
   // The pull request of an agent's task: its project and branch come from the live state, so

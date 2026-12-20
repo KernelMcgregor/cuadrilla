@@ -91,6 +91,55 @@
         }
       }
     ],
+    "draft": [
+      {
+        "method": "GET",
+        "path": "/repos/my-org/my-app/pulls/8",
+        "response": {
+          "number": 8,
+          "title": "fix: login after reset",
+          "body": "",
+          "state": "open",
+          "draft": false,
+          "merged_at": null,
+          "user": { "login": "dev-three", "type": "User", "html_url": "https://github.com/dev-three" },
+          "head": { "ref": "main", "sha": "4444444444444444444444444444444444444444", "repo": { "full_name": "dev-three/my-app" } },
+          "base": { "ref": "main", "sha": "0000000000000000000000000000000000000000", "repo": { "full_name": "my-org/my-app" } },
+          "labels": [],
+          "assignees": [],
+          "requested_reviewers": [{ "login": "dev-one", "type": "User", "html_url": "https://github.com/dev-one" }],
+          "created_at": "2026-11-03T08:00:00Z",
+          "updated_at": "2026-11-03T08:00:00Z",
+          "html_url": "https://github.com/my-org/my-app/pull/8"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/repos/my-org/my-app/pulls/8",
+        "accept": "application/vnd.github.v3.diff",
+        "contentType": "application/vnd.github.v3.diff; charset=utf-8",
+        "response": "diff --git a/src/login.ts b/src/login.ts\nindex 0000000..4444444 100644\n--- a/src/login.ts\n+++ b/src/login.ts\n@@ -10,3 +10,4 @@\n export function login(user: User) {\n+  resetSession(user);\n   return signIn(user);\n }\n"
+      }
+    ],
+    "submitDraft": [
+      {
+        "method": "POST",
+        "path": "/repos/my-org/my-app/pulls/8/reviews",
+        "body": {
+          "commit_id": "4444444444444444444444444444444444444444",
+          "event": "REQUEST_CHANGES",
+          "body": "Resets the session, but not on a failed sign-in.",
+          "comments": [
+            { "path": "src/login.ts", "line": 11, "side": "RIGHT", "body": "Reset after a failed sign-in too." }
+          ]
+        },
+        "response": {
+          "id": 4002,
+          "state": "CHANGES_REQUESTED",
+          "html_url": "https://github.com/my-org/my-app/pull/8#pullrequestreview-4002"
+        }
+      }
+    ],
     "getClosedPullRequest": [
       {
         "method": "GET",

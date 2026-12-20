@@ -29,3 +29,9 @@ export const taskName = (number: number) => `issue-${number}`;
 /** The name of the lead that reviews a pull request, which Review with agents gives it: the
  *  Pull request panel finds a request's review by it. */
 export const reviewName = (number: number) => `review-${number}`;
+
+/** The pull request a lead reviews, from its name; null for a lead that isn't a review's. */
+export function reviewNumber(name: unknown): number | null {
+  const match = typeof name === "string" ? /^review-([1-9]\d{0,8})$/.exec(name) : null;
+  return match ? Number(match[1]) : null;
+}

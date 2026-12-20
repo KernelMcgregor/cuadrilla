@@ -1,0 +1,248 @@
+// The draft review of a `review-<N>` lead (./reviews.ts): its final answer turned into a review
+// the user edits, then posted only when the user submits it. The answer's JSON block gives the
+// summary, the verdict and the line comments; a comment on a line the pull request's diff
+// doesn't show moves into the body, and an answer without the block becomes the body whole.
+// Nothing here posts but `submitDraft`, which the renderer calls only once the user confirms.
+
+import {
+  type Forge,
+  ForgeAuthError,
+  type ForgeKind,
+  ForgeUnsupportedError,
+  type ReviewEvent,
+} from "@openfleet/forge";
+
+import { originOf, type PullDeps, type Remote } from "./forge";
+import { type DiffFile, splitDiff } from "./pullView";
+import { reviewNumber, type TaskAgent, taskLeadOf } from "./task";
+
+export interface DraftComment {
+  path: string;
+  /** A line of the new file, in the diff. */
+  line: number;
+  body: string;
+}
+
+export interface ReviewDraft {
+  kind: ForgeKind;
+  host: string;
+  number: number;
+  title: string;
+  url: string;
+  /** The head the review is of: the commit the team's worktree started at. */
+  headSha: string;
+  event: ReviewEvent;
+  body: string;
+  comments: DraftComment[];
+}
+
+/** The review the user edited and confirmed, as the renderer sends it to be posted. */
+export interface ReviewSubmission {
+  event: ReviewEvent;
+  body: string;
+  comments: DraftComment[];
+  commitSha: string;
+}
+
+export type ReviewDraftResult =
+  | { ok: true; draft: ReviewDraft }
+  | { ok: true; draft: null; reason: string }
+  | { ok: false; error: string };
+
+export type SubmitReviewResult = { ok: true; url: string } | { ok: false; error: string };
+
+/** The review lead's final answer, from agentd: null while the lead or its team still works. */
+export interface Answer {
+  busy: boolean;
+  text: string | null;
+}
+
+export interface DraftDeps extends PullDeps {
+  answer(agentId: string): Promise<Answer>;
+}
+
+export const EVENTS: readonly ReviewEvent[] = ["COMMENT", "APPROVE", "REQUEST_CHANGES"];
+const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
+// What a submitted draft may hold: enough for any review, not a host's whole limit.
+const MAX_BODY = 60_000;
+const MAX_COMMENTS = 200;
+
+/** The review a selected agent belongs to: its task's lead, when that is a `review-<N>`. */
+export function reviewTaskOf(
+  state: unknown,
+  agentId: string,
+): { project: string; leadId: string; number: number } | null {
+  const projects = (state as { projects?: unknown } | null)?.projects;
+  if (!Array.isArray(projects)) return null;
+  for (const project of projects) {
+    const { name, agents } = (project ?? {}) as { name?: unknown; agents?: unknown };
+    if (typeof name !== "string" || !Array.isArray(agents)) continue;
+    const listed = agents.filter(
+      (agent): agent is TaskAgent & { name?: unknown } =>
+        typeof (agent as { id?: unknown } | null)?.id === "string",
+    );
+    if (!listed.some((agent) => agent.id === agentId)) continue;
+    const lead = taskLeadOf(listed, agentId);
+    const number = lead ? reviewNumber(lead.name) : null;
+    return lead && number !== null ? { project: name, leadId: lead.id, number } : null;
+  }
+  return null;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+function asComment(value: unknown): DraftComment | null {
+  if (!isRecord(value)) return null;
+  const { path, line, body } = value;
+  if (typeof path !== "string" || path.trim() === "") return null;
+  if (typeof line !== "number" || !Number.isInteger(line) || line < 1) return null;
+  if (typeof body !== "string" || body.trim() === "") return null;
+  return { path: path.trim().replace(/^\.\//, ""), line, body };
+}
+
+/** The review in the answer's last `json` block; the whole answer as the body without one. */
+export function parseDraft(answer: string): Pick<ReviewDraft, "event" | "body" | "comments"> {
+  const blocks = [...answer.matchAll(/```json[^\n]*\n([\s\S]*?)\n\s*```/g)];
+  const last = blocks.at(-1)?.[1];
+  let parsed: unknown = null;
+  if (last !== undefined) {
+    try {
+      parsed = JSON.parse(last);
+    } catch {
+      parsed = null;
+    }
+  }
+  if (!isRecord(parsed)) return { event: "COMMENT", body: answer.trim(), comments: [] };
+  const event = EVENTS.find((e) => e === parsed.event) ?? "COMMENT";
+  const body = typeof parsed.summary === "string" ? parsed.summary.trim() : "";
+  const comments = Array.isArray(parsed.comments)
+    ? parsed.comments.map(asComment).filter((c): c is DraftComment => c !== null)
+    : [];
+  return { event, body, comments };
+}
+
+/** The comments on lines of the new files that the diff shows; the others go into the body,
+ *  since a host refuses a comment on a line outside the diff. */
+export function placeComments(
+  files: DiffFile[],
+  body: string,
+  comments: DraftComment[],
+): { body: string; comments: DraftComment[] } {
+  const shown = new Set<string>();
+  for (const file of files) {
+    for (const line of file.lines) {
+      if (line.newLine !== undefined) shown.add(`${file.path}\n${line.newLine}`);
+    }
+  }
+  const placed = comments.filter((c) => shown.has(`${c.path}\n${c.line}`));
+  const moved = comments.filter((c) => !shown.has(`${c.path}\n${c.line}`));
+  if (moved.length === 0) return { body, comments: placed };
+  const list = moved.map((c) => `- \`${c.path}:${c.line}\`: ${c.body.trim()}`);
+  const outside = ["**On lines outside the diff:**", "", ...list].join("\n");
+  return { body: body === "" ? outside : `${body}\n\n${outside}`, comments: placed };
+}
+
+function failure(error: unknown, fallback: string): string {
+  if (error instanceof ForgeAuthError || error instanceof ForgeUnsupportedError) return error.message;
+  return fallback;
+}
+
+async function withForge<T>(
+  deps: PullDeps,
+  repoPath: string,
+  work: (forge: Forge, remote: Remote) => Promise<T>,
+  fallback: (host: string) => string,
+): Promise<T | { ok: false; error: string }> {
+  const remote = await originOf(deps.run, repoPath);
+  if (typeof remote === "string") return { ok: false, error: remote };
+  try {
+    return await work(await deps.forge(remote.kind, remote.host), remote);
+  } catch (error) {
+    return { ok: false, error: failure(error, fallback(remote.host)) };
+  }
+}
+
+/** The lead's review as a draft once it has answered; reads only. */
+export async function readDraft(
+  deps: DraftDeps,
+  repoPath: string,
+  review: { leadId: string; number: number },
+): Promise<ReviewDraftResult> {
+  let answer: Answer;
+  try {
+    answer = await deps.answer(review.leadId);
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
+  if (answer.busy) return { ok: true, draft: null, reason: "The review team is still working." };
+  if (answer.text === null || answer.text.trim() === "") {
+    return { ok: true, draft: null, reason: "The review lead hasn't answered yet." };
+  }
+  const parsed = parseDraft(answer.text);
+  return withForge(
+    deps,
+    repoPath,
+    async (forge, remote): Promise<ReviewDraftResult> => {
+      const [pr, diff] = await Promise.all([
+        forge.getPullRequest(remote.repo, review.number),
+        forge.getPullRequestDiff(remote.repo, review.number),
+      ]);
+      const { body, comments } = placeComments(splitDiff(diff), parsed.body, parsed.comments);
+      return {
+        ok: true,
+        draft: {
+          kind: remote.kind,
+          host: remote.host,
+          number: pr.number,
+          title: pr.title,
+          url: pr.url,
+          headSha: pr.headSha,
+          event: parsed.event,
+          body,
+          comments,
+        },
+      };
+    },
+    (host) => `Couldn't read #${review.number} from ${host}.`,
+  );
+}
+
+/** The edited draft, as the renderer sent it, checked; or why it can't be posted. */
+export function checkSubmission(value: unknown): ReviewSubmission | string {
+  if (!isRecord(value)) return "Not a review.";
+  const { event, body, comments, commitSha } = value;
+  const known = EVENTS.find((e) => e === event);
+  if (known === undefined) return "Not a review verdict.";
+  if (typeof body !== "string" || body.length > MAX_BODY) return "The review's text is too long.";
+  if (typeof commitSha !== "string" || !SHA.test(commitSha)) return "Not a commit to review.";
+  if (!Array.isArray(comments) || comments.length > MAX_COMMENTS) return "Too many comments.";
+  const checked = comments.map(asComment);
+  if (checked.some((c) => c === null || c.body.length > MAX_BODY)) {
+    return "Each comment needs a file, a line and some text.";
+  }
+  if (known !== "APPROVE" && body.trim() === "" && checked.length === 0) {
+    return "The review is empty.";
+  }
+  return { event: known, body, comments: checked as DraftComment[], commitSha };
+}
+
+/** Posts the review the user confirmed. */
+export async function submitDraft(
+  deps: PullDeps,
+  repoPath: string,
+  number: number,
+  submission: unknown,
+): Promise<SubmitReviewResult> {
+  const review = checkSubmission(submission);
+  if (typeof review === "string") return { ok: false, error: review };
+  return withForge(
+    deps,
+    repoPath,
+    async (forge, remote): Promise<SubmitReviewResult> => {
+      const { url } = await forge.submitReview(remote.repo, number, review);
+      return { ok: true, url };
+    },
+    (host) => `Couldn't post the review of #${number} to ${host}.`,
+  );
+}
