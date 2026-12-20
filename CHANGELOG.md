@@ -9,6 +9,11 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- Mark a user memory entry global without editing its file: `openfleet memory edit ENTRY_ID
+  -s user --global` (or `--no-global`), or **Global** in the Memory window's edit dialog.
+  Listings show such an entry as `[global]`, the window as a **global** chip
+  ([docs/usage.md](docs/usage.md#memory)).
+
 - An Issues panel in the desktop app. It shows a project's open issues, grouped by milestone or
   by label, and filters them to the ones assigned to you, the ones an agent may take, or the
   ones that aren't blocked. Each issue shows the open issues blocking it, its task, the task's
