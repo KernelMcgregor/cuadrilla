@@ -16,8 +16,7 @@ from agentd.memory import Scope
 from agentd.service import Orchestrator, OrchestratorError
 from agentd.web.app import app
 
-TODAY = dt.date.today()
-OLD = TODAY - dt.timedelta(days=120)
+OLD_AGE = dt.timedelta(days=120)  # past the staleness limit, counted from the day the test runs
 ORIGIN = {"origin": "http://localhost"}  # the page's own POSTs carry it (app.LocalOnly)
 
 
@@ -39,7 +38,13 @@ def entries(repo: Path) -> None:
     write(Scope.USER, None)
     write(Scope.PROJECT, repo, body="Use Geist for every font.")
     write(Scope.PROJECT, repo, title="Spacing", body="Use an 8 px grid.", type="decision")
-    write(Scope.PRIVATE, repo, title="Old note", body="Ask before deploys.", today=OLD)
+    write(
+        Scope.PRIVATE,
+        repo,
+        title="Old note",
+        body="Ask before deploys.",
+        today=dt.date.today() - OLD_AGE,
+    )
 
 
 @pytest.fixture
@@ -117,14 +122,14 @@ def test_edit_validate_and_remove(orch: Orchestrator, project: str, repo: Path) 
         project, "project", "fonts-are-inter", {"body": "Use Inter for every font."}
     )
     assert edited["body"] == "Use Inter for every font." and edited["flags"] == []
-    until = (TODAY + dt.timedelta(days=30)).isoformat()
+    until = (dt.date.today() + dt.timedelta(days=30)).isoformat()
     edited = orch.memory_edit(project, "project", "spacing", {"expires": until, "paths": "web/**"})
     assert (edited["expires"], edited["paths"]) == (until, "web/**")
     cleared = orch.memory_edit(project, "project", "spacing", {"expires": "", "paths": ""})
     assert (cleared["expires"], cleared["paths"]) == (None, None)
 
     checked = orch.memory_validate(project, "private", "old-note")
-    assert checked["last_validated"] == TODAY.isoformat() and checked["flags"] == []
+    assert checked["last_validated"] == dt.date.today().isoformat() and checked["flags"] == []
 
     gone = orch.memory_remove(project, "user", "fonts-are-inter")
     assert gone["id"] == "fonts-are-inter"
@@ -175,7 +180,7 @@ def test_route_writes(client: TestClient, project: str) -> None:
     )
     assert edited.status_code == 200 and edited.json()["entry"]["title"] == "Grid"
     checked = client.post("/api/memory/validate", json=named, headers=ORIGIN)
-    assert checked.json()["entry"]["last_validated"] == TODAY.isoformat()
+    assert checked.json()["entry"]["last_validated"] == dt.date.today().isoformat()
     gone = client.post("/api/memory/delete", json=named, headers=ORIGIN)
     assert gone.status_code == 200 and gone.json()["entry"]["id"] == "spacing"
     left = client.get("/api/memory", params={"project": project, "scope": "project"})
@@ -296,7 +301,7 @@ def test_cli_edit_validate_rm(project: str) -> None:
     refused = run("edit", "spacing", "-s", "project", "-p", project, "--expires", "soon")
     assert refused.exit_code != 0 and "date" in refused.output
     validated = run("validate", "old-note", "-s", "private", "-p", project)
-    assert f"old-note validated {TODAY.isoformat()}" in validated.output
+    assert f"old-note validated {dt.date.today().isoformat()}" in validated.output
     kept = run("rm", "spacing", "-s", "project", "-p", project, input="n\n")
     assert kept.exit_code == 1 and len(memory.read(Scope.PROJECT, Path(project_repo(project)))) == 2
     gone = run("rm", "spacing", "-s", "project", "-p", project, "--yes")
