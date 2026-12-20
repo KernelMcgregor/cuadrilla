@@ -40,7 +40,8 @@ const GET_ISSUE = `query GetIssue($id: String!) {
   issue(id: $id) { ${ISSUE_FIELDS} }
 }`;
 
-// An inverse relation of type `blocks` is another issue that blocks this one.
+// An inverse relation of type `blocks` is another issue that blocks this one. One page of 250
+// relations, Linear's largest, is read; an issue with more would lose the blockers past it.
 const ISSUE_BLOCKERS = `query IssueBlockers($id: String!) {
   issue(id: $id) {
     inverseRelations(first: 250) { nodes { type issue { identifier state { type } } } }
