@@ -47,7 +47,7 @@ from . import (
     workflows,
 )
 from . import skills as skill_registry
-from .core import bus, costs, lifecycle
+from .core import bus, costs, lifecycle, memories
 from .models import (
     COMPACT,
     CONTEXT_FIELDS,
@@ -263,15 +263,21 @@ def system_prompt(
 
 def memory_section(store: Store, run_id: int, agent: Agent, project: Project | None) -> str:
     """The Memory section of the agent's system prompt (memory_prompt.py): user memory, and its
-    project's project and private memory, routed by its owned paths. Memory that cannot be
-    read leaves the section out, with a note, and the turn goes on."""
+    project's project and private memory, routed by its owned paths; a curator's ends with
+    what it consolidates (memories.curator_section). Memory that cannot be read leaves the
+    section out, with a note, and the turn goes on."""
     owned = json.loads(agent.owned_paths) if agent.owned_paths else None
     try:
         entries = memory_prompt.visible(project.path if project else None, owned)
     except (OSError, ValueError) as exc:  # ValueError: a file that is not UTF-8, say
         store.add_event(run_id, agent.id, "info", f"memory not read: {exc}")
         return ""
-    return memory_prompt.section(entries)
+    try:  # a curator's: what it consolidates into memory candidates
+        curate = memories.curator_section(store, agent)
+    except (OSError, ValueError) as exc:  # MemoryRefused is one
+        store.add_event(run_id, agent.id, "info", f"memory log not read: {exc}")
+        curate = ""
+    return "\n\n".join(filter(None, [memory_prompt.section(entries), curate]))
 
 
 def routed_skills(

@@ -216,7 +216,7 @@ def write(
     if replaces is not None and replaces not in current:
         raise MemoryRefused(f"cannot replace {replaces!r}: no active entry has that id")
 
-    same = next((e for e in current.values() if _norm(e.body) == _norm(body)), None)
+    same = next((e for e in current.values() if same_text(e.body) == same_text(body)), None)
     if same is not None:
         stored = replace(same, last_validated=day)
         texts[same.file] = _set_field(texts[same.file], same.id, "last_validated", day.isoformat())
@@ -277,7 +277,7 @@ def promote(
             " memory card"
         )
     live = active(scope, repo, day)
-    held = any(_norm(e.body) == _norm(candidate.body) for e in live)
+    held = any(same_text(e.body) == same_text(candidate.body) for e in live)
     clash = (
         None
         if held
@@ -293,6 +293,18 @@ def promote(
     return stored, clash
 
 
+def log_path(repo: Path | str, day: dt.date) -> Path:
+    """The project's daily log file of `day` (append_log), which may not exist yet. Refuses
+    (MemoryRefused) a folder or file a symbolic link takes elsewhere."""
+    folder = _checked_root(Scope.PROJECT, repo) / LOG_DIR
+    path = folder / f"{day.isoformat()}.md"
+    if folder.is_symlink() or folder.exists() and not folder.is_dir():
+        raise MemoryRefused(f"{folder} is not a plain directory: it may point outside")
+    if path.is_symlink() or path.exists() and not path.is_file():
+        raise MemoryRefused(f"{path} is not a plain file: it may point outside")
+    return path
+
+
 def append_log(
     repo: Path | str, line: str, today: dt.date | None = None, unless: re.Pattern | None = None
 ) -> bool:
@@ -306,12 +318,8 @@ def append_log(
     day = today or dt.date.today()
     if "\n" in line or "\r" in line:
         raise MemoryRefused("a log line must be one line")
-    folder = _checked_root(Scope.PROJECT, repo) / LOG_DIR
-    path = folder / f"{day.isoformat()}.md"
-    if folder.is_symlink() or folder.exists() and not folder.is_dir():
-        raise MemoryRefused(f"{folder} is not a plain directory: it may point outside")
-    if path.is_symlink() or path.exists() and not path.is_file():
-        raise MemoryRefused(f"{path} is not a plain file: it may point outside")
+    path = log_path(repo, day)
+    folder = path.parent
     old = path.read_text() if path.exists() else ""
     if unless is not None and any(unless.match(each) for each in old.splitlines()):
         return False
@@ -366,7 +374,7 @@ def edit(
            expires if "expires" in changes else None, day)  # fmt: skip
     same = next(
         (e for e in entries
-         if e.id != entry.id and e.active_on(day) and _norm(e.body) == _norm(body)),
+         if e.id != entry.id and e.active_on(day) and same_text(e.body) == same_text(body)),
         None,
     )  # fmt: skip
     if same is not None:
@@ -418,7 +426,7 @@ def flags(entries: list[Entry], today: dt.date | None = None) -> dict[tuple[Scop
             found.setdefault((entry.scope, entry.id), []).append("stale")
         groups.setdefault(slug(entry.title), []).append(entry)
     for group in groups.values():
-        if len({_norm(e.body) for e in group}) > 1:
+        if len({same_text(e.body) for e in group}) > 1:
             for entry in group:
                 found.setdefault((entry.scope, entry.id), []).append("conflict")
     return found
@@ -681,7 +689,8 @@ def _frontmatter(text: str) -> tuple[dict[str, str], str]:
     return meta, "\n".join(lines[end + 1 :]).strip()
 
 
-def _norm(text: str) -> str:
+def same_text(text: str) -> str:
+    """The text as compared for "says the same": spaces collapsed, case folded."""
     return " ".join(text.split()).casefold()
 
 
