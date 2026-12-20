@@ -14,6 +14,11 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   says which memory wins; a global user entry is marked `global` in the index
   ([docs/agents.md](docs/agents.md#in-plain-claude-code)).
 
+- The curator turns the day's memory log and its task's reports into memory candidates. A
+  correction that came up more than once reaches you as one memory card, for the agent that
+  started the curator; one that memory or an open card already holds isn't asked again
+  ([docs/agents.md](docs/agents.md#the-curators-memory-candidates)).
+
 - Review requests, in the desktop app's Pull request panel. It lists the open pull requests
   that wait for your review. **Review with agents** fetches one's head, a fork's too, and
   starts the read-only `review-pr` team on it in a worktree of its own, as the lead
