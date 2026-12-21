@@ -47,6 +47,7 @@ const DRAFT: ReviewDraft = {
     { path: "src/login.ts", line: 11, body: "Reset after a failed sign-in too." },
     { path: "src/login.ts", line: 12, body: "<b>Not</b> markup." },
   ],
+  posted: null,
 };
 
 let readDraft: ReturnType<typeof vi.fn<(agentId: string) => Promise<ReviewDraftResult>>>;
@@ -127,6 +128,35 @@ describe("The draft review", () => {
       "Posted the review to #8 on github.com: https://github.com/my-org/my-app/pull/8#pullrequestreview-4002",
     );
     expect(screen.queryByRole("button", { name: "Submit review" })).toBeNull();
+  });
+
+  it("shows a posted review as posted after the panel remounts, and offers no Submit", async () => {
+    const url = "https://github.com/my-org/my-app/pull/8#pullrequestreview-4002";
+    // The main process remembers the post, as src/main/reviewDraft.ts does.
+    let posted: ReviewSubmission | null = null;
+    submit.mockImplementation(async (_agentId, review) => {
+      posted = review;
+      return { ok: true, url };
+    });
+    readDraft.mockImplementation(async () => {
+      const draft = structuredClone(DRAFT);
+      return { ok: true, draft: posted === null ? draft : { ...draft, ...posted, posted: url } };
+    });
+    const first = render(<PullPanel />);
+    const review = (await screen.findByLabelText("Review")) as HTMLTextAreaElement;
+    await userEvent.type(review, " Edited.");
+    await userEvent.click(screen.getByRole("button", { name: "Submit review" }));
+    await userEvent.click(screen.getByRole("button", { name: "Post review" }));
+    await screen.findByRole("status");
+    first.unmount();
+
+    render(<PullPanel />);
+    expect((await screen.findByRole("status")).textContent).toBe(`Posted the review to #8 on github.com: ${url}`);
+    expect(screen.queryByRole("button", { name: "Submit review" })).toBeNull();
+    const shown = screen.getByLabelText("Review") as HTMLTextAreaElement;
+    expect(shown.value).toBe(`${DRAFT.body} Edited.`);
+    expect(shown.readOnly).toBe(true);
+    expect(submit).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the edits when the draft is read again", async () => {

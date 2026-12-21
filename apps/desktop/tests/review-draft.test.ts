@@ -11,6 +11,7 @@ import {
   type DraftDeps,
   parseDraft,
   placeComments,
+  PostedReviews,
   readDraft,
   reviewTaskOf,
   submitDraft,
@@ -41,6 +42,7 @@ function deps(scenario: string | null, answer = { busy: false, text: ANSWER as s
     }),
     now: () => 0,
     answer: vi.fn(async () => answer),
+    posted: new PostedReviews(),
   };
 }
 
@@ -163,6 +165,7 @@ describe("readDraft", () => {
           "Resets the session, but not on a failed sign-in.\n\n**On lines outside the diff:**\n\n" +
           "- `src/session.ts:3`: This file isn't in the diff.",
         comments: [{ path: "src/login.ts", line: 11, body: "Reset after a failed sign-in too." }],
+        posted: null,
       },
     });
     expect(fake?.requests.map((r) => r.method)).toEqual(["GET", "GET"]);
@@ -215,6 +218,38 @@ describe("submitDraft", () => {
       ok: true,
       url: "https://github.com/my-org/my-app/pull/8#pullrequestreview-4002",
     });
+  });
+
+  it("remembers the posted review: a read shows it as posted, and it isn't posted twice", async () => {
+    const d = deps("submitDraft");
+    const url = "https://github.com/my-org/my-app/pull/8#pullrequestreview-4002";
+    expect(await submitDraft(d, "/work/my-app", TASK, confirmed)).toEqual({ ok: true, url });
+    fake?.assertAllUsed();
+
+    const again = deps(null);
+    again.posted = d.posted;
+    expect(await submitDraft(again, "/work/my-app", TASK, confirmed)).toEqual({
+      ok: false,
+      error: `This review is already posted: ${url}`,
+    });
+    expect(again.forge).not.toHaveBeenCalled();
+
+    const read = deps("draft");
+    read.posted = d.posted;
+    expect(await readDraft(read, "/work/my-app", TASK)).toMatchObject({
+      ok: true,
+      // What was posted, not the answer again: its text has no lines outside the diff.
+      draft: { posted: url, event: confirmed.event, body: confirmed.body, comments: confirmed.comments },
+    });
+  });
+
+  it("remembers a review per lead and commit, and not one the host refused", async () => {
+    const d = deps("movedPullRequest");
+    expect(await submitDraft(d, "/work/my-app", TASK, confirmed)).toMatchObject({ ok: false });
+    expect(d.posted.get(TASK.leadId, HEAD)).toBeNull();
+    d.posted.set(TASK.leadId, HEAD, { url: "https://example.invalid/r/1", event: "COMMENT", body: "x", comments: [] });
+    expect(d.posted.get("review-9-3f2a", HEAD)).toBeNull();
+    expect(d.posted.get(TASK.leadId, "3".repeat(40))).toBeNull();
   });
 
   it("posts nothing once the pull request has new commits", async () => {

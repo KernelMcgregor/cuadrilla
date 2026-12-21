@@ -2,7 +2,8 @@
 // the user edits, then posted only when the user submits it. The answer's JSON block gives the
 // summary, the verdict and the line comments; a comment on a line the pull request's diff
 // doesn't show moves into the body, and an answer without the block becomes the body whole.
-// Nothing here posts but `submitDraft`, which the renderer calls only once the user confirms.
+// Nothing here posts but `submitDraft`, which the renderer calls only once the user confirms,
+// and it posts a review once: `PostedReviews` remembers it for the session.
 
 import {
   type Forge,
@@ -36,6 +37,9 @@ export interface ReviewDraft {
   event: ReviewEvent;
   body: string;
   comments: DraftComment[];
+  /** The link of the review already posted from this draft, which then holds what was posted;
+   *  null while it hasn't been. */
+  posted: string | null;
 }
 
 /** The review the user edited and confirmed, as the renderer sends it to be posted. */
@@ -59,7 +63,50 @@ export interface Answer {
   text: string | null;
 }
 
-export interface DraftDeps extends PullDeps {
+/** A review posted from a draft: its link and what it said. */
+export interface PostedReview {
+  url: string;
+  event: ReviewEvent;
+  body: string;
+  comments: DraftComment[];
+}
+
+/** The reviews posted in this session, per review lead and reviewed commit, so that a panel
+ *  shown again finds its review posted, and the same review isn't posted twice. */
+export class PostedReviews {
+  private readonly posted = new Map<string, PostedReview>();
+  private readonly posting = new Set<string>();
+
+  private static key(leadId: string, sha: string): string {
+    return `${leadId}\n${sha}`;
+  }
+
+  get(leadId: string, sha: string): PostedReview | null {
+    return this.posted.get(PostedReviews.key(leadId, sha)) ?? null;
+  }
+
+  set(leadId: string, sha: string, review: PostedReview): void {
+    this.posted.set(PostedReviews.key(leadId, sha), review);
+  }
+
+  /** Claims the post of a review, or false while another post of it is under way. */
+  claim(leadId: string, sha: string): boolean {
+    const key = PostedReviews.key(leadId, sha);
+    if (this.posting.has(key)) return false;
+    this.posting.add(key);
+    return true;
+  }
+
+  release(leadId: string, sha: string): void {
+    this.posting.delete(PostedReviews.key(leadId, sha));
+  }
+}
+
+export interface PostedDeps extends PullDeps {
+  posted: PostedReviews;
+}
+
+export interface DraftDeps extends PostedDeps {
   answer(agentId: string): Promise<Answer>;
 }
 
@@ -222,7 +269,8 @@ export async function readDraft(
         forge.getPullRequest(remote.repo, review.number),
         forge.getPullRequestDiff(remote.repo, review.number),
       ]);
-      const { body, comments } = placeComments(splitDiff(diff), parsed.body, parsed.comments);
+      const placed = placeComments(splitDiff(diff), parsed.body, parsed.comments);
+      const posted = deps.posted.get(review.leadId, reviewed);
       return {
         ok: true,
         draft: {
@@ -233,9 +281,10 @@ export async function readDraft(
           url: pr.url,
           headSha: reviewed,
           moved: pr.headSha === reviewed ? null : moved(review.number),
-          event: parsed.event,
-          body,
-          comments,
+          event: posted?.event ?? parsed.event,
+          body: posted?.body ?? placed.body,
+          comments: posted?.comments ?? placed.comments,
+          posted: posted?.url ?? null,
         },
       };
     },
@@ -262,10 +311,12 @@ export function checkSubmission(value: unknown): ReviewSubmission | string {
   return { event: known, body, comments: checked as DraftComment[], commitSha };
 }
 
+const already = (url: string) => `This review is already posted: ${url}`;
+
 /** Posts the review the user confirmed, at the commit the team reviewed, while that is still
- *  the pull request's head. */
+ *  the pull request's head, unless it has been posted already. */
 export async function submitDraft(
-  deps: PullDeps,
+  deps: PostedDeps,
   repoPath: string,
   task: ReviewTask,
   submission: unknown,
@@ -276,15 +327,26 @@ export async function submitDraft(
   if (reviewed === null || reviewed !== review.commitSha) {
     return { ok: false, error: "The draft is not of the commit the team reviewed: refresh it." };
   }
-  return withForge(
-    deps,
-    repoPath,
-    async (forge, remote): Promise<SubmitReviewResult> => {
-      const pr = await forge.getPullRequest(remote.repo, task.number);
-      if (pr.headSha !== reviewed) return { ok: false, error: moved(task.number) };
-      const { url } = await forge.submitReview(remote.repo, task.number, review);
-      return { ok: true, url };
-    },
-    (host) => `Couldn't post the review of #${task.number} to ${host}.`,
-  );
+  const earlier = deps.posted.get(task.leadId, reviewed);
+  if (earlier !== null) return { ok: false, error: already(earlier.url) };
+  if (!deps.posted.claim(task.leadId, reviewed)) {
+    return { ok: false, error: "This review is being posted already." };
+  }
+  try {
+    return await withForge(
+      deps,
+      repoPath,
+      async (forge, remote): Promise<SubmitReviewResult> => {
+        const pr = await forge.getPullRequest(remote.repo, task.number);
+        if (pr.headSha !== reviewed) return { ok: false, error: moved(task.number) };
+        const { url } = await forge.submitReview(remote.repo, task.number, review);
+        const { event, body, comments } = review;
+        deps.posted.set(task.leadId, reviewed, { url, event, body, comments });
+        return { ok: true, url };
+      },
+      (host) => `Couldn't post the review of #${task.number} to ${host}.`,
+    );
+  } finally {
+    deps.posted.release(task.leadId, reviewed);
+  }
 }

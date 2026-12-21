@@ -28,6 +28,7 @@ import { PreviewManager, type Rect, type Size } from "./previews";
 import { recordedForge } from "./recordedForge";
 import {
   type DraftDeps,
+  PostedReviews,
   readDraft,
   type ReviewDraftResult,
   reviewTaskOf,
@@ -399,6 +400,7 @@ async function main(): Promise<void> {
     run: runGit,
     forge,
     now: Date.now,
+    posted: new PostedReviews(),
     async answer(agentId) {
       // The detail has the whole answer, which the live state cuts short; no events wanted.
       const reply = (await agentd.call(

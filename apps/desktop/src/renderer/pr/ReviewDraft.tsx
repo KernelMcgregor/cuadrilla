@@ -2,7 +2,8 @@
 // as a review to edit (src/main/reviewDraft.ts). The verdict, the text and each line comment can
 // be changed, and a comment removed. Submit only asks: the review is posted when the user then
 // chooses Post review, and never otherwise. Read again when an agent of the task changes status
-// and on Refresh; a read never replaces what the user has edited.
+// and on Refresh; a read never replaces what the user has edited. A review already posted
+// (the main process remembers it) shows as posted, with its link and no Submit.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -55,9 +56,16 @@ export function ReviewDraftPanel({ agentId, readKey }: { agentId: string; readKe
       setResult(next);
       if (next.ok && next.draft !== null) {
         const found = next.draft;
-        // The first draft is the one edited; a different one later waits to be loaded.
-        setDraft((kept) => kept ?? found);
-        setEdits((kept) => kept ?? editsOf(found));
+        if (found.posted !== null) {
+          // What was posted replaces any edits: there is nothing left to edit.
+          setDraft(found);
+          setEdits(editsOf(found));
+          setPosted(found.posted);
+        } else {
+          // The first draft is the one edited; a different one later waits to be loaded.
+          setDraft((kept) => kept ?? found);
+          setEdits((kept) => kept ?? editsOf(found));
+        }
         setNewer(found);
       }
     } catch (failure) {
