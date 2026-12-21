@@ -12,12 +12,14 @@ PROJECT_NAME = "openfleet"  # a working name
 # The name as an identifier: the command, launchd labels, bundle ids, the desktop entry.
 SLUG = re.sub(r"[^a-z0-9]+", "-", PROJECT_NAME.lower()).strip("-")
 ORCHESTRATOR_NAME = "Maestro"  # the top-level orchestrator agent
-PROJECT_URL = "https://github.com/foszto/spartito"  # pyproject's [project.urls] Homepage
+PROJECT_URL = "https://github.com/KernelMcgregor/openfleet"  # pyproject's [project.urls] Homepage
 # The project's GitHub App bot. A commit's Co-Authored-By trailer with this address lists the
 # project under a repository's Contributors (roles.attribution; the setting `bot_coauthor`).
-BOT_NAME = "spartito-dev[bot]"
-BOT_USER_ID = 355965793
-BOT_EMAIL = f"{BOT_USER_ID}+{BOT_NAME}@users.noreply.github.com"
+# None: the project has no GitHub App of its own yet, so no trailer is added even with the
+# setting on. An App's values: the name `<app>[bot]` and the bot account's user id.
+BOT_NAME: str | None = None
+BOT_USER_ID: int | None = None
+BOT_EMAIL = f"{BOT_USER_ID}+{BOT_NAME}@users.noreply.github.com" if BOT_NAME else None
 # The command (pyproject's [project.scripts]): every text that tells someone to run one names it
 # through this. Processes and the definitions written to disk never call it: they run
 # `<python> -m agentd`. The internal names keep "orch": the MCP server `orch` and its

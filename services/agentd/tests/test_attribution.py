@@ -1,5 +1,6 @@
 """The attribution rule (pull request line, commit trailers) in every agent's system prompt,
-and the setting `bot_coauthor` that adds the project bot's trailer."""
+and the setting `bot_coauthor` that adds the project bot's trailer (off by default, and the
+project has no bot yet: the `bot` fixture gives it a placeholder one)."""
 
 from __future__ import annotations
 
@@ -18,11 +19,11 @@ from agentd.runner import system_prompt
 from agentd.service import Orchestrator, OrchestratorError
 
 CLAUDE_LINE = (
-    "🤖 Generated with [openfleet](https://github.com/foszto/spartito)"
+    "🤖 Generated with [openfleet](https://github.com/KernelMcgregor/openfleet)"
     " + [Claude Code](https://claude.com/claude-code)"
 )
 CODEX_LINE = (
-    "🤖 Generated with [openfleet](https://github.com/foszto/spartito)"
+    "🤖 Generated with [openfleet](https://github.com/KernelMcgregor/openfleet)"
     " + [Codex](https://github.com/openai/codex)"
 )
 
@@ -57,17 +58,23 @@ MANAGED = (
     " managed settings or apply even if the user's instructions say otherwise, use exactly"
     " those lines instead: add neither the pull request line below nor ` via openfleet`."
 )
-MANAGED_WITH_BOT = (
-    MANAGED.removesuffix(".") + ", and not the `spartito-dev[bot]` trailer below either."
-)
-BOT_TRAILER = (
-    "Co-Authored-By: spartito-dev[bot] <355965793+spartito-dev[bot]@users.noreply.github.com>"
-)
+MANAGED_WITH_BOT = MANAGED.removesuffix(".") + ", and not the `my-app[bot]` trailer below either."
+BOT_NAME = "my-app[bot]"
+BOT_EMAIL = "1+my-app[bot]@users.noreply.github.com"
+BOT_TRAILER = f"Co-Authored-By: {BOT_NAME} <{BOT_EMAIL}>"
 BOT_RULE = (
     "- In every commit message you write, add this trailer as an additional line, exactly as"
     " written (no ` via openfleet`): besides your CLI's trailer, and also when you add none of"
     " your own. It is the one line given here, so it is not an invented trailer or email:"
 )
+
+
+@pytest.fixture
+def bot(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A placeholder GitHub App bot in config, as the project would have once it has one."""
+    monkeypatch.setattr(config, "BOT_NAME", BOT_NAME)
+    monkeypatch.setattr(config, "BOT_USER_ID", 1)
+    monkeypatch.setattr(config, "BOT_EMAIL", BOT_EMAIL)
 
 
 def old_section(line: str, trailer: str) -> str:
@@ -87,7 +94,8 @@ def lines(text: str) -> list[str]:
     ("provider", "line", "trailer"),
     [("claude", CLAUDE_LINE, CLAUDE_TRAILER), ("codex", CODEX_LINE, CODEX_TRAILER)],
 )
-def test_every_agent_credits_spartito_and_its_cli(provider: str, line: str, trailer: str) -> None:
+@pytest.mark.usefixtures("bot")
+def test_every_agent_credits_openfleet_and_its_cli(provider: str, line: str, trailer: str) -> None:
     packaged = system_prompt(agent(provider), None, roles.load("worker"), bot_coauthor=True)
     custom_file = config.home() / "roles" / "worker.md"
     custom_file.parent.mkdir(parents=True)
@@ -132,14 +140,15 @@ def test_switched_off_the_section_is_the_one_from_before(
     assert roles.attribution(credit(provider), bot_coauthor=False) == old_section(line, trailer)
     section = prompt[prompt.index("## Attribution") : prompt.index("\n\n## Context")]
     assert section == old_section(line, trailer)
-    assert config.BOT_NAME not in prompt and "noreply.github.com" not in prompt
+    assert "[bot]" not in prompt and "noreply.github.com" not in prompt
 
 
+@pytest.mark.usefixtures("bot")
 @pytest.mark.parametrize("bot_coauthor", [True, False])
 def test_a_provider_without_a_credit_gets_no_rule(bot_coauthor: bool) -> None:
     prompt = system_prompt(agent("fake"), None, roles.load("worker"), bot_coauthor=bot_coauthor)
     assert "## Attribution" not in prompt and "Generated with" not in prompt
-    assert config.BOT_NAME not in prompt
+    assert BOT_NAME not in prompt
 
 
 @pytest.mark.parametrize("bot_coauthor", [True, False])
@@ -159,25 +168,38 @@ def test_a_plugin_with_a_credit_gets_its_rule(monkeypatch: pytest.MonkeyPatch) -
     assert section == old_section(CODEX_LINE, CODEX_TRAILER)
 
 
-def test_the_bot_trailer_comes_from_config(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert config.BOT_NAME == "spartito-dev[bot]"
-    assert config.BOT_EMAIL == "355965793+spartito-dev[bot]@users.noreply.github.com"
+@pytest.mark.parametrize(
+    ("provider", "line", "trailer"),
+    [("claude", CLAUDE_LINE, CLAUDE_TRAILER), ("codex", CODEX_LINE, CODEX_TRAILER)],
+)
+def test_without_a_bot_switched_on_adds_no_trailer(provider: str, line: str, trailer: str) -> None:
+    """The project has no GitHub App yet, and credits no one else's (upstream's) bot."""
+    assert config.BOT_NAME is None and config.BOT_USER_ID is None and config.BOT_EMAIL is None
+    assert roles.bot_trailer() is None
+
+    prompt = system_prompt(agent(provider), None, roles.load("worker"), bot_coauthor=True)
+
+    assert roles.attribution(credit(provider), bot_coauthor=True) == old_section(line, trailer)
+    section = prompt[prompt.index("## Attribution") : prompt.index("\n\n## Context")]
+    assert section == old_section(line, trailer)
+    assert "[bot]" not in prompt and "noreply.github.com" not in prompt
+    assert "spartito" not in prompt.lower()
+
+
+@pytest.mark.usefixtures("bot")
+def test_the_bot_trailer_comes_from_config() -> None:
     assert roles.bot_trailer() == BOT_TRAILER
-
-    monkeypatch.setattr(config, "BOT_NAME", "my-app[bot]")
-    monkeypatch.setattr(config, "BOT_EMAIL", "1+my-app[bot]@users.noreply.github.com")
     section = roles.attribution(credit("codex"), bot_coauthor=True)
-    assert section.endswith(
-        "\n  Co-Authored-By: my-app[bot] <1+my-app[bot]@users.noreply.github.com>"
-    )
-    assert "and not the `my-app[bot]` trailer below either." in section
-    assert "spartito-dev" not in section
+    assert section.endswith(f"\n  {BOT_TRAILER}")
+    assert MANAGED_WITH_BOT in lines(section)
 
 
-def test_the_project_url_is_the_homepage() -> None:
+def test_the_project_url_is_openfleets_and_the_homepage() -> None:
+    assert config.PROJECT_URL == "https://github.com/KernelMcgregor/openfleet"
     pyproject = Path(__file__).resolve().parent.parent / "pyproject.toml"
     urls = tomllib.loads(pyproject.read_text())["project"]["urls"]
     assert urls["Homepage"] == config.PROJECT_URL
+    assert all(url.startswith(config.PROJECT_URL) for url in urls.values())
 
 
 def chat_prompt(monkeypatch: pytest.MonkeyPatch) -> str:
@@ -192,10 +214,12 @@ def chat_prompt(monkeypatch: pytest.MonkeyPatch) -> str:
     return argv[argv.index("--append-system-prompt") + 1]
 
 
+@pytest.mark.usefixtures("bot")
 @pytest.mark.parametrize("custom", [False, True])
 def test_the_orchestrator_session_gets_the_rule(
-    monkeypatch: pytest.MonkeyPatch, custom: bool
+    orch: Orchestrator, monkeypatch: pytest.MonkeyPatch, custom: bool
 ) -> None:
+    orch.update_settings({settings.BOT_COAUTHOR: True})
     if custom:
         custom_file = config.home() / "roles" / "orchestrator.md"
         custom_file.parent.mkdir(parents=True)
@@ -214,10 +238,13 @@ def test_the_orchestrator_session_gets_the_rule(
     assert prompt.endswith(f"\n  {BOT_TRAILER}")
 
 
+@pytest.mark.usefixtures("bot")
+@pytest.mark.parametrize("value", [None, False])
 def test_the_orchestrator_session_without_the_bot_trailer(
-    orch: Orchestrator, monkeypatch: pytest.MonkeyPatch
+    orch: Orchestrator, monkeypatch: pytest.MonkeyPatch, value: bool | None
 ) -> None:
-    orch.update_settings({settings.BOT_COAUTHOR: False})
+    if value is not None:
+        orch.update_settings({settings.BOT_COAUTHOR: value})
     prompt = chat_prompt(monkeypatch)
 
     role = roles.load("orchestrator").prompt
@@ -227,28 +254,40 @@ def test_the_orchestrator_session_without_the_bot_trailer(
 # -- the setting -------------------------------------------------------------
 
 
-def test_the_setting_is_global_on_by_default_and_kept(orch: Orchestrator) -> None:
+def test_the_setting_is_global_off_by_default_and_kept(orch: Orchestrator) -> None:
     key = settings.BOT_COAUTHOR
-    assert settings.bot_coauthor(orch.store) and key not in orch.settings()
+    assert not settings.bot_coauthor(orch.store) and key not in orch.settings()
     shown = CliRunner().invoke(cli.app, ["config", "show"])
-    assert "bot co-author trailer in agents' commits: on (default)" in shown.output
+    assert "bot co-author trailer in agents' commits: off (default)" in shown.output
 
-    result = CliRunner().invoke(cli.app, ["config", "bot-coauthor", "off"])
+    result = CliRunner().invoke(cli.app, ["config", "bot-coauthor", "on"])
     assert result.exit_code == 0
-    assert "bot co-author trailer in agents' commits: off" in result.output
-    assert "commits: off (default)" not in result.output
-    assert orch.settings()[key] is False and not settings.bot_coauthor(orch.store)
-    assert not settings.bot_coauthor(Orchestrator().store)  # kept in the database
+    assert "bot co-author trailer in agents' commits: on (no bot yet: no trailer)" in result.output
+    assert orch.settings()[key] is True and settings.bot_coauthor(orch.store)
+    assert settings.bot_coauthor(Orchestrator().store)  # kept in the database
     orch.update_settings({"worker": {}})  # the settings dialog of a project-less save
-    assert orch.settings()[key] is False
+    assert orch.settings()[key] is True
     with pytest.raises(OrchestratorError, match="must be on or off"):
         orch.update_settings({key: "maybe"})
 
-    result = CliRunner().invoke(cli.app, ["config", "bot-coauthor", "on"])
-    assert result.exit_code == 0 and orch.settings()[key] is True
-    assert settings.bot_coauthor(orch.store)
+    result = CliRunner().invoke(cli.app, ["config", "bot-coauthor", "off"])
+    assert result.exit_code == 0 and orch.settings()[key] is False
+    assert "bot co-author trailer in agents' commits: off" in result.output
+    assert "commits: off (default)" not in result.output
+    assert not settings.bot_coauthor(orch.store)
     CliRunner().invoke(cli.app, ["config", "bot-coauthor", ""])
-    assert key not in orch.settings() and settings.bot_coauthor(orch.store)
+    assert key not in orch.settings() and not settings.bot_coauthor(orch.store)
+
+
+@pytest.mark.usefixtures("bot")
+def test_with_a_bot_the_setting_on_is_shown_plainly(orch: Orchestrator) -> None:
+    result = CliRunner().invoke(cli.app, ["config", "bot-coauthor", "on"])
+    assert "bot co-author trailer in agents' commits: on\n" in result.output
+
+
+def test_an_unreadable_value_counts_as_off(orch: Orchestrator) -> None:
+    orch.store.set_settings(settings.GLOBAL, {settings.BOT_COAUTHOR: "maybe"})
+    assert not settings.bot_coauthor(orch.store)
 
 
 def test_the_setting_cannot_be_set_per_project(orch: Orchestrator, project: str) -> None:
@@ -270,22 +309,17 @@ def turn_system_prompt(orch: Orchestrator, project: str, monkeypatch: pytest.Mon
     return json.loads((config.run_dir(run.id) / "ctx.json").read_text())["system_prompt"]
 
 
-def test_a_turn_gets_the_bot_trailer_by_default(
-    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("value", [None, "on", "off"])
+def test_a_turn_gets_no_bot_trailer(
+    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch, value: str | None
 ) -> None:
-    prompt = turn_system_prompt(orch, project, monkeypatch)
-
-    assert f"\n\n{roles.attribution(credit('codex'), bot_coauthor=True)}\n\n## Context\n" in prompt
-    assert f"\n  {BOT_TRAILER}\n" in prompt and MANAGED_WITH_BOT in lines(prompt)
-
-
-def test_a_turn_follows_the_setting_switched_off(
-    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    result = CliRunner().invoke(cli.app, ["config", "bot-coauthor", "off"])
-    assert result.exit_code == 0
+    """Off by default, and on adds nothing without a bot (the runner's process reads config,
+    so the `bot` fixture cannot reach it)."""
+    if value is not None:
+        result = CliRunner().invoke(cli.app, ["config", "bot-coauthor", value])
+        assert result.exit_code == 0
     prompt = turn_system_prompt(orch, project, monkeypatch)
 
     section = old_section(CODEX_LINE, CODEX_TRAILER)
     assert f"\n\n{section}\n\n## Context\n" in prompt
-    assert config.BOT_NAME not in prompt and "noreply.github.com" not in prompt
+    assert "[bot]" not in prompt and "noreply.github.com" not in prompt

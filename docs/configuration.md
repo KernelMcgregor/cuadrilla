@@ -129,7 +129,7 @@ starting with `-`.
 | `archive_after_hours` | `openfleet config archive-after <hours>` | global, project | `24` |
 | `keep_awake` | `openfleet config keep-awake on\|off` | global | `on` |
 | `desktop_notifications` | `openfleet config desktop-notifications on\|off` | global | `on` |
-| `bot_coauthor` | `openfleet config bot-coauthor on\|off` | global | `on` |
+| `bot_coauthor` | `openfleet config bot-coauthor on\|off` | global | `off` |
 | `fable_usage_credits` | `openfleet config fable-usage-credits on\|off` | global | `off` |
 | `capabilities` | `openfleet capabilities on\|off\|inherit <name> [-p <project>]` | global, project | none: each capability's default (off) |
 | `role_capabilities` | `openfleet capabilities on\|off\|inherit <name> --role <role> [-p <project>]` | global, project | none |
@@ -206,23 +206,27 @@ Linux: [desktop.md](desktop.md#notifications-with-click-through).
 ### Bot co-author: `bot_coauthor`
 
 ```sh
-openfleet config bot-coauthor off           # on: the default again
+openfleet config bot-coauthor on            # off: the default again
 ```
 
-On, the `Attribution` section of every agent's system prompt, and of the orchestrator's
-session, tells the agent to add this line to each commit message it writes, besides the
-`Co-Authored-By` trailer of its CLI (and also when it adds none of its own):
+Off by default. openfleet has no GitHub App of its own yet, so there is no bot to credit:
+for now no trailer is added even when the setting is on, and `openfleet config show` says so.
+
+Once openfleet has a GitHub App (`BOT_NAME`, `BOT_USER_ID` in `config.py`), the setting on
+makes the `Attribution` section of every agent's system prompt, and of the orchestrator's
+session, tell the agent to add a line such as this one to each commit message it writes,
+besides the `Co-Authored-By` trailer of its CLI (and also when it adds none of its own):
 
 ```text
-Co-Authored-By: spartito-dev[bot] <355965793+spartito-dev[bot]@users.noreply.github.com>
+Co-Authored-By: my-app[bot] <1+my-app[bot]@users.noreply.github.com>
 ```
 
 GitHub lists someone under a repository's Contributors when a commit's co-author trailer
 carries the email of a GitHub account. A trailer such as
 `Co-Authored-By: <model> via openfleet <noreply@anthropic.com>` credits only the account of that
-email; the address above is the one of openfleet's GitHub App bot, so with it openfleet is listed
-too. Off, the section is what it was before this setting: the pull request line and
-` via openfleet` stay, the bot's trailer is left out. Where an organization's managed settings
+email; the address of the project's GitHub App bot lists openfleet too. Off, or without a bot,
+the section is what it was before this setting: the pull request line and ` via openfleet`
+stay, and there is no bot trailer. Where an organization's managed settings
 prescribe the attribution lines, they take precedence either way: the agent uses exactly those
 lines and adds no bot trailer. What the section says: [concepts.md](concepts.md#agents-and-roles).
 

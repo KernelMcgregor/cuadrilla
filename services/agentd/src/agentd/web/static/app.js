@@ -2889,8 +2889,9 @@ const SWITCHES = [
     about: 'On this machine: when an agent asks you for a decision, and when an agent you messaged directly has finished. '
       + 'An open dashboard page allowed to show notifications shows them (a click opens the agent or the decision); '
       + 'without one, openfleet shows them itself where it can (macOS with its launcher, Linux with notify-send), else a plain macOS notification.' },
-  { key: 'bot_coauthor', title: 'Bot co-author', label: 'Credit openfleet’s bot in agents’ commits',
-    about: 'Agents add a Co-Authored-By trailer for spartito-dev[bot] to every commit message, so that GitHub lists Spartito under a repository’s Contributors. '
+  { key: 'bot_coauthor', off: true, title: 'Bot co-author', label: 'Credit openfleet’s bot in agents’ commits',
+    about: 'Off by default: openfleet has no GitHub App of its own yet, so there is no bot to credit, and agents add no bot trailer even when this is on. '
+      + 'Once there is one, agents add a Co-Authored-By trailer for it to every commit message, so that GitHub lists openfleet under a repository’s Contributors. '
       + 'From the next turn on. Attribution lines set by an organization’s managed settings take precedence: then agents add no bot trailer.' },
   { key: 'fable_usage_credits', off: true, title: 'Fable', label: 'Spend usage credits on Fable workflows',
     about: 'A lead whose workflow runs a role on Fable, such as the built-in frontier, runs it only when this is on; '
