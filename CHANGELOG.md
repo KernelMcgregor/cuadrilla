@@ -547,6 +547,9 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 ### Fixed
 
+- A stop that comes after a lead has answered keeps the answer on a busy machine too. The
+  stop waits up to a minute for the lead's turn to end, where before it gave up after 8
+  seconds and stored the turn as stopped.
 - Creating an agent no longer fails now and then with `UNIQUE constraint failed: agents.id`
   when its name is common: the four-hex suffix of its id is drawn again when an agent, live or
   archived, already has it.

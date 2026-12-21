@@ -582,7 +582,9 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
                         # A lead's turn ends with its answer: a background command it left
                         # running must not keep it unreachable (the CLI would stay alive
                         # and answer again when the command ends). What the turn started
-                        # is noted now, while the CLI still links it.
+                        # is noted now, while the CLI still links it. A stop from now on
+                        # waits for the answer to be stored (launcher.stop_runs).
+                        store.mark_ending(run.id)
                         known = turn_processes(_live_pid(child), mark)
                         code = finish_lead_turn(child, mark, known, stopped)
                 if answered and role.lead:
