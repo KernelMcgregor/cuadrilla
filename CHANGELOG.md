@@ -16,6 +16,13 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
   `grok` CLI that Cursor now points to is not supported
   ([providers.md](docs/providers.md#cursor-cursor)).
 
+- Chats in the service, for the desktop app's coming redesign: list a project's chats, start one
+  from a message, rename and archive it over the JSON API. A chat starts without a worktree and
+  gets one when you ask for a change
+  ([usage](https://github.com/KernelMcgregor/openfleet/blob/main/docs/usage.md)). A message to
+  the project lead (`openfleet ask`) no longer lands in a task's lead when the project has no
+  lead yet.
+
 - openfleet as a Mac application. `pnpm package` builds `openfleet.app` and a `.dmg`, unsigned
   for now. The app carries the service and uv; its first launch installs Python 3.14 and the
   service into `~/Library/Application Support/openfleet/`, and it then runs with the real home

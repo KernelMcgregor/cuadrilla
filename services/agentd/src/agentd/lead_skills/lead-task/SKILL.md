@@ -22,6 +22,11 @@ where it and this skill differ, the workflow wins.
 
 Count the areas that will change, and whether their files can be split cleanly.
 
+- **No change: nobody.** A question (how something works, where it is, what you would
+  suggest) you answer yourself, and end your turn: no estimate, no plan, no worker, no
+  worktree, no pull request and no curator, in plan mode too. If the user then asks for a
+  change, take these steps from the top; the first worker you start gets the task its
+  worktree.
 - **Small: one worker.** One concern, a handful of files, or work whose files depend on each
   other at every step (a function and its callers, a schema and its only user). Splitting it
   costs more in hand-offs than it saves. Most tasks are this size.
