@@ -373,7 +373,8 @@ then the panel says they are still working.
   and the number of line comments. **Post review** posts it, as you, at the commit the team
   reviewed; **Cancel** posts nothing. GitHub gets one review. GitLab gets a thread per line
   comment, a comment with the text, and the approval. After it is posted, the panel shows its
-  link.
+  link, and what was posted, read-only, with no **Submit review**. The app remembers the post
+  until it quits, so the review shows as posted when you come back to it and isn't posted twice.
 
 ### Sending review threads to the lead
 

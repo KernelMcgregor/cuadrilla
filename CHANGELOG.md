@@ -52,7 +52,7 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   starts the read-only `review-pr` team on it in a worktree of its own, as the lead
   `review-<N>`. Its answer opens in the panel as a draft review: edit the verdict, the text
   and the line comments, then **Submit review** and confirm. Nothing is posted to the host
-  until you confirm
+  until you confirm, and a posted review shows as posted, so it isn't posted twice
   ([apps/desktop](apps/desktop/README.md#the-draft-review)).
 
 - Mark a user memory entry global without editing its file: `openfleet memory edit ENTRY_ID
