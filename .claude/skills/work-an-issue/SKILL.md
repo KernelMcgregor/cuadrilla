@@ -32,6 +32,12 @@ Every issue runs in its own git worktree, so several agents can work from one cl
 
 Then set up the worktree (a fresh checkout has no virtual environment): run `uv sync` in `services/agentd/` (in the root on a branch from before the M0 move, which has no `services/agentd/`).
 
+**Commit as the owner's GitHub no-reply address.** This is a public repository, and git otherwise signs commits and merges with whatever email the machine has set. Set it for the clone (every worktree shares it) before any commit or merge:
+
+```bash
+git config user.email "$(gh api user --jq '"\(.id)+\(.login)@users.noreply.github.com"')"
+```
+
 The worktree starts on a throwaway branch (`worktree-issue-<N>`); step 1b creates the real branch inside it. When you finish, leave the worktree in place: the owner removes it after the PR merges (`git worktree remove .claude/worktrees/issue-<N>`), or Claude Code offers to when the session ends.
 
 ## 1b. Pick the branch (docs/branching.md)

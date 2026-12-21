@@ -3,7 +3,7 @@
 The changes of each release of openfleet (before the rename, of Spartito) that matter to the
 people who use it. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); how the version number is chosen is
-in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/releasing.md#the-version).
+in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/docs/releasing.md#the-version).
 
 ## [Unreleased]
 
@@ -547,6 +547,9 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Fixed
 
+- A stop that comes after a lead has answered keeps the answer on a busy machine too. The
+  stop waits up to a minute for the lead's turn to end, where before it gave up after 8
+  seconds and stored the turn as stopped.
 - Creating an agent no longer fails now and then with `UNIQUE constraint failed: agents.id`
   when its name is common: the four-hex suffix of its id is drawn again when an agent, live or
   archived, already has it.
@@ -554,6 +557,9 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
   the task's worktree, with `git -C`: its workers, the one that created the worktree
   included, are refused, instead of each committing on that worktree's branch
   ([docs/workflows.md](docs/workflows.md#finish)).
+- Archiving the worker that created a `shared` task's worktree no longer lets the workers still
+  in it commit when the lead commits (`finish.commits: lead`). The lead's brief names each
+  worktree it commits in, that one and the new one the next worker creates.
 - On macOS, a dev server that has exited is no longer listed as running while its process
   waits to be reaped.
 - Text from an issue, PR, web page or tool can no longer reach memory without you. A memory
@@ -660,6 +666,6 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 - The first public release, on PyPI as `spartito`.
 
-[Unreleased]: https://github.com/foszto/spartito/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/KernelMcgregor/openfleet/commits/main
 [0.2.0]: https://github.com/foszto/spartito/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/foszto/spartito/releases/tag/v0.1.0

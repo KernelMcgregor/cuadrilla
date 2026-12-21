@@ -51,7 +51,7 @@ under its own version.
 | field | value |
 |---|---|
 | PyPI project name | `agentd` |
-| owner | `foszto` |
+| owner | `KernelMcgregor` |
 | repository name | `openfleet` |
 | workflow name | `release.yml` |
 | environment name | `pypi` |
@@ -80,7 +80,7 @@ No secrets are needed.
 
 ## Dry run on TestPyPI
 
-Under Actions › release › Run workflow, choose `master` (or another branch) and run it. The
+Under Actions › release › Run workflow, choose `main` (or another branch) and run it. The
 button appears once `release.yml` is on the default branch. The
 `build` job builds the sdist and the wheel and installs the wheel once to run
 `openfleet --help`. The `testpypi` job then uploads both files to TestPyPI. A run started this
@@ -107,7 +107,7 @@ tag; the same rule applies to PyPI.
 
 ## Cutting a release
 
-1. **The release pull request**, on a branch from `master`:
+1. **The release pull request**, on a branch from `main`:
    - in [CHANGELOG.md](../CHANGELOG.md), move the lines under `## [Unreleased]` under a new
      heading `## [<version>] - <date>`, with the date of the release (YYYY-MM-DD), and leave
      `## [Unreleased]` empty above it;
@@ -116,23 +116,23 @@ tag; the same rule applies to PyPI.
    - bump the version with `uv version <new>` ([The version](#the-version));
    - commit `CHANGELOG.md`, `services/agentd/pyproject.toml` and `services/agentd/uv.lock`, and open the pull request.
 
-   Like every change, it reaches `master` once its CI run is green
+   Like every change, it reaches `main` once its CI run is green
    ([CONTRIBUTING.md](../CONTRIBUTING.md#git-and-pull-requests)). The tests check that
    `CHANGELOG.md` has a non-empty section for the version in `pyproject.toml`, so a bump
    without one fails there. If the tag is not pushed on the date written in the changelog,
    correct the date in the release pull request before it is merged, or in a follow-up pull
    request before tagging.
-2. **Tag** the merged commit of `master` and push the tag:
+2. **Tag** the merged commit of `main` and push the tag:
 
    ```sh
    git fetch origin
-   git log -1 origin/master          # the merged release commit
-   git tag -a v0.2.0 -m v0.2.0 origin/master
+   git log -1 origin/main          # the merged release commit
+   git tag -a v0.2.0 -m v0.2.0 origin/main
    git push origin v0.2.0
    ```
 
 3. **The workflow.** The tag starts the `release` workflow. `build` checks that the tagged
-   commit is on `master`, builds the sdist and the wheel, checks that the tag is `v` plus the
+   commit is on `main`, builds the sdist and the wheel, checks that the tag is `v` plus the
    built version, and checks that `CHANGELOG.md` has a non-empty section for that version
    (`services/agentd/scripts/changelog_section.py`); any of these failures stops the run before anything is
    uploaded. It also installs the wheel once. `pypi` then waits for your approval only when
@@ -147,8 +147,8 @@ tag; the same rule applies to PyPI.
    `uv tool install --python 3.14 'agentd[app,menubar]'`. With a temporary
    `ORCH_HOME`, `openfleet --version` prints the new version and `openfleet version --check`
    says it is up to date. The Release is on the repository's Releases page.
-5. At the first release: the project's website shows the install lines too. Change them to
-   the PyPI install in the website's own repository, `foszto/spartito.dev`.
+5. At the first release: if the project has a website by then and it shows install lines,
+   change them to the PyPI install.
 
 Installs get the release when their owners run the command `openfleet upgrade` prints for them
 ([upgrading](usage.md#upgrading)); nothing tells them about it on its own.
@@ -160,15 +160,6 @@ A failed `github-release` job can be re-run as well. `gh release create` only cr
 neither completes nor replaces a Release that exists. If the Releases page already shows a
 Release or a draft for the tag (the files are uploaded to a draft, which is published last),
 delete it before the re-run, or finish it by hand.
-
-`v0.1.0` was released before the `github-release` job existed and has no GitHub Release. One
-can be created by hand from a checkout of `master`, with the notes of the changelog:
-
-```sh
-python3 services/agentd/scripts/changelog_section.py 0.1.0 |
-    gh release create v0.1.0 --repo foszto/spartito --verify-tag \
-        --title "openfleet 0.1.0" --notes-file -
-```
 
 ## Existing installs from a checkout
 

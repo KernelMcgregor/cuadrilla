@@ -13,7 +13,7 @@ from typing import Protocol
 
 from .. import config
 from ..models import NOTIFICATION, Agent, Run, RunStatus
-from ..store import Store
+from ..store import Store, pid_alive
 
 
 class Facade(Protocol):
@@ -32,6 +32,10 @@ class Facade(Protocol):
 
 
 STOP_GRACE_SECONDS = 8
+# How long a stop waits for a runner that has a lead's answer and is ending the turn (see
+# Store.mark_ending): its process scans and SIGTERM grace may outlast STOP_GRACE_SECONDS on a
+# loaded machine, and a SIGKILL then would lose the answer.
+ENDING_GRACE_SECONDS = 60
 
 
 def launch(store: Store, run: Run) -> None:
@@ -69,8 +73,12 @@ def stop_runs(orch: Facade, agent_id: str) -> list[int]:
     orch.store.mark_stopping([run.id for run in active])
     for run in active:
         orch._kill(run, signal.SIGTERM)
-    deadline = time.monotonic() + STOP_GRACE_SECONDS
-    while orch.store.active_runs(agent.id) and time.monotonic() < deadline:
+    began = time.monotonic()
+    while running := orch.store.active_runs(agent.id):
+        # A runner that died after its mark is not ending anything: the usual grace.
+        ending = any(orch.store.meta(run.id).ending and pid_alive(run.pid) for run in running)
+        if time.monotonic() - began >= (ENDING_GRACE_SECONDS if ending else STOP_GRACE_SECONDS):
+            break
         time.sleep(0.2)
     for run in orch.store.active_runs(agent.id):
         orch._kill(run, signal.SIGKILL)

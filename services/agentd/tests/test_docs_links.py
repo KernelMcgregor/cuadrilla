@@ -19,12 +19,13 @@ INLINE_CODE = re.compile(r"(`+).*?\1")
 # [text](target) or ![alt](target); the target ends at whitespace or ")".
 LINK = re.compile(r"!?\[(?:[^\[\]]|\[[^\]]*\])*\]\(\s*<?([^)\s>]*)>?(?:\s+\"[^\"]*\")?\s*\)")
 EXTERNAL = re.compile(r"^[a-z][a-z0-9+.-]*:", re.IGNORECASE)
-REPO = "https://github.com/foszto/spartito"
+REPO = "https://github.com/KernelMcgregor/openfleet"
+UPSTREAM = "https://github.com/foszto/spartito"
 
 
 def local(target: str) -> str:
-    """A link to this repository's files on master as the local path; others unchanged."""
-    for prefix in (f"{REPO}/blob/master/", f"{REPO}/tree/master/"):
+    """A link to this repository's files on main as the local path; others unchanged."""
+    for prefix in (f"{REPO}/blob/main/", f"{REPO}/tree/main/"):
         if target.startswith(prefix):
             return str(ROOT / target.removeprefix(prefix))
     if target.partition("#")[0] == REPO:
@@ -117,3 +118,17 @@ def test_the_readme_links_work_on_pypi():
         if not EXTERNAL.match(match.group(1))
     ]
     assert not found, "relative links in README.md:\n" + "\n".join(found)
+
+
+@pytest.mark.parametrize(
+    "path", [*DOCS, ROOT / "CHANGELOG.md"], ids=lambda p: str(p.relative_to(ROOT))
+)
+def test_no_link_points_at_upstream_as_this_project(path: Path):
+    """openfleet started from Spartito (NOTICE) but is its own repository: its docs link to
+    upstream only for Spartito's own releases, the CHANGELOG's `[0.x.y]` references."""
+    found = [
+        f"{path.relative_to(ROOT)}:{number}: {line.strip()}"
+        for number, line in enumerate(path.read_text().splitlines(), 1)
+        if UPSTREAM in line and not re.match(r"^\[0\.[12]\.0\]: ", line)
+    ]
+    assert not found, "links to upstream's repository:\n" + "\n".join(found)
