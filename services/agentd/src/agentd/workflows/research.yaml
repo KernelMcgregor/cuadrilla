@@ -1,0 +1,34 @@
+name: research
+description: >-
+  Answers a question about the codebase, or runs a spike, without changing the code. Read-only
+  Sonnet explorers look into separate parts of the question in parallel, with Haiku to run
+  tests; the Opus lead writes a report from their findings, and the curator keeps what was
+  learned in the knowledge base. Use it for questions about the code and for spikes.
+roles:
+  lead:
+    model: opus
+    effort: high
+  explorer:
+    model: sonnet
+    tools: [Bash, Read, Glob, Grep]
+  test-runner:
+    model: haiku
+    tools: [Bash, Read, Glob, Grep]
+  curator:
+    model: sonnet
+team:
+  max_subagents: 6
+  hard_slice_worker: false
+  worktrees: shared
+messaging:
+  scope: task
+gates:
+  questions: wait
+  plan: false
+  pr: false
+review:
+  target: none
+finish:
+  commits: lead
+  pr: false
+  curator: true

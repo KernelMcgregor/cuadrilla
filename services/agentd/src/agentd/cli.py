@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import signal
+import subprocess
 import sys
 import time
 from dataclasses import replace
@@ -36,7 +38,9 @@ from .settings import (
     COMPACT_AT,
     COMPACT_AT_DEFAULT,
     DESKTOP_NOTIFICATIONS,
+    FABLE_CREDITS,
     KEEP_AWAKE,
+    ROLE_MODELS,
     TIERS,
 )
 from .textfmt import fit_line as one_line
@@ -292,7 +296,7 @@ def chat(
         )
     data = orch().settings()
     tier = data.get("orchestrator", {}).get("claude", {})
-    bot_coauthor = data.get(BOT_COAUTHOR, True) is not False
+    bot_coauthor = data.get(BOT_COAUTHOR) is True
     model = model or tier.get("model")
     effort = effort or tier.get("effort")
     if effort and effort not in providers.get("claude").efforts:
@@ -651,8 +655,8 @@ def project_rm(
         bool, typer.Option("--yes", "-y", help="Delete its archived agents without asking.")
     ] = False,
 ) -> None:
-    """Unregister a project with its settings, budget, board items and decisions. The
-    repository and its branches are not touched.
+    """Unregister a project with its settings, budget, board items, decisions and messages.
+    The repository and its branches are not touched.
 
     Agents that are not archived must be archived first (`{cli} archive`), and archived ones
     with work that is not merged or committed deleted by hand (`{cli} rm`); the refusal names
@@ -676,6 +680,8 @@ def project_rm(
     items, asked = len(result["board_items"]), len(result["decisions"])
     extra = [f"{items} board item{'s' * (items != 1)}"] if items else []
     extra += [f"{asked} decision{'s' * (asked != 1)}"] if asked else []
+    sent = len(result["messages"])
+    extra += [f"{sent} message{'s' * (sent != 1)}"] if sent else []
     deleted = f" ({' and '.join(extra)} deleted)" if extra else ""
     typer.echo(f"removed {result['removed']}{deleted}")
 
@@ -701,6 +707,12 @@ def config_show(project: Annotated[str | None, typer.Option("--project", "-p")] 
         typer.echo(
             "  (none: agents use the CLI defaults)" if not project else "  (none: inherits global)"
         )
+    for role, per_provider in data.get(ROLE_MODELS, {}).items():
+        for provider, values in per_provider.items():
+            setup = " ".join(
+                f"{key}={values.get(key, '-')}" for key in ("model", "effort", "advisor")
+            )
+            typer.echo(f"  role {role:<8} {provider:<7} {setup}")
     if ARCHIVE_AFTER in data:
         typer.echo(f"  archive after {hours_text(data[ARCHIVE_AFTER])}")
     elif not project:
@@ -712,9 +724,15 @@ def config_show(project: Annotated[str | None, typer.Option("--project", "-p")] 
         on = data.get(DESKTOP_NOTIFICATIONS, True) is not False
         default = "" if DESKTOP_NOTIFICATIONS in data else " (default)"
         typer.echo(f"  desktop notifications: {'on' if on else 'off'}{default}")
-        on = data.get(BOT_COAUTHOR, True) is not False
+        on = data.get(BOT_COAUTHOR) is True
         default = "" if BOT_COAUTHOR in data else " (default)"
-        typer.echo(f"  bot co-author trailer in agents' commits: {'on' if on else 'off'}{default}")
+        unused = " (no bot yet: no trailer)" if on and roles.bot_trailer() is None else ""
+        typer.echo(
+            f"  bot co-author trailer in agents' commits: {'on' if on else 'off'}{default}{unused}"
+        )
+        on = data.get(FABLE_CREDITS) is True
+        default = "" if FABLE_CREDITS in data else " (default)"
+        typer.echo(f"  usage credits for Fable workflows: {'on' if on else 'off'}{default}")
     if COMPACT_AT in data:
         typer.echo(f"  compact automatically {compact_text(data[COMPACT_AT])}")
     elif not project:
@@ -731,10 +749,20 @@ def hours_text(hours: float) -> str:
 
 @config_app.command("set")
 def config_set(
-    tier: Annotated[str, typer.Argument(help=f"One of: {', '.join(TIERS)}.")],
+    tier: Annotated[
+        str | None, typer.Argument(help=f"One of: {', '.join(TIERS)}. Or use --role.")
+    ] = None,
+    role: Annotated[
+        str | None,
+        typer.Option("--role", "-r", help="Set the values for agents of this role, not a tier."),
+    ] = None,
     provider: Annotated[str, typer.Option(help="Provider the values apply to.")] = "claude",
     model: Annotated[str | None, typer.Option(help='Model name; "" clears it.')] = None,
     effort: Annotated[str | None, typer.Option(help='Effort level; "" clears it.')] = None,
+    advisor: Annotated[
+        str | None,
+        typer.Option(help='Model of Claude\'s advisor tool, with --role only; "" clears it.'),
+    ] = None,
     project: Annotated[
         str | None,
         typer.Option(
@@ -742,12 +770,22 @@ def config_set(
         ),
     ] = None,
 ) -> None:
-    """Set the default model and/or effort for a tier, globally or for one project."""
+    """Set the default model and/or effort for a tier, or the model, effort and advisor for a
+    role (`--role`), globally or for one project. A role's values win over its role file's
+    and the tier's."""
+    if (tier is None) == (role is None):
+        raise fail("name a tier or --role, not both" if tier else "name a tier or --role")
+    if advisor is not None and role is None:
+        raise fail("--advisor needs --role: the tiers name no advisor")
     o = orch()
     try:
         data = o.settings(project)
-        values = data.setdefault(tier, {}).setdefault(provider, {})
-        for key, value in (("model", model), ("effort", effort)):
+        if role is not None:
+            per_provider = data.setdefault(ROLE_MODELS, {}).setdefault(role, {})
+        else:
+            per_provider = data.setdefault(tier, {})
+        values = per_provider.setdefault(provider, {})
+        for key, value in (("model", model), ("effort", effort), ("advisor", advisor)):
             if value is not None:
                 values[key] = value
         o.update_settings(data, project)
@@ -846,12 +884,13 @@ def config_desktop_notifications(
 
 @config_app.command("bot-coauthor")
 def config_bot_coauthor(
-    value: Annotated[str, typer.Argument(help='"on" or "off"; "" clears (default: on).')],
+    value: Annotated[str, typer.Argument(help='"on" or "off"; "" clears (default: off).')],
 ) -> None:
     """Whether agents add the trailer that credits the project's GitHub App bot to every
-    commit message (default on), so that GitHub lists the project under a repository's
+    commit message (default off), so that GitHub lists the project under a repository's
     Contributors.
 
+    The project has no GitHub App yet, so for now no trailer is added even when on.
     Applies to turns started after the change. An organization's managed attribution
     settings take precedence: then agents add exactly those lines and no bot trailer.
     """
@@ -859,6 +898,26 @@ def config_bot_coauthor(
     try:
         data = o.settings()
         data[BOT_COAUTHOR] = value
+        o.update_settings(data)
+    except OrchestratorError as exc:
+        raise fail(exc) from None
+    config_show(None)
+
+
+@config_app.command("fable-usage-credits")
+def config_fable_usage_credits(
+    value: Annotated[str, typer.Argument(help='"on" or "off"; "" clears (default: off).')],
+) -> None:
+    """Your consent to spend usage credits on Fable (default off). A lead whose workflow
+    runs a role on Fable, such as the built-in `frontier`, runs it only when this is on;
+    otherwise it runs `default` and says why.
+
+    Applies to leads created after the change.
+    """
+    o = orch()
+    try:
+        data = o.settings()
+        data[FABLE_CREDITS] = value
         o.update_settings(data)
     except OrchestratorError as exc:
         raise fail(exc) from None
@@ -894,13 +953,19 @@ def decisions(
         typer.secho(head + note.get(item["agent_state"] or "", ""), bold=True, nl=False)
         if item["state"] != "open":
             typer.secho(f"  [{item['state']}]", fg=typer.colors.MAGENTA, nl=False)
-        typer.echo(f"\n  {item['question']}")
-        for number, option in enumerate(item["options"], 1):
-            typer.echo(f"    {number}) {option}")
-        if item["recommendation"]:
-            typer.echo(f"  recommends: {item['recommendation']}")
+        typer.echo("")
+        questions = item["questions"]
+        for number, asked in enumerate(questions, 1):  # a card's numbered, with their options
+            indent = "    " if len(questions) > 1 else "  "
+            head = f"{number}. " if len(questions) > 1 else ""
+            typer.echo(f"  {head}{asked['question']}")
+            for choice, option in enumerate(asked["options"], 1):
+                typer.echo(f"{indent}{choice}) {option}")
+            if asked["recommendation"]:
+                typer.echo(f"{indent}recommends: {asked['recommendation']}")
         if item["answer"] is not None:
-            typer.echo(f"  answer: {item['answer']}")
+            answer = "; ".join(item["answers"]) if len(questions) > 1 else item["answer"]
+            typer.echo(f"  answer: {answer}")
         if item["note"]:
             typer.echo(f"  note: {item['note']}")
 
@@ -942,14 +1007,17 @@ def notices(
 @app.command()
 def decide(
     decision_id: int,
-    answer: Annotated[str, typer.Argument(help="An option number, or free text.")],
+    answer: Annotated[
+        list[str],
+        typer.Argument(help="An option number, or free text; one per question of a card."),
+    ],
 ) -> None:
     """Answer a decision; the agent receives it as a message from you."""
     try:
         result = orch().answer_decision(decision_id, answer)
     except OrchestratorError as exc:
         raise fail(exc) from None
-    chosen = result["decision"]["answer"]
+    chosen = "; ".join(result["decision"]["answers"])
     typer.echo(f"#{decision_id} answered: {chosen} -> {result['agent_id']}  run {result['run_id']}")
 
 
@@ -1189,6 +1257,174 @@ def board_dispatch_items(ids: list[int], project: str | None) -> None:
         typer.echo("nothing sent")
 
 
+# -- memory -----------------------------------------------------------------
+
+memory_app = typer.Typer(
+    rich_markup_mode=MARKUP,
+    help=(
+        "What agents remember: user memory, and with --project the project's project and "
+        "private memory. Alone, it lists the entries by scope, marked [stale] (not validated "
+        "for 90 days), [conflict] (the same title with different text) or [global] (a user "
+        "entry that wins over the project's and the private ones)."
+    ),
+)
+app.add_typer(memory_app, name="memory")
+ScopeOption = Annotated[str | None, typer.Option("--scope", "-s", help="user|project|private")]
+NeedScope = Annotated[str, typer.Option("--scope", "-s", help="user|project|private")]
+TypeOption = Annotated[
+    str | None, typer.Option("--type", "-t", help="preference|feedback|decision|fact")
+]
+AllOption = Annotated[bool, typer.Option("--all", "-a", help="Superseded and expired entries too.")]
+
+
+def memory_rows(project, scope, type, query, all) -> None:
+    rows = board_fail(lambda: orch().memory_list(project, scope, type, query, all))
+    if not rows:
+        typer.echo("no memory entries" + (" match" if query else ""))
+    heading = None
+    for row in rows:
+        if row["scope"] != heading:
+            heading = row["scope"]
+            typer.secho(f"{heading} memory", bold=True)
+        typer.echo(memory_line(row))
+
+
+def memory_line(row: dict) -> str:
+    marks = [] if row["active"] else [row["status"]]
+    marks += ["global"] * row["global"] + row["flags"]
+    flags = "".join(f"  [{mark}]" for mark in marks)
+    return f"  {row['id']}  {row['type']}: {row['title']}{flags}"
+
+
+@memory_app.callback(invoke_without_command=True)
+def memory_list(
+    ctx: typer.Context,
+    project: ProjectOption = None,
+    scope: ScopeOption = None,
+    type: TypeOption = None,
+    all: AllOption = False,
+    agent: Annotated[
+        str | None,
+        typer.Option("--agent", help="The entries this agent's latest turn was given instead."),
+    ] = None,
+) -> None:
+    """List memory entries by scope (the group's help says how they are marked)."""
+    if ctx.invoked_subcommand:
+        return
+    if agent is None:
+        memory_rows(project, scope, type, None, all)
+        return
+    if project or scope or type or all:
+        raise fail("--agent cannot be combined with --project, --scope, --type or --all")
+    got = board_fail(lambda: orch().memory_received(agent))
+    if got["run"] is None:
+        typer.echo(f"no turn of {agent} has recorded its memory yet")
+        return
+    count = len(got["entries"])
+    typer.echo(
+        f"run {got['run']} of {agent} was given {count} memory entr{'y' if count == 1 else 'ies'}"
+    )
+    for entry in got["entries"]:
+        typer.echo(
+            f"  {entry.get('scope')}  {entry.get('file')}#{entry.get('id')}: {entry.get('title')}"
+        )
+
+
+@memory_app.command("search")
+def memory_search(
+    text: str,
+    project: ProjectOption = None,
+    scope: ScopeOption = None,
+    type: TypeOption = None,
+    all: AllOption = False,
+) -> None:
+    """List the entries whose title, text or source holds TEXT (any case)."""
+    memory_rows(project, scope, type, text, all)
+
+
+@memory_app.command("show")
+def memory_show(entry_id: str, project: ProjectOption = None, scope: ScopeOption = None) -> None:
+    """Show an entry with its source, dates and flags."""
+    rows = board_fail(lambda: orch().memory_list(project, scope, all=True))
+    found = [row for row in rows if row["id"] == entry_id]
+    if not found:
+        raise fail(f"no memory entry {entry_id!r}")
+    if len(found) > 1:
+        scopes = " or ".join(row["scope"] for row in found)
+        raise fail(f"{entry_id} is in {scopes} memory: name one with --scope")
+    row = found[0]
+    typer.secho(f"{row['title']}", bold=True)
+    typer.echo(f"  {row['scope']} · {row['id']} · {row['type']} · {row['file']}")
+    for key in ("source", "origin", "created", "last_validated", "expires", "paths"):
+        if row[key]:
+            typer.echo(f"  {key}: {row[key]}")
+    status = row["status"] + (f" by {row['superseded_by']}" if row["superseded_by"] else "")
+    marks = ["global"] * row["global"] + row["flags"]
+    typer.echo(f"  status: {status}" + "".join(f"  [{mark}]" for mark in marks))
+    for line in row["body"].splitlines():
+        typer.echo(f"  | {line}")
+
+
+@memory_app.command("edit")
+def memory_edit(
+    entry_id: str,
+    scope: NeedScope,
+    project: ProjectOption = None,
+    title: Annotated[str | None, typer.Option("--title")] = None,
+    body: Annotated[str | None, typer.Option("--body", "-b")] = None,
+    type: TypeOption = None,
+    paths: Annotated[str | None, typer.Option("--paths", help='A glob; "" clears.')] = None,
+    expires: Annotated[
+        str | None, typer.Option("--expires", help='The last day, 2027-03-01; "" clears.')
+    ] = None,
+    is_global: Annotated[
+        bool | None,
+        typer.Option(
+            "--global/--no-global",
+            help="A user entry only: wins over the project's and the private entries.",
+        ),
+    ] = None,
+) -> None:
+    """Change an entry in place; it counts as validated today."""
+    given = {
+        "title": title,
+        "body": body,
+        "type": type,
+        "paths": paths,
+        "expires": expires,
+        "global": is_global,
+    }
+    changes = {key: value for key, value in given.items() if value is not None}
+    if not changes:
+        raise fail("nothing to change")
+    row = board_fail(lambda: orch().memory_edit(project, scope, entry_id, changes))
+    typer.echo(f"{row['scope']} memory:")
+    typer.echo(memory_line(row))
+
+
+@memory_app.command("validate")
+def memory_validate(entry_id: str, scope: NeedScope, project: ProjectOption = None) -> None:
+    """Mark an entry as still holding, which clears [stale]."""
+    row = board_fail(lambda: orch().memory_validate(project, scope, entry_id))
+    typer.echo(f"{row['id']} validated {row['last_validated']}")
+
+
+@memory_app.command("rm")
+def memory_rm(
+    entry_id: str,
+    scope: NeedScope,
+    project: ProjectOption = None,
+    yes: Annotated[bool, typer.Option("--yes", "-y", help="Delete without asking.")] = False,
+) -> None:
+    """Delete an entry for good (to replace it, edit it instead)."""
+    o = orch()
+    row = board_fail(lambda: o.memory_entry(project, scope, entry_id))
+    if not yes and not typer.confirm(f"Delete {row['id']} {row['title']!r} from {scope} memory?"):
+        raise typer.Exit(1)
+    board_fail(lambda: o.memory_remove(project, scope, entry_id))
+    typer.echo(f"{row['id']} deleted from {scope} memory")
+
+
 # -- agents -----------------------------------------------------------------
 
 
@@ -1229,6 +1465,20 @@ def spawn(
             ' "-chrome" off; comma-separated.',
         ),
     ] = None,
+    plan: Annotated[
+        bool,
+        typer.Option(
+            "--plan",
+            help=f"Plan first, in plan mode; you review the plan with `{CLI} decide` (Claude).",
+        ),
+    ] = False,
+    workflow: Annotated[
+        str | None,
+        typer.Option(
+            help=f"A lead's workflow, by name (see `{CLI} workflow list`). Default: the"
+            " repo's, in .agents/config.yaml, else `default`."
+        ),
+    ] = None,
 ) -> None:
     """Start a new agent on a task and return immediately."""
     try:
@@ -1240,7 +1490,8 @@ def spawn(
         agent, run = o.spawn(
             project, task, name=name, role=role, provider=provider, model=model, effort=effort,
             worktree=worktree, share_with=share, base=base, after=after, permission=permission,
-            capabilities=own, granter=calling_agent(o) if own else None,
+            capabilities=own, granter=calling_agent(o) if own else None, plan=plan,
+            workflow=workflow,
         )  # fmt: skip
     except OrchestratorError as exc:
         raise fail(exc) from None
@@ -1683,26 +1934,55 @@ def rm(
 
 @app.command()
 def attach(agent_id: str) -> None:
-    """Take over an agent's conversation interactively in its workspace."""
+    """Take over an agent's conversation interactively in its workspace. No turn of it
+    starts while you drive it (messages queue); they run once you leave the CLI."""
     o = orch()
     try:
-        agent = o.agent(agent_id)
+        taken = o.take_over(agent_id, by="cli")
     except OrchestratorError as exc:
         raise fail(exc) from None
-    if not agent.session_id:
-        raise fail("the agent has no session yet")
-    if o.active_runs(agent.id):
-        raise fail(f"the agent is busy; `{CLI} stop` it first or wait")
-    argv = providers.get(agent.provider).attach_command(agent)
-    # PWD too: a CLI may take its directory from it rather than the cwd (opencode does).
-    env = {**os.environ, "PATH": locate.search_path(), "PWD": agent.cwd}
-    if not shutil.which(argv[0], path=env["PATH"]):
-        raise fail(
-            f"the `{argv[0]}` CLI is not available: {locate.not_found(argv[0])};"
-            f" {locate.says_more()}"
-        )
-    os.chdir(agent.cwd)
-    os.execvpe(argv[0], argv, env)
+    try:
+        # PWD too: a CLI may take its directory from it rather than the cwd (opencode does).
+        env = {**os.environ, "PATH": locate.search_path(), "PWD": taken.cwd}
+        if not shutil.which(taken.argv[0], path=env["PATH"]):
+            raise fail(
+                f"the `{taken.argv[0]}` CLI is not available: {locate.not_found(taken.argv[0])};"
+                f" {locate.says_more()}"
+            )
+        code = drive(taken.argv, taken.cwd, env)
+    finally:
+        o.hand_back(agent_id)
+    raise typer.Exit(code)
+
+
+def drive(argv: list[str], cwd: str, env: dict[str, str]) -> int:
+    """Run an interactive CLI in the foreground until it exits; returns its exit code. Ctrl-C
+    is the CLI's own; a hangup (the terminal closed) or a terminate reaches the CLI, and this
+    process waits for it to end instead of dying first (the caller must still hand back)."""
+    proc = subprocess.Popen(argv, cwd=cwd, env=env)
+    handlers = {
+        signal.SIGINT: signal.SIG_IGN,
+        signal.SIGHUP: lambda sig, frame: proc.send_signal(sig),
+        signal.SIGTERM: lambda sig, frame: proc.send_signal(sig),
+    }
+    previous = {sig: signal.signal(sig, handler) for sig, handler in handlers.items()}
+    try:
+        code = proc.wait()
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+    return code if code >= 0 else 128 - code
+
+
+@app.command()
+def handback(agent_id: str) -> None:
+    """Hand back an agent taken over by `{cli} attach` or the desktop app, when that session
+    ended without doing so: its queued turns run again."""
+    try:
+        handed = orch().hand_back(agent_id)
+    except OrchestratorError as exc:
+        raise fail(exc) from None
+    typer.echo("handed back" if handed else "not taken over")
 
 
 @app.command("providers")
@@ -1743,6 +2023,66 @@ def list_roles() -> None:
     for role in roles.available():
         flags = ("lead " if role.lead else "") + ("worktree" if role.worktree else "checkout")
         typer.echo(f"{role.name:<13} {flags:<14} {role.description}")
+
+
+# -- workflows ------------------------------------------------------------------
+
+workflow_app = typer.Typer(
+    no_args_is_help=True,
+    rich_markup_mode=MARKUP,
+    help="Workflows: per task, the roles and their models, the team, the message bus, gates,"
+    " review and finish. Looked up in the repo's .agents/workflows/, then ~/.agents/workflows/,"
+    " then the built-in ones.",
+)
+app.add_typer(workflow_app, name="workflow")
+WorkflowProject = Annotated[
+    str | None,
+    typer.Option("--project", "-p", help="Look in this project's .agents/workflows/ first."),
+]
+
+
+@workflow_app.command("list")
+def workflow_list(project: WorkflowProject = None) -> None:
+    """List the workflows the lookup finds, and the files that failed to load."""
+    try:
+        found, problems = orch().workflows(project)
+    except OrchestratorError as exc:
+        raise fail(exc) from None
+    for workflow in found:
+        typer.echo(f"{workflow.name:<16} {workflow.origin:<9} {one_line(workflow.description, 80)}")
+    for problem in problems:
+        typer.secho(f"broken: {problem.file}: {problem.reason}", fg=typer.colors.RED, err=True)
+
+
+def yaml_value(value: object) -> str:
+    return str(value).lower() if isinstance(value, bool) else str(value)
+
+
+@workflow_app.command("show")
+def workflow_show(name: str, project: WorkflowProject = None) -> None:
+    """Show a workflow as the lookup resolves it, after validation."""
+    try:
+        workflow = orch().workflow(name, project)
+    except OrchestratorError as exc:
+        raise fail(exc) from None
+    typer.secho(f"{workflow.name} ({workflow.origin}: {workflow.source})", bold=True)
+    typer.echo(workflow.description)
+    typer.echo("roles:")
+    for role, values in workflow.roles.items():
+        setup = " ".join(
+            f"{key}={values[key]}" for key in ("model", "effort", "advisor") if key in values
+        )
+        extras = " ".join(
+            f"{key}={','.join(values[key])}" for key in ("tools", "skills") if values.get(key)
+        )
+        typer.echo(f"  {role:<14} {setup} {extras}".rstrip())
+    for section in ("team", "messaging", "gates", "review", "finish"):
+        values = getattr(workflow, section)
+        if values:
+            pairs = " ".join(f"{key}={yaml_value(value)}" for key, value in values.items())
+            typer.echo(f"{section}: {pairs}")
+    if workflow.allow_weaker_lead:
+        typer.echo("allow_weaker_lead: true")
 
 
 # -- capabilities ---------------------------------------------------------------
@@ -2330,6 +2670,33 @@ def budget_remove(
     except OrchestratorError as exc:
         raise fail(exc) from None
     typer.echo(f"removed the {project or 'global'} budget")
+
+
+@app.command()
+def estimate(
+    agent: Annotated[str, typer.Argument(help="An agent of the task (its lead, or any below).")],
+    amount: Annotated[
+        float | None, typer.Argument(help="The task's estimate in USD; left out: show it.")
+    ] = None,
+    clear: Annotated[bool, typer.Option("--clear", help="Remove the task's estimate.")] = False,
+) -> None:
+    """Show, set or remove the estimated cost of the task an agent belongs to. A lead records
+    one after sizing its task; the token ledger flags a task that spent past it."""
+    if clear and amount is not None:
+        raise fail("give an amount or --clear, not both")
+    try:
+        if clear or amount is not None:
+            item = orch().set_task_estimate(agent, None if clear else amount)
+        else:
+            item = orch().task_estimate(agent)
+    except OrchestratorError as exc:
+        raise fail(exc) from None
+    if item["estimate_usd"] is None:
+        done = "estimate removed" if clear else "no estimate"
+        typer.echo(f"{item['task']}'s task: {done}")
+        return
+    spent = f", spent {money(item['cost_usd'])}" if "cost_usd" in item else ""
+    typer.echo(f"{item['task']}'s task: estimate {money(item['estimate_usd'])}{spent}")
 
 
 # -- state: backup, list, restore -------------------------------------------

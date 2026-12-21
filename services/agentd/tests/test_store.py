@@ -4,6 +4,7 @@ import json
 import sqlite3
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -75,7 +76,59 @@ def test_an_old_database_gets_usage_without_changing_the_existing_tables(old_db:
     # Processes still running the old code build Run(**row) from SELECT *. Agents are read
     # with from_row since before the first release, which ignores a column it does not know.
     assert columns(old_db, "runs") == OLD_RUN_COLUMNS
-    assert columns(old_db, "agents") == [*agent_columns, "provider_sessions", "capabilities"]
+    assert columns(old_db, "agents") == [
+        *agent_columns,
+        "provider_sessions",
+        "capabilities",
+        "owned_paths",
+        "skills",
+        "plan_state",
+        "workflow",
+        "estimate_usd",
+    ]
+
+
+def test_an_old_database_has_no_task_estimate_and_keeps_one_from_now_on(old_db: Path) -> None:
+    store = Store(old_db)
+
+    assert store.get_agent("a-1").estimate_usd is None
+    store.set_estimate("a-1", 2.5)
+    assert store.get_agent("a-1").estimate_usd == 2.5
+    store.set_estimate("a-1", None)
+    assert store.get_agent("a-1").estimate_usd is None
+
+
+def test_an_old_database_has_no_workflow_and_keeps_one_from_now_on(old_db: Path) -> None:
+    store = Store(old_db)
+
+    assert store.get_agent("a-1").workflow is None
+    agent = Agent(id="l-1", project="p", name="l", role="lead", provider="fake", cwd="/l")
+    store.add_agent(replace(agent, workflow="careful"))
+    assert store.get_agent("l-1").workflow == "careful"
+
+
+def test_an_old_database_has_no_owned_paths_and_keeps_them_from_now_on(old_db: Path) -> None:
+    store = Store(old_db)
+    Store(old_db)  # opening it again adds nothing twice
+
+    assert store.get_agent("a-1").owned_paths is None
+    agent = store.add_agent(
+        Agent(id="w-1", project="p", name="w", role="worker", provider="claude", cwd="/w",
+              owned_paths='["src/api/"]')
+    )  # fmt: skip
+    assert store.get_agent(agent.id).owned_paths == '["src/api/"]'
+
+
+def test_an_old_database_has_no_routed_skills_and_keeps_them_from_now_on(old_db: Path) -> None:
+    store = Store(old_db)
+    Store(old_db)  # opening it again adds nothing twice
+
+    assert store.get_agent("a-1").skills is None
+    agent = store.add_agent(
+        Agent(id="w-1", project="p", name="w", role="worker", provider="claude", cwd="/w",
+              skills='["renderer-change"]')
+    )  # fmt: skip
+    assert store.get_agent(agent.id).skills == '["renderer-change"]'
 
 
 def test_an_old_database_has_no_session_kept_and_keeps_them_from_now_on(old_db: Path) -> None:
@@ -252,12 +305,23 @@ def test_a_master_era_database_gets_every_new_table_and_column(tmp_path: Path) -
     store = Store(path)
 
     tables = {row[0] for row in sqlite3.connect(path).execute("SELECT name FROM sqlite_master")}
-    assert {"decisions", "board_items"} <= tables
+    assert {"decisions", "board_items", "agent_pauses", "messages"} <= tables
+    assert store.paused("a-1") is None
     assert {"auto", "stopping"} <= set(columns(path, "run_meta"))
     assert "first_context_tokens" in columns(path, "run_usage")
     assert "provider_sessions" in columns(path, "agents")
-    assert columns(path, "agents")[-1] == columns(path, "run_meta")[-1] == "capabilities"
+    assert columns(path, "agents")[-1] == "estimate_usd"
+    assert columns(path, "decisions")[-6:] == [
+        "kind",
+        "plan_path",
+        "questions",
+        "answers",
+        "for_message",
+        "candidate",
+    ]
+    assert columns(path, "run_meta")[-2:] == ["capabilities", "memory"]
     assert store.get_agent("a-1").capabilities is None and store.meta(1).capabilities is None
+    assert store.meta(1).memory is None
     assert store.provider_sessions("a-1") == {}
     assert store.meta(1).auto == 0  # an old manual compaction stays manual
     assert store.meta(1).stopping == 0
@@ -286,7 +350,7 @@ def test_an_old_database_gets_the_mcp_servers_table(old_db: Path) -> None:
         "name", "origin", "transport", "definition", "reaches", "tools", "pin",
         "created_at", "updated_at",
     ]  # fmt: skip
-    assert columns(old_db, "agents")[-1] == "capabilities"  # nothing else changed for it
+    assert columns(old_db, "agents")[-1] == "estimate_usd"  # nothing else changed for it
     Store(old_db)  # opening it again keeps the row
     assert [row["name"] for row in Store(old_db).mcp_servers()] == ["docs-db"]
     assert "mcp_servers" in known_schema()
@@ -320,3 +384,29 @@ def test_code_from_before_the_table_keeps_working_on_a_new_database(
     assert old.get_settings("") == {"capabilities": {"mcp:docs-db": True}}
     assert [row["name"] for row in new.mcp_servers()] == ["docs-db"]
     assert check_database(path) == ["mcp_servers"]  # what older code would call unknown
+
+
+def test_a_decisions_table_from_before_plan_review_gets_its_columns(tmp_path: Path) -> None:
+    path = tmp_path / "decisions.db"
+    with sqlite3.connect(path) as conn:
+        conn.executescript(MASTER_ERA_SCHEMA.read_text())
+        conn.execute(
+            "CREATE TABLE decisions (id INTEGER PRIMARY KEY AUTOINCREMENT, agent_id TEXT NOT NULL,"
+            " project TEXT, question TEXT NOT NULL, options TEXT NOT NULL DEFAULT '[]',"
+            " recommendation TEXT, state TEXT NOT NULL DEFAULT 'open', answer TEXT,"
+            " created_at TEXT NOT NULL, closed_at TEXT, run_id INTEGER, note TEXT)"
+        )
+        conn.execute(
+            "INSERT INTO decisions (agent_id, question, created_at) VALUES ('a-1', 'q?', 't')"
+        )
+    conn.close()
+
+    store = Store(path)
+    Store(path)  # a second open changes nothing
+
+    added = ["kind", "plan_path", "questions", "answers", "for_message", "candidate"]
+    assert columns(path, "decisions")[-6:] == added
+    old = decisions.get(store, 1)
+    assert old is not None and old.kind is None and old.plan_path is None
+    assert old.questions == [{"question": "q?", "options": [], "recommendation": None}]
+    assert old.answers == [] and old.for_message is None and old.candidate is None

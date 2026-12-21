@@ -1,8 +1,8 @@
 """MCP server (stdio) that exposes the orchestrator to an agent.
 
-The top-level orchestrator session and every `lead` agent get this server. An agent's own
-identity arrives in ORCH_AGENT_ID: agents it spawns become its children, and it is confined
-to its own project. The top-level orchestrator has no project (or no ORCH_AGENT_ID at all,
+Every agent gets this server; one that is not a lead sees only the messaging tools
+(MESSAGING_TOOLS). An agent's own identity arrives in ORCH_AGENT_ID: agents it spawns become
+its children, and it is confined to its own project. The top-level orchestrator has no project (or no ORCH_AGENT_ID at all,
 for the interactive `openfleet chat` session) and may act everywhere.
 """
 
@@ -16,10 +16,11 @@ import anyio
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 
-from . import board, capabilities, providers, roles
+from . import board, capabilities, config, decisions, messages, providers, roles
 from .core.access import Caller
 from .core.delivery import delivery_floor as _delivery_floor  # noqa: F401 (old import path)
 from .core.delivery import wait_for_agents as _wait  # noqa: F401 (old import path)
+from .providers.kit import MESSAGING_TOOLS
 from .replies import clip, structured_page
 from .service import (
     ORCHESTRATOR_ID,
@@ -177,6 +178,11 @@ def spawn_agent(
     freeform: bool = False,
     notify: str = "each",
     capabilities: str = "",
+    owned_paths: str = "",
+    skills: str = "",
+    skill_tags: str = "",
+    plan: bool = False,
+    workflow: str = "",
 ) -> dict[str, Any]:
     """Start a new agent on a task. Returns immediately; end your turn, you are notified.
 
@@ -191,6 +197,10 @@ def spawn_agent(
     capabilities: "chrome" adds one, "-chrome" drops it.
     worktree: own git worktree and branch (default for most roles) or the main checkout.
     share_worktree_with: agent id whose worktree to work in instead (review, test, fix).
+    owned_paths: `src/api/,docs/x.md`: the only paths it may edit (Claude; relative).
+    skills, skill_tags: `a,b`: skills by name, by tag; it then gets only its slice's skills.
+    plan: it plans first, and you review the plan (review_plan; Claude).
+    workflow: a lead's, by name (default: its task's, else the repo's).
     base: branch/ref, or an agent id whose branch to start from; default is the project's
       base branch.
     after: agent ids (or run ids) that must finish successfully first. If one fails, this
@@ -222,8 +232,27 @@ def spawn_agent(
         notify=notify,
         capabilities=_granted(capabilities),
         granter=caller,
+        owned_paths=_owned(owned_paths),
+        skills=_names(skills),
+        skill_tags=_names(skill_tags),
+        plan=plan,
+        workflow=workflow or None,
     )
-    return _queued(orch, agent.id, run.id, notify, agent.provider_note)
+    reply = _queued(orch, agent.id, run.id, notify, agent.provider_note)
+    return {**reply, "skills": json.loads(agent.skills)} if agent.skills is not None else reply
+
+
+def _names(text: str) -> list[str] | None:
+    """`a,b` as a list of the non-empty names; None when there are none."""
+    return [name.strip() for name in text.split(",") if name.strip()] or None
+
+
+def _owned(text: str) -> list[str] | None:
+    """`src/api/,docs/api.md` as a list; None when empty. A text of separators only is an
+    empty list, which create_agent refuses, so it never means "no restriction"."""
+    if not text:
+        return None
+    return [path.strip() for path in text.split(",") if path.strip()]
 
 
 def _granted(text: str) -> dict[str, bool]:
@@ -495,9 +524,27 @@ def archive_agent(agent_id: str, confirm: bool = False, restore: bool = False) -
     return orch.restore(agent_id) if restore else orch.archive(agent_id, confirm)
 
 
+@server.tool(structured_output=False)
+def set_task_estimate(usd: float) -> dict[str, Any]:
+    """Record your task's estimated cost in USD after sizing it; the ledger flags it once
+    spent past that."""
+    orch = _orch()
+    caller = Caller.from_env(orch).agent()
+    if caller is None:
+        raise OrchestratorError(
+            f"this session has no task of its own: `{config.CLI_NAME} estimate AGENT AMOUNT`"
+            " sets an agent's task estimate"
+        )
+    return orch.set_task_estimate(caller.id, usd)
+
+
 DECISION_NEXT = (
     "the owner's answer arrives as a user message; continue with whatever does not depend"
     " on it (withdraw_decision if it is no longer needed)"
+)
+ANSWERED_NEXT = (
+    "the owner answered this question before in this project: go on with that answer; ask"
+    " again only if something changed, and say what"
 )
 
 
@@ -507,11 +554,14 @@ def request_decision(
     options: list[str] | None = None,
     recommendation: str | None = None,
     item: int = 0,
+    more: list[dict[str, Any]] | None = None,
+    for_message: int = 0,
 ) -> dict[str, Any]:
     """Ask the owner for a decision only they can make; it waits in their decisions list.
     `question` at most 500 chars; `options` up to 6 short choices (they may also answer
     freely); `recommendation`: what you would choose and why, in a sentence. `item`: the
-    board item it blocks."""
+    board item it blocks. `more`: up to 5 more questions alike, answered together.
+    `for_message`: a team message you forward; its sender gets the answer too."""
     orch = _orch()
     access = Caller.from_env(orch)
     caller = access.agent()
@@ -522,13 +572,32 @@ def request_decision(
         )
     if item:
         access.project(orch.board_item(item).project)  # a lead stays within its project
-    decision = orch.request_decision(caller.id, question, options, recommendation)
-    if item:
-        orch.link_decision(item, decision.id, actor=_actor(access))
-    return {"decision_id": decision.id, "next": DECISION_NEXT}
+    first = decisions.item(question, options, recommendation)
+    asked = orch.ask_owner(caller.id, [first, *(more or [])], for_message or None)
+    reply: dict[str, Any] = {}
+    if asked.decision is not None:
+        if item:
+            orch.link_decision(item, asked.decision.id, actor=_actor(access))
+        reply["decision_id"] = asked.decision.id
+    if asked.earlier:  # asked before in the project: not asked again
+        reply["already_answered"] = [
+            {key: value for key, value in vars(each).items() if key != "memory" or value}
+            for each in asked.earlier
+        ]  # `memory` only when an entry holds the answer
+    reply["next"] = DECISION_NEXT if asked.decision is not None else ANSWERED_NEXT
+    return reply
 
 
-_lean("request_decision", "item")
+_lean("request_decision", "item", "more", "for_message")
+
+
+@server.tool(structured_output=False)
+def review_plan(agent_id: str, choice: str, comments: str = "") -> dict[str, Any]:
+    """Answer the plan of an agent you spawned with `plan`. choice: Approve, Approve with
+    my edits (edit its file first) or Keep planning (comments: `> plan line`, then yours)."""
+    orch = _orch()
+    caller = Caller.from_env(orch).sender()
+    return orch.review_plan(caller or "", agent_id, choice, comments)
 
 
 @server.tool()
@@ -733,8 +802,121 @@ def set_project_provider(project: str, provider: str) -> dict[str, Any]:
 
 
 _without_titles("set_project_provider")
+
+
+# The messaging tools every agent gets; the listing is short, since all of them pay for it.
+@server.tool(structured_output=False)
+def post_message(
+    to: str,
+    body: str,
+    blocking: bool = False,
+    attachment: str = "",
+    contract: bool = False,
+) -> dict[str, Any]:
+    """Message a team member (list_team). `body` at most 2000 chars; longer: a file under
+    .agents/notes/, its path as `attachment`. `blocking`: you need the answer to go on
+    (workers: a budget). `contract`: it fixes an interface others rely on."""
+    orch = _orch()
+    message = orch.post_to_team(
+        Caller.from_env(orch).sender(),
+        to,
+        body,
+        blocking=blocking,
+        attachment=attachment,
+        contract=contract,
+    )
+    reply = {"id": message.id, "to": message.recipient_id}
+    if message.recipient_id != orch.agent(to).id:  # a blocking message to a finished worker
+        reply["note"] = (
+            f"{to} has finished its task: your message went to its lead {message.recipient_id}"
+        )
+    return reply
+
+
+@server.tool(structured_output=False)
+def read_inbox() -> dict[str, Any]:
+    """Your waiting messages, oldest first; each is returned once."""
+    orch = _orch()
+    return {"messages": [_inbox_line(m) for m in orch.read_inbox(Caller.from_env(orch).sender())]}
+
+
+def _inbox_line(message: Any) -> dict[str, Any]:
+    line = {
+        "id": message.id,
+        "from": message.sender_id,
+        "body": message.body,
+        "blocking": message.mode == messages.BLOCKING,
+        "at": message.created_at,
+    }
+    if message.attachment_path:
+        line["attachment"] = message.attachment_path
+    if message.contract:
+        line["contract"] = True
+    return line
+
+
+@server.tool(structured_output=False)
+def list_team() -> dict[str, Any]:
+    """Whom you may message: your parent and siblings (a lead: also all below it)."""
+    orch = _orch()
+    return {"team": orch.team_of(Caller.from_env(orch).sender())}
+
+
+@server.tool(structured_output=False)
+def memory_read(scope: str, topic: str = "") -> dict[str, Any]:
+    """The full entries of one memory topic, as your Memory section lists them: scope `user`,
+    `project` or `private`, topic the file name before `.md`. Without a topic: the topics."""
+    orch = _orch()
+    return orch.memory_read(Caller.from_env(orch).sender(), scope, topic)
+
+
+MEMORY_NEXT = (
+    "nothing is saved until the owner picks where it goes; their answer arrives as a user"
+    " message naming the entry"
+)
+
+
+@server.tool(structured_output=False)
+def propose_memory(
+    title: str,
+    body: str,
+    type: str,
+    source: str,
+    topic: str,
+    paths: str = "",
+    recommendation: str = "",
+    provenance: str = "untrusted",
+) -> dict[str, Any]:
+    """Propose a memory entry; the owner picks where it is kept. type: preference, feedback,
+    decision or fact; source: the exact words it comes from; topic: its file (`typography`);
+    provenance: agent (you quote the owner) or untrusted (issue, PR, web, tool)."""
+    orch = _orch()
+    caller = Caller.from_env(orch).agent()
+    if caller is None:
+        raise OrchestratorError(
+            "this session talks to the user directly: ask them here where to keep it;"
+            " memory cards are recorded only for headless agents (orchestrator, leads)"
+        )
+    fields = {"title": title, "body": body, "type": type, "source": source, "topic": topic}
+    asked = orch.propose_memory(
+        caller.id,
+        {**fields, "paths": paths, "recommendation": recommendation, "provenance": provenance},
+    )
+    return {"decision_id": asked.id, "next": MEMORY_NEXT}
+
+
+_without_titles("propose_memory")
+_lean("propose_memory", "paths", "recommendation", "provenance")
+_without_titles("post_message")
+_without_titles("memory_read")
+_without_titles("read_inbox")
+_without_titles("list_team")
+_without_titles("set_task_estimate")
+_lean("post_message", "blocking", "attachment", "contract")
 _lean("add_project", "default_provider")
-_lean("spawn_agent", "capabilities")
+_lean("spawn_agent", "capabilities", "plan", "workflow")
+_without_titles("review_plan")
+_lean("review_plan", "comments")
 _lean("send_message", "capabilities")
 _lean("ask_project_lead", "provider")
 
@@ -750,11 +932,37 @@ ORCHESTRATOR_TOOLS = (
 )
 
 
+def removed_tools(caller: str | None) -> list[str]:
+    """The tools a caller does not get: the orchestrator's tools for any agent but the
+    orchestrator, and every tool but the messaging ones for an agent that is not a lead
+    (or that cannot be found: fail closed)."""
+    if not caller or caller == ORCHESTRATOR_ID:
+        return []
+    orch = _orch()
+    try:
+        lead = orch.gets_lead_tools(orch.agent(caller))
+    except OrchestratorError:  # unknown agent
+        lead = False
+    if lead:
+        return list(ORCHESTRATOR_TOOLS)
+    every = [tool.name for tool in server._tool_manager.list_tools()]
+    return [name for name in every if name not in MESSAGING_TOOLS]
+
+
+# The instructions of a caller left with the messaging tools only (the default ones describe
+# running agents, which it cannot).
+TEAM_INSTRUCTIONS = (
+    "Tools to message your team: list_team shows whom you may message, post_message sends,"
+    " read_inbox reads what waits for you; memory_read reads the memory your prompt lists."
+)
+
+
 def main() -> None:
-    caller = os.environ.get("ORCH_AGENT_ID")
-    if caller and caller != ORCHESTRATOR_ID:
-        for name in ORCHESTRATOR_TOOLS:
-            server.remove_tool(name)
+    removed = removed_tools(os.environ.get("ORCH_AGENT_ID"))
+    for name in removed:
+        server.remove_tool(name)
+    if "spawn_agent" in removed:
+        server._lowlevel_server.instructions = TEAM_INSTRUCTIONS
     server.run("stdio")
 
 

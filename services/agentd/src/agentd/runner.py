@@ -29,16 +29,25 @@ from typing import Any
 from . import (
     capabilities,
     config,
+    decisions,
     git,
     keep_awake,
     loadout,
     mcp,
+    memory_prompt,
+    messages,
     notify,
+    plans,
+    preview,
     providers,
     roles,
     settings,
+    skill_routing,
+    task_workflow,
+    workflows,
 )
-from .core import costs, lifecycle
+from . import skills as skill_registry
+from .core import bus, costs, lifecycle, memories
 from .models import (
     COMPACT,
     CONTEXT_FIELDS,
@@ -55,6 +64,7 @@ from .providers import McpServer, RunContext, locate
 from .providers.base import (
     NOTIFICATION_RESULT,
     Invocation,
+    Planning,
     Wiring,
     server_references,
     turn_stream,
@@ -119,8 +129,43 @@ def prepare_workspace(agent: Agent, project: Project | None) -> list[str]:
         shared_git = git.common_dir(cwd)
     except git.GitError:
         return []
+    keep_out_of_git(cwd)
     # In a worktree commits land in the main repository's .git, outside the cwd.
     return [] if shared_git.is_relative_to(cwd) else [str(shared_git)]
+
+
+WORKING_DIRS = (config.IDENTITY_DIR, bus.NOTES_DIR)  # the agent's own files, not the project's
+
+
+def keep_out_of_git(cwd: Path) -> None:
+    """Give each of WORKING_DIRS a `.gitignore` of `*`, so `git add -A` leaves the agent's
+    identity file and notes out of its commits; the tracked `.gitignore` and `info/exclude`
+    (which the user's own checkout shares) stay as they are. One already there is kept, and
+    nothing is written through a link, which could point outside the working directory."""
+    for folder in WORKING_DIRS:
+        path = cwd / folder / ".gitignore"
+        steps = [cwd / ".agents", cwd / folder, path]
+        if path.exists() or any(step.is_symlink() for step in steps):
+            continue
+        with contextlib.suppress(OSError):  # e.g. the agent made a file of the folder
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("*\n", encoding="utf-8")
+
+
+def task_roles(store: Store, agent: Agent, project: Project | None) -> bool:
+    """On a task lead's turn, write the roles of the task's workflow that its task folder
+    does not have yet (task_workflow.py); whether any was written. Raises TurnRefused for a
+    workflow that does not load."""
+    if project is None or task_workflow.lead_of(store, agent) != agent:
+        return False
+    name = task_workflow.workflow_name(store, agent) or task_workflow.DEFAULT
+    folder = task_workflow.roles_dir(store, agent)
+    try:
+        return bool(
+            task_workflow.generate(workflows.find(name, project.path), folder, project.path)
+        )
+    except (workflows.WorkflowError, KeyError) as exc:
+        raise TurnRefused(f"the task's workflow cannot be used: {exc}") from None
 
 
 def render_prompt(store: Store, prompt: str) -> str:
@@ -150,9 +195,54 @@ def render_prompt(store: Store, prompt: str) -> str:
     return RESULT_REF.sub(substitute, prompt)
 
 
+def workflow_brief(store: Store, agent: Agent, role: roles.Role) -> str:
+    """The `## Workflow` section (task_workflow.brief); a lead's ends with its project's
+    earlier answers, which its questions line tells it to check before it asks."""
+    brief = task_workflow.brief(store, agent)
+    if brief and role.lead:
+        brief += decisions.earlier_answers(store, agent.project)
+    return brief
+
+
+IDENTITY_LINES = 15  # of the identity file given back to the agent
+
+
+def identity_section(agent: Agent) -> str:
+    """The Identity section of the agent's system prompt: where it keeps its identity file
+    (config.identity_path) and, when there is one, the file's first IDENTITY_LINES lines.
+    Given back at the start of every session, so the identity survives a compaction."""
+    path = config.identity_path(agent.id)
+    lines = [
+        "## Identity",
+        f"Keep `{path}` (5 to 15 lines: your role, owned paths, current focus) up to date;"
+        " it is given back to you at the start of every session.",
+    ]
+    try:
+        text = (Path(agent.cwd) / path).read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        text = ""
+    if text:
+        kept = text.splitlines()
+        lines += kept[:IDENTITY_LINES]
+        if len(kept) > IDENTITY_LINES:
+            lines.append(f"[cut at {IDENTITY_LINES} lines]")
+    return "\n".join(lines)
+
+
 def system_prompt(
-    agent: Agent, project: Project | None, role: roles.Role, *, bot_coauthor: bool
+    agent: Agent,
+    project: Project | None,
+    role: roles.Role,
+    *,
+    bot_coauthor: bool,
+    workflow: str = "",
+    team: str = "",
+    memory: str = "",
+    identity: str = "",
 ) -> str:
+    """The role prompt, the attribution rule and the agent's context, then, when given, a
+    task lead's workflow section (task_workflow.brief), its Team (bus.team_prompt), its Memory
+    (memory_section) and its Identity (identity_section)."""
     context = [
         f"You are agent `{agent.id}` (role: {agent.role})"
         + (f" in project `{project.name}`." if project else "."),
@@ -167,7 +257,69 @@ def system_prompt(
         getattr(providers.PROVIDERS.get(agent.provider), "credit", None), bot_coauthor=bot_coauthor
     )
     prompt = f"{role.prompt}\n\n{credit}" if credit else role.prompt
-    return f"{prompt}\n\n## Context\n" + "\n".join(context)
+    sections = ["## Context\n" + "\n".join(context), workflow, team, memory, identity]
+    return "\n\n".join([prompt, *filter(None, sections)])
+
+
+def memory_section(store: Store, run_id: int, agent: Agent, project: Project | None) -> str:
+    """The Memory section of the agent's system prompt (memory_prompt.py): user memory, and its
+    project's project and private memory, routed by its owned paths; a curator's ends with
+    what it consolidates (memories.curator_section). The entries it lists are recorded on the
+    run (memories.record_received). Memory that cannot be read leaves the section out, with a
+    note, and the turn goes on."""
+    owned = json.loads(agent.owned_paths) if agent.owned_paths else None
+    try:
+        entries = memory_prompt.visible(project.path if project else None, owned)
+    except (OSError, ValueError) as exc:  # ValueError: a file that is not UTF-8, say
+        store.add_event(run_id, agent.id, "info", f"memory not read: {exc}")
+        memories.record_received(store, run_id, [])
+        return ""
+    memories.record_received(store, run_id, memory_prompt.listed(entries))
+    try:  # a curator's: what it consolidates into memory candidates
+        curate = memories.curator_section(store, agent)
+    except (OSError, ValueError) as exc:  # MemoryRefused is one
+        store.add_event(run_id, agent.id, "info", f"memory log not read: {exc}")
+        curate = ""
+    return "\n\n".join(filter(None, [memory_prompt.section(entries), curate]))
+
+
+def routed_skills(
+    store: Store, run_id: int, agent: Agent, *, lead: bool = False
+) -> tuple[str, tuple[str, ...]]:
+    """For an agent whose skills are routed (agents.skills): the system prompt section that
+    preloads them, and every other skill of its working directory, to hide. Logs what was
+    routed and its size against every skill's. A `lead` also gets the LEAD_SKILLS it can
+    route, its working directory's or built in (skill_routing.py), never hidden. ("", ()) for
+    an agent without routing or lead skills."""
+    if agent.skills is None and not lead:
+        return "", ()
+    cwd = Path(agent.cwd)
+    registry = skill_registry.scan(cwd)
+    if lead:
+        registry = skill_routing.with_built_in(registry)
+    routable = skill_routing.routable(registry)
+    extra = [name for name in skill_routing.LEAD_SKILLS if name in routable] if lead else []
+    claude = getattr(providers.PROVIDERS.get(agent.provider), "claude_skills", False)
+    if agent.skills is None:
+        loaded = skill_routing.preload(
+            cwd, registry, extra, header=skill_routing.LEAD_HEADER, claude=claude
+        )
+        if not loaded.names:
+            return "", ()
+        note = f"skills preloaded for a lead: {', '.join(loaded.names)} ({loaded.tokens} tokens)"
+        store.add_event(run_id, agent.id, "info", note)
+        return f"\n\n{loaded.text}", ()
+    chosen = json.loads(agent.skills)
+    names = list(dict.fromkeys([*chosen, *extra]))
+    loaded = skill_routing.preload(cwd, registry, names, claude=claude)
+    every = skill_routing.tokens(registry, routable.keys())
+    names = ", ".join(loaded.names) or "none"
+    note = f"skills routed: {names} ({loaded.tokens} of {every} tokens)"
+    if missing := [name for name in chosen if name not in loaded.names]:
+        note += f"; not found in {cwd}: {', '.join(missing)}"
+    store.add_event(run_id, agent.id, "info", note)
+    hidden = sorted({skill.name for skill in registry.skills} - set(loaded.names))
+    return (f"\n\n{loaded.text}" if loaded.text else ""), tuple(hidden)
 
 
 def passed_env(registered: Iterable[providers.Provider]) -> tuple[str, ...]:
@@ -183,6 +335,9 @@ MCP_PASSED_ENV = passed_env(providers.PROVIDERS.values())
 
 def mcp_server(agent: Agent) -> McpServer:
     passed = {name: os.environ[name] for name in MCP_PASSED_ENV if os.environ.get(name)}
+    # So the sub-agents it starts can be signed for the desktop's browser tools; with the
+    # secret in it, the entry goes in the turn's private file only.
+    browser = preview.passed_env(agent)
     return McpServer(
         command=sys.executable,
         args=["-m", "agentd.mcp_server"],
@@ -193,8 +348,10 @@ def mcp_server(agent: Agent) -> McpServer:
             "ORCH_AGENT_ID": agent.id,
             "PATH": locate.search_path(),
             **passed,
+            **browser,
             **config.turn_env(),
         },
+        private=bool(browser),
     )
 
 
@@ -203,8 +360,17 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
     # server); nothing this runner starts (git, hooks) may carry it. The turn's home
     # (config.TURN_HOME_ENV) stays: it says which instance this one runs under.
     os.environ.pop(TURN_ENV, None)
-    role = roles.load(agent.role, project.path if project else None)
+    # Nor the desktop's secret: kept in memory to sign the turn's browser tools (preview.py).
+    preview.take_secret()
+    project_path = project.path if project else None
+    # Loaded before anything is made on disk, so a role that is gone fails the turn first; a
+    # task lead's is loaded again once its task's roles are written (task_roles).
+    role = task_workflow.role_of(store, agent, project_path)
     provider = providers.get(agent.provider)
+    if agent.owned_paths and not getattr(provider, "enforces_ownership", False):
+        raise TurnRefused(OWNERSHIP_UNENFORCED.format(provider=agent.provider))
+    if agent.plan_state and not getattr(provider, "reviews_plans", False):
+        raise TurnRefused(PLAN_UNSUPPORTED.format(provider=agent.provider))
     kind = store.meta(run.id).kind
     compact = kind == COMPACT
     began = now()
@@ -220,6 +386,8 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
         note = "the repository had no commits: created an empty initial commit to branch from"
         store.add_event(run.id, agent.id, "info", note)
     writable = prepare_workspace(agent, project)
+    if task_roles(store, agent, project):
+        role = task_workflow.role_of(store, agent, project_path)
     scratch = config.run_dir(run.id)
     scratch.mkdir(exist_ok=True)
     resolved = loadout.resolve(
@@ -232,19 +400,39 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
     # Every kind of turn, compactions too: one is a turn of the same session, and the same
     # tools keep its prompt cache (an "off" wiring must reach it as well).
     granted = capabilities.resolve(store, agent)
+    preloaded, hidden = routed_skills(store, run.id, agent, lead=role.lead)
     # Every process the CLI starts inherits this mark, also those that leave its session.
     token = f"{run.id}-{uuid.uuid4().hex}"
     mark = f"{TURN_ENV}={token}"
+    # A notification carries child output: data, never {{result:…}} references; so do the
+    # team messages this turn took (Store.claim_inbox). A compaction's prompt must reach
+    # the CLI exactly as it is (`/compact …`) and took none.
+    prompt = run.prompt if kind in (NOTIFICATION, COMPACT) else render_prompt(store, run.prompt)
+    inbox = [] if compact else messages.delivered_by(store, run.id)
+    if inbox:
+        prompt = messages.with_messages(inbox, prompt)
+        senders = ", ".join(dict.fromkeys(m.sender_id for m in inbox))
+        store.add_event(
+            run.id, agent.id, "info", f"delivered {len(inbox)} message(s) from {senders}"
+        )
+    identity = identity_section(agent)
     ctx = RunContext(
         agent=agent,
-        # A notification carries child output: data, never {{result:…}} references. A
-        # compaction's prompt must reach the CLI exactly as it is (`/compact …`).
-        prompt=run.prompt if kind in (NOTIFICATION, COMPACT) else render_prompt(store, run.prompt),
+        prompt=prompt,
         system_prompt=system_prompt(
-            agent, project, role, bot_coauthor=settings.bot_coauthor(store)
-        ),
+            agent,
+            project,
+            role,
+            bot_coauthor=settings.bot_coauthor(store),
+            workflow=workflow_brief(store, agent, role),
+            team=bus.team_prompt(store, agent),
+            memory=memory_section(store, run.id, agent, project),
+            identity=identity,
+        )
+        + preloaded,
         scratch=scratch,
-        mcp=mcp_server(agent) if role.lead else None,
+        identity=identity,
+        mcp=mcp_server(agent),  # every agent; one that is not a lead gets the messaging tools
         lead=role.lead,
         output_schema=None if compact else run.output_schema,
         writable_dirs=writable,
@@ -252,6 +440,12 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
         compact_below=compact_limit(before) if compact else None,
         wirings=granted.wirings,
         mcp_config=config.mcp_config_file(run.id),
+        hidden_skills=hidden,
+        planning=None if compact else planning(store, agent, scratch),
+        # A provider that enforces owned paths runs PreToolUse guards (claude.py), the
+        # commit guard among them; elsewhere the system prompt alone says who commits.
+        no_commit=getattr(provider, "enforces_ownership", False)
+        and task_workflow.commits_refused(store, agent),
         **settings.resolve(store, agent, role),
     )
     invocation = provider.invocation(ctx)
@@ -263,7 +457,9 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
     record = note_capabilities(store, run.id, agent.id, granted, timeline, unset)
     given = set(wired_servers(granted.wirings))  # the servers the turn has from capabilities
     plain_ctx = dataclasses.replace(ctx, loadout=dataclasses.replace(ctx.loadout, memory=False))
-    if invocation.canary is not None and hooks_known_off(agent):
+    # Owned paths and plan review have no fallback: their canary is tried on every turn.
+    unguarded = not agent.owned_paths and ctx.planning is None and not ctx.no_commit
+    if invocation.canary is not None and unguarded and hooks_known_off(agent):
         invocation = _plain(provider, plain_ctx)
     note_invocation(store, run.id, agent.id, invocation)
 
@@ -313,6 +509,8 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
         open(scratch / "stream.jsonl", "w", encoding="utf-8") as raw,
         open(stderr_path, "w", encoding="utf-8") as stderr,
     ):
+        if inbox:  # given to the CLI now: a turn that ended before this gave them back
+            messages.mark_handed(store, run.id)
         child = _start(invocation, agent, token, stderr)
         if invocation.canary is not None:
             try:
@@ -322,6 +520,13 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
             except BaseException:
                 end_turn(child, mark)
                 raise
+            if outcome == HOOKS_OFF and agent.owned_paths:  # no turn without the guard
+                slow = invocation.canary.exists()
+                raise TurnRefused(OWNERSHIP_SLOW if slow else OWNERSHIP_NEEDS_HOOKS)
+            if outcome == HOOKS_OFF and ctx.planning:  # nor without the plan's
+                raise TurnRefused(PLAN_SLOW if invocation.canary.exists() else PLAN_NEEDS_HOOKS)
+            if outcome == HOOKS_OFF and ctx.no_commit:  # nor without the commit guard
+                raise TurnRefused(COMMIT_SLOW if invocation.canary.exists() else COMMIT_NEEDS_HOOKS)
             # EXITED: no relaunch; the turn fails below with the CLI's own error.
             if outcome == HOOKS_RAN:
                 note_hooks(store, run.id, agent.id, off=False)
@@ -424,6 +629,13 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
         answer = one_line(result.text or last_text)
         failure = NOT_COMPACTED + (f" (the CLI answered: {answer})" if answer else "")
         result = dataclasses.replace(result, text=failure, is_error=True)
+    submitted = None  # the note on a plan it submitted, which its reviewer must hear of
+    if ctx.planning and ctx.planning.record.exists():  # its plan awaits review
+        path = ctx.planning.record.read_text(encoding="utf-8")
+        submitted, _ = plans.submitted(store, store.get_agent(agent.id) or agent, path)
+        store.add_event(run.id, agent.id, "info", submitted)
+        if result and not result.is_error and code == 0:
+            result = dataclasses.replace(result, text=submitted)
     if result and not result.is_error and code == 0:
         text = compact_summary(measured) if compact else result.text or last_text
         structured = result.structured
@@ -446,6 +658,8 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
         or stderr_tail
         or f"{invocation.argv[0]} exited with code {code} without a result"
     )
+    if submitted:  # a failed turn still reaches a lead through its error
+        error = f"{error}\n{submitted}"
     store.add_event(run.id, agent.id, "error", error)
     write_result(store, run, scratch, last_text or error, None)
     store.finish_run(run.id, RunStatus.FAILED, error=error, result=last_text or None, cost_usd=cost)
@@ -635,6 +849,52 @@ MEMORY_SLOW = (
     "memory writes are off for this turn: the CLI started too slowly to prove that its hooks "
     "run; the next turn tries again"
 )
+OWNERSHIP_NEEDS_HOOKS = (
+    "this agent's owned paths are enforced by a Claude Code hook, and hooks are disabled by "
+    "settings or policy in this session: the turn did not start, so nothing ran unguarded"
+)
+OWNERSHIP_UNENFORCED = (
+    "this agent has owned paths, and {provider} cannot enforce them: the turn did not start; "
+    "move the agent to a provider that can (claude)"
+)
+PLAN_NEEDS_HOOKS = (
+    "this agent's plan is held for review by a Claude Code hook, and hooks are disabled by "
+    "settings or policy in this session: the planning turn did not start"
+)
+PLAN_UNSUPPORTED = (
+    "this agent is in plan review, and {provider} cannot hold a plan for review: the turn did "
+    "not start; move the agent to a provider that can (claude)"
+)
+PLAN_SLOW = (
+    "the CLI started too slowly to prove that the hook holding this agent's plan runs: the "
+    "planning turn did not start; send the message again"
+)
+COMMIT_NEEDS_HOOKS = (
+    "the task's workflow has its lead commit, which a Claude Code hook enforces for this "
+    "agent, and hooks are disabled by settings or policy in this session: the turn did not "
+    "start, so nothing ran unguarded"
+)
+COMMIT_SLOW = (
+    "the CLI started too slowly to prove that the hook refusing this agent's commits runs: "
+    "the turn did not start; send the message again"
+)
+OWNERSHIP_SLOW = (
+    "the CLI started too slowly to prove that the hook enforcing this agent's owned paths "
+    "runs: the turn did not start; send the message again"
+)
+
+
+def planning(store: Store, agent: Agent, scratch: Path) -> Planning | None:
+    """The turn's plan review, for an agent planning or waiting for its review: until it is
+    approved, every turn of the agent runs in plan mode."""
+    if agent.plan_state not in (plans.PLANNING, plans.REVIEW):
+        return None
+    return Planning(
+        agent_id=agent.id,
+        plans_dir=plans.plans_dir(store, agent),
+        setting=plans.relative_plans_dir(store, agent),
+        record=scratch / "plan-submitted",
+    )
 
 
 def _plain(provider: Any, ctx: RunContext) -> Invocation:
@@ -676,14 +936,20 @@ def note_hooks(store: Store, run_id: int, agent_id: str, off: bool) -> None:
         store.add_event(run_id, agent_id, "info", MEMORY_OFF if off else MEMORY_ON)
 
 
-class CliNotFound(RuntimeError):
-    """The provider's CLI is not there; its text is the run's error as it is."""
+class TurnRefused(RuntimeError):
+    """The turn cannot run; its text is the run's error as it is."""
+
+
+class CliNotFound(TurnRefused):
+    """The provider's CLI is not there."""
 
 
 def _child_env(invocation: Invocation, agent: Agent, token: str) -> dict[str, str]:
     """The environment of the turn's CLI."""
     env = {k: v for k, v in os.environ.items() if k not in invocation.unset_env}
     env.update(invocation.env)
+    # The desktop's secret signs for agents (preview.py); what an agent runs never sees it.
+    env.pop(preview.SECRET_ENV, None)
     # Who runs the commands of this turn, for the command (grants: what it may give); a
     # sub-agent's runner inherits its lead's id from the lead's MCP server.
     env["ORCH_AGENT_ID"] = agent.id
@@ -1151,7 +1417,7 @@ def take_turn(store: Store, run: Run, kind: str) -> None:
             store.finish_run(run_id, RunStatus.STOPPED, error="stopped")
     except Exception as exc:  # the run must never stay 'running' after its runner is gone
         if not _drop_unstarted(store, run_id, kind):
-            message = str(exc) if isinstance(exc, CliNotFound) else f"{type(exc).__name__}: {exc}"
+            message = str(exc) if isinstance(exc, TurnRefused) else f"{type(exc).__name__}: {exc}"
             store.add_event(run_id, run.agent_id, "error", message)
             store.finish_run(run_id, RunStatus.FAILED, error=message)
     finally:

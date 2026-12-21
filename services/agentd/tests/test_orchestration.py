@@ -150,7 +150,12 @@ def test_follow_on_agent_branches_from_an_earlier_agents_branch(
 def test_reviewer_can_share_the_implementers_worktree(orch: Orchestrator, project: str) -> None:
     worker, _ = orch.spawn(project, "TOUCH impl.txt")
     reviewer, _ = orch.spawn(
-        project, "TOUCH review.txt", role="reviewer", share_with=worker.id, after=[worker.id]
+        project,
+        "TOUCH review.txt",
+        role="reviewer",
+        provider="fake",
+        share_with=worker.id,
+        after=[worker.id],
     )
 
     finished(orch, reviewer.id)

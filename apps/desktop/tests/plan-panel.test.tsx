@@ -1,0 +1,265 @@
+// @vitest-environment jsdom
+
+import { act, cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { ServiceStatus } from "../src/main/service";
+import {
+  asPlanView,
+  keepPlanningAnswer,
+  planLines,
+  planPath,
+  titleOf,
+  type PlanView,
+} from "../src/renderer/plan/plan";
+import { PlanPanel } from "../src/renderer/plan/PlanPanel";
+import { selectedPlan, selectPlan } from "../src/renderer/plan/selection";
+import type { DecisionView } from "../src/renderer/tasks/state";
+import { fakeDictation } from "./fixtures/dictation";
+import { noGit } from "./fixtures/git";
+import { agent, live } from "./fixtures/live";
+import { fakePreview } from "./fixtures/preview";
+import { fakeTerminal } from "./fixtures/terminal";
+
+const RUNNING: ServiceStatus = {
+  state: "running",
+  port: 8790,
+  version: "0.1.0",
+  owned: true,
+  pid: 42,
+  error: null,
+};
+
+const PLAN_1 = "# Plan: fix the login\n\n## Goal and issue\nFix the redirect.\n";
+const PLAN_2 = [
+  "# Plan: fix the login",
+  "",
+  "## Goal and issue",
+  "Fix the login redirect (#12).",
+  "",
+  "## Risks and out of scope",
+  "- Sessions stay as they are.",
+  "```",
+  "npm test",
+  "```",
+  "",
+].join("\n");
+
+function view(fields: Partial<PlanView> = {}): PlanView {
+  return {
+    decision_id: 4,
+    agent_id: "lead-1a2b",
+    path: ".agents/tasks/lead-1a2b/plans/lead-1a2b-plan-2.md",
+    n: 2,
+    heading: "Plan: fix the login",
+    text: PLAN_2,
+    submitted: PLAN_2,
+    editable: true,
+    versions: [
+      { n: 1, path: "lead-1a2b-plan-1.md", heading: "Plan: fix the login", text: PLAN_1 },
+      { n: 2, path: "lead-1a2b-plan-2.md", heading: "Plan: fix the login", text: PLAN_2 },
+    ],
+    ...fields,
+  };
+}
+
+let shown: PlanView;
+let decisions: DecisionView[];
+let call: ReturnType<typeof vi.fn>;
+let failNext: string | null;
+
+beforeEach(() => {
+  shown = view();
+  decisions = [{ id: 4, agent_id: "lead-1a2b", kind: "plan", state: "open" }];
+  failNext = null;
+  call = vi.fn(async (method: string, path: string) => {
+    if (failNext !== null) {
+      const error = new Error(failNext);
+      failNext = null;
+      throw error;
+    }
+    if (method === "GET") return shown;
+    if (path.endsWith("/answer")) shown = { ...shown, editable: false };
+    return path.endsWith("/plan") ? shown : { run_id: 9 };
+  });
+  window.openfleet = {
+    dictation: fakeDictation().api,
+    service: { status: async () => RUNNING, onStatus: () => () => {} },
+    layout: { load: async () => null, save: async () => {} },
+    agentd: {
+      watchEvents: () => () => {},
+      call: call as unknown as typeof window.openfleet.agentd.call,
+      current: async () => live([agent("lead-1a2b", { role: "lead" })], { decisions }),
+      onState: () => () => {},
+    },
+    terminal: fakeTerminal().api,
+    git: noGit(),
+    preview: fakePreview().api,
+  };
+});
+
+afterEach(cleanup);
+
+const posts = () => call.mock.calls.filter(([method]) => method === "POST").map((c) => c.slice(1));
+const lines = () => screen.getByRole("list", { name: "Plan lines" });
+const row = (text: string) => within(lines()).getByText(text).closest("li") as HTMLElement;
+
+async function open(id = 4) {
+  act(() => selectPlan(id));
+  render(<PlanPanel />);
+  await screen.findByRole("heading", { level: 2, name: "Plan: fix the login" });
+}
+
+describe("plan helpers", () => {
+  it("cuts the Markdown into lines that show as headings, lists, code and text", () => {
+    const kinds = planLines(PLAN_2).map((line) => [line.kind, line.content]);
+    expect(kinds.slice(0, 4)).toEqual([
+      ["heading", "Plan: fix the login"],
+      ["blank", ""],
+      ["heading", "Goal and issue"],
+      ["text", "Fix the login redirect (#12)."],
+    ]);
+    expect(kinds.slice(6, 10)).toEqual([
+      ["bullet", "Sessions stay as they are."],
+      ["fence", "```"],
+      ["code", "npm test"],
+      ["fence", "```"],
+    ]);
+    expect(planLines("## A ##")[0]).toMatchObject({ kind: "heading", level: 2, content: "A" });
+  });
+
+  it("quotes each commented line for Keep planning", () => {
+    const all = planLines(PLAN_2);
+    const comments = new Map([
+      [6, "Say which sessions.\n> not a quote"],
+      [3, " Also the logout. "],
+      [1, "on a blank line: left out"],
+    ]);
+    expect(keepPlanningAnswer(all, comments)).toBe(
+      "Keep planning\n> Fix the login redirect (#12).\nAlso the logout.\n" +
+        "> - Sessions stay as they are.\nSay which sessions.\n > not a quote",
+    );
+    expect(() => keepPlanningAnswer(all, new Map([[3, "  "]]))).toThrow("Comment on a line");
+  });
+
+  it("reads agentd's view, and titles a plan without a heading by its number", () => {
+    expect(asPlanView(view())?.n).toBe(2);
+    expect(asPlanView({ text: "x" })).toBeNull();
+    expect(asPlanView(null)).toBeNull();
+    expect(titleOf(null, 3)).toBe("Plan 3");
+    expect(titleOf("Plan: x", 3)).toBe("Plan: x");
+    expect(planPath(4)).toBe("/api/decisions/4/plan");
+    expect(() => planPath(-1)).toThrow();
+  });
+});
+
+describe("PlanPanel", () => {
+  it("asks you to open a review from the Inbox first", () => {
+    expect(selectedPlan()).toBeNull();
+    render(<PlanPanel />);
+    expect(screen.getByText(/Open a plan review from the Inbox/)).toBeTruthy();
+  });
+
+  it("shows the plan titled with its heading, and its earlier versions one click away", async () => {
+    const user = userEvent.setup();
+    await open();
+
+    expect(call).toHaveBeenCalledWith("GET", "/api/decisions/4/plan");
+    expect(within(lines()).getByRole("heading", { name: "Goal and issue" })).toBeTruthy();
+    expect(within(lines()).getByText("npm test")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /^Comment on line/ }).length).toBeGreaterThan(0);
+    await user.click(screen.getByRole("button", { name: "Plan 1" }));
+
+    expect(screen.getByText("An earlier version, read only.")).toBeTruthy();
+    expect(within(lines()).getByText("Fix the redirect.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Comment on line/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Plan 2 (under review)" }));
+    expect(within(lines()).getByText("Fix the login redirect (#12).")).toBeTruthy();
+  });
+
+  it("sends your inline comments with Keep planning", async () => {
+    const user = userEvent.setup();
+    await open();
+    const keep = screen.getByRole("button", { name: "Keep planning" });
+    expect(keep).toHaveProperty("disabled", true);
+
+    await user.click(within(row("Sessions stay as they are.")).getByRole("button"));
+    await user.type(
+      screen.getByRole("textbox", { name: /Sessions stay as they are/ }),
+      "Name the cookie change.",
+    );
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    expect(row("Sessions stay as they are.").textContent).toContain("Name the cookie change.");
+    expect(screen.getByRole("button", { name: "Approve" })).toHaveProperty("disabled", true);
+    await user.click(keep);
+
+    expect(posts()).toEqual([
+      [
+        "/api/decisions/4/answer",
+        { answer: "Keep planning\n> - Sessions stay as they are.\nName the cookie change." },
+      ],
+    ]);
+    expect(await screen.findByText("Sent: Keep planning.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Keep planning" })).toBeNull();
+  });
+
+  it("saves your edits before Approve with my edits", async () => {
+    const user = userEvent.setup();
+    await open();
+    expect(screen.getByRole("button", { name: "Approve with my edits" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    const box = screen.getByRole("textbox", { name: "Plan text" });
+    await user.clear(box);
+    await user.type(box, "# Plan: fix the login{Enter}Cookies stay.");
+    expect(screen.getByRole("button", { name: "Approve" })).toHaveProperty("disabled", true);
+    await user.click(screen.getByRole("button", { name: "Approve with my edits" }));
+
+    expect(posts()).toEqual([
+      ["/api/decisions/4/plan", { text: "# Plan: fix the login\nCookies stay." }],
+      ["/api/decisions/4/answer", { answer: "Approve with my edits" }],
+    ]);
+  });
+
+  it("approves the plan as it is", async () => {
+    const user = userEvent.setup();
+    await open();
+
+    await user.click(screen.getByRole("button", { name: "Approve" }));
+
+    expect(posts()).toEqual([["/api/decisions/4/answer", { answer: "Approve" }]]);
+    expect(await screen.findByText("Sent: Approve.")).toBeTruthy();
+  });
+
+  it("keeps agentd's refusal, and the review open", async () => {
+    const user = userEvent.setup();
+    await open();
+    failNext = "lead-1a2b has no plan waiting for review";
+
+    await user.click(screen.getByRole("button", { name: "Approve" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "lead-1a2b has no plan waiting for review",
+    );
+    expect(screen.getByRole("button", { name: "Approve" })).toHaveProperty("disabled", false);
+  });
+
+  it("shows a closed review read only, and the way to a newer plan", async () => {
+    const user = userEvent.setup();
+    shown = view({ editable: false });
+    decisions = [{ id: 7, agent_id: "lead-1a2b", kind: "plan", state: "open" }];
+    await open();
+
+    expect(screen.getByText("This review is closed.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    await user.click(await screen.findByRole("button", { name: "Open the newer plan" }));
+
+    expect(selectedPlan()).toBe(7);
+    expect(call).toHaveBeenLastCalledWith("GET", "/api/decisions/7/plan");
+  });
+});

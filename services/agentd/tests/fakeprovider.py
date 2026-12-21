@@ -83,6 +83,7 @@ import sys
 import fakecli
 
 from agentd.models import Agent, Event, Usage
+from agentd.providers import kit
 from agentd.providers.base import NOTIFICATION_RESULT, Invocation, RunContext
 from agentd.providers.claude import ClaudeProvider, loadout_flags, stream_json_prompt
 from agentd.providers.codex import CodexProvider
@@ -290,10 +291,7 @@ class FirstTurnFake(FakeProvider):
     session = "fake-codex-session"
 
     def invocation(self, ctx: RunContext) -> Invocation:
-        if ctx.system_prompt and not ctx.agent.session_id:
-            prompt = f"{ctx.system_prompt}\n\n---\n\n{ctx.prompt}"
-            ctx = dataclasses.replace(ctx, prompt=prompt)
-        return super().invocation(ctx)
+        return super().invocation(dataclasses.replace(ctx, prompt=kit.with_role_prefix(ctx)))
 
 
 class FakeClaude(ClaudeProvider):

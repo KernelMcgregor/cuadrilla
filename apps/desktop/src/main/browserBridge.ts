@@ -1,0 +1,39 @@
+// The browser tools' MCP server (packages/browser-tools), served by the app on the loopback
+// with a secret made at start (ADR 0005). The app hands the URL and the secret to the service it
+// starts, which signs each Claude turn's entry for its agent; agents never get the secret.
+
+import { randomBytes } from "node:crypto";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+
+import { createHandler, type PageHost } from "@openfleet/browser-tools";
+
+/** The variables the service gets: where the server is, and the secret it signs with. */
+export const BROWSER_URL_ENV = "OPENFLEET_BROWSER_URL";
+export const BROWSER_SECRET_ENV = "OPENFLEET_BROWSER_SECRET";
+
+export interface BrowserBridge {
+  url: string;
+  /** The variables to pass to the service. */
+  env: Record<string, string>;
+  close(): Promise<void>;
+}
+
+export async function startBridge(host: PageHost): Promise<BrowserBridge> {
+  const secret = randomBytes(32).toString("hex");
+  const server = createServer(createHandler(host, secret));
+  await new Promise<void>((done, fail) => {
+    server.once("error", fail);
+    server.listen(0, "127.0.0.1", done);
+  });
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/mcp`;
+  return {
+    url,
+    env: { [BROWSER_URL_ENV]: url, [BROWSER_SECRET_ENV]: secret },
+    close: () =>
+      new Promise((done) => {
+        server.close(() => done());
+        server.closeAllConnections(); // a turn's client may keep its connection open
+      }),
+  };
+}

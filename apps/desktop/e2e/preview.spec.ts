@@ -1,0 +1,151 @@
+// The preview's sessions: two worktrees' tabs on the same address don't share storage or
+// cookies, and two tabs of one worktree do. Its drawer shows a page's console and requests.
+
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { expect, test, type ElectronApplication } from "@playwright/test";
+
+import { freePort, launch } from "./helpers";
+
+function serve(port: number): Promise<Server> {
+  const server = createServer((_request, response) => {
+    response.writeHead(200, { "content-type": "text/html" });
+    response.end("<!doctype html><title>my-app</title><p>my-app</p>");
+  });
+  return new Promise((done) => server.listen(port, "127.0.0.1", () => done(server)));
+}
+
+/** Runs `script` in the preview page at `url`, once it has loaded. */
+async function inPage(app: ElectronApplication, url: string, script: string): Promise<unknown> {
+  await expect
+    .poll(
+      () =>
+        app.evaluate(
+          ({ webContents }, url) =>
+            webContents.getAllWebContents().some((c) => c.getURL() === url && !c.isLoading()),
+          url,
+        ),
+      { timeout: 30_000 },
+    )
+    .toBe(true);
+  return app.evaluate(
+    ({ webContents }, [url, script]) =>
+      webContents
+        .getAllWebContents()
+        .find((c) => c.getURL() === url)!
+        .executeJavaScript(script),
+    [url, script] as const,
+  );
+}
+
+test("two worktrees' previews don't share storage; two tabs of one worktree do", async () => {
+  const home = mkdtempSync(join(tmpdir(), "desktop-e2e-"));
+  const first = mkdtempSync(join(tmpdir(), "worktree-a-"));
+  const second = mkdtempSync(join(tmpdir(), "worktree-b-"));
+  const web = await serve(await freePort());
+  const address = web.address();
+  const origin = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
+  const app = await launch(home, await freePort());
+  try {
+    const page = await app.firstWindow();
+    const open = (worktree: string, url: string) =>
+      page.evaluate(([worktree, url]) => window.openfleet.preview.open(worktree, url), [
+        worktree,
+        url,
+      ] as const);
+
+    // The same origin in each tab; the query only tells the tabs apart.
+    await open(first, `${origin}/?tab=a1`);
+    await inPage(
+      app,
+      `${origin}/?tab=a1`,
+      "localStorage.setItem('who', 'a'); document.cookie = 'who=a; path=/'; true",
+    );
+    await open(second, `${origin}/?tab=b1`);
+    await open(first, `${origin}/?tab=a2`);
+
+    const read = "[localStorage.getItem('who'), document.cookie]";
+    expect(await inPage(app, `${origin}/?tab=b1`, read)).toEqual([null, ""]);
+    expect(await inPage(app, `${origin}/?tab=a2`, read)).toEqual(["a", "who=a"]);
+
+    // One session per worktree, kept in the home.
+    expect(readdirSync(join(home, "desktop", "previews"))).toHaveLength(2);
+    const tabs = await page.evaluate(() => window.openfleet.preview.list());
+    expect(tabs.map((tab) => [tab.worktree, tab.url])).toEqual([
+      [first, `${origin}/?tab=a1`],
+      [second, `${origin}/?tab=b1`],
+      [first, `${origin}/?tab=a2`],
+    ]);
+  } finally {
+    await app.close();
+    web.close();
+    for (const dir of [home, first, second]) rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("refuses an address that isn't http or https", async () => {
+  const home = mkdtempSync(join(tmpdir(), "desktop-e2e-"));
+  const app = await launch(home, await freePort());
+  try {
+    const page = await app.firstWindow();
+    const refusal = await page.evaluate(() =>
+      window.openfleet.preview.open("/tmp", "file:///etc/hosts").then(
+        () => null,
+        (error: Error) => error.message,
+      ),
+    );
+    expect(refusal).toMatch(/only http and https/);
+    expect(await page.evaluate(() => window.openfleet.preview.list())).toEqual([]);
+  } finally {
+    await app.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("the drawer shows a page's console.log and its fetch", async () => {
+  const home = mkdtempSync(join(tmpdir(), "desktop-e2e-"));
+  const worktree = mkdtempSync(join(tmpdir(), "worktree-a-"));
+  const web = createServer((request, response) => {
+    if (request.url === "/api/ping") {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end('{"ok":true}');
+      return;
+    }
+    response.writeHead(200, { "content-type": "text/html" });
+    response.end(
+      "<!doctype html><title>my-app</title><script>" +
+        "console.log('hello from my-app'); fetch('/api/ping');" +
+        "</script>",
+    );
+  });
+  await new Promise<void>((done) => web.listen(0, "127.0.0.1", done));
+  const address = web.address();
+  const origin = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
+  const app = await launch(home, await freePort());
+  try {
+    const page = await app.firstWindow();
+    // No agent has a launch config here: the Preview tab shows once a preview tab is open.
+    await page.evaluate(([worktree, url]) => window.openfleet.preview.open(worktree, url), [
+      worktree,
+      `${origin}/`,
+    ] as const);
+    await page.getByRole("tab", { name: "Preview", exact: true }).click();
+
+    await page.getByRole("tab", { name: /^Console/ }).click();
+    const console = page.getByRole("tabpanel", { name: "Console" });
+    await expect(console.getByText("hello from my-app")).toBeVisible({ timeout: 30_000 });
+
+    await page.getByRole("tab", { name: /^Network/ }).click();
+    const ping = page.getByRole("tabpanel", { name: "Network" }).getByRole("row", {
+      name: new RegExp(`GET ${origin}/api/ping 200`),
+    });
+    await expect(ping).toBeVisible({ timeout: 30_000 });
+  } finally {
+    await app.close();
+    web.close();
+    for (const dir of [home, worktree]) rmSync(dir, { recursive: true, force: true });
+  }
+});

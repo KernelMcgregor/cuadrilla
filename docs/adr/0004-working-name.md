@@ -49,4 +49,5 @@ change again (issue #4), so a rename should be cheap.
 - The distribution `agentd` is not this project's on PyPI. `upgrade.PUBLISHED` is off, so the
   release check asks nothing and `upgrade` names no index (#83).
 - Upstream's attribution bot and URLs (`spartito-dev[bot]`, `foszto/spartito`) are not
-  product names here; replacing them is #84.
+  product names here. #84 removed the bot (openfleet has no GitHub App yet, so `bot_coauthor`
+  is off by default) and set `PROJECT_URL` to openfleet's repository.

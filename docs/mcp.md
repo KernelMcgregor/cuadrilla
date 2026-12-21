@@ -61,9 +61,11 @@ it is off until a level turns it on: `openfleet mcp on docs-db` (globally; --pro
 - **The name**: letters, digits, `_` and `-`, at most 64 characters, starting and ending with
   a letter or digit and without `__` (`docs_db` and `docs-db` work; `_docs`, `docs_` and
   `docs__db` do not). Claude Code reads a tool name `mcp__<server>__<tool>` up to the second
-  `__`, so no server's tools can then pass for another server's. The name of openfleet's own
-  `orch` server and the names Claude Code reserves (`claude-in-chrome`, `computer-use`,
-  `workspace`) are refused, and so is a name in use: remove that server first. The server's
+  `__`, so no server's tools can then pass for another server's. The names of openfleet's own
+  `orch` server and of the desktop app's browser tools (`preview`, the
+  [`preview` capability](capabilities.md#preview-preview-browser-tools)), and the names Claude
+  Code reserves (`claude-in-chrome`, `computer-use`, `workspace`), are refused, and so is a name
+  in use: remove that server first. The server's
   tools are `mcp__<name>__<tool>` in the agent's turn.
 - **A command or a URL**, exactly one of them. `--command` runs a local server on stdio, with
   `--arg` (repeatable, in order) and `--env NAME='${VAR}'` (repeatable). `--url` is a remote

@@ -1,0 +1,199 @@
+{
+  "listIssues": [
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "ListIssues",
+      "body": {
+        "variables": {
+          "first": 100,
+          "after": null,
+          "filter": {
+            "team": { "key": { "eq": "ENG" } },
+            "state": { "type": { "nin": ["completed", "canceled"] } },
+            "and": [{ "labels": { "some": { "name": { "eq": "bug" } } } }, { "labels": { "some": { "name": { "eq": "agent" } } } }],
+            "assignee": { "displayName": { "eq": "dev-one" } }
+          }
+        }
+      },
+      "response": {
+        "data": {
+          "issues": {
+            "nodes": [
+              {
+                "identifier": "ENG-12",
+                "title": "Login fails after a password reset",
+                "description": "Steps: reset the password, then sign in.",
+                "url": "https://linear.app/my-team/issue/ENG-12/login-fails-after-a-password-reset",
+                "createdAt": "2026-11-02T09:15:00.000Z",
+                "updatedAt": "2026-11-03T10:00:00.000Z",
+                "state": { "type": "started" },
+                "creator": { "displayName": "dev-two", "url": "https://linear.app/my-team/profiles/dev-two", "app": false },
+                "assignee": { "displayName": "dev-one", "url": "https://linear.app/my-team/profiles/dev-one", "app": false },
+                "labels": {
+                  "nodes": [
+                    { "name": "bug", "color": "#d9534f" },
+                    { "name": "agent", "color": "#5cb85c" }
+                  ]
+                },
+                "projectMilestone": { "name": "v1.0" }
+              }
+            ],
+            "pageInfo": { "hasNextPage": true, "endCursor": "cursor-1" }
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "ListIssues",
+      "body": { "variables": { "first": 100, "after": "cursor-1" } },
+      "response": {
+        "data": {
+          "issues": {
+            "nodes": [
+              {
+                "identifier": "ENG-11",
+                "title": "Crash report from the triage bot",
+                "description": null,
+                "url": "https://linear.app/my-team/issue/ENG-11/crash-report-from-the-triage-bot",
+                "createdAt": "2026-11-01T08:00:00.000Z",
+                "updatedAt": "2026-11-01T08:00:00.000Z",
+                "state": { "type": "triage" },
+                "creator": { "displayName": "triage-bot", "url": "https://linear.app/my-team/profiles/triage-bot", "app": true },
+                "assignee": null,
+                "labels": { "nodes": [] },
+                "projectMilestone": null
+              }
+            ],
+            "pageInfo": { "hasNextPage": false, "endCursor": "cursor-2" }
+          }
+        }
+      }
+    }
+  ],
+  "listIssuesSmallLimit": [
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "ListIssues",
+      "body": { "variables": { "first": 1, "after": null, "filter": { "team": { "key": { "eq": "ENG" } } } } },
+      "response": {
+        "data": {
+          "issues": {
+            "nodes": [
+              {
+                "identifier": "ENG-9",
+                "title": "Old cleanup",
+                "description": "Done long ago.",
+                "url": "https://linear.app/my-team/issue/ENG-9/old-cleanup",
+                "createdAt": "2026-10-01T08:00:00.000Z",
+                "updatedAt": "2026-10-02T08:00:00.000Z",
+                "state": { "type": "canceled" },
+                "creator": null,
+                "assignee": null,
+                "labels": { "nodes": [] },
+                "projectMilestone": null
+              }
+            ],
+            "pageInfo": { "hasNextPage": true, "endCursor": "cursor-9" }
+          }
+        }
+      }
+    }
+  ],
+  "getIssue": [
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "GetIssue",
+      "body": { "variables": { "id": "ENG-12" } },
+      "response": {
+        "data": {
+          "issue": {
+            "identifier": "ENG-12",
+            "title": "Login fails after a password reset",
+            "description": "Steps: reset the password, then sign in.",
+            "url": "https://linear.app/my-team/issue/ENG-12/login-fails-after-a-password-reset",
+            "createdAt": "2026-11-02T09:15:00.000Z",
+            "updatedAt": "2026-11-03T10:00:00.000Z",
+            "state": { "type": "completed" },
+            "creator": { "displayName": "dev-two", "url": "https://linear.app/my-team/profiles/dev-two", "app": false },
+            "assignee": { "displayName": "dev-one", "url": "https://linear.app/my-team/profiles/dev-one", "app": false },
+            "labels": { "nodes": [{ "name": "bug", "color": "#d9534f" }] },
+            "projectMilestone": { "name": "v1.0" }
+          }
+        }
+      }
+    }
+  ],
+  "listBlockers": [
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "IssueBlockers",
+      "body": { "variables": { "id": "ENG-12" } },
+      "response": {
+        "data": {
+          "issue": {
+            "inverseRelations": {
+              "nodes": [
+                { "type": "blocks", "issue": { "identifier": "ENG-8", "state": { "type": "started" } } },
+                { "type": "blocks", "issue": { "identifier": "ENG-7", "state": { "type": "completed" } } },
+                { "type": "related", "issue": { "identifier": "ENG-6", "state": { "type": "backlog" } } },
+                { "type": "duplicate", "issue": { "identifier": "ENG-5", "state": { "type": "unstarted" } } }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "notFound": [
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "GetIssue",
+      "body": { "variables": { "id": "ENG-404" } },
+      "response": {
+        "data": null,
+        "errors": [
+          {
+            "message": "Entity not found: Issue",
+            "path": ["issue"],
+            "extensions": { "code": "INVALID_INPUT", "type": "invalid input", "userPresentableMessage": "Could not find referenced Issue." }
+          }
+        ]
+      }
+    }
+  ],
+  "unauthorized": [
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "GetIssue",
+      "status": 400,
+      "response": {
+        "errors": [
+          {
+            "message": "Authentication required, not authenticated",
+            "extensions": { "code": "AUTHENTICATION_ERROR", "type": "authentication error" }
+          }
+        ]
+      }
+    }
+  ],
+  "viewer": [
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "Viewer",
+      "response": {
+        "data": {
+          "viewer": { "displayName": "dev-one", "url": "https://linear.app/my-team/profiles/dev-one", "app": false }
+        }
+      }
+    }
+  ]
+}

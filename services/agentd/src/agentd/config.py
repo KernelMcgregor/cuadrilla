@@ -12,12 +12,14 @@ PROJECT_NAME = "openfleet"  # a working name
 # The name as an identifier: the command, launchd labels, bundle ids, the desktop entry.
 SLUG = re.sub(r"[^a-z0-9]+", "-", PROJECT_NAME.lower()).strip("-")
 ORCHESTRATOR_NAME = "Maestro"  # the top-level orchestrator agent
-PROJECT_URL = "https://github.com/foszto/spartito"  # pyproject's [project.urls] Homepage
+PROJECT_URL = "https://github.com/KernelMcgregor/openfleet"  # pyproject's [project.urls] Homepage
 # The project's GitHub App bot. A commit's Co-Authored-By trailer with this address lists the
 # project under a repository's Contributors (roles.attribution; the setting `bot_coauthor`).
-BOT_NAME = "spartito-dev[bot]"
-BOT_USER_ID = 355965793
-BOT_EMAIL = f"{BOT_USER_ID}+{BOT_NAME}@users.noreply.github.com"
+# None: the project has no GitHub App of its own yet, so no trailer is added even with the
+# setting on. An App's values: the name `<app>[bot]` and the bot account's user id.
+BOT_NAME: str | None = None
+BOT_USER_ID: int | None = None
+BOT_EMAIL = f"{BOT_USER_ID}+{BOT_NAME}@users.noreply.github.com" if BOT_NAME else None
 # The command (pyproject's [project.scripts]): every text that tells someone to run one names it
 # through this. Processes and the definitions written to disk never call it: they run
 # `<python> -m agentd`. The internal names keep "orch": the MCP server `orch` and its
@@ -52,6 +54,22 @@ def turn_env() -> dict[str, str]:
     if switch := os.environ.get(NOTIFICATIONS_ENV):
         env[NOTIFICATIONS_ENV] = switch
     return env
+
+
+def claude_user_dir() -> Path:
+    """Claude Code's user-level folder (its skills, settings and CLAUDE.md): CLAUDE_CONFIG_DIR,
+    as Claude Code reads it, else ~/.claude."""
+    return Path(os.environ.get("CLAUDE_CONFIG_DIR", "~/.claude")).expanduser()
+
+
+# The user's own agent files, across repos and tools: user workflows in its workflows/
+# (workflows.py) and user memory in its memory/ (memory.py).
+AGENTS_HOME_ENV = "ORCH_AGENTS_HOME"
+
+
+def agents_home() -> Path:
+    """~/.agents, or AGENTS_HOME_ENV. Not created here: only a write into it makes it."""
+    return Path(os.environ.get(AGENTS_HOME_ENV, "~/.agents")).expanduser()
 
 
 def db_path() -> Path:
@@ -112,6 +130,15 @@ def agent_files_dir(agent_id: str) -> Path:
     (opencode: the role prompt and its moved configuration home). Removed when the agent is
     deleted. The path only: nothing is created here."""
     return runtime_dir() / PRIVATE_DIR / AGENT_FILES_DIR / agent_id
+
+
+IDENTITY_DIR = ".agents/identity"
+
+
+def identity_path(agent_id: str) -> str:
+    """Where an agent keeps its identity file (role, owned paths, current focus), relative to
+    its working directory: the runner gives it back at the start of every session."""
+    return f"{IDENTITY_DIR}/{agent_id}.md"
 
 
 def run_dir(run_id: int) -> Path:

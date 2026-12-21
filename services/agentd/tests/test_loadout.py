@@ -274,8 +274,18 @@ def test_packaged_lead_and_orchestrator_carry_the_pr_review_rule(home: Path) -> 
     assert (
         "Every push needs the user's approval" in lead and "do not resolve review threads" in lead
     )
+    # A thread from the IDE goes to its file's owner, and is resolved only when allowed.
+    assert "to the agent that owns its file" in lead
+    assert "unless the message that sent a thread allows it" in lead
     assert "PR review feedback goes to the project lead" in orchestrator
     assert "push approval requests to the user; never grant them yourself" in orchestrator
+
+
+def test_the_packaged_lead_plans_with_lead_task_and_may_write_its_plan(home: Path) -> None:
+    lead = " ".join(roles.load("lead").prompt.split())
+
+    assert "with the `lead-task` skill" in lead
+    assert "your task's plans folder excepted" in lead
 
 
 def test_packaged_prompts_bound_review_rounds_and_scope(home: Path) -> None:

@@ -15,7 +15,9 @@ a role with `lead: true`: the orchestrator and the project leads.
 
 ## MCP tools
 
-Lead roles get the `orch` MCP server. The CLI of each lead agent, and `openfleet chat`, start it
+Every agent gets the `orch` MCP server. An agent whose role is not a lead role sees only its
+three messaging tools (`post_message`, `read_inbox`, `list_team`) and `memory_read`, and its
+provider allows only those; so does an agent the server cannot find. The CLI of each agent, and `openfleet chat`, start it
 as `<python> -m agentd.mcp_server` with the tool's own Python, never through the command
 (`openfleet mcp serve` runs the same server by hand; there is no need to). An agent's own id reaches the server in
 `ORCH_AGENT_ID`: agents it starts become its children, and a project lead is confined to its
@@ -27,9 +29,9 @@ can act on every project.
 | `list_projects()` | projects with their number of agents |
 | `add_project(path, name, default_provider)` | register a repository; `default_provider` must be available (default: the first available one) (orchestrator only) |
 | `set_project_provider(project, provider)` | the provider of a project's new agents; it must be available, existing agents keep theirs (orchestrator only) |
-| `remove_project(project, confirm)` | unregister a project with its settings, budget, board items and decisions; archived agents with safe work deleted only with `confirm`: their ids, as the first reply names them (orchestrator only) |
+| `remove_project(project, confirm)` | unregister a project with its settings, budget, board items, decisions and messages; archived agents with safe work deleted only with `confirm`: their ids, as the first reply names them (orchestrator only) |
 | `list_roles(project)` | roles available, with `lead` and `worktree` flags |
-| `spawn_agent(task, project, name, role, provider, model, effort, worktree, share_worktree_with, base, after, output_schema, freeform, notify, capabilities)` | start an agent; returns at once |
+| `spawn_agent(task, project, name, role, provider, model, effort, worktree, share_worktree_with, base, after, output_schema, freeform, notify, capabilities, owned_paths, skills, skill_tags, plan, workflow)` | start an agent; returns at once; `plan`: it plans first and you review the plan ([plans.md](plans.md)); `workflow`: a lead's ([workflows.md](workflows.md#choosing-a-workflow)) |
 | `ask_project_lead(project, message, notify, provider)` | message a project's lead, creating it; `provider` applies to a new lead only (orchestrator only) |
 | `send_message(agent_id, message, after, output_schema, freeform, notify, capabilities)` | follow-up to an agent; queued if busy |
 | `withdraw_message(run_id, replacement)` | withdraw a message you sent that has not started, or replace its text |
@@ -38,8 +40,15 @@ can act on every project.
 | `get_agent(agent_id, result_chars, result_offset, run_id, max_commits, max_status)` | one agent in detail: result, commits, changes, overrides, queue, usage of the last 10 turns, `capabilities` |
 | `agent_log(agent_id, tail, event_chars, max_chars, event_id)` | recent events, one line each |
 | `stop_agent(agent_id)` | stop running and queued turns |
+| `post_message(to, body, blocking, attachment, contract)` | message a team member (every agent); see [Messages](#messages) |
+| `read_inbox()` | your waiting messages, oldest first; read in a turn, each is returned once (every agent) |
+| `list_team()` | whom you may message, with role, status and parent (every agent) |
+| `memory_read(scope, topic)` | the full entries of a memory topic that the Memory section lists; without `topic`, the scope's topics (every agent); see [Memory](#memory) |
+| `propose_memory(title, body, type, source, topic, paths, recommendation, provenance)` | propose a memory entry; the owner picks where it goes (headless lead roles only); see [Writing memory](#writing-memory) |
 | `archive_agent(agent_id, confirm, restore)` | archive (unmerged work only with `confirm`), or restore |
-| `request_decision(question, options, recommendation, item)` | ask the owner (headless lead roles only); `item`: the board item it blocks |
+| `set_task_estimate(usd)` | record the estimated cost of your task in USD; the token ledger flags it once spent past that |
+| `request_decision(question, options, recommendation, item, more)` | ask the owner (headless lead roles only); `item`: the board item it blocks; `more`: up to 5 more questions on the same card |
+| `review_plan(agent_id, choice, comments)` | answer the plan of a worker you started with `plan`: `Approve`, `Approve with my edits` or `Keep planning` ([plans.md](plans.md#answering)) |
 | `withdraw_decision(decision_id)` | close an open decision: your own; a lead also its project's, the orchestrator any |
 | `list_board(project, state, live)` | the project's task board, shortened to fit; `live` adds agent and git status |
 | `add_board_item(project, title, description, state)` | add an item |
@@ -84,6 +93,205 @@ turn, such as `connected`, `failed` or `needs-auth`, `skipped: DOCS_DB_URL is no
 server left out, or `null`); `list_agents` only the names that are
 on. Agents have no MCP tool to add or remove MCP servers: that is the owner's alone.
 
+## Messages
+
+Agents message their team with `post_message`; the message waits in the recipient's inbox,
+which `read_inbox` reads. Who may message whom (the caller is the agent in `ORCH_AGENT_ID`):
+
+- every agent: its parent and the agents with the same parent;
+- a lead, as well: every agent below it;
+- in a task whose workflow sets `messaging.scope: task`, every agent of the task
+  ([workflows.md](workflows.md#message-bus));
+- never an agent of another project, nor the orchestrator, and never yourself.
+
+`list_team` lists exactly these agents. A message outside them is refused.
+
+- **Body:** at most 2,000 characters, or the task workflow's `messaging.cap_chars`. A longer
+  one is refused; write it to a file under `.agents/notes/` and send its path as `attachment`.
+- **Blocking:** `blocking=true` marks a message whose answer the sender needs to go on. An agent
+  that is not a lead may send 5, or the task workflow's `messaging.blocking_budget` (withdrawn
+  ones not counted); one more is refused with the advice to send it queued or ask its lead.
+  Leads have no such budget.
+- **Contract:** `contract=true` marks a message that fixes an interface others rely on.
+
+Delivery:
+
+- **Queued** (the default): the message starts no turn. It waits for the recipient's next turn
+  of any kind but a compaction, whose prompt starts with the waiting messages, oldest first,
+  one `[from <sender>]: <body>` each (with `(attachment: <path>)` when there is one). Taking
+  the turn and taking the messages are one step, so no other turn takes them meanwhile, nor
+  can their senders withdraw them. They count as delivered once the prompt goes to the CLI;
+  a turn that ends before that (refused by a budget, stopped, its runner crashed) gives them
+  back for the next turn. A message thus reaches exactly one prompt.
+- **Blocking:** the message also queues a turn for the recipient, which runs after the turn it
+  is running, if any.
+- **To a finished worker:** a blocking message to an agent that is not a lead and whose last
+  turn is done (or that is archived) goes to its lead instead, its body starting with
+  `[for <worker>, which has finished its task]`; `post_message` answers with the lead in `to`
+  and a `note`. A lead's own blocking message to its worker still wakes the worker.
+- **Removal:** deleting an agent withdraws the waiting messages to and from it, except those a
+  starting turn has already taken; removing a project deletes all of its messages.
+
+`read_inbox` returns the waiting messages, oldest first: `id`, `from`, `body`, `blocking`,
+`at`, and `attachment` and `contract` when set. Read in a turn, they count as delivered by that
+turn and are not returned again.
+
+### Team and identity
+
+Every turn's system prompt has a **Team** section: the agents `list_team` would return (at
+most 20; the rest through `list_team`), each with its role and its owned paths (at most 5)
+or, for the parent, "your lead"; the agent's own owned paths; and the rules above in three
+lines. An agent without a team (a lead with no agents yet, the orchestrator) gets none.
+
+Each agent keeps an identity file, `.agents/identity/<agent-id>.md` in its working directory:
+5 to 15 lines with its role, owned paths and current focus. An **Identity** section of the
+system prompt names the file and holds its first 15 lines, so the identity comes back at the
+start of every session, after a compaction too. Claude and opencode get the system prompt on
+every turn. Codex only gets it on a session's first turn, so a resumed Codex turn (not a
+compaction) starts with the Identity section instead. An agent with owned paths may also
+write its own identity file.
+
+Identity files and message notes are the agents' working files, not the project's. Before
+every turn in a git checkout, the runner writes a `.gitignore` of `*` into
+`.agents/identity/` and `.agents/notes/`, so `git status` doesn't list them and `git add -A`
+leaves them out of the agent's commits. The project's own `.gitignore` is not touched, and a
+`.gitignore` already in either folder is kept. Project memory (`.agents/memory/`) and the
+task folders (`.agents/tasks/`) are not covered: they stay visible to git.
+
+### Memory
+
+Every turn's system prompt also has a **Memory** section, between Team and Identity: one line
+per active memory entry ([usage.md](usage.md#memory)) of user memory and, for an agent in a
+project, of its project and private memory. A line gives the entry's scope, topic file and id,
+its title, type and `last_validated` date, and the first line of its text. `memory_read(scope,
+topic)` returns a topic's entries in full; without a topic it lists the scope's topics.
+
+- **Routing:** an entry with `paths` reaches only an agent whose owned paths it matches, the
+  way [skills are routed](configuration.md#skill-routing). An agent without owned paths sees
+  every entry.
+- **Precedence:** entries whose titles make the same id are about the same thing, and the
+  agent sees only the strongest: private over project over user, unless the user entry is
+  marked `global`, which wins over all three. The order is fixed, not left to the model
+  ([ADR 0006](adr/0006-memory-precedence.md)).
+- **Cap:** at most 200 lines and 25 KB, like a memory index. What does not fit is left out from
+  the weakest end, with a line saying how many entries; `memory_read` still reads them.
+
+An agent without memory gets no section. Memory that cannot be read leaves the section out
+with a note in the agent's log, and the turn goes on.
+
+Each turn records which entries its section listed, so you can check what an agent was told:
+`openfleet memory --agent AGENT`, or **About** in the agent view
+([usage.md](usage.md#memory)).
+
+#### In plain Claude Code
+
+A plain Claude Code session reads the same memory through `@` imports, which every memory
+write adds:
+
+- **User memory:** a write to it appends an import of `~/.agents/memory/MEMORY.md` (an
+  absolute path when `ORCH_AGENTS_HOME` is outside your home) to `~/.claude/CLAUDE.md`, or
+  to `CLAUDE.md` in `CLAUDE_CONFIG_DIR`, with a line saying what it is. It is added once: a
+  line that is already that import, anywhere in the file, is kept where it is.
+- **Project and private memory:** a write to either writes `.claude/rules/agents-memory.md` in
+  the project. It imports `.agents/memory.local/MEMORY.md` and `.agents/memory/MEMORY.md`, and
+  says which memory wins on the same subject: private over project over user, unless a user
+  entry is marked global (the index shows `global` after its type). Commit it with the
+  project memory; a clone without private memory skips that import. The file is generated,
+  and says so: a memory write replaces it when it differs, edits to it included. A `.claude` or `.claude/rules` folder, or the file
+  itself, that is a symbolic link is left alone.
+
+Claude Code itself gives no order between user and project instructions, so the order is
+written into the rules file, and the session follows it as an instruction, not as code. Claude
+agents don't read the rules file: each turn leaves it out with `claudeMdExcludes` in its
+`--settings`, because the agent's Memory section already lists the same entries, in that
+order. `openfleet chat` is your own session, so it keeps the file. A link that cannot be written
+leaves the memory written and the session without the import.
+
+### Writing memory
+
+Nothing is saved to memory without your answer, and workers never write it.
+
+- **Candidates.** A worker lists what should outlast its task in its result's `memory`: for
+  each, a title, the text to remember, a type (`preference`, `feedback`, `decision`, `fact`)
+  and your exact words as `source`. Its lead reads them. A lead, or the headless orchestrator,
+  also proposes from your corrections (the preference it infers from "make all the fonts like
+  this", with your words quoted) and from "remember ..." requests.
+- **Your answers.** Each question you answer on a decision card is proposed for you, a memory
+  card per question for the agent that asked: the question as title and `source`, your answer
+  as the text, type `decision`, topic `answers`, origin `owner, decision #N` (the question's
+  decision). A project's card recommends This project. No card is made for an answer that
+  memory would refuse (one that looks like a secret) or for a question an active entry already
+  answers. An entry you keep stops the question being asked again.
+- **Where it came from.** Each candidate has a `provenance`: `owner` (your words), `agent`
+  (an agent quoting you, or its own finding) or `untrusted` (an issue, PR, review, web page or
+  tool output). Only your answers to questions are `owner`: an agent may give `agent` or
+  `untrusted`, and `untrusted` is the default when it gives none. The card says which:
+  `From your words`, `<agent> quotes`, or `From untrusted text (…), check it`. An `agent`
+  label is only as honest as the agent that gives it, so check the quote. An untrusted card
+  carries no recommendation, so the text cannot argue for itself. Memory never writes
+  untrusted text without your answer, and an entry you keep from it has
+  `, from untrusted text` at the end of its origin. Claude Code's auto memory, read as
+  candidates, is `untrusted`.
+- **Your confirmation.** `propose_memory(title, body, type, source, topic, paths,
+  recommendation, provenance)` checks the entry as a write would (the topic name, no secrets,
+  a title, origin or `paths` on one line by any line break, U+2028 too, the provenance) and
+  records a [decision](#decisions) card of kind `memory` with four choices: **This project**
+  (`.agents/memory/`, committed), **All projects** (user memory), **Private**
+  (`.agents/memory.local/`) and **Don't remember**. Without a project, only **All projects** and
+  **Don't remember** are offered. Answer with the option's number or its name; other text is
+  refused, and the card stays open.
+- **The write.** Your answer writes the entry to the topic file it names, with `source` as
+  given and the origin `owner, decision #N, proposed by <agent>`. An active entry of the same
+  title in that location that says something else is superseded by it and linked
+  (`status: superseded by <file>#<id>`): it updates, it does not pile up. An entry that already
+  says the same is only marked validated again. A write the location refuses (an index past its
+  cap, a folder that is a link) leaves the card open with the reason.
+- The agent gets your answer as a message: `Answer: This project: saved as project memory
+  typography.md#fonts-are-inter (supersedes typography.md#fonts-are-geist).`, or `nothing was
+  saved`.
+
+### The daily log
+
+Each turn that ends done, of an agent in a project, adds a line to the project's daily log,
+`.agents/memory/log/YYYY-MM-DD.md` in its main checkout:
+
+```text
+# Memory log 2026-12-17
+
+- 14:03 fix-login-3f2a (worker, run 12): Fixed the login form; tests pass.
+- 14:10 lead-my-app (lead, run 13): compacted 48k -> 1k tokens; last turn: Sent the fix to review.
+```
+
+A turn gives its report's summary, or its answer's first line; a compaction gives its result
+and what the agent's last turn did, which the compaction takes out of its context. Each note
+is cut to 200 characters, and a note that looks like a secret is written as `(left out: it
+looks like it holds a secret)`. A run is logged once in a day's file (one ended again after
+midnight, by a later check, can appear in the next day's too). The folder holds a `.gitignore` of `*`,
+as private memory does: the log is raw notes nobody reviewed, so it stays out of git, and the
+memory files never read it as entries. A log that cannot be written (a folder that is a
+symbolic link) is noted in the service's output; the turn ends as usual.
+
+### The curator's memory candidates
+
+The [curator](concepts.md) turns the log and the task's reports into memory candidates
+([ADR 0010](adr/0010-curator-memory.md)). When it runs in a project, its system prompt ends
+with a `## Memory to consolidate` section: the latest 80 lines of today's log (only its task's
+agents' lines when it is in a task) and the `memory` candidates of its task's reports, a
+repeated one shown once with the agents that reported it, one an active entry already says
+left out. Its report (`curator.schema.json`) lists in `memory` the candidates worth keeping,
+one per lesson however often it came up, each with a `topic`, a `provenance` and a
+`recommendation`.
+
+The curator proposes nothing itself. When its turn ends done, each candidate becomes a
+`memory` card for the agent that started it (its lead, or the orchestrator), which gets your
+answer; the card reads `<curator> quotes`, and the entry's origin is
+`owner, decision #N, proposed by <curator>`. Left out, with a note in the curator's events: a
+candidate whose title an open card of the project already asks, one whose text an active entry
+already says, one a write would refuse (a secret, a bad topic), and a repeat within the report.
+A provenance other than `agent` is taken as `untrusted`, so its card carries no recommendation.
+A run is proposed once, also when the service checks it again. A curator with no parent
+proposes nothing.
+
 ## Turns and the queue
 
 - A message continues the agent's session (`claude --resume`, `codex exec resume`); the agent
@@ -108,6 +316,22 @@ on. Agents have no MCP tool to add or remove MCP servers: that is the owner's al
 - **`base`** (`--base`): the new worktree branches from that ref or agent's branch.
 - **`share_worktree_with`** (`--share`): the agent works in another agent's worktree (review,
   test, fix).
+- **`owned_paths`**: comma-separated paths relative to the agent's working directory
+  (`"src/api/,docs/api.md"`), for workers that share their lead's worktree: the agent's
+  Write, Edit, MultiEdit and NotebookEdit may change only these, and the lead keeps the shared
+  files. Enforced as it edits by a `PreToolUse` hook (`ownership_guard.py`), which refuses an
+  edit outside them with the reason, so the agent can ask its lead instead. Claude only: an
+  agent with owned paths cannot be created on or moved to another provider, and its turn
+  fails, without running, when Claude Code's hooks are disabled in the session. Such an agent
+  gets no memory writes from the loadout's `memory` key: its Write and Edit are for its owned
+  paths only, and, while it plans, for its plan file ([plans.md](plans.md#submitting)).
+  Limit: commands run through Bash are not checked. A role with `owns` (the packaged
+  `curator`) gives its agents owned paths without this option, which may then only narrow
+  them ([configuration.md](configuration.md#owned-paths)).
+- **`skills`**, **`skill_tags`**: comma-separated skill names (`"renderer-change,check"`) and
+  tags (`"ui,tests"`). An agent with owned paths or either of these gets only the skills of
+  its slice, at most 8, preloaded into its system prompt; the reply's `skills` lists them
+  ([skill routing](configuration.md#skill-routing)).
 - **`output_schema`**: the final answer follows a JSON Schema and is returned as `structured`
   data. Without one, `spawn_agent` and `send_message` use the role's schema (compact, fixed
   fields for worker, planner, reviewer, tester; prose for the lead roles); `freeform: true`
@@ -141,6 +365,14 @@ running.
   a notification, and `wait_for_agents` marks a result already received in a notification as
   `already_delivered`. `wait_for_agents` returns early when a message has arrived for the
   caller, and refuses to wait for the caller itself or an agent above it.
+- Each reported agent that sent or received [messages](#messages) during the reported work
+  (from its oldest reported turn on) carries a digest, `messages`: `sent`, `received`,
+  `blocking` (how many it sent were blocking), `contract_ids` (its contract messages, up to 20,
+  the rest counted in `contract_more`) and `blocking_budget_spent` once it has sent all its
+  blocking messages. The digest counts against the agent's 4000 characters. Every one of these
+  messages is written in full to `messages.md` in the notification turn's log directory, named
+  in `messages_log`. A lead whose task's workflow sets `messaging.digest: false` gets no
+  digests, only `messages_log`.
 
 ## Task board
 
@@ -190,18 +422,54 @@ any. A decision withdrawn by anyone other than its agent notes who did it, and t
 a message (`Decision #12 — <question>` and `Withdrawn by <who>: no answer will come.`) unless
 it is archived. The interactive session asks you directly instead of recording decisions.
 
+Several questions go on one card: `request_decision(..., more=[{question, options,
+recommendation}, …])` adds up to 5 more, each with the same limits, and no question twice.
+You answer every question of a card at once (an option number or free text each), and the
+agent gets one message, so one turn:
+
+```text
+Decision #12
+1. Which database?
+Answer: postgres
+2. Which port?
+Answer: 8080
+```
+
+A question you have answered before in the same project is not asked again: when an agent's
+question matches an answered one (ignoring case, spacing and the closing punctuation), it is
+left off the card, and `request_decision` replies with `already_answered`: for each such
+question the decision it was answered in, the question and your answer. Memory counts too:
+an active entry of the project's private, project or user memory whose `source` is the same
+question answers it (an answer you kept, [Writing memory](#writing-memory)), and the reply
+names that entry in `memory` (`project memory answers.md#which-database`); its `decision` is
+the one named in the entry's origin, or null. When every question was answered before,
+nothing is recorded and the reply has no `decision_id`. A lead's
+`## Workflow` section lists the project's last 10 answers, so it can check them before it
+asks ([workflows.md](workflows.md#gates)). Plan reviews and memory cards
+([Writing memory](#writing-memory)) are not compared.
+
 A refused tool call (here: someone else's decision, one already closed) returns an error with
 the reason, `Error executing tool withdraw_decision: you have no decision #12`.
 
 Open decisions from all projects are listed in one place: the dashboard's question-mark button
 (with their number) opens the **Decisions** window (project, agent, question, options,
-recommendation, age); on the command line:
+recommendation, age; a card shows each question with an answer field of its own, its options
+fill that field in, and one button sends them all); on the command line:
 
 ```sh
 openfleet decisions            # open decisions; --all includes closed ones
 openfleet decide 12 2          # option 2
 openfleet decide 12 "Use Postgres"
+openfleet decide 13 2 8080     # a card of two questions: one answer each, in order
 ```
+
+Each open decision the service lists (`/api/decisions` and the live state) also says what
+happens until you answer it, in `without_answer`:
+
+- A plan review: the agent stays in plan mode and changes nothing.
+- A memory card: nothing is remembered.
+- A question: the agent waits for your answer. If its task's workflow has `gates.questions:
+  assume`, it goes on with its own assumption instead, and your answer reaches it as a message.
 
 The answer reaches the agent as an ordinary message from you (`Decision #12 — <question>` and
 `Answer: <answer>`) and closes the decision; a closed decision takes no further answer. The
@@ -209,6 +477,42 @@ message restores an archived agent; if the agent was deleted, the decision close
 answer, with a note. Removing a project deletes all of its decisions, open and closed. A
 waiting decision also triggers a desktop notification (see
 [configuration.md](configuration.md#desktop-notifications-desktop_notifications)).
+
+An agent started with `plan` asks for a plan review the same way: a decision whose options
+are `Approve`, `Approve with my edits` and `Keep planning`, answered with `openfleet decide`
+([plans.md](plans.md)).
+
+### Questions from a team
+
+Only the orchestrator and the leads ask you. Every other agent of a task asks up its team:
+its `## Workflow` section tells it to check its memory and `.knowledge/` first, then to ask
+its lead (its parent, if that is not the lead) with one blocking `post_message`, and, as the
+workflow's `gates.questions` says, to end its turn and wait for the answer (`wait`) or go on
+with a stated assumption and name it in its result (`assume`).
+
+The lead answers what it can. A question only you can answer it forwards with
+`request_decision(..., for_message=<the message's id>)`, which takes a message a team member
+sent the lead. Your answer reaches the lead as usual, with a last line
+`Passed on to <agent> (its message <id>).`, and the agent that asked as a blocking message
+from the lead, which starts its turn:
+
+```text
+The owner's answer to your message 7:
+Decision #12 — Should the login page remember the user?
+Answer: yes
+```
+
+If that agent was removed meanwhile, only the lead gets the answer. If the decision is
+withdrawn instead (by you, the lead or the orchestrator, or because the lead is removed), the
+agent that asked is told in the same way, so that it asks again or goes on rather than waiting:
+
+```text
+Your message 7 went to the owner as decision #12, which was withdrawn: no answer will come from the owner. Ask again, or go on with a stated assumption.
+```
+
+With the lead removed, that comes as a plain message; an archived agent is not woken for it.
+A forwarded question you answered before records no decision: the lead gets your earlier
+answer in `already_answered` and passes it on itself.
 
 ## Archiving
 

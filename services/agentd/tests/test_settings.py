@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from fakeprovider import FakeClaude, claude_runs
 from starlette.testclient import TestClient
+from test_interfaces import option
+from typer.testing import CliRunner
 
-from agentd import providers, roles, settings
+from agentd import cli, config, providers, roles, settings
 from agentd.models import Agent
 from agentd.providers import RunContext, claude, codex, get
 from agentd.service import Orchestrator, OrchestratorError
@@ -29,11 +33,11 @@ def test_each_tier_gets_its_own_model_and_effort(orch: Orchestrator, project: st
     lead = orch.lead(project)
     orch.send(lead.id, "WHOAMI")
     worker, _ = orch.spawn(project, "WHOAMI", worktree=False)
-    reviewer, _ = orch.spawn(project, "WHOAMI", role="reviewer")
+    tester, _ = orch.spawn(project, "WHOAMI", role="tester")
 
     assert answer(orch, lead.id) == "fake-large/high"
     assert answer(orch, worker.id) == "fake-small/low"
-    assert answer(orch, reviewer.id) == "fake-small/low"
+    assert answer(orch, tester.id) == "fake-small/low"
 
 
 def test_project_overrides_global_and_an_explicit_value_overrides_both(
@@ -57,7 +61,7 @@ def test_a_changed_setting_applies_to_an_existing_agents_next_turn(
     orch.send(agent.id, "WHOAMI")
 
     assert (before, answer(orch, agent.id)) == ("None/None", "fake-large/None")
-    assert orch.effective(agent) == {"model": "fake-large", "effort": None}
+    assert orch.effective(agent) == {"model": "fake-large", "effort": None, "advisor": None}
 
 
 def test_invalid_settings_are_rejected(orch: Orchestrator, project: str) -> None:
@@ -161,6 +165,26 @@ def test_providers_pass_model_and_effort_to_their_cli(tmp_path: Path) -> None:
     assert codex[codex.index("-m") + 1] == "m1" and 'model_reasoning_effort="high"' in codex
 
 
+def test_only_claude_gets_the_advisor(tmp_path: Path) -> None:
+    agent = Agent(id="a", project="p", name="a", role="worker", provider="x", cwd="/w")
+    ctx = RunContext(
+        agent=agent,
+        prompt="p",
+        system_prompt="",
+        scratch=tmp_path,
+        model="m1",
+        mcp_config=tmp_path / "mcp.json",
+    )
+    advised = replace(ctx, advisor="opus")
+
+    with_advisor = get("claude").invocation(advised).argv
+
+    assert with_advisor[with_advisor.index("--advisor") + 1] == "opus"
+    assert "--advisor" not in get("claude").invocation(ctx).argv
+    for name in ("codex", "opencode"):
+        assert "opus" not in get(name).invocation(advised).argv, name
+
+
 def test_view_shows_the_effective_model_and_effort_and_keeps_overrides_apart(
     orch: Orchestrator, project: str
 ) -> None:
@@ -223,3 +247,231 @@ def test_a_roles_model_applies_only_to_its_providers_agents(
     claude_agent = orch.agent(agent.id)
     claude_agent.provider = "claude"
     assert settings.resolve(orch.store, claude_agent, on_claude)["model"] == "sonnet"
+
+
+def test_a_roles_model_effort_and_advisor_win_over_the_tier_settings(
+    orch: Orchestrator, project: str
+) -> None:
+    orch.update_settings({"worker": {"fake": {"model": "fake-small", "effort": "low"}}})
+    orch.update_settings({"worker": {"fake": {"model": "fake-large"}}}, project)
+    agent = orch.create_agent(project, worktree=False)
+    full = roles.Role("coder", "Code.", model="sonnet", effort="high", advisor="opus")
+    model_only = roles.Role("coder", "Code.", model="sonnet")
+    elsewhere = roles.Role("coder", "Code.", provider="claude", model="sonnet", advisor="opus")
+    explicit = orch.create_agent(project, worktree=False, model="mine")
+
+    assert settings.resolve(orch.store, agent, full) == {
+        "model": "sonnet",
+        "effort": "high",
+        "advisor": "opus",
+    }
+    assert settings.resolve(orch.store, agent, model_only) == {
+        "model": "sonnet",
+        "effort": "low",  # the role names no effort: the tier's
+        "advisor": None,
+    }
+    assert settings.resolve(orch.store, agent, elsewhere) == {
+        "model": "fake-large",
+        "effort": "low",
+        "advisor": None,
+    }
+    assert settings.resolve(orch.store, explicit, full)["model"] == "mine"
+
+
+def test_a_role_file_sets_the_model_and_the_advisor_on_claudes_command_line(
+    orch: Orchestrator, project: str, repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(
+        "ORCH_PROVIDERS", "fake=fakeprovider:FakeProvider,claude=fakeprovider:FakeClaude"
+    )
+    monkeypatch.setitem(providers.PROVIDERS, "claude", FakeClaude())
+    orch.update_settings({"worker": {"claude": {"model": "haiku"}}})
+    role_dir = repo / ".orch" / "roles"
+    role_dir.mkdir(parents=True)
+    (role_dir / "coder.md").write_text(
+        "---\nprovider: claude\nmodel: sonnet\nadvisor: opus\n---\nCode.\n"
+    )
+    advised, advised_run = orch.spawn(project, "hi", role="coder", worktree=False)
+    plain, plain_run = orch.spawn(project, "hi", provider="claude", worktree=False)
+    orch.wait([advised.id, plain.id], timeout=60)
+
+    (seen,) = claude_runs(config.run_dir(advised_run.id))
+    (unadvised,) = claude_runs(config.run_dir(plain_run.id))
+
+    assert (option(seen["argv"], "--model"), option(seen["argv"], "--advisor")) == (
+        "sonnet",
+        "opus",
+    )
+    assert option(unadvised["argv"], "--model") == "haiku"
+    assert "--advisor" not in unadvised["argv"]
+    assert orch.effective(orch.agent(advised.id))["advisor"] == "opus"
+
+
+def test_the_default_roles_have_their_models_and_tools() -> None:
+    def picked(name: str) -> tuple:
+        role = roles.load(name)
+        return role.provider, role.model, role.loadout.get("tools")
+
+    assert picked("explorer") == ("claude", "haiku", "Bash,Read,Glob,Grep")
+    assert picked("test-runner") == ("claude", "haiku", "Bash,Read,Glob,Grep")
+    assert picked("reviewer") == ("claude", "sonnet", "Bash,Read,Glob,Grep")
+    assert picked("curator") == ("claude", "sonnet", "Read,Edit,Write,Glob,Grep")
+    assert ".knowledge/" in roles.load("curator").prompt
+    assert not roles.load("explorer").worktree
+    for name in ("worker", "lead", "tester", "planner", "orchestrator"):
+        assert roles.load(name).model is None  # the tier settings decide, as before
+
+
+def test_role_models_sit_between_the_agent_and_the_role_file(
+    orch: Orchestrator, project: str
+) -> None:
+    orch.update_settings({"worker": {"fake": {"model": "tier", "effort": "low"}}})
+    orch.update_settings(
+        {settings.ROLE_MODELS: {"coder": {"fake": {"model": "global", "effort": "low"}}}}
+    )
+    orch.update_settings({settings.ROLE_MODELS: {"coder": {"fake": {"model": "here"}}}}, project)
+    agent = orch.create_agent(project, worktree=False)
+    explicit = orch.create_agent(project, worktree=False, model="mine")
+    coder = roles.Role("coder", "Code.", model="file", effort="high", advisor="opus")
+    other = roles.Role("other", "Other.", model="file")
+
+    assert settings.resolve(orch.store, agent, coder) == {
+        "model": "here",  # the project's role setting
+        "effort": "low",  # the global role setting, over the role file's
+        "advisor": "opus",  # no role setting names one: the role file's
+    }
+    assert settings.resolve(orch.store, explicit, coder)["model"] == "mine"
+    assert settings.resolve(orch.store, agent, other)["model"] == "file"
+    orch.store.set_settings(project, {})
+    assert settings.resolve(orch.store, agent, coder)["model"] == "global"
+
+
+def test_role_models_apply_per_provider_and_set_claudes_advisor(
+    orch: Orchestrator, project: str
+) -> None:
+    orch.update_settings(
+        {
+            settings.ROLE_MODELS: {
+                "coder": {"claude": {"model": "sonnet", "advisor": "opus"}, "fake": {}}
+            }
+        }
+    )
+    agent = orch.create_agent(project, worktree=False)
+    claude_agent = replace(agent, provider="claude")
+    coder = roles.Role("coder", "Code.", model="file")
+
+    assert orch.settings()[settings.ROLE_MODELS] == {
+        "coder": {"claude": {"model": "sonnet", "advisor": "opus"}}
+    }
+    assert settings.resolve(orch.store, agent, coder) == {
+        "model": "file",
+        "effort": None,
+        "advisor": None,
+    }
+    assert settings.resolve(orch.store, claude_agent, coder) == {
+        "model": "sonnet",
+        "effort": None,
+        "advisor": "opus",
+    }
+
+
+def test_a_tasks_workflow_role_wins_over_role_models(orch: Orchestrator, project: str) -> None:
+    orch.update_settings(
+        {settings.ROLE_MODELS: {"worker": {"claude": {"model": "haiku", "effort": "low"}}}}
+    )
+    agent = replace(orch.create_agent(project, worktree=False), provider="claude")
+    from_workflow = roles.Role("worker", "Work.", model="sonnet", workflow="default")
+
+    assert settings.resolve(orch.store, agent, from_workflow) == {
+        "model": "sonnet",
+        "effort": "low",  # the workflow names none: the role setting's
+        "advisor": None,
+    }
+
+
+def test_invalid_role_models_are_rejected(orch: Orchestrator) -> None:
+    for value, error in (
+        ([], "role_models must be an object"),
+        ({" ": {"fake": {"model": "m"}}}, "role names must be non-empty"),
+        ({"coder": "sonnet"}, "role_models.coder must be an object of providers"),
+        ({"coder": {"nope": {"model": "m"}}}, "nope"),
+        ({"coder": {"fake": {"effort": "extreme"}}}, "role_models.coder/fake: fake has no effort"),
+        ({"coder": {"fake": {"model": "-x"}}}, "role_models.coder/fake: model '-x'"),
+        ({"coder": {"fake": {"advisor": "opus"}}}, "only Claude has an advisor"),
+        ({"coder": {"claude": {"advisor": "two words"}}}, "advisor 'two words' must be one word"),
+    ):
+        with pytest.raises(OrchestratorError, match=error):
+            orch.update_settings({settings.ROLE_MODELS: value})
+    assert orch.settings() == {}
+
+
+def test_role_models_are_kept_when_a_request_does_not_name_them(
+    orch: Orchestrator, project: str
+) -> None:
+    per_role = {"coder": {"fake": {"model": "m"}}}
+    orch.update_settings({settings.ROLE_MODELS: per_role})
+    orch.update_settings({settings.ROLE_MODELS: per_role}, project)
+
+    orch.update_settings({"worker": {"fake": {"model": "n"}}})
+    orch.update_settings({"lead": {"fake": {"effort": "high"}}}, project)
+    assert orch.settings()[settings.ROLE_MODELS] == per_role
+    assert orch.settings(project)[settings.ROLE_MODELS] == per_role
+
+    orch.update_settings({settings.ROLE_MODELS: {"coder": {"fake": {"model": ""}}}})
+    assert settings.ROLE_MODELS not in orch.settings()
+
+
+def test_an_unreadable_stored_role_models_value_is_ignored(
+    orch: Orchestrator, project: str
+) -> None:
+    """A value written by another version must not fail every turn."""
+    orch.store.set_settings("", {settings.ROLE_MODELS: {"coder": ["sonnet"], "other": 3}})
+    agent = orch.create_agent(project, worktree=False)
+
+    assert settings.resolve(orch.store, agent, roles.Role("coder", "Code.", model="f")) == {
+        "model": "f",
+        "effort": None,
+        "advisor": None,
+    }
+
+
+def test_config_set_role_writes_role_models_and_show_lists_them(
+    orch: Orchestrator, project: str
+) -> None:
+    runner = CliRunner()
+    first = runner.invoke(
+        cli.app,
+        ["config", "set", "--role", "coder", "--provider", "claude", "--model", "sonnet",
+         "--effort", "high", "--advisor", "opus"],
+    )  # fmt: skip
+    in_project = runner.invoke(
+        cli.app,
+        ["config", "set", "--role", "coder", "--provider", "fake", "--model", "m", "-p", project],
+    )  # fmt: skip
+    cleared = runner.invoke(cli.app, ["config", "set", "--role", "coder", "--advisor", ""])
+    both = runner.invoke(cli.app, ["config", "set", "worker", "--role", "coder"])
+    neither = runner.invoke(cli.app, ["config", "set", "--model", "m"])
+    advisor_on_tier = runner.invoke(cli.app, ["config", "set", "worker", "--advisor", "opus"])
+
+    assert first.exit_code == 0, first.output
+    assert "coder" in first.output and "advisor=opus" in first.output
+    assert in_project.exit_code == 0 and "coder" in in_project.output
+    assert cleared.exit_code == 0
+    assert orch.settings()[settings.ROLE_MODELS] == {
+        "coder": {"claude": {"model": "sonnet", "effort": "high"}}
+    }
+    assert orch.settings(project)[settings.ROLE_MODELS] == {"coder": {"fake": {"model": "m"}}}
+    assert both.exit_code == 1 and "a tier or --role, not both" in both.output
+    assert neither.exit_code == 1 and "a tier or --role" in neither.output
+    assert advisor_on_tier.exit_code == 1 and "--advisor needs --role" in advisor_on_tier.output
+
+
+def test_the_settings_dialog_has_a_per_role_tab(orch: Orchestrator) -> None:
+    script = (Path(settings.__file__).parent / "web" / "static" / "app.js").read_text()
+    client = TestClient(app, base_url="http://localhost")
+
+    state = client.get("/api/state").json()
+
+    assert state["role_models_key"] == settings.ROLE_MODELS
+    assert state["advisor_providers"] == [settings.ADVISOR_PROVIDER]
+    assert "add('roles', roleModelsBox(" in script  # its behaviour: test_dashboard_providers.py

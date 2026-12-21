@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 from fakeprovider import FakeClaude, claude_runs
 from test_interfaces import option
+from test_tool_search import RULES_SETTINGS
 
 from agentd import capabilities, config, providers, runner
 from agentd.loadout import Loadout
@@ -92,6 +93,7 @@ def test_a_worker_with_a_stdio_and_an_http_server(tmp_path: Path) -> None:
     assert invocation.argv == [
         "claude", "-p", "--output-format", "stream-json", "--verbose",
         "--resume", "sid", "--permission-mode", "auto",
+        "--settings", RULES_SETTINGS,
         "--tools", "Bash,Read,Edit,Write,Glob,Grep,ToolSearch",
         "--strict-mcp-config", "--setting-sources", "project,local",
         "--disable-slash-commands", "--append-system-prompt", "ROLE",
@@ -111,6 +113,7 @@ def test_a_lead_gets_its_own_server_in_the_same_file(tmp_path: Path) -> None:
     assert invocation.argv == [
         "claude", "-p", "--output-format", "stream-json", "--verbose",
         "--resume", "sid", "--permission-mode", "auto",
+        "--settings", RULES_SETTINGS,
         "--tools", "Bash,Read,Glob,Grep,ToolSearch",
         "--strict-mcp-config", "--setting-sources", "project,local",
         "--disable-slash-commands", "--append-system-prompt", "ROLE",
@@ -384,6 +387,23 @@ def record(orch: Orchestrator, run_id: int) -> dict:
     return json.loads(orch.store.meta(run_id).capabilities)
 
 
+WORKER_ALLOWED = (
+    "mcp__orch__post_message,mcp__orch__read_inbox,mcp__orch__list_team,mcp__orch__memory_read"
+)
+
+
+def brought(config_: dict) -> dict:
+    """A turn's MCP configuration without openfleet's own server, which every turn has."""
+    assert "orch" in config_["mcpServers"]
+    return {"mcpServers": {k: v for k, v in config_["mcpServers"].items() if k != "orch"}}
+
+
+def own_only(seen: dict) -> bool:
+    """The turn had openfleet's own server only, on the command line (no file)."""
+    inline = json.loads(option(seen["argv"], "--mcp-config"))
+    return list(inline["mcpServers"]) == ["orch"] and "config_path" not in seen
+
+
 def last_statuses(view: dict) -> dict:
     return {
         item["name"]: item["last_status"]
@@ -405,12 +425,12 @@ def test_a_worker_turn_gets_the_file_and_records_the_statuses(
     (seen,) = claude_runs(config.run_dir(run.id))
     path = str(config.mcp_config_file(run.id))
     assert "--strict-mcp-config" in seen["argv"]
-    assert seen["argv"][-2:] == ["--mcp-config", path]
+    assert option(seen["argv"], "--mcp-config") == path
     assert seen["config_path"] == path
-    assert seen["config"] == {"mcpServers": {"docs-db": DOCS_DB, "remote-docs": REMOTE}}
+    assert brought(seen["config"]) == {"mcpServers": {"docs-db": DOCS_DB, "remote-docs": REMOTE}}
     assert (seen["mode"], seen["dir_mode"]) == ("0o600", "0o700")
     assert "ToolSearch" in option(seen["argv"], "--tools").split(",")
-    assert "--allowedTools" not in seen["argv"]  # the permission mode decides each call
+    assert option(seen["argv"], "--allowedTools") == WORKER_ALLOWED  # its own tools only
     # The file never held a value; the CLI got them in its environment.
     assert "postgres" not in json.dumps(seen["config"]) and seen["env"]["DOCS_DB_URL"]
     assert not Path(path).exists()
@@ -480,7 +500,7 @@ def test_a_server_whose_variable_is_not_set_is_skipped_with_a_note(
     view = finished(orch, agent.id)
 
     (seen,) = claude_runs(config.run_dir(run.id))
-    assert seen["config"] == {"mcpServers": {"remote-docs": REMOTE}}
+    assert brought(seen["config"]) == {"mcpServers": {"remote-docs": REMOTE}}
     assert record(orch, run.id) == {
         "on": ["mcp:remote-docs"],
         "skipped": {"mcp:docs-db": "DOCS_DB_URL is not set"},
@@ -528,7 +548,7 @@ def test_all_servers_skipped_runs_the_turn_without_them(
 
     assert orch.store.get_run(run.id).status is RunStatus.DONE
     (seen,) = claude_runs(config.run_dir(run.id))
-    assert "--mcp-config" not in seen["argv"] and "config_path" not in seen
+    assert own_only(seen)
     assert option(seen["argv"], "--tools") == "Bash,Read,Edit,Write,Glob,Grep"  # no ToolSearch
     assert record(orch, run.id)["mcp"] == {
         "docs-db": "skipped: DOCS_DB_URL is not set",
@@ -556,7 +576,7 @@ def test_a_turn_without_servers_records_as_before(
     finished(orch, agent.id)
 
     (seen,) = claude_runs(config.run_dir(run.id))
-    assert "--mcp-config" not in seen["argv"]
+    assert own_only(seen)
     assert record(orch, run.id) == {"on": [], "skipped": {}}
     assert not config.private_dir().exists() or list(config.private_dir().iterdir()) == []
 
@@ -571,7 +591,7 @@ def test_a_compaction_turn_gets_the_servers_too(orch: Orchestrator, claude_turns
     (seen,) = claude_runs(config.run_dir(compaction.id))
     assert seen["prompt"].startswith("/compact")
     assert "--resume" in seen["argv"] and "--disable-slash-commands" not in seen["argv"]
-    assert list(seen["config"]["mcpServers"]) == ["docs-db", "remote-docs"]
+    assert list(seen["config"]["mcpServers"]) == ["orch", "docs-db", "remote-docs"]
     assert not config.mcp_config_file(compaction.id).exists()
 
 
@@ -588,9 +608,9 @@ def test_a_server_off_or_removed_is_gone_from_the_next_turn(
     view = finished(orch, agent.id)
 
     runs = [claude_runs(config.run_dir(run.id))[0] for run in (first, second, third)]
-    assert list(runs[0]["config"]["mcpServers"]) == ["docs-db", "remote-docs"]
-    assert runs[1]["config"] == {"mcpServers": {"docs-db": DOCS_DB}}
-    assert "--resume" in runs[2]["argv"] and "--mcp-config" not in runs[2]["argv"]
+    assert list(runs[0]["config"]["mcpServers"]) == ["orch", "docs-db", "remote-docs"]
+    assert brought(runs[1]["config"]) == {"mcpServers": {"docs-db": DOCS_DB}}
+    assert "--resume" in runs[2]["argv"] and own_only(runs[2])
     assert "ToolSearch" not in option(runs[2]["argv"], "--tools")
     assert record(orch, third.id) == {"on": [], "skipped": {}}
     assert last_statuses(view) == {"mcp:remote-docs": None}  # off; docs-db no longer exists

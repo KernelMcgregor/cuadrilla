@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from conftest import SLOW_START_SECONDS
 
+from agentd import memory
 from agentd.loadout import Loadout
 from agentd.models import Agent, Event, Usage
 from agentd.providers import McpServer, RunContext, claude, get, kit
@@ -215,6 +216,7 @@ def loadout_context(tmp_path: Path, loadout: Loadout, lead: bool, **agent_fields
     ctx.loadout = loadout
     if lead:
         ctx.mcp = McpServer("py", ["-m", "x"], {"ORCH_AGENT_ID": "a-1"})
+        ctx.lead = True
     return ctx
 
 
@@ -273,6 +275,36 @@ def test_codex_ignores_the_user_config_on_fresh_and_resumed_turns(
         assert "--tools" not in argv and "--strict-mcp-config" not in argv  # Claude-only keys
 
 
+MESSAGING = ("post_message", "read_inbox", "list_team", "memory_read")
+
+
+def own_server_context(tmp_path: Path, lead: bool) -> RunContext:
+    ctx = loadout_context(tmp_path, LEAD_LOADOUT if lead else WORKER_LOADOUT, True)
+    ctx.lead = lead
+    return ctx
+
+
+def test_claude_allows_a_worker_only_the_messaging_tools(tmp_path: Path) -> None:
+    worker = get("claude").invocation(own_server_context(tmp_path, lead=False)).argv
+    lead = get("claude").invocation(own_server_context(tmp_path, lead=True)).argv
+
+    assert kit.MESSAGING_TOOLS == MESSAGING
+    assert worker[worker.index("--allowedTools") + 1] == ",".join(
+        f"mcp__orch__{name}" for name in MESSAGING
+    )
+    assert json.loads(worker[worker.index("--mcp-config") + 1])["mcpServers"]["orch"]
+    assert lead[lead.index("--allowedTools") + 1] == "mcp__orch"
+
+
+def test_codex_enables_a_worker_only_the_messaging_tools(tmp_path: Path) -> None:
+    worker = get("codex").invocation(own_server_context(tmp_path, lead=False)).argv
+    lead = get("codex").invocation(own_server_context(tmp_path, lead=True)).argv
+
+    enabled = f"mcp_servers.orch.enabled_tools={json.dumps(list(MESSAGING))}"
+    assert enabled in worker and 'mcp_servers.orch.command="py"' in worker
+    assert not any("enabled_tools" in arg for arg in lead)
+
+
 def test_codex_puts_the_loadout_options_after_the_resumed_thread(tmp_path: Path) -> None:
     argv = (
         get("codex")
@@ -315,8 +347,30 @@ def test_claude_memory_adds_write_and_edit_behind_the_guard_on_every_turn(
     assert message["message"]["content"] == [{"type": "text", "text": "do it"}]
     # Without memory: as before, nothing waits for a canary.
     assert plain.canary is None and plain.stdin == "do it"
-    assert "--settings" not in plain.argv and "--input-format" not in plain.argv
+    assert "hooks" not in settings_of(plain.argv) and "--input-format" not in plain.argv
     assert plain.argv[plain.argv.index("--tools") + 1] == "Bash,Read,Glob,Grep"
+
+
+def settings_of(argv: list[str]) -> dict:
+    assert argv.count("--settings") == 1
+    return json.loads(argv[argv.index("--settings") + 1])
+
+
+def test_an_agent_turn_leaves_out_the_memory_rules_file(tmp_path: Path) -> None:
+    provider = get("claude")
+    keeper = replace(LEAD_LOADOUT, memory=True)
+
+    plain = provider.invocation(context(tmp_path)).argv
+    guarded = provider.invocation(loadout_context(tmp_path, keeper, True)).argv
+    resumed = provider.invocation(context(tmp_path, session_id="sid")).argv
+
+    # Its Memory section has the same entries, with the precedence applied in code.
+    for argv in (plain, guarded, resumed):
+        assert settings_of(argv)["claudeMdExcludes"] == ["**/.claude/rules/agents-memory.md"]
+    assert settings_of(guarded)["hooks"]["PreToolUse"]  # next to the guards, in one settings
+    assert memory.RULES.as_posix() == claude.MEMORY_RULES
+    # openfleet chat is a person's own session, with no Memory section: it keeps the file.
+    assert "--settings" not in loadout_flags(LEAD_LOADOUT)
 
 
 def test_claude_memory_needs_a_canary(tmp_path: Path) -> None:
@@ -334,7 +388,7 @@ def test_claude_memory_leaves_tools_that_already_write_alone(tmp_path: Path) -> 
     ).argv
     default = claude.invocation(loadout_context(tmp_path, Loadout(memory=True), False)).argv
 
-    assert "--settings" not in worker and "--settings" not in default
+    assert "hooks" not in settings_of(worker) and "hooks" not in settings_of(default)
     assert worker[worker.index("--tools") + 1] == "Bash,Read,Edit,Write,Glob,Grep"
     assert "--tools" not in default
 

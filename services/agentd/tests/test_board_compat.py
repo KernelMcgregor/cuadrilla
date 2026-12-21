@@ -30,14 +30,31 @@ ORCHESTRATOR_TEXT_CHARS = 1730 + 364
 LEAD_EXTRA_CHARS: dict[str, int] = {}
 LEAD_EXTRA_CHARS["list_board"] = 64  # P3: `live`
 # 140 until the capabilities (6 left), raised by what they need beyond that (164 - 6), and
-# by what withdrawing others' decisions (11) and deleting a board item (258) need.
-LEAD_EXTRA_BUDGET = 298 + 11 + 258
+# by what withdrawing others' decisions (11), deleting a board item (258) and owned paths
+# (157) need, by the messaging tools every agent gets (837), by skill routing (226) and by
+# plan review (492), by memory_read, which every agent gets (363), by question cards (174),
+# by forwarding a team member's question (112), by choosing a lead's workflow (101), by
+# proposing memory (534), by recording the task's estimate (247) and by memory provenance (118).
+LEAD_EXTRA_BUDGET = 298 + 11 + 258 + 157 + 837 + 226 + 492 + 363 + 174 + 112 + 101 + 534 + 247 + 118
 LEAD_EXTRA_CHARS["request_decision"] = 64  # P5: `item`
+LEAD_EXTRA_CHARS["request_decision"] += 174  # `more`: the other questions of a card
+LEAD_EXTRA_CHARS["request_decision"] += 112  # `for_message`: a team question forwarded
 LEAD_EXTRA_CHARS["spawn_agent"] = 6  # provider choice: the role's default
 LEAD_EXTRA_CHARS["spawn_agent"] += 94  # `capabilities`, and how to add and drop one
+LEAD_EXTRA_CHARS["spawn_agent"] += 157  # `owned_paths`: the paths a worker may edit
+LEAD_EXTRA_CHARS["spawn_agent"] += 226  # `skills` and `skill_tags`: a sub-agent's skills
+LEAD_EXTRA_CHARS["spawn_agent"] += 99  # `plan`: the worker plans first, its lead reviews
+LEAD_EXTRA_CHARS["spawn_agent"] += 101  # `workflow`: a new lead's, and its default
+LEAD_EXTRA_CHARS["review_plan"] = 393  # the whole tool, as listed
 LEAD_EXTRA_CHARS["send_message"] = 70  # `capabilities`, and that it stays
 LEAD_EXTRA_CHARS["withdraw_decision"] = 11  # whose decisions a lead withdraws
 LEAD_EXTRA_CHARS["delete_board_item"] = 258  # the whole tool, as listed
+LEAD_EXTRA_CHARS["propose_memory"] = 534  # the whole tool, as listed
+LEAD_EXTRA_CHARS["propose_memory"] += 118  # `provenance`: where the text came from (#58)
+LEAD_EXTRA_CHARS["set_task_estimate"] = 247  # the whole tool, as listed
+# The messaging tools, whole, as listed: all a worker's listing holds.
+MESSAGING_CHARS = {"post_message": 514, "read_inbox": 153, "list_team": 168, "memory_read": 363}
+LEAD_EXTRA_CHARS.update(MESSAGING_CHARS)
 # Master's add_project and ask_project_lead as listed (560 + 712): only the orchestrator gets
 # them since the provider choice (they always refused other agents). Taken off master's
 # listing, not off what is new: the budget above still limits what every agent pays.
@@ -97,6 +114,8 @@ def removed_for(agent_id: str | None, monkeypatch: pytest.MonkeyPatch) -> list[s
     removed: list[str] = []
     monkeypatch.setattr(mcp_server.server, "run", lambda *args, **kwargs: None)
     monkeypatch.setattr(mcp_server.server, "remove_tool", removed.append)
+    lowlevel = mcp_server.server._lowlevel_server
+    monkeypatch.setattr(lowlevel, "instructions", lowlevel.instructions)  # main may set them
     if agent_id:
         monkeypatch.setenv("ORCH_AGENT_ID", agent_id)
     else:
@@ -110,12 +129,17 @@ def chars(tools: list[dict[str, Any]]) -> int:
 
 
 @pytest.mark.parametrize(
-    ("caller", "extra"),
-    [("lead-1234", 0), ("w-5678", 0), ("orchestrator", ORCHESTRATOR_EXTRA_CHARS)],
+    ("role", "extra"),
+    [("lead", 0), ("sub-lead", 0), ("orchestrator", ORCHESTRATOR_EXTRA_CHARS)],
 )
 def test_the_tool_listing_costs_a_lead_only_its_budget(
-    caller: str, extra: int, monkeypatch: pytest.MonkeyPatch
+    orch: Orchestrator, project: str, role: str, extra: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    caller = ORCHESTRATOR_ID
+    if role != "orchestrator":
+        caller = lead(orch, project)
+        if role == "sub-lead":
+            caller = lead(orch, project, "sub", parent=caller)
     removed = removed_for(caller, monkeypatch)
     seen = [tool for tool in listing() if tool["name"] not in removed]
     lead_extra = sum(LEAD_EXTRA_CHARS.values())
@@ -130,6 +154,18 @@ def test_the_tool_listing_costs_a_lead_only_its_budget(
         text = sum(len(t["description"]) + len(json.dumps(t["inputSchema"])) for t in only)
         listed = [tool for tool in only if tool["name"] in ("dispatch_board", "remove_project")]
         assert text <= ORCHESTRATOR_TEXT_CHARS and all("outputSchema" not in t for t in listed)
+
+
+def test_a_worker_pays_only_for_the_messaging_tools(
+    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    worker = orch.create_agent(project, name="w", worktree=False, parent_id=lead(orch, project))
+    removed = removed_for(worker.id, monkeypatch)
+    seen = [tool for tool in listing() if tool["name"] not in removed]
+
+    assert {tool["name"] for tool in seen} == set(mcp_server.MESSAGING_TOOLS)
+    assert {tool["name"]: len(json.dumps(tool)) for tool in seen} == MESSAGING_CHARS
+    assert all("outputSchema" not in tool for tool in seen)
 
 
 def test_the_interactive_session_sees_what_the_orchestrator_sees(

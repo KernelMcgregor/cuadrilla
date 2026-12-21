@@ -102,6 +102,7 @@ def test_a_worker_without_a_capability_runs_exactly_as_before(tmp_path: Path) ->
         assert invocation.argv == [
             "claude", "-p", "--output-format", "stream-json", "--verbose",
             "--resume", "sid", "--permission-mode", "auto",
+            "--settings", RULES_SETTINGS,
             "--tools", "Bash,Read,Edit,Write,Glob,Grep",
             "--strict-mcp-config", "--setting-sources", "project,local",
             "--disable-slash-commands", "--append-system-prompt", "ROLE",
@@ -306,15 +307,19 @@ def fresh(argv: list[str]) -> list[str]:
     return [*argv[:at], "<uuid>", *argv[at + 1 :]]
 
 
+# What every agent turn's `--settings` holds: the memory rules file left out (#289).
+RULES_SETTINGS = '{"claudeMdExcludes": ["**/.claude/rules/agents-memory.md"]}'
+
+
 def guard_settings(canary: Path) -> str:
-    """The memory guard's `--settings`, as `master` writes it for this canary."""
+    """The memory guard's `--settings` for this canary, with the rules file left out."""
     guard = shlex.join([sys.executable, "-I", memory_guard.__file__]) + " || exit 2"
     touch = shlex.join(["touch", str(canary)])
     return (
         '{"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": '
         + json.dumps(touch)
         + '}]}], "PreToolUse": [{"matcher": "Write|Edit|MultiEdit|NotebookEdit", "hooks": '
-        '[{"type": "command", "command": ' + json.dumps(guard) + "}]}]}}"
+        '[{"type": "command", "command": ' + json.dumps(guard) + "}]}]}, " + RULES_SETTINGS[1:]
     )
 
 
@@ -345,6 +350,7 @@ def test_a_new_worker_turn_without_a_capability_has_the_command_line_of_before(
     assert fresh(invocation.argv) == [
         "claude", "-p", "--output-format", "stream-json", "--verbose",
         "--session-id", "<uuid>", "--name", "fix-login-3f2a", "--permission-mode", "auto",
+        "--settings", RULES_SETTINGS,
         "--tools", "Bash,Read,Edit,Write,Glob,Grep",
         "--strict-mcp-config", "--setting-sources", "project,local",
         "--disable-slash-commands", "--append-system-prompt", "ROLE",
@@ -385,6 +391,7 @@ def test_a_compaction_without_a_capability_has_the_command_line_of_before(
     assert worker.argv == [
         "claude", "-p", "--output-format", "stream-json", "--verbose",
         "--resume", "sid", "--permission-mode", "auto",
+        "--settings", RULES_SETTINGS,
         "--tools", "Bash,Read,Edit,Write,Glob,Grep",
         "--strict-mcp-config", "--setting-sources", "project,local",
         "--append-system-prompt", "ROLE",

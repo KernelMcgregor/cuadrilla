@@ -9,11 +9,11 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol
 
-from .. import capabilities, config, git, notify, settings
+from .. import capabilities, config, git, launch, notify, settings
 from ..models import MESSAGE, Agent, Project, RunStatus, Usage
 from ..store import Store
 from ..timeline import AgentRuns
-from . import compaction
+from . import compaction, memories
 
 
 class Facade(Protocol):
@@ -51,6 +51,7 @@ class Facade(Protocol):
 
 QUEUE_PREVIEW_CHARS = 120
 QUEUE_LISTED = 20  # waiting runs in the detail view's `queue`; `queued_runs` has the count
+SESSION_MESSAGES = 200  # the latest bus messages of an agent that its session lists
 WAIT_POLL_SECONDS = 1.0
 
 
@@ -92,16 +93,23 @@ def view(
     `model_override`/`effort_override` (the values set on the agent),
     `last_run.usage` (that run's own tokens, cost and reported model),
     `last_run.result_file` (the full final answer on disk) and `queue` (the waiting
-    runs: id, kind, sender, created_at, prompt preview).
+    runs: id, kind, sender, created_at, prompt preview), and its spawn record's `skills` (the
+    skills routed to it; null: no routing, it sees every skill).
+    `owned_paths`: the only paths it may edit (null: no restriction); in the summary too,
+    since the IDE sends a review thread to the agent that owns its file.
     `children_running` is how many descendants have a queued or running turn.
+    `paused_by_user`: the user has the agent taken over (core/takeover.py), since
+    `paused_at` (null otherwise); no turn of it starts until it is handed back.
     `capabilities`: the names the next turn has (with `detail` the breakdown of each one:
     capabilities.Resolution.breakdown).
+    `launch_config`: whether its worktree has a `.claude/launch.json` (launch.present).
     `context`: how full the conversation is (see context_view and _context: with the
     automatic compaction threshold), null when unknown.
     A compaction run is never `last_run` nor the status (see agent_state); with
     `detail`, `last_compaction` is the latest one that ended (id, status, result, error,
     ended_at, automatic), `last_run.kind` is `message` or `notification`, and `compact_refusal`
-    says why `compact` is not possible now (null: it is).
+    says why `compact` is not possible now (null: it is). With `detail`, `memory` is the
+    memory entries its latest turn was given (memories.received: run and entries).
     """
     timeline = AgentRuns.read(orch.store, agent.id)
     runs, compactions, usage = timeline.runs, timeline.compactions, timeline.usage
@@ -115,6 +123,7 @@ def view(
         result = result[:result_limit] + "… [truncated]"
     totals = timeline.totals()
     granted = capabilities.resolve(orch.store, agent)
+    paused = orch.store.paused(agent.id)
     view = {
         "id": agent.id,
         "project": agent.project,
@@ -126,9 +135,13 @@ def view(
         "parent_id": agent.parent_id,
         "status": status,
         "branch": agent.branch,
+        "owned_paths": json.loads(agent.owned_paths) if agent.owned_paths else None,
         "cwd": agent.cwd,
+        "launch_config": launch.present(agent.cwd),
         "session_id": agent.session_id,
         "queued_runs": len(active),
+        "paused_by_user": paused is not None,
+        "paused_at": paused and paused["paused_at"],
         "children_running": orch.store.active_descendants(agent.id),
         "runs": len(runs),
         "cost_usd": totals.cost or 0,
@@ -161,6 +174,8 @@ def view(
             }
         view["model_override"] = agent.model
         view["effort_override"] = agent.effort
+        view["skills"] = json.loads(agent.skills) if agent.skills is not None else None
+        view["memory"] = memories.received(timeline.meta)
         if mark := orch.store.archived(agent.project).get(agent.id):
             view["archived"] = mark
         meta = timeline.meta

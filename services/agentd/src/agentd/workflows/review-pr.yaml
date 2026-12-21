@@ -1,0 +1,35 @@
+name: review-pr
+description: >-
+  Reviews a pull request without changing it. A read-only team checks one concern each, such as
+  security, the tests and the CodeRabbit comments to triage, with Haiku to map code and run the
+  tests; the Opus lead weighs the findings and writes the review for you. No commits and no pull
+  request. Use it for a pull request assigned to you.
+roles:
+  lead:
+    model: opus
+    effort: high
+  reviewer:
+    model: sonnet
+    tools: [Bash, Read, Glob, Grep]
+  explorer:
+    model: haiku
+    tools: [Bash, Read, Glob, Grep]
+  test-runner:
+    model: haiku
+    tools: [Bash, Read, Glob, Grep]
+team:
+  max_subagents: 4
+  hard_slice_worker: false
+  worktrees: shared
+messaging:
+  scope: task
+gates:
+  questions: assume
+  plan: false
+  pr: false
+review:
+  target: none
+finish:
+  commits: lead
+  pr: false
+  curator: false

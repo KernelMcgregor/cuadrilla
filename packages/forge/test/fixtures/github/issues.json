@@ -1,0 +1,212 @@
+{
+  "listIssues": [
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/issues",
+      "query": { "state": "open", "labels": "bug,agent", "assignee": "dev-one", "per_page": "100" },
+      "response": [
+        {
+          "id": 3000000012,
+          "node_id": "I_kwDOAAAAAc4AAAAM",
+          "number": 12,
+          "title": "Login fails after a password reset",
+          "body": "Steps: reset the password, then sign in.",
+          "state": "open",
+          "user": { "login": "dev-two", "id": 1002, "type": "User", "html_url": "https://github.com/dev-two" },
+          "labels": [
+            { "id": 1, "name": "bug", "color": "d73a4a", "default": true },
+            { "id": 2, "name": "agent", "color": "0e8a16", "default": false }
+          ],
+          "assignees": [{ "login": "dev-one", "id": 1001, "type": "User", "html_url": "https://github.com/dev-one" }],
+          "milestone": { "id": 900001, "number": 3, "title": "v1.0", "state": "open" },
+          "comments": 2,
+          "created_at": "2026-11-02T09:15:00Z",
+          "updated_at": "2026-11-03T10:00:00Z",
+          "closed_at": null,
+          "html_url": "https://github.com/my-org/my-app/issues/12"
+        },
+        {
+          "id": 3000000013,
+          "node_id": "PR_kwDOAAAAAc4AAAAN",
+          "number": 13,
+          "title": "fix: keep the session after a password reset",
+          "body": "Closes #12.",
+          "state": "open",
+          "user": { "login": "dev-one", "id": 1001, "type": "User", "html_url": "https://github.com/dev-one" },
+          "labels": [{ "id": 2, "name": "agent", "color": "0e8a16", "default": false }],
+          "assignees": [{ "login": "dev-one", "id": 1001, "type": "User", "html_url": "https://github.com/dev-one" }],
+          "created_at": "2026-11-03T11:00:00Z",
+          "updated_at": "2026-11-03T11:00:00Z",
+          "html_url": "https://github.com/my-org/my-app/pull/13",
+          "pull_request": { "url": "https://api.github.com/repos/my-org/my-app/pulls/13", "merged_at": null }
+        }
+      ]
+    }
+  ],
+  "getIssue": [
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/issues/14",
+      "response": {
+        "id": 3000000014,
+        "number": 14,
+        "title": "Add a dark theme",
+        "body": null,
+        "state": "closed",
+        "state_reason": "completed",
+        "user": null,
+        "labels": ["enhancement"],
+        "assignees": [],
+        "milestone": null,
+        "created_at": "2026-10-01T08:00:00Z",
+        "updated_at": "2026-10-20T08:00:00Z",
+        "closed_at": "2026-10-20T08:00:00Z",
+        "html_url": "https://github.com/my-org/my-app/issues/14"
+      }
+    }
+  ],
+  "createIssue": [
+    {
+      "method": "POST",
+      "path": "/repos/my-org/my-app/issues",
+      "body": { "title": "Flaky login test", "body": "Fails one run in ten.", "labels": ["bug"], "assignees": ["dev-one"] },
+      "status": 201,
+      "response": {
+        "id": 3000000015,
+        "number": 15,
+        "title": "Flaky login test",
+        "body": "Fails one run in ten.",
+        "state": "open",
+        "user": { "login": "dev-one", "id": 1001, "type": "User", "html_url": "https://github.com/dev-one" },
+        "labels": [{ "id": 1, "name": "bug", "color": "d73a4a" }],
+        "assignees": [{ "login": "dev-one", "id": 1001, "type": "User", "html_url": "https://github.com/dev-one" }],
+        "created_at": "2026-11-05T12:00:00Z",
+        "updated_at": "2026-11-05T12:00:00Z",
+        "html_url": "https://github.com/my-org/my-app/issues/15"
+      }
+    }
+  ],
+  "listIssueComments": [
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/issues/12/comments",
+      "query": { "per_page": "100" },
+      "response": [
+        {
+          "id": 5000000001,
+          "body": "I can reproduce this on the staging build.",
+          "user": { "login": "dev-one", "id": 1001, "type": "User", "html_url": "https://github.com/dev-one" },
+          "created_at": "2026-11-02T10:00:00Z",
+          "updated_at": "2026-11-02T10:00:00Z",
+          "html_url": "https://github.com/my-org/my-app/issues/12#issuecomment-5000000001"
+        },
+        {
+          "id": 5000000002,
+          "body": "Walkthrough: the session cookie is cleared on reset.",
+          "user": {
+            "login": "coderabbitai[bot]",
+            "id": 136622811,
+            "type": "Bot",
+            "html_url": "https://github.com/apps/coderabbitai"
+          },
+          "created_at": "2026-11-02T10:05:00Z",
+          "updated_at": "2026-11-02T10:05:00Z",
+          "html_url": "https://github.com/my-org/my-app/issues/12#issuecomment-5000000002"
+        }
+      ]
+    }
+  ],
+  "addIssueComment": [
+    {
+      "method": "POST",
+      "path": "/repos/my-org/my-app/issues/12/comments",
+      "body": { "body": "Picked up by an agent." },
+      "status": 201,
+      "response": {
+        "id": 5000000003,
+        "body": "Picked up by an agent.",
+        "user": { "login": "dev-one", "id": 1001, "type": "User", "html_url": "https://github.com/dev-one" },
+        "created_at": "2026-11-03T09:00:00Z",
+        "updated_at": "2026-11-03T09:00:00Z",
+        "html_url": "https://github.com/my-org/my-app/issues/12#issuecomment-5000000003"
+      }
+    }
+  ],
+  "setIssueLabels": [
+    {
+      "method": "PUT",
+      "path": "/repos/my-org/my-app/issues/12/labels",
+      "body": { "labels": ["bug", "in progress"] },
+      "response": [
+        { "id": 1, "name": "bug", "color": "d73a4a", "default": true },
+        { "id": 3, "name": "in progress", "color": "fbca04", "default": false }
+      ]
+    }
+  ],
+  "setIssueAssignees": [
+    {
+      "method": "PATCH",
+      "path": "/repos/my-org/my-app/issues/12",
+      "body": { "assignees": ["dev-two"] },
+      "response": {
+        "id": 3000000012,
+        "number": 12,
+        "title": "Login fails after a password reset",
+        "body": "Steps: reset the password, then sign in.",
+        "state": "open",
+        "user": { "login": "dev-two", "id": 1002, "type": "User", "html_url": "https://github.com/dev-two" },
+        "labels": [],
+        "assignees": [{ "login": "dev-two", "id": 1002, "type": "User", "html_url": "https://github.com/dev-two" }],
+        "created_at": "2026-11-02T09:15:00Z",
+        "updated_at": "2026-11-04T09:00:00Z",
+        "html_url": "https://github.com/my-org/my-app/issues/12"
+      }
+    }
+  ],
+  "listBlockers": [
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/issues/12/dependencies/blocked_by",
+      "query": { "per_page": "100" },
+      "response": [
+        {
+          "id": 3000000008,
+          "number": 8,
+          "title": "Store the session server-side",
+          "state": "open",
+          "user": { "login": "dev-one", "id": 1001, "type": "User", "html_url": "https://github.com/dev-one" },
+          "labels": [],
+          "assignees": [],
+          "html_url": "https://github.com/my-org/my-app/issues/8"
+        },
+        {
+          "id": 3000000009,
+          "number": 9,
+          "title": "Pick a session store",
+          "state": "closed",
+          "user": { "login": "dev-one", "id": 1001, "type": "User", "html_url": "https://github.com/dev-one" },
+          "labels": [],
+          "assignees": [],
+          "html_url": "https://github.com/my-org/my-app/issues/9"
+        },
+        {
+          "id": 3000000010,
+          "number": 10,
+          "title": "Reset tokens expire too early",
+          "state": "open",
+          "user": { "login": "dev-two", "id": 1002, "type": "User", "html_url": "https://github.com/dev-two" },
+          "labels": [],
+          "assignees": [],
+          "html_url": "https://github.com/my-org/my-app/issues/10"
+        }
+      ]
+    }
+  ],
+  "currentUser": [
+    {
+      "method": "GET",
+      "path": "/user",
+      "response": { "login": "dev-one", "id": 1001, "type": "User", "html_url": "https://github.com/dev-one", "name": "Dev One" }
+    }
+  ]
+}
