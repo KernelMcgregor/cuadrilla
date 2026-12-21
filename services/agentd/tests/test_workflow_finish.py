@@ -145,6 +145,41 @@ def test_in_a_shared_worktree_only_the_lead_commits(orch: Orchestrator, project:
     assert not refused(orch.store, orch.agent(lead))
 
 
+def test_archiving_the_shared_worktrees_creator_keeps_its_workers_refused(
+    orch: Orchestrator, project: str
+) -> None:
+    lead = finishing(orch, project, worktrees="shared", commits="lead")
+    host = orch.create_agent(project, parent_id=lead)
+    joiner = orch.create_agent(project, parent_id=lead)
+    orch.archive(host.id, confirm=True)
+    second = orch.create_agent(project, parent_id=lead)  # a new worktree: host's is archived
+    own = orch.create_agent(project, parent_id=lead, worktree=True)
+
+    refused = task_workflow.commits_refused
+    assert second.owns_worktree and second.cwd != host.cwd
+    assert refused(orch.store, orch.agent(joiner.id))
+    assert refused(orch.store, orch.agent(second.id))
+    assert not refused(orch.store, orch.agent(own.id))
+    assert (
+        "- Commits: you commit the task's work, in the task's worktrees with"
+        f" `git -C {host.cwd}` or `git -C {second.cwd}`; the agents in them may not."
+        in task_workflow.brief(orch.store, orch.agent(lead))
+    )
+
+
+def test_an_archived_worktree_no_one_works_in_is_not_the_tasks(
+    orch: Orchestrator, project: str
+) -> None:
+    lead = finishing(orch, project, worktrees="shared", commits="lead")
+    host = orch.create_agent(project, parent_id=lead)
+    orch.archive(host.id, confirm=True)
+
+    assert task_workflow.task_worktrees(orch.store, orch.agent(lead)) == []
+    assert "(the first worker you start creates it)" in task_workflow.brief(
+        orch.store, orch.agent(lead)
+    )
+
+
 def test_in_a_shared_worktree_workers_commit_when_the_workflow_says_so(
     orch: Orchestrator, project: str
 ) -> None:

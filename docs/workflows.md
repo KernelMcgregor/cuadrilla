@@ -296,7 +296,9 @@ The task's `finish` sets how it ends, and the lead's `## Workflow` section state
   agents that share the lead's checkout may not, and in a `shared` task neither may the
   agents in the task's worktree, the one that created it included: the lead, which works in
   the main checkout, commits there with `git -C <task worktree>`, and its `## Workflow`
-  section names the path once the first worker has created it. On Claude a `PreToolUse` hook
+  section names the path once the first worker has created it. Archiving that worker does
+  not change this for the agents still in its worktree. The next worker starts a new task
+  worktree, and the section then names both. On Claude a `PreToolUse` hook
   refuses a Bash command of the refused agents that runs `git commit`, and their system
   prompt tells them to leave their changes for the lead. An agent in a worktree of its own
   commits on its own branch. `workers` lets each agent commit its own work.
