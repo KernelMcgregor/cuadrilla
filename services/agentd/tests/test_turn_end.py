@@ -225,6 +225,79 @@ def test_a_stop_during_the_cleanup_keeps_the_answer(
     assert all_gone(pids)
 
 
+# Stands in for ps on a loaded machine: each process scan takes SLOW_PS_SECONDS.
+SLOW_PS = """#!/bin/sh
+sleep "$SLOW_PS_SECONDS"
+exec /bin/ps "$@"
+"""
+
+
+def test_a_stop_keeps_the_answer_when_ending_the_turn_outlasts_the_stop_grace(
+    orch: Orchestrator,
+    project: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ending the turn (process scans, SIGTERM grace) may take longer than the stop waits
+    for a runner; once the lead has answered, the stop waits for it to end the turn."""
+    bin_dir = tmp_path / "slow-bin"
+    bin_dir.mkdir()
+    (bin_dir / "ps").write_text(SLOW_PS)
+    (bin_dir / "ps").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("SLOW_PS_SECONDS", "1.5")
+    # Two slowed scans end the turn after the stop: well beyond its usual grace.
+    monkeypatch.setattr(launcher, "STOP_GRACE_SECONDS", 0.5)
+    lead = orch.lead(project)
+    orch.send(lead.id, f"LINGER {LINGER}")
+    pids = fake_pids(lead.cwd)
+    run_id = last_run(orch, lead.id).id
+    answer_read(run_id)
+    deadline = time.monotonic() + 30
+    while not orch.store.meta(run_id).ending and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert orch.store.meta(run_id).ending, "the runner did not mark the run ending in time"
+
+    assert orch.stop(lead.id) == 1
+
+    run = last_run(orch, lead.id)
+    assert run.status is RunStatus.DONE and run.result == f"echo[new]: LINGER {LINGER}"
+    assert all_gone(pids)
+
+
+def test_a_lead_stopped_before_its_answer_is_not_marked_ending(
+    orch: Orchestrator, project: str
+) -> None:
+    lead = orch.lead(project)
+    orch.send(lead.id, "SLEEP 30")
+    fake_pids(lead.cwd, count=1)
+
+    assert orch.stop(lead.id) == 1
+
+    run = last_run(orch, lead.id)
+    assert run.status is RunStatus.STOPPED and not orch.store.meta(run.id).ending
+
+
+def test_a_stop_does_not_wait_for_an_ending_run_whose_runner_died(
+    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A runner killed after it marked the run ending (OOM, a crash): the usual grace."""
+    monkeypatch.setattr(launcher, "STOP_GRACE_SECONDS", 0.2)
+    monkeypatch.setattr(launcher, "ENDING_GRACE_SECONDS", 60)
+    lead = orch.lead(project)
+    run = orch.store.add_run(lead.id, "never launched")
+    dead = subprocess.Popen([sys.executable, "-c", "pass"])
+    dead.wait()
+    orch.store.update_run(run.id, status=RunStatus.RUNNING, pid=dead.pid)
+    orch.store.mark_ending(run.id)
+
+    began = time.monotonic()
+    assert orch.stop(lead.id) == 1
+
+    assert time.monotonic() - began < 30
+    assert orch.store.get_run(run.id).status is RunStatus.STOPPED
+
+
 @pytest.mark.parametrize("role", ["lead", "worker"])
 def test_a_cli_that_died_while_its_stdout_is_held_open_fails_soon(
     orch: Orchestrator, project: str, role: str

@@ -149,7 +149,9 @@ CREATE TABLE IF NOT EXISTS deliveries (
 -- auto: 1 for a compaction queued automatically (Orchestrator.auto_compact), which goes
 -- ahead of the agent's queued messages (older code ignores it and keeps queue order);
 -- stopping: 1 once a stop signalled the run's runner (launcher.stop_runs), so that whoever
--- finds the runner dead treats the run as stopped, not as crashed (older code ignores it).
+-- finds the runner dead treats the run as stopped, not as crashed (older code ignores it);
+-- ending: 1 once a lead's runner has its answer and is ending the turn, so that a stop waits
+-- for it to store the answer (launcher.stop_runs; older code ignores it).
 CREATE TABLE IF NOT EXISTS run_meta (
     run_id INTEGER PRIMARY KEY,
     agent_id TEXT NOT NULL,
@@ -163,7 +165,8 @@ CREATE TABLE IF NOT EXISTS run_meta (
     auto INTEGER NOT NULL DEFAULT 0,
     stopping INTEGER NOT NULL DEFAULT 0,
     capabilities TEXT,
-    memory TEXT
+    memory TEXT,
+    ending INTEGER NOT NULL DEFAULT 0
 );
 -- Archived agents: hidden from the default listings, everything else kept. Its own table
 -- for the same reasons as run_usage. A row whose restored_at is set is no longer archived
@@ -406,6 +409,7 @@ RUN_META_ADDED = (
     # The memory entries the turn's Memory section listed, JSON [{"scope", "id", "file",
     # "title"}], written when it starts (runner.memory_section); NULL: not recorded.
     ("memory", "TEXT"),
+    ("ending", "INTEGER NOT NULL DEFAULT 0"),
 )
 # agents columns added after its first version, in the order of SCHEMA's CREATE TABLE (a
 # rebuild copies the rows with SELECT *): effort, provider_sessions (Store.move_provider),
@@ -637,6 +641,7 @@ class RunMeta:
     stopping: int = 0  # 1: a stop signalled its runner
     capabilities: str | None = None  # JSON: what the turn had (runner.note_capabilities)
     memory: str | None = None  # JSON: the memory entries it was given (runner.memory_section)
+    ending: int = 0  # 1: a lead's runner has its answer and is ending the turn
     known: bool = True  # False: queued by code from before run metadata
 
     @classmethod
@@ -1384,6 +1389,12 @@ class Store:
             conn.executemany(
                 "UPDATE run_meta SET stopping = 1 WHERE run_id = ?", [(i,) for i in run_ids]
             )
+
+    def mark_ending(self, run_id: int) -> None:
+        """Record that the run's runner has a lead's answer and is ending the turn (see
+        launcher.stop_runs)."""
+        with self._conn() as conn:
+            conn.execute("UPDATE run_meta SET ending = 1 WHERE run_id = ?", (run_id,))
 
     def mark_checked(self, run_id: int) -> bool:
         """Record that the ended run's parents were checked; False if that was done before."""
