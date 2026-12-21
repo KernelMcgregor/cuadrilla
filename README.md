@@ -73,6 +73,8 @@ minute or so), and the status bar says *Setting up* meanwhile. Later launches re
 new version of the app sets them up again. The app uses the real home, `~/.orchestrator`, and
 the port 8787, and starts the service there unless one already runs. It says when a newer release
 is out ([apps/desktop](https://github.com/KernelMcgregor/openfleet/blob/main/apps/desktop/README.md#updates)).
+**openfleet › Install Command Line Tool…** puts its `openfleet` command on the PATH, as
+`/usr/local/bin/openfleet`.
 
 To build the app yourself, from a checkout with Node, pnpm and uv: `pnpm install`, then
 `pnpm package`. The app and the `.dmg` land in `apps/desktop/dist/`

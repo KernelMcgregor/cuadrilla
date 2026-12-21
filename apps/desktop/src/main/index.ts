@@ -26,6 +26,7 @@ import {
   readIssue,
 } from "./assign";
 import { bundleLayout, setupService } from "./bundle";
+import { describeCliTool, installCliTool } from "./cliTool";
 import { cliForge, PullReader, type PullsResult } from "./forge";
 import { findProject, readGraph } from "./git";
 import { isIssueKey } from "./issueRules";
@@ -58,7 +59,15 @@ import {
 } from "./reviews";
 import { ServiceSupervisor } from "./service";
 import { serviceSettings } from "./settings";
-import { agentdDeps, homeDigest, releaseDeps, runGit, setupDeps, systemDeps } from "./system";
+import {
+  agentdDeps,
+  cliToolDeps,
+  homeDigest,
+  releaseDeps,
+  runGit,
+  setupDeps,
+  systemDeps,
+} from "./system";
 import { findAgent, TerminalManager } from "./terminals";
 
 // The end-to-end tests run under xvfb, where the GPU process fails to start and Chromium falls
@@ -637,6 +646,13 @@ async function main(): Promise<void> {
       : await dialog.showMessageBox(options);
     if (url && response === 0) await shell.openExternal(url);
   };
+  // The packaged app's `openfleet` command on the PATH (cliTool.ts).
+  const installCli = async (cli: string) => {
+    const message = describeCliTool(await installCliTool(cliToolDeps, cli));
+    const options = { type: "info" as const, message, buttons: ["OK"] };
+    if (mainWindow) await dialog.showMessageBox(mainWindow, options);
+    else await dialog.showMessageBox(options);
+  };
   if (process.platform === "darwin") {
     Menu.setApplicationMenu(
       Menu.buildFromTemplate([
@@ -645,6 +661,14 @@ async function main(): Promise<void> {
           submenu: [
             { role: "about" },
             { label: "Check for Updates…", click: () => void checkFromMenu() },
+            ...(bundle
+              ? [
+                  {
+                    label: "Install Command Line Tool…",
+                    click: () => void installCli(bundle.cli),
+                  },
+                ]
+              : []),
             { type: "separator" },
             { role: "services" },
             { type: "separator" },

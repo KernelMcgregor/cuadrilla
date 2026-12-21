@@ -15,6 +15,8 @@ export interface BundleLayout {
   /** The service's environment, its Python, and what uv keeps, in the support folder. */
   venv: string;
   python: string;
+  /** The environment's `openfleet` command, which "Install Command Line Tool…" links. */
+  cli: string;
   pythonDir: string;
   cacheDir: string;
   /** What the environment was made from: the app's version and the lock's digest. */
@@ -28,6 +30,7 @@ export function bundleLayout(resources: string, support: string): BundleLayout {
     uv: join(resources, "bin", "uv"),
     venv: join(support, "venv"),
     python: join(support, "venv", "bin", "python"),
+    cli: join(support, "venv", "bin", "openfleet"),
     pythonDir: join(support, "python"),
     cacheDir: join(support, "cache"),
     stamp: join(support, "venv.json"),

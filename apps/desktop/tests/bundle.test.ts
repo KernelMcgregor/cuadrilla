@@ -39,6 +39,7 @@ describe("the bundle's layout", () => {
       uv: `${RESOURCES}/bin/uv`,
       venv: `${SUPPORT}/venv`,
       python: `${SUPPORT}/venv/bin/python`,
+      cli: `${SUPPORT}/venv/bin/openfleet`,
       pythonDir: `${SUPPORT}/python`,
       cacheDir: `${SUPPORT}/cache`,
       stamp: `${SUPPORT}/venv.json`,
