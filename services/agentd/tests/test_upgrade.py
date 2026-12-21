@@ -697,6 +697,34 @@ def test_the_plan_of_a_package_from_a_url(
     assert note in "\n".join(lines)
 
 
+def test_the_plan_of_the_packaged_app(
+    o: Orchestrator, monkeypatch: pytest.MonkeyPatch, env_dir: Path, platform: str
+) -> None:
+    """The app installs its bundled service, not editable: a new app replaces it (#340)."""
+    url = "file:///Applications/openfleet.app/Contents/Resources/agentd"
+    fake_install(monkeypatch, env_dir, {"url": url, "dir_info": {}}, None)
+    lines = invoke("upgrade", "--dry-run").stdout.splitlines()
+    assert "upgrade it with:" not in lines
+    assert (
+        "  note: part of openfleet.app: download the new version from"
+        f" {RELEASES} and replace the app; its next launch sets the service up again"
+    ) in lines
+
+
+@pytest.mark.parametrize(
+    ("url", "bundle"),
+    [
+        ("file:///Applications/openfleet.app/Contents/Resources/agentd", True),
+        ("file:///Users/dev/Applications/My%20openfleet.app/Contents/Resources/agentd", True),
+        ("file:///home/dev/src/openfleet/services/agentd", False),
+        ("file:///Applications/openfleet.app/Contents/Resources/other", False),
+        ("https://example.org/openfleet.app/Contents/Resources/agentd", False),
+    ],
+)
+def test_the_app_bundle_is_recognised_by_its_path(url: str, bundle: bool) -> None:
+    assert upgrade.in_app_bundle(url) is bundle
+
+
 def test_the_plan_of_an_editable_uv_tool_with_everything_running(
     o: Orchestrator, monkeypatch: pytest.MonkeyPatch, env_dir: Path, platform: str
 ) -> None:

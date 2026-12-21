@@ -1,0 +1,169 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+import { bundleLayout, digest, type RunSpec, setupService, uvEnv } from "../src/main/bundle";
+// @ts-expect-error: a plain .mjs script, without types
+import { UV_SHA256, UV_VERSION, uvUrl, verify } from "../scripts/fetch-uv.mjs";
+
+const RESOURCES = "/Applications/openfleet.app/Contents/Resources";
+const SUPPORT = "/Users/dev/Library/Application Support/openfleet";
+const LAYOUT = bundleLayout(RESOURCES, SUPPORT);
+const LOCK = "version = 1\n";
+
+/** Files in a map, and the processes run; `uv sync` exits with `code` and makes the Python. */
+function fakeMachine(code = 0, output = "Installed 42 packages\n") {
+  const files = new Map<string, string>([[join(LAYOUT.serviceDir, "uv.lock"), LOCK]]);
+  const runs: RunSpec[] = [];
+  const deps = {
+    readFile: async (path: string) => files.get(path) ?? null,
+    writeFile: async (path: string, text: string) => {
+      files.set(path, text);
+    },
+    exists: async (path: string) => files.has(path),
+    run: async (spec: RunSpec) => {
+      runs.push(spec);
+      if (code === 0) files.set(LAYOUT.python, "");
+      return { code, output };
+    },
+  };
+  return { deps, files, runs };
+}
+
+describe("the bundle's layout", () => {
+  it("keeps the source and uv in Resources, the environment in the support folder", () => {
+    expect(LAYOUT).toEqual({
+      serviceDir: `${RESOURCES}/agentd`,
+      uv: `${RESOURCES}/bin/uv`,
+      venv: `${SUPPORT}/venv`,
+      python: `${SUPPORT}/venv/bin/python`,
+      pythonDir: `${SUPPORT}/python`,
+      cacheDir: `${SUPPORT}/cache`,
+      stamp: `${SUPPORT}/venv.json`,
+    });
+  });
+
+  it("matches what electron-builder.yml puts into Resources", () => {
+    const config = readFileSync(join(__dirname, "../electron-builder.yml"), "utf8");
+    expect(config).toMatch(/from: \.\.\/\.\.\/services\/agentd\n\s+to: agentd\n/);
+    expect(config).toMatch(/from: build\/uv\/uv\n\s+to: bin\/uv\n/);
+    for (const file of ["pyproject.toml", "uv.lock", "src/**"]) {
+      expect(config).toContain(`- ${file}\n`);
+    }
+    // Links in services/agentd: the root's files themselves.
+    expect(config).toMatch(/from: \.\.\/\.\.\/README\.md\n\s+to: agentd\/README\.md\n/);
+    expect(config).toMatch(/from: \.\.\/\.\.\/LICENSE\n\s+to: agentd\/LICENSE\n/);
+  });
+});
+
+describe("the first launch", () => {
+  it("syncs the bundled lock into the support folder, then stamps it", async () => {
+    const machine = fakeMachine();
+    expect(await setupService(machine.deps, LAYOUT, "0.2.0", { HOME: "/Users/dev" })).toBe(
+      "installed",
+    );
+    expect(machine.runs).toEqual([
+      {
+        command: `${RESOURCES}/bin/uv`,
+        args: ["sync", "--frozen", "--no-dev", "--no-editable", "--project", `${RESOURCES}/agentd`],
+        cwd: `${RESOURCES}/agentd`,
+        env: {
+          HOME: "/Users/dev",
+          UV_PROJECT_ENVIRONMENT: `${SUPPORT}/venv`,
+          UV_PYTHON_INSTALL_DIR: `${SUPPORT}/python`,
+          UV_CACHE_DIR: `${SUPPORT}/cache`,
+          UV_PYTHON_PREFERENCE: "only-managed",
+          UV_NO_CONFIG: "1",
+        },
+      },
+    ]);
+    expect(JSON.parse(machine.files.get(LAYOUT.stamp)!)).toEqual({
+      version: "0.2.0",
+      lock: digest(LOCK),
+    });
+  });
+
+  it("leaves out a virtual environment and uv settings of the user's", () => {
+    const env = uvEnv(LAYOUT, {
+      PATH: "/usr/bin",
+      VIRTUAL_ENV: "/elsewhere/.venv",
+      CONDA_PREFIX: "/opt/conda",
+      UV_INDEX_URL: "https://example.org/simple",
+      UV_PROJECT_ENVIRONMENT: "/elsewhere",
+    });
+    expect(env.PATH).toBe("/usr/bin");
+    expect(env.VIRTUAL_ENV).toBeUndefined();
+    expect(env.CONDA_PREFIX).toBeUndefined();
+    expect(env.UV_INDEX_URL).toBeUndefined();
+    expect(env.UV_PROJECT_ENVIRONMENT).toBe(`${SUPPORT}/venv`);
+  });
+
+  it("reuses the environment of the same version and lock", async () => {
+    const machine = fakeMachine();
+    await setupService(machine.deps, LAYOUT, "0.2.0", {});
+    expect(await setupService(machine.deps, LAYOUT, "0.2.0", {})).toBe("reused");
+    expect(machine.runs).toHaveLength(1);
+  });
+
+  it.each([
+    ["a new version", "0.3.0", LOCK],
+    ["a new lock", "0.2.0", "version = 1\n# changed\n"],
+  ])("syncs again for %s", async (_name, version, lock) => {
+    const machine = fakeMachine();
+    await setupService(machine.deps, LAYOUT, "0.2.0", {});
+    machine.files.set(join(LAYOUT.serviceDir, "uv.lock"), lock);
+    expect(await setupService(machine.deps, LAYOUT, version, {})).toBe("installed");
+    expect(machine.runs).toHaveLength(2);
+  });
+
+  it("syncs again when the environment's Python is gone", async () => {
+    const machine = fakeMachine();
+    await setupService(machine.deps, LAYOUT, "0.2.0", {});
+    machine.files.delete(LAYOUT.python);
+    expect(await setupService(machine.deps, LAYOUT, "0.2.0", {})).toBe("installed");
+  });
+
+  it("syncs again over a stamp it can't read", async () => {
+    const machine = fakeMachine();
+    machine.files.set(LAYOUT.stamp, "{not json");
+    machine.files.set(LAYOUT.python, "");
+    expect(await setupService(machine.deps, LAYOUT, "0.2.0", {})).toBe("installed");
+  });
+
+  it("fails with uv's last line and leaves no stamp", async () => {
+    const machine = fakeMachine(2, "Resolved 42 packages\nerror: Failed to download Python\n\n");
+    await expect(setupService(machine.deps, LAYOUT, "0.2.0", {})).rejects.toThrow(
+      "setting up the service failed: error: Failed to download Python",
+    );
+    expect(machine.files.has(LAYOUT.stamp)).toBe(false);
+  });
+
+  it("fails when the bundle has no service", async () => {
+    const machine = fakeMachine();
+    machine.files.clear();
+    await expect(setupService(machine.deps, LAYOUT, "0.2.0", {})).rejects.toThrow(
+      "the app has no service in it (uv.lock is missing)",
+    );
+    expect(machine.runs).toEqual([]);
+  });
+});
+
+describe("the bundled uv", () => {
+  it("is a pinned release, checked against its digest", () => {
+    expect(UV_VERSION).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(uvUrl("arm64")).toBe(
+      `https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-aarch64-apple-darwin.tar.gz`,
+    );
+    expect(uvUrl("x64")).toContain("uv-x86_64-apple-darwin.tar.gz");
+    expect(() => uvUrl("ia32")).toThrow("no uv for the architecture ia32");
+    for (const sha of Object.values(UV_SHA256)) expect(sha).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("refuses an archive whose digest is not the pinned one", () => {
+    expect(() => verify("arm64", Buffer.from("not uv"))).toThrow(
+      `SHA-256 ${createHash("sha256").update("not uv").digest("hex")}, expected ${UV_SHA256.arm64}`,
+    );
+  });
+});

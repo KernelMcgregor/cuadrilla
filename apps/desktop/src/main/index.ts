@@ -25,6 +25,7 @@ import {
   type IssueDetailResult,
   readIssue,
 } from "./assign";
+import { bundleLayout, setupService } from "./bundle";
 import { cliForge, PullReader, type PullsResult } from "./forge";
 import { findProject, readGraph } from "./git";
 import { isIssueKey } from "./issueRules";
@@ -57,7 +58,7 @@ import {
 } from "./reviews";
 import { ServiceSupervisor } from "./service";
 import { serviceSettings } from "./settings";
-import { agentdDeps, homeDigest, releaseDeps, runGit, systemDeps } from "./system";
+import { agentdDeps, homeDigest, releaseDeps, runGit, setupDeps, systemDeps } from "./system";
 import { findAgent, TerminalManager } from "./terminals";
 
 // The end-to-end tests run under xvfb, where the GPU process fails to start and Chromium falls
@@ -161,12 +162,22 @@ async function main(): Promise<void> {
       bridge.env;
   }
 
+  // The packaged app runs the service from the environment its bundled uv makes in the support
+  // folder (bundle.ts); a development run, from the checkout with `uv run`.
+  const support = app.getPath("userData");
+  const bundle = app.isPackaged ? bundleLayout(process.resourcesPath, support) : null;
   const supervisor = new ServiceSupervisor(systemDeps, {
     port,
     home,
     homeDigest: homeDigest(home),
     // The development layout: the app in apps/desktop, the service in services/agentd.
-    serviceDir: resolve(app.getAppPath(), "../../services/agentd"),
+    serviceDir: bundle ? support : resolve(app.getAppPath(), "../../services/agentd"),
+    python: bundle ? [bundle.python] : undefined,
+    prepare: bundle
+      ? async () => {
+          await setupService(setupDeps, bundle, app.getVersion(), process.env);
+        }
+      : null,
     // The secret goes to the service only, not into the app's own environment, which every
     // other child (a terminal, say) would inherit.
     env: { ...process.env, ...bridge.env },

@@ -5,3 +5,5 @@ packages:
 allowBuilds:
   electron: true
   node-pty: true
+  # electron-builder's Windows installer: not built here (the app is packaged for macOS).
+  electron-winstaller: false

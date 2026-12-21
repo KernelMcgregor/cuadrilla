@@ -85,7 +85,10 @@ afterEach(async () => {
   supervisor = undefined;
 });
 
-function supervise(world: FakeWorld, extra: { maxFailures?: number } = {}) {
+function supervise(
+  world: FakeWorld,
+  extra: { maxFailures?: number; python?: string[]; prepare?: () => Promise<void> } = {},
+) {
   supervisor = new ServiceSupervisor(world.deps, {
     port: 9123,
     home: "/tmp/home-a",
@@ -137,6 +140,56 @@ describe("ServiceSupervisor", () => {
     ]);
     expect(supervisor.current).toMatchObject({ owned: true, pid: 100, version: "1.2.3" });
     expect(states.slice(0, 2)).toEqual(["starting", "running"]);
+  });
+
+  it("sets the packaged app's service up first, then starts it with that Python", async () => {
+    const world = new FakeWorld();
+    let prepared = 0;
+    const { supervisor, states } = supervise(world, {
+      python: ["/support/venv/bin/python"],
+      prepare: async () => {
+        prepared += 1;
+        expect(world.spawned).toEqual([]);
+      },
+    });
+    await until(() => supervisor.current.state === "running");
+    expect(prepared).toBe(1);
+    expect(states.slice(0, 3)).toEqual(["setup", "starting", "running"]);
+    expect(world.spawned[0]).toMatchObject({
+      command: "/support/venv/bin/python",
+      args: ["-m", "agentd", "web", "--host", "127.0.0.1", "--port", "9123"],
+    });
+    world.child!.exit(); // a restart doesn't set it up again
+    await until(() => world.children.length === 2 && supervisor.current.state === "running");
+    expect(prepared).toBe(1);
+  });
+
+  it("doesn't set up when a service of the same home already runs", async () => {
+    const world = new FakeWorld();
+    world.reply = OURS;
+    let prepared = 0;
+    const { supervisor } = supervise(world, {
+      prepare: async () => {
+        prepared += 1;
+      },
+    });
+    await until(() => supervisor.current.state === "running");
+    expect(prepared).toBe(0);
+  });
+
+  it("shows a failed setup as the error and starts nothing", async () => {
+    const world = new FakeWorld();
+    const { supervisor, states } = supervise(world, {
+      prepare: async () => {
+        throw new Error("setting up the service failed: error: Failed to download Python");
+      },
+    });
+    await until(() => supervisor.current.state === "error");
+    expect(states).toEqual(["setup", "error"]);
+    expect(supervisor.current.error).toBe(
+      "setting up the service failed: error: Failed to download Python",
+    );
+    expect(world.spawned).toEqual([]);
   });
 
   it("refuses a port served for another home", async () => {

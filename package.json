@@ -7,7 +7,8 @@
     "build": "turbo run build",
     "test": "turbo run test",
     "lint": "turbo run lint",
-    "check": "turbo run lint test"
+    "check": "turbo run lint test",
+    "package": "pnpm --filter @openfleet/desktop package"
   },
   "devDependencies": {
     "turbo": "^2.11.14"

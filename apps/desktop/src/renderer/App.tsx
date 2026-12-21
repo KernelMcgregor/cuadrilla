@@ -13,6 +13,7 @@ declare global {
 
 const LABELS: Record<ServiceState, string> = {
   checking: "Checking",
+  setup: "Setting up (first launch of this version)",
   starting: "Starting",
   running: "Running",
   restarting: "Restarting",
