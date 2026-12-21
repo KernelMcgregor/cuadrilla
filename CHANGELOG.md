@@ -15,6 +15,11 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
   and port 8787 without a terminal. `openfleet upgrade` in the app's environment says to
   replace the app ([README](README.md#the-mac-app), [apps/desktop](apps/desktop/README.md#packaging)).
 
+- **openfleet › Install Command Line Tool…** in the Mac app links `/usr/local/bin/openfleet` to
+  the app's own `openfleet` command, asking for an administrator's password where needed. It
+  never replaces a file or another link that is already there
+  ([apps/desktop](apps/desktop/README.md#packaging)).
+
 - The desktop app says when a newer release of openfleet is out: the status bar links to the
   release's page, and **openfleet › Check for Updates…** asks any time. The packaged app asks
   GitHub once at launch (`OPENFLEET_UPDATE_CHECK=off` turns that off); nothing is downloaded

@@ -126,6 +126,14 @@ The packaged app uses the real home and port 8787 unless `ORCH_HOME` and
 `OPENFLEET_SERVICE_PORT` say otherwise ([The service](#the-service)). Never open a packaged
 build while developing: it would use them.
 
+**The command line** (`src/main/cliTool.ts`). **openfleet › Install Command Line Tool…**, in
+the packaged app only, links `/usr/local/bin/openfleet` to the environment's `openfleet`
+(`<support>/venv/bin/openfleet`), so a terminal runs the same code as the app, on the same home.
+Where `/usr/local/bin` is not writable, macOS asks for an administrator's password first.
+A link that is already there is left as it is. A file, or a link to anything else, is never
+replaced: the dialog says what is there. Before the first setup has finished, it asks you to
+wait for it. Remove the command with `sudo rm /usr/local/bin/openfleet`.
+
 ## The layout
 
 Three areas (`src/renderer/layout/`): tasks and issues on the left; session, terminal, preview,

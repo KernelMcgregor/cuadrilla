@@ -4,12 +4,13 @@
 import { execFile, spawn as spawnProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, realpathSync } from "node:fs";
-import { access, mkdir, readFile, writeFile } from "node:fs/promises";
+import { access, lstat, mkdir, readFile, readlink, symlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
 import type { AgentdDeps } from "./agentd";
 import type { SetupDeps } from "./bundle";
+import { adminScript, type CliToolDeps } from "./cliTool";
 import type { GitRunner } from "./git";
 import { READ_LIMIT, type ReleaseDeps } from "./release";
 import type { Child, Deps, SpawnSpec } from "./service";
@@ -175,6 +176,41 @@ export const setupDeps: SetupDeps = {
             ? { code: null, output: `${output}\ntimed out after ${minutes} minutes` }
             : { code, output },
         );
+      });
+    });
+  },
+};
+
+/** The file system and macOS's administrator prompt for "Install Command Line Tool…". */
+export const cliToolDeps: CliToolDeps = {
+  async inspect(path) {
+    try {
+      const stat = await lstat(path);
+      return stat.isSymbolicLink()
+        ? { kind: "link", target: await readlink(path) }
+        : { kind: "other" };
+    } catch {
+      return null;
+    }
+  },
+  async exists(path) {
+    try {
+      await access(path);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  async link(target, path) {
+    await mkdir(dirname(path), { recursive: true });
+    await symlink(target, path);
+  },
+  asAdmin(command) {
+    return new Promise((resolve, reject) => {
+      execFile("osascript", ["-e", adminScript(command)], (error, _stdout, stderr) => {
+        if (!error) return resolve(true);
+        if (String(stderr).includes("(-128)")) return resolve(false); // the user cancelled
+        reject(new Error(String(stderr).trim() || error.message));
       });
     });
   },
