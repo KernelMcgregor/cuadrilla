@@ -161,23 +161,34 @@ def finish_of(store: Store, agent: Agent) -> Finish:
 
 def commits_refused(store: Store, agent: Agent) -> bool:
     """Whether the agent may not commit: its task's lead commits (`finish.commits: lead`)
-    and it works in the lead's checkout or in the task's shared worktree (task_worktree),
-    whose owner included: the lead commits there with `git -C`. An agent in a worktree of
-    its own commits there."""
+    and it works in the lead's checkout or in one of the task's shared worktrees
+    (task_worktrees), their owners included: the lead commits there with `git -C`. An
+    agent in a worktree of its own commits there."""
     lead = lead_of(store, agent) if agent.project else None
     if lead is None or lead == agent:
         return False
-    host = task_worktree(store, lead)
-    if agent.cwd != lead.cwd and (host is None or agent.cwd != host.cwd):
+    hosts = {host.cwd for host in task_worktrees(store, lead)}
+    if agent.cwd != lead.cwd and agent.cwd not in hosts:
         return False
     return finish_of(store, agent).commits == LEAD_COMMITS
 
 
-def task_worktree(store: Store, lead: Agent) -> Agent | None:
-    """The agent that owns the shared worktree of the lead's task (shared_worktree); None
-    when its workflow shares none or no agent of it owns one yet."""
+def task_worktrees(store: Store, lead: Agent) -> list[Agent]:
+    """The agents that own the shared worktrees of the lead's task, lead first: the one
+    spawning joins (shared_worktree), and each archived owner before it while an unarchived
+    agent of the task still works in its worktree (each was the task's worktree once). An
+    owner after it has a worktree of its own. [] when the workflow shares none or no agent
+    of it owns one yet."""
     project = store.get_project(lead.project) if lead.project else None
-    return shared_worktree(store, lead, project.path if project else None)
+    archived = store.archived(lead.project)
+    working = {agent.cwd for agent in [lead, *members(store, lead)] if agent.id not in archived}
+    hosts = []
+    for owner in worktree_owners(store, lead, project.path if project else None):
+        if owner.id not in archived:
+            return [*hosts, owner]
+        if owner.cwd in working:
+            hosts.append(owner)
+    return hosts
 
 
 def workflow_of(store: Store, agent: Agent) -> workflows.Workflow | None:
@@ -262,10 +273,16 @@ def lead_commits(store: Store, lead: Agent, workflow: workflows.Workflow) -> str
     task whose worktree is not the lead's, it commits there with `git -C`."""
     if workflow.team.get("worktrees") != SHARED or lead.owns_worktree:
         return "you commit the task's work; the agents in your worktree may not"
-    host = task_worktree(store, lead)
+    hosts = task_worktrees(store, lead)
+    if len(hosts) > 1:
+        where = " or ".join(f"`git -C {host.cwd}`" for host in hosts)
+        return (
+            f"you commit the task's work, in the task's worktrees with {where}; the agents in"
+            " them may not"
+        )
     where = (
-        f"`git -C {host.cwd}`"
-        if host
+        f"`git -C {hosts[0].cwd}`"
+        if hosts
         else "`git -C` and its path (the first worker you start creates it)"
     )
     return (
@@ -329,23 +346,26 @@ def shared_worktree(store: Store, parent: Agent, project_path: str | None) -> Ag
     lead = lead_of(store, parent) if parent.project else None
     if lead is None:
         return None
+    archived = store.archived(lead.project)
+    owners = worktree_owners(store, lead, project_path)
+    return next((owner for owner in owners if owner.id not in archived), None)
+
+
+def worktree_owners(store: Store, lead: Agent, project_path: str | None) -> list[Agent]:
+    """The agents of the lead's task, lead first, archived or not, that own a worktree of it
+    (a sub-lead's is its own task's), when its workflow shares the task's worktree
+    (`team.worktrees: shared`); [] otherwise, and for a workflow that does not load."""
     try:
         workflow = workflows.find(lead.workflow or DEFAULT, project_path)
     except workflows.WorkflowError:
-        return None
+        return []
     if workflow.team.get("worktrees") != SHARED:
-        return None
-    archived = store.archived(lead.project)
-    return next(
-        (
-            agent
-            for agent in [lead, *members(store, lead)]
-            if agent.owns_worktree
-            and agent.id not in archived
-            and (agent == lead or not is_lead(store, agent))
-        ),
-        None,
-    )
+        return []
+    return [
+        agent
+        for agent in [lead, *members(store, lead)]
+        if agent.owns_worktree and (agent == lead or not is_lead(store, agent))
+    ]
 
 
 def task_agents(store: Store, agent: Agent) -> list[Agent]:
