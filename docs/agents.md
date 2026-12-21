@@ -201,10 +201,11 @@ write adds:
   itself, that is a symbolic link is left alone.
 
 Claude Code itself gives no order between user and project instructions, so the order is
-written into the rules file, and the session follows it as an instruction, not as code. Agents
-read the rules file too; it tells them to follow their Memory section instead (leaving it out
-of their turns is issue #289). A link that cannot be written leaves the memory written and
-the session without the import.
+written into the rules file, and the session follows it as an instruction, not as code. Claude
+agents don't read the rules file: each turn leaves it out with `claudeMdExcludes` in its
+`--settings`, because the agent's Memory section already lists the same entries, in that
+order. `openfleet chat` is your own session, so it keeps the file. A link that cannot be written
+leaves the memory written and the session without the import.
 
 ### Writing memory
 

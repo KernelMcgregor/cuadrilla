@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from conftest import SLOW_START_SECONDS
 
+from agentd import memory
 from agentd.loadout import Loadout
 from agentd.models import Agent, Event, Usage
 from agentd.providers import McpServer, RunContext, claude, get, kit
@@ -346,8 +347,30 @@ def test_claude_memory_adds_write_and_edit_behind_the_guard_on_every_turn(
     assert message["message"]["content"] == [{"type": "text", "text": "do it"}]
     # Without memory: as before, nothing waits for a canary.
     assert plain.canary is None and plain.stdin == "do it"
-    assert "--settings" not in plain.argv and "--input-format" not in plain.argv
+    assert "hooks" not in settings_of(plain.argv) and "--input-format" not in plain.argv
     assert plain.argv[plain.argv.index("--tools") + 1] == "Bash,Read,Glob,Grep"
+
+
+def settings_of(argv: list[str]) -> dict:
+    assert argv.count("--settings") == 1
+    return json.loads(argv[argv.index("--settings") + 1])
+
+
+def test_an_agent_turn_leaves_out_the_memory_rules_file(tmp_path: Path) -> None:
+    provider = get("claude")
+    keeper = replace(LEAD_LOADOUT, memory=True)
+
+    plain = provider.invocation(context(tmp_path)).argv
+    guarded = provider.invocation(loadout_context(tmp_path, keeper, True)).argv
+    resumed = provider.invocation(context(tmp_path, session_id="sid")).argv
+
+    # Its Memory section has the same entries, with the precedence applied in code.
+    for argv in (plain, guarded, resumed):
+        assert settings_of(argv)["claudeMdExcludes"] == ["**/.claude/rules/agents-memory.md"]
+    assert settings_of(guarded)["hooks"]["PreToolUse"]  # next to the guards, in one settings
+    assert memory.RULES.as_posix() == claude.MEMORY_RULES
+    # openfleet chat is a person's own session, with no Memory section: it keeps the file.
+    assert "--settings" not in loadout_flags(LEAD_LOADOUT)
 
 
 def test_claude_memory_needs_a_canary(tmp_path: Path) -> None:
@@ -365,7 +388,7 @@ def test_claude_memory_leaves_tools_that_already_write_alone(tmp_path: Path) -> 
     ).argv
     default = claude.invocation(loadout_context(tmp_path, Loadout(memory=True), False)).argv
 
-    assert "--settings" not in worker and "--settings" not in default
+    assert "hooks" not in settings_of(worker) and "hooks" not in settings_of(default)
     assert worker[worker.index("--tools") + 1] == "Bash,Read,Edit,Write,Glob,Grep"
     assert "--tools" not in default
 

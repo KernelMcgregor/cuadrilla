@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 from fakeprovider import FakeClaude, claude_runs
 from test_interfaces import option
+from test_tool_search import RULES_SETTINGS
 
 from agentd import capabilities, config, providers, runner
 from agentd.loadout import Loadout
@@ -92,6 +93,7 @@ def test_a_worker_with_a_stdio_and_an_http_server(tmp_path: Path) -> None:
     assert invocation.argv == [
         "claude", "-p", "--output-format", "stream-json", "--verbose",
         "--resume", "sid", "--permission-mode", "auto",
+        "--settings", RULES_SETTINGS,
         "--tools", "Bash,Read,Edit,Write,Glob,Grep,ToolSearch",
         "--strict-mcp-config", "--setting-sources", "project,local",
         "--disable-slash-commands", "--append-system-prompt", "ROLE",
@@ -111,6 +113,7 @@ def test_a_lead_gets_its_own_server_in_the_same_file(tmp_path: Path) -> None:
     assert invocation.argv == [
         "claude", "-p", "--output-format", "stream-json", "--verbose",
         "--resume", "sid", "--permission-mode", "auto",
+        "--settings", RULES_SETTINGS,
         "--tools", "Bash,Read,Glob,Grep,ToolSearch",
         "--strict-mcp-config", "--setting-sources", "project,local",
         "--disable-slash-commands", "--append-system-prompt", "ROLE",
