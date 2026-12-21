@@ -124,6 +124,7 @@ function toast(message, isError, duration) {
 const allAgents = () => state.projects.flatMap(p => p.agents).concat(state.orchestrator || []);
 const findAgent = id => allAgents().find(agent => agent.id === id);
 const isArchived = id => (state.archived || []).includes(id);
+// The project's own lead, not a chat's (task_workflow.leads_task).
 const leadOf = project => project.agents.find(a => a.role === 'lead' && (!a.parent_id || a.parent_id === ORCH) && !a.title && !a.branch);
 const provider = name => state.providers.find(p => p.name === name) || { name, models: [], efforts: [] };
 const providerLabel = name => provider(name).label || name;

@@ -837,6 +837,7 @@
     const known = await call('/api/state').then(data => data.projects, () => []);
     const leadOf = name => {
       const project = known.find(p => p.name === name);
+      // The project's own lead, not a chat's (task_workflow.leads_task).
       const lead = project && project.agents.find(a => a.role === 'lead' && (!a.parent_id || a.parent_id === 'orchestrator') && !a.title && !a.branch);
       return lead ? lead.id : `a new lead of ${name}`;
     };
