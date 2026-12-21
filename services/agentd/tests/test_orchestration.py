@@ -5,11 +5,13 @@ import signal
 import subprocess
 import threading
 import time
+import uuid
 from pathlib import Path
 
 import pytest
 
 from agentd import git
+from agentd.core import dispatch
 from agentd.models import Run, Usage
 from agentd.service import Orchestrator, OrchestratorError
 
@@ -38,6 +40,48 @@ def test_worker_runs_in_its_own_worktree_and_branch(
     assert (Path(agent.cwd) / "made.txt").exists()
     assert not (repo / "made.txt").exists()
     assert git.current_branch(agent.cwd) == agent.branch
+
+
+def _suffixes(monkeypatch: pytest.MonkeyPatch, *hexes: str) -> None:
+    """`uuid.uuid4` in dispatch yields UUIDs starting with these four-hex suffixes, in order."""
+    drawn = iter(uuid.UUID(h + "0" * 28) for h in hexes)
+    monkeypatch.setattr(dispatch.uuid, "uuid4", lambda: next(drawn))
+
+
+def test_a_taken_agent_id_is_drawn_again(
+    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _suffixes(monkeypatch, "aaaa", "aaaa", "bbbb")
+
+    first = orch.create_agent(project, name="w")
+    second = orch.create_agent(project, name="w")
+
+    assert (first.id, second.id) == ("w-aaaa", "w-bbbb")
+    assert second.branch == "orch/w-bbbb" and second.cwd.endswith("/w-bbbb")
+
+
+def test_an_id_taken_between_the_check_and_the_insert_is_drawn_again(
+    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    taken = orch.create_agent(project, name="w", worktree=False).id
+    _suffixes(monkeypatch, taken[-4:], "cccc")
+    get_agent = orch.store.get_agent  # another process inserts `taken` after the check:
+    monkeypatch.setattr(orch.store, "get_agent", lambda i: None if i == taken else get_agent(i))
+
+    agent = orch.create_agent(project, name="w", worktree=False)
+
+    assert agent.id == "w-cccc"
+
+
+def test_creation_gives_up_when_every_drawn_id_is_taken(
+    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _suffixes(monkeypatch, "aaaa", "aaaa", "aaaa")
+    monkeypatch.setattr(dispatch, "ID_DRAWS", 2)
+    orch.create_agent(project, name="w", worktree=False)
+
+    with pytest.raises(OrchestratorError, match="no free agent id for 'w'"):
+        orch.create_agent(project, name="w", worktree=False)
 
 
 def test_agent_without_worktree_works_in_the_checkout(

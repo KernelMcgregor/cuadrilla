@@ -171,6 +171,9 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Fixed
 
+- Creating an agent no longer fails now and then with `UNIQUE constraint failed: agents.id`
+  when its name is common: the four-hex suffix of its id is drawn again when an agent, live or
+  archived, already has it.
 - The tabs of **Settings & usage** and of the Settings dialog switch again: only the panel of
   the active tab is shown. The agent's groups were all left visible, so a click or an arrow key
   changed the tab's highlight but not what was on screen; the Settings dialog rebuilt its strip

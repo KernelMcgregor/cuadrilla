@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import re
+import sqlite3
 import uuid
 from dataclasses import replace
 from typing import Any, Protocol
@@ -77,6 +78,7 @@ class Facade(Protocol):
 
 LEAD_ROLE = "lead"
 ORCHESTRATOR_ID = "orchestrator"
+ID_DRAWS = 64  # tries at a free `<name>-<4 hex>` agent id
 WITHDRAWN_PREVIEW_CHARS = 80  # of a withdrawn message, in the agent's info event
 
 # A provider fallback at an agent's creation, noted on its first run (an info event) by
@@ -136,34 +138,46 @@ def create_agent(
     draft = Agent(id="", project=project.name, name="", role=role, provider=provider_name, cwd="")
     own = grants.granted(orch, draft, capabilities or {}, granter)
 
-    agent_id = f"{slug(name or role)}-{uuid.uuid4().hex[:4]}"
-    branch = base_ref = None
-    if share_with:
-        cwd = orch.agent(share_with).cwd
-    elif role_def.worktree if worktree is None else worktree:
-        branch = f"orch/{agent_id}"
+    own_tree = not share_with and (role_def.worktree if worktree is None else worktree)
+    base_ref = None
+    if own_tree:
         base_agent = orch.store.get_agent(base) if base else None
         base_ref = (base_agent.branch if base_agent else base) or project.base_branch
-        cwd = str(config.worktrees_dir(project.name) / agent_id)
+    for _ in range(ID_DRAWS):  # four hex digits per name: a drawn id may be taken
+        agent_id = f"{slug(name or role)}-{uuid.uuid4().hex[:4]}"
+        if orch.store.get_agent(agent_id):  # archived agents keep their ids too
+            continue
+        if share_with:
+            cwd = orch.agent(share_with).cwd
+        elif own_tree:
+            cwd = str(config.worktrees_dir(project.name) / agent_id)
+        else:
+            cwd = project.path
+        try:
+            agent = orch.store.add_agent(
+                Agent(
+                    id=agent_id,
+                    project=project.name,
+                    name=name or role,
+                    role=role,
+                    provider=provider_name,
+                    cwd=cwd,
+                    parent_id=parent_id,
+                    model=model or None,
+                    effort=effort,
+                    branch=f"orch/{agent_id}" if own_tree else None,
+                    base_ref=base_ref,
+                    permission=permission,
+                    capabilities=json.dumps(own) if own else None,
+                )
+            )
+        except sqlite3.IntegrityError as exc:
+            if "agents.id" not in str(exc):
+                raise
+            continue  # another process took the id since the check
+        break
     else:
-        cwd = project.path
-    agent = orch.store.add_agent(
-        Agent(
-            id=agent_id,
-            project=project.name,
-            name=name or role,
-            role=role,
-            provider=provider_name,
-            cwd=cwd,
-            parent_id=parent_id,
-            model=model or None,
-            effort=effort,
-            branch=branch,
-            base_ref=base_ref,
-            permission=permission,
-            capabilities=json.dumps(own) if own else None,
-        )
-    )
+        raise OrchestratorError(f"no free agent id for '{slug(name or role)}': use another name")
     agent = _noted(agent, choice.note)
     if unsupported := grants.unsupported_note(provider_name, own, orch.store):  # the runner too
         agent.provider_note = "; ".join(filter(None, (agent.provider_note, unsupported)))
