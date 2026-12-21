@@ -547,6 +547,9 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Fixed
 
+- Creating an agent no longer fails now and then with `UNIQUE constraint failed: agents.id`
+  when its name is common: the four-hex suffix of its id is drawn again when an agent, live or
+  archived, already has it.
 - In a `shared` task whose lead commits (`finish.commits: lead`), only the lead commits in
   the task's worktree, with `git -C`: its workers, the one that created the worktree
   included, are refused, instead of each committing on that worktree's branch
