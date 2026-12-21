@@ -9,6 +9,22 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 ### Added
 
+- openfleet as a Mac application. `pnpm package` builds `openfleet.app` and a `.dmg`, unsigned
+  for now. The app carries the service and uv; its first launch installs Python 3.14 and the
+  service into `~/Library/Application Support/openfleet/`, and it then runs with the real home
+  and port 8787 without a terminal. `openfleet upgrade` in the app's environment says to
+  replace the app ([README](README.md#the-mac-app), [apps/desktop](apps/desktop/README.md#packaging)).
+
+- **openfleet › Install Command Line Tool…** in the Mac app links `/usr/local/bin/openfleet` to
+  the app's own `openfleet` command, asking for an administrator's password where needed. It
+  never replaces a file or another link that is already there
+  ([apps/desktop](apps/desktop/README.md#packaging)).
+
+- The desktop app says when a newer release of openfleet is out: the status bar links to the
+  release's page, and **openfleet › Check for Updates…** asks any time. The packaged app asks
+  GitHub once at launch (`OPENFLEET_UPDATE_CHECK=off` turns that off); nothing is downloaded
+  ([apps/desktop](apps/desktop/README.md#updates)).
+
 - Linear issues in the desktop app's Issues panel. A project can take its issues from a Linear
   team (**Issues from** › **Linear**, with the key in `LINEAR_API_KEY`). The panel lists the
   team's open issues as `ENG-123`, with the same filters, and **Assign to agent** starts their
@@ -468,6 +484,10 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 ### Changed
 
+- `openfleet version --check` asks the project's GitHub Releases for the latest release, with
+  the page to download it from, instead of PyPI: openfleet ships as a Mac application, not on
+  a package index. `openfleet upgrade` no longer names a `uv tool upgrade` or `pip install
+  --upgrade` command ([usage.md](docs/usage.md#version-and-upgrades)).
 - Agents no longer add a `Co-Authored-By` trailer for Spartito's bot (`spartito-dev[bot]`) to
   their commits. openfleet has no GitHub App of its own yet, so `bot_coauthor` is off by
   default and adds no trailer even when on. The pull request line links to openfleet's

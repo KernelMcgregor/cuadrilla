@@ -2,7 +2,13 @@
 // check its health and restart it when it dies (ADR 0002). Spawning, pinging and sleeping are
 // injected, so the tests run without Electron or Python.
 
-export type ServiceState = "checking" | "starting" | "running" | "restarting" | "error";
+export type ServiceState =
+  | "checking"
+  | "setup"
+  | "starting"
+  | "running"
+  | "restarting"
+  | "error";
 
 export interface ServiceStatus {
   state: ServiceState;
@@ -50,8 +56,15 @@ export interface Options {
   home: string;
   /** The digest `/api/ping` reports for `home` (see `homeDigest`). */
   homeDigest: string;
-  /** Directory of the Python service (services/agentd). */
+  /** Directory the service runs in: the checkout's services/agentd, or the packaged app's
+   *  support folder. */
   serviceDir: string;
+  /** The Python that runs `-m agentd`: the checkout's through `uv run` (the default), or the
+   *  packaged app's environment (bundle.ts). */
+  python?: string[];
+  /** Run once before the first service this app starts, as the state `setup`: the packaged
+   *  app makes the service's environment here (bundle.ts). A failure is the error state. */
+  prepare?: (() => Promise<void>) | null;
   env?: Record<string, string | undefined>;
   pollMs?: number;
   startTimeoutMs?: number;
@@ -82,19 +95,23 @@ export class ServiceSupervisor {
   private stopped = false;
   private wake = new AbortController();
   private loop: Promise<void> | null = null;
+  private prepared = false;
 
   constructor(
     private readonly deps: Deps,
     options: Options,
   ) {
     this.opts = {
+      python: ["uv", "run", "python"],
+      prepare: null,
       env: {},
       pollMs: 2000,
       startTimeoutMs: 30_000,
       maxFailures: 5,
       stopGraceMs: 5000,
-      ...options,
-    };
+      // An option given as undefined keeps its default.
+      ...Object.fromEntries(Object.entries(options).filter(([, value]) => value !== undefined)),
+    } as Required<Options>;
     this.status = {
       state: "checking",
       port: options.port,
@@ -161,6 +178,18 @@ export class ServiceSupervisor {
         continue;
       }
       // Nothing answers: start the service, or restart it if it was there before.
+      if (!this.prepared && this.opts.prepare) {
+        this.set({ state: "setup", version: null, error: null });
+        try {
+          await this.opts.prepare();
+        } catch (error) {
+          // Nothing to start: the next launch of the app tries again.
+          this.set({ state: "error", error: error instanceof Error ? error.message : String(error) });
+          return;
+        }
+        if (this.stopped) return;
+      }
+      this.prepared = true;
       if (failures >= this.opts.maxFailures) {
         await this.killChild();
         this.set({
@@ -198,9 +227,10 @@ export class ServiceSupervisor {
   /** Spawn the service and wait until it answers as ours. False if it exits or times out. */
   private async startChild(): Promise<boolean> {
     await this.killChild();
+    const [command, ...python] = this.opts.python;
     const child = this.deps.spawn({
-      command: "uv",
-      args: ["run", "python", "-m", "agentd", "web", "--host", "127.0.0.1"]
+      command,
+      args: [...python, "-m", "agentd", "web", "--host", "127.0.0.1"]
         .concat(["--port", String(this.opts.port)]),
       cwd: this.opts.serviceDir,
       env: { ...this.opts.env, ORCH_HOME: this.opts.home },

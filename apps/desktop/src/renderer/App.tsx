@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import type { ReleaseStatus } from "../main/release";
 import type { ServiceState, ServiceStatus } from "../main/service";
 import type { OpenfleetApi } from "../preload";
 import { Shell } from "./layout/Shell";
@@ -12,6 +13,7 @@ declare global {
 
 const LABELS: Record<ServiceState, string> = {
   checking: "Checking",
+  setup: "Setting up (first launch of this version)",
   starting: "Starting",
   running: "Running",
   restarting: "Restarting",
@@ -60,9 +62,42 @@ function ServiceBar() {
               <dd data-testid="service-error">{status.error}</dd>
             </>
           )}
+          <UpdateNotice />
         </dl>
       )}
     </footer>
+  );
+}
+
+/** A newer release, when the last check found one: a link to its page, opened in the user's
+ *  browser. Nothing otherwise, a failed check included (the app menu's check says why). */
+function UpdateNotice() {
+  const [release, setRelease] = useState<ReleaseStatus | null>(null);
+
+  useEffect(() => {
+    const unsubscribe = window.openfleet.release.onStatus(setRelease);
+    window.openfleet.release.status().then((current) => setRelease((seen) => seen ?? current));
+    return unsubscribe;
+  }, []);
+
+  if (release?.state !== "newer") return null;
+  return (
+    <>
+      <dt>Update</dt>
+      <dd>
+        <a
+          href={release.url}
+          className="update"
+          data-testid="release-notice"
+          onClick={(event) => {
+            event.preventDefault();
+            void window.openfleet.release.open(release.url);
+          }}
+        >
+          openfleet {release.latest} is out
+        </a>
+      </dd>
+    </>
   );
 }
 

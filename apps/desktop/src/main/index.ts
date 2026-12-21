@@ -4,7 +4,18 @@
 
 import { join, resolve } from "node:path";
 
-import { app, BrowserWindow, ipcMain, net, safeStorage, session, systemPreferences } from "electron";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  net,
+  safeStorage,
+  session,
+  shell,
+  systemPreferences,
+} from "electron";
 
 import { AgentdClient } from "./agentd";
 import {
@@ -14,6 +25,8 @@ import {
   type IssueDetailResult,
   readIssue,
 } from "./assign";
+import { bundleLayout, setupService } from "./bundle";
+import { describeCliTool, installCliTool } from "./cliTool";
 import { cliForge, PullReader, type PullsResult } from "./forge";
 import { findProject, readGraph } from "./git";
 import { isIssueKey } from "./issueRules";
@@ -28,6 +41,7 @@ import { fixSpawnHelper, terminalDeps } from "./pty";
 import { previewDeps } from "./previewViews";
 import { PreviewManager, type Rect, type Size } from "./previews";
 import { recordedForge, recordedLinear } from "./recordedForge";
+import { checksAtLaunch, describeRelease, isReleasePage, ReleaseChecker } from "./release";
 import {
   type DraftDeps,
   PostedReviews,
@@ -45,7 +59,15 @@ import {
 } from "./reviews";
 import { ServiceSupervisor } from "./service";
 import { serviceSettings } from "./settings";
-import { agentdDeps, homeDigest, runGit, systemDeps } from "./system";
+import {
+  agentdDeps,
+  cliToolDeps,
+  homeDigest,
+  releaseDeps,
+  runGit,
+  setupDeps,
+  systemDeps,
+} from "./system";
 import { findAgent, TerminalManager } from "./terminals";
 
 // The end-to-end tests run under xvfb, where the GPU process fails to start and Chromium falls
@@ -149,18 +171,29 @@ async function main(): Promise<void> {
       bridge.env;
   }
 
+  // The packaged app runs the service from the environment its bundled uv makes in the support
+  // folder (bundle.ts); a development run, from the checkout with `uv run`.
+  const support = app.getPath("userData");
+  const bundle = app.isPackaged ? bundleLayout(process.resourcesPath, support) : null;
   const supervisor = new ServiceSupervisor(systemDeps, {
     port,
     home,
     homeDigest: homeDigest(home),
     // The development layout: the app in apps/desktop, the service in services/agentd.
-    serviceDir: resolve(app.getAppPath(), "../../services/agentd"),
+    serviceDir: bundle ? support : resolve(app.getAppPath(), "../../services/agentd"),
+    python: bundle ? [bundle.python] : undefined,
+    prepare: bundle
+      ? async () => {
+          await setupService(setupDeps, bundle, app.getVersion(), process.env);
+        }
+      : null,
     // The secret goes to the service only, not into the app's own environment, which every
     // other child (a terminal, say) would inherit.
     env: { ...process.env, ...bridge.env },
   });
 
   ipcMain.handle("service:status", () => supervisor.current);
+  const releases = new ReleaseChecker(releaseDeps, app.getVersion());
   const layouts = new LayoutStore(home);
   ipcMain.handle("layout:load", (_event, repo: unknown) =>
     typeof repo === "string" ? layouts.load(repo) : null,
@@ -591,6 +624,69 @@ async function main(): Promise<void> {
   });
   supervisor.start();
   openWindow();
+
+  // The check for a newer release (release.ts): at launch in the packaged app, and from the
+  // app menu. The notice opens only a page of the project's Releases, in the user's browser.
+  ipcMain.handle("release:status", () => releases.current);
+  ipcMain.handle("release:open", async (_event, url: unknown) => {
+    if (isReleasePage(url)) await shell.openExternal(url);
+  });
+  releases.onStatus((status) => broadcast("release:status", status));
+  const checkFromMenu = async () => {
+    const { message, url } = describeRelease(await releases.check());
+    const options = {
+      type: "info" as const,
+      message,
+      buttons: url ? ["Open the Release Page", "Close"] : ["OK"],
+      defaultId: 0,
+      cancelId: url ? 1 : 0,
+    };
+    const { response } = mainWindow
+      ? await dialog.showMessageBox(mainWindow, options)
+      : await dialog.showMessageBox(options);
+    if (url && response === 0) await shell.openExternal(url);
+  };
+  // The packaged app's `openfleet` command on the PATH (cliTool.ts).
+  const installCli = async (cli: string) => {
+    const message = describeCliTool(await installCliTool(cliToolDeps, cli));
+    const options = { type: "info" as const, message, buttons: ["OK"] };
+    if (mainWindow) await dialog.showMessageBox(mainWindow, options);
+    else await dialog.showMessageBox(options);
+  };
+  if (process.platform === "darwin") {
+    Menu.setApplicationMenu(
+      Menu.buildFromTemplate([
+        {
+          role: "appMenu",
+          submenu: [
+            { role: "about" },
+            { label: "Check for Updates…", click: () => void checkFromMenu() },
+            ...(bundle
+              ? [
+                  {
+                    label: "Install Command Line Tool…",
+                    click: () => void installCli(bundle.cli),
+                  },
+                ]
+              : []),
+            { type: "separator" },
+            { role: "services" },
+            { type: "separator" },
+            { role: "hide" },
+            { role: "hideOthers" },
+            { role: "unhide" },
+            { type: "separator" },
+            { role: "quit" },
+          ],
+        },
+        { role: "fileMenu" },
+        { role: "editMenu" },
+        { role: "viewMenu" },
+        { role: "windowMenu" },
+      ]),
+    );
+  }
+  if (checksAtLaunch(process.env, app.isPackaged)) void releases.check();
 
   app.on("activate", () => {
     if (mainWindow === null) openWindow();

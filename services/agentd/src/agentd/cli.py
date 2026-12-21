@@ -2818,14 +2818,14 @@ def version_command(
         bool,
         typer.Option(
             "--check",
-            help="Ask PyPI whether a newer release exists (the only network request, and only"
-            " with this option).",
+            help="Ask GitHub whether a newer release exists (the only network request, and"
+            " only with this option).",
         ),
     ] = False,
 ) -> None:
     """Print the version and the kind of install: an editable checkout (with its directory) or
-    an installed package. With `--check`, ask PyPI's JSON API whether a newer release exists;
-    {cli} never does this on its own."""
+    an installed package. With `--check`, ask the project's GitHub Releases whether a newer
+    release exists; {cli} never does this on its own."""
     o = Orchestrator  # static methods: no database is opened
     info = o.version_info()
     typer.echo(f"{CLI} {info['version']}")
@@ -2838,16 +2838,16 @@ def version_command(
         result = o.check_release()
     except OrchestratorError as exc:
         raise fail(exc) from None
-    installed, latest = result["installed"], result["latest"]
+    installed, latest, url = result["installed"], result["latest"], result["url"]
     typer.echo(
         {
-            "newer": f"a newer release is on PyPI: {latest} (installed: {installed});"
+            "newer": f"a newer release is out: {latest} (installed: {installed}), at {url};"
             f" `{CLI} upgrade` prepares the upgrade",
-            "current": f"up to date: {installed} is the latest release on PyPI",
-            "ahead": f"{installed} is newer than the latest release on PyPI ({latest})",
-            "unknown": f"the latest release on PyPI is {latest}; the version of this install"
-            f" is not known ({installed})",
-            "unpublished": f"{result['name']} is not published on PyPI (installed: {installed})",
+            "current": f"up to date: {installed} is the latest release",
+            "ahead": f"{installed} is newer than the latest release ({latest})",
+            "unknown": f"the latest release is {latest}; the version of this install is not"
+            f" known ({installed})",
+            "unreleased": f"no release yet at {url} (installed: {installed})",
         }[result["status"]]
     )
 

@@ -58,8 +58,32 @@ the `ORCH_*` variables, `~/.orchestrator`, `orch.db` and the agents' `orch/` bra
 
 ## Installation
 
-openfleet is not published on a package index yet; install it from a checkout of this
-repository, in its `services/agentd` directory:
+### The Mac app
+
+openfleet ships as a Mac application, `openfleet.app`, attached to each
+[GitHub Release](https://github.com/KernelMcgregor/openfleet/releases); it is not on a package
+index. Open the `.dmg` and drag `openfleet` into Applications. The build is not signed yet
+([#68](https://github.com/KernelMcgregor/openfleet/issues/68)), so the first time, right-click
+the app and choose **Open**, then **Open** again.
+
+The app needs nothing installed beforehand but `git` and a signed-in `claude` (Claude Code). It
+carries the service and [uv](https://docs.astral.sh/uv/): its first launch downloads Python 3.14
+and the service's packages into `~/Library/Application Support/openfleet/` (about 160 MB, a
+minute or so), and the status bar says *Setting up* meanwhile. Later launches reuse them, and a
+new version of the app sets them up again. The app uses the real home, `~/.orchestrator`, and
+the port 8787, and starts the service there unless one already runs. It says when a newer release
+is out ([apps/desktop](https://github.com/KernelMcgregor/openfleet/blob/main/apps/desktop/README.md#updates)).
+**openfleet › Install Command Line Tool…** puts its `openfleet` command on the PATH, as
+`/usr/local/bin/openfleet`.
+
+To build the app yourself, from a checkout with Node, pnpm and uv: `pnpm install`, then
+`pnpm package`. The app and the `.dmg` land in `apps/desktop/dist/`
+([packaging](https://github.com/KernelMcgregor/openfleet/blob/main/apps/desktop/README.md#packaging)).
+
+### From a checkout
+
+The command line and the dashboard of the service, without the desktop app: install them from a
+checkout of this repository, in its `services/agentd` directory:
 
 ```sh
 uv tool install --python 3.14 --editable '.[app,menubar]'    # puts `openfleet` on the PATH
@@ -83,7 +107,8 @@ openfleet keeps its state in `~/.orchestrator/`. Set `ORCH_HOME` to use another 
 **Upgrading.** `openfleet version` shows the version and the kind of install, and
 `openfleet upgrade` prepares an upgrade: it backs the state up, prints the commands for your
 install (for the install above: `git pull` in the checkout, then the same `uv tool install`
-line) and what to restart afterwards. openfleet makes no network request on its own. The steps:
+line) and what to restart afterwards. The command line makes no network request on its own;
+the Mac app asks GitHub for the latest release once at launch. The steps:
 [docs/usage.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/usage.md#upgrading).
 What each release changed: [CHANGELOG.md](https://github.com/KernelMcgregor/openfleet/blob/main/CHANGELOG.md).
 
@@ -171,7 +196,7 @@ MCP tools are views on the same database. More: [docs/concepts.md](https://githu
 - [docs/desktop.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/desktop.md): background service, installable page, notifications, `openfleet app`, menu bar.
 - [docs/desktop-checklist.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/desktop-checklist.md): manual checks of the desktop app.
 - [docs/architecture.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/architecture.md): how it works at run time, limitations, code layout.
-- [docs/releasing.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/releasing.md): the version, publishing to PyPI, the release workflow.
+- [docs/releasing.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/releasing.md): the version and cutting a GitHub Release.
 - [CONTRIBUTING.md](https://github.com/KernelMcgregor/openfleet/blob/main/CONTRIBUTING.md): setup, checks, conventions, pull requests, bug reports.
 - [ROADMAP.md](https://github.com/KernelMcgregor/openfleet/blob/main/ROADMAP.md): where openfleet is heading, in phases, with the open questions.
 

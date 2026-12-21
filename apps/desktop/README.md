@@ -33,7 +33,8 @@ Electron's main process supervises the service (`src/main/service.ts`):
 - Another home's service or another program on the port is an error; the app never starts a
   second service over it.
 - When nothing answers, it starts `uv run python -m agentd web --host 127.0.0.1 --port <port>`
-  in `services/agentd`, and stops it when the app quits.
+  in `services/agentd`, and stops it when the app quits. The packaged app first sets the
+  service up, then starts it with the Python of that setup ([Packaging](#packaging)).
 - It checks the service's health every two seconds. When a service it started exits or stops
   answering, it starts a new one: at once, then after 1, 2, 4… seconds. After five failed starts
   in a row it gives up and shows the error.
@@ -44,6 +45,7 @@ Electron's main process supervises the service (`src/main/service.ts`):
 | `OPENFLEET_SERVICE_PORT` | `8787` (packaged app only) | The service's port on 127.0.0.1 |
 | `OPENFLEET_GITLAB_BOTS` | none | GitLab usernames, comma-separated, whose comments are a bot's ([Pull request panel](#the-pull-request-panel)) |
 | `LINEAR_API_KEY` | none | A Linear personal API key, for a project whose issues come from a Linear team ([Issues from Linear](#issues-from-linear)) |
+| `OPENFLEET_UPDATE_CHECK` | on (packaged app only) | `off`: no check for a newer release at launch ([Updates](#updates)) |
 
 The UI gets the service's status from the main process over Electron's IPC (`src/preload`).
 
@@ -65,6 +67,72 @@ refuses a POST whose `Origin` isn't its own address.
   watches one agent at a time; a dropped stream resumes after the last event it passed on.
 - After a dropped stream it reconnects with the last state's id. It waits the service's
   `retry` time, doubled for each attempt in a row that brought nothing, up to 30 seconds.
+
+## Updates
+
+openfleet ships as this app, attached to the repository's
+[GitHub Releases](https://github.com/KernelMcgregor/openfleet/releases)
+([ADR 0012](../../docs/adr/0012-ship-as-mac-app.md)). The app's version is the service's
+(`services/agentd/pyproject.toml`; a test keeps `package.json` in step), and the status bar
+shows it.
+
+The app compares that version with the latest release (`src/main/release.ts`) and, when the
+release is newer, shows **Update: openfleet 0.3.0 is out** in the status bar. A click opens the
+release's page in your browser. Nothing is downloaded or installed; that waits for a signed
+build ([#68](https://github.com/KernelMcgregor/openfleet/issues/68)).
+
+- **When it asks.** Once at launch in the packaged app (never in `pnpm dev` or the end-to-end
+  tests), unless `OPENFLEET_UPDATE_CHECK=off`; and whenever you choose **openfleet › Check for
+  Updates…**, which answers in a dialog: a newer release with a button to its page, up to date,
+  no release yet, or why the check failed. A failed check at launch shows nothing.
+- **What it sends.** `GET https://api.github.com/repos/KernelMcgregor/openfleet/releases/latest`
+  with the header `User-Agent: openfleet` and nothing else of the app's (no version, platform,
+  path, home or token), a 10-second timeout, at most 512 KB read and no redirect followed.
+  Drafts and pre-releases are not the latest release.
+- **How versions compare.** As `openfleet version --check` compares them
+  ([usage.md](../../docs/usage.md#version-and-upgrades)): the tag's `v` dropped, release numbers
+  first (`0.10.0` is newer than `0.9.1`), then pre-releases before the final release.
+- **What it opens.** Only the Releases page or a page under it.
+
+## Packaging
+
+`pnpm package`, from the repository's root, builds `openfleet.app` and
+`openfleet-<version>-<arch>.dmg` in `apps/desktop/dist/` for this Mac's architecture
+(`electron-builder.yml`). It needs network access the first time, for Electron and uv, and opens
+nothing. The build is not signed
+([#68](https://github.com/KernelMcgregor/openfleet/issues/68)): the first open is right-click ›
+**Open**.
+
+1. `scripts/fetch-uv.mjs` downloads the pinned uv release for the architecture into `build/uv/`
+   and refuses an archive whose SHA-256 is not the pinned one.
+2. `electron-vite build`, as for the end-to-end tests.
+3. electron-builder makes the app. Its `Resources/` holds `agentd/` (the service's
+   `pyproject.toml`, `uv.lock`, `src/`, `README.md` and `LICENSE`) and `bin/uv`. node-pty is
+   unpacked from the archive, and `scripts/after-pack.mjs` makes its `spawn-helper` executable.
+
+**The first launch** (`src/main/bundle.ts`). Before it starts a service, the packaged app runs
+the bundled `uv sync --frozen --no-dev --no-editable` on `Resources/agentd`. uv's environment,
+Python and cache go into `~/Library/Application Support/openfleet/` (`venv/`, `python/`,
+`cache/`). uv uses its own Python 3.14, never the machine's, and none of the user's uv settings.
+The status bar shows **Setting up** meanwhile, and a failure shows uv's last line as the
+problem (a setup still running after 15 minutes is stopped and is a failure); the next launch
+tries again. `venv.json` records the app's version and the lock's
+digest, so a later launch of the same app reuses the environment, and a new version syncs it
+again. The service then runs as `<support>/venv/bin/python -m agentd web`, in the support
+folder. The bundle itself is never written to.
+
+A service already running on the port for the same home is used as it is, without a setup.
+The packaged app uses the real home and port 8787 unless `ORCH_HOME` and
+`OPENFLEET_SERVICE_PORT` say otherwise ([The service](#the-service)). Never open a packaged
+build while developing: it would use them.
+
+**The command line** (`src/main/cliTool.ts`). **openfleet › Install Command Line Tool…**, in
+the packaged app only, links `/usr/local/bin/openfleet` to the environment's `openfleet`
+(`<support>/venv/bin/openfleet`), so a terminal runs the same code as the app, on the same home.
+Where `/usr/local/bin` is not writable, macOS asks for an administrator's password first.
+A link that is already there is left as it is. A file, or a link to anything else, is never
+replaced: the dialog says what is there. Before the first setup has finished, it asks you to
+wait for it. Remove the command with `sudo rm /usr/local/bin/openfleet`.
 
 ## The layout
 

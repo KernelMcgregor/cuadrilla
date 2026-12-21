@@ -1,21 +1,14 @@
 # Releasing
 
-> **Not in use.** openfleet is not published on any package index: ADR 0000 removed the
-> publishing workflow, and how openfleet ships is open
-> ([#83](https://github.com/KernelMcgregor/openfleet/issues/83)). Until then `upgrade.PUBLISHED`
-> is off, and the PyPI parts below describe the process this code inherited, for the
-> distribution `agentd`. [The version](#the-version) applies as written.
-
-The distribution is `agentd`; the import package is `agentd` too. Releases would be built
-and uploaded by GitHub Actions with
-[Trusted Publishing](https://docs.pypi.org/trusted-publishers/): no token or password is
-stored anywhere.
+openfleet ships as a Mac application, `openfleet.app`, attached to a
+[GitHub Release](https://github.com/KernelMcgregor/openfleet/releases) of this repository
+([#83](https://github.com/KernelMcgregor/openfleet/issues/83)). It is not published on PyPI
+or any other package index: the distribution's name, `agentd`, is not this project's there.
+`pnpm package` builds the app ([apps/desktop](../apps/desktop/README.md#packaging)).
 
 - [The version](#the-version)
-- [One-time setup](#one-time-setup)
-- [Dry run on TestPyPI](#dry-run-on-testpypi)
 - [Cutting a release](#cutting-a-release)
-- [Existing installs from a checkout](#existing-installs-from-a-checkout)
+- [How installs learn of a release](#how-installs-learn-of-a-release)
 
 ## The version
 
@@ -32,78 +25,21 @@ This also updates `uv.lock`. An environment that installed the checkout before t
 reports the old version until it is installed again (`uv sync`, or the `uv tool install` line
 you used).
 
+The desktop app reports the same version: set `version` in `apps/desktop/package.json` to it
+too. A test (`apps/desktop/tests/release.test.ts`) fails while the two differ, and the app
+compares this version with the latest release ([apps/desktop](../apps/desktop/README.md#updates)).
+
 **The versioning rule.** While the version is 0.x, a release that brings new features or any
 change of behaviour, of the commands, of the API or of the database schema raises the minor
 version (0.2.0 → 0.3.0); a release with fixes only raises the patch version (0.2.0 → 0.2.1).
 Schema changes stay additive in every release, so an older version keeps opening a database
-a newer one has used. A published version number is never used again, not even after a
-release is deleted (PyPI refuses it anyway). `openfleet version --check` compares versions as
-PEP 440 orders them, by their release numbers first, so 0.10.0 is newer than 0.9.1.
+a newer one has used. A released version number is never used again, not even after a
+release is deleted. `openfleet version --check` compares versions as PEP 440 orders them, by
+their release numbers first, so 0.10.0 is newer than 0.9.1.
 
 What changed in each release is in [CHANGELOG.md](../CHANGELOG.md): a pull request with a
 change users notice adds a line under `## [Unreleased]`, and the release moves those lines
 under its own version.
-
-## One-time setup
-
-**PyPI** (<https://pypi.org/manage/account/publishing/>), a pending trusted publisher:
-
-| field | value |
-|---|---|
-| PyPI project name | `agentd` |
-| owner | `KernelMcgregor` |
-| repository name | `openfleet` |
-| workflow name | `release.yml` |
-| environment name | `pypi` |
-
-**TestPyPI** (<https://test.pypi.org/manage/account/publishing/>, a separate account): the
-same, with the environment `testpypi`.
-
-The workflow file name and the environment are part of the publisher's identity: renaming
-`.github/workflows/release.yml` or its environments, or moving the publishing job into a
-reusable workflow (not supported as a publisher), stops publishing until the publisher is
-changed to match. A pending publisher turns into a normal one with the first upload, which
-creates the project.
-
-**GitHub**, under the repository's Settings › Environments, before the first tag:
-
-- `pypi`: add yourself as a required reviewer, so that every publish waits for your approval.
-  Leave **Prevent self-review** off while you are the only reviewer: it keeps whoever started
-  a run from approving it. Optionally, under Deployment branches and tags, allow only tags
-  matching `v*`.
-- `testpypi`: no rules needed.
-
-A run that names an environment that does not exist creates it without protection rules: a
-tag pushed before `pypi` has its reviewer publishes at once.
-
-No secrets are needed.
-
-## Dry run on TestPyPI
-
-Under Actions › release › Run workflow, choose `main` (or another branch) and run it. The
-button appears once `release.yml` is on the default branch. The
-`build` job builds the sdist and the wheel and installs the wheel once to run
-`openfleet --help`. The `testpypi` job then uploads both files to TestPyPI. A run started this
-way has no job that publishes to PyPI or creates a GitHub Release, and it does not check the
-changelog.
-
-Check the result in a temporary tool directory, so nothing replaces your own install:
-
-```sh
-export UV_TOOL_DIR="$(mktemp -d)" UV_TOOL_BIN_DIR="$(mktemp -d)" ORCH_HOME="$(mktemp -d)"
-uv tool install --python 3.14 --index https://test.pypi.org/simple/ \
-    --index-strategy unsafe-best-match 'agentd[app,menubar]'
-"$UV_TOOL_BIN_DIR/openfleet" --help
-```
-
-`--index-strategy unsafe-best-match` lets uv take the dependencies from PyPI, because
-TestPyPI does not have them all. It takes the highest version from either index, and anyone
-can upload to TestPyPI under a dependency's name, so use it only for this check.
-
-An index accepts a file name only once. Deleting a release does not free its version for a
-new upload. To dry-run again after an upload, bump the version first, for example to a
-pre-release such as `0.1.1rc1` (`uv version 0.1.1rc1`). Do this on a branch that you do not
-tag; the same rule applies to PyPI.
 
 ## Cutting a release
 
@@ -114,7 +50,9 @@ tag; the same rule applies to PyPI.
    - update the link references at the end of the file: `[Unreleased]` compares
      `v<version>...HEAD`, and a new `[<version>]` compares the previous tag with `v<version>`;
    - bump the version with `uv version <new>` ([The version](#the-version));
-   - commit `CHANGELOG.md`, `services/agentd/pyproject.toml` and `services/agentd/uv.lock`, and open the pull request.
+   - set the same version in `apps/desktop/package.json`;
+   - commit `CHANGELOG.md`, `services/agentd/pyproject.toml`, `services/agentd/uv.lock` and
+     `apps/desktop/package.json`, and open the pull request.
 
    Like every change, it reaches `main` once its CI run is green
    ([CONTRIBUTING.md](../CONTRIBUTING.md#git-and-pull-requests)). The tests check that
@@ -122,7 +60,7 @@ tag; the same rule applies to PyPI.
    without one fails there. If the tag is not pushed on the date written in the changelog,
    correct the date in the release pull request before it is merged, or in a follow-up pull
    request before tagging.
-2. **Tag** the merged commit of `main` and push the tag:
+2. **Tag** the merged commit of `main` and push the tag. The tag is `v` plus the version:
 
    ```sh
    git fetch origin
@@ -131,47 +69,35 @@ tag; the same rule applies to PyPI.
    git push origin v0.2.0
    ```
 
-3. **The workflow.** The tag starts the `release` workflow. `build` checks that the tagged
-   commit is on `main`, builds the sdist and the wheel, checks that the tag is `v` plus the
-   built version, and checks that `CHANGELOG.md` has a non-empty section for that version
-   (`services/agentd/scripts/changelog_section.py`); any of these failures stops the run before anything is
-   uploaded. It also installs the wheel once. `pypi` then waits for your approval only when
-   the GitHub environment `pypi` has a required reviewer ([One-time setup](#one-time-setup));
-   without one it does not wait. It uploads both files with
-   [digital attestations](https://docs.pypi.org/attestations/). Once `pypi` has succeeded,
-   `github-release` creates the GitHub Release for the tag, titled `openfleet <version>`, with
-   the changelog's section as its notes and the sdist and the wheel attached. It runs with
-   the workflow's own token and needs no secret.
-4. **Verify** on <https://pypi.org/project/agentd/>, and in a temporary tool directory as
-   above, without the TestPyPI options:
-   `uv tool install --python 3.14 'agentd[app,menubar]'`. With a temporary
-   `ORCH_HOME`, `openfleet --version` prints the new version and `openfleet version --check`
-   says it is up to date. The Release is on the repository's Releases page.
-5. At the first release: if the project has a website by then and it shows install lines,
-   change them to the PyPI install.
+3. **The app.** In a clean checkout of the tag, build it for each architecture you release,
+   on a Mac of that architecture ([apps/desktop](../apps/desktop/README.md#packaging)):
 
-Installs get the release when their owners run the command `openfleet upgrade` prints for them
-([upgrading](usage.md#upgrading)); nothing tells them about it on its own.
+   ```sh
+   git switch --detach v0.2.0
+   pnpm install --frozen-lockfile
+   pnpm package                    # apps/desktop/dist/openfleet-0.2.0-arm64.dmg
+   ```
 
-A failed upload can be retried by re-running the failed job. Files already on PyPI that are
-identical are skipped. A wrong version cannot be uploaded again: release the next one.
+4. **The GitHub Release**, titled `openfleet <version>`, with the changelog's section as its
+   notes (`services/agentd/scripts/changelog_section.py` prints it, and fails when the
+   section is missing or empty), and the `.dmg` files attached:
 
-A failed `github-release` job can be re-run as well. `gh release create` only creates: it
-neither completes nor replaces a Release that exists. If the Releases page already shows a
-Release or a draft for the tag (the files are uploaded to a draft, which is published last),
-delete it before the re-run, or finish it by hand.
+   ```sh
+   python3 services/agentd/scripts/changelog_section.py 0.2.0 > notes.md
+   gh release create v0.2.0 --verify-tag --title "openfleet 0.2.0" --notes-file notes.md \
+       apps/desktop/dist/openfleet-0.2.0-*.dmg
+   ```
 
-## Existing installs from a checkout
+   Publish it as a full release, not a draft or a pre-release: the release check only sees
+   the latest full release.
+5. **Verify** on the repository's Releases page. In a checkout of the tag, with a temporary
+   `ORCH_HOME`, `uv run openfleet --version` prints the new version and
+   `uv run openfleet version --check` says it is up to date.
 
-Until the distribution was renamed, a checkout installed itself as the distribution
-`orchestrator`, and `uv tool install --editable` put it in the tool `orchestrator`. Now it
-installs as `openfleet`, in a new tool directory. The steps for an existing install are in
-[usage.md](usage.md#upgrading-to-the-distribution-name-agentd).
+## How installs learn of a release
 
-To switch an editable install of a checkout (the tool `agentd`) to the package from PyPI:
-wait until `openfleet ps` shows no agent `running` or `waiting`, and quit `openfleet app` and
-`openfleet menubar`. Then `uv tool install --python 3.14 'agentd[app,menubar]'`, with the
-extras you installed, replaces the tool in place (no `--force` needed). If you use them,
-`openfleet service install`, with the `--host` and `--port` you used, restarts the dashboard
-on the new code, and `openfleet app install` rewrites the launcher. A `openfleet web` started by
-hand keeps the old code too: stop it (Ctrl-C) and start it again.
+`openfleet version --check` asks GitHub for the repository's latest release
+(`GET https://api.github.com/repos/KernelMcgregor/openfleet/releases/latest`) and compares its
+tag with the installed version; the details are in [usage.md](usage.md#version-and-upgrades).
+The command line never asks on its own. `openfleet upgrade` prepares the upgrade of the
+install it runs in ([upgrading](usage.md#upgrading)).

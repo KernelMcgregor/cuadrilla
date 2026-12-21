@@ -1,4 +1,5 @@
-// What the UI may ask of the main process: the service's status and its changes, the layout
+// What the UI may ask of the main process: the service's status and its changes, a newer
+// release, the layout
 // saved for a repo, agentd's routes, live state and an agent's new events, the agents'
 // terminals, a project's graph, pull requests and issues, assigning an issue, a task's pull
 // request, dictation, and the browser preview's tabs.
@@ -17,6 +18,7 @@ import type { IssuesResult } from "../main/issues";
 import type { IssueSource } from "../main/issueSource";
 import type { PreviewLog } from "../main/previewLog";
 import type { PreviewTab, Rect, Size } from "../main/previews";
+import type { ReleaseStatus } from "../main/release";
 import type {
   ReviewDraftResult,
   ReviewSubmission,
@@ -43,6 +45,17 @@ const api = {
       ipcRenderer.on("service:status", listener);
       return () => ipcRenderer.removeListener("service:status", listener);
     },
+  },
+  release: {
+    /** The last check for a newer release (release.ts). */
+    status: (): Promise<ReleaseStatus> => ipcRenderer.invoke("release:status"),
+    onStatus(callback: (status: ReleaseStatus) => void): () => void {
+      const listener = (_event: IpcRendererEvent, status: ReleaseStatus) => callback(status);
+      ipcRenderer.on("release:status", listener);
+      return () => ipcRenderer.removeListener("release:status", listener);
+    },
+    /** Open a page of the project's Releases in the user's browser (others are ignored). */
+    open: (url: string): Promise<void> => ipcRenderer.invoke("release:open", url),
   },
   layout: {
     /** The repo's saved layout as stored, unchecked (see `parseLayout`), or null. */

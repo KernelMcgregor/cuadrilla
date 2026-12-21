@@ -46,8 +46,9 @@ change again (issue #4), so a rename should be cheap.
 - An install made before this change runs `-m orchestrator` and stops working once the
   checkout has the new code. `docs/usage.md#upgrading-to-the-distribution-name-agentd` gives
   the steps.
-- The distribution `agentd` is not this project's on PyPI. `upgrade.PUBLISHED` is off, so the
-  release check asks nothing and `upgrade` names no index (#83).
+- The distribution `agentd` is not this project's on PyPI. openfleet ships as a Mac
+  application on its GitHub Releases instead (#83): the release check asks those, and
+  `upgrade` names no index.
 - Upstream's attribution bot and URLs (`spartito-dev[bot]`, `foszto/spartito`) are not
   product names here. #84 removed the bot (openfleet has no GitHub App yet, so `bot_coauthor`
   is off by default) and set `PROJECT_URL` to openfleet's repository.

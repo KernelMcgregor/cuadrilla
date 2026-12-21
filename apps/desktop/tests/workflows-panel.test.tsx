@@ -13,6 +13,7 @@ import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
 import { fakeTerminal } from "./fixtures/terminal";
 import { WORKFLOW_SCHEMA } from "./fixtures/workflow-schema";
+import { noRelease } from "./fixtures/release";
 
 const RUNNING: ServiceStatus = {
   state: "running",
@@ -76,6 +77,7 @@ beforeEach(() => {
     throw new Error(`unexpected ${method} ${path}`);
   });
   window.openfleet = {
+    release: noRelease(),
     dictation: fakeDictation().api,
     service: { status: async () => RUNNING, onStatus: () => () => {} },
     layout: { load: async () => null, save: async () => {} },

@@ -1,6 +1,6 @@
 """`openfleet --version`, `openfleet version [--check]` and `openfleet upgrade` (core/upgrade.py).
 
-No test uses the real network: the check asks a fake index on 127.0.0.1, and an autouse
+No test uses the real network: the check asks a fake GitHub API on 127.0.0.1, and an autouse
 fixture records and refuses, at the socket level, every attempt to reach anything but this
 machine; a test that leaves such a record fails, even when the code swallowed the refusal.
 The install, the service, the launcher and the running window are faked as the other tests
@@ -134,7 +134,6 @@ def fake_install(
     """The distribution with `direct_url` (None: from an index); `extras` not None: a uv tool
     environment whose receipt names them."""
     monkeypatch.setattr(upgrade, "distribution", lambda: FakeDist(direct_url))
-    monkeypatch.setattr(upgrade, "PUBLISHED", True)  # as if it were: the plans name PyPI
     receipt = env_dir / "uv-receipt.toml"
     receipt.unlink(missing_ok=True)
     if extras is not None:
@@ -221,7 +220,7 @@ def test_the_settings_show_the_version_as_text() -> None:
     shown, unknown = run_node(code)
     assert shown["children"][0]["text"] == "Version"
     assert shown["children"][1]["text"] == (
-        f"openfleet 0.2.0<b>. `{config.CLI_NAME} version --check` asks PyPI for a newer release;"
+        f"openfleet 0.2.0<b>. `{config.CLI_NAME} version --check` asks GitHub for a newer release;"
         f" `{config.CLI_NAME} upgrade` prepares an upgrade. Nothing checks on its own."
     )
     assert unknown["children"][1]["text"].startswith("openfleet unknown.")
@@ -230,9 +229,13 @@ def test_the_settings_show_the_version_as_text() -> None:
 # -- the check -----------------------------------------------------------------------------------
 
 
-class FakeIndex:
-    """A tiny index on 127.0.0.1: answers each path from `answers` (status, body, headers,
-    delay) and notes every request (path, headers)."""
+LATEST = "/repos/KernelMcgregor/openfleet/releases/latest"
+RELEASES = "https://github.com/KernelMcgregor/openfleet/releases"
+
+
+class FakeApi:
+    """A tiny GitHub API on 127.0.0.1: answers each path from `answers` (status, body,
+    headers, delay) and notes every request (path, headers)."""
 
     def __init__(self) -> None:
         self.answers: dict[str, tuple[int, bytes, dict[str, str], float]] = {}
@@ -266,14 +269,22 @@ class FakeIndex:
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
 
-    def release(self, version: str, status: int = 200, delay: float = 0.0) -> None:
-        body = json.dumps({"info": {"name": "agentd", "version": version}, "releases": {}})
+    def release(self, tag: str, status: int = 200, delay: float = 0.0, page: str = "") -> None:
+        body = json.dumps(
+            {
+                "tag_name": tag,
+                "name": f"openfleet {tag}",
+                "html_url": page or f"{RELEASES}/tag/{tag}",
+                "draft": False,
+                "prerelease": False,
+            }
+        )
         self.answer(status, body.encode(), delay=delay)
 
     def answer(
         self, status: int, body: bytes, headers: dict | None = None, delay: float = 0.0
     ) -> None:
-        self.answers["/pypi/agentd/json"] = (status, body, headers or {}, delay)
+        self.answers[LATEST] = (status, body, headers or {}, delay)
 
     def close(self) -> None:
         self.server.shutdown()
@@ -281,12 +292,11 @@ class FakeIndex:
 
 
 @pytest.fixture
-def index(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeIndex]:
-    """The fake index in place of PyPI. The opener is the module's own, without the proxies of
-    the environment or the system, so the request reaches 127.0.0.1."""
-    fake = FakeIndex()
-    monkeypatch.setattr(upgrade, "PUBLISHED", True)  # as if it were: the index is asked
-    monkeypatch.setattr(upgrade, "INDEX", f"{fake.url}/pypi")
+def index(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeApi]:
+    """The fake API in place of GitHub's. The opener is the module's own, without the proxies
+    of the environment or the system, so the request reaches 127.0.0.1."""
+    fake = FakeApi()
+    monkeypatch.setattr(upgrade, "API", fake.url)
     monkeypatch.setattr(
         upgrade,
         "OPENER",
@@ -306,17 +316,19 @@ def test_the_opener_follows_no_redirect() -> None:
 @pytest.mark.parametrize(
     ("latest", "status", "line"),
     [
-        ("0.2.0", "newer", "a newer release is on PyPI: 0.2.0 (installed: 0.1.0);"
-         " `openfleet upgrade` prepares the upgrade"),
-        ("0.1.0", "current", "up to date: 0.1.0 is the latest release on PyPI"),
-        ("0.0.9", "ahead", "0.1.0 is newer than the latest release on PyPI (0.0.9)"),
-        ("0.1.0.post1", "newer", "a newer release is on PyPI: 0.1.0.post1 (installed: 0.1.0);"
-         " `openfleet upgrade` prepares the upgrade"),
-        ("0.1.0+local.7", "current", "up to date: 0.1.0 is the latest release on PyPI"),
+        ("v0.2.0", "newer", "a newer release is out: 0.2.0 (installed: 0.1.0), at"
+         f" {RELEASES}/tag/v0.2.0; `openfleet upgrade` prepares the upgrade"),
+        ("0.2.0", "newer", "a newer release is out: 0.2.0 (installed: 0.1.0), at"
+         f" {RELEASES}/tag/0.2.0; `openfleet upgrade` prepares the upgrade"),
+        ("v0.1.0", "current", "up to date: 0.1.0 is the latest release"),
+        ("v0.0.9", "ahead", "0.1.0 is newer than the latest release (0.0.9)"),
+        ("v0.1.0.post1", "newer", "a newer release is out: 0.1.0.post1 (installed: 0.1.0), at"
+         f" {RELEASES}/tag/v0.1.0.post1; `openfleet upgrade` prepares the upgrade"),
+        ("0.1.0+local.7", "current", "up to date: 0.1.0 is the latest release"),
     ],
 )  # fmt: skip
 def test_the_check_compares_with_the_latest_release(
-    index: FakeIndex, monkeypatch: pytest.MonkeyPatch, latest: str, status: str, line: str
+    index: FakeApi, monkeypatch: pytest.MonkeyPatch, latest: str, status: str, line: str
 ) -> None:
     index.release(latest)
     assert upgrade.check("0.1.0")["status"] == status
@@ -326,51 +338,69 @@ def test_the_check_compares_with_the_latest_release(
     assert result.stdout.splitlines()[-1] == line
 
 
-def test_not_published_is_an_answer_not_an_error(index: FakeIndex) -> None:
-    result = invoke("version", "--check")  # nothing published: the index answers 404
+def test_no_release_yet_is_an_answer_not_an_error(index: FakeApi) -> None:
+    result = invoke("version", "--check")  # no release: GitHub answers 404
     assert result.exit_code == 0
     assert result.stdout.splitlines()[-1] == (
-        f"agentd is not published on PyPI (installed: {__version__})"
+        f"no release yet at {RELEASES} (installed: {__version__})"
     )
     assert upgrade.check("0.1.0") == {
-        "status": "unpublished",
+        "status": "unreleased",
         "installed": "0.1.0",
         "latest": None,
-        "name": "agentd",
+        "url": RELEASES,
     }
 
 
-def test_unpublished_the_check_asks_nothing(outside: list[str]) -> None:
-    """Not this project's on PyPI (#83): no request, and the answer says so."""
-    assert not upgrade.PUBLISHED
+def test_the_check_gives_the_release_page(index: FakeApi) -> None:
+    index.release("v0.2.0")
     assert upgrade.check("0.1.0") == {
-        "status": "unpublished",
+        "status": "newer",
         "installed": "0.1.0",
-        "latest": None,
-        "name": "agentd",
+        "latest": "0.2.0",
+        "url": f"{RELEASES}/tag/v0.2.0",
     }
-    assert outside == []
 
 
-def test_unpublished_no_plan_names_the_index(
-    monkeypatch: pytest.MonkeyPatch, env_dir: Path
-) -> None:
+@pytest.mark.parametrize(
+    "page", ["https://example.org/openfleet.dmg", f"{RELEASES}-elsewhere/tag/v0.2.0", ""]
+)
+def test_a_page_outside_the_releases_is_not_given(index: FakeApi, page: str) -> None:
+    """Only a page under the project's own Releases is passed on; else the Releases page."""
+    body = {"tag_name": "v0.2.0", "html_url": page or None}
+    index.answer(200, json.dumps(body).encode())
+    assert upgrade.check("0.1.0")["url"] == RELEASES
+
+
+def test_the_api_is_the_project_repository() -> None:
+    assert upgrade.API == "https://api.github.com"
+    assert f"/repos/{upgrade.REPOSITORY}/releases/latest" == LATEST
+    assert upgrade.RELEASES == f"{config.PROJECT_URL}/releases" == RELEASES
+
+
+def test_no_plan_names_a_package_index(monkeypatch: pytest.MonkeyPatch, env_dir: Path) -> None:
+    """Not this project's on any index (#83): an install from one is pointed at the Releases."""
     for extras in (["app"], None):  # a uv tool, pip
         fake_install(monkeypatch, env_dir, None, extras)
-        monkeypatch.setattr(upgrade, "PUBLISHED", False)
         lines, notes = upgrade.commands(upgrade.install())
         assert lines == []
         assert notes == [
-            "agentd is not published on PyPI: install it again from a checkout"
-            " (CONTRIBUTING.md), with the extras you use"
+            "agentd is not published on any package index: download openfleet from"
+            f" {RELEASES}, or install it again from a checkout (CONTRIBUTING.md)"
         ]
 
 
-def test_the_request_carries_only_the_name_and_a_fixed_user_agent(index: FakeIndex) -> None:
+def test_no_package_index_is_named_in_the_code() -> None:
+    source = Path(inspect.getfile(upgrade)).read_text().lower()
+    for name in ("pypi", "pip install --upgrade", "uv tool upgrade"):
+        assert name not in source, name
+
+
+def test_the_request_carries_only_the_name_and_a_fixed_user_agent(index: FakeApi) -> None:
     index.release("0.1.0")
     upgrade.check("0.1.0")
     ((path, headers),) = index.requests
-    assert path == "/pypi/agentd/json"
+    assert path == LATEST
     assert headers["User-Agent"] == "openfleet"
     port = index.url.rsplit(":", 1)[1]
     assert headers == {
@@ -384,15 +414,17 @@ def test_the_request_carries_only_the_name_and_a_fixed_user_agent(index: FakeInd
 @pytest.mark.parametrize(
     ("answer", "message"),
     [
-        ((500, b"oops", {}), "error: PyPI answered HTTP 500"),
-        ((200, b"<html>not json</html>", {}), "error: PyPI's answer was not understood"),
-        ((200, b'{"info": {}}', {}), "error: PyPI's answer was not understood"),
-        ((200, b'{"info": {"version": "latest"}}', {}), "error: PyPI's answer was not understood"),
-        ((302, b"", {"Location": "http://127.0.0.2:9/elsewhere"}), "error: PyPI answered with a redirect (HTTP 302)"),
+        ((500, b"oops", {}), "error: GitHub answered HTTP 500"),
+        ((403, b'{"message": "API rate limit exceeded"}', {}), "error: GitHub answered HTTP 403"),
+        ((200, b"<html>not json</html>", {}), "error: GitHub's answer was not understood"),
+        ((200, b'{"name": "v0.2.0"}', {}), "error: GitHub's answer was not understood"),
+        ((200, b'{"tag_name": "latest"}', {}), "error: GitHub's answer was not understood"),
+        ((200, b'[{"tag_name": "v0.2.0"}]', {}), "error: GitHub's answer was not understood"),
+        ((302, b"", {"Location": "http://127.0.0.2:9/elsewhere"}), "error: GitHub answered with a redirect (HTTP 302)"),
     ],
-    ids=["500", "not-json", "no-version", "no-numbers", "redirect"],
+    ids=["500", "rate-limit", "not-json", "no-tag", "no-numbers", "a-list", "redirect"],
 )  # fmt: skip
-def test_a_broken_answer_is_a_one_line_error(index: FakeIndex, answer: tuple, message: str) -> None:
+def test_a_broken_answer_is_a_one_line_error(index: FakeApi, answer: tuple, message: str) -> None:
     index.answer(*answer)
     result = invoke("version", "--check")
     assert result.exit_code == 1
@@ -402,32 +434,32 @@ def test_a_broken_answer_is_a_one_line_error(index: FakeIndex, answer: tuple, me
     assert len(index.requests) == 1  # a redirect is not followed
 
 
-def test_a_too_large_answer_is_cut_off(index: FakeIndex, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_too_large_answer_is_cut_off(index: FakeApi, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(upgrade, "READ_LIMIT", 64)
-    index.answer(200, b'{"info": {"version": "0.1.0"}, "pad": "' + b"x" * 100 + b'"}')
+    index.answer(200, b'{"tag_name": "v0.1.0", "pad": "' + b"x" * 100 + b'"}')
     result = invoke("version", "--check")
     assert result.exit_code == 1
     assert result.stderr == (
-        "error: PyPI's answer was not understood: it is larger than 64 bytes\n"
+        "error: GitHub's answer was not understood: it is larger than 64 bytes\n"
     )
 
 
-def test_a_timeout_is_a_one_line_error(index: FakeIndex, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_timeout_is_a_one_line_error(index: FakeApi, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(upgrade, "TIMEOUT", 0.2)
     index.release("0.2.0", delay=1.0)
     result = invoke("version", "--check")
     assert result.exit_code == 1 and isinstance(result.exception, SystemExit)
-    assert result.stderr == "error: could not reach PyPI: timed out\n"
+    assert result.stderr == "error: could not reach GitHub: timed out\n"
 
 
 def test_an_unreachable_index_is_a_one_line_error(
-    index: FakeIndex, monkeypatch: pytest.MonkeyPatch
+    index: FakeApi, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     index.close()  # nothing listens on its port any more
     result = invoke("version", "--check")
     assert result.exit_code == 1 and isinstance(result.exception, SystemExit)
     (line,) = result.stderr.splitlines()
-    assert line.startswith("error: could not reach PyPI: ")
+    assert line.startswith("error: could not reach GitHub: ")
 
 
 @pytest.mark.parametrize(
@@ -465,12 +497,12 @@ def test_what_is_not_a_plain_version_has_no_key(version: str) -> None:
     assert upgrade.release_key(version) is None
 
 
-def test_a_later_release_candidate_is_newer(index: FakeIndex) -> None:
+def test_a_later_release_candidate_is_newer(index: FakeApi) -> None:
     index.release("0.2.0rc2")
     assert upgrade.check("0.2.0rc1")["status"] == "newer"
 
 
-def test_an_unknown_installed_version_is_said(index: FakeIndex) -> None:
+def test_an_unknown_installed_version_is_said(index: FakeApi) -> None:
     index.release("0.2.0")
     assert upgrade.check("0+unknown")["status"] == "unknown"
 
@@ -482,12 +514,11 @@ def test_the_guard_records_a_request_whose_error_is_swallowed(
     outside: list[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The shape of a "best effort" check: the refusal is swallowed, the record stays."""
-    monkeypatch.setattr(upgrade, "PUBLISHED", True)
     with contextlib.suppress(Exception):
         upgrade.check()
     with contextlib.suppress(Exception):  # another opener, plain HTTP
         urllib.request.urlopen("http://example.org/", timeout=1)
-    assert outside == ["lookup 'pypi.org'", "lookup 'example.org'"]
+    assert outside == ["lookup 'api.github.com'", "lookup 'example.org'"]
     outside.clear()  # seen: the fixture's own check at the end stays meaningful
 
 
@@ -640,7 +671,7 @@ UNSEEN = (
 )
 
 
-def test_the_plan_of_a_uv_tool_package_with_nothing_running(
+def test_the_plan_of_a_package_from_an_index_with_nothing_running(
     o: Orchestrator, monkeypatch: pytest.MonkeyPatch, env_dir: Path, platform: str
 ) -> None:
     fake_install(monkeypatch, env_dir, None, ["app", "menubar"])
@@ -649,22 +680,10 @@ def test_the_plan_of_a_uv_tool_package_with_nothing_running(
     assert result.stdout == (
         f"backup: none (dry run); without --dry-run one goes into {config.backups_dir()}\n"
         f"install: openfleet {__version__}, installed package\n"
-        "upgrade it with:\n"
-        "  uv tool upgrade agentd\n"
-        "  note: `uv tool upgrade` keeps the install's extras and Python (with the extras app,"
-        " menubar)\n"
+        "  note: agentd is not published on any package index: download openfleet from"
+        f" {RELEASES}, or install it again from a checkout (CONTRIBUTING.md)\n"
         "then restart: nothing of this home runs that needs it\n" + UNSEEN
     )
-
-
-def test_the_plan_of_a_pip_package(
-    o: Orchestrator, monkeypatch: pytest.MonkeyPatch, env_dir: Path, platform: str
-) -> None:
-    fake_install(monkeypatch, env_dir, None, None)
-    monkeypatch.setattr(upgrade, "python", lambda: "/opt/my python/bin/python3")
-    lines = invoke("upgrade", "--dry-run").stdout.splitlines()
-    assert "  '/opt/my python/bin/python3' -m pip install --upgrade agentd" in lines
-    assert "  note: with the extras you installed, for example 'agentd[app,menubar]'" in lines
 
 
 def test_the_plan_of_a_package_from_a_url(
@@ -674,9 +693,36 @@ def test_the_plan_of_a_package_from_a_url(
     fake_install(monkeypatch, env_dir, {"url": url, "archive_info": {}}, ["app"])
     lines = invoke("upgrade", "--dry-run").stdout.splitlines()
     assert "upgrade it with:" not in lines
-    assert f"  note: installed from {url}, not from PyPI: install it again from there," in (
-        "\n".join(lines)
-    )
+    note = f"  note: installed from {url}: install it again from there,"
+    assert note in "\n".join(lines)
+
+
+def test_the_plan_of_the_packaged_app(
+    o: Orchestrator, monkeypatch: pytest.MonkeyPatch, env_dir: Path, platform: str
+) -> None:
+    """The app installs its bundled service, not editable: a new app replaces it (#340)."""
+    url = "file:///Applications/openfleet.app/Contents/Resources/agentd"
+    fake_install(monkeypatch, env_dir, {"url": url, "dir_info": {}}, None)
+    lines = invoke("upgrade", "--dry-run").stdout.splitlines()
+    assert "upgrade it with:" not in lines
+    assert (
+        "  note: part of openfleet.app: download the new version from"
+        f" {RELEASES} and replace the app; its next launch sets the service up again"
+    ) in lines
+
+
+@pytest.mark.parametrize(
+    ("url", "bundle"),
+    [
+        ("file:///Applications/openfleet.app/Contents/Resources/agentd", True),
+        ("file:///Users/dev/Applications/My%20openfleet.app/Contents/Resources/agentd", True),
+        ("file:///home/dev/src/openfleet/services/agentd", False),
+        ("file:///Applications/openfleet.app/Contents/Resources/other", False),
+        ("https://example.org/openfleet.app/Contents/Resources/agentd", False),
+    ],
+)
+def test_the_app_bundle_is_recognised_by_its_path(url: str, bundle: bool) -> None:
+    assert upgrade.in_app_bundle(url) is bundle
 
 
 def test_the_plan_of_an_editable_uv_tool_with_everything_running(

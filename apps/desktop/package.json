@@ -1,7 +1,7 @@
 {
   "name": "@openfleet/desktop",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.2.0",
   "description": "The openfleet desktop app (Electron).",
   "main": "out/main/index.js",
   "scripts": {
@@ -9,7 +9,8 @@
     "build": "electron-vite build",
     "lint": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "test:e2e": "electron-vite build && playwright test"
+    "test:e2e": "electron-vite build && playwright test",
+    "package": "node scripts/fetch-uv.mjs && electron-vite build && electron-builder --mac --config electron-builder.yml"
   },
   "dependencies": {
     "@jridgewell/trace-mapping": "^0.3.31",
@@ -33,6 +34,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "electron": "^45.7.0",
+    "electron-builder": "26.18.0",
     "electron-vite": "^6.0.0",
     "jsdom": "^31.3.0",
     "magic-string": "^1.4.5",
