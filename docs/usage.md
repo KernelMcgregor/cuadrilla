@@ -586,15 +586,17 @@ openfleet upgrade [--dry-run]
 - `--version` prints `openfleet <version>` and exits.
 - `version` prints the version and the kind of install: `editable checkout` with the
   checkout's directory, or `installed package` (with `(uv tool)` for a `uv tool install`).
-  `--check` says that `agentd` is not published on PyPI, and asks nothing: the distribution
-  is not this project's there yet ([#83](https://github.com/KernelMcgregor/openfleet/issues/83)).
-  Once it is, `--check` asks PyPI whether a newer release exists and says one of: up to date, a
-  newer release (which one), this install is newer than the latest release, or not published
-  (the index's 404 is an answer, exit code 0). A network failure or an
-  answer it does not understand is a one-line error with exit code 1. The request is
-  `GET https://pypi.org/pypi/agentd/json` with the header `User-Agent: openfleet` and no other
-  header of openfleet's own (no version, platform, path or home), a 10-second timeout, at most
-  512 KB read and no redirect followed. Versions are compared as PEP 440 orders the plain
+  `--check` asks the project's [GitHub Releases](https://github.com/KernelMcgregor/openfleet/releases)
+  whether a newer release exists (openfleet is on no package index:
+  [releasing.md](releasing.md)) and says one of: up to date, a newer release (which one, with
+  the page to download it from), this install is newer than the latest release, or no release
+  yet (GitHub's 404 is an answer, exit code 0). Drafts and pre-releases do not count. A network
+  failure, an error answer (GitHub's rate limit is one) or an answer it does not understand is
+  a one-line error with exit code 1. The request is
+  `GET https://api.github.com/repos/KernelMcgregor/openfleet/releases/latest` with the header
+  `User-Agent: openfleet` and no other header of openfleet's own (no version, platform, path,
+  home or token), a 10-second timeout, at most 512 KB read and no redirect followed. The
+  release's tag (`v0.2.0`) is compared without its `v`, as PEP 440 orders the plain
   cases: by their release numbers (`0.10.0` is newer than `0.9.1`), then
   dev < a < b < rc < final < post, each with its number (`rc1` < `rc2`, `post1` < `post2`);
   a `+local` part is ignored.
@@ -818,9 +820,10 @@ convenient from scripts:
 ## Upgrading
 
 The dashboard's settings show the installed version, and `openfleet version` the version and
-the kind of install. openfleet is not published on a package index yet, so an upgrade is one
-of a checkout ([#83](https://github.com/KernelMcgregor/openfleet/issues/83)). An upgrade has
-three parts.
+the kind of install. openfleet ships as a Mac application on its GitHub Releases, not on a
+package index ([releasing.md](releasing.md)); until the app can be built
+([#340](https://github.com/KernelMcgregor/openfleet/issues/340)), an upgrade is one of a
+checkout. An upgrade has three parts.
 
 **Before.** Run `openfleet upgrade` (or `openfleet upgrade --dry-run` first, which changes
 nothing). It refuses while any turn is queued or running: wait for them (`openfleet ps` shows
@@ -841,8 +844,9 @@ paths quoted for the shell:
 | a checkout used with `uv run` (openfleet runs in the checkout's own `.venv`) | in the checkout: `git pull`, then `uv sync` with the extras you synced with ([CONTRIBUTING.md](../CONTRIBUTING.md#setup)) |
 | a checkout installed editable into another environment | in the checkout: `git pull`, then `<python> -m pip install -e .` with that environment's Python and the extras you installed (`uv pip install --python <python> -e .` where it has no pip) |
 
-A package installed from a file or URL is installed again from there; any other installed
-package is not this project's, and `upgrade` says to install from a checkout instead. An
+A package installed from a file or URL is installed again from there. A package from an index
+is not this project's: `upgrade` names no index command, and says to download openfleet from
+its Releases page or install it from a checkout instead. An
 environment without the distribution `agentd` (an install from before it was renamed) takes
 the steps of [Upgrading to the distribution name `agentd`](#upgrading-to-the-distribution-name-agentd).
 

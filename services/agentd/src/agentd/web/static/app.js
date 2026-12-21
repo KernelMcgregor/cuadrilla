@@ -2795,7 +2795,7 @@ function capabilityRow(entry, scope, busy, change, shown) {
 function versionBox({ project_name: name, version }) {
   const box = el('div', 'tier');
   box.append(el('h4', '', 'Version'), el('p', 'about',
-    `${name || 'openfleet'} ${version || 'unknown'}. \`${CLI} version --check\` asks PyPI for a newer release; `
+    `${name || 'openfleet'} ${version || 'unknown'}. \`${CLI} version --check\` asks GitHub for a newer release; `
     + `\`${CLI} upgrade\` prepares an upgrade. Nothing checks on its own.`));
   return box;
 }

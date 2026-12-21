@@ -468,6 +468,10 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 ### Changed
 
+- `openfleet version --check` asks the project's GitHub Releases for the latest release, with
+  the page to download it from, instead of PyPI: openfleet ships as a Mac application, not on
+  a package index. `openfleet upgrade` no longer names a `uv tool upgrade` or `pip install
+  --upgrade` command ([usage.md](docs/usage.md#version-and-upgrades)).
 - Agents no longer add a `Co-Authored-By` trailer for Spartito's bot (`spartito-dev[bot]`) to
   their commits. openfleet has no GitHub App of its own yet, so `bot_coauthor` is off by
   default and adds no trailer even when on. The pull request line links to openfleet's
