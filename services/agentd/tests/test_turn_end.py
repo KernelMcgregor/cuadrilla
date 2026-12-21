@@ -256,6 +256,7 @@ def test_a_stop_keeps_the_answer_when_ending_the_turn_outlasts_the_stop_grace(
     deadline = time.monotonic() + 30
     while not orch.store.meta(run_id).ending and time.monotonic() < deadline:
         time.sleep(0.05)
+    assert orch.store.meta(run_id).ending, "the runner did not mark the run ending in time"
 
     assert orch.stop(lead.id) == 1
 
@@ -275,6 +276,26 @@ def test_a_lead_stopped_before_its_answer_is_not_marked_ending(
 
     run = last_run(orch, lead.id)
     assert run.status is RunStatus.STOPPED and not orch.store.meta(run.id).ending
+
+
+def test_a_stop_does_not_wait_for_an_ending_run_whose_runner_died(
+    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A runner killed after it marked the run ending (OOM, a crash): the usual grace."""
+    monkeypatch.setattr(launcher, "STOP_GRACE_SECONDS", 0.2)
+    monkeypatch.setattr(launcher, "ENDING_GRACE_SECONDS", 60)
+    lead = orch.lead(project)
+    run = orch.store.add_run(lead.id, "never launched")
+    dead = subprocess.Popen([sys.executable, "-c", "pass"])
+    dead.wait()
+    orch.store.update_run(run.id, status=RunStatus.RUNNING, pid=dead.pid)
+    orch.store.mark_ending(run.id)
+
+    began = time.monotonic()
+    assert orch.stop(lead.id) == 1
+
+    assert time.monotonic() - began < 30
+    assert orch.store.get_run(run.id).status is RunStatus.STOPPED
 
 
 @pytest.mark.parametrize("role", ["lead", "worker"])

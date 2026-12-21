@@ -13,7 +13,7 @@ from typing import Protocol
 
 from .. import config
 from ..models import NOTIFICATION, Agent, Run, RunStatus
-from ..store import Store
+from ..store import Store, pid_alive
 
 
 class Facade(Protocol):
@@ -75,7 +75,8 @@ def stop_runs(orch: Facade, agent_id: str) -> list[int]:
         orch._kill(run, signal.SIGTERM)
     began = time.monotonic()
     while running := orch.store.active_runs(agent.id):
-        ending = any(orch.store.meta(run.id).ending for run in running)
+        # A runner that died after its mark is not ending anything: the usual grace.
+        ending = any(orch.store.meta(run.id).ending and pid_alive(run.pid) for run in running)
         if time.monotonic() - began >= (ENDING_GRACE_SECONDS if ending else STOP_GRACE_SECONDS):
             break
         time.sleep(0.2)
