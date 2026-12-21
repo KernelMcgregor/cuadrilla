@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/KernelMcgregor/openfleet/schemas/workflow.schema.json",
+  "title": "Workflow",
+  "description": "A workflow file (.agents/workflows/<name>.yaml): roles, team, messaging, gates, review and finish for a task. docs/workflows.md describes each field.",
+  "type": "object",
+  "required": ["name", "description", "roles"],
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "description": "The workflow's name; the same as its file name without the extension.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "maxLength": 64
+    },
+    "description": {
+      "description": "When to use it, shown in the workflow picker.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000
+    },
+    "roles": {
+      "description": "Each role the task may use, by role name. `lead` is required.",
+      "type": "object",
+      "required": ["lead"],
+      "minProperties": 1,
+      "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$", "maxLength": 64 },
+      "additionalProperties": { "$ref": "#/$defs/role" }
+    },
+    "team": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_subagents": {
+          "description": "The most sub-agents the lead may run at once.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32
+        },
+        "hard_slice_worker": {
+          "description": "Whether the lead may add an Opus worker for a slice it judges hard.",
+          "type": "boolean"
+        },
+        "worktrees": {
+          "description": "Whether workers share the task's worktree or each get their own.",
+          "enum": ["shared", "separate"]
+        }
+      }
+    },
+    "messaging": {
+      "description": "The bus policy. It can be tuned but not turned off.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "description": "Whom an agent may message: its siblings, or anyone in the task.",
+          "enum": ["siblings", "task"]
+        },
+        "cap_chars": {
+          "description": "The longest message; anything longer goes in a file.",
+          "type": "integer",
+          "minimum": 200,
+          "maximum": 2000
+        },
+        "blocking_budget": {
+          "description": "How many blocking messages an agent may send per task.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "digest": {
+          "description": "Whether the lead gets digests instead of every message.",
+          "type": "boolean"
+        }
+      }
+    },
+    "gates": {
+      "description": "Where the workflow stops for you.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "questions": {
+          "description": "Questions before planning: wait for an answer, or proceed on a stated assumption.",
+          "enum": ["wait", "assume"]
+        },
+        "plan": { "description": "Plan approval.", "type": "boolean" },
+        "pr": { "description": "Approval before a pull request.", "type": "boolean" }
+      }
+    },
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reviewer": {
+          "description": "The role that reviews; one of `roles`.",
+          "type": "string"
+        },
+        "target": {
+          "description": "What it reviews: the whole diff, each slice, or nothing.",
+          "enum": ["diff", "slices", "none"]
+        }
+      }
+    },
+    "finish": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "commits": { "description": "Who commits.", "enum": ["lead", "workers"] },
+        "pr": { "description": "Whether to open a pull request.", "type": "boolean" },
+        "curator": {
+          "description": "Whether the curator updates the knowledge base afterwards.",
+          "type": "boolean"
+        }
+      }
+    },
+    "allow_weaker_lead": {
+      "description": "Allow a lead on a weaker model than one of its workers.",
+      "type": "boolean"
+    }
+  },
+  "$defs": {
+    "role": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "model": { "$ref": "#/$defs/model" },
+        "effort": { "enum": ["low", "medium", "high", "xhigh", "max"] },
+        "advisor": { "$ref": "#/$defs/model" },
+        "tools": {
+          "description": "The tools the role may use.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
+        "skills": {
+          "description": "Skills the role starts with, by name.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        }
+      }
+    },
+    "model": {
+      "description": "A Claude model: an alias, or a full id such as claude-sonnet-5.",
+      "type": "string",
+      "pattern": "^(fable|opus|sonnet|haiku|opusplan|claude-(fable|opus|sonnet|haiku)(-[a-z0-9.]+)+)$"
+    }
+  }
+}

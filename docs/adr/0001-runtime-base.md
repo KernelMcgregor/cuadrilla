@@ -58,5 +58,6 @@ Revisit when either holds:
 - A blocking message waits for the recipient's next turn, not an instant reply; the M1 benchmark
   measures what that costs.
 - A terminal per agent (M4) opens in the agent's worktree alongside its turns rather than
-  inside a long-lived session; how take-over coordinates with the agent's turns is decided in M4.
+  inside a long-lived session; how take-over coordinates with the agent's turns is decided in M4
+  ([ADR 0005](0005-take-over.md)).
 - Codex and OpenCode keep working through the same provider protocol.

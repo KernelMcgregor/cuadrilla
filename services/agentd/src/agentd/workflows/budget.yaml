@@ -1,0 +1,38 @@
+name: budget
+description: >-
+  A lead that plans with Opus and works with Sonnet (opusplan), with an Opus advisor; Sonnet
+  workers without an advisor, and Haiku for mapping code, running tests and updating the
+  knowledge base. No hard-slice worker on Opus. Use it when the weekly limit is tight and the
+  task can wait for a cheaper team.
+roles:
+  lead:
+    model: opusplan
+    effort: medium
+    advisor: opus
+  worker:
+    model: sonnet
+    effort: medium
+  explorer:
+    model: haiku
+  test-runner:
+    model: haiku
+  reviewer:
+    model: sonnet
+    effort: medium
+  curator:
+    model: haiku
+team:
+  max_subagents: 4
+  hard_slice_worker: false
+  worktrees: shared
+gates:
+  questions: wait
+  plan: true
+  pr: true
+review:
+  reviewer: reviewer
+  target: diff
+finish:
+  commits: lead
+  pr: true
+  curator: true

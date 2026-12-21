@@ -296,14 +296,15 @@ def test_capabilities_show_gives_an_mcp_servers_last_status(
     run(*ADD_DOCS_DB)
     agent = orch.create_agent(project, worktree=False, provider="claude")
     orch.set_agent_capabilities(agent.id, {"mcp:docs-db": True})
-    assert run("capabilities", "show", agent.id)[1].split() == ["mcp:docs-db", "on", "agent"]
+    assert run("capabilities", "show", agent.id)[2].split() == ["mcp:docs-db", "on", "agent"]
 
     record = {"on": ["mcp:docs-db"], "skipped": {}, "mcp": {"docs-db": "needs-auth"}}
     orch.store.set_run_capabilities(orch.store.add_run(agent.id, "go").id, record)
 
     lines = run("capabilities", "show", agent.id)
-    assert lines[1].split() == ["mcp:docs-db", "on", "agent", "last", "status:", "needs-auth"]
+    assert lines[2].split() == ["mcp:docs-db", "on", "agent", "last", "status:", "needs-auth"]
     assert lines[0].split()[0] == "chrome" and "last status" not in lines[0]
+    assert lines[1].split()[0] == "preview" and "last status" not in lines[1]
 
 
 # -- the capabilities listing and spawn ------------------------------------------------------
@@ -320,7 +321,7 @@ def test_the_capabilities_list_has_a_section_for_mcp_servers(
 
     at = lines.index(f"MCP servers ({config.CLI_NAME} mcp):")
     assert lines[at - 1] == "" and lines[0].split()[0] == "NAME"
-    assert [line.split()[0] for line in lines[1:at] if line] == ["chrome"]
+    assert [line.split()[0] for line in lines[1:at] if line] == ["chrome", "preview"]
     assert lines[at + 1].split() == [
         "NAME", "TRANSPORT", "TARGET", "GLOBAL", "PROJECT", "LAST", "STATUS"
     ]  # fmt: skip
@@ -328,7 +329,12 @@ def test_the_capabilities_list_has_a_section_for_mcp_servers(
     assert lines[at + 3].split()[:3] == ["mcp:remote-docs", "http", "https://mcp.example.com"]
     assert lines[at + 4 :] == ["role reviewer: mcp:docs-db off (final)"]
     listed = json.loads(invoke("capabilities", "--json").output)
-    assert [entry["name"] for entry in listed] == ["chrome", "mcp:docs-db", "mcp:remote-docs"]
+    assert [entry["name"] for entry in listed] == [
+        "chrome",
+        "preview",
+        "mcp:docs-db",
+        "mcp:remote-docs",
+    ]
 
 
 def test_without_servers_the_capabilities_list_has_no_mcp_section(orch: Orchestrator) -> None:

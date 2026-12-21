@@ -3,6 +3,8 @@
   "private": true,
   "packageManager": "pnpm@12.23.0",
   "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
     "test": "turbo run test",
     "lint": "turbo run lint",
     "check": "turbo run lint test"

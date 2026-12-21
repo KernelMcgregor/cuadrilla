@@ -1,0 +1,40 @@
+# packages/forge
+
+One interface for the Git hosts openfleet works with: issues, pull or merge requests, review
+threads and checks ([ADR 0003](../../docs/adr/0003-git-host-interface.md)). It runs in the desktop
+app's main process.
+
+- `src/types.ts`: the host-neutral shapes screens and agent messages use.
+- `src/forge.ts`: the `Forge` interface each host's adapter implements, and
+  `ForgeUnsupportedError` for a feature a host lacks.
+- `src/auth.ts`: the token from the user's CLI sign-in (`gh auth token`, or glab's stored token).
+  It is never logged or put in an error.
+- `src/untrusted.ts`: `asUntrusted` marks host text as data before it reaches an agent.
+
+- `src/github/`: `GitHubForge`, on Octokit. REST for issues, pull requests, diffs, review
+  requests and checks; GraphQL for review threads, whose resolved state REST lacks.
+  `GitHubForge.fromCli()` signs in with `gh`.
+
+- `src/gitlab/`: `GitLabForge`, over REST v4 through a small `fetch` client. Merge requests
+  stand for pull requests, resolvable discussions for review threads, and the jobs of a commit's
+  latest pipeline for its checks (or, when the commit has none, of the latest pipeline of the
+  open merge request it heads, which finds merged-results and merge-train pipelines). GitLab
+  marks no bots in these APIs, so bots are the `botUsernames` it is given.
+  `GitLabForge.fromCli()` signs in with `glab`.
+
+- `src/linear/`: `LinearIssueSource`, a read-only source of issues for Assign to agent, over
+  Linear's GraphQL API through a small `fetch` client. It is not a `Forge`: Linear issues belong
+  to a team, not a repository, and are named by identifiers such as `ENG-123`. It lists a team's
+  issues, gets one, lists its open blockers, and reads the key's user (`currentUser`), named as
+  assignees are. Linear marks integrations as apps, and those are its bots.
+  `LinearIssueSource.fromEnv()` reads a personal API key from `LINEAR_API_KEY`.
+
+Adapter tests answer every request from recordings in
+`test/fixtures/` (`test/fake-fetch.ts`) and fail on any other request, so they never call a live
+API.
+
+```sh
+pnpm install
+pnpm --filter @openfleet/forge run lint   # tsc
+pnpm --filter @openfleet/forge run test   # vitest
+```

@@ -13,7 +13,7 @@ runtime lane (M1 to M3), which is the critical path.
 
 | Milestone | Goal | Status |
 | --- | --- | --- |
-| M0: Foundations | Repo and agent setup, monorepo layout, the founding ADRs, a map of the codebase, OpenTicker baseline numbers | In progress |
+| M0: Foundations | Repo and agent setup, monorepo layout, the founding ADRs, a map of the codebase | In progress |
 | M1: Agent runtime and message bus | Every agent on a team messages its siblings and lead: queued and blocking delivery, caps, budgets, digests | Not started |
 | M2: Workflows, plan mode, dynamic sub-agents, skill routing | Workflow files, the lead sizing its team, reviewable plans, skills routed per agent | Not started |
 | M3: Memory and questions | Project and user memory, question cards, answers and corrections becoming memory | Not started |
@@ -36,4 +36,5 @@ runtime lane (M1 to M3), which is the critical path.
    [ADR 0003](adr/0003-git-host-interface.md) (Git host interface: one `Forge` interface).
    **Done.**
 5. Map the codebase into `docs/codebase-map.md`, marking the extension points M1 and M2 need.
-6. Record OpenTicker baseline numbers for setups A to D.
+6. ~~Record OpenTicker baseline numbers for setups A to D.~~ Dropped: the goal is better
+   workflows, not fewer tokens ([ADR 0011](adr/0011-goal-workflows.md)).

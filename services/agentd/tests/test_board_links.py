@@ -15,6 +15,7 @@ from test_notifications import lead
 from typer.testing import CliRunner
 
 from agentd import board, cli, mcp_server
+from agentd.core import memories
 from agentd.service import ORCHESTRATOR_ID, Orchestrator, OrchestratorError
 from agentd.web.app import app
 
@@ -216,15 +217,19 @@ def test_the_blocker_rule(
     orch.link_decision(nobodys, linked)
     answered = orch.request_decision(lead_id, "answered").id
     orch.link_decision(open_item, answered)
-    orch.answer_decision(answered, "yes")
+    orch.answer_decision(answered, "yes")  # opens a memory card: unlinked, it blocks nothing
     withdrawn = orch.request_decision(lead_id, "withdrawn").id
     orch.withdraw_decision(withdrawn, lead_id)
+    remember = orch.request_decision(other, "remember?").id
+    with orch.store.connection() as conn:  # a memory card, linked: it blocks that item
+        conn.execute("UPDATE decisions SET kind = ? WHERE id = ?", (memories.KIND, remember))
+    orch.link_decision(theirs, remember)
 
     blocked = {
         item["id"]: [blocker["id"] for blocker in item["blockers"]]
         for item in orch.board_view()["items"]
     }
-    assert blocked == {open_item: [unlinked], done: [], theirs: [], nobodys: [linked]}
+    assert blocked == {open_item: [unlinked], done: [], theirs: [remember], nobodys: [linked]}
 
 
 def test_linking_refuses_bad_input_and_writes_nothing(

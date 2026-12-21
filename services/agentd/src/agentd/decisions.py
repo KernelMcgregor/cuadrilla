@@ -10,21 +10,34 @@ answer reaches the agent as an ordinary user message (Orchestrator.send, sender 
     Decision #12 — <question>
     Answer: <answer>
 
+A question card holds up to MAX_QUESTIONS questions (Decision.questions), answered together
+with one answer per question and delivered as one message, each answer under its question.
+A question the owner answered before in the project is not asked again (`ask`), nor one that
+an active memory entry of the project's locations has as its `source`: an answer the owner
+confirmed for memory (core/memories.propose_answers).
+
 A message to an archived agent restores it, as any message does. Recording one shows a
 desktop notification (desktop.py).
+
+A decision of kind 'plan' asks the owner to review an agent's plan (plans.py): its answer is
+checked and delivered by plans.prepare, passed to `answer` as `prepare`. One of kind 'memory'
+asks where a memory candidate goes (Decision.candidate; core/memories.py), and its answer
+writes it.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-from . import desktop
+from . import desktop, memory
 from .models import Agent
 from .store import Store, now
+from .textfmt import fit_line
 
 OPEN, ANSWERED, WITHDRAWN = "open", "answered", "withdrawn"
 QUESTION_CHARS = 500
@@ -32,6 +45,8 @@ OPTION_CHARS = 100
 MAX_OPTIONS = 6
 RECOMMENDATION_CHARS = 1000
 ANSWER_CHARS = 4000
+MAX_QUESTIONS = 6  # in one decision (a question card)
+FIELDS = ("question", "options", "recommendation")  # of each question of a card
 REMOVED = "the agent was removed"
 
 
@@ -49,11 +64,25 @@ class Decision:
     closed_at: str | None = None
     run_id: int | None = None
     note: str | None = None
+    kind: str | None = None  # 'plan': a plan review (plans.py); 'memory'; None: a question
+    plan_path: str | None = None
+    # Every question (a card of one for a single question), each {question, options,
+    # recommendation}; and once answered, one answer per question.
+    questions: list[dict[str, Any]] = field(default_factory=list)
+    answers: list[str] = field(default_factory=list)
+    for_message: int | None = None  # the team message a lead forwarded (its sender is told)
+    candidate: dict[str, Any] | None = None  # kind 'memory': the entry proposed (memories)
 
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> Decision:
         data = dict(row)
         data["options"] = json.loads(data.get("options") or "[]")
+        data["questions"] = json.loads(data.get("questions") or "null") or [
+            item(data["question"], data["options"], data.get("recommendation"))
+        ]
+        given = json.loads(data.get("answers") or "null")
+        data["answers"] = given or ([data["answer"]] if data.get("answer") is not None else [])
+        data["candidate"] = json.loads(data.get("candidate") or "null")
         names = cls.__dataclass_fields__
         return cls(**{key: value for key, value in data.items() if key in names})
 
@@ -93,23 +122,106 @@ def check(question: Any, options: Any, recommendation: Any) -> tuple[str, list[s
     )
 
 
+def item(question: str, options: list[str], recommendation: str | None) -> dict[str, Any]:
+    """One question of a card, as Decision.questions holds it."""
+    return {"question": question, "options": options, "recommendation": recommendation}
+
+
+def check_card(questions: Any) -> list[dict[str, Any]]:
+    """The questions of a card as stored (`item`s), each checked as `check` does, at most
+    MAX_QUESTIONS and none asked twice (same_question). Raises ValueError; for a card of
+    several questions, the message names the question."""
+    if not isinstance(questions, list) or not questions:
+        raise ValueError("questions must be a list of at least one question")
+    if len(questions) > MAX_QUESTIONS:
+        raise ValueError(f"at most {MAX_QUESTIONS} questions in one decision")
+    several = len(questions) > 1
+    checked: list[dict[str, Any]] = []
+    for n, given in enumerate(questions, 1):
+        if not isinstance(given, dict):
+            raise ValueError(f"question {n} must be an object: {', '.join(FIELDS)}")
+        extra = sorted(set(given) - set(FIELDS))
+        if extra:
+            raise ValueError(f"question {n}: unknown field '{extra[0]}' (use: {', '.join(FIELDS)})")
+        try:
+            question = item(*check(*(given.get(name) for name in FIELDS)))
+        except ValueError as exc:
+            raise ValueError(f"question {n}: {exc}" if several else str(exc)) from None
+        wanted = same_question(question["question"])
+        again = next(
+            (m for m, each in enumerate(checked, 1) if same_question(each["question"]) == wanted),
+            None,
+        )
+        if again is not None:
+            raise ValueError(f"question {n} asks question {again} again")
+        checked.append(question)
+    return checked
+
+
 def record(
-    store: Store, agent: Agent, question: Any, options: Any, recommendation: Any
+    store: Store,
+    agent: Agent,
+    question: Any,
+    options: Any,
+    recommendation: Any,
+    *,
+    kind: str | None = None,
+    plan_path: str | None = None,
+    candidate: dict[str, Any] | None = None,
 ) -> Decision:
-    """Record an open decision for the agent and its project, and say so on the desktop.
-    Raises ValueError."""
-    question, options, recommendation = check(question, options, recommendation)
+    """Record an open decision of one question for the agent and its project, and say so on
+    the desktop. Raises ValueError."""
+    return record_card(
+        store,
+        agent,
+        [item(*check(question, options, recommendation))],
+        kind,
+        plan_path,
+        candidate=candidate,
+    )
+
+
+def record_card(
+    store: Store,
+    agent: Agent,
+    questions: list[dict[str, Any]],
+    kind: str | None = None,
+    plan_path: str | None = None,
+    for_message: int | None = None,
+    candidate: dict[str, Any] | None = None,
+) -> Decision:
+    """Record an open decision of the questions (as check_card returns them), and say so on
+    the desktop. The first question also goes where older code reads it. `for_message`: the
+    team message it forwards (checked by the caller); `candidate`: a memory candidate."""
+    first = questions[0]
     with store.connection() as conn:
         cursor = conn.execute(
             "INSERT INTO decisions (agent_id, project, question, options, recommendation,"
-            " state, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (agent.id, agent.project, question, json.dumps(options), recommendation, OPEN, now()),
+            " state, created_at, kind, plan_path, questions, for_message, candidate)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                agent.id,
+                agent.project,
+                first["question"],
+                json.dumps(first["options"]),
+                first["recommendation"],
+                OPEN,
+                now(),
+                kind,
+                plan_path,
+                json.dumps(questions) if len(questions) > 1 else None,
+                for_message,
+                json.dumps(candidate) if candidate is not None else None,
+            ),
         )
         decision_id = cursor.lastrowid
     decision = get(store, decision_id)
     assert decision is not None
     where = agent.project or desktop.display_name(store, agent.id)
-    desktop.show(store, f"Decision needed ({where}): {question}", agent.id, decision.id)
+    more = f" (and {len(questions) - 1} more)" if len(questions) > 1 else ""
+    desktop.show(
+        store, f"Decision needed ({where}): {first['question']}{more}", agent.id, decision.id
+    )
     return decision
 
 
@@ -127,6 +239,131 @@ def listing(store: Store, closed: bool = False) -> list[Decision]:
     return [Decision.from_row(row) for row in rows]
 
 
+def asked_by(store: Store, agent_id: str) -> list[Decision]:
+    """The decisions the agent asked for, open and closed, oldest first."""
+    with store.connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM decisions WHERE agent_id = ? ORDER BY id", (agent_id,)
+        ).fetchall()
+    return [Decision.from_row(row) for row in rows]
+
+
+def same_question(question: str) -> str:
+    """The question as compared with earlier ones: case, spacing and its closing punctuation
+    do not count."""
+    return " ".join(question.casefold().split()).rstrip("?.! ")
+
+
+@dataclass(frozen=True)
+class Earlier:
+    """A question the owner answered: the decision it was asked in (None: not known), the
+    question, the answer; and when memory holds it, the entry (`project memory
+    answers.md#port`)."""
+
+    decision: int | None
+    question: str
+    answer: str
+    memory: str | None = None
+
+
+def answered_questions(store: Store, project: str) -> list[Earlier]:
+    """The project's answered questions (not plan reviews), newest decision first, a card's
+    in its order."""
+    with store.connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM decisions WHERE project = ? AND state = ? AND kind IS NULL"
+            " ORDER BY id DESC",
+            (project, ANSWERED),
+        ).fetchall()
+    return [
+        Earlier(decision.id, asked["question"], answer)
+        for decision in map(Decision.from_row, rows)
+        for asked, answer in zip(decision.questions, decision.answers, strict=False)
+    ]
+
+
+def earlier_answer(store: Store, project: str | None, question: str) -> Earlier | None:
+    """The latest answer of the project to the same question (same_question), else an active
+    memory entry of the project's locations (private, project, then user) whose source is
+    that question; None outside a project, whose questions are not compared."""
+    if project is None:
+        return None
+    wanted = same_question(question)
+    return next(
+        (
+            each
+            for each in answered_questions(store, project)
+            if same_question(each.question) == wanted
+        ),
+        None,
+    ) or remembered_answer(store, project, wanted)
+
+
+ORIGIN_DECISION = re.compile(r"\bdecision #(\d+)")
+
+
+def remembered_answer(store: Store, project: str, wanted: str) -> Earlier | None:
+    """The active memory entry whose source is the question `wanted` (as same_question
+    gives it); memory that cannot be read counts as none."""
+    known = store.get_project(project)
+    if known is None:
+        return None
+    for scope in (memory.Scope.PRIVATE, memory.Scope.PROJECT, memory.Scope.USER):
+        try:
+            entries = memory.active(scope, known.path)
+        except OSError, ValueError:
+            continue
+        for entry in entries:
+            if same_question(entry.source) == wanted:
+                number = ORIGIN_DECISION.search(entry.origin)
+                return Earlier(
+                    int(number.group(1)) if number else None,
+                    entry.source,
+                    entry.body,
+                    f"{scope} memory {entry.file}#{entry.id}",
+                )
+    return None
+
+
+@dataclass
+class Asked:
+    """What `ask` did: the decision it recorded (None: every question had been answered),
+    and the earlier answers to the questions it left out."""
+
+    decision: Decision | None
+    earlier: list[Earlier]
+
+
+def ask(store: Store, agent: Agent, questions: Any, for_message: int | None = None) -> Asked:
+    """Record an open decision of the questions (check_card) that the owner has not answered
+    before in the agent's project; the others come back with their earlier answers.
+    `for_message`: the team message the agent forwards (record_card). Raises ValueError."""
+    checked = check_card(questions)
+    earlier, left = [], []
+    for question in checked:
+        found = earlier_answer(store, agent.project, question["question"])
+        if found is None:
+            left.append(question)
+        else:
+            earlier.append(found)
+    recorded = record_card(store, agent, left, for_message=for_message) if left else None
+    return Asked(recorded, earlier)
+
+
+EARLIER_ANSWERS = 10  # the project's answered questions a lead's system prompt lists
+EARLIER_LINE = 200  # characters per listed answer
+
+
+def earlier_answers(store: Store, project: str | None) -> str:
+    """The section of a lead's system prompt that lists the project's latest answered
+    questions, newest first (after its `## Workflow` section); "" when there are none."""
+    answered = answered_questions(store, project)[:EARLIER_ANSWERS] if project else []
+    if not answered:
+        return ""
+    lines = [fit_line(f"- {each.question} — {each.answer}", EARLIER_LINE) for each in answered]
+    return "\n### Earlier answers\n" + "\n".join(lines)
+
+
 def _close(
     store: Store,
     decision_id: int,
@@ -134,13 +371,16 @@ def _close(
     answer: str | None = None,
     note: str | None = None,
     agent_id: str | None = None,
+    answers: list[str] | None = None,
 ) -> bool:
-    """Close an open decision (of `agent_id` only, when given); False if it was not open."""
+    """Close an open decision (of `agent_id` only, when given); False if it was not open.
+    `answers`: a card's, one per question (None for a decision of one question)."""
     query = (
-        "UPDATE decisions SET state = ?, answer = ?, note = ?, closed_at = ?"
+        "UPDATE decisions SET state = ?, answer = ?, note = ?, closed_at = ?, answers = ?"
         " WHERE id = ? AND state = ?"
     )
-    args: tuple[Any, ...] = (state, answer, note, now(), decision_id, OPEN)
+    stored = json.dumps(answers) if answers is not None else None
+    args: tuple[Any, ...] = (state, answer, note, now(), stored, decision_id, OPEN)
     if agent_id is not None:
         query, args = query + " AND agent_id = ?", (*args, agent_id)
     with store.connection() as conn:
@@ -201,6 +441,16 @@ def withdraw_all(store: Store, agent_id: str, note: str) -> None:
         )
 
 
+def withdraw_kind(store: Store, agent_id: str, kind: str, note: str) -> int:
+    """Close the agent's open decisions of `kind` without an answer; how many."""
+    with store.connection() as conn:
+        return conn.execute(
+            "UPDATE decisions SET state = ?, note = ?, closed_at = ?"
+            " WHERE agent_id = ? AND state = ? AND kind = ?",
+            (WITHDRAWN, note, now(), agent_id, OPEN, kind),
+        ).rowcount
+
+
 def delete_project(store: Store, project: str) -> list[int]:
     """Delete every decision of the project (recorded with its agents' project), open or
     closed, with their links to board items, in one transaction (the project is being
@@ -216,42 +466,114 @@ def delete_project(store: Store, project: str) -> list[int]:
     return sorted(row["id"] for row in rows)
 
 
-def choose(decision: Decision, answer: Any) -> str:
+def choose(options: list[str], answer: Any, what: str = "answer") -> str:
     """The answer as given, or the option its number names (1-based). Raises ValueError."""
-    text = _text(answer, "answer", ANSWER_CHARS)
-    if text.isdigit() and 1 <= int(text) <= len(decision.options):
-        return decision.options[int(text) - 1]
+    text = _text(answer, what, ANSWER_CHARS)
+    if text.isdigit() and 1 <= int(text) <= len(options):
+        return options[int(text) - 1]
     return text
 
 
-def message(decision: Decision, answer: str) -> str:
-    return f"Decision #{decision.id} — {decision.question}\nAnswer: {answer}"
+def choose_all(decision: Decision, given: Any) -> list[str]:
+    """One answer per question (`choose`): a list, or for a single question its answer
+    alone. Raises ValueError."""
+    asked = decision.questions
+    if not isinstance(given, list):
+        given = [given] if len(asked) == 1 else []
+    if len(given) != len(asked):
+        raise ValueError(
+            f"decision #{decision.id} asks {len(asked)} questions:"
+            f" give {len(asked)} answers, one per question"
+        )
+    several = len(asked) > 1
+    return [
+        choose(question["options"], answer, f"answer {n}" if several else "answer")
+        for n, (question, answer) in enumerate(zip(asked, given, strict=True), 1)
+    ]
+
+
+def message(decision: Decision, answers: list[str]) -> str:
+    """The answer as the agent receives it; a card's, each answer under its question."""
+    if len(decision.questions) == 1:
+        return f"Decision #{decision.id} — {decision.question}\nAnswer: {answers[0]}"
+    return "\n".join(
+        [f"Decision #{decision.id}"]
+        + [
+            f"{n}. {question['question']}\nAnswer: {answer}"
+            for n, (question, answer) in enumerate(zip(decision.questions, answers, strict=True), 1)
+        ]
+    )
+
+
+@dataclass
+class Delivery:
+    """An answer's message, and the changes to the agent that must hold before its turn is
+    queued (`apply`) and be undone if it could not be (`undo`)."""
+
+    message: str
+    apply: Callable[[], None] = lambda: None
+    undo: Callable[[], None] = lambda: None
+
+
+# Checks an answer to a decision of another kind (plans.prepare): (the answer as recorded,
+# its delivery). Raises ValueError.
+type Prepare = Callable[[Decision, Agent, Any], tuple[str, Delivery]]
+
+
+def deliver(delivery: Delivery, send: Callable[[], int]) -> int:
+    """Apply the delivery's changes, then send it; undone if sending fails."""
+    delivery.apply()
+    try:
+        return send()
+    except BaseException:
+        delivery.undo()
+        raise
 
 
 def answer(
-    store: Store, decision_id: int, given: Any, send: Callable[[str, str], int]
+    store: Store,
+    decision_id: int,
+    given: Any,
+    send: Callable[[str, str], int],
+    prepare: Prepare | None = None,
+    note: str | None = None,
 ) -> tuple[Decision, int]:
     """Answer an open decision: close it as answered, then deliver the answer to its agent
     with `send(agent_id, text)` (returns the run id). A closed decision is refused; one
-    whose agent no longer exists is closed with a note and refused. Raises ValueError."""
+    whose agent no longer exists is closed with a note and refused. `prepare` checks and
+    words the answer to a decision of another kind than a question; `note` ends a question's
+    message. Raises ValueError."""
     decision = get(store, decision_id)
     if decision is None or decision.state != OPEN:
         raise ValueError(refusal(decision, decision_id))
-    text = choose(decision, given)
-    if store.get_agent(decision.agent_id) is None:
+    agent = store.get_agent(decision.agent_id)
+    if agent is None:
         _close(store, decision_id, WITHDRAWN, note=REMOVED)
         raise ValueError(
             f"decision #{decision_id}: agent '{decision.agent_id}' no longer exists;"
             " the decision was closed without an answer"
         )
-    if not _close(store, decision_id, ANSWERED, answer=text):  # someone else was quicker
-        raise ValueError(refusal(get(store, decision_id), decision_id))
+    answers = None  # a card's, one per question
+    if prepare is None:
+        chosen = choose_all(decision, given)
+        text = (
+            chosen[0]
+            if len(chosen) == 1
+            else "\n".join(f"{n}. {a}" for n, a in enumerate(chosen, 1))
+        )
+        answers = chosen if len(chosen) > 1 else None
+        delivery = Delivery(message(decision, chosen) + (f"\n{note}" if note else ""))
+    else:
+        text, delivery = prepare(decision, agent, given)
+    if not _close(store, decision_id, ANSWERED, answer=text, answers=answers):  # someone else
+        raise ValueError(refusal(get(store, decision_id), decision_id))  # was quicker
     try:
-        run_id = send(decision.agent_id, message(decision, text))
+        run_id = deliver(delivery, lambda: send(decision.agent_id, delivery.message))
     except BaseException:
         with store.connection() as conn:  # not delivered: open again
             conn.execute(
-                "UPDATE decisions SET state = ?, answer = NULL, closed_at = NULL WHERE id = ?",
+                "UPDATE decisions SET state = ?, answer = NULL, answers = NULL, closed_at = NULL"
+                " WHERE id = ?",
                 (OPEN, decision_id),
             )
         raise

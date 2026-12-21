@@ -1,0 +1,237 @@
+// What the UI may ask of the main process: the service's status and its changes, the layout
+// saved for a repo, agentd's routes, live state and an agent's new events, the agents'
+// terminals, a project's graph, pull requests and issues, assigning an issue, a task's pull
+// request, dictation, and the browser preview's tabs.
+
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
+
+import type { Method } from "../main/agentd";
+import type { DictationSetup, Engine } from "../main/dictation";
+import type { AssignFields, AssignResult, IssueDetailResult } from "../main/assign";
+import type { PickedElement } from "../main/elementPick";
+import type { PullsResult } from "../main/forge";
+import type { CheckLogResult, PullViewResult } from "../main/pullView";
+import type { GitGraph } from "../main/git";
+import type { IssueKey } from "../main/issueRules";
+import type { IssuesResult } from "../main/issues";
+import type { IssueSource } from "../main/issueSource";
+import type { PreviewLog } from "../main/previewLog";
+import type { PreviewTab, Rect, Size } from "../main/previews";
+import type {
+  ReviewDraftResult,
+  ReviewSubmission,
+  SubmitReviewResult,
+} from "../main/reviewDraft";
+import type { ReviewRequestsResult, StartReviewResult } from "../main/reviews";
+import type { ServiceStatus } from "../main/service";
+import type { TerminalInfo } from "../main/terminals";
+
+type CallResult = { ok: true; data: unknown } | { ok: false; error: string };
+
+/** A call that answers with a CallResult: its data, or a thrown error with its message. */
+async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
+  const result: CallResult = await ipcRenderer.invoke(channel, ...args);
+  if (!result.ok) throw new Error(result.error);
+  return result.data as T;
+}
+
+const api = {
+  service: {
+    status: (): Promise<ServiceStatus> => ipcRenderer.invoke("service:status"),
+    onStatus(callback: (status: ServiceStatus) => void): () => void {
+      const listener = (_event: IpcRendererEvent, status: ServiceStatus) => callback(status);
+      ipcRenderer.on("service:status", listener);
+      return () => ipcRenderer.removeListener("service:status", listener);
+    },
+  },
+  layout: {
+    /** The repo's saved layout as stored, unchecked (see `parseLayout`), or null. */
+    load: (repo: string): Promise<unknown> => ipcRenderer.invoke("layout:load", repo),
+    save: (repo: string, layout: unknown): Promise<void> =>
+      ipcRenderer.invoke("layout:save", repo, layout),
+  },
+  agentd: {
+    /** One of the IDE's agentd routes (see `allowed`): its JSON reply, or a thrown error
+     *  with agentd's message. */
+    call: (method: Method, path: string, body?: unknown): Promise<unknown> =>
+      invoke("agentd:call", method, path, body),
+    /** The last live state (the body of `/api/state`), or null before the first. */
+    current: (): Promise<unknown> => ipcRenderer.invoke("agentd:current"),
+    onState(callback: (state: unknown) => void): () => void {
+      const listener = (_event: IpcRendererEvent, state: unknown) => callback(state);
+      ipcRenderer.on("agentd:state", listener);
+      return () => ipcRenderer.removeListener("agentd:state", listener);
+    },
+    /** The agent's new events (rows of `/api/agents/<id>/events`) after event `after`, until
+     *  the returned stop. A window watches one agent at a time: a new watch ends the last. */
+    watchEvents(agentId: string, after: number, callback: (rows: unknown[]) => void): () => void {
+      const listener = (_event: IpcRendererEvent, id: unknown, rows: unknown) => {
+        if (id === agentId && Array.isArray(rows)) callback(rows);
+      };
+      ipcRenderer.on("agentd:events", listener);
+      ipcRenderer.send("agentd:watch", agentId, after);
+      return () => {
+        ipcRenderer.removeListener("agentd:events", listener);
+        ipcRenderer.send("agentd:unwatch", agentId);
+      };
+    },
+  },
+  git: {
+    /** The commits, branches and worktrees of the live state's project, by name; a thrown error
+     *  says why not. */
+    async graph(project: string): Promise<GitGraph> {
+      const result: CallResult = await ipcRenderer.invoke("git:graph", project);
+      if (!result.ok) throw new Error(result.error);
+      return result.data as GitGraph;
+    },
+    /** The project's open pull requests, or why they can't be read (no remote, no sign-in). */
+    pulls: (project: string): Promise<PullsResult> => ipcRenderer.invoke("git:pulls", project),
+    /** Where the project's issues come from: its repo's host, or a Linear team. */
+    issueSource: (project: string): Promise<IssueSource> =>
+      ipcRenderer.invoke("git:issueSource", project),
+    /** Keep where the project's issues come from. */
+    setIssueSource: (project: string, source: IssueSource): Promise<void> =>
+      ipcRenderer.invoke("git:setIssueSource", project, source),
+    /** The project's open issues, or why they can't be read (no remote, no sign-in). */
+    issues: (project: string): Promise<IssuesResult> => ipcRenderer.invoke("git:issues", project),
+    /** One issue read now, with its text and whether an agent may take it. */
+    issue: (project: string, key: IssueKey): Promise<IssueDetailResult> =>
+      ipcRenderer.invoke("git:issue", project, key),
+    /** Start the issue's task, if the repo's rules allow it, and mark the issue as taken. */
+    assignIssue: (project: string, key: IssueKey, fields: AssignFields): Promise<AssignResult> =>
+      ipcRenderer.invoke("git:assignIssue", project, key, fields),
+    /** The project's open pull requests that wait for the user's review, or why not. */
+    reviewRequests: (project: string): Promise<ReviewRequestsResult> =>
+      ipcRenderer.invoke("git:reviewRequests", project),
+    /** Fetch the pull request's head and start the read-only review team on it. */
+    startReview: (project: string, number: number): Promise<StartReviewResult> =>
+      ipcRenderer.invoke("git:startReview", project, number),
+    /** The draft review of the agent's review task, once its lead has answered. */
+    reviewDraft: (agentId: string): Promise<ReviewDraftResult> =>
+      ipcRenderer.invoke("git:reviewDraft", agentId),
+    /** Post the review the user edited and confirmed, to the review task's pull request. */
+    submitReview: (agentId: string, review: ReviewSubmission): Promise<SubmitReviewResult> =>
+      ipcRenderer.invoke("git:submitReview", agentId, review),
+    /** The pull request of the agent's task branch, or why it can't be read. */
+    pull: (agentId: string): Promise<PullViewResult> => ipcRenderer.invoke("git:pull", agentId),
+    /** The end of the log of one of that pull request's checks. */
+    checkLog: (agentId: string, checkId: string): Promise<CheckLogResult> =>
+      ipcRenderer.invoke("git:checkLog", agentId, checkId),
+  },
+  terminal: {
+    /** The agent's live terminal, or a new shell in its worktree; a thrown error says why not. */
+    async open(agentId: string): Promise<TerminalInfo> {
+      const result: CallResult = await ipcRenderer.invoke("terminal:open", agentId);
+      if (!result.ok) throw new Error(result.error);
+      return result.data as TerminalInfo;
+    },
+    /** Take the agent's conversation over in a terminal (agentd holds its turns meanwhile);
+     *  a thrown error says why not, such as a turn that is running. */
+    async takeOver(agentId: string): Promise<TerminalInfo> {
+      const result: CallResult = await ipcRenderer.invoke("terminal:takeover", agentId);
+      if (!result.ok) throw new Error(result.error);
+      return result.data as TerminalInfo;
+    },
+    /** End a take-over: its CLI ends, and the agent is handed back. */
+    handBack: (id: string): Promise<void> => ipcRenderer.invoke("terminal:handback", id),
+    list: (): Promise<TerminalInfo[]> => ipcRenderer.invoke("terminal:list"),
+    /** The terminal's latest output, to show before what comes next. */
+    attach: (id: string): Promise<string> => ipcRenderer.invoke("terminal:attach", id),
+    write: (id: string, data: string): void => ipcRenderer.send("terminal:write", id, data),
+    resize: (id: string, cols: number, rows: number): void =>
+      ipcRenderer.send("terminal:resize", id, cols, rows),
+    seen: (id: string): Promise<void> => ipcRenderer.invoke("terminal:seen", id),
+    close: (id: string): Promise<void> => ipcRenderer.invoke("terminal:close", id),
+    onData(callback: (id: string, chunk: string) => void): () => void {
+      const listener = (_event: IpcRendererEvent, id: string, chunk: string) => callback(id, chunk);
+      ipcRenderer.on("terminal:data", listener);
+      return () => ipcRenderer.removeListener("terminal:data", listener);
+    },
+    onChanged(callback: (list: TerminalInfo[]) => void): () => void {
+      const listener = (_event: IpcRendererEvent, list: TerminalInfo[]) => callback(list);
+      ipcRenderer.on("terminal:changed", listener);
+      return () => ipcRenderer.removeListener("terminal:changed", listener);
+    },
+  },
+  /** Dictation (src/main/dictation.ts): the main process holds the Deepgram key, whisper.cpp
+   *  and the stream; the page sends the microphone's PCM and hears the transcript back. */
+  dictation: {
+    /** The engine chosen and what each has: never the key itself. */
+    setup: (): Promise<DictationSetup> => invoke("dictation:setup"),
+    setEngine: (engine: Engine): Promise<void> => invoke("dictation:setEngine", engine),
+    /** Whether a key is kept; the key itself never comes back. */
+    hasKey: (): Promise<boolean> => ipcRenderer.invoke("dictation:hasKey"),
+    saveKey: (key: string): Promise<void> => invoke("dictation:saveKey", key),
+    forgetKey: (): Promise<void> => invoke("dictation:forgetKey"),
+    /** Downloads whisper.cpp's speech model; `onDownload` tells how far it has come. */
+    downloadModel: (): Promise<void> => invoke("dictation:downloadModel"),
+    onDownload(callback: (received: number, total: number) => void): () => void {
+      const listener = (_event: IpcRendererEvent, received: number, total: number) =>
+        callback(received, total);
+      ipcRenderer.on("dictation:download", listener);
+      return () => ipcRenderer.removeListener("dictation:download", listener);
+    },
+    /** A new dictation's id; this window's last one ends. A thrown error says why not. */
+    start: (): Promise<string> => invoke("dictation:start"),
+    audio: (id: string, pcm: ArrayBuffer): void => ipcRenderer.send("dictation:audio", id, pcm),
+    /** No more audio: the last words come, then `onEnded`. */
+    stop: (id: string): void => ipcRenderer.send("dictation:stop", id),
+    /** The whole transcript of dictation `id` so far, each time it changes. */
+    onText(callback: (id: string, text: string) => void): () => void {
+      const listener = (_event: IpcRendererEvent, id: string, text: string) => callback(id, text);
+      ipcRenderer.on("dictation:text", listener);
+      return () => ipcRenderer.removeListener("dictation:text", listener);
+    },
+    /** Dictation `id` ended: stopped (null), or why it failed. */
+    onEnded(callback: (id: string, error: string | null) => void): () => void {
+      const listener = (_event: IpcRendererEvent, id: string, error: string | null) =>
+        callback(id, error);
+      ipcRenderer.on("dictation:ended", listener);
+      return () => ipcRenderer.removeListener("dictation:ended", listener);
+    },
+  },
+  /** The browser preview's tabs, kept by the main process (src/main/previews.ts). Each call
+   *  throws with the main process's message when it fails: a URL it won't open, say. */
+  preview: {
+    list: (): Promise<PreviewTab[]> => invoke("preview:list"),
+    /** A new tab on the worktree's session, in front; its id. */
+    open: (worktree: string, url?: string): Promise<string> =>
+      invoke("preview:open", worktree, url),
+    navigate: (id: string, url: string): Promise<void> => invoke("preview:navigate", id, url),
+    back: (id: string): Promise<void> => invoke("preview:back", id),
+    forward: (id: string): Promise<void> => invoke("preview:forward", id),
+    reload: (id: string): Promise<void> => invoke("preview:reload", id),
+    select: (id: string): Promise<void> => invoke("preview:select", id),
+    close: (id: string): Promise<void> => invoke("preview:close", id),
+    /** Lets you point at an element of the tab in front: the one you click, described, or null
+     *  when you stop first. What it says of the element comes from the page: show it as text. */
+    pick: (id: string): Promise<PickedElement | null> => invoke("preview:pick", id),
+    cancelPick: (): Promise<void> => invoke("preview:cancelPick"),
+    /** What the tab's page has logged and fetched: text, to be shown as text. */
+    log: (id: string): Promise<PreviewLog> => invoke("preview:log", id),
+    clearLog: (id: string): Promise<void> => invoke("preview:clearLog", id),
+    /** Lets the agent use the tab through its browser tools, or stops letting it. */
+    share: (id: string, agent: string): Promise<void> => invoke("preview:share", id, agent),
+    unshare: (id: string, agent: string): Promise<void> => invoke("preview:unshare", id, agent),
+    /** Shows the active tab over `area` (window coordinates), at `device`'s size or filling it. */
+    place: (area: Rect, device: Size | null): Promise<void> =>
+      invoke("preview:place", area, device),
+    /** Takes the preview off the window until the next `place`. */
+    hide: (): Promise<void> => invoke("preview:hide"),
+    onTabs(callback: (tabs: PreviewTab[]) => void): () => void {
+      const listener = (_event: IpcRendererEvent, tabs: PreviewTab[]) => callback(tabs);
+      ipcRenderer.on("preview:tabs", listener);
+      return () => ipcRenderer.removeListener("preview:tabs", listener);
+    },
+    /** The ids of the tabs whose logs changed, a few times a second at most. */
+    onLogged(callback: (ids: string[]) => void): () => void {
+      const listener = (_event: IpcRendererEvent, ids: string[]) => callback(ids);
+      ipcRenderer.on("preview:logged", listener);
+      return () => ipcRenderer.removeListener("preview:logged", listener);
+    },
+  },
+};
+
+export type OpenfleetApi = typeof api;
+
+contextBridge.exposeInMainWorld("openfleet", api);

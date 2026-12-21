@@ -7,9 +7,21 @@ import json
 import re
 import uuid
 from dataclasses import replace
+from pathlib import Path
 from typing import Any, Protocol
 
-from .. import config, providers, roles, settings
+from .. import (
+    config,
+    ownership_guard,
+    plans,
+    providers,
+    roles,
+    settings,
+    skill_routing,
+    task_workflow,
+    workflows,
+)
+from .. import skills as skill_registry
 from ..errors import OrchestratorError
 from ..models import COMPACT, MESSAGE, NOTIFICATION, NOTIFY_MODES, Agent, Project, Run, RunStatus
 from ..store import ANYONE, Store
@@ -42,6 +54,11 @@ class Facade(Protocol):
         permission: str | None = None,
         capabilities: dict[str, bool] | None = None,
         granter: Agent | None = None,
+        owned_paths: list[str] | None = None,
+        skills: list[str] | None = None,
+        skill_tags: list[str] | None = None,
+        plan: bool = False,
+        workflow: str | None = None,
     ) -> Agent: ...
 
     def send(
@@ -104,17 +121,71 @@ def create_agent(
     permission: str | None = None,
     capabilities: dict[str, bool] | None = None,
     granter: Agent | None = None,
+    owned_paths: list[str] | None = None,
+    skills: list[str] | None = None,
+    skill_tags: list[str] | None = None,
+    plan: bool = False,
+    workflow: str | None = None,
 ) -> Agent:
     """Register an agent. Its worktree is created lazily, when its first run starts.
 
     `capabilities`: the agent's own setting ({name: bool}), given by `granter` (the agent
     that starts it; None: the owner), checked as grants.granted does; one its provider does
-    not support is kept, and `provider_note` says so."""
+    not support is kept, and `provider_note` says so.
+    `owned_paths`: the only paths, relative to its working directory, that the agent's
+    file-writing tools may change (ownership_guard.py); None: the role's `owns`, or no
+    restriction. With a role that owns paths it may only narrow them. Refused on a provider
+    that cannot enforce them.
+    `skills`, `skill_tags`: the skills the lead chose for the agent, by name and by tag. An
+    agent with owned paths or either of them gets only the skills of its slice
+    (skill_routing.py); any other agent gets every skill.
+    `plan`: its turns run in plan mode until its plan is approved (plans.py). Refused on a
+    provider that cannot hold a plan for review.
+    `workflow`: a lead's, by name (workflows.py); a lead without one takes the workflow of
+    the task it is started in, else the repo's default (`.agents/config.yaml`), else the
+    built-in `default`. The name is recorded at creation, so a later change to the repo's
+    default leaves the task as it is. A workflow with `gates.plan`
+    starts its lead in plan mode, on a provider that can hold a plan for review. Its role
+    comes from the task's roles, generated from the workflow (task_workflow.py), when it has
+    them."""
     project = orch.project(project_name)
+    parent = orch.agent(parent_id) if parent_id else None
+    task_roles = task_workflow.roles_dir(orch.store, parent) if parent else None
+    if parent:
+        try:
+            task_workflow.check_team(orch.store, parent, role, model, project.path)
+        except (ValueError, workflows.WorkflowError) as exc:
+            raise OrchestratorError(str(exc)) from None
     try:
-        role_def = roles.load(role, project.path)
+        role_def = roles.load(role, project.path, task_roles)
     except KeyError as exc:
         raise OrchestratorError(str(exc.args[0])) from None
+    if workflow and not role_def.lead:
+        raise OrchestratorError(f"only a lead runs a workflow, and '{role}' is not a lead role")
+    gates = task_workflow.Gates()
+    chosen: workflows.Workflow | None = None
+    if role_def.lead:
+        workflow = workflow or (task_workflow.workflow_name(orch.store, parent) if parent else None)
+        repo_name = None
+        if not workflow:
+            try:
+                repo_name = workflow = workflows.repo_default(project.path)
+            except workflows.WorkflowError as exc:
+                raise OrchestratorError(str(exc)) from None
+        try:
+            chosen = workflows.find(workflow or task_workflow.DEFAULT, project.path)
+            gates = task_workflow.Gates.of(chosen.gates)
+        except workflows.WorkflowError as exc:
+            if repo_name:
+                where = workflows.repo_config_path(project.path)
+                raise OrchestratorError(
+                    f"{exc} (the repo's default workflow, in {where})"
+                ) from None
+            if workflow:
+                raise OrchestratorError(str(exc)) from None
+            # The built-in default replaced by a broken file: the lead's first turn says why.
+    if not skills and not skill_tags:
+        skills = role_def.skills or None
     choice = availability.choose(
         provider,
         [
@@ -123,6 +194,22 @@ def create_agent(
         ],
     )
     provider_name = choice.provider
+    note = choice.note
+    # A workflow with a Fable role, without the owner's consent or access: the lead runs default.
+    if (
+        chosen is not None
+        and provider_name == settings.WORKFLOW_PROVIDER
+        and (refused := fable_refusal(orch.store, chosen))
+    ):
+        workflow = task_workflow.DEFAULT
+        try:
+            fallback = workflows.find(workflow, project.path)
+        except workflows.WorkflowError as exc:
+            raise OrchestratorError(f"{refused}; and {exc}") from None
+        if fable_refusal(orch.store, fallback):
+            raise OrchestratorError(f"{refused}; and '{workflow}' runs Fable too")
+        gates = task_workflow.Gates.of(fallback.gates)
+        note = "; ".join(filter(None, (note, f"{refused}: this lead runs '{workflow}'")))
     if model:
         try:
             settings.check_model(model)
@@ -131,13 +218,24 @@ def create_agent(
     if effort and effort not in providers.get(provider_name).efforts:
         allowed = ", ".join(providers.get(provider_name).efforts)
         raise OrchestratorError(f"{provider_name} has no effort '{effort}' (use: {allowed})")
-    if parent_id:
-        orch.agent(parent_id)
+    owned = _owned(owned_paths, role_def, provider_name)
+    routing = _routing(project.path, owned, skills, skill_tags)
+    # The workflow's plan gate: the lead plans first, for the owner's approval, on a provider
+    # that can hold a plan for review (on another one it starts without the gate).
+    if role_def.lead and gates.plan and not plan:
+        plan = getattr(providers.get(provider_name), "reviews_plans", False)
+    if plan:
+        check_reviews_plans(provider_name)
     draft = Agent(id="", project=project.name, name="", role=role, provider=provider_name, cwd="")
     own = grants.granted(orch, draft, capabilities or {}, granter)
 
     agent_id = f"{slug(name or role)}-{uuid.uuid4().hex[:4]}"
     branch = base_ref = None
+    # A shared task's worktree, for a sub-agent its role would give a new one and the lead
+    # gave no worktree, share or base of its own.
+    if parent and role_def.worktree and worktree is None and not share_with and not base:
+        host = task_workflow.shared_worktree(orch.store, parent, project.path)
+        share_with = host.id if host else None
     if share_with:
         cwd = orch.agent(share_with).cwd
     elif role_def.worktree if worktree is None else worktree:
@@ -162,12 +260,106 @@ def create_agent(
             base_ref=base_ref,
             permission=permission,
             capabilities=json.dumps(own) if own else None,
+            owned_paths=json.dumps(owned) if owned is not None else None,
+            skills=json.dumps(routing.chosen) if routing is not None else None,
+            plan_state=plans.PLANNING if plan else None,
+            workflow=workflow if role_def.lead else None,
         )
     )
-    agent = _noted(agent, choice.note)
+    agent = _noted(agent, note)
     if unsupported := grants.unsupported_note(provider_name, own, orch.store):  # the runner too
         agent.provider_note = "; ".join(filter(None, (agent.provider_note, unsupported)))
+    if routing is not None and routing.dropped:
+        dropped = f"skills past the limit of {skill_routing.LIMIT}, not routed: " + ", ".join(
+            routing.dropped
+        )
+        agent.provider_note = "; ".join(filter(None, (agent.provider_note, dropped)))
     return agent
+
+
+def _routing(
+    project_path: str,
+    owned: list[str] | None,
+    names: list[str] | None,
+    tags: list[str] | None,
+) -> skill_routing.Routing | None:
+    """The skills of the agent's slice; None for an agent without a slice (every skill)."""
+    if owned is None and not names and not tags:
+        return None
+    registry = skill_registry.scan(Path(project_path))
+    try:
+        return skill_routing.choose(registry, owned or (), tags or (), names or ())
+    except ValueError as exc:
+        raise OrchestratorError(str(exc)) from None
+
+
+def _owned(paths: list[str] | None, role_def: roles.Role, provider_name: str) -> list[str] | None:
+    """The owned paths to store, checked; None for no restriction. The role's `owns` when
+    the spawn names none; named ones must lie inside the role's."""
+    role_owns = None
+    if role_def.owns is not None:
+        try:
+            role_owns = ownership_guard.check_owned(role_def.owns)
+        except ValueError as exc:
+            raise OrchestratorError(f"role '{role_def.name}' ({role_def.source}): {exc}") from None
+    if paths is None:
+        owned = role_owns
+    else:
+        try:
+            owned = ownership_guard.check_owned(paths)
+        except ValueError as exc:
+            raise OrchestratorError(str(exc)) from None
+        if role_owns is not None and (wider := ownership_guard.outside(owned, role_owns)):
+            raise OrchestratorError(
+                f"owned paths {', '.join(wider)}: the {role_def.name} role owns only "
+                f"{', '.join(role_owns)}; a spawn may only narrow them"
+            )
+    if owned is not None:
+        check_enforces(provider_name)
+    return owned
+
+
+def check_enforces(provider_name: str) -> None:
+    """Refuse a provider that cannot enforce owned paths, for an agent that has them."""
+    if not getattr(providers.get(provider_name), "enforces_ownership", False):
+        raise OrchestratorError(
+            f"{provider_name} cannot enforce owned paths; use a provider that can (claude)"
+        )
+
+
+def check_reviews_plans(provider_name: str) -> None:
+    """Refuse a provider that cannot hold a plan for review, for an agent in plan review."""
+    if not getattr(providers.get(provider_name), "reviews_plans", False):
+        raise OrchestratorError(
+            f"{provider_name} cannot hold a plan for review; use a provider that can (claude)"
+        )
+
+
+def fable_refusal(store: Store, workflow: workflows.Workflow) -> str | None:
+    """Why a lead on Claude may not run `workflow`, which runs a role (or its advisor) on
+    Fable: the owner has not agreed to spend usage credits on it (the setting
+    `fable_usage_credits`), or Claude's model list offers no Fable. None: it may, or no role
+    runs on Fable. A model list that does not know the account lets it through, and the CLI
+    says what is wrong."""
+    fable = workflows.RANKS["fable"]
+    if not any(
+        workflows.rank(value) == fable
+        for role in workflow.roles.values()
+        for value in (role.get("model"), role.get("advisor"))
+        if isinstance(value, str)
+    ):
+        return None
+    if not settings.fable_usage_credits(store):
+        return (
+            f"the workflow '{workflow.name}' runs Fable, which spends usage credits, and you"
+            f" have not agreed to that (`{config.CLI_NAME} config fable-usage-credits on`)"
+        )
+    if availability.offers(settings.WORKFLOW_PROVIDER, "fable") is False:
+        return (
+            f"the workflow '{workflow.name}' runs Fable, which your Claude account's model list"
+            " does not offer"
+        )
+    return None
 
 
 def _noted(agent: Agent, note: str | None) -> Agent:

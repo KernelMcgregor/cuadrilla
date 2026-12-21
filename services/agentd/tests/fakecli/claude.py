@@ -1,29 +1,68 @@
 """Claude Code's dialect: `claude -p --output-format stream-json` (providers/claude.py).
 
 - Records an `--mcp-config` file as `config_path`, `config` (parsed), `mode`, `dir_mode`.
-- Runs the SessionStart hooks of `--settings` (the memory canary) before it reads stdin.
+- Runs the SessionStart hooks of `--settings` (the canary) before it reads stdin;
+  FAKE_HOOKS=off: none, as in a session whose hooks are disabled.
 - Reads the prompt as one stream-json user message with `--input-format stream-json`.
+- `PLAN` / `PLAN_PARTIAL` in the prompt: plan mode as Claude Code 2.1.330 plays it. A Write of
+  PLAN_TEXT (without its `## Tests` section) to PLAN_FILE in the `plansDirectory` of
+  `--settings`, then an ExitPlanMode call with empty input that the CLI fills from that file
+  (`plan`, empty when the write was refused, and `planFilePath`); each call goes through the
+  PreToolUse hooks of `--settings` whose matcher names its tool, and runs only if they all
+  exit 0. Without `--permission-prompt-tool` the CLI does not offer ExitPlanMode: no call.
 - Reports a `system`/`init` line whose `mcp_servers` lists every server of its MCP
   configuration as `connected`, changed by FAKE_MCP_STATUS (JSON {"<name>": "<status>"};
   null leaves a server out); FAKE_MCP_STATUS=none: no `mcp_servers`.
+- `CALL <tool> <json>` calls the tool on the `orch` server of its MCP configuration
+  (`mcp__<server>__<tool>`: on that server) over stdio (mcpclient.py, one server process
+  for the turn); the outcome is the reply's text on one line (JSON compacted), or
+  `error: <text>`.
+- `EDIT <path>` (relative to its working directory) runs the PreToolUse hooks of
+  `--settings` whose matcher takes `Edit`, as Claude does before an edit: one that exits 2
+  refuses it (`refused: <its stderr>`); otherwise the file is written (`edited`).
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
+import re
 import subprocess
+from pathlib import Path
 
-from fakecli import private_file
+from fakecli import mcpclient, private_file
 
 SESSION = "fake-claude-session"
+PLAN_FILE = "fix-the-login-redirect.md"  # the CLI's generated name
 MODEL = "fake-model-1"
+PLAN_TEXT = """# Plan: fix the login
+
+## Goal and issue
+Fix the login redirect (#12).
+
+## Questions and answers
+None open.
+
+## Team
+- api worker: src/api/, sonnet, skill python, owns the redirect.
+
+## Contract changes
+None.
+
+## Tests
+- A test for the redirect after login.
+
+## Risks and out of scope
+Sessions stay as they are.
+"""
 
 
 class Dialect:
     def __init__(self, argv: list[str]) -> None:
         self.argv = argv
         self.servers: dict = {}
+        self.started: dict[str, mcpclient.Server] = {}  # by name, for the turn
 
     def option(self, name: str) -> str | None:
         return self.argv[self.argv.index(name) + 1] if name in self.argv else None
@@ -42,10 +81,100 @@ class Dialect:
 
     def before_input(self) -> None:
         settings = self.option("--settings")
-        if settings:  # its SessionStart hooks: the memory canary
-            for group in json.loads(settings)["hooks"].get("SessionStart", []):
+        if settings and os.environ.get("FAKE_HOOKS") != "off":  # its SessionStart hooks
+            for group in json.loads(settings).get("hooks", {}).get("SessionStart", []):
                 for hook in group["hooks"]:
                     subprocess.run(hook["command"], shell=True, check=True)
+
+    def call_tool(self, name: str, arguments: dict) -> str:
+        server, tool = "orch", name
+        if name.startswith("mcp__"):
+            server, tool = name.removeprefix("mcp__").split("__", 1)
+        if server not in self.servers:
+            return f"error: no MCP server {server}"
+        if server not in self.started:
+            self.started[server] = mcpclient.Server(self.servers[server])
+        reply = self.started[server].call_tool(tool, arguments)
+        text = " ".join(reply["text"].split())  # one line of outcome
+        with contextlib.suppress(ValueError):
+            text = json.dumps(json.loads(reply["text"]))
+        return f"error: {text}" if reply.get("error") else text
+
+    def finish(self) -> None:
+        for server in self.started.values():
+            server.close()
+
+    def edit(self, path: str) -> str:
+        target = Path.cwd() / path
+        call = {
+            "hook_event_name": "PreToolUse",
+            "tool_name": "Edit",
+            "tool_input": {"file_path": str(target)},
+        }
+        settings = json.loads(self.option("--settings") or "{}")
+        for group in settings.get("hooks", {}).get("PreToolUse", []):
+            if not re.fullmatch(group.get("matcher") or ".*", "Edit"):
+                continue
+            for hook in group["hooks"]:
+                done = subprocess.run(
+                    hook["command"],
+                    shell=True,
+                    input=json.dumps(call),
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                if done.returncode == 2:
+                    return f"refused: {done.stderr.strip()}"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("edited by the fake claude\n")
+        return "edited"
+
+    def scenario(self, words: list[str]) -> tuple[list[dict], str] | None:
+        """PLAN / PLAN_PARTIAL: ExitPlanMode through the matching PreToolUse hooks."""
+        if "PLAN" in words:
+            plan = PLAN_TEXT
+        elif "PLAN_PARTIAL" in words:
+            plan = re.sub(r"## Tests\n.*?\n\n", "", PLAN_TEXT, flags=re.DOTALL)
+        else:
+            return None
+        if self.option("--permission-prompt-tool") is None:  # as Claude Code 2.1.330 does
+            return [], "No such tool available: ExitPlanMode. ExitPlanMode is disabled"
+        settings = json.loads(self.option("--settings") or "{}")
+        # A relative plansDirectory resolves against the working directory.
+        path = os.path.abspath(os.path.join(settings["plansDirectory"], PLAN_FILE))
+        lines: list[dict] = []
+        answers: list[str] = []
+        written = self.tool(settings, "Write", {"file_path": path, "content": plan}, lines, answers)
+        if written:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as file:
+                file.write(plan)
+        filled = {"plan": plan if written else "", "planFilePath": path}
+        self.tool(settings, "ExitPlanMode", filled, lines, answers)
+        return lines, "\n".join(answers) or "no hook"
+
+    @staticmethod
+    def tool(settings: dict, name: str, tool_input: dict, lines: list, answers: list) -> bool:
+        """A tool call through the matching PreToolUse hooks: its line in `lines`, what a hook
+        said in `answers`. Whether they all let it run."""
+        use = {"type": "tool_use", "name": name, "input": tool_input}
+        lines.append({"type": "assistant", "message": {"content": [use]}})
+        call = {"hook_event_name": "PreToolUse", "tool_name": name, "tool_input": tool_input}
+        env = {**os.environ, "CLAUDE_PROJECT_DIR": os.getcwd()}  # as the CLI sets it for hooks
+        allowed = True
+        for group in settings.get("hooks", {}).get("PreToolUse", []):
+            if not re.fullmatch(group.get("matcher", ""), name):
+                continue
+            for hook in group["hooks"]:
+                done = subprocess.run(
+                    hook["command"], shell=True, input=json.dumps(call), text=True,
+                    capture_output=True, env=env,
+                )  # fmt: skip
+                allowed = allowed and done.returncode == 0
+                if done.returncode or done.stderr.strip():
+                    answers.append(f"hook {done.returncode}: {done.stderr.strip()}")
+        return allowed
 
     def prompt(self, raw: str) -> str:
         if self.option("--input-format") == "stream-json":

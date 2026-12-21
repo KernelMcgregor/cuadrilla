@@ -33,7 +33,9 @@ classifiers = [
 ]
 dependencies = [
     "anyio>=4.16.0",
+    "jsonschema>=4.26.0",
     "mcp>=2.3.0",
+    "pyyaml>=6.0.4",
     "starlette>=1.10.0",
     "typer>=0.29.0",
     "uvicorn>=0.54.0",
@@ -52,11 +54,11 @@ app = [
 menubar = ["pyobjc-framework-Cocoa>=13.0; sys_platform == 'darwin'"]
 
 [project.urls]
-Homepage = "https://github.com/foszto/spartito"
-Repository = "https://github.com/foszto/spartito"
-Issues = "https://github.com/foszto/spartito/issues"
-Documentation = "https://github.com/foszto/spartito/tree/master/docs"
-Changelog = "https://github.com/foszto/spartito/blob/master/CHANGELOG.md"
+Homepage = "https://github.com/KernelMcgregor/openfleet"
+Repository = "https://github.com/KernelMcgregor/openfleet"
+Issues = "https://github.com/KernelMcgregor/openfleet/issues"
+Documentation = "https://github.com/KernelMcgregor/openfleet/tree/main/docs"
+Changelog = "https://github.com/KernelMcgregor/openfleet/blob/main/CHANGELOG.md"
 
 [project.scripts]
 openfleet = "agentd.cli:main"

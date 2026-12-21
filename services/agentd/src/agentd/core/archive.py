@@ -1,6 +1,6 @@
 """Archiving agents: by hand (one, or all whose work is safe), restoring, deleting an
-archived one, the automatic archive check of idle agents (budget and stamp), and removing a
-project whose agents are all archived."""
+archived one, the automatic archive check of idle agents (budget and stamp), cleaning up a
+task whose pull request was merged, and removing a project whose agents are all archived."""
 
 from __future__ import annotations
 
@@ -13,10 +13,11 @@ from collections.abc import Callable, Collection
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
-from .. import board, config, decisions, git, notify, roles, settings
+from .. import board, config, decisions, git, messages, notify, roles, settings
 from ..errors import ConfirmAgents, NeedsConfirmation, OrchestratorError
-from ..models import Agent, Project, RunStatus
+from ..models import Agent, Project, Run, RunStatus
 from ..store import ARCHIVE_AUTO, ARCHIVE_MANUAL, Store
+from . import bus
 from .dispatch import LEAD_ROLE
 
 
@@ -28,6 +29,8 @@ class Facade(Protocol):
     def project(self, name: str) -> Project: ...
 
     def agent(self, agent_id: str) -> Agent: ...
+
+    def send(self, agent_id: str, message: str, *, sender: str | None = None) -> Run: ...
 
     def is_lead(self, agent: Agent) -> bool: ...
 
@@ -43,7 +46,11 @@ class Facade(Protocol):
 
     def stop(self, agent_id: str) -> int: ...
 
+    def archive(self, agent_id: str, confirm: bool = False) -> dict[str, Any]: ...
+
     def remove(self, agent_id: str, delete_branch: bool = False) -> None: ...
+
+    def dev_server_stop(self, agent_id: str, name: str | None = None) -> list[dict]: ...
 
 
 # The automatic archive check runs from the listings (dashboard poll, `openfleet ps`,
@@ -148,6 +155,7 @@ def archive(orch: Facade, agent_id: str, confirm: bool = False) -> dict[str, Any
     refused = orch.store.archive(agent.id, ARCHIVE_MANUAL, held=orch._held(agent, False))
     if refused:
         raise OrchestratorError(busy if refused is True else f"{agent.id}: {refused}")
+    _stop_dev_servers(orch, agent.id)
     return {"archived": agent.id, "unsaved": unsaved}
 
 
@@ -179,6 +187,7 @@ def archive_safe(orch: Facade, project_name: str | None = None) -> dict[str, Any
             reason = refused if isinstance(refused, str) else None
             if refused is None:
                 archived.append(agent.id)
+                _stop_dev_servers(orch, agent.id)
         if reason:
             kept[agent.id] = reason
     return {"archived": archived, "kept": kept}
@@ -222,7 +231,17 @@ def auto_archive(orch: Facade) -> list[str]:
         held = orch._held(agent, undelivered=True)
         if orch.store.archive(agent.id, ARCHIVE_AUTO, idle_since=cutoff, held=held) is None:
             archived.append(agent.id)
+            _stop_dev_servers(orch, agent.id)
     return archived
+
+
+def _stop_dev_servers(orch: Facade, agent_id: str) -> None:
+    """Stop the dev servers of an agent that was just archived or is being deleted: they end
+    with its task. The archive or the deletion goes on even if this fails."""
+    try:
+        orch.dev_server_stop(agent_id)
+    except Exception as exc:
+        print(f"stopping the dev servers of {agent_id} failed: {exc!r}", file=sys.stderr)
 
 
 def due(name: str, every: float) -> bool:
@@ -267,6 +286,7 @@ def remove(orch: Facade, agent_id: str, delete_branch: bool = False) -> None:
     if not orch.store.archived(agent.project).get(agent.id):
         raise OrchestratorError(f"{agent.id} is not archived; only archived agents are deleted")
     orch.stop(agent.id)
+    _stop_dev_servers(orch, agent.id)
     if agent.owns_worktree:
         project = orch.project(agent.project)
         sharing = [
@@ -282,9 +302,78 @@ def remove(orch: Facade, agent_id: str, delete_branch: bool = False) -> None:
             git.remove_worktree(project.path, agent.cwd, agent.branch if delete_branch else None)
         except git.GitError as exc:
             raise OrchestratorError(str(exc)) from None
+    forwarded = [
+        (decision.id, message)
+        for decision in decisions.asked_by(orch.store, agent.id)
+        if decision.state == decisions.OPEN
+        and decision.for_message
+        and (message := messages.get(orch.store, decision.for_message)) is not None
+    ]
     decisions.withdraw_all(orch.store, agent.id, decisions.REMOVED)
+    messages.withdraw_all(orch.store, agent.id)
     orch.store.delete_agent(agent.id)
     shutil.rmtree(config.agent_files_dir(agent.id), ignore_errors=True)  # a provider's files
+    for decision_id, message in forwarded:  # its askers wait for no answer
+        with contextlib.suppress(OrchestratorError):
+            bus.withdrawn(orch, message, decision_id)
+
+
+def clean_up_task(orch: Facade, lead_id: str, merged_head: str) -> dict[str, Any]:
+    """Delete a task whose pull request was merged: its lead and every agent below it, with
+    their worktrees and branches, deepest first. `merged_head` is the merged pull request's
+    head commit: work in a branch or worktree of the task that it lacks (commits not in it,
+    uncommitted changes) refuses the whole cleanup, as does a queued or running turn, and
+    nothing changes then. Returns the ids deleted, in order."""
+    if not isinstance(merged_head, str) or not git.is_commit(merged_head):
+        raise OrchestratorError("merged_head is not a full commit id")
+    lead = orch.agent(lead_id)
+    if not orch.is_lead(lead) or not lead.owns_worktree or lead.project is None:
+        raise OrchestratorError(f"{lead.id} is not a task: only a task's lead is cleaned up")
+    if orch.store.active_runs(lead.id) or orch.store.active_descendants(lead.id):
+        raise OrchestratorError(f"{lead.id} or one of its agents has a queued or running turn")
+    project = orch.project(lead.project)
+    agents = orch.store.list_agents(lead.project)
+    depth = {lead.id: 0}
+    grew = True
+    while grew:  # the agents below the lead, at any depth
+        grew = False
+        for agent in agents:
+            if agent.id not in depth and agent.parent_id in depth:
+                depth[agent.id] = depth[agent.parent_id] + 1
+                grew = True
+    # The deepest first: an agent in another's worktree goes before the worktree does.
+    order = sorted((a for a in agents if a.id in depth), key=lambda a: -depth[a.id])
+    problems = []
+    for agent in order:
+        if not agent.owns_worktree:
+            continue
+        try:
+            commits, changes = git.unsaved_work(project.path, agent.cwd, agent.branch, merged_head)
+        except (git.GitError, OSError, ValueError) as exc:
+            problems.append(f"{agent.id}'s work could not be checked ({exc})")
+            continue
+        if commits:
+            plural = "commit" if commits == 1 else "commits"
+            problems.append(f"{agent.id} has {commits} {plural} not in the merged pull request")
+        if changes:
+            plural = "change" if changes == 1 else "changes"
+            problems.append(f"{agent.id} has {changes} uncommitted {plural} in {agent.cwd}")
+    if problems:
+        raise OrchestratorError(f"the task was not cleaned up: {'; '.join(problems)}")
+    archived = orch.store.archived(lead.project)
+    removed: list[str] = []
+    for agent in order:
+        try:
+            if agent.id not in archived:
+                orch.archive(agent.id, confirm=True)
+            orch.remove(agent.id, delete_branch=agent.owns_worktree)
+        except OrchestratorError as exc:
+            done = f" (removed so far: {', '.join(removed)})" if removed else ""
+            raise OrchestratorError(
+                f"the cleanup stopped at {agent.id}{done}: {exc}. Running it again completes it"
+            ) from None
+        removed.append(agent.id)
+    return {"removed": removed}
 
 
 UNSAVED_BUDGET = 10.0  # seconds for the git checks of one archived agent
@@ -307,11 +396,12 @@ def remove_project(
     exactly those agents, as ConfirmAgents named them (else, or when they changed since, it
     is raised again): they are deleted as `remove` deletes one (record, conversation,
     worktree), their branches kept. Then the project's board items (with their history,
-    sources and links) and all its decisions, open and closed, are deleted, and its settings,
-    its budget and its empty worktrees folder go with the registration. Not one transaction:
+    sources and links), all its decisions, open and closed, and all its messages are deleted,
+    and its settings, its budget and its empty worktrees folder go with the registration. Not
+    one transaction:
     a failure on the way says what is done and that running it again completes it. Returns
-    {removed, agents, branches, board_items, decisions}: the agents deleted, the branches
-    kept, the item and decision ids deleted."""
+    {removed, agents, branches, board_items, decisions, messages}: the agents deleted, the
+    branches kept, the item, decision and message ids deleted."""
     if isinstance(confirm, (bool, str)):
         raise OrchestratorError("confirm with the ids of the archived agents to delete")
     project = orch.project(name)
@@ -357,6 +447,7 @@ def remove_project(
             removed.append(agent.id)
         items = board.delete_project(orch.store, project.name)
         deleted = decisions.delete_project(orch.store, project.name)
+        sent = messages.delete_project(orch.store, project.name)
         orch.store.delete_project(project.name)  # with its settings and budget
     except Exception as exc:
         done = f"agents deleted so far: {', '.join(removed)}" if removed else "no agent deleted"
@@ -374,4 +465,5 @@ def remove_project(
         "branches": branches,
         "board_items": items,
         "decisions": deleted,
+        "messages": sent,
     }

@@ -186,6 +186,11 @@ def valid_branch(name: object) -> bool:
     return isinstance(name, str) and bool(name) and not _BAD_BRANCH.search(name)
 
 
+def is_commit(text: str) -> bool:
+    """A full commit id (SHA-1 or SHA-256), lower case: never a ref or an option."""
+    return bool(_COMMIT.fullmatch(text))
+
+
 # The variables that point git at another repository, worktree, index or object store (git
 # rev-parse --local-env-vars): they would override -C, so `branch_state` runs git without them.
 REPOSITORY_ENV = (

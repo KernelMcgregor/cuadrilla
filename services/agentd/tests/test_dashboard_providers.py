@@ -24,6 +24,7 @@ NAMES = (
     "buildProviderControl", "moveAgent", "moved", "setupRequest", "describe", "markOwn",
     "markExtras", "buildControl", "sendMessage", "renderCacheInfo", "showCacheTip", "cacheTipKey",
     "renderSettingsTabs", "applySettingsTab", "selectSettingsTab", "tabKeyMove",
+    "roleModelsBox", "roleModelsFrom", "openSettings",
 )  # fmt: skip
 
 
@@ -390,6 +391,39 @@ out({ first, chosen, polled, right, left, end, wrap, global, home });
         "shown": ["settings-orchestrator"],
     }
     assert result["home"] == "orchestrator"
+
+
+def test_the_per_role_tab_shows_each_role_and_saves_a_new_one() -> None:
+    result = run_page(
+        """
+state.role_models_key = 'role_models'; state.archive_after_key = 'archive_after_hours';
+state.compact_at_key = 'compact_at_tokens'; state.advisor_providers = ['claude'];
+state.settings.global.role_models = { reviewer: { claude: { model: 'sonnet', advisor: 'opus' } },
+  explorer: { codex: { effort: 'low' } } };
+openSettings();
+const box = $('settingsRows').children.find(b => b.id === 'settings-roles');
+const rows = box.querySelectorAll('.role-model-row');
+const view = rows.map(r => r.children.slice(0, 5).map(f => f.disabled ? null : f.value));
+const blank = rows[2].children;
+blank[0].value = 'tester'; blank[2].value = ' haiku '; blank[0].onchange();
+box.children.find(n => n.tag === 'button').onclick();  // another empty row: left out
+await opened[0].submit(formData(settingsDialog));
+out({ tab: box.children[0].textContent, view, count: box.querySelectorAll('.role-model-row').length,
+  sent: posted[0].body.data.role_models });
+"""
+    )
+    assert result["tab"] == "Per role"
+    assert result["view"] == [
+        ["reviewer", "claude", "sonnet", "", "opus"],
+        ["explorer", "codex", "", "low", None],  # Codex has no advisor
+        ["", "claude", "", "", ""],
+    ]
+    assert result["count"] == 4
+    assert result["sent"] == {
+        "reviewer": {"claude": {"model": "sonnet", "advisor": "opus"}},
+        "explorer": {"codex": {"effort": "low"}},
+        "tester": {"claude": {"model": "haiku"}},
+    }
 
 
 def test_a_settings_tab_click_shows_one_section_and_keeps_the_strip_in_place() -> None:

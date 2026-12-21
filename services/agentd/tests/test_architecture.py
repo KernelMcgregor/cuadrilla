@@ -37,8 +37,18 @@ LAYERS = {
     "notify": "domain",  # notification rules; its run SQL moves to the store in task 6
     "board": "domain",  # self-contained feature owning its table
     "decisions": "domain",  # self-contained feature owning its table
+    "messages": "domain",  # self-contained feature owning its table
     "capabilities": "domain",  # the registry of agent capabilities and their resolution
     "mcp": "domain",  # MCP servers added in openfleet: entries, checks, what is shown
+    "skills": "domain",  # the skill registry: every skill an agent could be routed
+    "skill_routing": "domain",  # the skills of each agent's slice, out of the registry
+    "workflows": "domain",  # workflow files: format, lookup and validation
+    "plans": "domain",  # plan review: the reviewer, the answers, the task folder
+    "task_workflow": "domain",  # a task's workflow at run time: its lead and its roles
+    "memory": "domain",  # memory files: user, project and private (M3)
+    "memory_prompt": "domain",  # what each agent reads of memory: routing, precedence
+    "preview": "domain",  # the desktop app's browser tools, signed for an agent's turn
+    "launch": "domain",  # a worktree's .claude/launch.json: its dev servers
     "store": "infra",
     "git": "infra",
     "providers": "infra",
@@ -48,6 +58,10 @@ LAYERS = {
     "app_open": "infra",  # requests to the open window of `openfleet app`
     "autostart": "infra",  # launchd agent and systemd user unit for `openfleet web`
     "memory_guard": "infra",  # hook script used by the Claude provider
+    "ownership_guard": "infra",  # hook script used by the Claude provider
+    "plan_guard": "infra",  # hook script used by the Claude provider
+    "commit_guard": "infra",  # hook script used by the Claude provider
+    "devserver": "infra",  # dev server processes, their ports and their record
 }
 # The runner is a process entry point that uses the core (core/lifecycle); the core starts it
 # by command line (core/launcher), never by import.

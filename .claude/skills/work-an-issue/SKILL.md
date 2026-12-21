@@ -131,7 +131,7 @@ gh api repos/KernelMcgregor/openfleet/issues/<N>/comments -f body="$(cat <<'MD'
 **What was built:** <short list>
 **Departures:** <from the spec or issue, and why; or "none">
 **Problems hit:** <what went wrong and how it was solved; or "none">
-**Checks:** `uv run pytest -n auto`, `uv run ruff check`, `uv run ruff format --check` <pass>
+**Checks:** local: `uv run pytest -n 2 <the test files you ran>`, ruff <pass>; CI: <green on SHA>
 **Issues:** filed #<X> (<why>); related #<Y>
 MD
 )"
@@ -158,7 +158,7 @@ The Claude review runs on every push to the PR. Don't stop after opening the PR,
    The review is done when a comment contains `Reviewed commit: <your SHA>`; its last line is `REVIEW RESULT: no blockers` or `REVIEW RESULT: changes requested`.
 
    **A green `review` check is not a review.** If the checks are done and there is no such comment, read the review job's log (`gh run view <run-id> --log | grep -i "workflow validation"`). A skip for workflow validation means your base is behind `main`: bring `main` into `next` (step 1b), merge `next` into your branch, push, and go back to 1. Any other missing review: wait one more round of the command above, then stop (step 7).
-2. **If changes are requested:** fix every blocker and should-fix item on the same branch (nits: fix if quick). Reply on each inline thread with what you changed: `gh api $R/pulls/$PR/comments/<id>/replies -f body='Fixed in <sha>: <what>.'`. If you disagree with a finding, reply with why instead of changing the code. Run the checks and `spec-reviewer`, commit, push. Go back to 1.
+2. **If changes are requested:** fix every blocker and should-fix item on the same branch (nits: fix if quick). Reply on each inline thread with what you changed: `gh api $R/pulls/$PR/comments/<id>/replies -f body='Fixed in <sha>: <what>.'`. If you disagree with a finding, reply with why instead of changing the code. Run the checks for what you changed (AGENTS.md "Checks": two workers, only the affected test files; CI runs the rest) and `spec-reviewer`, commit, push. Go back to 1.
 3. **If CI fails:** read the failing job's log (`gh run view <run-id> --log-failed`) and fix the cause. If it's a known flaky test with an open issue (for example #72), re-run once: `gh run rerun <run-id> --failed`.
 4. **Stop after 3 review rounds** that still request changes, or CI that fails for a reason outside your change: comment on the PR and the issue with what's left, and stop (step 7). That's the only point where the owner needs to look.
 

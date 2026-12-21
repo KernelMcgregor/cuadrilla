@@ -43,6 +43,9 @@ Every agent has a role, a Markdown prompt with a few settings:
 | `worker` | own worktree | implements one task and commits it |
 | `reviewer` | main checkout or a shared worktree, read-only | reviews changes, reports findings |
 | `tester` | own or shared worktree | writes and runs tests for a change |
+| `explorer` | main checkout, read-only | finds things in the codebase and answers questions (Haiku) |
+| `test-runner` | main checkout or a shared worktree, read-only | runs tests and reports the outcome (Haiku) |
+| `curator` | own or shared worktree | keeps the knowledge base in `.knowledge/` (Sonnet) |
 
 Roles with `lead: true` get the `orch` MCP tools and can start agents. `openfleet roles` lists the
 roles available; custom roles are Markdown files, described in
@@ -52,17 +55,15 @@ An agent's system prompt is its role prompt plus two sections that openfleet add
 the role file is your own: `Attribution` and `Context`. The `Context` section gives the agent's
 id, project, working directory and branch. The `Attribution` section tells the agent how to
 end each pull request description it writes: with
-`🤖 Generated with [openfleet](https://github.com/foszto/spartito) + [Claude Code](https://claude.com/claude-code)`,
+`🤖 Generated with [openfleet](https://github.com/KernelMcgregor/openfleet) + [Claude Code](https://claude.com/claude-code)`,
 `+ [Codex](https://github.com/openai/codex)` for a Codex agent, or `+ [OpenCode](https://opencode.ai)`
 for an OpenCode agent. It also tells the agent to add
 ` via openfleet` after the name in a commit's `Co-Authored-By` trailer and to keep the email, for
 example `Co-Authored-By: <model> via openfleet <noreply@anthropic.com>` from Claude Code. A Codex
-or OpenCode agent changes only a trailer it adds, and no agent invents a trailer or its email. Besides that
-trailer, every agent adds one given line to each commit message it writes, exactly as written,
-also a Codex or OpenCode agent that adds no trailer of its own:
-`Co-Authored-By: spartito-dev[bot] <355965793+spartito-dev[bot]@users.noreply.github.com>`.
-It credits openfleet's GitHub App bot; `openfleet config bot-coauthor off` leaves it out
-([configuration.md](configuration.md#bot-co-author-bot_coauthor)). These rules override the
+or OpenCode agent changes only a trailer it adds, and no agent invents a trailer or its email.
+openfleet has no GitHub App bot yet, so agents add no bot trailer; once it has one,
+`openfleet config bot-coauthor on` (off by default) adds a trailer that credits it to every
+commit message ([configuration.md](configuration.md#bot-co-author-bot_coauthor)). These rules override the
 attribution guidance of the agent's CLI, except where an organization's managed settings
 prescribe the attribution lines: then the agent uses exactly those lines, without the openfleet
 line, ` via openfleet` or the bot's trailer. The interactive `openfleet chat` session gets the

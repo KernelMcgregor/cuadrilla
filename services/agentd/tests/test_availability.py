@@ -722,7 +722,8 @@ def test_the_providers_command_prints_a_table(
     assert rows["claude"].startswith("  claude ") and "not_installed in this test" in rows["claude"]
     assert rows["codex"].startswith("* codex ") and " available " in rows["codex"]
     assert rows["fake"].split()[1:4] == ["available", "1.0", "-"]
-    assert rows["claude"][2:].split()[3] == "chrome" and rows["codex"][2:].split()[3] == "-"
+    assert rows["claude"][2:].split()[3] == "chrome,preview"
+    assert rows["codex"][2:].split()[3] == "-"
     assert calls.count("claude") == 2  # checked again, not taken from the cache
     # What to do after installing a CLI: once, below the table.
     assert lines[-2:] == ["", locate.install_advice()]
@@ -812,7 +813,7 @@ def test_attach_names_a_missing_cli_instead_of_a_traceback(
     (tmp_path / "empty").mkdir()
     monkeypatch.setenv("PATH", str(tmp_path / "empty"))  # no `codex` anywhere
     monkeypatch.setitem(providers.PROVIDERS, "fake", codex.CodexProvider())  # runs `codex`
-    monkeypatch.setattr(cli.os, "execvpe", lambda *a: pytest.fail("started a CLI"))
+    monkeypatch.setattr(cli, "drive", lambda *a: pytest.fail("started a CLI"))
 
     result = CliRunner().invoke(cli.app, ["attach", agent.id])
 

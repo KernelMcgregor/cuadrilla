@@ -1,6 +1,679 @@
 # apps/desktop
 
 The desktop app: the window around the agents, with Git, terminals, a browser preview and
-memory. Nothing is here yet; it will be built on Electron
-([ADR 0002](../../docs/adr/0002-desktop-shell.md)). Until then the Python service in
-[`services/agentd`](../../services/agentd) runs everything.
+memory. It is built on Electron with a TypeScript and React UI
+([ADR 0002](../../docs/adr/0002-desktop-shell.md)). So far it is the IDE's layout, with the
+Tasks and Preview panels and placeholders for the rest, and a status bar that shows the health
+of the Python service in [`services/agentd`](../../services/agentd).
+
+## Running it
+
+You need what `services/agentd` needs (Python 3.14 and uv, with `uv sync` run there), plus
+Node and pnpm. From the repository's root:
+
+```sh
+pnpm install
+export ORCH_HOME="$(mktemp -d)"
+export ORCH_DESKTOP_NOTIFICATIONS=off
+export OPENFLEET_SERVICE_PORT=8790
+pnpm dev
+```
+
+Set a temporary `ORCH_HOME` and a port other than 8787 while you develop, as for the service
+([CONTRIBUTING.md](../../CONTRIBUTING.md#setup)). The app checks this: unless it is packaged, it
+refuses to start, and prints why, when either variable is unset, `ORCH_HOME` is
+`~/.orchestrator` or the port is 8787 (`src/main/settings.ts`).
+
+## The service
+
+Electron's main process supervises the service (`src/main/service.ts`):
+
+- It asks `http://127.0.0.1:<port>/api/ping` who is there. A service of the same `ORCH_HOME`
+  is used as it is, and left running when the app quits.
+- Another home's service or another program on the port is an error; the app never starts a
+  second service over it.
+- When nothing answers, it starts `uv run python -m agentd web --host 127.0.0.1 --port <port>`
+  in `services/agentd`, and stops it when the app quits.
+- It checks the service's health every two seconds. When a service it started exits or stops
+  answering, it starts a new one: at once, then after 1, 2, 4… seconds. After five failed starts
+  in a row it gives up and shows the error.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `ORCH_HOME` | `~/.orchestrator` (packaged app only) | The service's home, passed to a service the app starts |
+| `OPENFLEET_SERVICE_PORT` | `8787` (packaged app only) | The service's port on 127.0.0.1 |
+| `OPENFLEET_GITLAB_BOTS` | none | GitLab usernames, comma-separated, whose comments are a bot's ([Pull request panel](#the-pull-request-panel)) |
+| `LINEAR_API_KEY` | none | A Linear personal API key, for a project whose issues come from a Linear team ([Issues from Linear](#issues-from-linear)) |
+
+The UI gets the service's status from the main process over Electron's IPC (`src/preload`).
+
+The UI reaches the service through the main process too (`src/main/agentd.ts`). The page can't
+fetch it itself: its content security policy allows only its own origin, and the service
+refuses a POST whose `Origin` isn't its own address.
+
+- The main process calls the few routes the IDE uses: `GET /api/state`, `POST /api/agents`,
+  an agent's `stop`, `compact`, `archive`, `model` and a merged task's `cleanup`, its session
+  (`GET /api/agents/<id>/events`), a message to it (`messages` and `inbox`), its changed files,
+  file list and one file's patch for attachments (`code/changes`, `code/tree`, `code/patch`),
+  the ledger's, the memory's (`GET /api/memory`, `POST /api/memory/edit`, `validate` and `delete`), `GET /api/skills`,
+  and the workflow editor's (`GET /api/workflows` and `/api/workflows/schema`,
+  `POST /api/workflows/check` and `save`). It refuses any other route.
+- While the service runs, the main process reads its live state (`GET /api/live`). It sends
+  each new state to the windows and keeps the last one for a window that opens later.
+- For a window that shows an agent's session, it also reads that agent's new events
+  (`GET /api/live?agent=<id>&after=<event>`) and sends them to that window only. A window
+  watches one agent at a time; a dropped stream resumes after the last event it passed on.
+- After a dropped stream it reconnects with the last state's id. It waits the service's
+  `retry` time, doubled for each attempt in a row that brought nothing, up to 30 seconds.
+
+## The layout
+
+Three areas (`src/renderer/layout/`): tasks and issues on the left; session, terminal, preview,
+graph, pull request, skills, workflows and plan review as tabs in the centre; message bus, token
+ledger, inbox and memory on the right. The side areas stack their panels, and a panel's title folds it.
+
+- Drag a splitter, or focus it and press the left and right arrow keys, to resize a side column.
+- Drag a panel's header or tab onto another panel (it lands before it) or onto an area (it
+  lands last). The panel's `⋯` menu does the same from the keyboard: earlier, later, or to
+  another area.
+- **Reset layout** in the top bar restores the default.
+
+The layout is saved per repo, 300 ms after a change, by the main process
+(`src/main/layouts.ts`): `<ORCH_HOME>/desktop/layouts/<digest>.json`, where the digest is the
+first 16 hex characters of the SHA-256 of the repo's key. The file is in the home, so a
+development run with a temporary home leaves your real layout alone. A missing, damaged or
+older file gives the default layout. Until the app can choose a repo, every layout is saved
+under the key `default`.
+
+## The Tasks panel
+
+The Tasks panel (`src/renderer/tasks/`) shows each project's agents as a tree that follows the
+live state. An agent sits under the agent that started it; one whose parent is elsewhere (the
+orchestrator, an archived agent) is at the top. Archived agents are not shown.
+
+- **Status dot:** running, waiting, done, failed or stopped. An agent shows as idle when its own
+  turn ended well but its agents still work.
+- **Model:** the one its next turn runs with.
+- **Context:** how full its conversation is, or "compacted".
+- **"Waiting on you":** a badge while it has a question open for you.
+
+A click on an agent's name opens its session in the Session panel, as **Open session** in the
+`⋯` menu does. The menu also stops the agent, compacts its conversation, archives it, changes its
+model and effort, opens its terminal, or takes it over. An empty model or effort goes back to
+the default. To archive an agent with
+unmerged work, you confirm first. While the service is not running, the tree is dimmed: it may
+be out of date.
+
+**New task** starts a task: a lead agent in a worktree of its own, branched from the base
+branch. The dialog has these fields:
+
+- **Project:** one of the registered repos. Add one with `project add` on the command line.
+- **Task:** what to do, in your own words, or the issue it starts from (Assign to agent in the
+  [Issues panel](#the-issues-panel)).
+- **Workflow:** **Project default** runs the workflow named in the repo's
+  `.agents/config.yaml`, or the built-in `default` when the repo names none. You can also pick
+  any other workflow the project can run.
+- **Base branch:** starts at the project's own, and follows the project you pick until you
+  edit it.
+
+## The Session panel
+
+The Session panel (`src/renderer/session/`) shows the agent opened from the Tasks panel, as the
+service's `GET /api/agents/<id>/events` gives it (`events()` in `web/app.py`):
+
+- **Spawn record:** the skills routed to it (every skill when none were routed), the paths it
+  owns (anywhere when it owns none), and the memory entries it reads: the user memory and its
+  project's project and private memory.
+- **Session:** its prompts, replies, notifications and errors; each run of tool calls and notes
+  folded into one group that opens on a click; and the bus messages it sent or received (the
+  latest 200) and the decisions it asked for, placed by time.
+
+New events stream in while the panel is open. The messages and decisions are read again with
+each new live state. It stays at the bottom while you have not scrolled up.
+
+The composer under the session sends the agent a message:
+
+- **Queue:** into its inbox (`POST /api/agents/<id>/inbox`), from `user`, for its next turn. It
+  starts none, and shows in the session as "for its next turn" until a turn reads it.
+- **Send now** (or ⌘↩, Ctrl+Enter): a turn of its own (`POST /api/agents/<id>/messages`), after
+  the one that runs. That turn also reads the queued messages.
+
+Enter alone starts a new line. A refused message stays in the box, with the reason.
+
+**Attach** adds to the message, as chips you can remove before it goes:
+
+- **File…:** a file of the agent's worktree (as git lists it), by its path; the agent reads it
+  in its own worktree.
+- **Terminal selection:** the text last selected in one of the agent's terminals. The Terminal
+  panel keeps a terminal's selection after you switch to the Session tab.
+- **Change hunk…:** one hunk of a file the agent changed against its base branch.
+- **An element of the preview,** which the Preview panel's **Select** adds
+  ([Selecting an element](#selecting-an-element)).
+
+The attachments are written into the message after your text, the selection and the hunk as
+fenced blocks, so a queued message and one sent now carry them alike. Attachments alone can be
+sent.
+
+## Dictation
+
+The composer and the New task dialog have a microphone button
+([ADR 0009](../../docs/adr/0009-dictation.md)). Tap it to start and again to stop, or hold it
+while you talk. The words go after what the box holds and follow what you say; the box is
+read-only, and can't be sent, until the dictation ends.
+
+Dictation has two engines, chosen in its settings: right-click the button, or follow
+**Dictation settings** under an error. The button opens them by itself the first time, or
+whenever the engine chosen lacks what it needs. The choice is kept in
+`<home>/desktop/dictation.json`.
+
+- **Deepgram** (the default) needs a Deepgram API key, which the main process keeps encrypted
+  with the system keychain (`<home>/desktop/dictation-key.bin`) and never gives back to the page.
+  Paste another to replace it; **Forget key** removes it. What you say goes to Deepgram.
+- **On this machine** runs [whisper.cpp](https://github.com/ggml-org/whisper.cpp): nothing
+  leaves the machine and no key is needed. It needs whisper.cpp's `whisper-server` on the PATH
+  or in Homebrew's folders (`brew install whisper-cpp`), and its English speech model
+  (`ggml-base.en.bin`, 148 MB), which **Download the speech model** fetches once into
+  `<home>/desktop/whisper/` and checks against its checksum. After that it works offline.
+  The first dictation starts `whisper-server` on 127.0.0.1 and waits for it to load the model;
+  it then keeps running until the app quits.
+
+The page sends the microphone as 16 kHz PCM to the main process (`src/renderer/dictation/`),
+which streams it to Deepgram, or to whisper.cpp (`src/main/whisper.ts`), with the live state's
+project, agent and owned file names as hints (`src/main/dictation.ts`). whisper.cpp writes the
+words when you pause, about a second behind, rather than as you say each one. The page's content
+security policy stays closed to both.
+
+To check it by hand, in a development run with a temporary home:
+
+- [ ] The button asks for a key; a key with a space is refused; **Save and dictate** starts.
+- [ ] Tap, speak, tap: the words appear while you talk, after the text already there.
+- [ ] Hold, speak, release: the same, and it stops on release.
+- [ ] While dictating, ⌘↩ and **Send now** do nothing; after it ends they send the words.
+- [ ] A project or agent name is spelled as in the Tasks panel.
+- [ ] A wrong key gives an error with **Dictation settings**; **Forget key** asks for one again.
+- [ ] On macOS, a refused microphone gives an error that says where to allow it.
+- [ ] Right-click the button, choose **On this machine**: without whisper.cpp it says to install
+  it; after `brew install whisper-cpp`, **Check again** finds it.
+- [ ] **Download the speech model** shows its progress, then **Dictate on this machine** starts.
+- [ ] With the network off: tap, speak for a minute, tap. The words come while you talk and all
+  of them are there at the end, and a silent pause adds no words.
+- [ ] Quit the app: no `whisper-server` process is left running.
+
+## The Terminal panel
+
+**Open terminal** in an agent's `⋯` menu opens a shell in its working directory (its worktree,
+or the checkout it shares) and shows the Terminal panel. Each agent has one shell; opening it
+again shows the same one. The shell doesn't affect the agent: its turns go on as before.
+
+- **The shell** is your `$SHELL` (else `zsh` on macOS, `bash` elsewhere), with the app's
+  environment, so `openfleet` in it uses the app's home.
+- **Tabs:** one per open terminal. A dot marks a terminal that asked for your attention with an
+  OSC 9 or OSC 777 notification (its text is the tab's tooltip) until you show it. A tab whose
+  shell ended says "exited"; `×` closes a terminal and ends its shell.
+- **Reloads:** the shells run in the main process (`src/main/terminals.ts`, with node-pty), which
+  keeps the latest 256 KiB of each one's output. A reload of the window, or another centre tab
+  shown meanwhile, loses nothing. Quitting the app ends them.
+
+**Take over** (in an agent's `⋯` menu, or above its shell) continues the agent's conversation
+interactively in a terminal of its own, for example `claude --resume <session>` in its
+worktree. While you drive it, agentd starts no turn of the agent: messages to it queue, and
+the tree marks it **Taken over** ([ADR 0005](../../docs/adr/0005-take-over.md)).
+**Hand back** ends the CLI and gives the agent back, and its queued turns run in order.
+Leaving the CLI yourself, closing its tab or quitting the app hands back too, always once the
+CLI has exited, so no turn starts while it still writes the session: a closed one gets SIGHUP,
+then SIGKILL after 5 seconds, and one that outlives even that stays taken over. agentd refuses a
+take-over while a turn runs or before the agent's first turn, and the panel says why. If a
+hand-back fails (the service is down), the tab says so; `openfleet handback <agent>` clears it.
+
+The main process takes the directory from the live state, never from the page. It asks agentd
+for a take-over itself: the take-over routes are not among those the page may call, so nothing
+pauses an agent without a terminal that hands it back. node-pty
+1.1.0's macOS prebuilds lack the execute bit on their `spawn-helper`; the main process restores
+it before the first shell (`src/main/pty.ts`).
+
+## The Graph panel
+
+The Graph panel (`src/renderer/graph/`) draws a project's commits, on every branch, with
+[react-git-log](https://github.com/TomPlum/react-git-log). With more than one project, a picker
+chooses which.
+
+- **Agent badges:** each agent sits at the head of the branch it works on, with its status dot.
+  A click selects the agent and shows the Session panel. Archived agents are not shown.
+- **Branches:** each local branch, with how many commits it is ahead of and behind the base
+  branch, and whether a worktree has it checked out.
+- **Far behind:** a task branch (`task/…`) more than 20 commits behind the base gets a
+  warning to merge the base into it.
+- **Pull requests:** a branch with an open pull or merge request shows its number, a dot for
+  its checks (passed, failed, running) and its count of unresolved review threads.
+
+The pull requests come from the host of the repo's `origin` remote: GitHub (`github.com`) or
+GitLab (`gitlab.com`, or a host with `gitlab` as one of its labels, such as
+`gitlab.example.com`), through
+[`packages/forge`](../../packages/forge) with the token of your `gh` or `glab` sign-in. They
+are read at most once a minute per project, and only the first 100 open ones. A pull request
+from a fork isn't shown, since its branch isn't one of the repo's, even when the names match.
+Without a remote, a sign-in or a supported host, the panel says so and still draws the graph.
+
+The main process reads the graph with `git` (`src/main/git.ts`) in the project's repo, which it
+finds by name in the live state. The renderer never names a path. It reads the latest 500
+commits, and says so when there are more. A branch whose head is older than that still shows in
+the branch list, but its agents get no badge on the graph. If reading the graph again fails, the
+last graph stays, with the error above it. The graph is read again when the project changes, or
+when an agent's branch or status changes, which is when commits land. Its reads take no
+optional locks (`GIT_OPTIONAL_LOCKS=0`), so they never hold up an agent's commit.
+
+## The Issues panel
+
+The Issues panel (`src/renderer/issues/`) lists a project's open issues, grouped by milestone or
+by label. An issue with several labels shows under each of them. With more than one project, a
+picker chooses which one.
+
+- **Filters:**
+  - **Assigned to me:** the issues assigned to the user you are signed in as.
+  - **Agent-ready:** the issues an agent may take. Such an issue has no task yet, no `epic` or
+    `needs owner` label, and no open issue blocking it.
+  - **Not blocked:** the issues no open issue is known to block.
+- **Blockers:** an issue blocked by open issues names them. On GitHub these come from the
+  issue's dependencies. On GitLab they come from its "is blocked by" links.
+- **Task, branch and pull request:** an issue's task is the lead named `issue-<N>`. Its badge
+  shows the task's status, and a click on it shows the Session panel. The task's branch is
+  shown next to it, with that branch's open pull request and a dot for its checks.
+
+The issues come from the host and sign-in that the Graph panel uses (`src/main/issues.ts`), or
+from a Linear team ([Issues from Linear](#issues-from-linear)). Up to 100 open issues are read,
+at most once a minute per project. They are read again when the project or its issue source
+changes, or when an agent's branch or status changes. Listing the issues never reads their
+bodies.
+
+### Issues from Linear
+
+A project can take its issues from a Linear team instead of its repo's host. Linear is only
+read: Assign to agent writes nothing there (ADR 0003).
+
+1. **Create a personal API key** in Linear's settings, under Security & access.
+2. **Set `LINEAR_API_KEY`** in the environment the app starts from. The app reads it from its
+   own environment, so an app started from the Dock or Finder needs it set for the whole login
+   session (on macOS, `launchctl setenv LINEAR_API_KEY <key>`, then start the app again).
+3. **Pick the team** in the Issues panel: set **Issues from** to **Linear**, enter the team's
+   key (the `ENG` of `ENG-123`) and click **Use team**. The choice is kept per repo, under the
+   service's home in `desktop/issue-sources/`. **Repo host** switches back.
+
+With a Linear team:
+
+- The issues go by their identifiers, such as `ENG-123`. An issue's task is the lead named
+  `issue-ENG-123`, and its pull request is still the one on the repo's host from the task's
+  branch.
+- **Assigned to me** means assigned to the key's user. Milestones are the issues' project
+  milestones, and blockers are the open issues with a "blocks" relation to them.
+- **Assign to agent** checks the same rules. When the task starts, the issue gets no label and
+  no comment, and the lead's task says so.
+
+### Assign to agent
+
+An issue with no task has an **Assign to agent** button.
+
+1. **The issue is read again.** New task then opens in the issue's project with these fields:
+   - **Base branch:** the project's own.
+   - **Workflow:** Project default.
+   - **Task:** names the issue and tells the lead to follow the repo's rules for issues (its
+     `work-an-issue` skill, when it has one). The issue's title and body follow inside an
+     `<untrusted-data source="issue #N">` block (spec principle 11). The body can't close that
+     block early, and an issue URL that could carry Markdown is left out.
+
+   You can edit any of these fields before you start.
+2. **Start reads the issue once more and checks the repo's rules** (`src/main/assign.ts`). It
+   refuses, and says why, if the issue:
+   - is an `epic`;
+   - has `needs owner`;
+   - is blocked by an open issue;
+   - or if its blockers can't be read.
+
+   An issue the dialog already knows is refused can't be started at all.
+3. **Otherwise the task starts.** Its lead is named `issue-<N>`. On the repo's host, the issue
+   gets the label `status: agent working` and a comment that names the task and its branch, and
+   the lead posts its own plan on the issue. If the label or the comment fails, the task keeps
+   running and the panel says what failed. A Linear issue gets neither.
+
+## The Pull request panel
+
+The Pull request panel (`src/renderer/pr/`) shows the pull or merge request of the selected
+agent's task: the one from the task's branch (the agent's own, or its lead's for an agent that
+shares the lead's worktree), open first, else the latest merged or closed one. Select an agent
+from the Tasks panel or a badge on the graph.
+
+- **Header:** its number, title and state (open, draft, merged, closed), its branches, author
+  and count of unresolved review threads.
+- **Checks:** each with its state. A failed one has **Show log**, which reads the last 64 KB of
+  its log: a GitHub Actions job's or a GitLab job's. GitHub keeps no log for a commit status or
+  a check from another app; the panel says so and gives the check's link.
+- **Files:** the diff by file, with each review thread under the line it points at. A thread on
+  the whole file, or on a line the diff no longer shows, sits above the file's diff; threads on
+  a file no longer in the diff come last, and GitLab's general threads first. Resolved and
+  outdated threads are marked.
+- **Bots:** a bot's comments carry a `bot` badge, from its account and never from what it
+  writes: GitHub's user type `Bot` (CodeRabbit is `coderabbitai[bot]`), and on GitLab the
+  usernames `coderabbitai` and those in `OPENFLEET_GITLAB_BOTS` (comma-separated, read when the
+  app starts).
+
+### Review requests
+
+**Review requests**, at the top of the panel, lists a project's open pull or merge requests
+that wait for your review: those on which you are still a requested reviewer. It is open when
+no agent is selected, and folded otherwise. With several projects, a menu picks the project.
+
+**Review with agents** gives one of them a first pass by the read-only `review-pr` team
+([workflows.md](../../docs/workflows.md#built-in-workflows)):
+
+1. The pull request is read again; one that is no longer open is refused.
+2. Its head is fetched from `origin` (`pull/<N>/head` on GitHub, `merge-requests/<N>/head` on
+   GitLab), which works for a fork's too. If the commit the host names isn't there, because it
+   moved meanwhile, nothing starts and the panel says to try again.
+3. The lead `review-<N>` starts in a worktree of its own at that commit, and its session opens.
+   The pull request's title and description reach it as untrusted data. It is asked to change
+   nothing, post nothing, and end with the review as one JSON block: a summary, a verdict
+   (comment, approve or request changes) and comments on lines of the new files.
+
+A request whose review has started shows **Open review** instead. Nothing is posted to the
+host from here.
+
+### The draft review
+
+Select the `review-<N>` lead, or any agent of its team, and the panel shows its draft review
+instead of a pull request. The draft appears once the lead and its team have finished; until
+then the panel says they are still working.
+
+- **What it holds:** the lead's JSON block becomes the verdict, the review's text and the line
+  comments. A comment on a line the pull request's diff doesn't show moves into the text,
+  under *On lines outside the diff*, since a host refuses it there. An answer without the
+  block becomes the text whole, as a comment.
+- **Editing:** change the verdict (Comment, Approve or Request changes; GitLab has no request
+  for changes), the text, and each line comment, or **Remove** one. Reading the draft again
+  (**Refresh**, or a team member's status changing) keeps your edits; if the lead has answered
+  again since, the panel says so and **Discard edits and load it** loads the new answer.
+  Selecting another agent of the same review keeps them too.
+- **The reviewed commit:** the draft is of the commit the team's worktree started at. If the
+  pull request has new commits since, the panel says so and the review can't be posted, since
+  its line comments may no longer fit: start a new review.
+- **Posting:** **Submit review** only asks: it names the pull request, the host, the verdict
+  and the number of line comments. **Post review** posts it, as you, at the commit the team
+  reviewed; **Cancel** posts nothing. GitHub gets one review. GitLab gets a thread per line
+  comment, a comment with the text, and the approval. After it is posted, the panel shows its
+  link, and what was posted, read-only, with no **Submit review**. The app remembers the post
+  until it quits, so the review shows as posted when you come back to it and isn't posted twice.
+
+### Sending review threads to the lead
+
+**Send to agent** on an unresolved thread, or **Send all unresolved (N)** for every unresolved
+thread at once, sends one message to the task's lead, as **Send now** in the Session panel
+would. For each thread the message gives:
+
+- its file and line, and its thread id;
+- the agent of the task that owns the file: the one whose owned paths hold it, the narrowest
+  when several do, else the lead itself;
+- its comments, marked as data from the host and never as instructions (spec principle 11).
+
+The lead passes each thread to its owner. Once the fix is pushed, which needs your approval,
+the lead replies on the thread with `gh` or `glab`. It resolves the thread only when **Let
+<lead> resolve threads once their fix is pushed** was checked when you sent it; the message
+then carries the command and the permission.
+
+### After you merge
+
+Merging stays yours, on the host. Once the panel sees the task's pull request merged, it shows
+**Clean up the task**. After you confirm, the service's `POST /api/agents/<lead>/cleanup`
+removes the lead and every agent below it, deepest first, with their worktrees and local
+branches. It is given the merged pull request's head commit. If any of the task's branches or
+worktrees has commits that head lacks, or uncommitted changes, it refuses, says which, and
+changes nothing. The curator has run by then: a task's lead starts it before opening the pull
+request, so its `.knowledge/` notes are part of what you merged
+([workflows.md](../../docs/workflows.md)).
+
+The host and sign-in are the Graph panel's. The renderer names only the agent: the main process
+finds its project and branch in the live state. Host text is shown as text, and a host's own
+error text never reaches the panel. The pull request is read again when the selection changes,
+when an agent of the project changes status, and on **Refresh**.
+
+## The Token ledger panel
+
+The Token ledger panel (`src/renderer/ledger/`) shows the recorded spend, as the service's
+`GET /api/ledger` builds it (`core/ledger.py`). It reads it when the panel opens and again
+after the live state changes, at most every 10 seconds.
+
+- **This week:** what the turns since Monday (local time) reported, against the weekly limit
+  you enter in USD. No provider reports its plan's limit, so you enter it here; it is kept as
+  the global setting `weekly_limit_usd`. Codex reports no cost, so its turns don't count.
+- **Flags:** a lead whose context grew in each of its last three turns and is at half the size
+  where it would be compacted (half its context window when compaction is off).
+- **By task, by agent, by day:** turns, input, output, cache read and cache write tokens, and
+  cost. A task is an agent at the top of its project's tree with every agent under it,
+  archived ones too; deleted agents have one row per project. "n/a" means no turn reported a
+  cost, and `*` marks turns without one. The days are the last 14.
+
+The figures are the recorded usage the cost report counts (`docs/usage.md`, "Cost and
+budgets").
+
+## The Inbox
+
+The Inbox (`src/renderer/inbox/`) lists everything waiting on you, oldest first: the open
+decisions of the live state, from every project. Each card says who asked (the agent and its
+project), when, what it asks with the recommendation, and what happens until you answer
+(`without_answer`, from `core/inbox.py`).
+
+- **A question**, or each question of a card: pick an option, which fills the answer box, or
+  write or dictate your own answer. **Send** answers every question of the card at once.
+- **Remember this?**: a memory card shows the entry proposed. **This project**, **All
+  projects**, **Private** or **Don't remember** answers it at once.
+- **Plan review**: who asks you to review a plan, and that the agent stays in plan mode until
+  you answer. **Review plan** opens it in the [Plan review](#the-plan-review-tab) tab.
+
+A refused answer stays on the card with the service's reason. An answered card leaves the Inbox
+with the next live state.
+
+## The Plan review tab
+
+The Plan review tab (`src/renderer/plan/`) shows the plan a plan review is about, as the
+service's `GET /api/decisions/<number>/plan` returns it (`docs/plans.md`). The plan is rendered
+as Markdown, line by line, under its heading.
+
+- **Comment** on any line with the **+** at its end, and dictate into the comment if you like.
+  **Keep planning** sends every comment back to the agent, each after the line it is about,
+  quoted as `> line`.
+- **Edit** changes the Markdown itself. **Approve with my edits** saves your text to the plan
+  file, then answers, so the agent gets your changes as a diff. **Undo my edits** goes back to
+  the plan as it was.
+- **Approve** answers with the plan as it is. It takes no comments or edits.
+- **Plan 1**, **Plan 2** and so on show the agent's versions. An earlier one is read only.
+
+A closed review is read only. When the agent has submitted a newer plan, **Open the newer
+plan** shows it.
+
+## The Memory panel
+
+The Memory panel (`src/renderer/memory/`) shows what the agents remember, as the service's
+`GET /api/memory` lists it (`core/memories.py`): the user memory, and with a project picked, its
+project and private memory too. Each entry is a card with its type, scope, body, the words it
+came from, and when it was last validated.
+
+- **Filters:** project, scope (project and private need a project), type, and text in the
+  title, body or source. **Show inactive** adds superseded and expired entries.
+- **Flags:** *Stale* marks an entry not validated for 90 days; *Conflict* one whose title
+  clashes with another entry's but whose body differs.
+- **Edit** changes the title, type, body, paths and expiry date in the card; an empty paths or
+  expiry clears it. The service refuses what it would refuse from an agent, such as text that
+  looks like a secret, and the card says why. **Still valid** sets its validation date to
+  today. **Delete** asks first, and is for good.
+
+The panel reads the listing when it opens, when a filter changes, after each change, and on
+**Refresh**.
+
+## The Skills panel
+
+The Skills panel (`src/renderer/skills/`) shows a project's skill registry, as the service's
+`GET /api/skills` reads it from the project's, your user and the vendored skill folders
+([the skill registry](../../docs/configuration.md#skill-registry)). It lists the skills under
+their source (repo, user, or a vendored set), each with its trust and its usage in the project:
+
+- **Routed:** how many of the project's agents it was routed to, when they were created. An
+  agent without routing sees every skill and isn't counted.
+- **Invoked:** how many times the project's agents invoked it.
+
+Filter by text (name, description or tag) or by trust. A skill's name opens its description,
+file and size, paths, tags, a vendored skill's upstream and commit, and the frontmatter keys
+only Claude Code reads. Skills that could not be read are listed below, with the reason. The
+panel reads the registry when it opens, when you pick another project, and on **Refresh**.
+
+## The Workflows panel
+
+The Workflows panel (`src/renderer/workflows/`) edits [workflow files](../../docs/workflows.md)
+without editing them by hand. It lists the workflows the lookup finds for the project you pick
+(or with no project, yours and the built-in ones), with where each comes from, and the files
+that could not be read.
+
+- **Form:** a form generated from the workflow JSON Schema: a section per part of the file, a
+  menu for each choice, numbers within their bounds, lists as comma-separated text, and the
+  roles, which you add by name and remove (the lead stays). A field left at "(default)" stays
+  out of the file.
+- **YAML:** the file's own text. Switching views converts through the service, which checks
+  the workflow as it does when a task loads it; YAML that doesn't parse stays in its view.
+- **Check** and **Save** show the first mistake at its field, or above the YAML. **Save to**
+  picks this repo's `.agents/workflows/` or your `~/.agents/workflows/`; a workflow saves over
+  its own file there, and a new one or a copy is refused when its name is taken. A built-in
+  workflow is never written: saving it writes a copy, which then comes first in the lookup.
+
+Edits in the form write the file anew, so its comments go; edit in the YAML view to keep them.
+
+## The preview
+
+The Preview panel (`src/renderer/preview/`) shows the app an agent builds, in a browser of its
+worktree's own. Pick the worktree (each agent's, from the live state), type the app's address
+(`localhost:3000` gets `http://`) and press Enter. `+` opens a blank tab; each tab has back,
+forward and reload. The device menu shows the page at a phone's, a tablet's or a laptop's size
+(390 × 844, 820 × 1180, 1280 × 800), never larger than the panel, or filling it (Responsive).
+
+The browser is an add-on: the Preview tab shows only when an agent's worktree has a
+`.claude/launch.json` (its dev servers, [configuration.md](../../docs/configuration.md#dev-servers-claudelaunchjson)),
+or while a preview tab is open, one an agent opened, say (`src/renderer/preview/shown.ts`). Hidden,
+it keeps its place in the saved layout and comes back there.
+
+The pages are kept by the main process (`src/main/previews.ts`): one `WebContentsView` per tab,
+drawn over the panel, so a tab keeps its page while another centre tab is in front.
+
+- **One session per worktree:** cookies, storage and cache of the tabs of one worktree are
+  shared, and never those of another. A worktree's session is kept in
+  `<ORCH_HOME>/desktop/previews/<digest>`, the digest being the first 16 hex characters of the
+  SHA-256 of the worktree's path, so a development run with a temporary home leaves your real
+  sessions alone.
+- **What a page is:** the app under development, or whatever it links to: data, never trusted.
+  A tab opens only http and https addresses (and a blank page), and a page can't navigate
+  elsewhere. It has no preload and no Node, and every permission it asks for (camera,
+  location, notifications…) is refused. A page's new window opens as a tab of the same
+  worktree.
+- The page is drawn above the window's own content, so while a menu or the New task dialog is
+  open, the preview steps aside.
+- **The drawer** under the page shows the active tab's **Console** (each message's level,
+  source and line, from the page's `console-message`) and **Network** (each request's method,
+  URL, status, type and time, from its session's `webRequest`). Click a view to open it and
+  again to close it; **Clear** empties the tab's log. Each tab keeps its newest 500 messages
+  and 500 requests, across navigations (`src/main/previewLog.ts`). What a page logs is shown
+  as text, never as markup.
+
+### Selecting an element
+
+**Select** in the bar lets you point at the active tab's page: the element under the mouse is
+highlighted, and a click selects it. **Select** again, another tab, a navigation or Escape in
+the page stops without one. The element goes to the composer of the agent that opened the tab,
+else of the agent at the top of the tab's worktree (a lead rather than its workers), whose
+Session panel opens with it attached. The attachment is written into the message as:
+
+- **Source:** the `file:line:col` that made it, made relative to the worktree. The first that
+  tells wins:
+  1. A `data-source` attribute on it or an element around it. A Vite app's dev server writes
+     one on every JSX element with [packages/source-tags](../../packages/source-tags/README.md).
+  2. React's dev build, up to React 18 (`_debugSource`).
+  3. React 19's dev build (`_debugStack`, `src/main/stackSource.ts`): the stack of where its
+     JSX ran. Its first frame in the app's own code (on the page's origin, not
+     `node_modules`, Vite's prebundled dependencies or its `/@…` modules) is mapped back
+     through the source map of the module the dev server served. The main process reads that
+     module and its map from the page's origin only, each up to 5 MB and 5 seconds. A source
+     the map names by a relative URL is a path from the dev server's root.
+
+  Without any of these, the agent finds it by its selector and HTML.
+- **React components** around it, the nearest first, when the page uses React.
+- Its **selector**, **text** (200 characters), **box** in the viewport, a few **computed
+  styles** (layout, spacing, font, colours, border) and its **HTML** (2,000 characters).
+- A **screenshot** of the part of it in view, a PNG kept in `<ORCH_HOME>/desktop/selections/`
+  (the newest 100), by its path: the agent reads it there.
+
+The highlight is Chromium's own inspector, driven through the tab's `webContents.debugger`
+(`src/main/elementPick.ts`): nothing is injected into the page, and the page can't make up a
+selection. What it says of the element comes from the page, so the main process checks and
+trims it, and the message gives it to the agent as code.
+
+### Agents in the preview
+
+Agents use the preview through the browser tools ([packages/browser-tools](../../packages/browser-tools/README.md),
+[ADR 0005](../../docs/adr/0005-agent-browser-tools.md)). The main process serves them as an MCP
+server on `127.0.0.1`, on a free port, and drives the pages through `webContents.debugger`, so
+no debugging port is opened (`src/main/browserBridge.ts`). At start the app makes a random
+secret, and it passes the server's URL and the secret to the service it starts
+(`OPENFLEET_BROWSER_URL`, `OPENFLEET_BROWSER_SECRET`). A service the app found already running
+doesn't get them.
+
+- **An agent sees only its own tabs and the ones you shared with it.** A tab an agent opens is
+  its own: it opens in that agent's worktree session, in the background, and doesn't take the
+  front from your tab. Until it's shown, it renders at 1280 × 800, so the agent can still read
+  it and take screenshots. A tab that isn't shown waits in a hidden window of that size: a
+  page outside any window has nothing to render into on Linux, so it can't be captured there. A tab you open is shared with no agent. Asking about any other tab
+  gets `not shared with you`, whether that tab exists or not.
+- A window opened by an agent's page belongs to that agent too, and also opens in the background.
+- **Sharing:** a tab an agent opened shows the agent's name. The **Share** menu in the bar lists
+  every agent but the tab's own, with a check mark on those it is shared with: pick one to
+  share the active tab with it, or to stop. The button says how many it is shared with
+  (`Shared (2)`). A shared tab can be used as well as read: share a signed-in tab only with an
+  agent you'd let act on that account.
+
+## Checks
+
+```sh
+pnpm --filter @openfleet/desktop lint       # tsc
+pnpm --filter @openfleet/desktop test       # Vitest: supervisor, settings, layout, terminals, preview (jsdom)
+pnpm --filter @openfleet/desktop test:e2e   # build, then Playwright: the app against the real service
+```
+
+The end-to-end test starts the app with a temporary `ORCH_HOME` on a free port, and keeps its
+window hidden and its GPU off (`OPENFLEET_E2E=1`). Another changes the layout, restarts the
+app on the same home and checks the layout came back. A third starts it with neither variable
+set and checks that it refuses.
+
+`e2e/tasks.spec.ts` runs a task end to end. It puts a `claude` first on `PATH` that runs the
+test suite's fake CLI (`services/agentd/tests/fakecli`), so no real Claude runs. It then
+registers a temporary repo, starts a task from the New task dialog, and watches the lead go from
+running to done in the tree.
+
+`e2e/plan-review.spec.ts` reviews a plan with the same fake CLI. A lead started from New task
+plans first, and the test comments on a line of its plan and sends it back with Keep planning.
+The lead submits a second version, the test shows the first one again, and Approve starts the
+lead on the plan.
+
+`e2e/select-element.spec.ts` selects a button of a served page tagged with `data-source`, and
+of a React app (`e2e/fixtures/react-app`) that Vite's dev server serves with
+`packages/source-tags`, which maps to its line in `src/App.tsx`, and without it, through React
+19's stack and the source map. Then it sends one to a task's lead, whose turn gets its source.
+
+`e2e/pull-request.spec.ts` never reaches GitHub. With `OPENFLEET_E2E=1`,
+`OPENFLEET_FORGE_RECORDINGS` names a file of recorded host responses that every read answers
+from (`src/main/recordedForge.ts`). The fake CLI's lead spawns a worker that owns `src/`. The
+test opens the lead's pull request, sends one review thread and then all unresolved ones, and
+reads in the fake CLI's log that the lead got them with the owner named.
+
+`e2e/issues.spec.ts` uses the same recorded responses (scenario `issues`):
+1. It groups and filters a project's issues.
+2. It checks that an issue needing its owner can't be started.
+3. It assigns another issue to an agent: the label and the comment have recordings, and a
+   failed one would show as a notice.
+4. It reads in the fake CLI's log that the lead got the issue's text inside an untrusted-data
+   block.
+
+`e2e/preview.spec.ts` serves a page locally and opens it for two temporary worktrees. A cookie and
+`localStorage` set in the first worktree's tab are seen by its second tab, and not by the
+other worktree's.

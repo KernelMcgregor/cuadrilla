@@ -1,0 +1,2375 @@
+:root {
+  color-scheme: light dark;
+  --bg: #fafafa;
+  --panel: #ffffff;
+  --fg: #1d1d1f;
+  --muted: #6e6e73;
+  --line: #d9d9de;
+  --accent: #0a64d8;
+  --ok: #1a7f37;
+  --busy: #9a6700;
+  --bad: #cf222e;
+  font-family: system-ui, sans-serif;
+  font-size: 13px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1c1c1e;
+    --panel: #242426;
+    --fg: #f2f2f7;
+    --muted: #98989d;
+    --line: #3a3a3c;
+    --accent: #4c9aff;
+    --ok: #3fb950;
+    --busy: #d29922;
+    --bad: #f85149;
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.app {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100%;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.topbar h1 {
+  font-size: 14px;
+  margin: 0;
+}
+
+.topbar button {
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 2px 8px;
+}
+
+.placeholder {
+  color: var(--muted);
+  margin: 12px;
+}
+
+/* The three areas and the two splitters between them; the columns come from the layout. */
+.shell {
+  display: grid;
+  min-height: 0;
+}
+
+.area {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  background: var(--panel);
+}
+
+.splitter {
+  cursor: col-resize;
+  background: var(--line);
+  touch-action: none;
+}
+
+.splitter:hover,
+.splitter:focus-visible {
+  background: var(--accent);
+  outline: none;
+}
+
+/* Side columns: stacked panels with folding headers. */
+.side {
+  display: flex;
+  flex-direction: column;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.panel.folded {
+  flex: 0 0 auto;
+}
+
+.panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px 2px 8px;
+  cursor: grab;
+}
+
+.panel h2 {
+  margin: 0;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.panel h2 button {
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  cursor: pointer;
+  color: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+}
+
+.panel h2 button::before {
+  content: "▾ ";
+}
+
+.panel h2 button[aria-expanded="false"]::before {
+  content: "▸ ";
+}
+
+.panel .body {
+  overflow: auto;
+  min-height: 0;
+}
+
+/* The centre: tabs over one panel. */
+.centre {
+  display: flex;
+  flex-direction: column;
+}
+
+.tabs {
+  display: flex;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+
+.tabs [role="tab"] {
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 6px 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.tabs [role="tab"][aria-selected="true"] {
+  color: var(--fg);
+  border-bottom-color: var(--accent);
+}
+
+.tabpanel {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  position: relative;
+}
+
+.tabpanel .toolbar {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+
+/* A "⋯" menu: a panel's Move menu, an agent's actions. */
+.menu {
+  position: relative;
+}
+
+.icon {
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  padding: 0 6px;
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.icon:hover {
+  background: var(--line);
+}
+
+.menu [role="menu"] {
+  position: absolute;
+  right: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  margin: 2px 0 0;
+  padding: 4px 0;
+  min-width: 140px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.15);
+}
+
+.menu [role="menuitem"],
+.menu [role="menuitemcheckbox"] {
+  background: none;
+  border: 0;
+  text-align: left;
+  padding: 4px 12px;
+  cursor: pointer;
+}
+
+.menu [role="menuitem"]:hover,
+.menu [role="menuitem"]:focus-visible,
+.menu [role="menuitemcheckbox"]:hover,
+.menu [role="menuitemcheckbox"]:focus-visible {
+  background: var(--line);
+}
+
+.menu [role="menuitemcheckbox"]::before {
+  display: inline-block;
+  width: 1.2em;
+  content: "";
+}
+
+.menu [role="menuitemcheckbox"][aria-checked="true"]::before {
+  content: "✓";
+}
+
+/* The Tasks panel: each project's agents as a tree. */
+.tasks-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 0 8px;
+}
+
+/* A modal dialog over the whole window, such as New task. */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 0.3);
+}
+
+.dialog {
+  width: min(480px, calc(100vw - 32px));
+  padding: 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 8px 32px rgb(0 0 0 / 0.25);
+}
+
+.dialog h2 {
+  margin: 0 0 12px;
+  font-size: 15px;
+}
+
+.dialog form {
+  display: grid;
+  gap: 10px;
+}
+
+.dialog label {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+}
+
+.dialog input,
+.dialog select,
+.dialog textarea {
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 4px 6px;
+}
+
+.dialog .buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.dialog .error {
+  margin: 0;
+  color: var(--bad);
+}
+
+.tasks[data-stale="true"] .agents {
+  opacity: 0.6;
+}
+
+.tasks .stale {
+  margin: 0 0 8px;
+  color: var(--busy);
+}
+
+.project h3 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.agents {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+
+.agent .line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+}
+
+.agent .name {
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.agent .name:hover {
+  text-decoration: underline;
+}
+
+.agent .role,
+.agent .model,
+.agent .context {
+  color: var(--muted);
+}
+
+.agent .menu {
+  margin-left: auto;
+}
+
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.dot[data-status="running"],
+.dot[data-status="idle"] {
+  background: var(--busy);
+}
+
+.dot[data-status="waiting"] {
+  background: var(--accent);
+}
+
+.dot[data-status="done"] {
+  background: var(--ok);
+}
+
+.dot[data-status="failed"] {
+  background: var(--bad);
+}
+
+.dot[data-status="stopped"] {
+  box-sizing: border-box;
+  border: 1.5px solid var(--muted);
+  background: none;
+}
+
+.badge {
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--panel);
+  font-size: 11px;
+}
+
+.agent .ask,
+.agent .model-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 4px 14px;
+}
+
+.agent .ask p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.agent .error {
+  margin: 2px 0 4px 14px;
+  color: var(--bad);
+}
+
+/* The Token ledger panel: the week, the flags and the spend table. */
+.ledger {
+  margin: 8px;
+}
+
+.ledger[data-stale="true"] .spend {
+  opacity: 0.6;
+}
+
+.ledger .stale {
+  margin: 0 0 8px;
+  color: var(--busy);
+}
+
+.ledger .error {
+  margin: 0 0 8px;
+  color: var(--bad);
+}
+
+.week h3 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.week p {
+  margin: 0 0 4px;
+}
+
+.week progress {
+  width: 100%;
+}
+
+.week form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 6px;
+  margin: 4px 0;
+}
+
+.week label {
+  display: grid;
+  gap: 2px;
+  color: var(--muted);
+}
+
+.week input {
+  width: 8em;
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 2px 6px;
+}
+
+.flags {
+  margin: 8px 0;
+  padding-left: 18px;
+  color: var(--busy);
+}
+
+.views {
+  display: flex;
+  gap: 4px;
+  margin: 8px 0;
+}
+
+.views [aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.spend {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.spend th,
+.spend td {
+  padding: 2px 6px;
+  text-align: right;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line);
+}
+
+.spend th[scope="row"],
+.spend thead th:first-child {
+  text-align: left;
+}
+
+.spend .project {
+  margin-left: 6px;
+  color: var(--muted);
+  font-weight: normal;
+}
+
+.spend tr[data-removed="true"] th {
+  color: var(--muted);
+}
+
+.spend tfoot th,
+.spend tfoot td {
+  font-weight: 600;
+  border-bottom: none;
+}
+
+/* The service's status along the bottom. */
+.statusbar {
+  padding: 4px 12px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.statusbar dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 0;
+}
+
+.statusbar dd {
+  margin: 0 8px 0 0;
+  color: var(--fg);
+}
+
+.running {
+  color: var(--ok);
+}
+
+.checking,
+.starting,
+.restarting {
+  color: var(--busy);
+}
+
+.statusbar .error {
+  color: var(--bad);
+}
+
+/* The Terminal panel: a tab per terminal, then the selected one filling the rest. */
+.terminals {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.terminal-tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+
+.terminal-tab {
+  display: flex;
+  align-items: center;
+}
+
+.terminal-tab button {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  padding: 4px 6px;
+}
+
+.terminal-tab[data-selected="true"] button {
+  color: var(--fg);
+}
+
+.terminal-tab .attention {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--busy);
+}
+
+.terminal-tab .exited {
+  color: var(--muted);
+}
+
+.terminal-view {
+  flex: 1;
+  min-height: 0;
+  padding: 4px;
+  background: #000;
+}
+
+.terminal-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.terminal-bar .error {
+  margin: 0;
+}
+
+/* The Inbox: one card per decision waiting on you. */
+.inbox {
+  margin: 8px;
+}
+
+.inbox[data-stale="true"] .cards {
+  opacity: 0.6;
+}
+
+.inbox .stale {
+  margin: 0 0 8px;
+  color: var(--busy);
+}
+
+.inbox .cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.inbox-card {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 4px;
+  background: var(--panel);
+}
+
+.inbox-card[data-kind="plan"] {
+  border-left-color: var(--busy);
+}
+
+.inbox-card[data-kind="memory"] {
+  border-left-color: var(--ok);
+}
+
+.inbox-card header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.inbox-card .kind {
+  font-weight: 600;
+}
+
+.inbox-card .who,
+.inbox-card .note,
+.inbox-card .without,
+.inbox-card .recommendation {
+  color: var(--muted);
+}
+
+.inbox-card p,
+.inbox-card blockquote {
+  margin: 0;
+}
+
+.inbox-card .body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.inbox-card .entry {
+  padding-left: 8px;
+  border-left: 2px solid var(--line);
+}
+
+.inbox-card .questions {
+  display: grid;
+  gap: 8px;
+}
+
+.inbox-card fieldset {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.inbox-card legend {
+  padding: 0;
+  margin-bottom: 4px;
+}
+
+.inbox-card .options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.inbox-card .options [data-recommended="true"] {
+  font-weight: 600;
+}
+
+.inbox-card .options [aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.inbox-card .answer {
+  display: flex;
+  gap: 4px;
+  align-items: start;
+}
+
+.inbox-card textarea {
+  flex: 1;
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 2px 6px;
+  resize: vertical;
+}
+
+.inbox-card .error {
+  color: var(--bad);
+}
+
+.inbox-card .sent {
+  color: var(--ok);
+}
+
+/* The Plan review tab: the plan's lines, each with its comment, then the answers. */
+.plan {
+  display: grid;
+  gap: 8px;
+  margin: 8px 12px;
+  max-width: 860px;
+}
+
+.plan header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.plan h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.plan .versions {
+  display: flex;
+  gap: 4px;
+}
+
+.plan .versions [aria-pressed="true"],
+.plan .note button {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.plan .note {
+  margin: 0;
+  color: var(--muted);
+}
+
+.plan .sent {
+  margin: 0;
+  color: var(--ok);
+}
+
+.plan-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel);
+}
+
+.plan-lines > li {
+  padding: 0 8px;
+}
+
+.plan-lines > li[data-commented="true"] {
+  background: var(--bg);
+}
+
+.plan-line {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  min-height: 20px;
+}
+
+.plan-line > :first-child {
+  flex: 1;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.plan .comment-button {
+  opacity: 0;
+  padding: 0 6px;
+}
+
+.plan-lines > li:hover .comment-button,
+.plan .comment-button:focus-visible {
+  opacity: 1;
+}
+
+.plan .md-heading {
+  font-weight: 600;
+}
+
+.plan .md-heading[data-level="1"] {
+  font-size: 15px;
+}
+
+.plan .md-bullet::before {
+  content: "• ";
+  color: var(--muted);
+}
+
+.plan .md-code,
+.plan code {
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.plan-comment {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: start;
+  margin: 2px 0 6px 12px;
+  padding-left: 8px;
+  border-left: 2px solid var(--accent);
+}
+
+.plan-comment .body {
+  flex: 1;
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.plan-comment textarea,
+.plan-edit {
+  flex: 1;
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 2px 6px;
+}
+
+.plan-edit {
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  resize: vertical;
+}
+
+.plan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.plan-actions .spacer {
+  flex: 1;
+}
+
+.plan-error {
+  margin: 8px 12px;
+  color: var(--bad);
+}
+
+/* The Memory panel: the filters, then one card per entry. */
+.memory {
+  margin: 8px;
+}
+
+.memory[data-stale="true"] .cards {
+  opacity: 0.6;
+}
+
+.memory .stale {
+  margin: 0 0 8px;
+  color: var(--busy);
+}
+
+.memory .error {
+  margin: 4px 0;
+  color: var(--bad);
+}
+
+.memory-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.memory label,
+.memory-edit label {
+  display: grid;
+  gap: 2px;
+  color: var(--muted);
+}
+
+.memory label.check {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.memory input:not([type="checkbox"]),
+.memory select,
+.memory textarea {
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 2px 6px;
+}
+
+.memory .cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.memory .card {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 8px;
+  background: var(--panel);
+}
+
+.memory .card[data-active="false"] {
+  opacity: 0.7;
+}
+
+.memory .card header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.memory .card h3 {
+  margin: 0 auto 0 0;
+  font-size: 13px;
+}
+
+.memory .tag,
+.memory .flag {
+  font-size: 11px;
+  border-radius: 8px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.memory .flag {
+  border-color: var(--busy);
+  color: var(--busy);
+}
+
+.memory .flag[data-flag="conflict"] {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+.memory .inactive {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-style: italic;
+}
+
+.memory .body {
+  margin: 6px 0;
+  white-space: pre-wrap;
+}
+
+.memory dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 8px;
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.memory dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.memory .actions,
+.memory .confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.memory-edit {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+/* The Skills panel: the filters, a table per source, a skill's details, the problems. */
+.skills {
+  margin: 8px;
+}
+
+.skills[data-stale="true"] .skill-table {
+  opacity: 0.6;
+}
+
+.skills .stale {
+  margin: 0 0 8px;
+  color: var(--busy);
+}
+
+.skills .error {
+  margin: 4px 0;
+  color: var(--bad);
+}
+
+.skills-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.skills-filters label {
+  display: grid;
+  gap: 2px;
+  color: var(--muted);
+}
+
+.skills-filters input,
+.skills-filters select {
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 2px 6px;
+}
+
+.skill-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.skill-table caption {
+  text-align: left;
+  font-weight: 600;
+  padding: 4px 0;
+}
+
+.skill-table th,
+.skill-table td {
+  padding: 2px 6px;
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+}
+
+.skill-table th[scope="row"],
+.skill-table thead th:first-child,
+.skill-table td:nth-child(2),
+.skill-table thead th:nth-child(2),
+.skill-table .details-row td {
+  text-align: left;
+}
+
+.skill-table .link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.skills .trust {
+  font-size: 11px;
+  border-radius: 8px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+}
+
+.skills .trust[data-trust="yours"] {
+  color: var(--ok);
+  border-color: var(--ok);
+}
+
+.skills .trust[data-trust="unreviewed"] {
+  color: var(--busy);
+  border-color: var(--busy);
+}
+
+.skill-details p {
+  margin: 4px 0;
+}
+
+.skill-details dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 8px;
+  margin: 4px 0;
+  color: var(--muted);
+}
+
+.skill-details dd {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+.skill-details .tag {
+  font-size: 11px;
+  border-radius: 8px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+}
+
+.skill-details .note {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.skills .problems h3 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  color: var(--bad);
+}
+
+.skills .problems ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+/* The Workflows panel: the list beside the editor, the generated form and the YAML view. */
+.workflows {
+  margin: 8px;
+}
+
+.workflows .stale {
+  margin: 0 0 8px;
+  color: var(--busy);
+}
+
+.workflows .error,
+.schema-form .field-error {
+  margin: 4px 0;
+  color: var(--bad);
+}
+
+.workflows label,
+.schema-form label {
+  display: grid;
+  gap: 2px;
+  color: var(--muted);
+}
+
+.workflows input,
+.workflows select,
+.workflows textarea {
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 2px 6px;
+}
+
+.workflows-filters {
+  margin-bottom: 8px;
+}
+
+.workflows-body {
+  display: grid;
+  grid-template-columns: minmax(140px, 200px) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.workflows nav ul {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+}
+
+.workflows nav li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 2px;
+}
+
+.workflows nav [aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.workflows .tag {
+  font-size: 11px;
+  border-radius: 8px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.workflows .problems {
+  color: var(--bad);
+  font-size: 12px;
+}
+
+.workflows .editor header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.workflows .editor h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.workflows .origin,
+.workflows .hint,
+.schema-form .hint {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 2px 0;
+}
+
+.workflows .views {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.workflows .views [aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.workflows textarea.yaml {
+  width: 100%;
+  min-height: 320px;
+  box-sizing: border-box;
+  font-family: ui-monospace, monospace;
+}
+
+.workflows .editor footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.workflows .notice {
+  color: var(--ok);
+}
+
+.schema-form .section,
+.schema-form .entry {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  margin: 8px 0;
+  padding: 4px 8px 8px;
+}
+
+.schema-form .section[aria-invalid="true"],
+.schema-form .field[aria-invalid="true"] input,
+.schema-form .field[aria-invalid="true"] select {
+  border-color: var(--bad);
+}
+
+.schema-form legend {
+  font-weight: 600;
+  padding: 0 4px;
+}
+
+.schema-form .field {
+  margin: 6px 0;
+}
+
+.schema-form .required {
+  color: var(--bad);
+}
+
+.schema-form .add-entry {
+  display: flex;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+/* The Session panel: the agent and its spawn record, then its session in time order. */
+.session {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding: 8px;
+  box-sizing: border-box;
+}
+
+.session .stale {
+  margin: 0 0 8px;
+  color: var(--busy);
+}
+
+.session .error {
+  margin: 4px 0;
+  color: var(--bad);
+}
+
+.session header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.session header h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.session header span,
+.session .when,
+.session .note,
+.session .scope {
+  color: var(--muted);
+}
+
+.session .spawn {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 8px;
+  margin: 6px 0 8px;
+}
+
+.session .spawn dt {
+  color: var(--muted);
+}
+
+.session .spawn dd {
+  margin: 0;
+}
+
+.session .spawn ul {
+  margin: 4px 0 0;
+  padding-left: 16px;
+}
+
+.session .timeline {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+
+.session[data-stale="true"] .timeline {
+  opacity: 0.6;
+}
+
+.session .timeline > li {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 8px;
+  background: var(--panel);
+}
+
+.session .when {
+  display: flex;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.session .body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.session .turn.error .body {
+  color: var(--bad);
+}
+
+.session .turn.you,
+.session .bus,
+.session .decision {
+  border-left-width: 3px;
+}
+
+.session .decision .questions {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.session .steps summary {
+  display: flex;
+  gap: 8px;
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.session .steps .last {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.session .step {
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.session .options {
+  margin: 4px 0 0;
+  padding-left: 16px;
+}
+
+.session .options [data-recommended="true"] {
+  font-weight: 600;
+}
+
+.session .composer {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.session .composer textarea {
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 4px 6px;
+  resize: vertical;
+}
+
+.composer-bar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+}
+
+.composer-bar .error {
+  margin: 0 auto 0 0;
+}
+
+/* Dictation (dictation/Dictation.tsx): the microphone button, and the settings beside it. */
+.dictation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+}
+
+.dictation:has(.dictation-settings) {
+  flex-basis: 100%;
+}
+
+.dictation .mic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 6px;
+  touch-action: none;
+}
+
+.dictation .mic[data-phase="starting"],
+.dictation .mic[data-phase="listening"] {
+  color: var(--bad);
+  border-color: var(--bad);
+}
+
+.dictation .error {
+  color: var(--bad);
+}
+
+.dictation .link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.dictation-settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.dictation-settings .engines {
+  display: flex;
+  gap: 12px;
+  flex-basis: 100%;
+  color: var(--fg);
+}
+
+.dictation-settings input[type="password"] {
+  flex: 1 1 200px;
+}
+
+.session .attachments {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.session .chip {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 0 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  font-size: 11px;
+}
+
+.session .picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.session .picker label {
+  display: grid;
+  gap: 2px;
+  color: var(--muted);
+}
+
+.session .picker input,
+.session .picker select {
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 2px 6px;
+}
+
+.session .picker .error {
+  flex-basis: 100%;
+}
+
+.session .hunks {
+  flex-basis: 100%;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.session .hunks li {
+  display: flex;
+  align-items: start;
+  gap: 6px;
+}
+
+.session .hunks pre {
+  flex: 1;
+  margin: 0;
+  font-size: 11px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The Graph panel: warnings, the branch list and react-git-log's graph and rows. */
+.graph {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px;
+}
+
+.graph[data-stale="true"] .graph-log {
+  opacity: 0.6;
+}
+
+.graph .error {
+  margin: 0;
+  color: var(--bad);
+}
+
+.graph .warning {
+  margin: 0;
+  color: var(--busy);
+}
+
+.branches {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.branch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 20px;
+}
+
+.branch-name {
+  font-family: ui-monospace, monospace;
+}
+
+.branch .counts,
+.branch .worktree {
+  color: var(--muted);
+}
+
+.branch[data-far-behind="true"] .counts {
+  color: var(--busy);
+}
+
+.commit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.commit .message {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.commit .head {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.commit .head .branch-name {
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: 11px;
+}
+
+.agent-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--panel);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.graph .notice {
+  margin: 0;
+  color: var(--muted);
+}
+
+.branch .pull,
+.issue .pull {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.branch .pull[data-draft="true"] .number,
+.issue .pull[data-draft="true"] .number {
+  color: var(--muted);
+}
+
+.branch .checks,
+.issue .checks {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.branch .checks[data-checks="passed"],
+.issue .checks[data-checks="passed"] {
+  background: var(--ok);
+}
+
+.branch .checks[data-checks="failed"],
+.issue .checks[data-checks="failed"] {
+  background: var(--bad);
+}
+
+.branch .checks[data-checks="pending"],
+.issue .checks[data-checks="pending"] {
+  background: var(--busy);
+}
+
+.branch .unresolved {
+  color: var(--busy);
+}
+
+/* The Issues panel: a bar of choices, then the issues in groups. */
+.issues {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px;
+}
+
+.issues[data-stale="true"] .issue-group {
+  opacity: 0.6;
+}
+
+.issues-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.issues .notice {
+  margin: 0;
+  color: var(--muted);
+}
+
+.issue-group h3 {
+  margin: 4px 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.issue-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.issue {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.issue-title .number {
+  color: var(--muted);
+}
+
+.issue-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 11px;
+}
+
+.issue .label {
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.issue .blocked {
+  color: var(--busy);
+}
+
+.issue .assign {
+  margin-left: auto;
+  font-size: 11px;
+}
+
+.dialog .from-issue {
+  margin: 0;
+  color: var(--muted);
+}
+
+/* The Preview panel: tabs, a bar, and the viewport the main process draws the page over. */
+.preview {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.preview-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  /* Room for the panel's Move menu, at the top right. */
+  padding: 4px 32px 0 4px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+
+.preview-tab {
+  display: flex;
+  align-items: center;
+  max-width: 220px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+}
+
+/* The agent that opened a tab, after its name. */
+.preview-owner {
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--line);
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
+.preview-tab[data-active="true"] {
+  background: var(--panel);
+  border-color: var(--line);
+}
+
+.preview-tab [role="tab"] {
+  background: none;
+  border: 0;
+  padding: 4px 6px 4px 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.preview-tab [role="tab"][aria-selected="true"] {
+  color: var(--fg);
+}
+
+.preview-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.preview-bar .icon {
+  font-size: 16px;
+  line-height: 22px;
+}
+
+.preview-bar .icon:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.preview-bar input {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font: inherit;
+}
+
+.preview-bar select {
+  max-width: 220px;
+  font: inherit;
+}
+
+.preview > .error {
+  margin: 4px 8px;
+  color: var(--bad);
+}
+
+.preview-viewport {
+  flex: 1;
+  min-height: 0;
+}
+
+/* The console and network drawer, under the page: its bar alone until a view is open. */
+.preview-drawer {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+}
+
+.preview-drawer[data-open="true"] {
+  height: 35%;
+  min-height: 120px;
+}
+
+.preview-drawer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px;
+}
+
+.preview-drawer-bar [role="tab"] {
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  padding: 2px 8px;
+  cursor: pointer;
+  color: var(--muted);
+  font: inherit;
+}
+
+.preview-drawer-bar [role="tab"][aria-selected="true"] {
+  background: var(--line);
+  color: var(--fg);
+}
+
+.preview-drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+
+.preview-console {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.preview-console li {
+  display: flex;
+  gap: 8px;
+  padding: 2px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.preview-console li[data-level="warning"] {
+  color: var(--busy);
+}
+
+.preview-console li[data-level="error"],
+.preview-network tr[data-failed="true"] {
+  color: var(--bad);
+}
+
+.preview-level {
+  flex: none;
+  width: 56px;
+  color: var(--muted);
+}
+
+.preview-message {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.preview-source {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.preview-network {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.preview-network th,
+.preview-network td {
+  padding: 2px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preview-network th:nth-child(1) {
+  width: 64px;
+}
+
+.preview-network th:nth-child(2) {
+  width: auto;
+}
+
+.preview-network th:nth-child(3) {
+  width: 120px;
+}
+
+.preview-network th:nth-child(4) {
+  width: 80px;
+}
+
+.preview-network th:nth-child(5) {
+  width: 72px;
+}
+
+/* The Pull request panel: the task's pull request, its checks, and its diff by file with the
+   review threads under their lines. */
+.pr {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 8px;
+}
+
+.pr[aria-busy="true"] .pr-head {
+  opacity: 0.7;
+}
+
+/* Review requests: the pull requests that wait for the user's review, above the task's. */
+.pr-requests {
+  margin: 8px;
+}
+
+.pr-requests > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.pr-requests .error {
+  color: var(--bad);
+}
+
+.pr-request-list {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pr-request-list li {
+  padding: 4px 0;
+}
+
+.pr-request-list .number {
+  color: var(--muted);
+}
+
+/* A review task's draft review: the verdict, the text and the line comments to edit. */
+.review-draft textarea {
+  box-sizing: border-box;
+  width: 100%;
+  font: inherit;
+}
+
+.review-comment {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.review-comment button {
+  align-self: flex-start;
+}
+
+.pr .error {
+  margin: 0;
+  color: var(--bad);
+}
+
+.pr h3,
+.pr h4 {
+  margin: 0 0 4px;
+}
+
+.pr-head .number,
+.pr-url {
+  color: var(--muted);
+}
+
+.pr-meta,
+.pr-url {
+  margin: 0;
+}
+
+.pr-url {
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+
+.pr-state {
+  padding: 0 6px;
+  border-radius: 8px;
+  color: #fff;
+  background: var(--muted);
+}
+
+.pr-state[data-state="open"] {
+  background: var(--ok);
+}
+
+.pr-state[data-state="merged"] {
+  background: var(--accent);
+}
+
+.pr .unresolved {
+  color: var(--busy);
+}
+
+.pr-checks ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pr-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+}
+
+.pr-check .checks {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.pr-check .checks[data-checks="passed"] {
+  background: var(--ok);
+}
+
+.pr-check .checks[data-checks="failed"] {
+  background: var(--bad);
+}
+
+.pr-check .checks[data-checks="pending"] {
+  background: var(--busy);
+}
+
+.pr-check .conclusion {
+  color: var(--muted);
+}
+
+.pr-check > .error,
+.pr-check > .placeholder,
+.pr-log {
+  flex-basis: 100%;
+}
+
+.pr-log {
+  max-height: 320px;
+  margin: 0;
+  padding: 6px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: 12px;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.pr-file {
+  margin-bottom: 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.pr-file > summary {
+  display: flex;
+  gap: 8px;
+  padding: 4px 6px;
+  cursor: pointer;
+  background: var(--bg);
+}
+
+.pr-file .path {
+  font-family: ui-monospace, monospace;
+  overflow-wrap: anywhere;
+}
+
+.pr-file .status {
+  color: var(--muted);
+}
+
+.pr-diff {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.pr-diff .old,
+.pr-diff .new {
+  width: 1%;
+  padding: 0 6px;
+  color: var(--muted);
+  text-align: right;
+  user-select: none;
+}
+
+.pr-diff .text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.pr-diff .line[data-kind="add"] {
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+}
+
+.pr-diff .line[data-kind="del"] {
+  background: color-mix(in srgb, var(--bad) 14%, transparent);
+}
+
+.pr-diff .line[data-kind="hunk"] {
+  color: var(--muted);
+  background: var(--bg);
+}
+
+.pr-thread {
+  margin: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-family: system-ui, sans-serif;
+  background: var(--panel);
+}
+
+.pr-thread[data-resolved="true"] {
+  opacity: 0.65;
+}
+
+.pr-thread-tags {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 4px;
+}
+
+.pr-thread .tag {
+  color: var(--muted);
+}
+
+.pr-comment + .pr-comment {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.pr-comment-head {
+  margin: 0 0 2px;
+  color: var(--muted);
+}
+
+.pr-comment-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.pr .author {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.pr .bot {
+  margin-left: 4px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: normal;
+}
+
+.pr-send {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pr-send .sent {
+  margin: 0;
+  color: var(--ok);
+}
+
+.pr-send-one {
+  margin-top: 6px;
+}
+
+.pr-cleanup p {
+  margin: 0 0 4px;
+}
+
+.pr-cleanup .sent {
+  color: var(--ok);
+}

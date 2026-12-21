@@ -27,7 +27,7 @@ lists as `#12`. *Project lead* or *lead* is the agent with role `lead` of a proj
 | `openfleet service install/uninstall/status/logs` | dashboard as a background service |
 | `openfleet notices` | how the recent desktop notifications were shown, and why |
 | `openfleet ask <project> "…"` | message the project lead (creates it; `--provider` for a new one) |
-| `openfleet spawn -p <project> "…"` | start an agent (`-r` role, `-n` name, `--provider`, `--after`, `--share`, `--base`, `--capabilities`) |
+| `openfleet spawn -p <project> "…"` | start an agent (`-r` role, `-n` name, `--provider`, `--after`, `--share`, `--base`, `--capabilities`, `--plan`, `--workflow`) |
 | `openfleet send <agent> "…"` | follow-up message, queued if the agent is busy |
 | `openfleet ps` | tree of projects and agents: state, model/effort, context, tokens, cost |
 | `openfleet status <agent>` | one agent: last result, queue, context, capabilities, commits and changes |
@@ -35,18 +35,22 @@ lists as `#12`. *Project lead* or *lead* is the agent with role `lead` of a proj
 | `openfleet wait <agent>…` | block until idle; exit code 0 done, 1 failed, 2 timeout |
 | `openfleet withdraw <run>`, `openfleet edit <run> "…"` | withdraw or rewrite a queued message |
 | `openfleet stop <agent>` | stop its running and queued turns |
-| `openfleet attach <agent>` | continue its session interactively in `claude` / `codex` |
+| `openfleet attach <agent>` | continue its session interactively in `claude` / `codex`; its turns wait meanwhile |
+| `openfleet handback <agent>` | end a take-over that was left behind |
 | `openfleet model <agent>` | show or set its own model and effort, or move it to another provider |
 | `openfleet compact <agent>` | compact its conversation |
 | `openfleet archive`, `openfleet restore`, `openfleet rm` | archive, bring back, delete for good |
 | `openfleet board …`, `openfleet decisions`, `openfleet decide` | task board and decisions |
+| `openfleet memory …` | memory entries: list, search, show, edit, validate, delete |
 | `openfleet config …` | settings |
 | `openfleet cost` | spend of the recorded turns per project, day, agent, model or role |
 | `openfleet budget …` | budgets: list, set, remove |
+| `openfleet estimate <agent> [amount]` | show, set or remove the estimated cost of an agent's task |
 | `openfleet state backup/list/restore` | back up the state, list and restore backups |
 | `openfleet --version`, `openfleet version [--check]` | the version, the kind of install, a check for a newer release |
 | `openfleet upgrade` | prepare an upgrade: backup, the command for this install, what to restart |
 | `openfleet roles` | available roles |
+| `openfleet workflow list/show` | workflow files: the ones the lookup finds, and one resolved and validated |
 
 ## Command reference
 
@@ -257,7 +261,8 @@ Details: [desktop.md](desktop.md).
 ```sh
 openfleet spawn TASK -p PROJECT [-n NAME] [-r ROLE] [--provider P] [--model M] [--effort E]
            [--worktree|--no-worktree] [--share AGENT] [--base REF_OR_AGENT]
-           [--after AGENT_OR_RUN ...] [--permission MODE] [--capabilities LIST]
+           [--after AGENT_OR_RUN ...] [--permission MODE] [--capabilities LIST] [--plan]
+           [--workflow NAME]
 openfleet ask PROJECT MESSAGE [--provider P]
 openfleet send AGENT MESSAGE [--after AGENT_OR_RUN ...]
 ```
@@ -277,6 +282,12 @@ openfleet send AGENT MESSAGE [--after AGENT_OR_RUN ...]
   capabilities, comma-separated: `"chrome"` turns one on, `"-chrome"` off
   ([capabilities.md](capabilities.md#turning-them-on-and-off)); one its provider does not
   support is kept, skipped in its turns, and `spawn` prints a `note: …` line about it.
+  `--plan` has the agent write a plan in plan mode first; you review it with `decide`
+  ([plans.md](plans.md)). Claude only.
+  `--workflow` is a lead's workflow, by name; without it a lead takes its task's workflow,
+  else the repo's default in `.agents/config.yaml`, else `default`. An unknown or invalid one
+  is refused before the agent exists, and so is `--workflow` on a role that is not a lead
+  ([workflows.md](workflows.md#choosing-a-workflow)).
 - `ask` sends a message to the project's lead, creating it on first use. `--provider` is the
   lead's provider when this message creates it (default: as for `spawn`); an existing lead
   keeps its own, and `ask` prints a `note: …` line about it, as for a fallback.
@@ -327,14 +338,20 @@ openfleet withdraw RUN_ID
 openfleet edit RUN_ID MESSAGE
 openfleet stop AGENT
 openfleet attach AGENT
+openfleet handback AGENT
 ```
 
 - `withdraw` removes a queued message or compaction before it starts; `edit` replaces a queued
   message's text. Both are refused once the turn has started. A compaction can be withdrawn but
   not edited; a notification turn can be neither (its text is written when it starts).
 - `stop` stops the agent's running and queued turns; the agent and its worktree stay.
-- `attach` continues the agent's session interactively (`claude --resume` or `codex resume`)
-  in its working directory. The agent must be idle.
+- `attach` takes the agent over: it continues the agent's session interactively
+  (`claude --resume` or `codex resume`) in its working directory. It is refused while a turn
+  runs. While you drive it, no turn of the agent starts: messages, compactions and
+  notifications queue, and run in order once you leave the CLI
+  ([ADR 0005](adr/0005-take-over.md)). The state shows the agent as `paused_by_user`.
+- `handback` ends a take-over whose session ended without handing back (for example when the
+  desktop app crashed), so the agent's queued turns run.
 
 ### Model, effort and compaction of one agent
 
@@ -402,33 +419,91 @@ openfleet board show ITEM_ID
 openfleet board link ITEM_ID DECISION_ID [--remove]
 
 openfleet decisions [--all|-a]
-openfleet decide DECISION_ID ANSWER
+openfleet decide DECISION_ID ANSWER...
 ```
 
 States: `idea`, `ready`, `in_progress`, `done`. `openfleet board` without `-p` lists every
 project's board. In `board edit`, `""` clears `--agent` or `--branch`. `board rm` deletes an
 item for good, with its history and decision links, after a question (`--yes` skips it).
-`decide` takes an option number or free text. `board dispatch` prints a `note: …` line when it
+`decide` takes an option number or free text, one per question for a card of several
+([agents.md](agents.md#decisions)). `board dispatch` prints a `note: …` line when it
 created a project's lead on a fallback provider
 ([providers.md](providers.md#how-a-provider-is-chosen)). `--live`, `show`, `link` and
 dispatching named items:
 [board.md](board.md#command-line-mcp-and-api). See [agents.md](agents.md#task-board) and
 [agents.md](agents.md#decisions).
 
+### Memory
+
+```sh
+openfleet memory [-p PROJECT] [--scope|-s SCOPE] [--type|-t TYPE] [--all|-a]
+openfleet memory --agent AGENT
+openfleet memory search TEXT [-p PROJECT] [-s SCOPE] [-t TYPE] [-a]
+openfleet memory show ENTRY_ID [-p PROJECT] [-s SCOPE]
+openfleet memory edit ENTRY_ID -s SCOPE [-p PROJECT] [--title T] [--body|-b TEXT] [-t TYPE] [--paths GLOB] [--expires YYYY-MM-DD] [--global|--no-global]
+openfleet memory validate ENTRY_ID -s SCOPE [-p PROJECT]
+openfleet memory rm ENTRY_ID -s SCOPE [-p PROJECT] [--yes|-y]
+```
+
+Memory lives in three places: user memory (`~/.agents/memory/`), and a project's project memory
+(`.agents/memory/`, committed) and private memory (`.agents/memory.local/`). Without `-p`, only
+user memory is listed. Scopes are `user`, `project` and `private`; types are `preference`,
+`feedback`, `decision` and `fact`. An entry is named by its id and scope, because ids are
+unique only within one place. `--all` also lists superseded and expired entries.
+
+Entries are marked `[stale]` when they were last validated more than 90 days ago, and
+`[conflict]` when active entries share a title (the same id, in any scope) but say different
+things. The conflict check compares titles only: two entries that disagree under different
+titles are not caught. `edit` changes an entry in place and counts as validating it. `""`
+clears `--paths` or `--expires`. `validate` only marks the entry as still holding. `rm`
+deletes the entry for good after a question (`--yes` skips it). The dashboard's **Memory**
+window does the same ([Dashboard](#dashboard)).
+
+`--agent` lists the entries an agent's latest turn was given in its Memory section, after
+routing, precedence and the cap, with the run they were recorded on; it cannot be combined
+with the other options. The agent view's **About** shows the same list.
+
+Every agent reads the entries that apply to it at the start of each turn, private over project
+over user ([agents.md](agents.md#memory)). New entries come from agents' proposals, as
+decisions where you choose this project, all projects, private or don't remember
+([agents.md](agents.md#writing-memory)). A global user entry wins over the project's and the
+private entries on the same subject; only user entries can be global. `edit --global` marks
+one (the line `- global: true` in its topic file), `--no-global` unmarks it, and listings
+show it as `[global]`. A plain Claude Code session reads memory too, through imports that
+memory writes add to `~/.claude/CLAUDE.md` and `.claude/rules/agents-memory.md`
+([agents.md](agents.md#in-plain-claude-code)).
+
 ### Settings and roles
 
 ```sh
 openfleet config show [-p PROJECT]
 openfleet config set TIER [--provider claude] [--model M] [--effort E] [-p PROJECT]
+openfleet config set --role ROLE [--provider claude] [--model M] [--effort E] [--advisor A] [-p PROJECT]
 openfleet config compact-at TOKENS [-p PROJECT]
 openfleet config archive-after HOURS [-p PROJECT]
 openfleet config keep-awake on|off
 openfleet config desktop-notifications on|off
 openfleet config bot-coauthor on|off
+openfleet config fable-usage-credits on|off
 openfleet roles
 ```
 
 See [configuration.md](configuration.md).
+
+### Workflows
+
+```sh
+openfleet workflow list [-p PROJECT]
+openfleet workflow show NAME [-p PROJECT]
+```
+
+- `workflow list` lists the workflows the lookup finds, one line each: name, where it came
+  from (`repo`, `user` or `built-in`) and its description. A file that fails to load is
+  listed below as `broken:` with the reason.
+- `workflow show` resolves one workflow and validates it, then prints its roles and settings,
+  or fails with the file, the field and what is wrong.
+- `-p` looks in the project's `.agents/workflows/` first. The format, the lookup and the
+  checks: [workflows.md](workflows.md).
 
 ### Cost and budgets
 
@@ -437,6 +512,7 @@ openfleet cost [--by project|day|agent|model|role] [--since YYYY-MM-DD] [--until
 openfleet budget [list]
 openfleet budget set [AMOUNT] [-p PROJECT] [--period day|month|total] [--warn-at PERCENT] [--hard-stop|--no-hard-stop]
 openfleet budget remove [-p PROJECT]
+openfleet estimate AGENT [AMOUNT] [--clear]
 ```
 
 - `cost` reports what the recorded turns spent, grouped by project (the default), by day
@@ -462,6 +538,11 @@ openfleet budget remove [-p PROJECT]
   an existing one, every value not given stays as it was, so `budget set 20` raises the amount
   only and `budget set --no-hard-stop` turns the stop off.
 - `budget remove` removes the global budget, or a project's with `-p`.
+
+- `estimate AGENT` shows the estimate in USD of the task `AGENT` belongs to (its lead, or any
+  agent below it) and what the task has spent; `estimate AGENT AMOUNT` sets it, `--clear`
+  removes it. A lead records one itself after sizing its task (`set_task_estimate`); the
+  desktop app's token ledger flags a task that spent past it.
 
 How budgets count, warn and stop: [configuration.md](configuration.md#budgets).
 
@@ -557,8 +638,8 @@ itself is idle while agents it started are working; you can still write to it.
 
 **Agent header.** Name, status, role, the provider, model and effort drop-downs, the context
 bar (for example `780k/1M 78%`, with the automatic compaction threshold), the branch, and the
-buttons **Compact** (with optional instructions), **Code**, **Settings & usage**, **Stop** and
-**Archive** / **Restore**. The model and effort drop-downs:
+buttons **Compact** (with optional instructions), **Messages**, **Code**, **Settings & usage**,
+**Stop** and **Archive** / **Restore**. The model and effort drop-downs:
 
 - list the provider's models (for Claude, the models the installed Claude Code offers, read
   once per process without a model request; if that fails, the aliases, marked
@@ -581,11 +662,19 @@ last):
   *Capabilities* below);
 - **Usage**: the agent's tokens and cost, and its recent turns with the tokens, cost and model
   of each;
-- **About**: project, who started it, workspace, session, turns, the last run's model and the
-  command to take it over in a terminal (`openfleet attach`);
+- **About**: project, who started it, workspace, session, turns, the last run's model, the
+  command to take it over in a terminal (`openfleet attach`) and the memory entries its latest
+  turn was given;
 - **Changes**: the commits of its branch and its uncommitted changes (not for Maestro).
 
 For Maestro before its first message it holds only **Capabilities**.
+
+**Messages.** **Messages** in the header of an agent in a team (not Maestro) shows the
+team's messages in place of the conversation, read-only: every message of its lead's team,
+oldest first, with sender, recipient, time, `blocking` and `contract` when they apply, an
+attachment's path and whether it is waiting, delivered or withdrawn. Messages still waiting
+for the shown agent are outlined, and the line above counts them. It reloads with the page
+while open; **Close** returns to the conversation.
 
 **Code view.** **Code** in the header of an agent with a worktree of its own shows its code in
 place of the conversation, read-only, and loads it only when opened (**Refresh** loads it
@@ -664,6 +753,14 @@ options, recommendation and age; answer with an option or free text.
 **Task board** window: one list per state; add, edit, move up or down, change state, and
 **Dispatch ready items** (after a confirmation).
 
+**Memory** window (the book in a project's row): the user memory and the project's project and
+private memory, filtered by scope and type, with a search, and the superseded and expired
+entries on request. Each entry shows its scope, its flags (**stale**, **conflict**; see
+[Memory](#memory)), text, type, id, the day it was last validated, and its source. **Still
+valid** clears **stale**, the pencil edits title, text, type, paths, the last day and, for a
+user entry, **Global** (saving validates it), and the bin deletes it after a confirmation. A
+global user entry shows the chip **global**.
+
 **Security.** There is no login. Bound to a loopback address (the default), the dashboard
 answers only requests addressed to `127.0.0.1`, `localhost` or `::1`, and every write must come
 from the page itself (same origin, JSON body), so other websites cannot write to it. Binding
@@ -698,10 +795,22 @@ convenient from scripts:
   turn runs now (the change applies from the next one). `POST /api/agents` takes
   `"capabilities": {"chrome": true}` for a new agent. A refused change is a 400 with
   `{"error": "…"}`.
+- `POST /api/agents` takes `"workflow": "<name>"` for a new lead, as `spawn --workflow`; an
+  unknown one is a 400 with `{"error": "…"}`.
 - `POST /api/agents/<id>/compact` with `{"instructions": "..."}`.
 - `GET /api/cost?by=project|day|agent|model|role&since=YYYY-MM-DD&until=YYYY-MM-DD&project=<name>`:
   the cost report (with `days`, every local day of the range, and `series`, the spend per day
   and group) and the budgets with their state, as the **Cost** view shows them.
+- `GET /api/agents/<id>/inbox`: the agent's waiting messages (neither delivered nor
+  withdrawn), oldest first; `GET /api/teams/<lead-id>/messages`: every message of that lead's
+  team, oldest first. `GET /api/agents/<id>/events` names the agent's `team_lead` (`null`:
+  none). An unknown id is a 400.
+- `GET /api/ledger`: the desktop app's token ledger (`core/ledger.py`): the spend per task,
+  agent and the last 14 days (each task with its `estimate_usd`), the week's spend against
+  the weekly limit, and flags: `lead_context` (a lead's context keeps growing) and
+  `task_estimate` (a task spent past its estimate).
+  `POST /api/ledger/limit` with `{"limit_usd": 40}` (`null`: none) sets the weekly limit, the
+  global setting `weekly_limit_usd`.
 - `GET /api/agents/<id>/code/changes`, `…/code/patch?path=<path>`, `…/code/tree` and
   `…/code/file?path=<path>`: the code view (`web/code_api.py`). Besides the Host check, these
   refuse a request whose `Origin` or `Sec-Fetch-Site` names another site, GET included.

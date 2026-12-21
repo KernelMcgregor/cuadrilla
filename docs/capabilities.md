@@ -1,8 +1,9 @@
 # Capabilities
 
 A *capability* is something extra an agent's CLI gets for its turns, beyond its role prompt and
-its [loadout](configuration.md#loadout). openfleet has one built in, `chrome`: the browser tools
-of Claude in Chrome. Every MCP server you add in openfleet is one too, named `mcp:<name>`
+its [loadout](configuration.md#loadout). openfleet has two built in: `chrome`, the browser tools
+of Claude in Chrome, and `preview`, the desktop app's browser tools on its Preview panel. Every
+MCP server you add in openfleet is one too, named `mcp:<name>`
 ([MCP servers](#mcp-servers)). Capabilities are off by default. They are turned on and off
 globally, per project, per role and per agent, and every agent shows which ones its next turn
 gets.
@@ -13,6 +14,7 @@ gets.
 - [What an agent gets](#what-an-agent-gets)
 - [Giving capabilities from agents](#giving-capabilities-from-agents)
 - [`chrome`: Claude in Chrome](#chrome-claude-in-chrome)
+- [`preview`: Preview browser tools](#preview-preview-browser-tools)
 - [MCP servers](#mcp-servers)
 - [Adding a capability](#adding-a-capability)
 
@@ -33,8 +35,9 @@ openfleet capabilities [--project PROJECT] [--json]
 
 ```
 $ openfleet capabilities --project my-app
-  NAME    PROVIDERS  GLOBAL         PROJECT  STATUS   REASON
-  chrome  claude     off (default)  inherit  unknown  needs the Claude in Chrome extension, a running browser and a claude.ai login, which openfleet cannot see
+  NAME     PROVIDERS  GLOBAL         PROJECT  STATUS       REASON
+  chrome   claude     off (default)  inherit  unknown      needs the Claude in Chrome extension, a running browser and a claude.ai login, which openfleet cannot see
+  preview  claude     off (default)  inherit  unavailable  needs the desktop app: only a service it started has its browser tools (OPENFLEET_BROWSER_URL and OPENFLEET_BROWSER_SECRET are not set)
 role reviewer: chrome off (final)
 role tester (my-app): chrome on
 ```
@@ -52,7 +55,7 @@ their capability names, transport, command or URL origin, levels and last status
 |---|---|
 | `unknown` | openfleet cannot tell whether it works here; the agent's turn shows whether it does |
 | `unavailable` | known not to work for this process, with the reason: no provider that supports it is usable here, or the capability's own check says so (for `chrome`, for example `ANTHROPIC_API_KEY is set: Claude in Chrome needs a claude.ai login`) |
-| `available` | the capability's own check says it works; no built-in capability has a check that can say this |
+| `available` | the capability's own check says it works (for `preview`: the desktop app started the service) |
 
 The check is best effort: it looks at the provider check (`openfleet providers`) and at the
 environment of the process that asks, reads no file and no credential, and runs nothing
@@ -311,6 +314,52 @@ extension and a claude.ai login; each point is a single measurement:
 
 The default stays off: `chrome` reaches your signed-in browser, it costs context on every turn
 of an agent that has it, and the cases above are untested.
+
+## `preview`: Preview browser tools
+
+The desktop app's own browser tools, on its Preview panel. An agent opens its worktree's app in
+a preview tab, reads it, takes screenshots, clicks and types, and reads the console, so it can
+check its own web work. The app serves the tools as an MCP server on `127.0.0.1`
+([ADR 0005](adr/0005-agent-browser-tools.md),
+[packages/browser-tools](../packages/browser-tools/README.md)).
+
+| | |
+|---|---|
+| providers | `claude` |
+| default | off |
+| when on | an `http` MCP server named `preview` in the turn's `--mcp-config`, with headers signed for the agent and its worktree; the tools are `mcp__preview__<tool>` |
+| when off | nothing |
+| reaches | the preview tabs the agent opens, in its worktree's own session, and the tabs you share with it, which it can use as whoever they are signed in as; no other tab |
+
+Requires:
+
+- the desktop app, which starts this service and serves the tools
+- a Claude agent: Codex and OpenCode don't carry openfleet's MCP servers yet
+
+The tools are `list_pages`, `open_page`, `navigate_page`, `read_page`, `screenshot_page`,
+`click`, `hover`, `type`, `handle_dialog` and `read_console`.
+
+- **Which tabs an agent sees:** the tabs it opened and the tabs you shared with it, no other.
+  Its own tabs open in the background, in its worktree's preview session, and you can watch
+  them in the Preview panel. A tab you share can be used as well as read: share a signed-in
+  tab only with an agent you'd let act on that account.
+- **Who's calling:** when the desktop app starts the service, it passes the server's address
+  and a secret (`OPENFLEET_BROWSER_URL`, `OPENFLEET_BROWSER_SECRET`). For each turn, the
+  service signs the server's entry for the agent with an HMAC of the agent's id and its
+  worktree. The secret is removed from the environment of everything an agent runs. A Claude
+  lead's own `orch` server gets it in its private MCP configuration, so that it can start its
+  sub-agents' turns.
+- **Status:** `available` when the service has both variables, `unavailable` otherwise, for
+  example a service the app found already running, or a terminal's `openfleet`. Unlike other
+  capabilities, `preview` is skipped when it's unavailable, with the note `needs the desktop
+  app: …`, because without the variables there's no server to give.
+
+A worker or tester with `preview` that changed web UI opens the page, takes a screenshot and
+reads the console before it reports done, and says what they showed.
+
+```sh
+openfleet capabilities on preview --role worker
+```
 
 ## MCP servers
 
