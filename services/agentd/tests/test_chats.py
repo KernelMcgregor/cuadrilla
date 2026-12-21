@@ -1,0 +1,301 @@
+"""A project's chats (core/chats.py) and their routes (web/chat_api.py)."""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from starlette.testclient import TestClient
+
+from agentd import decisions, git
+from agentd.core import chats, launcher
+from agentd.models import RunStatus
+from agentd.service import Orchestrator, OrchestratorError
+from agentd.web.app import app
+
+ORIGIN = {"origin": "http://localhost"}  # the page's own POSTs carry it (app.LocalOnly)
+URL = "/api/projects/demo/chats"
+
+
+@pytest.fixture
+def client() -> TestClient:
+    return TestClient(app, base_url="http://localhost")
+
+
+@pytest.fixture(autouse=True)
+def no_runners(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Turns are queued and never run: a test ends them itself (`finish`)."""
+    monkeypatch.setattr(launcher, "launch", lambda store, run: None)
+    monkeypatch.setattr("agentd.store.Store.reconcile", lambda self: None)
+
+
+def post(client: TestClient, path: str = "", **body: Any) -> dict[str, Any]:
+    reply = client.post(URL + path, json=body, headers=ORIGIN)
+    assert reply.status_code == 200, reply.text
+    return reply.json()
+
+
+def refused(client: TestClient, path: str = "", **body: Any) -> str:
+    reply = client.post(URL + path, json=body, headers=ORIGIN)
+    assert reply.status_code == 400, reply.text
+    return reply.json()["error"]
+
+
+def listed(client: TestClient, query: str = "") -> list[dict[str, Any]]:
+    reply = client.get(URL + query)
+    assert reply.status_code == 200, reply.text
+    return reply.json()["chats"]
+
+
+def finish(orch: Orchestrator, status: RunStatus = RunStatus.DONE) -> None:
+    for run in orch.store.active_runs():
+        orch.store.finish_run(run.id, status)
+
+
+def worktree(orch: Orchestrator, project: str, agent_id: str) -> None:
+    """The agent's worktree as its first turn makes it, with one commit."""
+    agent = orch.agent(agent_id)
+    git.add_worktree(orch.project(project).path, Path(agent.cwd), agent.branch, agent.base_ref)
+    (Path(agent.cwd) / "new.txt").write_text("new")
+    for args in (
+        ["add", "."],
+        ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "new"],
+    ):
+        subprocess.run(["git", "-C", agent.cwd, *args], check=True)
+
+
+# -- the title -------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("message", "title"),
+    [
+        ("Fix the login", "Fix the login"),
+        ("\n\n## Fix   the login\nIt fails.", "Fix the login"),
+        ("```\n- why does it fail?", "why does it fail?"),
+        ("...", "New chat"),
+        ("word " * 30, "word " * 11 + "word…"),
+        ("x" * 80, "x" * 59 + "…"),
+    ],
+)
+def test_the_title_comes_from_the_message(message: str, title: str) -> None:
+    assert chats.title_of(message) == title
+    assert len(title) <= chats.TITLE_CHARS
+
+
+# -- starting --------------------------------------------------------------------------
+
+
+def test_a_message_starts_a_chat_without_a_worktree(
+    orch: Orchestrator, project: str, client: TestClient
+) -> None:
+    reply = post(client, message="How does the login work?\nBriefly.")
+
+    chat = reply["chat"]
+    lead = orch.agent(chat["id"])
+    assert (lead.role, lead.workflow, lead.title) == ("lead", None, "How does the login work?")
+    assert lead.cwd == orch.project(project).path and not lead.owns_worktree
+    assert orch.get_run(reply["run_id"]).prompt == "How does the login work?\nBriefly."
+    assert chat["title"] == "How does the login work?" and chat["state"] == "working"
+    assert (chat["branch"], chat["worktree"], chat["workflow"]) == (None, None, "default")
+    assert chat["lead"] == {"id": lead.id, "provider": "fake", "status": "waiting"}
+    assert reply["note"] is None
+    assert listed(client) == [chat]
+
+
+def test_a_chat_takes_the_repos_default_workflow_or_the_given_one(
+    orch: Orchestrator, project: str, client: TestClient
+) -> None:
+    folder = Path(orch.project(project).path) / ".agents"
+    folder.mkdir()
+    (folder / "config.yaml").write_text(yaml.safe_dump({"workflow": "solo"}))
+
+    assert post(client, message="One")["chat"]["workflow"] == "solo"
+    given = post(client, message="Two", workflow="budget", provider="fake", model="m-1")["chat"]
+    assert given["workflow"] == "budget"
+    assert orch.agent(given["id"]).model == "m-1"
+
+
+def test_a_refused_start_leaves_no_chat(
+    orch: Orchestrator, project: str, client: TestClient
+) -> None:
+    assert refused(client, message="  ") == "'message' is required"
+    assert refused(client, message=3) == "'message' must be a text"
+    assert "nope" in refused(client, message="Hi", workflow="nope")
+    assert "nope" in refused(client, message="Hi", provider="nope")
+    assert listed(client) == [] and orch.store.list_agents(project) == []
+    unknown = client.get("/api/projects/nope/chats")
+    assert unknown.status_code == 400 and "unknown project" in unknown.json()["error"]
+
+
+def test_another_sites_page_reads_and_starts_nothing(project: str, client: TestClient) -> None:
+    foreign = {"origin": "http://evil.example"}
+
+    assert client.get(URL, headers=foreign).status_code == 403
+    assert client.post(URL, json={"message": "Hi"}, headers=foreign).status_code == 403
+    assert listed(client) == []
+
+
+# -- the worktree ----------------------------------------------------------------------
+
+
+def test_a_change_gives_the_chat_the_worktree_of_its_first_worker(
+    orch: Orchestrator, project: str, client: TestClient
+) -> None:
+    lead = post(client, message="How does it work?")["chat"]["id"]
+
+    worker = orch.create_agent(project, parent_id=lead)
+    second = orch.create_agent(project, parent_id=lead)
+
+    [chat] = listed(client)
+    assert worker.owns_worktree and second.cwd == worker.cwd
+    assert (chat["branch"], chat["worktree"]) == (worker.branch, worker.cwd)
+    assert chat["agents"] == 3
+
+
+def test_a_sub_leads_worktree_is_not_the_chats(
+    orch: Orchestrator, project: str, client: TestClient
+) -> None:
+    lead = post(client, message="Two parts")["chat"]["id"]
+    sub = orch.create_agent(project, parent_id=lead, role="lead", worktree=True)
+    orch.create_agent(project, parent_id=sub.id, worktree=True)
+
+    [chat] = listed(client)
+
+    assert chat["id"] == lead and chat["branch"] is None
+    worker = orch.create_agent(project, parent_id=lead)
+    assert listed(client)[0]["branch"] == worker.branch
+
+
+def test_a_chat_whose_workers_have_worktrees_of_their_own_names_none(
+    orch: Orchestrator, project: str, client: TestClient
+) -> None:
+    lead = post(client, message="Try some ways", workflow="best-of-n")["chat"]["id"]
+    assert orch.create_agent(project, parent_id=lead).owns_worktree
+
+    assert listed(client)[0]["worktree"] is None
+
+
+# -- the listing -----------------------------------------------------------------------
+
+
+def test_the_state_of_a_chat_is_its_teams(
+    orch: Orchestrator, project: str, client: TestClient
+) -> None:
+    lead = post(client, message="Fix it")["chat"]["id"]
+    worker = orch.create_agent(project, parent_id=lead)
+    finish(orch)
+    assert listed(client)[0]["state"] == "done"
+
+    orch.store.add_run(worker.id, "slice")
+    assert listed(client)[0]["state"] == "working"
+
+    asked = orch.request_decision(lead, "Which one?", ["a", "b"])
+    assert listed(client)[0]["state"] == "waiting"  # on the owner, while the worker goes on
+
+    decisions.withdraw(orch.store, asked.id, lead)
+    finish(orch, RunStatus.FAILED)
+    orch.store.add_run(lead, "again")
+    finish(orch, RunStatus.FAILED)
+    [chat] = listed(client)
+    assert (chat["state"], chat["lead"]["status"]) == ("done", "failed")
+
+
+def test_a_memory_card_does_not_keep_a_chat_waiting(
+    orch: Orchestrator, project: str, client: TestClient
+) -> None:
+    lead = post(client, message="Fix it")["chat"]["id"]
+    finish(orch)
+    asked = orch.request_decision(lead, "Remember this?", ["yes"])
+    with orch.store.connection() as conn:
+        conn.execute("UPDATE decisions SET kind = 'memory' WHERE id = ?", (asked.id,))
+
+    assert listed(client)[0]["state"] == "done"
+
+
+def test_the_list_has_every_task_and_not_the_projects_lead(
+    orch: Orchestrator, project: str, client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    times = iter(f"2026-01-01T00:00:{second:02}+00:00" for second in range(60))
+    monkeypatch.setattr("agentd.store.now", lambda: next(times))
+    task = orch.create_agent(project, name="issue-7", role="lead", worktree=True)
+    chat = post(client, message="Hello")["chat"]
+    orch.create_agent(project, name="alone")  # no lead, no chat
+
+    project_lead = orch.lead(project)
+
+    assert project_lead.id not in (task.id, chat["id"])
+    assert orch.lead(project).id == project_lead.id
+    rows = listed(client)
+    assert [row["id"] for row in rows] == [chat["id"], task.id]  # the last active first
+    assert (rows[1]["title"], rows[1]["branch"]) == ("issue-7", task.branch)
+    orch.send(task.id, "go on")
+    assert [row["id"] for row in listed(client)] == [task.id, chat["id"]]
+
+
+# -- renaming and archiving ------------------------------------------------------------
+
+
+def test_a_chat_is_renamed(orch: Orchestrator, project: str, client: TestClient) -> None:
+    chat = post(client, message="Fix it")["chat"]["id"]
+
+    assert post(client, f"/{chat}/rename", title="  The  login ")["chat"]["title"] == "The login"
+
+    assert listed(client)[0]["title"] == "The login"
+    assert orch.view(orch.agent(chat))["title"] == "The login"
+    assert "not empty" in refused(client, f"/{chat}/rename", title=" ")
+    assert "at most 200" in refused(client, f"/{chat}/rename", title="x" * 201)
+    lead = orch.lead(project).id
+    assert "unknown chat" in refused(client, f"/{lead}/rename", title="Mine")
+
+
+def test_an_archived_chat_leaves_the_list_and_comes_back(
+    orch: Orchestrator, project: str, client: TestClient
+) -> None:
+    chat = post(client, message="Fix it")["chat"]["id"]
+    assert "queued or running" in refused(client, f"/{chat}/archive")
+    finish(orch)
+
+    assert post(client, f"/{chat}/archive") == {"archived": chat}
+
+    assert listed(client) == []
+    [archived] = listed(client, "?archived=1")
+    assert archived["id"] == chat and archived["archived"] is True
+    orch.send(chat, "one more thing")
+    assert [row["id"] for row in listed(client)] == [chat]
+
+
+def test_archiving_asks_about_the_teams_unmerged_work_and_keeps_its_worktree(
+    orch: Orchestrator, project: str, client: TestClient
+) -> None:
+    chat = post(client, message="Fix it")["chat"]["id"]
+    worker = orch.create_agent(project, parent_id=chat)
+    worktree(orch, project, worker.id)
+    finish(orch)
+
+    asked = post(client, f"/{chat}/archive")
+
+    assert f"{worker.id} has 1 commit not merged" in asked["confirm"]
+    assert len(listed(client)) == 1
+    assert post(client, f"/{chat}/archive", confirm=True) == {"archived": chat}
+    orch.send(chat, "go on")
+    assert orch.create_agent(project, parent_id=chat).cwd == worker.cwd
+
+
+def test_a_merged_chat_is_cleaned_up_and_the_projects_lead_never(
+    orch: Orchestrator, project: str, client: TestClient
+) -> None:
+    chat = post(client, message="Fix it")["chat"]["id"]
+    worker = orch.create_agent(project, parent_id=chat)
+    worktree(orch, project, worker.id)
+    finish(orch)
+    head = subprocess.run(
+        ["git", "-C", worker.cwd, "rev-parse", "HEAD"], check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+    assert orch.clean_up_task(chat, head)["removed"] == [worker.id, chat]
+    with pytest.raises(OrchestratorError, match="only a task's lead"):
+        orch.clean_up_task(orch.lead(project).id, head)

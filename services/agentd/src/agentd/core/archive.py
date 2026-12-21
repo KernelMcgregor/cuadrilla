@@ -13,7 +13,7 @@ from collections.abc import Callable, Collection
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
-from .. import board, config, decisions, git, messages, notify, roles, settings
+from .. import board, config, decisions, git, messages, notify, roles, settings, task_workflow
 from ..errors import ConfirmAgents, NeedsConfirmation, OrchestratorError
 from ..models import Agent, Project, Run, RunStatus
 from ..store import ARCHIVE_AUTO, ARCHIVE_MANUAL, Store
@@ -327,7 +327,7 @@ def clean_up_task(orch: Facade, lead_id: str, merged_head: str) -> dict[str, Any
     if not isinstance(merged_head, str) or not git.is_commit(merged_head):
         raise OrchestratorError("merged_head is not a full commit id")
     lead = orch.agent(lead_id)
-    if not orch.is_lead(lead) or not lead.owns_worktree or lead.project is None:
+    if not orch.is_lead(lead) or not task_workflow.leads_task(lead) or lead.project is None:
         raise OrchestratorError(f"{lead.id} is not a task: only a task's lead is cleaned up")
     if orch.store.active_runs(lead.id) or orch.store.active_descendants(lead.id):
         raise OrchestratorError(f"{lead.id} or one of its agents has a queued or running turn")

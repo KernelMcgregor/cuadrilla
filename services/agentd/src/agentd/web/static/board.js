@@ -837,7 +837,7 @@
     const known = await call('/api/state').then(data => data.projects, () => []);
     const leadOf = name => {
       const project = known.find(p => p.name === name);
-      const lead = project && project.agents.find(a => a.role === 'lead' && (!a.parent_id || a.parent_id === 'orchestrator'));
+      const lead = project && project.agents.find(a => a.role === 'lead' && (!a.parent_id || a.parent_id === 'orchestrator') && !a.title && !a.branch);
       return lead ? lead.id : `a new lead of ${name}`;
     };
     const projects = [...new Set(chosen.map(item => item.project))].sort();

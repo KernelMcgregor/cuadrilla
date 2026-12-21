@@ -31,6 +31,11 @@ One long-lived agent per project (role `lead`), created by the first message to 
 works in the project's main checkout, knows the codebase, splits work into tasks and starts
 its own agents. A lead is confined to its own project.
 
+A chat of the desktop app is a task with a lead of its own ([ADR 0013](adr/0013-folder-window-chat-task.md)),
+apart from the project lead. It starts without a worktree: the lead answers a question from the
+main checkout. When you ask for a change, the first worker it starts creates the task's worktree
+([workflows.md](workflows.md#worktrees)).
+
 ## Agents and roles
 
 Every agent has a role, a Markdown prompt with a few settings:

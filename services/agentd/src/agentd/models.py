@@ -69,6 +69,8 @@ class Agent:
     workflow: str | None = None
     # At a task's root: the task's estimate in USD (core/ledger.py); None: none.
     estimate_usd: float | None = None
+    # A chat's title, on its lead (core/chats.py); None: not started as a chat, nor renamed.
+    title: str | None = None
     # Not stored: what choosing the provider had to tell (a fallback, a lead that already
     # runs on another one), for the reply to the request that created or found the agent.
     provider_note: str | None = field(default=None, repr=False, compare=False)

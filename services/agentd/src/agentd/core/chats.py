@@ -1,0 +1,232 @@
+"""A project's chats, as the IDE lists them (ADR 0013): a chat is a task, that is, a lead at
+the top of its project's tree and every agent below it. The project's long-lived lead
+(dispatch.lead) is no chat, nor is a lead that works inside another one's task.
+
+A chat starts without a worktree: its lead reads the main checkout and answers a question
+there. When a change is asked for, the first worker it starts creates the task's worktree
+(task_workflow.shared_worktree), which is then the chat's."""
+
+from __future__ import annotations
+
+import re
+from typing import Any, Protocol
+
+from .. import decisions, task_workflow, workflows
+from ..errors import NeedsConfirmation, OrchestratorError
+from ..models import Agent, Project, Run
+from ..store import Store
+from ..timeline import AgentRuns
+from . import access, memories
+from .dispatch import LEAD_ROLE
+
+
+class Facade(Protocol):
+    """What these functions use of the facade (they are its methods)."""
+
+    store: Store
+
+    def project(self, name: str) -> Project: ...
+
+    def spawn(self, project_name: str, task: str, **options: Any) -> tuple[Agent, Run]: ...
+
+    def unsaved(self, agent: Agent, deadline: float | None = None) -> str | None: ...
+
+    def archive(self, agent_id: str, confirm: bool = False) -> dict[str, Any]: ...
+
+    def dev_server_stop(self, agent_id: str, name: str | None = None) -> list[dict]: ...
+
+
+WORKING, WAITING, DONE = "working", "waiting", "done"
+TITLE_CHARS = 60  # of a title made from a message
+TITLE_LIMIT = 200  # of one the owner gives
+
+
+def title_of(message: str) -> str:
+    """A chat's title from its first message: its first line with words in it, without
+    Markdown's leading marks, cut at a word."""
+    for line in message.splitlines():
+        text = " ".join(re.sub(r"^[\s#>*+\-`]+", "", line).split())
+        if re.search(r"\w", text):
+            break
+    else:
+        return "New chat"
+    if len(text) <= TITLE_CHARS:
+        return text
+    cut = text[: TITLE_CHARS - 1]
+    if text[TITLE_CHARS - 1] != " " and " " in cut:
+        cut = cut[: cut.rindex(" ")]
+    return cut.rstrip(" ,.;:") + "…"
+
+
+class _Reader:
+    """A project's agents and what tells their chats' state, each read once for a listing."""
+
+    def __init__(self, orch: Facade, project: Project) -> None:
+        self.store = orch.store
+        self.project = project
+        self.agents = self.store.list_agents(project.name)
+        self.archived = self.store.archived(project.name)
+        self.activity = self.store.last_activity()
+        self.busy = {run.agent_id for run in self.store.active_runs()}
+        # A memory card is the owner's to answer whenever: no chat waits for it.
+        self.asking = {
+            decision.agent_id
+            for decision in decisions.listing(self.store)
+            if decision.kind != memories.KIND
+        }
+        self._shared: dict[str, bool] = {}
+
+    def chats(self) -> list[Agent]:
+        ids = {agent.id for agent in self.agents}
+        return [
+            agent
+            for agent in self.agents
+            if agent.parent_id not in ids
+            and task_workflow.leads_task(agent)
+            and task_workflow.is_lead(self.store, agent)
+        ]
+
+    def team(self, lead: Agent) -> list[Agent]:
+        """Every agent below the lead, in the order they were started."""
+        below = access.descendants(self.agents, lead.id)
+        return [agent for agent in self.agents if agent.id in below]
+
+    def view(self, lead: Agent) -> dict[str, Any]:
+        team = self.team(lead)
+        ids = {lead.id, *(agent.id for agent in team)}
+        host = self._host(lead, team)
+        state = WAITING if ids & self.asking else WORKING if ids & self.busy else DONE
+        return {
+            "id": lead.id,
+            "title": lead.title or lead.name,
+            "state": state,
+            "archived": lead.id in self.archived,
+            "lead": {
+                "id": lead.id,
+                "provider": lead.provider,
+                "status": AgentRuns.read(self.store, lead.id).state()[0],
+            },
+            "workflow": lead.workflow or task_workflow.DEFAULT,
+            "branch": host.branch if host else None,
+            "worktree": host.cwd if host else None,
+            "agents": len(ids),
+            "created_at": lead.created_at,
+            "last_activity": max(self.activity.get(agent_id) or "" for agent_id in ids),
+        }
+
+    def _host(self, lead: Agent, team: list[Agent]) -> Agent | None:
+        """The agent whose worktree is the chat's: the lead, else, as the task's workers
+        choose it (task_workflow.shared_worktree), the first one of its own task that owns
+        one, an archived one last. None: there is none yet, or each worker has its own."""
+        if lead.owns_worktree:
+            return lead
+        owners = [agent for agent in team if agent.owns_worktree]
+        if not owners or not self._shares(lead.workflow or task_workflow.DEFAULT):
+            return None
+        inner = [agent for agent in team if task_workflow.is_lead(self.store, agent)]
+        others = {agent.id for agent in inner}  # a sub-lead's team is a task of its own
+        for sub in inner:
+            others |= access.descendants(self.agents, sub.id)
+        owners = [agent for agent in owners if agent.id not in others]
+        return min(owners, key=lambda agent: agent.id in self.archived, default=None)
+
+    def _shares(self, name: str) -> bool:
+        """Whether the workflow's workers share the task's worktree."""
+        if name not in self._shared:
+            try:
+                team = workflows.find(name, self.project.path).team
+            except workflows.WorkflowError:
+                team = {}
+            self._shared[name] = team.get("worktrees") == task_workflow.SHARED
+        return self._shared[name]
+
+
+def _find(orch: Facade, project_name: str, chat_id: str) -> tuple[_Reader, Agent]:
+    reader = _Reader(orch, orch.project(project_name))
+    for lead in reader.chats():
+        if lead.id == chat_id:
+            return reader, lead
+    raise OrchestratorError(f"unknown chat '{chat_id}' in project '{reader.project.name}'")
+
+
+def chat_list(orch: Facade, project_name: str, archived: bool = False) -> list[dict[str, Any]]:
+    """The project's chats, or with `archived` only the archived ones, the last active first:
+    {id, title, state, archived, lead: {id, provider, status}, workflow, branch, worktree,
+    agents, created_at, last_activity}. `id` is the lead's. `state`: `waiting` (an agent of it
+    asked the owner something, a plan review included), else `working` (a turn of it is queued
+    or running), else `done`; `lead.status` tells how the lead's last turn ended. `branch` and
+    `worktree` are null while the chat has none."""
+    project = orch.project(project_name)
+    orch.store.reconcile()
+    reader = _Reader(orch, project)
+    views = [
+        reader.view(lead) for lead in reader.chats() if (lead.id in reader.archived) == archived
+    ]
+    return sorted(views, key=lambda view: view["last_activity"], reverse=True)
+
+
+def start_chat(
+    orch: Facade,
+    project_name: str,
+    message: str,
+    *,
+    workflow: str | None = None,
+    provider: str | None = None,
+    model: str | None = None,
+    effort: str | None = None,
+) -> dict[str, Any]:
+    """Start a chat from its first message: a lead without a worktree (see the module), with
+    the project's defaults for what is not given, titled from the message. Returns {chat,
+    run_id, note}; `note`: what choosing the provider had to tell, else null."""
+    title = title_of(message)
+    lead, run = orch.spawn(
+        project_name,
+        message,
+        name=title,
+        title=title,
+        role=LEAD_ROLE,
+        worktree=False,
+        workflow=workflow,
+        provider=provider,
+        model=model,
+        effort=effort,
+    )
+    reader, found = _find(orch, project_name, lead.id)
+    return {"chat": reader.view(found), "run_id": run.id, "note": lead.provider_note}
+
+
+def rename_chat(orch: Facade, project_name: str, chat_id: str, title: Any) -> dict[str, Any]:
+    """Give the chat another title; returns the chat."""
+    given = " ".join(title.split()) if isinstance(title, str) else ""
+    if not given:
+        raise OrchestratorError("a chat's title is a text that is not empty")
+    if len(given) > TITLE_LIMIT:
+        raise OrchestratorError(f"a chat's title has at most {TITLE_LIMIT} characters")
+    _, lead = _find(orch, project_name, chat_id)
+    orch.store.set_title(lead.id, given)
+    reader, lead = _find(orch, project_name, chat_id)
+    return reader.view(lead)
+
+
+def archive_chat(
+    orch: Facade, project_name: str, chat_id: str, confirm: bool = False
+) -> dict[str, Any]:
+    """Archive the chat's lead (archive.archive: everything is kept, and a message to it brings
+    it back); refused while an agent of the chat has a turn queued or running. Work of any
+    agent of it that is not merged needs `confirm`, else NeedsConfirmation names it. The
+    other agents stay as they are, so that a chat brought back goes on in its worktree; their
+    dev servers are stopped."""
+    reader, lead = _find(orch, project_name, chat_id)
+    team = reader.team(lead)
+    if not confirm and not {lead.id, *(agent.id for agent in team)} & reader.busy:
+        held = [
+            f"{agent.id} has {unsaved}"
+            for agent in [lead, *team]
+            if agent.id not in reader.archived and (unsaved := orch.unsaved(agent))
+        ]
+        if held:
+            raise NeedsConfirmation("; ".join(held))
+    orch.archive(lead.id, confirm=True)
+    for agent in team:
+        orch.dev_server_stop(agent.id)
+    return {"archived": lead.id}
