@@ -15,7 +15,7 @@ import react from "@vitejs/plugin-react";
 import { createServer as createViteServer } from "vite";
 
 import type { PickedElement } from "../src/main/elementPick";
-import { fakeClaude, freePort, launch, repo } from "./helpers";
+import { fakeClaude, freePort, launch, openFolder, repo } from "./helpers";
 
 const PAGE =
   "<!doctype html><title>my-app</title>" +
@@ -95,6 +95,7 @@ test("picks the element clicked in the preview, mapped to its source", async () 
   const app = await launch(home, await freePort());
   try {
     const page = await app.firstWindow();
+    await openFolder(app, page, repo(home));
     const id = await page.evaluate(([worktree, url]) => window.openfleet.preview.open(worktree, url), [
       worktree,
       origin,
@@ -168,6 +169,7 @@ async function pickInFixture(tagged: boolean): Promise<{ root: string; element: 
   const app = await launch(home, await freePort());
   try {
     const page = await app.firstWindow();
+    await openFolder(app, page, repo(home));
     const id = await page.evaluate(([worktree, url]) => window.openfleet.preview.open(worktree, url), [
       root,
       origin,
@@ -220,13 +222,7 @@ test("sends the element selected to the agent whose worktree the tab shows", asy
     await expect(page.getByTestId("service-state")).toHaveAttribute("data-state", "running", {
       timeout: 60_000,
     });
-    const base = `http://127.0.0.1:${port}`;
-    const added = await fetch(`${base}/api/projects`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Origin: base },
-      body: JSON.stringify({ path, name: "my-app", provider: "claude" }),
-    });
-    expect(added.status, await added.clone().text()).toBe(200);
+    await openFolder(app, page, path);
 
     const tasks = page.getByRole("region", { name: "Tasks" });
     await expect(tasks.getByRole("region", { name: "my-app" })).toBeVisible({ timeout: 15_000 });

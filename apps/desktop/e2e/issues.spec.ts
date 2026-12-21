@@ -11,7 +11,7 @@ import { delimiter, join, resolve } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { fakeClaude, freePort, launch, repo } from "./helpers";
+import { fakeClaude, freePort, launch, openFolder, repo } from "./helpers";
 
 const RECORDED = resolve(__dirname, "../tests/fixtures/forge/github.json");
 const RECORDED_LINEAR = resolve(__dirname, "../tests/fixtures/forge/linear.json");
@@ -60,13 +60,7 @@ async function start(recorded: Record<string, unknown>) {
       timeout: 60_000,
     });
 
-    const base = `http://127.0.0.1:${port}`;
-    const added = await fetch(`${base}/api/projects`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Origin: base },
-      body: JSON.stringify({ path, name: "my-app", provider: "claude" }),
-    });
-    expect(added.status, await added.clone().text()).toBe(200);
+    await openFolder(app, page, path);
     // In the left area, open under Tasks.
     const panel = page.getByRole("region", { name: "Issues", exact: true });
     return { page, panel, prompts, close };

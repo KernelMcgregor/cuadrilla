@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 
+import type { Folder } from "../main/folders";
 import type { ReleaseStatus } from "../main/release";
 import type { ServiceState, ServiceStatus } from "../main/service";
 import type { OpenfleetApi } from "../preload";
 import { Shell } from "./layout/Shell";
+import { Welcome } from "./welcome/Welcome";
 
 declare global {
   interface Window {
@@ -19,9 +21,6 @@ const LABELS: Record<ServiceState, string> = {
   restarting: "Restarting",
   error: "Error",
 };
-
-// The layout is saved per repo. Until the app can pick a repo, every layout uses this key.
-const REPO = "default";
 
 function ServiceBar() {
   const [status, setStatus] = useState<ServiceStatus | null>(null);
@@ -101,6 +100,24 @@ function UpdateNotice() {
   );
 }
 
+/** The window's folder: undefined until the main process has said, null while it has none. */
+function useFolder(): Folder | null | undefined {
+  const [folder, setFolder] = useState<Folder | null | undefined>(undefined);
+  useEffect(() => {
+    const unsubscribe = window.openfleet.folder.onChanged(setFolder);
+    window.openfleet.folder.current().then((current) => setFolder((seen) => seen ?? current));
+    return unsubscribe;
+  }, []);
+  return folder;
+}
+
 export function App() {
-  return <Shell repo={REPO} statusBar={<ServiceBar />} />;
+  const folder = useFolder();
+  const name = folder?.name;
+  useEffect(() => {
+    document.title = name === undefined ? "openfleet" : `${name} · openfleet`;
+  }, [name]);
+  if (folder === undefined) return null;
+  if (folder === null) return <Welcome statusBar={<ServiceBar />} />;
+  return <Shell key={folder.path} folder={folder} statusBar={<ServiceBar />} />;
 }

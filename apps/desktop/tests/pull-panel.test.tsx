@@ -10,6 +10,7 @@ import { PullPanel } from "../src/renderer/pr/PullPanel";
 import { selectAgent } from "../src/renderer/session/selection";
 import type { LiveState } from "../src/renderer/tasks/state";
 import { fakeDictation } from "./fixtures/dictation";
+import { fakeFolder } from "./fixtures/folder";
 import { BRANCH, recordedView } from "./fixtures/forge";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
@@ -64,6 +65,7 @@ beforeEach(() => {
   const state: LiveState = live([LEAD, THEME]);
   call = vi.fn(async () => ({}));
   window.openfleet = {
+    folder: fakeFolder(),
     release: noRelease(),
     dictation: fakeDictation().api,
     service: { status: async () => RUNNING, onStatus: () => () => {} },
