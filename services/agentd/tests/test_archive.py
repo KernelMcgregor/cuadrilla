@@ -421,7 +421,13 @@ def test_archive_all_safe_in_a_project(
 # -- automatic archiving ----------------------------------------------------------
 
 
-def test_automatic_archiving_case_by_case(orch: Orchestrator, project: str, repo: Path) -> None:
+def test_automatic_archiving_case_by_case(
+    orch: Orchestrator, project: str, repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # This test is about the rules, so it lifts the time budget (its own tests are below):
+    # on a loaded machine the git calls of these agents can outlast it, and the agents left
+    # for the next pass would be missing.
+    monkeypatch.setattr(archiving, "AUTO_ARCHIVE_BUDGET", 600.0)
     no_worktree = orch.create_agent(project, name="plain", worktree=False)
     finished_turn(orch, no_worktree.id)
     shares = with_worktree(orch, project, repo, name="owner")
