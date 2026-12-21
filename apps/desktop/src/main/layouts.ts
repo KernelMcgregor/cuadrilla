@@ -14,8 +14,9 @@ export class LayoutStore {
   /** Saves run one after another, so the last one called is the one kept. */
   private queue: Promise<unknown> = Promise.resolve();
 
-  constructor(home: string) {
-    this.dir = join(home, "desktop", "layouts");
+  /** `folder`: under <home>/desktop; other per-repo settings keep their own (issueSource.ts). */
+  constructor(home: string, folder = "layouts") {
+    this.dir = join(home, "desktop", folder);
   }
 
   private file(repo: string): string {

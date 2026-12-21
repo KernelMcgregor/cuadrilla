@@ -78,6 +78,10 @@ describe("LinearIssueSource", () => {
     expect(await source("listBlockers").listBlockers("ENG-12")).toEqual(["ENG-8"]);
   });
 
+  it("reads the signed-in user, as issues name their assignees", async () => {
+    expect(await source("viewer").currentUser()).toEqual(DEV_ONE);
+  });
+
   it("reports a GraphQL error with Linear's message", async () => {
     const error = await source("notFound").getIssue("ENG-404").catch((e: unknown) => e);
     expect(error).toBeInstanceOf(LinearError);

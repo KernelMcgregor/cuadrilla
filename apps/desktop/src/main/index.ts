@@ -16,7 +16,9 @@ import {
 } from "./assign";
 import { cliForge, PullReader, type PullsResult } from "./forge";
 import { findProject, readGraph } from "./git";
+import { isIssueKey } from "./issueRules";
 import { IssueReader, type IssuesResult } from "./issues";
+import { envLinear, type IssueSource, IssueSourceStore } from "./issueSource";
 import { startBridge } from "./browserBridge";
 import { DictationManager, EngineStore, hintsFrom, KeyStore, type Socket } from "./dictation";
 import { findServer, LocalEngine, serverDeps } from "./whisper";
@@ -25,7 +27,7 @@ import { type CheckLogResult, PullViewReader, type PullViewResult, taskBranch } 
 import { fixSpawnHelper, terminalDeps } from "./pty";
 import { previewDeps } from "./previewViews";
 import { PreviewManager, type Rect, type Size } from "./previews";
-import { recordedForge } from "./recordedForge";
+import { recordedForge, recordedLinear } from "./recordedForge";
 import {
   type DraftDeps,
   readDraft,
@@ -316,17 +318,31 @@ async function main(): Promise<void> {
     if (found === null) return { ok: false, error: `no project ${String(project)}` };
     return pulls.read(found.path);
   });
-  // Its open issues, from the same host.
-  const issues = new IssueReader({ run: runGit, forge, now: Date.now });
+  // Its open issues, from the same host or the Linear team the project picked. The pick is kept
+  // per repo by the main process, and read here rather than taken from the renderer.
+  const linear = recordedLinear(process.env) ?? envLinear;
+  const issueSources = new IssueSourceStore(home);
+  const issues = new IssueReader({ run: runGit, forge, linear, now: Date.now });
+  ipcMain.handle("git:issueSource", async (_event, project: unknown): Promise<IssueSource> => {
+    const found = isText(project) ? findProject(liveState, project) : null;
+    if (found === null) throw new Error(`no project ${String(project)}`);
+    return issueSources.load(found.path);
+  });
+  ipcMain.handle("git:setIssueSource", async (_event, project: unknown, source: unknown) => {
+    const found = isText(project) ? findProject(liveState, project) : null;
+    if (found === null) throw new Error(`no project ${String(project)}`);
+    await issueSources.save(found.path, source);
+  });
   ipcMain.handle("git:issues", async (_event, project: unknown): Promise<IssuesResult> => {
     const found = isText(project) ? findProject(liveState, project) : null;
     if (found === null) return { ok: false, error: `no project ${String(project)}` };
-    return issues.read(found.path);
+    return issues.read(found.path, await issueSources.load(found.path));
   });
   // Assign to agent: one issue read now, then its task started as the repo's rules allow.
   const assignDeps: AssignDeps = {
     run: runGit,
     forge,
+    linear,
     now: Date.now,
     async spawn(body) {
       const reply = (await agentd.call("POST", "/api/agents", body)) as { agent_id?: unknown };
@@ -347,25 +363,26 @@ async function main(): Promise<void> {
     typeof value === "number" && Number.isInteger(value) && value > 0;
   ipcMain.handle(
     "git:issue",
-    async (_event, project: unknown, number: unknown): Promise<IssueDetailResult> => {
+    async (_event, project: unknown, key: unknown): Promise<IssueDetailResult> => {
       const found = isText(project) ? findProject(liveState, project) : null;
       if (found === null) return { ok: false, error: `no project ${String(project)}` };
-      if (!issueNumber(number)) return { ok: false, error: "git:issue needs an issue number" };
-      return readIssue(assignDeps, found.path, number);
+      if (!isIssueKey(key)) return { ok: false, error: "git:issue needs an issue key" };
+      return readIssue(assignDeps, found.path, key, await issueSources.load(found.path));
     },
   );
   ipcMain.handle(
     "git:assignIssue",
-    async (_event, project: unknown, number: unknown, fields: unknown): Promise<AssignResult> => {
+    async (_event, project: unknown, key: unknown, fields: unknown): Promise<AssignResult> => {
       const found = isText(project) ? findProject(liveState, project) : null;
       if (found === null) return { ok: false, error: `no project ${String(project)}` };
       const { task, base, workflow } = (fields ?? {}) as Record<string, unknown>;
       const textOrNull = (value: unknown) =>
         isText(value) && value.trim() !== "" ? value.trim() : null;
-      if (!issueNumber(number) || !isText(task) || task.trim() === "") {
-        return { ok: false, error: "git:assignIssue needs an issue number and a task" };
+      if (!isIssueKey(key) || !isText(task) || task.trim() === "") {
+        return { ok: false, error: "git:assignIssue needs an issue key and a task" };
       }
-      return assignIssue(assignDeps, found.path, project as string, number, {
+      const source = await issueSources.load(found.path);
+      return assignIssue(assignDeps, found.path, project as string, key, source, {
         task,
         base: textOrNull(base),
         workflow: textOrNull(workflow),

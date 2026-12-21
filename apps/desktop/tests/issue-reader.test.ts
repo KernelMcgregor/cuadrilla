@@ -1,8 +1,9 @@
 import { ForgeAuthError, type Forge, type Issue } from "@openfleet/forge";
 import { describe, expect, it, vi } from "vitest";
 
-import type { PullDeps } from "../src/main/forge";
-import { IssueReader } from "../src/main/issues";
+import { HOST_SOURCE } from "../src/main/issueSource";
+import { type IssueDeps, IssueReader } from "../src/main/issues";
+import { fakeLinear, linearIssue } from "./fixtures/linear";
 
 const REPO = { owner: "my-org", name: "my-app" };
 
@@ -59,7 +60,7 @@ function fakeForge(overrides: Partial<Forge> = {}): Forge {
   };
 }
 
-function deps(forge: Forge): PullDeps & { clock: { now: number } } {
+function deps(forge: Forge, linear = fakeLinear()): IssueDeps & { clock: { now: number } } {
   const clock = { now: 0 };
   return {
     clock,
@@ -68,6 +69,7 @@ function deps(forge: Forge): PullDeps & { clock: { now: number } } {
       return "git@github.com:my-org/my-app.git\n";
     }),
     forge: vi.fn(async () => forge),
+    linear: vi.fn(async () => linear),
     now: () => clock.now,
   };
 }
@@ -75,7 +77,7 @@ function deps(forge: Forge): PullDeps & { clock: { now: number } } {
 describe("IssueReader", () => {
   it("gives the open issues with their labels, assignees, milestone and blockers", async () => {
     const forge = fakeForge();
-    const result = await new IssueReader(deps(forge)).read("/work/my-app");
+    const result = await new IssueReader(deps(forge)).read("/work/my-app", HOST_SOURCE);
     expect(forge.listIssues).toHaveBeenCalledWith(REPO, { state: "open", limit: 100 });
     expect(result).toEqual({
       ok: true,
@@ -83,7 +85,7 @@ describe("IssueReader", () => {
       me: "dev-one",
       issues: [
         {
-          number: 12,
+          key: "12",
           title: "Issue 12",
           url: "https://github.com/my-org/my-app/issues/12",
           labels: ["bug"],
@@ -92,13 +94,13 @@ describe("IssueReader", () => {
           blockedBy: [],
         },
         {
-          number: 14,
+          key: "14",
           title: "Issue 14",
           url: "https://github.com/my-org/my-app/issues/14",
           labels: [],
           assignees: [],
           milestone: null,
-          blockedBy: [12],
+          blockedBy: ["12"],
         },
       ],
     });
@@ -109,11 +111,11 @@ describe("IssueReader", () => {
       listBlockers: vi.fn(async () => Promise.reject(new Error("boom"))),
       currentUser: vi.fn(async () => Promise.reject(new Error("boom"))),
     });
-    const result = await new IssueReader(deps(forge)).read("/work/my-app");
+    const result = await new IssueReader(deps(forge)).read("/work/my-app", HOST_SOURCE);
     expect(result.ok && result.me).toBeNull();
-    expect(result.ok && result.issues.map((i) => [i.number, i.blockedBy])).toEqual([
-      [12, null],
-      [14, null],
+    expect(result.ok && result.issues.map((i) => [i.key, i.blockedBy])).toEqual([
+      ["12", null],
+      ["14", null],
     ]);
   });
 
@@ -121,19 +123,19 @@ describe("IssueReader", () => {
     const forge = fakeForge();
     const d = deps(forge);
     const reader = new IssueReader(d);
-    await reader.read("/work/my-app");
+    await reader.read("/work/my-app", HOST_SOURCE);
     d.clock.now = 59_000;
-    await reader.read("/work/my-app");
+    await reader.read("/work/my-app", HOST_SOURCE);
     expect(forge.listIssues).toHaveBeenCalledTimes(1);
     d.clock.now = 61_000;
-    await reader.read("/work/my-app");
+    await reader.read("/work/my-app", HOST_SOURCE);
     expect(forge.listIssues).toHaveBeenCalledTimes(2);
   });
 
   it("says when there is no origin remote", async () => {
     const d = deps(fakeForge());
     d.run = vi.fn(async () => Promise.reject(new Error("git remote failed")));
-    expect(await new IssueReader(d).read("/work/my-app")).toEqual({
+    expect(await new IssueReader(d).read("/work/my-app", HOST_SOURCE)).toEqual({
       ok: false,
       error: "The repo has no origin remote, so it has no issues to show.",
     });
@@ -143,16 +145,84 @@ describe("IssueReader", () => {
     const signIn = fakeForge({
       listIssues: vi.fn(async () => Promise.reject(new ForgeAuthError("Run gh auth login."))),
     });
-    expect(await new IssueReader(deps(signIn)).read("/work/my-app")).toEqual({
+    expect(await new IssueReader(deps(signIn)).read("/work/my-app", HOST_SOURCE)).toEqual({
       ok: false,
       error: "Run gh auth login.",
     });
     const failing = fakeForge({
       listIssues: vi.fn(async () => Promise.reject(new Error("500 token=placeholder"))),
     });
-    expect(await new IssueReader(deps(failing)).read("/work/my-app")).toEqual({
+    expect(await new IssueReader(deps(failing)).read("/work/my-app", HOST_SOURCE)).toEqual({
       ok: false,
       error: "Couldn't read the issues from github.com.",
+    });
+  });
+});
+
+describe("IssueReader with a Linear team", () => {
+  const ENG = { kind: "linear", team: "ENG" } as const;
+
+  it("gives the team's open issues by identifier, and never asks git or the host", async () => {
+    const linear = fakeLinear();
+    const d = deps(fakeForge(), linear);
+    const result = await new IssueReader(d).read("/work/my-app", ENG);
+    expect(linear.listIssues).toHaveBeenCalledWith("ENG", { state: "open", limit: 100 });
+    expect(result).toEqual({
+      ok: true,
+      host: "linear.app",
+      me: "dev-one",
+      issues: [
+        {
+          key: "ENG-12",
+          title: "Issue ENG-12",
+          url: "https://linear.app/my-team/issue/ENG-12",
+          labels: ["bug"],
+          assignees: ["dev-one"],
+          milestone: "v1.0",
+          blockedBy: [],
+        },
+        expect.objectContaining({ key: "ENG-14", blockedBy: ["ENG-12"] }),
+      ],
+    });
+    expect(d.run).not.toHaveBeenCalled();
+    expect(d.forge).not.toHaveBeenCalled();
+  });
+
+  it("keeps the repo's host and the team apart in the cache", async () => {
+    const forge = fakeForge();
+    const linear = fakeLinear();
+    const reader = new IssueReader(deps(forge, linear));
+    await reader.read("/work/my-app", HOST_SOURCE);
+    const fromLinear = await reader.read("/work/my-app", ENG);
+    expect(fromLinear.ok && fromLinear.host).toBe("linear.app");
+    expect(forge.listIssues).toHaveBeenCalledTimes(1);
+    expect(linear.listIssues).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps an issue whose blockers can't be read", async () => {
+    const linear = fakeLinear({
+      listIssues: vi.fn(async () => [linearIssue("ENG-12")]),
+      listBlockers: vi.fn(async () => Promise.reject(new Error("boom"))),
+      currentUser: vi.fn(async () => Promise.reject(new Error("boom"))),
+    });
+    const result = await new IssueReader(deps(fakeForge(), linear)).read("/work/my-app", ENG);
+    expect(result.ok && result.me).toBeNull();
+    expect(result.ok && result.issues.map((i) => [i.key, i.blockedBy])).toEqual([["ENG-12", null]]);
+  });
+
+  it("asks for a key when there is none, and never passes on Linear's own error text", async () => {
+    const noKey = deps(fakeForge());
+    noKey.linear = vi.fn(async () => Promise.reject(new ForgeAuthError("Set LINEAR_API_KEY.")));
+    expect(await new IssueReader(noKey).read("/work/my-app", ENG)).toEqual({
+      ok: false,
+      error: "Set LINEAR_API_KEY.",
+    });
+    const failing = fakeLinear({
+      listIssues: vi.fn(async () => Promise.reject(new Error("Linear ListIssues: lin_api_x"))),
+    });
+    expect(await new IssueReader(deps(fakeForge(), failing)).read("/work/my-app", ENG)).toEqual({
+      ok: false,
+      error: "Couldn't read team ENG's issues from Linear.",
     });
   });
 });

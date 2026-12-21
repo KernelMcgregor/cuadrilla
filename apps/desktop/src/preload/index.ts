@@ -12,7 +12,9 @@ import type { PickedElement } from "../main/elementPick";
 import type { PullsResult } from "../main/forge";
 import type { CheckLogResult, PullViewResult } from "../main/pullView";
 import type { GitGraph } from "../main/git";
+import type { IssueKey } from "../main/issueRules";
 import type { IssuesResult } from "../main/issues";
+import type { IssueSource } from "../main/issueSource";
 import type { PreviewLog } from "../main/previewLog";
 import type { PreviewTab, Rect, Size } from "../main/previews";
 import type {
@@ -84,14 +86,20 @@ const api = {
     },
     /** The project's open pull requests, or why they can't be read (no remote, no sign-in). */
     pulls: (project: string): Promise<PullsResult> => ipcRenderer.invoke("git:pulls", project),
+    /** Where the project's issues come from: its repo's host, or a Linear team. */
+    issueSource: (project: string): Promise<IssueSource> =>
+      ipcRenderer.invoke("git:issueSource", project),
+    /** Keep where the project's issues come from. */
+    setIssueSource: (project: string, source: IssueSource): Promise<void> =>
+      ipcRenderer.invoke("git:setIssueSource", project, source),
     /** The project's open issues, or why they can't be read (no remote, no sign-in). */
     issues: (project: string): Promise<IssuesResult> => ipcRenderer.invoke("git:issues", project),
     /** One issue read now, with its text and whether an agent may take it. */
-    issue: (project: string, number: number): Promise<IssueDetailResult> =>
-      ipcRenderer.invoke("git:issue", project, number),
+    issue: (project: string, key: IssueKey): Promise<IssueDetailResult> =>
+      ipcRenderer.invoke("git:issue", project, key),
     /** Start the issue's task, if the repo's rules allow it, and mark the issue as taken. */
-    assignIssue: (project: string, number: number, fields: AssignFields): Promise<AssignResult> =>
-      ipcRenderer.invoke("git:assignIssue", project, number, fields),
+    assignIssue: (project: string, key: IssueKey, fields: AssignFields): Promise<AssignResult> =>
+      ipcRenderer.invoke("git:assignIssue", project, key, fields),
     /** The project's open pull requests that wait for the user's review, or why not. */
     reviewRequests: (project: string): Promise<ReviewRequestsResult> =>
       ipcRenderer.invoke("git:reviewRequests", project),

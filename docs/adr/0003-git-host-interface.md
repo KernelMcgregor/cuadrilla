@@ -50,7 +50,9 @@ openfleet only reads from it. So it gets its own `LinearIssueSource`: it lists, 
 blockers, and returns the host-neutral issue shape with `identifier` in place of `number`. It
 uses GraphQL through a small `fetch` client, like GitLab. Linear has no CLI sign-in, so the key
 is a personal API key from `LINEAR_API_KEY`. Linear's agent mode needs a public webhook and
-stays out of scope.
+stays out of scope. In the desktop app (#299), a project picks a Linear team as its issue
+source; an issue's key is then its identifier, and Assign to agent skips the label and comment
+it writes on a repo host's issue.
 
 ## Consequences
 

@@ -9,6 +9,12 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 ### Added
 
+- Linear issues in the desktop app's Issues panel. A project can take its issues from a Linear
+  team (**Issues from** › **Linear**, with the key in `LINEAR_API_KEY`). The panel lists the
+  team's open issues as `ENG-123`, with the same filters, and **Assign to agent** starts their
+  tasks under the same rules. Linear is only read: nothing is labelled or commented there
+  ([apps/desktop](apps/desktop/README.md#issues-from-linear)).
+
 - Plan review in the desktop app. **Review plan** in the Inbox opens the plan in a Plan review
   tab, rendered as Markdown under its heading. Comment on any line and send the comments back
   with **Keep planning**, edit the plan and **Approve with my edits**, or **Approve** it.

@@ -25,7 +25,8 @@ app's main process.
 - `src/linear/`: `LinearIssueSource`, a read-only source of issues for Assign to agent, over
   Linear's GraphQL API through a small `fetch` client. It is not a `Forge`: Linear issues belong
   to a team, not a repository, and are named by identifiers such as `ENG-123`. It lists a team's
-  issues, gets one, and lists its open blockers. Linear marks integrations as apps, and those
+  issues, gets one, lists its open blockers, and reads the key's user (`currentUser`), named as
+  assignees are. Linear marks integrations as apps, and those
   are its bots. `LinearIssueSource.fromEnv()` reads a personal API key from `LINEAR_API_KEY`.
 
 Adapter tests answer every request from recordings in

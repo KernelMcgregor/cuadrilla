@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import type { IssueDetail } from "../../main/assign";
+import { issueLabel } from "../../main/issueRules";
 import { Dictation } from "../dictation/Dictation";
 import { issueTask } from "../issues/task";
 import { asWorkflowList } from "../workflows/workflows";
@@ -76,7 +77,7 @@ export function NewTaskDialog({
     setError(null);
     try {
       if (from) {
-        const result = await window.openfleet.git.assignIssue(project, from.issue.number, {
+        const result = await window.openfleet.git.assignIssue(project, from.issue.key, {
           task: task.trim(),
           base: base.trim() || null,
           workflow: workflow || null,
@@ -147,7 +148,7 @@ export function NewTaskDialog({
           )}
           {from && (
             <p className="from-issue">
-              From issue #{from.issue.number}: {from.issue.title}
+              From issue {issueLabel(from.issue.key)}: {from.issue.title}
             </p>
           )}
           {refusal !== null && (

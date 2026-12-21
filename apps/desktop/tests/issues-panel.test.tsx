@@ -30,7 +30,7 @@ const RUNNING: ServiceStatus = {
 
 function issue(number: number, fields: Partial<IssueSummary> = {}): IssueSummary {
   return {
-    number,
+    key: String(number),
     title: `Issue ${number}`,
     url: `https://github.com/my-org/my-app/issues/${number}`,
     labels: [],
@@ -47,7 +47,7 @@ const ISSUES: IssuesResult = {
   me: "dev-one",
   issues: [
     issue(12, { title: "Login fails", milestone: "v1.0", labels: ["bug"], assignees: ["dev-one"] }),
-    issue(14, { title: "Dark theme", milestone: "v1.0", blockedBy: [12] }),
+    issue(14, { title: "Dark theme", milestone: "v1.0", blockedBy: ["12"] }),
     issue(15, { title: "Flaky test", labels: ["bug"] }),
   ],
 };
@@ -172,11 +172,12 @@ describe("IssuesPanel", () => {
       async (): Promise<IssueDetailResult> => ({
         ok: true,
         issue: {
-          number: 15,
+          key: "15",
           title: "Flaky test",
           body: "Fails one run in ten.",
           url: "https://github.com/my-org/my-app/issues/15",
           refusal: null,
+          readOnly: false,
         },
       }),
     );
@@ -187,7 +188,7 @@ describe("IssuesPanel", () => {
     expect(within(login).queryByRole("button", { name: "Assign to agent" })).toBeNull();
     const flaky = screen.getByRole("listitem", { name: "#15 Flaky test" });
     await userEvent.click(within(flaky).getByRole("button", { name: "Assign to agent" }));
-    expect(readIssue).toHaveBeenCalledWith("my-app", 15);
+    expect(readIssue).toHaveBeenCalledWith("my-app", "15");
     const dialog = await screen.findByRole("dialog", { name: "New task" });
     expect(within(dialog).getByText("From issue #15: Flaky test")).toBeTruthy();
   });
@@ -219,5 +220,108 @@ describe("IssuesPanel", () => {
     await screen.findByRole("region", { name: "v1.0" });
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Project" }), "other-app");
     await waitFor(() => expect(readIssues).toHaveBeenLastCalledWith("other-app"));
+  });
+});
+
+describe("IssuesPanel with a Linear team", () => {
+  const LINEAR: IssuesResult = {
+    ok: true,
+    host: "linear.app",
+    me: "dev-one",
+    issues: [
+      {
+        key: "ENG-12",
+        title: "Login fails",
+        url: "https://linear.app/my-team/issue/ENG-12",
+        labels: [],
+        assignees: [],
+        milestone: null,
+        blockedBy: [],
+      },
+      {
+        key: "ENG-14",
+        title: "Dark theme",
+        url: "https://linear.app/my-team/issue/ENG-14",
+        labels: [],
+        assignees: [],
+        milestone: null,
+        blockedBy: ["ENG-12"],
+      },
+    ],
+  };
+
+  it("shows the team's issues by identifier, with an issue-ENG-12 lead as its task", async () => {
+    window.openfleet.git.issueSource = async () => ({ kind: "linear", team: "ENG" });
+    readIssues.mockResolvedValue(LINEAR);
+    const lead = agent("issue-eng-12-1a2b", { name: "issue-ENG-12", role: "lead" });
+    show(live([lead]));
+    const login = await screen.findByRole("listitem", { name: "ENG-12 Login fails" });
+    expect(within(login).getByRole("button", { name: "Open issue-ENG-12's session" })).toBeTruthy();
+    const theme = screen.getByRole("listitem", { name: "ENG-14 Dark theme" });
+    expect(within(theme).getByText("Blocked by ENG-12")).toBeTruthy();
+    expect((screen.getByRole("combobox", { name: "Issues from" }) as HTMLSelectElement).value).toBe(
+      "linear",
+    );
+    expect((screen.getByRole("textbox", { name: "Team" }) as HTMLInputElement).value).toBe("ENG");
+  });
+
+  it("keeps a Linear team for the project, then reads the issues again", async () => {
+    const setIssueSource = vi.fn(async () => {});
+    window.openfleet.git.setIssueSource = setIssueSource;
+    show(live([]));
+    await screen.findByRole("region", { name: "v1.0" });
+    readIssues.mockResolvedValue(LINEAR);
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Issues from" }), "linear");
+    // Choosing Linear keeps nothing until there is a team.
+    expect(setIssueSource).not.toHaveBeenCalled();
+    await userEvent.type(screen.getByRole("textbox", { name: "Team" }), "eng");
+    await userEvent.click(screen.getByRole("button", { name: "Use team" }));
+    expect(setIssueSource).toHaveBeenCalledWith("my-app", { kind: "linear", team: "ENG" });
+    expect(await screen.findByRole("listitem", { name: "ENG-12 Login fails" })).toBeTruthy();
+    expect(readIssues).toHaveBeenCalledTimes(2);
+
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Issues from" }), "host");
+    expect(setIssueSource).toHaveBeenLastCalledWith("my-app", { kind: "host" });
+  });
+
+  it("says when a team key isn't one, and keeps nothing", async () => {
+    const setIssueSource = vi.fn(async () => {});
+    window.openfleet.git.setIssueSource = setIssueSource;
+    show(live([]));
+    await userEvent.selectOptions(
+      await screen.findByRole("combobox", { name: "Issues from" }),
+      "linear",
+    );
+    await userEvent.type(screen.getByRole("textbox", { name: "Team" }), "my team");
+    await userEvent.click(screen.getByRole("button", { name: "Use team" }));
+    expect((await screen.findByRole("status")).textContent).toBe(
+      "MY TEAM isn't a Linear team key, such as ENG.",
+    );
+    expect(setIssueSource).not.toHaveBeenCalled();
+  });
+
+  it("assigns a Linear issue by its identifier", async () => {
+    window.openfleet.git.issueSource = async () => ({ kind: "linear", team: "ENG" });
+    readIssues.mockResolvedValue(LINEAR);
+    const readIssue = vi.fn(
+      async (): Promise<IssueDetailResult> => ({
+        ok: true,
+        issue: {
+          key: "ENG-12",
+          title: "Login fails",
+          body: "Steps.",
+          url: "https://linear.app/my-team/issue/ENG-12",
+          refusal: null,
+          readOnly: true,
+        },
+      }),
+    );
+    window.openfleet.git.issue = readIssue;
+    show(live([]));
+    const login = await screen.findByRole("listitem", { name: "ENG-12 Login fails" });
+    await userEvent.click(within(login).getByRole("button", { name: "Assign to agent" }));
+    expect(readIssue).toHaveBeenCalledWith("my-app", "ENG-12");
+    const dialog = await screen.findByRole("dialog", { name: "New task" });
+    expect(within(dialog).getByText("From issue ENG-12: Login fails")).toBeTruthy();
   });
 });
