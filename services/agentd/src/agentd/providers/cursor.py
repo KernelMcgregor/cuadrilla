@@ -153,7 +153,8 @@ def _lookup_models() -> kit.Models:
 
 
 def headless_marker() -> Path:
-    """Exists from a turn that found headless mode turned off until one that starts."""
+    """Exists from a turn that found headless mode turned off until one that starts.
+    One for the home, whatever the agent: the login is the user's, and so is its team."""
     return config.private_dir() / "cursor-headless-off"
 
 

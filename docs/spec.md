@@ -68,5 +68,5 @@ version of the product. The detailed plan is the
 ## Starting point
 
 The code started from Spartito (see `NOTICE`): a Python 3.14 orchestrator that runs Claude Code,
-Codex and OpenCode agents headless, each turn as its own process, with state in SQLite and a web
+Codex, OpenCode and Cursor agents headless, each turn as its own process, with state in SQLite and a web
 dashboard. openfleet is a standalone project and does not track Spartito.
