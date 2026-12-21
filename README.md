@@ -2,8 +2,8 @@
 
 openfleet (a working name) is an agent-first IDE: you direct teams of Claude coding agents that
 talk to each other, with Git, terminals, a browser preview and memory built around them. The
-product is described in [docs/spec.md](https://github.com/foszto/spartito/blob/master/docs/spec.md) and the order of work in
-[docs/build-plan.md](https://github.com/foszto/spartito/blob/master/docs/build-plan.md). Its agent service started from the code of Spartito
+product is described in [docs/spec.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/spec.md) and the order of work in
+[docs/build-plan.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/build-plan.md). Its agent service started from the code of Spartito
 (MIT, see `NOTICE`).
 
 What runs today is that service: it runs Claude Code, Codex and OpenCode agents headless and in
@@ -22,7 +22,7 @@ you ── orchestrator (Maestro)
 The command is `openfleet`; the Python package and its distribution are `agentd`
 (`services/agentd`). The internal names stay as they were: the `orch` MCP server and its tools,
 the `ORCH_*` variables, `~/.orchestrator`, `orch.db` and the agents' `orch/` branches
-([ADR 0004](https://github.com/foszto/spartito/blob/master/docs/adr/0004-working-name.md)).
+([ADR 0004](https://github.com/KernelMcgregor/openfleet/blob/main/docs/adr/0004-working-name.md)).
 
 ## Features
 
@@ -47,14 +47,14 @@ the `ORCH_*` variables, `~/.orchestrator`, `orch.db` and the agents' `orch/` bra
 
 ## Requirements
 
-- macOS or Linux (see [Platform support](https://github.com/foszto/spartito#platform-support)).
+- macOS or Linux (see [Platform support](https://github.com/KernelMcgregor/openfleet#platform-support)).
 - Python 3.14 and [uv](https://docs.astral.sh/uv/).
 - `git`.
 - At least one of the three supported CLIs, installed and logged in: `claude` (Claude Code),
   `codex` (Codex) or `opencode` (OpenCode, 2.2.3 or later). `openfleet providers` shows which of them this machine can run; new projects
   and agents, the orchestrator agent included, get an available one, and a provider can be
   chosen per project and per agent. `openfleet chat` needs `claude`. Details:
-  [docs/providers.md](https://github.com/foszto/spartito/blob/master/docs/providers.md).
+  [docs/providers.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/providers.md).
 
 ## Installation
 
@@ -68,15 +68,15 @@ openfleet --help
 
 The extras bring the native window of `openfleet app` (`app`) and the macOS menu-bar item
 (`menubar`; nothing on Linux). On Linux, `app` pulls in PyQt6, which is GPL-3.0-only: see
-[docs/desktop.md](https://github.com/foszto/spartito/blob/master/docs/desktop.md#optional-dependencies). `--python 3.14` picks the Python
+[docs/desktop.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/desktop.md#optional-dependencies). `--python 3.14` picks the Python
 the package needs even when uv's default is older; uv downloads it if it is missing.
 
 Without the extras (`--editable .`), `openfleet app` opens a browser window, and on macOS
 notifications do not come from openfleet itself. Remove the install with
 `uv tool uninstall agentd`. To run the checkout without installing it, see
-[Development](https://github.com/foszto/spartito#development).
+[Development](https://github.com/KernelMcgregor/openfleet#development).
 Installed under an earlier name (the command `spartito` or older)? See
-[Upgrading to the distribution name `agentd`](https://github.com/foszto/spartito/blob/master/docs/usage.md#upgrading-to-the-distribution-name-agentd).
+[Upgrading to the distribution name `agentd`](https://github.com/KernelMcgregor/openfleet/blob/main/docs/usage.md#upgrading-to-the-distribution-name-agentd).
 
 openfleet keeps its state in `~/.orchestrator/`. Set `ORCH_HOME` to use another directory.
 
@@ -84,8 +84,8 @@ openfleet keeps its state in `~/.orchestrator/`. Set `ORCH_HOME` to use another 
 `openfleet upgrade` prepares an upgrade: it backs the state up, prints the commands for your
 install (for the install above: `git pull` in the checkout, then the same `uv tool install`
 line) and what to restart afterwards. openfleet makes no network request on its own. The steps:
-[docs/usage.md](https://github.com/foszto/spartito/blob/master/docs/usage.md#upgrading).
-What each release changed: [CHANGELOG.md](https://github.com/foszto/spartito/blob/master/CHANGELOG.md).
+[docs/usage.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/usage.md#upgrading).
+What each release changed: [CHANGELOG.md](https://github.com/KernelMcgregor/openfleet/blob/main/CHANGELOG.md).
 
 ## Quick start
 
@@ -113,8 +113,8 @@ notifications come from openfleet, and a click opens the agent or decision (macO
 openfleet is allowed to notify; Linux: with libnotify 0.7.10 or later). Both are undone with
 `openfleet service uninstall` and `openfleet app uninstall`. The dashboard has no login: keep it
 on the loopback address (the default), as anyone who can reach it controls agents that run
-code ([docs/usage.md](https://github.com/foszto/spartito/blob/master/docs/usage.md#dashboard)). Details per platform:
-[docs/desktop.md](https://github.com/foszto/spartito/blob/master/docs/desktop.md).
+code ([docs/usage.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/usage.md#dashboard)). Details per platform:
+[docs/desktop.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/desktop.md).
 
 Without the service or the window (or where no window is available): `openfleet web` serves
 the dashboard at `http://127.0.0.1:8787` until Ctrl-C; open it in a browser.
@@ -157,31 +157,31 @@ agent's worktree and records its output as events. The orchestrator and the proj
 get the `orch` MCP tools to start agents, wait for them, keep the task board and ask you for
 decisions; when an agent and its sub-agents are done, their parent receives their answers in
 an automatic notification turn. The command line, the dashboard, the desktop window and the
-MCP tools are views on the same database. More: [docs/concepts.md](https://github.com/foszto/spartito/blob/master/docs/concepts.md),
-[docs/architecture.md](https://github.com/foszto/spartito/blob/master/docs/architecture.md).
+MCP tools are views on the same database. More: [docs/concepts.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/concepts.md),
+[docs/architecture.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/architecture.md).
 
 ## Documentation
 
-- [docs/concepts.md](https://github.com/foszto/spartito/blob/master/docs/concepts.md): orchestrator, leads, roles, worktrees, turns, results.
-- [docs/usage.md](https://github.com/foszto/spartito/blob/master/docs/usage.md): every command and option, and the dashboard.
-- [docs/agents.md](https://github.com/foszto/spartito/blob/master/docs/agents.md): MCP tools, queue, dependencies, notifications, decisions, archiving, compaction, cost.
-- [docs/configuration.md](https://github.com/foszto/spartito/blob/master/docs/configuration.md): model and effort, settings, loadout, roles, providers, files.
-- [docs/providers.md](https://github.com/foszto/spartito/blob/master/docs/providers.md): the supported harnesses, which are available, how a provider is chosen, moving an agent.
-- [docs/board.md](https://github.com/foszto/spartito/blob/master/docs/board.md): the task board across projects.
-- [docs/desktop.md](https://github.com/foszto/spartito/blob/master/docs/desktop.md): background service, installable page, notifications, `openfleet app`, menu bar.
-- [docs/desktop-checklist.md](https://github.com/foszto/spartito/blob/master/docs/desktop-checklist.md): manual checks of the desktop app.
-- [docs/architecture.md](https://github.com/foszto/spartito/blob/master/docs/architecture.md): how it works at run time, limitations, code layout.
-- [docs/releasing.md](https://github.com/foszto/spartito/blob/master/docs/releasing.md): the version, publishing to PyPI, the release workflow.
-- [CONTRIBUTING.md](https://github.com/foszto/spartito/blob/master/CONTRIBUTING.md): setup, checks, conventions, pull requests, bug reports.
-- [ROADMAP.md](https://github.com/foszto/spartito/blob/master/ROADMAP.md): where openfleet is heading, in phases, with the open questions.
+- [docs/concepts.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/concepts.md): orchestrator, leads, roles, worktrees, turns, results.
+- [docs/usage.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/usage.md): every command and option, and the dashboard.
+- [docs/agents.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/agents.md): MCP tools, queue, dependencies, notifications, decisions, archiving, compaction, cost.
+- [docs/configuration.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/configuration.md): model and effort, settings, loadout, roles, providers, files.
+- [docs/providers.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/providers.md): the supported harnesses, which are available, how a provider is chosen, moving an agent.
+- [docs/board.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/board.md): the task board across projects.
+- [docs/desktop.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/desktop.md): background service, installable page, notifications, `openfleet app`, menu bar.
+- [docs/desktop-checklist.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/desktop-checklist.md): manual checks of the desktop app.
+- [docs/architecture.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/architecture.md): how it works at run time, limitations, code layout.
+- [docs/releasing.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/releasing.md): the version, publishing to PyPI, the release workflow.
+- [CONTRIBUTING.md](https://github.com/KernelMcgregor/openfleet/blob/main/CONTRIBUTING.md): setup, checks, conventions, pull requests, bug reports.
+- [ROADMAP.md](https://github.com/KernelMcgregor/openfleet/blob/main/ROADMAP.md): where openfleet is heading, in phases, with the open questions.
 
 ## Platform support
 
 Developed and used on macOS; Linux is supported, with parts not yet tested on a real machine;
 Windows is not supported (process handling relies on POSIX process groups and sessions).
 Details and other limitations:
-[docs/architecture.md](https://github.com/foszto/spartito/blob/master/docs/architecture.md#platform-support-and-limitations); the desktop
-features per platform: [docs/desktop.md](https://github.com/foszto/spartito/blob/master/docs/desktop.md#platform-support).
+[docs/architecture.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/architecture.md#platform-support-and-limitations); the desktop
+features per platform: [docs/desktop.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/desktop.md#platform-support).
 
 ## Development
 
@@ -204,8 +204,8 @@ node --check src/agentd/web/static/app.js
 ```
 
 How to contribute, the checks a change must pass and how to report a bug:
-[CONTRIBUTING.md](https://github.com/foszto/spartito/blob/master/CONTRIBUTING.md).
+[CONTRIBUTING.md](https://github.com/KernelMcgregor/openfleet/blob/main/CONTRIBUTING.md).
 
 ## License
 
-MIT, see [LICENSE](https://github.com/foszto/spartito/blob/master/LICENSE).
+MIT, see [LICENSE](https://github.com/KernelMcgregor/openfleet/blob/main/LICENSE).

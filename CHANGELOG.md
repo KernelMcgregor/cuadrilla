@@ -3,7 +3,7 @@
 The changes of each release of openfleet (before the rename, of Spartito) that matter to the
 people who use it. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); how the version number is chosen is
-in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/releasing.md#the-version).
+in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/docs/releasing.md#the-version).
 
 ## [Unreleased]
 
@@ -660,6 +660,6 @@ in the [versioning rule](https://github.com/foszto/spartito/blob/master/docs/rel
 
 - The first public release, on PyPI as `spartito`.
 
-[Unreleased]: https://github.com/foszto/spartito/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/KernelMcgregor/openfleet/commits/main
 [0.2.0]: https://github.com/foszto/spartito/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/foszto/spartito/releases/tag/v0.1.0
