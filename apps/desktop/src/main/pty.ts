@@ -12,7 +12,12 @@ import type { TerminalDeps } from "./terminals";
  *  failed". Give it back before the first terminal. */
 export function fixSpawnHelper(): void {
   if (process.platform !== "darwin") return;
-  const root = dirname(require.resolve("node-pty/package.json"));
+  // In the packaged app node-pty's files are outside the asar archive (electron-builder.yml),
+  // and its spawn-helper is fixed when the app is built (scripts/after-pack.mjs).
+  const root = dirname(require.resolve("node-pty/package.json")).replace(
+    /app\.asar(?!\.unpacked)/,
+    "app.asar.unpacked",
+  );
   for (const dir of [`prebuilds/darwin-${process.arch}`, "build/Release"]) {
     const helper = join(root, dir, "spawn-helper");
     if (!existsSync(helper)) continue;

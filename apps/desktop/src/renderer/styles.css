@@ -569,6 +569,7 @@ button {
 }
 
 .checking,
+.setup,
 .starting,
 .restarting {
   color: var(--busy);

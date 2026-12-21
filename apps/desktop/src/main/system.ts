@@ -4,10 +4,12 @@
 import { execFile, spawn as spawnProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, realpathSync } from "node:fs";
+import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import type { AgentdDeps } from "./agentd";
+import type { SetupDeps } from "./bundle";
 import type { GitRunner } from "./git";
 import { READ_LIMIT, type ReleaseDeps } from "./release";
 import type { Child, Deps, SpawnSpec } from "./service";
@@ -119,6 +121,62 @@ export const releaseDeps: ReleaseDeps = {
         return Buffer.concat(chunks).subarray(0, READ_LIMIT + 1).toString("utf8");
       },
     };
+  },
+};
+
+/** Files and uv for the packaged app's setup (bundle.ts). The output kept is the last 64 KB. */
+export const setupDeps: SetupDeps = {
+  async readFile(path) {
+    try {
+      return await readFile(path, "utf8");
+    } catch {
+      return null;
+    }
+  },
+  async writeFile(path, text) {
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, text);
+  },
+  async exists(path) {
+    try {
+      await access(path);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  run(spec) {
+    return new Promise((resolve) => {
+      let output = "";
+      const keep = (chunk: Buffer) => {
+        output = (output + chunk.toString("utf8")).slice(-65_536);
+      };
+      const proc = spawnProcess(spec.command, spec.args, {
+        cwd: spec.cwd,
+        env: spec.env,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      proc.stdout.on("data", keep);
+      proc.stderr.on("data", keep);
+      let timedOut = false;
+      const timer = setTimeout(() => {
+        timedOut = true;
+        proc.kill("SIGKILL");
+      }, spec.timeoutMs);
+      proc.on("error", (error) => {
+        clearTimeout(timer);
+        resolve({ code: null, output: `${output}\n${error.message}` });
+      });
+      proc.on("close", (code) => {
+        clearTimeout(timer);
+        const minutes = Math.round(spec.timeoutMs / 60_000);
+        resolve(
+          timedOut
+            ? { code: null, output: `${output}\ntimed out after ${minutes} minutes` }
+            : { code, output },
+        );
+      });
+    });
   },
 };
 

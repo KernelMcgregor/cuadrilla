@@ -146,6 +146,18 @@ def version_info() -> dict[str, Any]:
     return {"version": __version__, "label": found.label, **asdict(found)}
 
 
+def in_app_bundle(source: str) -> bool:
+    """Whether a package was installed from the service inside a macOS app's bundle, as the
+    packaged app installs it: `<name>.app/Contents/Resources/agentd`."""
+    path = file_path(source)
+    parts = Path(path).parts if path else ()
+    return (
+        len(parts) >= 4
+        and parts[-4].endswith(".app")
+        and parts[-3:] == ("Contents", "Resources", "agentd")
+    )
+
+
 def requirement(extras: tuple[str, ...], base: str = DISTRIBUTION) -> str:
     return f"'{base}[{','.join(extras)}]'" if extras else base
 
@@ -184,6 +196,12 @@ def commands(found: Install) -> tuple[list[str], list[str]]:
         )
         return [where, update, install], [
             f"with the extras you installed, for example `-e '.[{EXTRAS}]'`"
+        ]
+    if found.kind == "package" and found.source and in_app_bundle(found.source):
+        # The packaged app's own environment (apps/desktop/src/main/bundle.ts).
+        return [], [
+            f"part of {config.PROJECT_NAME}.app: download the new version from {RELEASES} and"
+            " replace the app; its next launch sets the service up again"
         ]
     if found.kind == "package" and found.source:
         return [], [

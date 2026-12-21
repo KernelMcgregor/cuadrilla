@@ -9,6 +9,12 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 ### Added
 
+- openfleet as a Mac application. `pnpm package` builds `openfleet.app` and a `.dmg`, unsigned
+  for now. The app carries the service and uv; its first launch installs Python 3.14 and the
+  service into `~/Library/Application Support/openfleet/`, and it then runs with the real home
+  and port 8787 without a terminal. `openfleet upgrade` in the app's environment says to
+  replace the app ([README](README.md#the-mac-app), [apps/desktop](apps/desktop/README.md#packaging)).
+
 - The desktop app says when a newer release of openfleet is out: the status bar links to the
   release's page, and **openfleet › Check for Updates…** asks any time. The packaged app asks
   GitHub once at launch (`OPENFLEET_UPDATE_CHECK=off` turns that off); nothing is downloaded

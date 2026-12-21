@@ -4,8 +4,7 @@ openfleet ships as a Mac application, `openfleet.app`, attached to a
 [GitHub Release](https://github.com/KernelMcgregor/openfleet/releases) of this repository
 ([#83](https://github.com/KernelMcgregor/openfleet/issues/83)). It is not published on PyPI
 or any other package index: the distribution's name, `agentd`, is not this project's there.
-Building the app is [#340](https://github.com/KernelMcgregor/openfleet/issues/340); until it
-lands, a release is a tag and its notes.
+`pnpm package` builds the app ([apps/desktop](../apps/desktop/README.md#packaging)).
 
 - [The version](#the-version)
 - [Cutting a release](#cutting-a-release)
@@ -51,7 +50,9 @@ under its own version.
    - update the link references at the end of the file: `[Unreleased]` compares
      `v<version>...HEAD`, and a new `[<version>]` compares the previous tag with `v<version>`;
    - bump the version with `uv version <new>` ([The version](#the-version));
-   - commit `CHANGELOG.md`, `services/agentd/pyproject.toml` and `services/agentd/uv.lock`, and open the pull request.
+   - set the same version in `apps/desktop/package.json`;
+   - commit `CHANGELOG.md`, `services/agentd/pyproject.toml`, `services/agentd/uv.lock` and
+     `apps/desktop/package.json`, and open the pull request.
 
    Like every change, it reaches `main` once its CI run is green
    ([CONTRIBUTING.md](../CONTRIBUTING.md#git-and-pull-requests)). The tests check that
@@ -68,18 +69,28 @@ under its own version.
    git push origin v0.2.0
    ```
 
-3. **The GitHub Release**, titled `openfleet <version>`, with the changelog's section as its
+3. **The app.** In a clean checkout of the tag, build it for each architecture you release,
+   on a Mac of that architecture ([apps/desktop](../apps/desktop/README.md#packaging)):
+
+   ```sh
+   git switch --detach v0.2.0
+   pnpm install --frozen-lockfile
+   pnpm package                    # apps/desktop/dist/openfleet-0.2.0-arm64.dmg
+   ```
+
+4. **The GitHub Release**, titled `openfleet <version>`, with the changelog's section as its
    notes (`services/agentd/scripts/changelog_section.py` prints it, and fails when the
-   section is missing or empty):
+   section is missing or empty), and the `.dmg` files attached:
 
    ```sh
    python3 services/agentd/scripts/changelog_section.py 0.2.0 > notes.md
-   gh release create v0.2.0 --verify-tag --title "openfleet 0.2.0" --notes-file notes.md
+   gh release create v0.2.0 --verify-tag --title "openfleet 0.2.0" --notes-file notes.md \
+       apps/desktop/dist/openfleet-0.2.0-*.dmg
    ```
 
    Publish it as a full release, not a draft or a pre-release: the release check only sees
    the latest full release.
-4. **Verify** on the repository's Releases page. In a checkout of the tag, with a temporary
+5. **Verify** on the repository's Releases page. In a checkout of the tag, with a temporary
    `ORCH_HOME`, `uv run openfleet --version` prints the new version and
    `uv run openfleet version --check` says it is up to date.
 

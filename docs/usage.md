@@ -821,9 +821,9 @@ convenient from scripts:
 
 The dashboard's settings show the installed version, and `openfleet version` the version and
 the kind of install. openfleet ships as a Mac application on its GitHub Releases, not on a
-package index ([releasing.md](releasing.md)); until the app can be built
-([#340](https://github.com/KernelMcgregor/openfleet/issues/340)), an upgrade is one of a
-checkout. An upgrade has three parts.
+package index ([releasing.md](releasing.md)). The app is upgraded by replacing it with the
+new release's; its next launch sets the service up again. A checkout is upgraded as below.
+An upgrade has three parts.
 
 **Before.** Run `openfleet upgrade` (or `openfleet upgrade --dry-run` first, which changes
 nothing). It refuses while any turn is queued or running: wait for them (`openfleet ps` shows
@@ -843,6 +843,7 @@ paths quoted for the shell:
 | `uv tool install --editable '.[app,menubar]'` from a checkout | in the checkout: `git pull` (or update its branch as you do), then the same `uv tool install --editable` line with the extras the install has |
 | a checkout used with `uv run` (openfleet runs in the checkout's own `.venv`) | in the checkout: `git pull`, then `uv sync` with the extras you synced with ([CONTRIBUTING.md](../CONTRIBUTING.md#setup)) |
 | a checkout installed editable into another environment | in the checkout: `git pull`, then `<python> -m pip install -e .` with that environment's Python and the extras you installed (`uv pip install --python <python> -e .` where it has no pip) |
+| the Mac app's own environment (installed from `openfleet.app/Contents/Resources/agentd`) | download the new release's `.dmg` from the Releases page and replace the app; quit it first |
 
 A package installed from a file or URL is installed again from there. A package from an index
 is not this project's: `upgrade` names no index command, and says to download openfleet from

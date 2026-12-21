@@ -33,7 +33,8 @@ Electron's main process supervises the service (`src/main/service.ts`):
 - Another home's service or another program on the port is an error; the app never starts a
   second service over it.
 - When nothing answers, it starts `uv run python -m agentd web --host 127.0.0.1 --port <port>`
-  in `services/agentd`, and stops it when the app quits.
+  in `services/agentd`, and stops it when the app quits. The packaged app first sets the
+  service up, then starts it with the Python of that setup ([Packaging](#packaging)).
 - It checks the service's health every two seconds. When a service it started exits or stops
   answering, it starts a new one: at once, then after 1, 2, 4… seconds. After five failed starts
   in a row it gives up and shows the error.
@@ -92,6 +93,38 @@ build ([#68](https://github.com/KernelMcgregor/openfleet/issues/68)).
   ([usage.md](../../docs/usage.md#version-and-upgrades)): the tag's `v` dropped, release numbers
   first (`0.10.0` is newer than `0.9.1`), then pre-releases before the final release.
 - **What it opens.** Only the Releases page or a page under it.
+
+## Packaging
+
+`pnpm package`, from the repository's root, builds `openfleet.app` and
+`openfleet-<version>-<arch>.dmg` in `apps/desktop/dist/` for this Mac's architecture
+(`electron-builder.yml`). It needs network access the first time, for Electron and uv, and opens
+nothing. The build is not signed
+([#68](https://github.com/KernelMcgregor/openfleet/issues/68)): the first open is right-click ›
+**Open**.
+
+1. `scripts/fetch-uv.mjs` downloads the pinned uv release for the architecture into `build/uv/`
+   and refuses an archive whose SHA-256 is not the pinned one.
+2. `electron-vite build`, as for the end-to-end tests.
+3. electron-builder makes the app. Its `Resources/` holds `agentd/` (the service's
+   `pyproject.toml`, `uv.lock`, `src/`, `README.md` and `LICENSE`) and `bin/uv`. node-pty is
+   unpacked from the archive, and `scripts/after-pack.mjs` makes its `spawn-helper` executable.
+
+**The first launch** (`src/main/bundle.ts`). Before it starts a service, the packaged app runs
+the bundled `uv sync --frozen --no-dev --no-editable` on `Resources/agentd`. uv's environment,
+Python and cache go into `~/Library/Application Support/openfleet/` (`venv/`, `python/`,
+`cache/`). uv uses its own Python 3.14, never the machine's, and none of the user's uv settings.
+The status bar shows **Setting up** meanwhile, and a failure shows uv's last line as the
+problem (a setup still running after 15 minutes is stopped and is a failure); the next launch
+tries again. `venv.json` records the app's version and the lock's
+digest, so a later launch of the same app reuses the environment, and a new version syncs it
+again. The service then runs as `<support>/venv/bin/python -m agentd web`, in the support
+folder. The bundle itself is never written to.
+
+A service already running on the port for the same home is used as it is, without a setup.
+The packaged app uses the real home and port 8787 unless `ORCH_HOME` and
+`OPENFLEET_SERVICE_PORT` say otherwise ([The service](#the-service)). Never open a packaged
+build while developing: it would use them.
 
 ## The layout
 

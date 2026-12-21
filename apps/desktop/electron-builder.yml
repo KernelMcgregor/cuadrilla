@@ -1,0 +1,44 @@
+# openfleet.app and its .dmg (`pnpm package`, apps/desktop/README.md#packaging). Unsigned until
+# #68: the first open is right-click > Open. The bundle carries the agentd service's source and
+# a pinned uv (scripts/fetch-uv.mjs); src/main/bundle.ts sets the service up on launch.
+appId: io.github.kernelmcgregor.openfleet
+productName: openfleet
+copyright: Copyright (c) the openfleet contributors
+directories:
+  output: dist
+files:
+  - out/**
+  - package.json
+# node-pty's native module and spawn-helper must be real files, outside the asar archive.
+asarUnpack:
+  - node_modules/node-pty/**
+# node-pty ships N-API prebuilds, which Electron loads as they are: no native rebuild.
+npmRebuild: false
+afterPack: scripts/after-pack.mjs
+extraResources:
+  - from: ../../services/agentd
+    to: agentd
+    filter:
+      - pyproject.toml
+      - uv.lock
+      - src/**
+      - "!**/__pycache__/**"
+      - "!**/*.pyc"
+  # The service's README.md and LICENSE are links to the root's: the files themselves.
+  - from: ../../README.md
+    to: agentd/README.md
+  - from: ../../LICENSE
+    to: agentd/LICENSE
+  - from: build/uv/uv
+    to: bin/uv
+mac:
+  category: public.app-category.developer-tools
+  target:
+    - dir
+    - dmg
+  identity: null
+  icon: ../../services/agentd/src/agentd/gui/icon.icns
+dmg:
+  artifactName: openfleet-${version}-${arch}.dmg
+  # No auto-update metadata: updates are a link to the release until signing (#68).
+  writeUpdateInfo: false
