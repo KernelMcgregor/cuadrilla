@@ -15,6 +15,7 @@ import {
   type Layout,
 } from "../src/renderer/layout/model";
 import { fakeDictation } from "./fixtures/dictation";
+import { fakeFolder, MY_APP } from "./fixtures/folder";
 import { noGit } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
@@ -45,6 +46,7 @@ beforeEach(() => {
   releaseListener = null;
   window.openfleet = {
     dictation: fakeDictation().api,
+    folder: fakeFolder(),
     service: {
       status: async () => RUNNING,
       onStatus: () => () => {},
@@ -104,7 +106,9 @@ function drag(id: string, target: HTMLElement) {
 describe("the IDE shell", () => {
   it("shows tasks on the left, tabs in the centre, bus and ledger on the right", async () => {
     await renderApp();
-    expect(window.openfleet.layout.load).toHaveBeenCalledWith("default");
+    expect(window.openfleet.layout.load).toHaveBeenCalledWith(MY_APP.path);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("my-app");
+    expect(document.title).toBe("my-app · openfleet");
     expect(area("Left").getByRole("region", { name: "Tasks" })).toBeTruthy();
     expect(area("Left").getByRole("region", { name: "Issues" })).toBeTruthy();
     const tabs = area("Centre")
@@ -146,7 +150,7 @@ describe("the IDE shell", () => {
     expect(area("Left").getByRole("region", { name: "Token ledger" })).toBeTruthy();
     expect(area("Right").queryByRole("region", { name: "Token ledger" })).toBeNull();
     await waitFor(() => expect(saved.at(-1)?.layout.areas.left.panels).toContain("ledger"));
-    expect(saved.at(-1)?.repo).toBe("default");
+    expect(saved.at(-1)?.repo).toBe(MY_APP.path);
   });
 
   it("moves a panel into the centre as a tab, and reorders within an area", async () => {

@@ -143,7 +143,7 @@ export function NewTaskDialog({
         <form onSubmit={submit}>
           {projects.length === 0 && (
             <p className="placeholder">
-              Add a project first: the task runs in a worktree of one of your repos.
+              Open a folder first: the task runs in a worktree of its repository.
             </p>
           )}
           {from && (

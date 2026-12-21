@@ -6,7 +6,7 @@ import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 
-import { _electron as electron } from "@playwright/test";
+import { _electron as electron, expect, type ElectronApplication, type Page } from "@playwright/test";
 
 export function freePort(): Promise<number> {
   return new Promise((done, fail) => {
@@ -31,6 +31,20 @@ export function launch(home: string, port: number, env: Record<string, string> =
       ...env,
     },
   });
+}
+
+/** Answers the system's folder picker, which a test can't click, with `path`. */
+export function stubPicker(app: ElectronApplication, path: string): Promise<void> {
+  return app.evaluate(({ dialog }, path) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
+  }, path);
+}
+
+/** Opens `path` from the welcome screen, once the service runs: the page then shows it. */
+export async function openFolder(app: ElectronApplication, page: Page, path: string) {
+  await stubPicker(app, path);
+  await page.getByRole("button", { name: "Open Folder…" }).click();
+  await expect(page.getByTestId("shell")).toBeVisible({ timeout: 60_000 });
 }
 
 const AGENTD = resolve(__dirname, "../../../services/agentd");

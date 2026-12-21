@@ -10,7 +10,7 @@ import { delimiter, join, resolve } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { fakeClaude, freePort, launch, repo } from "./helpers";
+import { fakeClaude, freePort, launch, openFolder, repo } from "./helpers";
 
 const RECORDED = resolve(__dirname, "../tests/fixtures/forge/github.json");
 
@@ -58,12 +58,7 @@ test("shows a task's pull request and sends its review threads to the lead", asy
     });
 
     const base = `http://127.0.0.1:${port}`;
-    const added = await fetch(`${base}/api/projects`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Origin: base },
-      body: JSON.stringify({ path, name: "my-app", provider: "claude" }),
-    });
-    expect(added.status, await added.clone().text()).toBe(200);
+    await openFolder(app, page, path);
 
     // The lead's first turn starts a worker that owns src/.
     const tasks = page.getByRole("region", { name: "Tasks" });

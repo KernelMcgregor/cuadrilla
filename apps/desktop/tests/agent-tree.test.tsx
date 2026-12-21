@@ -9,6 +9,7 @@ import { RevealContext } from "../src/renderer/layout/reveal";
 import { onSelectAgent } from "../src/renderer/session/selection";
 import { TasksPanel } from "../src/renderer/tasks/TasksPanel";
 import { fakeDictation } from "./fixtures/dictation";
+import { fakeFolder } from "./fixtures/folder";
 import { noGit } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
@@ -33,6 +34,7 @@ beforeEach(() => {
   current = null;
   call = vi.fn(async () => ({}));
   window.openfleet = {
+    folder: fakeFolder(),
     release: noRelease(),
     dictation: fakeDictation().api,
     service: {

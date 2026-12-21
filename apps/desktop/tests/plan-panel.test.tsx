@@ -17,6 +17,7 @@ import { PlanPanel } from "../src/renderer/plan/PlanPanel";
 import { selectedPlan, selectPlan } from "../src/renderer/plan/selection";
 import type { DecisionView } from "../src/renderer/tasks/state";
 import { fakeDictation } from "./fixtures/dictation";
+import { fakeFolder } from "./fixtures/folder";
 import { noGit } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
@@ -85,6 +86,7 @@ beforeEach(() => {
     return path.endsWith("/plan") ? shown : { run_id: 9 };
   });
   window.openfleet = {
+    folder: fakeFolder(),
     release: noRelease(),
     dictation: fakeDictation().api,
     service: { status: async () => RUNNING, onStatus: () => () => {} },

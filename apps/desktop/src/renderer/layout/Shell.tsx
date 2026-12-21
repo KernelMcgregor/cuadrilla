@@ -4,6 +4,7 @@
 
 import type { ReactNode } from "react";
 
+import type { Folder } from "../../main/folders";
 import { previewShown } from "../preview/shown";
 import { usePreviewTabs } from "../preview/usePreviewTabs";
 import { useLiveState } from "../tasks/useLiveState";
@@ -24,8 +25,8 @@ import { RevealContext } from "./reveal";
 import { Splitter } from "./Splitter";
 import { useSavedLayout } from "./useSavedLayout";
 
-export function Shell({ repo, statusBar }: { repo: string; statusBar: ReactNode }) {
-  const [layout, update] = useSavedLayout(repo);
+export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactNode }) {
+  const [layout, update] = useSavedLayout(folder.path);
   const { state } = useLiveState();
   const tabs = usePreviewTabs();
   const hidden: PanelId[] = previewShown(state, tabs) ? [] : ["preview"];
@@ -46,7 +47,7 @@ export function Shell({ repo, statusBar }: { repo: string; statusBar: ReactNode 
     <RevealContext.Provider value={reveal}>
       <div className="app">
         <header className="topbar">
-          <h1>openfleet</h1>
+          <h1 title={folder.path}>{folder.name}</h1>
           <button type="button" onClick={() => update(() => DEFAULT_LAYOUT)} disabled={!layout}>
             Reset layout
           </button>

@@ -9,6 +9,11 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 ### Added
 
+- Open Folder in the desktop app: **File › Open Folder…** (Cmd+O) and a welcome screen with the
+  recent folders. A folder's git repository becomes a project by itself, with an offer to run
+  `git init` where there is none, and each folder has a window of its own
+  ([apps/desktop](apps/desktop/README.md#opening-a-folder)).
+
 - openfleet as a Mac application. `pnpm package` builds `openfleet.app` and a `.dmg`, unsigned
   for now. The app carries the service and uv; its first launch installs Python 3.14 and the
   service into `~/Library/Application Support/openfleet/`, and it then runs with the real home

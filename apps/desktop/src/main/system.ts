@@ -4,13 +4,14 @@
 import { execFile, spawn as spawnProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, realpathSync } from "node:fs";
-import { access, lstat, mkdir, readFile, readlink, symlink, writeFile } from "node:fs/promises";
+import { access, lstat, mkdir, readFile, readlink, stat, symlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
 import type { AgentdDeps } from "./agentd";
 import type { SetupDeps } from "./bundle";
 import { adminScript, type CliToolDeps } from "./cliTool";
+import type { FolderSystem } from "./folders";
 import type { GitRunner } from "./git";
 import { READ_LIMIT, type ReleaseDeps } from "./release";
 import type { Child, Deps, SpawnSpec } from "./service";
@@ -233,3 +234,26 @@ export const runGit: GitRunner = (args, cwd) =>
       (error, stdout) => (error ? reject(new Error(`git ${args[0]} failed`)) : resolve(stdout)),
     );
   });
+
+/** The disk and `git` for Open Folder (folders.ts), in English: it reads git's reasons. */
+export const folderSystem: FolderSystem = {
+  async isDirectory(path) {
+    try {
+      return (await stat(path)).isDirectory();
+    } catch {
+      return false;
+    }
+  },
+  git: (args, cwd) =>
+    new Promise((resolve) => {
+      execFile(
+        "git",
+        args,
+        { cwd, env: { ...process.env, LC_ALL: "C" }, encoding: "utf8", timeout: 15_000 },
+        (error, stdout, stderr) => {
+          const code = error === null ? 0 : typeof error.code === "number" ? error.code : null;
+          resolve({ code, stdout, stderr });
+        },
+      );
+    }),
+};

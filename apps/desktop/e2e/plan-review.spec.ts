@@ -10,7 +10,7 @@ import { delimiter, join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { fakeClaude, freePort, launch, repo } from "./helpers";
+import { fakeClaude, freePort, launch, openFolder, repo } from "./helpers";
 
 test("reviews a plan: an inline comment, keep planning, a second version, approve", async () => {
   // A cold service start (up to a minute) and three turns of the fake CLI.
@@ -30,13 +30,7 @@ test("reviews a plan: an inline comment, keep planning, a second version, approv
       timeout: 60_000,
     });
 
-    const base = `http://127.0.0.1:${port}`;
-    const added = await fetch(`${base}/api/projects`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Origin: base },
-      body: JSON.stringify({ path, name: "my-app", provider: "claude" }),
-    });
-    expect(added.status, await added.clone().text()).toBe(200);
+    await openFolder(app, page, path);
 
     const tasks = page.getByRole("region", { name: "Tasks" });
     await expect(tasks.getByRole("region", { name: "my-app" })).toBeVisible({ timeout: 15_000 });

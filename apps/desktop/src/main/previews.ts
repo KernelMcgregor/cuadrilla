@@ -162,6 +162,12 @@ function isAllowed(url: string): boolean {
   }
 }
 
+/** Tab ids `p1`, `p2`… for a manager on its own. */
+function counter(): () => string {
+  let next = 1;
+  return () => `p${next++}`;
+}
+
 interface Tab {
   id: string;
   worktree: string;
@@ -179,7 +185,6 @@ export class PreviewManager {
   private area: Rect | null = null;
   private device: Size | null = null;
   private hidden = false;
-  private next = 1;
   private picking: { tab: Tab; inspection: Inspection } | null = null;
 
   constructor(
@@ -187,6 +192,8 @@ export class PreviewManager {
     private readonly home: string,
     /** How a selected element's module and source map are read from the page's dev server. */
     private readonly fetchText: (url: string) => Promise<string> = fetchLimited,
+    /** A new tab's id: unique across the app's managers (previewHub.ts). */
+    private readonly nextId: () => string = counter(),
   ) {}
 
   /** The session of a worktree: `<home>/desktop/previews/<digest>`, the digest being the first
@@ -218,7 +225,7 @@ export class PreviewManager {
   open(worktree: string, url?: string, options: OpenOptions = {}): string {
     if (!isAbsolute(worktree)) throw new Error("a preview needs the worktree's absolute path");
     const target = url === undefined ? "about:blank" : normaliseUrl(url);
-    const id = `p${this.next++}`;
+    const id = this.nextId();
     const { owner, background = false } = options;
     const log = new TabLog();
     // What a page reports after its tab closed is dropped.

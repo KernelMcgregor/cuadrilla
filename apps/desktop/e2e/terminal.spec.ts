@@ -8,7 +8,7 @@ import { delimiter, join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { fakeClaude, freePort, launch, repo } from "./helpers";
+import { fakeClaude, freePort, launch, openFolder, repo } from "./helpers";
 
 test("opens a shell in the agent's worktree that survives a reload", async () => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "desktop-e2e-")));
@@ -28,7 +28,7 @@ test("opens a shell in the agent's worktree that survives a reload", async () =>
       timeout: 60_000,
     });
 
-    // Registering a repo and starting an agent are not this test's: the service's routes.
+    // Starting an agent is not this test's: the service's route.
     const base = `http://127.0.0.1:${port}`;
     const post = (route: string, body: unknown) =>
       fetch(`${base}${route}`, {
@@ -36,8 +36,7 @@ test("opens a shell in the agent's worktree that survives a reload", async () =>
         headers: { "Content-Type": "application/json", Origin: base },
         body: JSON.stringify(body),
       });
-    const added = await post("/api/projects", { path, name: "my-app", provider: "claude" });
-    expect(added.status, await added.clone().text()).toBe(200);
+    await openFolder(app, page, path);
     const spawned = await post("/api/agents", { project: "my-app", task: "hello", name: "builder" });
     expect(spawned.status, await spawned.clone().text()).toBe(200);
 
@@ -99,9 +98,7 @@ test("takes an agent over and hands it back, with no lost or duplicate turn", as
         headers: { "Content-Type": "application/json", Origin: base },
         body: JSON.stringify(body),
       });
-    expect((await post("/api/projects", { path, name: "my-app", provider: "claude" })).status).toBe(
-      200,
-    );
+    await openFolder(app, page, path);
     const spawned = await post("/api/agents", { project: "my-app", task: "hello", name: "builder" });
     const { agent_id: id } = (await spawned.json()) as { agent_id: string };
 

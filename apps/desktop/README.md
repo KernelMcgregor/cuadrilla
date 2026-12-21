@@ -61,12 +61,33 @@ refuses a POST whose `Origin` isn't its own address.
   and the workflow editor's (`GET /api/workflows` and `/api/workflows/schema`,
   `POST /api/workflows/check` and `save`). It refuses any other route.
 - While the service runs, the main process reads its live state (`GET /api/live`). It sends
-  each new state to the windows and keeps the last one for a window that opens later.
+  each window its folder's part of a new state, and keeps the last one for a window that opens
+  later.
 - For a window that shows an agent's session, it also reads that agent's new events
   (`GET /api/live?agent=<id>&after=<event>`) and sends them to that window only. A window
   watches one agent at a time; a dropped stream resumes after the last event it passed on.
 - After a dropped stream it reconnects with the last state's id. It waits the service's
   `retry` time, doubled for each attempt in a row that brought nothing, up to 30 seconds.
+
+## Opening a folder
+
+A window is a folder ([ADR 0013](../../docs/adr/0013-folder-window-chat-task.md)). The app
+starts on a welcome screen with **Open Folder…** and the ten folders opened last;
+**File › Open Folder…** (Cmd+O, or Ctrl+O) does the same from any window
+(`src/main/folders.ts`):
+
+1. The folder must be in a git repository; a folder inside one opens the whole repository.
+   Otherwise one line says why not. A folder that only lacks a repository gets an offer to run
+   `git init` there; nothing is created before you accept it.
+2. A repository that isn't a project of the service's yet is registered as one
+   (`POST /api/projects`), under its directory's name, or `my-app-2` when another project has
+   that name. This waits for a service that is still starting.
+3. It opens in the welcome window, or in a new window when the one in front has a folder. A
+   folder that is already open has its window brought to the front.
+
+A window gets its folder's part of the live state, its folder's terminals and its own preview
+tabs. The Token ledger still counts every project. The recent folders are in `<ORCH_HOME>/desktop/recent-folders.json`. The page never
+names a path to open, apart from a recent folder's: the main process holds the picked one.
 
 ## Updates
 
@@ -150,12 +171,11 @@ The layout is saved per repo, 300 ms after a change, by the main process
 (`src/main/layouts.ts`): `<ORCH_HOME>/desktop/layouts/<digest>.json`, where the digest is the
 first 16 hex characters of the SHA-256 of the repo's key. The file is in the home, so a
 development run with a temporary home leaves your real layout alone. A missing, damaged or
-older file gives the default layout. Until the app can choose a repo, every layout is saved
-under the key `default`.
+older file gives the default layout. The key is the path of the window's folder.
 
 ## The Tasks panel
 
-The Tasks panel (`src/renderer/tasks/`) shows each project's agents as a tree that follows the
+The Tasks panel (`src/renderer/tasks/`) shows the folder's agents as a tree that follows the
 live state. An agent sits under the agent that started it; one whose parent is elsewhere (the
 orchestrator, an archived agent) is at the top. Archived agents are not shown.
 
@@ -175,7 +195,7 @@ be out of date.
 **New task** starts a task: a lead agent in a worktree of its own, branched from the base
 branch. The dialog has these fields:
 
-- **Project:** one of the registered repos. Add one with `project add` on the command line.
+- **Project:** the window's folder ([Opening a folder](#opening-a-folder)).
 - **Task:** what to do, in your own words, or the issue it starts from (Assign to agent in the
   [Issues panel](#the-issues-panel)).
 - **Workflow:** **Project default** runs the workflow named in the repo's
