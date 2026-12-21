@@ -9,6 +9,13 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 ### Added
 
+- Cursor (`cursor`) is the fourth supported harness: its CLI, `cursor-agent`, runs an agent's
+  turns headless in Cursor's sandbox and resumes its chat. `openfleet providers` checks its
+  version and login, and says when a team's administrator has turned headless mode off. It
+  reports no cost and no context size. It has not been tried with a signed-in CLI yet; the
+  `grok` CLI that Cursor now points to is not supported
+  ([providers.md](docs/providers.md#cursor-cursor)).
+
 - openfleet as a Mac application. `pnpm package` builds `openfleet.app` and a `.dmg`, unsigned
   for now. The app carries the service and uv; its first launch installs Python 3.14 and the
   service into `~/Library/Application Support/openfleet/`, and it then runs with the real home

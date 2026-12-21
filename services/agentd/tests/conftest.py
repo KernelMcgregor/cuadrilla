@@ -22,7 +22,7 @@ from home_guard import (  # noqa: F401  (no test reaches a real home: its hooks 
 
 from agentd import desktop, providers
 from agentd.core import availability, views
-from agentd.providers import claude, codex, locate, opencode
+from agentd.providers import claude, codex, cursor, locate, opencode
 from agentd.service import Orchestrator
 
 
@@ -386,6 +386,10 @@ def recorded_claude_models(monkeypatch: pytest.MonkeyPatch) -> None:
 CODEX_MODELS = Path(__file__).parent / "fixtures" / "codex_debug_models.json"
 # What `opencode models` prints: plain `provider/model` lines.
 OPENCODE_MODELS = "opencode/big-pickle\nopenrouter/openai/gpt-4.1-mini\n"
+# What `cursor-agent models` prints: `id - Name` lines between a heading and a tip.
+CURSOR_MODELS = (
+    "Available models\n\nauto - Auto (default)\ngpt-5 - GPT-5\n\nTip: use --model <id>\n"
+)
 FAKED_PROBE = "faked in tests"
 REAL_PROBE = availability.probe
 
@@ -399,7 +403,8 @@ def faked_probe(provider) -> locate.Probe:
     return REAL_PROBE(provider)
 
 
-# Stands in for every built-in provider's CLI (`claude`, `codex`, `opencode`) in every process of the suite, children included (a
+# Stands in for every built-in provider's CLI (`claude`, `codex`, `opencode`, `cursor-agent`)
+# in every process of the suite, children included (a
 # runner, an MCP server, a `openfleet web` a test starts: none of them has this process's
 # patches). `--version` answers; anything else fails at once. Appends one line per call to
 # $FAKE_CLI_LOG when set: its path and arguments, each followed by \x1f.
@@ -456,9 +461,9 @@ def fake_provider_clis(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.fixture(autouse=True)
 def no_real_provider_clis(monkeypatch: pytest.MonkeyPatch, fake_provider_clis: Path):
-    """No test runs a real `claude`, `codex` or `opencode`: in this process the availability
-    check reports each as available (version "test") without running anything, Codex's and
-    opencode's model lists are recorded ones (Claude's: recorded_claude_models), no usual
+    """No test runs a real built-in provider's CLI: in this process the availability
+    check reports each as available (version "test") without running anything, Codex's,
+    opencode's and Cursor's model lists are recorded ones (Claude's: recorded_claude_models), no usual
     install directory is
     searched, and no check of an earlier test is kept; children find fake_provider_clis.
     Tests of the real check call locate.probe with a PATH of fakes."""
@@ -468,6 +473,8 @@ def no_real_provider_clis(monkeypatch: pytest.MonkeyPatch, fake_provider_clis: P
     monkeypatch.setitem(providers.PROVIDERS, "codex", codex.CodexProvider())
     monkeypatch.setattr(opencode, "request_model_list", lambda: OPENCODE_MODELS)
     monkeypatch.setitem(providers.PROVIDERS, "opencode", opencode.OpencodeProvider())
+    monkeypatch.setattr(cursor, "request_model_list", lambda: CURSOR_MODELS)
+    monkeypatch.setitem(providers.PROVIDERS, "cursor", cursor.CursorProvider())
     availability.reset()
     yield
     # A background check still running must end before the fakes above are undone.

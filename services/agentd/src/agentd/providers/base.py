@@ -238,6 +238,9 @@ class Provider(Protocol):
     #       The conversation's size (Usage.context_*) and a compaction since `since` (an
     #       ISO time; Usage.compact_*) when the output stream does not report them; read
     #       after the turn, best effort.
+    #   failure(stderr: str) -> str | None
+    #       Why a turn that ended without a result or an error event failed, read from the
+    #       CLI's stderr; None: nothing to say. Default: the end of the stderr as it is.
     #   stream() -> TurnStream
     #       A new reader for one turn's output (kit.JsonLines is one). Default: each line
     #       through `parse`, nothing at the end of the stream (turn_stream).

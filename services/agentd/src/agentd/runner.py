@@ -653,11 +653,10 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
             queue_auto_compaction(store, run.id)
         store.finish_run(run.id, RunStatus.DONE, result=text, structured=structured, cost_usd=cost)
         return
-    stderr_tail = stderr_path.read_text(encoding="utf-8", errors="replace").strip()[-1500:]
     error = (
         (result.text if result else "")
         or "; ".join(errors)
-        or stderr_tail
+        or stderr_reason(provider, stderr_path)
         or f"{invocation.argv[0]} exited with code {code} without a result"
     )
     if submitted:  # a failed turn still reaches a lead through its error
@@ -665,6 +664,14 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
     store.add_event(run.id, agent.id, "error", error)
     write_result(store, run, scratch, last_text or error, None)
     store.finish_run(run.id, RunStatus.FAILED, error=error, result=last_text or None, cost_usd=cost)
+
+
+def stderr_reason(provider: providers.Provider, path: Path) -> str:
+    """Why a turn failed, from its CLI's stderr: as the provider reads it (`failure`), else
+    the end of it."""
+    text = path.read_text(encoding="utf-8", errors="replace")
+    read = getattr(provider, "failure", None)
+    return (read(text) or "") if read else text.strip()[-1500:]
 
 
 def note_invocation(

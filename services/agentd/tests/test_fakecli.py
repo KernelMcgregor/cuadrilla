@@ -22,7 +22,7 @@ def test_every_builtin_provider_has_a_fake_cli(fake_provider_clis: Path) -> None
     for cls in providers.BUILTIN:
         assert cls.executable in PROVIDER_CLIS
         assert Path(shutil.which(cls.executable)).parent == fake_provider_clis
-        assert cls.executable in fakecli.DIALECTS, f"no dialect in tests/fakecli for {cls.name}"
+        assert cls.name in fakecli.DIALECTS, f"no dialect in tests/fakecli for {cls.name}"
 
 
 @pytest.fixture
