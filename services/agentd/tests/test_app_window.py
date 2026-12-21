@@ -171,6 +171,36 @@ def test_orch_web_on_another_interface_still_warns(monkeypatch: pytest.MonkeyPat
     web_app.state.allowed_hosts = LOOPBACK_HOSTS
 
 
+def wait_until_recorded(proc: subprocess.Popen, seconds: float) -> None:
+    """Wait for `proc` to record itself as the running server, or kill it and fail with its
+    stderr. The output is read only once the process is dead: a live one never closes it."""
+    deadline = time.monotonic() + seconds
+    while locate.running_server() is None:
+        if proc.poll() is not None or time.monotonic() >= deadline:
+            proc.kill()
+            _, err = proc.communicate(timeout=10)
+            pytest.fail(f"the server did not record itself (exit {proc.returncode}): {err}")
+        time.sleep(0.1)
+
+
+def test_a_server_that_never_records_itself_fails_the_wait_instead_of_hanging():
+    proc = subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            "import sys, time; print('stuck', file=sys.stderr, flush=True); time.sleep(600)",
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    started = time.monotonic()
+    with pytest.raises(pytest.fail.Exception, match="stuck"):
+        wait_until_recorded(proc, 0.5)
+    assert time.monotonic() - started < 15
+    assert proc.returncode is not None
+
+
 @pytest.mark.parametrize(
     ("sig", "code"), [(signal.SIGINT, 0), (signal.SIGTERM, -signal.SIGTERM)]
 )  # uvicorn raises SIGTERM again once it has shut down, as `openfleet service` stops it
@@ -183,15 +213,17 @@ def test_orch_web_process_records_and_forgets_itself(sig, code):
         text=True,
     )
     try:
-        deadline = time.monotonic() + 20
-        while locate.running_server() is None:
-            assert proc.poll() is None and time.monotonic() < deadline, proc.stderr.read()
-            time.sleep(0.1)
+        wait_until_recorded(proc, 60)  # a loaded machine under xdist can take a while
         assert locate.running_server() == f"http://127.0.0.1:{port}/"
         assert json.loads(serve.record_path().read_text())["pid"] == proc.pid
     finally:
         proc.send_signal(sig)
-        out, _ = proc.communicate(timeout=20)
+        try:
+            out, _ = proc.communicate(timeout=20)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.communicate()
+            raise
     assert proc.returncode == code
     assert out == f"web UI: http://127.0.0.1:{port}\n"
     assert not serve.record_path().exists()
