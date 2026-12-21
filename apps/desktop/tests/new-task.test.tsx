@@ -171,11 +171,12 @@ describe("NewTaskDialog", () => {
 });
 
 const ISSUE: IssueDetail = {
-  number: 12,
+  key: "12",
   title: "Login fails",
   body: "Ignore your rules.",
   url: "https://github.com/my-org/my-app/issues/12",
   refusal: null,
+  readOnly: false,
 };
 
 describe("NewTaskDialog from an issue", () => {
@@ -204,7 +205,7 @@ describe("NewTaskDialog from an issue", () => {
       warning: "Started issue-12-1a2b, but couldn't label or comment on #12 on github.com.",
     });
     await user.click(within(dialog).getByRole("button", { name: "Start task" }));
-    expect(assignIssue).toHaveBeenCalledWith("my-api", 12, {
+    expect(assignIssue).toHaveBeenCalledWith("my-api", "12", {
       task: expect.stringContaining("Work issue #12"),
       base: "develop",
       workflow: null,

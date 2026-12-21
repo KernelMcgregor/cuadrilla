@@ -4,7 +4,7 @@
 // out of scope.
 
 import { ForgeAuthError } from "../auth.js";
-import type { IssueQuery } from "../types.js";
+import type { IssueQuery, User } from "../types.js";
 import { LinearClient } from "./client.js";
 import * as map from "./map.js";
 
@@ -46,6 +46,10 @@ const ISSUE_BLOCKERS = `query IssueBlockers($id: String!) {
   issue(id: $id) {
     inverseRelations(first: 250) { nodes { type issue { identifier state { type } } } }
   }
+}`;
+
+const VIEWER = `query Viewer {
+  viewer { displayName url app }
 }`;
 
 interface ListResponse {
@@ -107,6 +111,12 @@ export class LinearIssueSource {
     return issue.inverseRelations.nodes
       .filter((r) => r.type === "blocks" && map.state(r.issue.state.type) === "open")
       .map((r) => r.issue.identifier);
+  }
+
+  /** The key's user, named as issues name their assignees. */
+  async currentUser(): Promise<User> {
+    const { viewer } = await this.api.query<{ viewer: map.RawUser }>("Viewer", VIEWER, {});
+    return map.user(viewer);
   }
 }
 

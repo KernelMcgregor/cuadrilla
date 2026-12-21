@@ -14,7 +14,7 @@ import { agent } from "./fixtures/live";
 
 function issue(number: number, fields: Partial<IssueSummary> = {}): IssueSummary {
   return {
-    number,
+    key: String(number),
     title: `Issue ${number}`,
     url: `https://github.com/my-org/my-app/issues/${number}`,
     labels: [],
@@ -37,10 +37,10 @@ const pull = (number: number, branch: string): PullSummary => ({
 
 describe("rowsOf", () => {
   it("finds an issue's task by the lead's name, and its pull request by the task's branch", () => {
-    const lead = agent("issue-12-1a2b", { name: taskName(12), role: "lead" });
+    const lead = agent("issue-12-1a2b", { name: taskName("12"), role: "lead" });
     const worker = agent("issue-14-3c4d", { name: "issue-14", parent_id: "other-lead" });
     const rows = rowsOf([issue(12), issue(14)], [lead, worker], [pull(7, "orch/issue-12-1a2b")]);
-    expect(rows.map((r) => [r.issue.number, r.task?.id ?? null, r.pull?.number ?? null])).toEqual([
+    expect(rows.map((r) => [Number(r.issue.key), r.task?.id ?? null, r.pull?.number ?? null])).toEqual([
       [12, "issue-12-1a2b", 7],
       // Only a lead is an issue's task: a worker of that name is part of another one.
       [14, null, null],
@@ -65,7 +65,7 @@ describe("isAgentReady", () => {
     expect(isAgentReady(row({ labels: ["bug"] }))).toBe(true);
     expect(isAgentReady(row({ labels: ["epic"] }))).toBe(false);
     expect(isAgentReady(row({ labels: ["needs owner"] }))).toBe(false);
-    expect(isAgentReady(row({ blockedBy: [3] }))).toBe(false);
+    expect(isAgentReady(row({ blockedBy: ["3"] }))).toBe(false);
     expect(isAgentReady(row({}, true))).toBe(false);
   });
 
@@ -78,14 +78,14 @@ describe("filterRows", () => {
   const rows = rowsOf(
     [
       issue(1, { assignees: ["dev-one"] }),
-      issue(2, { assignees: ["dev-two"], blockedBy: [1] }),
+      issue(2, { assignees: ["dev-two"], blockedBy: ["1"] }),
       issue(3, { labels: ["needs owner"] }),
       issue(4, { blockedBy: null }),
     ],
     [],
     [],
   );
-  const numbers = (kept: IssueRow[]) => kept.map((r) => r.issue.number);
+  const numbers = (kept: IssueRow[]) => kept.map((r) => Number(r.issue.key));
   const none = { mine: false, ready: false, unblocked: false };
 
   it("keeps every issue with no filter on", () => {
@@ -114,7 +114,7 @@ describe("groupRows", () => {
     [],
   );
   const shape = (groups: ReturnType<typeof groupRows>) =>
-    groups.map((g) => [g.name, g.rows.map((r) => r.issue.number)]);
+    groups.map((g) => [g.name, g.rows.map((r) => Number(r.issue.key))]);
 
   it("groups by milestone, with the issues that have none last", () => {
     expect(shape(groupRows(rows, "milestone"))).toEqual([

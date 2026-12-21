@@ -183,5 +183,17 @@
         ]
       }
     }
+  ],
+  "viewer": [
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "Viewer",
+      "response": {
+        "data": {
+          "viewer": { "displayName": "dev-one", "url": "https://linear.app/my-team/profiles/dev-one", "app": false }
+        }
+      }
+    }
   ]
 }

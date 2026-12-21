@@ -81,6 +81,8 @@ beforeEach(() => {
         throw new Error("not used");
       },
       pulls: async () => ({ ok: false, error: "not used" }),
+      issueSource: async () => ({ kind: "host" }),
+      setIssueSource: async () => {},
       issues: async () => ({ ok: false, error: "not used" }),
       issue: async () => ({ ok: false, error: "not used" }),
       assignIssue: async () => ({ ok: false, error: "not used" }),

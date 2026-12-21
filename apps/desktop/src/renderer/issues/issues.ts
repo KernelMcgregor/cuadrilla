@@ -38,7 +38,7 @@ export function rowsOf(
   return issues.map((issue) => {
     // The newest, when an issue was assigned more than once.
     const task =
-      agents.findLast((a) => a.parent_id === null && a.name === taskName(issue.number)) ?? null;
+      agents.findLast((a) => a.parent_id === null && a.name === taskName(issue.key)) ?? null;
     const pull =
       task?.branch != null ? (pulls.find((p) => p.branch === task.branch) ?? null) : null;
     return { issue, task, pull };

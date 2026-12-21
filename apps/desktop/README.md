@@ -43,6 +43,7 @@ Electron's main process supervises the service (`src/main/service.ts`):
 | `ORCH_HOME` | `~/.orchestrator` (packaged app only) | The service's home, passed to a service the app starts |
 | `OPENFLEET_SERVICE_PORT` | `8787` (packaged app only) | The service's port on 127.0.0.1 |
 | `OPENFLEET_GITLAB_BOTS` | none | GitLab usernames, comma-separated, whose comments are a bot's ([Pull request panel](#the-pull-request-panel)) |
+| `LINEAR_API_KEY` | none | A Linear personal API key, for a project whose issues come from a Linear team ([Issues from Linear](#issues-from-linear)) |
 
 The UI gets the service's status from the main process over Electron's IPC (`src/preload`).
 
@@ -278,10 +279,34 @@ picker chooses which one.
   shows the task's status, and a click on it shows the Session panel. The task's branch is
   shown next to it, with that branch's open pull request and a dot for its checks.
 
-The issues come from the host and sign-in that the Graph panel uses (`src/main/issues.ts`). Up
-to 100 open issues are read, at most once a minute per project. They are read again when the
-project changes, or when an agent's branch or status changes. Listing the issues never reads
-their bodies.
+The issues come from the host and sign-in that the Graph panel uses (`src/main/issues.ts`), or
+from a Linear team ([Issues from Linear](#issues-from-linear)). Up to 100 open issues are read,
+at most once a minute per project. They are read again when the project or its issue source
+changes, or when an agent's branch or status changes. Listing the issues never reads their
+bodies.
+
+### Issues from Linear
+
+A project can take its issues from a Linear team instead of its repo's host. Linear is only
+read: Assign to agent writes nothing there (ADR 0003).
+
+1. **Create a personal API key** in Linear's settings, under Security & access.
+2. **Set `LINEAR_API_KEY`** in the environment the app starts from. The app reads it from its
+   own environment, so an app started from the Dock or Finder needs it set for the whole login
+   session (on macOS, `launchctl setenv LINEAR_API_KEY <key>`, then start the app again).
+3. **Pick the team** in the Issues panel: set **Issues from** to **Linear**, enter the team's
+   key (the `ENG` of `ENG-123`) and click **Use team**. The choice is kept per repo, under the
+   service's home in `desktop/issue-sources/`. **Repo host** switches back.
+
+With a Linear team:
+
+- The issues go by their identifiers, such as `ENG-123`. An issue's task is the lead named
+  `issue-ENG-123`, and its pull request is still the one on the repo's host from the task's
+  branch.
+- **Assigned to me** means assigned to the key's user. Milestones are the issues' project
+  milestones, and blockers are the open issues with a "blocks" relation to them.
+- **Assign to agent** checks the same rules. When the task starts, the issue gets no label and
+  no comment, and the lead's task says so.
 
 ### Assign to agent
 
@@ -304,10 +329,10 @@ An issue with no task has an **Assign to agent** button.
    - or if its blockers can't be read.
 
    An issue the dialog already knows is refused can't be started at all.
-3. **Otherwise the task starts.** Its lead is named `issue-<N>`. The issue gets the label
-   `status: agent working` and a comment that names the task and its branch. The lead posts its
-   own plan on the issue. If the label or the comment fails, the task keeps running and the
-   panel says what failed.
+3. **Otherwise the task starts.** Its lead is named `issue-<N>`. On the repo's host, the issue
+   gets the label `status: agent working` and a comment that names the task and its branch, and
+   the lead posts its own plan on the issue. If the label or the comment fails, the task keeps
+   running and the panel says what failed. A Linear issue gets neither.
 
 ## The Pull request panel
 
