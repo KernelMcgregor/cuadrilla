@@ -155,12 +155,15 @@ def test_asked_once_the_window_is_shown_then_allowed_it_records_the_grant_and_po
     old = orch.store.add_notice("finished", "a-0", "before the window")
     window_notifier.cursor = orch.notice_cursor()  # as if the window opened just now
     window_notifier.start()
+    waited = "notifications: 1 notice(s) waited for a window; shown in it"
+    until(lambda: waited in lines, what="the first poll")  # else it races the asks below
     window_notifier.ask()
     window_notifier.ask()
     assert len(center.asked) == 1  # asked once
     assert lines == [
+        waited,
         "notifications from X: asked macOS for permission; until allowed, notices are shown"
-        " in this window"
+        " in this window",
     ]
     center.grant()
     assert lines[-1] == ALLOWED
