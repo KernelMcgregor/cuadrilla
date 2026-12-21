@@ -39,7 +39,12 @@ export interface RunSpec {
   args: string[];
   cwd: string;
   env: Record<string, string | undefined>;
+  /** Killed after this long, which is then a failure. */
+  timeoutMs: number;
 }
+
+/** A first setup downloads Python and the packages: generous, but not forever. */
+export const SETUP_TIMEOUT_MS = 15 * 60_000;
 
 export interface SetupDeps {
   /** The file's text, or null when it doesn't exist. */
@@ -124,6 +129,7 @@ export async function setupService(
     args: ["sync", "--frozen", "--no-dev", "--no-editable", "--project", layout.serviceDir],
     cwd: layout.serviceDir,
     env: uvEnv(layout, env),
+    timeoutMs: SETUP_TIMEOUT_MS,
   });
   if (result.code !== 0) {
     throw new Error(`setting up the service failed: ${lastLine(result.output)}`);

@@ -164,6 +164,16 @@ describe("ServiceSupervisor", () => {
     expect(prepared).toBe(1);
   });
 
+  it("keeps the defaults for options given as undefined, as a development run gives them", async () => {
+    const world = new FakeWorld();
+    const { supervisor } = supervise(world, { python: undefined, prepare: undefined });
+    await until(() => supervisor.current.state === "running");
+    expect(world.spawned[0]).toMatchObject({
+      command: "uv",
+      args: ["run", "python", "-m", "agentd", "web", "--host", "127.0.0.1", "--port", "9123"],
+    });
+  });
+
   it("doesn't set up when a service of the same home already runs", async () => {
     const world = new FakeWorld();
     world.reply = OURS;

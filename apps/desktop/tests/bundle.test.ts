@@ -14,7 +14,7 @@ const LAYOUT = bundleLayout(RESOURCES, SUPPORT);
 const LOCK = "version = 1\n";
 
 /** Files in a map, and the processes run; `uv sync` exits with `code` and makes the Python. */
-function fakeMachine(code = 0, output = "Installed 42 packages\n") {
+function fakeMachine(code: number | null = 0, output = "Installed 42 packages\n") {
   const files = new Map<string, string>([[join(LAYOUT.serviceDir, "uv.lock"), LOCK]]);
   const runs: RunSpec[] = [];
   const deps = {
@@ -77,6 +77,7 @@ describe("the first launch", () => {
           UV_PYTHON_PREFERENCE: "only-managed",
           UV_NO_CONFIG: "1",
         },
+        timeoutMs: 15 * 60_000,
       },
     ]);
     expect(JSON.parse(machine.files.get(LAYOUT.stamp)!)).toEqual({
@@ -138,6 +139,13 @@ describe("the first launch", () => {
       "setting up the service failed: error: Failed to download Python",
     );
     expect(machine.files.has(LAYOUT.stamp)).toBe(false);
+  });
+
+  it("fails when uv sync times out", async () => {
+    const machine = fakeMachine(null, "Downloading cpython-3.14\ntimed out after 15 minutes");
+    await expect(setupService(machine.deps, LAYOUT, "0.2.0", {})).rejects.toThrow(
+      "setting up the service failed: timed out after 15 minutes",
+    );
   });
 
   it("fails when the bundle has no service", async () => {

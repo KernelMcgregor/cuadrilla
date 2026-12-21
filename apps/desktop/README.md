@@ -115,7 +115,8 @@ the bundled `uv sync --frozen --no-dev --no-editable` on `Resources/agentd`. uv'
 Python and cache go into `~/Library/Application Support/openfleet/` (`venv/`, `python/`,
 `cache/`). uv uses its own Python 3.14, never the machine's, and none of the user's uv settings.
 The status bar shows **Setting up** meanwhile, and a failure shows uv's last line as the
-problem; the next launch tries again. `venv.json` records the app's version and the lock's
+problem (a setup still running after 15 minutes is stopped and is a failure); the next launch
+tries again. `venv.json` records the app's version and the lock's
 digest, so a later launch of the same app reuses the environment, and a new version syncs it
 again. The service then runs as `<support>/venv/bin/python -m agentd web`, in the support
 folder. The bundle itself is never written to.

@@ -158,8 +158,24 @@ export const setupDeps: SetupDeps = {
       });
       proc.stdout.on("data", keep);
       proc.stderr.on("data", keep);
-      proc.on("error", (error) => resolve({ code: null, output: `${output}\n${error.message}` }));
-      proc.on("close", (code) => resolve({ code, output }));
+      let timedOut = false;
+      const timer = setTimeout(() => {
+        timedOut = true;
+        proc.kill("SIGKILL");
+      }, spec.timeoutMs);
+      proc.on("error", (error) => {
+        clearTimeout(timer);
+        resolve({ code: null, output: `${output}\n${error.message}` });
+      });
+      proc.on("close", (code) => {
+        clearTimeout(timer);
+        const minutes = Math.round(spec.timeoutMs / 60_000);
+        resolve(
+          timedOut
+            ? { code: null, output: `${output}\ntimed out after ${minutes} minutes` }
+            : { code, output },
+        );
+      });
     });
   },
 };

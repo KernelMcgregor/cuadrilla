@@ -109,8 +109,9 @@ export class ServiceSupervisor {
       startTimeoutMs: 30_000,
       maxFailures: 5,
       stopGraceMs: 5000,
-      ...options,
-    };
+      // An option given as undefined keeps its default.
+      ...Object.fromEntries(Object.entries(options).filter(([, value]) => value !== undefined)),
+    } as Required<Options>;
     this.status = {
       state: "checking",
       port: options.port,
