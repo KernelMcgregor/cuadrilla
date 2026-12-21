@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { RELEASES, type ReleaseStatus } from "../src/main/release";
 import type { ServiceStatus } from "../src/main/service";
 import { App } from "../src/renderer/App";
 import {
@@ -32,17 +33,31 @@ let stored: unknown;
 let saved: { repo: string; layout: Layout }[];
 let current: unknown;
 let preview: ReturnType<typeof fakePreview>;
+let release: ReleaseStatus;
+let releaseListener: ((status: ReleaseStatus) => void) | null;
 
 beforeEach(() => {
   stored = null;
   saved = [];
   current = null;
   preview = fakePreview();
+  release = { state: "idle" };
+  releaseListener = null;
   window.openfleet = {
     dictation: fakeDictation().api,
     service: {
       status: async () => RUNNING,
       onStatus: () => () => {},
+    },
+    release: {
+      status: async () => release,
+      onStatus: (callback) => {
+        releaseListener = callback;
+        return () => {
+          releaseListener = null;
+        };
+      },
+      open: vi.fn(async () => {}),
     },
     layout: {
       load: vi.fn(async () => stored),
@@ -256,6 +271,30 @@ describe("the IDE shell", () => {
     expect(state.getAttribute("data-state")).toBe("running");
     expect(screen.getByTestId("service-version").textContent).toBe("0.1.0");
     expect(screen.getByText("by this app")).toBeTruthy();
+  });
+
+  it("shows no update notice until a check finds a newer release", async () => {
+    await renderApp();
+    await screen.findByTestId("service-state");
+    expect(screen.queryByTestId("release-notice")).toBeNull();
+    for (const status of [
+      { state: "error", error: "could not reach GitHub: offline" },
+      { state: "current", installed: "0.2.0", latest: "0.2.0", url: RELEASES },
+    ] as ReleaseStatus[]) {
+      act(() => releaseListener?.(status));
+      expect(screen.queryByTestId("release-notice")).toBeNull();
+    }
+  });
+
+  it("links a newer release to its page, opened outside the app", async () => {
+    const url = `${RELEASES}/tag/v0.3.0`;
+    release = { state: "newer", installed: "0.2.0", latest: "0.3.0", url };
+    await renderApp();
+    const notice = await screen.findByTestId("release-notice");
+    expect(notice.textContent).toBe("openfleet 0.3.0 is out");
+    expect(notice.getAttribute("href")).toBe(url);
+    await userEvent.setup().click(notice);
+    expect(window.openfleet.release.open).toHaveBeenCalledWith(url);
   });
 });
 

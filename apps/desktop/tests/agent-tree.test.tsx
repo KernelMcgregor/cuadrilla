@@ -13,6 +13,7 @@ import { noGit } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
 import { fakeTerminal } from "./fixtures/terminal";
+import { noRelease } from "./fixtures/release";
 
 const RUNNING: ServiceStatus = {
   state: "running",
@@ -32,6 +33,7 @@ beforeEach(() => {
   current = null;
   call = vi.fn(async () => ({}));
   window.openfleet = {
+    release: noRelease(),
     dictation: fakeDictation().api,
     service: {
       status: async () => RUNNING,

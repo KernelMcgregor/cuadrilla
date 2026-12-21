@@ -9,6 +9,7 @@ import { join } from "node:path";
 
 import type { AgentdDeps } from "./agentd";
 import type { GitRunner } from "./git";
+import { READ_LIMIT, type ReleaseDeps } from "./release";
 import type { Child, Deps, SpawnSpec } from "./service";
 
 /** The service's home: ORCH_HOME, else ~/.orchestrator (as `config.home()` in agentd). */
@@ -90,6 +91,36 @@ export function sleep(ms: number, signal: AbortSignal): Promise<void> {
 export const systemDeps: Deps = { getJson, spawn, sleep };
 
 export const agentdDeps: AgentdDeps = { fetch: (url, init) => fetch(url, init), sleep };
+
+/** GET for the release check: no redirect followed (a 3xx comes back as it is), no cookie or
+ *  credential, and at most READ_LIMIT + 1 bytes of the body read. */
+export const releaseDeps: ReleaseDeps = {
+  async get(url, headers, timeoutMs) {
+    const response = await fetch(url, {
+      headers,
+      redirect: "manual",
+      credentials: "omit",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    return {
+      status: response.status,
+      async text() {
+        const reader = response.body?.getReader();
+        if (!reader) return "";
+        const chunks: Uint8Array[] = [];
+        let size = 0;
+        while (size <= READ_LIMIT) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          size += value.byteLength;
+        }
+        await reader.cancel().catch(() => undefined);
+        return Buffer.concat(chunks).subarray(0, READ_LIMIT + 1).toString("utf8");
+      },
+    };
+  },
+};
 
 /** `git` for the graph. Optional locks are off, so a read never blocks an agent's commit. The
  *  error names only the subcommand: stderr may hold the repo's paths. */

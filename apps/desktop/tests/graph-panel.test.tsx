@@ -19,6 +19,7 @@ import { graph } from "./fixtures/graph";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
 import { fakeTerminal } from "./fixtures/terminal";
+import { noRelease } from "./fixtures/release";
 
 const RUNNING: ServiceStatus = {
   state: "running",
@@ -55,6 +56,7 @@ beforeEach(() => {
   }));
   reveal = vi.fn<(id: PanelId) => void>();
   window.openfleet = {
+    release: noRelease(),
     dictation: fakeDictation().api,
     service: { status: async () => RUNNING, onStatus: () => () => {} },
     layout: { load: async () => null, save: async () => {} },
