@@ -171,7 +171,7 @@ MCP tools are views on the same database. More: [docs/concepts.md](https://githu
 - [docs/desktop.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/desktop.md): background service, installable page, notifications, `openfleet app`, menu bar.
 - [docs/desktop-checklist.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/desktop-checklist.md): manual checks of the desktop app.
 - [docs/architecture.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/architecture.md): how it works at run time, limitations, code layout.
-- [docs/releasing.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/releasing.md): the version, publishing to PyPI, the release workflow.
+- [docs/releasing.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/releasing.md): the version and cutting a GitHub Release.
 - [CONTRIBUTING.md](https://github.com/KernelMcgregor/openfleet/blob/main/CONTRIBUTING.md): setup, checks, conventions, pull requests, bug reports.
 - [ROADMAP.md](https://github.com/KernelMcgregor/openfleet/blob/main/ROADMAP.md): where openfleet is heading, in phases, with the open questions.
 

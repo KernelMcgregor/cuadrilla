@@ -1,8 +1,10 @@
 """Safe upgrades (docs/usage.md#upgrading): the version and the kind of install, an explicit
-check for a newer release on PyPI, and the preparation of an upgrade.
+check for a newer release among the project's GitHub Releases, and the preparation of an
+upgrade.
 
-Nothing here runs on its own: the check is the only network call this tool makes, and only
-when someone types `version --check` (none while PUBLISHED is off). `prepare` never runs a package manager or git:
+openfleet ships as a Mac application attached to a GitHub Release, not on a package index
+(#83). Nothing here runs on its own: the check is the only network call this tool makes, and
+only when someone types `version --check`. `prepare` never runs a package manager or git:
 it refuses while turns are active, backs the state up (core/state.py), names the command for
 this kind of install and lists what must be restarted afterwards.
 """
@@ -31,14 +33,13 @@ from ..errors import OrchestratorError
 from ..store import Store, pid_alive
 from . import state
 
-DISTRIBUTION = "agentd"  # pyproject's [project] name
-# Whether DISTRIBUTION is this project's on PyPI. It is not (#83): the check then asks nothing,
-# and no upgrade command names the index, which would install whatever holds that name there.
-PUBLISHED = False
-INDEX = "https://pypi.org/pypi"  # PyPI's JSON API: <INDEX>/<name>/json
+DISTRIBUTION = "agentd"  # pyproject's [project] name; not this project's on any index (#83)
+API = "https://api.github.com"  # GitHub's REST API: <API>/repos/<owner>/<repo>/releases/latest
+REPOSITORY = urllib.parse.urlparse(config.PROJECT_URL).path.strip("/")  # <owner>/<repo>
+RELEASES = f"{config.PROJECT_URL}/releases"  # where a release is downloaded
 USER_AGENT = config.SLUG  # a fixed word: no version, platform or anything else
 TIMEOUT = 10.0  # seconds
-READ_LIMIT = 512 * 1024  # bytes of PyPI's answer at most
+READ_LIMIT = 512 * 1024  # bytes of GitHub's answer at most
 EXTRAS = "app,menubar"  # the extras the docs install
 # Files of config.runtime_dir() that live processes keep: web/serve.py (the dashboard server's
 # record), gui/window.py (the lock of `openfleet app` and the port of its own server) and
@@ -48,7 +49,7 @@ APP_LOCK = "app.lock"
 APP_PORT = "app-port"
 MENUBAR_LOCK = "menubar.lock"
 
-# The index answers with no redirect (another host or not): one is an error, never followed.
+# GitHub answers with no redirect (another host or not): one is an error, never followed.
 OPENER = urllib.request.build_opener(autostart.NoRedirect)
 
 
@@ -63,7 +64,7 @@ class Facade(Protocol):
 class Install:
     kind: str  # "editable", "package", or "unknown" (not installed as DISTRIBUTION)
     checkout: str | None  # editable: the checkout's directory
-    source: str | None  # package: the URL it was installed from, None: an index (PyPI)
+    source: str | None  # package: the URL it was installed from, None: an index
     tool: bool  # a `uv tool install` (its environment holds uv-receipt.toml)
     extras: tuple[str, ...]  # the extras of a uv tool install, from its receipt
 
@@ -186,22 +187,14 @@ def commands(found: Install) -> tuple[list[str], list[str]]:
         ]
     if found.kind == "package" and found.source:
         return [], [
-            f"installed from {found.source}, not from PyPI: install it again from there,"
-            " with the same command and extras you used"
-        ]
-    if found.kind == "package" and not PUBLISHED:
-        return [], [
-            f"{DISTRIBUTION} is not published on PyPI: install it again from a checkout"
-            " (CONTRIBUTING.md), with the extras you use"
-        ]
-    if found.kind == "package" and found.tool:
-        extras = f" (with the extras {', '.join(found.extras)})" if found.extras else ""
-        return [f"uv tool upgrade {DISTRIBUTION}"], [
-            f"`uv tool upgrade` keeps the install's extras and Python{extras}"
+            f"installed from {found.source}: install it again from there, with the same"
+            " command and extras you used"
         ]
     if found.kind == "package":
-        return [f"{shlex.quote(python())} -m pip install --upgrade {DISTRIBUTION}"], [
-            f"with the extras you installed, for example '{DISTRIBUTION}[{EXTRAS}]'"
+        # From a package index: not this project's (#83), so no command names one.
+        return [], [
+            f"{DISTRIBUTION} is not published on any package index: download {config.PROJECT_NAME}"
+            f" from {RELEASES}, or install it again from a checkout (CONTRIBUTING.md)"
         ]
     return [], [
         f"this environment has no distribution {DISTRIBUTION}: install it again"
@@ -261,42 +254,48 @@ def fetch(url: str) -> bytes:
     return body
 
 
+def release_page(answer: dict[str, Any]) -> str:
+    """The release's own page when GitHub names one of this repository's, else RELEASES."""
+    page = answer.get("html_url")
+    return page if isinstance(page, str) and page.startswith(f"{RELEASES}/") else RELEASES
+
+
 def check(installed: str | None = None) -> dict[str, Any]:
-    """Ask PyPI for the latest release of DISTRIBUTION. `status`: "newer" (a newer release
-    exists), "current", "ahead" (this one is newer than the latest release), "unknown" (this
-    install's version is not known), or "unpublished" (the index answers 404, or PUBLISHED is
-    off and nothing is asked). A failure is an
-    OrchestratorError with a one-line reason."""
+    """Ask GitHub for the latest release of this repository (drafts and pre-releases are not
+    "latest"). `status`: "newer" (a newer release exists), "current", "ahead" (this one is
+    newer than the latest release), "unknown" (this install's version is not known), or
+    "unreleased" (GitHub answers 404: no release yet). `latest` is the release's tag without
+    its `v`, `url` the page to download it from. A failure is an OrchestratorError with a
+    one-line reason."""
     installed = installed or __version__
-    url, name = f"{INDEX}/{DISTRIBUTION}/json", {"name": DISTRIBUTION}
-    if not PUBLISHED:
-        return {"status": "unpublished", "installed": installed, "latest": None, **name}
     try:
-        body = fetch(url)
+        body = fetch(f"{API}/repos/{REPOSITORY}/releases/latest")
     except urllib.error.HTTPError as exc:
         if exc.code == 404:
-            return {"status": "unpublished", "installed": installed, "latest": None, **name}
+            return {"status": "unreleased", "installed": installed, "latest": None, "url": RELEASES}
         if 300 <= exc.code < 400:
-            raise OrchestratorError(f"PyPI answered with a redirect (HTTP {exc.code})") from None
-        raise OrchestratorError(f"PyPI answered HTTP {exc.code}") from None
+            raise OrchestratorError(f"GitHub answered with a redirect (HTTP {exc.code})") from None
+        raise OrchestratorError(f"GitHub answered HTTP {exc.code}") from None
     except (urllib.error.URLError, OSError, http.client.HTTPException) as exc:
         reason = exc.reason if isinstance(exc, urllib.error.URLError) else exc
-        raise OrchestratorError(f"could not reach PyPI: {reason or type(exc).__name__}") from None
+        raise OrchestratorError(f"could not reach GitHub: {reason or type(exc).__name__}") from None
     except ValueError as exc:
-        raise OrchestratorError(f"PyPI's answer was not understood: {exc}") from None
+        raise OrchestratorError(f"GitHub's answer was not understood: {exc}") from None
     try:
-        latest = json.loads(body)["info"]["version"]
-        key = release_key(latest) if isinstance(latest, str) else None
+        answer = json.loads(body)
+        tag = answer["tag_name"]
+        key = release_key(tag) if isinstance(tag, str) else None
     except ValueError, KeyError, TypeError:
         key = None
     if key is None:
-        raise OrchestratorError("PyPI's answer was not understood: no release version in it")
+        raise OrchestratorError("GitHub's answer was not understood: no release version in it")
+    latest = tag.strip().removeprefix("v").removeprefix("V")
     mine = release_key(installed)
     if mine is None or installed.endswith("+unknown"):
         status = "unknown"
     else:
         status = "newer" if key > mine else "current" if key == mine else "ahead"
-    return {"status": status, "installed": installed, "latest": latest, **name}
+    return {"status": status, "installed": installed, "latest": latest, "url": release_page(answer)}
 
 
 # -- what runs and must be restarted --------------------------------------------------------------

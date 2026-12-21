@@ -164,8 +164,8 @@ directly, and the branch of a pull request is never force-pushed.
 
 ## Releases
 
-Maintainers publish to PyPI from a version tag, through GitHub Actions:
-[docs/releasing.md](docs/releasing.md).
+Maintainers tag a version and publish it as a GitHub Release; openfleet is on no package
+index: [docs/releasing.md](docs/releasing.md).
 
 ## Licence
 

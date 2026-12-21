@@ -1,7 +1,7 @@
 """Every relative link in README.md and docs/*.md resolves: the file exists and the `#anchor`
-names a heading of the target (GitHub's heading-to-anchor rule). README.md is also PyPI's
-project page, where relative links lead nowhere: its links into this repository are absolute
-(REPO), and they are checked as the files they name."""
+names a heading of the target (GitHub's heading-to-anchor rule). README.md is also read away
+from the repository (a copy of it, an app's bundle), where relative links lead nowhere: its
+links into this repository are absolute (REPO), and they are checked as the files they name."""
 
 from __future__ import annotations
 
@@ -109,8 +109,8 @@ def test_the_check_sees_links():
     assert slug("1b. Launcher, name and icon (macOS)") == "1b-launcher-name-and-icon-macos"
 
 
-def test_the_readme_links_work_on_pypi():
-    """PyPI shows README.md without the repository: no relative link, no bare #anchor."""
+def test_the_readme_links_work_outside_the_repository():
+    """A copy of README.md has no repository around it: no relative link, no bare #anchor."""
     found = [
         f"README.md:{number}: {match.group(1)}"
         for number, line in prose_lines(ROOT / "README.md")
