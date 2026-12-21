@@ -26,6 +26,10 @@ This also updates `uv.lock`. An environment that installed the checkout before t
 reports the old version until it is installed again (`uv sync`, or the `uv tool install` line
 you used).
 
+The desktop app reports the same version: set `version` in `apps/desktop/package.json` to it
+too. A test (`apps/desktop/tests/release.test.ts`) fails while the two differ, and the app
+compares this version with the latest release ([apps/desktop](../apps/desktop/README.md#updates)).
+
 **The versioning rule.** While the version is 0.x, a release that brings new features or any
 change of behaviour, of the commands, of the API or of the database schema raises the minor
 version (0.2.0 → 0.3.0); a release with fixes only raises the patch version (0.2.0 → 0.2.1).

@@ -14,6 +14,7 @@ import { noGit } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
 import { fakeTerminal, terminalInfo } from "./fixtures/terminal";
+import { noRelease } from "./fixtures/release";
 
 // xterm.js needs a canvas and real layout: a stand-in records what it is given.
 const xterm = vi.hoisted(() => ({
@@ -84,6 +85,7 @@ let terminal: ReturnType<typeof fakeTerminal>;
 function bridge(fake: ReturnType<typeof fakeTerminal>, state: unknown = null) {
   terminal = fake;
   window.openfleet = {
+    release: noRelease(),
     dictation: fakeDictation().api,
     service: { status: async () => RUNNING, onStatus: () => () => {} },
     layout: { load: async () => null, save: async () => {} },

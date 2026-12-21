@@ -4,7 +4,18 @@
 
 import { join, resolve } from "node:path";
 
-import { app, BrowserWindow, ipcMain, net, safeStorage, session, systemPreferences } from "electron";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  net,
+  safeStorage,
+  session,
+  shell,
+  systemPreferences,
+} from "electron";
 
 import { AgentdClient } from "./agentd";
 import {
@@ -28,6 +39,7 @@ import { fixSpawnHelper, terminalDeps } from "./pty";
 import { previewDeps } from "./previewViews";
 import { PreviewManager, type Rect, type Size } from "./previews";
 import { recordedForge, recordedLinear } from "./recordedForge";
+import { checksAtLaunch, describeRelease, isReleasePage, ReleaseChecker } from "./release";
 import {
   type DraftDeps,
   PostedReviews,
@@ -45,7 +57,7 @@ import {
 } from "./reviews";
 import { ServiceSupervisor } from "./service";
 import { serviceSettings } from "./settings";
-import { agentdDeps, homeDigest, runGit, systemDeps } from "./system";
+import { agentdDeps, homeDigest, releaseDeps, runGit, systemDeps } from "./system";
 import { findAgent, TerminalManager } from "./terminals";
 
 // The end-to-end tests run under xvfb, where the GPU process fails to start and Chromium falls
@@ -161,6 +173,7 @@ async function main(): Promise<void> {
   });
 
   ipcMain.handle("service:status", () => supervisor.current);
+  const releases = new ReleaseChecker(releaseDeps, app.getVersion());
   const layouts = new LayoutStore(home);
   ipcMain.handle("layout:load", (_event, repo: unknown) =>
     typeof repo === "string" ? layouts.load(repo) : null,
@@ -591,6 +604,54 @@ async function main(): Promise<void> {
   });
   supervisor.start();
   openWindow();
+
+  // The check for a newer release (release.ts): at launch in the packaged app, and from the
+  // app menu. The notice opens only a page of the project's Releases, in the user's browser.
+  ipcMain.handle("release:status", () => releases.current);
+  ipcMain.handle("release:open", async (_event, url: unknown) => {
+    if (isReleasePage(url)) await shell.openExternal(url);
+  });
+  releases.onStatus((status) => broadcast("release:status", status));
+  const checkFromMenu = async () => {
+    const { message, url } = describeRelease(await releases.check());
+    const options = {
+      type: "info" as const,
+      message,
+      buttons: url ? ["Open the Release Page", "Close"] : ["OK"],
+      defaultId: 0,
+      cancelId: url ? 1 : 0,
+    };
+    const { response } = mainWindow
+      ? await dialog.showMessageBox(mainWindow, options)
+      : await dialog.showMessageBox(options);
+    if (url && response === 0) await shell.openExternal(url);
+  };
+  if (process.platform === "darwin") {
+    Menu.setApplicationMenu(
+      Menu.buildFromTemplate([
+        {
+          role: "appMenu",
+          submenu: [
+            { role: "about" },
+            { label: "Check for Updates…", click: () => void checkFromMenu() },
+            { type: "separator" },
+            { role: "services" },
+            { type: "separator" },
+            { role: "hide" },
+            { role: "hideOthers" },
+            { role: "unhide" },
+            { type: "separator" },
+            { role: "quit" },
+          ],
+        },
+        { role: "fileMenu" },
+        { role: "editMenu" },
+        { role: "viewMenu" },
+        { role: "windowMenu" },
+      ]),
+    );
+  }
+  if (checksAtLaunch(process.env, app.isPackaged)) void releases.check();
 
   app.on("activate", () => {
     if (mainWindow === null) openWindow();

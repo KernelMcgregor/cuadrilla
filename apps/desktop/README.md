@@ -44,6 +44,7 @@ Electron's main process supervises the service (`src/main/service.ts`):
 | `OPENFLEET_SERVICE_PORT` | `8787` (packaged app only) | The service's port on 127.0.0.1 |
 | `OPENFLEET_GITLAB_BOTS` | none | GitLab usernames, comma-separated, whose comments are a bot's ([Pull request panel](#the-pull-request-panel)) |
 | `LINEAR_API_KEY` | none | A Linear personal API key, for a project whose issues come from a Linear team ([Issues from Linear](#issues-from-linear)) |
+| `OPENFLEET_UPDATE_CHECK` | on (packaged app only) | `off`: no check for a newer release at launch ([Updates](#updates)) |
 
 The UI gets the service's status from the main process over Electron's IPC (`src/preload`).
 
@@ -65,6 +66,32 @@ refuses a POST whose `Origin` isn't its own address.
   watches one agent at a time; a dropped stream resumes after the last event it passed on.
 - After a dropped stream it reconnects with the last state's id. It waits the service's
   `retry` time, doubled for each attempt in a row that brought nothing, up to 30 seconds.
+
+## Updates
+
+openfleet ships as this app, attached to the repository's
+[GitHub Releases](https://github.com/KernelMcgregor/openfleet/releases)
+([ADR 0012](../../docs/adr/0012-ship-as-mac-app.md)). The app's version is the service's
+(`services/agentd/pyproject.toml`; a test keeps `package.json` in step), and the status bar
+shows it.
+
+The app compares that version with the latest release (`src/main/release.ts`) and, when the
+release is newer, shows **Update: openfleet 0.3.0 is out** in the status bar. A click opens the
+release's page in your browser. Nothing is downloaded or installed; that waits for a signed
+build ([#68](https://github.com/KernelMcgregor/openfleet/issues/68)).
+
+- **When it asks.** Once at launch in the packaged app (never in `pnpm dev` or the end-to-end
+  tests), unless `OPENFLEET_UPDATE_CHECK=off`; and whenever you choose **openfleet › Check for
+  Updates…**, which answers in a dialog: a newer release with a button to its page, up to date,
+  no release yet, or why the check failed. A failed check at launch shows nothing.
+- **What it sends.** `GET https://api.github.com/repos/KernelMcgregor/openfleet/releases/latest`
+  with the header `User-Agent: openfleet` and nothing else of the app's (no version, platform,
+  path, home or token), a 10-second timeout, at most 512 KB read and no redirect followed.
+  Drafts and pre-releases are not the latest release.
+- **How versions compare.** As `openfleet version --check` compares them
+  ([usage.md](../../docs/usage.md#version-and-upgrades)): the tag's `v` dropped, release numbers
+  first (`0.10.0` is newer than `0.9.1`), then pre-releases before the final release.
+- **What it opens.** Only the Releases page or a page under it.
 
 ## The layout
 

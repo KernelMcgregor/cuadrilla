@@ -9,6 +9,11 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 ### Added
 
+- The desktop app says when a newer release of openfleet is out: the status bar links to the
+  release's page, and **openfleet › Check for Updates…** asks any time. The packaged app asks
+  GitHub once at launch (`OPENFLEET_UPDATE_CHECK=off` turns that off); nothing is downloaded
+  ([apps/desktop](apps/desktop/README.md#updates)).
+
 - Linear issues in the desktop app's Issues panel. A project can take its issues from a Linear
   team (**Issues from** › **Linear**, with the key in `LINEAR_API_KEY`). The panel lists the
   team's open issues as `ENG-123`, with the same filters, and **Assign to agent** starts their

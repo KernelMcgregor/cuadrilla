@@ -578,6 +578,10 @@ button {
   color: var(--bad);
 }
 
+.statusbar .update {
+  color: var(--accent);
+}
+
 /* The Terminal panel: a tab per terminal, then the selected one filling the rest. */
 .terminals {
   display: flex;
