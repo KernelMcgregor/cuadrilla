@@ -1,7 +1,8 @@
 # openfleet: notes for coding agents
 
-openfleet (a working name) is an agent-first IDE: teams of Claude coding agents that message each
-other, with Git, terminals, a browser preview and memory built around them. The code started from
+openfleet (a working name) is an agent-first IDE: teams of coding agents (Claude Code, Codex,
+OpenCode and more) that message each other, with Git, terminals, a browser preview and memory
+built around them. You open a folder; each chat is a task a team works on (ADR 0013). The code started from
 Spartito (see `NOTICE`); the sections from "The codebase" down describe that code as it is today.
 
 ## Read before you plan

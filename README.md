@@ -1,7 +1,9 @@
 # openfleet
 
-openfleet (a working name) is an agent-first IDE: you direct teams of Claude coding agents that
-talk to each other, with Git, terminals, a browser preview and memory built around them. The
+openfleet (a working name) is an agent-first IDE: you direct teams of coding agents that talk to
+each other, with Git, terminals, a browser preview and memory built around them. You open a folder,
+as in VS Code, and each message you send starts a chat that a team of agents works on, with any
+coding agent and model. The
 product is described in [docs/spec.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/spec.md) and the order of work in
 [docs/build-plan.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/build-plan.md). Its agent service started from the code of Spartito
 (MIT, see `NOTICE`).

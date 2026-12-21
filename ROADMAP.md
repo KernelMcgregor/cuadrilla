@@ -165,6 +165,10 @@ logs.
 OpenCode, chosen per project or per agent as today, including locally hosted models where a
 harness supports them.
 
+**Planned.** Cursor's `agent` CLI and Google's `gemini` CLI are milestone M8's
+([ADR 0014](docs/adr/0014-any-agent-one-history.md)); DeepSeek, Grok and local models come
+through OpenCode.
+
 **Today.** The plug-in interface exists. Providers implement a small protocol
 (`providers/base.py`) and are registered in the package or with `ORCH_PROVIDERS`
 ([providers](docs/configuration.md#providers-and-permissions)). Codex and OpenCode show
