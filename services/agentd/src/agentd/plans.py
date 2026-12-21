@@ -93,7 +93,7 @@ def submitted(store: Store, agent: Agent, path: str) -> tuple[str, Decision | No
     note = submitted_note(agent, path, lead)
     if lead is not None:
         return note, None
-    name = agent.name or agent.id
+    name = agent.title or agent.name or agent.id
     decision = decisions.record(
         store,
         agent,

@@ -15,6 +15,7 @@ from .core import (
     availability,
     boards,
     bus,
+    chats,
     compaction,
     costs,
     delivery,
@@ -716,6 +717,13 @@ class Orchestrator:
     tidy = archiving.tidy
     remove = archiving.remove
     clean_up_task = archiving.clean_up_task
+
+    # -- chats: a folder's tasks as conversations (core/chats.py) ---------
+
+    chat_list = chats.chat_list
+    start_chat = chats.start_chat
+    rename_chat = chats.rename_chat
+    archive_chat = chats.archive_chat
 
     # -- state: backup, list, restore (core/state.py) ---------------------
 

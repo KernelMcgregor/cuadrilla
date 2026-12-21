@@ -83,7 +83,10 @@ CREATE TABLE IF NOT EXISTS agents (
     workflow TEXT,
     -- The task's estimate in USD, on the agent at the root of a task (core/ledger.py); NULL:
     -- none (and in rows of older code).
-    estimate_usd REAL
+    estimate_usd REAL,
+    -- A chat's title, on its lead (core/chats.py); NULL: not started as a chat, nor renamed
+    -- (and in rows of older code).
+    title TEXT
 );
 CREATE TABLE IF NOT EXISTS settings (
     scope TEXT PRIMARY KEY,  -- '' is global, otherwise a project name
@@ -414,8 +417,9 @@ RUN_META_ADDED = (
 # agents columns added after its first version, in the order of SCHEMA's CREATE TABLE (a
 # rebuild copies the rows with SELECT *): effort, provider_sessions (Store.move_provider),
 # capabilities (Store.set_agent_capabilities), owned_paths and skills (set at creation),
-# plan_state (Store.set_plan_state), workflow (set at creation, on a task lead) and
-# estimate_usd (Store.set_estimate, on a task's root).
+# plan_state (Store.set_plan_state), workflow (set at creation, on a task lead),
+# estimate_usd (Store.set_estimate, on a task's root) and title (Store.set_title, on a
+# chat's lead).
 AGENTS_ADDED = (
     ("effort", "TEXT"),
     ("provider_sessions", "TEXT"),
@@ -425,6 +429,7 @@ AGENTS_ADDED = (
     ("plan_state", "TEXT"),
     ("workflow", "TEXT"),
     ("estimate_usd", "REAL"),
+    ("title", "TEXT"),
 )
 # decisions columns added after its first version (decisions.py, plans.py). A question card
 # (several questions in one decision) keeps all of them in `questions` and their answers in
@@ -931,8 +936,8 @@ class Store:
             conn.execute(
                 "INSERT INTO agents (id, project, parent_id, name, role, provider, model, cwd,"
                 " branch, base_ref, session_id, permission, created_at, effort, capabilities,"
-                " owned_paths, skills, plan_state, workflow)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " owned_paths, skills, plan_state, workflow, title)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     agent.id,
                     agent.project,
@@ -953,6 +958,7 @@ class Store:
                     agent.skills,
                     agent.plan_state,
                     agent.workflow,
+                    agent.title,
                 ),
             )
         return agent
@@ -986,6 +992,11 @@ class Store:
         """The estimate in USD of the task `agent_id` is the root of; None: none."""
         with self._conn() as conn:
             conn.execute("UPDATE agents SET estimate_usd = ? WHERE id = ?", (usd, agent_id))
+
+    def set_title(self, agent_id: str, title: str) -> None:
+        """The title of the chat `agent_id` leads (core/chats.py)."""
+        with self._conn() as conn:
+            conn.execute("UPDATE agents SET title = ? WHERE id = ?", (title, agent_id))
 
     def move_provider(self, agent_id: str, provider: str) -> tuple[bool, str | None]:
         """Move the agent to `provider`, unless it has a queued or running turn: (False,

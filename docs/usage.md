@@ -787,6 +787,27 @@ convenient from scripts:
   orchestrator on a fallback provider.
 - `POST /api/projects/<name>/provider` with `{"provider": "codex"}`: the project's default
   provider; the reply has the project and a `note`.
+- `GET /api/projects/<name>/chats`: the project's chats, the last active first
+  (`?archived=1`: the archived ones). A chat is a task: a lead started for it, with its team;
+  the project's long-lived lead is not one. Each has its `id` (the lead's), `title`, `state`,
+  `archived`, `lead` (`id`, `provider`, `status`: how its last turn ended), `workflow`,
+  `branch`, `worktree`, `agents` (how many), `created_at` and `last_activity`. `state` is
+  `waiting` (on you: a question or a plan review of any of its agents; memory cards do not
+  count), else `working` (a turn is queued or running), else `done`. `branch` and `worktree`
+  are `null` until a change needs them, and stay so in a workflow whose workers each have
+  their own.
+- `POST /api/projects/<name>/chats` with `{"message": "How does the login work?"}` starts a
+  chat, titled from the message. Optional: `"workflow"` (default: the repo's), `"provider"`,
+  `"model"` and `"effort"`. The reply has the `chat`, the `run_id` and a `note` (`null`, or a
+  provider fallback). Follow up with `POST /api/agents/<chat id>/messages` and
+  `{"message": "..."}`.
+- `POST /api/projects/<name>/chats/<chat id>/rename` with `{"title": "..."}` (at most 200
+  characters); the reply has the `chat`.
+- `POST /api/projects/<name>/chats/<chat id>/archive` with `{}`: refused while a turn of the
+  chat is queued or running; for unmerged work of any of its agents the reply is
+  `{"confirm": "…"}` and nothing changes, until the request is repeated with
+  `"confirm": true`. The lead is archived and its team's dev servers stop; a message to the
+  chat, or `POST /api/agents/<chat id>/restore`, brings it back.
 - `GET /api/capabilities` (`?project=<name>` adds the project's settings): every capability
   with its settings and status, as `openfleet capabilities --json`. `POST /api/capabilities`
   with `{"name": "chrome", "state": true, "project": "<name>", "role": "<role>"}` (`state`
