@@ -33,6 +33,12 @@ def is_lead(store: Store, agent: Agent) -> bool:
         return False
 
 
+def leads_task(agent: Agent) -> bool:
+    """Whether a lead was started for one task (a chat, core/chats.py): it has a title or a
+    worktree of its own. The project's long-lived lead (dispatch.lead) has neither."""
+    return agent.title is not None or agent.owns_worktree
+
+
 def lead_of(store: Store, agent: Agent) -> Agent | None:
     """The lead of the agent's task: the agent itself when it is a lead, else the nearest
     lead above it in its project (None: it is in no task). Unlike access.team_lead, which
