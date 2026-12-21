@@ -203,9 +203,11 @@ async function main(): Promise<void> {
   });
   // A new agent may open a tab before the live state names it: it goes to the folder used last.
   const bridge = await startBridge(
-    previews.agentHost(
-      ({ agent }) => folderOfAgent(liveState, agent) ?? windows.lastFolder()?.path ?? "",
-    ),
+    previews.agentHost(({ agent }) => {
+      const folder = folderOfAgent(liveState, agent) ?? windows.lastFolder()?.path;
+      if (folder === undefined) throw new Error("no folder is open in openfleet for this page");
+      return folder;
+    }),
   );
   // The end-to-end tests sign as an agent would, so they need what the service gets.
   if (process.env.OPENFLEET_E2E === "1") {
@@ -720,6 +722,10 @@ async function main(): Promise<void> {
     const open = windows.windowOf(folder.path);
     if (open) {
       bringForward(open);
+      // The welcome window it was asked for in has nothing left to show.
+      if (from && from !== open && windows.all().includes(from) && !windows.folderOf(from)) {
+        from.close();
+      }
       return { state: "opened" };
     }
     const target = from && windows.all().includes(from) && !windows.folderOf(from) ? from : null;

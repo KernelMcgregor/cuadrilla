@@ -42,7 +42,8 @@ export class PreviewHub {
     for (const folder of [...this.folders.keys()]) this.close(folder);
   }
 
-  /** The browser tools' way to the tabs. An agent's new tabs open in `folderOf` it; each
+  /** The browser tools' way to the tabs. An agent's new tabs open in `folderOf` it, which
+   *  throws when there is no folder for it; each
    *  folder's manager still decides which tabs the agent may see. */
   agentHost(folderOf: (caller: Caller) => string): PageHost {
     const hosts = () => [...this.folders.values()].map(({ manager }) => manager.agentHost());
@@ -54,7 +55,7 @@ export class PreviewHub {
     };
     return {
       list: (caller) => hosts().flatMap((host) => host.list(caller)),
-      open: (caller, url) => this.of(folderOf(caller)).agentHost().open(caller, url),
+      open: async (caller, url) => this.of(folderOf(caller)).agentHost().open(caller, url),
       navigate: async (caller, id, url) => holding(id).navigate(caller, id, url),
       page: (caller, id) => holding(id).page(caller, id),
     };

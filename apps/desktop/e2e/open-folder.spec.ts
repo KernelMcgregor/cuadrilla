@@ -57,6 +57,7 @@ test("opens folders from the app alone, one window each", async () => {
         { path, name: "my-app" },
       ]);
     expect(app.windows()).toHaveLength(windows);
+
     const projects = await second.evaluate(async () => {
       const state = (await window.openfleet.agentd.call("GET", "/api/state")) as {
         projects: { name: string }[];

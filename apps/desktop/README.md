@@ -83,10 +83,12 @@ starts on a welcome screen with **Open Folder…** and the ten folders opened la
    (`POST /api/projects`), under its directory's name, or `my-app-2` when another project has
    that name. This waits for a service that is still starting.
 3. It opens in the welcome window, or in a new window when the one in front has a folder. A
-   folder that is already open has its window brought to the front.
+   folder that is already open has its window brought to the front, and a welcome window it was
+   asked for in closes.
 
 A window gets its folder's part of the live state, its folder's terminals and its own preview
-tabs. The Token ledger still counts every project. The recent folders are in `<ORCH_HOME>/desktop/recent-folders.json`. The page never
+tabs. Closing it closes the folder's preview tabs, the ones its agents opened too; the agents
+work on. The Token ledger still counts every project. The recent folders are in `<ORCH_HOME>/desktop/recent-folders.json`. The page never
 names a path to open, apart from a recent folder's: the main process holds the picked one.
 
 ## Updates

@@ -85,6 +85,14 @@ describe("PreviewHub", () => {
     await expect(host.navigate(LEAD, "p99", "http://localhost")).rejects.toThrow("not shared");
   });
 
+  it("refuses an agent's tab when there is no folder for it", async () => {
+    const host = hub().hub.agentHost(() => {
+      throw new Error("no folder is open");
+    });
+    await expect(host.open(LEAD, "http://localhost:3000")).rejects.toThrow("no folder is open");
+    expect(host.list(LEAD)).toEqual([]);
+  });
+
   it("closes one folder's tabs with its window, and all of them at the end", () => {
     const { hub: previews, disposed } = hub();
     previews.of("/src/a").open("/work/a");
