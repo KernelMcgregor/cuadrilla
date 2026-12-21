@@ -10,6 +10,7 @@ import { PullPanel } from "../src/renderer/pr/PullPanel";
 import { onSelectAgent } from "../src/renderer/session/selection";
 import type { LiveState } from "../src/renderer/tasks/state";
 import { fakeDictation } from "./fixtures/dictation";
+import { fakeFolder } from "./fixtures/folder";
 import { noGit } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
@@ -46,6 +47,7 @@ beforeEach(() => {
   start = vi.fn(async (): Promise<StartReviewResult> => ({ ok: true, agentId: "review-8-9f3c" }));
   const state: LiveState = live([REVIEWING]);
   window.openfleet = {
+    folder: fakeFolder(),
     release: noRelease(),
     dictation: fakeDictation().api,
     service: { status: async () => RUNNING, onStatus: () => () => {} },

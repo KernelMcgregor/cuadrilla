@@ -8,7 +8,7 @@ import { delimiter, join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { fakeClaude, freePort, launch, repo } from "./helpers";
+import { fakeClaude, freePort, launch, openFolder, repo } from "./helpers";
 
 test("creates a task against the fake CLI and watches it run", async () => {
   const dir = mkdtempSync(join(tmpdir(), "desktop-e2e-"));
@@ -27,14 +27,7 @@ test("creates a task against the fake CLI and watches it run", async () => {
       timeout: 60_000,
     });
 
-    // Registering a repo is not the IDE's yet: through the service's own route.
-    const base = `http://127.0.0.1:${port}`;
-    const added = await fetch(`${base}/api/projects`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Origin: base },
-      body: JSON.stringify({ path, name: "my-app", provider: "claude" }),
-    });
-    expect(added.status, await added.clone().text()).toBe(200);
+    await openFolder(app, page, path);
 
     const tasks = page.getByRole("region", { name: "Tasks" });
     await expect(tasks.getByRole("region", { name: "my-app" })).toBeVisible({ timeout: 15_000 });

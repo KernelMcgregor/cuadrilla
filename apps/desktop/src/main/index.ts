@@ -1,4 +1,4 @@
-// Electron's main process: the window, supervision of the Python service (ADR 0002), the
+// Electron's main process: the windows, one per folder (ADR 0013), supervision of the Python service (ADR 0002), the
 // renderer's way to it, the browser preview's tabs, and the browser tools agents drive them
 // with (ADR 0005), and dictation (ADR 0009).
 
@@ -10,11 +10,15 @@ import {
   dialog,
   ipcMain,
   Menu,
+  type MenuItemConstructorOptions,
+  type MessageBoxOptions,
   net,
+  type OpenDialogOptions,
   safeStorage,
   session,
   shell,
   systemPreferences,
+  type WebContents,
 } from "electron";
 
 import { AgentdClient } from "./agentd";
@@ -28,6 +32,16 @@ import {
 import { bundleLayout, setupService } from "./bundle";
 import { describeCliTool, installCliTool } from "./cliTool";
 import { cliForge, PullReader, type PullsResult } from "./forge";
+import {
+  type Folder,
+  FolderOpener,
+  folderOfAgent,
+  FolderWindows,
+  folderState,
+  type OpenOutcome,
+  type OpenResult,
+  RecentFolders,
+} from "./folders";
 import { findProject, readGraph } from "./git";
 import { isIssueKey } from "./issueRules";
 import { IssueReader, type IssuesResult } from "./issues";
@@ -38,8 +52,9 @@ import { findServer, LocalEngine, serverDeps } from "./whisper";
 import { LayoutStore } from "./layouts";
 import { type CheckLogResult, PullViewReader, type PullViewResult, taskBranch } from "./pullView";
 import { fixSpawnHelper, terminalDeps } from "./pty";
+import { PreviewHub } from "./previewHub";
 import { previewDeps } from "./previewViews";
-import { PreviewManager, type Rect, type Size } from "./previews";
+import type { PreviewManager, Rect, Size } from "./previews";
 import { recordedForge, recordedLinear } from "./recordedForge";
 import { checksAtLaunch, describeRelease, isReleasePage, ReleaseChecker } from "./release";
 import {
@@ -57,18 +72,19 @@ import {
   startReview,
   type StartReviewResult,
 } from "./reviews";
-import { ServiceSupervisor } from "./service";
+import { type ServiceStatus, ServiceSupervisor } from "./service";
 import { serviceSettings } from "./settings";
 import {
   agentdDeps,
   cliToolDeps,
+  folderSystem,
   homeDigest,
   releaseDeps,
   runGit,
   setupDeps,
   systemDeps,
 } from "./system";
-import { findAgent, TerminalManager } from "./terminals";
+import { findAgent, type TerminalInfo, TerminalManager } from "./terminals";
 
 // The end-to-end tests run under xvfb, where the GPU process fails to start and Chromium falls
 // back to software drawing partway through the launch; a hidden window made before that may
@@ -129,6 +145,18 @@ function broadcast(channel: string, ...values: unknown[]): void {
   for (const window of BrowserWindow.getAllWindows()) window.webContents.send(channel, ...values);
 }
 
+function tell(window: BrowserWindow | null, channel: string, ...values: unknown[]): void {
+  if (window && !window.isDestroyed()) window.webContents.send(channel, ...values);
+}
+
+/** Shows a window that is already open. An end-to-end run's windows stay hidden. */
+function bringForward(window: BrowserWindow): void {
+  if (process.env.OPENFLEET_E2E === "1") return;
+  if (window.isMinimized()) window.restore();
+  window.show();
+  window.focus();
+}
+
 const isText = (value: unknown): value is string => typeof value === "string";
 
 async function main(): Promise<void> {
@@ -144,27 +172,43 @@ async function main(): Promise<void> {
     callback(types.length > 0 && types.every((type) => type === "audio"));
   });
 
-  // The preview's tabs (previews.ts), on the app's one window, and the browser tools agents
-  // drive them with (browserBridge.ts), whose URL and secret the service gets.
-  let mainWindow: BrowserWindow | null = null;
-  // A busy page logs many times a second: the tabs whose logs changed go out together, at most
-  // every LOGGED_MS.
-  const loggedTabs = new Set<string>();
-  let loggedTimer: ReturnType<typeof setTimeout> | null = null;
-  const views = previewDeps(
-    () => mainWindow,
-    (tabs) => broadcast("preview:tabs", tabs),
-    (id) => {
-      loggedTabs.add(id);
-      loggedTimer ??= setTimeout(() => {
-        loggedTimer = null;
-        broadcast("preview:logged", [...loggedTabs]);
-        loggedTabs.clear();
-      }, LOGGED_MS);
-    },
+  // The windows, each with its folder (folders.ts), and the last live state.
+  const windows = new FolderWindows<BrowserWindow>();
+  const folderOf = (sender: WebContents): Folder | null => {
+    const window = BrowserWindow.fromWebContents(sender);
+    return window && windows.folderOf(window);
+  };
+  let liveState: unknown = null;
+
+  // The preview's tabs (previews.ts), each folder's on its own window (previewHub.ts), and the
+  // browser tools agents drive them with (browserBridge.ts), whose URL and secret the service
+  // gets.
+  const previews = new PreviewHub(home, (folder) => {
+    // A busy page logs many times a second: the tabs whose logs changed go out together, at
+    // most every LOGGED_MS.
+    const loggedTabs = new Set<string>();
+    let loggedTimer: ReturnType<typeof setTimeout> | null = null;
+    return previewDeps(
+      () => windows.windowOf(folder),
+      (tabs) => tell(windows.windowOf(folder), "preview:tabs", tabs),
+      (id) => {
+        loggedTabs.add(id);
+        loggedTimer ??= setTimeout(() => {
+          loggedTimer = null;
+          tell(windows.windowOf(folder), "preview:logged", [...loggedTabs]);
+          loggedTabs.clear();
+        }, LOGGED_MS);
+      },
+    );
+  });
+  // A new agent may open a tab before the live state names it: it goes to the folder used last.
+  const bridge = await startBridge(
+    previews.agentHost(({ agent }) => {
+      const folder = folderOfAgent(liveState, agent) ?? windows.lastFolder()?.path;
+      if (folder === undefined) throw new Error("no folder is open in openfleet for this page");
+      return folder;
+    }),
   );
-  const previews = new PreviewManager(views, home);
-  const bridge = await startBridge(previews.agentHost());
   // The end-to-end tests sign as an agent would, so they need what the service gets.
   if (process.env.OPENFLEET_E2E === "1") {
     (globalThis as { openfleetBrowserBridge?: Record<string, string> }).openfleetBrowserBridge =
@@ -248,10 +292,12 @@ async function main(): Promise<void> {
   ipcMain.on("agentd:unwatch", (event, agentId: unknown) => {
     if (isText(agentId)) unwatch(event.sender.id, agentId);
   });
-  // The live state is read while the service runs, and the last one kept for new windows.
-  let liveState: unknown = null;
+  // The live state is read while the service runs, and the last one kept for new windows. A
+  // window gets its folder's part of it.
   let stopLive: (() => void) | null = null;
-  ipcMain.handle("agentd:current", () => liveState);
+  ipcMain.handle("agentd:current", (event) =>
+    folderState(liveState, folderOf(event.sender)?.path ?? null),
+  );
 
   // Dictation: the engine chosen, the Deepgram key, encrypted with the OS keychain, whisper.cpp
   // for dictation on this machine (whisper.ts), and a stream for each window that dictates,
@@ -513,9 +559,22 @@ async function main(): Promise<void> {
   // The terminals, in the agents' worktrees as the live state gives them: never a path from
   // the renderer.
   fixSpawnHelper();
+  // A window has its folder's terminals. An agent's folder is kept once known, so its terminal
+  // stays when the live state no longer has the agent.
+  const agentFolders = new Map<string, string>();
+  const terminalsIn = (list: TerminalInfo[], folder: Folder | null) =>
+    list.filter(({ agentId }) => {
+      const path = folderOfAgent(liveState, agentId) ?? agentFolders.get(agentId);
+      if (path !== undefined) agentFolders.set(agentId, path);
+      return folder !== null && path === folder.path;
+    });
   const terminals = new TerminalManager(terminalDeps, (id) => findAgent(liveState, id), agentd, {
     data: (id, chunk) => broadcast("terminal:data", id, chunk),
-    changed: (list) => broadcast("terminal:changed", list),
+    changed: (list) => {
+      for (const window of windows.all()) {
+        tell(window, "terminal:changed", terminalsIn(list, windows.folderOf(window)));
+      }
+    },
   });
   // A new agent's worktree may not be there yet: it waits a little for it. The answer is a
   // value, as an error thrown in a handler reaches the renderer wrapped in Electron's words.
@@ -541,7 +600,7 @@ async function main(): Promise<void> {
   ipcMain.handle("terminal:handback", (_event, id: unknown) => {
     if (isText(id)) void terminals.handBack(id);
   });
-  ipcMain.handle("terminal:list", () => terminals.list());
+  ipcMain.handle("terminal:list", (event) => terminalsIn(terminals.list(), folderOf(event.sender)));
   ipcMain.handle("terminal:attach", (_event, id: unknown) => (isText(id) ? terminals.attach(id) : ""));
   ipcMain.handle("terminal:seen", (_event, id: unknown) => isText(id) && terminals.seen(id));
   ipcMain.handle("terminal:close", (_event, id: unknown) => isText(id) && terminals.close(id));
@@ -555,11 +614,14 @@ async function main(): Promise<void> {
     }
   });
 
-  // A failure comes back as a value, as for agentd:call: a URL the preview won't open, say.
-  const preview = (channel: string, run: (...args: unknown[]) => unknown) =>
-    ipcMain.handle(`preview:${channel}`, async (_event, ...args: unknown[]) => {
+  // Each call is on the previews of the window's folder. A failure comes back as a value, as for
+  // agentd:call: a URL the preview won't open, say.
+  const preview = (channel: string, run: (tabs: PreviewManager, ...args: unknown[]) => unknown) =>
+    ipcMain.handle(`preview:${channel}`, async (event, ...args: unknown[]) => {
       try {
-        return { ok: true, data: (await run(...args)) ?? null };
+        const folder = folderOf(event.sender);
+        if (folder === null) throw new Error("open a folder first");
+        return { ok: true, data: (await run(previews.of(folder.path), ...args)) ?? null };
       } catch (error) {
         return { ok: false, error: error instanceof Error ? error.message : String(error) };
       }
@@ -568,46 +630,173 @@ async function main(): Promise<void> {
     if (!isText(id)) throw new Error("a preview call needs a tab id");
     return id;
   };
-  preview("list", () => previews.list());
-  preview("open", (worktree, url) => {
+  preview("list", (tabs) => tabs.list());
+  preview("open", (tabs, worktree, url) => {
     if (!isText(worktree) || (url != null && !isText(url))) {
       throw new Error("preview:open needs a worktree, and a URL or nothing");
     }
-    return previews.open(worktree, url ?? undefined);
+    return tabs.open(worktree, url ?? undefined);
   });
-  preview("navigate", (id, url) => {
+  preview("navigate", (tabs, id, url) => {
     if (!isText(url)) throw new Error("preview:navigate needs a URL");
-    previews.navigate(tabId(id), url);
+    tabs.navigate(tabId(id), url);
   });
-  preview("back", (id) => previews.back(tabId(id)));
-  preview("forward", (id) => previews.forward(tabId(id)));
-  preview("reload", (id) => previews.reload(tabId(id)));
-  preview("select", (id) => previews.select(tabId(id)));
-  preview("close", (id) => previews.close(tabId(id)));
-  preview("pick", (id) => previews.pick(tabId(id)));
-  preview("cancelPick", () => previews.cancelPick());
-  preview("log", (id) => previews.log(tabId(id)));
-  preview("clearLog", (id) => previews.clearLog(tabId(id)));
+  preview("back", (tabs, id) => tabs.back(tabId(id)));
+  preview("forward", (tabs, id) => tabs.forward(tabId(id)));
+  preview("reload", (tabs, id) => tabs.reload(tabId(id)));
+  preview("select", (tabs, id) => tabs.select(tabId(id)));
+  preview("close", (tabs, id) => tabs.close(tabId(id)));
+  preview("pick", (tabs, id) => tabs.pick(tabId(id)));
+  preview("cancelPick", (tabs) => tabs.cancelPick());
+  preview("log", (tabs, id) => tabs.log(tabId(id)));
+  preview("clearLog", (tabs, id) => tabs.clearLog(tabId(id)));
   // Only from the window, which is yours: an agent never shares a tab with itself.
   const agentId = (agent: unknown): string => {
     if (!isText(agent) || agent === "") throw new Error("share a tab with an agent's id");
     return agent;
   };
-  preview("share", (id, agent) => previews.share(tabId(id), agentId(agent)));
-  preview("unshare", (id, agent) => previews.unshare(tabId(id), agentId(agent)));
-  preview("place", (rect, device) => previews.place(asRect(rect), asSize(device)));
-  preview("hide", () => previews.hide());
+  preview("share", (tabs, id, agent) => tabs.share(tabId(id), agentId(agent)));
+  preview("unshare", (tabs, id, agent) => tabs.unshare(tabId(id), agentId(agent)));
+  preview("place", (tabs, rect, device) => tabs.place(asRect(rect), asSize(device)));
+  preview("hide", (tabs) => tabs.hide());
 
-  const openWindow = () => {
+  const openWindow = (): BrowserWindow => {
     const opened = createWindow();
-    mainWindow = opened;
+    windows.add(opened);
+    opened.on("focus", () => windows.used(opened));
     opened.on("closed", () => {
-      // The tabs go with the window, and so does the hidden window they wait in, which would
-      // otherwise keep the app from quitting.
-      previews.closeAll();
-      views.dispose();
-      if (mainWindow === opened) mainWindow = null;
+      // The folder's tabs go with its window, and so does the hidden window they wait in. With
+      // the last window go all of them: a hidden window would keep the app from quitting.
+      const folder = windows.folderOf(opened);
+      windows.remove(opened);
+      if (folder) previews.close(folder.path);
+      if (windows.all().length === 0) previews.closeAll();
     });
+    return opened;
+  };
+
+  // Open Folder (folders.ts): from the welcome screen, or File > Open Folder….
+  const recents = new RecentFolders(home);
+  const serviceReady = () =>
+    new Promise<void>((done, fail) => {
+      const settled = ({ state, error }: ServiceStatus): boolean => {
+        if (state === "running") done();
+        else if (state === "error") fail(new Error(error ?? "The service is not running."));
+        else return false;
+        return true;
+      };
+      if (settled(supervisor.current)) return;
+      const stop = supervisor.onStatus((status) => {
+        if (settled(status)) stop();
+      });
+    });
+  const opener = new FolderOpener({
+    ...folderSystem,
+    ready: serviceReady,
+    async projects() {
+      const state = (await agentd.call("GET", "/api/state")) as {
+        projects?: { name: string; path: string }[];
+      } | null;
+      return state?.projects ?? [];
+    },
+    register: (path, name) => agentd.addProject(path, name),
+  });
+  /** The folder each welcome window was refused and may `git init`: never a path from the
+   *  renderer. */
+  const refused = new WeakMap<BrowserWindow, string>();
+  /** Shows the folder: in the window it is open in, in `from` when that has none, else in a new
+   *  one. */
+  const showFolder = async (
+    from: BrowserWindow | null,
+    path: string,
+    outcome: OpenOutcome,
+  ): Promise<OpenResult> => {
+    if (!outcome.ok) {
+      if (from && outcome.canInit) refused.set(from, path);
+      return { state: "refused", error: outcome.error, canInit: outcome.canInit };
+    }
+    if (from?.isDestroyed()) return { state: "cancelled" }; // closed while it waited
+    const { folder } = outcome;
+    // A list that can't be saved is no reason not to open the folder.
+    await recents.add(folder.path).catch((error) => console.error("recent folders:", error));
+    const open = windows.windowOf(folder.path);
+    if (open) {
+      bringForward(open);
+      // The welcome window it was asked for in has nothing left to show.
+      if (from && from !== open && windows.all().includes(from) && !windows.folderOf(from)) {
+        from.close();
+      }
+      return { state: "opened" };
+    }
+    const target = from && windows.all().includes(from) && !windows.folderOf(from) ? from : null;
+    const window = target ?? openWindow();
+    windows.assign(window, folder);
+    tell(window, "folder:changed", folder);
+    return { state: "opened" };
+  };
+  const pickFolder = async (from: BrowserWindow | null): Promise<string | null> => {
+    const options: OpenDialogOptions = {
+      title: "Open Folder",
+      buttonLabel: "Open",
+      properties: ["openDirectory", "createDirectory"],
+    };
+    const { canceled, filePaths } = from
+      ? await dialog.showOpenDialog(from, options)
+      : await dialog.showOpenDialog(options);
+    return canceled ? null : (filePaths[0] ?? null);
+  };
+  ipcMain.handle("folder:current", (event) => folderOf(event.sender));
+  ipcMain.handle("folder:recent", () => recents.list());
+  ipcMain.handle("folder:pick", async (event): Promise<OpenResult> => {
+    const from = BrowserWindow.fromWebContents(event.sender);
+    const path = await pickFolder(from);
+    if (path === null) return { state: "cancelled" };
+    return showFolder(from, path, await opener.open(path));
+  });
+  ipcMain.handle("folder:openRecent", async (event, path: unknown): Promise<OpenResult> => {
+    const known = (await recents.list()).find((folder) => folder.path === path);
+    if (!known) return { state: "refused", error: "Not a recent folder.", canInit: false };
+    if (!(await folderSystem.isDirectory(known.path))) await recents.remove(known.path);
+    const from = BrowserWindow.fromWebContents(event.sender);
+    return showFolder(from, known.path, await opener.open(known.path));
+  });
+  ipcMain.handle("folder:init", async (event): Promise<OpenResult> => {
+    const from = BrowserWindow.fromWebContents(event.sender);
+    const path = from && refused.get(from);
+    if (!path) return { state: "refused", error: "Open a folder first.", canInit: false };
+    refused.delete(from);
+    return showFolder(from, path, await opener.init(path));
+  });
+  /** The window a menu command is about: the one in front, else the one used last. */
+  const frontWindow = (): BrowserWindow | null => {
+    const focused = BrowserWindow.getFocusedWindow();
+    return focused && windows.all().includes(focused) ? focused : windows.lastWindow();
+  };
+  const messageBox = (window: BrowserWindow | null, options: MessageBoxOptions) =>
+    window && !window.isDestroyed()
+      ? dialog.showMessageBox(window, options)
+      : dialog.showMessageBox(options);
+  // From the menu, a refusal is a dialog: the window in front may not be a welcome screen.
+  const openFromMenu = async () => {
+    const from = frontWindow();
+    const path = await pickFolder(from);
+    if (path === null) return;
+    let result = await showFolder(from, path, await opener.open(path));
+    if (result.state === "refused" && result.canInit) {
+      const { response } = await messageBox(from, {
+        type: "warning",
+        message: result.error,
+        detail: "openfleet works in git repositories. Run git init in this folder?",
+        buttons: ["Run git init", "Cancel"],
+        defaultId: 1,
+        cancelId: 1,
+      });
+      if (response !== 0) return;
+      result = await showFolder(from, path, await opener.init(path));
+    }
+    if (result.state === "refused") {
+      await messageBox(from, { type: "warning", message: result.error, buttons: ["OK"] });
+    }
   };
 
   supervisor.onStatus((status) => {
@@ -615,7 +804,9 @@ async function main(): Promise<void> {
     if (status.state === "running" && stopLive === null) {
       stopLive = agentd.live((state) => {
         liveState = state;
-        broadcast("agentd:state", state);
+        for (const window of windows.all()) {
+          tell(window, "agentd:state", folderState(state, windows.folderOf(window)?.path ?? null));
+        }
       });
     } else if (status.state !== "running" && stopLive !== null) {
       stopLive();
@@ -641,55 +832,58 @@ async function main(): Promise<void> {
       defaultId: 0,
       cancelId: url ? 1 : 0,
     };
-    const { response } = mainWindow
-      ? await dialog.showMessageBox(mainWindow, options)
-      : await dialog.showMessageBox(options);
+    const { response } = await messageBox(frontWindow(), options);
     if (url && response === 0) await shell.openExternal(url);
   };
   // The packaged app's `openfleet` command on the PATH (cliTool.ts).
   const installCli = async (cli: string) => {
     const message = describeCliTool(await installCliTool(cliToolDeps, cli));
-    const options = { type: "info" as const, message, buttons: ["OK"] };
-    if (mainWindow) await dialog.showMessageBox(mainWindow, options);
-    else await dialog.showMessageBox(options);
+    await messageBox(frontWindow(), { type: "info", message, buttons: ["OK"] });
   };
-  if (process.platform === "darwin") {
-    Menu.setApplicationMenu(
-      Menu.buildFromTemplate([
-        {
-          role: "appMenu",
-          submenu: [
-            { role: "about" },
-            { label: "Check for Updates…", click: () => void checkFromMenu() },
-            ...(bundle
-              ? [
-                  {
-                    label: "Install Command Line Tool…",
-                    click: () => void installCli(bundle.cli),
-                  },
-                ]
-              : []),
-            { type: "separator" },
-            { role: "services" },
-            { type: "separator" },
-            { role: "hide" },
-            { role: "hideOthers" },
-            { role: "unhide" },
-            { type: "separator" },
-            { role: "quit" },
-          ],
-        },
-        { role: "fileMenu" },
-        { role: "editMenu" },
-        { role: "viewMenu" },
-        { role: "windowMenu" },
-      ]),
-    );
-  }
+  const mac = process.platform === "darwin";
+  const appMenu: MenuItemConstructorOptions = {
+    role: "appMenu",
+    submenu: [
+      { role: "about" },
+      { label: "Check for Updates…", click: () => void checkFromMenu() },
+      ...(bundle
+        ? [{ label: "Install Command Line Tool…", click: () => void installCli(bundle.cli) }]
+        : []),
+      { type: "separator" },
+      { role: "services" },
+      { type: "separator" },
+      { role: "hide" },
+      { role: "hideOthers" },
+      { role: "unhide" },
+      { type: "separator" },
+      { role: "quit" },
+    ],
+  };
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      ...(mac ? [appMenu] : []),
+      {
+        label: "File",
+        submenu: [
+          {
+            id: "open-folder",
+            label: "Open Folder…",
+            accelerator: "CmdOrCtrl+O",
+            click: () => void openFromMenu(),
+          },
+          { type: "separator" },
+          { role: mac ? "close" : "quit" },
+        ],
+      },
+      { role: "editMenu" },
+      { role: "viewMenu" },
+      { role: "windowMenu" },
+    ]),
+  );
   if (checksAtLaunch(process.env, app.isPackaged)) void releases.check();
 
   app.on("activate", () => {
-    if (mainWindow === null) openWindow();
+    if (windows.all().length === 0) openWindow();
   });
   app.on("window-all-closed", () => {
     if (process.platform !== "darwin") app.quit();

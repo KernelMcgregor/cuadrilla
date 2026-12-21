@@ -119,6 +119,12 @@ export class AgentdClient {
     return { argv, cwd: reply.cwd };
   }
 
+  /** Register a repository as a project, under its directory's name when none is given. The
+   *  main process only, never a renderer's call: the folder comes from the picker (folders.ts). */
+  async addProject(path: string, name?: string): Promise<void> {
+    await this.request("POST", "/api/projects", name === undefined ? { path } : { path, name });
+  }
+
   async handBack(agentId: string): Promise<void> {
     await this.request("POST", agentPath(agentId, "handback"));
   }

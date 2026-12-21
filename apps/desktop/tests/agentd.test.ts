@@ -131,6 +131,24 @@ function fakeDeps(answer: (sent: Sent) => Response | Promise<Response>) {
   return { deps, sent, sleeps };
 }
 
+describe("AgentdClient.addProject", () => {
+  it("registers a repository, with a name only when one is given, and passes on a refusal", async () => {
+    const { deps, sent } = fakeDeps(() => reply(200, { name: "my-app" }));
+    const client = new AgentdClient(deps, BASE);
+    await client.addProject("/src/my-app");
+    await client.addProject("/src/my-app", "my-app-2");
+    expect(sent.map((entry) => entry.url)).toEqual(Array(2).fill(`${BASE}/api/projects`));
+    expect(sent.map((entry) => JSON.parse(String(entry.init.body)))).toEqual([
+      { path: "/src/my-app" },
+      { path: "/src/my-app", name: "my-app-2" },
+    ]);
+    const refused = fakeDeps(() => reply(400, { error: "project 'my-app' already exists" }));
+    await expect(new AgentdClient(refused.deps, BASE).addProject("/src/my-app")).rejects.toThrow(
+      "project 'my-app' already exists",
+    );
+  });
+});
+
 describe("AgentdClient take-over", () => {
   it("takes over and hands back through agentd's routes", async () => {
     const { deps, sent } = fakeDeps((entry) =>

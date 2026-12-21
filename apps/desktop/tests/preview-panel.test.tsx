@@ -11,6 +11,7 @@ import { PreviewPanel } from "../src/renderer/preview/PreviewPanel";
 import { takeOffered } from "../src/renderer/session/offered";
 import { selectedAgent } from "../src/renderer/session/selection";
 import { fakeDictation } from "./fixtures/dictation";
+import { fakeFolder } from "./fixtures/folder";
 import { noGit } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview, type FakePreview } from "./fixtures/preview";
@@ -57,6 +58,7 @@ beforeEach(() => {
   preview = fakePreview();
   current = TEAM;
   window.openfleet = {
+    folder: fakeFolder(),
     release: noRelease(),
     dictation: fakeDictation().api,
     service: { status: async () => RUNNING, onStatus: () => () => {} },

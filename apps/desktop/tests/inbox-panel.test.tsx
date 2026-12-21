@@ -11,6 +11,7 @@ import { RevealContext } from "../src/renderer/layout/reveal";
 import { selectedPlan } from "../src/renderer/plan/selection";
 import type { DecisionView } from "../src/renderer/tasks/state";
 import { fakeDictation } from "./fixtures/dictation";
+import { fakeFolder } from "./fixtures/folder";
 import { noGit } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
@@ -83,6 +84,7 @@ beforeEach(() => {
     return { run_id: 7 };
   });
   window.openfleet = {
+    folder: fakeFolder(),
     release: noRelease(),
     dictation: fakeDictation().api,
     service: { status: async () => RUNNING, onStatus: () => () => {} },

@@ -9,6 +9,12 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 ### Added
 
+- Open Folder in the desktop app: **File › Open Folder…** (Cmd+O) and a welcome screen with the
+  recent folders. A folder's git repository becomes a project by itself, with an offer to run
+  `git init` where there is none, and each folder has a window and a panel layout of its own (it
+  starts from the default layout)
+  ([apps/desktop](apps/desktop/README.md#opening-a-folder)).
+
 - Chats in the service, for the desktop app's coming redesign: list a project's chats, start one
   from a message, rename and archive it over the JSON API. A chat starts without a worktree and
   gets one when you ask for a change
