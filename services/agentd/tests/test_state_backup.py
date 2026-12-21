@@ -802,10 +802,14 @@ def test_backup_list_and_restore_touch_nothing_outside_the_home(o: Orchestrator)
     finally:
         seen, recorded = recorded, None
     python = {Path(p).resolve() for p in (sys.prefix, sys.base_prefix, sys.exec_prefix)}
+    # a module imported for the first time lists each sys.path entry, tests/ included, and
+    # whether one is depends on what earlier tests on this worker imported
+    importing = {Path(p).resolve() for p in sys.path}
     outside = [
         (event, path)
         for event, path in seen
         if not Path(path).resolve().is_relative_to(home)
+        and not (event == "os.listdir" and Path(path).resolve() in importing)
         and not any(Path(path).resolve().is_relative_to(p) for p in python | {ROOT / "src"})
     ]
     assert seen and outside == [], "\n".join(f"{event} {path}" for event, path in outside)
