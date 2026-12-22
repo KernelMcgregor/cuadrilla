@@ -875,9 +875,8 @@ def list_team() -> dict[str, Any]:
 
 @server.tool(structured_output=False)
 def memory_read(scope: str, topic: str = "") -> dict[str, Any]:
-    """The full entries of one memory topic, as your Memory section lists them: scope `user`,
-    `project`, `learned` or `private`, topic the file name before `.md`. Without a topic: the
-    topics."""
+    """Full entries of one memory topic, as your Memory section lists them: scope `user`, `project`,
+    `learned` or `private`, topic the file name before `.md`. No topic: the topics."""
     orch = _orch()
     return orch.memory_read(Caller.from_env(orch).sender(), scope, topic)
 
