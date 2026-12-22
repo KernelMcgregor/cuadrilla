@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import stat
+import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from .models import FileEdit
 
 FILE_LIMIT = 1024 * 1024  # bytes of a file that is compared
 COPIES_LIMIT = 32 * 1024 * 1024  # bytes kept of the files that differ from HEAD as a turn begins
+SECONDS = 60.0  # a turn spends on its edits; the later ones have no diff of cuadrilla's own
 ADD, UPDATE, DELETE = "add", "update", "delete"
 
 
@@ -66,6 +68,7 @@ class Files:
         self.env: dict[str, str] | None = None  # git's; None: no Git here
         self.held: dict[str, bytes | None] = {}  # what a file held last; None: no such file
         self.unknown: set[str] = set()  # the files whose content was not kept
+        self.seconds = SECONDS  # left for the comparing of this turn
         try:
             self._begin()
         except git.GitError, OSError, ValueError:
@@ -135,23 +138,27 @@ class Files:
     def edited(self, edit: FileEdit) -> FileEdit:
         """The edit just made, complete as far as it can be told. Never raises: what is not known
         stays None."""
+        change = edit.change if edit.change in (ADD, UPDATE, DELETE) else None
+        began = time.monotonic()
         try:
-            return self._edited(edit)
-        except OSError, ValueError:  # e.g. a path with a null character
-            return replace(edit, texts=None)
+            return self._edited(replace(edit, change=change))
+        except Exception:  # a field of a form no CLI had yet: the turn matters more
+            return FileEdit(str(edit.path), change or UPDATE)
+        finally:
+            self.seconds -= time.monotonic() - began
 
     def _edited(self, edit: FileEdit) -> FileEdit:
         path = self._from_top(edit.path)
         old_path = self._from_top(edit.old_path) if edit.old_path else None
         done = replace(edit, path=self._shown(path), texts=None)
         done.old_path = self._shown(old_path) if old_path else None
-        if done.diff is None:
+        if done.diff is None and self.seconds > 0:
             try:
                 before, after = self._contents(edit, path, old_path)
                 self._compare(done, before, after)
             except Unknown, git.GitError:
                 pass
-        else:
+        elif done.diff is not None:
             done.diff = hunks(done.diff)
         if done.diff is not None and done.added is None:
             done.added, done.removed = count(done.diff)

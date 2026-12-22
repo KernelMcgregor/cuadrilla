@@ -296,6 +296,16 @@ def test_what_cannot_be_told_stays_unknown(repo: Path, tmp_path: Path) -> None:
     assert told(files, "bad\0name")[2:] == (None, None)
 
 
+def test_an_edit_of_an_unexpected_form_does_not_fail_the_turn(repo: Path) -> None:
+    files = edits.Files(repo)
+
+    assert files.edited(FileEdit({"a": 1})) == FileEdit("{'a': 1}", "update")  # type: ignore
+    odd = files.edited(FileEdit("a.txt", {"type": "add"}, texts=(1, 2)))  # type: ignore
+    assert odd == FileEdit("a.txt", "update")
+    files.seconds = 0  # git was slow: the path alone
+    assert told(files, "a.txt") == ("a.txt", "update", None, None)
+
+
 def test_a_folder_without_git(tmp_path: Path) -> None:
     (tmp_path / "a.txt").write_text(OLD)
     files = edits.Files(tmp_path)
