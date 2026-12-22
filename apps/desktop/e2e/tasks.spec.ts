@@ -1,6 +1,6 @@
-// A task with a worktree of its own (as Assign to agent starts one), run by the real service against the test suite's fake
-// Claude CLI (services/agentd/tests/fakecli), watched in the agent tree and counted in
-// the Usage view.
+// A task with a worktree of its own (as Assign to agent starts one), run by the real service
+// against the test suite's fake Claude CLI (services/agentd/tests/fakecli), watched in the agent
+// tree and counted in the Usage view.
 
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
