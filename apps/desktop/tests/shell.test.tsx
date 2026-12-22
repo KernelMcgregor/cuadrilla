@@ -230,17 +230,60 @@ describe("the window", () => {
     expect(screen.getByRole("separator").getAttribute("aria-valuenow")).toBe("333");
   });
 
-  it("opens Settings from the left bar, with Appearance, Folder and Skills", async () => {
+  it("opens Settings from the left bar, with its sections", async () => {
     await renderApp();
     await userEvent.click(view("Settings"));
-    expect(screen.getByRole("dialog", { name: "Settings" })).toBeTruthy();
+    const settings = screen.getByRole("dialog", { name: "Settings" });
+    const sections = within(settings).getByRole("navigation", { name: "Settings sections" });
+    expect(
+      within(sections)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["Appearance", "Agents and models", "Skills", "Workflows", "Usage and limits"]);
+    expect(within(sections).getByText("Saved as you go.")).toBeTruthy();
+    const appearance = screen.getByRole("region", { name: "Appearance" });
+    expect(within(appearance).getByText("Yours, in every window")).toBeTruthy();
+    for (const name of ["Agents and models", "Skills", "Usage and limits"]) {
+      await userEvent.click(within(sections).getByRole("button", { name }));
+      expect(screen.getByRole("region", { name })).toBeTruthy();
+    }
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("opens Settings with ⌘, (Ctrl+, here), and from the app menu", async () => {
+    let fromMenu = () => {};
+    window.openfleet.folder.onSettings = (callback) => {
+      fromMenu = callback;
+      return () => {};
+    };
+    await renderApp();
+    await userEvent.keyboard("{Control>},{/Control}");
     expect(screen.getByRole("region", { name: "Appearance" })).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Folder" }));
-    expect(screen.getByRole("region", { name: "Folder" })).toBeTruthy();
+    // Again over Settings: it stays as it is.
     await userEvent.click(screen.getByRole("button", { name: "Skills" }));
+    await userEvent.keyboard("{Control>},{/Control}");
     expect(screen.getByRole("region", { name: "Skills" })).toBeTruthy();
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
+    act(() => fromMenu());
+    expect(screen.getByRole("dialog", { name: "Settings" })).toBeTruthy();
+    // Not over another dialog, from the menu either.
+    await userEvent.keyboard("{Escape}");
+    await userEvent.keyboard("{Control>}k{/Control}");
+    act(() => fromMenu());
+    expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Command palette" })).toBeTruthy();
+  });
+
+  it("goes from Settings' Workflows to the Workflows view", async () => {
+    await renderApp();
+    await userEvent.click(view("Settings"));
+    const settings = screen.getByRole("dialog", { name: "Settings" });
+    await userEvent.click(within(settings).getByRole("button", { name: "Workflows" }));
+    await userEvent.click(within(settings).getByRole("button", { name: "Open Workflows" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(view("Workflows").getAttribute("aria-current")).toBe("page");
   });
 });
 

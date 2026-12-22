@@ -179,9 +179,8 @@ The window has fixed parts ([ADR 0013](../../docs/adr/0013-folder-window-chat-ta
   the version.
 
 The other views fill the main area with the panel that was built for them: Source control the
-Graph panel, Usage the Token ledger, and Issues, Memory and Workflows their own. Settings is a
-window over the app with three sections: Appearance, [Folder](#new-chat) and Skills. The later
-M8 issues give each view its own design.
+Graph panel, Usage the Token ledger, and Issues, Memory and Workflows their own. The later M8
+issues give each view its own design. [Settings](#settings) is a window over the app.
 
 A message you have not sent and an answer half written in the Inbox stay while you look
 elsewhere (`layout/drafts.ts`), until the window closes. Issues, Memory, Workflows and Usage stay
@@ -253,6 +252,22 @@ The colours, fonts, type sizes, spacing, radii and icons live in one folder,
 - Everything else, `styles.css` included, only names tokens. `tests/design-tokens.test.ts`
   refuses a colour, font, type size or radius set anywhere else, and checks that the text and
   meaning colours keep a contrast of 4.5:1 on every surface.
+
+### Settings
+
+Settings (`src/renderer/settings/`) opens from the gear at the foot of the left bar, with ⌘,
+(Ctrl+, elsewhere) or **Settings…** in the app menu (the File menu elsewhere), or a "Settings:"
+command of the palette. Its sections are on the left; each says whose settings it holds, yours
+in every window or the folder's, and everything is saved as you go.
+
+- **Appearance:** [below](#appearance).
+- **Agents and models:** the folder's program, model and effort ([New chat](#new-chat)).
+- **Skills:** the [Skills panel](#the-skills-panel).
+- **Workflows:** what a workflow is, and **Open Workflows**, which closes Settings and shows the
+  Workflows view.
+- **Usage and limits:** the weekly limit in USD, with this week's spend against it
+  (`POST /api/ledger/limit`). An empty field or **Remove** takes the limit away; anything but a
+  positive number is refused before it is sent.
 
 ### Appearance
 
@@ -340,9 +355,10 @@ wrote stays until you send it.
   chat is linked to the issue. A bug starts on the **Debug** workflow when the folder has it, as
   from the [Issues view](#the-issues-view).
 
-**Folder**, in Settings (`settings/FolderSettings.tsx`), sets the folder's defaults: the program
-its chats run on (the project's default provider, `POST /api/projects/<name>/provider`), and
-their model and effort on that program (the project's `lead` settings for it,
+**Agents and models**, in Settings (`settings/FolderSettings.tsx`), sets the folder's
+defaults: the program its chats run on (the project's default provider,
+`POST /api/projects/<name>/provider`), and their model and effort on that program (the
+project's `lead` settings for it,
 `POST /api/settings`; the folder's other settings are kept). **Default** takes yours. Only
 programs installed and signed in are offered. A window has only its own folder's settings
 (`main/folders.ts`), and the app writes only a folder's settings, never yours
@@ -848,24 +864,33 @@ as Markdown, line by line, under its heading.
 A closed review is read only. When the agent has submitted a newer plan, **Open the newer
 plan** shows it.
 
-## The Memory panel
+## The Memory view
 
-The Memory panel (`src/renderer/memory/`) shows what the agents remember, as the service's
-`GET /api/memory` lists it (`core/memories.py`): the user memory, and with a project picked, its
-project and private memory too. Each entry is a card with its type, scope, body, the words it
-came from, and when it was last validated.
+The Memory view (`src/renderer/memory/`) shows what agents remember in the window's folder, as
+the service's `GET /api/memory` lists it for the folder's project (`core/memories.py`): its
+project, learned and private memory, and your user memory, which applies to all your projects.
+The sidebar says whose memory it is, and ends with a line on where it lives.
 
-- **Filters:** project, scope (project and private need a project), type, and text in the
-  title, body or source. **Show inactive** adds superseded and expired entries.
-- **Flags:** *Stale* marks an entry not validated for 90 days; *Conflict* one whose title
-  clashes with another entry's but whose body differs.
-- **Edit** changes the title, type, body, paths and expiry date in the card; an empty paths or
-  expiry clears it. The service refuses what it would refuse from an agent, such as text that
-  looks like a secret, and the card says why. **Still valid** sets its validation date to
-  today. **Delete** asks first, and is for good.
+- **Search memory** keeps the entries with every word in their title, body or source.
+- **Kinds:** **Everything**, **Learned from you** (kept from your corrections, ADR 0017), then the
+  entry types (**Decisions**, **Preferences**, **Feedback**, **Facts**), each with its count.
+- **Waiting for your OK** holds the memory cards of the folder's project: a correction you gave
+  twice, or an answer an agent offers to remember. Each card shows what it would remember and
+  why; **This project**, **All projects** or **Don't remember** answers it, as in the Inbox.
 
-The panel reads the listing when it opens, when a filter changes, after each change, and on
-**Refresh**.
+Picking an entry shows it beside the list: the file it is kept in, its body, **Why it was
+saved** (your own words, one per correction, for a learned entry), where it came from and when,
+and whom it **applies to**. *Stale* marks an entry not validated for 90 days, *Conflict* one whose
+title clashes with another entry's but whose body differs.
+
+- **Edit** changes the title, type, body, paths and expiry date; an empty paths or expiry clears
+  it. The service refuses what it would refuse from an agent, such as text that looks like a
+  secret, and the form says why.
+- **Still valid** (a stale entry) sets its validation date to today.
+- **Forget** asks first, and is for good.
+
+The view reads the listing when it opens, when the service starts, when the cards waiting
+change, and after each change. The command palette opens an entry here, or beside the main area.
 
 ## The Skills panel
 

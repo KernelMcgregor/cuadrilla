@@ -366,8 +366,52 @@ body {
   height: min(560px, calc(100vh - 160px));
 }
 
+.settings > nav {
+  display: flex;
+  flex-direction: column;
+}
+
 .settings > section {
   overflow: auto;
+}
+
+.settings-saved {
+  margin: auto 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.settings-header {
+  margin-bottom: var(--space-4);
+}
+
+.settings-header h2,
+.settings-header p,
+.settings-workflows p {
+  margin: 0;
+}
+
+.settings-header p {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.settings-workflows {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-4);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--line);
+}
+
+.limit-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.limit-form input {
+  width: 8em;
 }
 
 /* The chats of the folder, by state, and what is snoozed and archived at the foot. */
@@ -1115,104 +1159,142 @@ body {
   color: var(--failed);
 }
 
-/* The Memory panel: the filters, then one card per entry. */
-.memory {
-  margin: var(--space-4);
-}
-
-.memory[data-stale="true"] .cards {
-  opacity: 0.6;
-}
-
-.memory .stale {
-  margin: 0 0 var(--space-4);
-  color: var(--waiting);
-}
-
-.memory .error {
-  margin: var(--space-2) 0;
-  color: var(--failed);
-}
-
-.memory-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: var(--space-3);
-  margin-bottom: var(--space-4);
-}
-
-.memory label,
-.memory-edit label {
+/* The Memory view: the kinds and the cards waiting, the entries, and the entry picked. */
+.memory-view {
   display: grid;
-  gap: var(--space-1);
-  color: var(--text-muted);
+  grid-template-columns: 240px minmax(0, 1fr) minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
 }
 
-.memory label.check {
+.beside .memory-view {
+  grid-template-columns: minmax(0, 1fr);
+  height: auto;
+}
+
+.memory-side,
+.memory-list,
+.memory-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.memory-side,
+.memory-list {
+  border-right: 1px solid var(--line);
+}
+
+.memory-scope {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
 }
 
-.memory .cards {
-  list-style: none;
+.memory-heading,
+.memory-detail h4 {
+  margin: var(--space-2) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.memory-about {
+  margin: auto 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.memory-note,
+.memory-list > header p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.memory-list > header h3,
+.memory-detail h3 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.memory-view[data-stale="true"] .ui-list {
+  opacity: 0.6;
+}
+
+.memory-view .stale {
+  margin: 0;
+  color: var(--waiting);
+}
+
+.memory-view .error {
+  margin: 0;
+  color: var(--failed);
+}
+
+.memory-cards {
+  display: grid;
+  gap: var(--space-3);
   margin: 0;
   padding: 0;
-  display: grid;
-  gap: var(--space-4);
+  list-style: none;
 }
 
-.memory .card {
+.memory-card {
+  display: grid;
+  gap: var(--space-2);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   padding: var(--space-3) var(--space-4);
   background: var(--surface);
 }
 
-.memory .card[data-active="false"] {
-  opacity: 0.7;
+.memory-card h4,
+.memory-card p {
+  margin: 0;
 }
 
-.memory .card header {
+.memory-detail header {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
 }
 
-.memory .card h3 {
-  margin: 0 auto 0 0;
-  font-size: var(--text-md);
-}
-
-.memory .inactive {
-  margin: var(--space-2) 0 0;
+.memory-file {
+  flex: 1;
   color: var(--text-muted);
-  font-style: italic;
-}
-
-.memory .body {
-  margin: var(--space-3) 0;
-  white-space: pre-wrap;
-}
-
-.memory dl {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: var(--space-1) var(--space-4);
-  margin: 0 0 var(--space-3);
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-}
-
-.memory dd {
-  margin: 0;
+  font-size: var(--text-xs);
   overflow-wrap: anywhere;
 }
 
-.memory .actions,
-.memory .confirm {
+.memory-body,
+.memory-detail p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.memory-reasons {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.memory-reasons li {
+  border-left: 2px solid var(--line);
+  padding-left: var(--space-3);
+}
+
+.memory-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1222,7 +1304,6 @@ body {
 .memory-edit {
   display: grid;
   gap: var(--space-3);
-  margin-top: var(--space-3);
 }
 
 /* The Skills panel: the filters, a table per source, a skill's details, the problems. */

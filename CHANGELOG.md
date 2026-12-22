@@ -14,6 +14,19 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
   chat, and a message continues it, from a summary when the program's session is gone
   ([apps/desktop](apps/desktop/README.md#history)).
 
+- Settings in the desktop app opens with ⌘, (Ctrl+, elsewhere) and from the app menu, and has
+  the sections of the reviewed design that hold something today: Appearance, Agents and
+  models, Skills, Workflows, and Usage and limits, where the weekly limit is set. Each says
+  whether it holds your settings or the folder's
+  ([apps/desktop](apps/desktop/README.md#settings)).
+
+- The desktop app's Memory view shows the folder's memory only, sorted into kinds with their
+  counts: Learned from you, then the entry types. The entry picked shows beside the list, with
+  why it was saved and whom it applies to, and **Edit**, **Still valid** and **Forget**. Memory
+  cards from your corrections wait under **Waiting for your OK**, to keep for this project or
+  all of them. This replaces the Memory panel's project picker and filters
+  ([apps/desktop](apps/desktop/README.md#the-memory-view)).
+
 - The desktop app's Issues view has a **Board**: your columns side by side, with every source's
   issues as cards that show their source, key, title, sub-issue progress and the agent working on
   each. Drag a card, or pick its column, to change its status. A card an agent moves slides to its
@@ -35,8 +48,8 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
   review) wait there too, with their result one click away, and the top bar's count adds them.
 
 - New chat in the desktop app picks the program, model and effort the chat runs on. Each
-  starts as the folder's, and only programs installed and signed in are offered. Settings has a
-  **Folder** section for the folder's program, and its chats' model and effort
+  starts as the folder's, and only programs installed and signed in are offered. Settings has an
+  **Agents and models** section for the folder's program, and its chats' model and effort
   ([apps/desktop](apps/desktop/README.md#new-chat)).
 
 - The desktop app's Terminal, Preview, Plan review and Pull request tabs are the open chat's:

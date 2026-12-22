@@ -104,6 +104,12 @@ const api = {
       ipcRenderer.on("folder:newChat", listener);
       return () => ipcRenderer.removeListener("folder:newChat", listener);
     },
+    /** Settings… was picked in the menu; returns how to stop listening. */
+    onSettings(callback: () => void): () => void {
+      const listener = () => callback();
+      ipcRenderer.on("folder:settings", listener);
+      return () => ipcRenderer.removeListener("folder:settings", listener);
+    },
   },
   layout: {
     /** The repo's saved layout as stored, unchecked (see `parseLayout`), or null. */
