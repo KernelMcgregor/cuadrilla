@@ -487,7 +487,9 @@ def _wait(store: Store, run: WorkflowRun, step: StepRun, lead: Agent, why: str) 
     """Put the chat in Waiting on you: a decision with Retry and Stop, once."""
     if not step_runs.hold(store, step):
         return
-    question = fit_line(f"{why}. Retry the step from its start, or stop the workflow?", 480)
+    question = fit_line(
+        f"{why.rstrip('. ')}. Retry the step from its start, or stop the workflow?", 480
+    )
     try:
         asked = decisions.record(store, lead, question, [RETRY, STOP], None, kind=step_runs.KIND)
     except Exception:
