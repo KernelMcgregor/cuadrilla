@@ -77,7 +77,7 @@ def _is_lead(store: Store, agent: Agent) -> bool:
     project = store.get_project(agent.project) if agent.project else None
     try:
         return roles.load(agent.role, project.path if project else None).lead
-    except KeyError:
+    except KeyError, roles.RoleFileError:
         return False
 
 

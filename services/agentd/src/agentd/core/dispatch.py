@@ -164,7 +164,7 @@ def create_agent(
             raise OrchestratorError(str(exc)) from None
     try:
         role_def = roles.load(role, project.path, task_roles)
-    except KeyError as exc:
+    except (KeyError, roles.RoleFileError) as exc:
         raise OrchestratorError(str(exc.args[0])) from None
     if workflow and not role_def.lead:
         raise OrchestratorError(f"only a lead runs a workflow, and '{role}' is not a lead role")
@@ -481,7 +481,7 @@ def role_schema(role: str, project_path: str | None) -> dict[str, Any] | None:
     """The role's default output schema for agent-to-agent handoff (None: free text)."""
     try:
         return roles.output_schema(roles.load(role, project_path), project_path)
-    except KeyError as exc:
+    except (KeyError, roles.RoleFileError) as exc:
         raise OrchestratorError(str(exc.args[0])) from None
     except roles.SchemaError as exc:
         raise OrchestratorError(str(exc)) from None
