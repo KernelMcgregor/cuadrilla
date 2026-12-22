@@ -2191,6 +2191,241 @@ body {
   color: var(--text-muted);
 }
 
+/* The Issues view's board (issues/BoardView.tsx): your columns side by side, scrolling across. */
+.issues[data-view="board"] {
+  grid-template-columns: 220px minmax(0, 2.4fr) minmax(0, 1fr);
+}
+
+.issues[data-view="board"] .issues-list {
+  padding: 0;
+}
+
+.board {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  height: 100%;
+  min-height: 0;
+}
+
+.board .notice {
+  padding: var(--space-3) var(--space-4) 0;
+}
+
+.board-columns {
+  display: flex;
+  flex: 1;
+  gap: var(--space-3);
+  min-height: 0;
+  padding: var(--space-4);
+  overflow-x: auto;
+}
+
+.board-column {
+  display: flex;
+  flex: 0 0 240px;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface-side);
+}
+
+.board-column[data-unmapped] {
+  border-style: dashed;
+}
+
+.board-column[data-over] {
+  border-color: var(--accent);
+}
+
+.board-column header {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: 0 var(--space-1);
+}
+
+.board-column h3 {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.board-column .count,
+.board-card .number,
+.board-card .progress,
+.board-card-agent,
+.board-live time {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.board-column ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.board-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  cursor: grab;
+}
+
+.board-card[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--surface-selected);
+}
+
+.board-card[data-pending] {
+  border-style: dashed;
+}
+
+.board-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.board-card .progress {
+  margin-left: auto;
+}
+
+.board-card-title {
+  overflow-wrap: anywhere;
+}
+
+.board-card-agent {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* A card an agent or you just moved: a short highlight, sliding in (BoardView.tsx animates the
+   move), or only fading in with Reduce Motion. */
+.board-card[data-moved] {
+  animation: board-moved 1.6s ease-out;
+}
+
+.board-card[data-moved="fade"] {
+  animation-name: board-faded;
+}
+
+@keyframes board-moved {
+  from {
+    border-color: var(--accent);
+    outline: 2px solid var(--accent);
+  }
+}
+
+@keyframes board-faded {
+  from {
+    opacity: 0.4;
+    border-color: var(--accent);
+  }
+}
+
+.board-live {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.board-live h3 {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.board-live ol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  font-size: var(--text-sm);
+  list-style: none;
+}
+
+.board-live li {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: space-between;
+}
+
+.board-settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.board-settings h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-md);
+}
+
+.board-settings-columns {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.board-settings-columns li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.board-settings-columns input {
+  flex: 1;
+}
+
+.board-settings-statuses {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+}
+
+.board-settings-statuses div {
+  display: contents;
+}
+
+.board-settings-statuses dt {
+  align-self: center;
+}
+
+.board-settings-statuses dd {
+  margin: 0;
+}
+
+.board-settings .hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
 /* The Preview panel: tabs, a bar, and the viewport the main process draws the page over. */
 .preview {
   display: flex;
