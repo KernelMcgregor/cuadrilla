@@ -361,8 +361,9 @@ class OpencodeProvider:
 
     def models(self) -> list[tuple[str, str, str]]:
         """What `opencode models` lists, each with the opencode provider it belongs to (the
-        part before the first slash) as its vendor. Asked once per process; an empty answer is asked
-        for again once it is kit.MODEL_LIST_RETRY_SECONDS old."""
+        part before the first slash) as its vendor. Asked once per process, and again
+        after a refresh (catalog.forget) or once an empty answer is
+        kit.MODEL_LIST_RETRY_SECONDS old."""
         return self.catalog.models(self)
 
     @staticmethod

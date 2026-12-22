@@ -168,9 +168,9 @@ offers its models for OpenCode agents.
    `DEEPSEEK_API_KEY` or `XAI_API_KEY`. A background service does not see a variable that is set
    only in your shell, so prefer `/connect` there.
 2. Check with `opencode models`: it lists `deepseek/…` or `xai/…`.
-3. Run `openfleet providers --json`, or use **Check again** in the dashboard. A running service
-   keeps the list it has until it is asked to check again (`GET /api/models?refresh=1`) or is
-   restarted.
+3. If openfleet's service is already running, make it ask again: `GET /api/models?refresh=1`, or
+   restart it. It keeps the model list it has until then. (`openfleet providers --json` always
+   shows the current list, but does not refresh the service's.)
 4. Give an agent the model, as `opencode models` writes it:
 
    ```sh
@@ -284,9 +284,10 @@ With `--json` (and in the dashboard) an available CLI is also asked for its mode
 reads them without a model request, Codex with `codex debug models`, opencode with
 `opencode models` (without fetching its catalogue, and outside any project): the models of
 the providers it has credentials for, plus its free ones; Cursor with `cursor-agent models`,
-which asks Cursor's service. Each process keeps the result for 5 minutes, and `openfleet providers`
-always checks again. A model list that is complete is kept longer, until a check is asked for
-(**Check again**, `?refresh=1`). Each process checks with its own `PATH`: what `openfleet providers` finds
+which asks Cursor's service. Each process keeps the availability for 5 minutes, and `openfleet providers`
+always checks again. It keeps a complete model list until it is asked to check again
+(**Check again**, `?refresh=1`) or ends; an empty or stand-in list is asked for again after
+10 minutes. Each process checks with its own `PATH`: what `openfleet providers` finds
 in a terminal can differ from what the background service sees, and the dashboard shows the
 service's view.
 
