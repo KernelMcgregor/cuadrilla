@@ -3,7 +3,7 @@
 The changes of each release of cuadrilla (before the renames, of openfleet and Spartito) that
 matter to the people who use it. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); how the version number is chosen is
-in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/docs/releasing.md#the-version).
+in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/releasing.md#the-version).
 
 ## [Unreleased]
 
@@ -42,7 +42,7 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
   file, the lines added and removed, the diff and the agent. Commands an agent runs one after
   another are one entry, each with its exit code and how long it took. This works for Claude
   Code, Codex, OpenCode, Cursor and Gemini CLI
-  ([usage](https://github.com/KernelMcgregor/openfleet/blob/main/docs/usage.md)).
+  ([usage](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/usage.md)).
 
 - Each chat has ports of its own, so two chats can run the same dev server side by side: `PORT` and
   `ORCH_PORTS` are set for its agents, its terminals and its dev servers. A server that starts in a
@@ -53,7 +53,7 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 - The desktop app has a designed look, light and dark, and you choose how it appears:
   **Appearance** in Settings sets the theme (or follows the system), the accent (graphite, or any
   colour), the density and the text size
-  ([the app's README](https://github.com/KernelMcgregor/openfleet/blob/main/apps/desktop/README.md#appearance)).
+  ([the app's README](https://github.com/KernelMcgregor/cuadrilla/blob/main/apps/desktop/README.md#appearance)).
 
 - Chats have states in the JSON API, for the desktop app's coming chat list: working, waiting on
   you, in review (the agents have finished) and done. You mark a chat done, move it back to
@@ -86,9 +86,9 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
   kept in cuadrilla's own database, in one shape for every supported harness,
   until you delete the chat. In tool input and output, tokens of well-known formats are replaced
   by `[redacted]`; other secrets stay
-  ([state.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/state.md#what-a-backup-holds)).
+  ([state.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/state.md#what-a-backup-holds)).
   The JSON API searches a project's chats by text and reads a chat's record
-  ([usage](https://github.com/KernelMcgregor/openfleet/blob/main/docs/usage.md)).
+  ([usage](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/usage.md)).
 
 - A chat goes on after its session is gone (Claude Code deletes its sessions after 30 days): the
   next message starts a new session from a summary of the chat's record, with a line in the
@@ -117,7 +117,7 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 - Chats in the service, for the desktop app's coming redesign: list a project's chats, start one
   from a message, rename and archive it over the JSON API. A chat starts without a worktree and
   gets one when you ask for a change
-  ([usage](https://github.com/KernelMcgregor/openfleet/blob/main/docs/usage.md)). A message to
+  ([usage](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/usage.md)). A message to
   the project lead (`cuadrilla ask`) no longer lands in a task's lead when the project has no
   lead yet.
 
@@ -600,7 +600,7 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
   **Send to agent** goes straight to the agent that owns the file. What someone who isn't a
   collaborator wrote is sent only once you OK it. Near the host's rate limit the sync slows
   down, and the status bar says so
-  ([the app's README](https://github.com/KernelMcgregor/openfleet/blob/main/apps/desktop/README.md#keeping-up-with-the-host)).
+  ([the app's README](https://github.com/KernelMcgregor/cuadrilla/blob/main/apps/desktop/README.md#keeping-up-with-the-host)).
 
 ### Changed
 
@@ -609,7 +609,7 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
   Issues, Memory, Workflows, Usage and Settings; the tasks in a sidebar beside the tabs; and a
   status bar. A layout saved by an older version is not carried over. A message you have not sent
   stays while you look at another tab or view
-  ([the app's README](https://github.com/KernelMcgregor/openfleet/blob/main/apps/desktop/README.md#the-layout)).
+  ([the app's README](https://github.com/KernelMcgregor/cuadrilla/blob/main/apps/desktop/README.md#the-layout)).
 
 - `cuadrilla version --check` asks the project's GitHub Releases for the latest release, with
   the page to download it from, instead of PyPI: cuadrilla ships as a Mac application, not on
@@ -639,6 +639,8 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
   [upgrading](docs/usage.md#upgrading-from-openfleet)). The Mac app is `cuadrilla.app`: its
   first launch sets up its environment again, and the old
   `~/Library/Application Support/openfleet` and `/usr/local/bin/openfleet` can be removed.
+- The repository is now `KernelMcgregor/cuadrilla`: the update check, the attribution line and
+  the links point there; the old address still redirects.
 - `version --check` asks nothing and `upgrade` names no package index: the distribution
   `agentd` is not this project's on PyPI yet (#83).
 - The Python code moved into `services/agentd/` of a pnpm and Turborepo workspace. A checkout
@@ -819,6 +821,6 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 - The first public release, on PyPI as `spartito`.
 
-[Unreleased]: https://github.com/KernelMcgregor/openfleet/commits/main
+[Unreleased]: https://github.com/KernelMcgregor/cuadrilla/commits/main
 [0.2.0]: https://github.com/foszto/spartito/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/foszto/spartito/releases/tag/v0.1.0

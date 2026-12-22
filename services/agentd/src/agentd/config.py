@@ -12,7 +12,7 @@ PROJECT_NAME = "cuadrilla"  # a working name
 # The name as an identifier: the command, launchd labels, bundle ids, the desktop entry.
 SLUG = re.sub(r"[^a-z0-9]+", "-", PROJECT_NAME.lower()).strip("-")
 ORCHESTRATOR_NAME = "Maestro"  # the top-level orchestrator agent
-PROJECT_URL = "https://github.com/KernelMcgregor/openfleet"  # pyproject's [project.urls] Homepage
+PROJECT_URL = "https://github.com/KernelMcgregor/cuadrilla"  # pyproject's [project.urls] Homepage
 # The project's GitHub App bot. A commit's Co-Authored-By trailer with this address lists the
 # project under a repository's Contributors (roles.attribution; the setting `bot_coauthor`).
 # None: the project has no GitHub App of its own yet, so no trailer is added even with the

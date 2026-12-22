@@ -7,17 +7,17 @@ description: Use whenever you pick up, work on, stop, or open a PR for a GitHub 
 
 The owner watches the **openfleet** board to see what agents are doing, and reads the issue's comments to see how it went. You can't touch the board directly; `.github/workflows/project-board.yml` moves cards when you do the steps below. Do every step, in order.
 
-Write the full path, `repos/KernelMcgregor/openfleet`, in every command: shell variables don't carry from one command to the next.
+Write the full path, `repos/KernelMcgregor/cuadrilla`, in every command: shell variables don't carry from one command to the next.
 
 ## 1. Before you plan
 
 ```bash
-gh api -X GET search/issues -f q='repo:KernelMcgregor/openfleet is:issue is:open <keywords>' --jq '.items[] | "#\(.number) \(.title)"'
-gh api repos/KernelMcgregor/openfleet/issues/<N> --jq '.title, .body, (.labels|map(.name)), .milestone.title'
-gh api repos/KernelMcgregor/openfleet/issues/<N>/comments --jq '.[].body'          # what earlier agents reported
-gh api repos/KernelMcgregor/openfleet/issues/<N>/parent --jq '"#\(.number) \(.title)"'
-gh api repos/KernelMcgregor/openfleet/issues/<N>/sub_issues --jq '.[] | "#\(.number) \(.state) \(.title)"'
-gh api repos/KernelMcgregor/openfleet/issues/<N>/dependencies/blocked_by --jq '.[] | "#\(.number) \(.state) \(.title)"'
+gh api -X GET search/issues -f q='repo:KernelMcgregor/cuadrilla is:issue is:open <keywords>' --jq '.items[] | "#\(.number) \(.title)"'
+gh api repos/KernelMcgregor/cuadrilla/issues/<N> --jq '.title, .body, (.labels|map(.name)), .milestone.title'
+gh api repos/KernelMcgregor/cuadrilla/issues/<N>/comments --jq '.[].body'          # what earlier agents reported
+gh api repos/KernelMcgregor/cuadrilla/issues/<N>/parent --jq '"#\(.number) \(.title)"'
+gh api repos/KernelMcgregor/cuadrilla/issues/<N>/sub_issues --jq '.[] | "#\(.number) \(.state) \(.title)"'
+gh api repos/KernelMcgregor/cuadrilla/issues/<N>/dependencies/blocked_by --jq '.[] | "#\(.number) \(.state) \(.title)"'
 ```
 
 Stop and tell the owner if the issue is an `epic` (work its sub-issues instead), is blocked by an open issue, or has `needs owner`.
@@ -66,8 +66,8 @@ git switch -c <kind>/<N>-<slug> origin/next                             # or ori
 ## 2. Start: card to In Progress
 
 ```bash
-gh api repos/KernelMcgregor/openfleet/issues/<N>/labels -f 'labels[]=status: agent working'
-gh api repos/KernelMcgregor/openfleet/issues/<N>/comments -f body="$(cat <<'MD'
+gh api repos/KernelMcgregor/cuadrilla/issues/<N>/labels -f 'labels[]=status: agent working'
+gh api repos/KernelMcgregor/cuadrilla/issues/<N>/comments -f body="$(cat <<'MD'
 **Starting.** Branch `<branch>`.
 
 **Plan:** <the approach in two or three sentences>
@@ -83,29 +83,29 @@ MD
 Comment when something changes the plan, not for routine progress:
 
 ```bash
-gh api repos/KernelMcgregor/openfleet/issues/<N>/comments -f body="**Decision:** <what you decided, the options, and why>. <Spec or ADR it touches>."
+gh api repos/KernelMcgregor/cuadrilla/issues/<N>/comments -f body="**Decision:** <what you decided, the options, and why>. <Spec or ADR it touches>."
 ```
 
 ## 4. Found something outside the task: one finding, one issue
 
 ```bash
-NEW=$(gh api -X POST repos/KernelMcgregor/openfleet/issues --input - --jq .number <<'JSON'
+NEW=$(gh api -X POST repos/KernelMcgregor/cuadrilla/issues --input - --jq .number <<'JSON'
 {"title": "<the problem or thing to build>",
  "labels": ["area: <area>", "<bug|enhancement|documentation>"],
  "milestone": <milestone number>,
  "body": "Found while working on #<N> (PR #<P> if open).\n\n<context: spec, ADR, file and line>\n\n**Fix:** <what to do>\n\n**Done when:** <tests, ADR, screenshots>"}
 JSON
 )
-gh api -X POST repos/KernelMcgregor/openfleet/issues/<epic>/sub_issues -F sub_issue_id=$(gh api repos/KernelMcgregor/openfleet/issues/$NEW --jq .id)   # if it belongs under an epic
-gh api repos/KernelMcgregor/openfleet/issues/<N>/comments -f body="Filed #$NEW: <one line>."
+gh api -X POST repos/KernelMcgregor/cuadrilla/issues/<epic>/sub_issues -F sub_issue_id=$(gh api repos/KernelMcgregor/cuadrilla/issues/$NEW --jq .id)   # if it belongs under an epic
+gh api repos/KernelMcgregor/cuadrilla/issues/<N>/comments -f body="Filed #$NEW: <one line>."
 ```
 
-Milestone numbers: `gh api repos/KernelMcgregor/openfleet/milestones --jq '.[] | "\(.number) \(.title)"'`. Pick the milestone where the work belongs, not your current one, unless it blocks you.
+Milestone numbers: `gh api repos/KernelMcgregor/cuadrilla/milestones --jq '.[] | "\(.number) \(.title)"'`. Pick the milestone where the work belongs, not your current one, unless it blocks you.
 
 **If it blocks your issue:** link it and stop (step 6).
 
 ```bash
-gh api -X POST repos/KernelMcgregor/openfleet/issues/<N>/dependencies/blocked_by -F issue_id=$(gh api repos/KernelMcgregor/openfleet/issues/$NEW --jq .id)
+gh api -X POST repos/KernelMcgregor/cuadrilla/issues/<N>/dependencies/blocked_by -F issue_id=$(gh api repos/KernelMcgregor/cuadrilla/issues/$NEW --jq .id)
 ```
 
 A decision only the owner can make gets `needs owner` on the new issue, with the question in its body.
@@ -115,7 +115,7 @@ A decision only the owner can make gets `needs owner` on the new issue, with the
 Run the `spec-reviewer` agent on your diff first and fix its blockers. Then open the PR **into the branch you started from**: `next`, or `main` for a small fix.
 
 ```bash
-gh api repos/KernelMcgregor/openfleet/pulls -f title='<conventional title>' -f head='<branch>' \
+gh api repos/KernelMcgregor/cuadrilla/pulls -f title='<conventional title>' -f head='<branch>' \
   -f base='next' -f body="$(cat <<'MD'
 Closes #<N>. Part of #<epic>.
 
@@ -131,7 +131,7 @@ The PR body has one closing keyword per finished issue: `Closes #<N>, closes #<M
 After the merge (step 5c), report on each issue it closes:
 
 ```bash
-gh api repos/KernelMcgregor/openfleet/issues/<N>/comments -f body="$(cat <<'MD'
+gh api repos/KernelMcgregor/cuadrilla/issues/<N>/comments -f body="$(cat <<'MD'
 **Implemented in PR #<P>.**
 
 **What was built:** <short list>
@@ -150,7 +150,7 @@ The Claude review runs on every push to the PR. Don't stop after opening the PR,
 1. **Wait** for CI and the review of your current commit (each command runs under 10 minutes; run it again while it says `running`):
 
    ```bash
-   R=repos/KernelMcgregor/openfleet; PR=<P>; SHA=$(git rev-parse HEAD); sleep 60
+   R=repos/KernelMcgregor/cuadrilla; PR=<P>; SHA=$(git rev-parse HEAD); sleep 60
    for i in $(seq 1 16); do
      s=$(gh api $R/commits/$SHA/check-runs --jq '[.check_runs[].status] | if length==0 then "running" elif all(.=="completed") then "done" else "running" end')
      [ "$s" = done ] && break; sleep 30; done; echo "checks: $s"
@@ -175,7 +175,7 @@ Only when a review comment for your latest commit (`Reviewed commit: <SHA>`) end
 - **Base is `next`:** merge it yourself, then post the step 5 report.
 
   ```bash
-  gh api -X PUT repos/KernelMcgregor/openfleet/pulls/<P>/merge -f merge_method=merge
+  gh api -X PUT repos/KernelMcgregor/cuadrilla/pulls/<P>/merge -f merge_method=merge
   ```
 - **Base is `main`** (`next` itself, or a small fix): never merge. Comment on the PR "Review clean, CI green, ready for the owner to merge." and stop.
 
@@ -186,8 +186,8 @@ Only when the owner asks, or when the last open sub-issue of a milestone's epic 
 ## 7. Stop or blocked: card back to Todo
 
 ```bash
-gh api repos/KernelMcgregor/openfleet/issues/<N>/comments -f body="**Stopped.** Done: <what>. Left: <what>. Blocked by: #<X> / <reason>. Branch \`<branch>\` <pushed or not>."
-gh api -X DELETE "repos/KernelMcgregor/openfleet/issues/<N>/labels/status:%20agent%20working"
+gh api repos/KernelMcgregor/cuadrilla/issues/<N>/comments -f body="**Stopped.** Done: <what>. Left: <what>. Blocked by: #<X> / <reason>. Branch \`<branch>\` <pushed or not>."
+gh api -X DELETE "repos/KernelMcgregor/cuadrilla/issues/<N>/labels/status:%20agent%20working"
 ```
 
 ## After merge (or close)

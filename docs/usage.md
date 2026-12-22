@@ -596,14 +596,14 @@ cuadrilla upgrade [--dry-run]
 - `--version` prints `cuadrilla <version>` and exits.
 - `version` prints the version and the kind of install: `editable checkout` with the
   checkout's directory, or `installed package` (with `(uv tool)` for a `uv tool install`).
-  `--check` asks the project's [GitHub Releases](https://github.com/KernelMcgregor/openfleet/releases)
+  `--check` asks the project's [GitHub Releases](https://github.com/KernelMcgregor/cuadrilla/releases)
   whether a newer release exists (cuadrilla is on no package index:
   [releasing.md](releasing.md)) and says one of: up to date, a newer release (which one, with
   the page to download it from), this install is newer than the latest release, or no release
   yet (GitHub's 404 is an answer, exit code 0). Drafts and pre-releases do not count. A network
   failure, an error answer (GitHub's rate limit is one) or an answer it does not understand is
   a one-line error with exit code 1. The request is
-  `GET https://api.github.com/repos/KernelMcgregor/openfleet/releases/latest` with the header
+  `GET https://api.github.com/repos/KernelMcgregor/cuadrilla/releases/latest` with the header
   `User-Agent: cuadrilla` and no other header of cuadrilla's own (no version, platform, path,
   home or token), a 10-second timeout, at most 512 KB read and no redirect followed. The
   release's tag (`v0.2.0`) is compared without its `v`, as PEP 440 orders the plain
