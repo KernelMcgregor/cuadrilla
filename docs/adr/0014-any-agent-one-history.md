@@ -38,7 +38,8 @@ session files older than 30 days by default (its `cleanupPeriodDays` setting).
   - Anything else stays as it is: a password, a token of another format, the contents of a
     `.env` file. Guessing from names (`password = …`) was ruled out: it would garble the code
     and commands the record is there to keep.
-  - Messages and replies are kept whole, as they were said.
+  - Messages and replies are kept whole, as they were said, and so is the error of a failed
+    turn, which can quote what the CLI printed.
   - The CLIs' raw output in `logs/run-<id>/` is not redacted, nor is an entry written before
     this was built.
 - The record grows the database; archiving (M7's work on state) covers its size.

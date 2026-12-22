@@ -30,7 +30,7 @@ record of every chat until the chat is deleted, and a backup keeps it after that
 and output, tokens of well-known formats (Anthropic, OpenAI, GitHub, AWS, Slack and Google keys,
 JWTs, private keys) are replaced by `[redacted]` before they are stored. Everything else is kept
 as it is: passwords, other tokens, the contents of a `.env` file a tool read, and whatever a
-message or a reply says. The logs (`--logs`) hold the CLIs' raw output, with nothing redacted. If
+message, a reply or a failed turn's error says. The logs (`--logs`) hold the CLIs' raw output, with nothing redacted. If
 a secret got into a chat, replace the secret; deleting the chat does not reach the backups
 ([ADR 0014](adr/0014-any-agent-one-history.md)).
 
