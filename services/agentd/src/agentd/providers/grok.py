@@ -85,13 +85,15 @@ def user_home() -> Path:
 
 
 def toml_value(value: Any) -> str:
-    """A string, a list of strings or a table of strings as TOML. JSON's string escapes are
-    TOML's."""
+    """A string, a number, a boolean, or a list or table of them as TOML. JSON's string escapes
+    are TOML's."""
     if isinstance(value, dict):
         pairs = ", ".join(f"{json.dumps(str(k))} = {toml_value(v)}" for k, v in value.items())
         return "{ " + pairs + " }" if pairs else "{}"
     if isinstance(value, list):
         return "[" + ", ".join(toml_value(item) for item in value) + "]"
+    if isinstance(value, bool):
+        return "true" if value else "false"
     if isinstance(value, int):
         return str(value)
     return json.dumps(str(value))

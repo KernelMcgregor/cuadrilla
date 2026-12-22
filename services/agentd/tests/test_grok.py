@@ -244,6 +244,12 @@ def test_a_users_config_that_cannot_take_the_server_is_left_out_with_a_note(
     assert note.startswith(f"{user_home / 'config.toml'} is left out of this turn: {why}")
 
 
+def test_values_are_written_as_toml() -> None:
+    value = {'a "b"': ["x\\y", "é\n"], "on": True, "off": False, "n": 3}
+
+    assert tomllib.loads(f"v = {grok.toml_value(value)}")["v"] == value
+
+
 def test_a_nested_turn_starts_from_the_users_home(
     tmp_path: Path, user_home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
