@@ -1,4 +1,4 @@
-// Open Folder's logic (src/main/folders.ts): the git check against real repositories, `git init`,
+// Open Folder's logic (src/main/folders.ts): the git check against real repositories,
 // registering the folder as a project, the recent folders, and what each window is given.
 
 import { execFileSync } from "node:child_process";
@@ -9,6 +9,7 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -94,32 +95,31 @@ describe("FolderOpener.open", () => {
     });
   });
 
-  it("refuses a folder that isn't in a git repository, and offers git init", async () => {
+  it("opens a folder that isn't in a git repository as it is, by its real path", async () => {
     const path = folder("notes");
-    expect(await opener().open(path)).toEqual({
-      ok: false,
-      error: "notes is not in a git repository.",
-      canInit: true,
+    symlinkSync(path, join(dir, "link"));
+    expect(await opener().open(join(dir, "link"))).toEqual({
+      ok: true,
+      folder: { path, name: "notes" },
     });
-    expect(asked).toEqual([]);
+    expect(asked).toEqual([{ path }]);
+    expect(existsSync(join(path, ".git"))).toBe(false);
   });
 
-  it("refuses a folder that is gone, a bare repository and a missing git, with no such offer", async () => {
+  it("refuses a folder that is gone, a bare repository and a missing git", async () => {
     expect(await opener().open(join(dir, "gone"))).toEqual({
       ok: false,
       error: "gone is no longer there.",
-      canInit: false,
     });
     const bare = folder("bare.git");
     execFileSync("git", ["init", "-q", "--bare"], { cwd: bare, env: GIT_ENV });
     const refused = await opener().open(bare);
-    expect(refused).toMatchObject({ ok: false, canInit: false });
+    expect(refused).toMatchObject({ ok: false });
     expect(refused).toMatchObject({ error: expect.stringContaining("work tree") });
     const git = async () => ({ code: null, stdout: "", stderr: "" });
     expect(await opener({ git }).open(folder("notes"))).toEqual({
       ok: false,
       error: "Git could not be run. Install it, then open the folder again.",
-      canInit: false,
     });
   });
 
@@ -131,7 +131,6 @@ describe("FolderOpener.open", () => {
     expect(await opener().open(path)).toEqual({
       ok: false,
       error: "my-app has no branch checked out. Check one out, then open it again.",
-      canInit: false,
     });
     projects = [{ name: "my-app", path }];
     expect(await opener().open(path)).toMatchObject({ ok: true });
@@ -153,13 +152,11 @@ describe("FolderOpener.open", () => {
     expect(await opener({ register }).open(path)).toEqual({
       ok: false,
       error: "agentd is not reachable",
-      canInit: false,
     });
     const ready = async () => Promise.reject(new Error("another program is on port 8790"));
     expect(await opener({ ready }).open(path)).toEqual({
       ok: false,
       error: "another program is on port 8790",
-      canInit: false,
     });
   });
 
@@ -168,24 +165,6 @@ describe("FolderOpener.open", () => {
     const both = opener();
     await Promise.all([both.open(path), both.open(path)]);
     expect(asked).toEqual([{ path }]);
-  });
-});
-
-describe("FolderOpener.init", () => {
-  it("makes the folder a repository, then opens it", async () => {
-    const path = folder("notes");
-    expect(await opener().init(path)).toEqual({ ok: true, folder: { path, name: "notes" } });
-    expect(existsSync(join(path, ".git"))).toBe(true);
-    expect(asked).toEqual([{ path }]);
-  });
-
-  it("says why git init failed", async () => {
-    const git = async () => ({ code: 128, stdout: "", stderr: "fatal: cannot mkdir .git\nmore" });
-    expect(await opener({ git }).init(folder("notes"))).toEqual({
-      ok: false,
-      error: "git init failed: cannot mkdir .git",
-      canInit: false,
-    });
   });
 });
 

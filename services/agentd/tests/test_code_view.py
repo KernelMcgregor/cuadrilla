@@ -712,7 +712,7 @@ def test_long_listings_are_read_from_git_only_up_to_their_cap(
 def test_the_capped_reader_stops_git_and_reports_the_cut(repo: Path) -> None:
     for n in range(50):
         (repo / f"f{n:03d}.txt").write_text("x\n")
-    env = git._own_env()
+    env = git.own_env()
 
     code, out, _, cut = git._run_capped(repo, ("ls-files", "-o", "-z"), 20, env, 100)
     whole = git._run_capped(repo, ("ls-files", "-o", "-z"), 20, env, 1 << 20)

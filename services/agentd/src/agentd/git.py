@@ -73,6 +73,21 @@ def repo_root(path: str | Path) -> Path:
     return Path(git(path, "rev-parse", "--show-toplevel"))
 
 
+def repository_of(folder: str | Path) -> Path | None:
+    """The top directory of the repository the folder is in; None: it is in none. Raises
+    GitError when git cannot tell (e.g. it does not trust the repository's owner)."""
+    env = own_env() | {"LC_ALL": "C"}  # its reason is read
+    try:
+        code, out, err = _run(folder, ("rev-parse", "--show-toplevel"), CHECK_TIMEOUT, env)
+    except OSError as exc:
+        raise GitError(f"git could not be run: {exc}") from None
+    if code == 0:
+        return Path(out.strip())
+    if "not a git repository" in err.lower():
+        return None
+    raise GitError(err.strip() or "git rev-parse failed")
+
+
 def current_branch(repo: str | Path) -> str:
     # symbolic-ref also answers in a repository that has no commit yet.
     return git(repo, "symbolic-ref", "--short", "HEAD")
@@ -194,6 +209,27 @@ def last_commit(
     return datetime.fromtimestamp(max(int(line) for line in times.split()), UTC)
 
 
+def feed(
+    where: str | Path, env: dict[str, str], *args: str, data: bytes = b"", timeout: float = 600.0
+) -> bytes:
+    """git with `data` on its input, for the plumbing of copies.py: its output as it is. Names
+    are taken literally. Raises GitError, also when git cannot be run."""
+    # check-ignore refuses the option: its caller starts each name with "./" instead.
+    literal = () if args[0] == "check-ignore" else ("--literal-pathspecs",)
+    command = ["git", "-C", str(where), *literal, *args]
+    try:
+        done = subprocess.run(command, input=data, capture_output=True, env=env, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise GitError(f"git {args[0]}: no answer within {timeout:g} s") from None
+    except OSError as exc:
+        raise GitError(f"git could not be run: {exc}") from None
+    # check-ignore: 1 when it ignores none of them
+    if done.returncode and not (args[0] == "check-ignore" and done.returncode == 1):
+        said = done.stderr.decode("utf-8", "replace").strip()
+        raise GitError(f"git {args[0]}: {said or 'failed'}")
+    return done.stdout
+
+
 # A branch name as `branch_state` accepts it: no leading "-", no "..", no "@{", no whitespace
 # or control characters and none of ~^:?*[\ (so it can only ever name refs/heads/<name>).
 _BAD_BRANCH = re.compile(r"^-|\.\.|@\{|[\s\x00-\x1f\x7f~^:?*\[\\]")
@@ -231,7 +267,12 @@ REPOSITORY_ENV = (
 )
 
 
-def _own_env() -> dict[str, str]:
+def private_env(git_dir: str | Path, work_tree: str | Path) -> dict[str, str]:
+    """The environment that has git keep `work_tree` in the repository at `git_dir`, elsewhere."""
+    return own_env() | {"GIT_DIR": str(git_dir), "GIT_WORK_TREE": str(work_tree)}
+
+
+def own_env() -> dict[str, str]:
     """This process's environment without REPOSITORY_ENV (and GIT_CONFIG_KEY_n/VALUE_n)."""
     return {
         name: value
@@ -310,7 +351,7 @@ def branch_state(
         return BranchState(error=f"not a usable branch name: {branch!r} (base {base!r})")
     if ahead_tip is not None and not _COMMIT.fullmatch(ahead_tip):
         return BranchState(error=f"not a commit id: {ahead_tip!r}")
-    env = _own_env()
+    env = own_env()
     head, base_ref = f"refs/heads/{branch}", f"refs/heads/{base}"
     # 1: the common git directory, the base and the branch's tip. With --revs-only a missing
     # branch prints nothing (and a missing base nothing from there on).
@@ -514,7 +555,7 @@ def view_env(worktree: str | Path) -> dict[str, str]:
     """The environment of the code view's git calls: this process's without REPOSITORY_ENV,
     no lazy fetch, and every filter driver the configuration names blanked (no clean
     command or process, not required), so that reading a worktree file runs nothing."""
-    env = _own_env()
+    env = own_env()
     env["GIT_NO_LAZY_FETCH"] = "1"
     code, out, _ = _run(
         worktree,
@@ -544,7 +585,7 @@ def verified_worktree(repo: str | Path, worktree: str | Path) -> Path:
     the repository's. Raises GitError (also when it does not exist)."""
     if not Path(worktree).is_dir():
         raise GitError(f"{worktree} does not exist")
-    env = _own_env()
+    env = own_env()
     args = ("rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir")
     found = git(worktree, *args, timeout=CHECK_TIMEOUT, env=env).splitlines()
     common = git(repo, *args[:2], args[3], timeout=CHECK_TIMEOUT, env=env)
@@ -709,7 +750,7 @@ def diff_texts(before: bytes, after: bytes, cap: int = VIEW_CAP) -> str:
             (Path(folder) / name).write_bytes(content)
         flags = ("--no-ext-diff", "--no-textconv", "--no-color", "--unified=3")
         args = (*VIEW_FLAGS, "-c", "core.autocrlf=false", "diff", "--no-index", *flags, "a", "b")
-        code, out, err, cut = _run_capped(folder, args, CHECK_TIMEOUT, _own_env(), cap)
+        code, out, err, cut = _run_capped(folder, args, CHECK_TIMEOUT, own_env(), cap)
     if cut or code not in (0, 1):
         raise GitError(f"git diff: {'too long' if cut else err.strip() or 'failed'}")
     _, found, hunks = out.decode("utf-8", "replace").partition("\n@@ ")

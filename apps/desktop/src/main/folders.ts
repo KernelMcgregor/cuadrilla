@@ -1,6 +1,5 @@
-// A window is a folder (ADR 0013). Opening one: it must be in a git repository (else why not,
-// and whether `git init` would help), and the repository becomes a project of agentd's if it
-// isn't one. Also the folder of each window, the recent folders of the welcome screen, and the
+// A window is a folder (ADR 0013). Opening one: the repository it is in, or, without Git, the
+// folder itself (ADR 0015), becomes a project of agentd's if it isn't one. Also the folder of each window, the recent folders of the welcome screen, and the
 // part of the live state a window gets. Git, agentd and the disk checks are injected.
 
 import { randomUUID } from "node:crypto";
@@ -8,24 +7,25 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { basename, isAbsolute, join } from "node:path";
 
 export interface Folder {
-  /** The repository's top directory. */
+  /** The repository's top directory; without Git, the folder. */
   path: string;
   name: string;
 }
 
 export type OpenOutcome =
   | { ok: true; folder: Folder }
-  /** `canInit`: the folder is there and only lacks a repository. */
-  | { ok: false; error: string; canInit: boolean };
+  | { ok: false; error: string };
 
 /** What the renderer hears of an open it asked for. */
 export type OpenResult =
   | { state: "opened" }
   | { state: "cancelled" }
-  | { state: "refused"; error: string; canInit: boolean };
+  | { state: "refused"; error: string };
 
 export interface FolderSystem {
   isDirectory(path: string): Promise<boolean>;
+  /** The path without links, as agentd keeps a project's. */
+  realPath(path: string): Promise<string>;
   /** Runs `git` in `cwd`, in English; `code` is null when it could not run. */
   git(
     args: string[],
@@ -37,7 +37,7 @@ export interface FolderDeps extends FolderSystem {
   /** Resolves once the service runs; throws its problem when it won't. */
   ready(): Promise<void>;
   projects(): Promise<{ name: string; path: string }[]>;
-  /** Registers a repository, under its directory's name when none is given. */
+  /** Registers a folder, under its directory's name when none is given. */
   register(path: string, name?: string): Promise<void>;
 }
 
@@ -46,7 +46,7 @@ const NAME_TRIES = 50;
 
 export const folderAt = (path: string): Folder => ({ path, name: basename(path) || path });
 
-const refuse = (error: string, canInit = false): OpenOutcome => ({ ok: false, error, canInit });
+const refuse = (error: string): OpenOutcome => ({ ok: false, error });
 
 /** Git's first line of complaint, without its `fatal: `. */
 const complaint = (stderr: string) =>
@@ -60,15 +60,6 @@ export class FolderOpener {
 
   open(path: string): Promise<OpenOutcome> {
     return this.inTurn(() => this.openNow(path));
-  }
-
-  /** `git init` in the folder, then opens it. */
-  init(path: string): Promise<OpenOutcome> {
-    return this.inTurn(async () => {
-      const made = await this.deps.git(["init"], path);
-      if (made.code !== 0) return refuse(`git init failed: ${complaint(made.stderr)}`);
-      return this.openNow(path);
-    });
   }
 
   private inTurn(run: () => Promise<OpenOutcome>): Promise<OpenOutcome> {
@@ -86,19 +77,21 @@ export class FolderOpener {
     if (top.code === null) {
       return refuse("Git could not be run. Install it, then open the folder again.");
     }
-    if (top.code !== 0) {
-      if (/not a git repository/i.test(top.stderr)) {
-        return refuse(`${name} is not in a git repository.`, true);
-      }
+    const hasGit = top.code === 0;
+    if (!hasGit && !/not a git repository/i.test(top.stderr)) {
       return refuse(`Git can't use ${name}: ${complaint(top.stderr)}`);
     }
-    const folder = folderAt(top.stdout.replace(/\r?\n$/, ""));
+    const folder = folderAt(
+      hasGit ? top.stdout.replace(/\r?\n$/, "") : await this.deps.realPath(path),
+    );
     await this.deps.ready();
     const projects = await this.deps.projects();
     if (!projects.some((project) => project.path === folder.path)) {
-      // agentd takes the project's base branch from the one checked out.
-      const head = await this.deps.git(["symbolic-ref", "--quiet", "HEAD"], folder.path);
-      if (head.code !== 0) {
+      // agentd takes a repository's base branch from the one checked out.
+      const head = hasGit
+        ? await this.deps.git(["symbolic-ref", "--quiet", "HEAD"], folder.path)
+        : null;
+      if (head !== null && head.code !== 0) {
         return refuse(
           `${folder.name} has no branch checked out. Check one out, then open it again.`,
         );

@@ -4,7 +4,7 @@
 import { execFile, spawn as spawnProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, realpathSync } from "node:fs";
-import { access, lstat, mkdir, readFile, readlink, stat, symlink, writeFile } from "node:fs/promises";
+import { access, lstat, mkdir, readFile, readlink, realpath, stat, symlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -244,6 +244,7 @@ export const folderSystem: FolderSystem = {
       return false;
     }
   },
+  realPath: (path) => realpath(path),
   git: (args, cwd) =>
     new Promise((resolve) => {
       execFile(

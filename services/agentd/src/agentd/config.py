@@ -157,6 +157,11 @@ def worktrees_dir(project: str) -> Path:
     return home() / "worktrees" / project
 
 
+def snapshots_dir(project: str) -> Path:
+    """Where the snapshots of the copies of a folder without Git are (copies.py)."""
+    return home() / "snapshots" / project
+
+
 def workspace_dir() -> Path:
     """Working directory of the top-level orchestrator session."""
     path = home() / "workspace"

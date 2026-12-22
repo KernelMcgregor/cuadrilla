@@ -117,7 +117,8 @@ What each release changed: [CHANGELOG.md](https://github.com/KernelMcgregor/open
 
 ## Quick start
 
-Register a git repository as a project. Its currently checked-out branch becomes the
+Register a git repository as a project (a folder without Git works too:
+[concepts](https://github.com/KernelMcgregor/openfleet/blob/main/docs/concepts.md#folders-without-git)). Its currently checked-out branch becomes the
 project's base branch, from which agent branches start, and the first available provider its
 default (`--provider codex` chooses one):
 

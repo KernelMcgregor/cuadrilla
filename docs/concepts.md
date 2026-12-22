@@ -36,6 +36,36 @@ apart from the project lead. It starts without a worktree: the lead answers a qu
 main checkout. When you ask for a change, the first worker it starts creates the task's worktree
 ([workflows.md](workflows.md#worktrees)).
 
+## Folders without Git
+
+A folder that is in no Git repository works too ([ADR 0015](adr/0015-reviewed-design.md)); there
+are no branches, worktrees or pull requests there. Git must still be installed: the snapshots
+below are kept with it, out of sight.
+
+- **A copy per chat.** The first turn of a chat copies the folder to
+  `~/.orchestrator/worktrees/<project>/<agent-id>/`, sharing the files' blocks where the disk can
+  (APFS, Btrfs, XFS), and the chat's agents work there, never in the folder. Left out are what the
+  folder's `.gitignore` files ignore, `node_modules`, virtual environments and caches (a
+  `.gitignore` can bring one back with `!node_modules/`), files over 100 MB, the largest files of
+  a folder over 2 GB, and the `.git` of repositories inside it. The chat says what was left out;
+  agents can read it in the folder. A folder with more than 100,000 files is refused.
+- **Snapshots.** One is taken as a turn begins, after each edit or command, and as the turn ends,
+  whenever something changed. The chat's changes are counted from the folder as it was copied, and
+  any changed file can be put back as it was then, or as any snapshot has it. An undo is itself
+  kept as a snapshot.
+- **Apply.** Only what the chat changed is written to the folder. When you changed one of those
+  files meanwhile, nothing is written until you confirm. What was applied no longer counts as a
+  change of the chat. Files over 100 MB that agents made are named and left for you to copy.
+- **Sub-agents** share the chat's copy; in a workflow with separate worktrees each gets a copy of
+  the chat's copy, and the lead brings what it keeps into its own.
+- **Initialize Git** makes the folder a repository. Its history starts with the folder as each
+  chat found it and ends with the folder as it is, and each copy becomes a worktree on a branch of
+  its own, with its changes uncommitted, so a merge keeps both your changes and the chat's. `.env`
+  files are not committed. A folder that holds Git repositories is refused: open one of those.
+
+The project lead (`cuadrilla ask`) works in the folder itself, as it does in a repository's main
+checkout.
+
 ## Agents and roles
 
 Every agent has a role, a Markdown prompt with a few settings:

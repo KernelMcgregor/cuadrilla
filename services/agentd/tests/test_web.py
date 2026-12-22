@@ -121,13 +121,10 @@ def test_project_and_agent_lifecycle_over_the_api(
 
 
 def test_invalid_requests_report_the_reason(client: TestClient, tmp_path: Path) -> None:
-    not_a_repo = client.post("/api/projects", json={"path": str(tmp_path)}, headers=ORIGIN)
+    gone = client.post("/api/projects", json={"path": str(tmp_path / "no")}, headers=ORIGIN)
     no_task = client.post("/api/agents", json={"project": "demo"}, headers=ORIGIN)
 
-    assert (
-        not_a_repo.status_code == 400
-        and "not inside a git repository" in not_a_repo.json()["error"]
-    )
+    assert gone.status_code == 400 and "is not a folder" in gone.json()["error"]
     assert no_task.status_code == 400 and no_task.json()["error"] == "'task' is required"
 
 

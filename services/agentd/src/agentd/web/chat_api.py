@@ -1,5 +1,7 @@
 """The IDE's chats of a folder, as JSON (core/chats.py): list, search, start, rename, mark done
-or working, snooze, archive, delete, and read a chat's record and its agents' checklists.
+or working, snooze, archive, delete, and read a chat's record and its agents' checklists. In a
+folder without Git (core/folders.py) also a chat's snapshots, undoing a file and applying its
+changes; the changes themselves are the code view's, of the chat's lead (code_api.py).
 `ROUTES` is mounted by app.py, behind its LocalOnly middleware like every route. Following up
 in a chat is a message to its lead (`POST /api/agents/{id}/messages`).
 
@@ -154,5 +156,31 @@ def delete(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[s
     path = request.path_params
     try:
         return orch.delete_chat(path["name"], path["chat_id"], body.get("confirm") is True)
+    except NeedsConfirmation as exc:
+        return {"confirm": str(exc)}
+
+
+@route("/api/projects/{name}/chats/{chat_id}/snapshots")
+def snapshots(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """{snapshots: [{id, at, label, agent, run, files}]}, the newest first."""
+    path = request.path_params
+    return {"snapshots": orch.chat_snapshots(path["name"], path["chat_id"])}
+
+
+@route("/api/projects/{name}/chats/{chat_id}/undo", post=True)
+def undo(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`path`, a changed file, and optionally `to`, a snapshot's id: {path, snapshot}."""
+    path = request.path_params
+    return orch.undo_file(path["name"], path["chat_id"], body.get("path"), body.get("to"))
+
+
+@route("/api/projects/{name}/chats/{chat_id}/apply", post=True)
+def apply(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """Write the chat's changes to the folder, or only those of `paths`: {applied, too_large}.
+    When that would overwrite what changed there since, the reply is `confirm` (which files)
+    and nothing is written, until the request is repeated with `confirm: true`."""
+    path, confirm = request.path_params, body.get("confirm") is True
+    try:
+        return orch.apply_chat(path["name"], path["chat_id"], body.get("paths"), confirm)
     except NeedsConfirmation as exc:
         return {"confirm": str(exc)}

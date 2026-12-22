@@ -79,10 +79,10 @@ starts on a welcome screen with **Open Folder…** and the ten folders opened la
 **File › Open Folder…** (Cmd+O, or Ctrl+O) does the same from any window
 (`src/main/folders.ts`):
 
-1. The folder must be in a git repository; a folder inside one opens the whole repository.
-   Otherwise one line says why not. A folder that only lacks a repository gets an offer to run
-   `git init` there; nothing is created before you accept it.
-2. A repository that isn't a project of the service's yet is registered as one
+1. A folder inside a git repository opens the whole repository. One without Git opens as it is,
+   and nothing is created in it; the Graph and Pull request panels hide there. When a folder
+   can't be opened, one line says why.
+2. A folder that isn't a project of the service's yet is registered as one
    (`POST /api/projects`), under its directory's name, or `my-app-2` when another project has
    that name. This waits for a service that is still starting.
 3. It opens in the welcome window, or in a new window when the one in front has a folder. A

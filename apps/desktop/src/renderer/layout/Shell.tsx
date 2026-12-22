@@ -1,6 +1,7 @@
 // The IDE's frame: tasks on the left, tabs in the centre, bus and ledger on the right, with the
-// layout saved per repo. The Preview panel shows only when the repo runs an app (preview/shown.ts);
-// hidden, it keeps its place in the saved layout.
+// layout saved per repo. The Preview panel shows only when the repo runs an app (preview/shown.ts),
+// Graph and Pull request only in a Git repository; hidden, a panel keeps its place in the saved
+// layout.
 
 import { useState, type ReactNode } from "react";
 
@@ -34,6 +35,8 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
   const [styling, setStyling] = useState(false);
   const tabs = usePreviewTabs();
   const hidden: PanelId[] = previewShown(state, tabs) ? [] : ["preview"];
+  // A folder without Git has no branches and no pull requests (ADR 0015).
+  if (state?.projects.some((project) => project.git === false)) hidden.push("graph", "pr");
   const shown = layout && hidePanels(layout, hidden);
 
   const actions: AreaActions = {

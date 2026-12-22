@@ -238,11 +238,24 @@ def create_agent(
     if parent and role_def.worktree and worktree is None and not share_with and not base:
         host = task_workflow.shared_worktree(orch.store, parent, project.path)
         share_with = host.id if host else None
+    # Without Git, a sub-agent never works in the folder itself while its task has a copy.
+    lead = task_workflow.lead_of(orch.store, parent) if parent and not project.git else None
+    alone = role_def.worktree if worktree is None else worktree
+    if lead and lead.owns_copy and not (share_with or base or alone):
+        share_with = lead.id
     own_tree = not share_with and (role_def.worktree if worktree is None else worktree)
     base_ref = None
     if own_tree:
         base_agent = orch.store.get_agent(base) if base else None
-        base_ref = (base_agent.branch if base_agent else base) or project.base_branch
+        if project.git:
+            base_ref = (base_agent.branch if base_agent else base) or project.base_branch
+        elif base and not base_agent:
+            raise OrchestratorError(
+                f"{project.name} has no Git, so no branch '{base}': name an agent to start from"
+                " its copy"
+            )
+        else:  # the copy it starts from; none: the folder
+            base_ref = (base_agent or lead).id if base_agent or lead else None
     for _ in range(ID_DRAWS):  # four hex digits per name: a drawn id may be taken
         agent_id = f"{slug(name or role)}-{uuid.uuid4().hex[:4]}"
         if orch.store.get_agent(agent_id):  # archived agents keep their ids too
@@ -265,7 +278,7 @@ def create_agent(
                     parent_id=parent_id,
                     model=model or None,
                     effort=effort,
-                    branch=f"orch/{agent_id}" if own_tree else None,
+                    branch=(f"orch/{agent_id}" if project.git else "") if own_tree else None,
                     base_ref=base_ref,
                     permission=permission,
                     capabilities=json.dumps(own) if own else None,

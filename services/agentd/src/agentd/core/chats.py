@@ -4,7 +4,9 @@ the top of its project's tree and every agent below it. The project's long-lived
 
 A chat starts without a worktree: its lead reads the main checkout and answers a question
 there. When a change is asked for, the first worker it starts creates the task's worktree
-(task_workflow.shared_worktree), which is then the chat's.
+(task_workflow.shared_worktree), which is then the chat's. In a folder without Git nothing would
+hold what an agent changed there, so the lead gets a copy of the folder at once (folders.py), and
+its agents work in that.
 
 A chat's state (ADR 0015) is `waiting` while an agent of it asks the owner something, else
 `working` while a turn of it is queued or running, else what is set on it (chat_state.py: done,
@@ -34,7 +36,7 @@ from ..errors import NeedsConfirmation, OrchestratorError
 from ..models import Agent, Project, Run
 from ..store import Store
 from ..timeline import AgentRuns
-from . import access, memories, ports
+from . import access, folders, memories, ports
 from .archive import due
 from .dispatch import LEAD_ROLE
 
@@ -162,8 +164,9 @@ class _Reader:
                 "status": AgentRuns.read(self.store, lead.id).state()[0],
             },
             "workflow": lead.workflow or task_workflow.DEFAULT,
-            "branch": host.branch if host else None,
+            "branch": (host.branch or None) if host else None,
             "worktree": host.cwd if host else None,
+            "copy": folders.view(host),
             "agents": len(ids),
             "ports": self.ports[lead.id].view() if lead.id in self.ports else None,
             "servers": [ports.server_view(s) for s in self.servers if s.chat_id == lead.id],
@@ -206,17 +209,23 @@ def _find(orch: Facade, project_name: str, chat_id: str) -> tuple[_Reader, Agent
     raise OrchestratorError(f"unknown chat '{chat_id}' in project '{reader.project.name}'")
 
 
+def chat_lead(orch: Facade, project_name: str, chat_id: str) -> Agent:
+    """The chat's lead; an error when the project has no such chat."""
+    return _find(orch, project_name, chat_id)[1]
+
+
 def chat_list(
     orch: Facade, project_name: str, archived: bool = False, snoozed: bool = False
 ) -> list[dict[str, Any]]:
     """The project's chats, the last active first, without the archived and the snoozed ones;
     with `archived` only the archived ones, with `snoozed` only the snoozed ones: {id, title,
     state, marked_done, snoozed_until, archived, lead: {id, provider, status}, workflow, branch,
-    worktree, agents, ports, servers, created_at, last_activity}. `id` is the lead's. `state`:
+    worktree, copy, agents, ports, servers, created_at, last_activity}. `id` is the lead's. `state`:
     see the module; a plan review counts as a question. `marked_done`: {at, how} once the owner (`manual`) or
     the idle rule (`auto`) marked it done, also while its agents still finish, else null.
     `lead.status` tells how the lead's last turn ended. `branch` and `worktree` are null while
-    the chat has none, `ports` ({first, last}) until something of it needed one; `servers`:
+    the chat has none; `copy` (folders.view), in a folder without Git, is what `worktree` is
+    then. `ports` ({first, last}) until something of it needed one; `servers`:
     what runs for it, on any port (ports.server_view). First runs the idle rule when it is
     due."""
     project = orch.project(project_name)
@@ -313,7 +322,8 @@ def start_chat(
     model: str | None = None,
     effort: str | None = None,
 ) -> dict[str, Any]:
-    """Start a chat from its first message: a lead without a worktree (see the module), with
+    """Start a chat from its first message: a lead without a worktree, in a folder without Git
+    with a copy of it (see the module), with
     the project's defaults for what is not given, titled from the message. Returns {chat,
     run_id, note}; `note`: what choosing the provider had to tell, else null."""
     title = title_of(message)
@@ -323,7 +333,7 @@ def start_chat(
         name=title,
         title=title,
         role=LEAD_ROLE,
-        worktree=False,
+        worktree=not orch.project(project_name).git,
         workflow=workflow,
         provider=provider,
         model=model,
@@ -458,6 +468,8 @@ def delete_chat(
         parts = ["its record"]
         if branches := [agent.branch for agent in team if agent.branch]:
             parts.append(f"its worktrees and local branches ({', '.join(branches)})")
+        if any(agent.owns_copy for agent in team):
+            parts.append("its copy of the folder")
         text = f"This deletes '{lead.title or lead.name}' for good: {' and '.join(parts)}."
         lost = [f"{agent.id} has {held}" for agent in team if (held := orch.unsaved(agent))]
         raise NeedsConfirmation(f"{text} {'; '.join(lost)}." if lost else text)
@@ -501,7 +513,7 @@ def _committed_since(reader: _Reader, ids: set[str], cutoff: str, deadline: floa
     """Whether a branch or worktree of these agents has a commit from after `cutoff`, or that
     could not be told."""
     for agent in reader.agents:
-        if agent.id not in ids or agent.branch is None:
+        if agent.id not in ids or not agent.branch:
             continue
         try:
             made = git.last_commit(reader.project.path, agent.cwd, agent.branch, deadline)

@@ -140,6 +140,7 @@ def states(store: Store, items: list[board.Item]) -> dict[int, dict[str, Any]]:
 def _check(store: Store, deadline: float, record: Recorder | None) -> dict[str, Any]:
     items = [item for item in board.listing(store) if item.branch]
     projects = {project.name: project for project in store.list_projects()}
+    items = [item for item in items if item.project not in projects or projects[item.project].git]
     cached = store.board_git([item.id for item in items])
     rows = {
         item.id: row

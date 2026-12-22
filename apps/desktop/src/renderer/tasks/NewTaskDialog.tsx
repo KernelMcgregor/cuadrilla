@@ -168,15 +168,17 @@ export function NewTaskDialog({
           ))}
         </select>
       </Field>
-      <Field label="Base branch">
-        <input
-          value={base}
-          onChange={(event) => {
-            setBase(event.target.value);
-            setBaseEdited(true);
-          }}
-        />
-      </Field>
+      {projects.find((each) => each.name === project)?.git !== false && (
+        <Field label="Base branch">
+          <input
+            value={base}
+            onChange={(event) => {
+              setBase(event.target.value);
+              setBaseEdited(true);
+            }}
+          />
+        </Field>
+      )}
       {error !== null && (
         <p className="error" role="alert">
           {error}

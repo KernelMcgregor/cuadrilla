@@ -9,11 +9,11 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol
 
-from .. import capabilities, config, git, launch, notify, settings
+from .. import capabilities, config, copies, git, launch, notify, settings
 from ..models import MESSAGE, Agent, Project, RunStatus, Usage
 from ..store import Store
 from ..timeline import AgentRuns
-from . import compaction, memories
+from . import compaction, folders, memories
 
 
 class Facade(Protocol):
@@ -138,7 +138,8 @@ def view(
         "effort": effective["effort"],
         "parent_id": agent.parent_id,
         "status": status,
-        "branch": agent.branch,
+        "branch": agent.branch or None,
+        "copy": agent.owns_copy,  # of a folder without Git, in place of a worktree
         "owned_paths": json.loads(agent.owned_paths) if agent.owned_paths else None,
         "cwd": agent.cwd,
         "launch_config": launch.present(agent.cwd),
@@ -307,5 +308,9 @@ def changes(
         return ""
     if not Path(agent.cwd).exists():
         return "workspace not created yet"
+    if (copy := folders.copy_of(orch.store, agent)) is not None:
+        return copies.summary(copy, max_status)
+    if not orch.project(agent.project).git:
+        return "no Git here"
     base = agent.base_ref or orch.project(agent.project).base_branch
     return git.summary(agent.cwd, base, max_commits, max_status)

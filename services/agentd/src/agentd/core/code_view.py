@@ -16,6 +16,9 @@ The changes are counted from the commit the worktree's HEAD shares with the agen
 revision: a branch, a remote-tracking branch, a tag, a commit), or, when that names no commit
 any more, with the project's base branch; the answer names the base used.
 
+In a folder without Git an agent has a copy (folders.py): the same reads, against its snapshots.
+Its changes are counted from the folder as it was copied, or from one of them (`since`).
+
 A failure (unknown agent, no worktree, a path refused, a file gone meanwhile, a git error) is
 an OrchestratorError with a short message.
 """
@@ -30,7 +33,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
-from .. import git
+from .. import copies, git
 from ..errors import OrchestratorError
 from ..models import Agent, Project
 
@@ -61,6 +64,7 @@ class Worktree:
     project: Project
     root: Path
     env: dict[str, str]
+    copy: copies.Copy | None = None  # in place of a worktree
 
 
 @dataclass(frozen=True)
@@ -84,13 +88,24 @@ def _worktree(orch: Facade, agent_id: str) -> Worktree:
     project = orch.project(agent.project)
     if not Path(agent.cwd).exists():
         raise OrchestratorError(f"the worktree of {agent.id} does not exist (yet)")
+    if agent.owns_copy:
+        copy = copies.of(project.name, agent.id, agent.cwd)
+        copies.refresh(copy)
+        return Worktree(agent, project, Path(agent.cwd).resolve(), copy.env, copy)
     root = git.verified_worktree(project.path, agent.cwd)
     return Worktree(agent, project, root, git.view_env(root))
 
 
-def _base(tree: Worktree) -> Base:
+def _base(tree: Worktree, since: str | None = None) -> Base:
     """The agent's base, or the project's base branch when the agent's names no commit
-    (or none sharing history with HEAD) any more."""
+    (or none sharing history with HEAD) any more. Of a copy: the folder as it was copied, or
+    the snapshot `since`."""
+    if tree.copy:
+        name = "snapshot" if since else tree.project.name
+        found = copies.snapshot(tree.copy, since) if since else copies.base(tree.copy)
+        return Base(name, name, found)
+    if since:
+        raise OrchestratorError("only a folder without Git has snapshots")
     project = tree.project.base_branch
     requested = tree.agent.base_ref or project
     candidates = [(requested, requested)]
@@ -115,7 +130,7 @@ def _guarded(read: Callable[..., dict[str, Any]]) -> Callable[..., dict[str, Any
     def guarded(*args: Any) -> dict[str, Any]:
         try:
             return read(*args)
-        except (git.GitError, OSError, ValueError) as exc:
+        except (git.GitError, copies.CopyError, OSError, ValueError) as exc:
             raise OrchestratorError(str(exc) or type(exc).__name__) from None
 
     return guarded
@@ -265,7 +280,7 @@ def _untracked_stat(tree: Worktree, path: str) -> dict[str, Any]:
 
 
 @_guarded
-def code_changes(orch: Facade, agent_id: str) -> dict[str, Any]:
+def code_changes(orch: Facade, agent_id: str, since: str | None = None) -> dict[str, Any]:
     """The files the agent's worktree changed against its base (from the commit its HEAD
     shares with it, see _base): committed, staged and unstaged changes of tracked files and
     the untracked files that are not ignored (as new files), sorted by path, at most
@@ -275,7 +290,7 @@ def code_changes(orch: Facade, agent_id: str) -> dict[str, Any]:
     {agent_id, base, requested_base, base_fallback, merge_base, files, total (null when a
     listing was cut), truncated, max_files}."""
     tree = _worktree(orch, agent_id)
-    base = _base(tree)
+    base = _base(tree, since)
     changes, cut = git.diff_stat(tree.root, base.merge_base, tree.env, cap=LIST_BYTES)
     rows: dict[str, dict[str, Any]] = {}
     for change in changes:
@@ -324,14 +339,14 @@ def _new_file_patch(path: str, entry: Entry) -> str:
 
 
 @_guarded
-def code_patch(orch: Facade, agent_id: str, path: Any) -> dict[str, Any]:
+def code_patch(orch: Facade, agent_id: str, path: Any, since: str | None = None) -> dict[str, Any]:
     """The patch of one changed file of `code_changes`, at most MAX_PATCH_BYTES read from
     git and cut at MAX_PATCH_LINES lines; a binary or too large file has none, a submodule
     only its commit change. {path, base, patch, binary, too_large, submodule, lines (null
     when cut by bytes), truncated, max_lines, max_bytes}."""
     path = checked_path(path)
     tree = _worktree(orch, agent_id)
-    base = _base(tree)
+    base = _base(tree, since)
     answer: dict[str, Any] = {"path": path, "base": base.name, "patch": None, "binary": False}
     answer.update(too_large=False, submodule=False, lines=0, truncated=False)
     answer.update(max_lines=MAX_PATCH_LINES, max_bytes=MAX_PATCH_BYTES)

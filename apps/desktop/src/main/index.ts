@@ -711,20 +711,13 @@ async function main(): Promise<void> {
     },
     register: (path, name) => agentd.addProject(path, name),
   });
-  /** The folder each welcome window was refused and may `git init`: never a path from the
-   *  renderer. */
-  const refused = new WeakMap<BrowserWindow, string>();
   /** Shows the folder: in the window it is open in, in `from` when that has none, else in a new
    *  one. */
   const showFolder = async (
     from: BrowserWindow | null,
-    path: string,
     outcome: OpenOutcome,
   ): Promise<OpenResult> => {
-    if (!outcome.ok) {
-      if (from && outcome.canInit) refused.set(from, path);
-      return { state: "refused", error: outcome.error, canInit: outcome.canInit };
-    }
+    if (!outcome.ok) return { state: "refused", error: outcome.error };
     if (from?.isDestroyed()) return { state: "cancelled" }; // closed while it waited
     const { folder } = outcome;
     // A list that can't be saved is no reason not to open the folder.
@@ -761,21 +754,14 @@ async function main(): Promise<void> {
     const from = BrowserWindow.fromWebContents(event.sender);
     const path = await pickFolder(from);
     if (path === null) return { state: "cancelled" };
-    return showFolder(from, path, await opener.open(path));
+    return showFolder(from, await opener.open(path));
   });
   ipcMain.handle("folder:openRecent", async (event, path: unknown): Promise<OpenResult> => {
     const known = (await recents.list()).find((folder) => folder.path === path);
-    if (!known) return { state: "refused", error: "Not a recent folder.", canInit: false };
+    if (!known) return { state: "refused", error: "Not a recent folder." };
     if (!(await folderSystem.isDirectory(known.path))) await recents.remove(known.path);
     const from = BrowserWindow.fromWebContents(event.sender);
-    return showFolder(from, known.path, await opener.open(known.path));
-  });
-  ipcMain.handle("folder:init", async (event): Promise<OpenResult> => {
-    const from = BrowserWindow.fromWebContents(event.sender);
-    const path = from && refused.get(from);
-    if (!path) return { state: "refused", error: "Open a folder first.", canInit: false };
-    refused.delete(from);
-    return showFolder(from, path, await opener.init(path));
+    return showFolder(from, await opener.open(known.path));
   });
   /** The window a menu command is about: the one in front, else the one used last. */
   const frontWindow = (): BrowserWindow | null => {
@@ -791,19 +777,7 @@ async function main(): Promise<void> {
     const from = frontWindow();
     const path = await pickFolder(from);
     if (path === null) return;
-    let result = await showFolder(from, path, await opener.open(path));
-    if (result.state === "refused" && result.canInit) {
-      const { response } = await messageBox(from, {
-        type: "warning",
-        message: result.error,
-        detail: "cuadrilla works in git repositories. Run git init in this folder?",
-        buttons: ["Run git init", "Cancel"],
-        defaultId: 1,
-        cancelId: 1,
-      });
-      if (response !== 0) return;
-      result = await showFolder(from, path, await opener.init(path));
-    }
+    const result = await showFolder(from, await opener.open(path));
     if (result.state === "refused") {
       await messageBox(from, { type: "warning", message: result.error, buttons: ["OK"] });
     }
