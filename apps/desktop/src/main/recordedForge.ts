@@ -12,10 +12,12 @@ import {
   GitHubForge,
   GitLabForge,
   LinearIssueSource,
+  TrackerError,
 } from "@openfleet/forge";
 
 import type { PullDeps } from "./forge";
 import type { LinearSource } from "./issueSource";
+import { cliGitHub, type TrackerDeps } from "./trackers";
 
 const API = {
   github: "https://api.github.com",
@@ -55,4 +57,20 @@ export function recordedLinear(
   if (file === null) return null;
   return async () =>
     new LinearIssueSource({ token: "placeholder-token", fetch: await recordedFetch(file, "linear") });
+}
+
+/** The recorded GitHub tracker for an end-to-end run, or null outside one. A run without
+ *  recordings has none: a tracker is read as soon as a folder opens, and must not reach a host. */
+export function recordedGitHub(
+  env: Record<string, string | undefined>,
+): TrackerDeps["github"] | null {
+  if (env.OPENFLEET_E2E !== "1") return null;
+  const file = recordingsFile(env);
+  return async (repo, status) => {
+    if (file === null) throw new TrackerError("No recorded GitHub in this run.");
+    return cliGitHub(repo, status, {
+      token: "placeholder-token",
+      fetch: await recordedFetch(file, "github"),
+    });
+  };
 }

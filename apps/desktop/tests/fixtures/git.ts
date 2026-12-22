@@ -19,3 +19,6 @@ export function noGit(): OpenfleetApi["git"] {
     checkLog: async () => ({ ok: false, error: "no log" }),
   };
 }
+
+/** No trackers: a panel under test here reads none. */
+export const noIssues = () => ({}) as typeof window.openfleet.issues;

@@ -1,10 +1,18 @@
 // What the UI may ask of the main process: the service's status and its changes, a newer release,
 // the window's folder and opening one, the layout saved for a repo, the appearance, agentd's
 // routes, live state and an agent's new events, the agents' terminals, a project's graph, pull
-// requests and issues, assigning an issue, a task's pull request, dictation, and the browser
+// requests and issues, the folder's issue trackers, assigning an issue, a task's pull request, dictation, and the browser
 // preview's tabs.
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
+
+import type {
+  Comment,
+  NewTrackedIssue,
+  ProjectField,
+  TrackedIssue,
+  TrackerKind,
+} from "@openfleet/forge";
 
 import type { Method } from "../main/agentd";
 import type { DictationSetup, Engine } from "../main/dictation";
@@ -27,7 +35,9 @@ import type {
 } from "../main/reviewDraft";
 import type { ReviewRequestsResult, StartReviewResult } from "../main/reviews";
 import type { ServiceStatus } from "../main/service";
+import type { ChangeOutcome } from "../main/issueSync";
 import type { TerminalInfo } from "../main/terminals";
+import type { TrackerSettings, TrackersState } from "../main/trackers";
 
 type CallResult = { ok: true; data: unknown } | { ok: false; error: string };
 
@@ -37,6 +47,8 @@ async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
   if (!result.ok) throw new Error(result.error);
   return result.data as T;
 }
+
+const issues = <T>(name: string, ...args: unknown[]) => invoke<T>(`issues:${name}`, ...args);
 
 const api = {
   service: {
@@ -160,6 +172,37 @@ const api = {
     /** The end of the log of one of that pull request's checks. */
     checkLog: (agentId: string, checkId: string): Promise<CheckLogResult> =>
       ipcRenderer.invoke("git:checkLog", agentId, checkId),
+  },
+  /** The issues of the window's folder, from every tracker that is on (src/main/trackers.ts). A
+   *  thrown error says why not, in words for the user. */
+  issues: {
+    state: () => issues<TrackersState>("state"),
+    /** The issues or their trackers' state changed: read `state` again. */
+    onChange(callback: () => void): () => void {
+      const listener = () => callback();
+      ipcRenderer.on("issues:changed", listener);
+      return () => ipcRenderer.removeListener("issues:changed", listener);
+    },
+    /** Read every tracker now rather than at its next turn. */
+    refresh: () => issues<null>("refresh"),
+    settings: () => issues<TrackerSettings>("settings"),
+    saveSettings: (settings: TrackerSettings) => issues<null>("saveSettings", settings),
+    /** The GitHub Project fields a status can come from. */
+    projectFields: () => issues<ProjectField[]>("projectFields"),
+    get: (source: TrackerKind, key: string) => issues<TrackedIssue>("get", source, key),
+    comments: (source: TrackerKind, key: string) => issues<Comment[]>("comments", source, key),
+    subIssues: (source: TrackerKind, key: string) =>
+      issues<TrackedIssue[]>("subIssues", source, key),
+    create: (source: TrackerKind, issue: NewTrackedIssue) =>
+      issues<TrackedIssue>("create", source, issue),
+    comment: (source: TrackerKind, key: string, body: string) =>
+      issues<Comment>("comment", source, key, body),
+    /** Shows at once; the answer says whether the tracker has it yet. */
+    setStatus: (source: TrackerKind, key: string, status: string) =>
+      issues<ChangeOutcome>("setStatus", source, key, status),
+    /** The chat, by its lead's id, works on the issue. */
+    link: (source: TrackerKind, key: string, chat: string) =>
+      issues<null>("link", source, key, chat),
   },
   terminal: {
     /** The agent's live terminal, or a new shell in its worktree; a thrown error says why not. */

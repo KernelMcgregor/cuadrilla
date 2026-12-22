@@ -1,6 +1,6 @@
 export { AGENT_HEADER, authenticate, sign, WORKTREE_HEADER, type Caller } from "./auth";
 export { CONSOLE_LIMIT, PageState, type Cdp, type ConsoleEntry, type Dialog } from "./cdp";
-export { createHandler, PROTOCOL_VERSIONS, SERVER_NAME } from "./server";
+export { createHandler, isLocal, PROTOCOL_VERSIONS, readBody, SERVER_NAME } from "./server";
 export {
   callTool,
   TOOLS,

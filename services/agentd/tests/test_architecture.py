@@ -53,6 +53,7 @@ LAYERS = {
     "memory": "domain",  # memory files: user, project and private (M3)
     "memory_prompt": "domain",  # what each agent reads of memory: routing, precedence
     "preview": "domain",  # the desktop app's browser tools, signed for an agent's turn
+    "issues": "domain",  # issue statuses that leads set, through the desktop app
     "launch": "domain",  # a worktree's .claude/launch.json: its dev servers
     "store": "infra",
     "git": "infra",

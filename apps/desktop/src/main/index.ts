@@ -55,7 +55,7 @@ import { fixSpawnHelper, terminalDeps } from "./pty";
 import { PreviewHub } from "./previewHub";
 import { previewDeps } from "./previewViews";
 import type { PreviewManager, Rect, Size } from "./previews";
-import { recordedForge, recordedLinear } from "./recordedForge";
+import { recordedForge, recordedGitHub, recordedLinear } from "./recordedForge";
 import { checksAtLaunch, describeRelease, isReleasePage, ReleaseChecker } from "./release";
 import {
   type DraftDeps,
@@ -85,6 +85,8 @@ import {
   systemDeps,
 } from "./system";
 import { findAgent, type TerminalInfo, TerminalManager } from "./terminals";
+import { chatOf, cliGitHub, Trackers } from "./trackers";
+import { serveTrackers } from "./trackersIpc";
 
 // The end-to-end tests run under xvfb, where the GPU process fails to start and Chromium falls
 // back to software drawing partway through the launch; a hidden window made before that may
@@ -201,6 +203,19 @@ async function main(): Promise<void> {
       },
     );
   });
+  // Each folder's issue trackers (trackers.ts), read while its window is open. Leads set statuses
+  // in them through the browser tools' server.
+  const trackers = new Trackers(home, {
+    run: runGit,
+    github: recordedGitHub(process.env) ?? cliGitHub,
+    now: Date.now,
+    later(ms, work) {
+      const timer = setTimeout(work, ms);
+      return () => clearTimeout(timer);
+    },
+    changed: (path) => tell(windows.windowOf(path), "issues:changed"),
+  });
+  serveTrackers(ipcMain, trackers, (sender) => folderOf(sender)?.path ?? null);
   // A new agent may open a tab before the live state names it: it goes to the folder used last.
   const bridge = await startBridge(
     previews.agentHost(({ agent }) => {
@@ -208,6 +223,11 @@ async function main(): Promise<void> {
       if (folder === undefined) throw new Error("no folder is open in cuadrilla for this page");
       return folder;
     }),
+    async (agent, issue, status) => {
+      const folder = folderOfAgent(liveState, agent);
+      if (folder === null) throw new Error("cuadrilla doesn't know this agent's project yet");
+      return trackers.setByAgent(folder, chatOf(liveState, agent), issue, status);
+    },
   );
   // The end-to-end tests sign as an agent would, so they need what the service gets.
   if (process.env.OPENFLEET_E2E === "1") {
@@ -472,11 +492,18 @@ async function main(): Promise<void> {
         return { ok: false, error: "git:assignIssue needs an issue key and a task" };
       }
       const source = await issueSources.load(found.path);
-      return assignIssue(assignDeps, found.path, project as string, key, source, {
+      const assigned = await assignIssue(assignDeps, found.path, project as string, key, source, {
         task,
         base: textOrNull(base),
         workflow: textOrNull(workflow),
       });
+      if (assigned.ok && source.kind === "host") {
+        // The task runs whether or not its link is kept.
+        await trackers
+          .linkHostIssue(found.path, key, assigned.agentId)
+          .catch((error) => console.error("issue link:", error));
+      }
+      return assigned;
     },
   );
   // The project's pull requests that wait for the user's review, and Review with agents: the
@@ -679,7 +706,10 @@ async function main(): Promise<void> {
       // the last window go all of them: a hidden window would keep the app from quitting.
       const folder = windows.folderOf(opened);
       windows.remove(opened);
-      if (folder) previews.close(folder.path);
+      if (folder) {
+        previews.close(folder.path);
+        trackers.unwatch(folder.path).catch((error) => console.error("trackers:", error));
+      }
       if (windows.all().length === 0) previews.closeAll();
     });
     return opened;
@@ -735,6 +765,7 @@ async function main(): Promise<void> {
     const window = target ?? openWindow();
     windows.assign(window, folder);
     tell(window, "folder:changed", folder);
+    trackers.watch(folder.path).catch((error) => console.error("trackers:", error));
     return { state: "opened" };
   };
   const pickFolder = async (from: BrowserWindow | null): Promise<string | null> => {

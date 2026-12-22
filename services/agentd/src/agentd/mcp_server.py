@@ -16,7 +16,7 @@ import anyio
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 
-from . import board, capabilities, config, decisions, messages, providers, roles
+from . import board, capabilities, config, decisions, issues, messages, providers, roles
 from .core.access import Caller
 from .core.delivery import delivery_floor as _delivery_floor  # noqa: F401 (old import path)
 from .core.delivery import wait_for_agents as _wait  # noqa: F401 (old import path)
@@ -734,6 +734,16 @@ def delete_board_item(item_id: int) -> dict[str, Any]:
     return {"deleted": item.id, "project": item.project, "title": _short(item.title, 100)}
 
 
+@server.tool(structured_output=False)
+def set_issue_status(status: str, issue: str = "") -> dict[str, Any]:
+    """Move an issue on the owner's board as your work moves. `issue`: 12 (GitHub) or T-12
+    (local); default: the one this chat works on. An unknown status is refused with the list."""
+    return issues.set_status(issue or None, status)
+
+
+_lean("set_issue_status", "issue")
+
+
 # A tuple and no output schema: the shortest listing (every orchestrator turn pays for it).
 @server.tool(structured_output=False)
 def dispatch_board(project: str, items: tuple[int, ...] = ()) -> dict[str, Any]:
@@ -959,7 +969,12 @@ TEAM_INSTRUCTIONS = (
 
 
 def main() -> None:
-    removed = removed_tools(os.environ.get("ORCH_AGENT_ID"))
+    issues.take_token()  # before anything is started that would inherit it
+    caller = os.environ.get("ORCH_AGENT_ID")
+    removed = removed_tools(caller)
+    # A lead's, and only with the desktop app; the orchestrator is in no project of the app's.
+    if caller == ORCHESTRATOR_ID or not issues.reachable():
+        removed = [*removed, *({"set_issue_status"} - set(removed))]
     for name in removed:
         server.remove_tool(name)
     if "spawn_agent" in removed:

@@ -12,7 +12,7 @@ import { selectTerminal, terminalSelection } from "../src/renderer/terminal/sele
 import { TerminalPanel } from "../src/renderer/terminal/TerminalPanel";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
-import { noGit } from "./fixtures/git";
+import { noGit, noIssues } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
 import { fakeTerminal, terminalInfo } from "./fixtures/terminal";
@@ -93,6 +93,7 @@ function bridge(fake: ReturnType<typeof fakeTerminal>, state: unknown = null) {
     folder: fakeFolder(),
     release: noRelease(),
     dictation: fakeDictation().api,
+    issues: noIssues(),
     service: { status: async () => RUNNING, onStatus: () => () => {} },
     layout: { load: async () => null, save: async () => {} },
     appearance: { load: async () => null, save: async () => {}, onChanged: () => () => {} },

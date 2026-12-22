@@ -8,7 +8,7 @@ import type { AssignResult, IssueDetail } from "../src/main/assign";
 import type { LiveState } from "../src/renderer/tasks/state";
 import { type FromIssue, NewTaskDialog } from "../src/renderer/tasks/NewTaskDialog";
 import { fakeDictation } from "./fixtures/dictation";
-import { noGit } from "./fixtures/git";
+import { noGit, noIssues } from "./fixtures/git";
 import { live } from "./fixtures/live";
 
 afterEach(cleanup);
@@ -33,6 +33,7 @@ function setup(state: LiveState = TWO, from?: FromIssue) {
   window.openfleet = {
     ...window.openfleet,
     dictation: fakeDictation().api,
+    issues: noIssues(),
     agentd: {
       call: call as never,
       current: async () => null,

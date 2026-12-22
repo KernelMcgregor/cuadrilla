@@ -9,7 +9,7 @@ import { asLedger, money, tokenCount } from "../src/renderer/ledger/ledger";
 import { LedgerPanel, REFRESH_MS } from "../src/renderer/ledger/LedgerPanel";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
-import { noGit } from "./fixtures/git";
+import { noGit, noIssues } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
 import { fakeTerminal } from "./fixtures/terminal";
@@ -76,6 +76,7 @@ beforeEach(() => {
     folder: fakeFolder(),
     release: noRelease(),
     dictation: fakeDictation().api,
+    issues: noIssues(),
     service: {
       status: async () => RUNNING,
       onStatus: (callback) => {
