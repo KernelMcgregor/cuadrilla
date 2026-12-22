@@ -1,11 +1,11 @@
-// A "More" button (or one with text of its own) with a menu of actions. Opening it focuses the
+// A "More" button (or one with an icon or text of its own) with a menu of actions. Opening it focuses the
 // first item; Escape closes it, and the up and down arrows move between its items, wrapping
 // around. A click outside it closes it too. An item with a `checked` state is a checkbox item.
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 
 import { Button, IconButton } from "./Button";
-import { Icon } from "./Icon";
+import { Icon, type IconName } from "./Icon";
 
 export type MenuItem = [
   label: string,
@@ -19,12 +19,14 @@ export function Menu({
   label,
   items,
   text,
+  icon = "more",
   disabled = false,
 }: {
   label: string;
   items: MenuItem[];
-  /** The button's text; three dots when there is none. */
+  /** The button's text; its icon when there is none. */
   text?: string;
+  icon?: IconName;
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -63,7 +65,7 @@ export function Menu({
       }}
     >
       {text === undefined ? (
-        <IconButton icon="more" label={label} {...opener} />
+        <IconButton icon={icon} label={label} {...opener} />
       ) : (
         <Button {...opener}>{text}</Button>
       )}

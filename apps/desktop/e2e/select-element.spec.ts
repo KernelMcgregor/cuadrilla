@@ -96,11 +96,11 @@ test("picks the element clicked in the preview, mapped to its source", async () 
   try {
     const page = await app.firstWindow();
     await openFolder(app, page, repo(home));
+    // No chat is open: the tab in front renders off the window, which is enough to pick in.
     const id = await page.evaluate(([worktree, url]) => window.openfleet.preview.open(worktree, url), [
       worktree,
       origin,
     ] as const);
-    await page.getByRole("tab", { name: "Preview", exact: true }).click();
     await loaded(app, origin);
 
     const picking = () =>
@@ -174,7 +174,6 @@ async function pickInFixture(tagged: boolean): Promise<{ root: string; element: 
       root,
       origin,
     ] as const);
-    await page.getByRole("tab", { name: "Preview", exact: true }).click();
     await loaded(app, origin);
     return { root, element: await pickAt(app, page, id, origin, 100, 140) };
   } finally {

@@ -887,8 +887,8 @@ no declarative pipeline layer.
 A project with a web front end describes its dev servers in `.claude/launch.json`, in the format
 of Claude Code desktop's, so the same file works in both. cuadrilla reads it from the agent's
 worktree, so a branch can change it; a project without the file has no dev servers, and the
-desktop app shows it no Preview tab (an agent's view has `launch_config`: whether its worktree
-has the file).
+desktop app shows its chats no Preview tab unless a server runs for them (an agent's view has
+`launch_config`: whether its worktree has the file).
 
 ```json
 {

@@ -2,6 +2,7 @@
 // views, and the status bar. Chats has a sidebar and tabs; every other view fills the main area.
 // What is open, and the sidebar's width, are saved per folder. The command palette (⌘K) opens
 // things in their view or tab, or in one pane beside the main area; what it opened is not saved.
+// The Chats view's tabs are the open chat's: the Shell works it out and gives it to them.
 
 import { useEffect, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
@@ -9,14 +10,17 @@ import { flushSync } from "react-dom";
 import type { Folder } from "../../main/folders";
 import type { PreviewTab } from "../../main/previews";
 import { ChatList } from "../chats/ChatList";
+import { OpenChatContext, useSelectedChat, type OpenChat } from "../chats/open";
 import { Button, IconButton } from "../design/Button";
 import { Icon } from "../design/Icon";
+import { Menu } from "../design/Menu";
 import { Tab, Tabs } from "../design/Tabs";
 import { Beside, targetTitle } from "../palette/Beside";
 import { FileView } from "../palette/FileView";
 import { isPaletteKey } from "../palette/keys";
 import { Palette } from "../palette/Palette";
 import type { Item, Target } from "../palette/search";
+import { chatPlan } from "../plan/selection";
 import { previewShown } from "../preview/shown";
 import { usePreviewTabs } from "../preview/usePreviewTabs";
 import { selectAgent, useSelectedAgent } from "../session/selection";
@@ -27,7 +31,16 @@ import { TasksPanel } from "../tasks/TasksPanel";
 import { useLiveState } from "../tasks/useLiveState";
 import { useTeam } from "../team/team";
 import { DraftsContext, useDraft } from "./drafts";
-import { resize, showTab, showView, TAB_IDS, VIEW_IDS, type Layout, type TabId } from "./model";
+import {
+  addTab,
+  resize,
+  showTab,
+  showView,
+  TAB_IDS,
+  VIEW_IDS,
+  type Layout,
+  type TabId,
+} from "./model";
 import { RevealContext } from "./reveal";
 import { Splitter } from "./Splitter";
 import { TopBar } from "./TopBar";
@@ -49,8 +62,12 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
   const [beside, setBeside] = useState<Target | null>(null);
   const [drafts] = useState(() => new Map<string, unknown>());
   const reveal = (tab: TabId) => update((current) => showTab(current, tab));
+  const chat = useSelectedChat(state);
   const agents = useTeam(useSelectedAgent(), state, starts)?.team.length ?? 0;
-  const tabs = tabsThatApply(state, previews, file, agents);
+  const applies = tabsThatApply(chat, state, previews, file, agents);
+  const tabs = TAB_IDS.filter(
+    (id) => applies.includes(id) || (id !== "file" && layout?.added.includes(id)),
+  );
 
   function openTarget(target: Target) {
     switch (target.kind) {
@@ -95,72 +112,75 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
   return (
     <DraftsContext.Provider value={drafts}>
       <RevealContext.Provider value={reveal}>
-        <div className="app">
-          <TopBar folder={folder} state={state} onSearch={() => setPalette(true)} />
-          {layout === null ? (
-            <p className="placeholder loading">Loading the layout…</p>
-          ) : (
-            <div className="shell" data-testid="shell">
-              <nav className="leftbar" aria-label="Views">
-                {VIEW_IDS.map((id) => (
+        <OpenChatContext.Provider value={chat}>
+          <div className="app">
+            <TopBar folder={folder} state={state} onSearch={() => setPalette(true)} />
+            {layout === null ? (
+              <p className="placeholder loading">Loading the layout…</p>
+            ) : (
+              <div className="shell" data-testid="shell">
+                <nav className="leftbar" aria-label="Views">
+                  {VIEW_IDS.map((id) => (
+                    <IconButton
+                      key={id}
+                      icon={VIEWS[id].icon}
+                      label={VIEWS[id].title}
+                      aria-current={id === layout.view ? "page" : undefined}
+                      onClick={() => update((current) => showView(current, id))}
+                    />
+                  ))}
                   <IconButton
-                    key={id}
-                    icon={VIEWS[id].icon}
-                    label={VIEWS[id].title}
-                    aria-current={id === layout.view ? "page" : undefined}
-                    onClick={() => update((current) => showView(current, id))}
+                    className="leftbar-end"
+                    icon="settings"
+                    label="Settings"
+                    onClick={() => setSettings("Appearance")}
                   />
-                ))}
-                <IconButton
-                  className="leftbar-end"
-                  icon="settings"
-                  label="Settings"
-                  onClick={() => setSettings("Appearance")}
-                />
-              </nav>
-              {layout.view === "chats" && (
-                <Chats
-                  layout={layout}
-                  tabs={tabs}
-                  file={file}
-                  agents={agents}
-                  onCloseFile={() => setFile(null)}
-                  onTab={reveal}
-                  onResize={(px) => update((current) => resize(current, px))}
-                />
-              )}
-              <Tools layout={layout} state={state} opened={opened} />
-              {beside !== null && (
-                <Beside
-                  key={`${beside.kind}:${beside.kind === "chat" ? beside.id : targetTitle(beside)}`}
-                  target={beside}
-                  onClose={() => setBeside(null)}
-                />
-              )}
-            </div>
-          )}
-          {statusBar}
-          {settings !== null && (
-            <SettingsDialog section={settings} onClose={() => setSettings(null)} />
-          )}
-          {creating && state !== null && (
-            <NewTaskDialog state={state} starts={starts} onClose={() => setCreating(false)} />
-          )}
-          {palette && layout !== null && (
-            <Palette
-              project={state?.projects[0]?.name ?? null}
-              commands={commands()}
-              onClose={() => setPalette(false)}
-              onOpen={({ action }, aside) => {
-                // Closed first, so that a dialog it opens gives the focus back to what had it.
-                flushSync(() => setPalette(false));
-                if (action.kind === "command") action.run();
-                else if (aside) setBeside(action);
-                else openTarget(action);
-              }}
-            />
-          )}
-        </div>
+                </nav>
+                {layout.view === "chats" && (
+                  <Chats
+                    layout={layout}
+                    tabs={tabs}
+                    file={file}
+                    agents={agents}
+                    onCloseFile={() => setFile(null)}
+                    onTab={reveal}
+                    onAdd={(tab) => update((current) => addTab(current, tab))}
+                    onResize={(px) => update((current) => resize(current, px))}
+                  />
+                )}
+                <Tools layout={layout} state={state} opened={opened} />
+                {beside !== null && (
+                  <Beside
+                    key={`${beside.kind}:${beside.kind === "chat" ? beside.id : targetTitle(beside)}`}
+                    target={beside}
+                    onClose={() => setBeside(null)}
+                  />
+                )}
+              </div>
+            )}
+            {statusBar}
+            {settings !== null && (
+              <SettingsDialog section={settings} onClose={() => setSettings(null)} />
+            )}
+            {creating && state !== null && (
+              <NewTaskDialog state={state} starts={starts} onClose={() => setCreating(false)} />
+            )}
+            {palette && layout !== null && (
+              <Palette
+                project={state?.projects[0]?.name ?? null}
+                commands={commands()}
+                onClose={() => setPalette(false)}
+                onOpen={({ action }, aside) => {
+                  // Closed first, so that a dialog it opens gives the focus back to what had it.
+                  flushSync(() => setPalette(false));
+                  if (action.kind === "command") action.run();
+                  else if (aside) setBeside(action);
+                  else openTarget(action);
+                }}
+              />
+            )}
+          </div>
+        </OpenChatContext.Provider>
       </RevealContext.Provider>
     </DraftsContext.Provider>
   );
@@ -193,16 +213,20 @@ function usePalette(): [boolean, (open: boolean) => void] {
 const tabTitle = (id: TabId, file: string | null) =>
   id === "file" ? (file?.split("/").at(-1) ?? "File") : TABS[id].title;
 
-/** The Chats view's tabs that have something to show. */
-function tabsThatApply(
+/** The open chat's tabs that have something to show (ADR 0015): Chat and Terminal always, Team
+ *  with more than one agent, Preview while it has a server or a page, Plan when its workflow
+ *  plans or a plan of it waits, Pull request in a folder with Git. */
+export function tabsThatApply(
+  chat: OpenChat | null,
   state: LiveState | null,
-  previews: PreviewTab[],
+  previews: readonly PreviewTab[],
   file: string | null,
   agents: number,
-) {
+): TabId[] {
   const applies: Partial<Record<TabId, boolean>> = {
     team: agents > 1,
-    preview: previewShown(state, previews),
+    preview: previewShown(chat, previews),
+    plan: chat !== null && (chat.plans || chatPlan(chat, state?.decisions ?? []) !== null),
     pr: !withoutGit(state),
     file: file !== null,
   };
@@ -221,6 +245,7 @@ function Chats({
   agents,
   onCloseFile,
   onTab,
+  onAdd,
   onResize,
 }: {
   layout: Layout;
@@ -231,10 +256,13 @@ function Chats({
   agents: number;
   onCloseFile(): void;
   onTab(tab: TabId): void;
+  /** Adds a tab that doesn't show, by hand. */
+  onAdd(tab: TabId): void;
   onResize(px: number): void;
 }) {
   // The saved tab stays saved while it doesn't apply: it comes back with what it shows.
   const active = tabs.includes(layout.tab) ? layout.tab : tabs[0];
+  const hidden = (Object.keys(TABS) as (keyof typeof TABS)[]).filter((id) => !tabs.includes(id));
 
   return (
     <>
@@ -259,6 +287,13 @@ function Chats({
           ))}
           {file !== null && (
             <IconButton icon="close" label={`Close ${tabTitle("file", file)}`} onClick={onCloseFile} />
+          )}
+          {hidden.length > 0 && (
+            <Menu
+              label="Add a tab"
+              icon="add"
+              items={hidden.map((id) => [TABS[id].title, () => onAdd(id)])}
+            />
           )}
         </Tabs>
         <div

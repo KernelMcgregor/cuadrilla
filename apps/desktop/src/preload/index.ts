@@ -342,6 +342,8 @@ const api = {
       invoke("preview:place", area, device),
     /** Takes the preview off the window until the next `place`. */
     hide: (): Promise<void> => invoke("preview:hide"),
+    /** Opens a page of this machine's (a chat's server) in your browser; any other is refused. */
+    external: (url: string): Promise<void> => invoke("preview:external", url),
     onTabs(callback: (tabs: PreviewTab[]) => void): () => void {
       const listener = (_event: IpcRendererEvent, tabs: PreviewTab[]) => callback(tabs);
       ipcRenderer.on("preview:tabs", listener);

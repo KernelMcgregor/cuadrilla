@@ -9,6 +9,13 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
+- The desktop app's Terminal, Preview, Plan review and Pull request tabs are the open chat's:
+  its shells, its pages, its plan and its pull request, and nothing of another chat. A tab shows
+  when it applies (Preview while a server runs for the chat, Plan review when its workflow
+  plans), and `+` adds any other, which stays. The Terminal lists the servers on the chat's
+  ports, each with Open in browser and Show in Preview
+  ([desktop README](apps/desktop/README.md#the-chats-tabs)).
+
 - The desktop app's sidebar lists the folder's chats: Working, Waiting on you, In review and
   Done, each with one line of what is happening. A chat's menu marks it done (⌘D), moves it back
   to working, snoozes, renames, archives and deletes it; the snoozed and archived chats are at

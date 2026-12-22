@@ -15,11 +15,13 @@ import {
 } from "../src/renderer/plan/plan";
 import { PlanPanel } from "../src/renderer/plan/PlanPanel";
 import { selectedPlan, selectPlan } from "../src/renderer/plan/selection";
+import { selectAgent } from "../src/renderer/session/selection";
 import type { DecisionView } from "../src/renderer/tasks/state";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
 import { noGit, noIssues } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
+import { inChat } from "./fixtures/openChat";
 import { fakePreview } from "./fixtures/preview";
 import { fakeTerminal } from "./fixtures/terminal";
 import { noRelease } from "./fixtures/release";
@@ -96,7 +98,17 @@ beforeEach(() => {
     agentd: {
       watchEvents: () => () => {},
       call: call as unknown as typeof window.openfleet.agentd.call,
-      current: async () => live([agent("lead-1a2b", { role: "lead" })], { decisions }),
+      // Three chats: one with plans, one with a plan of its worker's, one without.
+      current: async () =>
+        live(
+          [
+            agent("lead-1a2b", { role: "lead" }),
+            agent("lead-5e6f", { role: "lead" }),
+            agent("w-5e6f", { parent_id: "lead-5e6f" }),
+            agent("lead-0000", { role: "lead" }),
+          ],
+          { decisions },
+        ),
       onState: () => () => {},
     },
     terminal: fakeTerminal().api,
@@ -112,8 +124,11 @@ const lines = () => screen.getByRole("list", { name: "Plan lines" });
 const row = (text: string) => within(lines()).getByText(text).closest("li") as HTMLElement;
 
 async function open(id = 4) {
-  act(() => selectPlan(id));
-  render(<PlanPanel />);
+  act(() => {
+    selectAgent("lead-1a2b");
+    selectPlan(id, "lead-1a2b");
+  });
+  render(inChat(<PlanPanel />));
   await screen.findByRole("heading", { level: 2, name: "Plan: fix the login" });
 }
 
@@ -161,10 +176,40 @@ describe("plan helpers", () => {
 });
 
 describe("PlanPanel", () => {
-  it("asks you to open a review from the Inbox first", () => {
-    expect(selectedPlan()).toBeNull();
-    render(<PlanPanel />);
-    expect(screen.getByText(/Open a plan review from the Inbox/)).toBeTruthy();
+  it("asks for a chat while none is open", () => {
+    render(inChat(<PlanPanel />));
+    expect(screen.getByText("Open a chat to read its plan.")).toBeTruthy();
+  });
+
+  it("shows the open chat's newest waiting plan, its workers' included", async () => {
+    decisions = [
+      { id: 4, agent_id: "lead-1a2b", kind: "plan", state: "open" },
+      { id: 11, agent_id: "w-5e6f", kind: "plan", state: "open" },
+      { id: 12, agent_id: "w-5e6f", kind: "plan", state: "open" },
+      { id: 13, agent_id: "w-5e6f", kind: null, state: "open" },
+    ];
+    act(() => selectAgent("lead-5e6f"));
+    render(inChat(<PlanPanel />));
+    await screen.findByRole("heading", { level: 2, name: "Plan: fix the login" });
+    expect(call).toHaveBeenCalledWith("GET", "/api/decisions/12/plan");
+    expect(call).not.toHaveBeenCalledWith("GET", "/api/decisions/4/plan");
+  });
+
+  it("shows no other chat's plan", async () => {
+    await open();
+    cleanup();
+    call.mockClear();
+    act(() => selectAgent("lead-0000"));
+    render(inChat(<PlanPanel />));
+    expect(await screen.findByText("This chat has no plan to review.")).toBeTruthy();
+    expect(call).not.toHaveBeenCalledWith("GET", expect.stringContaining("/plan"));
+
+    // Back in the first chat, its plan shows again.
+    cleanup();
+    act(() => selectAgent("lead-1a2b"));
+    render(inChat(<PlanPanel />));
+    await screen.findByRole("heading", { level: 2, name: "Plan: fix the login" });
+    expect(call).toHaveBeenLastCalledWith("GET", "/api/decisions/4/plan");
   });
 
   it("shows the plan titled with its heading, and its earlier versions one click away", async () => {

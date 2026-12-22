@@ -146,6 +146,9 @@ export function fakePreview(): FakePreview {
       record("hide", []);
       fake.placed = null;
     }),
+    external: vi.fn(async (url: string) => {
+      record("external", [url]);
+    }),
     onTabs: (callback) => {
       listener = callback;
       return () => {

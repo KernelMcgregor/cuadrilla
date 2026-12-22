@@ -1,5 +1,5 @@
 // What a folder's window shows: the view picked on the left bar, the tab in front in the Chats
-// view and the sidebar's width. The parts themselves are fixed (ADR 0013). Plain data, so it is
+// view, the tabs added there by hand and the sidebar's width. The parts themselves are fixed (ADR 0013). Plain data, so it is
 // saved as JSON and tested without React.
 
 /** The left bar's views, in its order. */
@@ -17,6 +17,8 @@ export interface Layout {
   version: 2;
   view: ViewId;
   tab: TabId;
+  /** The tabs added with `+`: they show whether or not they apply (ADR 0015). */
+  added: TabId[];
   /** The sidebar's width, in pixels. */
   sidebar: number;
 }
@@ -24,7 +26,13 @@ export interface Layout {
 export const MIN_WIDTH = 180;
 export const MAX_WIDTH = 640;
 
-export const DEFAULT_LAYOUT: Layout = { version: 2, view: "chats", tab: "chat", sidebar: 300 };
+export const DEFAULT_LAYOUT: Layout = {
+  version: 2,
+  view: "chats",
+  tab: "chat",
+  added: [],
+  sidebar: 300,
+};
 
 const clampWidth = (px: number) => Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.round(px)));
 
@@ -32,6 +40,12 @@ export const showView = (layout: Layout, view: ViewId): Layout => ({ ...layout, 
 
 /** Shows a tab, whichever view was open. */
 export const showTab = (layout: Layout, tab: TabId): Layout => ({ ...layout, view: "chats", tab });
+
+/** Adds a tab by hand, and shows it. */
+export const addTab = (layout: Layout, tab: TabId): Layout => ({
+  ...showTab(layout, tab),
+  added: layout.added.includes(tab) ? layout.added : [...layout.added, tab],
+});
 
 export const resize = (layout: Layout, px: number): Layout => ({
   ...layout,
@@ -46,12 +60,15 @@ export function parseLayout(value: unknown): Layout {
     unknown
   >;
   if (stored.version !== 2) return DEFAULT_LAYOUT;
-  const { view, tab, sidebar } = stored;
+  const { view, tab, added, sidebar } = stored;
   return {
     version: 2,
     view: VIEW_IDS.find((id) => id === view) ?? DEFAULT_LAYOUT.view,
     // The Chat tab was the Session tab.
     tab: TAB_IDS.find((id) => id === (tab === "session" ? "chat" : tab)) ?? DEFAULT_LAYOUT.tab,
+    added: Array.isArray(added)
+      ? TAB_IDS.filter((id) => id !== "file" && added.includes(id))
+      : DEFAULT_LAYOUT.added,
     sidebar:
       typeof sidebar === "number" && Number.isFinite(sidebar)
         ? clampWidth(sidebar)

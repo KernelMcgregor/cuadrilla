@@ -119,6 +119,20 @@ def test_a_chat_takes_the_repos_default_workflow_or_the_given_one(
     assert orch.agent(given["id"]).model == "m-1"
 
 
+def test_a_chat_says_whether_its_workflow_plans(
+    orch: Orchestrator, project: str, client: TestClient
+) -> None:
+    # The app shows the chat's Plan tab by it: default has a plan gate, solo none.
+    planned = post(client, message="One")["chat"]
+    alone = post(client, message="Two", workflow="solo")["chat"]
+
+    assert (planned["plans"], alone["plans"]) == (True, False)
+    assert {chat["id"]: chat["plans"] for chat in listed(client)} == {
+        planned["id"]: True,
+        alone["id"]: False,
+    }
+
+
 def test_a_refused_start_leaves_no_chat(
     orch: Orchestrator, project: str, client: TestClient
 ) -> None:

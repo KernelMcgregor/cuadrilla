@@ -1,12 +1,14 @@
 // The Plan review tab: the plan a plan decision is about, as Markdown titled with its heading.
 // Each line takes a comment; Keep planning sends them, each quoting its line. Edit changes the
 // Markdown itself, which Approve with my edits saves before it answers. Earlier versions are
-// one click away, read only. The Inbox opens a review here (selection.ts).
+// one click away, read only. It shows the open chat's plan: the Inbox opens a review here, else
+// the newest of the chat's plans that waits for you (selection.ts).
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button, IconButton } from "../design/Button";
 import { Segmented } from "../design/Segmented";
+import { useOpenChat } from "../chats/open";
 import { Dictation } from "../dictation/Dictation";
 import { answerPath } from "../inbox/inbox";
 import { useLiveState } from "../tasks/useLiveState";
@@ -22,16 +24,26 @@ import {
   type PlanLine,
   type PlanView,
 } from "./plan";
-import { onSelectPlan, selectedPlan, selectPlan } from "./selection";
+import { chatPlan, onSelectPlan, selectPlan } from "./selection";
 
 const message = (failure: unknown) =>
   failure instanceof Error ? failure.message : String(failure);
 
 export function PlanPanel() {
-  const [id, setId] = useState<number | null>(selectedPlan);
-  useEffect(() => onSelectPlan(setId), []);
+  const chat = useOpenChat();
+  const { state } = useLiveState();
+  const [, setPicks] = useState(0);
+  useEffect(() => onSelectPlan(() => setPicks((count) => count + 1)), []);
+  if (chat === null) return <p className="placeholder">Open a chat to read its plan.</p>;
+  const id = chatPlan(chat, state?.decisions ?? []);
   if (id === null) {
-    return <p className="placeholder">Open a plan review from the Inbox to read it here.</p>;
+    return (
+      <p className="placeholder">
+        {chat.plans
+          ? "The lead writes a plan for your review before it changes anything. It shows here."
+          : "This chat has no plan to review."}
+      </p>
+    );
   }
   // A review of its own per decision: comments and edits never carry to another plan.
   return <Review key={id} id={id} />;
@@ -159,7 +171,7 @@ function Review({ id }: { id: number }) {
       {newer !== undefined && (
         <p className="note">
           A newer plan waits for your review.{" "}
-          <button type="button" onClick={() => selectPlan(newer.id)}>
+          <button type="button" onClick={() => selectPlan(newer.id, newer.agent_id)}>
             Open the newer plan
           </button>
         </p>

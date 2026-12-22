@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  addTab,
   DEFAULT_LAYOUT,
   MAX_WIDTH,
   MIN_WIDTH,
@@ -17,6 +18,12 @@ describe("the layout", () => {
     expect(showTab(usage, "terminal")).toEqual({ ...DEFAULT_LAYOUT, tab: "terminal" });
   });
 
+  it("keeps a tab added by hand, once, and shows it", () => {
+    const added = addTab(addTab(showView(DEFAULT_LAYOUT, "usage"), "preview"), "plan");
+    expect(added).toEqual({ ...DEFAULT_LAYOUT, tab: "plan", added: ["preview", "plan"] });
+    expect(addTab(added, "preview")).toEqual({ ...added, tab: "preview" });
+  });
+
   it("keeps the sidebar's width within its limits", () => {
     expect(resize(DEFAULT_LAYOUT, 333.4).sidebar).toBe(333);
     expect(resize(DEFAULT_LAYOUT, 1).sidebar).toBe(MIN_WIDTH);
@@ -26,7 +33,7 @@ describe("the layout", () => {
 
 describe("parseLayout", () => {
   it("reads back what was saved", () => {
-    const layout = resize(showTab(DEFAULT_LAYOUT, "plan"), 400);
+    const layout = resize(addTab(DEFAULT_LAYOUT, "plan"), 400);
     expect(parseLayout(JSON.parse(JSON.stringify(layout)))).toEqual(layout);
   });
 
@@ -50,6 +57,16 @@ describe("parseLayout", () => {
       DEFAULT_LAYOUT,
     );
     expect(DEFAULT_LAYOUT.tab).toBe("chat");
+  });
+
+  it("reads a layout saved before tabs could be added as one with none", () => {
+    const { added: _, ...before } = showTab(DEFAULT_LAYOUT, "plan");
+    expect(parseLayout(before)).toEqual({ ...DEFAULT_LAYOUT, tab: "plan" });
+  });
+
+  it("keeps only the added tabs that can be added", () => {
+    const stored = { ...DEFAULT_LAYOUT, added: ["pr", "gone", 7, "file", "pr", "team"] };
+    expect(parseLayout(stored).added).toEqual(["team", "pr"]);
   });
 
   it("replaces only the damaged parts", () => {
