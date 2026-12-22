@@ -208,6 +208,7 @@ def test_a_server_without_the_mark_is_found_by_the_chats_worktree(
 ) -> None:
     agent: Agent = orch.create_agent(project, name="one")
     git.add_worktree(repo, agent.cwd, agent.branch, "main")
+    orch.chat_environment(agent.id)
     port = chat_ports.FIRST + 150
     serve(port, cwd=agent.cwd)
     serve(port + 1, cwd=repo)  # the main checkout is nobody's
@@ -245,6 +246,33 @@ def test_a_look_that_fails_or_finds_the_same_changes_nothing(
     monkeypatch.setattr(listeners, "listening", lambda: same)
     monkeypatch.setattr(chat_ports, "sync", lambda *args: pytest.fail("looked again"))
     assert orch.detect_servers(same) == same
+
+
+def test_a_server_that_cannot_be_traced_for_once_stays(
+    orch: Orchestrator, project: str, serve: Serve, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lead = chat(orch, project)
+    env = orch.chat_environment(lead)
+    proc = serve(int(env["PORT"]), env)
+    orch.detect_servers()
+
+    with monkeypatch.context() as patch:
+        patch.setattr(listeners, "variables", lambda pids, names: {})
+        orch.detect_servers()
+        assert len(orch.running_servers()) == 1
+    orch.detect_servers()
+    assert len(notes(orch, project, lead)) == 1
+
+    end(proc)
+    orch.detect_servers()
+    assert orch.running_servers() == []
+
+
+def test_nothing_is_looked_for_while_no_chat_has_ports(
+    orch: Orchestrator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(listeners, "listening", lambda: pytest.fail("looked"))
+    assert orch.detect_servers() is None
 
 
 def test_the_web_server_keeps_looking(monkeypatch: pytest.MonkeyPatch) -> None:

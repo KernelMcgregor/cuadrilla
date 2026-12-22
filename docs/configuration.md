@@ -898,7 +898,8 @@ an agent included, can start a process this way, as they could with the project'
 
 Each chat gets ten ports of its own, between 20000 and 31999, the first time an agent of it runs
 or a terminal or dev server of it starts. It keeps them until it is archived or deleted; a chat
-brought back from the archive gets others. Its agents' turns, its terminals in the desktop app,
+brought back from the archive gets others. When none are left, a new chat has no `PORT` until
+another is archived or deleted. Its agents' turns, its terminals in the desktop app,
 `cuadrilla attach` and its dev servers have them in their environment:
 
 | variable | meaning |
@@ -911,7 +912,8 @@ A server that ignores `PORT` still needs its port as an argument, such as `--por
 
 While the dashboard's server runs, it looks every three seconds at what listens on this machine.
 A server started from a chat, by an agent or by you, on any port, is listed with the chat, and the
-chat gets a line that says which port and who started it. A process belongs to the chat whose
+chat gets a line that says which port and who started it; one that stops leaves the list without
+a line. A process belongs to the chat whose
 `ORCH_CHAT` it or a parent of it has, else to the one whose own worktree it runs in. Ports the
 system gives out by itself (from 32768 on Linux, 49152 on macOS) are not listed, except for the
 dev servers of `launch.json`: tests and tools use them for a moment. Only your own processes are

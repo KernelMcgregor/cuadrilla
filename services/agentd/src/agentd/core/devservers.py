@@ -49,6 +49,8 @@ def dev_server_start(orch: Facade, agent_id: str, name: str | None = None) -> di
     environment = chat_ports.environment(orch.store, agent.id)
     chat = environment.get(chat_ports.CHAT_ENV)
     own = chat_ports.range_of(orch.store, chat) if chat else None
+    # Asked before the record is locked: it looks at every process that listens.
+    holder = ports.port_holder(orch, chosen.port) if chosen.port else None
     with devserver.registry() as entries:
         for entry in entries:
             if (entry["agent"], entry["name"]) == (agent.id, chosen.name):
@@ -57,7 +59,6 @@ def dev_server_start(orch: Facade, agent_id: str, name: str | None = None) -> di
         log = config.logs_dir() / f"devserver-{agent.id}-{_slug(chosen.name)}.log"
         note = None
         if chosen.port and (chosen.port in taken or not devserver.is_free(chosen.port)):
-            holder = ports.holder_among(orch.store, chosen.port, entries)
             note = f"port {chosen.port} is in use, held {ports.held_by(holder)}"
             if not chosen.auto_port:
                 raise OrchestratorError(f"{chosen.name}: {note} (set autoPort to take another)")

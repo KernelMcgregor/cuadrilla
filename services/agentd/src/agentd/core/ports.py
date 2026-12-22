@@ -40,7 +40,11 @@ def detect_servers(
     """Look at what listens now and store the servers of the chats (chat_ports.sync). Ports the
     system gives out by itself are left out unless a dev server holds them: tests and tools
     listen there for a moment. Returns what listens; given back as `seen`, a look that finds
-    the same costs no more. None: it could not be told, and nothing changed."""
+    the same costs no more. None: it could not be told, and nothing changed. While no chat has
+    ports there is nothing to look for."""
+    before = chat_ports.servers(orch.store)
+    if not before and not chat_ports.ranges(orch.store):
+        return None
     found = listeners.listening()
     if found is None or found == seen:
         return found
@@ -48,7 +52,11 @@ def detect_servers(
     with devserver.registry() as entries:
         kept = {entry["port"] for entry in entries}
     shown = {(port, pid) for port, pid in found if port in kept or not low <= port <= high}
-    chat_ports.sync(orch.store, _of_chats(orch.store, shown))
+    servers = _of_chats(orch.store, shown)
+    # Known before and still listening, but not traced this time (ps failed, say): it stays.
+    ports = {server.port for server in servers}
+    servers += [s for s in before if s.port not in ports and (s.port, s.pid) in shown]
+    chat_ports.sync(orch.store, servers)
     return found
 
 
@@ -112,18 +120,15 @@ def server_view(server: Server) -> dict[str, Any]:
 def port_holder(orch: Facade, port: int) -> dict[str, Any] | None:
     """Who holds the port now: {chat, title, project, started_by, name, pid}, all null for a
     program of no chat but its `name` and `pid` when it is this user's. None: nobody."""
-    with devserver.registry() as entries:
-        return holder_among(orch.store, port, entries)
-
-
-def holder_among(store: Store, port: int, entries: list[dict]) -> dict[str, Any] | None:
-    """`port_holder` for a caller that has the dev servers' record (`entries`) open. One of them
-    holds its port before it listens."""
+    store = orch.store
+    with devserver.registry() as record:  # a lock: not held while lsof and ps run
+        entries = [dict(entry) for entry in record]
     pids = sorted(pid for at, pid in listeners.listening() or () if at == port)
     found = _of_chats(store, [(port, pid) for pid in pids])
     chat, started_by, pid = None, None, pids[0] if pids else None
     if found:
         chat, started_by, pid = found[0].chat_id, found[0].started_by, found[0].pid
+    # A dev server holds its port before it listens.
     elif entry := next((entry for entry in entries if entry["port"] == port), None):
         chat, pid = chat_ports.chat_id(store, entry["agent"]), entry["pid"]
     elif not pids and devserver.is_free(port):
