@@ -1,11 +1,11 @@
-// "Install Command Line Tool…" (#83): link /usr/local/bin/openfleet to the `openfleet` command
+// "Install Command Line Tool…" (#83): link /usr/local/bin/cuadrilla to the `cuadrilla` command
 // of the environment the packaged app set up (bundle.ts), so a terminal runs the same service
 // code as the app. Where the folder isn't writable, macOS's own administrator prompt does it.
 // Files and the prompt are injected, so the tests touch neither.
 
 import { dirname } from "node:path";
 
-export const LINK = "/usr/local/bin/openfleet";
+export const LINK = "/usr/local/bin/cuadrilla";
 
 export interface CliToolDeps {
   /** What is at `path` without following a link: a link (with its target), something else,
@@ -30,7 +30,7 @@ export function shellQuote(text: string): string {
   return `'${text.replaceAll("'", `'\\''`)}'`;
 }
 
-/** Link `link` to `target`, the environment's `openfleet`. Never replaces anything else. */
+/** Link `link` to `target`, the environment's `cuadrilla`. Never replaces anything else. */
 export async function installCliTool(
   deps: CliToolDeps,
   target: string,
@@ -75,9 +75,9 @@ export async function installCliTool(
 export function describeCliTool(result: CliToolResult): string {
   switch (result.state) {
     case "installed":
-      return `Installed: ${result.link} runs the openfleet command of this app.`;
+      return `Installed: ${result.link} runs the cuadrilla command of this app.`;
     case "already":
-      return `${result.link} already runs the openfleet command of this app.`;
+      return `${result.link} already runs the cuadrilla command of this app.`;
     case "cancelled":
       return "Nothing was installed.";
     case "refused":

@@ -1,4 +1,4 @@
-"""The workflows built into openfleet (src/agentd/workflows/): each loads and validates, and a
+"""The workflows built into cuadrilla (src/agentd/workflows/): each loads and validates, and a
 smoke run with the fake Claude CLI starts its lead and one agent of each of its roles."""
 
 from __future__ import annotations

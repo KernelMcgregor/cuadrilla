@@ -48,6 +48,9 @@ Electron's main process supervises the service (`src/main/service.ts`):
 | `OPENFLEET_UPDATE_CHECK` | on (packaged app only) | `off`: no check for a newer release at launch ([Updates](#updates)) |
 
 The UI gets the service's status from the main process over Electron's IPC (`src/preload`).
+Each time the service comes up, the panels that read from it read again (`starts` in
+`src/renderer/tasks/useLiveState.ts`), so one opened during the first launch's setup fills by
+itself.
 
 The UI reaches the service through the main process too (`src/main/agentd.ts`). The page can't
 fetch it itself: its content security policy allows only its own origin, and the service
@@ -61,43 +64,66 @@ refuses a POST whose `Origin` isn't its own address.
   and the workflow editor's (`GET /api/workflows` and `/api/workflows/schema`,
   `POST /api/workflows/check` and `save`). It refuses any other route.
 - While the service runs, the main process reads its live state (`GET /api/live`). It sends
-  each new state to the windows and keeps the last one for a window that opens later.
+  each window its folder's part of a new state, and keeps the last one for a window that opens
+  later.
 - For a window that shows an agent's session, it also reads that agent's new events
   (`GET /api/live?agent=<id>&after=<event>`) and sends them to that window only. A window
   watches one agent at a time; a dropped stream resumes after the last event it passed on.
 - After a dropped stream it reconnects with the last state's id. It waits the service's
   `retry` time, doubled for each attempt in a row that brought nothing, up to 30 seconds.
 
+## Opening a folder
+
+A window is a folder ([ADR 0013](../../docs/adr/0013-folder-window-chat-task.md)). The app
+starts on a welcome screen with **Open Folder…** and the ten folders opened last;
+**File › Open Folder…** (Cmd+O, or Ctrl+O) does the same from any window
+(`src/main/folders.ts`):
+
+1. The folder must be in a git repository; a folder inside one opens the whole repository.
+   Otherwise one line says why not. A folder that only lacks a repository gets an offer to run
+   `git init` there; nothing is created before you accept it.
+2. A repository that isn't a project of the service's yet is registered as one
+   (`POST /api/projects`), under its directory's name, or `my-app-2` when another project has
+   that name. This waits for a service that is still starting.
+3. It opens in the welcome window, or in a new window when the one in front has a folder. A
+   folder that is already open has its window brought to the front, and a welcome window it was
+   asked for in closes.
+
+A window gets its folder's part of the live state, its folder's terminals and its own preview
+tabs. Closing it closes the folder's preview tabs, the ones its agents opened too; the agents
+work on. The Token ledger still counts every project. The recent folders are in `<ORCH_HOME>/desktop/recent-folders.json`. The page never
+names a path to open, apart from a recent folder's: the main process holds the picked one.
+
 ## Updates
 
-openfleet ships as this app, attached to the repository's
+cuadrilla ships as this app, attached to the repository's
 [GitHub Releases](https://github.com/KernelMcgregor/openfleet/releases)
 ([ADR 0012](../../docs/adr/0012-ship-as-mac-app.md)). The app's version is the service's
 (`services/agentd/pyproject.toml`; a test keeps `package.json` in step), and the status bar
 shows it.
 
 The app compares that version with the latest release (`src/main/release.ts`) and, when the
-release is newer, shows **Update: openfleet 0.3.0 is out** in the status bar. A click opens the
+release is newer, shows **Update: cuadrilla 0.3.0 is out** in the status bar. A click opens the
 release's page in your browser. Nothing is downloaded or installed; that waits for a signed
 build ([#68](https://github.com/KernelMcgregor/openfleet/issues/68)).
 
 - **When it asks.** Once at launch in the packaged app (never in `pnpm dev` or the end-to-end
-  tests), unless `OPENFLEET_UPDATE_CHECK=off`; and whenever you choose **openfleet › Check for
+  tests), unless `OPENFLEET_UPDATE_CHECK=off`; and whenever you choose **cuadrilla › Check for
   Updates…**, which answers in a dialog: a newer release with a button to its page, up to date,
   no release yet, or why the check failed. A failed check at launch shows nothing.
 - **What it sends.** `GET https://api.github.com/repos/KernelMcgregor/openfleet/releases/latest`
-  with the header `User-Agent: openfleet` and nothing else of the app's (no version, platform,
+  with the header `User-Agent: cuadrilla` and nothing else of the app's (no version, platform,
   path, home or token), a 10-second timeout, at most 512 KB read and no redirect followed.
   Drafts and pre-releases are not the latest release.
-- **How versions compare.** As `openfleet version --check` compares them
+- **How versions compare.** As `cuadrilla version --check` compares them
   ([usage.md](../../docs/usage.md#version-and-upgrades)): the tag's `v` dropped, release numbers
   first (`0.10.0` is newer than `0.9.1`), then pre-releases before the final release.
 - **What it opens.** Only the Releases page or a page under it.
 
 ## Packaging
 
-`pnpm package`, from the repository's root, builds `openfleet.app` and
-`openfleet-<version>-<arch>.dmg` in `apps/desktop/dist/` for this Mac's architecture
+`pnpm package`, from the repository's root, builds `cuadrilla.app` and
+`cuadrilla-<version>-<arch>.dmg` in `apps/desktop/dist/` for this Mac's architecture
 (`electron-builder.yml`). It needs network access the first time, for Electron and uv, and opens
 nothing. The build is not signed
 ([#68](https://github.com/KernelMcgregor/openfleet/issues/68)): the first open is right-click ›
@@ -112,7 +138,7 @@ nothing. The build is not signed
 
 **The first launch** (`src/main/bundle.ts`). Before it starts a service, the packaged app runs
 the bundled `uv sync --frozen --no-dev --no-editable` on `Resources/agentd`. uv's environment,
-Python and cache go into `~/Library/Application Support/openfleet/` (`venv/`, `python/`,
+Python and cache go into `~/Library/Application Support/cuadrilla/` (`venv/`, `python/`,
 `cache/`). uv uses its own Python 3.14, never the machine's, and none of the user's uv settings.
 The status bar shows **Setting up** meanwhile, and a failure shows uv's last line as the
 problem (a setup still running after 15 minutes is stopped and is a failure); the next launch
@@ -126,13 +152,13 @@ The packaged app uses the real home and port 8787 unless `ORCH_HOME` and
 `OPENFLEET_SERVICE_PORT` say otherwise ([The service](#the-service)). Never open a packaged
 build while developing: it would use them.
 
-**The command line** (`src/main/cliTool.ts`). **openfleet › Install Command Line Tool…**, in
-the packaged app only, links `/usr/local/bin/openfleet` to the environment's `openfleet`
-(`<support>/venv/bin/openfleet`), so a terminal runs the same code as the app, on the same home.
+**The command line** (`src/main/cliTool.ts`). **cuadrilla › Install Command Line Tool…**, in
+the packaged app only, links `/usr/local/bin/cuadrilla` to the environment's `cuadrilla`
+(`<support>/venv/bin/cuadrilla`), so a terminal runs the same code as the app, on the same home.
 Where `/usr/local/bin` is not writable, macOS asks for an administrator's password first.
 A link that is already there is left as it is. A file, or a link to anything else, is never
 replaced: the dialog says what is there. Before the first setup has finished, it asks you to
-wait for it. Remove the command with `sudo rm /usr/local/bin/openfleet`.
+wait for it. Remove the command with `sudo rm /usr/local/bin/cuadrilla`.
 
 ## The layout
 
@@ -150,12 +176,11 @@ The layout is saved per repo, 300 ms after a change, by the main process
 (`src/main/layouts.ts`): `<ORCH_HOME>/desktop/layouts/<digest>.json`, where the digest is the
 first 16 hex characters of the SHA-256 of the repo's key. The file is in the home, so a
 development run with a temporary home leaves your real layout alone. A missing, damaged or
-older file gives the default layout. Until the app can choose a repo, every layout is saved
-under the key `default`.
+older file gives the default layout. The key is the path of the window's folder.
 
 ## The Tasks panel
 
-The Tasks panel (`src/renderer/tasks/`) shows each project's agents as a tree that follows the
+The Tasks panel (`src/renderer/tasks/`) shows the folder's agents as a tree that follows the
 live state. An agent sits under the agent that started it; one whose parent is elsewhere (the
 orchestrator, an archived agent) is at the top. Archived agents are not shown.
 
@@ -175,7 +200,7 @@ be out of date.
 **New task** starts a task: a lead agent in a worktree of its own, branched from the base
 branch. The dialog has these fields:
 
-- **Project:** one of the registered repos. Add one with `project add` on the command line.
+- **Project:** the window's folder ([Opening a folder](#opening-a-folder)).
 - **Task:** what to do, in your own words, or the issue it starts from (Assign to agent in the
   [Issues panel](#the-issues-panel)).
 - **Workflow:** **Project default** runs the workflow named in the repo's
@@ -274,7 +299,7 @@ or the checkout it shares) and shows the Terminal panel. Each agent has one shel
 again shows the same one. The shell doesn't affect the agent: its turns go on as before.
 
 - **The shell** is your `$SHELL` (else `zsh` on macOS, `bash` elsewhere), with the app's
-  environment, so `openfleet` in it uses the app's home.
+  environment, so `cuadrilla` in it uses the app's home.
 - **Tabs:** one per open terminal. A dot marks a terminal that asked for your attention with an
   OSC 9 or OSC 777 notification (its text is the tab's tooltip) until you show it. A tab whose
   shell ended says "exited"; `×` closes a terminal and ends its shell.
@@ -291,7 +316,7 @@ Leaving the CLI yourself, closing its tab or quitting the app hands back too, al
 CLI has exited, so no turn starts while it still writes the session: a closed one gets SIGHUP,
 then SIGKILL after 5 seconds, and one that outlives even that stays taken over. agentd refuses a
 take-over while a turn runs or before the agent's first turn, and the panel says why. If a
-hand-back fails (the service is down), the tab says so; `openfleet handback <agent>` clears it.
+hand-back fails (the service is down), the tab says so; `cuadrilla handback <agent>` clears it.
 
 The main process takes the directory from the live state, never from the page. It asks agentd
 for a take-over itself: the take-over routes are not among those the page may call, so nothing

@@ -1,8 +1,8 @@
 # State: backup, restore and moving a home
 
-All of openfleet's state is in its home, `~/.orchestrator/` (or `$ORCH_HOME`): the database
+All of cuadrilla's state is in its home, `~/.orchestrator/` (or `$ORCH_HOME`): the database
 `orch.db`, the worktrees, the logs and your own roles ([files](configuration.md#files)).
-`openfleet state` backs up the part of it that is not in git, lists the backups and restores
+`cuadrilla state` backs up the part of it that is not in git, lists the backups and restores
 one. Moving a home to another directory or machine is a procedure, described at the end.
 
 - [What a backup holds](#what-a-backup-holds)
@@ -22,13 +22,22 @@ one. Moving a home to another directory or machine is a procedure, described at 
 | | `workspace/`, `run/`, `hooks-off/`, the background service's definition and the launcher |
 
 Nothing outside the home is read or written: symbolic links in the home are left out of a
-backup, and a restore leaves them as they are (the commands list them). A backup holds prompts, answers and tool output, which can include secrets; the command
-says so every time. Keep backups private.
+backup, and a restore leaves them as they are (the commands list them).
+
+A backup holds prompts, answers, and what tools were given and returned, which can include
+secrets; the command says so every time. Keep backups private. The database keeps the full
+record of every chat until the chat is deleted, and a backup keeps it after that. In tool input
+and output, tokens of well-known formats (Anthropic, OpenAI, GitHub, AWS, Slack and Google keys,
+JWTs, private keys) are replaced by `[redacted]` before they are stored. Everything else is kept
+as it is: passwords, other tokens, the contents of a `.env` file a tool read, and whatever a
+message, a reply or a failed turn's error says. The logs (`--logs`) hold the CLIs' raw output, with nothing redacted. If
+a secret got into a chat, replace the secret; deleting the chat does not reach the backups
+([ADR 0014](adr/0014-any-agent-one-history.md)).
 
 ## Backup
 
 ```sh
-openfleet state backup [--to DIR] [--logs]
+cuadrilla state backup [--to DIR] [--logs]
 ```
 
 The database is copied with SQLite's online backup API, never as a file: the copy is one
@@ -51,7 +60,7 @@ its size, and the warning about secrets.
 ## List
 
 ```sh
-openfleet state list [--json]
+cuadrilla state list [--json]
 ```
 
 Lists the backups in the home's `backups/`, newest first: the name, the time (UTC) and size,
@@ -63,20 +72,20 @@ Backups made with `--to` elsewhere are not listed; restore them by their path.
 ## Restore
 
 ```sh
-openfleet state restore BACKUP [--yes|-y] [--logs]
+cuadrilla state restore BACKUP [--yes|-y] [--logs]
 ```
 
-`BACKUP` is a name that `openfleet state list` shows, or the path of a backup directory or of a
+`BACKUP` is a name that `cuadrilla state list` shows, or the path of a backup directory or of a
 single database file. In this order, the command:
 
 1. checks the backup: it must open as SQLite, pass `PRAGMA integrity_check` and have the
    tables of a state database. Anything else is refused and nothing changes;
 2. refuses while any turn is running or queued, and names them (`fix-login-3f2a run 12
-   running`). Wait for them, or `openfleet stop` the agents; a turn whose runner process is
+   running`). Wait for them, or `cuadrilla stop` the agents; a turn whose runner process is
    gone does not count;
 3. without `--yes`, prints what it would do, changes nothing and exits with 1;
 4. keeps the current state as a new backup, `backups/<UTC time>-before-restore/`. Nothing is
-   ever deleted: `openfleet state restore <that name> --yes` brings the replaced state back.
+   ever deleted: `cuadrilla state restore <that name> --yes` brings the replaced state back.
    First the home's `roles/` and `loadout.toml` (with `--logs` also `logs/`) are copied into
    it, still under its hidden name, with its permissions set. Then, holding the database's
    write lock, the command checks again that no turn is running or queued (else it refuses,
@@ -102,10 +111,10 @@ single database file. In this order, the command:
    in the kept backup either (it lists them too).
 
 Afterwards, restart a running dashboard: it works on the restored database, but what it shows
-may still be from before. For `openfleet web` stop and start it; for the background service run
-`openfleet service install` again (with the `--host` and `--port` you used), which restarts it;
-quit `openfleet app` and open it again. Leave an open `openfleet chat` and continue it with
-`openfleet chat --continue`: its conversation remembers the state from before. The command says
+may still be from before. For `cuadrilla web` stop and start it; for the background service run
+`cuadrilla service install` again (with the `--host` and `--port` you used), which restarts it;
+quit `cuadrilla app` and open it again. Leave an open `cuadrilla chat` and continue it with
+`cuadrilla chat --continue`: its conversation remembers the state from before. The command says
 this too.
 
 Worktrees are not restored. An agent of the restored state whose worktree directory is gone
@@ -122,9 +131,9 @@ not know stay where they are.
 - **A newer version's backup** is restored too, without its tables and columns this version
   does not have: the command names them, and they stay in the backup, for the version that
   knows them. Everything else is restored.
-- **Before an upgrade** `openfleet upgrade` makes a backup like `openfleet state backup` and
+- **Before an upgrade** `cuadrilla upgrade` makes a backup like `cuadrilla state backup` and
   prints the command that restores it ([upgrading](usage.md#upgrading)).
-- **An older install** ignores the home's `backups/` directory and has no `openfleet state`.
+- **An older install** ignores the home's `backups/` directory and has no `cuadrilla state`.
   After a restore it opens the database as it opens any newer one.
 
 ## Moving a home
@@ -145,7 +154,7 @@ of the directories and, where needed, `git worktree repair`.
 | OpenCode sessions | opencode's database, normally `~/.local/share/opencode/opencode.db` (`$XDG_DATA_HOME/opencode/`, or `$OPENCODE_DB`), shared with your own opencode | copy it, with opencode not running; a session is found by its id |
 | background service, launcher | the service definition and the launcher name the install's Python and keep your environment | remove them before, install them again after |
 
-openfleet does not rewrite the paths it has stored. An agent whose working directory does not
+cuadrilla does not rewrite the paths it has stored. An agent whose working directory does not
 exist cannot continue: a worktree agent's next turn creates its worktree again at the stored
 path from its branch (with another home path, that is outside the new home), and an agent in a
 missing checkout fails.
@@ -158,20 +167,20 @@ decision; the worktrees with their uncommitted files; and, with the provider ses
 and the CLIs logged in, agents that continue their conversations.
 
 It does not promise anything for other paths. Then the history can still be read
-(`openfleet ps`, `openfleet status`, the dashboard), but existing agents cannot continue; to work
+(`cuadrilla ps`, `cuadrilla status`, the dashboard), but existing agents cannot continue; to work
 on a project at its new path, register it under another name
-(`openfleet project add PATH --name NAME`) and start new agents there. Logins are never moved:
+(`cuadrilla project add PATH --name NAME`) and start new agents there. Logins are never moved:
 log in to the CLIs you use (`claude`, `codex`, `opencode`) on the new machine.
 
 ### Steps
 
 On the old machine:
 
-1. Let the agents finish: `openfleet ps` shows none `running` or `waiting` (or `openfleet stop`
-   them). Quit `openfleet app` and `openfleet menubar`, and leave `openfleet chat`.
-2. Stop everything that writes to the home: `openfleet service uninstall` and
-   `openfleet app uninstall`, if you have installed them.
-3. `openfleet state backup --logs`: a checked copy to fall back on.
+1. Let the agents finish: `cuadrilla ps` shows none `running` or `waiting` (or `cuadrilla stop`
+   them). Quit `cuadrilla app` and `cuadrilla menubar`, and leave `cuadrilla chat`.
+2. Stop everything that writes to the home: `cuadrilla service uninstall` and
+   `cuadrilla app uninstall`, if you have installed them.
+3. `cuadrilla state backup --logs`: a checked copy to fall back on.
 4. Copy the whole home directory (with `worktrees/`, the only place of uncommitted work, and
    `orch.db` together with any `orch.db-wal` beside it) and every project repository, each to
    the same absolute path on the new machine, keeping permissions. For agents to continue
@@ -180,15 +189,15 @@ On the old machine:
 
 On the new machine:
 
-5. Install openfleet and log in to the CLIs you use (`claude`, `codex`, `opencode`). Set
+5. Install cuadrilla and log in to the CLIs you use (`claude`, `codex`, `opencode`). Set
    `ORCH_HOME` if the home is not `~/.orchestrator`.
 6. In each project, `git worktree list`; if it marks the agents' worktrees `prunable`, run
    `git worktree repair <worktree>…` in the project.
-7. Check with `openfleet project list` and `openfleet ps`. If the copied database does not open,
-   restore the backup of step 3: `openfleet state restore <path of the backup> --yes`.
-8. `openfleet service install` and `openfleet app install`, as on the old machine.
+7. Check with `cuadrilla project list` and `cuadrilla ps`. If the copied database does not open,
+   restore the backup of step 3: `cuadrilla state restore <path of the backup> --yes`.
+8. `cuadrilla service install` and `cuadrilla app install`, as on the old machine.
 
 To move only the state, without worktrees: on the new machine, with the projects at the same
-paths and the agents' branches in them, `openfleet state restore <path of the backup> --yes`.
+paths and the agents' branches in them, `cuadrilla state restore <path of the backup> --yes`.
 Each agent's worktree is created again from its branch at its next turn; uncommitted files
 are not there.

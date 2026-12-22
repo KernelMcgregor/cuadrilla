@@ -1,6 +1,6 @@
 # Branches, issues and pull requests
 
-openfleet keeps one shared working branch, `next`. Every issue's PR goes into it, so every agent
+cuadrilla keeps one shared working branch, `next`. Every issue's PR goes into it, so every agent
 builds on everything already finished, whatever its milestone. `next` goes into `main` when you
 choose, usually at the end of a milestone. Agents and people follow the same flow.
 

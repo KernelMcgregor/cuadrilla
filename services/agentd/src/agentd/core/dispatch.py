@@ -60,6 +60,7 @@ class Facade(Protocol):
         skill_tags: list[str] | None = None,
         plan: bool = False,
         workflow: str | None = None,
+        title: str | None = None,
     ) -> Agent: ...
 
     def send(
@@ -128,6 +129,7 @@ def create_agent(
     skill_tags: list[str] | None = None,
     plan: bool = False,
     workflow: str | None = None,
+    title: str | None = None,
 ) -> Agent:
     """Register an agent. Its worktree is created lazily, when its first run starts.
 
@@ -149,7 +151,8 @@ def create_agent(
     default leaves the task as it is. A workflow with `gates.plan`
     starts its lead in plan mode, on a provider that can hold a plan for review. Its role
     comes from the task's roles, generated from the workflow (task_workflow.py), when it has
-    them."""
+    them.
+    `title`: a chat's, on its lead (core/chats.py)."""
     project = orch.project(project_name)
     parent = orch.agent(parent_id) if parent_id else None
     task_roles = task_workflow.roles_dir(orch.store, parent) if parent else None
@@ -218,8 +221,7 @@ def create_agent(
         except ValueError as exc:
             raise OrchestratorError(str(exc)) from None
     if effort and effort not in providers.get(provider_name).efforts:
-        allowed = ", ".join(providers.get(provider_name).efforts)
-        raise OrchestratorError(f"{provider_name} has no effort '{effort}' (use: {allowed})")
+        raise OrchestratorError(providers.no_effort(provider_name, effort))
     owned = _owned(owned_paths, role_def, provider_name)
     routing = _routing(project.path, owned, skills, skill_tags)
     # The workflow's plan gate: the lead plans first, for the owner's approval, on a provider
@@ -271,6 +273,7 @@ def create_agent(
                     skills=json.dumps(routing.chosen) if routing is not None else None,
                     plan_state=plans.PLANNING if plan else None,
                     workflow=workflow if role_def.lead else None,
+                    title=title,
                 )
             )
         except sqlite3.IntegrityError as exc:
@@ -472,10 +475,15 @@ def lead(
     `adopt`: the headless orchestrator asking; a lead created before it existed (no
     parent) becomes its child, so that the orchestrator is notified about it. `provider`:
     the lead's provider when it is created now (default: the project's); a lead that
-    exists on another one keeps it, and its `provider_note` says so.
+    exists on another one keeps it, and its `provider_note` says so. A chat's lead is
+    never the project's (task_workflow.leads_task).
     """
     for agent in orch.store.list_agents(orch.project(project_name).name):
-        if agent.role == LEAD_ROLE and agent.parent_id in (None, ORCHESTRATOR_ID):
+        if (
+            agent.role == LEAD_ROLE
+            and agent.parent_id in (None, ORCHESTRATOR_ID)
+            and not task_workflow.leads_task(agent)
+        ):
             if adopt == ORCHESTRATOR_ID and agent.parent_id is None:
                 orch.store.set_parent(agent.id, ORCHESTRATOR_ID)
                 agent.parent_id = ORCHESTRATOR_ID
@@ -495,7 +503,7 @@ def orchestrator(orch: Facade, provider: str | None = None) -> Agent:
     """The headless top-level orchestrator agent (the one the dashboard talks to).
 
     It belongs to no project, works in the orchestrator workspace and reaches every
-    project through the MCP tools. `openfleet chat` is a separate, interactive session.
+    project through the MCP tools. `cuadrilla chat` is a separate, interactive session.
     `provider`: the one it is created on, when it is created now (see _orchestrator_draft).
     """
     existing = orch.store.get_agent(ORCHESTRATOR_ID)

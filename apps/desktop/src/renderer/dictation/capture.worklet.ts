@@ -15,6 +15,6 @@ class CaptureProcessor extends AudioWorkletProcessor {
   }
 }
 
-registerProcessor("openfleet-capture", CaptureProcessor);
+registerProcessor("cuadrilla-capture", CaptureProcessor);
 
 export {};

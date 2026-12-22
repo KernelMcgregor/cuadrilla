@@ -40,7 +40,7 @@ const call = (method: "GET" | "POST", path: string, body?: unknown) =>
   window.openfleet.agentd.call(method, path, body);
 
 export function WorkflowsPanel() {
-  const { state, running } = useLiveState();
+  const { state, running, starts } = useLiveState();
   const projects = state?.projects.map((project) => project.name) ?? [];
   const [picked, setPicked] = useState<string | null>(null);
   // The first project until one is picked; "" is no project (the user's and built-in ones).
@@ -74,16 +74,18 @@ export function WorkflowsPanel() {
     }
   }, [project]);
 
+  // Another project closes the draft; a restarted service does not.
+  useEffect(() => setDraft(null), [project]);
+
   useEffect(() => {
-    setDraft(null);
     void read();
-  }, [read]);
+  }, [read, starts]);
 
   useEffect(() => {
     call("GET", "/api/workflows/schema")
       .then((raw) => setSchema(raw as Schema))
       .catch((failed) => setLoadError(message(failed)));
-  }, []);
+  }, [starts]);
 
   function open(row: WorkflowRow | null, targets: Target[]) {
     setDraft({

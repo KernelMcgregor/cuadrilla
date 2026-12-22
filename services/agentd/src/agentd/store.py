@@ -83,7 +83,10 @@ CREATE TABLE IF NOT EXISTS agents (
     workflow TEXT,
     -- The task's estimate in USD, on the agent at the root of a task (core/ledger.py); NULL:
     -- none (and in rows of older code).
-    estimate_usd REAL
+    estimate_usd REAL,
+    -- A chat's title, on its lead (core/chats.py); NULL: not started as a chat, nor renamed
+    -- (and in rows of older code).
+    title TEXT
 );
 CREATE TABLE IF NOT EXISTS settings (
     scope TEXT PRIMARY KEY,  -- '' is global, otherwise a project name
@@ -128,7 +131,7 @@ CREATE TABLE IF NOT EXISTS run_usage (
     created_at TEXT NOT NULL,
     session_id TEXT
 );
--- Which run results wait_for_agents already returned to which caller ('' is `openfleet chat`),
+-- Which run results wait_for_agents already returned to which caller ('' is `cuadrilla chat`),
 -- so a later wait does not repeat them. Its own table for the same reasons as run_usage.
 CREATE TABLE IF NOT EXISTS deliveries (
     caller TEXT NOT NULL,
@@ -391,6 +394,35 @@ CREATE TABLE IF NOT EXISTS agent_pauses (
     paused_at TEXT NOT NULL,
     by TEXT NOT NULL
 );
+-- The full record of every chat (record.py), in one shape for every provider and kept until
+-- the chat is deleted; a table of its own, unknown to older code (whose turns are not in it).
+-- chat_id: the agent at the top of the task's tree when the row was written; agent_id: whose
+-- conversation it is (a team message: its sender's); kind: 'message' | 'reply' | 'tool' |
+-- 'test' | 'team' | 'notification' | 'error' | 'note'; author: 'user', 'system' or an agent id;
+-- recipient, message_id: of a team message (messages.id); text: what was said, or a tool's
+-- input; tool, call_id, ok (NULL: not known), output: of a tool use or a test run.
+CREATE TABLE IF NOT EXISTS chat_record (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project TEXT,
+    chat_id TEXT NOT NULL,
+    agent_id TEXT NOT NULL,
+    run_id INTEGER,
+    ts TEXT NOT NULL,
+    provider TEXT,
+    kind TEXT NOT NULL,
+    author TEXT NOT NULL,
+    recipient TEXT,
+    message_id INTEGER,
+    text TEXT NOT NULL,
+    tool TEXT,
+    call_id TEXT,
+    ok INTEGER,
+    output TEXT
+);
+CREATE INDEX IF NOT EXISTS chat_record_chat ON chat_record(chat_id, id);
+CREATE INDEX IF NOT EXISTS chat_record_run ON chat_record(run_id);
+CREATE INDEX IF NOT EXISTS chat_record_agent ON chat_record(agent_id, id);
+CREATE INDEX IF NOT EXISTS chat_record_message ON chat_record(message_id);
 """
 
 ANYONE = object()  # withdraw_queued/replace_queued: whoever queued the run
@@ -414,8 +446,9 @@ RUN_META_ADDED = (
 # agents columns added after its first version, in the order of SCHEMA's CREATE TABLE (a
 # rebuild copies the rows with SELECT *): effort, provider_sessions (Store.move_provider),
 # capabilities (Store.set_agent_capabilities), owned_paths and skills (set at creation),
-# plan_state (Store.set_plan_state), workflow (set at creation, on a task lead) and
-# estimate_usd (Store.set_estimate, on a task's root).
+# plan_state (Store.set_plan_state), workflow (set at creation, on a task lead),
+# estimate_usd (Store.set_estimate, on a task's root) and title (Store.set_title, on a
+# chat's lead).
 AGENTS_ADDED = (
     ("effort", "TEXT"),
     ("provider_sessions", "TEXT"),
@@ -425,6 +458,7 @@ AGENTS_ADDED = (
     ("plan_state", "TEXT"),
     ("workflow", "TEXT"),
     ("estimate_usd", "REAL"),
+    ("title", "TEXT"),
 )
 # decisions columns added after its first version (decisions.py, plans.py). A question card
 # (several questions in one decision) keeps all of them in `questions` and their answers in
@@ -902,8 +936,10 @@ class Store:
         return [from_row(Project, row) for row in rows]
 
     def delete_project(self, name: str) -> None:
-        """The registration with its settings and its budget."""
+        """The registration with its settings, its budget and what is left of its chats'
+        record."""
         with self._conn() as conn:
+            conn.execute("DELETE FROM chat_record WHERE project = ?", (name,))
             conn.execute("DELETE FROM settings WHERE scope = ?", (name,))
             conn.execute("DELETE FROM budgets WHERE scope = ?", (name,))
             conn.execute("DELETE FROM projects WHERE name = ?", (name,))
@@ -931,8 +967,8 @@ class Store:
             conn.execute(
                 "INSERT INTO agents (id, project, parent_id, name, role, provider, model, cwd,"
                 " branch, base_ref, session_id, permission, created_at, effort, capabilities,"
-                " owned_paths, skills, plan_state, workflow)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " owned_paths, skills, plan_state, workflow, title)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     agent.id,
                     agent.project,
@@ -953,6 +989,7 @@ class Store:
                     agent.skills,
                     agent.plan_state,
                     agent.workflow,
+                    agent.title,
                 ),
             )
         return agent
@@ -986,6 +1023,11 @@ class Store:
         """The estimate in USD of the task `agent_id` is the root of; None: none."""
         with self._conn() as conn:
             conn.execute("UPDATE agents SET estimate_usd = ? WHERE id = ?", (usd, agent_id))
+
+    def set_title(self, agent_id: str, title: str) -> None:
+        """The title of the chat `agent_id` leads (core/chats.py)."""
+        with self._conn() as conn:
+            conn.execute("UPDATE agents SET title = ? WHERE id = ?", (title, agent_id))
 
     def move_provider(self, agent_id: str, provider: str) -> tuple[bool, str | None]:
         """Move the agent to `provider`, unless it has a queued or running turn: (False,
@@ -1043,10 +1085,12 @@ class Store:
             conn.execute("UPDATE agents SET capabilities = ? WHERE id = ?", (stored, agent_id))
 
     def delete_agent(self, agent_id: str) -> None:
-        """Delete the agent with its runs; what they spent stays in spent_removed (one
-        transaction: all of it or nothing)."""
+        """Delete the agent with its runs, and the record of the chat it leads (a worker's
+        part stays with its chat); what they spent stays in spent_removed (one transaction:
+        all of it or nothing)."""
         with self.transaction() as conn:
             self._keep_spent(conn, agent_id)
+            conn.execute("DELETE FROM chat_record WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM events WHERE agent_id = ?", (agent_id,))
             for table in ("run_usage", "run_meta"):
                 conn.execute(

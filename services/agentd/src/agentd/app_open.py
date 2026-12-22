@@ -1,12 +1,12 @@
-"""Requests to the open dashboard window of this home (`openfleet app`), through two files in
+"""Requests to the open dashboard window of this home (`cuadrilla app`), through two files in
 `$ORCH_HOME/run/`:
 
 - `app-open.json` `{"id": <increasing number>, "target": "decision:5" | "<agent id>" | ""}`:
-  a second `openfleet app` asks the open window to come to the front and, with a target, to show
+  a second `cuadrilla app` asks the open window to come to the front and, with a target, to show
   it. The window's page (opened with `?app=<last id>`) gets the request with /api/state
-  while it is younger than FRESH_SECONDS and applies each one once; the `openfleet app` holding
+  while it is younger than FRESH_SECONDS and applies each one once; the `cuadrilla app` holding
   the window watches the file and raises the window.
-- `app-open.done` `{"id": ..., "raised": true | false, "detail": "..."}`: that `openfleet app`
+- `app-open.done` `{"id": ..., "raised": true | false, "detail": "..."}`: that `cuadrilla app`
   says whether it could, so the second one can tell its caller.
 
 A target is checked here (TARGET) wherever it is written or read: an agent id as the tool
@@ -93,7 +93,7 @@ def latest(fresh: float = FRESH_SECONDS) -> dict | None:
 
 
 def answer(number: int, raised: bool, detail: str = "") -> None:
-    """The window's `openfleet app` handled request `number`: whether its window came forward."""
+    """The window's `cuadrilla app` handled request `number`: whether its window came forward."""
     _write(_path(DONE), {"id": number, "raised": raised, "detail": detail})
 
 

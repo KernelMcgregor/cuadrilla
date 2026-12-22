@@ -20,7 +20,7 @@ from .base import Event, McpServer, RunContext, wired_servers
 # ways round.
 from .locate import run_cli as run_cli
 
-# openfleet's own MCP server (`mcp__orch__…`), in every agent's turn; a capability's server of
+# cuadrilla's own MCP server (`mcp__orch__…`), in every agent's turn; a capability's server of
 # that name is left out.
 OWN_SERVER = "orch"
 # Its only tools in the turn of an agent that is not a lead (the server keeps only these for
@@ -68,6 +68,11 @@ class ModelCatalog:
                 owner._models, owner.models_note = self.lookup()
             return owner._models
 
+    def forget(self, owner: Any) -> None:
+        """Look `owner`'s list up again when it is next asked for, however old it is."""
+        with self._lock:
+            owner._models = None
+
 
 class JsonLines:
     """Reads a CLI's output of one JSON object per line: a line that is no JSON object
@@ -91,7 +96,7 @@ class JsonLines:
 
 
 def own_server_entry(mcp: McpServer) -> dict[str, Any]:
-    """openfleet's own MCP server as an entry of the shape of mcp.Server.entry()."""
+    """cuadrilla's own MCP server as an entry of the shape of mcp.Server.entry()."""
     return {"command": mcp.command, "args": mcp.args, "env": mcp.env}
 
 
@@ -154,7 +159,7 @@ def extract_json(text: str) -> Any | None:
     return None
 
 
-# How a commit's Co-Authored-By trailer names openfleet; `{project}` is the project's name.
+# How a commit's Co-Authored-By trailer names cuadrilla; `{project}` is the project's name.
 TRAILER = "`Co-Authored-By: <name> via {project} <email>`"
 # The rule for a CLI that asks for a trailer of its own unless that is switched off.
 TRAILER_AS_ASKED = (
@@ -172,8 +177,8 @@ TRAILER_IF_ADDED = (
 
 @dataclass(frozen=True)
 class Credit:
-    """How a provider's agents credit its CLI: `link`, after openfleet in the closing line of
-    a pull request description, and `trailer_rule`, how a commit's trailer names openfleet."""
+    """How a provider's agents credit its CLI: `link`, after cuadrilla in the closing line of
+    a pull request description, and `trailer_rule`, how a commit's trailer names cuadrilla."""
 
     link: str
     trailer_rule: str

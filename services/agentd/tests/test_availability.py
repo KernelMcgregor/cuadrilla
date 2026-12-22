@@ -1,6 +1,6 @@
 """The supported harnesses and their availability: providers.locate (finding and probing a
 CLI), core/availability (the per-process check), the facade, `/api/state`, `/api/providers`,
-`openfleet providers` and the runner's start of a CLI.
+`cuadrilla providers` and the runner's start of a CLI.
 
 No real `claude` or `codex` runs: the probe tests use `#!/bin/sh` fakes in a temporary
 directory used as PATH, and everything else gets conftest's faked check."""
@@ -388,12 +388,16 @@ def test_the_context_size_flag_is_the_providers_own() -> None:
 
 
 def test_the_builtin_providers_describe_themselves() -> None:
-    assert [cls.name for cls in providers.BUILTIN] == ["claude", "codex", "opencode"]
-    assert list(providers.PROVIDERS)[:3] == ["claude", "codex", "opencode"]
+    names = ["claude", "codex", "opencode", "cursor", "gemini", "agy", "grok"]
+    assert [cls.name for cls in providers.BUILTIN] == names
+    assert list(providers.PROVIDERS)[:7] == names
     by_name = {cls.name: cls for cls in providers.BUILTIN}
     assert by_name["claude"].label == "Claude Code" and by_name["codex"].label == "Codex"
-    assert by_name["opencode"].label == "OpenCode"
-    for name in ("claude", "codex", "opencode"):
+    assert by_name["opencode"].label == "OpenCode" and by_name["cursor"].label == "Cursor"
+    assert by_name["cursor"].executable == "cursor-agent"
+    assert by_name["gemini"].label == "Gemini CLI" and by_name["agy"].label == "Antigravity CLI"
+    assert by_name["grok"].label == "Grok Build"
+    for name in ("claude", "codex", "opencode", "gemini", "agy", "grok"):
         assert by_name[name].executable == name
     assert by_name["claude"].login_args is None and by_name["codex"].login_args is None
     assert by_name["opencode"].login_args == ("auth", "list", "--standalone", "--format", "json")
@@ -421,8 +425,8 @@ def test_a_provider_without_the_new_attributes_still_lists(orch: Orchestrator) -
         "attribution": False,
     }
     assert entry["models"] == [
-        {"value": "fake-small", "label": "fake-small"},
-        {"value": "fake-large", "label": "fake-large"},
+        {"value": "fake-small", "label": "fake-small", "vendor": None},
+        {"value": "fake-large", "label": "fake-large", "vendor": None},
     ]
 
 
@@ -441,8 +445,8 @@ def test_the_listing_follows_the_contract(orch: Orchestrator) -> None:
     }
     assert claude["features"]["cost"] is True and claude["features"]["compaction_instructions"]
     assert codex_entry["models"] == [
-        {"value": "gpt-test-codex", "label": "gpt-test-codex"},
-        {"value": "gpt-test-mini", "label": "gpt-test-mini"},
+        {"value": "gpt-test-codex", "label": "gpt-test-codex", "vendor": "openai"},
+        {"value": "gpt-test-mini", "label": "gpt-test-mini", "vendor": "openai"},
     ]
     assert (codex_entry["status"], codex_entry["version"], codex_entry["reason"]) == (
         "available",
@@ -515,7 +519,9 @@ def test_models_are_asked_only_of_usable_providers(
 ) -> None:
     counting_probe(
         monkeypatch,
-        {"claude": "not_installed", "codex": "not_installed", "opencode": "not_installed"},
+        dict.fromkeys(
+            ("claude", "codex", "opencode", "cursor", "gemini", "agy", "grok"), "not_installed"
+        ),
     )
 
     def no_list() -> str:
@@ -524,6 +530,10 @@ def test_models_are_asked_only_of_usable_providers(
     monkeypatch.setattr(codex, "request_model_list", no_list)
     monkeypatch.setattr(providers.claude, "request_model_list", no_list)
     monkeypatch.setattr(providers.opencode, "request_model_list", no_list)
+    monkeypatch.setattr(providers.cursor, "request_model_list", no_list)
+    monkeypatch.setattr(providers.gemini, "request_model_list", no_list)
+    monkeypatch.setattr(providers.agy, "request_model_list", no_list)
+    monkeypatch.setattr(providers.grok, "request_model_list", no_list)
 
     listed = {entry["name"]: entry for entry in orch.provider_list()}
 
@@ -602,7 +612,7 @@ def test_state_never_waits_for_a_model_list(
     assert {"name", "efforts", "models"} <= set(first[0])  # what the page reads today
     until(lambda: availability._refresher is None or not availability._refresher.is_alive())
     fake = next(e for e in client.get("/api/state").json()["providers"] if e["name"] == "fake")
-    assert fake["models"] == [{"value": "fake-small", "label": "fake-small"}]
+    assert fake["models"] == [{"value": "fake-small", "label": "fake-small", "vendor": None}]
 
 
 def test_the_providers_endpoint_waits_and_refreshes(
@@ -618,6 +628,72 @@ def test_the_providers_endpoint_waits_and_refreshes(
     assert calls.count("claude") == 2
     assert [e["name"] for e in listed][:2] == ["claude", "codex"]
     assert listed[0]["status"] == "available" and listed[0]["checked_at"]
+
+
+def test_the_models_endpoint_is_one_list_of_every_usable_provider(
+    orch: Orchestrator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    counting_probe(monkeypatch, {"claude": "not_logged_in"})
+    monkeypatch.setattr(
+        providers.opencode, "request_model_list", lambda: "deepseek/deepseek-chat\nxai/grok-4\n"
+    )
+    client = TestClient(app, base_url="http://localhost")
+
+    reply = client.get("/api/models").json()
+
+    assert all(set(m) == {"provider", "value", "label", "vendor"} for m in reply["models"])
+    assert [m for m in reply["models"] if m["provider"] == "opencode"] == [
+        {
+            "provider": "opencode",
+            "value": "deepseek/deepseek-chat",
+            "label": "deepseek/deepseek-chat",
+            "vendor": "deepseek",
+        },
+        {"provider": "opencode", "value": "xai/grok-4", "label": "xai/grok-4", "vendor": "xai"},
+    ]
+    vendors = {(m["provider"], m["vendor"]) for m in reply["models"]}
+    assert ("codex", "openai") in vendors and ("cursor", None) in vendors
+    # Registry order, and nothing of a provider that cannot be started.
+    assert list(dict.fromkeys(m["provider"] for m in reply["models"])) == [
+        name for name in providers.PROVIDERS if name != "claude"
+    ]
+    assert reply["notes"] == {}
+
+
+def test_the_models_endpoint_passes_on_the_notes(
+    orch: Orchestrator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def missing() -> str:
+        raise FileNotFoundError("claude")
+
+    monkeypatch.setattr(providers.claude, "request_model_list", missing)
+
+    reply = TestClient(app, base_url="http://localhost").get("/api/models").json()
+
+    assert reply["notes"] == {"claude": providers.claude.UNAVAILABLE_NOTE}
+    assert reply["models"][0] == {
+        "provider": "claude",
+        "value": "fable",
+        "label": "fable",
+        "vendor": "anthropic",
+    }
+
+
+def test_a_refresh_finds_a_provider_connected_in_opencode_since(
+    orch: Orchestrator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    listed = "opencode/big-pickle\n"
+    monkeypatch.setattr(providers.opencode, "request_model_list", lambda: listed)
+    client = TestClient(app, base_url="http://localhost")
+
+    def vendors(path: str) -> list[str]:
+        models = client.get(path).json()["models"]
+        return [m["vendor"] for m in models if m["provider"] == "opencode"]
+
+    assert vendors("/api/models") == ["opencode"]
+    listed += "deepseek/deepseek-chat\n"
+    assert vendors("/api/models") == ["opencode"]  # kept until asked to check again
+    assert vendors("/api/models?refresh=1") == ["opencode", "deepseek"]
 
 
 def test_the_server_starts_checking_at_once(
@@ -655,7 +731,8 @@ def test_a_child_of_the_suite_runs_only_the_fake_clis(
 ) -> None:
     """A dashboard a test starts is a process of its own, without this one's patches: its
     check at start and the model lists it asks for reach the suite's fakes, never a real
-    `claude`, `codex` or `opencode` (conftest.fake_provider_clis)."""
+    `claude`, `codex`, `opencode`, `cursor-agent`, `gemini`, `agy` or `grok`
+    (conftest.fake_provider_clis)."""
     started, answered = tmp_path / "started.log", tmp_path / "answered.log"
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -688,7 +765,7 @@ def test_a_child_of_the_suite_runs_only_the_fake_clis(
         "0.0.0",
         "not_installed",
     )
-    names = ("claude", "codex", "opencode")
+    names = ("claude", "codex", "opencode", "cursor-agent", "gemini", "agy", "grok")
     clis = [call for call in calls_of(started) if Path(call[0]).name in names]
     fakes = calls_of(answered)
     assert {Path(call[0]).parent for call in fakes} == {fake_provider_clis}
@@ -699,12 +776,16 @@ def test_a_child_of_the_suite_runs_only_the_fake_clis(
         ("claude", "--version"),
         ("codex", "--version"),
         ("opencode", "--version"),
+        ("cursor-agent", "--version"),
+        ("gemini", "--version"),
+        ("agy", "--version"),
+        ("grok", "--version"),
         ("claude", "-p"),  # the model lists: asked, and refused by the fakes
         ("codex", "debug"),
     }
 
 
-# -- openfleet providers -----------------------------------------------------------------------
+# -- cuadrilla providers -----------------------------------------------------------------------
 
 
 def test_the_providers_command_prints_a_table(
@@ -750,7 +831,11 @@ def test_the_providers_command_prints_json(
     listed = json.loads(result.output)  # the whole output: no advice line
     assert [e["name"] for e in listed][:2] == ["claude", "codex"]
     assert all(set(entry) == CONTRACT for entry in listed)
-    assert listed[1]["models"][0] == {"value": "gpt-test-codex", "label": "gpt-test-codex"}
+    assert listed[1]["models"][0] == {
+        "value": "gpt-test-codex",
+        "label": "gpt-test-codex",
+        "vendor": "openai",
+    }
 
 
 # -- starting a CLI ---------------------------------------------------------------------------

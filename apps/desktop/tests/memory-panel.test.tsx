@@ -8,6 +8,7 @@ import type { ServiceStatus } from "../src/main/service";
 import { asEntries, memoryPath, type MemoryEntry } from "../src/renderer/memory/memory";
 import { MemoryPanel } from "../src/renderer/memory/MemoryPanel";
 import { fakeDictation } from "./fixtures/dictation";
+import { fakeFolder } from "./fixtures/folder";
 import { noGit } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
@@ -59,6 +60,7 @@ beforeEach(() => {
     return { entry: found };
   });
   window.openfleet = {
+    folder: fakeFolder(),
     release: noRelease(),
     dictation: fakeDictation().api,
     service: { status: async () => RUNNING, onStatus: () => () => {} },

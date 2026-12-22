@@ -1,0 +1,109 @@
+"""The IDE's chats of a folder, as JSON (core/chats.py): list, search, start, rename, archive,
+and read a chat's record. `ROUTES` is mounted by app.py, behind its LocalOnly middleware like
+every route. Following up in a chat is a message to its lead (`POST /api/agents/{id}/messages`).
+
+The listing holds the paths of the owner's worktrees, so, like the code view's reads, these
+refuse a request another site's page makes (code_api.foreign).
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
+from starlette.routing import Route
+
+from ..core.chats import RECORD_PAGE
+from ..service import NeedsConfirmation, Orchestrator, OrchestratorError
+from .board_api import api
+from .code_api import foreign
+
+ROUTES: list[Route] = []
+
+
+def route(path: str, post: bool = False) -> Any:
+    """Add the handler below, handler(orch, request, body), to ROUTES at `path`."""
+
+    def add(handler: Any) -> Any:
+        endpoint = api(handler)
+
+        async def guarded(request: Request) -> Response:
+            if foreign(request):
+                return JSONResponse({"error": "cross-origin request refused"}, status_code=403)
+            return await endpoint(request)
+
+        ROUTES.append(Route(path, guarded, methods=["POST"] if post else ["GET"]))
+        return handler
+
+    return add
+
+
+def _text(body: dict[str, Any], key: str) -> str | None:
+    """The body's `key`, trimmed; None when it is absent, null or blank."""
+    value = body.get(key)
+    if value is not None and not isinstance(value, str):
+        raise OrchestratorError(f"'{key}' must be a text")
+    return (value or "").strip() or None
+
+
+@route("/api/projects/{name}/chats")
+def listing(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """The project's chats, the last active first; `?archived=1`: the archived ones."""
+    archived = request.query_params.get("archived") in ("1", "true")
+    return {"chats": orch.chat_list(request.path_params["name"], archived)}
+
+
+@route("/api/projects/{name}/chats/search")
+def search(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`?q=<text>`: the chats that hold it, archived ones too: {results: [{chat, count,
+    matches}]}."""
+    query = request.query_params.get("q", "")
+    return {"results": orch.search_chats(request.path_params["name"], query)}
+
+
+def _number(request: Request, key: str, default: int | None) -> int | None:
+    value = request.query_params.get(key)
+    if not value:
+        return default
+    if not (value.isascii() and value.isdigit() and len(value) < 19):
+        raise OrchestratorError(f"'{key}' must be a number")
+    return int(value)
+
+
+@route("/api/projects/{name}/chats/{chat_id}/record")
+def record(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """The chat's record, the latest entries; `?before=<entry id>` those before it, `?limit=`
+    how many: {entries, more}."""
+    path = request.path_params
+    before, limit = _number(request, "before", None), _number(request, "limit", RECORD_PAGE)
+    return orch.chat_record(path["name"], path["chat_id"], before, limit)
+
+
+@route("/api/projects/{name}/chats", post=True)
+def start(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`message`, and optionally `workflow`, `provider`, `model` and `effort`: {chat, run_id,
+    note}."""
+    message = _text(body, "message")
+    if message is None:
+        raise OrchestratorError("'message' is required")
+    options = {key: _text(body, key) for key in ("workflow", "provider", "model", "effort")}
+    return orch.start_chat(request.path_params["name"], message, **options)
+
+
+@route("/api/projects/{name}/chats/{chat_id}/rename", post=True)
+def rename(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`title`: {chat}."""
+    path = request.path_params
+    return {"chat": orch.rename_chat(path["name"], path["chat_id"], body.get("title"))}
+
+
+@route("/api/projects/{name}/chats/{chat_id}/archive", post=True)
+def archive(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """Work that is not merged comes back as `confirm` (what it is) instead, until the request
+    is repeated with `confirm: true`."""
+    path = request.path_params
+    try:
+        return orch.archive_chat(path["name"], path["chat_id"], body.get("confirm") is True)
+    except NeedsConfirmation as exc:
+        return {"confirm": str(exc)}

@@ -13,10 +13,10 @@ is neither used nor started. The turn's settings are configuration, not flags:
   opencode.json and wins over it [observed: the last `shell` holds, a project's same-named
   MCP server is replaced whole, the last matching permission rule holds; a project's
   `instructions` are added before the role prompt's, not replaced]. Each server's entry is
-  written in full anyway (every field openfleet relies on).
+  written in full anyway (every field cuadrilla relies on).
   It is an environment variable the agent's commands inherit. It holds no secret today
   because the only MCP server it carries is the `orch` one (carries_mcp_servers is False),
-  whose environment holds paths and openfleet's own values; a value the CLI's environment
+  whose environment holds paths and cuadrilla's own values; a value the CLI's environment
   holds as well is written as `{env:NAME}` (substituted there [observed]). A literal of an
   added server's `env` or a remote server's `headers` that the CLI's environment does not
   hold would be copied in as it is: to be solved before added servers are carried.
@@ -32,11 +32,13 @@ Facts about the CLI (opencode 2.3.2): docs/providers-design.md, §2 and §4.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
 import secrets
 import shlex
+import sqlite3
 import subprocess
 from collections.abc import Mapping
 from pathlib import Path
@@ -44,7 +46,18 @@ from typing import Any
 
 from .. import config
 from . import kit, locate
-from .base import REFERENCE, Agent, Event, Invocation, RunContext, Usage, brief, wired
+from .base import (
+    REFERENCE,
+    Agent,
+    Event,
+    Invocation,
+    RunContext,
+    ToolCall,
+    Usage,
+    brief,
+    tool_output,
+    wired,
+)
 
 DEFAULT_PERMISSION = "default"  # no --auto: every `ask` is rejected and the turn goes on
 PERMISSIONS = (DEFAULT_PERMISSION, "auto")
@@ -69,7 +82,7 @@ TOOL_ACTIONS = {
     "Skill": "skill",
 }
 BUILTIN_ACTIONS = tuple(dict.fromkeys(TOOL_ACTIONS.values()))
-# Denied in every turn: nobody answers a question, and openfleet owns worktrees and sessions
+# Denied in every turn: nobody answers a question, and cuadrilla owns worktrees and sessions
 # (the `opencode` namespace tools; their action is `opencode_<function>`, seen in 2.3.2).
 ALWAYS_DENIED = (
     "question",
@@ -103,6 +116,15 @@ GLOBAL_AGENTS = Path("opencode") / "AGENTS.md"
 GLOBAL_AGENTS_TEXT = (
     f"{config.PROJECT_NAME} leaves the user's own global instructions out of this turn.\n"
 )
+
+
+def databases() -> list[Path]:
+    """opencode's own databases, where it keeps its sessions: the one OPENCODE_DB names, else
+    each `opencode*.db` there is (a pre-release channel has one of its own)."""
+    data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "opencode"
+    named = os.environ.get("OPENCODE_DB")
+    found = [data / named] if named else sorted(data.glob("opencode*.db"))
+    return [path for path in found if path.is_file()]
 
 
 def new_session_id() -> str:
@@ -262,13 +284,14 @@ def shell_wrapper(original: str | None) -> str:
 def _lookup_models() -> kit.Models:
     """The listed models; none when the CLI is missing or fails."""
     try:
-        return parse_model_list(request_model_list()), None
+        listed = parse_model_list(request_model_list())
     except OSError, subprocess.SubprocessError:
         return [], None
+    return [(model, model, model.partition("/")[0]) for model in listed], None
 
 
 def model_list_dir() -> str:
-    """Where `opencode models` runs: a private directory of openfleet's (0700, under the
+    """Where `opencode models` runs: a private directory of cuadrilla's (0700, under the
     user's ORCH_HOME), no project, so that a project's opencode.json never counts, every
     process lists the same, and nobody else can put an opencode.json or `.opencode/` where
     opencode looks for them (this directory and those above it)."""
@@ -342,7 +365,6 @@ class OpencodeProvider:
         " not the user's shell",
         "may report no cost for subscription sign-ins, and misses opencode's title and"
         " compaction calls",
-        "starts a lost session anew instead of failing",
     )
     reports_context = True
     # MCP servers need the owner's mark that a server may run without approval (as decided
@@ -358,9 +380,11 @@ class OpencodeProvider:
     # One turn per runner process.
     _structured = False
 
-    def models(self) -> list[str]:
-        """What `opencode models` lists. Asked once per process; an empty answer is asked
-        for again once it is kit.MODEL_LIST_RETRY_SECONDS old."""
+    def models(self) -> list[tuple[str, str, str]]:
+        """What `opencode models` lists, each with the opencode provider it belongs to (the
+        part before the first slash) as its vendor. Asked once per process, and again
+        after a refresh (catalog.forget) or once an empty answer is
+        kit.MODEL_LIST_RETRY_SECONDS old."""
         return self.catalog.models(self)
 
     @staticmethod
@@ -435,6 +459,24 @@ class OpencodeProvider:
             private_files={ctx.mcp_config: json.dumps({"policies": policies}, indent=2)},
             notes=notes,
         )
+
+    @staticmethod
+    def session_gone(agent: Agent) -> bool:
+        """The session is in none of opencode's databases: `--session` would create it anew,
+        empty, without a word. Only read; one that cannot be found or read says nothing."""
+        paths = databases()
+        if not agent.session_id or not paths:
+            return False
+        query = "SELECT 1 FROM session WHERE id = ?"
+        try:
+            for path in paths:
+                uri = f"{path.absolute().as_uri()}?mode=ro"
+                with contextlib.closing(sqlite3.connect(uri, uri=True, timeout=2)) as conn:
+                    if conn.execute(query, (agent.session_id,)).fetchone():
+                        return False
+        except sqlite3.Error:
+            return False
+        return True
 
     def stream(self) -> Stream:
         return Stream(structured=self._structured)
@@ -570,21 +612,31 @@ class Stream(kit.JsonLines):
         tool = part.get("tool")
         state = part.get("state") if isinstance(part.get("state"), dict) else {}
         given = state.get("input")
+        failed = state.get("status") == "error"
+        metadata = state.get("metadata")
+        code = metadata.get("exit") if isinstance(metadata, dict) else None  # of a command
+        outcome = state.get("error") if failed else state.get("output")
+        call = ToolCall(
+            str(tool), given, part.get("callID") or part.get("id"),
+            ok=not failed and code in (None, 0), output=tool_output(outcome),
+        )  # fmt: skip
         if tool == "execute":  # Code Mode: MCP calls inside a script
             code = given.get("code") if isinstance(given, dict) else given
             named = called_tools(state) or code_servers(code)  # the code: when not reported
             label = f"execute ({', '.join(named)})" if named else "execute"
-            events = [Event("tool", f"{label} {brief(code)}")]
             output = state.get("output")
+            events = [Event("tool", f"{label} {brief(code)}", call=call)]
+            call.name, call.input = label, code
             # An error inside the script comes as `completed`, its text the output.
             if isinstance(output, str) and output.strip():
                 try:
                     json.loads(output)
                 except ValueError:
                     events.append(Event("tool_result", "error: " + brief(output)))
+                    call.ok = False
         else:
-            events = [Event("tool", f"{tool} {brief(given)}")]
-        if state.get("status") == "error":
+            events = [Event("tool", f"{tool} {brief(given)}", call=call)]
+        if failed:
             events.append(Event("tool_result", "error: " + brief(state.get("error"))))
         return events
 

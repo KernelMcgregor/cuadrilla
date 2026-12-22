@@ -41,7 +41,7 @@ function setup(state: LiveState = TWO, from?: FromIssue) {
     },
     git: { ...noGit(), assignIssue },
   };
-  render(<NewTaskDialog state={state} onClose={onClose} from={from} />);
+  render(<NewTaskDialog state={state} starts={0} onClose={onClose} from={from} />);
   const dialog = screen.getByRole("dialog", { name: "New task" });
   return { call, assignIssue, onClose, dialog, user: userEvent.setup() };
 }
@@ -161,9 +161,9 @@ describe("NewTaskDialog", () => {
     expect(document.activeElement).toBe(start);
   });
 
-  it("asks for a project first when there is none", () => {
+  it("asks for a folder first when there is none", () => {
     const { dialog } = setup(live([], { projects: [] }));
-    expect(within(dialog).getByText(/Add a project first/)).toBeTruthy();
+    expect(within(dialog).getByText(/Open a folder first/)).toBeTruthy();
     expect(
       (within(dialog).getByRole("button", { name: "Start task" }) as HTMLButtonElement).disabled,
     ).toBe(true);

@@ -194,7 +194,8 @@ def probe(
     that command exits 0 (logged in). `logged_in`: reads that command's output as well
     (False: not logged in; a text: it lists no login, but one it does not see may still
     work, so the status is `unknown` with that text as the reason; None: it cannot tell,
-    the login counts as not checked). `timeout`: per command, PROBE_SECONDS when None.
+    the login counts as not checked); without `login_args` it is asked with an empty output,
+    for a login that settings tell. `timeout`: per command, PROBE_SECONDS when None.
     Runs nothing else."""
     timeout = PROBE_SECONDS if timeout is None else timeout
     path, on_path = find(executable)
@@ -218,22 +219,24 @@ def probe(
     match = VERSION.search(out) or VERSION.search(err)
     version = match.group() if match else None
     where = "found on PATH" if on_path else f"found in {tilde(path.parent)}, not on PATH"
-    if not login_args:
-        return Probe(AVAILABLE, version, str(path), f"{where}; {LOGIN_NOT_CHECKED}")
-    try:
-        code, out, err = run_cli([str(path), *login_args], timeout)
-    except subprocess.TimeoutExpired, OSError:
-        return Probe(UNKNOWN, version, str(path), f"{where}; the login check did not answer")
-    if code:
-        said = _last_line(err) or _last_line(out)
-        reason = f"{where}; not logged in" + (f": {said}" if said else "")
-        return Probe(NOT_LOGGED_IN, version, str(path), reason)
-    said = True if logged_in is None else logged_in(out)
+    if login_args:
+        try:
+            code, out, err = run_cli([str(path), *login_args], timeout)
+        except subprocess.TimeoutExpired, OSError:
+            return Probe(UNKNOWN, version, str(path), f"{where}; the login check did not answer")
+        if code:
+            said = _last_line(err) or _last_line(out)
+            reason = f"{where}; not logged in" + (f": {said}" if said else "")
+            return Probe(NOT_LOGGED_IN, version, str(path), reason)
+        said = True if logged_in is None else logged_in(out)
+    else:
+        said = None if logged_in is None else logged_in("")
     if said is None:
         return Probe(AVAILABLE, version, str(path), f"{where}; {LOGIN_NOT_CHECKED}")
     if isinstance(said, str):
         return Probe(UNKNOWN, version, str(path), f"{where}; {said}")
     if not said:
-        reason = f"{where}; not logged in: `{' '.join([executable, *login_args])}` lists none"
+        asked = " ".join([executable, *login_args]) if login_args else None
+        reason = f"{where}; not logged in" + (f": `{asked}` lists none" if asked else "")
         return Probe(NOT_LOGGED_IN, version, str(path), reason)
     return Probe(AVAILABLE, version, str(path), f"{where}; logged in")

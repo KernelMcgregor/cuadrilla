@@ -20,10 +20,13 @@ export interface FromIssue {
 
 export function NewTaskDialog({
   state,
+  starts,
   onClose,
   from,
 }: {
   state: LiveState;
+  /** From `useLiveState`: the workflows are read again when the service comes up. */
+  starts: number;
   /** With a notice when the task started but something after it went wrong. */
   onClose(notice?: string): void;
   from?: FromIssue;
@@ -64,7 +67,7 @@ export function NewTaskDialog({
     return () => {
       cancelled = true;
     };
-  }, [project]);
+  }, [project, starts]);
 
   function chooseProject(name: string) {
     setProject(name);
@@ -143,7 +146,7 @@ export function NewTaskDialog({
         <form onSubmit={submit}>
           {projects.length === 0 && (
             <p className="placeholder">
-              Add a project first: the task runs in a worktree of one of your repos.
+              Open a folder first: the task runs in a worktree of its repository.
             </p>
           )}
           {from && (

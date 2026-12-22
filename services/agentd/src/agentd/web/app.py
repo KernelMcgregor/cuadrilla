@@ -45,7 +45,7 @@ from ..settings import (
     ROLE_MODELS,
     TIERS,
 )
-from . import board_api, code_api, live, memory_api, workflow_api
+from . import board_api, chat_api, code_api, live, memory_api, workflow_api
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
@@ -151,7 +151,7 @@ def manifest(request: Request) -> JSONResponse:
 
 
 def ping(request: Request) -> JSONResponse:
-    """Who serves here, for `openfleet app` and `openfleet service status`: this tool, its version and
+    """Who serves here, for `cuadrilla app` and `cuadrilla service status`: this tool, its version and
     a digest of the home it serves (never the path itself). No store access."""
     home = hashlib.sha256(str(config.home().resolve()).encode()).hexdigest()[:16]
     return JSONResponse({"tool": "orchestrator", "version": __version__, "home": home})
@@ -207,7 +207,7 @@ def state(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
         ],
         # The open ones, oldest first: the header count and the decisions dialog.
         "decisions": orch.list_decisions(),
-        # A second `openfleet app` asks the window's page (`?app=`) to show a target (app_open.py):
+        # A second `cuadrilla app` asks the window's page (`?app=`) to show a target (app_open.py):
         # {id, target} while the request is fresh, else null.
         "app_open": orch.app_open_request(),
     }
@@ -216,8 +216,17 @@ def state(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
 def list_providers(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
     """The supported harnesses with their availability, checked now when `?refresh=1` (or
     when the last check is old); waits for the check."""
-    refresh = request.query_params.get("refresh") in ("1", "true")
-    return {"providers": orch.provider_list(refresh=refresh)}
+    return {"providers": orch.provider_list(refresh=_refresh_asked(request))}
+
+
+def list_models(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """The models of every usable provider as one list, each with its provider and vendor;
+    the CLIs are asked again when `?refresh=1`. Waits for the check."""
+    return orch.model_list(refresh=_refresh_asked(request))
+
+
+def _refresh_asked(request: Request) -> bool:
+    return request.query_params.get("refresh") in ("1", "true")
 
 
 def events(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
@@ -696,6 +705,7 @@ app = Starlette(
         Route("/api/state", api(state)),
         Route("/api/live", live_state),
         Route("/api/providers", api(list_providers)),
+        Route("/api/models", api(list_models)),
         Route("/api/browse", api(browse)),
         Mount("/static", NoCacheStatic(directory=Path(__file__).parent / "static")),
         Route("/api/agents/{agent_id}/events", api(events)),
@@ -743,6 +753,7 @@ app = Starlette(
         Route("/api/board/{item_id:int}", api(update_board_item), methods=["POST"]),
         Route("/api/board/{item_id:int}/move", api(move_board_item), methods=["POST"]),
         *board_api.ROUTES,
+        *chat_api.ROUTES,
         *code_api.ROUTES,
         *memory_api.ROUTES,
         *workflow_api.ROUTES,

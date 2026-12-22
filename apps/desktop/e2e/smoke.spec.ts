@@ -9,7 +9,7 @@ import { expect, test } from "@playwright/test";
 import electronPath from "electron";
 
 import type { ServiceStatus } from "../src/main/service";
-import { freePort, launch } from "./helpers";
+import { freePort, launch, openFolder, repo } from "./helpers";
 
 async function answers(port: number): Promise<boolean> {
   try {
@@ -99,6 +99,7 @@ test("keeps the layout across restarts", async () => {
   try {
     let app = await launch(home, port);
     let page = await app.firstWindow();
+    await openFolder(app, page, repo(home));
     const splitter = page.getByRole("separator", { name: "Resize the left column" });
     const before = Number(await splitter.getAttribute("aria-valuenow"));
     await splitter.focus();
@@ -110,7 +111,8 @@ test("keeps the layout across restarts", async () => {
     await expect
       .poll(() =>
         page.evaluate(async () => {
-          const saved = (await window.openfleet.layout.load("default")) as {
+          const folder = await window.openfleet.folder.current();
+          const saved = (await window.openfleet.layout.load(folder!.path)) as {
             areas?: { left?: { panels?: string[] } };
           } | null;
           return saved?.areas?.left?.panels ?? [];
@@ -122,8 +124,12 @@ test("keeps the layout across restarts", async () => {
     app = await launch(home, port);
     try {
       page = await app.firstWindow();
+      // From the recent folders, as the welcome screen of a second launch has it.
+      await page.getByRole("button", { name: /^my-app/ }).click();
       const left = page.getByRole("region", { name: "Left" });
-      await expect(left.getByRole("region", { name: "Token ledger" })).toBeVisible();
+      await expect(left.getByRole("region", { name: "Token ledger" })).toBeVisible({
+        timeout: 60_000,
+      });
       await expect(
         page.getByRole("separator", { name: "Resize the left column" }),
       ).toHaveAttribute("aria-valuenow", String(before + 32));

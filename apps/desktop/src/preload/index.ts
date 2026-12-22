@@ -1,6 +1,5 @@
 // What the UI may ask of the main process: the service's status and its changes, a newer
-// release, the layout
-// saved for a repo, agentd's routes, live state and an agent's new events, the agents'
+// release, the window's folder and opening one, the layout saved for a repo, agentd's routes, live state and an agent's new events, the agents'
 // terminals, a project's graph, pull requests and issues, assigning an issue, a task's pull
 // request, dictation, and the browser preview's tabs.
 
@@ -12,6 +11,7 @@ import type { AssignFields, AssignResult, IssueDetailResult } from "../main/assi
 import type { PickedElement } from "../main/elementPick";
 import type { PullsResult } from "../main/forge";
 import type { CheckLogResult, PullViewResult } from "../main/pullView";
+import type { Folder, OpenResult } from "../main/folders";
 import type { GitGraph } from "../main/git";
 import type { IssueKey } from "../main/issueRules";
 import type { IssuesResult } from "../main/issues";
@@ -56,6 +56,25 @@ const api = {
     },
     /** Open a page of the project's Releases in the user's browser (others are ignored). */
     open: (url: string): Promise<void> => ipcRenderer.invoke("release:open", url),
+  },
+  /** The window's folder (src/main/folders.ts). The main process holds every path: the page
+   *  never names one but a recent folder's. */
+  folder: {
+    /** The folder of this window, or null while it has none. */
+    current: (): Promise<Folder | null> => ipcRenderer.invoke("folder:current"),
+    onChanged(callback: (folder: Folder) => void): () => void {
+      const listener = (_event: IpcRendererEvent, folder: Folder) => callback(folder);
+      ipcRenderer.on("folder:changed", listener);
+      return () => ipcRenderer.removeListener("folder:changed", listener);
+    },
+    /** The folders opened last, the latest first. */
+    recent: (): Promise<Folder[]> => ipcRenderer.invoke("folder:recent"),
+    /** Choose a folder in the system's picker and open it. */
+    pick: (): Promise<OpenResult> => ipcRenderer.invoke("folder:pick"),
+    openRecent: (path: string): Promise<OpenResult> =>
+      ipcRenderer.invoke("folder:openRecent", path),
+    /** `git init` in the folder this window was last refused, then open it. */
+    init: (): Promise<OpenResult> => ipcRenderer.invoke("folder:init"),
   },
   layout: {
     /** The repo's saved layout as stored, unchecked (see `parseLayout`), or null. */

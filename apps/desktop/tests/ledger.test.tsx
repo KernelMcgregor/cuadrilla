@@ -8,6 +8,7 @@ import type { ServiceStatus } from "../src/main/service";
 import { asLedger, money, tokenCount } from "../src/renderer/ledger/ledger";
 import { LedgerPanel, REFRESH_MS } from "../src/renderer/ledger/LedgerPanel";
 import { fakeDictation } from "./fixtures/dictation";
+import { fakeFolder } from "./fixtures/folder";
 import { noGit } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
@@ -72,6 +73,7 @@ beforeEach(() => {
   body = ledgerBody();
   call = vi.fn(async (method: string) => (method === "GET" ? body : { limit_usd: null }));
   window.openfleet = {
+    folder: fakeFolder(),
     release: noRelease(),
     dictation: fakeDictation().api,
     service: {

@@ -29,6 +29,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 from fakecli import mcpclient, private_file
@@ -63,6 +64,17 @@ class Dialect:
         self.argv = argv
         self.servers: dict = {}
         self.started: dict[str, mcpclient.Server] = {}  # by name, for the turn
+
+    def command(self) -> int | None:
+        """FAKE_LOST_SESSION=1: `--resume` finds no session (as Claude Code 2.1.330 answers)."""
+        session = self.option("--resume")
+        if session is None or os.environ.get("FAKE_LOST_SESSION") != "1":
+            return None
+        error = f"No conversation found with session ID: {session}"
+        line = {"type": "result", "subtype": "error_during_execution", "is_error": True}
+        print(json.dumps({**line, "session_id": session, "errors": [error]}), flush=True)
+        print(error, file=sys.stderr)
+        return 1
 
     def option(self, name: str) -> str | None:
         return self.argv[self.argv.index(name) + 1] if name in self.argv else None

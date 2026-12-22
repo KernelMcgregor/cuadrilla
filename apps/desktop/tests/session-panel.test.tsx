@@ -8,6 +8,7 @@ import type { ServiceStatus } from "../src/main/service";
 import { selectAgent } from "../src/renderer/session/selection";
 import { SessionPanel } from "../src/renderer/session/SessionPanel";
 import { fakeDictation } from "./fixtures/dictation";
+import { fakeFolder } from "./fixtures/folder";
 import { noGit } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
@@ -101,6 +102,7 @@ beforeEach(() => {
     return stopWatch;
   });
   window.openfleet = {
+    folder: fakeFolder(),
     release: noRelease(),
     dictation: fakeDictation().api,
     service: { status: async () => RUNNING, onStatus: () => () => {} },

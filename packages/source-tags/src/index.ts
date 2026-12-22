@@ -105,7 +105,7 @@ export function tagSource(
 export function sourceTags(options: SourceTagsOptions = {}): Plugin {
   let root = options.root ?? "";
   return {
-    name: "openfleet-source-tags",
+    name: "cuadrilla-source-tags",
     apply: "serve",
     enforce: "pre",
     configResolved(config) {

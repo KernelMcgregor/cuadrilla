@@ -22,7 +22,7 @@ from home_guard import (  # noqa: F401  (no test reaches a real home: its hooks 
 
 from agentd import desktop, providers
 from agentd.core import availability, views
-from agentd.providers import claude, codex, locate, opencode
+from agentd.providers import agy, claude, codex, cursor, gemini, grok, locate, opencode
 from agentd.service import Orchestrator
 
 
@@ -34,6 +34,10 @@ def isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ORCH_AGENTS_HOME", str(tmp_path / "agents"))
     # Nor the real ~/.claude: a user memory write imports its index into CLAUDE.md there.
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
+    # Nor a real Grok home: a Grok turn links the user's into the agent's (the temporary HOME
+    # of fake_system holds the default one).
+    monkeypatch.delenv("GROK_HOME", raising=False)
+    monkeypatch.delenv("ORCH_GROK_USER_HOME", raising=False)
     monkeypatch.delenv("ORCH_AGENT_ID", raising=False)
     # Neither the turn's home of an agent running the tests nor the switch: the tests of the
     # desktop paths need them unset (the fake osascript and notify-send keep them off the desktop).
@@ -386,6 +390,23 @@ def recorded_claude_models(monkeypatch: pytest.MonkeyPatch) -> None:
 CODEX_MODELS = Path(__file__).parent / "fixtures" / "codex_debug_models.json"
 # What `opencode models` prints: plain `provider/model` lines.
 OPENCODE_MODELS = "opencode/big-pickle\nopenrouter/openai/gpt-4.1-mini\n"
+# What `cursor-agent models` prints: `id - Name` lines between a heading and a tip.
+CURSOR_MODELS = (
+    "Available models\n\nauto - Auto (default)\ngpt-5 - GPT-5\n\nTip: use --model <id>\n"
+)
+# What `gemini models --output-format json` prints, less the fields nothing reads.
+GEMINI_MODELS = (
+    '[{"id": "auto", "name": "Auto"}, {"id": "gemini-2.5-pro", "name": "gemini-2.5-pro"}]'
+)
+# What `agy models` is taken to print: a heading, then `slug  Name` lines.
+AGY_MODELS = (
+    "Available models\n  gemini-3.1-pro-high  Gemini 3.1 Pro (High)\n  gemini-3.8-flash-high\n"
+)
+# What `grok models` prints: the heading is the CLI's own, the lines under it a guess (no
+# documentation shows them); grok.parse_model_list takes either way of naming a model.
+GROK_MODELS = (
+    "Default model: grok-build\n\nAvailable models:\n  grok-build - Grok Build\n  grok-4.6\n"
+)
 FAKED_PROBE = "faked in tests"
 REAL_PROBE = availability.probe
 
@@ -399,8 +420,10 @@ def faked_probe(provider) -> locate.Probe:
     return REAL_PROBE(provider)
 
 
-# Stands in for every built-in provider's CLI (`claude`, `codex`, `opencode`) in every process of the suite, children included (a
-# runner, an MCP server, a `openfleet web` a test starts: none of them has this process's
+# Stands in for every built-in provider's CLI (`claude`, `codex`, `opencode`, `cursor-agent`,
+# `gemini`, `agy`, `grok`)
+# in every process of the suite, children included (a
+# runner, an MCP server, a `cuadrilla web` a test starts: none of them has this process's
 # patches). `--version` answers; anything else fails at once. Appends one line per call to
 # $FAKE_CLI_LOG when set: its path and arguments, each followed by \x1f.
 FAKE_PROVIDER_CLI = r"""#!/bin/sh
@@ -456,9 +479,10 @@ def fake_provider_clis(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.fixture(autouse=True)
 def no_real_provider_clis(monkeypatch: pytest.MonkeyPatch, fake_provider_clis: Path):
-    """No test runs a real `claude`, `codex` or `opencode`: in this process the availability
-    check reports each as available (version "test") without running anything, Codex's and
-    opencode's model lists are recorded ones (Claude's: recorded_claude_models), no usual
+    """No test runs a real built-in provider's CLI: in this process the availability
+    check reports each as available (version "test") without running anything, Codex's,
+    opencode's, Cursor's, Gemini CLI's, Antigravity CLI's and Grok Build's model lists are
+    recorded ones (Claude's: recorded_claude_models), no usual
     install directory is
     searched, and no check of an earlier test is kept; children find fake_provider_clis.
     Tests of the real check call locate.probe with a PATH of fakes."""
@@ -468,6 +492,14 @@ def no_real_provider_clis(monkeypatch: pytest.MonkeyPatch, fake_provider_clis: P
     monkeypatch.setitem(providers.PROVIDERS, "codex", codex.CodexProvider())
     monkeypatch.setattr(opencode, "request_model_list", lambda: OPENCODE_MODELS)
     monkeypatch.setitem(providers.PROVIDERS, "opencode", opencode.OpencodeProvider())
+    monkeypatch.setattr(cursor, "request_model_list", lambda: CURSOR_MODELS)
+    monkeypatch.setitem(providers.PROVIDERS, "cursor", cursor.CursorProvider())
+    monkeypatch.setattr(gemini, "request_model_list", lambda: GEMINI_MODELS)
+    monkeypatch.setitem(providers.PROVIDERS, "gemini", gemini.GeminiProvider())
+    monkeypatch.setattr(agy, "request_model_list", lambda: AGY_MODELS)
+    monkeypatch.setitem(providers.PROVIDERS, "agy", agy.AgyProvider())
+    monkeypatch.setattr(grok, "request_model_list", lambda: GROK_MODELS)
+    monkeypatch.setitem(providers.PROVIDERS, "grok", grok.GrokProvider())
     availability.reset()
     yield
     # A background check still running must end before the fakes above are undone.
@@ -516,7 +548,7 @@ def project(orch: Orchestrator, repo: Path) -> str:
 
 @pytest.fixture(autouse=True)
 def no_real_launcher(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch):
-    """`openfleet app` and its launcher look in a temporary directory, never ~/Applications or
+    """`cuadrilla app` and its launcher look in a temporary directory, never ~/Applications or
     the real XDG data home, and never call lsregister."""
     from agentd.gui import launcher
 

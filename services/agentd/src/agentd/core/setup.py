@@ -222,9 +222,7 @@ def set_overrides(orch: Facade, agent_id: str, changes: dict[str, Any]) -> dict[
         except KeyError as exc:
             raise OrchestratorError(str(exc.args[0])) from None
         if effort is not None and effort not in allowed:
-            raise OrchestratorError(
-                f"{agent.provider} has no effort {effort!r} (use: {', '.join(allowed)})"
-            )
+            raise OrchestratorError(providers.no_effort(agent.provider, effort))
     note = orch.orchestrator().provider_note if agent.id == ORCHESTRATOR_ID else None
     orch.store.set_overrides(agent.id, changes)
     return _noting(orch.setup(agent.id), note)

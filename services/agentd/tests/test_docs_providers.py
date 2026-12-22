@@ -67,7 +67,7 @@ def row(body: str, name: str) -> str:
 def test_every_builtin_provider_has_its_section(cls: type) -> None:
     body = section_of(cls)
     efforts = row(body, "efforts")
-    assert [e.strip(" `") for e in efforts.split(",")] == list(cls.efforts)
+    assert [e.strip(" `") for e in efforts.split(",")] == list(cls.efforts or ("none",))
     reports_cost = getattr(cls, "reports_cost", None)
     if reports_cost is not None:
         assert row(body, "cost") == COST[reports_cost]
@@ -97,7 +97,7 @@ def test_every_status_is_explained() -> None:
 
 
 def test_the_usage_doc_names_the_command() -> None:
-    assert "openfleet providers" in (ROOT / "docs" / "usage.md").read_text(encoding="utf-8")
+    assert "cuadrilla providers" in (ROOT / "docs" / "usage.md").read_text(encoding="utf-8")
 
 
 def test_the_check_sees_a_missing_section() -> None:

@@ -13,7 +13,7 @@ left out of the week too, since it has no dates, while the total and the task ro
 the week can be below them.
 
 A task's estimate (`estimate_usd`, on its root agent) is set by its lead after sizing it
-(the `set_task_estimate` MCP tool) or by the owner (`openfleet estimate`).
+(the `set_task_estimate` MCP tool) or by the owner (`cuadrilla estimate`).
 
 Flags: `lead_context`, a lead whose context grew in each of its last GROWING_TURNS turns
 and stands at half the point where it is compacted (half its context window when it never
@@ -131,7 +131,8 @@ def _tasks(orch: Facade, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
             root = _root(agent, agents)
             key = (False, root.project, root.id)
             task = tasks.setdefault(
-                key, _task_row(root.id, root.name, root.project, False, root.estimate_usd)
+                key,
+                _task_row(root.id, root.title or root.name, root.project, False, root.estimate_usd),
             )
         _merge(task, row)
     return list(tasks.values())

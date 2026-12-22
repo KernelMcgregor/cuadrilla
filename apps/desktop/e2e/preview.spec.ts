@@ -8,7 +8,7 @@ import { join } from "node:path";
 
 import { expect, test, type ElectronApplication } from "@playwright/test";
 
-import { freePort, launch } from "./helpers";
+import { freePort, launch, openFolder, repo } from "./helpers";
 
 function serve(port: number): Promise<Server> {
   const server = createServer((_request, response) => {
@@ -51,6 +51,7 @@ test("two worktrees' previews don't share storage; two tabs of one worktree do",
   const app = await launch(home, await freePort());
   try {
     const page = await app.firstWindow();
+    await openFolder(app, page, repo(home));
     const open = (worktree: string, url: string) =>
       page.evaluate(([worktree, url]) => window.openfleet.preview.open(worktree, url), [
         worktree,
@@ -91,6 +92,7 @@ test("refuses an address that isn't http or https", async () => {
   const app = await launch(home, await freePort());
   try {
     const page = await app.firstWindow();
+    await openFolder(app, page, repo(home));
     const refusal = await page.evaluate(() =>
       window.openfleet.preview.open("/tmp", "file:///etc/hosts").then(
         () => null,
@@ -127,6 +129,7 @@ test("the drawer shows a page's console.log and its fetch", async () => {
   const app = await launch(home, await freePort());
   try {
     const page = await app.firstWindow();
+    await openFolder(app, page, repo(home));
     // No agent has a launch config here: the Preview tab shows once a preview tab is open.
     await page.evaluate(([worktree, url]) => window.openfleet.preview.open(worktree, url), [
       worktree,

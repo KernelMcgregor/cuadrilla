@@ -37,7 +37,7 @@ def test_a_real_home_is_refused_before_anything_is_created(
     with monkeypatch.context() as patch:
         patch.setenv("ORCH_HOME", str(real / inside))
         for opener in (config.home, config.db_path, Store, Orchestrator):
-            with pytest.raises(home_guard.RealHomeError, match="real openfleet home"):
+            with pytest.raises(home_guard.RealHomeError, match="real cuadrilla home"):
                 opener()
     assert list(real.iterdir()) == []
 
@@ -85,7 +85,7 @@ def test_another_spelling_of_a_real_home_is_refused(
     for home in (alias, alias / "inside"):
         with monkeypatch.context() as patch:
             patch.setenv("ORCH_HOME", str(home))
-            assert home_guard.home_problem().startswith("the home is a real openfleet home")
+            assert home_guard.home_problem().startswith("the home is a real cuadrilla home")
             with pytest.raises(home_guard.RealHomeError):
                 Store()
     assert list(real.iterdir()) == []
@@ -328,7 +328,7 @@ def test_the_per_test_guard_fails_a_test_outside_the_temporary_homes(
     out = result.stdout
     assert result.returncode == 1, out + result.stderr
     assert "4 failed, 5 passed, 3 errors" in out
-    real = f"the home is a real openfleet home: {nested.stand_in.resolve()}"
+    real = f"the home is a real cuadrilla home: {nested.stand_in.resolve()}"
     outside = f"outside pytest's temporary directories: {nested.outside.resolve()}"
     assert f"{real} (at the start of the test)" in out
     assert f"{outside} (at the end of the test)" in out

@@ -85,6 +85,7 @@ def test_an_old_database_gets_usage_without_changing_the_existing_tables(old_db:
         "plan_state",
         "workflow",
         "estimate_usd",
+        "title",
     ]
 
 
@@ -96,6 +97,14 @@ def test_an_old_database_has_no_task_estimate_and_keeps_one_from_now_on(old_db: 
     assert store.get_agent("a-1").estimate_usd == 2.5
     store.set_estimate("a-1", None)
     assert store.get_agent("a-1").estimate_usd is None
+
+
+def test_an_old_database_has_no_chat_title_and_keeps_one_from_now_on(old_db: Path) -> None:
+    store = Store(old_db)
+
+    assert store.get_agent("a-1").title is None
+    store.set_title("a-1", "Fix the login")
+    assert Store(old_db).get_agent("a-1").title == "Fix the login"
 
 
 def test_an_old_database_has_no_workflow_and_keeps_one_from_now_on(old_db: Path) -> None:
@@ -305,12 +314,12 @@ def test_a_master_era_database_gets_every_new_table_and_column(tmp_path: Path) -
     store = Store(path)
 
     tables = {row[0] for row in sqlite3.connect(path).execute("SELECT name FROM sqlite_master")}
-    assert {"decisions", "board_items", "agent_pauses", "messages"} <= tables
+    assert {"decisions", "board_items", "agent_pauses", "messages", "chat_record"} <= tables
     assert store.paused("a-1") is None
     assert {"auto", "stopping"} <= set(columns(path, "run_meta"))
     assert "first_context_tokens" in columns(path, "run_usage")
     assert "provider_sessions" in columns(path, "agents")
-    assert columns(path, "agents")[-1] == "estimate_usd"
+    assert columns(path, "agents")[-1] == "title"
     assert columns(path, "decisions")[-6:] == [
         "kind",
         "plan_path",
@@ -350,7 +359,7 @@ def test_an_old_database_gets_the_mcp_servers_table(old_db: Path) -> None:
         "name", "origin", "transport", "definition", "reaches", "tools", "pin",
         "created_at", "updated_at",
     ]  # fmt: skip
-    assert columns(old_db, "agents")[-1] == "estimate_usd"  # nothing else changed for it
+    assert columns(old_db, "agents")[-1] == "title"  # nothing else changed for it
     Store(old_db)  # opening it again keeps the row
     assert [row["name"] for row in Store(old_db).mcp_servers()] == ["docs-db"]
     assert "mcp_servers" in known_schema()

@@ -36,7 +36,7 @@ export function PlanPanel() {
 }
 
 function Review({ id }: { id: number }) {
-  const { state } = useLiveState();
+  const { state, starts } = useLiveState();
   const [view, setView] = useState<PlanView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [shown, setShown] = useState<number | null>(null);
@@ -66,7 +66,7 @@ function Review({ id }: { id: number }) {
 
   useEffect(() => {
     void read();
-  }, [read]);
+  }, [read, starts]);
 
   if (view === null) {
     return error === null ? (

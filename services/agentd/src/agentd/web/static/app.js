@@ -48,16 +48,16 @@ const SUGGESTIONS = [
 // The names come with the page too, so no label waits for the first /api/state reply.
 // The command named in the texts that tell someone to run it (config.CLI_NAME).
 // A server older than this page leaves the placeholder: the name it had when the page changed.
-const CLI = /^[\w-]+$/.test(document.body.dataset.cliName || '') ? document.body.dataset.cliName : 'openfleet';
+const CLI = /^[\w-]+$/.test(document.body.dataset.cliName || '') ? document.body.dataset.cliName : 'cuadrilla';
 let state = { orchestrator_name: document.body.dataset.orchestratorName, orchestrator: null, projects: [], providers: [], roles: [], tiers: [], archived: [], settings: { global: {}, projects: {} } };
 const hashTarget = () => decodeURIComponent(location.hash.slice(1));
 // The agent shown; a decision named by the hash is shown once the state is loaded (refresh).
 let selected = hashTarget().startsWith(DECISION) ? ORCH : hashTarget() || ORCH;
 let wantedDecision = hashTarget().startsWith(DECISION) ? hashTarget().slice(DECISION.length) : null;
-// The window of `openfleet app` opens the page as `?app=<id>`: it applies each later request of a
-// second `openfleet app` (state.app_open: {id, target}) once, by going to its target. Other pages: null.
+// The window of `cuadrilla app` opens the page as `?app=<id>`: it applies each later request of a
+// second `cuadrilla app` (state.app_open: {id, target}) once, by going to its target. Other pages: null.
 const appParam = new URLSearchParams(location.search).get('app');
-// The native window of `openfleet app` (pywebview) adds `&native=1`: see PageNotification.
+// The native window of `cuadrilla app` (pywebview) adds `&native=1`: see PageNotification.
 const nativeWindow = appParam !== null && new URLSearchParams(location.search).get('native') === '1';
 // The window's query after it applied request `id`: every rewrite keeps the native mark.
 const appSearch = id => `?app=${id}${nativeWindow ? '&native=1' : ''}`;
@@ -124,7 +124,8 @@ function toast(message, isError, duration) {
 const allAgents = () => state.projects.flatMap(p => p.agents).concat(state.orchestrator || []);
 const findAgent = id => allAgents().find(agent => agent.id === id);
 const isArchived = id => (state.archived || []).includes(id);
-const leadOf = project => project.agents.find(a => a.role === 'lead' && (!a.parent_id || a.parent_id === ORCH));
+// The project's own lead, not a chat's (task_workflow.leads_task).
+const leadOf = project => project.agents.find(a => a.role === 'lead' && (!a.parent_id || a.parent_id === ORCH) && !a.title && !a.branch);
 const provider = name => state.providers.find(p => p.name === name) || { name, models: [], efforts: [] };
 const providerLabel = name => provider(name).label || name;
 // Whether a provider can run here; an entry without `usable` (a server older than this page) can.
@@ -2795,7 +2796,7 @@ function capabilityRow(entry, scope, busy, change, shown) {
 function versionBox({ project_name: name, version }) {
   const box = el('div', 'tier');
   box.append(el('h4', '', 'Version'), el('p', 'about',
-    `${name || 'openfleet'} ${version || 'unknown'}. \`${CLI} version --check\` asks GitHub for a newer release; `
+    `${name || 'cuadrilla'} ${version || 'unknown'}. \`${CLI} version --check\` asks GitHub for a newer release; `
     + `\`${CLI} upgrade\` prepares an upgrade. Nothing checks on its own.`));
   return box;
 }
@@ -2888,10 +2889,10 @@ const SWITCHES = [
   { key: 'desktop_notifications', title: 'Notifications', label: 'Show desktop notifications',
     about: 'On this machine: when an agent asks you for a decision, and when an agent you messaged directly has finished. '
       + 'An open dashboard page allowed to show notifications shows them (a click opens the agent or the decision); '
-      + 'without one, openfleet shows them itself where it can (macOS with its launcher, Linux with notify-send), else a plain macOS notification.' },
-  { key: 'bot_coauthor', off: true, title: 'Bot co-author', label: 'Credit openfleet’s bot in agents’ commits',
-    about: 'Off by default: openfleet has no GitHub App of its own yet, so there is no bot to credit, and agents add no bot trailer even when this is on. '
-      + 'Once there is one, agents add a Co-Authored-By trailer for it to every commit message, so that GitHub lists openfleet under a repository’s Contributors. '
+      + 'without one, cuadrilla shows them itself where it can (macOS with its launcher, Linux with notify-send), else a plain macOS notification.' },
+  { key: 'bot_coauthor', off: true, title: 'Bot co-author', label: 'Credit cuadrilla’s bot in agents’ commits',
+    about: 'Off by default: cuadrilla has no GitHub App of its own yet, so there is no bot to credit, and agents add no bot trailer even when this is on. '
+      + 'Once there is one, agents add a Co-Authored-By trailer for it to every commit message, so that GitHub lists cuadrilla under a repository’s Contributors. '
       + 'From the next turn on. Attribution lines set by an organization’s managed settings take precedence: then agents add no bot trailer.' },
   { key: 'fable_usage_credits', off: true, title: 'Fable', label: 'Spend usage credits on Fable workflows',
     about: 'A lead whose workflow runs a role on Fable, such as the built-in frontier, runs it only when this is on; '
@@ -2933,13 +2934,13 @@ function openSettings() {
 // With the browser's permission this page shows the desktop notifications (desktop.py: notices)
 // itself, so that a click opens the agent or the decision. It polls with a POST (the same-origin
 // check keeps other sites from faking it); while the polls come, the server's route counts the
-// page present and leaves to it what openfleet's window or the launcher's app does not take. Each
+// page present and leaves to it what cuadrilla's window or the launcher's app does not take. Each
 // notice is claimed first, so two pages, or a page and another way, never show the same one;
 // the server lists what this page may take, also older notices escalated to a page later, so
 // the cursor never moves back. Without the Notification API none of this runs: no header button,
-// no permission asked, no polls. The native window of `openfleet app` counts as without it: its
+// no permission asked, no polls. The native window of `cuadrilla app` counts as without it: its
 // macOS WebKit has none (the window process takes the notices, gui/notifier.py), and Qt
-// WebEngine on Linux has no dependable way to show them, so there openfleet shows them itself
+// WebEngine on Linux has no dependable way to show them, so there cuadrilla shows them itself
 // with notify-send (desktop.py), a click opening the agent or decision in this window.
 // Hidden pages: browsers throttle the page's own timers (Chrome: once a minute after five
 // minutes hidden), which would let the marker go stale, so the poll is ticked by a dedicated
@@ -3045,16 +3046,16 @@ function pagePermission() {
   return line;
 }
 
-// The settings line in the native window: openfleet shows the notifications, not this page.
+// The settings line in the native window: cuadrilla shows the notifications, not this page.
 function nativeWindowNotify() {
-  return el('p', 'about page-notify', 'This window does not ask to show notifications: openfleet shows them itself, '
+  return el('p', 'about page-notify', 'This window does not ask to show notifications: cuadrilla shows them itself, '
     + 'on Linux with notify-send (from libnotify: install it if notifications are missing), on macOS through this '
     + 'window or its launcher. Where a click on one is possible, it opens the agent or the decision in this window.');
 }
 
-// -- notices inside the window of `openfleet app` (macOS) ---------------------------
+// -- notices inside the window of `cuadrilla app` (macOS) ---------------------------
 // Its window process (gui/notifier.py) takes the notices while it is open; those macOS does
-// not let openfleet post (not asked yet, not allowed, refused, not available) it hands to this
+// not let cuadrilla post (not asked yet, not allowed, refused, not available) it hands to this
 // page, together with a line on how its notifications stand: desktopApp.sync(view), view =
 // {version, state, line, notices: [{id, kind, text, target}]}: those in its few banners, and
 // first, when there are others, one of kind 'more' with them in `hidden` (the window's rule,
@@ -3106,7 +3107,7 @@ function renderBanners() {
     const open = el('button', 'app-notice-open');
     open.type = 'button';
     open.title = target.startsWith(DECISION) ? 'Open the decision' : target ? 'Open this agent' : 'Close';
-    open.append(el('strong', '', state.project_name || 'openfleet'), el('span', '', notice.text));
+    open.append(el('strong', '', state.project_name || 'cuadrilla'), el('span', '', notice.text));
     open.onclick = () => { closeBanner(ids); goToTarget(target); };
     const close = button('ghost icon', 'x', '', () => closeBanner(ids), 'Close');
     banner.append(open, close);

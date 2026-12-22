@@ -23,7 +23,7 @@ export async function startCapture(send: (pcm: ArrayBuffer) => void): Promise<Ca
     await context.audioWorklet.addModule(workletUrl);
     const source = context.createMediaStreamSource(media);
     // No outputs: it is processed without being connected to the speakers.
-    const node = new AudioWorkletNode(context, "openfleet-capture", { numberOfOutputs: 0 });
+    const node = new AudioWorkletNode(context, "cuadrilla-capture", { numberOfOutputs: 0 });
     const chunker = new Chunker(context.sampleRate, send);
     node.port.onmessage = (event: MessageEvent<Float32Array>) => chunker.push(event.data);
     source.connect(node);

@@ -13,8 +13,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ..models import Agent, Event, Usage
+from ..redact import redact
 from . import kit
-from .base import Invocation, RunContext, brief, wired
+from .base import Invocation, RunContext, ToolCall, brief, tool_output, wired
 
 DEFAULT_SANDBOX = "workspace-write"
 ROLLOUT_TAIL_BYTES = 2 << 20  # where the last token_count of a rollout file is looked for
@@ -90,6 +91,7 @@ class CodexProvider:
     cache_effect = {"model": "restarts", "effort": "keeps"}
     config_env = ("CODEX_HOME",)
 
+    model_vendor = "openai"
     # An empty list (the CLI missing or failing) is asked for again.
     catalog = kit.ModelCatalog(_lookup_models, retry_when=lambda models, note: not models)
 
@@ -142,6 +144,26 @@ class CodexProvider:
 
     def attach_command(self, agent: Agent) -> list[str]:
         return ["codex", "resume", agent.session_id or ""]
+
+    @staticmethod
+    def session_gone(agent: Agent) -> bool:
+        """No rollout file has the thread, while other threads have one (so the files are
+        where this looks). `codex exec resume` may start a new thread then without a word."""
+        if not agent.session_id or rollout_file(agent.session_id):
+            return False
+        home = codex_home()
+        try:
+            if any((home / "archived_sessions").glob(f"rollout-*-{agent.session_id}.jsonl*")):
+                return False
+            if any((home / "sessions").glob(f"*/*/*/rollout-*-{agent.session_id}.jsonl*")):
+                return False  # compressed
+            return any((home / "sessions").glob("*/*/*/rollout-*.jsonl*"))
+        except OSError, ValueError:
+            return False
+
+    @staticmethod
+    def lost_session(error: str) -> bool:
+        return "no rollout found for thread id" in error.lower()
 
     @staticmethod
     def compact_prompt(instructions: str | None) -> str:
@@ -245,26 +267,40 @@ class Stream(kit.JsonLines):
         )
 
     @staticmethod
+    def _ok(item: dict) -> bool | None:
+        return {"completed": True, "failed": False}.get(str(item.get("status")))
+
+    @staticmethod
     def _item(item: dict) -> list[Event]:
         kind = item.get("type")
         if kind == "agent_message":
             return [Event("text", item.get("text", ""))]
         if kind == "command_execution":
-            return [
-                Event("tool", f"shell {brief(item.get('command'))} -> exit {item.get('exit_code')}")
-            ]
+            command, code = item.get("command"), item.get("exit_code")
+            ok = None if code is None else code == 0
+            output = tool_output(item.get("aggregated_output"))
+            call = ToolCall("shell", {"command": command}, item.get("id"), ok, output)
+            return [Event("tool", f"shell {brief(command)} -> exit {code}", call=call)]
         if kind == "file_change":
             changes = ", ".join(
                 f"{change.get('kind')} {change.get('path')}" for change in item.get("changes", [])
             )
-            return [Event("tool", f"edit {changes}")]
+            given = {"changes": item.get("changes", [])}
+            call = ToolCall("edit", given, item.get("id"), Stream._ok(item))
+            return [Event("tool", f"edit {redact(changes)}", call=call)]
         if kind == "mcp_tool_call":
-            return [
-                Event(
-                    "tool",
-                    f"{item.get('server')}.{item.get('tool')} {brief(item.get('arguments'))}",
-                )
-            ]
+            name, given = f"{item.get('server')}.{item.get('tool')}", item.get("arguments")
+            result, error = item.get("result"), item.get("error")
+            content = result.get("content") if isinstance(result, dict) else result
+            if isinstance(error, dict):
+                error = error.get("message") or error
+            call = ToolCall(
+                name, given, item.get("id"), Stream._ok(item), tool_output(error or content)
+            )
+            return [Event("tool", f"{name} {brief(given)}", call=call)]
+        if kind == "web_search":
+            call = ToolCall("web_search", {"query": item.get("query")}, item.get("id"), True)
+            return [Event("tool", f"web_search {brief(item.get('query'))}", call=call)]
         if kind == "error":
             return [Event("info", brief(item.get("message"), 1000))]
         return []

@@ -1,7 +1,7 @@
 # Changelog
 
-The changes of each release of openfleet (before the rename, of Spartito) that matter to the
-people who use it. The format follows
+The changes of each release of cuadrilla (before the renames, of openfleet and Spartito) that
+matter to the people who use it. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); how the version number is chosen is
 in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/docs/releasing.md#the-version).
 
@@ -9,19 +9,78 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 ### Added
 
-- openfleet as a Mac application. `pnpm package` builds `openfleet.app` and a `.dmg`, unsigned
+- Grok Build (`grok`) is the seventh supported harness: the CLI of Cursor's successor runs an
+  agent's turns headless and resumes its session, with its cost when xAI reports one.
+  `cuadrilla providers` checks its version and whether a login is there. The `cursor` provider
+  stays for Cursor's own CLI. It reports no context size, and has not been tried with a
+  signed-in CLI yet ([providers.md](docs/providers.md#grok-build-grok)).
+
+- Antigravity CLI (`agy`) is the sixth supported harness: Google's CLI for personal accounts
+  (free, Google AI Pro and Ultra) runs an agent's turns headless, resumes its conversation and
+  takes effort and answer schemas. `cuadrilla providers` checks its version and login. Its agents
+  cannot reach the `orch` tools yet, so they work alone; it reports no cost and no context size,
+  and has not been tried with a signed-in CLI yet
+  ([providers.md](docs/providers.md#antigravity-cli-agy), which also says which Google account
+  needs which CLI).
+
+- Gemini CLI (`gemini`) is the fifth supported harness: Google's CLI runs an agent's turns
+  headless and resumes its session. `cuadrilla providers` checks its version and which login is
+  set. Google serves this CLI only to Gemini Code Assist licences and paid API or Vertex AI
+  keys. It reports no cost and no context size, and has not been tried with a signed-in CLI yet
+  ([providers.md](docs/providers.md#gemini-cli-gemini)).
+
+- The full record of every chat: messages, replies, tool uses, test runs and team messages are
+  kept in cuadrilla's own database, in one shape for every supported harness,
+  until you delete the chat. In tool input and output, tokens of well-known formats are replaced
+  by `[redacted]`; other secrets stay
+  ([state.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/state.md#what-a-backup-holds)).
+  The JSON API searches a project's chats by text and reads a chat's record
+  ([usage](https://github.com/KernelMcgregor/openfleet/blob/main/docs/usage.md)).
+
+- A chat goes on after its session is gone (Claude Code deletes its sessions after 30 days): the
+  next message starts a new session from a summary of the chat's record, with a line in the
+  chat. Before, the turn failed, or the agent had silently forgotten the conversation
+  ([providers.md](docs/providers.md#when-a-conversations-session-is-gone)).
+
+- DeepSeek, Grok and the other models connected in OpenCode, for the desktop app's coming model
+  picker: `GET /api/models` lists the models of every available provider in one shape, each with
+  the vendor it comes from. **Check again** (`?refresh=1`) now asks the CLIs for their models
+  anew, so a provider connected in OpenCode shows up without restarting the service
+  ([providers.md](docs/providers.md#connecting-deepseek-grok-or-a-local-model)).
+
+- Cursor (`cursor`) is the fourth supported harness: its CLI, `cursor-agent`, runs an agent's
+  turns headless in Cursor's sandbox and resumes its chat. `cuadrilla providers` checks its
+  version and login, and says when a team's administrator has turned headless mode off. It
+  reports no cost and no context size. It has not been tried with a signed-in CLI yet; the
+  `grok` CLI that Cursor now points to is not supported
+  ([providers.md](docs/providers.md#cursor-cursor)).
+
+- Open Folder in the desktop app: **File › Open Folder…** (Cmd+O) and a welcome screen with the
+  recent folders. A folder's git repository becomes a project by itself, with an offer to run
+  `git init` where there is none, and each folder has a window and a panel layout of its own (it
+  starts from the default layout)
+  ([apps/desktop](apps/desktop/README.md#opening-a-folder)).
+
+- Chats in the service, for the desktop app's coming redesign: list a project's chats, start one
+  from a message, rename and archive it over the JSON API. A chat starts without a worktree and
+  gets one when you ask for a change
+  ([usage](https://github.com/KernelMcgregor/openfleet/blob/main/docs/usage.md)). A message to
+  the project lead (`cuadrilla ask`) no longer lands in a task's lead when the project has no
+  lead yet.
+
+- cuadrilla as a Mac application. `pnpm package` builds `cuadrilla.app` and a `.dmg`, unsigned
   for now. The app carries the service and uv; its first launch installs Python 3.14 and the
-  service into `~/Library/Application Support/openfleet/`, and it then runs with the real home
-  and port 8787 without a terminal. `openfleet upgrade` in the app's environment says to
+  service into `~/Library/Application Support/cuadrilla/`, and it then runs with the real home
+  and port 8787 without a terminal. `cuadrilla upgrade` in the app's environment says to
   replace the app ([README](README.md#the-mac-app), [apps/desktop](apps/desktop/README.md#packaging)).
 
-- **openfleet › Install Command Line Tool…** in the Mac app links `/usr/local/bin/openfleet` to
-  the app's own `openfleet` command, asking for an administrator's password where needed. It
+- **cuadrilla › Install Command Line Tool…** in the Mac app links `/usr/local/bin/cuadrilla` to
+  the app's own `cuadrilla` command, asking for an administrator's password where needed. It
   never replaces a file or another link that is already there
   ([apps/desktop](apps/desktop/README.md#packaging)).
 
-- The desktop app says when a newer release of openfleet is out: the status bar links to the
-  release's page, and **openfleet › Check for Updates…** asks any time. The packaged app asks
+- The desktop app says when a newer release of cuadrilla is out: the status bar links to the
+  release's page, and **cuadrilla › Check for Updates…** asks any time. The packaged app asks
   GitHub once at launch (`OPENFLEET_UPDATE_CHECK=off` turns that off); nothing is downloaded
   ([apps/desktop](apps/desktop/README.md#updates)).
 
@@ -48,7 +107,7 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
   edits before Approve with my edits. Each listed decision also says what happens until you
   answer it ([docs/plans.md](docs/plans.md#answering), [docs/agents.md](docs/agents.md#decisions)).
 
-- See which memory entries an agent was given: `openfleet memory --agent AGENT` lists the
+- See which memory entries an agent was given: `cuadrilla memory --agent AGENT` lists the
   entries its latest turn's Memory section held, and the agent view's **About** shows them
   too ([docs/usage.md](docs/usage.md#memory)).
 
@@ -77,7 +136,7 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
   until you confirm, and a posted review shows as posted, so it isn't posted twice
   ([apps/desktop](apps/desktop/README.md#the-draft-review)).
 
-- Mark a user memory entry global without editing its file: `openfleet memory edit ENTRY_ID
+- Mark a user memory entry global without editing its file: `cuadrilla memory edit ENTRY_ID
   -s user --global` (or `--no-global`), or **Global** in the Memory window's edit dialog.
   Listings show such an entry as `[global]`, the window as a **global** chip
   ([docs/usage.md](docs/usage.md#memory)).
@@ -112,7 +171,7 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 - Task estimates in the token ledger. A lead records what its task should cost with
   `set_task_estimate` after sizing it, and you can set, show or remove it with
-  `openfleet estimate AGENT [AMOUNT] [--clear]`. The desktop app's Token ledger panel flags a
+  `cuadrilla estimate AGENT [AMOUNT] [--clear]`. The desktop app's Token ledger panel flags a
   task that spent past its estimate ([usage.md](docs/usage.md#cost-and-budgets)).
 
 - A daily memory log. Each finished turn and each compaction of an agent in a project adds a
@@ -138,23 +197,23 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
   server's source map.
 - The built-in `frontier` workflow: a Fable lead with Opus workers, for hard or high-stakes
   work. Fable spends usage credits, so a lead whose workflow runs a role on Fable needs your
-  consent, `openfleet config fable-usage-credits on` (off by default; also in the dashboard's
+  consent, `cuadrilla config fable-usage-credits on` (off by default; also in the dashboard's
   Settings), and an account whose model list offers Fable; otherwise it runs `default` and its
   note says why ([workflows.md](docs/workflows.md#fable)).
 - Six more built-in workflows next to `default`: `solo` (one Sonnet agent with an Opus
   advisor), `budget` (an `opusplan` lead and a cheaper team), `review-pr` (a read-only team
   reviews a pull request), `research` (read-only explorers and a report), `best-of-n`
   (competing approaches in separate worktrees) and `debug` (competing hypotheses for a bug).
-  `openfleet workflow list` shows each with when to use it
+  `cuadrilla workflow list` shows each with when to use it
   ([workflows.md](docs/workflows.md#built-in-workflows)).
-- Choose a task's workflow when its lead starts: `openfleet spawn -r lead --workflow NAME`,
+- Choose a task's workflow when its lead starts: `cuadrilla spawn -r lead --workflow NAME`,
   `workflow` in the `spawn_agent` tool and in `POST /api/agents`. A repo sets its default in
   `.agents/config.yaml` (`workflow: NAME`); without either a lead runs its task's workflow,
   else the built-in `default`. An unknown or invalid workflow is refused before the lead
   exists, and the lead keeps the workflow it started with when the repo's default changes.
 - A project's vendored agent definitions are roles. A Claude Code agent file under
   `.agents/agents/vendor/<set>/` that its set's `vendor.toml` lists as `reviewed` can be given
-  to a sub-agent with `spawn_agent(role=…)` and is listed by `list_roles`; openfleet-only keys
+  to a sub-agent with `spawn_agent(role=…)` and is listed by `list_roles`; cuadrilla-only keys
   go in a `[role.<name>]` table so the file stays as it is upstream. This repository vendors
   Everything Claude Code's `python-reviewer` and `typescript-reviewer`, read-only, each with
   its language's patterns skill ([configuration.md](docs/configuration.md#vendored-agents)).
@@ -164,7 +223,7 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
   back instead of a new decision ([agents.md](docs/agents.md#decisions)).
 - Question cards. An agent can put up to six questions, each with options, on one decision
   (`request_decision`'s `more`); you answer them together in the dashboard's Decisions window
-  or with `openfleet decide ID ANSWER...`, and the agent gets every answer in one message. The
+  or with `cuadrilla decide ID ANSWER...`, and the agent gets every answer in one message. The
   desktop app's Session panel shows each question with its answer.
 - Worker questions go through the lead. A task's other agents are told to check memory first,
   ask their lead with a blocking message, and wait or go on with a stated assumption as the
@@ -190,9 +249,9 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
   the plan with why each agent exists; and a brief template for each worker. A project's own
   `lead-task` replaces it. The lead's `## Workflow` section now states the team limits, and,
   without a plan gate, the file the plan goes to.
-- Per-role models in the settings. `openfleet config set --role ROLE` sets a role's model,
+- Per-role models in the settings. `cuadrilla config set --role ROLE` sets a role's model,
   effort and Claude advisor per provider, globally or with `-p` for one project, without copying
-  the role file; the values win over the role file's and the tier's. `openfleet config show`
+  the role file; the values win over the role file's and the tier's. `cuadrilla config show`
   lists them and the dashboard's Settings window has a Per role tab
   ([configuration.md](docs/configuration.md#per-role-models-role_models)).
 - Attachments in the Session panel's composer: a file of the agent's worktree, the text
@@ -252,10 +311,10 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
   spend against a weekly limit you enter in USD, and a flag for a lead whose context keeps
   growing ([apps/desktop/README.md](apps/desktop/README.md)). The service gives it through
   `GET /api/ledger`, and keeps the limit as the global setting `weekly_limit_usd`.
-- Take-over: `openfleet attach` now pauses the agent while you drive its session, so no
+- Take-over: `cuadrilla attach` now pauses the agent while you drive its session, so no
   headless turn starts alongside you; messages queue and run in order when you leave. The
   state shows `paused_by_user`, `POST /api/agents/{id}/takeover` and `/handback` do the same
-  for the desktop app, and `openfleet handback` clears a take-over left behind.
+  for the desktop app, and `cuadrilla handback` clears a take-over left behind.
 - `GET /api/live`: the dashboard's state, and with `?agent=` an agent's new events, pushed as
   server-sent events when they change, for the desktop app; a client that reconnects with its
   `Last-Event-ID` gets only what changed since.
@@ -297,7 +356,7 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
   built in that set a task's roles and models, team, message bus policy, gates, review and
   finish, checked against a JSON Schema when they load. An unknown model, a lead weaker than
   its workers, the message bus turned off and a team of zero fail with a clear message.
-  `openfleet workflow list` and `openfleet workflow show NAME` list and check them. A built-in
+  `cuadrilla workflow list` and `cuadrilla workflow show NAME` list and check them. A built-in
   `default` workflow ships. Choosing a workflow for a task comes later.
 - A task runs its workflow's roles. A lead's first turn writes them into
   `.agents/tasks/<task>/roles/`, and the task's agents on Claude run with the workflow's
@@ -322,10 +381,10 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
   system prompt states whether it opens a pull request (`finish.pr`) and starts the curator
   (`finish.curator`); with `finish.curator: false`, `spawn_agent` refuses the curator
   ([workflows.md](docs/workflows.md#finish)).
-- Plan review. `openfleet spawn --plan` (and `spawn_agent(plan: true)`) has an agent plan
+- Plan review. `cuadrilla spawn --plan` (and `spawn_agent(plan: true)`) has an agent plan
   first, in Claude Code's plan mode. Its plan, with the required sections, goes to
   `.agents/tasks/<task>/plans/`, and you approve it, approve it with your edits, or send it
-  back with comments that quote its lines (`openfleet decide`). A lead reviews its workers'
+  back with comments that quote its lines (`cuadrilla decide`). A lead reviews its workers'
   plans with `review_plan` ([plans.md](docs/plans.md)).
 - Messaging for every agent. Every agent now gets the `orch` MCP server; one that is not a
   lead sees only the new `post_message`, `read_inbox` and `list_team` tools. An agent may
@@ -357,7 +416,7 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
   and `test-runner` (Claude, Haiku, read-only) and `curator` (Claude, Sonnet, edits the
   knowledge base in `.knowledge/`) ([configuration.md](docs/configuration.md#precedence),
   [the advisor](docs/configuration.md#the-advisor)).
-- Memory you can see and change: `openfleet memory` lists, searches and shows the user memory and
+- Memory you can see and change: `cuadrilla memory` lists, searches and shows the user memory and
   a project's project and private memory, and `memory edit`, `memory validate` and `memory rm`
   change, revalidate and delete entries. The dashboard has a **Memory** window per project,
   backed by `/api/memory`. Entries not validated for 90 days are marked stale, and entries
@@ -378,7 +437,7 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
   to the service it starts; only a caller signed with that secret gets an answer
   ([ADR 0005](docs/adr/0005-agent-browser-tools.md)).
 - The `preview` capability gives a Claude agent the desktop app's browser tools, as an MCP
-  server signed for the agent and its worktree. It is off by default (`openfleet capabilities on
+  server signed for the agent and its worktree. It is off by default (`cuadrilla capabilities on
   preview --role worker`), and `unavailable`, and skipped, in a service the desktop app didn't
   start. The secret never reaches what an agent runs. Workers and testers that change a web page
   check it in the preview (a screenshot and the console) before they report done. No MCP
@@ -484,13 +543,13 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 ### Changed
 
-- `openfleet version --check` asks the project's GitHub Releases for the latest release, with
-  the page to download it from, instead of PyPI: openfleet ships as a Mac application, not on
-  a package index. `openfleet upgrade` no longer names a `uv tool upgrade` or `pip install
+- `cuadrilla version --check` asks the project's GitHub Releases for the latest release, with
+  the page to download it from, instead of PyPI: cuadrilla ships as a Mac application, not on
+  a package index. `cuadrilla upgrade` no longer names a `uv tool upgrade` or `pip install
   --upgrade` command ([usage.md](docs/usage.md#version-and-upgrades)).
 - Agents no longer add a `Co-Authored-By` trailer for Spartito's bot (`spartito-dev[bot]`) to
-  their commits. openfleet has no GitHub App of its own yet, so `bot_coauthor` is off by
-  default and adds no trailer even when on. The pull request line links to openfleet's
+  their commits. cuadrilla has no GitHub App of its own yet, so `bot_coauthor` is off by
+  default and adds no trailer even when on. The pull request line links to cuadrilla's
   repository ([configuration.md](docs/configuration.md#bot-co-author-bot_coauthor)).
 - A role file's `model` now wins over the project and global tier settings; it used to be
   the last resort. A role file of your own that names a model runs on it even where a tier
@@ -498,16 +557,20 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 - The packaged `reviewer` role runs on Claude with Sonnet, whatever the worker tier says
   and on a project of another provider too, unless the request names a provider; override
   the role file to change it ([configuration.md](docs/configuration.md#packaged-roles)).
-- Renamed to the working name openfleet: the command is `openfleet` (was `spartito`), and the
+- Renamed to the working name cuadrilla: the command is `cuadrilla` (was `spartito`, then
+  `openfleet`; `openfleet` still runs for this release, with a notice, and then goes), and the
   Python package and distribution are `agentd` (were `orchestrator` and `spartito`), so every
-  process runs `<python> -m agentd`. The window, notifications and messages say openfleet; the
-  service's label is `local.openfleet.web` and the launcher is `openfleet.app` /
-  `openfleet.desktop`. The home `~/.orchestrator`, `orch.db`, the `ORCH_*` variables, the
+  process runs `<python> -m agentd`. The window, notifications and messages say cuadrilla; the
+  service's label is `local.cuadrilla.web` and the launcher is `cuadrilla.app` /
+  `cuadrilla.desktop`. The home `~/.orchestrator`, `orch.db`, the `ORCH_*` variables, the
   `orch` MCP server and the `orch/` branches keep their names
   ([ADR 0004](docs/adr/0004-working-name.md)). An existing install stops working once the
   checkout has the new code: uninstall its service and launcher with the old command first,
   then install again
-  ([upgrading](docs/usage.md#upgrading-to-the-distribution-name-agentd)).
+  ([upgrading](docs/usage.md#upgrading-to-the-distribution-name-agentd); from `openfleet`:
+  [upgrading](docs/usage.md#upgrading-from-openfleet)). The Mac app is `cuadrilla.app`: its
+  first launch sets up its environment again, and the old
+  `~/Library/Application Support/openfleet` and `/usr/local/bin/openfleet` can be removed.
 - `version --check` asks nothing and `upgrade` names no package index: the distribution
   `agentd` is not this project's on PyPI yet (#83).
 - The Python code moved into `services/agentd/` of a pnpm and Turborepo workspace. A checkout
@@ -567,6 +630,8 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 ### Fixed
 
+- Panels of the desktop app opened while the service starts no longer stay on "agentd is not
+  reachable": they load by themselves once the service is Running.
 - A stop that comes after a lead has answered keeps the answer on a busy machine too. The
   stop waits up to a minute for the lead's turn to end, where before it gave up after 8
   seconds and stored the turn as stopped.

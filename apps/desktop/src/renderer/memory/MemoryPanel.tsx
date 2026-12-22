@@ -23,7 +23,7 @@ const message = (failure: unknown) =>
   failure instanceof Error ? failure.message : String(failure);
 
 export function MemoryPanel() {
-  const { state, running } = useLiveState();
+  const { state, running, starts } = useLiveState();
   const [filters, setFilters] = useState<MemoryFilters>({
     project: "",
     scope: "",
@@ -50,7 +50,7 @@ export function MemoryPanel() {
 
   useEffect(() => {
     void read();
-  }, [read]);
+  }, [read, starts]);
 
   const change = (fields: Partial<MemoryFilters>) => setFilters((now) => ({ ...now, ...fields }));
   const projects = state?.projects.map((project) => project.name) ?? [];

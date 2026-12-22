@@ -1,7 +1,10 @@
-# openfleet: product spec
+# cuadrilla: product spec
 
-openfleet (a working name) is an agent-first IDE: you direct teams of Claude coding agents that talk
-to each other, and you can see and step into everything they do. The goal is better ways of
+cuadrilla (a working name) is an agent-first IDE: you direct teams of coding agents that talk to
+each other, and you can see and step into everything they do. It works like VS Code crossed with a
+chat app: you open a folder, and each message you send starts a chat that a team of agents works
+on. Any coding agent and model can do the work: Claude Code, Codex, Cursor and its successor Grok
+Build, Gemini, and the models OpenCode reaches, such as DeepSeek and Grok. The goal is better ways of
 working with agents: handing more of the work to teams of agents that coordinate on their own,
 using practices research shows work, which no single tool combines yet. Saving tokens is not the
 goal ([ADR 0011](adr/0011-goal-workflows.md)). This file is the short, binding
@@ -32,7 +35,45 @@ version of the product. The detailed plan is the
 12. **Token spend you can see**, in a token ledger. Each task carries a cost estimate its lead
     records after sizing it; the ledger flags a task that spends past it
     ([ADR 0008](adr/0008-task-estimate.md)). The ledger keeps you in control of spend; it is not
-    a target to beat.
+    a target to beat. In the window it lives in the Usage view (item 22).
+13. **A window is a folder; a chat is a task** ([ADR 0013](adr/0013-folder-window-chat-task.md)).
+    You open a folder, as in VS Code, and cuadrilla reads its git repository if it has one. A
+    message in the folder's message bar starts a chat: a lead and its team in their own worktree.
+    A chat holds its conversation, its team's messages, its terminal, changes, preview, plan and
+    pull request; the folder holds source control, issues, memory, workflows, the inbox and usage.
+    The window has fixed parts: a top bar, a left bar (Chats, Source control, Issues, Memory,
+    Workflows, Usage, and Settings at the bottom), a sidebar, the open chat and a status bar
+    ([ADR 0015](adr/0015-reviewed-design.md)).
+14. **Any agent, any model, one history** ([ADR 0014](adr/0014-any-agent-one-history.md)). Each
+    chat, and each agent in it, picks its program, model and effort. cuadrilla keeps every chat's
+    full record itself, in one shape for every program, so past chats stay searchable and can be
+    reopened after the program's own session is gone.
+15. **Chats have states** ([ADR 0015](adr/0015-reviewed-design.md)): Working, Waiting on you, In
+    review and Done. The service sets them on events. You mark a chat done; one untouched for 14
+    days in In review moves to Done (a setting). A message brings a chat back to Working. Chats
+    can be snoozed, archived to History, or deleted.
+16. **A chat's tabs show when they apply.** Chat, Changes and Terminal always; Team with more than
+    one agent, Preview while a dev server runs, Plan when the workflow plans, Pull request in a
+    repository with a remote. `+` adds any tab. One agent's conversation is a filter of the Chat
+    tab. The Terminal is yours: your shells in the chat's worktree, never typed in by agents.
+17. **Folders without Git work.** Each chat works on a copy of the folder, with a snapshot before
+    each change; you review, undo per file, apply the result, or initialize Git. A repository
+    with no remote has everything but pull requests.
+18. **Issues from any source, on one board.** GitHub issues and Projects, Linear, and
+    cuadrilla's own issues in `.agents/issues/`, one at a time or together. The board's columns
+    are yours and every source's statuses map onto them. Agents move cards and write the status
+    back when allowed; the source wins a conflict.
+19. **Pull request comments sync.** Threads from people and bots show in the chat's Pull request
+    tab; Send to agent fixes, replies and resolves. The app polls while it is open; changes made
+    in cuadrilla show at once.
+20. **Ports per chat.** Each chat has its own port range and `PORT`, so chats can run the same
+    dev server side by side; servers are detected and offered in Preview.
+21. **Memory learned from your corrections.** The same correction twice suggests a memory, with
+    your words as evidence, for this project or all projects; nothing is saved without your OK.
+22. **Usage and Settings.** Spend, limits and budgets have their own Usage view; Settings is a
+    window over the app, with project settings shown apart from yours.
+23. **Merging without you is a permission** a project turns on: off by default, and never into a
+    protected branch.
 
 ## Principles
 
@@ -55,4 +96,4 @@ version of the product. The detailed plan is the
 
 The code started from Spartito (see `NOTICE`): a Python 3.14 orchestrator that runs Claude Code,
 Codex and OpenCode agents headless, each turn as its own process, with state in SQLite and a web
-dashboard. openfleet is a standalone project and does not track Spartito.
+dashboard. cuadrilla is a standalone project and does not track Spartito.
