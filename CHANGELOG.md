@@ -9,6 +9,12 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 ### Added
 
+- Live checklists in the JSON API, for the desktop app's coming Progress panel: the steps each
+  agent of a chat works through, pending, in progress or done, pushed as they change. They come
+  from the agent's own task list, todos or plan, or else from its lead's plan. Agents on Claude
+  Code now get its task tools for this, whatever their role's `tools` list
+  ([providers.md](docs/providers.md#checklists)).
+
 - A chat's record tells what each edit changed, for the desktop app's coming edit cards: the
   file, the lines added and removed, the diff and the agent. Commands an agent runs one after
   another are one entry, each with its exit code and how long it took. This works for Claude

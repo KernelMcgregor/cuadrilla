@@ -442,6 +442,28 @@ More on these: [agents.md](agents.md#context-and-compaction),
 [architecture.md](architecture.md#platform-support-and-limitations).
 `cuadrilla providers --json` lists the same limits for each provider.
 
+### Checklists
+
+An agent's checklist is the task list, todos or plan its own program keeps
+([the API](usage.md#dashboard)):
+
+| provider | the checklist comes from |
+|---|---|
+| Claude Code | its task tools (`TaskCreate`, `TaskUpdate`), or `TodoWrite` |
+| Codex | its plan. Codex does not report which step it is on: the first one that is not completed is shown as in progress while the turn runs |
+| OpenCode | `todowrite`, which 2.3.2 has behind its `todo` flag |
+| Cursor | its todos |
+| Gemini CLI | `write_todos`, which 0.74.1 offers to Gemini 2 models only |
+| Grok Build | its plan |
+| Antigravity CLI | none is reported |
+
+An agent that keeps no list, by its program or by its own choice, is shown its lead's plan
+instead: the entries under the plan's `## Team`. Claude Code offers its task tools to current
+models only when asked to, so cuadrilla adds `TaskCreate`, `TaskUpdate` and `TaskList` to the
+`tools` of every agent (not to `none`). The formats of Claude Code's tools were read from
+2.1.330 and those of the other programs from their published packages or source; no signed-in
+run was tried.
+
 ## Availability
 
 `cuadrilla providers` checks every provider now and prints one line each. `*` marks the

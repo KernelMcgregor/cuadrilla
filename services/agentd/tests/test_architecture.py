@@ -40,6 +40,7 @@ LAYERS = {
     "record": "domain",  # self-contained feature owning its table: the record of every chat
     "edits": "domain",  # what a tool call changed in the files it wrote
     "chat_state": "domain",  # self-contained feature owning its table: what is set on a chat
+    "checklists": "domain",  # self-contained feature owning its table: each agent's steps
     "chat_ports": "domain",  # self-contained feature owning its tables: ports and servers
     "messages": "domain",  # self-contained feature owning its table
     "capabilities": "domain",  # the registry of agent capabilities and their resolution

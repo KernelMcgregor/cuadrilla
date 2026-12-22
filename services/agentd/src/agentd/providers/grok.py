@@ -369,6 +369,8 @@ class Stream(kit.JsonLines):
             events += [*self.said(), *self._call(data)]
         elif kind == "tool_call_update":
             events += self._done(data)
+        elif kind == "plan":  # the agent's whole todo list, after each change
+            events += kit.checklist(data.get("entries"))
         elif kind == "error":
             events += [*self.said(), Event("error", brief(data.get("message") or data, 2000))]
         elif kind == "end":

@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
-from ..models import Agent, Event, Usage
+from ..models import CHECKLIST, DONE, IN_PROGRESS, PENDING, Agent, Checklist, Event, Step, Usage
 from ..redact import redact
 from . import kit
 from .base import (
@@ -249,6 +249,9 @@ class Stream(kit.JsonLines):
         kind = data.get("type")
         if kind == "thread.started":
             return [Event("session", session_id=data.get("thread_id"))]
+        item = data.get("item")
+        if isinstance(item, dict) and item.get("type") == "todo_list":
+            return self._plan(item, running=kind != "item.completed")
         if kind == "item.started":
             self.started[data.get("item", {}).get("id")] = time.monotonic()
             return []
@@ -288,6 +291,19 @@ class Stream(kit.JsonLines):
             cache_creation_tokens=int(usage.get("cache_write_input_tokens") or 0),
             cumulative=True,
         )
+
+    @staticmethod
+    def _plan(item: dict, running: bool) -> list[Event]:
+        """The agent's plan, whole each time: started, updated, and completed as the turn ends.
+        The stream only says which steps are completed; while the turn runs, the first one
+        that is not is taken to be in progress."""
+        steps = []
+        for entry in item.get("items") or []:
+            if isinstance(entry, dict) and isinstance(entry.get("text"), str):
+                steps.append(Step(entry["text"], DONE if entry.get("completed") else PENDING))
+        if running and (following := next((s for s in steps if s.state == PENDING), None)):
+            following.state = IN_PROGRESS
+        return [Event(CHECKLIST, checklist=Checklist(steps))]
 
     @staticmethod
     def _ok(item: dict) -> bool | None:

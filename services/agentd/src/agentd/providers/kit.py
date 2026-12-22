@@ -13,7 +13,19 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .base import Event, McpServer, RunContext, wired_servers
+from .base import (
+    CHECKLIST,
+    DONE,
+    IN_PROGRESS,
+    PENDING,
+    REMOVED,
+    Checklist,
+    Event,
+    McpServer,
+    RunContext,
+    Step,
+    wired_servers,
+)
 
 # The one way to run a CLI briefly. It lives in locate, which probes the CLIs with it and
 # holds the install directories it searches; a module of its own would import locate both
@@ -93,6 +105,39 @@ class JsonLines:
     def finish(self, exit_code: int | None) -> list[Event]:
         """Events once the output has ended."""
         return []
+
+
+# A todo's status in the CLIs' own words -> its state; any other one says nothing new.
+TODO_STATES = {
+    "pending": PENDING,
+    "blocked": PENDING,
+    "in_progress": IN_PROGRESS,
+    "completed": DONE,
+    "cancelled": REMOVED,
+    "deleted": REMOVED,
+}
+
+
+def checklist(todos: Any, text: str = "content", merge: bool = False) -> list[Event]:
+    """The checklist event of a CLI's list of todos, objects with a `status`, the step's text
+    under `text` and perhaps an `id`; none when it is no list."""
+    if not isinstance(todos, list):
+        return []
+    steps = []
+    for todo in todos:
+        if not isinstance(todo, dict):
+            continue
+        said, key = todo.get(text), todo.get("id")
+        # Cursor's are named as in its protocol: TODO_STATUS_IN_PROGRESS.
+        status = str(todo.get("status") or "").lower().removeprefix("todo_status_")
+        steps.append(
+            Step(
+                said if isinstance(said, str) and said.strip() else None,
+                TODO_STATES.get(status),
+                None if key is None else str(key),
+            )
+        )
+    return [Event(CHECKLIST, checklist=Checklist(steps, merge))]
 
 
 def own_server_entry(mcp: McpServer) -> dict[str, Any]:

@@ -733,6 +733,7 @@ class Orchestrator:
     chat_list = chats.chat_list
     search_chats = chats.search_chats
     chat_record = chats.chat_record
+    chat_checklists = chats.chat_checklists
     start_chat = chats.start_chat
     rename_chat = chats.rename_chat
     archive_chat = chats.archive_chat

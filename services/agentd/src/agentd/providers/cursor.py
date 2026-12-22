@@ -48,6 +48,7 @@ from .base import (
 )
 
 EXECUTABLE = "cursor-agent"
+TODO_TOOL = "updateTodos"
 DEFAULT_PERMISSION = "default"  # the sandbox; what would ask for approval is rejected
 PERMISSIONS = (DEFAULT_PERMISSION, "force")
 MODEL_LIST_TIMEOUT = 15
@@ -410,7 +411,10 @@ class Stream(kit.JsonLines):
             name = f"{args.get('providerIdentifier')}.{args.get('toolName')}"
             args = args.get("args")
         args = args if args is not None else {}
-        return [Event("tool", f"{name} {brief(args)}", call=ToolCall(name, args, call_id))]
+        events = [Event("tool", f"{name} {brief(args)}", call=ToolCall(name, args, call_id))]
+        if name == TODO_TOOL and isinstance(args, dict):  # the whole list, or some of its steps
+            events += kit.checklist(args.get("todos"), merge=args.get("merge") is True)
+        return events
 
     @staticmethod
     def _ended(done: ToolCall, key: str, result: dict, outcome: dict) -> None:

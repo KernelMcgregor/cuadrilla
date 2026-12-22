@@ -15,10 +15,17 @@ from typing import Any, Protocol
 
 from ..loadout import Loadout
 from ..models import (  # noqa: F401 (for the providers)
+    CHECKLIST,
+    DONE,
+    IN_PROGRESS,
+    PENDING,
+    REMOVED,
     TOOL_DONE,
     Agent,
+    Checklist,
     Event,
     FileEdit,
+    Step,
     ToolCall,
     Usage,
 )

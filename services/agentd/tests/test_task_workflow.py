@@ -143,7 +143,7 @@ def test_the_tasks_workers_run_with_the_workflows_values(orch: Orchestrator, cla
 
     assert orch.agent(lead.id).workflow == "careful"
     assert (option(argv, "--model"), option(argv, "--effort")) == ("opus", "low")
-    assert option(argv, "--tools") == "Read,Grep"
+    assert option(argv, "--tools") == "Read,Grep,TaskCreate,TaskUpdate,TaskList"
     assert (option(hard_argv, "--model"), option(hard_argv, "--advisor")) == ("fable", "fable")
     assert orch.effective(orch.agent(worker.id))["model"] == "opus"
 
