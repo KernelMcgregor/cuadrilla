@@ -296,6 +296,7 @@ function SearchResults({
   useEffect(() => {
     let current = true;
     const timer = setTimeout(() => {
+      setError(null);
       searchChats(project, query)
         .then((results) => {
           if (!current) return;

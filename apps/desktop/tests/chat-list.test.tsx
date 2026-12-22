@@ -504,6 +504,10 @@ describe("ChatList", () => {
       await show();
       await userEvent.type(box(), "login");
       expect((await screen.findByRole("alert")).textContent).toBe("agentd is not reachable");
+      search = () => ({ results: [] });
+      await userEvent.type(box(), "s");
+      expect(await screen.findByText("No chat holds “logins”.")).toBeTruthy();
+      expect(screen.queryByRole("alert")).toBeNull();
     });
 
     it("searches nothing for blanks", async () => {
