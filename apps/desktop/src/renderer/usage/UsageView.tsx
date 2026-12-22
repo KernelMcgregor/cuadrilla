@@ -4,7 +4,7 @@
 // (`/api/cost`) the spend per day and model. Plans that don't bill per token are shown at API
 // prices, as the programs report them.
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import { problem } from "../chats/api";
 import { List, ListRow } from "../design/List";
@@ -37,18 +37,23 @@ export function UsageView({ onOpenSettings }: { onOpenSettings(section: SectionT
   const [ledger, setLedger] = useState<Ledger | null>(null);
   const [report, setReport] = useState<Report | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const latest = useRef(0);
 
   const read = useCallback(async () => {
+    // Only the last read counts: one for the period shown before may answer after it.
+    const ticket = ++latest.current;
     try {
       const next = asLedger(await window.openfleet.agentd.call("GET", "/api/ledger"));
-      if (next === null) return;
+      if (next === null || ticket !== latest.current) return;
       setLedger(next);
       if (shown === "chats") return;
       const since = shown === "models" ? null : periodStart(shown, next.week.start);
-      setReport(asReport(await window.openfleet.agentd.call("GET", costPath(since))));
+      const report = asReport(await window.openfleet.agentd.call("GET", costPath(since)));
+      if (ticket !== latest.current) return;
+      setReport(report);
       setError(null);
     } catch (failure) {
-      setError(problem(failure));
+      if (ticket === latest.current) setError(problem(failure));
     }
   }, [shown]);
   const { running } = useRefresh(read);

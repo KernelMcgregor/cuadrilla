@@ -63,15 +63,19 @@ export interface Stack {
   total: number;
 }
 
-/** The chart's series: the models that cost most, in that order, then Other for the rest; and
- *  each day's spend in them. A colour follows its model, never its rank on a day. */
+/** The chart's series: the models that cost most, in that order, then Other for the rest, any
+ *  spend under another label included; and each day's spend in them. A colour follows its model,
+ *  never its rank on a day. */
 export function stacks(report: Report): { names: string[]; days: Stack[] } {
   const ranked = [...report.rows]
     .filter((row) => !row.removed)
     .sort((a, b) => (b.cost_usd ?? 0) - (a.cost_usd ?? 0))
     .map((row) => row.label);
   const named = ranked.slice(0, SERIES);
-  const names = ranked.length > SERIES ? [...named, OTHER] : named;
+  const unnamed = Object.values(report.series).some((spent) =>
+    Object.keys(spent).some((label) => !named.includes(label)),
+  );
+  const names = ranked.length > SERIES || unnamed ? [...named, OTHER] : named;
   const days = report.days.map((date) => {
     const spent = report.series[date] ?? {};
     const values = names.map(() => 0);

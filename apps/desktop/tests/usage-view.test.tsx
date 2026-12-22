@@ -188,6 +188,17 @@ describe("usage helpers", () => {
     expect(days.map((each) => each.total)).toEqual([16, 0, 11]);
   });
 
+  it("puts spend under a label it doesn't name in Other, so a day's bar adds up", () => {
+    const report = reportBody().report;
+    report.rows = report.rows.filter((row) => row.label === "opus" || row.label === "old");
+    report.series = { "2026-12-14": { opus: spend(3), old: spend(2) } };
+    const { names, days } = stacks(report);
+    expect(names).toEqual(["opus", OTHER]);
+    expect(days[0]).toEqual({ day: "2026-12-14", values: [3, 2], total: 5 });
+    report.series = { "2026-12-14": { opus: spend(3) } };
+    expect(stacks(report).names).toEqual(["opus"]);
+  });
+
   it("words days and ranges", () => {
     expect(dayLabel("2026-12-14")).toBe("Mon 14");
     expect(rangeLabel("2026-12-14", "2026-12-20")).toBe("Dec 14 to 20");
@@ -248,6 +259,31 @@ describe("UsageView", () => {
     await user.click(within(periods).getByRole("button", { name: "By model" }));
     expect(await screen.findByRole("table", { name: "Spend by model" })).toBeTruthy();
     expect(paths().at(-1)).toBe("/api/cost?by=model");
+  });
+
+  it("keeps a late answer for the period shown before off the one shown now", async () => {
+    const user = userEvent.setup();
+    let answerWeek: (body: unknown) => void = () => {};
+    call.mockImplementation(async (_method: string, path: string) => {
+      if (path === "/api/ledger") return ledger;
+      if (path.endsWith("since=2026-12-14")) {
+        return new Promise((resolve) => {
+          answerWeek = resolve;
+        });
+      }
+      const month = reportBody();
+      month.report.total = row(null, "total", 99, { turns: 30 });
+      return month;
+    });
+    view();
+    await vi.waitFor(() => expect(paths()).toContain("/api/cost?by=model&since=2026-12-14"));
+    const periods = screen.getByRole("list", { name: "Show" });
+    await user.click(within(periods).getByRole("button", { name: "This month" }));
+    const spent = await screen.findByRole("region", { name: "Spent" });
+    expect(within(spent).getByText("$99.00")).toBeTruthy();
+    await act(async () => answerWeek(reportBody()));
+    expect(within(screen.getByRole("region", { name: "Spent" })).getByText("$99.00")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Usage this month" })).toBeTruthy();
   });
 
   it("reads again on a new live state, at most once per interval", async () => {
