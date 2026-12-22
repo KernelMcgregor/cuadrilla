@@ -9,7 +9,7 @@ product is described in [docs/spec.md](https://github.com/KernelMcgregor/openfle
 (MIT, see `NOTICE`). It used to be called openfleet: the `openfleet` command still works for
 one release ([upgrading from `openfleet`](https://github.com/KernelMcgregor/openfleet/blob/main/docs/usage.md#upgrading-from-openfleet)).
 
-What runs today is that service: it runs Claude Code, Codex, OpenCode, Cursor, Gemini CLI and Antigravity CLI agents headless and in
+What runs today is that service: it runs Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI and Grok Build agents headless and in
 parallel, each in its own git worktree and branch. You steer them through one orchestrator agent
 (shown as *Maestro*) from a web dashboard or the command line, instead of managing many terminal
 sessions by hand.
@@ -53,8 +53,8 @@ the `ORCH_*` variables, `~/.orchestrator`, `orch.db` and the agents' `orch/` bra
 - macOS or Linux (see [Platform support](https://github.com/KernelMcgregor/openfleet#platform-support)).
 - Python 3.14 and [uv](https://docs.astral.sh/uv/).
 - `git`.
-- At least one of the six supported CLIs, installed and logged in: `claude` (Claude Code),
-  `codex` (Codex), `opencode` (OpenCode, 2.2.3 or later), `cursor-agent` (Cursor), `gemini` (Gemini CLI, 0.74 or later) or `agy` (Antigravity CLI, 1.6 or later). `cuadrilla providers` shows which of them this machine can run; new projects
+- At least one of the seven supported CLIs, installed and logged in: `claude` (Claude Code),
+  `codex` (Codex), `opencode` (OpenCode, 2.2.3 or later), `cursor-agent` (Cursor), `gemini` (Gemini CLI, 0.74 or later), `agy` (Antigravity CLI, 1.6 or later) or `grok` (Grok Build, 2.0 or later). `cuadrilla providers` shows which of them this machine can run; new projects
   and agents, the orchestrator agent included, get an available one, and a provider can be
   chosen per project and per agent. `cuadrilla chat` needs `claude`. Details:
   [docs/providers.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/providers.md).
@@ -178,7 +178,7 @@ cuadrilla archive fix-login-3f2a     # hide it from the lists; everything is kep
 
 ## How it fits together
 
-Every agent is a headless Claude Code, Codex, OpenCode, Cursor, Gemini CLI or Antigravity CLI session with a role. A message to an agent
+Every agent is a headless Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI or Grok Build session with a role. A message to an agent
 starts a *turn*: `cuadrilla`, the dashboard or the MCP server records it in a SQLite database
 under `~/.orchestrator/` and starts one detached runner process, which runs the CLI in the
 agent's worktree and records its output as events. The orchestrator and the project leads

@@ -9,6 +9,12 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 ### Added
 
+- Grok Build (`grok`) is the seventh supported harness: the CLI of Cursor's successor runs an
+  agent's turns headless and resumes its session, with its cost when xAI reports one.
+  `cuadrilla providers` checks its version and whether a login is there. The `cursor` provider
+  stays for Cursor's own CLI. It reports no context size, and has not been tried with a
+  signed-in CLI yet ([providers.md](docs/providers.md#grok-build-grok)).
+
 - Antigravity CLI (`agy`) is the sixth supported harness: Google's CLI for personal accounts
   (free, Google AI Pro and Ultra) runs an agent's turns headless, resumes its conversation and
   takes effort and answer schemas. `cuadrilla providers` checks its version and login. Its agents

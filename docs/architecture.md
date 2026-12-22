@@ -22,8 +22,8 @@ There is no daemon. `cuadrilla`, the dashboard and the MCP server write to a SQL
 start one detached runner process (`python -m agentd.runner <run-id>`) per turn. The
 runner waits for dependencies, creates the worktree if needed, runs `claude -p
 --output-format stream-json`, `codex exec --json`, `opencode run --format json`, `cursor-agent -p
---output-format stream-json`, `gemini --output-format stream-json` or `agy --output-format
-stream-json`, and turns the output into uniform events. Every turn is its own process, and the command line, the
+--output-format stream-json`, `gemini --output-format stream-json`, `agy --output-format
+stream-json` or `grok --prompt-file <file> --output-format streaming-json`, and turns the output into uniform events. Every turn is its own process, and the command line, the
 dashboard and the MCP server read the same database, so they can be used side by side.
 
 The CLI runs in the runner's process group, but what it starts need not stay there. An
@@ -59,7 +59,8 @@ macOS the background service writes to `logs/web.log`; the window of `cuadrilla 
 Claude agents run with `--permission-mode auto`, Codex agents in the `workspace-write`
 sandbox, opencode agents in its `default` mode (a request that would ask for approval is
 rejected and the turn goes on), Cursor agents in Cursor's sandbox, Gemini CLI and Antigravity CLI agents with
-edits and shell commands allowed and no sandbox; `cuadrilla spawn --permission` overrides this per agent.
+edits and shell commands allowed and no sandbox, Grok Build agents in its `dontAsk` mode with reads, shell
+commands and edits in the worktree allowed and no sandbox; `cuadrilla spawn --permission` overrides this per agent.
 
 Providers implement a small protocol (`providers/base.py`); further providers can be
 registered with `ORCH_PROVIDERS="name=package.module:Class"`. Details:
@@ -68,7 +69,7 @@ registered with `ORCH_PROVIDERS="name=package.module:Class"`. Details:
 Which providers can run is checked per process (`core/availability.py`): each CLI is looked
 for on `PATH` and in the usual install directories and asked `--version`, opencode also
 `auth list`, Cursor `status` and Antigravity CLI `login --status` (`providers/locate.py`),
-Gemini CLI's login is read from its settings, and the result is kept for 5 minutes, not in the database, because
+Gemini CLI's login is read from its settings, Grok Build's from whether its login file or key is there, and the result is kept for 5 minutes, not in the database, because
 the command line, the service and the MCP servers can each see another `PATH`. New agents and
 projects get an available provider. Details: [providers.md](providers.md).
 
@@ -110,7 +111,12 @@ projects get an available provider. Details: [providers.md](providers.md).
   cannot be compacted, and no loadout key applies to it. It has no sandbox.
 - **Notifications.** A lead's answer reaches its parent only once the lead and all of its
   agents are idle.
-- **Role prompts.** A Codex, Cursor, Gemini CLI or Antigravity CLI agent receives its role prompt in the first turn of its session
+- **Grok Build.** Its limits are listed in its `limits` attribute (`providers/grok.py`) and in
+  [providers.md](providers.md#grok-build-grok). The provider was written from Grok Build's
+  documentation and the published binary and has not run with a signed-in CLI yet. It
+  reports a cost only when xAI reports a complete one, and no context size, cannot be
+  compacted, and no loadout key applies to it. It has no sandbox.
+- **Role prompts.** A Codex, Cursor, Gemini CLI, Antigravity CLI or Grok Build agent receives its role prompt in the first turn of its session
   and keeps that version; a running `cuadrilla chat` session keeps the prompt it started with.
   Headless Claude and OpenCode agents receive the current role prompt with every turn.
 - **Upgrades.** A running `cuadrilla web` keeps the code it was started with; restart it after an
@@ -186,7 +192,7 @@ services/agentd/src/agentd/
   runner.py        one turn in its own detached process
   store.py         SQLite (WAL): the only shared state
   providers/       __init__.py (the registry, `BUILTIN`), base.py (protocol), claude.py,
-                   codex.py, opencode.py, cursor.py, gemini.py, agy.py, locate.py (finding a CLI, the `--version`
+                   codex.py, opencode.py, cursor.py, gemini.py, agy.py, grok.py, locate.py (finding a CLI, the `--version`
                    and login checks),
                    kit.py (building blocks the providers share)
   notify.py        notification turns to parents

@@ -20,6 +20,7 @@ from agentd.providers.claude import ClaudeProvider
 from agentd.providers.codex import CodexProvider
 from agentd.providers.cursor import CursorProvider
 from agentd.providers.gemini import GeminiProvider
+from agentd.providers.grok import GrokProvider
 from agentd.providers.opencode import OpencodeProvider
 from agentd.runner import SESSION_LOST
 from agentd.service import Orchestrator, OrchestratorError
@@ -146,6 +147,22 @@ def gemini_lines() -> list[dict]:
     ]
 
 
+def grok_lines() -> list[dict]:
+    def call(call_id: str, name: str, args: dict, status: str, output: str) -> list[dict]:
+        line = {"toolCallId": call_id}
+        return [
+            {**line, "type": "tool_call", "toolName": name, "rawInput": args, "status": "pending"},
+            {**line, "type": "tool_call_update", "status": status, "rawOutput": output},
+        ]
+
+    return [
+        *call("t1", "shell", {"command": SUITE}, "failed", "1 failed"),
+        *call("t2", "read", {"path": "a.py"}, "completed", "contents"),
+        {"type": "text", "data": "Done."},
+        {"type": "end", "stopReason": "end_turn"},
+    ]
+
+
 def opencode_lines() -> list[dict]:
     def call(call_id: str, tool: str, given: dict, output: str, **state: Any) -> dict:
         state = {"status": "completed", "input": given, "output": output, **state}
@@ -166,6 +183,7 @@ def opencode_lines() -> list[dict]:
         (CodexProvider(), codex_lines()),
         (CursorProvider(), cursor_lines()),
         (GeminiProvider(), gemini_lines()),
+        (GrokProvider(), grok_lines()),
         (OpencodeProvider(), opencode_lines()),
     ],
     ids=lambda value: getattr(value, "name", ""),

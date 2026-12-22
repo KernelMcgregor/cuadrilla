@@ -22,7 +22,7 @@ from home_guard import (  # noqa: F401  (no test reaches a real home: its hooks 
 
 from agentd import desktop, providers
 from agentd.core import availability, views
-from agentd.providers import agy, claude, codex, cursor, gemini, locate, opencode
+from agentd.providers import agy, claude, codex, cursor, gemini, grok, locate, opencode
 from agentd.service import Orchestrator
 
 
@@ -34,6 +34,10 @@ def isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ORCH_AGENTS_HOME", str(tmp_path / "agents"))
     # Nor the real ~/.claude: a user memory write imports its index into CLAUDE.md there.
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
+    # Nor a real Grok home: a Grok turn links the user's into the agent's (the temporary HOME
+    # of fake_system holds the default one).
+    monkeypatch.delenv("GROK_HOME", raising=False)
+    monkeypatch.delenv("ORCH_GROK_USER_HOME", raising=False)
     monkeypatch.delenv("ORCH_AGENT_ID", raising=False)
     # Neither the turn's home of an agent running the tests nor the switch: the tests of the
     # desktop paths need them unset (the fake osascript and notify-send keep them off the desktop).
@@ -398,6 +402,11 @@ GEMINI_MODELS = (
 AGY_MODELS = (
     "Available models\n  gemini-3.1-pro-high  Gemini 3.1 Pro (High)\n  gemini-3.8-flash-high\n"
 )
+# What `grok models` prints: the heading is the CLI's own, the lines under it a guess (no
+# documentation shows them); grok.parse_model_list takes either way of naming a model.
+GROK_MODELS = (
+    "Default model: grok-build\n\nAvailable models:\n  grok-build - Grok Build\n  grok-4.6\n"
+)
 FAKED_PROBE = "faked in tests"
 REAL_PROBE = availability.probe
 
@@ -412,7 +421,7 @@ def faked_probe(provider) -> locate.Probe:
 
 
 # Stands in for every built-in provider's CLI (`claude`, `codex`, `opencode`, `cursor-agent`,
-# `gemini`, `agy`)
+# `gemini`, `agy`, `grok`)
 # in every process of the suite, children included (a
 # runner, an MCP server, a `cuadrilla web` a test starts: none of them has this process's
 # patches). `--version` answers; anything else fails at once. Appends one line per call to
@@ -472,7 +481,8 @@ def fake_provider_clis(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def no_real_provider_clis(monkeypatch: pytest.MonkeyPatch, fake_provider_clis: Path):
     """No test runs a real built-in provider's CLI: in this process the availability
     check reports each as available (version "test") without running anything, Codex's,
-    opencode's, Cursor's, Gemini CLI's and Antigravity CLI's model lists are recorded ones (Claude's: recorded_claude_models), no usual
+    opencode's, Cursor's, Gemini CLI's, Antigravity CLI's and Grok Build's model lists are
+    recorded ones (Claude's: recorded_claude_models), no usual
     install directory is
     searched, and no check of an earlier test is kept; children find fake_provider_clis.
     Tests of the real check call locate.probe with a PATH of fakes."""
@@ -488,6 +498,8 @@ def no_real_provider_clis(monkeypatch: pytest.MonkeyPatch, fake_provider_clis: P
     monkeypatch.setitem(providers.PROVIDERS, "gemini", gemini.GeminiProvider())
     monkeypatch.setattr(agy, "request_model_list", lambda: AGY_MODELS)
     monkeypatch.setitem(providers.PROVIDERS, "agy", agy.AgyProvider())
+    monkeypatch.setattr(grok, "request_model_list", lambda: GROK_MODELS)
+    monkeypatch.setitem(providers.PROVIDERS, "grok", grok.GrokProvider())
     availability.reset()
     yield
     # A background check still running must end before the fakes above are undone.

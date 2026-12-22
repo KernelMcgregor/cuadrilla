@@ -1089,10 +1089,10 @@ def test_attach_runs_the_cli_with_pwd_set_to_the_agents_directory(
 def test_the_label_list_names_every_builtin() -> None:
     assert (
         providers.builtin_labels()
-        == "Claude Code, Codex, OpenCode, Cursor, Gemini CLI and Antigravity CLI"
+        == "Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI and Grok Build"
     )
     assert (
-        "Claude Code, Codex, OpenCode, Cursor, Gemini CLI and Antigravity CLI"
+        "Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI and Grok Build"
         in mcp_server.server.instructions
     )
 
@@ -1140,8 +1140,9 @@ def test_the_command_line_lists_and_takes_opencode(orch, repo: Path) -> None:
     assert listed.exit_code == 0 and re.search(r"^\s+opencode\s+available", listed.output, re.M)
     assert "One of: claude, codex, opencode" in plain(spawn_help)
     assert "default or auto" in plain(spawn_help)
-    assert "Claude Code, Codex, OpenCode, Cursor, Gemini CLI and Antigravity CLI agents" in plain(
-        app_help
+    assert (
+        "Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI and Grok Build agents"
+        in plain(app_help)
     )
     assert added.exit_code == 0, added.output
     assert orch.store.get_project("repo").default_provider == "opencode"

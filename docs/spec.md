@@ -3,8 +3,8 @@
 cuadrilla (a working name) is an agent-first IDE: you direct teams of coding agents that talk to
 each other, and you can see and step into everything they do. It works like VS Code crossed with a
 chat app: you open a folder, and each message you send starts a chat that a team of agents works
-on. Any coding agent and model can do the work: Claude Code, Codex, Cursor, Gemini, and the models
-OpenCode reaches, such as DeepSeek and Grok. The goal is better ways of
+on. Any coding agent and model can do the work: Claude Code, Codex, Cursor and its successor Grok
+Build, Gemini, and the models OpenCode reaches, such as DeepSeek and Grok. The goal is better ways of
 working with agents: handing more of the work to teams of agents that coordinate on their own,
 using practices research shows work, which no single tool combines yet. Saving tokens is not the
 goal ([ADR 0011](adr/0011-goal-workflows.md)). This file is the short, binding
