@@ -483,6 +483,53 @@ CREATE TABLE IF NOT EXISTS corrections (
     suggested_at TEXT
 );
 CREATE INDEX IF NOT EXISTS corrections_project ON corrections(project);
+-- A chat's runs of a workflow with steps (step_runs.py), until the chat is deleted. workflow:
+-- the workflow's name; definition: its data as the file said when the run started (JSON; a run
+-- keeps it); task: the owner's first message; provider, model, effort: the chat's when it
+-- started, for the steps that name none; status: 'running' | 'done' | 'stopped'.
+CREATE TABLE IF NOT EXISTS workflow_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    chat_id TEXT NOT NULL,
+    workflow TEXT NOT NULL,
+    definition TEXT NOT NULL,
+    task TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    model TEXT,
+    effort TEXT,
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    ended_at TEXT
+);
+CREATE INDEX IF NOT EXISTS workflow_runs_chat ON workflow_runs(chat_id, id);
+-- Each step a workflow run started, written before it starts and when it ends. step: its id;
+-- position: its place in the steps; status: 'running' | 'waiting' (on the owner, `decision`)
+-- | 'done' | 'stopped'; since_run: the last run id when it started (its turns come after);
+-- start_run: the run that started it (NULL: not queued yet, or the owner's message started it);
+-- result: the one it gave (step_result); retried, nudged: 1 once its failed turn was retried,
+-- once it was asked again for its result or output; why: what it waits on.
+CREATE TABLE IF NOT EXISTS step_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    workflow_run INTEGER NOT NULL,
+    step TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    started_at TEXT NOT NULL,
+    ended_at TEXT,
+    since_run INTEGER NOT NULL,
+    start_run INTEGER,
+    result TEXT,
+    retried INTEGER NOT NULL DEFAULT 0,
+    nudged INTEGER NOT NULL DEFAULT 0,
+    decision INTEGER,
+    why TEXT
+);
+CREATE INDEX IF NOT EXISTS step_runs_run ON step_runs(workflow_run, id);
+-- The turns the step runner queued itself (a step's start after the first, a retry, a nudge):
+-- the chat shows them as cuadrilla's, not as the owner's (record.py).
+CREATE TABLE IF NOT EXISTS step_turns (
+    run_id INTEGER PRIMARY KEY,
+    step_run INTEGER NOT NULL
+);
 """
 
 ANYONE = object()  # withdraw_queued/replace_queued: whoever queued the run
@@ -1168,6 +1215,16 @@ class Store:
             )
         return True, resumed
 
+    def reseat(self, agent_id: str, provider: str, model: str | None, effort: str | None) -> None:
+        """The agent goes on as a new step's lead (core/steps.py): on `provider`, with its own
+        `model` and `effort` (None: its role's), in a new session."""
+        with self._conn() as conn:
+            conn.execute(
+                "UPDATE agents SET provider = ?, model = ?, effort = ?, session_id = NULL"
+                " WHERE id = ?",
+                (provider, model, effort, agent_id),
+            )
+
     def provider_sessions(self, agent_id: str) -> dict[str, str]:
         """The agent's last session on each provider it has left: {provider: session id}."""
         with self._conn() as conn:
@@ -1207,6 +1264,16 @@ class Store:
             conn.execute("DELETE FROM chat_states WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM chat_ports WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM chat_servers WHERE chat_id = ?", (agent_id,))
+            conn.execute(
+                "DELETE FROM step_turns WHERE run_id IN (SELECT id FROM runs WHERE agent_id = ?)",
+                (agent_id,),
+            )
+            conn.execute(
+                "DELETE FROM step_runs WHERE workflow_run IN"
+                " (SELECT id FROM workflow_runs WHERE chat_id = ?)",
+                (agent_id,),
+            )
+            conn.execute("DELETE FROM workflow_runs WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM events WHERE agent_id = ?", (agent_id,))
             for table in ("run_usage", "run_meta"):
                 conn.execute(

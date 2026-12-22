@@ -27,7 +27,7 @@ from ..errors import OrchestratorError
 from ..models import COMPACT, MESSAGE, NOTIFICATION, NOTIFY_MODES, Agent, Project, Run, RunStatus
 from ..store import ANYONE, Store
 from ..timeline import AgentRuns
-from . import availability, grants
+from . import availability, grants, steps
 
 
 class Facade(Protocol):
@@ -171,6 +171,7 @@ def create_agent(
     gates = task_workflow.Gates()
     chosen: workflows.Workflow | None = None
     if role_def.lead:
+        asked = workflow
         workflow = workflow or (task_workflow.workflow_name(orch.store, parent) if parent else None)
         repo_name = None
         if not workflow:
@@ -179,7 +180,14 @@ def create_agent(
             except workflows.WorkflowError as exc:
                 raise OrchestratorError(str(exc)) from None
         try:
-            chosen = task_workflow.find(workflow or task_workflow.DEFAULT, project.path)
+            chosen = _lead_workflow(workflow or task_workflow.DEFAULT, project.path, parent, title)
+            if chosen is None:  # one with steps that only a new chat runs, and not asked for
+                if asked:
+                    raise workflows.WorkflowError(
+                        f"the workflow '{asked}' has steps, which only a new chat runs"
+                    )
+                workflow = task_workflow.DEFAULT
+                chosen = task_workflow.find(workflow, project.path)
             gates = task_workflow.Gates.of(chosen.gates)
         except workflows.WorkflowError as exc:
             if repo_name:
@@ -463,6 +471,35 @@ def _check_notify(notify: str) -> None:
         raise OrchestratorError(f"notify must be one of: {', '.join(NOTIFY_MODES)}")
 
 
+def _lead_workflow(
+    name: str, project_path: str, parent: Agent | None, title: str | None
+) -> workflows.Workflow | None:
+    """The workflow `name` for a new lead: one with steps only for a new chat's lead (a lead
+    with a title and no parent), and only one the step runner can run (steps.check); None for
+    one with steps elsewhere. Raises WorkflowError."""
+    found = workflows.find(name, project_path)
+    if not found.stepped:
+        return found
+    if parent is not None or title is None:
+        return None
+    try:
+        steps.check(found, project_path)
+    except steps.StepError as exc:
+        raise workflows.WorkflowError(str(exc)) from None
+    return found
+
+
+def stepped(orch: Facade, agent: Agent) -> workflows.Workflow | None:
+    """The workflow with steps a new chat's lead runs, or None."""
+    if agent.workflow is None or agent.parent_id or agent.title is None or not agent.project:
+        return None
+    try:
+        found = workflows.find(agent.workflow, orch.project(agent.project).path)
+    except workflows.WorkflowError:
+        return None
+    return found if found.stepped else None
+
+
 def spawn(orch: Facade, project_name: str, task: str, **options: Any) -> tuple[Agent, Run]:
     after = options.pop("after", None)
     output_schema = options.pop("output_schema", None)
@@ -474,7 +511,20 @@ def spawn(orch: Facade, project_name: str, task: str, **options: Any) -> tuple[A
         path = orch.project(project_name).path
         output_schema = orch.role_schema(options.get("role") or "worker", path)
     agent = orch.create_agent(project_name, **options)
-    return agent, orch.send(agent.id, task, after, output_schema, sender=sender, notify=notify_mode)
+    step = None
+    if (workflow := stepped(orch, agent)) is not None:
+        # The run is recorded and the lead seated for the first step before the owner's first
+        # message is queued: that message starts it (core/steps.py).
+        try:
+            step = steps.begin(orch.store, agent, workflow, task)
+        except steps.StepError as exc:
+            orch.store.delete_agent(agent.id)
+            raise OrchestratorError(str(exc)) from None
+        agent = orch.agent(agent.id)
+    run = orch.send(agent.id, task, after, output_schema, sender=sender, notify=notify_mode)
+    if step is not None:
+        steps.started(orch.store, step, run.id)
+    return agent, run
 
 
 def role_schema(role: str, project_path: str | None) -> dict[str, Any] | None:

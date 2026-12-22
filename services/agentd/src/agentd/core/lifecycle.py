@@ -25,7 +25,9 @@ others after it:
   6. the notifications (notify.run_ended): give back what a notification turn that did not
      succeed claimed, check the agent itself when due, then its parents and further up, and
      mark the run checked;
-  7. the desktop notification (desktop.turn_ended).
+  7. in a chat that runs a workflow with steps, the next move of its run (steps.run_ended):
+     after the notifications, so that a sub-agent's result has reached the lead first;
+  8. the desktop notification (desktop.turn_ended).
   A step that fails is printed and the next still runs: run_ended never raises.
 
 A runner that is killed outright runs neither; the reconcile of some later process finds the
@@ -40,7 +42,7 @@ import sys
 from .. import desktop, notify, record
 from ..models import Run
 from ..store import Store
-from . import compaction, corrections, launcher, memories
+from . import compaction, corrections, launcher, memories, steps
 from .compaction import Launch
 
 
@@ -86,6 +88,10 @@ def run_ended(
         notify.run_ended(store, run_id, agent_id, launch, recheck)
     except Exception as exc:
         print(f"notifying the parents of {agent_id} failed: {exc!r}", file=sys.stderr)
+    try:
+        steps.run_ended(store, agent_id, launch)
+    except Exception as exc:
+        print(f"moving the workflow of {agent_id} on failed: {exc!r}", file=sys.stderr)
     desktop.turn_ended(store, run_id, agent_id)  # never raises
 
 

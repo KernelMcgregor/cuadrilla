@@ -346,11 +346,14 @@ and the end's conditions to the YAML view until the visual editor (#418).
 
 ## Workflows with steps
 
-**The format is built; running it is not yet.** A file with `steps` loads, is checked as below
-and is listed and shown by `cuadrilla workflow`, but a lead refuses to run one ("has steps, which
-a task cannot run yet") until the step runner (#412). The rest of this section is the design the
-M9 issues build ([ADR 0016](adr/0016-workflows-with-steps.md) has the reasons, spec item 24 the
-short form); the field names in it are the schema's.
+**Agent steps run; the other blocks are still being built.** A file with `steps` loads, is
+checked as below and is listed and shown by `cuadrilla workflow`. A new chat runs its agent steps,
+one after the other, and its branches on results ([Running](#running)). A chat refuses, when it
+starts, a workflow with a gate, a loop, parallel steps, sub-agents, a read-only step or owned
+paths, a rule, or an end other than `none` ("which a chat cannot run yet"); the M9 issues build
+them. The rest of this section is the design they build
+([ADR 0016](adr/0016-workflows-with-steps.md) has the reasons, spec item 24 the short form); the
+field names in it are the schema's.
 
 A workflow with steps says which agents work on a chat, in what order, where it stops for you and
 how it ends:
@@ -409,7 +412,8 @@ that step or an earlier one, a branch's an earlier one, the end's any.
 
 **Handing over.** `output` is a path in the task folder (`.agents/tasks/<task>/`), never absolute
 and never with `..`; the next steps read it there, and a gate can `show` it. A step's result is
-given as data through a tool the step runner gives its agent (#412), never read from its text.
+given as data with the `step_result` tool, which only the lead of a step that declares results
+gets, never read from its text.
 
 - **A gate** puts the chat in Waiting on you. You approve, or send it back with a comment: the
   agent step before the gate runs again with your comment, then the gate opens again. Without a
@@ -498,15 +502,43 @@ gets written instructions, kept in the chat's record, and no more access than th
 
 ### Running
 
-The service runs the steps. It writes each step's row before the step starts and when it ends, so
-a run resumes at the right step after a crash or sleep; an agent turn cut short is retried once,
-then shown as failed with Retry. Files that steps hand over live in the task folder
-(`.agents/tasks/<task>/`). cuadrilla leaves that folder out of the chat's commits, its diff and
-the rules. A run keeps the workflow it started with, so an edit applies from the next run.
+Only a new chat runs a workflow with steps: pick it in New chat, or make it the project's
+`workflow`. A lead that is no chat's, or a lead started inside a chat, runs one without steps (one
+started inside a chat with steps runs `default`).
 
-A message you send during a run goes to the current step's lead. The chat shows the steps, the
-current one and why it stopped, and each workflow lists its past runs with every step's agent,
-time, cost and result.
+The service runs the steps. It writes each step's row before the step starts and when it ends, so
+a run resumes at the right step after a crash or sleep. A run keeps the workflow it started with,
+so an edit applies from the next run.
+
+- **One lead at a time.** The chat keeps one lead from start to end. At each agent step it takes
+  the step's role (a lead's, whatever the role is, so it can still run agents), program, model
+  and effort, in a new session. A step that names no program takes its role's, else the chat's,
+  with the model and effort the chat started with unless the workflow or the step set them.
+- **What a step's lead is told.** Its brief has the step's job, the chat's task as you gave it,
+  what earlier steps handed over and their results, and what this step hands over. So every turn
+  of the step has what it needs, in a new session too, and earlier steps' conversations are not
+  in it.
+- **When a step is done.** When its lead's last turn succeeded, none of its agents has a turn
+  queued or running, nothing of it waits on you, and it handed over what it declares: its
+  `output` file and one of its `results`. Then the next step starts by itself, and after the last
+  the chat is In review.
+- **When it is not.** A step without its output or result is asked once more. A turn that fails
+  or is cut short (a crash, a sleep that killed it) is retried once. A second miss or failure, or
+  a cap reached, puts the chat in Waiting on you with what happened: Retry starts the step again,
+  in a new session; Stop ends the run, and the chat goes on as an ordinary conversation. A turn
+  you stop yourself is neither retried nor moved on from: your next message goes on with the
+  step.
+- **Caps.** `turns` counts the turns of the step's lead, `cost_usd` what the turns of the step's
+  whole team cost, and both are checked as each turn ends: the turns already running finish, and
+  no next step starts. `minutes` runs from the step's start, and a turn still running when it is
+  up is stopped.
+
+Files that steps hand over live in the task folder (`.agents/tasks/<task>/`). cuadrilla leaves that
+folder out of the chat's commits. The turns the runner queues itself (a step's start after the
+first, a retry, a second ask) show in the chat as cuadrilla's, not as yours.
+
+A message you send during a run goes to the current step's lead. The chat's view of its steps
+and the list of a workflow's past runs come with #419.
 
 ### Files without steps
 

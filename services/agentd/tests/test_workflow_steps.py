@@ -4,6 +4,7 @@ without steps as one step, and the project's `base` and `checks` (docs/workflows
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 from typing import Any
 
@@ -12,7 +13,7 @@ import pytest
 import yaml
 from typer.testing import CliRunner
 
-from agentd import cli, workflows
+from agentd import cli, step_runs, workflows
 from agentd.errors import OrchestratorError
 from agentd.service import Orchestrator
 
@@ -365,19 +366,68 @@ def test_check_names_the_field_of_a_step_mistake() -> None:
     )
 
 
-# -- a task does not run steps yet --------------------------------------------
+# -- only a new chat runs steps, and only what the runner has -----------------
 
 
-def test_a_lead_refuses_a_workflow_with_steps_before_it_exists(
+def test_a_lead_that_is_no_chat_refuses_a_workflow_with_steps(
     orch: Orchestrator, project: str
 ) -> None:
     repo = Path(orch.project(project).path)
     write(repo / ".agents" / "workflows", steps())
 
-    with pytest.raises(OrchestratorError, match="'mine' has steps, which a task cannot run yet"):
+    with pytest.raises(OrchestratorError, match="'mine' has steps, which only a new chat runs"):
         orch.create_agent(project, role="lead", worktree=False, workflow="mine")
 
     assert orch.store.list_agents(project) == []
+
+
+def test_a_chat_refuses_a_workflow_with_a_block_the_runner_does_not_have_yet(
+    orch: Orchestrator, project: str
+) -> None:
+    repo = Path(orch.project(project).path)
+    write(repo / ".agents" / "workflows", steps())
+
+    with pytest.raises(
+        OrchestratorError,
+        match=r"'mine' has a gate \(step 'approve-spec'\), which a chat cannot run yet",
+    ):
+        orch.start_chat(project, "Build it", workflow="mine")
+
+    assert orch.store.list_agents(project) == []
+
+
+def test_a_chat_runs_its_steps_to_the_end_through_its_runners(
+    orch: Orchestrator, project: str
+) -> None:
+    repo = Path(orch.project(project).path)
+    plain = {
+        "name": "plain",
+        "description": "Three steps, one after the other.",
+        "steps": [
+            {"id": "one", "agent": {"instructions": "Say one."}},
+            {"id": "two", "agent": {"instructions": "Say two."}},
+            {"id": "three", "agent": {"instructions": "Say three."}},
+        ],
+        "end": {"action": "none"},
+    }
+    write(repo / ".agents" / "workflows", plain, "plain")
+
+    lead = orch.start_chat(project, "Say hello", workflow="plain")["chat"]["id"]
+
+    deadline = time.monotonic() + 60
+    while (run := step_runs.latest(orch.store, lead)) and run.status == step_runs.RUNNING:
+        assert time.monotonic() < deadline, step_runs.steps_of(orch.store, run.id)
+        time.sleep(0.2)
+    assert run is not None and run.status == step_runs.DONE
+    rows = step_runs.steps_of(orch.store, run.id)
+    assert [(row.step, row.status) for row in rows] == [
+        ("one", "done"), ("two", "done"), ("three", "done"),
+    ]  # fmt: skip
+    idle, _ = orch.wait([lead], timeout=30)
+    assert idle
+    prompts = [r.prompt for r in orch.store.runs_of(lead)]
+    assert prompts[0] == "Say hello"
+    assert [p.split(" (")[0] for p in prompts[1:]] == ["Step `two`", "Step `three`"]
 
 
 def test_workflow_show_prints_the_steps_and_the_end(

@@ -53,7 +53,7 @@ from . import (
     workflows,
 )
 from . import skills as skill_registry
-from .core import bus, costs, folders, lifecycle, memories
+from .core import bus, costs, folders, lifecycle, memories, steps
 from .models import (
     CHECKLIST,
     COMPACT,
@@ -167,17 +167,17 @@ def keep_out_of_git(cwd: Path) -> None:
 
 def task_roles(store: Store, agent: Agent, project: Project | None) -> bool:
     """On a task lead's turn, write the roles of the task's workflow that its task folder
-    does not have yet (task_workflow.py); whether any was written. Raises TurnRefused for a
-    workflow that does not load."""
+    does not have yet (task_workflow.py), and in a chat's step the step's role as its lead's
+    (steps.write_role); whether any was written. Raises TurnRefused for a workflow that does
+    not load."""
     if project is None or task_workflow.lead_of(store, agent) != agent:
         return False
-    name = task_workflow.workflow_name(store, agent) or task_workflow.DEFAULT
     folder = task_workflow.roles_dir(store, agent)
     try:
-        return bool(
-            task_workflow.generate(task_workflow.find(name, project.path), folder, project.path)
-        )
-    except (workflows.WorkflowError, KeyError, roles.RoleFileError) as exc:
+        seated = steps.write_role(store, agent)
+        workflow = task_workflow.of_lead(store, agent, project.path)
+        return bool(task_workflow.generate(workflow, folder, project.path)) or seated
+    except (workflows.WorkflowError, KeyError, roles.RoleFileError, steps.StepError) as exc:
         raise TurnRefused(f"the task's workflow cannot be used: {exc}") from None
 
 
@@ -1499,6 +1499,7 @@ def main(run_id: int) -> None:
         take_turn(store, run, kind)
     finally:
         # Whatever happened, the run is over: maybe a parent is now due a notification.
+        signal.setitimer(signal.ITIMER_REAL, 0)  # a step's time cap (step_timer)
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
         signal.signal(signal.SIGINT, signal.SIG_IGN)
         lifecycle.run_ended(store, run_id, run.agent_id, launch, compacted=kind == COMPACT)
@@ -1538,6 +1539,7 @@ def take_turn(store: Store, run: Run, kind: str) -> None:
         )
         record.message(store, run)
         refused = budget_refusal(store, agent) if kind == MESSAGE else None
+        refused = refused or step_timer(store, agent, kind)
         if refused:
             store.add_event(run_id, agent.id, "error", refused)
             store.finish_run(run_id, RunStatus.FAILED, error=refused)
@@ -1549,8 +1551,9 @@ def take_turn(store: Store, run: Run, kind: str) -> None:
     except Stopped:
         withdraw_auto_queued(store)
         if not _drop_unstarted(store, run_id, kind):
-            store.add_event(run_id, run.agent_id, "error", "stopped")
-            store.finish_run(run_id, RunStatus.STOPPED, error="stopped")
+            why = f"stopped: {capped[0]}" if capped else "stopped"
+            store.add_event(run_id, run.agent_id, "error", why)
+            store.finish_run(run_id, RunStatus.STOPPED, error=why)
     except Exception as exc:  # the run must never stay 'running' after its runner is gone
         if not _drop_unstarted(store, run_id, kind):
             message = str(exc) if isinstance(exc, TurnRefused) else f"{type(exc).__name__}: {exc}"
@@ -1609,6 +1612,37 @@ def budget_refusal(store: Store, agent: Agent) -> str | None:
     except Exception as exc:
         print(f"checking the budgets' hard stop failed: {exc!r}", file=sys.stderr)
         return None
+
+
+capped: list[str] = []  # the time cap of a step that stopped this runner's turn
+
+
+def step_timer(store: Store, agent: Agent, kind: str) -> str | None:
+    """For a turn in a chat's step with a time cap (steps.deadline): stop the turn when the
+    step's time is up, as a stop does (a SIGTERM to this runner, so the windows that hold a
+    stop off hold this one off too). Why a message turn is refused when the time is up
+    already; None otherwise. A check that fails lets the turn run; only a stop goes
+    through."""
+    try:
+        found = steps.deadline(store, agent)
+    except Stopped:
+        raise
+    except Exception as exc:
+        print(f"checking the step's time cap failed: {exc!r}", file=sys.stderr)
+        return None
+    if found is None:
+        return None
+    seconds, why = found
+    if seconds <= 0:
+        return why if kind == MESSAGE else None
+
+    def time_up(signum: int, frame: object) -> None:
+        capped.append(why)
+        os.kill(os.getpid(), signal.SIGTERM)
+
+    signal.signal(signal.SIGALRM, time_up)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    return None
 
 
 def hold_awake(store: Store, run_id: int, agent_id: str) -> Any:
