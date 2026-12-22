@@ -28,6 +28,7 @@ is refused when a chat starts (`unsupported`), never met half-way through a run.
 
 from __future__ import annotations
 
+import os
 import sys
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -234,10 +235,14 @@ def drive(store: Store, chat_id: str, launch: Launch, sweep: bool = False) -> No
         return
     last = turns[-1]
     if last.status is RunStatus.WAITING and last.pid is None:
-        if sweep and _older(last.created_at, GRACE_SECONDS):  # queued, never launched
-            fresh = store.get_run(last.id)
-            if fresh is not None and fresh.status is RunStatus.WAITING and fresh.pid is None:
-                launch(fresh)
+        # Queued, never launched: one sweep claims it and launches it.
+        if (
+            sweep
+            and _older(last.created_at, GRACE_SECONDS)
+            and step_runs.claim_launch(store, last.id, os.getpid())
+            and (fresh := store.get_run(last.id)) is not None
+        ):
+            launch(fresh)
         return
     capped = cap_reached(store, run, step, lead, _ended(turns))
     if _busy(store, lead):

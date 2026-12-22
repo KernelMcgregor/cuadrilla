@@ -224,6 +224,18 @@ def queue(
     return run_id
 
 
+def claim_launch(store: Store, run_id: int, pid: int) -> bool:
+    """Claim a queued run that was never launched, for the process `pid` that launches it
+    now; False when another process claimed or launched it first. A claimer that dies before
+    the runner starts leaves a dead pid, which Store.reconcile ends as failed."""
+    with store.transaction() as conn:
+        cursor = conn.execute(
+            "UPDATE runs SET pid = ? WHERE id = ? AND pid IS NULL AND status = ?",
+            (pid, run_id, RunStatus.WAITING.value),
+        )
+    return cursor.rowcount == 1
+
+
 def started(store: Store, step: StepRun, run_id: int) -> None:
     """Record run `run_id`, the owner's message, as the step's start."""
     with store.connection() as conn:

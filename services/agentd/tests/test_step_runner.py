@@ -14,7 +14,7 @@ import yaml
 from agentd import decisions, mcp_server, record, runner, step_runs, task_workflow
 from agentd.core import launcher, steps
 from agentd.errors import OrchestratorError
-from agentd.models import MESSAGE, NOTIFICATION, Run, RunStatus
+from agentd.models import COMPACT, MESSAGE, NOTIFICATION, Run, RunStatus
 from agentd.service import Orchestrator
 
 THREE: dict[str, Any] = {
@@ -457,6 +457,8 @@ def test_a_turn_queued_but_never_launched_is_launched_by_the_sweep(
 
     assert [run.id for run in launched] == [first.id]
     assert current(orch, lead).step == "spec"
+    steps.resume(orch.store, orch._launch)  # another sweep: it was claimed, not launched twice
+    assert [run.id for run in launched] == [first.id]
 
 
 def test_two_drives_at_once_start_the_next_step_once(orch: Orchestrator, project: str) -> None:
@@ -526,6 +528,9 @@ def test_the_runner_stops_a_turn_when_the_steps_time_is_up(
     monkeypatch.setattr(steps, "deadline", lambda store, agent: (0.0, why))
     assert runner.step_timer(orch.store, lead, MESSAGE) == why  # refused before it starts
     assert runner.step_timer(orch.store, lead, NOTIFICATION) is None  # it reports work done
+    monkeypatch.setattr(steps, "deadline", lambda store, agent: (600.0, why))
+    assert runner.step_timer(orch.store, lead, COMPACT) is None
+    assert signal.getitimer(signal.ITIMER_REAL)[0] == 0  # no timer on a compaction
 
     signals: list[int] = []
     monkeypatch.setattr(runner.os, "kill", lambda pid, sig: signals.append(sig))

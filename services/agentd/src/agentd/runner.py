@@ -1618,7 +1618,8 @@ capped: list[str] = []  # the time cap of a step that stopped this runner's turn
 
 
 def step_timer(store: Store, agent: Agent, kind: str) -> str | None:
-    """For a turn in a chat's step with a time cap (steps.deadline): stop the turn when the
+    """For a turn in a chat's step with a time cap (steps.deadline), not a compaction: stop
+    the turn when the
     step's time is up, as a stop does (a SIGTERM to this runner, so the windows that hold a
     stop off hold this one off too). Why a message turn is refused when the time is up
     already; None otherwise. A check that fails lets the turn run; only a stop goes
@@ -1635,6 +1636,8 @@ def step_timer(store: Store, agent: Agent, kind: str) -> str | None:
     seconds, why = found
     if seconds <= 0:
         return why if kind == MESSAGE else None
+    if kind == COMPACT:  # tidying up a session is no part of the step's work
+        return None
 
     def time_up(signum: int, frame: object) -> None:
         capped.append(why)
