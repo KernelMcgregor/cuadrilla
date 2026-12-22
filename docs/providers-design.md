@@ -89,7 +89,7 @@ capabilities (the change that added [mcp.md](mcp.md#each-server-is-a-capability)
 - **Surfaces**:
   - the `providers` command, `GET /api/providers` and every provider picker read `availability.listing()`.
   - the dashboard colours avatars per provider name (`app.css` 68–72).
-  - `openfleet chat` is Claude Code only (`cli.py` 283–329).
+  - `cuadrilla chat` is Claude Code only (`cli.py` 283–329).
 - **Tests**:
   - `tests/fakeprovider.py`: `FakeProvider` (209), `FirstTurnFake` (278), and `FakeClaude` (343), which runs a Python script in place of `claude`.
   - `tests/conftest.py`: fake `claude` and `codex` executables first on `PATH` (`PROVIDER_CLIS`, 382) and a recorded Codex model list (354, 413).
@@ -103,7 +103,7 @@ capabilities (the change that added [mcp.md](mcp.md#each-server-is-a-capability)
 | D1 | decode one JSON line; a non-JSON line becomes an `info` event | `claude.py` 413–417 = `codex.py` 146–150 | identical code |
 | D2 | model list cached per process, behind a lock, asked again after 600 s when it failed | `claude.py` 103–105, 322–348; `codex.py` 29–31, 90–106 | same pattern, different retry rule |
 | D3 | run a CLI briefly with the extra install directories on `PATH` and a timeout | `claude.py` 111–150 (kills the process group), `codex.py` 34–46 (does not), `locate.py` 134–163 | three versions |
-| D4 | the entry for openfleet's own `orch` MCP server: command, args, env | `claude.py` 372–381, `codex.py` 123–130, `cli.py` 251–259 | same data, three shapes |
+| D4 | the entry for cuadrilla's own `orch` MCP server: command, args, env | `claude.py` 372–381, `codex.py` 123–130, `cli.py` 251–259 | same data, three shapes |
 | D5 | fresh versus resumed session; `attach_command` | `claude.py` 353–356, 556–557; `codex.py` 111–112, 211–212 | differs only in data |
 | D6 | model and effort flags | `claude.py` 364–367; `codex.py` 119–122 | data (`--model`/`--effort` against `-m`/`-c model_reasoning_effort=`) |
 | D7 | capability wirings: argv and env | `claude.py` 368–369; `codex.py` 137–138 | identical; Codex drops `mcp_servers` silently |
@@ -199,7 +199,7 @@ Sources:
 - **Ids**:
   - session ids start with `ses`. Native ones are `ses_` followed by 12 hex digits and 14 alphanumerics. An id without `ses` fails with exit 1. **[observed, V2]** <https://github.com/anomalyco/opencode/blob/dev/packages/schema/src/session-id.ts>
   - `--session <id>` resumes an existing session. A missing one is **created with that id**, unless `--fork` is given: `--session ses_<26 hex>` created the session, and a second turn resumed it with its context. **[observed, V2]** <https://github.com/anomalyco/opencode/blob/dev/packages/cli/src/session-target.ts>
-  - So openfleet can choose the id up front, as it does with Claude's `--session-id`. A resumed id whose session was deleted silently starts an empty conversation.
+  - So cuadrilla can choose the id up front, as it does with Claude's `--session-id`. A resumed id whose session was deleted silently starts an empty conversation.
   - A session's `projectId` is the repository's root commit, and its `directory` is the realpath. **[observed, V2]**
 - **`--continue` and `--fork`**: `--continue` picks the newest top-level session of the exact directory. `--fork` copies a session first. **[unverified; seen in source]**
 - **Storage**:
@@ -278,7 +278,7 @@ Sources:
 ### 2.7 Working directory and worktrees
 
 - **Directory**: `opencode run` takes its directory from **`$PWD`**, falling back to the process's cwd: with the cwd in another directory and `PWD` in the repository, glob returned the repository's files. **[observed, V7]** A launcher that sets only the cwd must also set `PWD`.
-- **Worktrees**: `--worktree` makes opencode create a git worktree itself. openfleet must not use it. **[observed]**
+- **Worktrees**: `--worktree` makes opencode create a git worktree itself. cuadrilla must not use it. **[observed]**
 - **Outside the worktree**: V2 allows access outside the project by default (`external_directory`). **[documented]** <https://opencode.ai/docs/migrate-v1/>
 - **No sandbox**: opencode has no OS sandbox like Codex's.
 
@@ -498,7 +498,7 @@ class NewProvider:
 
 
 class Stream(kit.JsonLines):
-    def on_json(self, data: dict) -> list[Event]: ...  # map the CLI's events to openfleet's
+    def on_json(self, data: dict) -> list[Event]: ...  # map the CLI's events to cuadrilla's
 ```
 
 Plus:
@@ -552,7 +552,7 @@ opencode run --standalone --format json --session <ses_id> [--archived --title <
 ```
 
 - **`--standalone`**: the turn's environment and config apply only to its own server, and the user's shared service is neither used nor started.
-- **New session**: `<ses_id>` is chosen by openfleet (`ses_` and a random hex suffix; V2 confirmed it). `--archived` and `--title` are given only then. `--title` also avoids the hidden title call (2.8). `--archived` only marks the session; in 2.3.2 it still shows in `session list` (V18).
+- **New session**: `<ses_id>` is chosen by cuadrilla (`ses_` and a random hex suffix; V2 confirmed it). `--archived` and `--title` are given only then. `--title` also avoids the hidden title call (2.8). `--archived` only marks the session; in 2.3.2 it still shows in `session list` (V18).
 - **The turn's config file** is written as an `Invocation.private_files` entry, at the path the runner already gives as `ctx.mcp_config`, and named by `OPENCODE_CONFIG`. It holds:
   - `instructions`: the absolute path of a per-turn file in the scratch directory holding the role prompt and attribution. **Role prompt: every turn**, after the project's `AGENTS.md`.
   - `policies`, from the loadout (4.2). The `permissions` go into `OPENCODE_CONFIG_CONTENT` instead, because project config ranks above the `OPENCODE_CONFIG` file and below `OPENCODE_CONFIG_CONTENT` (V5); every deny is also backed by a `tool.use` or `mcp.use` policy.
@@ -565,7 +565,7 @@ opencode run --standalone --format json --session <ses_id> [--archived --title <
 | key | opencode |
 |---|---|
 | `tools` | Claude tool names map to actions: `Bash`→`shell`; `Read`→`read`; `Edit`/`Write`/`MultiEdit`/`NotebookEdit`→`edit`; `Glob`→`glob`; `Grep`→`grep`; `WebFetch`→`webfetch`; `WebSearch`→`websearch`; `Task`/`Agent`→`subagent`; `Skill`→`skill`. A built-in action that no listed tool covers gets a `deny` rule and a `tool.use` deny policy. `default` denies nothing extra; `none` denies every built-in action. `ToolSearch` and unknown names are ignored, with a note. With `opencode_user_config = true` a list without `Skill` does not deny `skill` (`none` still does) |
-| always | `question` denied (nobody answers). The `opencode` namespace tools that create, move or remove worktrees and sessions are denied (openfleet owns both): `opencode_session_move`, `opencode_session_rename`, `opencode_worktree_create`, `opencode_worktree_list`, `opencode_worktree_remove` (V6; `worktree_remove` also uses the `edit` permission). `external_directory` denied except the turn's `writable_dirs` (the shared `.git`) |
+| always | `question` denied (nobody answers). The `opencode` namespace tools that create, move or remove worktrees and sessions are denied (cuadrilla owns both): `opencode_session_move`, `opencode_session_rename`, `opencode_worktree_create`, `opencode_worktree_list`, `opencode_worktree_remove` (V6; `worktree_remove` also uses the `edit` permission). `external_directory` denied except the turn's `writable_dirs` (the shared `.git`) |
 | `mcp` | `strict`: policies `mcp.use` `deny *`, then `allow` for the `orch` MCP server and each turn server. `inherit`: no policy |
 | `opencode_user_config` | `true` (default, 2026-11-19): the global config is left alone whatever `setting_sources` says: no `XDG_CONFIG_HOME` move, no wrapper, no `plugin.use` deny, and no skill deny from `slash_commands` nor from a `tools` list without `Skill` (but `none`, which still denies `skill`). `false`: `tools`, `setting_sources` and `slash_commands` decide, as in their rows. A project's own files can only set `false` |
 | `setting_sources` | without `project`: `OPENCODE_DISABLE_PROJECT_CONFIG=1`. This also drops project `AGENTS.md`, unlike Claude, where `project` keeps `CLAUDE.md`. Without `user` (and `opencode_user_config = false`): policies `plugin.use` `deny *`, as before, and the global config is moved away: `XDG_CONFIG_HOME` points at a temporary config home of the turn, and the turn config's `"shell"` is a wrapper that gives the agent's commands the user's own value back; MCP servers get it through their `environment` (Q9, 4.6). With `user`: the global config is left alone: no `XDG_CONFIG_HOME` move, no wrapper, and the agent's commands run in the user's shell |
@@ -596,7 +596,7 @@ opencode run --standalone --format json --session <ses_id> [--archived --title <
 | permission modes | `default` (the default): no `--auto`, so every `ask` is rejected and the turn goes on. `auto`: `--auto`. Other values are refused when set |
 | model and effort | `--model <model>#<effort>`. Effort without a model: ignored, with `Invocation.notes`. A model that already contains `#` keeps its own variant. `efforts = ("low", "medium", "high", "max")` as offered names; a model may reject one (the turn fails with opencode's error) |
 | model list | `opencode models` through `kit.run_cli`, with `OPENCODE_DISABLE_MODELS_FETCH=1`: plain lines, credentialed providers only, no variants (V10) |
-| sessions | openfleet's own `ses_` id; resume with the same `--session`. A lost session restarts empty instead of failing: a listed limit |
+| sessions | cuadrilla's own `ses_` id; resume with the same `--session`. A lost session restarts empty instead of failing: a listed limit |
 | compaction | no `compact_prompt` in the first version, so the provider cannot compact. opencode compacts on its own; this is not reported (V13). V13 showed a way to offer it after all (4.6) |
 | context size | from the last `step_finish` of the turn: `input + cache.read + cache.write` (confirmed by V8). No window, so `reports_context = True` with no `windows` |
 | structured answers | `kit.schema_in_prompt`. The stream's `finish()` sets `structured` from `kit.extract_json` of the last text |
@@ -613,14 +613,14 @@ opencode run --standalone --format json --session <ses_id> [--archived --title <
 - **No Claude in Chrome.** The capability is skipped with a note.
 - **No `memory`.**
 - **The answer schema is asked for, not enforced.** An answer that is not JSON leaves `structured` empty, and a lead gets the text.
-- **The Compact button and `openfleet compact` refuse an opencode agent** in the first version (4.6 has a way to offer it). opencode's own compaction runs unseen, and the context gauge may drop without a log line.
+- **The Compact button and `cuadrilla compact` refuse an opencode agent** in the first version (4.6 has a way to offer it). opencode's own compaction runs unseen, and the context gauge may drop without a log line.
 - **No context window in the gauge.**
 - **Costs may show `$0.00` for subscription sign-ins**, and per-turn costs miss opencode's hidden title and compaction calls.
 - **No OS sandbox.** The agent's shell can write outside its worktree. Only opencode's own tools are held back.
 - **Agent commands run in bash, not the user's shell** (for example zsh), when the global config is moved away, that is when `opencode_user_config` is `false` and `setting_sources` lacks `user` (4.2): the `shell` wrapper `exec`s bash. With `user`, the user's global `opencode.json` applies and the commands run in the user's shell.
 - **Sessions are stored in the user's opencode database**, marked archived but still listed by `opencode session list` (V18), and visible in opencode's own UI.
 - **A lost session restarts empty** instead of failing.
-- **`openfleet chat` stays Claude only.**
+- **`cuadrilla chat` stays Claude only.**
 
 ### 4.6 What the live checks change in the adapter
 
@@ -707,7 +707,7 @@ Phases 1–4 are merged, 5a is done, and 5b–5d are built.
 
 **Not verified**:
 - cost under a subscription sign-in (needs a browser sign-in);
-- a long wait of openfleet's real `orch` MCP server (the smoke check called it briefly; a fake MCP server covered the long wait);
+- a long wait of cuadrilla's real `orch` MCP server (the smoke check called it briefly; a fake MCP server covered the long wait);
 - `retry` and `reasoning` events (none occurred; `--thinking` not tried);
 - `opencode models` with the network actually cut (V10);
 - SIGKILL instead of SIGTERM (V16);
@@ -718,14 +718,14 @@ Phases 1–4 are merged, 5a is done, and 5b–5d are built.
 - the spend after the last `opencode stats` reading is an estimate.
 
 **The smoke check of the built adapter**, on opencode 2.3.2 (`opencode v2.3.2`):
-- a worker turn, a lead turn with openfleet's own `orch` MCP server, and a turn that probed the role prompt;
-- confirmed: the command line, `ses_` ids, `--archived --title`, `PWD`, the turn config and its `instructions`, the `shell` wrapper and the placeholder `AGENTS.md` (accepted without warnings), the wrapper restoring the user's `XDG_CONFIG_HOME` in bash, the placeholder keeping `~/.claude/CLAUDE.md` out, the role prompt and the attribution reaching the model together with the project's `AGENTS.md`, the stream shapes, usage, cost and context, the `orch` MCP server starting with its environment and called through Code Mode (`await tools.orch.list_agents()`), `--version`, `models --standalone` with fetching off, `auth list --standalone --format json` printing `[]` with exit 0 when only a config file holds a key, and `openfleet providers` listing opencode as a usable `unknown`;
+- a worker turn, a lead turn with cuadrilla's own `orch` MCP server, and a turn that probed the role prompt;
+- confirmed: the command line, `ses_` ids, `--archived --title`, `PWD`, the turn config and its `instructions`, the `shell` wrapper and the placeholder `AGENTS.md` (accepted without warnings), the wrapper restoring the user's `XDG_CONFIG_HOME` in bash, the placeholder keeping `~/.claude/CLAUDE.md` out, the role prompt and the attribution reaching the model together with the project's `AGENTS.md`, the stream shapes, usage, cost and context, the `orch` MCP server starting with its environment and called through Code Mode (`await tools.orch.list_agents()`), `--version`, `models --standalone` with fetching off, `auth list --standalone --format json` printing `[]` with exit 0 when only a config file holds a key, and `cuadrilla providers` listing opencode as a usable `unknown`;
 - it led to three changes: the model list depended on the asking process's directory (now asked in a fixed one), the Code Mode tool names come from the call's metadata (`state.metadata.metadata.toolCalls`), and the automatic compaction threshold is no longer shown for a provider that cannot compact;
 - not verified: `update: "disable"`, the order of the instruction sources, the cost of a subscription sign-in, a login from `opencode auth login` while the global config is moved away; and, since the settings moved after the check, that `OPENCODE_CONFIG_CONTENT`'s `shell` and MCP servers win over a project's and that `{env:NAME}` is substituted there (both seen in source; the repeat below observed them).
 
 **The repeat of the smoke check**, on opencode 2.3.2, with the `shell`, the MCP servers, the `instructions` and `update` in `OPENCODE_CONFIG_CONTENT`:
 - confirmed: the config accepted without warnings, the `shell` wrapper, the role prompt, the `orch` MCP server started from the content with its `{env:NAME}` values resolved, the Code Mode tool name from the call's metadata, the config home removed at the turn's end (as that head did), and the same model list inside and outside a project;
-- with a hostile project `opencode.json`: the wrapper kept; openfleet's `orch` MCP server kept, replaced whole with no deep merge (the project's extra `environment` variable did not reach it); the project's extra server not started under strict MCP; the project's `instructions` added before openfleet's, not replacing them; `webfetch` still denied (the project's allow, then openfleet's deny: the last rule wins);
+- with a hostile project `opencode.json`: the wrapper kept; cuadrilla's `orch` MCP server kept, replaced whole with no deep merge (the project's extra `environment` variable did not reach it); the project's extra server not started under strict MCP; the project's `instructions` added before cuadrilla's, not replacing them; `webfetch` still denied (the project's allow, then cuadrilla's deny: the last rule wins);
 - it found one defect: the instructions file and the placeholder `AGENTS.md` lay under the run's directory, so their paths changed every turn, and opencode put an "Instructions updated" system message with the whole role prompt into the resumed session before each turn (about 5.4 KB, about 1.55k uncached input tokens a turn, and the copies stay). Now both are at stable per-agent paths and written only when their content changes (see "Deviations");
 - still not verified: whether the policies hold against a project's `agent.<name>.permission` rules; whether a project's `.opencode/` custom tools fall under the `plugin.use` deny; `update: "disable"`; the cost of a subscription sign-in; a login from `opencode auth login` while the global config is moved away; and that the stable paths stop the re-sending (a live check: two resumed turns of one agent, then the session's export, which should hold no "Instructions updated" message after the first turn).
 
@@ -733,12 +733,12 @@ Phases 1–4 are merged, 5a is done, and 5b–5d are built.
 - `carries_mcp_servers = False` (4.3): the mark of Q8 does not exist yet, so added MCP servers are not carried, as for Codex; the translation is built and tested. Also to be solved before they are carried: only a value that the CLI's environment holds as well becomes `{env:NAME}`; any other literal of an added server's `env` or a remote server's `headers` would be copied into `OPENCODE_CONFIG_CONTENT`, an environment variable every agent command inherits. No secret is there today, because the only server it carries is the `orch` MCP server.
 - An empty `auth list` leaves opencode usable as `unknown`, not `not_logged_in` (4.6, item 12): a key in a config file is not listed, and the free models need no login.
 - Without `user`, the moved config home holds a one-line global `AGENTS.md`, so that opencode's fallback to `~/.claude/CLAUDE.md` [documented] does not apply.
-- The role prompt's file, the moved config home with its `AGENTS.md`, and the `shell` wrapper are per agent, not per turn: at stable paths in openfleet's private directory (`run/private/agents/<agent-id>/` under `ORCH_HOME`, 0700), each written only when its content differs, so a resumed session is not given the role prompt again (the repeat of the smoke check). They stay from turn to turn, with whatever opencode writes into the config home, and are removed when the agent is deleted.
+- The role prompt's file, the moved config home with its `AGENTS.md`, and the `shell` wrapper are per agent, not per turn: at stable paths in cuadrilla's private directory (`run/private/agents/<agent-id>/` under `ORCH_HOME`, 0700), each written only when its content differs, so a resumed session is not given the role prompt again (the repeat of the smoke check). They stay from turn to turn, with whatever opencode writes into the config home, and are removed when the agent is deleted.
 - The `shell`, the MCP servers (each entry in full), the `instructions` and `update` are in `OPENCODE_CONFIG_CONTENT`, not the `OPENCODE_CONFIG` file, which keeps only the policies (4.1).
-- `opencode models` and `auth list` run with `--standalone`; the model list in a private directory of openfleet's (`run/private/opencode-models` under `ORCH_HOME`, 0700), outside any project: not the shared temporary directory, where another account could put an `opencode.json` or `.opencode/` that opencode would load as project config.
+- `opencode models` and `auth list` run with `--standalone`; the model list in a private directory of cuadrilla's (`run/private/opencode-models` under `ORCH_HOME`, 0700), outside any project: not the shared temporary directory, where another account could put an `opencode.json` or `.opencode/` that opencode would load as project config.
 - The `orch` MCP server's `timeout.execution` is one hour (3,600,000 ms), as Codex's tool timeout.
 - A local MCP server gets `$HOME/.config` as `XDG_CONFIG_HOME` when the user's was unset.
-- A turn ended by a signal that openfleet did not send fails with `stopped: …`; one stopped by `openfleet stop` ends `stopped`, as for the other providers.
+- A turn ended by a signal that cuadrilla did not send fails with `stopped: …`; one stopped by `cuadrilla stop` ends `stopped`, as for the other providers.
 
 **Open points**:
 - The `orch` MCP server runs as `python -m agentd.mcp_server` with the agent's directory as its working directory, which puts that directory first on `sys.path`: a repository with a top-level `agentd` package of its own would be loaded in its place by a lead without a worktree. This holds for every provider.
@@ -852,7 +852,7 @@ A Gemini CLI provider would take the same phases and sizes, but without an enfor
 
 **Gaps a user would notice (agy) compared with Claude Code**:
 - **Structured answers**: these do work; the schema is enforced.
-- **Not available**: `chrome`, `memory`, and compaction (no headless compact, no compaction event; `openfleet compact` refuses).
+- **Not available**: `chrome`, `memory`, and compaction (no headless compact, no compaction event; `cuadrilla compact` refuses).
 - **Cost**: not reported. Tokens only, so costs show as unknown.
 - **Per-role tool restriction**: not possible. Only global rules exist; per turn there are only `--mode` and `--sandbox`.
 - **Denied tools**: a denied tool does not fail the turn (soft-deny, exit 0).
@@ -877,8 +877,8 @@ A Gemini CLI provider would take the same phases and sizes, but without an enfor
 ### 6.5 Recommendation and outcome
 
 - **Outcome: no Google integration now** (6.7). Neither `agy -p` nor Gemini CLI gets a provider, not even with an API key or an enterprise plan.
-- **ACP is the only possible route, and the written answer comes first.** Google's page "Other editors (ACP)" offers `agy acp` to third-party editors, "so any editor can run it". **[documented]** <https://antigravity.google/docs/ide/extensions/acp/> That is why the roadmap's generic provider ([ACP as a generic provider](../ROADMAP.md#acp-as-a-generic-provider)) is the only route. It is not confirmed for openfleet, for two reasons: openfleet is not an editor, and its agents run unattended; and §6 of the terms is general (third-party software accessing the service, 6.4). Hence the condition of A5.
-- **The research's recommendation** was the same in substance: integrate no Google harness now, because with a personal Google login, openfleet running `agy` is what the FAQ calls unsupported and the terms call grounds for suspension; prefer Antigravity CLI to Gemini CLI, which is closed to consumers and kept for enterprise; reconsider through ACP.
+- **ACP is the only possible route, and the written answer comes first.** Google's page "Other editors (ACP)" offers `agy acp` to third-party editors, "so any editor can run it". **[documented]** <https://antigravity.google/docs/ide/extensions/acp/> That is why the roadmap's generic provider ([ACP as a generic provider](../ROADMAP.md#acp-as-a-generic-provider)) is the only route. It is not confirmed for cuadrilla, for two reasons: cuadrilla is not an editor, and its agents run unattended; and §6 of the terms is general (third-party software accessing the service, 6.4). Hence the condition of A5.
+- **The research's recommendation** was the same in substance: integrate no Google harness now, because with a personal Google login, cuadrilla running `agy` is what the FAQ calls unsupported and the terms call grounds for suspension; prefer Antigravity CLI to Gemini CLI, which is closed to consumers and kept for enterprise; reconsider through ACP.
 
 ### 6.6 Proposed live checks (none run)
 

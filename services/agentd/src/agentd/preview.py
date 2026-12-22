@@ -19,16 +19,16 @@ import hmac
 import os
 from urllib.parse import quote
 
-from . import config
 from .models import Agent
 from .providers.base import Wiring
 
 URL_ENV = "OPENFLEET_BROWSER_URL"
 SECRET_ENV = "OPENFLEET_BROWSER_SECRET"
 SERVER = "preview"  # the tools are mcp__preview__<tool> in a turn
-# X-Openfleet-Agent and X-Openfleet-Worktree, as the app reads them (case doesn't matter).
-AGENT_HEADER = f"X-{config.PROJECT_NAME.capitalize()}-Agent"
-WORKTREE_HEADER = f"X-{config.PROJECT_NAME.capitalize()}-Worktree"
+# As the app reads them (case doesn't matter). Internal names: they keep the project's former
+# name through a rename (docs/adr/0004-working-name.md).
+AGENT_HEADER = "X-Openfleet-Agent"
+WORKTREE_HEADER = "X-Openfleet-Worktree"
 
 NO_DESKTOP = (
     "needs the desktop app: only a service it started has its browser tools"

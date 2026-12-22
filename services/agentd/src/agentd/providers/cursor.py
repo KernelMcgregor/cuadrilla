@@ -1,6 +1,6 @@
 """Cursor's CLI in headless mode: `cursor-agent -p --output-format stream-json`.
 
-The installer links the CLI as `agent` and as `cursor-agent`. openfleet runs the second name:
+The installer links the CLI as `agent` and as `cursor-agent`. cuadrilla runs the second name:
 the Grok Build CLI (`grok`, which Cursor's own site points to since the end of 2026) installs an
 `agent` as well, with other options. `min_version` keeps that CLI out (its versions are 2.x,
 Cursor's are dates).
@@ -11,7 +11,7 @@ configuration folder of its own (CURSOR_CONFIG_DIR, in config.agent_files_dir):
 - `cli-config.json`: the user's own settings with the turn's permissions on top, written for
   the turn and removed with it (the CLI keeps the account's name and email there).
 - `chats`: a link to the user's, where the CLI keeps its chats, so `cursor-agent --resume`
-  finds them outside openfleet too.
+  finds them outside cuadrilla too.
 
 The login is not in that folder (the macOS keychain, else `auth.json` elsewhere). The `orch` MCP
 server comes as a local plugin (`--plugin-dir`): a plugin's server starts without the approval

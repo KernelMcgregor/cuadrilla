@@ -17,11 +17,11 @@ a role with `lead: true`: the orchestrator and the project leads.
 
 Every agent gets the `orch` MCP server. An agent whose role is not a lead role sees only its
 three messaging tools (`post_message`, `read_inbox`, `list_team`) and `memory_read`, and its
-provider allows only those; so does an agent the server cannot find. The CLI of each agent, and `openfleet chat`, start it
+provider allows only those; so does an agent the server cannot find. The CLI of each agent, and `cuadrilla chat`, start it
 as `<python> -m agentd.mcp_server` with the tool's own Python, never through the command
-(`openfleet mcp serve` runs the same server by hand; there is no need to). An agent's own id reaches the server in
+(`cuadrilla mcp serve` runs the same server by hand; there is no need to). An agent's own id reaches the server in
 `ORCH_AGENT_ID`: agents it starts become its children, and a project lead is confined to its
-own project. The orchestrator (and the interactive `openfleet chat` session, which has no agent id)
+own project. The orchestrator (and the interactive `cuadrilla chat` session, which has no agent id)
 can act on every project.
 
 | tool | purpose |
@@ -60,7 +60,7 @@ Replies are kept short: results and logs are cut to a budget, and say how to rea
 (`result_offset`, `event_id`, the `result_file` path in `get_agent`).
 
 `dispatch_board`, `add_project`, `ask_project_lead` and `set_project_provider` are listed only
-to the top-level orchestrator and the interactive `openfleet chat` session; other lead agents do
+to the top-level orchestrator and the interactive `cuadrilla chat` session; other lead agents do
 not see them, so their descriptions cost them nothing per turn. A provider named in
 `spawn_agent` or `ask_project_lead` that is not available here is refused, naming the available
 ones. When the role's or the project's provider is not available, the agent runs on the first
@@ -75,13 +75,13 @@ commits) and `set_project_provider` (existing agents on another provider) always
 
 `capabilities` in `spawn_agent` and `send_message` changes the agent's own setting of
 [capabilities](capabilities.md), comma-separated: `"chrome"` turns one on, `"-chrome"` off; an
-MCP server added in openfleet is named `mcp:<name>` (`"mcp:docs-db"`, [mcp.md](mcp.md)).
+MCP server added in cuadrilla is named `mcp:<name>` (`"mcp:docs-db"`, [mcp.md](mcp.md)).
 Unset, the configured levels apply. In `send_message` the change is made before the message is
 queued and stays for the agent's later turns; a refused change queues nothing. An agent can
 turn on only a capability that its own next turn has, and not one that the target's own setting
-turned off; the orchestrator and `openfleet chat` can give any, turning one off is always
+turned off; the orchestrator and `cuadrilla chat` can give any, turning one off is always
 allowed (removing an off is not, at any level, for agents other than the orchestrator), and
-nobody turns on one that the agent's role turns off. A `openfleet` command run in
+nobody turns on one that the agent's role turns off. A `cuadrilla` command run in
 an agent's turn follows the same rules
 ([capabilities.md](capabilities.md#giving-capabilities-from-agents)). A capability
 that the agent's provider does not support is kept and skipped in its turns; `spawn_agent`'s
@@ -180,7 +180,7 @@ An agent without memory gets no section. Memory that cannot be read leaves the s
 with a note in the agent's log, and the turn goes on.
 
 Each turn records which entries its section listed, so you can check what an agent was told:
-`openfleet memory --agent AGENT`, or **About** in the agent view
+`cuadrilla memory --agent AGENT`, or **About** in the agent view
 ([usage.md](usage.md#memory)).
 
 #### In plain Claude Code
@@ -204,7 +204,7 @@ Claude Code itself gives no order between user and project instructions, so the 
 written into the rules file, and the session follows it as an instruction, not as code. Claude
 agents don't read the rules file: each turn leaves it out with `claudeMdExcludes` in its
 `--settings`, because the agent's Memory section already lists the same entries, in that
-order. `openfleet chat` is your own session, so it keeps the file. A link that cannot be written
+order. `cuadrilla chat` is your own session, so it keeps the file. A link that cannot be written
 leaves the memory written and the session without the import.
 
 ### Writing memory
@@ -299,8 +299,8 @@ proposes nothing.
 - An agent runs one turn at a time. Messages run in the order they were sent; a waiting
   notification turn comes after the messages that are ready to run.
 - `get_agent` shows the waiting turns in `queue`; every view shows the number of working
-  descendants in `children_running`. `openfleet status` lists the queue with run ids.
-- A queued message can be edited or withdrawn until it starts (`openfleet edit`, `openfleet withdraw`,
+  descendants in `children_running`. `cuadrilla status` lists the queue with run ids.
+- A queued message can be edited or withdrawn until it starts (`cuadrilla edit`, `cuadrilla withdraw`,
   `withdraw_message`, the dashboard's **Queued** list). Through `withdraw_message` an agent
   can change only the messages it sent itself.
 
@@ -352,14 +352,14 @@ running.
   requested from the command line or the dashboard is not.
 - `notify: "each"` (default) reports each agent as soon as it is done; `notify: "all"` only
   once every agent the parent sent work to is done. The `next` field of the reply says whether
-  the caller will be woken. The interactive `openfleet chat` session never is: it uses
+  the caller will be woken. The interactive `cuadrilla chat` session never is: it uses
   `wait_for_agents`.
 - The notification text is written when its turn starts, after a short delay
   (`ORCH_NOTIFY_DELAY`, 5 seconds by default), so results that arrive together share one turn.
   If by then there is nothing to report, or the turn never starts (stopped, runner gone), it is
   deleted without a trace. If a notification turn fails, its results come with the next
   notification (there is no automatic retry); until then `wait_for_agents` returns them.
-- Only the end of a turn triggers a notification, never waiting (`openfleet wait`,
+- Only the end of a turn triggers a notification, never waiting (`cuadrilla wait`,
   `wait_for_agents`). A stopped agent stays silent until its next real finish.
 - Each result reaches the parent once: what `wait_for_agents` returned does not come again in
   a notification, and `wait_for_agents` marks a result already received in a notification as
@@ -391,19 +391,19 @@ within their state; a new item, and an item that changes state, goes to the end.
   move by drag or keyboard, a selection is dispatched to the leads, each card shows its
   agent's status and its branch's git state, and an item whose branch is merged moves to
   `done` by itself. See [board.md](board.md).
-- On the command line: `openfleet board`, `openfleet board add`, `openfleet board edit`, `openfleet board move`,
-  `openfleet board rm`.
-- Deleting an item (`delete_board_item`, `openfleet board rm`, **Delete** in its detail on the
+- On the command line: `cuadrilla board`, `cuadrilla board add`, `cuadrilla board edit`, `cuadrilla board move`,
+  `cuadrilla board rm`.
+- Deleting an item (`delete_board_item`, `cuadrilla board rm`, **Delete** in its detail on the
   dashboard) removes it for good, with its history, its source and its decision links; the
   decisions stay. Removing a project deletes all of its items.
 
 ```sh
-openfleet board add -p my-app "Password reset" -d "Email link, expires in 1 hour" --state ready
-openfleet board -p my-app
-openfleet board dispatch -p my-app
+cuadrilla board add -p my-app "Password reset" -d "Email link, expires in 1 hour" --state ready
+cuadrilla board -p my-app
+cuadrilla board dispatch -p my-app
 ```
 
-**Dispatch** (`openfleet board dispatch -p <project>`, or the dashboard after a confirmation) sends
+**Dispatch** (`cuadrilla board dispatch -p <project>`, or the dashboard after a confirmation) sends
 all of the project's `ready` items to its lead in one message, as if you had written it: each
 item's id, title and description, and the request to keep their states up to date with
 `update_board_item`. The items move to `in_progress`, linked to the lead, so a second dispatch
@@ -417,7 +417,7 @@ The headless orchestrator and the project leads record what needs the owner's de
 at most 6 short options, one recommendation. They continue with whatever does not depend on
 the answer, and close a decision that has become moot with `withdraw_decision(decision_id)`
 (only while open). An agent withdraws its own decisions, a lead also those of the other agents
-in its project, and the top-level orchestrator (and the interactive `openfleet chat` session)
+in its project, and the top-level orchestrator (and the interactive `cuadrilla chat` session)
 any. A decision withdrawn by anyone other than its agent notes who did it, and the agent gets
 a message (`Decision #12 — <question>` and `Withdrawn by <who>: no answer will come.`) unless
 it is archived. The interactive session asks you directly instead of recording decisions.
@@ -457,10 +457,10 @@ recommendation, age; a card shows each question with an answer field of its own,
 fill that field in, and one button sends them all); on the command line:
 
 ```sh
-openfleet decisions            # open decisions; --all includes closed ones
-openfleet decide 12 2          # option 2
-openfleet decide 12 "Use Postgres"
-openfleet decide 13 2 8080     # a card of two questions: one answer each, in order
+cuadrilla decisions            # open decisions; --all includes closed ones
+cuadrilla decide 12 2          # option 2
+cuadrilla decide 12 "Use Postgres"
+cuadrilla decide 13 2 8080     # a card of two questions: one answer each, in order
 ```
 
 Each open decision the service lists (`/api/decisions` and the live state) also says what
@@ -479,7 +479,7 @@ waiting decision also triggers a desktop notification (see
 [configuration.md](configuration.md#desktop-notifications-desktop_notifications)).
 
 An agent started with `plan` asks for a plan review the same way: a decision whose options
-are `Approve`, `Approve with my edits` and `Keep planning`, answered with `openfleet decide`
+are `Approve`, `Approve with my edits` and `Keep planning`, answered with `cuadrilla decide`
 ([plans.md](plans.md)).
 
 ### Questions from a team
@@ -516,10 +516,10 @@ answer in `already_answered` and passes it on itself.
 
 ## Archiving
 
-An archived agent disappears from `openfleet ps`, the dashboard's list and `list_agents`; its
+An archived agent disappears from `cuadrilla ps`, the dashboard's list and `list_agents`; its
 record, turns, logs, branch and worktree are kept. The archive is shown by
-`openfleet ps --archived`, the dashboard's **Archive** entry and `list_agents(archived=true)`. An
-agent comes back with `openfleet restore`, **Restore** in the dashboard, `archive_agent(restore=true)`,
+`cuadrilla ps --archived`, the dashboard's **Archive** entry and `list_agents(archived=true)`. An
+agent comes back with `cuadrilla restore`, **Restore** in the dashboard, `archive_agent(restore=true)`,
 or any message to it (command line, dashboard, `send_message`, `ask_project_lead`, an answered
 decision).
 
@@ -532,10 +532,10 @@ decision).
 - **Automatic archiving** (`archive_after_hours`, default 24) archives only idle agents whose
   work is safe, whose parent has already received their result, and in whose worktree no other
   agent is working; never a lead or the orchestrator, and never on a git error or timeout.
-  There is no background process: the listings (the dashboard's polling, `openfleet ps`,
+  There is no background process: the listings (the dashboard's polling, `cuadrilla ps`,
   `list_agents`) run the check, at most every 5 minutes across processes and for at most about
   5 seconds per pass.
-- Permanent deletion (`openfleet rm`, or the dashboard's archive) is possible only for archived
+- Permanent deletion (`cuadrilla rm`, or the dashboard's archive) is possible only for archived
   agents and only by you; agents can archive but not delete.
 
 ## Context and compaction
@@ -553,7 +553,7 @@ context window.
 - **OpenCode:** the prompt size of the turn's last model step (input + cache read + cache
   write), without a window: the gauge shows the size alone, such as `120k ctx`.
 
-`openfleet ps`, `openfleet status`, `list_agents`, `get_agent` (`context` field) and the dashboard show
+`cuadrilla ps`, `cuadrilla status`, `list_agents`, `get_agent` (`context` field) and the dashboard show
 it, for example `780k/1M 78%`; above the automatic compaction threshold (or from 80% of the
 window when automatic compaction is off) in a warning colour. After a compaction the size is
 unknown until the next request and `compacted` is shown.
@@ -561,7 +561,7 @@ unknown until the next request and `compacted` is shown.
 ### Compaction
 
 ```sh
-openfleet compact fix-login-3f2a ["what the summary must keep"]
+cuadrilla compact fix-login-3f2a ["what the summary must keep"]
 ```
 
 The dashboard's **Compact** button does the same. A compaction is queued like a message and
@@ -577,7 +577,7 @@ runs the CLI's own compaction in the same session:
 The result is a short summary such as `compacted 91k -> 1k tokens`. A compaction is not the
 agent's answer: it is not delivered to the parent, wakes nobody, and does not change the
 agent's status, its last turn or what `{{result:<agent>}}` refers to. Its outcome is shown
-separately (`openfleet status`, `get_agent`'s `last_compaction`, the dashboard). A queued
+separately (`cuadrilla status`, `get_agent`'s `last_compaction`, the dashboard). A queued
 compaction can be withdrawn, not edited. Compaction can lose details from earlier in the
 conversation.
 
@@ -589,7 +589,7 @@ default summary; Codex takes no instructions.
 Claude Code also compacts on its own, even mid-turn, when the conversation nears the window
 (window − 33k tokens); the turn's `info` event and usage fields record it.
 
-An OpenCode agent cannot be compacted: the **Compact** button and `openfleet compact` refuse
+An OpenCode agent cannot be compacted: the **Compact** button and `cuadrilla compact` refuse
 it. opencode compacts on its own without reporting it, so its context size may drop without a
 line in the log.
 
@@ -605,7 +605,7 @@ agent's real answer.
 No compaction is queued after a compaction, after a failed or stopped turn, while one is
 already queued or running, or when the agent cannot be compacted. An agent whose provider
 cannot compact at all (OpenCode) has no threshold: `context` has no `compact_at` or
-`compact_paused`, and `openfleet status` and the dashboard show none. The log's `info` event
+`compact_paused`, and `cuadrilla status` and the dashboard show none. The log's `info` event
 records it (`automatic compaction: context 301k is above the threshold of 256k`), and
 `last_compaction` has `automatic: true`.
 
@@ -614,7 +614,7 @@ not by the CLI's own post-compaction figure: the compacting turn's own measureme
 one, otherwise the first request of the next turn (Claude), otherwise the size at the end of
 that next turn (Codex). If that is still above the threshold, automatic compaction pauses for
 the agent: an `info` event (`automatic compaction paused: …`) is written once, and the
-`context.compact_paused` field, `openfleet status` and the dashboard show it. A compaction that
+`context.compact_paused` field, `cuadrilla status` and the dashboard show it. A compaction that
 brings the size below the threshold, or a threshold above the measured size, lifts the pause.
 While no size has been measured since the last compaction, nothing is queued.
 
@@ -623,7 +623,7 @@ size is known, and runs the turn with the lowered limit. If the model does not c
 that turn, the compaction fails (`nothing was compacted`), the context stays above the
 threshold, and automatic compaction pauses for that agent as described above.
 
-If `openfleet stop`
+If `cuadrilla stop`
 arrives while a compaction is being queued, the turn becomes `stopped` and the compaction is
 withdrawn.
 
@@ -635,14 +635,14 @@ always, Claude in some cases), the sum of the session's earlier turns is subtrac
 inaccuracy: the tokens of a turn that failed or was stopped without a result are counted in
 the agent's next turn; the agent's total is correct. Codex reports no cost.
 
-`openfleet ps`, `openfleet status`, `list_agents` and `get_agent` (with the last 10 turns) and the
+`cuadrilla ps`, `cuadrilla status`, `list_agents` and `get_agent` (with the last 10 turns) and the
 dashboard show the figures. `model` and `effort` in these views are the values the next turn
 will use; the agent's own values appear in the detailed views as
 `model_override`/`effort_override`. The lists give per agent only `cost_usd` and a short
 `tokens` object (`in`, `out`, `cache_read`, `cache_write`).
 
-Spend over time (per project, day, agent, model or role) and budgets: `openfleet cost`,
-`openfleet budget` and the dashboard's **Cost** view ([usage.md](usage.md#cost-and-budgets),
+Spend over time (per project, day, agent, model or role) and budgets: `cuadrilla cost`,
+`cuadrilla budget` and the dashboard's **Cost** view ([usage.md](usage.md#cost-and-budgets),
 [configuration.md](configuration.md#budgets)).
 
 Per-turn files are in `~/.orchestrator/logs/run-<id>/`: the raw output stream, stderr,

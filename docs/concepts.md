@@ -21,13 +21,13 @@ you ── orchestrator (Maestro)
 The top-level agent, displayed as *Maestro*, agent id `orchestrator`. It belongs to no
 project and works through the `orch` MCP tools: it registers projects, briefs project leads
 and answers status questions. In the dashboard it is a headless agent like any other;
-`openfleet chat` is a separate interactive Claude Code session with the same tools and the same
+`cuadrilla chat` is a separate interactive Claude Code session with the same tools and the same
 state.
 
 ## Project lead
 
 One long-lived agent per project (role `lead`), created by the first message to it
-(`openfleet ask`, the dashboard's lead conversation, or the orchestrator's `ask_project_lead`). It
+(`cuadrilla ask`, the dashboard's lead conversation, or the orchestrator's `ask_project_lead`). It
 works in the project's main checkout, knows the codebase, splits work into tasks and starts
 its own agents. A lead is confined to its own project.
 
@@ -52,26 +52,26 @@ Every agent has a role, a Markdown prompt with a few settings:
 | `test-runner` | main checkout or a shared worktree, read-only | runs tests and reports the outcome (Haiku) |
 | `curator` | own or shared worktree | keeps the knowledge base in `.knowledge/` (Sonnet) |
 
-Roles with `lead: true` get the `orch` MCP tools and can start agents. `openfleet roles` lists the
+Roles with `lead: true` get the `orch` MCP tools and can start agents. `cuadrilla roles` lists the
 roles available; custom roles are Markdown files, described in
 [configuration.md](configuration.md#roles).
 
-An agent's system prompt is its role prompt plus two sections that openfleet adds, even when
+An agent's system prompt is its role prompt plus two sections that cuadrilla adds, even when
 the role file is your own: `Attribution` and `Context`. The `Context` section gives the agent's
 id, project, working directory and branch. The `Attribution` section tells the agent how to
 end each pull request description it writes: with
-`🤖 Generated with [openfleet](https://github.com/KernelMcgregor/openfleet) + [Claude Code](https://claude.com/claude-code)`,
+`🤖 Generated with [cuadrilla](https://github.com/KernelMcgregor/openfleet) + [Claude Code](https://claude.com/claude-code)`,
 `+ [Codex](https://github.com/openai/codex)` for a Codex agent, or `+ [OpenCode](https://opencode.ai)`
 for an OpenCode agent. It also tells the agent to add
-` via openfleet` after the name in a commit's `Co-Authored-By` trailer and to keep the email, for
-example `Co-Authored-By: <model> via openfleet <noreply@anthropic.com>` from Claude Code. A Codex
+` via cuadrilla` after the name in a commit's `Co-Authored-By` trailer and to keep the email, for
+example `Co-Authored-By: <model> via cuadrilla <noreply@anthropic.com>` from Claude Code. A Codex
 or OpenCode agent changes only a trailer it adds, and no agent invents a trailer or its email.
-openfleet has no GitHub App bot yet, so agents add no bot trailer; once it has one,
-`openfleet config bot-coauthor on` (off by default) adds a trailer that credits it to every
+cuadrilla has no GitHub App bot yet, so agents add no bot trailer; once it has one,
+`cuadrilla config bot-coauthor on` (off by default) adds a trailer that credits it to every
 commit message ([configuration.md](configuration.md#bot-co-author-bot_coauthor)). These rules override the
 attribution guidance of the agent's CLI, except where an organization's managed settings
-prescribe the attribution lines: then the agent uses exactly those lines, without the openfleet
-line, ` via openfleet` or the bot's trailer. The interactive `openfleet chat` session gets the
+prescribe the attribution lines: then the agent uses exactly those lines, without the cuadrilla
+line, ` via cuadrilla` or the bot's trailer. The interactive `cuadrilla chat` session gets the
 Claude Code rules too.
 
 ## Worktrees and branches
@@ -79,7 +79,7 @@ Claude Code rules too.
 An agent whose role works in a worktree gets `~/.orchestrator/worktrees/<project>/<agent-id>`
 on a new branch `orch/<agent-id>`, started from the project's base branch (or from another ref
 or agent's branch with `--base`). The base branch is the branch checked out when the project
-was registered (`openfleet project add`). Agent ids are the given name (or role) plus four hex
+was registered (`cuadrilla project add`). Agent ids are the given name (or role) plus four hex
 characters, e.g. `fix-login-3f2a`. An agent can also work in another agent's worktree
 (`--share`, for review, test or fix), or in the main checkout (`--no-worktree`).
 
@@ -91,7 +91,7 @@ A message to an agent starts a turn: one headless CLI invocation (`claude -p`, `
 that continues the agent's session (`claude --resume`, `codex exec resume`), so the agent
 keeps its conversation. An agent runs one turn at a time; further messages queue in order and
 can be edited or withdrawn until they start. Each turn has a run id (`run 12` in command
-output, `#12` in `openfleet status`), which commands such as `openfleet withdraw` take. Details:
+output, `#12` in `cuadrilla status`), which commands such as `cuadrilla withdraw` take. Details:
 [agents.md](agents.md#turns-and-the-queue).
 
 ## Results and notifications

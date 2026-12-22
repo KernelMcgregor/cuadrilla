@@ -93,7 +93,7 @@ function UpdateNotice() {
             void window.openfleet.release.open(release.url);
           }}
         >
-          openfleet {release.latest} is out
+          cuadrilla {release.latest} is out
         </a>
       </dd>
     </>
@@ -115,7 +115,7 @@ export function App() {
   const folder = useFolder();
   const name = folder?.name;
   useEffect(() => {
-    document.title = name === undefined ? "openfleet" : `${name} · openfleet`;
+    document.title = name === undefined ? "cuadrilla" : `${name} · cuadrilla`;
   }, [name]);
   if (folder === undefined) return null;
   if (folder === null) return <Welcome statusBar={<ServiceBar />} />;

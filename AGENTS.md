@@ -1,6 +1,6 @@
-# openfleet: notes for coding agents
+# cuadrilla: notes for coding agents
 
-openfleet (a working name) is an agent-first IDE: teams of coding agents (Claude Code, Codex,
+cuadrilla (a working name) is an agent-first IDE: teams of coding agents (Claude Code, Codex,
 OpenCode and more) that message each other, with Git, terminals, a browser preview and memory
 built around them. You open a folder; each chat is a task a team works on (ADR 0013). The code started from
 Spartito (see `NOTICE`); the sections from "The codebase" down describe that code as it is today.
@@ -40,7 +40,7 @@ If a request conflicts with the spec, stop and ask. If a decision changes the sp
 
 The service, `services/agentd`, runs Claude Code, Codex, OpenCode, Cursor, Gemini CLI and Antigravity CLI agents headless and in
 parallel, each in its own git worktree, steered through one orchestrator agent from a web
-dashboard or the command line. The command is `openfleet`, and the Python package is `agentd`
+dashboard or the command line. The command is `cuadrilla`, and the Python package is `agentd`
 (Python 3.14, uv). The product's name is `config.PROJECT_NAME`; what a rename touches is in
 `docs/adr/0004-working-name.md`.
 
@@ -51,7 +51,7 @@ paths in this file and in `.claude/` are relative to it. `apps/desktop/` and `pa
 are placeholders for now. `docs/`, `README.md` and `CHANGELOG.md` stay at the root.
 
 - `src/agentd/`: `cli.py` (the command), `mcp_server.py`, `web/` (dashboard), `gui/`
-  (`openfleet app`, menu bar), `service.py` (the `Orchestrator` facade), `core/` (operations
+  (`cuadrilla app`, menu bar), `service.py` (the `Orchestrator` facade), `core/` (operations
   behind it), `runner.py` (one turn per process), `store.py` (SQLite schema and queries),
   `providers/` (Claude, Codex, opencode, Cursor, Gemini CLI, Antigravity CLI), `roles/` (packaged role prompts).
 - Layers: interfaces > runner > core > domain > infra. The interfaces use only the facade
@@ -108,10 +108,10 @@ Owners working alone may still run `pnpm lint` and `pnpm test` from the root.
   reaches a real home (`tests/home_guard.py`); tests must not undo the suite's environment
   patches. Only children that inherit `os.environ` get the temporary home, and no child gets
   the refusal: a child given an environment of its own must be given `ORCH_HOME`.
-  Run the checkout's code with `uv run openfleet …` or `uv run python -m agentd …`, not
-  an installed `openfleet`.
-- Nothing visible on the desktop while testing. Do not run `openfleet app`, `openfleet menubar`,
-  `openfleet service install|uninstall` or `openfleet app install|uninstall` for real, and do
+  Run the checkout's code with `uv run cuadrilla …` or `uv run python -m agentd …`, not
+  an installed `cuadrilla`.
+- Nothing visible on the desktop while testing. Do not run `cuadrilla app`, `cuadrilla menubar`,
+  `cuadrilla service install|uninstall` or `cuadrilla app install|uninstall` for real, and do
   not open a browser or post notifications. The tests fake all of these.
 
 ## Documents
@@ -127,7 +127,7 @@ Owners working alone may still run `pnpm lint` and `pnpm test` from the root.
 - `docs/agents.md`: MCP tools, dependencies, notifications, decisions, compaction.
 - `docs/capabilities.md`: agent capabilities (Claude in Chrome), their levels and safety.
 - `docs/mcp.md`: MCP servers as capabilities: what works today, and the design of later phases.
-- `docs/desktop.md`: background service, notifications, `openfleet app`, launcher, menu bar.
+- `docs/desktop.md`: background service, notifications, `cuadrilla app`, launcher, menu bar.
 - `docs/board.md`: the task board.
 - `docs/plans.md`: plan review: plan mode, the required sections, the answers.
 - `docs/workflows.md`: workflow files: format, lookup, validation.

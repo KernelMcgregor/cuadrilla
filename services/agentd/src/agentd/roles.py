@@ -85,8 +85,8 @@ class SchemaError(Exception):
 
 class Credit(Protocol):
     """How a provider's agents credit its CLI (a provider's `credit`, providers/kit.py):
-    `link`, the CLI credited after openfleet in the closing line of a pull request
-    description, and `trailer_rule`, how a commit's Co-Authored-By trailer names openfleet
+    `link`, the CLI credited after cuadrilla in the closing line of a pull request
+    description, and `trailer_rule`, how a commit's Co-Authored-By trailer names cuadrilla
     (`{project}`: the project's name)."""
 
     link: str

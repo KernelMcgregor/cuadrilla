@@ -1,4 +1,4 @@
-"""`openfleet --version`, `openfleet version [--check]` and `openfleet upgrade` (core/upgrade.py).
+"""`cuadrilla --version`, `cuadrilla version [--check]` and `cuadrilla upgrade` (core/upgrade.py).
 
 No test uses the real network: the check asks a fake GitHub API on 127.0.0.1, and an autouse
 fixture records and refuses, at the socket level, every attempt to reach anything but this
@@ -39,7 +39,7 @@ from agentd.service import Orchestrator
 from agentd.web import serve
 from agentd.web.app import app
 
-CHECKOUT = "/home/dev/src/openfleet"
+CHECKOUT = "/home/dev/src/cuadrilla"
 REAL_OPENER = upgrade.OPENER  # the module's own, before a fixture replaces it
 LOCAL_NAMES = {None, "", "localhost", b"localhost"}
 
@@ -140,14 +140,14 @@ def fake_install(
         listed = ", ".join(f'"{e}"' for e in extras)
         receipt.write_text(
             f'[tool]\nrequirements = [{{ name = "agentd", extras = [{listed}] }}]\n'
-            'entrypoints = [{ name = "openfleet", install-path = "/x/bin/openfleet" }]\n'
+            'entrypoints = [{ name = "cuadrilla", install-path = "/x/bin/cuadrilla" }]\n'
         )
 
 
 def test_dash_dash_version_prints_the_version_and_exits() -> None:
     result = invoke("--version")
     assert result.exit_code == 0
-    assert result.stdout == f"openfleet {__version__}\n"
+    assert result.stdout == f"cuadrilla {__version__}\n"
 
 
 def test_version_names_an_editable_checkout_with_its_directory(
@@ -156,7 +156,7 @@ def test_version_names_an_editable_checkout_with_its_directory(
     fake_install(monkeypatch, env_dir, EDITABLE, ["app", "menubar"])
     result = invoke("version")
     assert result.exit_code == 0
-    assert result.stdout == (f"openfleet {__version__}\ninstall: editable checkout ({CHECKOUT})\n")
+    assert result.stdout == (f"cuadrilla {__version__}\ninstall: editable checkout ({CHECKOUT})\n")
 
 
 @pytest.mark.parametrize(
@@ -168,7 +168,7 @@ def test_version_names_an_installed_package(
     fake_install(monkeypatch, env_dir, None, extras)
     result = invoke("version")
     assert result.exit_code == 0
-    assert result.stdout == f"openfleet {__version__}\ninstall: installed package{shown}\n"
+    assert result.stdout == f"cuadrilla {__version__}\ninstall: installed package{shown}\n"
 
 
 def test_version_opens_no_database() -> None:
@@ -213,17 +213,17 @@ def test_the_settings_show_the_version_as_text() -> None:
         + source
         + (
             "\nprocess.stdout.write(JSON.stringify(["
-            "dump(versionBox({project_name: 'openfleet', version: '0.2.0<b>'})),"
+            "dump(versionBox({project_name: 'cuadrilla', version: '0.2.0<b>'})),"
             " dump(versionBox({}))]));"
         )
     )
     shown, unknown = run_node(code)
     assert shown["children"][0]["text"] == "Version"
     assert shown["children"][1]["text"] == (
-        f"openfleet 0.2.0<b>. `{config.CLI_NAME} version --check` asks GitHub for a newer release;"
+        f"cuadrilla 0.2.0<b>. `{config.CLI_NAME} version --check` asks GitHub for a newer release;"
         f" `{config.CLI_NAME} upgrade` prepares an upgrade. Nothing checks on its own."
     )
-    assert unknown["children"][1]["text"].startswith("openfleet unknown.")
+    assert unknown["children"][1]["text"].startswith("cuadrilla unknown.")
 
 
 # -- the check -----------------------------------------------------------------------------------
@@ -273,7 +273,7 @@ class FakeApi:
         body = json.dumps(
             {
                 "tag_name": tag,
-                "name": f"openfleet {tag}",
+                "name": f"cuadrilla {tag}",
                 "html_url": page or f"{RELEASES}/tag/{tag}",
                 "draft": False,
                 "prerelease": False,
@@ -317,13 +317,13 @@ def test_the_opener_follows_no_redirect() -> None:
     ("latest", "status", "line"),
     [
         ("v0.2.0", "newer", "a newer release is out: 0.2.0 (installed: 0.1.0), at"
-         f" {RELEASES}/tag/v0.2.0; `openfleet upgrade` prepares the upgrade"),
+         f" {RELEASES}/tag/v0.2.0; `cuadrilla upgrade` prepares the upgrade"),
         ("0.2.0", "newer", "a newer release is out: 0.2.0 (installed: 0.1.0), at"
-         f" {RELEASES}/tag/0.2.0; `openfleet upgrade` prepares the upgrade"),
+         f" {RELEASES}/tag/0.2.0; `cuadrilla upgrade` prepares the upgrade"),
         ("v0.1.0", "current", "up to date: 0.1.0 is the latest release"),
         ("v0.0.9", "ahead", "0.1.0 is newer than the latest release (0.0.9)"),
         ("v0.1.0.post1", "newer", "a newer release is out: 0.1.0.post1 (installed: 0.1.0), at"
-         f" {RELEASES}/tag/v0.1.0.post1; `openfleet upgrade` prepares the upgrade"),
+         f" {RELEASES}/tag/v0.1.0.post1; `cuadrilla upgrade` prepares the upgrade"),
         ("0.1.0+local.7", "current", "up to date: 0.1.0 is the latest release"),
     ],
 )  # fmt: skip
@@ -363,7 +363,7 @@ def test_the_check_gives_the_release_page(index: FakeApi) -> None:
 
 
 @pytest.mark.parametrize(
-    "page", ["https://example.org/openfleet.dmg", f"{RELEASES}-elsewhere/tag/v0.2.0", ""]
+    "page", ["https://example.org/cuadrilla.dmg", f"{RELEASES}-elsewhere/tag/v0.2.0", ""]
 )
 def test_a_page_outside_the_releases_is_not_given(index: FakeApi, page: str) -> None:
     """Only a page under the project's own Releases is passed on; else the Releases page."""
@@ -385,7 +385,7 @@ def test_no_plan_names_a_package_index(monkeypatch: pytest.MonkeyPatch, env_dir:
         lines, notes = upgrade.commands(upgrade.install())
         assert lines == []
         assert notes == [
-            "agentd is not published on any package index: download openfleet from"
+            "agentd is not published on any package index: download cuadrilla from"
             f" {RELEASES}, or install it again from a checkout (CONTRIBUTING.md)"
         ]
 
@@ -401,12 +401,12 @@ def test_the_request_carries_only_the_name_and_a_fixed_user_agent(index: FakeApi
     upgrade.check("0.1.0")
     ((path, headers),) = index.requests
     assert path == LATEST
-    assert headers["User-Agent"] == "openfleet"
+    assert headers["User-Agent"] == "cuadrilla"
     port = index.url.rsplit(":", 1)[1]
     assert headers == {
         "Accept-Encoding": "identity",
         "Host": f"127.0.0.1:{port}",
-        "User-Agent": "openfleet",
+        "User-Agent": "cuadrilla",
         "Connection": "close",
     }
 
@@ -579,8 +579,8 @@ def test_upgrade_refuses_while_a_turn_is_running_or_queued(
     assert result.exit_code == 1
     assert result.stderr == (
         f"error: not prepared: turns are running or queued (fix-login-3f2a run {run.id}"
-        f" {status.value}); wait for them, or `openfleet stop` the agents, then run"
-        " `openfleet upgrade` again\n"
+        f" {status.value}); wait for them, or `cuadrilla stop` the agents, then run"
+        " `cuadrilla upgrade` again\n"
     )
     assert result.stdout == ""
     assert not config.backups_dir().exists()
@@ -607,7 +607,7 @@ def test_upgrade_makes_a_listed_restorable_backup(o: Orchestrator) -> None:
     assert result.exit_code == 0
     (name,) = [item["name"] for item in o.list_backups()]
     path = config.backups_dir() / name
-    assert f"backup: {path}\n  to go back: `openfleet state restore {name} --yes`\n" in (
+    assert f"backup: {path}\n  to go back: `cuadrilla state restore {name} --yes`\n" in (
         result.stdout
     )
     assert "warning: a backup holds prompts" in result.stderr
@@ -639,7 +639,7 @@ def platform(monkeypatch: pytest.MonkeyPatch) -> str:
 
 
 def install_service(platform: str, port: int) -> None:
-    """This home's service unit, as `openfleet service install` writes it (nothing loaded)."""
+    """This home's service unit, as `cuadrilla service install` writes it (nothing loaded)."""
     svc = autostart.service(port=port)
     unit = autostart.unit_path(svc.label, autostart.platform_kind(platform))
     unit.parent.mkdir(parents=True, exist_ok=True)
@@ -650,7 +650,7 @@ def install_service(platform: str, port: int) -> None:
 
 
 def hold(name: str):
-    """Hold the lock `name` of this home's run/, as `openfleet app` and the menu bar do."""
+    """Hold the lock `name` of this home's run/, as `cuadrilla app` and the menu bar do."""
     handle = (config.runtime_dir() / name).open("a")
     fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
     return handle
@@ -663,11 +663,11 @@ def record_server(port: int, pid: int | None = None) -> None:
 
 UNSEEN = (
     "not visible from here, if you run them:\n"
-    "  - an open `openfleet chat`: leave it, and continue with `openfleet chat --continue`"
+    "  - an open `cuadrilla chat`: leave it, and continue with `cuadrilla chat --continue`"
     " afterwards\n"
-    "  - a `openfleet web` started by hand that is not listed here (only the last dashboard"
+    "  - a `cuadrilla web` started by hand that is not listed here (only the last dashboard"
     " server started is recorded): stop it and start it again\n"
-    "check the new version with `openfleet version`.\n"
+    "check the new version with `cuadrilla version`.\n"
 )
 
 
@@ -679,8 +679,8 @@ def test_the_plan_of_a_package_from_an_index_with_nothing_running(
     assert result.exit_code == 0
     assert result.stdout == (
         f"backup: none (dry run); without --dry-run one goes into {config.backups_dir()}\n"
-        f"install: openfleet {__version__}, installed package\n"
-        "  note: agentd is not published on any package index: download openfleet from"
+        f"install: cuadrilla {__version__}, installed package\n"
+        "  note: agentd is not published on any package index: download cuadrilla from"
         f" {RELEASES}, or install it again from a checkout (CONTRIBUTING.md)\n"
         "then restart: nothing of this home runs that needs it\n" + UNSEEN
     )
@@ -689,7 +689,7 @@ def test_the_plan_of_a_package_from_an_index_with_nothing_running(
 def test_the_plan_of_a_package_from_a_url(
     o: Orchestrator, monkeypatch: pytest.MonkeyPatch, env_dir: Path, platform: str
 ) -> None:
-    url = "file:///home/dev/dist/openfleet-0.1.0-py3-none-any.whl"
+    url = "file:///home/dev/dist/cuadrilla-0.1.0-py3-none-any.whl"
     fake_install(monkeypatch, env_dir, {"url": url, "archive_info": {}}, ["app"])
     lines = invoke("upgrade", "--dry-run").stdout.splitlines()
     assert "upgrade it with:" not in lines
@@ -701,12 +701,12 @@ def test_the_plan_of_the_packaged_app(
     o: Orchestrator, monkeypatch: pytest.MonkeyPatch, env_dir: Path, platform: str
 ) -> None:
     """The app installs its bundled service, not editable: a new app replaces it (#340)."""
-    url = "file:///Applications/openfleet.app/Contents/Resources/agentd"
+    url = "file:///Applications/cuadrilla.app/Contents/Resources/agentd"
     fake_install(monkeypatch, env_dir, {"url": url, "dir_info": {}}, None)
     lines = invoke("upgrade", "--dry-run").stdout.splitlines()
     assert "upgrade it with:" not in lines
     assert (
-        "  note: part of openfleet.app: download the new version from"
+        "  note: part of cuadrilla.app: download the new version from"
         f" {RELEASES} and replace the app; its next launch sets the service up again"
     ) in lines
 
@@ -714,11 +714,11 @@ def test_the_plan_of_the_packaged_app(
 @pytest.mark.parametrize(
     ("url", "bundle"),
     [
-        ("file:///Applications/openfleet.app/Contents/Resources/agentd", True),
-        ("file:///Users/dev/Applications/My%20openfleet.app/Contents/Resources/agentd", True),
-        ("file:///home/dev/src/openfleet/services/agentd", False),
-        ("file:///Applications/openfleet.app/Contents/Resources/other", False),
-        ("https://example.org/openfleet.app/Contents/Resources/agentd", False),
+        ("file:///Applications/cuadrilla.app/Contents/Resources/agentd", True),
+        ("file:///Users/dev/Applications/My%20cuadrilla.app/Contents/Resources/agentd", True),
+        ("file:///home/dev/src/cuadrilla/services/agentd", False),
+        ("file:///Applications/cuadrilla.app/Contents/Resources/other", False),
+        ("https://example.org/cuadrilla.app/Contents/Resources/agentd", False),
     ],
 )
 def test_the_app_bundle_is_recognised_by_its_path(url: str, bundle: bool) -> None:
@@ -739,18 +739,18 @@ def test_the_plan_of_an_editable_uv_tool_with_everything_running(
     label = autostart.default_label(autostart.home())
     after = result.stdout.split("install: ", 1)[1]
     assert after == (
-        f"openfleet {__version__}, editable checkout ({CHECKOUT})\n"
+        f"cuadrilla {__version__}, editable checkout ({CHECKOUT})\n"
         "upgrade it with:\n"
         f"  cd {CHECKOUT}\n"
         "  git pull    # or update the checkout's branch as you do\n"
         "  uv tool install --editable '.[app,menubar]'\n"
         "  note: the `uv tool install` line reinstalls the checkout with the extras it has now\n"
         "then restart:\n"
-        f"  - the background service ({label}): `openfleet service install --host 127.0.0.1"
+        f"  - the background service ({label}): `cuadrilla service install --host 127.0.0.1"
         " --port 18891` restarts it with the new code\n"
-        "  - the `openfleet app` window: quit it and open it again\n"
-        "  - the menu-bar item: quit it and start `openfleet menubar` again\n"
-        "  - the launcher: run `openfleet app install` again (it records the version and the"
+        "  - the `cuadrilla app` window: quit it and open it again\n"
+        "  - the menu-bar item: quit it and start `cuadrilla menubar` again\n"
+        "  - the launcher: run `cuadrilla app install` again (it records the version and the"
         " Python of the install)\n" + UNSEEN
     )
 
@@ -772,7 +772,7 @@ def test_the_plan_of_a_synced_checkout_with_a_hand_started_server(
         " menubar` (CONTRIBUTING.md)",
     ]
     assert lines[lines.index("then restart:") + 1] == (
-        f"  - the dashboard server on port 18893 (pid {os.getpid()}), a `openfleet web` started"
+        f"  - the dashboard server on port 18893 (pid {os.getpid()}), a `cuadrilla web` started"
         " by hand: stop it (Ctrl-C) and start it again"
     )
 
@@ -845,4 +845,4 @@ def test_the_help_names_the_new_commands() -> None:
     assert "--version" in invoke("--help").stdout
     assert "--check" in invoke("version", "--help").stdout
     assert "--dry-run" in invoke("upgrade", "--help").stdout
-    assert "openfleet state backup" in invoke("upgrade", "--help").stdout
+    assert "cuadrilla state backup" in invoke("upgrade", "--help").stdout

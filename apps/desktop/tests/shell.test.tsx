@@ -108,7 +108,7 @@ describe("the IDE shell", () => {
     await renderApp();
     expect(window.openfleet.layout.load).toHaveBeenCalledWith(MY_APP.path);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("my-app");
-    expect(document.title).toBe("my-app · openfleet");
+    expect(document.title).toBe("my-app · cuadrilla");
     expect(area("Left").getByRole("region", { name: "Tasks" })).toBeTruthy();
     expect(area("Left").getByRole("region", { name: "Issues" })).toBeTruthy();
     const tabs = area("Centre")
@@ -295,7 +295,7 @@ describe("the IDE shell", () => {
     release = { state: "newer", installed: "0.2.0", latest: "0.3.0", url };
     await renderApp();
     const notice = await screen.findByTestId("release-notice");
-    expect(notice.textContent).toBe("openfleet 0.3.0 is out");
+    expect(notice.textContent).toBe("cuadrilla 0.3.0 is out");
     expect(notice.getAttribute("href")).toBe(url);
     await userEvent.setup().click(notice);
     expect(window.openfleet.release.open).toHaveBeenCalledWith(url);

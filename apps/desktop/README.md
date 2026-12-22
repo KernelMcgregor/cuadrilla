@@ -96,34 +96,34 @@ names a path to open, apart from a recent folder's: the main process holds the p
 
 ## Updates
 
-openfleet ships as this app, attached to the repository's
+cuadrilla ships as this app, attached to the repository's
 [GitHub Releases](https://github.com/KernelMcgregor/openfleet/releases)
 ([ADR 0012](../../docs/adr/0012-ship-as-mac-app.md)). The app's version is the service's
 (`services/agentd/pyproject.toml`; a test keeps `package.json` in step), and the status bar
 shows it.
 
 The app compares that version with the latest release (`src/main/release.ts`) and, when the
-release is newer, shows **Update: openfleet 0.3.0 is out** in the status bar. A click opens the
+release is newer, shows **Update: cuadrilla 0.3.0 is out** in the status bar. A click opens the
 release's page in your browser. Nothing is downloaded or installed; that waits for a signed
 build ([#68](https://github.com/KernelMcgregor/openfleet/issues/68)).
 
 - **When it asks.** Once at launch in the packaged app (never in `pnpm dev` or the end-to-end
-  tests), unless `OPENFLEET_UPDATE_CHECK=off`; and whenever you choose **openfleet › Check for
+  tests), unless `OPENFLEET_UPDATE_CHECK=off`; and whenever you choose **cuadrilla › Check for
   Updates…**, which answers in a dialog: a newer release with a button to its page, up to date,
   no release yet, or why the check failed. A failed check at launch shows nothing.
 - **What it sends.** `GET https://api.github.com/repos/KernelMcgregor/openfleet/releases/latest`
-  with the header `User-Agent: openfleet` and nothing else of the app's (no version, platform,
+  with the header `User-Agent: cuadrilla` and nothing else of the app's (no version, platform,
   path, home or token), a 10-second timeout, at most 512 KB read and no redirect followed.
   Drafts and pre-releases are not the latest release.
-- **How versions compare.** As `openfleet version --check` compares them
+- **How versions compare.** As `cuadrilla version --check` compares them
   ([usage.md](../../docs/usage.md#version-and-upgrades)): the tag's `v` dropped, release numbers
   first (`0.10.0` is newer than `0.9.1`), then pre-releases before the final release.
 - **What it opens.** Only the Releases page or a page under it.
 
 ## Packaging
 
-`pnpm package`, from the repository's root, builds `openfleet.app` and
-`openfleet-<version>-<arch>.dmg` in `apps/desktop/dist/` for this Mac's architecture
+`pnpm package`, from the repository's root, builds `cuadrilla.app` and
+`cuadrilla-<version>-<arch>.dmg` in `apps/desktop/dist/` for this Mac's architecture
 (`electron-builder.yml`). It needs network access the first time, for Electron and uv, and opens
 nothing. The build is not signed
 ([#68](https://github.com/KernelMcgregor/openfleet/issues/68)): the first open is right-click ›
@@ -138,7 +138,7 @@ nothing. The build is not signed
 
 **The first launch** (`src/main/bundle.ts`). Before it starts a service, the packaged app runs
 the bundled `uv sync --frozen --no-dev --no-editable` on `Resources/agentd`. uv's environment,
-Python and cache go into `~/Library/Application Support/openfleet/` (`venv/`, `python/`,
+Python and cache go into `~/Library/Application Support/cuadrilla/` (`venv/`, `python/`,
 `cache/`). uv uses its own Python 3.14, never the machine's, and none of the user's uv settings.
 The status bar shows **Setting up** meanwhile, and a failure shows uv's last line as the
 problem (a setup still running after 15 minutes is stopped and is a failure); the next launch
@@ -152,13 +152,13 @@ The packaged app uses the real home and port 8787 unless `ORCH_HOME` and
 `OPENFLEET_SERVICE_PORT` say otherwise ([The service](#the-service)). Never open a packaged
 build while developing: it would use them.
 
-**The command line** (`src/main/cliTool.ts`). **openfleet › Install Command Line Tool…**, in
-the packaged app only, links `/usr/local/bin/openfleet` to the environment's `openfleet`
-(`<support>/venv/bin/openfleet`), so a terminal runs the same code as the app, on the same home.
+**The command line** (`src/main/cliTool.ts`). **cuadrilla › Install Command Line Tool…**, in
+the packaged app only, links `/usr/local/bin/cuadrilla` to the environment's `cuadrilla`
+(`<support>/venv/bin/cuadrilla`), so a terminal runs the same code as the app, on the same home.
 Where `/usr/local/bin` is not writable, macOS asks for an administrator's password first.
 A link that is already there is left as it is. A file, or a link to anything else, is never
 replaced: the dialog says what is there. Before the first setup has finished, it asks you to
-wait for it. Remove the command with `sudo rm /usr/local/bin/openfleet`.
+wait for it. Remove the command with `sudo rm /usr/local/bin/cuadrilla`.
 
 ## The layout
 
@@ -299,7 +299,7 @@ or the checkout it shares) and shows the Terminal panel. Each agent has one shel
 again shows the same one. The shell doesn't affect the agent: its turns go on as before.
 
 - **The shell** is your `$SHELL` (else `zsh` on macOS, `bash` elsewhere), with the app's
-  environment, so `openfleet` in it uses the app's home.
+  environment, so `cuadrilla` in it uses the app's home.
 - **Tabs:** one per open terminal. A dot marks a terminal that asked for your attention with an
   OSC 9 or OSC 777 notification (its text is the tab's tooltip) until you show it. A tab whose
   shell ended says "exited"; `×` closes a terminal and ends its shell.
@@ -316,7 +316,7 @@ Leaving the CLI yourself, closing its tab or quitting the app hands back too, al
 CLI has exited, so no turn starts while it still writes the session: a closed one gets SIGHUP,
 then SIGKILL after 5 seconds, and one that outlives even that stays taken over. agentd refuses a
 take-over while a turn runs or before the agent's first turn, and the panel says why. If a
-hand-back fails (the service is down), the tab says so; `openfleet handback <agent>` clears it.
+hand-back fails (the service is down), the tab says so; `cuadrilla handback <agent>` clears it.
 
 The main process takes the directory from the live state, never from the page. It asks agentd
 for a take-over itself: the take-over routes are not among those the page may call, so nothing

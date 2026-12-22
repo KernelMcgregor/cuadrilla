@@ -248,7 +248,7 @@ def state_label(view: dict) -> tuple[str, str | None]:
 
 
 # Set in the environment of `chat`'s Claude Code, so the commands its model runs through Bash
-# (pre-approved: `Bash(openfleet *)`, and without ORCH_AGENT_ID, so they count as the owner's)
+# (pre-approved: `Bash(cuadrilla *)`, and without ORCH_AGENT_ID, so they count as the owner's)
 # can be told apart where only the owner in their own shell may act.
 CHAT_ENV = "ORCH_CHAT_SESSION"
 
@@ -312,7 +312,7 @@ def chat(
     except loadout.LoadoutError as exc:
         raise fail(str(exc)) from None
     if chosen.tools is not None and "Bash" not in chosen.tools:
-        chosen = replace(chosen, tools=(*chosen.tools, "Bash"))  # for `openfleet wait` and co.
+        chosen = replace(chosen, tools=(*chosen.tools, "Bash"))  # for `cuadrilla wait` and co.
     # A person works in this session: --disable-slash-commands would also take away the
     # built-in /compact, /clear, /model and /context. Headless agents keep the setting.
     chosen = replace(chosen, slash_commands=True)
@@ -2922,13 +2922,25 @@ def name_the_command(group: typer.Typer) -> None:
 name_the_command(app)
 
 OLD_NAME = "orch"  # the command's name before CLI_NAME; an older install's script keeps it
+# The command's former name: pyproject installs it next to CLI_NAME for one release, running the
+# same code with a notice (docs/usage.md#upgrading-from-openfleet). Remove both after it.
+ALIAS = "openfleet"
 
 
 def main() -> None:
     """The command line under CLI_NAME, whatever the script that started it is called. An
     editable install from before the rename still has its `orch` script, running this code
-    until that install is replaced (docs/usage.md): it works, and says so on every call."""
-    if os.path.basename(sys.argv[0]) == OLD_NAME:
+    until that install is replaced (docs/usage.md): it works, and says so on every call. The
+    alias ALIAS works the same way for one release."""
+    script = os.path.basename(sys.argv[0])
+    if script == ALIAS:
+        typer.secho(
+            f"notice: `{ALIAS}` is now `{config.CLI_NAME}`; the `{ALIAS}` alias goes away in the"
+            " next release",
+            fg=typer.colors.YELLOW,
+            err=True,
+        )
+    if script == OLD_NAME:
         typer.secho(
             f"warning: `{OLD_NAME}` is now `{config.CLI_NAME}`; this script is left from an"
             " older install and goes away when that install is replaced"

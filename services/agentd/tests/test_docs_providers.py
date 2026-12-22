@@ -97,7 +97,7 @@ def test_every_status_is_explained() -> None:
 
 
 def test_the_usage_doc_names_the_command() -> None:
-    assert "openfleet providers" in (ROOT / "docs" / "usage.md").read_text(encoding="utf-8")
+    assert "cuadrilla providers" in (ROOT / "docs" / "usage.md").read_text(encoding="utf-8")
 
 
 def test_the_check_sees_a_missing_section() -> None:

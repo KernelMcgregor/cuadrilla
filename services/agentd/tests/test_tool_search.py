@@ -466,7 +466,7 @@ def test_the_rule_on_its_own() -> None:
     assert loadout_flags(Loadout(), search=True) == []
 
 
-# -- the runner and `openfleet chat` ---------------------------------------------------------
+# -- the runner and `cuadrilla chat` ---------------------------------------------------------
 
 
 def test_every_kind_of_turn_gets_the_loadouts_tool_search(orch: Orchestrator, project: str) -> None:

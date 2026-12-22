@@ -82,7 +82,7 @@ describe("the check", () => {
     const github = release("v0.2.0");
     await checkRelease(github.deps, "0.1.0");
     expect(github.requests).toEqual([
-      { url: LATEST_URL, headers: { "User-Agent": "openfleet" }, timeoutMs: 10_000 },
+      { url: LATEST_URL, headers: { "User-Agent": "cuadrilla" }, timeoutMs: 10_000 },
     ]);
   });
 
@@ -114,7 +114,7 @@ describe("the check", () => {
     });
   });
 
-  it.each(["https://example.org/openfleet.dmg", `${RELEASES}-elsewhere/tag/v0.2.0`, 7])(
+  it.each(["https://example.org/cuadrilla.dmg", `${RELEASES}-elsewhere/tag/v0.2.0`, 7])(
     "gives the Releases page, not %j",
     async (page) => {
       const body = JSON.stringify({ tag_name: "v0.2.0", html_url: page });
@@ -189,12 +189,12 @@ describe("around the check", () => {
     const url = `${RELEASES}/tag/v0.3.0`;
     expect(
       describeRelease({ state: "newer", installed: "0.2.0", latest: "0.3.0", url }),
-    ).toEqual({ message: "openfleet 0.3.0 is out (you have 0.2.0).", url });
+    ).toEqual({ message: "cuadrilla 0.3.0 is out (you have 0.2.0).", url });
     expect(
       describeRelease({ state: "current", installed: "0.2.0", latest: "0.2.0", url }),
-    ).toEqual({ message: "openfleet 0.2.0 is the latest release.", url: null });
+    ).toEqual({ message: "cuadrilla 0.2.0 is the latest release.", url: null });
     expect(describeRelease({ state: "unreleased", installed: "0.2.0", url: RELEASES })).toEqual({
-      message: "openfleet has no release yet.",
+      message: "cuadrilla has no release yet.",
       url: null,
     });
     expect(describeRelease({ state: "error", error: "could not reach GitHub: offline" })).toEqual({

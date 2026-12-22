@@ -1,6 +1,6 @@
 # Build plan
 
-The order openfleet is built in. Each milestone ends with a test on a real repo (OpenTicker) before
+The order cuadrilla is built in. Each milestone ends with a test on a real repo (OpenTicker) before
 the next starts. Details for every step are in the
 [Agent IDE build plan](https://claude.ai/artifact/CSTxAmTwUrDRJD5RuQ5HCd); this file tracks status.
 
@@ -44,7 +44,7 @@ runtime lane (M1 to M3), which is the critical path.
 ## M8: Chat and folder redesign
 
 Built before the real-work gates, which judge the IDE you use. The plan, with the wireframe and
-the issues by wave: [openfleet: the chat and folder redesign](https://claude.ai/artifact/BTb866p8wK6cds8kCeHZZp).
+the issues by wave: [cuadrilla: the chat and folder redesign](https://claude.ai/artifact/BTb866p8wK6cds8kCeHZZp).
 
 1. The model in the docs: spec items 13 and 14, ADRs 0013 and 0014, this milestone.
 2. A mockup of the window, approved by the owner, then a design system taken from it.
@@ -53,5 +53,5 @@ the issues by wave: [openfleet: the chat and folder redesign](https://claude.ai/
    Changes for that chat.
 5. The folder's tools: Source control, Issues, Inbox, Memory, Settings and spend.
 6. Any agent and model: Cursor and Gemini providers, OpenCode's models, a model picker.
-7. One history: openfleet's full record of every chat, search, and reopening a past chat.
+7. One history: cuadrilla's full record of every chat, search, and reopening a past chat.
 8. One end-to-end test from Open Folder to a pull request.

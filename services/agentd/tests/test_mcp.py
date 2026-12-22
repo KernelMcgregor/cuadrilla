@@ -1,4 +1,4 @@
-"""MCP servers added in openfleet: the entries and their checks (mcp.py), the table, the
+"""MCP servers added in cuadrilla: the entries and their checks (mcp.py), the table, the
 servers as capabilities `mcp:<name>` (capabilities.registry), who may add, remove and give
 them (core/mcp.py, core/grants.py), and what lists and agents see. No CLI is run."""
 
@@ -167,7 +167,7 @@ def test_a_trailing_newline_passes_no_check(check) -> None:
 
 @pytest.mark.parametrize("name", ["orch", "ORCH"])
 def test_the_name_of_spartitos_own_server_is_refused(name: str) -> None:
-    with pytest.raises(ValueError, match="openfleet's own MCP server"):
+    with pytest.raises(ValueError, match="cuadrilla's own MCP server"):
         mcp.server(name, command="x")
 
 
@@ -247,7 +247,7 @@ def test_a_url_server_that_cannot_be_made_is_refused(fields: dict, message: str)
     "query", ["token=abc123", "team=${DOCS_TEAM}&token=abc123", "abc123", "t=Bearer%20${T}", "t="]
 )
 def test_a_literal_query_value_is_refused(query: str) -> None:
-    with pytest.raises(ValueError, match="query parameter .* openfleet stores no secret"):
+    with pytest.raises(ValueError, match="query parameter .* cuadrilla stores no secret"):
         mcp.server("x", url=f"{URL}?{query}")
 
 
@@ -536,7 +536,7 @@ def test_the_owner_adds_and_lists_a_server(orch: Orchestrator) -> None:
     assert added == {
         "name": "mcp:docs-db",
         "label": "docs-db",
-        "description": "the MCP server docs-db (stdio: a command, added in openfleet) and its tools",
+        "description": "the MCP server docs-db (stdio: a command, added in cuadrilla) and its tools",
         "reaches": docs_db(reaches="the docs database").reaches,
         "requires": [],
         "providers": ["claude"],
@@ -581,7 +581,7 @@ def test_adding_refuses_what_cannot_be_made(orch: Orchestrator) -> None:
         add_docs_db(orch)
     with pytest.raises(OrchestratorError, match="write \\$\\{VAR\\}"):
         orch.mcp_add("other", command="x", env={"TOKEN": "secret"})
-    with pytest.raises(OrchestratorError, match="openfleet's own MCP server"):
+    with pytest.raises(OrchestratorError, match="cuadrilla's own MCP server"):
         orch.mcp_add("orch", command="x")
     with pytest.raises(OrchestratorError, match="unknown MCP server 'other'"):
         orch.mcp_show("other")

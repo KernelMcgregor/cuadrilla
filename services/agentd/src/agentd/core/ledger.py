@@ -13,7 +13,7 @@ left out of the week too, since it has no dates, while the total and the task ro
 the week can be below them.
 
 A task's estimate (`estimate_usd`, on its root agent) is set by its lead after sizing it
-(the `set_task_estimate` MCP tool) or by the owner (`openfleet estimate`).
+(the `set_task_estimate` MCP tool) or by the owner (`cuadrilla estimate`).
 
 Flags: `lead_context`, a lead whose context grew in each of its last GROWING_TURNS turns
 and stands at half the point where it is compacted (half its context window when it never
