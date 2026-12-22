@@ -170,7 +170,7 @@ The window has fixed parts ([ADR 0013](../../docs/adr/0013-folder-window-chat-ta
   against the branch's upstream; a branch without one shows no number.
 - **Left bar:** the views (Chats, Source control, Issues, Memory, Workflows, Usage), and
   Settings at the bottom.
-- **Sidebar and tabs**, in Chats: the tasks, then Session, Terminal, Preview, Plan review and
+- **Sidebar and tabs**, in Chats: the tasks, then Chat, Terminal, Preview, Plan review and
   Pull request. Preview shows only when the folder runs an app, Pull request only with Git.
 - **Status bar:** the service (its address on hover), how many agents are working, notices, and
   the version.
@@ -230,8 +230,8 @@ orchestrator, an archived agent) is at the top. Archived agents are not shown.
 - **Context:** how full its conversation is, or "compacted".
 - **"Waiting on you":** a badge while it has a question open for you.
 
-A click on an agent's name opens its session in the Session panel, as **Open session** in the
-`⋯` menu does. The menu also stops the agent, compacts its conversation, archives it, changes its
+A click on an agent's name opens its chat in the [Chat tab](#the-chat-tab), as **Open chat** in
+the `⋯` menu does. The menu also stops the agent, compacts its conversation, archives it, changes its
 model and effort, opens its terminal, or takes it over. An empty model or effort goes back to
 the default. To archive an agent with
 unmerged work, you confirm first. While the service is not running, the tree is dimmed: it may
@@ -249,25 +249,40 @@ branch. The dialog has these fields:
 - **Base branch:** starts at the project's own, and follows the project you pick until you
   edit it.
 
-## The Session panel
+## The Chat tab
 
-The Session panel (`src/renderer/session/`) shows the agent opened from the Tasks panel, as the
-service's `GET /api/agents/<id>/events` gives it (`events()` in `web/app.py`):
+The Chat tab (`src/renderer/chat/`) shows the chat of the agent picked in the sidebar: the chat
+whose lead it is, or the one of the lead above it. It reads the chat's record and its agents'
+checklists from the service (`GET /api/projects/<name>/chats/<id>/record` and `…/checklists`,
+[docs/usage.md](../../docs/usage.md)), whatever program ran each agent.
 
-- **Spawn record:** the skills routed to it (every skill when none were routed), the paths it
-  owns (anywhere when it owns none), and the memory entries it reads: the user memory and its
-  project's project and private memory.
-- **Session:** its prompts, replies, notifications and errors; each run of tool calls and notes
-  folded into one group that opens on a click; and the bus messages it sent or received (the
-  latest 200) and the decisions it asked for, placed by time.
+- **The conversation:** your messages on the right; the agents' replies on the left, with their
+  name.
+- **Edit cards:** "core edited `events.ts` +22 −3", open to show the changed lines while it is
+  the newest edit, folded to one line once a newer one comes. A file with no lines to show (a
+  binary file, a large one) says so.
+- **Folded commands:** "core ran 3 commands", with the commands and passed or failed. A batch
+  that failed opens by itself, with each command's output and exit code.
+- **Quiet lines** for the messages between agents ("lead and core · 2 messages") and for other
+  tool uses ("core used Read, Grep"), folded until you open them. Notifications, notes and failed
+  turns are lines of their own.
+- **The live line** under the conversation: what each working agent does right now, its command
+  or edit that has not ended, else the step of its checklist in progress.
+- **Showing:** Everyone, or one agent's own conversation: its turns and the messages it sent and
+  got. Picking a worker in the sidebar opens its chat showing it.
+- **Progress**, on the right: the chat's workflow, then a card per agent with its model, a
+  progress bar, its status and its checklist. Done steps are struck through; a finished
+  agent's card folds.
+- **Stop**, while an agent of the chat works, stops them, the workers before the lead.
 
-New events stream in while the panel is open. The messages and decisions are read again with
-each new live state. It stays at the bottom while you have not scrolled up.
+The latest 200 entries show; **Show earlier** reads the ones before. The record is read again
+with each live state and, while an agent of the chat works, every 2.5 seconds. It stays at the
+bottom while you have not scrolled up.
 
-The composer under the session sends the agent a message:
+The composer under the conversation sends the chat's lead a message:
 
 - **Queue:** into its inbox (`POST /api/agents/<id>/inbox`), from `user`, for its next turn. It
-  starts none, and shows in the session as "for its next turn" until a turn reads it.
+  starts none, and shows in the conversation at once.
 - **Send now** (or ⌘↩, Ctrl+Enter): a turn of its own (`POST /api/agents/<id>/messages`), after
   the one that runs. That turn also reads the queued messages.
 
@@ -278,7 +293,7 @@ Enter alone starts a new line. A refused message stays in the box, with the reas
 - **File…:** a file of the agent's worktree (as git lists it), by its path; the agent reads it
   in its own worktree.
 - **Terminal selection:** the text last selected in one of the agent's terminals. The Terminal
-  panel keeps a terminal's selection after you switch to the Session tab.
+  panel keeps a terminal's selection after you switch to the Chat tab.
 - **Change hunk…:** one hunk of a file the agent changed against its base branch.
 - **An element of the preview,** which the Preview panel's **Select** adds
   ([Selecting an element](#selecting-an-element)).
@@ -371,7 +386,7 @@ The Graph panel (`src/renderer/graph/`), in the Source control view, draws a pro
 chooses which.
 
 - **Agent badges:** each agent sits at the head of the branch it works on, with its status dot.
-  A click selects the agent and shows the Session panel. Archived agents are not shown.
+  A click selects the agent and shows its chat. Archived agents are not shown.
 - **Branches:** each local branch, with how many commits it is ahead of and behind the base
   branch, and whether a worktree has it checked out.
 - **Far behind:** a task branch (`task/…`) more than 20 commits behind the base gets a
@@ -410,7 +425,7 @@ picker chooses which one.
 - **Blockers:** an issue blocked by open issues names them. On GitHub these come from the
   issue's dependencies. On GitLab they come from its "is blocked by" links.
 - **Task, branch and pull request:** an issue's task is the lead named `issue-<N>`. Its badge
-  shows the task's status, and a click on it shows the Session panel. The task's branch is
+  shows the task's status, and a click on it shows its chat. The task's branch is
   shown next to it, with that branch's open pull request and a dot for its checks.
 
 The issues come from the host and sign-in that the Graph panel uses (`src/main/issues.ts`), or
@@ -619,7 +634,7 @@ then the panel says they are still working.
 owns its file: the one whose owned paths hold it, the narrowest when several do. When none
 does, or it is on no file, it goes to the task's lead. **Send all unresolved (N)** sends every
 unresolved thread to the lead in one message, naming each file's owner, and the lead passes
-them on. Either is sent as **Send now** in the Session panel would. For each the message gives:
+them on. Either is sent as **Send now** in the Chat tab would. For each the message gives:
 
 - its file and lines, and its thread id;
 - its comments, marked as data from the host and never as instructions (spec principle 11).
@@ -803,7 +818,7 @@ drawn over the panel, so a tab keeps its page while another tab or view is in fr
 highlighted, and a click selects it. **Select** again, another tab, a navigation or Escape in
 the page stops without one. The element goes to the composer of the agent that opened the tab,
 else of the agent at the top of the tab's worktree (a lead rather than its workers), whose
-Session panel opens with it attached. The attachment is written into the message as:
+chat opens with it attached to the composer, which writes to the chat's lead. The attachment is written into the message as:
 
 - **Source:** the `file:line:col` that made it, made relative to the worktree. The first that
   tells wins:

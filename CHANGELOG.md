@@ -9,6 +9,14 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
+- The desktop app's Chat tab, in place of the Session tab: the chat as a conversation, your
+  messages and its lead's replies, with its whole team's work in it. A file an agent edits shows
+  as a card with its changed lines, the commands it runs fold to one line (a failure opens by
+  itself), and team messages and other tool uses are quiet lines. A live line says what each
+  agent does now, and Progress beside it shows each agent's checklist. Showing picks everyone or
+  one agent; Stop stops the chat's agents at work
+  ([apps/desktop](apps/desktop/README.md#the-chat-tab)).
+
 - Linear as an issue source, for the desktop app's coming Issues view and board: a team's issues,
   sub-issues and comments next to GitHub's and the project's own, read every two minutes within
   Linear's rate limit. The API key is kept encrypted with the OS keychain. Each team's statuses

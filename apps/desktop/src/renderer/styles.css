@@ -1051,143 +1051,325 @@ body {
   margin-top: var(--space-3);
 }
 
-/* The Session panel: the agent and its spawn record, then its session in time order. */
-.session {
+/* The Chat tab (chat/): the conversation and its composer, and the Progress panel beside it. */
+.chat {
   display: flex;
-  flex-direction: column;
+  gap: var(--space-5);
   height: 100%;
   min-height: 0;
   padding: var(--space-4);
   box-sizing: border-box;
 }
 
-.session .stale {
+.chat .conversation-column {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.chat .stale {
   margin: 0 0 var(--space-4);
   color: var(--waiting);
 }
 
-.session .error {
+.chat .error {
   margin: var(--space-2) 0;
   color: var(--failed);
 }
 
-.session header {
+.chat header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--space-4);
+  margin-bottom: var(--space-4);
 }
 
-.session header h3 {
+.chat header h3 {
   margin: 0;
   font-size: var(--text-lg);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-.session header span,
-.session .when,
-.session .note,
-.session .scope {
+.chat .showing {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-left: auto;
   color: var(--text-muted);
 }
 
-.session .spawn {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: var(--space-1) var(--space-4);
-  margin: var(--space-3) 0 var(--space-4);
-}
-
-.session .spawn dt {
+.chat .when,
+.chat .who,
+.chat .note {
   color: var(--text-muted);
+  font-size: var(--text-xs);
 }
 
-.session .spawn dd {
-  margin: 0;
-}
-
-.session .spawn ul {
-  margin: var(--space-2) 0 0;
-  padding-left: var(--space-6);
-}
-
-.session .timeline {
+.chat .conversation {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   list-style: none;
   margin: 0;
   padding: 0;
-  display: grid;
-  align-content: start;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-3);
 }
 
-.session[data-stale="true"] .timeline {
+.chat[data-stale="true"] .conversation {
   opacity: 0.6;
 }
 
-.session .timeline > li {
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  padding: var(--space-2) var(--space-4);
-  background: var(--surface);
+.chat .line {
+  max-width: 85%;
 }
 
-.session .when {
-  display: flex;
-  gap: var(--space-3);
-  font-size: var(--text-xs);
-}
-
-.session .body {
+.chat .line .body {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-.session .turn.error .body {
-  color: var(--failed);
+.chat .line.you {
+  align-self: flex-end;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--surface-selected);
 }
 
-.session .turn.you,
-.session .bus,
-.session .decision {
-  border-left-width: 3px;
+.chat .line.agent {
+  align-self: flex-start;
 }
 
-.session .decision .questions {
-  margin: 0;
-  padding-left: var(--space-6);
-}
-
-.session .steps summary {
+.chat .who {
   display: flex;
-  gap: var(--space-4);
-  cursor: pointer;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.chat .avatar {
+  display: inline-grid;
+  place-items: center;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--text-xs);
+}
+
+.chat .line.note .body {
   color: var(--text-muted);
 }
 
-.session .steps .last {
+.chat .line.note.error .body {
+  color: var(--failed);
+}
+
+.chat .line.edit,
+.chat .line.commands {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  padding: var(--space-2) var(--space-4);
+}
+
+.chat .line summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  cursor: pointer;
+}
+
+.chat .line .last {
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+  color: var(--text-muted);
 }
 
-.session .step {
+.chat .line.quiet summary {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.chat .counts {
   font-family: var(--font-code);
   font-size: var(--text-xs);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
-.session .options {
+.chat .counts .added {
+  color: var(--passed);
+}
+
+.chat .counts .removed {
+  color: var(--failed);
+}
+
+.chat .file {
+  margin-top: var(--space-3);
+}
+
+.chat .file .path {
+  display: flex;
+  gap: var(--space-3);
+  align-items: baseline;
+}
+
+.chat pre {
   margin: var(--space-2) 0 0;
-  padding-left: var(--space-6);
+  max-height: 320px;
+  overflow: auto;
+  font-family: var(--font-code);
+  font-size: var(--text-xs);
 }
 
-.session .options [data-recommended="true"] {
+.chat .diff span {
+  display: block;
+}
+
+.chat .diff [data-line="added"] {
+  background: var(--diff-add);
+}
+
+.chat .diff [data-line="removed"] {
+  background: var(--diff-del);
+}
+
+.chat .diff [data-line="hunk"] {
+  color: var(--text-muted);
+}
+
+.chat .runs {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.chat .runs li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.chat .runs .output {
+  flex-basis: 100%;
+}
+
+.chat .runs [data-ok="false"] .command {
+  color: var(--failed);
+}
+
+.chat .said,
+.chat .use {
+  margin-top: var(--space-3);
+}
+
+.chat .live {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  min-height: 1lh;
+  margin-top: var(--space-3);
+  color: var(--text-muted);
+}
+
+.chat .live strong {
+  color: var(--working);
+}
+
+.chat .follow-up {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.chat .follow-up:empty {
+  display: none;
+}
+
+.chat .progress {
+  flex: 0 0 260px;
+  overflow-y: auto;
+  border-left: 1px solid var(--line);
+  padding-left: var(--space-5);
+}
+
+.chat .progress h3 {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-md);
+}
+
+.chat .progress .workflow {
+  margin: 0 0 var(--space-4);
+  color: var(--text-muted);
+}
+
+.chat .progress .cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-4);
+}
+
+.chat .progress .card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface);
+}
+
+.chat .progress summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  cursor: pointer;
+}
+
+.chat .progress .name {
   font-weight: var(--weight-strong);
 }
 
-.session .composer {
+.chat .progress .model {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.chat .progress progress {
+  flex-basis: 100%;
+  accent-color: var(--accent);
+}
+
+.chat .checklist {
+  margin: var(--space-3) 0 0;
+  padding-left: var(--space-6);
+}
+
+.chat .checklist [data-state="done"] {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.chat .checklist [data-state="in_progress"] {
+  font-weight: var(--weight-medium);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chat .checklist li {
+    transition: color 0.2s, text-decoration-color 0.2s;
+  }
+}
+
+.chat .composer {
   display: grid;
   gap: var(--space-2);
   margin-top: var(--space-4);
@@ -1254,7 +1436,7 @@ body {
   flex: 1 1 200px;
 }
 
-.session .attachments {
+.chat .attachments {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -1263,7 +1445,7 @@ body {
   gap: var(--space-2);
 }
 
-.session .chip {
+.chat .chip {
   display: flex;
   align-items: center;
   gap: var(--space-1);
@@ -1274,7 +1456,7 @@ body {
   font-size: var(--text-xs);
 }
 
-.session .picker {
+.chat .picker {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
@@ -1284,17 +1466,17 @@ body {
   border-radius: var(--radius-md);
 }
 
-.session .picker label {
+.chat .picker label {
   display: grid;
   gap: var(--space-1);
   color: var(--text-muted);
 }
 
-.session .picker .error {
+.chat .picker .error {
   flex-basis: 100%;
 }
 
-.session .hunks {
+.chat .hunks {
   flex-basis: 100%;
   list-style: none;
   margin: 0;
@@ -1305,13 +1487,13 @@ body {
   overflow-y: auto;
 }
 
-.session .hunks li {
+.chat .hunks li {
   display: flex;
   align-items: start;
   gap: var(--space-3);
 }
 
-.session .hunks pre {
+.chat .hunks pre {
   flex: 1;
   margin: 0;
   font-size: var(--text-xs);

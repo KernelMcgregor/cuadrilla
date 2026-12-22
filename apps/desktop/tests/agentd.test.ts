@@ -32,6 +32,10 @@ describe("allowed", () => {
     expect(allowed("POST", "/api/decisions/12/answer")).toBe(true);
     expect(allowed("GET", "/api/decisions/12/plan")).toBe(true);
     expect(allowed("POST", "/api/decisions/12/plan")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/chats")).toBe(true);
+    expect(allowed("GET", "/api/projects/my%20app/chats/fix-login-3f2a/record")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/record?before=40")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/checklists")).toBe(true);
   });
 
   it("refuses every other method, route or shape", () => {
@@ -60,6 +64,13 @@ describe("allowed", () => {
     expect(allowed("GET", "/api/agents/fix-login-3f2a/code/patch?path=..%2Fx")).toBe(false);
     expect(allowed("GET", "/api/agents/fix-login-3f2a/events?tail=1")).toBe(false);
     expect(allowed("POST", "/api/projects")).toBe(false);
+    // A chat is only read: no change of it, and no search of the project's chats.
+    expect(allowed("POST", "/api/projects/my-app/chats")).toBe(false);
+    expect(allowed("POST", "/api/projects/my-app/chats/fix-login-3f2a/delete")).toBe(false);
+    expect(allowed("GET", "/api/projects/my-app/chats/search?q=x")).toBe(false);
+    expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/record?limit=1000")).toBe(false);
+    expect(allowed("GET", "/api/projects/a/b/chats")).toBe(false);
+    expect(allowed("GET", "/api/projects/../chats")).toBe(false);
     expect(allowed("GET", "/api/decisions/12/answer")).toBe(false);
     expect(allowed("POST", "/api/decisions/x/answer")).toBe(false);
     expect(allowed("POST", "/api/decisions/12/withdraw")).toBe(false);

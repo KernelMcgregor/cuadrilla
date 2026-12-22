@@ -30,7 +30,7 @@ test("opens folders from the app alone, one window each", async () => {
     const tasks = page.getByRole("region", { name: "Tasks" });
     await expect(tasks.getByRole("region", { name: "notes" })).toBeVisible({ timeout: 60_000 });
     expect(existsSync(join(notes, ".git"))).toBe(false);
-    await expect(page.getByRole("tab", { name: "Session" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Chat" })).toBeVisible();
     await expect(page.getByRole("tab", { name: "Pull request" })).toHaveCount(0);
 
     // A second folder, from the menu, gets a window of its own.

@@ -77,12 +77,12 @@ test("reviews a plan: an inline comment, keep planning, a second version, approv
     // Approved: the lead's next turn starts from the plan.
     const lead = tasks.getByRole("listitem", { name: "lead" });
     await lead.getByRole("button", { name: "lead", exact: true }).click();
-    const session = page.getByRole("tabpanel", { name: "Session" });
-    await expect(session.locator(".turn.you").last()).toContainText("Your plan was approved", {
+    const chat = page.getByRole("tabpanel", { name: "Chat" });
+    await expect(chat.locator(".line.you").last()).toContainText("Your plan was approved", {
       timeout: 60_000,
     });
     // The comment went to the lead quoting its line.
-    const sentBack = session.locator(".turn.you", { hasText: "name what changes for the cookies" });
+    const sentBack = chat.locator(".line.you", { hasText: "name what changes for the cookies" });
     await expect(sentBack).toContainText("> Sessions stay as they are.");
   } finally {
     await app.close();

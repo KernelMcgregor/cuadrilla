@@ -149,7 +149,7 @@ describe("GraphPanel", () => {
     expect(within(badge).getByTestId("status").getAttribute("data-status")).toBe("running");
     await userEvent.click(badge);
     expect(selected).toEqual(["lead-1a2b"]);
-    expect(reveal).toHaveBeenCalledWith("session");
+    expect(reveal).toHaveBeenCalledWith("chat");
     stop();
   });
 

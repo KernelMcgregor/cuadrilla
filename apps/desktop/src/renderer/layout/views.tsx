@@ -5,6 +5,7 @@
 import type { ReactNode } from "react";
 
 import type { IconName } from "../design/Icon";
+import { ChatPanel } from "../chat/ChatPanel";
 import { GraphPanel } from "../graph/GraphPanel";
 import { IssuesPanel } from "../issues/IssuesPanel";
 import { LedgerPanel } from "../ledger/LedgerPanel";
@@ -12,7 +13,6 @@ import { MemoryPanel } from "../memory/MemoryPanel";
 import { PlanPanel } from "../plan/PlanPanel";
 import { PullPanel } from "../pr/PullPanel";
 import { PreviewPanel } from "../preview/PreviewPanel";
-import { SessionPanel } from "../session/SessionPanel";
 import { TerminalPanel } from "../terminal/TerminalPanel";
 import { WorkflowsPanel } from "../workflows/WorkflowsPanel";
 import type { TabId, ViewId } from "./model";
@@ -38,7 +38,7 @@ export const TOOLS: Record<ToolId, ReactNode> = {
 };
 
 export const TABS: Record<TabId, { title: string; body: ReactNode }> = {
-  session: { title: "Session", body: <SessionPanel /> },
+  chat: { title: "Chat", body: <ChatPanel /> },
   terminal: { title: "Terminal", body: <TerminalPanel /> },
   preview: { title: "Preview", body: <PreviewPanel /> },
   plan: { title: "Plan review", body: <PlanPanel /> },

@@ -152,7 +152,7 @@ function Graph({
   const entries = useMemo(() => toEntries(graph), [graph]);
   const open = (agent: AgentView) => {
     selectAgent(agent.id);
-    reveal("session");
+    reveal("chat");
   };
 
   const row: CustomTableRow = ({ commit }) => (

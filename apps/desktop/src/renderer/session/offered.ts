@@ -1,6 +1,6 @@
 // Attachments offered to an agent's composer from another panel: an element selected in the
-// Preview panel, say. They wait here until that agent's composer takes them, since it shows only
-// while its session is open.
+// Preview panel, say. They wait here until a composer that takes them shows: the one of the
+// agent's chat, which writes to its lead.
 
 import type { Attachment } from "./attachments";
 

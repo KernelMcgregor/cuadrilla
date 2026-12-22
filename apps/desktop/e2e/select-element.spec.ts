@@ -253,8 +253,8 @@ test("sends the element selected to the agent whose worktree the tab shows", asy
     await select.click();
     await expect(select).toHaveAttribute("aria-pressed", "true");
 
-    const session = page.getByRole("tabpanel", { name: "Session" });
-    const chip = session.getByRole("list", { name: "Attachments" }).getByText(
+    const chat = page.getByRole("tabpanel", { name: "Chat" });
+    const chip = chat.getByRole("list", { name: "Attachments" }).getByText(
       "<button> src/Save.tsx:4:7",
     );
     await expect(async () => {
@@ -262,10 +262,10 @@ test("sends the element selected to the agent whose worktree the tab shows", asy
       await expect(chip).toBeVisible({ timeout: 1_000 });
     }).toPass({ timeout: 20_000 });
 
-    await session.getByRole("textbox", { name: "Message to lead" }).fill("make this bigger");
-    await session.getByRole("button", { name: "Send now" }).click();
-    const log = session.getByRole("list", { name: "Session of lead" });
-    await expect(log.locator(".turn.you").last()).toContainText(/Source: `?src\/Save\.tsx:4:7/, {
+    await chat.getByRole("textbox", { name: "Message to lead" }).fill("make this bigger");
+    await chat.getByRole("button", { name: "Send now" }).click();
+    const log = chat.getByRole("list", { name: "Conversation" });
+    await expect(log.locator(".line.you").last()).toContainText(/Source: `?src\/Save\.tsx:4:7/, {
       timeout: 30_000,
     });
   } finally {
