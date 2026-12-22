@@ -28,23 +28,33 @@ const message = (failure: unknown) =>
 const clock = (ts: string) => ts.slice(11, 19);
 
 export function SessionPanel() {
-  const { state, running } = useLiveState();
+  const { state, running, starts } = useLiveState();
   const [agentId, setAgentId] = useState(selectedAgent);
   useEffect(() => onSelectAgent(setAgentId), []);
   if (agentId === null) {
     return <p className="placeholder">Open an agent's session from the Tasks panel.</p>;
   }
-  return <AgentSession key={agentId} agentId={agentId} state={state} running={running} />;
+  return (
+    <AgentSession
+      key={agentId}
+      agentId={agentId}
+      state={state}
+      running={running}
+      starts={starts}
+    />
+  );
 }
 
 function AgentSession({
   agentId,
   state,
   running,
+  starts,
 }: {
   agentId: string;
   state: LiveState | null;
   running: boolean;
+  starts: number;
 }) {
   const [session, setSession] = useState<Session | null>(null);
   const [cursor, setCursor] = useState<number | null>(null);
@@ -77,7 +87,7 @@ function AgentSession({
   // Read on opening, and again with each live state: a message or decision changes no event.
   useEffect(() => {
     void read();
-  }, [read, state]);
+  }, [read, state, starts]);
 
   useEffect(() => {
     if (cursor === null) return;
@@ -102,7 +112,7 @@ function AgentSession({
     return () => {
       current = false;
     };
-  }, [project, ready]);
+  }, [project, ready, starts]);
 
   const names = new Map<string, string>([["user", "you"]]);
   for (const each of state?.projects ?? []) {

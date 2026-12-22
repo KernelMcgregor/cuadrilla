@@ -44,7 +44,7 @@ const message = (failure: unknown) =>
   failure instanceof Error ? failure.message : String(failure);
 
 export function PullPanel() {
-  const { state } = useLiveState();
+  const { state, starts } = useLiveState();
   const [agentId, setAgentId] = useState(selectedAgent);
   useEffect(() => onSelectAgent(setAgentId), []);
   const projects = state?.projects ?? [];
@@ -70,7 +70,7 @@ export function PullPanel() {
         </p>
       ) : reviewing && lead !== null ? (
         // Keyed by the lead: selecting another agent of the same review keeps the edits.
-        <ReviewDraftPanel key={lead.id} agentId={lead.id} readKey={statuses} />
+        <ReviewDraftPanel key={lead.id} agentId={lead.id} readKey={`${starts}\n${statuses}`} />
       ) : (
         <TaskPull key={agentId} agentId={agentId} state={state} />
       )}

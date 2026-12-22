@@ -587,6 +587,8 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 ### Fixed
 
+- Panels of the desktop app opened while the service starts no longer stay on "agentd is not
+  reachable": they load by themselves once the service is Running.
 - A stop that comes after a lead has answered keeps the answer on a busy machine too. The
   stop waits up to a minute for the lead's turn to end, where before it gave up after 8
   seconds and stored the turn as stopped.
