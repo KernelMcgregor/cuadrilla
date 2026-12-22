@@ -63,6 +63,14 @@ async function loaded(app: ElectronApplication, url: string) {
     .toBe(true);
 }
 
+/** Draws the tab in front on the window, as an open chat's Preview tab would: these tests open
+ *  pages on worktrees of no chat, so no Preview tab shows them. */
+async function draw(page: Page) {
+  await page.evaluate(() =>
+    window.openfleet.preview.place({ x: 0, y: 0, width: 1024, height: 700 }, null),
+  );
+}
+
 /** Picks in tab `id` and clicks the page at `url` at (x, y): the element picked. */
 async function pickAt(
   app: ElectronApplication,
@@ -96,11 +104,11 @@ test("picks the element clicked in the preview, mapped to its source", async () 
   try {
     const page = await app.firstWindow();
     await openFolder(app, page, repo(home));
-    // No chat is open: the tab in front renders off the window, which is enough to pick in.
     const id = await page.evaluate(([worktree, url]) => window.openfleet.preview.open(worktree, url), [
       worktree,
       origin,
     ] as const);
+    await draw(page);
     await loaded(app, origin);
 
     const picking = () =>
@@ -174,6 +182,7 @@ async function pickInFixture(tagged: boolean): Promise<{ root: string; element: 
       root,
       origin,
     ] as const);
+    await draw(page);
     await loaded(app, origin);
     return { root, element: await pickAt(app, page, id, origin, 100, 140) };
   } finally {
@@ -231,7 +240,8 @@ test("sends the element selected to the agent whose worktree the tab shows", asy
       timeout: 60_000,
     });
 
-    // You open the lead's app in its worktree, then select its Save button.
+    // You open the chat, then the lead's app in its worktree, then select its Save button.
+    await lead.getByRole("button", { name: "lead", exact: true }).click();
     const worktree = await page.evaluate(async () => {
       const state = (await window.openfleet.agentd.current()) as {
         projects: { agents: { name: string; cwd: string }[] }[];
