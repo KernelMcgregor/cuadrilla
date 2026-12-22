@@ -32,11 +32,13 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 describe("listFiles", () => {
-  it("lists a repository's tracked and new files, without the ignored ones", async () => {
+  it("lists a repository's tracked and new files, without ignored or deleted ones", async () => {
     await git(["init", "-q", "-b", "main"], folder);
     write(".gitignore", "dist/\n.env\n");
     write("src/naïve name.ts");
+    write("deleted.ts");
     await git(["add", "."], folder);
+    rmSync(join(folder, "deleted.ts"));
     write("new.ts");
     write("dist/out.js");
     write(".env");

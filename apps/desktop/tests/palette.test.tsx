@@ -156,7 +156,7 @@ describe("opening the palette", () => {
     expect(dialog()).not.toBeNull();
   });
 
-  it("opens from the top bar and from the menu", async () => {
+  it("opens from the top bar, and opens and closes from the menu", async () => {
     render(<App />);
     await screen.findByTestId("shell");
     await userEvent.click(screen.getByRole("button", { name: /^Search chats/ }));
@@ -164,6 +164,8 @@ describe("opening the palette", () => {
     await userEvent.keyboard("{Escape}");
     act(() => fromMenu());
     expect(dialog()).not.toBeNull();
+    act(() => fromMenu());
+    expect(dialog()).toBeNull();
   });
 
   it("stays closed over another dialog", async () => {

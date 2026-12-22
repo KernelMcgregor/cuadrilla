@@ -161,22 +161,22 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
   );
 }
 
-/** Whether the palette is open: ⌘K opens and closes it, the menu's item opens it. Not over a
- *  dialog, which may hold something half written. */
+/** Whether the palette is open: ⌘K opens and closes it, whether the page hears it or the menu
+ *  does. Not over a dialog, which may hold something half written. */
 function usePalette(): [boolean, (open: boolean) => void] {
   const [open, setOpen] = useState(false);
   useEffect(() => {
-    const show = () => {
-      if (document.querySelector('[aria-modal="true"]') === null) setOpen(true);
+    const toggle = () => {
+      if (open) setOpen(false);
+      else if (document.querySelector('[aria-modal="true"]') === null) setOpen(true);
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || !isPaletteKey(event)) return;
       event.preventDefault();
-      if (open) setOpen(false);
-      else show();
+      toggle();
     };
     window.addEventListener("keydown", onKeyDown);
-    const stopMenu = window.openfleet.folder.onPalette(show);
+    const stopMenu = window.openfleet.folder.onPalette(toggle);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       stopMenu();

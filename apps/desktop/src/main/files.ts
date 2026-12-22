@@ -24,15 +24,19 @@ export async function listFiles(
   folder: string,
   limit = MAX_FILES,
 ): Promise<FileList> {
-  const listed = await run(
-    ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-    folder,
-  ).catch(() => null);
-  // A file in a merge conflict is listed once per side.
-  const paths =
-    listed === null
-      ? await walk(folder, limit + 1)
-      : [...new Set(listed.split("\0").filter((path) => path !== ""))];
+  const list = async (...which: string[]) =>
+    (await run(["ls-files", "-z", ...which], folder)).split("\0").filter((path) => path !== "");
+  const paths = await Promise.all([
+    list("--cached", "--others", "--exclude-standard"),
+    list("--deleted"),
+  ]).then(
+    // A set: a file in a merge conflict is listed once per side.
+    ([listed, deleted]) => {
+      const gone = new Set(deleted);
+      return [...new Set(listed)].filter((path) => !gone.has(path));
+    },
+    () => walk(folder, limit + 1),
+  );
   return { paths: paths.slice(0, limit), truncated: paths.length > limit };
 }
 
