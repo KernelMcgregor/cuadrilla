@@ -145,6 +145,8 @@ function Conversation({
   const [error, setError] = useState<string | null>(null);
   const [showing, setShowing] = useState<string | null>(showingFirst);
   const [stopping, setStopping] = useState(false);
+  // Kept apart from `error`, which the next good read clears.
+  const [unstopped, setUnstopped] = useState<string | null>(null);
   const latest = useRef(0);
   const base = `${chatsPath(project)}/${encodeURIComponent(chat.id)}`;
 
@@ -215,19 +217,21 @@ function Conversation({
 
   async function stop() {
     setStopping(true);
-    setError(null);
-    try {
-      // The workers first: a stopped worker could wake its lead.
-      const lead = working.includes(chat.id) ? [chat.id] : [];
-      for (const id of working.filter((each) => each !== chat.id).concat(lead)) {
+    setUnstopped(null);
+    // The workers first: a stopped worker could wake its lead. One that won't stop doesn't keep
+    // the others going.
+    const lead = working.includes(chat.id) ? [chat.id] : [];
+    const failures: string[] = [];
+    for (const id of working.filter((each) => each !== chat.id).concat(lead)) {
+      try {
         await window.openfleet.agentd.call("POST", `/api/agents/${encodeURIComponent(id)}/stop`, {});
+      } catch (failure) {
+        failures.push(`${nameOf(id)}: ${message(failure)}`);
       }
-    } catch (failure) {
-      setError(message(failure));
-    } finally {
-      setStopping(false);
-      void read();
     }
+    setUnstopped(failures.length > 0 ? failures.join("; ") : null);
+    setStopping(false);
+    void read();
   }
 
   return (
@@ -290,6 +294,11 @@ function Conversation({
           ))}
         </div>
         <div className="follow-up">
+          {unstopped !== null && (
+            <p className="error" role="alert">
+              {unstopped}
+            </p>
+          )}
           {busy && (
             <Button onClick={() => void stop()} disabled={stopping}>
               {stopping ? "Stopping…" : "Stop"}

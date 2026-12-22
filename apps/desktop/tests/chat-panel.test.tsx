@@ -279,6 +279,21 @@ describe("ChatPanel", () => {
     expect(stops).toEqual(["/api/agents/core-3f2a/stop", "/api/agents/lead-1a2b/stop"]);
   });
 
+  it("still stops the lead when a worker won't stop, and says why", async () => {
+    const both: LiveState = structuredClone(STATE);
+    both.projects[0].agents[0].status = "running";
+    window.openfleet.agentd.current = async () => both;
+    const plain = call.getMockImplementation() as (method: string, path: string) => unknown;
+    call.mockImplementation(async (method: string, path: string) => {
+      if (path === "/api/agents/core-3f2a/stop") throw new Error("no such run");
+      return plain(method, path);
+    });
+    await open();
+    await userEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(call).toHaveBeenCalledWith("POST", "/api/agents/lead-1a2b/stop", {});
+    expect((await screen.findByRole("alert")).textContent).toBe("core: no such run");
+  });
+
   it("has no Stop while no agent works", async () => {
     const idle: LiveState = structuredClone(STATE);
     idle.projects[0].agents[1].status = "done";
