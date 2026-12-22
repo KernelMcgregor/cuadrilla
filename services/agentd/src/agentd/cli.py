@@ -2098,6 +2098,45 @@ def yaml_value(value: object) -> str:
     return str(value).lower() if isinstance(value, bool) else str(value)
 
 
+def step_line(step: dict) -> str:
+    """One step of a workflow, as `workflow show` lists it."""
+    if "gate" in step:
+        gate = step["gate"]
+        parts = [
+            f"show {gate['show']}" if "show" in gate else "",
+            f'ask "{gate.get("ask")}"' if "ask" in gate else "",
+        ]
+        return "gate " + ", ".join(filter(None, parts))
+    if "parallel" in step:
+        block = step["parallel"]
+        line = f"parallel {', '.join(sub['id'] for sub in block['steps'])} ({block.get('wait', 'all')})"
+    elif "branch" in step:
+        branch = step["branch"]
+        targets = ", ".join(case["go_to"] for case in branch["cases"])
+        line = f"branch to {targets}, otherwise {branch.get('otherwise', 'the next step')}"
+    else:
+        agent = step["agent"]
+        line = f"agent {agent.get('role', 'own instructions')}"
+        line += f" -> {step['output']}" if "output" in step else ""
+        line += f", results {'|'.join(step['results'])}" if "results" in step else ""
+    if "loop" in step:
+        line += f", loop to {step['loop'].get('back_to', step['id'])}"
+    return line
+
+
+def conditions_line(conditions: object) -> str:
+    """A step's or the end's conditions, as `workflow show` lists them."""
+    out = []
+    for condition in conditions if isinstance(conditions, list) else [conditions]:
+        if isinstance(condition, dict) and "step" in condition:
+            out.append(f"{condition['step']}={condition['result']}")
+        elif isinstance(condition, dict):
+            out.extend(f"{key}={value}" for key, value in condition.items())
+        else:
+            out.append(str(condition))
+    return ", ".join(out)
+
+
 @workflow_app.command("show")
 def workflow_show(name: str, project: WorkflowProject = None) -> None:
     """Show a workflow as the lookup resolves it, after validation."""
@@ -2107,7 +2146,16 @@ def workflow_show(name: str, project: WorkflowProject = None) -> None:
         raise fail(exc) from None
     typer.secho(f"{workflow.name} ({workflow.origin}: {workflow.source})", bold=True)
     typer.echo(workflow.description)
-    typer.echo("roles:")
+    if workflow.stepped:
+        typer.echo("steps:")
+        for step in workflow.steps:
+            typer.echo(f"  {step['id']:<14} {step_line(step)}")
+        when = workflow.end.get("when")
+        typer.echo(
+            f"end: {workflow.end['action']}" + (f" when {conditions_line(when)}" if when else "")
+        )
+    if workflow.roles:
+        typer.echo("roles:")
     for role, values in workflow.roles.items():
         setup = " ".join(
             f"{key}={values[key]}" for key in ("model", "effort", "advisor") if key in values

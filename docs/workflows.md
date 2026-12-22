@@ -3,8 +3,9 @@
 A workflow sets how a task runs: which roles it uses and on which models, how big the team may
 get, how agents message each other, where it stops for you, who reviews and how it finishes
 (spec, "What it does" 4). This page covers the file format, where workflows are looked up, how
-they are checked, how a task gets its workflow and what it takes from it. The last section is the
-design of [workflows with steps](#workflows-with-steps-design), which is not built yet.
+they are checked, how a task gets its workflow and what it takes from it. The last section is
+[workflows with steps](#workflows-with-steps): their format, which is built, and the design of
+running them, which is not yet.
 
 ## A workflow file
 
@@ -57,13 +58,15 @@ finish:
 
 ## Fields
 
-`name`, `description` and `roles` are required; the other sections are optional.
+`name` and `description` are required, and so is `roles` in a file without `steps`; the other
+sections are optional.
 
 | Field | What it sets |
 | --- | --- |
 | `name` | The workflow's name: lowercase letters, digits and dashes, the same as the file name. |
 | `description` | When to use it, shown in listings and, later, the workflow picker. |
-| `roles.<role>` | One entry per role, keyed by role name. `lead` is required. Each role may set `model`, `effort` (`low`, `medium`, `high`, `xhigh`, `max`), `advisor` (a model), `tools` and `skills` (lists of names). |
+| `roles.<role>` | One entry per role, keyed by role name. `lead` is required in a file without `steps`. Each role may set `model`, `effort` (`low`, `medium`, `high`, `xhigh`, `max`), `advisor` (a model), `tools` and `skills` (lists of names). |
+| `steps`, `end` | What runs, in order, and how it finishes ([Workflows with steps](#workflows-with-steps)). A file without them is one step: its lead and team. |
 | `team.max_subagents` | The most sub-agents the lead may run at once, 1 to 32. |
 | `team.hard_slice_worker` | Whether the lead may add an Opus worker for a slice it judges hard. |
 | `team.worktrees` | `shared`: workers share the task's worktree; `separate` (without it too): each gets its own ([Worktrees](#worktrees)). |
@@ -131,6 +134,13 @@ is wrong. These checks have messages of their own:
 - **A team of zero**: `team.max_subagents: 0`.
 - A `name` that differs from the file name, no `lead` role, a `review.reviewer` that is not one
   of the roles, and an unknown effort.
+- **Steps that do not fit together**: a step with none or more than one of `agent`, `gate`,
+  `parallel` and `branch`; two steps with one id; a loop that goes forward, or a loop inside a
+  parallel block; a branch that goes back; a condition on a step that has not run by then, or
+  on a result the step does not declare; an agent step with neither a role nor instructions; a
+  gate that shows nothing and asks nothing; and, in a file with steps, `gates.plan`, `gates.pr`,
+  `review` or `finish.pr`, or, in one without, an `end`
+  ([Workflows with steps](#workflows-with-steps)).
 
 Everything else, such as an unknown field or a value out of range, is caught by the schema.
 
@@ -325,19 +335,22 @@ cuadrilla workflow show NAME [-p PROJECT]
 ```
 
 `list` shows each workflow the lookup finds and where it came from, and lists the files that
-failed to load with the reason. `show` resolves one workflow, validates it and prints it. `-p`
-looks in the project's `.agents/workflows/` first. See [usage.md](usage.md#workflows).
+failed to load with the reason. `show` resolves one workflow, validates it and prints it, a
+workflow with steps one step a line and then its end. `-p` looks in the project's
+`.agents/workflows/` first. See [usage.md](usage.md#workflows).
 
 The desktop app edits workflows too, in a form generated from the JSON Schema or as YAML, and
 saves them to the repo's or your `.agents/workflows/`; a built-in one is saved as a copy
-([the Workflows panel](../apps/desktop/README.md#the-workflows-panel)).
+([the Workflows panel](../apps/desktop/README.md#the-workflows-panel)). The form leaves `steps`
+and the end's conditions to the YAML view until the visual editor (#418).
 
-## Workflows with steps (design)
+## Workflows with steps
 
-**Not built yet.** Everything above describes what works today; a file with `steps` is refused
-until #410. This section is the design the M9 issues build
-([ADR 0016](adr/0016-workflows-with-steps.md) has the reasons, spec item 24 the short form). #410
-settles the exact schema, so the names in the examples are provisional.
+**The format is built; running it is not yet.** A file with `steps` loads, is checked as below
+and is listed and shown by `cuadrilla workflow`, but a lead refuses to run one ("has steps, which
+a task cannot run yet") until the step runner (#412). The rest of this section is the design the
+M9 issues build ([ADR 0016](adr/0016-workflows-with-steps.md) has the reasons, spec item 24 the
+short form); the field names in it are the schema's.
 
 A workflow with steps says which agents work on a chat, in what order, where it stops for you and
 how it ends:
@@ -361,25 +374,42 @@ steps:
     results: [approved, changes_needed]
     loop: {back_to: build, until: {step: approve, result: approved}, max_rounds: 2}
 end:
-  merge_into: base
+  action: merge
   when: [checks_pass, {max_changed_lines: 400}, no_new_dependencies]
   otherwise: ask
 ```
 
 ### Blocks
 
-Steps run from top to bottom. Each has an `id`, unique in the file, and is one of an agent step,
-a gate, parallel steps or a branch. A loop is a setting of an agent step.
+Steps run from top to bottom. Each has an `id`, unique in the file (`end` is the end's), and is
+one of an agent step (`agent:`), a gate (`gate:`), parallel steps (`parallel:`) or a branch
+(`branch:`), by the key it has. A loop is a setting of an agent step or of a parallel block. A
+file with `steps` needs an `end`; a file without them may not have one.
 
 | Block | What it does | Settings |
 | --- | --- | --- |
-| Agent step | One lead agent does one job in a new session. | `role`, or instructions of its own; program, model and effort; tools; `read_only`; the files it may change; `output`, the file it hands over; `results`, the verdicts it may give; caps on turns, time and cost |
-| Sub-agents | The step's agent fans out to workers. | `from`: `roles` (only those listed), `roles_and_own`, or `own`; `max_at_once`; `separate` or `shared` worktrees |
-| Gate | Waits for you. | What to show: a file, the diff or a question; an optional timeout and what happens then |
-| Loop | Goes back and repeats until a check passes. | `back_to`, this step or an earlier one; `until`, a rule or a result; `max_rounds`, required; whether each round starts with a fresh context (it does by default) |
-| Parallel | Runs agent steps side by side, then joins. | Wait for `all`, or for the first that passes a given rule |
-| Branch | Picks the next step. | Conditions in order, each a rule or an earlier step's result, and the step to go to; what to do when none holds. It only goes forward, to a later step or the end |
-| End | Finishes the run. | One of: merge into the base branch, open a pull request, write a report, nothing; `when`, the rules and results it needs |
+| Agent step | One lead agent does one job in a new session. | `agent`: a `role`, `instructions` of its own, or both; `program` (`claude`, `codex`, `opencode`), `model` and `effort`; `tools`; `read_only`; `owns`, the only paths it may change. Beside `agent`: `output`, the file it hands over; `results`, the verdicts it may give; `caps`: `turns`, `minutes` and `cost_usd` |
+| Sub-agents | The step's agent fans out to workers. | `agent.sub_agents`: `from`: `roles` (only those in `roles`), `roles_and_own`, or `own`; `max_at_once`, 1 to 32; `worktrees`: `separate` or `shared` |
+| Gate | Waits for you. | `show`: a file of the task folder, or `diff`; `ask`: the question; at least one of them. `timeout`: `minutes`, and `then`: `approve` or `stop` |
+| Loop | Goes back and repeats until a check passes. | `back_to`, this step or an earlier one (this step when left out); `until`, conditions; `max_rounds`, 1 to 20, required; `fresh_context`, true by default |
+| Parallel | Runs agent steps side by side, then joins. | `steps`, 2 to 16 agent steps; `wait`: `all` (the default), or `first`, with `until`, the conditions the first must pass |
+| Branch | Picks the next step. | `cases`, in order, each `when`, conditions on earlier steps, and `go_to`, a later step or `end`; `otherwise`, where to go when none holds (the next step when left out). It only goes forward |
+| End | Finishes the run. | `action`: `merge` into the base branch, `pull_request` into it, `report`, or `none`; `when`, the conditions it needs; `otherwise`: `ask` |
+
+A model without a `program` is checked as a Claude model, as in `roles`; a step on another
+program names it, and its model is that program's. A file names no branch: the base is the
+project's ([below](#the-projects-part)).
+
+**Conditions.** `until`, `when` and a branch's cases take one condition or a list that must all
+hold. A condition is a [rule](#rules), written `checks_pass`, `no_new_dependencies`,
+`{command: make test}`, `{max_changed_lines: 400}` or `{allowed_paths: [src/**]}`, or a step's
+result, `{step: approve, result: approved}`. A result must be one the step declares in its
+`results`, and the step must have run by then: a loop's and a parallel block's conditions name
+that step or an earlier one, a branch's an earlier one, the end's any.
+
+**Handing over.** `output` is a path in the task folder (`.agents/tasks/<task>/`), never absolute
+and never with `..`; the next steps read it there, and a gate can `show` it. A step's result is
+given as data through a tool the step runner gives its agent (#412), never read from its text.
 
 - **A gate** puts the chat in Waiting on you. You approve, or send it back with a comment: the
   agent step before the gate runs again with your comment, then the gate opens again. Without a
@@ -436,19 +466,24 @@ apply. The chat says why.
 ### The project's part
 
 A workflow never names a repository's branch or tools. The project does, in the
-`.agents/config.yaml` that already names its default workflow. The names below are provisional:
+`.agents/config.yaml` that already names its default workflow:
 
 ```yaml
 # .agents/config.yaml
 workflow: spec-build-approve
 base: develop                      # else the remote's default branch
 checks: ["pnpm test", "pnpm lint"]
-protected_branches: [main]         # besides those the host protects
-allow_merge: true                  # off unless set
+protected_branches: [main]         # besides those the host protects (#415)
+allow_merge: true                  # off unless set (#415)
 ```
 
-`base` in a workflow is the branch the chat started from, which is this one unless you pick
-another. Runs read `base`, `checks`, `protected_branches` and `allow_merge` as committed on the
+`base` is a branch's name and `checks` a list of commands; either one malformed fails with the
+file and the field. They are read and checked now; `protected_branches` and `allow_merge` come
+with merging (#415), and their names may still change. A broken `base` or `checks` does not
+stop a lead from taking the file's `workflow`.
+
+The base in a workflow is the branch the chat started from: the one you pick, else the project's
+`base`, else the remote's default branch. Runs read `base`, `checks`, `protected_branches` and `allow_merge` as committed on the
 repository's default branch (with no remote, the branch checked out in the folder you opened),
 not from the chat's worktree or the branch it started on. An agent's edit to it has no effect
 until it is merged there.
@@ -475,7 +510,9 @@ time, cost and result.
 
 ### Files without steps
 
-A file without `steps` is one agent step that runs as described in the rest of this page. In a
+A file without `steps` is one agent step that runs as described in the rest of this page: its
+`lead`, ending in a pull request, or in a report with `finish.pr: false`. Every built-in workflow
+is such a file for now; #416 rewrites them with steps. In a
 file with `steps`, `messaging`, `team`, `gates.questions`, `finish.commits` and `finish.curator`
 keep their meaning, applied to each step and its lead: `team` is the default that a step's
 `sub_agents` overrides, and `siblings` are the agents of one step, or of the parallel steps

@@ -9,6 +9,13 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
+- Workflow files can have steps: agent steps with sub-agents, gates, loops, parallel steps,
+  branches and an end that merges, opens a pull request, writes a report or does nothing, with
+  conditions on rules and on each step's declared results. A file with steps is checked and shown
+  by `cuadrilla workflow show`; running one comes next, and until then a lead refuses it. Files
+  without steps work as before, as one step. `.agents/config.yaml` can name the project's `base`
+  branch and its `checks` ([workflows.md](docs/workflows.md#workflows-with-steps)).
+
 - Memory learned from your corrections: when you correct an agent the same way twice in a project
   ("no, use pnpm"), a memory card suggests remembering it, with your words as evidence. Keep it
   for this project, in `.knowledge/learned/`, or for all your projects; nothing is saved without
