@@ -14,21 +14,17 @@ const MAX_RESPONSES = 300;
 const MAX_TEXT = 512 * 1024;
 
 export class ResponseCache {
-  private readonly kept = new Map<string, { etag: string; response: KeptResponse }>();
+  private readonly kept = new Map<string, KeptResponse>();
 
   constructor(private readonly max = MAX_RESPONSES) {}
 
-  etag(key: string): string | null {
-    return this.kept.get(key)?.etag ?? null;
-  }
-
-  /** A copy of the kept response: Octokit's paginator changes the one it is given. */
+  /** A copy of the kept response, its ETag among the headers: Octokit's paginator changes the one it is given. */
   read(key: string): KeptResponse | null {
     const found = this.kept.get(key);
     if (found === undefined) return null;
     this.kept.delete(key);
     this.kept.set(key, found); // the one used last goes last
-    return structuredClone(found.response);
+    return structuredClone(found);
   }
 
   keep(key: string, response: KeptResponse): void {
@@ -37,7 +33,7 @@ export class ResponseCache {
     if (typeof etag !== "string") return;
     if (typeof response.data === "string" && response.data.length > MAX_TEXT) return;
     const { status, url, headers, data } = response;
-    this.kept.set(key, { etag, response: structuredClone({ status, url, headers, data }) });
+    this.kept.set(key, structuredClone({ status, url, headers, data }));
     if (this.kept.size > this.max) this.kept.delete(this.kept.keys().next().value!);
   }
 }

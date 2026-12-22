@@ -67,9 +67,10 @@ export class GitHubForge implements Forge {
     this.octokit.hook.wrap("request", async (request, options) => {
       const { method, url, headers } = this.octokit.request.endpoint(options);
       const key = responses && method === "GET" ? `${String(headers.accept)} ${url}` : null;
-      const etag = key === null ? null : responses!.etag(key);
-      if (etag !== null) {
-        options.headers = { ...options.headers, "if-none-match": etag };
+      // Taken now: another request may push it out before this one is answered.
+      const kept = key === null ? null : responses!.read(key);
+      if (kept !== null) {
+        options.headers = { ...options.headers, "if-none-match": String(kept.headers.etag) };
       }
       try {
         const response = await request(options);
@@ -86,8 +87,7 @@ export class GitHubForge implements Forge {
         };
         const answered = response?.headers ?? {};
         note(answered);
-        const kept = status === 304 && key !== null ? responses!.read(key) : null;
-        if (kept !== null) {
+        if (status === 304 && kept !== null) {
           return kept as Awaited<ReturnType<typeof request>>;
         }
         const retryAt = retryTime(status, answered, message, Date.now());

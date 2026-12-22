@@ -111,8 +111,11 @@ export class PullSync {
         const resetAt = Math.max(error.resetAt, now + POLL_MS);
         this.paused.set(remote.host, resetAt);
         this.pause(path, repo, resetAt);
+        return;
       }
-      // Signed out or offline: the panels say so when they read. It asks again in a minute.
+      // Signed out or offline: the panels say so when they read, and it isn't the rate limit
+      // that delays it any more. It asks again in a minute.
+      this.tell(path, repo, ON_TIME);
     }
   }
 

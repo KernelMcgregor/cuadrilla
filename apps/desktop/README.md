@@ -494,8 +494,8 @@ nothing. A failed read leaves what is shown, and a reply you are writing stays.
   each carries the tag of the last answer, and an unchanged answer is free. The list says when a
   pull request was last updated, which every comment changes. A thread resolved on the host
   doesn't, so the threads themselves are read every ten minutes.
-- **Near the rate limit:** GitHub allows 5,000 requests an hour, shared with your `gh` and the
-  agents'. Below 20% left it looks every five minutes. Below 5%, or once the host refuses, it
+- **Near the rate limit:** GitHub allows 5,000 requests an hour, and as much again for its
+  GraphQL API, shared with your `gh` and the agents'; the one closest to its end counts. Below 20% left it looks every five minutes. Below 5%, or once the host refuses, it
   waits until the limit starts again. The status bar says meanwhile that pull request sync is
   delayed, and until when. Your replies and the agents' own requests don't wait for it.
 

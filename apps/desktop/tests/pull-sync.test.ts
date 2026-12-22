@@ -180,6 +180,17 @@ describe("PullSync", () => {
     expect(sync.status(REPO)).toEqual(ON_TIME);
   });
 
+  it("stops blaming the rate limit when it is over and the host can't be reached", async () => {
+    const { calls, clock, sync, after } = setup();
+    const resetAt = clock.now + 20 * 60_000;
+    calls.listPullRequests.mockRejectedValueOnce(new ForgeRateLimitError("github", resetAt));
+    await sync.poll();
+    expect(sync.status(REPO).until).toBe(resetAt);
+    calls.listPullRequests.mockRejectedValueOnce(new Error("offline"));
+    await after(20 * 60_000);
+    expect(sync.status(REPO)).toEqual(ON_TIME);
+  });
+
   it("asks nothing without a remote, and tries again when signed out", async () => {
     const none = setup("");
     await none.sync.poll();

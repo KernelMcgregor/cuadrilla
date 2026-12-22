@@ -86,10 +86,10 @@ describe("conditional requests", () => {
     cache.keep("b", answer(2, "b"));
     cache.read("a");
     cache.keep("c", answer(3, "c"));
-    expect(["a", "b", "c"].map((key) => cache.etag(key))).toEqual(["a", null, "c"]);
+    expect(["a", "b", "c"].map((key) => cache.read(key)?.headers.etag ?? null)).toEqual(["a", null, "c"]);
     cache.keep("a", answer(4));
     cache.keep("c", answer("x".repeat(600 * 1024), "c2"));
-    expect(["a", "c"].map((key) => cache.etag(key))).toEqual([null, null]);
+    expect(["a", "c"].map((key) => cache.read(key)?.headers.etag ?? null)).toEqual([null, null]);
   });
 });
 
