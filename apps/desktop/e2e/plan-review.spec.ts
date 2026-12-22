@@ -66,9 +66,14 @@ test("reviews a plan: an inline comment, keep planning, a second version, approv
     await review.getByRole("button", { name: "Plan 2 (under review)" }).click();
     await review.getByRole("button", { name: "Approve", exact: true }).click();
     await expect(review.getByText("Sent: Approve.")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Inbox", exact: true })).toBeVisible({
+    // No plan waits in the Inbox any more. Its count may not be 0: the chat waits there once
+    // the lead's turn on the plan has ended (In review).
+    await page.getByRole("button", { name: /^Inbox/ }).click();
+    await expect(inbox.getByRole("listitem").filter({ hasText: "Plan review" })).toHaveCount(0, {
       timeout: 30_000,
     });
+    await page.keyboard.press("Escape");
+    await expect(inbox).toBeHidden();
 
     // Approved: the lead's next turn starts from the plan.
     const lead = tasks.getByRole("listitem", { name: "lead" });
