@@ -400,6 +400,87 @@ describe("a status set by an agent", () => {
   });
 });
 
+describe("the board", () => {
+  const columns = ["Backlog", "In progress", "Done"];
+  const board = { columns, statusColumns: { github: { Open: "Backlog", Closed: "Done" } } };
+
+  it("puts each issue in the column of its status, and a status without one in Unmapped", async () => {
+    const trackers = make();
+    await trackers.saveSettings(project, board);
+    github.set("13", "Triage");
+    await trackers.create(project, "local", { title: "Darker theme" });
+    await trackers.refresh(project);
+    const state = await trackers.state(project);
+    expect(state.columns).toEqual(columns);
+    expect(state.issues.map(({ key, column }) => [key, column])).toEqual([
+      ["12", "Backlog"],
+      ["13", null],
+      ["T-1", "Backlog"],
+    ]);
+  });
+
+  it("moves a card with the status placed in its column, or says none is", async () => {
+    const trackers = make();
+    await trackers.saveSettings(project, board);
+    await trackers.create(project, "local", { title: "Darker theme" });
+    await trackers.refresh(project);
+    expect(await trackers.moveTo(project, "github", "12", "Done")).toBe("saved");
+    expect(github.get("12")).toBe("Closed");
+    expect(await trackers.moveTo(project, "local", "T-1", "In progress")).toBe("saved");
+    expect((await trackers.get(project, "local", "T-1")).status).toBe("In progress");
+    await expect(trackers.moveTo(project, "github", "12", "In progress")).rejects.toThrow(
+      "No status of GitHub is in In progress: place one there in Columns and statuses.",
+    );
+    await expect(trackers.moveTo(project, "github", "12", "Shipped")).rejects.toThrow(
+      "There's no column Shipped.",
+    );
+  });
+
+  it("lists the moves made here, the newest first, with who made them", async () => {
+    const trackers = make();
+    await trackers.saveSettings(project, { ...board, github: { agentsWrite: true } });
+    await trackers.refresh(project);
+    await trackers.linkHostIssue(project, "12", LEAD[0]);
+    await trackers.setByAgent(project, chatOf(STATE, "worker-3c4d"), null, "Closed");
+    await trackers.moveTo(project, "github", "12", "Backlog");
+    // The same status again moves nothing.
+    await trackers.moveTo(project, "github", "12", "Backlog");
+    const { moves } = await trackers.state(project);
+    const at = deps.now();
+    expect(moves).toEqual([
+      { source: "github", key: "12", title: "Issue 12", from: "Done", to: "Backlog", status: "Open", by: "you", agent: null, at },
+      { source: "github", key: "12", title: "Issue 12", from: "Backlog", to: "Done", status: "Closed", by: "agent", agent: "worker-3c4d", at },
+    ]);
+    expect((await make().state(project)).moves).toEqual([]);
+  });
+
+  it("takes the local issues of a renamed column along", async () => {
+    const trackers = make();
+    await trackers.saveSettings(project, board);
+    await trackers.create(project, "local", { title: "Darker theme" });
+    await trackers.create(project, "local", { title: "Lighter theme" });
+    await trackers.moveTo(project, "local", "T-2", "Done");
+    await trackers.saveSettings(project, { ...board, columns: ["Ideas", "In progress", "Done"] }, [
+      ["Backlog", "Ideas"],
+    ]);
+    const { issues, moves } = await trackers.state(project);
+    expect(issues.map(({ key, column }) => [key, column])).toEqual([
+      ["T-1", "Ideas"],
+      ["T-2", "Done"],
+    ]);
+    expect(moves).toHaveLength(1); // the rename moves no card on the Live list
+  });
+
+  it("lists a move that waits for its source, and not one the source overtook", async () => {
+    const trackers = make();
+    await trackers.saveSettings(project, board);
+    await trackers.refresh(project);
+    down = true;
+    expect(await trackers.moveTo(project, "github", "12", "Done")).toBe("waiting");
+    expect((await trackers.state(project)).moves.map(({ to }) => to)).toEqual(["Done"]);
+  });
+});
+
 describe("what comes from outside", () => {
   it("reads settings with defaults for what is missing or wrong", () => {
     const defaults = parseSettings(null);

@@ -20,6 +20,21 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
   whether it holds your settings or the folder's
   ([apps/desktop](apps/desktop/README.md#settings)).
 
+- The desktop app's Memory view shows the folder's memory only, sorted into kinds with their
+  counts: Learned from you, then the entry types. The entry picked shows beside the list, with
+  why it was saved and whom it applies to, and **Edit**, **Still valid** and **Forget**. Memory
+  cards from your corrections wait under **Waiting for your OK**, to keep for this project or
+  all of them. This replaces the Memory panel's project picker and filters
+  ([apps/desktop](apps/desktop/README.md#the-memory-view)).
+
+- The desktop app's Issues view has a **Board**: your columns side by side, with every source's
+  issues as cards that show their source, key, title, sub-issue progress and the agent working on
+  each. Drag a card, or pick its column, to change its status. A card an agent moves slides to its
+  new column with a short highlight (only a fade with Reduce Motion), and the sidebar's **Live**
+  list says who moved what. **Columns and statuses…** names, orders, adds and removes the columns
+  and places each status of GitHub and Linear in one
+  ([apps/desktop](apps/desktop/README.md#the-board)).
+
 - The desktop app's Issues view lists the folder's issues from GitHub, Linear and its own
   `.agents/issues/` in one list, each marked with its source: Open, With a chat or Closed, and a
   tick per source. An issue's detail has **Start a chat for this issue**, which opens New chat

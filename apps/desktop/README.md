@@ -340,8 +340,9 @@ wrote stays until you send it.
   from the [Issues view](#the-issues-view).
 
 **Agents and models**, in Settings (`settings/FolderSettings.tsx`), sets the folder's
-defaults: the program its chats run on (the project's default provider, `POST /api/projects/<name>/provider`), and
-their model and effort on that program (the project's `lead` settings for it,
+defaults: the program its chats run on (the project's default provider,
+`POST /api/projects/<name>/provider`), and their model and effort on that program (the
+project's `lead` settings for it,
 `POST /api/settings`; the folder's other settings are kept). **Default** takes yours. Only
 programs installed and signed in are offered. A window has only its own folder's settings
 (`main/folders.ts`), and the app writes only a folder's settings, never yours
@@ -557,11 +558,12 @@ optional locks (`GIT_OPTIONAL_LOCKS=0`), so they never hold up an agent's commit
 
 ## The Issues view
 
-The Issues view (`src/renderer/issues/`) is one list of the folder's issues from every source the
-app keeps ([Issue trackers](#issue-trackers)): GitHub, Linear and the folder's own issues. Each
-row is marked **GitHub**, **Linear** or **Local**, with its key, status and labels, how many of
-its sub-issues are closed, and **Chat** when a chat works on it. The issue changed last comes
-first, and the list is read again whenever a tracker changes.
+The Issues view (`src/renderer/issues/`) shows the folder's issues from every source the app
+keeps ([Issue trackers](#issue-trackers)): GitHub, Linear and the folder's own issues, as a list
+or as a [board](#the-board): **List** or **Board** at the top of its sidebar. Each row is marked
+**GitHub**, **Linear** or **Local**, with its key, status and labels, how many of its
+sub-issues are closed, and **Chat** when a chat works on it. The issue changed last comes first,
+and the list is read again whenever a tracker changes.
 
 - **Show:** **Open**, **With a chat** (open or closed), or **Closed**.
 - **Sources:** a tick per source shows or hides its issues, with how many it has and why it can't
@@ -576,12 +578,34 @@ and its description, as text.
   label `bug`, or `bug` after a prefix such as `type: `) starts on the **Debug** workflow when the folder has it; the program,
   model and workflow can be changed there before you send. The chat is linked to the issue.
 - **Open chat** opens the chat last linked to it, when it has one.
+- **Column** moves it on the board, as dragging its card does.
+
+### The board
+
+The board (`BoardView.tsx`) shows your columns side by side, each with the cards whose status is
+placed in it, and **Unmapped** first while a status has no column yet. A card shows its source,
+its key, its title, how many of its sub-issues are closed, and the chat's lead working on it with
+its state. The source ticks apply; Show doesn't, since the columns say where each issue is.
+
+- **Moving a card:** drag it to a column, or pick the column in the issue's detail. The issue
+  takes the status placed in that column: a local issue's is the column itself, another source's
+  is the first of its statuses there. A column with no status of that source refuses the card
+  and says so. Nothing can be dropped on Unmapped.
+- **Live moves:** a card whose column changed since the last read (a lead's `set_issue_status`,
+  your move, or a change on GitHub or Linear) slides to its place with a short highlight. With
+  Reduce Motion on, it only fades in.
+- **Live**, in the sidebar: the last 30 cards moved in the app, by an agent or by you, the newest
+  first, with who moved which card to which column and when. It lasts while the app runs.
+- **Columns and statuses…:** name, order, add and remove the columns, and place each status of
+  GitHub and Linear in a column, or leave it Unmapped. A renamed column keeps its statuses and
+  takes its local issues along; a removed one's statuses become Unmapped. Nothing is saved
+  until **Save**.
 
 ## Issue trackers
 
 The app keeps every tracker of an open folder in step (`src/main/trackers.ts`, ADR 0015), for
-the [Issues view](#the-issues-view), New chat's issue cards and the coming board
-([#406](https://github.com/KernelMcgregor/cuadrilla/issues/406)). The renderer reaches them
+the [Issues view](#the-issues-view) and its [board](#the-board), and New chat's issue cards. The
+renderer reaches them
 through `window.openfleet.issues`.
 
 - **GitHub:** the repo's issues when `origin` is on github.com, with your `gh` sign-in. An issue's
@@ -628,7 +652,9 @@ A status with no column is Unmapped: each source's state lists them in `unmapped
 time a source is read with nothing placed for its scope, its statuses go in the columns of the
 same name, whatever their case; the rest, and every status that appears later, stay Unmapped
 until you place them. A local issue's statuses are the columns themselves. A local `T-3` wins
-over a Linear team whose key is `T`.
+over a Linear team whose key is `T`. The state gives each issue its `column` (null: Unmapped),
+the `columns` in their order and the Live list's `moves`; `moveTo` sets the status a column
+holds.
 
 ## The Pull request panel
 
@@ -826,24 +852,33 @@ as Markdown, line by line, under its heading.
 A closed review is read only. When the agent has submitted a newer plan, **Open the newer
 plan** shows it.
 
-## The Memory panel
+## The Memory view
 
-The Memory panel (`src/renderer/memory/`) shows what the agents remember, as the service's
-`GET /api/memory` lists it (`core/memories.py`): the user memory, and with a project picked, its
-project and private memory too. Each entry is a card with its type, scope, body, the words it
-came from, and when it was last validated.
+The Memory view (`src/renderer/memory/`) shows what agents remember in the window's folder, as
+the service's `GET /api/memory` lists it for the folder's project (`core/memories.py`): its
+project, learned and private memory, and your user memory, which applies to all your projects.
+The sidebar says whose memory it is, and ends with a line on where it lives.
 
-- **Filters:** project, scope (project and private need a project), type, and text in the
-  title, body or source. **Show inactive** adds superseded and expired entries.
-- **Flags:** *Stale* marks an entry not validated for 90 days; *Conflict* one whose title
-  clashes with another entry's but whose body differs.
-- **Edit** changes the title, type, body, paths and expiry date in the card; an empty paths or
-  expiry clears it. The service refuses what it would refuse from an agent, such as text that
-  looks like a secret, and the card says why. **Still valid** sets its validation date to
-  today. **Delete** asks first, and is for good.
+- **Search memory** keeps the entries with every word in their title, body or source.
+- **Kinds:** **Everything**, **Learned from you** (kept from your corrections, ADR 0017), then the
+  entry types (**Decisions**, **Preferences**, **Feedback**, **Facts**), each with its count.
+- **Waiting for your OK** holds the memory cards of the folder's project: a correction you gave
+  twice, or an answer an agent offers to remember. Each card shows what it would remember and
+  why; **This project**, **All projects** or **Don't remember** answers it, as in the Inbox.
 
-The panel reads the listing when it opens, when a filter changes, after each change, and on
-**Refresh**.
+Picking an entry shows it beside the list: the file it is kept in, its body, **Why it was
+saved** (your own words, one per correction, for a learned entry), where it came from and when,
+and whom it **applies to**. *Stale* marks an entry not validated for 90 days, *Conflict* one whose
+title clashes with another entry's but whose body differs.
+
+- **Edit** changes the title, type, body, paths and expiry date; an empty paths or expiry clears
+  it. The service refuses what it would refuse from an agent, such as text that looks like a
+  secret, and the form says why.
+- **Still valid** (a stale entry) sets its validation date to today.
+- **Forget** asks first, and is for good.
+
+The view reads the listing when it opens, when the service starts, when the cards waiting
+change, and after each change. The command palette opens an entry here, or beside the main area.
 
 ## The Skills panel
 
