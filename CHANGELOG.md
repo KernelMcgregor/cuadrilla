@@ -9,6 +9,12 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 ### Added
 
+- Gemini CLI (`gemini`) is the fifth supported harness: Google's CLI runs an agent's turns
+  headless and resumes its session. `openfleet providers` checks its version and which login is
+  set. Google serves this CLI only to Gemini Code Assist licences and paid API or Vertex AI
+  keys. It reports no cost and no context size, and has not been tried with a signed-in CLI yet
+  ([providers.md](docs/providers.md#gemini-cli-gemini)).
+
 - Cursor (`cursor`) is the fourth supported harness: its CLI, `cursor-agent`, runs an agent's
   turns headless in Cursor's sandbox and resumes its chat. `openfleet providers` checks its
   version and login, and says when a team's administrator has turned headless mode off. It

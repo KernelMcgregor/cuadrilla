@@ -306,10 +306,7 @@ def clean_providers(
                     raise ValueError(f"{place}: {exc}") from None
         effort = kept.get("effort")
         if effort and effort not in provider.efforts:
-            raise ValueError(
-                f"{place}: {provider_name} has no effort '{effort}'"
-                f" (use: {', '.join(provider.efforts)})"
-            )
+            raise ValueError(f"{place}: {providers.no_effort(provider_name, effort)}")
         if "advisor" in kept and provider_name != ADVISOR_PROVIDER:
             raise ValueError(f"{place}: only Claude has an advisor")
         if kept:

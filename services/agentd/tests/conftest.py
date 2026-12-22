@@ -22,7 +22,7 @@ from home_guard import (  # noqa: F401  (no test reaches a real home: its hooks 
 
 from agentd import desktop, providers
 from agentd.core import availability, views
-from agentd.providers import claude, codex, cursor, locate, opencode
+from agentd.providers import claude, codex, cursor, gemini, locate, opencode
 from agentd.service import Orchestrator
 
 
@@ -390,6 +390,10 @@ OPENCODE_MODELS = "opencode/big-pickle\nopenrouter/openai/gpt-4.1-mini\n"
 CURSOR_MODELS = (
     "Available models\n\nauto - Auto (default)\ngpt-5 - GPT-5\n\nTip: use --model <id>\n"
 )
+# What `gemini models --output-format json` prints, less the fields nothing reads.
+GEMINI_MODELS = (
+    '[{"id": "auto", "name": "Auto"}, {"id": "gemini-2.5-pro", "name": "gemini-2.5-pro"}]'
+)
 FAKED_PROBE = "faked in tests"
 REAL_PROBE = availability.probe
 
@@ -403,7 +407,8 @@ def faked_probe(provider) -> locate.Probe:
     return REAL_PROBE(provider)
 
 
-# Stands in for every built-in provider's CLI (`claude`, `codex`, `opencode`, `cursor-agent`)
+# Stands in for every built-in provider's CLI (`claude`, `codex`, `opencode`, `cursor-agent`,
+# `gemini`)
 # in every process of the suite, children included (a
 # runner, an MCP server, a `openfleet web` a test starts: none of them has this process's
 # patches). `--version` answers; anything else fails at once. Appends one line per call to
@@ -463,7 +468,7 @@ def fake_provider_clis(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def no_real_provider_clis(monkeypatch: pytest.MonkeyPatch, fake_provider_clis: Path):
     """No test runs a real built-in provider's CLI: in this process the availability
     check reports each as available (version "test") without running anything, Codex's,
-    opencode's and Cursor's model lists are recorded ones (Claude's: recorded_claude_models), no usual
+    opencode's, Cursor's and Gemini CLI's model lists are recorded ones (Claude's: recorded_claude_models), no usual
     install directory is
     searched, and no check of an earlier test is kept; children find fake_provider_clis.
     Tests of the real check call locate.probe with a PATH of fakes."""
@@ -475,6 +480,8 @@ def no_real_provider_clis(monkeypatch: pytest.MonkeyPatch, fake_provider_clis: P
     monkeypatch.setitem(providers.PROVIDERS, "opencode", opencode.OpencodeProvider())
     monkeypatch.setattr(cursor, "request_model_list", lambda: CURSOR_MODELS)
     monkeypatch.setitem(providers.PROVIDERS, "cursor", cursor.CursorProvider())
+    monkeypatch.setattr(gemini, "request_model_list", lambda: GEMINI_MODELS)
+    monkeypatch.setitem(providers.PROVIDERS, "gemini", gemini.GeminiProvider())
     availability.reset()
     yield
     # A background check still running must end before the fakes above are undone.

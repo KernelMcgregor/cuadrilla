@@ -151,7 +151,7 @@ PREVIEW = Capability(
     providers={"claude": Support(on=Wiring(mcp_tools=True))},
     requires=(
         "the desktop app, which starts this service and serves the tools",
-        f"a Claude agent: Codex, OpenCode and Cursor don't carry {config.PROJECT_NAME}'s MCP servers yet",
+        f"a Claude agent: Codex, OpenCode, Cursor and Gemini CLI don't carry {config.PROJECT_NAME}'s MCP servers yet",
     ),
     check=preview_check,
     docs="docs/capabilities.md#preview-preview-browser-tools",

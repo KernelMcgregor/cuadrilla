@@ -221,8 +221,7 @@ def create_agent(
         except ValueError as exc:
             raise OrchestratorError(str(exc)) from None
     if effort and effort not in providers.get(provider_name).efforts:
-        allowed = ", ".join(providers.get(provider_name).efforts)
-        raise OrchestratorError(f"{provider_name} has no effort '{effort}' (use: {allowed})")
+        raise OrchestratorError(providers.no_effort(provider_name, effort))
     owned = _owned(owned_paths, role_def, provider_name)
     routing = _routing(project.path, owned, skills, skill_tags)
     # The workflow's plan gate: the lead plans first, for the owner's approval, on a provider

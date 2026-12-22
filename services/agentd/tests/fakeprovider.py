@@ -88,6 +88,7 @@ from agentd.providers.base import NOTIFICATION_RESULT, Invocation, RunContext
 from agentd.providers.claude import ClaudeProvider, loadout_flags, stream_json_prompt
 from agentd.providers.codex import CodexProvider
 from agentd.providers.cursor import CursorProvider
+from agentd.providers.gemini import GeminiProvider
 from agentd.providers.opencode import OpencodeProvider
 
 SCRIPT = r"""
@@ -337,6 +338,17 @@ class FakeCursor(CursorProvider):
         return fakecli.launch(super().invocation(ctx), "cursor", ctx.scratch)
 
 
+class FakeGemini(GeminiProvider):
+    """Gemini CLI's provider with the fake CLI (fakecli, its gemini dialect) in place of
+    `gemini`."""
+
+    def models(self) -> list[str]:
+        return ["fake-gemini-model"]
+
+    def invocation(self, ctx: RunContext) -> Invocation:
+        return fakecli.launch(super().invocation(ctx), "gemini", ctx.scratch)
+
+
 def claude_runs(scratch) -> list[dict]:
     """What FakeClaude's CLI saw, one entry per launch (fake-claude.jsonl)."""
     return fakecli.runs(scratch, "claude")
@@ -355,3 +367,8 @@ def opencode_runs(scratch) -> list[dict]:
 def cursor_runs(scratch) -> list[dict]:
     """What FakeCursor's CLI saw, one entry per launch (fake-cursor.jsonl)."""
     return fakecli.runs(scratch, "cursor")
+
+
+def gemini_runs(scratch) -> list[dict]:
+    """What FakeGemini's CLI saw, one entry per launch (fake-gemini.jsonl)."""
+    return fakecli.runs(scratch, "gemini")
