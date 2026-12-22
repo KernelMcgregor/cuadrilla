@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import type { Folder, OpenResult } from "../../main/folders";
 import { Button } from "../design/Button";
+import { Icon } from "../design/Icon";
 import { List, ListRow } from "../design/List";
 
 export function Welcome({ statusBar }: { statusBar: ReactNode }) {
@@ -38,9 +39,13 @@ export function Welcome({ statusBar }: { statusBar: ReactNode }) {
         <strong>cuadrilla</strong>
       </header>
       <main className="welcome" aria-busy={opening}>
-        <h1>Open a folder to start</h1>
-        <p>Any folder. Your agents work in worktrees of it, or in copies when it has no Git.</p>
+        <h1>cuadrilla</h1>
+        <p>
+          Open a folder, with or without Git. Each task you start in it is worked on by a team of
+          agents, apart from your own files.
+        </p>
         <Button variant="primary" onClick={() => void open(api.pick)} disabled={opening}>
+          <Icon name="folder" size="sm" />
           Open Folder…
         </Button>
         {opening && (
@@ -59,6 +64,7 @@ export function Welcome({ statusBar }: { statusBar: ReactNode }) {
                 <ListRow
                   key={path}
                   title={name}
+                  leading={<Icon name="folder" size="sm" />}
                   detail={path}
                   disabled={opening}
                   onClick={() => void open(() => api.openRecent(path))}

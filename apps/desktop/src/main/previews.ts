@@ -1,6 +1,6 @@
 // The browser preview: one view per tab, and one session per worktree, so two worktrees' apps
 // never share cookies or storage. The tabs live here rather than in the renderer, which unmounts
-// the Preview panel whenever another centre tab is in front. Electron is reached through
+// the Preview panel whenever another tab or view is in front. Electron is reached through
 // `PreviewDeps` (the real ones are in system.ts), so the tests run without it.
 //
 // What a preview shows is the app under development, or whatever it links to: data, never

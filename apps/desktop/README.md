@@ -2,9 +2,8 @@
 
 The desktop app: the window around the agents, with Git, terminals, a browser preview and
 memory. It is built on Electron with a TypeScript and React UI
-([ADR 0002](../../docs/adr/0002-desktop-shell.md)). So far it is the IDE's layout, with the
-Tasks and Preview panels and placeholders for the rest, and a status bar that shows the health
-of the Python service in [`services/agentd`](../../services/agentd).
+([ADR 0002](../../docs/adr/0002-desktop-shell.md)). A window shows one folder, in
+fixed parts ([The layout](#the-layout)); its status bar shows the health of the Python service in [`services/agentd`](../../services/agentd).
 
 ## Running it
 
@@ -80,7 +79,7 @@ starts on a welcome screen with **Open Folder…** and the ten folders opened la
 (`src/main/folders.ts`):
 
 1. A folder inside a git repository opens the whole repository. One without Git opens as it is,
-   and nothing is created in it; the Graph and Pull request panels hide there. When a folder
+   and nothing is created in it; there is no Pull request tab and no graph there. When a folder
    can't be opened, one line says why.
 2. A folder that isn't a project of the service's yet is registered as one
    (`POST /api/projects`), under its directory's name, or `my-app-2` when another project has
@@ -91,7 +90,7 @@ starts on a welcome screen with **Open Folder…** and the ten folders opened la
 
 A window gets its folder's part of the live state, its folder's terminals and its own preview
 tabs. Closing it closes the folder's preview tabs, the ones its agents opened too; the agents
-work on. The Token ledger still counts every project. The recent folders are in `<ORCH_HOME>/desktop/recent-folders.json`. The page never
+work on. The Usage view still counts every project. The recent folders are in `<ORCH_HOME>/desktop/recent-folders.json`. The page never
 names a path to open, apart from a recent folder's: the main process holds the picked one.
 
 ## Updates
@@ -103,7 +102,7 @@ cuadrilla ships as this app, attached to the repository's
 shows it.
 
 The app compares that version with the latest release (`src/main/release.ts`) and, when the
-release is newer, shows **Update: cuadrilla 0.3.0 is out** in the status bar. A click opens the
+release is newer, shows **cuadrilla 0.3.0 is out** in the status bar. A click opens the
 release's page in your browser. Nothing is downloaded or installed; that waits for a signed
 build ([#68](https://github.com/KernelMcgregor/openfleet/issues/68)).
 
@@ -162,21 +161,36 @@ wait for it. Remove the command with `sudo rm /usr/local/bin/cuadrilla`.
 
 ## The layout
 
-Three areas (`src/renderer/layout/`): tasks and issues on the left; session, terminal, preview,
-graph, pull request, skills, workflows and plan review as tabs in the centre; message bus, token
-ledger, inbox and memory on the right. The side areas stack their panels, and a panel's title folds it.
+The window has fixed parts ([ADR 0013](../../docs/adr/0013-folder-window-chat-task.md),
+[ADR 0015](../../docs/adr/0015-reviewed-design.md)), in `src/renderer/layout/`:
 
-- Drag a splitter, or focus it and press the left and right arrow keys, to resize a side column.
-- Drag a panel's header or tab onto another panel (it lands before it) or onto an area (it
-  lands last). The panel's `⋯` menu does the same from the keyboard: earlier, later, or to
-  another area.
-- **Reset layout** in the top bar restores the default.
+- **Top bar:** the folder, its branch, the commits to push, and the [Inbox](#the-inbox). The
+  main process reads the branch (`readHead` in `src/main/git.ts`) when an agent's branch or
+  status changes, when the window comes to the front, and every 30 seconds. "To push" counts
+  against the branch's upstream; a branch without one shows no number.
+- **Left bar:** the views (Chats, Source control, Issues, Memory, Workflows, Usage), and
+  Settings at the bottom.
+- **Sidebar and tabs**, in Chats: the tasks, then Session, Terminal, Preview, Plan review and
+  Pull request. Preview shows only when the folder runs an app, Pull request only with Git.
+- **Status bar:** the service (its address on hover), how many agents are working, notices, and
+  the version.
 
-The layout is saved per repo, 300 ms after a change, by the main process
-(`src/main/layouts.ts`): `<ORCH_HOME>/desktop/layouts/<digest>.json`, where the digest is the
-first 16 hex characters of the SHA-256 of the repo's key. The file is in the home, so a
-development run with a temporary home leaves your real layout alone. A missing, damaged or
-older file gives the default layout. The key is the path of the window's folder.
+The other views fill the main area with the panel that was built for them: Source control the
+Graph panel, Usage the Token ledger, and Issues, Memory and Workflows their own. Settings is a
+window over the app with two sections, Appearance and Skills. The later M8 issues give each view
+its own design.
+
+A message you have not sent and an answer half written in the Inbox stay while you look
+elsewhere (`layout/drafts.ts`), until the window closes. Issues, Memory, Workflows and Usage stay
+as you left them.
+
+Drag the line beside the sidebar, or focus it and press the left and right arrow keys, to resize
+it. The open view, the tab in front and the sidebar's width are saved per folder, 300 ms after a
+change, by the main process (`src/main/layouts.ts`): `<ORCH_HOME>/desktop/layouts/<digest>.json`,
+where the digest is the first 16 hex characters of the SHA-256 of the folder's path. The file is
+in the home, so a development run with a temporary home leaves your real layout alone. A missing
+or damaged file gives the default, and so does one from the older app, whose panels were moved by
+hand.
 
 ## The design system
 
@@ -195,7 +209,7 @@ The colours, fonts, type sizes, spacing, radii and icons live in one folder,
 
 ### Appearance
 
-The palette button in the top bar opens the appearance: theme (light, dark or the system's),
+**Appearance**, in Settings, has the theme (light, dark or the system's),
 accent, density (compact, comfortable, roomy) and text size (12 to 15). The accent is graphite, or
 any colour: nine swatches, a hue slider or a hex value. A colour that would not read on the theme
 is shown darker or lighter, with the same hue (`design/accent.ts`).
@@ -330,7 +344,7 @@ again shows the same one. The shell doesn't affect the agent: its turns go on as
   OSC 9 or OSC 777 notification (its text is the tab's tooltip) until you show it. A tab whose
   shell ended says "exited"; `×` closes a terminal and ends its shell.
 - **Reloads:** the shells run in the main process (`src/main/terminals.ts`, with node-pty), which
-  keeps the latest 256 KiB of each one's output. A reload of the window, or another centre tab
+  keeps the latest 256 KiB of each one's output. A reload of the window, or another tab or view
   shown meanwhile, loses nothing. Quitting the app ends them.
 
 **Take over** (in an agent's `⋯` menu, or above its shell) continues the agent's conversation
@@ -352,7 +366,7 @@ it before the first shell (`src/main/pty.ts`).
 
 ## The Graph panel
 
-The Graph panel (`src/renderer/graph/`) draws a project's commits, on every branch, with
+The Graph panel (`src/renderer/graph/`), in the Source control view, draws a project's commits, on every branch, with
 [react-git-log](https://github.com/TomPlum/react-git-log). With more than one project, a picker
 chooses which.
 
@@ -624,7 +638,7 @@ when an agent of the project changes status, and on **Refresh**.
 
 ## The Token ledger panel
 
-The Token ledger panel (`src/renderer/ledger/`) shows the recorded spend, as the service's
+The Token ledger panel (`src/renderer/ledger/`), in the Usage view, shows the recorded spend, as the service's
 `GET /api/ledger` builds it (`core/ledger.py`). It reads it when the panel opens and again
 after the live state changes, at most every 10 seconds.
 
@@ -643,7 +657,7 @@ budgets").
 
 ## The Inbox
 
-The Inbox (`src/renderer/inbox/`) lists everything waiting on you, oldest first: the open
+The Inbox (`src/renderer/inbox/`), under its button in the top bar, lists everything waiting on you, oldest first: the open
 decisions of the live state, from every project. Each card says who asked (the agent and its
 project), when, what it asks with the recommendation, and what happens until you answer
 (`without_answer`, from `core/inbox.py`).
@@ -697,7 +711,7 @@ The panel reads the listing when it opens, when a filter changes, after each cha
 
 ## The Skills panel
 
-The Skills panel (`src/renderer/skills/`) shows a project's skill registry, as the service's
+The Skills panel (`src/renderer/skills/`), in Settings, shows a project's skill registry, as the service's
 `GET /api/skills` reads it from the project's, your user and the vendored skill folders
 ([the skill registry](../../docs/configuration.md#skill-registry)). It lists the skills under
 their source (repo, user, or a vendored set), each with its trust and its usage in the project:
@@ -745,7 +759,7 @@ or while a preview tab is open, one an agent opened, say (`src/renderer/preview/
 it keeps its place in the saved layout and comes back there.
 
 The pages are kept by the main process (`src/main/previews.ts`): one `WebContentsView` per tab,
-drawn over the panel, so a tab keeps its page while another centre tab is in front.
+drawn over the panel, so a tab keeps its page while another tab or view is in front.
 
 - **One session per worktree:** cookies, storage and cache of the tabs of one worktree are
   shared, and never those of another. A worktree's session is kept in
@@ -830,8 +844,8 @@ pnpm --filter @openfleet/desktop test:e2e   # build, then Playwright: the app ag
 ```
 
 The end-to-end test starts the app with a temporary `ORCH_HOME` on a free port, and keeps its
-window hidden and its GPU off (`OPENFLEET_E2E=1`). Another changes the layout, restarts the
-app on the same home and checks the layout came back. A third starts it with neither variable
+window hidden and its GPU off (`OPENFLEET_E2E=1`). Another opens every view, changes the layout, restarts
+the app on the same home and checks the layout came back. A third starts it with neither variable
 set and checks that it refuses.
 
 `e2e/tasks.spec.ts` runs a task end to end. It puts a `claude` first on `PATH` that runs the

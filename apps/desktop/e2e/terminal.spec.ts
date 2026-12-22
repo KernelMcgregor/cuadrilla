@@ -58,7 +58,7 @@ test("opens a shell in the agent's worktree that survives a reload", async () =>
     await expect(page.getByTestId("service-state")).toHaveAttribute("data-state", "running", {
       timeout: 30_000,
     });
-    // The centre shows the Terminal tab again from the saved layout, with what it showed.
+    // The Terminal tab is in front again from the saved layout, with what it showed.
     await page.getByRole("tab", { name: "Terminal", exact: true }).click();
     await expect(page.getByTestId("terminal-view")).toContainText(`cwd=${worktree}`);
   } finally {

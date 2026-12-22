@@ -1,6 +1,6 @@
 // A task from the New task dialog, run by the real service against the test suite's fake
 // Claude CLI (services/agentd/tests/fakecli), watched in the Tasks panel's tree and counted in
-// the Token ledger panel.
+// the Usage view.
 
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -51,7 +51,8 @@ test("creates a task against the fake CLI and watches it run", async () => {
     expect(prompts.some((prompt) => prompt.includes("build the login form"))).toBe(true);
 
     // Its usage (TOKENS 100000: $1.00) reaches the ledger, under the task's lead.
-    const ledger = page.getByRole("region", { name: "Token ledger" });
+    const ledger = page.getByRole("main", { name: "Usage" });
+    await page.getByRole("button", { name: "Usage" }).click();
     const byTask = ledger.getByRole("table", { name: "Spend by task" });
     await expect(byTask.getByRole("row", { name: /^lead/ })).toContainText("$1.00", {
       timeout: 30_000,

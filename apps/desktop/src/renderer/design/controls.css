@@ -379,6 +379,10 @@
   box-shadow: var(--shadow-dialog);
 }
 
+.ui-dialog[data-size="wide"] {
+  width: min(900px, calc(100vw - 32px));
+}
+
 .ui-dialog:focus-visible {
   outline: none;
 }

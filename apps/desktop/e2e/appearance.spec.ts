@@ -19,8 +19,8 @@ test("keeps the theme, the accent and the text size", async () => {
     });
     await openFolder(app, page, repo(dir));
 
-    await page.getByRole("button", { name: "Appearance" }).click();
-    const dialog = page.getByRole("dialog", { name: "Appearance" });
+    await page.getByRole("button", { name: "Settings" }).click();
+    const dialog = page.getByRole("dialog", { name: "Settings" });
     await dialog.getByRole("button", { name: "Dark" }).click();
     await dialog.getByRole("button", { name: "Violet" }).click();
     await dialog.getByRole("button", { name: "15" }).click();

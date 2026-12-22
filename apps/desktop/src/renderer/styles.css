@@ -20,18 +20,59 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--space-5);
   padding: var(--space-3) var(--space-5);
   border-bottom: 1px solid var(--line);
 }
 
-.topbar h1 {
-  font-size: var(--text-lg);
-  margin: 0;
+.topbar-folder {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-4);
+  min-width: 0;
+  color: var(--text-muted);
+  white-space: nowrap;
 }
 
-.topbar-actions {
-  display: flex;
-  gap: var(--space-3);
+.topbar h1 {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-md);
+}
+
+.topbar .branch {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The Inbox: its button in the top bar, and the cards under it. */
+.inbox-corner {
+  position: relative;
+  flex: none;
+}
+
+.inbox-button[data-waiting="true"] {
+  border-color: var(--waiting);
+  color: var(--waiting);
+}
+
+.inbox-popover {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  z-index: 5;
+  box-sizing: border-box;
+  width: min(420px, calc(100vw - 32px));
+  max-height: calc(100vh - 96px);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-dialog);
+}
+
+.inbox-popover:focus-visible {
+  outline: none;
 }
 
 .placeholder {
@@ -78,22 +119,56 @@ body {
   margin: 0;
 }
 
-/* The three areas and the two splitters between them; the columns come from the layout. */
+/* A folder's window: the left bar, the sidebar with its splitter, and the main area. */
 .shell {
-  display: grid;
+  display: flex;
   min-height: 0;
 }
 
-.area {
-  min-width: 0;
-  min-height: 0;
+.leftbar {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-3);
+  border-right: 1px solid var(--line);
+}
+
+.leftbar .ui-icon-button {
+  padding: var(--space-4);
+}
+
+.leftbar [aria-current="page"] {
+  background: var(--surface-selected);
+  color: var(--text);
+}
+
+.leftbar-end {
+  margin-top: auto;
+}
+
+.sidebar {
+  display: flex;
+  flex: none;
+  flex-direction: column;
   overflow: auto;
-  background: var(--surface);
+}
+
+.sidebar > h2,
+.main > h2 {
+  margin: 0;
+  padding: var(--space-4) var(--space-5);
+  font-size: var(--text-md);
 }
 
 .splitter {
+  flex: none;
+  width: 5px;
   cursor: col-resize;
   background: var(--line);
+  background-clip: content-box;
+  padding: 0 2px;
+  box-sizing: border-box;
   touch-action: none;
 }
 
@@ -103,62 +178,24 @@ body {
   outline: none;
 }
 
-/* Side columns: stacked panels with folding headers. */
-.side {
+.main {
   display: flex;
-  flex-direction: column;
-}
-
-.panel {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 0;
-  min-height: 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.panel.folded {
-  flex: 0 0 auto;
-}
-
-.panel > header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4);
-  cursor: grab;
-}
-
-.panel > header h2 {
-  margin: 0;
-  font-size: var(--text-xs);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--text-muted);
-}
-
-.panel > header h2 button {
-  background: none;
-  border: 0;
-  padding: var(--space-2) 0;
-  cursor: pointer;
-  color: inherit;
-  text-transform: inherit;
-  letter-spacing: inherit;
-}
-
-.panel > .body {
   flex: 1;
-  overflow: auto;
-  min-height: 0;
-}
-
-/* The centre: tabs over one panel. */
-.centre {
-  display: flex;
   flex-direction: column;
+  min-width: 0;
+  background: var(--surface);
 }
 
+.main[hidden] {
+  display: none;
+}
+
+.main > h2 {
+  border-bottom: 1px solid var(--line);
+  font-size: var(--text-lg);
+}
+
+.view-body,
 .tabpanel {
   flex: 1;
   min-height: 0;
@@ -166,13 +203,18 @@ body {
   position: relative;
 }
 
-.tabpanel .toolbar {
-  position: absolute;
-  top: 4px;
-  right: 4px;
+/* Settings: its sections beside the open one. */
+.settings {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: var(--space-6);
+  height: min(560px, calc(100vh - 160px));
 }
 
-/* A "⋯" menu: a panel's Move menu, an agent's actions. */
+.settings > section {
+  overflow: auto;
+}
+
 /* The Tasks panel: each project's agents as a tree. */
 .tasks {
   margin: var(--space-4);
@@ -360,35 +402,26 @@ body {
   border-bottom: none;
 }
 
-/* The service's status along the bottom. */
+/* The status bar. */
 .statusbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-6);
   padding: var(--space-2) var(--space-5);
   border-top: 1px solid var(--line);
   color: var(--text-muted);
   font-size: var(--text-sm);
 }
 
-.statusbar dl {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
-  margin: 0;
+.statusbar .service {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
 }
 
-.statusbar dd {
-  margin: 0 var(--space-4) 0 0;
-  color: var(--text);
-}
-
-.running {
-  color: var(--working);
-}
-
-.checking,
-.setup,
-.starting,
-.restarting {
-  color: var(--waiting);
+.statusbar .version {
+  margin-left: auto;
 }
 
 .statusbar .error {

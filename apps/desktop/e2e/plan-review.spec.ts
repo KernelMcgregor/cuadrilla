@@ -41,7 +41,8 @@ test("reviews a plan: an inline comment, keep planning, a second version, approv
     await expect(dialog).toBeHidden();
 
     // The plan waits in the Inbox, saying who asks and what happens meanwhile.
-    const inbox = page.getByRole("region", { name: "Inbox" });
+    await page.getByRole("button", { name: "Inbox 1" }).click({ timeout: 60_000 });
+    const inbox = page.getByRole("dialog", { name: "Inbox" });
     const asked = inbox.getByRole("listitem").filter({ hasText: "Plan review" });
     await expect(asked).toBeVisible({ timeout: 60_000 });
     await expect(asked).toContainText("stays in plan mode");
@@ -69,7 +70,9 @@ test("reviews a plan: an inline comment, keep planning, a second version, approv
     await review.getByRole("button", { name: "Plan 2 (under review)" }).click();
     await review.getByRole("button", { name: "Approve", exact: true }).click();
     await expect(review.getByText("Sent: Approve.")).toBeVisible();
-    await expect(inbox.getByText("Nothing is waiting on you.")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("button", { name: "Inbox", exact: true })).toBeVisible({
+      timeout: 30_000,
+    });
 
     // Approved: the lead's next turn starts from the plan.
     const lead = tasks.getByRole("listitem", { name: "lead" });
