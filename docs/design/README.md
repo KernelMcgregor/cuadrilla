@@ -1,12 +1,14 @@
 # Design: the reviewed mockup
 
+The screens show the app under its next name, cuadrilla; the rename is #395.
+
 These are the 24 screens of the window mockup the owner approved on 2026-12-22 (#351). They show
 how the app should look and behave after M8 and M9; the plan behind them is in
 [`docs/build-plan.md`](../build-plan.md). Each image is 1440 by 900.
 
 The mockup uses a sample project, OpenTicker, and sample agents (lead, core, renderer). Its names
-and numbers are placeholders. Branch names in it are the sample project's own: cuadrilla assumes
-none.
+and numbers are placeholders. Branch names, paths and settings files in it are placeholders: the app
+assumes no branch names, and its real files are where `docs/configuration.md` says.
 
 | # | Screen | Image |
 | --- | --- | --- |
