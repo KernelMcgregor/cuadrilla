@@ -1979,6 +1979,7 @@ def attach(agent_id: str) -> None:
     try:
         # PWD too: a CLI may take its directory from it rather than the cwd (opencode does).
         env = {**os.environ, "PATH": locate.search_path(), "PWD": taken.cwd}
+        env.update(o.chat_environment(agent_id))
         if not shutil.which(taken.argv[0], path=env["PATH"]):
             raise fail(
                 f"the `{taken.argv[0]}` CLI is not available: {locate.not_found(taken.argv[0])};"

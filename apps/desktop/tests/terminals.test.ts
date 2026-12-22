@@ -102,6 +102,12 @@ class FakeDriver implements TakeoverDriver {
   refusal: string | null = null;
   handBackFails = false;
   cwd = AGENTS["fix-login-3f2a"].cwd!;
+  chat: Record<string, string> | null = { PORT: "20000", ORCH_CHAT: "fix-login-3f2a" };
+
+  async environment() {
+    if (this.chat === null) throw new Error("agentd is not reachable");
+    return this.chat;
+  }
 
   async takeOver(agentId: string) {
     this.calls.push(`takeover ${agentId}`);
@@ -135,6 +141,27 @@ describe("TerminalManager", () => {
     expect(pty.options.env).toMatchObject({ TERM: "xterm-256color", ORCH_HOME: "/tmp/home" });
     expect(pty.options.env.ELECTRON_RUN_AS_NODE).toBeUndefined();
     expect(changes.at(-1)).toEqual([opened]);
+  });
+
+  it("gives the shell and the take-over the chat's ports", async () => {
+    const { manager, ptys } = setup({ SHELL: "/bin/zsh", PORT: "8787" });
+
+    await manager.open("fix-login-3f2a");
+    await manager.takeOver("fix-login-3f2a");
+
+    for (const pty of ptys) {
+      expect(pty.options.env).toMatchObject({ PORT: "20000", ORCH_CHAT: "fix-login-3f2a" });
+    }
+    expect(ptys).toHaveLength(2);
+  });
+
+  it("opens the shell without ports when agentd cannot give them", async () => {
+    const { manager, ptys, driver } = setup();
+    driver.chat = null;
+
+    await manager.open("fix-login-3f2a");
+
+    expect(ptys[0].options.env.PORT).toBeUndefined();
   });
 
   it("falls back to the platform's shell", async () => {

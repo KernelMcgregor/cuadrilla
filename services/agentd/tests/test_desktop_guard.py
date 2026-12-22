@@ -220,6 +220,9 @@ def test_a_command_of_a_turn_gets_the_turn_and_its_home(
     monkeypatch.setenv("ORCH_AGENT_ID", "lead-1234")
     agent, run = orch.spawn(project, "ENVCHILD", worktree=False)
     env = child_env(orch, agent.id)
+    # Its chat's ports too (chat_ports.py), whatever PORT its runner has.
+    assert orch.chat_environment(agent.id).items() <= env.items()
+    assert env["ORCH_CHAT"] == agent.id and env["PORT"] == env["ORCH_PORTS"].split("-")[0]
     assert env["ORCH_TURN"].startswith(f"{run.id}-")
     assert env[config.TURN_HOME_ENV] == str(config.home().resolve())
     assert env["ORCH_HOME"] == str(config.home())

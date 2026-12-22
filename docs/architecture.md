@@ -184,6 +184,7 @@ services/agentd/src/agentd/
                      deleting; their states and the idle rule
     workflow_editor.py  workflow files for the IDE's editor: listing, checking, saving
     devservers.py    dev servers per worktree: started on demand, stopped with the agent
+    ports.py         the servers that run for each chat, and who holds a port
     state.py         backups of the state: making, listing and restoring them
     costs.py         cost reports from the recorded usage; budgets, their warnings and
                      the opt-in hard stop
@@ -211,6 +212,8 @@ services/agentd/src/agentd/
   plan_guard.py    hook that holds ExitPlanMode and hands the plan over for review
   launch.py        a worktree's `.claude/launch.json`: its dev servers
   devserver.py     dev server processes: a free port, a process group, `run/devservers.json`
+  chat_ports.py    each chat's port range, its variables, and the record of its running servers
+  listeners.py     which processes listen on a port, and where they come from (`lsof`, `/proc`)
   settings.py      tiers and settings, global and per project
   board.py         task board: one item's rules
   decisions.py     decisions

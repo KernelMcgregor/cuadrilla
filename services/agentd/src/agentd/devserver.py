@@ -12,7 +12,7 @@ import socket
 import subprocess
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 from . import config
@@ -64,6 +64,11 @@ def listened_on(port: int) -> bool:
     return False
 
 
+def is_free(port: int) -> bool:
+    """Whether a server could take `port` now."""
+    return not listened_on(port) and _bindable(port)
+
+
 def _bindable(port: int) -> bool:
     with socket.socket() as probe:
         try:
@@ -73,13 +78,16 @@ def _bindable(port: int) -> bool:
     return True
 
 
-def pick_port(preferred: int | None, taken: set[int], auto: bool) -> int:
+def pick_port(preferred: int | None, taken: set[int], auto: bool, own: Iterable[int] = ()) -> int:
     """`preferred` when no dev server holds it and nothing listens there; else, with `auto`
-    (or without a preferred port), a free one."""
-    if preferred and preferred not in taken and not listened_on(preferred) and _bindable(preferred):
+    (or without a preferred port), a free one: of `own`, the chat's ports, while there is one."""
+    if preferred and preferred not in taken and is_free(preferred):
         return preferred
     if preferred and not auto:
         raise DevServerError(f"port {preferred} is in use (set autoPort to take another)")
+    for port in own:
+        if port not in taken and is_free(port):
+            return port
     while True:
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
