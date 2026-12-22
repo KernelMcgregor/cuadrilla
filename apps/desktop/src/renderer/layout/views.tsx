@@ -10,7 +10,7 @@ import { ChatPanel } from "../chat/ChatPanel";
 import { GraphPanel } from "../graph/GraphPanel";
 import { IssuesPanel } from "../issues/IssuesPanel";
 import { LedgerPanel } from "../ledger/LedgerPanel";
-import { MemoryPanel } from "../memory/MemoryPanel";
+import { MemoryView } from "../memory/MemoryView";
 import { PlanPanel } from "../plan/PlanPanel";
 import { PullPanel } from "../pr/PullPanel";
 import { PreviewPanel } from "../preview/PreviewPanel";
@@ -47,7 +47,7 @@ export interface ViewActions {
 export const TOOLS: Record<ToolId, (opened: Opened, actions: ViewActions) => ReactNode> = {
   source: () => <GraphPanel />,
   issues: (_opened, { startChat }) => <IssuesPanel onStartChat={startChat} />,
-  memory: ({ memory }) => <MemoryPanel show={memory} />,
+  memory: ({ memory }) => <MemoryView show={memory} />,
   workflows: ({ workflow }) => <WorkflowsPanel show={workflow} />,
   usage: () => <LedgerPanel />,
 };

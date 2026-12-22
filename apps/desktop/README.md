@@ -832,24 +832,33 @@ as Markdown, line by line, under its heading.
 A closed review is read only. When the agent has submitted a newer plan, **Open the newer
 plan** shows it.
 
-## The Memory panel
+## The Memory view
 
-The Memory panel (`src/renderer/memory/`) shows what the agents remember, as the service's
-`GET /api/memory` lists it (`core/memories.py`): the user memory, and with a project picked, its
-project and private memory too. Each entry is a card with its type, scope, body, the words it
-came from, and when it was last validated.
+The Memory view (`src/renderer/memory/`) shows what agents remember in the window's folder, as
+the service's `GET /api/memory` lists it for the folder's project (`core/memories.py`): its
+project, learned and private memory, and your user memory, which applies to all your projects.
+The sidebar says whose memory it is, and ends with a line on where it lives.
 
-- **Filters:** project, scope (project and private need a project), type, and text in the
-  title, body or source. **Show inactive** adds superseded and expired entries.
-- **Flags:** *Stale* marks an entry not validated for 90 days; *Conflict* one whose title
-  clashes with another entry's but whose body differs.
-- **Edit** changes the title, type, body, paths and expiry date in the card; an empty paths or
-  expiry clears it. The service refuses what it would refuse from an agent, such as text that
-  looks like a secret, and the card says why. **Still valid** sets its validation date to
-  today. **Delete** asks first, and is for good.
+- **Search memory** keeps the entries with every word in their title, body or source.
+- **Kinds:** **Everything**, **Learned from you** (kept from your corrections, ADR 0017), then the
+  entry types (**Decisions**, **Preferences**, **Feedback**, **Facts**), each with its count.
+- **Waiting for your OK** holds the memory cards of the folder's project: a correction you gave
+  twice, or an answer an agent offers to remember. Each card shows what it would remember and
+  why; **This project**, **All projects** or **Don't remember** answers it, as in the Inbox.
 
-The panel reads the listing when it opens, when a filter changes, after each change, and on
-**Refresh**.
+Picking an entry shows it beside the list: the file it is kept in, its body, **Why it was
+saved** (your own words, one per correction, for a learned entry), where it came from and when,
+and whom it **applies to**. *Stale* marks an entry not validated for 90 days, *Conflict* one whose
+title clashes with another entry's but whose body differs.
+
+- **Edit** changes the title, type, body, paths and expiry date; an empty paths or expiry clears
+  it. The service refuses what it would refuse from an agent, such as text that looks like a
+  secret, and the form says why.
+- **Still valid** (a stale entry) sets its validation date to today.
+- **Forget** asks first, and is for good.
+
+The view reads the listing when it opens, when the service starts, when the cards waiting
+change, and after each change. The command palette opens an entry here, or beside the main area.
 
 ## The Skills panel
 

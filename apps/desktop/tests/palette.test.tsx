@@ -277,13 +277,12 @@ describe("what Enter opens", () => {
     expect(await within(view).findByRole("heading", { name: "default" })).toBeTruthy();
   });
 
-  it("a memory, in the Memory view, searched by its title", async () => {
+  it("a memory, opened in the Memory view", async () => {
     await open();
     await userEvent.type(box(), "rolling{Enter}");
     const view = screen.getByRole("main", { name: "Memory" });
-    expect(await within(view).findByRole("article", { name: "Rolling releases" })).toBeTruthy();
-    expect(within(view).getByRole<HTMLInputElement>("searchbox").value).toBe("Rolling releases");
-    expect(call).toHaveBeenCalledWith("GET", "/api/memory?project=my-app&q=Rolling+releases");
+    expect(await within(view).findByRole("region", { name: "Rolling releases" })).toBeTruthy();
+    expect(call).toHaveBeenCalledWith("GET", "/api/memory?project=my-app");
   });
 });
 
@@ -376,7 +375,9 @@ describe("open beside", () => {
     await userEvent.keyboard("{Control>}k{/Control}");
     await waitFor(() => expect(options()).toContain("Fix the loginDone"));
     await userEvent.type(box(), "rolling{Control>}{Enter}{/Control}");
-    expect(await within(beside("Rolling releases")!).findByRole("article")).toBeTruthy();
+    expect(
+      await within(beside("Rolling releases")!).findByRole("region", { name: "Rolling releases" }),
+    ).toBeTruthy();
   });
 });
 
