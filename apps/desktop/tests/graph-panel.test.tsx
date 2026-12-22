@@ -15,7 +15,7 @@ import { onSelectAgent } from "../src/renderer/session/selection";
 import type { LiveState } from "../src/renderer/tasks/state";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
-import { noGit } from "./fixtures/git";
+import { noGit, noIssues } from "./fixtures/git";
 import { graph } from "./fixtures/graph";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
@@ -60,6 +60,7 @@ beforeEach(() => {
     folder: fakeFolder(),
     release: noRelease(),
     dictation: fakeDictation().api,
+    issues: noIssues(),
     service: { status: async () => RUNNING, onStatus: () => () => {} },
     appearance: { load: async () => null, save: async () => {}, onChanged: () => () => {} },
     layout: { load: async () => null, save: async () => {} },

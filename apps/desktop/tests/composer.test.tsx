@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { noIssues } from "./fixtures/git";
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -49,6 +50,7 @@ beforeEach(() => {
   ]);
   window.openfleet = {
     dictation: (dictation = fakeDictation()).api,
+    issues: noIssues(),
     agentd: { call: call as unknown as typeof window.openfleet.agentd.call },
     terminal: terminals.api,
   } as unknown as typeof window.openfleet;

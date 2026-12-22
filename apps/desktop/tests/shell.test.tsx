@@ -16,7 +16,7 @@ import {
 } from "../src/renderer/layout/model";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder, MY_APP } from "./fixtures/folder";
-import { noGit } from "./fixtures/git";
+import { noGit, noIssues } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
 import { fakeTerminal } from "./fixtures/terminal";
@@ -46,6 +46,7 @@ beforeEach(() => {
   releaseListener = null;
   window.openfleet = {
     dictation: fakeDictation().api,
+    issues: noIssues(),
     folder: fakeFolder(),
     service: {
       status: async () => RUNNING,
