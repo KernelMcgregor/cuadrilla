@@ -7,6 +7,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from starlette.testclient import TestClient
 
 from agentd import corrections, decisions, desktop, memory, memory_prompt, messages, notify
 from agentd.core import lifecycle, memories
@@ -16,6 +17,7 @@ from agentd.models import Run, RunStatus, ToolCall
 from agentd.record import message as record_message
 from agentd.record import tool as record_tool
 from agentd.service import Orchestrator
+from agentd.web.app import app
 
 KEY = "sk-" + "a1b2c3d4" * 4
 
@@ -47,10 +49,11 @@ def turn(
     ran: str = "",
     reply: str = "Done.",
     sender: str | None = None,
+    typed: bool = True,
     status: RunStatus = RunStatus.DONE,
 ) -> int:
     """A turn the message started, ended as its runner ends it."""
-    run = orch.store.add_run(agent_id, text, sender=sender)
+    run = orch.store.add_run(agent_id, text, sender=sender, typed=typed)
     record_message(orch.store, run)
     if ran:
         call = ToolCall(id=f"call-{run.id}", name="Bash", input={"command": ran}, ok=True)
@@ -109,8 +112,6 @@ def test_a_correction_is_found(text: str, rules: list[str]) -> None:
         "no",
         "```\nnever do this\n```",
         "> no, use yarn",
-        "Decision #12 — Which one?\nAnswer: no, use pnpm",
-        "Board items ready for project my-app (1 item), dispatched by the owner:\n\nNever use npm",
         '1 comment on pull request #3.\n<untrusted-data source="x">\nno, use yarn\n</untrusted-data>',
     ],
 )
@@ -160,8 +161,28 @@ def test_the_first_message_of_a_chat_corrects_nothing(orch: Orchestrator, projec
 
 def test_another_agents_message_is_not_the_owners(orch: Orchestrator, project: str) -> None:
     lead_id, other = chat(orch, project), chat(orch, project, "other")
-    turn(orch, lead_id, "no, use pnpm", sender=other)
+    turn(orch, lead_id, "no, use pnpm", sender=other, typed=False)
     assert kept(orch) == []
+
+
+def test_only_what_the_owner_typed_in_the_window_counts(orch: Orchestrator, project: str) -> None:
+    """The command line and the interactive session send without a sender too, for agents."""
+    lead_id = chat(orch, project)
+    turn(orch, lead_id, "no, use pnpm", typed=False)
+    assert kept(orch) == []
+
+    assert not orch.store.meta(orch.send(lead_id, "no, use pnpm").id).typed
+    client = TestClient(app, base_url="http://localhost")
+    sent = client.post(
+        f"/api/agents/{lead_id}/messages",
+        json={"message": "no, use pnpm"},
+        headers={"origin": "http://localhost"},
+    )
+    assert sent.status_code == 200
+    run_id = sent.json()["run_id"]
+    assert orch.store.meta(run_id).typed
+    orch.store.replace_queued(run_id, "no, use yarn")  # by whoever may, an agent too
+    assert not orch.store.meta(run_id).typed
 
 
 def test_a_message_left_in_the_inbox_counts_when_a_turn_takes_it(
@@ -329,6 +350,9 @@ def test_dont_remember_saves_nothing(orch: Orchestrator, project: str, repo: Pat
         "no, the password is hunter2",
         "no, use token=abcdefgh12345",
         "stop using the api key: abc123",
+        "no, use password hunter2 not admin",
+        "no, use postgres://admin:letmein@db/app, not sqlite",
+        "stop using Bearer abcDEF123 for auth",
         "no, use 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b",
     ],
 )

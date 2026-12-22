@@ -74,6 +74,7 @@ class Facade(Protocol):
         notify: str = "each",
         capabilities: dict[str, bool | None] | None = None,
         granter: Agent | None = None,
+        typed: bool = False,
     ) -> Run: ...
 
     def _cause(self, sender: str | None) -> int | None: ...
@@ -413,6 +414,7 @@ def send(
     notify: str = "each",
     capabilities: dict[str, bool | None] | None = None,
     granter: Agent | None = None,
+    typed: bool = False,
 ) -> Run:
     """Queue a turn for an agent and start its runner. Returns immediately.
 
@@ -423,6 +425,8 @@ def send(
     `capabilities`: changes to the agent's own setting ({name: True|False|None}) made by
     `granter` (None: the owner) before the message is queued, so they hold from this turn
     on (grants.set_agent_capabilities); a refused change queues nothing.
+    `typed`: the owner typed the message in the app or the dashboard (corrections.py reads only
+    those).
     """
     agent = orch.agent(agent_id)
     orch._check_notify(notify)
@@ -441,6 +445,7 @@ def send(
         sender=sender,
         notify=notify,
         cause_run=orch._cause(sender),
+        typed=typed,
     )
     if note := _first_run_notes.pop(agent.id, None):
         orch.store.add_event(run.id, agent.id, "info", note)

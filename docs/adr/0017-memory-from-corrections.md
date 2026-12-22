@@ -34,10 +34,13 @@ Where the project's file goes:
   words, each marked wanted or not wanted. Two say the same when they share most of the shorter
   one's words and enough of the longer one's, and neither wants what the other does not. The
   rules prefer missing a correction to suggesting a wrong one.
-- **When a turn ends,** the owner's messages it took are read from the chat's record. Text the
-  owner did not write (decision answers, board items, `<untrusted-data>` blocks) is left out, so a
-  pull request comment can't become the owner's words.
-- **One suggestion.** A correction suggested once is not suggested again, whatever the answer.
+- **When a turn ends,** the owner's messages it took are read from the chat's record. Only
+  what was typed in the app or the dashboard counts, marked when it is sent (`run_meta.typed`):
+  agents run the command line and `cuadrilla chat` without a sender too. A message with an
+  `<untrusted-data>` block is left out, so a pull request comment can't become the owner's words.
+- **One suggestion.** A correction suggested once is not suggested again, whatever the answer. It is
+  marked before its card is recorded, so that two turns ending together make one card; a service
+  that dies in between loses that suggestion, which is accepted.
 - **The secret check comes first,** on the whole message, before a correction is stored. It is
   stricter than memory's own: a missed correction costs nothing.
 - **A fourth memory location, `learned`,** at `.knowledge/learned/`. On the same subject it wins
@@ -49,6 +52,7 @@ Where the project's file goes:
 - It costs no tokens and works offline, with any provider.
 - English only, and a rewording that shares few words is missed ("use pnpm", then "stop running
   npm install"). A lead can still propose those.
+- Corrections sent with the command line are not seen.
 - Corrections given in different projects are not compared.
 - The curator owns `.knowledge/` but is told to leave `learned/` alone.
 - Older versions do not read `.knowledge/learned/`; its files are left as they are.

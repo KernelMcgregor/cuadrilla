@@ -154,7 +154,8 @@ CREATE TABLE IF NOT EXISTS deliveries (
 -- stopping: 1 once a stop signalled the run's runner (launcher.stop_runs), so that whoever
 -- finds the runner dead treats the run as stopped, not as crashed (older code ignores it);
 -- ending: 1 once a lead's runner has its answer and is ending the turn, so that a stop waits
--- for it to store the answer (launcher.stop_runs; older code ignores it).
+-- for it to store the answer (launcher.stop_runs; older code ignores it);
+-- typed: 1 for a message the owner typed in the app or the dashboard (corrections.py).
 CREATE TABLE IF NOT EXISTS run_meta (
     run_id INTEGER PRIMARY KEY,
     agent_id TEXT NOT NULL,
@@ -169,7 +170,8 @@ CREATE TABLE IF NOT EXISTS run_meta (
     stopping INTEGER NOT NULL DEFAULT 0,
     capabilities TEXT,
     memory TEXT,
-    ending INTEGER NOT NULL DEFAULT 0
+    ending INTEGER NOT NULL DEFAULT 0,
+    typed INTEGER NOT NULL DEFAULT 0
 );
 -- Archived agents: hidden from the default listings, everything else kept. Its own table
 -- for the same reasons as run_usage. A row whose restored_at is set is no longer archived
@@ -500,6 +502,9 @@ RUN_META_ADDED = (
     # "title"}], written when it starts (runner.memory_section); NULL: not recorded.
     ("memory", "TEXT"),
     ("ending", "INTEGER NOT NULL DEFAULT 0"),
+    # 1: a message the owner typed in the app or the dashboard. 0: anything else without a
+    # sender too (the command line and `cuadrilla chat`, which agents use; a decision's answer).
+    ("typed", "INTEGER NOT NULL DEFAULT 0"),
 )
 # agents columns added after its first version, in the order of SCHEMA's CREATE TABLE (a
 # rebuild copies the rows with SELECT *): effort, provider_sessions (Store.move_provider),
@@ -745,6 +750,7 @@ class RunMeta:
     capabilities: str | None = None  # JSON: what the turn had (runner.note_capabilities)
     memory: str | None = None  # JSON: the memory entries it was given (runner.memory_section)
     ending: int = 0  # 1: a lead's runner has its answer and is ending the turn
+    typed: int = 0  # the owner typed it in the app or the dashboard
     known: bool = True  # False: queued by code from before run metadata
 
     @classmethod
@@ -1343,11 +1349,14 @@ class Store:
         sender: str | None = None,
         notify: str = "each",
         cause_run: int | None = None,
+        typed: bool = False,
     ) -> Run:
         with self._conn() as conn:
             run_id = self.insert_run(
                 conn, agent_id, prompt, depends_on, output_schema, kind, sender, notify, cause_run
             )
+            if typed:
+                conn.execute("UPDATE run_meta SET typed = 1 WHERE run_id = ?", (run_id,))
         run = self.get_run(run_id)
         assert run is not None
         return run
@@ -1446,10 +1455,12 @@ class Store:
 
     def replace_queued(self, run_id: int, prompt: str, sender: Any = ANYONE) -> Run:
         """Replace the text of a queued message run that has not started (see
-        `withdraw_queued`); its runner reads the text when it takes the turn."""
+        `withdraw_queued`); its runner reads the text when it takes the turn. It no longer
+        counts as typed: an agent may have replaced it."""
         with self.transaction() as conn:
             self._queued_message(conn, run_id, sender)
             conn.execute("UPDATE runs SET prompt = ? WHERE id = ?", (prompt, run_id))
+            conn.execute("UPDATE run_meta SET typed = 0 WHERE run_id = ?", (run_id,))
         run = self.get_run(run_id)
         assert run is not None
         return run

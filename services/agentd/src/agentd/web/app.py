@@ -424,7 +424,7 @@ def spawn_agent(orch: Orchestrator, request: Request, body: dict) -> dict[str, A
 
 def message_agent(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
     agent_id = request.path_params["agent_id"]
-    return queued(agent_id, orch.send(agent_id, required(body, "message")).id)
+    return queued(agent_id, orch.send(agent_id, required(body, "message"), typed=True).id)
 
 
 def queue_agent_message(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
@@ -442,7 +442,7 @@ def message_orchestrator(orch: Orchestrator, request: Request, body: dict) -> di
 def message_lead(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
     """`provider`: the lead's when it is created now (default: the project's)."""
     lead = orch.lead(request.path_params["name"], provider=optional(body, "provider"))
-    run = orch.send(lead.id, required(body, "message"))
+    run = orch.send(lead.id, required(body, "message"), typed=True)
     return dispatched(lead, run.id)
 
 

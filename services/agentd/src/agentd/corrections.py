@@ -6,8 +6,9 @@ only. `take` keeps those of a turn that has ended, each with its chat and the ag
 answered, and returns the ones that came a second time; core/corrections.py suggests a memory
 for them.
 
-Only the owner's own words count: not a message the service wrote for them (an answered
-decision, board items), nor one that carries text from a pull request or an issue. A message
+Only what the owner typed in the app or the dashboard counts (run_meta.typed, or left in an
+inbox): agents use the command line and `cuadrilla chat` too, and the service words the answers
+to decisions. Nor does a message count that carries text from a pull request or an issue. One
 that looks like it holds a secret is not kept at all.
 """
 
@@ -31,16 +32,15 @@ ACTION_CHARS = 300
 ACTIONS_READ = 50  # the agent's latest entries looked through for the action corrected
 SHARED, OVERLAP = 0.6, 1 / 3  # of the shorter and of the longer correction's terms (`same`)
 
-# Messages with text that is not the owner's: asUntrusted (packages/forge), decisions.message,
-# board.message, bus.withdrawn.
-NOT_THEIRS = re.compile(
-    r"<untrusted-data\b|\A(?:Decision #\d+|Board items ready for project |Your message \d+ went to)"
-)
-# Beyond memory.SECRETS: a credential told in a sentence, and a long word that mixes letters and
-# digits. A correction missed costs nothing; a secret kept could be committed.
+UNTRUSTED = "<untrusted-data"  # a host's text that the app sends (asUntrusted, packages/forge)
+# Beyond memory.SECRETS: a credential told in a sentence, one in a URL or a header, and a long
+# word that mixes letters and digits. A correction missed costs nothing; a secret kept could be committed.
 SECRETS = re.compile(
     r"\b(?:pass(?:word|wd|phrase|code)|secret|credential|token|(?:api|access|private)[ _-]?key)s?"
     r"\s*(?:is\b|was\b|to\b|=|:)\s*\S"
+    r"|\b(?:pass(?:word|wd|phrase|code)|secret|token|key|bearer|basic)s?\s+"
+    r"(?=\S*\d)(?=\S*[a-z])\S{6,}"
+    r"|://[^\s/@]+:[^\s/@]+@"
     r"|\b(?=[\w+/=-]*\d)(?=[\w+/=-]*[a-z])[\w+/=-]{24,}",
     re.IGNORECASE,
 )
@@ -130,7 +130,7 @@ def has_secret(text: str) -> bool:
 def find(text: str) -> list[Correction]:
     """The corrections in a message to an agent, in order; none in one that is not the owner's
     own words, that is long, or that looks like it holds a secret."""
-    if NOT_THEIRS.search(text) or has_secret(text):
+    if UNTRUSTED in text.lower() or has_secret(text):
         return []
     text = _CODE.sub("\n", text.replace("’", "'"))
     lines = [line for line in text.splitlines() if not line.lstrip().startswith(">")]
@@ -242,7 +242,8 @@ def take(store: Store, run_id: int) -> list[list[Kept]]:
     with store.transaction() as conn:
         rows = conn.execute(
             "SELECT id, project, chat_id, agent_id, ts, text FROM chat_record"
-            " WHERE kind = ? AND author = ? AND project IS NOT NULL AND (run_id = ?"
+            " WHERE kind = ? AND author = ? AND project IS NOT NULL AND ((run_id = ?"
+            " AND EXISTS (SELECT 1 FROM run_meta WHERE run_id = chat_record.run_id AND typed = 1))"
             " OR message_id IN (SELECT id FROM messages WHERE delivered_run_id = ?)) ORDER BY id",
             (record.MESSAGE, record.USER, run_id, run_id),
         ).fetchall()

@@ -260,9 +260,11 @@ A correction you give twice is suggested as a memory
 - **Kept.** When a turn ends, the messages of yours it took are read for corrections: "no, use
   pnpm", "tabs, not spaces", "stop adding comments". Each is kept in the service's database with
   its chat and what the agent had done that you corrected, until the chat is deleted. This goes by
-  rules on your words, in English: no model is asked. The first message of a chat corrects
-  nothing, and neither does text that is not yours: another agent's message, an answered
-  decision, a message that carries comments of a pull request or an issue's text.
+  rules on your words, in English: no model is asked. Only what you
+  type to an agent in the app or the dashboard is read: not messages sent with the command line
+  or by `cuadrilla chat`, which agents use too, nor answers to decisions, nor a message that
+  carries comments of a pull request or an issue's text. The first message of a chat corrects
+  nothing.
 - **Suggested.** The second correction in the project that says the same, in the same chat or
   another, records a memory card for that chat's lead, with your words as its evidence. Two that
   want the opposite never match, and a rewording that shares few words ("use pnpm", "stop
@@ -273,7 +275,7 @@ A correction you give twice is suggested as a memory
   committed with the project (scope `learned`), **All projects** to user memory, and **Don't
   remember** nowhere. Nothing is saved before that. Its `source` is your words.
 - **Secrets.** A message that looks like it holds a secret is not kept, so it is never
-  suggested: the formats memory refuses, "the password is ...", and long words that mix letters
+  suggested: the formats memory refuses, "the password is ...", a password in a URL, and long words that mix letters
   and digits. An action that looks like it holds one is left out. Detection goes by patterns and
   can miss one, so read the card before you keep it.
 
