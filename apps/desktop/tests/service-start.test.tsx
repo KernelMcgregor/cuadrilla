@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ServiceState, ServiceStatus } from "../src/main/service";
 import { LedgerPanel } from "../src/renderer/ledger/LedgerPanel";
-import { MemoryPanel } from "../src/renderer/memory/MemoryPanel";
+import { MemoryView } from "../src/renderer/memory/MemoryView";
 import { PlanPanel } from "../src/renderer/plan/PlanPanel";
 import { selectPlan } from "../src/renderer/plan/selection";
 import { PullPanel } from "../src/renderer/pr/PullPanel";
@@ -132,12 +132,12 @@ afterEach(cleanup);
 
 describe("a panel opened before the service is up", () => {
   it("Memory: shows the error, then the entries once the service runs, with no click", async () => {
-    render(<MemoryPanel />);
+    render(<MemoryView />);
     expect((await screen.findByRole("alert")).textContent).toMatch(/not reachable/);
     await turn("starting");
     expect(reads("/api/memory")).toBe(1);
     await turn("running");
-    expect(await screen.findByRole("article", { name: "fonts are inter" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /fonts are inter/ })).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
@@ -198,8 +198,8 @@ describe("while the service runs", () => {
   });
 
   it("reads once: a status that stays Running asks for nothing", async () => {
-    render(<MemoryPanel />);
-    await screen.findByRole("article", { name: "fonts are inter" });
+    render(<MemoryView />);
+    await screen.findByRole("button", { name: /fonts are inter/ });
     await turn("running");
     expect(reads("/api/memory")).toBe(1);
   });

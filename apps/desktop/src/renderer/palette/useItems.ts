@@ -62,7 +62,7 @@ async function workflows(project: string): Promise<Read> {
 }
 
 async function memory(project: string): Promise<Read> {
-  const path = memoryPath({ project, scope: "", type: "", q: "", all: false });
+  const path = memoryPath(project);
   return {
     items: (asEntries(await get(path)) ?? []).map(({ scope, id, title, type }) => ({
       key: `memory:${scope}:${id}`,
