@@ -1,7 +1,7 @@
 # Providers
 
 A *provider* is the coding-agent CLI (the harness) that runs an agent's turns. cuadrilla
-supports five: Claude Code, Codex, OpenCode, Cursor and Gemini CLI. It checks which of them this machine can
+supports six: Claude Code, Codex, OpenCode, Cursor, Gemini CLI and Antigravity CLI. It checks which of them this machine can
 start, and new agents and projects get one of those.
 
 - [Supported harnesses](#supported-harnesses)
@@ -11,6 +11,8 @@ start, and new agents and projects get one of those.
     - [Connecting DeepSeek, Grok or a local model](#connecting-deepseek-grok-or-a-local-model)
   - [Cursor (`cursor`)](#cursor-cursor)
   - [Gemini CLI (`gemini`)](#gemini-cli-gemini)
+  - [Antigravity CLI (`agy`)](#antigravity-cli-agy)
+  - [Which Google CLI](#which-google-cli)
 - [Availability](#availability)
   - [Where the CLI is looked for](#where-the-cli-is-looked-for)
   - [When no provider is available](#when-no-provider-is-available)
@@ -29,8 +31,9 @@ start, and new agents and projects get one of those.
 | OpenCode | `opencode` | `opencode` |
 | Cursor | `cursor` | `cursor-agent` |
 | Gemini CLI | `gemini` | `gemini` |
+| Antigravity CLI | `agy` | `agy` |
 
-The registry order (`claude`, `codex`, `opencode`, `cursor`, `gemini`, then [other providers](#other-providers)) is the
+The registry order (`claude`, `codex`, `opencode`, `cursor`, `gemini`, `agy`, then [other providers](#other-providers)) is the
 order in which "the first available one" is chosen. Model and effort are set per provider
 ([configuration.md](configuration.md#model-and-effort)).
 
@@ -274,8 +277,8 @@ What else to know:
 
 - **Who can use it.** Since 18 June 2026 Google serves this CLI only to Gemini Code Assist
   Standard and Enterprise licences and to paid Gemini API and Vertex AI keys. Free, Google AI Pro
-  and Google AI Ultra accounts were moved to another CLI, Antigravity CLI (`agy`), which cuadrilla
-  does not support. Google also says that Gemini CLI is not tuned for Gemini 4 and later models.
+  and Google AI Ultra accounts were moved to another CLI, Antigravity CLI
+  ([`agy`](#antigravity-cli-agy)). Google also says that Gemini CLI is not tuned for Gemini 4 and later models.
 - **Login.** Run `gemini` once and choose one, or set `GEMINI_API_KEY`. The check reads which
   login your Gemini settings or the environment name, and no secret: a key in the environment is
   `available`; a key that may be in the keychain or a `.env` file is `available` with
@@ -300,6 +303,76 @@ What else to know:
 More on these: [agents.md](agents.md#context-and-compaction),
 [architecture.md](architecture.md#platform-support-and-limitations).
 `cuadrilla providers --json` lists the same limits for each provider.
+
+### Antigravity CLI (`agy`)
+
+Google's coding agent CLI for personal Google accounts, run as
+`agy --input-format stream-json --output-format stream-json` with the prompt on its standard
+input. The turn, its flags and its events were read from its documentation for version 1.6;
+they have not been tried with a signed-in CLI yet.
+
+| | |
+|---|---|
+| efforts | `low`, `medium`, `high`, `xhigh`, `max` |
+| cost | not reported |
+| role prompt | first turn of a conversation |
+| compaction | none: the Compact button and `cuadrilla compact` refuse an Antigravity CLI agent |
+| loadout | none |
+| attribution | the Antigravity CLI line, in the first turn |
+| permissions | `default`: edits in the worktree, shell commands, web requests and MCP tools run without asking, and any other action that would ask is skipped; `yolo`: every action is approved. Neither has a sandbox |
+
+Limits:
+
+- cannot reach the `orch` tools: no messages to other agents and no sub-agents, so it is no use as a lead; Antigravity CLI takes MCP servers only from the user's or the worktree's files, which cuadrilla does not change
+- reports no cost: budgets do not count its turns
+- gets its role prompt and attribution only in the first turn
+- cannot compact: Antigravity CLI compacts on its own, and that is not reported
+- does not report the context size
+- takes no MCP servers added in cuadrilla (`mcp:<name>`)
+- of the loadout nothing applies: the user's Antigravity settings, rules, GEMINI.md and AGENTS.md files, MCP servers, plugins and hooks load as in the user's own sessions
+- has no sandbox unless the user's settings turn one on
+- skips an action its permissions would ask about, and the turn goes on
+- does not tell a shell command that failed from one that succeeded
+
+What else to know:
+
+- **Install.** `brew install --cask antigravity-cli`, or Google's install script
+  ([antigravity.google/docs/cli](https://antigravity.google/docs/cli/)). Version 1.6 or later.
+- **Login.** Run `agy login` once. The check runs `agy login --status`, which tells whether
+  you are signed in without starting a turn. Signing in stores the login in the system's
+  keychain; a turn of a service running without access to it fails with the CLI's words.
+- **Model and effort.** The models are the ones `agy models` lists for your account. Effort is
+  passed as `--effort`; a model that takes fewer levels may refuse one.
+- **Permissions.** A turn runs in the CLI's `accept-edits` mode with its `toolPermission`
+  setting at `always-proceed` for that turn only (`--settings`, never saved): your own
+  `permissions` rules in `~/.gemini/antigravity-cli/settings.json` still win, so an action you
+  deny stays denied. A headless turn skips an action that would ask, says so on its error
+  output and goes on.
+- **Answer schemas** are given to the CLI (`--json-schema`), which enforces them.
+- **Configuration.** Your `~/.gemini` is used as it is and not changed. Every turn sets
+  `AGY_CLI_DISABLE_AUTO_UPDATE`, so the CLI does not update itself while agents run.
+- **No `orch` server.** Antigravity CLI reads MCP servers only from
+  `~/.gemini/config/mcp_config.json` and the worktree's `.agents/mcp_config.json`, and a turn
+  cannot add one any other way. An Antigravity CLI agent therefore works alone: it answers its
+  task, and its answer reaches the lead or chat as every agent's does, but it cannot message
+  another agent or start one.
+- **Conversations** are kept with your own. `cuadrilla attach` opens one with
+  `agy --conversation <id>`. A conversation the CLI no longer has goes on from the chat's
+  summary.
+
+### Which Google CLI
+
+Google serves its two coding CLIs to different accounts:
+
+| your Google account | CLI | provider |
+|---|---|---|
+| a personal account: free, Google AI Pro or Google AI Ultra | Antigravity CLI | `agy` |
+| a Gemini Code Assist Standard or Enterprise licence | Gemini CLI | `gemini` |
+| a paid Gemini API key or a Vertex AI project | Gemini CLI | `gemini` |
+
+Antigravity CLI can also use a Gemini API key (its `modelProvider` setting with
+`GEMINI_API_KEY`); with a key, either works. `cuadrilla providers` shows which of the two this
+machine can run.
 
 ## Availability
 
