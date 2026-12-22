@@ -7,6 +7,7 @@ import json
 import os
 import stat
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -266,6 +267,44 @@ def test_a_file_grown_too_large_is_named_and_not_applied(
     assert (folder / "a.txt").read_text() == "one\n"
 
 
+def test_a_copy_that_grows_past_the_file_limit_keeps_what_it_had(
+    copy: copies.Copy, folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(copies, "FILES_LIMIT", 4)
+    write(copy.root, {"a.txt": "two\n", "m1": "", "m2": "", "m3": ""})
+
+    done = copies.apply(copy, folder)
+
+    assert done == {"applied": ["a.txt", "m1"], "too_large": ["m2", "m3"]}
+
+
+def test_a_copy_without_its_snapshots_is_not_taken_for_unchanged(copy: copies.Copy) -> None:
+    copies.shutil.rmtree(copy.store)
+
+    with pytest.raises(copies.CopyError, match="missing"):
+        copies.changed(copy)
+
+
+def test_a_link_out_of_the_folder_is_left_out(tmp_path: Path, folder: Path) -> None:
+    (folder / "data").symlink_to(tmp_path)
+    (folder / "up").symlink_to("../elsewhere")
+    copy = copies.Copy(tmp_path / "copies" / "links", tmp_path / "links")
+
+    about = copies.make(copy, folder)
+
+    assert [(each["path"], each["reason"]) for each in about["left_out"]] == [
+        ("data", "link"),
+        ("up", "link"),
+    ]
+    assert not {"data", "up"} & files(copy.root)
+
+
+def test_a_file_name_with_control_characters_is_listed(copy: copies.Copy) -> None:
+    write(copy.root, {"odd\x01\n\x03name": "x"})
+    copies.take(copy, "odd")
+    assert copies.snapshots(copy)[0].files == ["odd\x01\n\x03name"]
+
+
 # -- the chats of such a folder ----------------------------------------------------------
 
 
@@ -280,6 +319,9 @@ def plain(orch: Orchestrator, folder: Path, monkeypatch: pytest.MonkeyPatch) -> 
         "ORCH_PROVIDERS", "fake=fakeprovider:FakeProvider,claude=fakeprovider:FakeClaude"
     )
     monkeypatch.setitem(providers.PROVIDERS, "claude", FakeClaude())
+    for who in ("AUTHOR", "COMMITTER"):  # Initialize Git asks for an identity
+        monkeypatch.setenv(f"GIT_{who}_NAME", "t")
+        monkeypatch.setenv(f"GIT_{who}_EMAIL", "t@example.com")
     project = orch.add_project(str(folder), "sales", "fake")
     assert not project.git and "copy" in (orch.project_note(project) or "")
     return project.name
@@ -441,6 +483,24 @@ def test_initialize_git_that_fails_changes_nothing(
     assert orch.agent(lead).owns_copy and not orch.project("sales").git
     orch.initialize_git("sales")
     assert git.current_branch(root) == f"orch/{lead}"
+
+
+def test_initialize_git_asked_twice_at_once_happens_once(
+    orch: Orchestrator, plain: str, folder: Path
+) -> None:
+    _, root = chat(orch, "TOUCH made.txt", "fake")
+
+    def once(_: int) -> str:
+        try:
+            return Orchestrator().initialize_git("sales")["branch"]
+        except OrchestratorError as exc:
+            return str(exc)
+
+    with ThreadPoolExecutor(2) as pool:
+        answers = sorted(pool.map(once, range(2)))
+
+    assert any("has Git already" in answer for answer in answers)
+    assert git.has_commits(folder) and git.has_commits(root) and orch.project("sales").git
 
 
 def test_initialize_git_is_refused_where_it_cannot_be_right(

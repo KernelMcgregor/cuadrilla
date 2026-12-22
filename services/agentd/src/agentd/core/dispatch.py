@@ -249,10 +249,12 @@ def create_agent(
         base_agent = orch.store.get_agent(base) if base else None
         if project.git:
             base_ref = (base_agent.branch if base_agent else base) or project.base_branch
-        elif base and not base_agent:
+        elif base and not (
+            base_agent and base_agent.owns_copy and base_agent.project == project.name
+        ):
             raise OrchestratorError(
-                f"{project.name} has no Git, so no branch '{base}': name an agent to start from"
-                " its copy"
+                f"{project.name} has no Git, so no branch '{base}': name an agent of it that has a"
+                " copy of its own"
             )
         else:  # the copy it starts from; none: the folder
             base_ref = (base_agent or lead).id if base_agent or lead else None

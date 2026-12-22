@@ -820,7 +820,7 @@ convenient from scripts:
   in a workflow whose workers each have their own. In a folder without Git `branch` stays `null`,
   `worktree` is the chat's copy of the folder, and `copy` tells about it (`null` elsewhere):
   `folder`, `made_at` (both `null` until the first turn makes it), `left_out` (at most 200, each
-  with its `path`, its `reason`: `ignored`, `large`, `git` or `unreadable`, and its `size`, set
+  with its `path`, its `reason`: `ignored`, `large`, `link`, `git` or `unreadable`, and its `size`, set
   for `large`) and `left_out_total`.
 - `POST /api/projects/<name>/chats` with `{"message": "How does the login work?"}` starts a
   chat, titled from the message. Optional: `"workflow"` (default: the repo's), `"provider"`,

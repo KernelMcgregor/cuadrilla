@@ -5,11 +5,12 @@ other's. The copies themselves: copies.py."""
 from __future__ import annotations
 
 import contextlib
+import fcntl
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Protocol
 
-from .. import copies, git, record
+from .. import config, copies, git, record
 from ..errors import NeedsConfirmation, OrchestratorError
 from ..models import Agent, Project
 from ..store import Store
@@ -97,6 +98,16 @@ def _told() -> Any:
         raise OrchestratorError(str(exc)) from None
 
 
+@contextlib.contextmanager
+def _alone(project: Project) -> Any:
+    """One change of the project's folder at a time: an apply or Initialize Git."""
+    locks = config.snapshots_dir(project.name).parent
+    locks.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with open(locks / f".{project.name}.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
 def chat_snapshots(orch: Facade, project_name: str, chat_id: str) -> list[dict[str, Any]]:
     """The snapshots of the chat's copy, the newest first: {id, at, label, agent, run, files},
     `files` those that differ from the one before."""
@@ -130,8 +141,8 @@ def apply_chat(
         isinstance(paths, list) and paths and all(isinstance(path, str) for path in paths)
     ):
         raise OrchestratorError("'paths' must be a list of files")
-    project, lead, copy = _chat_copy(orch, project_name, chat_id)
-    with _told():
+    with _alone(orch.project(project_name)), _told():
+        project, lead, copy = _chat_copy(orch, project_name, chat_id)
         try:
             done = copies.apply(copy, Path(project.path), paths, confirm)
         except copies.Conflict as exc:
@@ -152,7 +163,11 @@ def initialize_git(orch: Facade, project_name: str) -> dict[str, Any]:
     a repository by other means is taken as it is, once no chat has a copy. Refused while a
     turn is queued or running in it. {project, branch, agents: those whose copies became
     worktrees, left_out: [{path, reason, size}], not committed}."""
-    project = orch.project(project_name)
+    with _alone(orch.project(project_name)):
+        return _initialize(orch, orch.project(project_name))
+
+
+def _initialize(orch: Facade, project: Project) -> dict[str, Any]:
     if project.git:
         raise OrchestratorError(f"{project.name} has Git already")
     owners = [agent for agent in orch.store.list_agents(project.name) if agent.owns_copy]

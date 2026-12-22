@@ -47,24 +47,28 @@ below are kept with it, out of sight.
   (APFS, Btrfs, XFS), and the chat's agents work there, never in the folder. Left out are what the
   folder's `.gitignore` files ignore, `node_modules`, virtual environments and caches (a
   `.gitignore` can bring one back with `!node_modules/`), files over 100 MB, the largest files of
-  a folder over 2 GB, and the `.git` of repositories inside it. The chat says what was left out;
+  a folder over 2 GB, links that lead out of the folder, and the `.git` of repositories inside it. The chat says what was left out;
   agents can read it in the folder. A folder with more than 100,000 files is refused.
 - **Snapshots.** One is taken as a turn begins, after each edit or command, and as the turn ends,
   whenever something changed. The chat's changes are counted from the folder as it was copied, and
   any changed file can be put back as it was then, or as any snapshot has it. An undo is itself
-  kept as a snapshot.
+  kept as a snapshot. A turn spends at most a minute on them in a very large folder; after that
+  the next one is taken as it ends.
 - **Apply.** Only what the chat changed is written to the folder. When you changed one of those
   files meanwhile, nothing is written until you confirm. What was applied no longer counts as a
   change of the chat. Files over 100 MB that agents made are named and left for you to copy.
+  As with a worktree, what ignore rules exclude is no change: such a file that an agent made is
+  not applied, and goes with the copy when the chat is deleted.
 - **Sub-agents** share the chat's copy; in a workflow with separate worktrees each gets a copy of
   the chat's copy, and the lead brings what it keeps into its own.
 - **Initialize Git** makes the folder a repository. Its history starts with the folder as each
   chat found it and ends with the folder as it is, and each copy becomes a worktree on a branch of
   its own, with its changes uncommitted, so a merge keeps both your changes and the chat's. `.env`
-  files are not committed. A folder that holds Git repositories is refused: open one of those.
+  files are not committed: they, and what copies leave out by name, are ignored through the
+  repository's own `.git/info/exclude`, which you can edit. A folder that holds Git repositories is refused: open one of those.
 
-The project lead (`cuadrilla ask`) works in the folder itself, as it does in a repository's main
-checkout.
+The project lead (`cuadrilla ask`), and an agent you start yourself without a worktree, work in the
+folder itself, as they do in a repository's main checkout: there nothing is copied or kept.
 
 ## Agents and roles
 

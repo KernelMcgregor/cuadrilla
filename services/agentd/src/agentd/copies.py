@@ -10,7 +10,7 @@ the latest snapshot, with the earlier ones behind it.
 
 Left out of the copy and of its snapshots: what the folder's `.gitignore` files ignore, EXCLUDED
 (a `.gitignore` can bring those back), files over FILE_LIMIT and, of a folder over TOTAL_LIMIT,
-its largest ones, `.git` directories, and what cannot be read. The copy knows what was left out.
+its largest ones, `.git` directories, links that lead out of the folder, and what cannot be read. The copy knows what was left out.
 """
 
 from __future__ import annotations
@@ -21,11 +21,13 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 import shutil
 import stat
 import sys
 import tempfile
 import time
+import uuid
 from collections.abc import Collection, Iterable, Iterator
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
@@ -56,7 +58,9 @@ EXCLUDED = (
     ".tox/",
     ".DS_Store",
 )
-IGNORED, LARGE, HISTORY, UNREADABLE = "ignored", "large", "git", "unreadable"  # why one is left out
+# Why something is left out. A link out of the folder: writing through it would change what is
+# there, at once and without a snapshot.
+IGNORED, LARGE, HISTORY, UNREADABLE, LINK = "ignored", "large", "git", "unreadable", "link"
 
 
 class CopyError(RuntimeError):
@@ -151,9 +155,10 @@ def _ignored(root: Path, env: dict[str, str], paths: Iterable[str]) -> set[str]:
     return {name.removeprefix("./") for name in found}
 
 
-def _walk(root: Path, env: dict[str, str]) -> _Tree:
+def _walk(root: Path, env: dict[str, str], limited: bool = True) -> _Tree:
     """The files below `root`, one level at a time, so that nothing ignored is entered. `env`:
-    of a repository whose work tree is `root` (its ignore rules hold)."""
+    of a repository whose work tree is `root` (its ignore rules hold). `limited`: more than
+    FILES_LIMIT files raise CopyError."""
     tree = _Tree()
     sizes: dict[str, int] = {}
     home = os.path.realpath(config.home())
@@ -199,7 +204,7 @@ def _walk(root: Path, env: dict[str, str]) -> _Tree:
                     tree.left_out.append(LeftOut(path, LARGE, size))
                 else:
                     sizes[path] = size
-        if len(sizes) > FILES_LIMIT:
+        if limited and len(sizes) > FILES_LIMIT:
             raise CopyError(
                 f"the folder has more than {FILES_LIMIT:,} files: name what agents do not need"
                 " in a .gitignore file in it, or open a smaller folder"
@@ -238,6 +243,9 @@ def make(copy: Copy, source: Path) -> dict[str, Any]:
         partial.root.mkdir(parents=True, mode=0o700)
         _new_repository(partial)
         tree = _walk(source, git.private_env(copy.store / "repo.git", source))
+        links = {path for path in tree.files if _leads_out(source, path)}
+        tree.files = [path for path in tree.files if path not in links]
+        tree.left_out += [LeftOut(path, LINK) for path in sorted(links)]
         for folder in tree.folders:
             (partial.root / folder).mkdir()
         for path in tree.files:
@@ -265,6 +273,16 @@ def make(copy: Copy, source: Path) -> dict[str, Any]:
     finally:
         shutil.rmtree(partial.root, ignore_errors=True)
     return about
+
+
+def _leads_out(root: Path, path: str) -> bool:
+    """Whether `path` is a link that would not stay inside a copy of `root`."""
+    if not (root / path).is_symlink():
+        return False
+    target = os.path.realpath(root / path)
+    return os.path.isabs(os.readlink(root / path)) or not Path(target).is_relative_to(
+        os.path.realpath(root)
+    )
 
 
 def _new_repository(copy: Copy) -> None:
@@ -306,6 +324,7 @@ def described(about: dict[str, Any], shown: int = 5) -> str:
         IGNORED: "ignored",
         HISTORY: "a Git repository's history",
         UNREADABLE: "not readable",
+        LINK: "a link that leads out of the folder",
     }
     parts = []
     for each in about["left_out"][:shown]:
@@ -347,12 +366,19 @@ def _plain_parents(root: Path, path: str, known: dict[str, bool]) -> bool:
 
 def _sync(copy: Copy) -> list[str]:
     """Bring the private index up to date with the copy; the caller has the lock. Returns the
-    files too large to be kept: they are in no snapshot, or as they were when they last fit."""
-    tree = _walk(copy.root, copy.env)
+    files too large to be kept, or past FILES_LIMIT: they are in no snapshot, or as they were
+    when they last fit."""
+    tree = _walk(copy.root, copy.env, limited=False)
     large = [each.path for each in tree.left_out if each.reason == LARGE]
     present, gone, known = set(tree.files), [], {}
     folded = {path.casefold(): path for path in tree.files}
-    for path in _names(git.feed(copy.root, copy.env, "ls-files", "-z", "-c")):
+    kept_before = _names(git.feed(copy.root, copy.env, "ls-files", "-z", "-c"))
+    if len(present) > FILES_LIMIT:  # what was there first stays
+        added = sorted(present - set(kept_before))
+        past = added[max(0, FILES_LIMIT - len(present) + len(added)) :]
+        present -= set(past)
+        large += past
+    for path in kept_before:
         if path in present:
             continue
         twin = folded.get(path.casefold())  # renamed in case only: the disk still finds it
@@ -427,7 +453,8 @@ def snapshots(copy: Copy, limit: int = SNAPSHOTS_SHOWN) -> list[Snapshot]:
     log = ("log", "-z", f"--max-count={limit}", "--format=%x01%H%x02%P%x02%ct%x02%B%x03")
     output = git.feed(copy.root, copy.env, *log, "--name-only", "--no-renames", TAKEN)
     found = []
-    for entry in output.split(b"\x01")[1:]:
+    # A file's name may hold any byte but NUL: an entry begins where a commit's id follows.
+    for entry in re.split(rb"\x01(?=[0-9a-f]{40}\x02)", output)[1:]:
         head, _, names = entry.partition(b"\x03")
         commit, parent, at, message = head.split(b"\x02", 3)
         given = json.loads(message)
@@ -492,8 +519,10 @@ def summary(copy: Copy, limit: int | None = None) -> str:
 
 def changed(copy: Copy) -> int:
     """How many files of the copy differ from its base: 0, nothing would be lost with it."""
-    if not copy.made:
+    if not copy.root.exists():
         return 0
+    if not copy.made:  # e.g. a home brought back without its snapshots/
+        raise CopyError(f"the snapshots of {copy.root} are missing")
     with _locked(copy):
         return len(set(_sync(copy)) | {change.path for change in _changes(copy, base(copy))})
 
@@ -668,7 +697,7 @@ def _written(copy: Copy, folder: Path, writes: list[_Change]) -> Iterator[_Chang
             target = folder / change.path
             target.parent.mkdir(parents=True, exist_ok=True)
             mode = _mode(copy.root / change.path, target, change.new[0] == "100755")
-            part = target.with_name(f".{config.SLUG}-{os.getpid()}.part")
+            part = target.with_name(f".{config.SLUG}-{uuid.uuid4().hex}.part")
             try:
                 shutil.copyfile(Path(staged) / change.path, part, follow_symlinks=False)
                 if mode is not None and not part.is_symlink():
@@ -726,7 +755,7 @@ def initialize(folder: Path, owned: dict[str, Copy]) -> tuple[str, list[LeftOut]
     outside = git.own_env()
     try:
         for who in ("GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"):
-            git.feed(folder, outside, "var", who)
+            git.feed(folder, outside, "-c", "user.useConfigOnly=true", "var", who)
     except git.GitError as exc:
         raise CopyError(f"Git needs your name and email for a commit first ({exc})") from exc
     linked: list[Copy] = []
