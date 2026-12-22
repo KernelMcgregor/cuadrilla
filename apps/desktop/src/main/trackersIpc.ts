@@ -22,6 +22,18 @@ function text(value: unknown, what: string): string {
   return value;
 }
 
+/** Renamed columns, by their old and new names; none when absent. */
+function renames(value: unknown): [string, string][] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) throw new Error("needs renamed columns as pairs of names");
+  return value.map((pair: unknown) => {
+    if (!Array.isArray(pair) || pair.length !== 2) {
+      throw new Error("needs renamed columns as pairs of names");
+    }
+    return [text(pair[0], "a column's name"), text(pair[1], "a column's name")];
+  });
+}
+
 function newIssue(value: unknown): NewTrackedIssue {
   const { title, body, labels } = (value ?? {}) as Record<string, unknown>;
   return {
@@ -52,7 +64,9 @@ export function serveTrackers(
   handle("state", (path) => trackers.state(path));
   handle("refresh", (path) => trackers.refresh(path));
   handle("settings", (path) => trackers.loadSettings(path));
-  handle("saveSettings", (path, settings) => trackers.saveSettings(path, settings));
+  handle("saveSettings", (path, settings, renamed) =>
+    trackers.saveSettings(path, settings, renames(renamed)),
+  );
   handle("projectFields", (path) => trackers.projectFields(path));
   handle("get", (path, ...args) => trackers.get(path, ...issue(args[0], args[1])));
   handle("comments", (path, ...args) => trackers.comments(path, ...issue(args[0], args[1])));
@@ -65,6 +79,9 @@ export function serveTrackers(
   );
   handle("setStatus", (path, source, key, status) =>
     trackers.setStatus(path, ...issue(source, key), text(status, "a status")),
+  );
+  handle("moveTo", (path, source, key, column) =>
+    trackers.moveTo(path, ...issue(source, key), text(column, "a column")),
   );
   handle("link", async (path, source, key, chat) => {
     const [kind, name] = issue(source, key);

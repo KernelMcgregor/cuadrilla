@@ -174,7 +174,14 @@ describe("the window", () => {
       pending: false,
     };
     window.openfleet.issues = {
-      state: async () => ({ sources: [], issues: [login], links: [], problem: null }),
+      state: async () => ({
+        sources: [],
+        issues: [login],
+        links: [],
+        problem: null,
+        columns: [],
+        moves: [],
+      }),
       onChange: () => () => {},
     } as unknown as typeof window.openfleet.issues;
     await renderApp();
