@@ -45,6 +45,8 @@ export interface ProjectView {
   base_branch: string;
   /** False: the folder has no Git. */
   git?: boolean;
+  /** The program its chats run on unless they name one; older agentd: none. */
+  default_provider?: string;
   agents: AgentView[];
 }
 
@@ -76,8 +78,18 @@ export interface DecisionView {
 
 export interface ProviderView {
   name: string;
-  models: { value: string; label: string }[];
+  /** Its name as people know it ("Claude Code"); older agentd: none. */
+  label?: string;
+  models: { value: string; label: string; vendor?: string }[];
   efforts: string[];
+  /** Installed and signed in, or not checked yet: a chat can run on it. Older agentd: none. */
+  usable?: boolean;
+}
+
+/** The stored model and effort settings: yours, and each folder's (`settings.py`). */
+export interface SettingsView {
+  global?: Record<string, unknown>;
+  projects?: Record<string, Record<string, unknown>>;
 }
 
 /** A server that runs for a chat, on one of its ports (`running_servers` in
@@ -102,6 +114,7 @@ export interface LiveState {
   archived: string[];
   decisions: DecisionView[];
   providers: ProviderView[];
+  settings?: SettingsView;
   /** Older agentd: none. */
   servers: ServerView[];
 }
@@ -118,6 +131,8 @@ export function asLiveState(raw: unknown): LiveState | null {
     archived: list<string>(body.archived),
     decisions: list<DecisionView>(body.decisions),
     providers: list<ProviderView>(body.providers),
+    ...(typeof body.settings === "object" &&
+      body.settings !== null && { settings: body.settings as SettingsView }),
     servers: list<ServerView>(body.servers).filter(
       (each) => typeof each?.chat === "string" && typeof each.port === "number",
     ),

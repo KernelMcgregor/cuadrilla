@@ -250,6 +250,17 @@ describe("the live state of a window", () => {
     });
   });
 
+  it("has your settings and the folder's own, not another folder's", () => {
+    const yours = { lead: { claude: { model: "opus" } } };
+    const settings = { global: yours, projects: { a: { worker: {} }, b: { lead: {} } } };
+    expect(folderState({ ...state, settings }, "/src/a")).toMatchObject({
+      settings: { global: yours, projects: { a: { worker: {} } } },
+    });
+    expect(folderState({ ...state, settings }, null)).toMatchObject({
+      settings: { global: yours, projects: {} },
+    });
+  });
+
   it("has no project in a window without a folder, and stays null before the first", () => {
     expect(folderState(state, null)).toMatchObject({ projects: [] });
     expect(folderState(null, "/src/a")).toBeNull();

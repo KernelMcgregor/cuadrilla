@@ -9,6 +9,11 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
+- New chat in the desktop app picks the program, model and effort the chat runs on. Each
+  starts as the folder's, and only programs installed and signed in are offered. Settings has a
+  **Folder** section for the folder's program, and its chats' model and effort
+  ([apps/desktop](apps/desktop/README.md#new-chat)).
+
 - The desktop app's Terminal, Preview, Plan review and Pull request tabs are the open chat's:
   its shells, its pages, its plan and its pull request, and nothing of another chat. A tab shows
   when it applies (Preview while a server runs for the chat, Plan review when its workflow

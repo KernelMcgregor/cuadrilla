@@ -186,11 +186,13 @@ describe("the window", () => {
     expect(screen.getByRole("separator").getAttribute("aria-valuenow")).toBe("333");
   });
 
-  it("opens Settings from the left bar, with Appearance and Skills", async () => {
+  it("opens Settings from the left bar, with Appearance, Folder and Skills", async () => {
     await renderApp();
     await userEvent.click(view("Settings"));
     expect(screen.getByRole("dialog", { name: "Settings" })).toBeTruthy();
     expect(screen.getByRole("region", { name: "Appearance" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Folder" }));
+    expect(screen.getByRole("region", { name: "Folder" })).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Skills" }));
     expect(screen.getByRole("region", { name: "Skills" })).toBeTruthy();
     await userEvent.keyboard("{Escape}");

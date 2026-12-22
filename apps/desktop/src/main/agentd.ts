@@ -39,6 +39,8 @@ const ROUTES: [Method, RegExp][] = [
   ["GET", new RegExp(`^/api/teams/${AGENT}/messages$`)],
   ["GET", new RegExp(`^/api/projects/${PROJECT}/chats(\\?(archived|snoozed)=1)?$`)],
   ["POST", new RegExp(`^/api/projects/${PROJECT}/chats$`)],
+  ["POST", new RegExp(`^/api/projects/${PROJECT}/provider$`)],
+  ["POST", /^\/api\/settings$/],
   ["GET", new RegExp(`^/api/projects/${PROJECT}/chats/${AGENT}/record(\\?before=\\d+)?$`)],
   ["GET", new RegExp(`^/api/projects/${PROJECT}/chats/${AGENT}/checklists$`)],
   [
@@ -58,6 +60,13 @@ function agentPath(agentId: string, action: string): string {
 export function allowed(method: string, path: string): boolean {
   if (path.includes("..")) return false;
   return ROUTES.some(([m, pattern]) => m === method && pattern.test(path));
+}
+
+/** A route whose body names what it changes: the settings only of a folder, never yours. */
+export function allowedBody(method: string, path: string, body: unknown): boolean {
+  if (method !== "POST" || path !== "/api/settings") return true;
+  const project = (body as { project?: unknown } | null)?.project;
+  return typeof project === "string" && project !== "";
 }
 
 export interface SseFrame {
@@ -112,7 +121,9 @@ export class AgentdClient {
 
   /** One call of an allowed route: agentd's JSON reply, or a thrown error with its message. */
   async call(method: Method, path: string, body?: unknown): Promise<unknown> {
-    if (!allowed(method, path)) throw new Error(`not allowed: ${method} ${path}`);
+    if (!allowed(method, path) || !allowedBody(method, path, body)) {
+      throw new Error(`not allowed: ${method} ${path}`);
+    }
     return this.request(method, path, body);
   }
 

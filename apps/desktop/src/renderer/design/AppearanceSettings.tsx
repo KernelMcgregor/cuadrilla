@@ -45,7 +45,8 @@ export function AppearanceSettings() {
   );
 }
 
-function Setting({ title, about, children }: { title: string; about: string; children: ReactNode }) {
+/** One row of a Settings section: what it is on the left, its control on the right. */
+export function Setting({ title, about, children }: { title: string; about: string; children: ReactNode }) {
   return (
     <section className="ui-setting">
       <div>

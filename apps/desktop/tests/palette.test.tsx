@@ -304,6 +304,7 @@ describe("commands", () => {
       // No chat is open: no Plan review.
       "Show Pull request",
       "Settings: Appearance",
+      "Settings: Folder",
       "Settings: Skills",
     ]);
   });
