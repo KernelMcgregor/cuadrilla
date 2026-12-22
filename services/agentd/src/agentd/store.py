@@ -462,6 +462,25 @@ CREATE TABLE IF NOT EXISTS chat_servers (
     since TEXT NOT NULL,
     PRIMARY KEY (chat_id, port)
 );
+-- The owner's corrections of agents (corrections.py), until their chat is deleted. words: the
+-- owner's; rule: what they state; terms: JSON [[1 | -1, word]], compared to find the same
+-- correction again; entry_id, action_id: the message and the agent's action it answered, in
+-- chat_record; suggested_at: when a memory was suggested for it (NULL: not yet).
+CREATE TABLE IF NOT EXISTS corrections (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project TEXT NOT NULL,
+    chat_id TEXT NOT NULL,
+    agent_id TEXT NOT NULL,
+    entry_id INTEGER NOT NULL,
+    ts TEXT NOT NULL,
+    words TEXT NOT NULL,
+    rule TEXT NOT NULL,
+    terms TEXT NOT NULL,
+    action_id INTEGER NOT NULL,
+    action TEXT NOT NULL,
+    suggested_at TEXT
+);
+CREATE INDEX IF NOT EXISTS corrections_project ON corrections(project);
 """
 
 ANYONE = object()  # withdraw_queued/replace_queued: whoever queued the run
@@ -1026,6 +1045,7 @@ class Store:
         record."""
         with self._conn() as conn:
             conn.execute("DELETE FROM chat_record WHERE project = ?", (name,))
+            conn.execute("DELETE FROM corrections WHERE project = ?", (name,))
             conn.execute("DELETE FROM settings WHERE scope = ?", (name,))
             conn.execute("DELETE FROM budgets WHERE scope = ?", (name,))
             conn.execute("DELETE FROM projects WHERE name = ?", (name,))
@@ -1177,6 +1197,7 @@ class Store:
         with self.transaction() as conn:
             self._keep_spent(conn, agent_id)
             conn.execute("DELETE FROM chat_record WHERE chat_id = ?", (agent_id,))
+            conn.execute("DELETE FROM corrections WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM chat_states WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM chat_ports WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM chat_servers WHERE chat_id = ?", (agent_id,))

@@ -1,15 +1,15 @@
 """What an agent reads of memory (memory.py): the Memory section of its system prompt, and the
 entries the memory_read tool gives it (core/memories.py).
 
-An agent sees the active entries of the user location and, with a project, of its project and
-private locations, chosen as follows (docs/adr/0006-memory-precedence.md):
+An agent sees the active entries of the user location and, with a project, of its project,
+learned and private locations, chosen as follows (docs/adr/0006-memory-precedence.md):
 
 - **Routing:** an entry with `paths` goes only to an agent whose owned paths it reaches, the
   way skills are routed (skill_routing.reaches). An agent without owned paths owns its whole
   working directory and sees every entry.
 - **Precedence:** entries whose titles make the same id (memory.slug) are about the same
-  thing, and only the strongest location's are kept: private over project over user, except
-  that a user entry marked `global` wins over all three.
+  thing, and only the strongest location's are kept: private over learned over project over
+  user, except that a user entry marked `global` wins over them all.
 
 The section lists one line per entry, strongest first, with its `last_validated` date, and keeps
 to the caps of a memory index (MAX_LINES, MAX_BYTES): what does not fit is left out from the
@@ -30,14 +30,15 @@ MAX_LINES = memory.INDEX_MAX_LINES
 MAX_BYTES = memory.INDEX_MAX_BYTES
 HEADER = (
     "## Memory\n\n"
-    "What the owner asked agents to remember, strongest first: private over project over user,"
-    " unless a user entry is marked global; an entry that loses to a stronger one on the same"
+    "What the owner asked agents to remember, strongest first: private over learned (from the"
+    " owner's corrections) over project over user, unless a user entry is marked global; an"
+    " entry that loses to a stronger one on the same"
     " subject is left out. Each line is the first line of an entry and when it was last"
     " validated: memory_read(scope, topic) gives the full text, and lists the topics of a"
     " scope without a topic. Follow these where they apply; an old one may no longer hold."
 )
 # Lower is stronger.
-RANK = {Scope.PRIVATE: 1, Scope.PROJECT: 2, Scope.USER: 3}
+RANK = {Scope.PRIVATE: 1, Scope.LEARNED: 2, Scope.PROJECT: 3, Scope.USER: 4}
 
 
 def rank(entry: Entry) -> int:

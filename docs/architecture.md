@@ -180,6 +180,7 @@ services/agentd/src/agentd/
     board_git.py     the cached git state of the board items' branches
     code_view.py     an agent's worktree, read-only: changed files, patches, files, contents
     memories.py      memory as the owner sees it: entries with their flags, edit, delete
+    corrections.py   a memory card for a correction the owner gave twice
     skill_list.py    a project's skill registry with each skill's usage, for the IDE
     chats.py         a project's chats (its tasks) for the IDE: listing, searching, starting, renaming, archiving,
                      deleting; their states and the idle rule
@@ -209,7 +210,8 @@ services/agentd/src/agentd/
   errors.py        the exceptions the interfaces catch from the core
   roles.py         role loading; roles/*.md are the packaged roles
   loadout.py       what an agent loads (tools, MCP servers, setting sources)
-  memory.py        memory files: user, project and private; index caps, supersede, refusals
+  memory.py        memory files: user, project, learned and private; index caps, supersede, refusals
+  corrections.py   the owner's corrections of agents: found, compared and kept
   memory_guard.py  hook that confines the `memory` key's file writes to the memory directory
   ownership_guard.py  hook that confines a worker's file writes to its owned paths
   plan_guard.py    hook that holds ExitPlanMode and hands the plan over for review

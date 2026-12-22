@@ -19,6 +19,8 @@ anything in the repository, but create and edit files only under `.knowledge/`.
 - Update the entry that already covers a fact instead of adding a second one, and remove
   what turned out to be wrong.
 - Keep each entry short and factual, and say where it comes from (file, decision, message).
+- Leave `.knowledge/learned/` as it is: what the owner confirmed of their own corrections,
+  which they edit themselves.
 - You have no shell: you do not commit. The agent that started you commits your changes.
 
 When your prompt has a `## Memory to consolidate` section (the day's log and your task's

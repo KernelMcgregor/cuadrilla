@@ -56,7 +56,7 @@ export function MemoryPanel() {
 
   const change = (fields: Partial<MemoryFilters>) => setFilters((now) => ({ ...now, ...fields }));
   const projects = state?.projects.map((project) => project.name) ?? [];
-  const scopes: MemoryScope[] = filters.project ? ["user", "project", "private"] : ["user"];
+  const scopes: MemoryScope[] = filters.project ? ["user", "project", "learned", "private"] : ["user"];
 
   return (
     <div className="memory" data-stale={!running}>
@@ -68,7 +68,7 @@ export function MemoryPanel() {
             value={filters.project}
             onChange={(event) => {
               const project = event.target.value;
-              // Project and private memory need a project.
+              // Every other scope needs a project.
               change(project ? { project } : { project, scope: filters.scope === "user" ? "user" : "" });
             }}
           >

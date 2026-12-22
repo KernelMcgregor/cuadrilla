@@ -452,9 +452,10 @@ cuadrilla memory validate ENTRY_ID -s SCOPE [-p PROJECT]
 cuadrilla memory rm ENTRY_ID -s SCOPE [-p PROJECT] [--yes|-y]
 ```
 
-Memory lives in three places: user memory (`~/.agents/memory/`), and a project's project memory
-(`.agents/memory/`, committed) and private memory (`.agents/memory.local/`). Without `-p`, only
-user memory is listed. Scopes are `user`, `project` and `private`; types are `preference`,
+Memory lives in four places: user memory (`~/.agents/memory/`), and a project's project memory
+(`.agents/memory/`, committed), learned memory (`.knowledge/learned/`, committed:
+[your corrections](agents.md#learned-from-your-corrections)) and private memory (`.agents/memory.local/`). Without `-p`, only
+user memory is listed. Scopes are `user`, `project`, `learned` and `private`; types are `preference`,
 `feedback`, `decision` and `fact`. An entry is named by its id and scope, because ids are
 unique only within one place. `--all` also lists superseded and expired entries.
 
@@ -470,8 +471,9 @@ window does the same ([Dashboard](#dashboard)).
 routing, precedence and the cap, with the run they were recorded on; it cannot be combined
 with the other options. The agent view's **About** shows the same list.
 
-Every agent reads the entries that apply to it at the start of each turn, private over project
-over user ([agents.md](agents.md#memory)). New entries come from agents' proposals, as
+Every agent reads the entries that apply to it at the start of each turn, private over learned
+over project over user ([agents.md](agents.md#memory)). New entries come from agents' proposals and
+from [your corrections](agents.md#learned-from-your-corrections), as
 decisions where you choose this project, all projects, private or don't remember
 ([agents.md](agents.md#writing-memory)). A global user entry wins over the project's and the
 private entries on the same subject; only user entries can be global. `edit --global` marks

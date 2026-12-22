@@ -83,6 +83,14 @@ def test_private_overrides_project_which_overrides_user(repo: Path) -> None:
     assert seen(repo) == [(Scope.PRIVATE, "fonts-are-inter"), (Scope.USER, "short-answers")]
 
 
+def test_learned_is_between_private_and_project(repo: Path) -> None:
+    write(repo, Scope.PROJECT, body="Project: Inter.")
+    write(repo, Scope.LEARNED, body="Learned: Geist.")
+    assert seen(repo) == [(Scope.LEARNED, "fonts-are-inter")]
+    write(repo, Scope.PRIVATE, body="Private: Helvetica.")
+    assert seen(repo) == [(Scope.PRIVATE, "fonts-are-inter")]
+
+
 def test_project_overrides_user_without_a_private_entry(repo: Path) -> None:
     write(repo, Scope.USER, body="User: Helvetica.")
     write(repo, Scope.PROJECT, body="Project: Inter.")
@@ -168,7 +176,7 @@ def test_the_section_lists_each_entry_with_its_scope_and_last_validated(repo: Pa
     section = memory_prompt.section(memory_prompt.visible(repo, None, today=DAY))
 
     assert section.startswith("## Memory\n")
-    assert "private over project over user" in section and "memory_read" in section
+    assert "over project over user, unless a user" in section and "memory_read" in section
     assert (
         "- private tone.md#plain-words: Plain words (preference, validated 2026-12-14):"
         " Say it plainly." in section

@@ -141,6 +141,7 @@ describe("MemoryPanel", () => {
       "",
       "user",
       "project",
+      "learned",
       "private",
     ]);
     await user.selectOptions(scope, "private");

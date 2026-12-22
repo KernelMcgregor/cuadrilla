@@ -1,10 +1,12 @@
 """Memory: what agents keep of the owner's preferences and feedback (spec item 6), as files.
 
-Three locations (Scope), each a directory of Markdown that a plain Claude Code session can
+Four locations (Scope), each a directory of Markdown that a plain Claude Code session can
 read too (docs/adr/0005-memory-format.md):
 
 - user: ~/.agents/memory/ (config.agents_home()), across all repos, never in git;
 - project: <repo>/.agents/memory/, committed with the repo;
+- learned: <repo>/.knowledge/learned/, committed too: what the owner kept of their own
+  corrections of agents (core/corrections.py, docs/adr/0017-memory-from-corrections.md);
 - private: <repo>/.agents/memory.local/, which holds a `.gitignore` of `*`, so git leaves it out.
 
 Each holds topic files (`typography.md`) of entries and an index, MEMORY.md, with one line per
@@ -44,9 +46,9 @@ or another program is UNTRUSTED, the default, and `promote` refuses it unless `c
 
 Every write also links its location for plain Claude Code sessions (`link`, spec principle 8):
 a user write adds an `@` import of the user index to <Claude user dir>/CLAUDE.md, once; a
-project or private write renders <repo>/.claude/rules/agents-memory.md (RULES), which states
-the precedence of docs/adr/0006-memory-precedence.md and imports the private and project
-indexes. The index marks a user entry that is `global`, so a session can follow that order.
+project, learned or private write renders <repo>/.claude/rules/agents-memory.md (RULES), which states
+the precedence of docs/adr/0006-memory-precedence.md and imports the private,
+learned and project indexes. The index marks a user entry that is `global`, so a session can follow that order.
 
 The owner's changes go through `edit` (in place, with the same checks), `validate` (the entry
 still holds) and `remove` (the only way an entry is deleted). `flags` marks what needs a look:
@@ -98,17 +100,22 @@ RULES = Path(".claude") / "rules" / "agents-memory.md"
 RULES_TEXT = """\
 # Agents' memory
 
-Written again on every project or private memory write: edit the memory, not this file.
+Written again on every project, learned or private memory write: edit the memory, not this file.
 
 What the owner asked agents to remember, one line per entry, with a link to its topic file in
-.agents/. Where entries are about the same subject, follow private memory over project memory
-over user memory (imported by the user's CLAUDE.md), unless a user entry is marked global.
+.agents/ or .knowledge/learned/. Where entries are about the same subject, follow private memory
+over learned memory over project memory over user memory (imported by the user's CLAUDE.md),
+unless a user entry is marked global.
 An agent whose system prompt has a Memory section follows that section instead: it applies
 the same order.
 
 Private memory, not in git:
 
 @../../.agents/memory.local/MEMORY.md
+
+Learned from the owner's corrections:
+
+@../../.knowledge/learned/MEMORY.md
 
 Project memory:
 
@@ -140,6 +147,7 @@ class MemoryRefused(ValueError):
 class Scope(StrEnum):
     USER = "user"
     PROJECT = "project"
+    LEARNED = "learned"
     PRIVATE = "private"
 
 
@@ -181,12 +189,19 @@ class Candidate:
     provenance: str = UNTRUSTED
 
 
+LOCATIONS = {  # of the scopes in a repo
+    Scope.PROJECT: Path(".agents") / "memory",
+    Scope.LEARNED: Path(".knowledge") / "learned",
+    Scope.PRIVATE: Path(".agents") / "memory.local",
+}
+
+
 def root(scope: Scope, repo: Path | str | None) -> Path:
     if scope is Scope.USER:
         return config.agents_home() / "memory"
     if repo is None:
         raise MemoryRefused(f"{scope} memory needs a repo")
-    return Path(repo) / ".agents" / ("memory" if scope is Scope.PROJECT else "memory.local")
+    return Path(repo) / LOCATIONS[scope]
 
 
 def read(scope: Scope, repo: Path | str | None) -> list[Entry]:
@@ -442,7 +457,7 @@ def remove(scope: Scope, repo: Path | str | None, entry_id: str) -> Entry:
 def link(scope: Scope, repo: Path | str | None) -> bool:
     """Makes plain Claude Code sessions read the location's index: user memory through an `@`
     import appended to <Claude user dir>/CLAUDE.md when no line of it is that import yet,
-    project and private memory through RULES in the repo, rendered whole. Returns whether a
+    the repo's memory through RULES in the repo, rendered whole. Returns whether a
     file was written. Skips (False) a repo path a symbolic link takes elsewhere; the user's
     own CLAUDE.md may be one."""
     if scope is Scope.USER:

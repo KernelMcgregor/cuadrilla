@@ -20,10 +20,12 @@ others after it:
   4. for a curator's run that ended done, a memory card for each candidate of its report,
      for the agent that started it (memories.propose_curated, once per run), before that
      agent hears the run ended;
-  5. the notifications (notify.run_ended): give back what a notification turn that did not
+  5. the owner's corrections in the messages the run took, kept, and a memory card for one
+     that came a second time (corrections.suggest, once per message);
+  6. the notifications (notify.run_ended): give back what a notification turn that did not
      succeed claimed, check the agent itself when due, then its parents and further up, and
      mark the run checked;
-  6. the desktop notification (desktop.turn_ended).
+  7. the desktop notification (desktop.turn_ended).
   A step that fails is printed and the next still runs: run_ended never raises.
 
 A runner that is killed outright runs neither; the reconcile of some later process finds the
@@ -38,7 +40,7 @@ import sys
 from .. import desktop, notify, record
 from ..models import Run
 from ..store import Store
-from . import compaction, launcher, memories
+from . import compaction, corrections, launcher, memories
 from .compaction import Launch
 
 
@@ -76,6 +78,10 @@ def run_ended(
         memories.propose_curated(store, run_id, agent_id)
     except Exception as exc:
         print(f"proposing the curator's memory failed: {exc!r}", file=sys.stderr)
+    try:
+        corrections.suggest(store, run_id)
+    except Exception as exc:
+        print(f"keeping the owner's corrections failed: {exc!r}", file=sys.stderr)
     try:
         notify.run_ended(store, run_id, agent_id, launch, recheck)
     except Exception as exc:

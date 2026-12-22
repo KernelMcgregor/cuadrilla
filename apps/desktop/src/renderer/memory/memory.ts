@@ -1,7 +1,7 @@
 // Memory as agentd's `/api/memory` gives it (`_row` in services/agentd/src/agentd/core/memories.py):
-// the user memory, and a project's project and private memory, with the flags that need a look.
+// the user memory, and a project's project, learned (from the owner's corrections) and private memory, with the flags that need a look.
 
-export type MemoryScope = "user" | "project" | "private";
+export type MemoryScope = "user" | "project" | "learned" | "private";
 
 export const TYPES = ["preference", "feedback", "decision", "fact"] as const;
 

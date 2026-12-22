@@ -1,5 +1,8 @@
 # ADR 0006: What agents read of memory, and which entry wins
 
+Amended by [ADR 0017](0017-memory-from-corrections.md):
+a fourth location, learned, between private and project.
+
 **Status:** accepted, 2026-12-16
 
 ## Context
