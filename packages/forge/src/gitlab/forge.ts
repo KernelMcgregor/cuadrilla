@@ -3,6 +3,7 @@
 
 import { tokenFromCli } from "../auth.js";
 import { type Forge, ForgeUnsupportedError } from "../forge.js";
+import type { RateLimit } from "../rateLimit.js";
 import type {
   Check,
   Comment,
@@ -246,6 +247,27 @@ export class GitLabForge implements Forge {
     await this.api.request("PUT", `${project(repo)}/merge_requests/${number}/discussions/${threadId}`, {
       query: { resolved: true },
     });
+  }
+
+  async listPlainComments(repo: RepoRef, number: number): Promise<ReviewThread[]> {
+    const [mr, discussions] = await Promise.all([
+      this.rawMergeRequest(repo, number),
+      this.api.list<map.RawDiscussion>(`${project(repo)}/merge_requests/${number}/discussions`),
+    ]);
+    return discussions.map((d) => map.plainNote(d, mr.web_url, this.isBot)).filter((c) => c !== null);
+  }
+
+  async addPullRequestComment(repo: RepoRef, number: number, body: string): Promise<Comment> {
+    const mr = await this.rawMergeRequest(repo, number);
+    const note = await this.api.request<map.RawNote>("POST", `${project(repo)}/merge_requests/${number}/notes`, {
+      body: { body },
+    });
+    return map.note(note, mr.web_url, this.isBot);
+  }
+
+  /** Not read: GitLab's limits are per minute, and a refusal says when to ask again. */
+  rateLimit(): RateLimit | null {
+    return null;
   }
 
   // -- checks -----------------------------------------------------------------------------------

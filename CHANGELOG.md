@@ -9,6 +9,14 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 ### Added
 
+- The desktop app keeps pull requests in sync with GitHub and GitLab: comments and reviews from
+  people and bots such as CodeRabbit, their suggested changes, and checks show about a minute
+  after they are made. You can reply and resolve threads from the Pull request panel, and
+  **Send to agent** goes straight to the agent that owns the file. What someone who isn't a
+  collaborator wrote is sent only once you OK it. Near the host's rate limit the sync slows
+  down, and the status bar says so
+  ([the app's README](https://github.com/KernelMcgregor/openfleet/blob/main/apps/desktop/README.md#keeping-up-with-the-host)).
+
 - Live checklists in the JSON API, for the desktop app's coming Progress panel: the steps each
   agent of a chat works through, pending, in progress or done, pushed as they change. They come
   from the agent's own task list, todos or plan, or else from its lead's plan. Agents on Claude

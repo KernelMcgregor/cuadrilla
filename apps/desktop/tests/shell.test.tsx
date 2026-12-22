@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RELEASES, type ReleaseStatus } from "../src/main/release";
+import type { SyncStatus } from "../src/main/pullSync";
 import type { ServiceStatus } from "../src/main/service";
 import { App } from "../src/renderer/App";
 import {
@@ -276,6 +277,25 @@ describe("the IDE shell", () => {
     expect(state.getAttribute("data-state")).toBe("running");
     expect(screen.getByTestId("service-version").textContent).toBe("0.1.0");
     expect(screen.getByText("by this app")).toBeTruthy();
+  });
+
+  it("says when the host's rate limit delays the pull requests, and only then", async () => {
+    let push: (status: SyncStatus) => void = () => {};
+    window.openfleet.git.onSyncStatus = (callback) => {
+      push = callback;
+      return () => {};
+    };
+    await renderApp();
+    await screen.findByTestId("service-state");
+    expect(screen.queryByTestId("sync-delayed")).toBeNull();
+    act(() => push({ delayed: true, until: null }));
+    expect(screen.getByTestId("sync-delayed").textContent).toBe(
+      "delayed by the host's rate limit",
+    );
+    act(() => push({ delayed: true, until: Date.UTC(2026, 11, 22, 14, 5) }));
+    expect(screen.getByTestId("sync-delayed").textContent).toMatch(/^delayed until .*05.* by the host's rate limit$/);
+    act(() => push({ delayed: false, until: null }));
+    expect(screen.queryByTestId("sync-delayed")).toBeNull();
   });
 
   it("shows no update notice until a check finds a newer release", async () => {

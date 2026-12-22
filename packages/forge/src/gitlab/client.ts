@@ -1,6 +1,8 @@
 // A small client for GitLab's REST API v4: the adapter needs a handful of endpoints, and a plain
 // `fetch` lets tests answer from recorded responses (see ADR 0003).
 
+import { ForgeRateLimitError, retryTime } from "../rateLimit.js";
+
 export class GitLabError extends Error {
   override readonly name = "GitLabError";
 
@@ -69,6 +71,11 @@ export class GitLabClient {
       ...(options.body !== undefined && { body: JSON.stringify(options.body) }),
     });
     if (!response.ok) {
+      const headers = Object.fromEntries(response.headers);
+      const retryAt = response.status === 429 ? retryTime(429, headers, "", Date.now()) : null;
+      if (retryAt !== null) {
+        throw new ForgeRateLimitError("gitlab", retryAt);
+      }
       throw new GitLabError(response.status, method, path, await errorDetail(response));
     }
     const data = (options.text ? await response.text() : await response.json()) as T;

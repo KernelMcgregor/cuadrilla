@@ -5,6 +5,7 @@ import { Octokit } from "@octokit/rest";
 
 import { tokenFromCli } from "../auth.js";
 import { type Forge, ForgeUnsupportedError } from "../forge.js";
+import { ForgeRateLimitError, type RateLimit, readRateLimit, retryTime } from "../rateLimit.js";
 import type {
   Check,
   Comment,
@@ -22,6 +23,7 @@ import type {
   User,
 } from "../types.js";
 import * as map from "./map.js";
+import type { KeptResponse, ResponseCache } from "./responses.js";
 
 export interface GitHubForgeOptions {
   token: string;
@@ -29,6 +31,8 @@ export interface GitHubForgeOptions {
   baseUrl?: string;
   /** Replaces the global `fetch`; tests pass one that answers from recorded responses. */
   fetch?: typeof fetch;
+  /** Keeps answers with their ETags, so that reading what hasn't changed costs nothing. */
+  responses?: ResponseCache;
 }
 
 const DEFAULT_LIMIT = 100;
@@ -37,6 +41,8 @@ const PAGE = 100;
 export class GitHubForge implements Forge {
   readonly kind = "github" as const;
   private readonly octokit: Octokit;
+  /** REST and GraphQL are counted apart. */
+  private readonly rates = new Map<string, RateLimit>();
 
   constructor(options: GitHubForgeOptions) {
     this.octokit = new Octokit({
@@ -46,6 +52,67 @@ export class GitHubForge implements Forge {
       // Octokit logs failed requests to the console by default; the app reports errors itself.
       log: { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
     });
+    this.watchRequests(options.responses);
+  }
+
+  /** Every request, GraphQL's included: a GET asks only for what changed since its last answer,
+   *  the rate limit is noted, and a refusal for it becomes a `ForgeRateLimitError`. */
+  private watchRequests(responses?: ResponseCache): void {
+    const note = (headers: KeptResponse["headers"]) => {
+      const read = readRateLimit(headers);
+      if (read) {
+        this.rates.set(read.resource, read.rate);
+      }
+    };
+    this.octokit.hook.wrap("request", async (request, options) => {
+      const { method, url, headers } = this.octokit.request.endpoint(options);
+      const key = responses && method === "GET" ? `${String(headers.accept)} ${url}` : null;
+      const etag = key === null ? null : responses!.etag(key);
+      if (etag !== null) {
+        options.headers = { ...options.headers, "if-none-match": etag };
+      }
+      try {
+        const response = await request(options);
+        note(response.headers);
+        if (key !== null) {
+          responses!.keep(key, response);
+        }
+        return response;
+      } catch (error) {
+        const { status = 0, response, message = "" } = error as {
+          status?: number;
+          response?: { headers: KeptResponse["headers"] };
+          message?: string;
+        };
+        const answered = response?.headers ?? {};
+        note(answered);
+        const kept = status === 304 && key !== null ? responses!.read(key) : null;
+        if (kept !== null) {
+          return kept as Awaited<ReturnType<typeof request>>;
+        }
+        const retryAt = retryTime(status, answered, message, Date.now());
+        throw retryAt === null ? error : new ForgeRateLimitError("github", retryAt);
+      }
+    });
+  }
+
+  /** A GraphQL call. Over its limit GitHub answers 200 with an error of this type. */
+  private async graphql<T>(query: string, variables: Record<string, unknown>): Promise<T> {
+    try {
+      return await this.octokit.graphql<T>(query, variables);
+    } catch (error) {
+      const { errors } = error as { errors?: { type?: string }[] };
+      if (Array.isArray(errors) && errors.some((e) => e.type === "RATE_LIMITED")) {
+        const resetAt = this.rates.get("graphql")?.resetAt ?? Date.now() + 60_000;
+        throw new ForgeRateLimitError("github", resetAt);
+      }
+      throw error;
+    }
+  }
+
+  rateLimit(): RateLimit | null {
+    const left = (rate: RateLimit) => rate.remaining / Math.max(rate.limit, 1);
+    return [...this.rates.values()].sort((a, b) => left(a) - left(b))[0] ?? null;
   }
 
   /** Signs in with the user's `gh` login for the host. */
@@ -209,7 +276,7 @@ export class GitHubForge implements Forge {
     const threads: ReviewThread[] = [];
     let cursor: string | undefined;
     do {
-      const { repository } = await this.octokit.graphql<ThreadsResponse>(THREADS_QUERY, {
+      const { repository } = await this.graphql<ThreadsResponse>(THREADS_QUERY, {
         owner: repo.owner,
         name: repo.name,
         number,
@@ -225,7 +292,7 @@ export class GitHubForge implements Forge {
   }
 
   async replyToThread(_repo: RepoRef, _number: number, threadId: string, body: string): Promise<Comment> {
-    const { addPullRequestReviewThreadReply } = await this.octokit.graphql<ReplyResponse>(REPLY_MUTATION, {
+    const { addPullRequestReviewThreadReply } = await this.graphql<ReplyResponse>(REPLY_MUTATION, {
       threadId,
       body,
     });
@@ -233,7 +300,32 @@ export class GitHubForge implements Forge {
   }
 
   async resolveThread(_repo: RepoRef, _number: number, threadId: string): Promise<void> {
-    await this.octokit.graphql(RESOLVE_MUTATION, { threadId });
+    await this.graphql(RESOLVE_MUTATION, { threadId });
+  }
+
+  /** The conversation's comments and the reviews' own texts, where CodeRabbit writes its
+   *  walkthrough and its summary. */
+  async listPlainComments(repo: RepoRef, number: number): Promise<ReviewThread[]> {
+    const [comments, reviews] = await Promise.all([
+      this.octokit.paginate(this.octokit.rest.issues.listComments, {
+        ...this.repo(repo),
+        issue_number: number,
+        per_page: PAGE,
+      }),
+      this.octokit.paginate(this.octokit.rest.pulls.listReviews, {
+        ...this.repo(repo),
+        pull_number: number,
+        per_page: PAGE,
+      }),
+    ]);
+    const texts = reviews.map(map.reviewText).filter((text) => text !== null);
+    const at = (thread: ReviewThread) => thread.comments[0]?.createdAt ?? "";
+    return [...comments.map(map.plainComment), ...texts].sort((a, b) => at(a).localeCompare(at(b)));
+  }
+
+  /** GitHub keeps a pull request's conversation as an issue's. */
+  async addPullRequestComment(repo: RepoRef, number: number, body: string): Promise<Comment> {
+    return this.addIssueComment(repo, number, body);
   }
 
   // -- checks -----------------------------------------------------------------------------------
@@ -289,7 +381,7 @@ interface ReplyResponse {
   addPullRequestReviewThreadReply: { comment: map.RawThreadComment };
 }
 
-const COMMENT_FIELDS = `id body createdAt url author { __typename login url } originalCommit { oid }`;
+const COMMENT_FIELDS = `id body createdAt url authorAssociation author { __typename login url } originalCommit { oid }`;
 
 // A thread holds up to 100 comments here; longer threads are cut at 100.
 const THREADS_QUERY = `query ReviewThreads($owner: String!, $name: String!, $number: Int!, $cursor: String) {
@@ -300,7 +392,7 @@ const THREADS_QUERY = `query ReviewThreads($owner: String!, $name: String!, $num
       reviewThreads(first: 100, after: $cursor) {
         pageInfo { hasNextPage endCursor }
         nodes {
-          id isResolved isOutdated path line originalLine diffSide
+          id isResolved isOutdated path line originalLine startLine originalStartLine diffSide
           comments(first: 100) { nodes { ${COMMENT_FIELDS} } }
         }
       }

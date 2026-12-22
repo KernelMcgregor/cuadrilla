@@ -17,5 +17,10 @@ export function noGit(): OpenfleetApi["git"] {
     submitReview: async () => ({ ok: false, error: "no review" }),
     pull: async () => ({ ok: false, error: "no pull request" }),
     checkLog: async () => ({ ok: false, error: "no log" }),
+    reply: async () => ({ ok: false, error: "no reply" }),
+    resolve: async () => ({ ok: false, error: "no thread" }),
+    onPullsChanged: () => () => {},
+    syncStatus: async () => ({ delayed: false, until: null }),
+    onSyncStatus: () => () => {},
   };
 }

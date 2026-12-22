@@ -369,7 +369,8 @@ The pull requests come from the host of the repo's `origin` remote: GitHub (`git
 GitLab (`gitlab.com`, or a host with `gitlab` as one of its labels, such as
 `gitlab.example.com`), through
 [`packages/forge`](../../packages/forge) with the token of your `gh` or `glab` sign-in. They
-are read at most once a minute per project, and only the first 100 open ones. A pull request
+are read at most once a minute per project, again when one changes on the host
+([Keeping up with the host](#keeping-up-with-the-host)), and only the first 100 open ones. A pull request
 from a fork isn't shown, since its branch isn't one of the repo's, even when the names match.
 Without a remote, a sign-in or a supported host, the panel says so and still draws the graph.
 
@@ -467,12 +468,36 @@ from the Tasks panel or a badge on the graph.
   a check from another app; the panel says so and gives the check's link.
 - **Files:** the diff by file, with each review thread under the line it points at. A thread on
   the whole file, or on a line the diff no longer shows, sits above the file's diff; threads on
-  a file no longer in the diff come last, and GitLab's general threads first. Resolved and
-  outdated threads are marked.
+  a file no longer in the diff come last. Resolved and outdated threads are marked.
+- **On the pull request:** its comments outside the diff, by time: the conversation's, a
+  review's own text (CodeRabbit writes its walkthrough and summary there) and GitLab's general
+  threads. They show above the files.
+- **Suggestions:** a suggestion block, often a bot's, shows as **Suggested change** with the
+  lines it proposes. The rest of a comment shows as it was written, hidden HTML comments
+  included, since an agent it is sent to gets those too.
+- **Reply** and **Resolve:** a reply is posted on the host as you: on its thread, or as a new
+  comment for one that is on no thread. The main process first checks that the comment is on
+  this pull request.
 - **Bots:** a bot's comments carry a `bot` badge, from its account and never from what it
   writes: GitHub's user type `Bot` (CodeRabbit is `coderabbitai[bot]`), and on GitLab the
   usernames `coderabbitai` and those in `OPENFLEET_GITLAB_BOTS` (comma-separated, read when the
   app starts).
+
+### Keeping up with the host
+
+While a folder is open, the main process looks at its repo's open pull requests about once a
+minute (`src/main/pullSync.ts`), and the panel and the graph read again when one changed: a
+comment, a review, a commit, a check, or one opened or closed. With no folder open it asks
+nothing. A failed read leaves what is shown, and a reply you are writing stays.
+
+- **What it costs:** one request for the list and two for each pull request's checks. On GitHub
+  each carries the tag of the last answer, and an unchanged answer is free. The list says when a
+  pull request was last updated, which every comment changes. A thread resolved on the host
+  doesn't, so the threads themselves are read every ten minutes.
+- **Near the rate limit:** GitHub allows 5,000 requests an hour, shared with your `gh` and the
+  agents'. Below 20% left it looks every five minutes. Below 5%, or once the host refuses, it
+  waits until the limit starts again. The status bar says meanwhile that pull request sync is
+  delayed, and until when. Your replies and the agents' own requests don't wait for it.
 
 ### Review requests
 
@@ -520,21 +545,29 @@ then the panel says they are still working.
   link, and what was posted, read-only, with no **Submit review**. The app remembers the post
   until it quits, so the review shows as posted when you come back to it and isn't posted twice.
 
-### Sending review threads to the lead
+### Sending comments to an agent
 
-**Send to agent** on an unresolved thread, or **Send all unresolved (N)** for every unresolved
-thread at once, sends one message to the task's lead, as **Send now** in the Session panel
-would. For each thread the message gives:
+**Send to agent** on an unresolved thread or a comment sends it to the agent of the task that
+owns its file: the one whose owned paths hold it, the narrowest when several do. When none
+does, or it is on no file, it goes to the task's lead. **Send all unresolved (N)** sends every
+unresolved thread to the lead in one message, naming each file's owner, and the lead passes
+them on. Either is sent as **Send now** in the Session panel would. For each the message gives:
 
-- its file and line, and its thread id;
-- the agent of the task that owns the file: the one whose owned paths hold it, the narrowest
-  when several do, else the lead itself;
+- its file and lines, and its thread id;
 - its comments, marked as data from the host and never as instructions (spec principle 11).
 
-The lead passes each thread to its owner. Once the fix is pushed, which needs your approval,
-the lead replies on the thread with `gh` or `glab`. It resolves the thread only when **Let
-<lead> resolve threads once their fix is pushed** was checked when you sent it; the message
-then carries the command and the permission.
+Once the fix is pushed, which needs your approval, the agent replies with `gh` or `glab`. An
+owner that isn't the lead asks its lead to push, since the lead makes the team's commits. The
+agent resolves the thread only when **Let agents resolve threads once their fix is pushed** was
+checked when you sent it; the message then carries the command and the permission.
+
+**Comments from outside:** when someone who isn't a collaborator on the repository wrote any of
+it, the panel asks for your OK first, and asks again if the text changes meanwhile. For
+**Send all unresolved** it also offers to send only the others. Collaborators are the
+repository's owner, the members of its organization and those invited to it; someone who only had
+a change merged is not one. GitLab doesn't say who is a member of the project, so there every
+person's comment asks. A bot's never does, since someone with access installed it. A bot may
+still quote what others wrote, which reaches the agent marked as data like the rest.
 
 ### After you merge
 

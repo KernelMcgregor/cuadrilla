@@ -1,0 +1,675 @@
+{
+  "threads": [
+    {
+      "method": "POST",
+      "path": "/graphql",
+      "operation": "ReviewThreads",
+      "response": {
+        "data": {
+          "repository": {
+            "pullRequest": {
+              "baseRefOid": "0000000000000000000000000000000000000000",
+              "headRefOid": "3333333333333333333333333333333333333333",
+              "reviewThreads": {
+                "pageInfo": {
+                  "hasNextPage": false,
+                  "endCursor": "x"
+                },
+                "nodes": [
+                  {
+                    "id": "PRRT_bot",
+                    "isResolved": false,
+                    "isOutdated": false,
+                    "path": "src/theme.ts",
+                    "line": 4,
+                    "originalLine": 4,
+                    "startLine": 2,
+                    "originalStartLine": 2,
+                    "diffSide": "RIGHT",
+                    "comments": {
+                      "nodes": [
+                        {
+                          "id": "PRRC_0",
+                          "body": "_🛠️ Suggestion_\n\nCopy the list first.\n\n```suggestion\nexport const all = [...themes, \"dark\"];\n```",
+                          "createdAt": "2026-11-02T10:00:00Z",
+                          "url": "https://github.com/my-org/my-app/pull/7#discussion_r10",
+                          "authorAssociation": "NONE",
+                          "author": {
+                            "__typename": "Bot",
+                            "login": "coderabbitai",
+                            "url": "https://github.com/coderabbitai"
+                          },
+                          "originalCommit": {
+                            "oid": "3333333333333333333333333333333333333333"
+                          }
+                        },
+                        {
+                          "id": "PRRC_1",
+                          "body": "Agreed.",
+                          "createdAt": "2026-11-02T11:00:00Z",
+                          "url": "https://github.com/my-org/my-app/pull/7#discussion_r11",
+                          "authorAssociation": "MEMBER",
+                          "author": {
+                            "__typename": "User",
+                            "login": "dev-two",
+                            "url": "https://github.com/dev-two"
+                          },
+                          "originalCommit": {
+                            "oid": "3333333333333333333333333333333333333333"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "PRRT_visitor",
+                    "isResolved": false,
+                    "isOutdated": false,
+                    "path": "src/theme.ts",
+                    "line": 3,
+                    "originalLine": 3,
+                    "startLine": null,
+                    "originalStartLine": null,
+                    "diffSide": "RIGHT",
+                    "comments": {
+                      "nodes": [
+                        {
+                          "id": "PRRC_2",
+                          "body": "Why push?",
+                          "createdAt": "2026-11-02T12:00:00Z",
+                          "url": "https://github.com/my-org/my-app/pull/7#discussion_r12",
+                          "authorAssociation": "CONTRIBUTOR",
+                          "author": {
+                            "__typename": "User",
+                            "login": "visitor",
+                            "url": "https://github.com/visitor"
+                          },
+                          "originalCommit": {
+                            "oid": "3333333333333333333333333333333333333333"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "PRRT_outdated",
+                    "isResolved": false,
+                    "isOutdated": true,
+                    "path": "src/theme.ts",
+                    "line": null,
+                    "originalLine": 9,
+                    "startLine": null,
+                    "originalStartLine": 7,
+                    "diffSide": "RIGHT",
+                    "comments": {
+                      "nodes": [
+                        {
+                          "id": "PRRC_3",
+                          "body": "Split this.",
+                          "createdAt": "2026-11-02T13:00:00Z",
+                          "url": "https://github.com/my-org/my-app/pull/7#discussion_r13",
+                          "authorAssociation": "OWNER",
+                          "author": {
+                            "__typename": "User",
+                            "login": "dev-one",
+                            "url": "https://github.com/dev-one"
+                          },
+                          "originalCommit": {
+                            "oid": "3333333333333333333333333333333333333333"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "plainComments": [
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/issues/7/comments",
+      "query": {
+        "per_page": "100"
+      },
+      "response": [
+        {
+          "id": 501,
+          "body": "## Walkthrough\n\nAdds a dark theme.",
+          "user": {
+            "login": "coderabbitai[bot]",
+            "type": "Bot",
+            "html_url": "https://github.com/apps/coderabbitai"
+          },
+          "author_association": "NONE",
+          "created_at": "2026-11-01T08:10:00Z",
+          "updated_at": "2026-11-01T08:10:00Z",
+          "html_url": "https://github.com/my-org/my-app/pull/7#issuecomment-501"
+        },
+        {
+          "id": 502,
+          "body": "Could this follow the system theme?",
+          "user": {
+            "login": "visitor",
+            "type": "User",
+            "html_url": "https://github.com/visitor"
+          },
+          "author_association": "NONE",
+          "created_at": "2026-11-03T08:00:00Z",
+          "updated_at": "2026-11-03T08:00:00Z",
+          "html_url": "https://github.com/my-org/my-app/pull/7#issuecomment-502"
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/pulls/7/reviews",
+      "query": {
+        "per_page": "100"
+      },
+      "response": [
+        {
+          "id": 601,
+          "state": "COMMENTED",
+          "body": "**Actionable comments posted: 1**",
+          "user": {
+            "login": "coderabbitai[bot]",
+            "type": "Bot",
+            "html_url": "https://github.com/apps/coderabbitai"
+          },
+          "author_association": "NONE",
+          "submitted_at": "2026-11-02T10:00:00Z",
+          "html_url": "https://github.com/my-org/my-app/pull/7#pullrequestreview-601"
+        },
+        {
+          "id": 602,
+          "state": "APPROVED",
+          "body": "",
+          "user": {
+            "login": "dev-one",
+            "type": "User",
+            "html_url": "https://github.com/dev-one"
+          },
+          "author_association": "OWNER",
+          "submitted_at": "2026-11-02T11:00:00Z",
+          "html_url": "https://github.com/my-org/my-app/pull/7#pullrequestreview-602"
+        },
+        {
+          "id": 603,
+          "state": "PENDING",
+          "body": "Not sent yet",
+          "user": {
+            "login": "dev-two",
+            "type": "User",
+            "html_url": "https://github.com/dev-two"
+          },
+          "author_association": "MEMBER",
+          "html_url": "https://github.com/my-org/my-app/pull/7#pullrequestreview-603"
+        }
+      ]
+    }
+  ],
+  "addComment": [
+    {
+      "method": "POST",
+      "path": "/repos/my-org/my-app/issues/7/comments",
+      "body": {
+        "body": "Yes, it does."
+      },
+      "status": 201,
+      "response": {
+        "id": 503,
+        "body": "Yes, it does.",
+        "user": {
+          "login": "dev-two",
+          "type": "User",
+          "html_url": "https://github.com/dev-two"
+        },
+        "author_association": "MEMBER",
+        "created_at": "2026-11-03T09:00:00Z",
+        "updated_at": "2026-11-03T09:00:00Z",
+        "html_url": "https://github.com/my-org/my-app/pull/7#issuecomment-503"
+      }
+    }
+  ],
+  "unchanged": [
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/pulls/7",
+      "headers": {
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4000",
+        "x-ratelimit-reset": "1798000000",
+        "x-ratelimit-resource": "core",
+        "etag": "\"abc\""
+      },
+      "response": {
+        "id": 4000000007,
+        "number": 7,
+        "title": "feat: dark theme",
+        "body": "Adds a dark theme.",
+        "state": "open",
+        "draft": true,
+        "merged": false,
+        "merged_at": null,
+        "user": {
+          "login": "dev-two",
+          "id": 1002,
+          "type": "User",
+          "html_url": "https://github.com/dev-two"
+        },
+        "head": {
+          "ref": "feat/dark-theme",
+          "sha": "3333333333333333333333333333333333333333",
+          "repo": {
+            "id": 600,
+            "full_name": "my-org/my-app"
+          }
+        },
+        "base": {
+          "ref": "main",
+          "sha": "0000000000000000000000000000000000000000",
+          "repo": {
+            "id": 600,
+            "full_name": "my-org/my-app"
+          }
+        },
+        "labels": [
+          {
+            "id": 4,
+            "name": "ui",
+            "color": "1d76db"
+          }
+        ],
+        "assignees": [
+          {
+            "login": "dev-two",
+            "id": 1002,
+            "type": "User",
+            "html_url": "https://github.com/dev-two"
+          }
+        ],
+        "requested_reviewers": [
+          {
+            "login": "dev-one",
+            "id": 1001,
+            "type": "User",
+            "html_url": "https://github.com/dev-one"
+          }
+        ],
+        "created_at": "2026-11-01T08:00:00Z",
+        "updated_at": "2026-11-02T08:00:00Z",
+        "html_url": "https://github.com/my-org/my-app/pull/7"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/pulls/7",
+      "status": 304,
+      "headers": {
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4000",
+        "x-ratelimit-reset": "1798000000",
+        "x-ratelimit-resource": "core",
+        "etag": "\"abc\""
+      }
+    }
+  ],
+  "changed": [
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/pulls/7",
+      "headers": {
+        "etag": "\"abc\""
+      },
+      "response": {
+        "id": 4000000007,
+        "number": 7,
+        "title": "feat: dark theme",
+        "body": "Adds a dark theme.",
+        "state": "open",
+        "draft": true,
+        "merged": false,
+        "merged_at": null,
+        "user": {
+          "login": "dev-two",
+          "id": 1002,
+          "type": "User",
+          "html_url": "https://github.com/dev-two"
+        },
+        "head": {
+          "ref": "feat/dark-theme",
+          "sha": "3333333333333333333333333333333333333333",
+          "repo": {
+            "id": 600,
+            "full_name": "my-org/my-app"
+          }
+        },
+        "base": {
+          "ref": "main",
+          "sha": "0000000000000000000000000000000000000000",
+          "repo": {
+            "id": 600,
+            "full_name": "my-org/my-app"
+          }
+        },
+        "labels": [
+          {
+            "id": 4,
+            "name": "ui",
+            "color": "1d76db"
+          }
+        ],
+        "assignees": [
+          {
+            "login": "dev-two",
+            "id": 1002,
+            "type": "User",
+            "html_url": "https://github.com/dev-two"
+          }
+        ],
+        "requested_reviewers": [
+          {
+            "login": "dev-one",
+            "id": 1001,
+            "type": "User",
+            "html_url": "https://github.com/dev-one"
+          }
+        ],
+        "created_at": "2026-11-01T08:00:00Z",
+        "updated_at": "2026-11-02T08:00:00Z",
+        "html_url": "https://github.com/my-org/my-app/pull/7"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/pulls/7",
+      "headers": {
+        "etag": "\"def\""
+      },
+      "response": {
+        "id": 4000000007,
+        "number": 7,
+        "title": "feat: dark and dim themes",
+        "body": "Adds a dark theme.",
+        "state": "open",
+        "draft": true,
+        "merged": false,
+        "merged_at": null,
+        "user": {
+          "login": "dev-two",
+          "id": 1002,
+          "type": "User",
+          "html_url": "https://github.com/dev-two"
+        },
+        "head": {
+          "ref": "feat/dark-theme",
+          "sha": "3333333333333333333333333333333333333333",
+          "repo": {
+            "id": 600,
+            "full_name": "my-org/my-app"
+          }
+        },
+        "base": {
+          "ref": "main",
+          "sha": "0000000000000000000000000000000000000000",
+          "repo": {
+            "id": 600,
+            "full_name": "my-org/my-app"
+          }
+        },
+        "labels": [
+          {
+            "id": 4,
+            "name": "ui",
+            "color": "1d76db"
+          }
+        ],
+        "assignees": [
+          {
+            "login": "dev-two",
+            "id": 1002,
+            "type": "User",
+            "html_url": "https://github.com/dev-two"
+          }
+        ],
+        "requested_reviewers": [
+          {
+            "login": "dev-one",
+            "id": 1001,
+            "type": "User",
+            "html_url": "https://github.com/dev-one"
+          }
+        ],
+        "created_at": "2026-11-01T08:00:00Z",
+        "updated_at": "2026-11-02T08:00:00Z",
+        "html_url": "https://github.com/my-org/my-app/pull/7"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/pulls/7",
+      "status": 304
+    }
+  ],
+  "unchangedList": [
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/commits/3333333333333333333333333333333333333333/check-runs",
+      "query": {
+        "per_page": "100"
+      },
+      "headers": {
+        "etag": "\"runs\""
+      },
+      "response": {
+        "total_count": 1,
+        "check_runs": [
+          {
+            "id": 1,
+            "name": "test",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/commits/3333333333333333333333333333333333333333/check-runs",
+      "query": {
+        "per_page": "100"
+      },
+      "status": 304
+    },
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/commits/3333333333333333333333333333333333333333/status",
+      "query": {
+        "per_page": "100"
+      },
+      "response": {
+        "state": "pending",
+        "total_count": 0,
+        "statuses": []
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/commits/3333333333333333333333333333333333333333/status",
+      "query": {
+        "per_page": "100"
+      },
+      "response": {
+        "state": "pending",
+        "total_count": 0,
+        "statuses": []
+      }
+    }
+  ],
+  "rateLimited": [
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/pulls/7",
+      "status": 403,
+      "headers": {
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "0",
+        "x-ratelimit-reset": "1798000000",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "message": "API rate limit exceeded for user ID 1002."
+      }
+    }
+  ],
+  "tooFast": [
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/pulls/7",
+      "status": 403,
+      "headers": {
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4000",
+        "x-ratelimit-reset": "1798000000",
+        "x-ratelimit-resource": "core",
+        "retry-after": "120"
+      },
+      "response": {
+        "message": "You have exceeded a secondary rate limit."
+      }
+    }
+  ],
+  "forbidden": [
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/pulls/7",
+      "status": 403,
+      "headers": {
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4000",
+        "x-ratelimit-reset": "1798000000",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "message": "Resource not accessible by integration"
+      }
+    }
+  ],
+  "graphqlLimited": [
+    {
+      "method": "POST",
+      "path": "/graphql",
+      "operation": "ReviewThreads",
+      "headers": {
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "0",
+        "x-ratelimit-reset": "1798000000",
+        "x-ratelimit-resource": "graphql"
+      },
+      "response": {
+        "errors": [
+          {
+            "type": "RATE_LIMITED",
+            "message": "API rate limit exceeded for user ID 1002."
+          }
+        ]
+      }
+    }
+  ],
+  "twoLimits": [
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/pulls/7",
+      "headers": {
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4000",
+        "x-ratelimit-reset": "1798000000",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "id": 4000000007,
+        "number": 7,
+        "title": "feat: dark theme",
+        "body": "Adds a dark theme.",
+        "state": "open",
+        "draft": true,
+        "merged": false,
+        "merged_at": null,
+        "user": {
+          "login": "dev-two",
+          "id": 1002,
+          "type": "User",
+          "html_url": "https://github.com/dev-two"
+        },
+        "head": {
+          "ref": "feat/dark-theme",
+          "sha": "3333333333333333333333333333333333333333",
+          "repo": {
+            "id": 600,
+            "full_name": "my-org/my-app"
+          }
+        },
+        "base": {
+          "ref": "main",
+          "sha": "0000000000000000000000000000000000000000",
+          "repo": {
+            "id": 600,
+            "full_name": "my-org/my-app"
+          }
+        },
+        "labels": [
+          {
+            "id": 4,
+            "name": "ui",
+            "color": "1d76db"
+          }
+        ],
+        "assignees": [
+          {
+            "login": "dev-two",
+            "id": 1002,
+            "type": "User",
+            "html_url": "https://github.com/dev-two"
+          }
+        ],
+        "requested_reviewers": [
+          {
+            "login": "dev-one",
+            "id": 1001,
+            "type": "User",
+            "html_url": "https://github.com/dev-one"
+          }
+        ],
+        "created_at": "2026-11-01T08:00:00Z",
+        "updated_at": "2026-11-02T08:00:00Z",
+        "html_url": "https://github.com/my-org/my-app/pull/7"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/graphql",
+      "operation": "ResolveThread",
+      "headers": {
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "900",
+        "x-ratelimit-reset": "1798000000",
+        "x-ratelimit-resource": "graphql"
+      },
+      "response": {
+        "data": {
+          "resolveReviewThread": {
+            "thread": {
+              "id": "T",
+              "isResolved": true
+            }
+          }
+        }
+      }
+    }
+  ]
+}

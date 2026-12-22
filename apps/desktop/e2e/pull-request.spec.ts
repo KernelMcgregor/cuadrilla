@@ -1,6 +1,6 @@
 // A task's pull request in the Pull request panel, read from recorded GitHub responses
-// (tests/fixtures/forge/github.json), and its review threads sent to the task's lead: one
-// thread, then every unresolved one. The lead runs on the test suite's fake Claude CLI, which
+// (tests/fixtures/forge/github.json), and its review threads sent to its agents: one thread to
+// the worker that owns its file, then every unresolved one to the lead. The lead runs on the test suite's fake Claude CLI, which
 // first spawns a worker that owns `src/`; the fake CLI's log shows what each turn was sent.
 
 import { execFileSync } from "node:child_process";
@@ -22,7 +22,7 @@ interface AgentRow {
   owned_paths?: string[] | null;
 }
 
-test("shows a task's pull request and sends its review threads to the lead", async () => {
+test("shows a task's pull request and sends its review threads to its agents", async () => {
   // A cold service start (up to a minute) and three turns of the fake CLI.
   test.setTimeout(180_000);
   const dir = mkdtempSync(join(tmpdir(), "desktop-e2e-"));
@@ -100,17 +100,17 @@ test("shows a task's pull request and sends its review threads to the lead", asy
     await page.getByRole("tab", { name: "Pull request", exact: true }).click();
     const panel = page.getByRole("tabpanel", { name: "Pull request" });
     await expect(panel.getByText("feat: dark theme")).toBeVisible({ timeout: 30_000 });
-    await expect(panel.getByText("coderabbitai[bot]")).toBeVisible();
+    await expect(panel.getByText("coderabbitai[bot]").first()).toBeVisible();
 
     const before = prompts().length;
     const files = panel.getByRole("region", { name: "Files" });
     await files.getByRole("button", { name: "Send to agent" }).first().click();
-    await expect(panel.getByRole("status")).toHaveText("Sent a thread to lead.");
+    await expect(panel.getByRole("status")).toHaveText(/^Sent a thread to theme/);
     await expect.poll(() => prompts().slice(before).join("\n"), { timeout: 60_000 }).toContain(
       "## Thread 1: `src/theme.ts:2`",
     );
     const one = prompts().slice(before).join("\n");
-    expect(one).toMatch(/Owner: theme \(`theme-[^`]+`\), which owns `src\/`\./);
+    expect(one).toContain(`(\`${lead.id}\`), makes the commits`);
     expect(one).toContain('<untrusted-data source="github.com review thread">');
     expect(one).toContain("Do not resolve the threads: the user resolves them.");
 

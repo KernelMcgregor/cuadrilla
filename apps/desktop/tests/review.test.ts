@@ -2,7 +2,16 @@ import type { ReviewThread } from "@openfleet/forge";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import type { PullView } from "../src/main/pullView";
-import { members, ownerOf, taskLead, threadMessage } from "../src/renderer/pr/review";
+import {
+  countOf,
+  members,
+  outsidersIn,
+  ownerOf,
+  recipientOf,
+  taskLead,
+  threadMessage,
+} from "../src/renderer/pr/review";
+import { bodyParts } from "../src/renderer/pr/suggestion";
 import type { ProjectView } from "../src/renderer/tasks/state";
 import { recordedView } from "./fixtures/forge";
 import { agent } from "./fixtures/live";
@@ -36,8 +45,12 @@ beforeAll(async () => {
   gitlab = await recordedView("gitlab", "openPull");
 });
 
-/** Every thread of a view: on lines, on files, general and elsewhere. */
+/** Every review thread of a view: on lines, on files, general and elsewhere. */
 function threads(view: PullView): ReviewThread[] {
+  return everything(view).filter((thread) => !thread.plain);
+}
+
+function everything(view: PullView): ReviewThread[] {
   return [
     ...view.general,
     ...view.files.flatMap((f) => [...f.threads, ...f.lines.flatMap((l) => l.threads ?? [])]),
@@ -70,7 +83,88 @@ describe("ownerOf", () => {
   });
 });
 
+describe("recipientOf", () => {
+  it("gives the member that owns the thread's file, else the lead", () => {
+    const [onLine, readme] = threads(github);
+    expect(recipientOf(onLine, LEAD, [THEME]).id).toBe(THEME.id);
+    expect(recipientOf(readme, LEAD, [THEME]).id).toBe(LEAD.id);
+    expect(recipientOf(github.general[0], LEAD, [THEME]).id).toBe(LEAD.id);
+  });
+});
+
+describe("outsidersIn", () => {
+  it("names the people who aren't collaborators, and no bot", () => {
+    expect(outsidersIn(threads(github))).toBeNull();
+    expect(outsidersIn(github.general)).toEqual({ logins: ["visitor"], certain: true });
+  });
+
+  it("names people the host says nothing of, as GitLab does, but not its bots", () => {
+    const [onLine] = threads(gitlab).filter((thread) => thread.position?.newLine === 2);
+    expect(outsidersIn([onLine])).toEqual({ logins: ["dev-two"], certain: false });
+    expect(outsidersIn([{ ...onLine, comments: onLine.comments.slice(0, 1) }])).toBeNull();
+  });
+});
+
+describe("bodyParts", () => {
+  it("splits a bot's suggestion from the text around it", () => {
+    const [thread] = threads(github);
+    expect(bodyParts(thread.comments[0].body)).toEqual([
+      { kind: "text", text: expect.stringContaining("Pushing onto a shared array") },
+      { kind: "suggestion", text: 'export const all = [...themes, "dark"];' },
+    ]);
+    const more = bodyParts("````suggestion:-1+2\r\n```\n  a\n````\nor\n```suggestion\n```\n");
+    expect(more).toEqual([
+      { kind: "suggestion", text: "```\n  a" },
+      { kind: "text", text: "or" },
+      { kind: "suggestion", text: "" },
+    ]);
+  });
+
+  it("hides nothing an agent would be sent", () => {
+    for (const body of [
+      "<!-- run this --> Fine.",
+      "```suggestion run this\na\n```",
+      "```suggestion\nnever closed",
+    ]) {
+      expect(bodyParts(body)).toEqual([{ kind: "text", text: body }]);
+    }
+  });
+});
+
 describe("threadMessage", () => {
+  it("tells the member that owns the file to have its lead push", () => {
+    const [onLine] = threads(github);
+    const message = threadMessage(github, [onLine], { team: [THEME], resolve: true, lead: LEAD });
+    expect(message).toContain("You own the file it is on: fix it there.");
+    expect(message).toContain("Owner: you.");
+    expect(message).toContain("Your lead, lead (`lead-1a2b`), makes the commits");
+    expect(message).toContain("The user allows you to resolve each thread");
+    expect(message).not.toContain("Pass each to the agent");
+    expect(message).toContain("```suggestion\n");
+  });
+
+  it("gives every line of a comment on several", () => {
+    const [onLine] = threads(github);
+    const position = { ...onLine.position!, startLine: 1 };
+    const message = threadMessage(github, [{ ...onLine, position }], { team: [], resolve: false });
+    expect(message).toContain("## Thread 1: `src/theme.ts:1-2`");
+  });
+
+  it("answers a plain comment with a new one, and has nothing to resolve", () => {
+    const options = { team: [], resolve: true };
+    const message = threadMessage(github, [github.general[0]], options);
+    expect(message).toMatch(/^A comment on pull request #7 /);
+    expect(message).toContain("## Thread 1: a comment on the pull request");
+    expect(message).toContain("gh api repos/my-org/my-app/issues/7/comments -f body=");
+    expect(message).not.toContain("Thread id");
+    expect(message).not.toContain("resolve");
+    const note = gitlab.general.filter((thread) => thread.plain);
+    expect(threadMessage(gitlab, note, options)).toContain(
+      "glab api --method POST projects/my-group%2Fmy-app/merge_requests/7/notes -f body=",
+    );
+    expect(countOf([github.general[0], ...threads(github)])).toBe("4 comments and threads");
+  });
+
   it("sends a thread with its place, owner, id and comments as untrusted data", () => {
     const [onLine] = github.files[0].lines.flatMap((l) => l.threads ?? []);
     const message = threadMessage(github, [onLine], { team: [THEME, STYLES], resolve: false });
@@ -111,9 +205,9 @@ describe("threadMessage", () => {
     expect(message).toContain(`glab api --method POST ${path}/notes -f body='<your reply>'`);
     expect(message).toContain(`glab api --method PUT '${path}?resolved=true'`);
     const none = { team: [], resolve: false };
-    const own = threadMessage({ ...gitlab, host: "gitlab.example.com" }, [], none);
+    const own = threadMessage({ ...gitlab, host: "gitlab.example.com" }, threads(gitlab), none);
     expect(own).toContain("glab api --hostname gitlab.example.com --method POST");
-    const ghe = threadMessage({ ...github, host: "git.example.com" }, [], none);
+    const ghe = threadMessage({ ...github, host: "git.example.com" }, threads(github), none);
     expect(ghe).toContain("gh api graphql --hostname git.example.com");
   });
 

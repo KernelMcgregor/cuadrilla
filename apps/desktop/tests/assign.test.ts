@@ -56,6 +56,9 @@ function fakeForge(overrides: Partial<Forge> = {}): Forge {
     resolveThread: unused,
     listChecks: unused,
     getCheckLog: unused,
+    listPlainComments: unused,
+    addPullRequestComment: unused,
+    rateLimit: () => null,
     ...overrides,
   };
 }

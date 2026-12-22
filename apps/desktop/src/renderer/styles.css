@@ -1845,6 +1845,8 @@ body {
 }
 
 .pr-comment-body {
+  max-height: 320px;
+  overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
@@ -1867,8 +1869,56 @@ body {
   color: var(--passed);
 }
 
-.pr-send-one {
+.pr-suggestion {
+  margin: var(--space-2) 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.pr-suggestion figcaption {
+  padding: var(--space-1) var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.pr-suggestion pre {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  overflow-x: auto;
+  font-family: var(--font-code);
+  font-size: var(--text-sm);
+  background: var(--diff-add);
+}
+
+.pr-thread-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
   margin-top: var(--space-3);
+}
+
+.pr-ask {
+  flex-basis: 100%;
+  margin-top: var(--space-3);
+}
+
+.pr-ask p {
+  margin: 0 0 var(--space-2);
+  color: var(--waiting);
+}
+
+.pr-reply {
+  margin-top: var(--space-3);
+}
+
+.pr-reply textarea {
+  width: 100%;
+  margin-bottom: var(--space-2);
+}
+
+.pr-thread > .error {
+  margin: var(--space-2) 0 0;
+  color: var(--failed);
 }
 
 .pr-cleanup p {

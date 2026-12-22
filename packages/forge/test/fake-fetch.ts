@@ -75,8 +75,8 @@ export function fakeFetch(baseUrl: string, recordings: Recording[]): FakeFetch {
     const text =
       typeof recording.response === "string" ? recording.response : JSON.stringify(recording.response ?? null);
     const response =
-      status === 204
-        ? new Response(null, { status })
+      status === 204 || status === 304
+        ? new Response(null, { status, ...(recording.headers && { headers: recording.headers }) })
         : new Response(text, { status, headers: { ...recording.headers, "content-type": contentType } });
     // A real fetch sets the URL it answered; Octokit's paginator reads it.
     Object.defineProperty(response, "url", { value: url.href });

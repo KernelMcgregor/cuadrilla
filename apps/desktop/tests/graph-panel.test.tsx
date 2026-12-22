@@ -32,6 +32,7 @@ const RUNNING: ServiceStatus = {
 };
 
 let pushState: (state: unknown) => void;
+let pullsChanged: (branches: string[]) => void;
 let current: LiveState | null;
 let readGraph: ReturnType<typeof vi.fn<(project: string) => Promise<GitGraph>>>;
 let readPulls: ReturnType<typeof vi.fn<(project: string) => Promise<PullsResult>>>;
@@ -73,7 +74,15 @@ beforeEach(() => {
       },
     },
     terminal: fakeTerminal().api,
-    git: { ...noGit(), graph: readGraph, pulls: readPulls },
+    git: {
+      ...noGit(),
+      graph: readGraph,
+      pulls: readPulls,
+      onPullsChanged: (callback) => {
+        pullsChanged = callback;
+        return () => {};
+      },
+    },
     preview: fakePreview().api,
   };
 });
@@ -97,6 +106,19 @@ function show(state: LiveState) {
 }
 
 describe("GraphPanel", () => {
+  it("reads the pull requests again when one changed on the host, not the graph", async () => {
+    show(live([LEAD]));
+    await screen.findByText("#7");
+    const before = [readPulls.mock.calls.length, readGraph.mock.calls.length];
+    readPulls.mockResolvedValueOnce({ ok: true, host: "github.com", pulls: [] });
+    act(() => pullsChanged(["task/m5-git"]));
+    await waitFor(() => expect(screen.queryByText("#7")).toBeNull());
+    expect([readPulls.mock.calls.length, readGraph.mock.calls.length]).toEqual([
+      before[0] + 1,
+      before[1],
+    ]);
+  });
+
   it("waits for the live state", () => {
     render(<GraphPanel />);
     expect(screen.getByText("Waiting for the service…")).toBeTruthy();

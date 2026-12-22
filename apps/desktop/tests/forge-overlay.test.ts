@@ -117,6 +117,9 @@ function fakeForge(overrides: Partial<Forge> = {}): Forge {
     replyToThread: unused,
     resolveThread: unused,
     getCheckLog: unused,
+    listPlainComments: unused,
+    addPullRequestComment: unused,
+    rateLimit: () => null,
     ...overrides,
   };
 }

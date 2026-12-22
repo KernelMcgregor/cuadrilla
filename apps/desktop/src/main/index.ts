@@ -50,7 +50,14 @@ import { startBridge } from "./browserBridge";
 import { DictationManager, EngineStore, hintsFrom, KeyStore, type Socket } from "./dictation";
 import { findServer, LocalEngine, serverDeps } from "./whisper";
 import { LayoutStore } from "./layouts";
-import { type CheckLogResult, PullViewReader, type PullViewResult, taskBranch } from "./pullView";
+import { PullSync, type SyncStatus } from "./pullSync";
+import {
+  type CheckLogResult,
+  type PostResult,
+  PullViewReader,
+  type PullViewResult,
+  taskBranch,
+} from "./pullView";
 import { fixSpawnHelper, terminalDeps } from "./pty";
 import { PreviewHub } from "./previewHub";
 import { previewDeps } from "./previewViews";
@@ -137,6 +144,9 @@ function asSize(value: unknown): Size | null {
   }
   return { width, height };
 }
+
+/** How often to see whether a folder's pull requests are due a look (pullSync.ts says when). */
+const SYNC_TICK_MS = 5000;
 
 /** How often the renderer hears which tabs' logs changed. */
 const LOGGED_MS = 100;
@@ -565,6 +575,49 @@ async function main(): Promise<void> {
       return pullView.checkLog(repo.path, checkId);
     },
   );
+  // The user's reply to a comment of that pull request, posted as them, and resolving a thread.
+  ipcMain.handle(
+    "git:reply",
+    async (_event, agentId: unknown, threadId: unknown, body: unknown): Promise<PostResult> => {
+      const repo = taskRepo(agentId);
+      if (repo === null) return NO_TASK;
+      if (!isText(threadId) || !isText(body)) {
+        return { ok: false, error: "git:reply needs a thread and a text" };
+      }
+      return pullView.reply(repo.path, repo.branch, threadId, body);
+    },
+  );
+  ipcMain.handle(
+    "git:resolve",
+    async (_event, agentId: unknown, threadId: unknown): Promise<PostResult> => {
+      const repo = taskRepo(agentId);
+      if (repo === null) return NO_TASK;
+      if (!isText(threadId)) return { ok: false, error: "git:resolve needs a thread" };
+      return pullView.resolve(repo.path, repo.branch, threadId);
+    },
+  );
+  // The open folders' pull requests, looked at about once a minute: a window hears which of its
+  // branches' changed, and when the host's rate limit delays that.
+  const sync = new PullSync({
+    run: runGit,
+    forge,
+    now: Date.now,
+    folders: () =>
+      windows.all().flatMap((window) => {
+        const folder = windows.folderOf(window);
+        return folder ? [folder.path] : [];
+      }),
+    changed(path, branches) {
+      pulls.forget(path);
+      tell(windows.windowOf(path), "git:pullsChanged", branches);
+    },
+    status: (path, status) => tell(windows.windowOf(path), "git:syncStatus", status),
+  });
+  ipcMain.handle(
+    "git:syncStatus",
+    (event): SyncStatus => sync.status(folderOf(event.sender)?.path ?? null),
+  );
+  const syncTimer = setInterval(() => void sync.poll(), SYNC_TICK_MS);
 
   // The terminals, in the agents' worktrees as the live state gives them: never a path from
   // the renderer.
@@ -905,6 +958,7 @@ async function main(): Promise<void> {
     if (stopping) return;
     stopping = true;
     event.preventDefault();
+    clearInterval(syncTimer);
     local.stop();
     // The take-overs are handed back while the service still runs.
     terminals
