@@ -47,6 +47,13 @@
   --diff-add: light-dark(#ecfdf3, #14251a);
   --diff-del: light-dark(#fef2f2, #2c1719);
 
+  /* A chart's series, in this order, never cycled: checked for colour blindness on both
+     themes' surfaces. Labels name them too, as two of them read faintly on the light one. */
+  --series-1: light-dark(#2a78d6, #3987e5);
+  --series-2: light-dark(#eb6834, #d95926);
+  --series-3: light-dark(#1baf7a, #199e70);
+  --series-4: light-dark(#eda100, #c98500);
+
   /* Type: the text size is the root's font size, and the rest follow it. */
   --text-size: 13px;
   --font-ui: system-ui, sans-serif;

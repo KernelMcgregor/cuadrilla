@@ -9,7 +9,7 @@ import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ServiceState, ServiceStatus } from "../src/main/service";
-import { LedgerPanel } from "../src/renderer/ledger/LedgerPanel";
+import { UsageView } from "../src/renderer/usage/UsageView";
 import { MemoryPanel } from "../src/renderer/memory/MemoryPanel";
 import { PlanPanel } from "../src/renderer/plan/PlanPanel";
 import { selectPlan } from "../src/renderer/plan/selection";
@@ -161,7 +161,7 @@ describe("a panel opened before the service is up", () => {
 
   // What these show is tested with each panel; here, that they ask again.
   it.each<[string, string, () => ReactElement]>([
-    ["Token ledger", "/api/ledger", () => <LedgerPanel />],
+    ["Usage", "/api/ledger", () => <UsageView onOpenSettings={() => {}} />],
     ["Skills", "/api/skills", () => <SkillsPanel />],
     [
       "Plan review",
