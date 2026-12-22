@@ -337,7 +337,7 @@ saves them to the repo's or your `.agents/workflows/`; a built-in one is saved a
 **Not built yet.** Everything above describes what works today; a file with `steps` is refused
 until #410. This section is the design the M9 issues build
 ([ADR 0016](adr/0016-workflows-with-steps.md) has the reasons, spec item 24 the short form). #410
-settles the exact schema.
+settles the exact schema, so the names in the examples are provisional.
 
 A workflow with steps says which agents work on a chat, in what order, where it stops for you and
 how it ends:
@@ -359,7 +359,7 @@ steps:
   - id: approve
     agent: {role: approver, read_only: true}
     results: [approved, changes_needed]
-    loop: {back_to: build, until: {result: approved}, max_rounds: 2}
+    loop: {back_to: build, until: {step: approve, result: approved}, max_rounds: 2}
 end:
   merge_into: base
   when: [checks_pass, {max_changed_lines: 400}, no_new_dependencies]
@@ -379,20 +379,27 @@ a gate, parallel steps or a branch. A loop is a setting of an agent step.
 | Loop | Goes back and repeats until a check passes. | `back_to`, this step or an earlier one; `until`, a rule or a result; `max_rounds`, required; whether each round starts with a fresh context (it does by default) |
 | Parallel | Runs agent steps side by side, then joins. | Wait for `all`, or for the first that passes a given rule |
 | Branch | Picks the next step. | Conditions in order, each a rule or an earlier step's result, and the step to go to; what to do when none holds. It only goes forward, to a later step or the end |
-| End | Finishes the run. | One of: merge into the base branch, open a pull request, write a report, nothing; `when`, the rules it needs |
+| End | Finishes the run. | One of: merge into the base branch, open a pull request, write a report, nothing; `when`, the rules and results it needs |
 
 - **A gate** puts the chat in Waiting on you. You approve, or send it back with a comment: the
   agent step before the gate runs again with your comment, then the gate opens again. Without a
   timeout it waits as long as it takes.
 - **A result** is one of the step's `results`, given as data and not read from the agent's
-  text. A step that gives none of them is asked once more, then the chat waits on you.
-- **A loop** that uses up `max_rounds`, and a step that reaches a cap, put the chat in Waiting on
-  you with what happened. A cost cap needs a program that reports cost; for one that does not,
-  the turn and time caps are what hold.
+  text. A step that gives none of them, or one not on the list, is asked once more, then the
+  chat waits on you. A condition always names the step: `{step: approve, result: approved}`. It
+  reads the step's latest result; for a step that was skipped, it does not hold.
+- **A loop** runs its steps at most `max_rounds` times, the first time included. Going back keeps
+  the worktree as it is; every step from `back_to` on runs again, gates included, and a new
+  `output` replaces the old one, which stays in the run's history.
+- **When a step cannot go on**, the chat is Waiting on you with what happened: a loop used up
+  `max_rounds`, or a step reached a cap or failed. A cost cap needs a program that reports cost;
+  for one that does not, the turn and time caps are what hold.
 - **Read-only** limits the agent's tools, and cuadrilla also checks after the step that the
   worktree did not change. If it did, the step has failed.
 - **Parallel** steps that write each get a worktree. With the first that passes, the others stop
-  and its work becomes the chat's. A gate cannot be inside parallel steps.
+  and its work becomes the chat's; the rule is checked in each step's own worktree. How the
+  worktrees join with `all` is settled in #413. Only agent steps go inside, and a loop or a
+  branch goes to the whole block, never into it.
 - **The message bus stays on** between the agents of a step and between parallel steps, with the
   file's `messaging` settings.
 
@@ -405,9 +412,11 @@ has failed.
 | --- | --- |
 | `checks_pass` | every command in the project's `checks` succeeds; it fails if the project has none |
 | `command` | the command it gives succeeds |
-| `max_changed_lines` | the chat's diff against the base branch has at most that many changed lines |
+| `max_changed_lines` | the lines added plus the lines deleted, against the base branch, are at most that many |
 | `allowed_paths` | the diff touches only files that match |
 | `no_new_dependencies` | the diff adds no dependency to a manifest or lockfile |
+
+Commands run in the chat's worktree, at the commit being checked.
 
 A reviewer's verdict is not a rule but a step's result; a loop, a branch or the end's `when` can
 ask for it, as in `{step: approve, result: approved}`.
@@ -420,8 +429,9 @@ you with the reason (`otherwise: ask`, the only choice for now).
 
 Merging also needs the project's permission, which is off by default, and never goes into a
 protected branch. If either stands in the way, the chat waits on you and says which. With no
-remote there is no pull request to open, and in a folder without Git nothing to merge into: the
-chat ends In review with its changes for you to apply, and says so.
+remote, a merge is a local one, and an end that opens a pull request leaves the chat In review
+with its branch. In a folder without Git both leave it In review with its changes for you to
+apply. The chat says why.
 
 ### The project's part
 
@@ -438,8 +448,10 @@ allow_merge: true                  # off unless set
 ```
 
 `base` in a workflow is the branch the chat started from, which is this one unless you pick
-another. Runs read this file as committed on the base branch, not from the chat's worktree, so an
-agent's edit to it has no effect until you merge it.
+another. Runs read `base`, `checks`, `protected_branches` and `allow_merge` as committed on the
+repository's default branch (with no remote, the branch checked out in the folder you opened),
+not from the chat's worktree or the branch it started on. An agent's edit to it has no effect
+until it is merged there.
 
 ### Roles
 
@@ -454,8 +466,8 @@ gets written instructions, kept in the chat's record, and no more access than th
 The service runs the steps. It writes each step's row before the step starts and when it ends, so
 a run resumes at the right step after a crash or sleep; an agent turn cut short is retried once,
 then shown as failed with Retry. Files that steps hand over live in the task folder
-(`.agents/tasks/<task>/`), are not part of the chat's changes and do not count in the rules. A
-run keeps the workflow it started with, so an edit applies from the next run.
+(`.agents/tasks/<task>/`). cuadrilla leaves that folder out of the chat's commits, its diff and
+the rules. A run keeps the workflow it started with, so an edit applies from the next run.
 
 A message you send during a run goes to the current step's lead. The chat shows the steps, the
 current one and why it stopped, and each workflow lists its past runs with every step's agent,
@@ -465,6 +477,8 @@ time, cost and result.
 
 A file without `steps` is one agent step that runs as described in the rest of this page. In a
 file with `steps`, `messaging`, `team`, `gates.questions`, `finish.commits` and `finish.curator`
-keep their meaning, and `roles` becomes optional: an entry changes a role's model or effort for
-this workflow. `gates.plan`, `gates.pr`, `review` and `finish.pr` are refused there, since the
+keep their meaning, applied to each step and its lead: `team` is the default that a step's
+`sub_agents` overrides, and `siblings` are the agents of one step, or of the parallel steps
+beside it. `roles` becomes optional, `lead` included: an entry changes a role's model or effort
+for this workflow. `gates.plan`, `gates.pr`, `review` and `finish.pr` are refused there, since the
 steps and the end say the same thing.

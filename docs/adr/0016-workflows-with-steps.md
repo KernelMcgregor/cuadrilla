@@ -46,6 +46,10 @@ transcripts (principle 2). The steps of a chat work in the chat's one worktree, 
 other, so "one lead per task" becomes one lead at a time. Parallel steps that write are the
 exception: each has a worktree of its own until they join.
 
+The chat stays one conversation with one history (ADR [0013](0013-folder-window-chat-task.md),
+[0014](0014-any-agent-one-history.md)): every step's lead writes in it, and your message goes to
+the lead of the current step. Only the agent behind it changes from step to step.
+
 ### Rules are checked by cuadrilla; verdicts are declared
 
 A **rule** is something cuadrilla computes itself: commands pass, changed lines under a limit,
@@ -69,13 +73,16 @@ Agents do not merge. Only the end does, run by cuadrilla, when all of these hold
 
 1. the project gives the permission ([ADR 0015](0015-reviewed-design.md#merging-without-you));
 2. the target is not a protected branch: neither the host nor the project lists it as one, and
-   if the host cannot be asked, it counts as protected;
+   if a repository has a host that cannot be asked, it counts as protected. With no remote, only
+   the project's list counts, and the merge is a local one;
 3. every rule of the end passes, on the exact commit that would be merged. If the base branch
    moved, the rules run again.
 
 Otherwise the chat waits on you with the reason. The permission, the checks and the protected
-branches are read from the project's config **as committed on the base branch**, never from the
-chat's worktree, so an agent cannot grant itself the merge or drop a check by editing the file.
+branches are read from the project's config **as committed on the repository's default branch**
+(with no remote, the branch checked out in the folder you opened), never from the chat's worktree
+or from another branch it started on. So an agent cannot grant itself the merge or drop a check
+by editing the file.
 
 - *Options weighed:* letting the approver agent merge, which makes a prompt the only guard.
 
@@ -131,8 +138,9 @@ looked at through their public docs only; nothing may be copied from them.
 
 - Spec item 2 says one lead at a time, item 4 points to steps, and item 24 is new.
 - #410 defines the exact schema and #411 the role file. They may refine field names, not the
-  decisions above. Left to the issue that builds each: how parallel worktrees join (#413), which
-  dependency files `no_new_dependencies` knows and the merge method (#415).
+  decisions above. Left to the issue that builds each: how an agent hands over its result (#410,
+  #412), how the worktrees of parallel steps join and what a gate's timeout may do (#413), and
+  for rules (#415) the path syntax, time limits, the dependency files known and the merge method.
 - `.agents/config.yaml` gains the base branch, the checks, the protected branches and the merge
   permission beside today's `workflow`.
 - Overnight mode (#424) skips gates. It changes none of the conditions for merging.

@@ -18,7 +18,8 @@ version of the product. The detailed plan is the
    whatever workflow runs. This is the core of the product.
 2. **One lead per task, one worktree per task.** A lead agent plans the task, decides which
    sub-agents it needs, and spawns them. Sub-agents share the task's worktree and own set paths.
-   In a workflow with steps, each agent step has its own lead, one at a time (item 24).
+   In a workflow with steps, each agent step has its own lead, one at a time; only parallel
+   steps that write get worktrees of their own (item 24).
 3. **Plans you review.** The lead writes a Markdown plan; you comment on it inline, then approve,
    edit or send it back, as in Claude Code's plan mode.
 4. **Workflows.** A default workflow (Opus lead, Sonnet workers with an Opus advisor) plus
