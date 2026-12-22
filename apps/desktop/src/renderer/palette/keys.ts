@@ -18,3 +18,6 @@ export const isPaletteKey = (event: KeyboardEvent) => isCommandKey(event, "k");
 
 /** ⌘N (Ctrl+N): New chat. */
 export const isNewChatKey = (event: KeyboardEvent) => isCommandKey(event, "n");
+
+/** ⌘, (Ctrl+,): Settings. */
+export const isSettingsKey = (event: KeyboardEvent) => isCommandKey(event, ",");

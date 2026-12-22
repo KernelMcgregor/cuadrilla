@@ -20,7 +20,7 @@ import { Menu } from "../design/Menu";
 import { Tab, Tabs } from "../design/Tabs";
 import { Beside, targetTitle } from "../palette/Beside";
 import { FileView } from "../palette/FileView";
-import { isNewChatKey, isPaletteKey } from "../palette/keys";
+import { isNewChatKey, isPaletteKey, isSettingsKey } from "../palette/keys";
 import { Palette } from "../palette/Palette";
 import type { Item, Target } from "../palette/search";
 import { chatPlan } from "../plan/selection";
@@ -77,6 +77,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
     update((current) => showView(current, "chats"));
   };
   useNewChatKey(() => newChat());
+  useSettingsKey(() => setSettings((open) => open ?? SECTION_TITLES[0]));
 
   function openTarget(target: Target) {
     switch (target.kind) {
@@ -142,7 +143,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
                     className="leftbar-end"
                     icon="settings"
                     label="Settings"
-                    onClick={() => setSettings("Appearance")}
+                    onClick={() => setSettings(SECTION_TITLES[0])}
                   />
                 </nav>
                 {layout.view === "chats" && (
@@ -176,7 +177,16 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
             )}
             {statusBar}
             {settings !== null && (
-              <SettingsDialog section={settings} onClose={() => setSettings(null)} />
+              <SettingsDialog
+                section={settings}
+                actions={{
+                  openWorkflows: () => {
+                    setSettings(null);
+                    update((current) => showView(current, "workflows"));
+                  },
+                }}
+                onClose={() => setSettings(null)}
+              />
             )}
             {palette && layout !== null && (
               <Palette
@@ -210,6 +220,27 @@ function useNewChatKey(open: () => void) {
     };
     window.addEventListener("keydown", fromKey);
     const stopMenu = window.openfleet.folder.onNewChat(open);
+    return () => {
+      window.removeEventListener("keydown", fromKey);
+      stopMenu();
+    };
+  });
+}
+
+/** ⌘, opens Settings, whether the page hears it or the menu does. Not over another dialog,
+ *  which may hold something half written; over Settings, it stays as it is. */
+function useSettingsKey(open: () => void) {
+  useEffect(() => {
+    const openUnlessCovered = () => {
+      if (document.querySelector('[aria-modal="true"]') === null) open();
+    };
+    const fromKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || !isSettingsKey(event)) return;
+      event.preventDefault();
+      openUnlessCovered();
+    };
+    window.addEventListener("keydown", fromKey);
+    const stopMenu = window.openfleet.folder.onSettings(openUnlessCovered);
     return () => {
       window.removeEventListener("keydown", fromKey);
       stopMenu();
