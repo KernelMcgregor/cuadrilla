@@ -17,6 +17,7 @@ from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from typing import Any
 
+from . import record
 from .models import ACTIVE
 from .store import Store, now
 
@@ -92,6 +93,7 @@ def add(
             ),
         )  # fmt: skip
         message_id = cursor.lastrowid
+        record.team_message(conn, message_id, sender_id, recipient_id, body)
     message = get(store, message_id)
     assert message is not None
     return message
@@ -178,18 +180,27 @@ def withdraw(store: Store, message_id: int, sender_id: str | None = None) -> boo
     if sender_id is not None:
         query, args = query + " AND sender_id = ?", (*args, sender_id)
     with store.connection() as conn:
-        return conn.execute(query, args).rowcount == 1
+        taken_back = conn.execute(query, args).rowcount == 1
+        if taken_back:  # never sent: the chat's record has it no longer either
+            conn.execute("DELETE FROM chat_record WHERE message_id = ?", (message_id,))
+        return taken_back
 
 
 def withdraw_all(store: Store, agent_id: str) -> int:
     """Take back every waiting message to or from the agent (it is being removed), as
     `withdraw` takes back one; how many."""
     with store.connection() as conn:
-        return conn.execute(
+        count = conn.execute(
             "UPDATE messages SET withdrawn_at = ?"
             f" WHERE (sender_id = ? OR recipient_id = ?) AND {_WAITING}",
             (now(), agent_id, agent_id),
         ).rowcount
+        conn.execute(
+            "DELETE FROM chat_record WHERE message_id IN (SELECT id FROM messages"
+            " WHERE withdrawn_at IS NOT NULL AND (sender_id = ? OR recipient_id = ?))",
+            (agent_id, agent_id),
+        )
+        return count
 
 
 def delete_project(store: Store, project: str) -> list[int]:

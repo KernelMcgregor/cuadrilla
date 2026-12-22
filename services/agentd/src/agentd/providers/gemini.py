@@ -29,7 +29,18 @@ from typing import Any
 
 from .. import config
 from . import kit
-from .base import Agent, Event, Invocation, RunContext, Usage, brief, wired
+from .base import (
+    TOOL_DONE,
+    Agent,
+    Event,
+    Invocation,
+    RunContext,
+    ToolCall,
+    Usage,
+    brief,
+    tool_output,
+    wired,
+)
 
 EXECUTABLE = "gemini"
 DEFAULT_PERMISSION = "default"
@@ -56,6 +67,12 @@ modes = ["autoEdit"]
 allowRedirection = true
 allowCommandSubstitution = true
 """
+
+SHELL_TOOL = "run_shell_command"
+# What the CLI shows for a command that failed without any output.
+SHELL_FAILED = ("Command exited with code", "Command terminated by signal", "Command failed:")
+# How the CLI answers `--resume` when it has no such session (exit 42, only on stderr).
+LOST_SESSION = ("invalid session identifier", "no previous sessions found for this project")
 
 GOOGLE_LOGIN = "oauth-personal"
 GOOGLE_LOGIN_NOTE = (
@@ -178,7 +195,7 @@ class GeminiProvider:
         " servers, extensions and hooks load as in the user's own sessions",
         "has no sandbox unless the user's settings turn one on",
         "attaches the file that an `@name` in a prompt matches in the worktree",
-        "loses a conversation that Gemini CLI cleans up, by default after 30 days",
+        "does not tell a shell command that failed from one that succeeded",
     )
     reports_context = False
     carries_mcp_servers = False
@@ -277,6 +294,10 @@ class GeminiProvider:
             notes=notes,
         )
 
+    @staticmethod
+    def lost_session(error: str) -> bool:
+        return any(text in error.lower() for text in LOST_SESSION)
+
     def stream(self) -> Stream:
         return Stream(structured=self._structured)
 
@@ -297,6 +318,7 @@ class Stream(kit.JsonLines):
         self.structured = structured
         self.pieces: list[str] = []
         self.last_text = ""
+        self.shell_calls: set[Any] = set()  # their ids
 
     def said(self) -> list[Event]:
         """The text put together so far, as one event."""
@@ -319,17 +341,31 @@ class Stream(kit.JsonLines):
                 self.pieces.append(data["content"])
             return []
         if kind == "tool_use":
-            args = data.get("parameters")
-            call = f"{data.get('tool_name')} {brief(args if args is not None else {})}"
-            return [*self.said(), Event("tool", call)]
-        if kind == "tool_result" and data.get("status") == "error":
-            return [Event("tool_result", "error: " + brief(self._message(data)))]
+            name, args = str(data.get("tool_name")), data.get("parameters")
+            args = args if args is not None else {}
+            if name == SHELL_TOOL:
+                self.shell_calls.add(data.get("tool_id"))
+            call = ToolCall(name, args, data.get("tool_id"))
+            return [*self.said(), Event("tool", f"{name} {brief(args)}", call=call)]
+        if kind == "tool_result":
+            return self._tool_result(data)
         if kind == "error":
             level = "error" if data.get("severity") == "error" else "info"
             return [*self.said(), Event(level, brief(data.get("message") or data, 2000))]
         if kind == "result":
             return [*self.said(), self._result(data)]
         return []
+
+    def _tool_result(self, data: dict) -> list[Event]:
+        done = ToolCall(id=data.get("tool_id"), output=tool_output(data.get("output")))
+        if data.get("status") == "error":
+            done.ok, done.output = False, self._message(data)
+            return [Event("tool_result", "error: " + brief(done.output), call=done)]
+        done.ok = True
+        if done.id in self.shell_calls:
+            # `success` only says that the command ran, and its exit code is not reported.
+            done.ok = False if (done.output or "").startswith(SHELL_FAILED) else None
+        return [Event(TOOL_DONE, call=done)] if done.id else []
 
     @staticmethod
     def _message(data: dict) -> str:

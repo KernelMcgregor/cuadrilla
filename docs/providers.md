@@ -99,7 +99,6 @@ Limits:
 - loads the user's global opencode config (providers, plugins, skills, global AGENTS.md); with `opencode_user_config = false` and no `user` in `setting_sources` it is left out, and a provider keyed only there is not available to agents
 - with the user's global opencode config left out, runs the agent's commands in bash, not the user's shell
 - may report no cost for subscription sign-ins, and misses opencode's title and compaction calls
-- starts a lost session anew instead of failing
 
 What else to know:
 
@@ -269,7 +268,7 @@ Limits:
 - of the loadout nothing applies: the user's Gemini settings, GEMINI.md files, MCP servers, extensions and hooks load as in the user's own sessions
 - has no sandbox unless the user's settings turn one on
 - attaches the file that an `@name` in a prompt matches in the worktree
-- loses a conversation that Gemini CLI cleans up, by default after 30 days
+- does not tell a shell command that failed from one that succeeded
 
 What else to know:
 
@@ -293,6 +292,8 @@ What else to know:
   your `~/.gemini/policies` wins over it.
 - **The `orch` MCP server** is in that file too, with only the agent's own tools. If your Gemini
   settings turn on its sandbox, the server runs inside it and may not reach openfleet's files.
+- **Test runs in the chat's record.** Gemini CLI reports a shell command as done whatever its
+  exit code, so the record leaves the outcome open unless the output says that it failed.
 - **Sessions** are kept with your own, per folder. `openfleet attach` opens one with
   `gemini --resume <id>`.
 
@@ -493,10 +494,6 @@ the same way. Nothing is carried over from one provider's conversation to anothe
 - **Logged:** the agent's log notes the move, and whether the next message continues the
   earlier conversation on the new provider or starts a new one.
 
-If the CLI can no longer resume a remembered conversation (its session files were deleted or
-belong to another machine), the agent's next turn fails with the CLI's error. There is no way
-yet to forget such a conversation: keep the agent on the other provider, or start a new agent.
-
 It is refused while the agent has a running or queued turn (stop it or wait), and when the new
 provider is not available. Moving to the same provider changes nothing. An agent with a
 conversation is moved only after a confirmation, which says whether the next message
@@ -506,6 +503,26 @@ JSON API answers `{"confirm": "…"}` until the request is repeated with `"confi
 its first message has no conversation: choosing its provider creates it on that one.
 
 There is no MCP tool to move an agent.
+
+### When a conversation's session is gone
+
+The CLIs keep their session files themselves, and not for ever: Claude Code deletes them after
+30 days by default. openfleet keeps its own record of every chat. When the CLI no longer has
+the session of an agent, the agent's next turn starts a new one from a summary of that record
+(the first message and the latest turns, about 6,000 tokens at most; no model is asked for it),
+and a line in the chat says so. The agent's log and record go on as before.
+
+- **Claude Code** answers that it has no such session; the turn then runs again in a new one.
+- **Codex** and **Cursor**: openfleet looks for the session's file before the turn, and for Codex
+  reads the CLI's error too.
+- **Gemini CLI**, which also deletes sessions after 30 days by default, stops with an error; the
+  turn then runs again in a new one.
+- **OpenCode** starts a missing session anew, empty and without a word, so openfleet looks for it
+  in OpenCode's database before the turn.
+
+Where openfleet cannot tell (the files are not where it looks), it resumes as usual, and the
+CLI decides what happens. A compaction of a conversation that is gone fails with the CLI's
+error; the next message goes on from the summary.
 
 ## Other providers
 
@@ -532,6 +549,11 @@ protocol in `src/agentd/providers/base.py`. Its self-description is optional:
 | `config_env` | the variables that point its CLI at its configuration, carried into the background service | none |
 | `carries_mcp_servers` | whether its turns get the [MCP servers](mcp.md) added in openfleet | no |
 | `credit` | its agents' attribution section: `link`, the CLI credited after openfleet in a pull request description, and `trailer_rule`, how a commit's trailer names openfleet (`providers/kit.py`, `Credit`) | no attribution section |
+
+A session that no longer exists ([above](#when-a-conversations-session-is-gone)) is told by
+`session_gone(agent)`, before a turn, or `lost_session(error)`, from a failed one. A provider with
+`resumes = False` cannot continue a session at all: every turn after an agent's first starts from
+the summary.
 
 Compaction (`compact_prompt`) and the context size (`context_after`) are optional too: a
 provider without `compact_prompt` cannot compact.

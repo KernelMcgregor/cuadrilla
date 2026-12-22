@@ -33,7 +33,18 @@ from typing import Any
 
 from .. import config
 from . import kit
-from .base import Agent, Event, Invocation, RunContext, Usage, brief, wired
+from .base import (
+    TOOL_DONE,
+    Agent,
+    Event,
+    Invocation,
+    RunContext,
+    ToolCall,
+    Usage,
+    brief,
+    tool_output,
+    wired,
+)
 
 EXECUTABLE = "cursor-agent"
 DEFAULT_PERMISSION = "default"  # the sandbox; what would ask for approval is rejected
@@ -280,6 +291,19 @@ class CursorProvider:
             notes=notes,
         )
 
+    @staticmethod
+    def session_gone(agent: Agent) -> bool:
+        """No folder `chats/<workspace>/<chat id>` is left of the chat, while other chats have
+        theirs with its `store.db` (so they are where this looks)."""
+        chat = agent.session_id or ""
+        if not re.fullmatch(r"[\w-]+", chat):
+            return False
+        chats = user_config_dir() / CHATS
+        try:
+            return not any(chats.glob(f"*/{chat}")) and any(chats.glob("*/*/store.db"))
+        except OSError:
+            return False
+
     def stream(self) -> Stream:
         return Stream(structured=self._structured, started=headless_works)
 
@@ -314,7 +338,7 @@ class Stream(kit.JsonLines):
             self.last_text = text
             return [Event("text", text)]
         if kind == "tool_call":
-            return self._tool(data.get("tool_call"), subtype)
+            return self._tool(data.get("tool_call"), subtype, data.get("call_id"))
         if kind == "retry" and subtype == "starting":
             return [Event("info", f"retry {data.get('attempt')}")]
         if kind == "connection" and subtype == "reconnecting":
@@ -357,8 +381,9 @@ class Stream(kit.JsonLines):
         )
 
     @staticmethod
-    def _tool(call: Any, subtype: Any) -> list[Event]:
-        """A call is one object named after its tool: `{"readToolCall": {args, result}}`."""
+    def _tool(call: Any, subtype: Any, call_id: Any) -> list[Event]:
+        """A call is one object named after its tool: `{"readToolCall": {args, result}}`; a
+        result is one named after its outcome: `{"success": {…}}`, `{"error": {…}}`, …"""
         found = call.items() if isinstance(call, dict) else ()
         named = [(k, v) for k, v in found if k.endswith("ToolCall") and isinstance(v, dict)]
         if not named:
@@ -366,14 +391,20 @@ class Stream(kit.JsonLines):
         key, body = named[0]
         if subtype == "completed":
             result = body.get("result")
-            error = result.get("error") if isinstance(result, dict) else None
+            result = result if isinstance(result, dict) else {}
+            error = result.get("error")
             if not error:
-                return []
+                outcome = next(iter(result.values()), None)
+                done = ToolCall(id=call_id, output=tool_output(outcome))
+                done.ok = "success" in result if result else None
+                return [Event(TOOL_DONE, call=done)] if call_id else []
             if isinstance(error, dict):
                 error = error.get("errorMessage") or error.get("error") or error
-            return [Event("tool_result", "error: " + brief(error))]
+            failed = ToolCall(id=call_id, ok=False, output=tool_output(error))
+            return [Event("tool_result", "error: " + brief(error), call=failed)]
         name, args = key.removesuffix("ToolCall"), body.get("args")
         if name == "mcp" and isinstance(args, dict):
             name = f"{args.get('providerIdentifier')}.{args.get('toolName')}"
             args = args.get("args")
-        return [Event("tool", f"{name} {brief(args if args is not None else {})}")]
+        args = args if args is not None else {}
+        return [Event("tool", f"{name} {brief(args)}", call=ToolCall(name, args, call_id))]

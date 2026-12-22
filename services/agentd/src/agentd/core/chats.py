@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from typing import Any, Protocol
 
-from .. import decisions, task_workflow, workflows
+from .. import decisions, record, task_workflow, workflows
 from ..errors import NeedsConfirmation, OrchestratorError
 from ..models import Agent, Project, Run
 from ..store import Store
@@ -163,6 +163,44 @@ def chat_list(orch: Facade, project_name: str, archived: bool = False) -> list[d
         reader.view(lead) for lead in reader.chats() if (lead.id in reader.archived) == archived
     ]
     return sorted(views, key=lambda view: view["last_activity"], reverse=True)
+
+
+def search_chats(orch: Facade, project_name: str, query: str) -> list[dict[str, Any]]:
+    """The project's chats, archived ones included, whose title or record holds every word of
+    `query` in any case (record.search: in one entry), the last active first: {chat, count,
+    matches}, `chat` as in chat_list, `count` the entries found, `matches` the latest ones."""
+    words = query.casefold().split()
+    if not words:
+        raise OrchestratorError("a search needs a text")
+    project = orch.project(project_name)
+    orch.store.reconcile()
+    found = record.search(orch.store, project.name, query)
+    reader = _Reader(orch, project)
+    results = []
+    for lead in reader.chats():
+        title = (lead.title or lead.name).casefold()
+        if lead.id in found or all(word in title for word in words):
+            hits = found.get(lead.id) or {"count": 0, "matches": []}
+            results.append({"chat": reader.view(lead), **hits})
+    return sorted(results, key=lambda result: result["chat"]["last_activity"], reverse=True)
+
+
+RECORD_PAGE, RECORD_PAGE_MAX = 200, 1000
+
+
+def chat_record(
+    orch: Facade,
+    project_name: str,
+    chat_id: str,
+    before: int | None = None,
+    limit: int = RECORD_PAGE,
+) -> dict[str, Any]:
+    """The chat's record (record.Entry), its whole team's: {entries, more}, the latest `limit`
+    entries before the entry id `before`, oldest first; `more`: there are earlier ones."""
+    _, lead = _find(orch, project_name, chat_id)
+    count = max(1, min(limit, RECORD_PAGE_MAX))
+    entries, more = record.entries(orch.store, lead.id, before, count)
+    return {"entries": [entry.to_dict() for entry in entries], "more": more}
 
 
 def start_chat(

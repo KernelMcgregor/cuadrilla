@@ -394,6 +394,35 @@ CREATE TABLE IF NOT EXISTS agent_pauses (
     paused_at TEXT NOT NULL,
     by TEXT NOT NULL
 );
+-- The full record of every chat (record.py), in one shape for every provider and kept until
+-- the chat is deleted; a table of its own, unknown to older code (whose turns are not in it).
+-- chat_id: the agent at the top of the task's tree when the row was written; agent_id: whose
+-- conversation it is (a team message: its sender's); kind: 'message' | 'reply' | 'tool' |
+-- 'test' | 'team' | 'notification' | 'error' | 'note'; author: 'user', 'system' or an agent id;
+-- recipient, message_id: of a team message (messages.id); text: what was said, or a tool's
+-- input; tool, call_id, ok (NULL: not known), output: of a tool use or a test run.
+CREATE TABLE IF NOT EXISTS chat_record (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project TEXT,
+    chat_id TEXT NOT NULL,
+    agent_id TEXT NOT NULL,
+    run_id INTEGER,
+    ts TEXT NOT NULL,
+    provider TEXT,
+    kind TEXT NOT NULL,
+    author TEXT NOT NULL,
+    recipient TEXT,
+    message_id INTEGER,
+    text TEXT NOT NULL,
+    tool TEXT,
+    call_id TEXT,
+    ok INTEGER,
+    output TEXT
+);
+CREATE INDEX IF NOT EXISTS chat_record_chat ON chat_record(chat_id, id);
+CREATE INDEX IF NOT EXISTS chat_record_run ON chat_record(run_id);
+CREATE INDEX IF NOT EXISTS chat_record_agent ON chat_record(agent_id, id);
+CREATE INDEX IF NOT EXISTS chat_record_message ON chat_record(message_id);
 """
 
 ANYONE = object()  # withdraw_queued/replace_queued: whoever queued the run
@@ -907,8 +936,10 @@ class Store:
         return [from_row(Project, row) for row in rows]
 
     def delete_project(self, name: str) -> None:
-        """The registration with its settings and its budget."""
+        """The registration with its settings, its budget and what is left of its chats'
+        record."""
         with self._conn() as conn:
+            conn.execute("DELETE FROM chat_record WHERE project = ?", (name,))
             conn.execute("DELETE FROM settings WHERE scope = ?", (name,))
             conn.execute("DELETE FROM budgets WHERE scope = ?", (name,))
             conn.execute("DELETE FROM projects WHERE name = ?", (name,))
@@ -1054,10 +1085,12 @@ class Store:
             conn.execute("UPDATE agents SET capabilities = ? WHERE id = ?", (stored, agent_id))
 
     def delete_agent(self, agent_id: str) -> None:
-        """Delete the agent with its runs; what they spent stays in spent_removed (one
-        transaction: all of it or nothing)."""
+        """Delete the agent with its runs, and the record of the chat it leads (a worker's
+        part stays with its chat); what they spent stays in spent_removed (one transaction:
+        all of it or nothing)."""
         with self.transaction() as conn:
             self._keep_spent(conn, agent_id)
+            conn.execute("DELETE FROM chat_record WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM events WHERE agent_id = ?", (agent_id,))
             for table in ("run_usage", "run_meta"):
                 conn.execute(

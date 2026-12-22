@@ -15,6 +15,16 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
   keys. It reports no cost and no context size, and has not been tried with a signed-in CLI yet
   ([providers.md](docs/providers.md#gemini-cli-gemini)).
 
+- The full record of every chat: messages, replies, tool uses, test runs and team messages are
+  kept in openfleet's own database, in one shape for every supported harness,
+  until you delete the chat. The JSON API searches a project's chats by text and reads a chat's
+  record ([usage](https://github.com/KernelMcgregor/openfleet/blob/main/docs/usage.md)).
+
+- A chat goes on after its session is gone (Claude Code deletes its sessions after 30 days): the
+  next message starts a new session from a summary of the chat's record, with a line in the
+  chat. Before, the turn failed, or the agent had silently forgotten the conversation
+  ([providers.md](docs/providers.md#when-a-conversations-session-is-gone)).
+
 - DeepSeek, Grok and the other models connected in OpenCode, for the desktop app's coming model
   picker: `GET /api/models` lists the models of every available provider in one shape, each with
   the vendor it comes from. **Check again** (`?refresh=1`) now asks the CLIs for their models

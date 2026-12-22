@@ -48,6 +48,9 @@ null leaves a server out); FAKE_MCP_STATUS=none: no `mcp_servers`. `SLEEP <s>` d
 (fakecli/__init__.py). FAKE_CLAUDE_MISSING=1 (FAKE_CODEX_MISSING=1): the executable is not
 there.
 
+FAKE_NO_RESUME=1: the provider says that it cannot resume a session (`resumes`).
+FAKE_LOST_SESSION=1: the fake Claude has lost every session it is asked to resume.
+
 Every turn reports the session `fake-session` (FirstTurnFake: `fake-codex-session`), and
 `ctx.json` notes the session it was asked to resume (`session_id`, null: a new one).
 
@@ -222,6 +225,10 @@ class FakeProvider:
     name = "fake"
     efforts = ("low", "high")
     session = "fake-session"  # the session id every turn reports
+
+    @property
+    def resumes(self) -> bool:
+        return os.environ.get("FAKE_NO_RESUME") != "1"
 
     @property
     def compact_needs_size(self) -> bool:

@@ -32,11 +32,13 @@ Facts about the CLI (opencode 2.3.2): docs/providers-design.md, §2 and §4.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
 import secrets
 import shlex
+import sqlite3
 import subprocess
 from collections.abc import Mapping
 from pathlib import Path
@@ -44,7 +46,18 @@ from typing import Any
 
 from .. import config
 from . import kit, locate
-from .base import REFERENCE, Agent, Event, Invocation, RunContext, Usage, brief, wired
+from .base import (
+    REFERENCE,
+    Agent,
+    Event,
+    Invocation,
+    RunContext,
+    ToolCall,
+    Usage,
+    brief,
+    tool_output,
+    wired,
+)
 
 DEFAULT_PERMISSION = "default"  # no --auto: every `ask` is rejected and the turn goes on
 PERMISSIONS = (DEFAULT_PERMISSION, "auto")
@@ -103,6 +116,15 @@ GLOBAL_AGENTS = Path("opencode") / "AGENTS.md"
 GLOBAL_AGENTS_TEXT = (
     f"{config.PROJECT_NAME} leaves the user's own global instructions out of this turn.\n"
 )
+
+
+def databases() -> list[Path]:
+    """opencode's own databases, where it keeps its sessions: the one OPENCODE_DB names, else
+    each `opencode*.db` there is (a pre-release channel has one of its own)."""
+    data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "opencode"
+    named = os.environ.get("OPENCODE_DB")
+    found = [data / named] if named else sorted(data.glob("opencode*.db"))
+    return [path for path in found if path.is_file()]
 
 
 def new_session_id() -> str:
@@ -343,7 +365,6 @@ class OpencodeProvider:
         " not the user's shell",
         "may report no cost for subscription sign-ins, and misses opencode's title and"
         " compaction calls",
-        "starts a lost session anew instead of failing",
     )
     reports_context = True
     # MCP servers need the owner's mark that a server may run without approval (as decided
@@ -438,6 +459,24 @@ class OpencodeProvider:
             private_files={ctx.mcp_config: json.dumps({"policies": policies}, indent=2)},
             notes=notes,
         )
+
+    @staticmethod
+    def session_gone(agent: Agent) -> bool:
+        """The session is in none of opencode's databases: `--session` would create it anew,
+        empty, without a word. Only read; one that cannot be found or read says nothing."""
+        paths = databases()
+        if not agent.session_id or not paths:
+            return False
+        query = "SELECT 1 FROM session WHERE id = ?"
+        try:
+            for path in paths:
+                uri = f"{path.absolute().as_uri()}?mode=ro"
+                with contextlib.closing(sqlite3.connect(uri, uri=True, timeout=2)) as conn:
+                    if conn.execute(query, (agent.session_id,)).fetchone():
+                        return False
+        except sqlite3.Error:
+            return False
+        return True
 
     def stream(self) -> Stream:
         return Stream(structured=self._structured)
@@ -573,21 +612,31 @@ class Stream(kit.JsonLines):
         tool = part.get("tool")
         state = part.get("state") if isinstance(part.get("state"), dict) else {}
         given = state.get("input")
+        failed = state.get("status") == "error"
+        metadata = state.get("metadata")
+        code = metadata.get("exit") if isinstance(metadata, dict) else None  # of a command
+        outcome = state.get("error") if failed else state.get("output")
+        call = ToolCall(
+            str(tool), given, part.get("callID") or part.get("id"),
+            ok=not failed and code in (None, 0), output=tool_output(outcome),
+        )  # fmt: skip
         if tool == "execute":  # Code Mode: MCP calls inside a script
             code = given.get("code") if isinstance(given, dict) else given
             named = called_tools(state) or code_servers(code)  # the code: when not reported
             label = f"execute ({', '.join(named)})" if named else "execute"
-            events = [Event("tool", f"{label} {brief(code)}")]
             output = state.get("output")
+            events = [Event("tool", f"{label} {brief(code)}", call=call)]
+            call.name, call.input = label, code
             # An error inside the script comes as `completed`, its text the output.
             if isinstance(output, str) and output.strip():
                 try:
                     json.loads(output)
                 except ValueError:
                     events.append(Event("tool_result", "error: " + brief(output)))
+                    call.ok = False
         else:
-            events = [Event("tool", f"{tool} {brief(given)}")]
-        if state.get("status") == "error":
+            events = [Event("tool", f"{tool} {brief(given)}", call=call)]
+        if failed:
             events.append(Event("tool_result", "error: " + brief(state.get("error"))))
         return events
 

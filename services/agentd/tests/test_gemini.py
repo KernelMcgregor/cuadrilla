@@ -239,10 +239,32 @@ def test_the_stream_becomes_events() -> None:
         ("text", "Looking."),
         ("tool", 'web_fetch {"url": "u"}'),
         ("tool_result", "error: denied by policy"),
+        ("tool_done", ""),
         ("info", "Loop detected"),
         ("error", "empty response"),
     ]
     assert (events[0].session_id, events[0].model) == ("s-1", None)  # `auto` is an alias
+
+
+@pytest.mark.parametrize(
+    ("tool", "output", "ok"),
+    [
+        ("read_file", "text", True),
+        ("run_shell_command", "1 failed", None),  # the CLI says `success` all the same
+        ("run_shell_command", "Command exited with code: 1", False),
+    ],
+)
+def test_a_shell_commands_outcome_is_only_known_when_the_cli_says_so(
+    tool: str, output: str, ok: bool | None
+) -> None:
+    stream = gemini.Stream()
+    stream.feed(json.dumps(line("tool_use", tool_name=tool, tool_id="t", parameters={})))
+
+    (event,) = stream.feed(
+        json.dumps(line("tool_result", tool_id="t", status="success", output=output))
+    )
+
+    assert (event.call.id, event.call.ok, event.call.output) == ("t", ok, output)
 
 
 def test_the_result_is_the_last_text_with_the_turns_tokens() -> None:
@@ -393,6 +415,23 @@ def test_a_turn_and_its_resumed_turn(orch, gemini_turns: str) -> None:
     (seen,) = gemini_runs(config.run_dir(second.id))
     assert option(seen["argv"], "--resume") == gemini_dialect.SESSION
     assert seen["prompt"].startswith("## Identity\n") and "## Context" not in seen["prompt"]
+
+
+def test_a_session_gemini_cleaned_up_goes_on_from_a_summary(
+    orch, gemini_turns: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    agent, _ = orch.spawn(gemini_turns, "The login fails", provider="gemini", worktree=False)
+    finished(orch, agent.id)
+    monkeypatch.setenv("FAKE_GEMINI_LOST", "1")
+
+    run = orch.send(agent.id, "Go on")
+    finished(orch, agent.id)
+
+    run = orch.store.get_run(run.id)
+    assert run.status is RunStatus.DONE, run.error
+    (seen,) = gemini_runs(config.run_dir(run.id))
+    assert "--resume" not in seen["argv"]
+    assert "The login fails" in seen["prompt"] and seen["prompt"].endswith("Go on")
 
 
 def test_a_turn_without_a_login_fails_with_the_clis_words(

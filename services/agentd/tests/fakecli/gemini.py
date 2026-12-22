@@ -5,6 +5,7 @@ event shapes of the published package 0.74.1 (read there, not recorded from a ru
   `models --output-format json`.
 - FAKE_GEMINI_NO_LOGIN=1: no way to log in is set: the turn ends before it starts, with
   NO_LOGIN on stderr, nothing on stdout and exit 41.
+- FAKE_GEMINI_LOST=1: `--resume` finds no session: LOST on stderr, nothing on stdout, exit 42.
 - Records the settings file of GEMINI_CLI_SYSTEM_DEFAULTS_PATH as `settings` (parsed) and its
   `mode`, and the policies it names as `policies` (file name -> text).
 - The session is the one of `--resume <id>`, else a new one (SESSION). A turn is the init line,
@@ -27,6 +28,11 @@ MODELS = [{"modelId": "auto", "id": "auto", "name": "Auto"}, {"id": MODEL, "name
 NO_LOGIN = (
     "Please set an Auth method in your settings.json or specify one of the following"
     " environment variables before running: GEMINI_API_KEY"
+)
+
+LOST = (
+    'Error resuming session: Invalid session identifier "{session}".\n'
+    "  Searched for sessions in chats.\n  Use --list-sessions to see available sessions."
 )
 
 
@@ -52,6 +58,9 @@ class Dialect:
         if os.environ.get("FAKE_GEMINI_NO_LOGIN") == "1":
             print(NO_LOGIN, file=sys.stderr)
             return 41
+        if self.option("--resume") and os.environ.get("FAKE_GEMINI_LOST") == "1":
+            print(LOST.format(session=self.option("--resume")), file=sys.stderr)
+            return 42
         return None
 
     def record(self, seen: dict) -> None:
