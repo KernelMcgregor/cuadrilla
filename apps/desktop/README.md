@@ -494,6 +494,12 @@ renderer reaches them through `window.openfleet.issues`.
 - **GitHub:** the repo's issues when `origin` is on github.com, with your `gh` sign-in. An issue's
   status is open or closed, or its value of a single-select field of a linked GitHub Project. A
   Project needs a scope `gh` doesn't ask for by itself: `gh auth refresh --scopes project`.
+- **Linear:** one team's issues, named by identifier (`ENG-12`), through Linear's GraphQL API with
+  a personal API key. The key is kept encrypted with the OS keychain (Electron's `safeStorage`)
+  at `<home>/desktop/linear-key.bin`, for every folder; without one the app reads
+  `LINEAR_API_KEY`. The renderer can save or forget it, never read it back. An issue's status is
+  its workflow state, and every team has its own. An issue linked to a GitHub issue of the repo
+  (Linear's GitHub link) is listed once, as the Linear issue, with the GitHub one in `also`.
 - **Local issues:** one Markdown file each in `.agents/issues/`, which you commit with the rest.
   They are read and written in the project's folder, not in a chat's worktree. The file format is
   in [packages/forge](../../packages/forge/README.md).
@@ -503,7 +509,8 @@ How they are kept in step (`src/main/issueSync.ts`):
 - **Reading:** when the folder opens, then every two minutes while its window is open. Asking
   GitHub again for issues that didn't change costs nothing of its rate limit. With less than 20%
   of the limit left it reads every eight minutes, and with less than 5% it waits until the limit
-  is full again.
+  is full again. Linear has no such free asking again: a read costs a few of its 2,500 requests
+  an hour, about 100 an hour in all.
 - **Your changes and the agents'** show at once and go out right after. While GitHub can't be
   reached a changed status waits, also through a restart, and goes out before the next read. If
   the status changed on GitHub meanwhile, GitHub's stays and yours is dropped, with a notice.
@@ -517,8 +524,18 @@ the repo, where an agent could change them:
 | `github.on` | `true` | Read the repo's GitHub issues |
 | `github.agentsWrite` | `false` | Leads may change their status |
 | `github.status` | `null` | The Project field the status is: `{ "projectId", "fieldId" }` |
+| `linear.on` | `false` | Read a Linear team's issues |
+| `linear.team` | `null` | The team's key, such as `ENG` |
+| `linear.agentsWrite` | `false` | Leads may change their status |
 | `local.agentsWrite` | `true` | Leads may change local issues' status |
 | `columns` | Backlog, Ready, In progress, In review, Done | The statuses of local issues; an issue in the last one is closed |
+| `statusColumns` | `{}` | The column of each status, per scope: `github`, or `linear:<team>` |
+
+A status with no column is Unmapped: each source's state lists them in `unmapped`. The first
+time a source is read with nothing placed for its scope, its statuses go in the columns of the
+same name, whatever their case; the rest, and every status that appears later, stay Unmapped
+until you place them. A local issue's statuses are the columns themselves. A local `T-3` wins
+over a Linear team whose key is `T`.
 
 ## The Pull request panel
 

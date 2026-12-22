@@ -3,6 +3,7 @@ export { type Forge, ForgeUnsupportedError } from "./forge.js";
 export { GitHubForge, type GitHubForgeOptions } from "./github/forge.js";
 export { ResponseCache } from "./github/responses.js";
 export { GitHubIssueTracker, type GitHubTrackerOptions } from "./issues/github.js";
+export { LinearIssueTracker, type LinearState, type LinearTrackerOptions } from "./issues/linear.js";
 export { LocalIssueTracker, type LocalTrackerOptions } from "./issues/local.js";
 export {
   DEFAULT_COLUMNS,
