@@ -29,6 +29,20 @@ app's main process.
   assignees are. Linear marks integrations as apps, and those are its bots.
   `LinearIssueSource.fromEnv()` reads a personal API key from `LINEAR_API_KEY`.
 
+- `src/issues/`: `IssueTracker`, one interface for everything that holds a project's issues
+  ([ADR 0015](../../docs/adr/0015-reviewed-design.md)): list, read, create, comment, set the
+  status, sub-issues. A tracker says which statuses there are and what is left of its rate limit,
+  and its errors tell an unreachable host, a used-up limit and a refusal apart, without the host's
+  own text.
+  - `GitHubIssueTracker`: REST with ETags, so asking again for unchanged issues costs nothing of
+    the limit. The status is open or closed, or the value of a single-select field of a linked
+    Project (GraphQL; `projectFields()` lists them), which needs `gh`'s `project` scope.
+  - `LocalIssueTracker`: cuadrilla's own issues, one Markdown file each in `.agents/issues/`.
+    `T-12-fix-login.md` is issue T-12: `title`, `status`, `labels`, `assignees`, `milestone`,
+    `parent`, `created` and `updated` in YAML front matter, then the body, then the comments. The
+    statuses are the board's columns, and an issue in the last one is closed. Fields cuadrilla
+    doesn't know and the text around them are kept, and links are never followed.
+
 Adapter tests answer every request from recordings in
 `test/fixtures/` (`test/fake-fetch.ts`) and fail on any other request, so they never call a live
 API.

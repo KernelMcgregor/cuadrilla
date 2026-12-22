@@ -1,6 +1,22 @@
 export { type CommandRunner, ForgeAuthError, tokenFromCli } from "./auth.js";
 export { type Forge, ForgeUnsupportedError } from "./forge.js";
 export { GitHubForge, type GitHubForgeOptions } from "./github/forge.js";
+export { GitHubIssueTracker, type GitHubTrackerOptions } from "./issues/github.js";
+export { LocalIssueTracker, type LocalTrackerOptions } from "./issues/local.js";
+export {
+  DEFAULT_COLUMNS,
+  type IssueTracker,
+  type NewTrackedIssue,
+  type ProjectField,
+  type Quota,
+  type TrackedIssue,
+  type TrackerKind,
+  TrackerError,
+  type TrackerList,
+  TrackerRateLimitError,
+  TrackerUnreachableError,
+  UnknownStatusError,
+} from "./issues/tracker.js";
 export { GitLabError } from "./gitlab/client.js";
 export { GitLabForge, type GitLabForgeOptions } from "./gitlab/forge.js";
 export { LinearError } from "./linear/client.js";
