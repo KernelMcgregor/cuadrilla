@@ -28,7 +28,13 @@ export interface SettingsActions {
   openWorkflows(): void;
 }
 
-const SECTIONS: Record<SectionTitle, { whose: string; body: (actions: SettingsActions) => ReactNode }> = {
+interface Section {
+  /** Whose settings it holds. */
+  whose: string;
+  body(actions: SettingsActions): ReactNode;
+}
+
+const SECTIONS: Record<SectionTitle, Section> = {
   Appearance: { whose: "Yours, in every window", body: () => <AppearanceSettings /> },
   "Agents and models": {
     whose: "This folder's: what its new chats run on",

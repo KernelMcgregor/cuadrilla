@@ -340,8 +340,9 @@ wrote stays until you send it.
   from the [Issues view](#the-issues-view).
 
 **Agents and models**, in Settings (`settings/FolderSettings.tsx`), sets the folder's
-defaults: the program its chats run on (the project's default provider, `POST /api/projects/<name>/provider`), and
-their model and effort on that program (the project's `lead` settings for it,
+defaults: the program its chats run on (the project's default provider,
+`POST /api/projects/<name>/provider`), and their model and effort on that program (the
+project's `lead` settings for it,
 `POST /api/settings`; the folder's other settings are kept). **Default** takes yours. Only
 programs installed and signed in are offered. A window has only its own folder's settings
 (`main/folders.ts`), and the app writes only a folder's settings, never yours
