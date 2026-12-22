@@ -118,7 +118,7 @@ beforeEach(() => {
   });
   link = vi.fn(async () => null);
   reveal = vi.fn();
-  tracked = { sources: [], issues: [], links: [], problem: null };
+  tracked = { sources: [], issues: [], links: [], problem: null, columns: [], moves: [] };
   openNewChat();
 });
 
@@ -229,6 +229,8 @@ describe("NewChat", () => {
     tracked = {
       sources: [],
       problem: null,
+      columns: [],
+      moves: [],
       issues: [
         issue("3"),
         issue("12", { title: "Team logos in the score row", labels: ["feature"] }),

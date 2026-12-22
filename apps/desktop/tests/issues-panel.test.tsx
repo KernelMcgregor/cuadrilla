@@ -84,6 +84,8 @@ beforeEach(() => {
     ],
     links: [{ source: "local", key: "T-1", url: null, chat: "lead-1" }],
     problem: null,
+    columns: ["Backlog", "Done"],
+    moves: [],
   };
   saveSettings = vi.fn(async () => null);
   saveLinearKey = vi.fn(async () => null);
