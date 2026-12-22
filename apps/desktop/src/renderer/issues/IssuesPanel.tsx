@@ -89,7 +89,12 @@ export function IssuesPanel({
   return (
     <div className="issues" data-view={view}>
       <aside className="issues-side" aria-label="Issue sources">
-        <Segmented label="View" options={VIEWS} value={view} onChange={(value: View) => setView(value)} />
+        <Segmented
+          label="View"
+          options={VIEWS}
+          value={view}
+          onChange={(value: View) => setView(value)}
+        />
         {view === "list" && (
           <Segmented
             label="Show"

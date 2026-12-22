@@ -48,7 +48,9 @@ export function movedCards(
 /** How a moved card is shown: sliding, or only fading in when the system asks for less motion. */
 export type Highlight = "slide" | "fade";
 
-export function highlightOf(match: ((query: string) => { matches: boolean }) | undefined): Highlight {
+export function highlightOf(
+  match: ((query: string) => { matches: boolean }) | undefined,
+): Highlight {
   try {
     return match?.("(prefers-reduced-motion: reduce)").matches ? "fade" : "slide";
   } catch {
@@ -105,7 +107,9 @@ export function withColumns(
   drafts: readonly ColumnDraft[],
   placed: Placed,
 ): TrackerSettings {
-  const byWas = new Map(drafts.flatMap((draft) => (draft.was === null ? [] : [[draft.was, draft]])));
+  const byWas = new Map(
+    drafts.flatMap((draft) => (draft.was === null ? [] : [[draft.was, draft] as const])),
+  );
   const byId = new Map(drafts.map((draft) => [draft.id, draft.name.trim()]));
   const scopes = new Set([...Object.keys(settings.statusColumns), ...Object.keys(placed)]);
   const statusColumns = Object.fromEntries(
