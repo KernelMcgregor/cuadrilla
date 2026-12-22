@@ -124,7 +124,7 @@ services/agentd/src/agentd/
   web/             dashboard: one page and a JSON API
     app.py           the page and the JSON API, with the guards against other origins
     board_api.py     the JSON API of the board view across projects
-    chat_api.py      the JSON API of a folder's chats: list, start, rename, archive
+    chat_api.py      the JSON API of a folder's chats: list, search, start, rename, archive, the record
     code_api.py      the JSON API of the code view of an agent's worktree (read-only)
     live.py          `/api/live`: the state and an agent's new events, pushed as server-sent events
     memory_api.py    the JSON API of the memory window: list, edit, validate, delete
@@ -161,7 +161,7 @@ services/agentd/src/agentd/
     code_view.py     an agent's worktree, read-only: changed files, patches, files, contents
     memories.py      memory as the owner sees it: entries with their flags, edit, delete
     skill_list.py    a project's skill registry with each skill's usage, for the IDE
-    chats.py         a project's chats (its tasks) for the IDE: listing, starting, renaming, archiving
+    chats.py         a project's chats (its tasks) for the IDE: listing, searching, starting, renaming, archiving
     workflow_editor.py  workflow files for the IDE's editor: listing, checking, saving
     devservers.py    dev servers per worktree: started on demand, stopped with the agent
     state.py         backups of the state: making, listing and restoring them
@@ -195,6 +195,8 @@ services/agentd/src/agentd/
   board.py         task board: one item's rules
   decisions.py     decisions
   plans.py         plan review: the reviewer, the answers, the task folder
+  record.py        the full record of every chat, in one shape for every provider: writing, search,
+                   and the summary a new session starts from
   messages.py      messages between agents: the message bus's inbox
   skills.py        the skill registry: every skill an agent could be given
   skill_routing.py the skills of a sub-agent's slice, preloaded; the rest hidden

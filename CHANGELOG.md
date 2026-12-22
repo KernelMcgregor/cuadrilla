@@ -9,6 +9,16 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 ### Added
 
+- The full record of every chat: messages, replies, tool uses, test runs and team messages are
+  kept in openfleet's own database, in one shape for Claude Code, Codex, OpenCode and Cursor,
+  until you delete the chat. The JSON API searches a project's chats by text and reads a chat's
+  record ([usage](https://github.com/KernelMcgregor/openfleet/blob/main/docs/usage.md)).
+
+- A chat goes on after its session is gone (Claude Code deletes its sessions after 30 days): the
+  next message starts a new session from a summary of the chat's record, with a line in the
+  chat. Before, the turn failed, or the agent had silently forgotten the conversation
+  ([providers.md](docs/providers.md#when-a-conversations-session-is-gone)).
+
 - Cursor (`cursor`) is the fourth supported harness: its CLI, `cursor-agent`, runs an agent's
   turns headless in Cursor's sandbox and resumes its chat. `openfleet providers` checks its
   version and login, and says when a team's administrator has turned headless mode off. It

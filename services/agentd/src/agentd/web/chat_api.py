@@ -1,5 +1,5 @@
-"""The IDE's chats of a folder, as JSON (core/chats.py): list, start, rename, archive. `ROUTES`
-is mounted by app.py, behind its LocalOnly middleware like every route. Following up in a chat
+"""The IDE's chats of a folder, as JSON (core/chats.py): list, search, start, rename, archive,
+and read its record. `ROUTES` is mounted by app.py, behind its LocalOnly middleware like every route. Following up in a chat
 is a message to its lead (`POST /api/agents/{id}/messages`).
 
 The listing holds the paths of the owner's worktrees, so, like the code view's reads, these
@@ -14,6 +14,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
+from ..core.chats import RECORD_PAGE
 from ..service import NeedsConfirmation, Orchestrator, OrchestratorError
 from .board_api import api
 from .code_api import foreign
@@ -51,6 +52,32 @@ def listing(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[
     """The project's chats, the last active first; `?archived=1`: the archived ones."""
     archived = request.query_params.get("archived") in ("1", "true")
     return {"chats": orch.chat_list(request.path_params["name"], archived)}
+
+
+@route("/api/projects/{name}/chats/search")
+def search(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`?q=<text>`: the chats that hold it, archived ones too: {results: [{chat, count,
+    matches}]}."""
+    query = request.query_params.get("q", "")
+    return {"results": orch.search_chats(request.path_params["name"], query)}
+
+
+def _number(request: Request, key: str, default: int | None) -> int | None:
+    value = request.query_params.get(key)
+    if not value:
+        return default
+    if not (value.isascii() and value.isdigit() and len(value) < 19):
+        raise OrchestratorError(f"'{key}' must be a number")
+    return int(value)
+
+
+@route("/api/projects/{name}/chats/{chat_id}/record")
+def record(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """The chat's record, the latest entries; `?before=<entry id>` those before it, `?limit=`
+    how many: {entries, more}."""
+    path = request.path_params
+    before, limit = _number(request, "before", None), _number(request, "limit", RECORD_PAGE)
+    return orch.chat_record(path["name"], path["chat_id"], before, limit)
 
 
 @route("/api/projects/{name}/chats", post=True)

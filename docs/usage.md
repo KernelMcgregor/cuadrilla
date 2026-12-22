@@ -802,6 +802,20 @@ convenient from scripts:
   `"model"` and `"effort"`. The reply has the `chat`, the `run_id` and a `note` (`null`, or a
   provider fallback). Follow up with `POST /api/agents/<chat id>/messages` and
   `{"message": "..."}`.
+- `GET /api/projects/<name>/chats/search?q=<text>`: the chats, archived ones included, whose
+  title or record holds every word of the text, in any case, the last active first:
+  `{"results": [{"chat", "count", "matches"}]}`. `count` is how many entries of the record
+  match (all the words in one entry); `matches` are the latest three, each with its `id`,
+  `agent_id`, `run_id`, `ts`, `kind`, `author`, `tool` and a `snippet`.
+- `GET /api/projects/<name>/chats/<chat id>/record`: the chat's full record, its whole team's,
+  in one shape whatever program ran each agent: `{"entries": [...], "more": false}`, the latest
+  200, oldest first (`?limit=`, at most 1000; `?before=<entry id>`: the ones before it). An
+  entry's `kind` is `message` (yours), `reply`, `tool`, `test` (a command that runs a test
+  suite), `team` (a message between agents, or a task given to one), `notification`, `error` or
+  `note`. A tool use or test run has its `tool`, its input in `text` (a shell command as it
+  is, else JSON), `ok` (`null`: not known) and `output`. Messages and replies are kept whole;
+  a tool's input is cut to 20,000 characters and its output to 4,000. The record starts with
+  this version and is kept until the chat's lead is deleted.
 - `POST /api/projects/<name>/chats/<chat id>/rename` with `{"title": "..."}` (at most 200
   characters); the reply has the `chat`.
 - `POST /api/projects/<name>/chats/<chat id>/archive` with `{}`: refused while a turn of the

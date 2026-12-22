@@ -40,6 +40,7 @@ from . import (
     plans,
     preview,
     providers,
+    record,
     roles,
     settings,
     skill_routing,
@@ -53,11 +54,13 @@ from .models import (
     CONTEXT_FIELDS,
     MESSAGE,
     NOTIFICATION,
+    TOOL_DONE,
     Agent,
     Event,
     Project,
     Run,
     RunStatus,
+    ToolCall,
     Usage,
 )
 from .providers import McpServer, RunContext, locate
@@ -355,7 +358,17 @@ def mcp_server(agent: Agent) -> McpServer:
     )
 
 
-def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> None:
+def session_gone(provider: providers.Provider, agent: Agent) -> bool:
+    """Whether the agent's session is known not to exist any more (Provider.session_gone)."""
+    check = getattr(provider, "session_gone", None)
+    return bool(agent.session_id and check and check(agent))
+
+
+def execute(
+    store: Store, run: Run, agent: Agent, project: Project | None, retold: bool = False
+) -> None:
+    """Run the turn. `retold`: a second try in a new session, after the CLI answered that it
+    no longer has the agent's (it had done nothing yet)."""
     # A sub-agent's runner inherits the mark of the lead's turn (through the lead's MCP
     # server); nothing this runner starts (git, hooks) may carry it. The turn's home
     # (config.TURN_HOME_ENV) stays: it says which instance this one runs under.
@@ -373,6 +386,15 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
         raise TurnRefused(PLAN_UNSUPPORTED.format(provider=agent.provider))
     kind = store.meta(run.id).kind
     compact = kind == COMPACT
+    # An agent whose session is gone goes on in a new one, from a summary of its record. Not
+    # a compaction: there is nothing left to compact, and the CLI's error says so.
+    lost = retold or (not compact and session_gone(provider, agent))
+    if lost:
+        store.set_session(agent.id, None)
+        agent = dataclasses.replace(agent, session_id=None)
+        text = SESSION_LOST.format(provider=getattr(provider, "label", None) or agent.provider)
+        store.add_event(run.id, agent.id, "info", text)
+        record.note(store, run, text)
     began = now()
     timeline = AgentRuns.read(store, agent.id)
     recorded = timeline.usage
@@ -412,9 +434,12 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
     if inbox:
         prompt = messages.with_messages(inbox, prompt)
         senders = ", ".join(dict.fromkeys(m.sender_id for m in inbox))
-        store.add_event(
-            run.id, agent.id, "info", f"delivered {len(inbox)} message(s) from {senders}"
-        )
+        if not retold:
+            store.add_event(
+                run.id, agent.id, "info", f"delivered {len(inbox)} message(s) from {senders}"
+            )
+    if lost or not (compact or getattr(provider, "resumes", True)):
+        prompt = record.with_summary(record.summary(store, agent, run.id), prompt)
     identity = identity_section(agent)
     ctx = RunContext(
         agent=agent,
@@ -454,7 +479,7 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
     if unset:
         ctx = dataclasses.replace(ctx, wirings=granted.wirings)
         invocation = provider.invocation(ctx)
-    record = note_capabilities(store, run.id, agent.id, granted, timeline, unset)
+    noted_capabilities = note_capabilities(store, run.id, agent.id, granted, timeline, unset)
     given = set(wired_servers(granted.wirings))  # the servers the turn has from capabilities
     plain_ctx = dataclasses.replace(ctx, loadout=dataclasses.replace(ctx.loadout, memory=False))
     # Owned paths and plan review have no fallback: their canary is tried on every turn.
@@ -471,18 +496,21 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
     first_context: Usage | None = None  # the run's first model request
     compaction: Usage | None = None
     windows: dict[str, int] = {}
+    acted = False  # it said something or used a tool
     answered = False  # a result answering the prompt (not a background-task notification)
 
     def handle(event: Event) -> None:
-        nonlocal session_id, reported_model, record, context, first_context, compaction
-        nonlocal answered, last_text
+        nonlocal session_id, reported_model, noted_capabilities, context, first_context
+        nonlocal compaction, answered, last_text, acted
         if event.session_id:
             store.set_session(agent.id, event.session_id)
             session_id = event.session_id
         if event.kind == "session":
             reported_model = event.model or reported_model
             if given and event.mcp is not None:
-                record = note_server_statuses(store, run.id, record, given, event.mcp)
+                noted_capabilities = note_server_statuses(
+                    store, run.id, noted_capabilities, given, event.mcp
+                )
             return
         if event.kind == "context":
             context = event.usage
@@ -498,7 +526,14 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
             answered = answered or event.kind == "result"
             return
         if event.kind == "text":
-            last_text = event.text
+            last_text, acted = event.text, True
+            if not compact:
+                record.reply(store, run, event.text)
+        if event.kind == "tool" or event.call:
+            acted = True
+            record.tool(store, run, event.call or tool_of(event.text))
+        if event.kind == TOOL_DONE:
+            return
         if event.kind == "error":
             errors.append(event.text)
         store.add_event(run.id, agent.id, event.kind, event.text)
@@ -610,6 +645,12 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
                 child.stdout.close()
 
     result = combine_results(results)
+    if agent.session_id and not (acted or compact) and (code or (result and result.is_error)):
+        said = [result.text if result else "", *errors, stderr_reason(provider, stderr_path)]
+        lost_session = getattr(provider, "lost_session", None)
+        if lost_session and lost_session("\n".join(said)):
+            execute(store, run, agent, project, retold=True)
+            return
     # A run without a result (the CLI died) reports no window: the model's known one.
     known = {u.model: u.context_window for u in recorded.values() if u.model and u.context_window}
     measured = measured_context(context, compaction, {**known, **windows}, first_context)
@@ -648,6 +689,8 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
                 structured = None
         if text != last_text:  # otherwise the activity log already ends with it
             store.add_event(run.id, agent.id, "result", text)
+            if text and not compact:
+                record.reply(store, run, text)
         write_result(store, run, scratch, text, structured)
         if not compact:  # queued while this turn still holds the agent: nothing comes first
             queue_auto_compaction(store, run.id)
@@ -664,6 +707,18 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
     store.add_event(run.id, agent.id, "error", error)
     write_result(store, run, scratch, last_text or error, None)
     store.finish_run(run.id, RunStatus.FAILED, error=error, result=last_text or None, cost_usd=cost)
+
+
+SESSION_LOST = (
+    "The {provider} session of this chat no longer exists: a new one started from a summary of"
+    " the chat's record"
+)
+
+
+def tool_of(text: str) -> ToolCall:
+    """The tool call of a provider that reports only a line: `<name> <input>`."""
+    name, _, given = text.partition(" ")
+    return ToolCall(name, given)
 
 
 def stderr_reason(provider: providers.Provider, path: Path) -> str:
@@ -1410,6 +1465,7 @@ def take_turn(store: Store, run: Run, kind: str) -> None:
         store.add_event(
             run_id, agent.id, "notification" if kind == NOTIFICATION else "prompt", run.prompt
         )
+        record.message(store, run)
         refused = budget_refusal(store, agent) if kind == MESSAGE else None
         if refused:
             store.add_event(run_id, agent.id, "error", refused)

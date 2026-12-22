@@ -19,12 +19,15 @@ from ..models import Agent, Event, Usage
 from . import kit
 from .base import (
     NOTIFICATION_RESULT,
+    TOOL_DONE,
     Invocation,
     Planning,
     RunContext,
     Support,
+    ToolCall,
     Wiring,
     brief,
+    tool_output,
     wired,
 )
 
@@ -539,6 +542,12 @@ class ClaudeProvider:
         return ["claude", "--resume", agent.session_id or ""]
 
     @staticmethod
+    def lost_session(error: str) -> bool:
+        """The CLI's error for `--resume` of a session it does not have (it deletes a session
+        after `cleanupPeriodDays`, 30 by default); seen with Claude Code 2.1.330."""
+        return "No conversation found with session ID" in error
+
+    @staticmethod
     def compact_prompt(instructions: str | None) -> str:
         """The CLI's own `/compact [instructions]`, on one line. It works only without
         `--disable-slash-commands` (with it the CLI answers "/compact isn't available in
@@ -676,10 +685,11 @@ class Stream(kit.JsonLines):
             if block.get("type") == "text" and block.get("text", "").strip():
                 events.append(Event("text", prefix + block["text"]))
             elif block.get("type") == "tool_use":
-                events.append(
-                    Event("tool", f"{prefix}{block.get('name')} {brief(block.get('input'))}")
-                )
                 given = block.get("input")
+                call = ToolCall(str(block.get("name")), given, block.get("id"))
+                events.append(
+                    Event("tool", f"{prefix}{block.get('name')} {brief(given)}", call=call)
+                )
                 skill = given.get("skill") if isinstance(given, dict) else None
                 if block.get("name") == "Skill" and isinstance(skill, str) and not prefix:
                     events.append(Event("skill", skill))  # which skills an agent invoked
@@ -690,6 +700,12 @@ class Stream(kit.JsonLines):
         events = []
         content = data.get("message", {}).get("content", [])
         for block in content if isinstance(content, list) else []:
-            if block.get("type") == "tool_result" and block.get("is_error"):
-                events.append(Event("tool_result", "error: " + brief(block.get("content"))))
+            if block.get("type") != "tool_result":
+                continue
+            content, failed = block.get("content"), bool(block.get("is_error"))
+            call = ToolCall(id=block.get("tool_use_id"), ok=not failed, output=tool_output(content))
+            if failed:
+                events.append(Event("tool_result", "error: " + brief(content), call=call))
+            elif call.id:
+                events.append(Event(TOOL_DONE, call=call))
         return events

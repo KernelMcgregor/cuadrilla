@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from ..loadout import Loadout
-from ..models import Agent, Event, Usage  # noqa: F401 (Usage: for the providers)
+from ..models import TOOL_DONE, Agent, Event, ToolCall, Usage  # noqa: F401 (for the providers)
 
 # Event kind of a result the CLI produced on its own rather than in answer to the prompt:
 # a background command it had started ended (or, on resume, was found stopped) and it took
@@ -238,6 +238,16 @@ class Provider(Protocol):
     #       The conversation's size (Usage.context_*) and a compaction since `since` (an
     #       ISO time; Usage.compact_*) when the output stream does not report them; read
     #       after the turn, best effort.
+    #   resumes: bool
+    #       False: it cannot continue a session. Every turn after an agent's first then starts
+    #       from a summary of the chat's record (record.summary). Default True.
+    #   session_gone(agent: Agent) -> bool
+    #       Whether the session the agent would resume is known not to exist any more, read
+    #       before a turn: for a CLI that starts a new one without a word. False when it
+    #       cannot tell. The turn then starts a new session from the summary.
+    #   lost_session(error: str) -> bool
+    #       Whether a turn that failed with `error` did so because its session no longer
+    #       exists: it then runs again in a new one, from the summary.
     #   failure(stderr: str) -> str | None
     #       Why a turn that ended without a result or an error event failed, read from the
     #       CLI's stderr; None: nothing to say. Default: the end of the stderr as it is.
@@ -294,6 +304,17 @@ def model_choices(provider: Provider) -> dict[str, Any]:
         for m in provider.models()
     ]
     return {"models": models, "models_note": getattr(provider, "models_note", None)}
+
+
+def tool_output(content: Any) -> str | None:
+    """A tool's result as text: a string, the texts of a list of content blocks, else JSON."""
+    if content is None or isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        texts = [b.get("text") for b in content if isinstance(b, dict)]
+        if texts and all(isinstance(text, str) for text in texts):
+            return "\n".join(texts)
+    return json.dumps(content, ensure_ascii=False, default=str)
 
 
 def brief(value: Any, limit: int = 300) -> str:
