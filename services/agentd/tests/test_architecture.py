@@ -56,6 +56,7 @@ LAYERS = {
     "keep_awake": "infra",
     "desktop": "infra",
     "config": "infra",  # paths and environment
+    "redact": "infra",  # tokens of well-known formats, and their removal
     "app_open": "infra",  # requests to the open window of `openfleet app`
     "autostart": "infra",  # launchd agent and systemd user unit for `openfleet web`
     "memory_guard": "infra",  # hook script used by the Claude provider

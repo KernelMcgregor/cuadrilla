@@ -17,8 +17,11 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 - The full record of every chat: messages, replies, tool uses, test runs and team messages are
   kept in openfleet's own database, in one shape for every supported harness,
-  until you delete the chat. The JSON API searches a project's chats by text and reads a chat's
-  record ([usage](https://github.com/KernelMcgregor/openfleet/blob/main/docs/usage.md)).
+  until you delete the chat. In tool input and output, tokens of well-known formats are replaced
+  by `[redacted]`; other secrets stay
+  ([state.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/state.md#what-a-backup-holds)).
+  The JSON API searches a project's chats by text and reads a chat's record
+  ([usage](https://github.com/KernelMcgregor/openfleet/blob/main/docs/usage.md)).
 
 - A chat goes on after its session is gone (Claude Code deletes its sessions after 30 days): the
   next message starts a new session from a summary of the chat's record, with a line in the

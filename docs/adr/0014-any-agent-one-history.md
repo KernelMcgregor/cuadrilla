@@ -29,4 +29,16 @@ session files older than 30 days by default (its `cleanupPeriodDays` setting).
 
 - History no longer depends on any program's retention.
 - A provider that cannot resume still works: every turn after the first starts from the summary.
+- The record can hold secrets. It keeps what a tool was given (up to 20,000 characters) and what
+  it returned (up to 4,000) until the chat is deleted, search finds it, and backups of the
+  database have it too. Tokens of well-known formats (Anthropic, OpenAI, GitHub, AWS, Slack and
+  Google keys, JWTs, private keys) are replaced by `[redacted]` in both before they are written
+  (`redact.py`), and in the short tool lines of the agent's log. This lowers the risk and does
+  not remove it:
+  - Anything else stays as it is: a password, a token of another format, the contents of a
+    `.env` file. Guessing from names (`password = …`) was ruled out: it would garble the code
+    and commands the record is there to keep.
+  - Messages and replies are kept whole, as they were said.
+  - The CLIs' raw output in `logs/run-<id>/` is not redacted, nor is an entry written before
+    this was built.
 - The record grows the database; archiving (M7's work on state) covers its size.

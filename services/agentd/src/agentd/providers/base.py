@@ -15,6 +15,7 @@ from typing import Any, Protocol
 
 from ..loadout import Loadout
 from ..models import TOOL_DONE, Agent, Event, ToolCall, Usage  # noqa: F401 (for the providers)
+from ..redact import redact
 
 # Event kind of a result the CLI produced on its own rather than in answer to the prompt:
 # a background command it had started ended (or, on resume, was found stopped) and it took
@@ -325,6 +326,7 @@ def tool_output(content: Any) -> str | None:
 
 
 def brief(value: Any, limit: int = 300) -> str:
+    value = redact(value)  # before the cut: half a token matches no format
     text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)
     text = " ".join(text.split())
     return text if len(text) <= limit else text[:limit] + "…"

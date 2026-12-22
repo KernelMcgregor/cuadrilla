@@ -21,6 +21,7 @@ from typing import Any
 
 from . import config
 from .models import COMPACT, NOTIFICATION, Agent, Run, RunStatus, ToolCall
+from .redact import redact
 from .store import Store, now
 
 MESSAGE, REPLY, TOOL, TEST, TEAM = "message", "reply", "tool", "test", "team"
@@ -192,9 +193,10 @@ def note(store: Store, run: Run, text: str) -> None:
 
 
 def tool(store: Store, run: Run, call: ToolCall) -> None:
-    """Record a tool use, or, for a call recorded before (the same id), how it ended."""
+    """Record a tool use, or, for a call recorded before (the same id), how it ended.
+    Tokens of known formats are left out (redact.py), before the cut."""
     ok = None if call.ok is None else int(call.ok)
-    output = None if call.output is None else clip(call.output, OUTPUT_LIMIT)
+    output = None if call.output is None else clip(redact(call.output), OUTPUT_LIMIT)
     with store.connection() as conn:
         if call.name is None:
             conn.execute(
@@ -202,7 +204,7 @@ def tool(store: Store, run: Run, call: ToolCall) -> None:
                 (ok, output, run.id, call.id),
             )
             return
-        given = call.input
+        given = redact(call.input)
         command = given.get("command") if isinstance(given, dict) else None
         if isinstance(command, list):  # as an argument list
             command = " ".join(str(word) for word in command)

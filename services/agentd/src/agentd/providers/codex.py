@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ..models import Agent, Event, Usage
+from ..redact import redact
 from . import kit
 from .base import Invocation, RunContext, ToolCall, brief, tool_output, wired
 
@@ -286,7 +287,7 @@ class Stream(kit.JsonLines):
             )
             given = {"changes": item.get("changes", [])}
             call = ToolCall("edit", given, item.get("id"), Stream._ok(item))
-            return [Event("tool", f"edit {changes}", call=call)]
+            return [Event("tool", f"edit {redact(changes)}", call=call)]
         if kind == "mcp_tool_call":
             name, given = f"{item.get('server')}.{item.get('tool')}", item.get("arguments")
             result, error = item.get("result"), item.get("error")

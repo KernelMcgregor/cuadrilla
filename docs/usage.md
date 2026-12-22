@@ -822,7 +822,9 @@ convenient from scripts:
   suite), `team` (a message between agents, or a task given to one), `notification`, `error` or
   `note`. A tool use or test run has its `tool`, its input in `text` (a shell command as it
   is, else JSON), `ok` (`null`: not known) and `output`. Messages and replies are kept whole;
-  a tool's input is cut to 20,000 characters and its output to 4,000. The record starts with
+  a tool's input is cut to 20,000 characters and its output to 4,000, and tokens of well-known
+  formats in them are replaced by `[redacted]`; other secrets stay
+  ([state.md](state.md#what-a-backup-holds)). The record starts with
   this version and is kept until the chat's lead is deleted.
 - `POST /api/projects/<name>/chats/<chat id>/rename` with `{"title": "..."}` (at most 200
   characters); the reply has the `chat`.

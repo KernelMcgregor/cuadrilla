@@ -68,6 +68,7 @@ from pathlib import Path
 from typing import cast
 
 from . import config, memory_guard
+from .redact import KEY_HEADER, TOKENS
 
 INDEX_NAME = "MEMORY.md"
 INDEX_MAX_LINES = 200
@@ -123,14 +124,8 @@ USER_IMPORT_NOTE = (
 SECRETS = re.compile(
     "|".join(
         (
-            r"-----BEGIN [A-Z ]*PRIVATE KEY-----",
-            r"\bsk-[A-Za-z0-9_-]{20,}",  # Anthropic (sk-ant-…) and OpenAI keys
-            r"\bgh[pousr]_[A-Za-z0-9]{30,}",
-            r"\bgithub_pat_[A-Za-z0-9_]{20,}",
-            r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b",
-            r"\bxox[abprs]-[A-Za-z0-9-]{10,}",
-            r"\bAIza[0-9A-Za-z_-]{35}",
-            r"\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}",  # a JWT
+            KEY_HEADER,
+            *TOKENS,
             r"(?i:\b(?:password|passwd|secret|api[_-]?key|access[_-]?key|client[_-]?secret"
             r"|auth[_-]?token|token)\b\s*[:=]\s*[\"']?[^\s\"']{8,})",
         )
