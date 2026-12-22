@@ -332,17 +332,7 @@ def clean_up_task(orch: Facade, lead_id: str, merged_head: str) -> dict[str, Any
     if orch.store.active_runs(lead.id) or orch.store.active_descendants(lead.id):
         raise OrchestratorError(f"{lead.id} or one of its agents has a queued or running turn")
     project = orch.project(lead.project)
-    agents = orch.store.list_agents(lead.project)
-    depth = {lead.id: 0}
-    grew = True
-    while grew:  # the agents below the lead, at any depth
-        grew = False
-        for agent in agents:
-            if agent.id not in depth and agent.parent_id in depth:
-                depth[agent.id] = depth[agent.parent_id] + 1
-                grew = True
-    # The deepest first: an agent in another's worktree goes before the worktree does.
-    order = sorted((a for a in agents if a.id in depth), key=lambda a: -depth[a.id])
+    order = task_order(orch, lead)
     problems = []
     for agent in order:
         if not agent.owns_worktree:
@@ -360,6 +350,47 @@ def clean_up_task(orch: Facade, lead_id: str, merged_head: str) -> dict[str, Any
             problems.append(f"{agent.id} has {changes} uncommitted {plural} in {agent.cwd}")
     if problems:
         raise OrchestratorError(f"the task was not cleaned up: {'; '.join(problems)}")
+    return {"removed": delete_task(orch, lead)}
+
+
+def task_order(orch: Facade, lead: Agent) -> list[Agent]:
+    """The lead and every agent below it, in the order to delete them: the deepest first, and
+    the owner of a worktree after the agents that work in it."""
+    agents = orch.store.list_agents(lead.project)
+    depth = {lead.id: 0}
+    grew = True
+    while grew:  # the agents below the lead, at any depth
+        grew = False
+        for agent in agents:
+            if agent.id not in depth and agent.parent_id in depth:
+                depth[agent.id] = depth[agent.parent_id] + 1
+                grew = True
+    task = [agent for agent in agents if agent.id in depth]
+
+    def place(agent: Agent) -> tuple[int, bool]:
+        if not agent.owns_worktree:
+            return -depth[agent.id], False
+        return -min(depth[other.id] for other in task if other.cwd == agent.cwd), True
+
+    return sorted(task, key=place)
+
+
+def delete_task(orch: Facade, lead: Agent) -> list[str]:
+    """Delete the lead and every agent below it, with their worktrees and local branches,
+    merged or not: the caller has checked them. Returns the ids deleted, in order. Refused,
+    with nothing changed, while an agent of another task shares one of the worktrees."""
+    order = task_order(orch, lead)
+    ids = {agent.id for agent in order}
+    owned = {agent.cwd for agent in order if agent.owns_worktree}
+    sharing = [
+        other.id
+        for other in orch.store.list_agents(lead.project)
+        if other.id not in ids and other.cwd in owned
+    ]
+    if sharing:
+        raise OrchestratorError(
+            f"a worktree of {lead.id} is shared with {', '.join(sharing)}; remove those agents first"
+        )
     archived = orch.store.archived(lead.project)
     removed: list[str] = []
     for agent in order:
@@ -373,7 +404,7 @@ def clean_up_task(orch: Facade, lead_id: str, merged_head: str) -> dict[str, Any
                 f"the cleanup stopped at {agent.id}{done}: {exc}. Running it again completes it"
             ) from None
         removed.append(agent.id)
-    return {"removed": removed}
+    return removed
 
 
 UNSAVED_BUDGET = 10.0  # seconds for the git checks of one archived agent

@@ -11,6 +11,7 @@ import signal
 import subprocess
 import time
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 
@@ -174,6 +175,22 @@ def unsaved_work(
     if tips:
         commits = _unmerged(where, tips, base, _left(deadline))
     return commits, changes
+
+
+def last_commit(
+    repo: str | Path, path: str | Path, branch: str, deadline: float | None = None
+) -> datetime | None:
+    """When the latest commit of `branch` or of the HEAD of its worktree at `path` was made;
+    None when neither exists. Ends in time as `unsaved_work` does. Raises GitError."""
+    tips = [f"refs/heads/{branch}"] if branch_exists(repo, branch, timeout=_left(deadline)) else []
+    where = repo
+    if Path(path).exists():
+        tips.append("HEAD")
+        where = path
+    if not tips:
+        return None
+    times = git(where, "show", "-s", "--format=%ct", *tips, "--", timeout=_left(deadline))
+    return datetime.fromtimestamp(max(int(line) for line in times.split()), UTC)
 
 
 # A branch name as `branch_state` accepts it: no leading "-", no "..", no "@{", no whitespace

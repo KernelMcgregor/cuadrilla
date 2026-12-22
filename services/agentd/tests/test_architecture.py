@@ -38,6 +38,7 @@ LAYERS = {
     "board": "domain",  # self-contained feature owning its table
     "decisions": "domain",  # self-contained feature owning its table
     "record": "domain",  # self-contained feature owning its table: the record of every chat
+    "chat_state": "domain",  # self-contained feature owning its table: what is set on a chat
     "messages": "domain",  # self-contained feature owning its table
     "capabilities": "domain",  # the registry of agent capabilities and their resolution
     "mcp": "domain",  # MCP servers added in cuadrilla: entries, checks, what is shown
