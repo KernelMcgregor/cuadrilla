@@ -35,7 +35,7 @@ def no_effort(name: str, effort: str) -> str:
 
 
 def builtin_labels() -> str:
-    """The supported harnesses as people read them: `Claude Code, Codex and OpenCode`."""
+    """The supported harnesses as people read them: `Claude Code, Codex, ... and Gemini CLI`."""
     labels = [getattr(cls, "label", None) or cls.name for cls in BUILTIN]
     return " and ".join([", ".join(labels[:-1]), labels[-1]] if len(labels) > 1 else labels)
 
