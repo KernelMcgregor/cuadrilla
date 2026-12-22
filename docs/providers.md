@@ -8,6 +8,7 @@ start, and new agents and projects get one of those.
   - [Claude Code (`claude`)](#claude-code-claude)
   - [Codex (`codex`)](#codex-codex)
   - [OpenCode (`opencode`)](#opencode-opencode)
+    - [Connecting DeepSeek, Grok or a local model](#connecting-deepseek-grok-or-a-local-model)
   - [Cursor (`cursor`)](#cursor-cursor)
 - [Availability](#availability)
   - [Where the CLI is looked for](#where-the-cli-is-looked-for)
@@ -155,6 +156,32 @@ What else to know:
   `opencode --session <id>`.
 - **Claude in Chrome** is not available; the capability is skipped with a note.
 
+#### Connecting DeepSeek, Grok or a local model
+
+Models of other vendors run through OpenCode: connect the vendor there once, and openfleet
+offers its models for OpenCode agents.
+
+1. Run `opencode` in a terminal, enter `/connect`, choose the provider and paste its API key.
+   DeepSeek's id in OpenCode is `deepseek`. Grok's is `xai`; OpenCode takes its display names
+   from [models.dev](https://models.dev), which may list xAI under a newer company name.
+   Instead of `/connect`, the key can be in the environment of the process that runs openfleet:
+   `DEEPSEEK_API_KEY` or `XAI_API_KEY`. A background service does not see a variable that is set
+   only in your shell, so prefer `/connect` there.
+2. Check with `opencode models`: it lists `deepseek/…` or `xai/…`.
+3. If openfleet's service is already running, make it ask again: `GET /api/models?refresh=1`, or
+   restart it. It keeps the model list it has until then. (`openfleet providers --json` always
+   shows the current list, but does not refresh the service's.)
+4. Give an agent the model, as `opencode models` writes it:
+
+   ```sh
+   openfleet spawn --project my-app --provider opencode --model deepseek/deepseek-v4-pro "Fix the login"
+   ```
+
+OpenCode finds a local Ollama (`http://127.0.0.1:11434`) or LM Studio
+(`http://127.0.0.1:1234/v1`) by itself. For one at another address, set its `baseURL` in your
+global `opencode.json`, as [OpenCode's documentation](https://opencode.ai/docs/providers/)
+describes. The vendor bills its own models, and your prompts and code go to it.
+
 ### Cursor (`cursor`)
 
 Cursor's coding agent CLI, run as `cursor-agent -p --output-format stream-json`. Its installer
@@ -233,9 +260,11 @@ The line below the table appears only when a provider is `not_installed`, and no
 none); an agent on a provider that does not support one skips it.
 
 `openfleet providers --json` adds each provider's label, description, efforts, features,
-limits and models, and `capabilities`, the names of the capabilities it supports. The dashboard shows the same in every provider choice: one that is not
+limits and models (each with its `vendor`, such as `deepseek`; `null` when the CLI does not
+say), and `capabilities`, the names of the capabilities it supports. The dashboard shows the same in every provider choice: one that is not
 available is disabled, with the reason as its tooltip, and when the provider that would apply
-is not available a hint says so, with a **Check again** button that checks once more. The JSON API: `GET /api/providers` (`?refresh=1` checks again).
+is not available a hint says so, with a **Check again** button that checks once more. The JSON API: `GET /api/providers` (`?refresh=1` checks again), and `GET /api/models` for the models of every provider that can be
+chosen as one list ([usage.md](usage.md)).
 
 | status | meaning | can be chosen |
 |---|---|---|
@@ -255,8 +284,10 @@ With `--json` (and in the dashboard) an available CLI is also asked for its mode
 reads them without a model request, Codex with `codex debug models`, opencode with
 `opencode models` (without fetching its catalogue, and outside any project): the models of
 the providers it has credentials for, plus its free ones; Cursor with `cursor-agent models`,
-which asks Cursor's service. Each process keeps the result for 5 minutes, and `openfleet providers`
-always checks again. Each process checks with its own `PATH`: what `openfleet providers` finds
+which asks Cursor's service. Each process keeps the availability for 5 minutes, and `openfleet providers`
+always checks again. It keeps a complete model list until it is asked to check again
+(**Check again**, `?refresh=1`) or ends; an empty or stand-in list is asked for again after
+10 minutes. Each process checks with its own `PATH`: what `openfleet providers` finds
 in a terminal can differ from what the background service sees, and the dashboard shows the
 service's view.
 
@@ -434,6 +465,7 @@ protocol in `src/agentd/providers/base.py`. Its self-description is optional:
 | `reports_cost` | whether its turns report a cost | not said |
 | `role_prompt` | `every_turn` or `first_turn` | not said |
 | `limits` | what it does not support, one phrase each | none listed |
+| `model_vendor` | who its models come from, for those that `models()` lists without a vendor of their own | not said |
 | `min_version` | the oldest CLI version it supports, such as `(2, 2, 3)`; an older one is `not_installed` | any version |
 | `reports_context` | whether it reports the context size | not said |
 | `cache_effect` | what a model or effort switch does to the prompt cache: `{"model": …, "effort": …}`, each `restarts`, `may restart` or `keeps` | `may restart` |

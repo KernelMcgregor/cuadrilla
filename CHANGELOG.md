@@ -9,6 +9,12 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 ### Added
 
+- DeepSeek, Grok and the other models connected in OpenCode, for the desktop app's coming model
+  picker: `GET /api/models` lists the models of every available provider in one shape, each with
+  the vendor it comes from. **Check again** (`?refresh=1`) now asks the CLIs for their models
+  anew, so a provider connected in OpenCode shows up without restarting the service
+  ([providers.md](docs/providers.md#connecting-deepseek-grok-or-a-local-model)).
+
 - Cursor (`cursor`) is the fourth supported harness: its CLI, `cursor-agent`, runs an agent's
   turns headless in Cursor's sandbox and resumes its chat. `openfleet providers` checks its
   version and login, and says when a team's administrator has turned headless mode off. It
