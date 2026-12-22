@@ -17,7 +17,7 @@ lists as `#12`. *Project lead* or *lead* is the agent with role `lead` of a proj
 |---|---|
 | `openfleet project add/list/rm` | register, list and unregister projects |
 | `openfleet project provider <project> <provider>` | the provider of a project's new agents |
-| `openfleet providers` | which provider CLIs (Claude Code, Codex, OpenCode) this machine can run |
+| `openfleet providers` | which provider CLIs (Claude Code, Codex, OpenCode, Cursor) this machine can run |
 | `openfleet capabilities` | capabilities such as Claude in Chrome: list, `on`/`off`/`inherit` per level, `show` an agent's |
 | `openfleet mcp` | MCP servers added in openfleet: list, `show`, `add`, `remove`, `on`/`off`/`inherit` per level |
 | `openfleet chat` | interactive orchestrator session (Claude Code) |
@@ -107,9 +107,10 @@ openfleet providers [--json]
   capabilities it supports (`CAPABILITIES`: `chrome` for `claude`, `-` for none) and the
   reason, such as `found on PATH; login not checked`. `*` marks the first available one, which a new
   project gets. It runs only each CLI's `--version`, and for opencode also
-  `opencode auth list`, which names the connected providers without a secret: no agent turn,
-  no network, no login check for Claude Code or Codex. An opencode that lists no login is
-  `unknown`, which can still be chosen.
+  `opencode auth list`, which names the connected providers without a secret, and for Cursor
+  `cursor-agent status`, which asks Cursor for the account when logged in: no agent turn, no
+  other network request, no login check for Claude Code or Codex. An opencode that lists no
+  login is `unknown`, which can still be chosen.
   When a provider is `not_installed`, a line below the table says to run
   `openfleet service install` or `openfleet app install` again after installing a CLI.
   `--json` adds each provider's description, features, limits and models, without that line. The statuses, where
@@ -277,8 +278,8 @@ openfleet send AGENT MESSAGE [--after AGENT_OR_RUN ...]
   worktree; `--base` branches from a ref or from another agent's branch; `--after`
   (repeatable) waits until those agents or turns (by run id) have finished successfully, and
   skips this agent if one fails. `--permission` is the Claude permission mode, the Codex
-  sandbox mode or opencode's `default` or `auto` (defaults: `auto`, `workspace-write`,
-  `default`). `--capabilities` sets the agent's own
+  sandbox mode, opencode's `default` or `auto`, or Cursor's `default` or `force` (defaults:
+  `auto`, `workspace-write`, `default`, `default`). `--capabilities` sets the agent's own
   capabilities, comma-separated: `"chrome"` turns one on, `"-chrome"` off
   ([capabilities.md](capabilities.md#turning-them-on-and-off)); one its provider does not
   support is kept, skipped in its turns, and `spawn` prints a `note: …` line about it.

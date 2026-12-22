@@ -87,6 +87,7 @@ from agentd.providers import kit
 from agentd.providers.base import NOTIFICATION_RESULT, Invocation, RunContext
 from agentd.providers.claude import ClaudeProvider, loadout_flags, stream_json_prompt
 from agentd.providers.codex import CodexProvider
+from agentd.providers.cursor import CursorProvider
 from agentd.providers.opencode import OpencodeProvider
 
 SCRIPT = r"""
@@ -325,6 +326,17 @@ class FakeOpencode(OpencodeProvider):
         return fakecli.launch(super().invocation(ctx), "opencode", ctx.scratch)
 
 
+class FakeCursor(CursorProvider):
+    """Cursor's provider with the fake CLI (fakecli, its cursor dialect) in place of
+    `cursor-agent`."""
+
+    def models(self) -> list[str]:
+        return ["fake-cursor-model"]
+
+    def invocation(self, ctx: RunContext) -> Invocation:
+        return fakecli.launch(super().invocation(ctx), "cursor", ctx.scratch)
+
+
 def claude_runs(scratch) -> list[dict]:
     """What FakeClaude's CLI saw, one entry per launch (fake-claude.jsonl)."""
     return fakecli.runs(scratch, "claude")
@@ -338,3 +350,8 @@ def codex_runs(scratch) -> list[dict]:
 def opencode_runs(scratch) -> list[dict]:
     """What FakeOpencode's CLI saw, one entry per launch (fake-opencode.jsonl)."""
     return fakecli.runs(scratch, "opencode")
+
+
+def cursor_runs(scratch) -> list[dict]:
+    """What FakeCursor's CLI saw, one entry per launch (fake-cursor.jsonl)."""
+    return fakecli.runs(scratch, "cursor")

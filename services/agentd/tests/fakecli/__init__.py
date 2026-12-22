@@ -3,8 +3,8 @@
 A provider's own command line (its invocation) runs with `python engine.py <dialect>` in
 place of its executable (`launch`); the arguments, stdin and environment are the ones the
 provider built. The engine (engine.py) records what the CLI was started with and plays the
-scenario that the words of the prompt describe; the dialect (claude.py, codex.py, opencode.py)
-reads the CLI's own options and input and writes the abstract events as the CLI's own output
+scenario that the words of the prompt describe; the dialect (claude.py, codex.py, opencode.py,
+cursor.py) reads the CLI's own options and input and writes the abstract events as the CLI's own output
 lines.
 
 What it records: one JSON line per launch in `fake-<dialect>.jsonl` in the run's scratch
@@ -53,7 +53,8 @@ import sys
 from pathlib import Path
 
 ENGINE = Path(__file__).with_name("engine.py")
-DIALECTS = ("claude", "codex", "opencode")  # a module of this package each
+DIALECTS = ("claude", "codex", "opencode", "cursor")  # a module of this package each
+EXECUTABLES = {"cursor": "cursor-agent"}  # a CLI whose command is not its dialect's name
 
 
 def log_variable(dialect: str) -> str:
@@ -71,7 +72,7 @@ def log_file(scratch: Path, dialect: str) -> Path:
 def launch(invocation, dialect: str, scratch: Path):
     """A provider's invocation of the CLI `dialect` with the engine in place of the CLI, and
     its log in the run's scratch directory."""
-    assert invocation.argv[0] == dialect, invocation.argv
+    assert invocation.argv[0] == EXECUTABLES.get(dialect, dialect), invocation.argv
     missing = os.environ.get(f"FAKE_{dialect.upper()}_MISSING") == "1"
     start = [f"fake-{dialect}-not-installed"] if missing else [sys.executable, str(ENGINE), dialect]
     return dataclasses.replace(

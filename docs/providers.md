@@ -1,13 +1,14 @@
 # Providers
 
 A *provider* is the coding-agent CLI (the harness) that runs an agent's turns. openfleet
-supports three: Claude Code, Codex and OpenCode. It checks which of them this machine can
+supports four: Claude Code, Codex, OpenCode and Cursor. It checks which of them this machine can
 start, and new agents and projects get one of those.
 
 - [Supported harnesses](#supported-harnesses)
   - [Claude Code (`claude`)](#claude-code-claude)
   - [Codex (`codex`)](#codex-codex)
   - [OpenCode (`opencode`)](#opencode-opencode)
+  - [Cursor (`cursor`)](#cursor-cursor)
 - [Availability](#availability)
   - [Where the CLI is looked for](#where-the-cli-is-looked-for)
   - [When no provider is available](#when-no-provider-is-available)
@@ -24,8 +25,9 @@ start, and new agents and projects get one of those.
 | Claude Code | `claude` | `claude` |
 | Codex | `codex` | `codex` |
 | OpenCode | `opencode` | `opencode` |
+| Cursor | `cursor` | `cursor-agent` |
 
-The registry order (`claude`, `codex`, `opencode`, then [other providers](#other-providers)) is the
+The registry order (`claude`, `codex`, `opencode`, `cursor`, then [other providers](#other-providers)) is the
 order in which "the first available one" is chosen. Model and effort are set per provider
 ([configuration.md](configuration.md#model-and-effort)).
 
@@ -153,6 +155,62 @@ What else to know:
   `opencode --session <id>`.
 - **Claude in Chrome** is not available; the capability is skipped with a note.
 
+### Cursor (`cursor`)
+
+Cursor's coding agent CLI, run as `cursor-agent -p --output-format stream-json`. Its installer
+links it as `agent` and as `cursor-agent`; openfleet runs the second name, because the Grok
+Build CLI installs an `agent` too. The turn, its flags and its events were read from the
+published package 2026.12.15 and Cursor's archived documentation; they have not been tried with
+a signed-in CLI yet.
+
+| | |
+|---|---|
+| efforts | `low`, `medium`, `high`, `xhigh`, `max` |
+| cost | not reported |
+| role prompt | first turn of a conversation |
+| compaction | none: the Compact button and `openfleet compact` refuse a Cursor agent |
+| loadout | none |
+| attribution | the Cursor line, in the first turn |
+| permissions | `default`: Cursor's sandbox (`--sandbox enabled`), and a request that would ask for approval is rejected; `force`: `--force`, no sandbox |
+
+Limits:
+
+- reports no cost: budgets do not count its turns
+- gets its role prompt and attribution only in the first turn
+- cannot compact: Cursor compacts on its own, and that is not reported
+- does not report the context size
+- asks for an answer schema in the prompt without enforcing it
+- takes no MCP servers added in openfleet (`mcp:<name>`) yet, as Codex; the `orch` server it does
+- of the loadout nothing applies: the user's Cursor rules, MCP servers, plugins and hooks load as in the user's own sessions
+- does not run while a team's administrator has headless mode turned off
+- shows the prompt in the process list, where other users of the machine may read it
+
+What else to know:
+
+- **Cursor and Grok Build.** Cursor was renamed Grok Build at the end of November 2026, and its
+  site now documents another CLI, `grok`. This provider is for Cursor's own CLI, whose versions
+  are dates (`2026.12.15-…`). `cursor-agent update --channel grok` replaces it with `grok` 2.x,
+  which takes other options: the provider is then `not_installed`, its version too old.
+- **Headless mode turned off.** A team's administrator can turn off `cursor-agent -p`. A turn
+  then fails at once with that reason, before the prompt is sent, and `openfleet providers`
+  shows Cursor as `unknown` with the same reason. It can still be chosen, because only a turn
+  can tell that the mode is on again; the next turn that starts clears the reason.
+- **Login.** `cursor-agent login`, or `CURSOR_API_KEY` in the environment. The check does not
+  see a key: without a login it shows `unknown`, and `not_logged_in` when there is no key either.
+- **Model and effort.** The models are the ones `cursor-agent models` lists for the account. The
+  effort becomes a parameter of the model (`gpt-5[effort=high]`); a model that names an effort
+  keeps its own, and an effort without a model is ignored, with a line in the agent's log.
+- **Configuration.** Each agent has a configuration folder of its own (`CURSOR_CONFIG_DIR`),
+  with your `cli-config.json` copied in for each turn. In the `default` mode your own approval
+  mode is left out of the copy, so that it cannot lift the sandbox. Your files are not changed.
+  `--trust` marks the agent's worktree as trusted in Cursor.
+- **The `orch` MCP server** comes as a local plugin, with only the agent's own tools allowed.
+  `--approve-mcps` is not used: it would approve a project's MCP servers as well.
+- **Sessions** are kept with your own Cursor chats. `openfleet attach` opens one with
+  `cursor-agent --resume <id>`.
+- **The prompt** goes on the command line, as the CLI takes it. One of more than 100,000 bytes,
+  or of a single word, goes to its standard input instead.
+
 More on these: [agents.md](agents.md#context-and-compaction),
 [architecture.md](architecture.md#platform-support-and-limitations).
 `openfleet providers --json` lists the same limits for each provider.
@@ -182,19 +240,22 @@ is not available a hint says so, with a **Check again** button that checks once 
 | status | meaning | can be chosen |
 |---|---|---|
 | `available` | the CLI was found and answered `--version` | yes |
-| `not_installed` | the CLI was not found, its `#!` interpreter (such as `node`) is missing, it could not be started, or its version is older than the provider's `min_version` (opencode: 2.2.3) | no |
-| `not_logged_in` | the provider's own login check failed; only opencode has one, and only a failing `opencode auth list` counts | no |
-| `unknown` | the CLI was found but `--version` failed or did not answer within 5 seconds, the provider names no CLI, opencode's `opencode auth list` lists no login, or the check has not run yet | yes |
+| `not_installed` | the CLI was not found, its `#!` interpreter (such as `node`) is missing, it could not be started, or its version is older than the provider's `min_version` (opencode: 2.2.3, Cursor: 2026.1) | no |
+| `not_logged_in` | the provider's own login check failed; opencode has one, where only a failing `opencode auth list` counts, and Cursor, where `cursor-agent status` shows no login and no key is set | no |
+| `unknown` | the CLI was found but `--version` failed or did not answer within 5 seconds, the provider names no CLI, opencode's `opencode auth list` lists no login, Cursor has a key but no login or had its headless mode turned off, or the check has not run yet | yes |
 
 `unknown` can be chosen: the check could not tell, and the turn shows whether the CLI works.
 
 The check runs only `<cli> --version`, with a 5-second timeout; for opencode also
 `opencode auth list --standalone --format json`, which lists the connected providers by name
-and never a secret. It makes no network request, runs no agent turn and reads no credentials.
+and never a secret, and for Cursor `cursor-agent status --format json`. It runs no agent turn
+and reads no credentials, and it makes no network request but for Cursor's: when logged in,
+`cursor-agent status` asks Cursor for the account's name, which openfleet does not keep.
 With `--json` (and in the dashboard) an available CLI is also asked for its models: Claude Code
 reads them without a model request, Codex with `codex debug models`, opencode with
 `opencode models` (without fetching its catalogue, and outside any project): the models of
-the providers it has credentials for, plus its free ones. Each process keeps the result for 5 minutes, and `openfleet providers`
+the providers it has credentials for, plus its free ones; Cursor with `cursor-agent models`,
+which asks Cursor's service. Each process keeps the result for 5 minutes, and `openfleet providers`
 always checks again. Each process checks with its own `PATH`: what `openfleet providers` finds
 in a terminal can differ from what the background service sees, and the dashboard shows the
 service's view.
@@ -231,7 +292,7 @@ refuse with it; these errors, like the refusal of a provider that is not availab
 An error that says no provider is available, or that a provider is not, gives each one's
 status and reason. What to do:
 
-1. Install a CLI (Claude Code, Codex or OpenCode, as its own documentation describes) and log
+1. Install a CLI (Claude Code, Codex, OpenCode or Cursor, as its own documentation describes) and log
    in with it in a terminal.
 2. Run `openfleet providers`. It should show the CLI as `available`. If it shows
    `not_installed`, put the CLI's directory on `PATH` or install it into one of the
@@ -369,6 +430,7 @@ protocol in `src/agentd/providers/base.py`. Its self-description is optional:
 | `version_args` | what the check runs | `--version` |
 | `login_args` | a command that exits non-zero when not logged in; offline, never prompting | the login is not checked |
 | `logged_in` | reads the output of `login_args`: `True` logged in, `False` not, a text: none listed but a login it does not list may work (`unknown`, the text its reason), `None` cannot tell | the exit code alone decides |
+| `failure` | why a turn that ended without a result failed, read from the CLI's stderr | the end of the stderr |
 | `reports_cost` | whether its turns report a cost | not said |
 | `role_prompt` | `every_turn` or `first_turn` | not said |
 | `limits` | what it does not support, one phrase each | none listed |

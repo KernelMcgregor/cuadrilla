@@ -9,6 +9,13 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 ### Added
 
+- Cursor (`cursor`) is the fourth supported harness: its CLI, `cursor-agent`, runs an agent's
+  turns headless in Cursor's sandbox and resumes its chat. `openfleet providers` checks its
+  version and login, and says when a team's administrator has turned headless mode off. It
+  reports no cost and no context size. It has not been tried with a signed-in CLI yet; the
+  `grok` CLI that Cursor now points to is not supported
+  ([providers.md](docs/providers.md#cursor-cursor)).
+
 - Open Folder in the desktop app: **File › Open Folder…** (Cmd+O) and a welcome screen with the
   recent folders. A folder's git repository becomes a project by itself, with an offer to run
   `git init` where there is none, and each folder has a window and a panel layout of its own (it

@@ -18,7 +18,8 @@ overrides. Every setting can also be changed in the dashboard's **Models and eff
 
 ### Tiers
 
-Model and effort are configured per tier and per provider (`claude`, `codex`, `opencode`),
+Model and effort are configured per tier and per provider (`claude`, `codex`, `opencode`,
+`cursor`),
 because model names and effort levels differ between providers:
 
 | tier | agents |
@@ -38,7 +39,7 @@ openfleet config set worker --model ""                   # clear the global work
 ```
 
 Effort levels: Claude `low`, `medium`, `high`, `xhigh`, `max`; Codex `low`, `medium`, `high`,
-`xhigh`; OpenCode `low`, `medium`, `high`, `max`.
+`xhigh`; OpenCode `low`, `medium`, `high`, `max`; Cursor `low`, `medium`, `high`, `xhigh`, `max`.
 
 An OpenCode model is `provider/model`, as `opencode models` lists it. The effort becomes the
 model's variant: model `openrouter/openai/gpt-4.1-mini` with effort `high` runs as
@@ -92,7 +93,7 @@ roles' values ([Precedence](#precedence)).
 
 The `advisor` names a model for Claude Code's advisor tool: the agent runs on its own model
 and consults the advisor (normally a stronger model) when it needs a second opinion. openfleet
-passes it to Claude as `--advisor <model>`; Codex and OpenCode have no advisor and ignore it.
+passes it to Claude as `--advisor <model>`; Codex, OpenCode and Cursor have no advisor and ignore it.
 It comes from a task's workflow role, the [per-role settings](#per-role-models-role_models)
 or the role file's `advisor` field (for agents of the role's provider), in that order; the
 tiers name none. Claude Code itself leaves out an advisor that is less capable than the
@@ -794,7 +795,7 @@ A new agent's provider is, first hit wins: `--provider` (or `provider` in `spawn
 (`openfleet project add --provider`, default: the first available provider; changed with
 `openfleet project provider`). An explicit provider must be available here
 (`openfleet providers`). When the role's or the project's is not, the agent runs on the first available one
-in the order `claude`, `codex`, `opencode`, then the providers of `ORCH_PROVIDERS`; the reply and the
+in the order `claude`, `codex`, `opencode`, `cursor`, then the providers of `ORCH_PROVIDERS`; the reply and the
 agent's log say so. The orchestrator agent uses the provider chosen before its first message
 (`openfleet model orchestrator --provider`), else the `provider` of the `orchestrator` role (an
 override in `~/.orchestrator/roles/orchestrator.md`), else the first available one; it is fixed
@@ -807,7 +808,8 @@ availability check: [providers.md](providers.md).
 Claude agents run with `--permission-mode auto`, Codex agents in the `workspace-write`
 sandbox. OpenCode agents run in its `default` mode: a request that would ask for approval is
 rejected and the turn goes on; `auto` (`opencode run --auto`) approves such requests instead.
-OpenCode has no sandbox: only its own tools are held back, by the loadout's rules.
+OpenCode has no sandbox: only its own tools are held back, by the loadout's rules. Cursor agents
+run in its sandbox (`default`), or without it and with every request approved (`force`).
 `openfleet spawn --permission <mode>` sets another mode for one agent.
 
 A new agent CLI can be added by implementing the `Provider` protocol
@@ -879,6 +881,7 @@ an agent included, can start a process this way, as they could with the project'
 | `ORCH_AGENT_ID` | set by the runner for every command of an agent's turn: its own agent id. A `openfleet` command run there acts as that agent ([capabilities.md](capabilities.md#giving-capabilities-from-agents)) |
 | `ORCH_TURN_HOME` | set by the runner for an agent's turn: the home of the instance it belongs to. A process with it that works on another home shows no desktop notification |
 | `CODEX_HOME` | read for Codex rollout files and `config.toml` (Codex's own variable) |
+| `CURSOR_CONFIG_DIR`, `CURSOR_DATA_DIR` | where Cursor's CLI finds its settings and chats, and its data (Cursor's own variables); passed on to turns and to the `orch` MCP server of leads |
 | `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `OPENCODE_DB` | where opencode finds its config, its data and its database (opencode's own variables); passed on to turns and to the `orch` MCP server of leads |
 | `PYWEBVIEW_GUI` | the pywebview backend of `openfleet app` on Linux (pywebview's own variable; default Qt) |
 
@@ -908,7 +911,7 @@ The main files under `~/.orchestrator/` (or `$ORCH_HOME`):
 | `run/page-notifier` | touched by a dashboard page that shows notifications |
 | `run/app-notifier`, `run/app-notifier.json` | the open native window's pid, start time and notification state |
 | `run/app-notify.json` | the launcher's app that may post notifications |
-| `run/private/` | readable by you only (0700): a turn's MCP configuration while it runs; OpenCode's files per agent (`agents/<agent-id>/`: the role prompt, the moved config home, the shell wrapper), removed with the agent; the directory `opencode models` runs in |
+| `run/private/` | readable by you only (0700): a turn's MCP configuration while it runs; OpenCode's files per agent (`agents/<agent-id>/`: the role prompt, the moved config home, the shell wrapper) and Cursor's (its configuration folder), removed with the agent; the directory `opencode models` runs in |
 | `run/notices/` | notices the busy database did not take yet (recorded by the next helper or poll) |
 | `logs/notices.log` | one line per step of each notification (see `openfleet notices`) |
 | `run/app-profile/` | the browser profile of `openfleet app` in Chromium app mode |

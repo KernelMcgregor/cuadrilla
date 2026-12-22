@@ -1454,7 +1454,8 @@ def spawn(
     permission: Annotated[
         str | None,
         typer.Option(
-            help="Claude permission mode / Codex sandbox mode / opencode: default or auto."
+            help="Claude permission mode / Codex sandbox mode / opencode: default or auto /"
+            " Cursor: default or force."
         ),
     ] = None,
     granted: Annotated[
@@ -1995,9 +1996,10 @@ def list_providers(
 
     Each one is looked for on PATH and in the usual install locations, and asked its
     version (with `--json` also its models, as the dashboard lists them), and the login of
-    a provider with an offline check (opencode): no agent turn is run. `*` marks the provider a new project gets: the first
-    available one. CAPABILITIES: the ones it carries (`{cli} capabilities`). When one is not installed, a line below the table says what to do after
-    installing it (not with `--json`)."""
+    a provider with a check for it (opencode, Cursor): no agent turn is run. `*` marks the
+    provider a new project gets: the first available one. CAPABILITIES: the ones it
+    carries (`{cli} capabilities`). When one is not installed, a line below the table says
+    what to do after installing it (not with `--json`)."""
     found = orch().provider_list(refresh=True, models=as_json)
     if as_json:
         typer.echo(json.dumps(found, indent=2))

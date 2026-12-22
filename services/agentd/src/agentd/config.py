@@ -127,7 +127,8 @@ AGENT_FILES_DIR = "agents"
 
 def agent_files_dir(agent_id: str) -> Path:
     """Files a provider keeps for one agent from turn to turn, at paths that do not change
-    (opencode: the role prompt and its moved configuration home). Removed when the agent is
+    (opencode: the role prompt and its moved configuration home; Cursor: its configuration
+    folder). Removed when the agent is
     deleted. The path only: nothing is created here."""
     return runtime_dir() / PRIVATE_DIR / AGENT_FILES_DIR / agent_id
 

@@ -38,7 +38,7 @@ If a request conflicts with the spec, stop and ask. If a decision changes the sp
 
 ## The codebase (started from Spartito)
 
-The service, `services/agentd`, runs Claude Code, Codex and OpenCode agents headless and in
+The service, `services/agentd`, runs Claude Code, Codex, OpenCode and Cursor agents headless and in
 parallel, each in its own git worktree, steered through one orchestrator agent from a web
 dashboard or the command line. The command is `openfleet`, and the Python package is `agentd`
 (Python 3.14, uv). The product's name is `config.PROJECT_NAME`; what a rename touches is in
@@ -53,7 +53,7 @@ are placeholders for now. `docs/`, `README.md` and `CHANGELOG.md` stay at the ro
 - `src/agentd/`: `cli.py` (the command), `mcp_server.py`, `web/` (dashboard), `gui/`
   (`openfleet app`, menu bar), `service.py` (the `Orchestrator` facade), `core/` (operations
   behind it), `runner.py` (one turn per process), `store.py` (SQLite schema and queries),
-  `providers/` (Claude, Codex, opencode), `roles/` (packaged role prompts).
+  `providers/` (Claude, Codex, opencode, Cursor), `roles/` (packaged role prompts).
 - Layers: interfaces > runner > core > domain > infra. The interfaces use only the facade
   and never the store. Details: `docs/architecture.md`.
 - `tests/`: one `test_<area>.py` per area; `tests/fakeprovider.py` and `tests/fakecli/` stand

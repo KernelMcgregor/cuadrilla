@@ -181,7 +181,7 @@ def test_only_claude_gets_the_advisor(tmp_path: Path) -> None:
 
     assert with_advisor[with_advisor.index("--advisor") + 1] == "opus"
     assert "--advisor" not in get("claude").invocation(ctx).argv
-    for name in ("codex", "opencode"):
+    for name in ("codex", "opencode", "cursor"):
         assert "opus" not in get(name).invocation(advised).argv, name
 
 

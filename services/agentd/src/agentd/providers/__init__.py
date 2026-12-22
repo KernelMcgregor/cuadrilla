@@ -8,10 +8,11 @@ import os
 from .base import Invocation, McpServer, Provider, RunContext
 from .claude import ClaudeProvider
 from .codex import CodexProvider
+from .cursor import CursorProvider
 from .opencode import OpencodeProvider
 
 # The supported harnesses, in the order "the first available one" goes by.
-BUILTIN = (ClaudeProvider, CodexProvider, OpencodeProvider)
+BUILTIN = (ClaudeProvider, CodexProvider, OpencodeProvider, CursorProvider)
 PROVIDERS: dict[str, Provider] = {cls.name: cls() for cls in BUILTIN}
 
 
@@ -27,7 +28,7 @@ _load_plugins()
 
 
 def builtin_labels() -> str:
-    """The supported harnesses as people read them: `Claude Code, Codex and OpenCode`."""
+    """The supported harnesses as people read them: `Claude Code, Codex, OpenCode and Cursor`."""
     labels = [getattr(cls, "label", None) or cls.name for cls in BUILTIN]
     return " and ".join([", ".join(labels[:-1]), labels[-1]] if len(labels) > 1 else labels)
 
