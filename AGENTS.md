@@ -73,11 +73,12 @@ for f in src/agentd/web/static/*.js; do node --check "$f"; done
 ```
 
 For a change in `apps/desktop/`: `pnpm --filter @openfleet/desktop lint` and its Vitest files
-(`pnpm --filter @openfleet/desktop test -- tests/<file>`); the Electron end-to-end tests
-run in CI. Never `pytest -n auto` and never the whole suite locally. To reproduce a CI failure,
-run only the failing tests (`gh run view <id> --log-failed` names them). Add the cheap guards
-when they apply: `tests/test_architecture.py` for imports across layers,
-`tests/test_command_name.py` for help and messages, `tests/test_docs_links.py` for docs.
+(`pnpm --filter @openfleet/desktop exec vitest run --maxWorkers 2 tests/<file>`; `test -- <file>`
+runs them all); the Electron end-to-end tests run in CI. Never `pytest -n auto` and never the
+whole suite locally. To reproduce a CI failure, run only the failing tests
+(`gh run view <id> --log-failed` names them). Add the cheap guards when they apply:
+`tests/test_architecture.py` for imports across layers, `tests/test_command_name.py` for help and
+messages, `tests/test_docs_links.py` for docs.
 Owners working alone may still run `pnpm lint` and `pnpm test` from the root.
 
 ## Rules
