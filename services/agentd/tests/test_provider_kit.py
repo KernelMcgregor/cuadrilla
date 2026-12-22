@@ -296,7 +296,7 @@ def test_the_answers_json_is_taken_out_of_a_code_block(text: str, found: object)
 # -- the providers' attributes ------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("name", ["claude", "codex", "opencode", "cursor"])
+@pytest.mark.parametrize("name", ["claude", "codex", "opencode", "cursor", "gemini"])
 def test_the_provider_attributes_say_what_the_tables_say(name: str) -> None:
     """What the consumers read instead of the tables keyed by name; the attribution texts
     both produce are pinned in test_attribution."""
@@ -304,9 +304,9 @@ def test_the_provider_attributes_say_what_the_tables_say(name: str) -> None:
 
     assert provider.cache_effect == setup.cache_effect(name)
     assert set(provider.config_env) <= set(runner.MCP_PASSED_ENV) & set(autostart.env_names())
-    assert provider.reports_context is (name != "cursor")
+    assert provider.reports_context is (name not in ("cursor", "gemini"))
     assert provider.carries_mcp_servers is (name == "claude")  # capabilities.mcp_capability
-    oldest = {"opencode": (2, 2, 3), "cursor": (2026, 1)}
+    oldest = {"opencode": (2, 2, 3), "cursor": (2026, 1), "gemini": (0, 74)}
     assert getattr(provider, "min_version", None) == oldest.get(name)
 
 

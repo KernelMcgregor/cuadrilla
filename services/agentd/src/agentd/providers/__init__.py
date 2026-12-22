@@ -9,10 +9,11 @@ from .base import Invocation, McpServer, Provider, RunContext
 from .claude import ClaudeProvider
 from .codex import CodexProvider
 from .cursor import CursorProvider
+from .gemini import GeminiProvider
 from .opencode import OpencodeProvider
 
 # The supported harnesses, in the order "the first available one" goes by.
-BUILTIN = (ClaudeProvider, CodexProvider, OpencodeProvider, CursorProvider)
+BUILTIN = (ClaudeProvider, CodexProvider, OpencodeProvider, CursorProvider, GeminiProvider)
 PROVIDERS: dict[str, Provider] = {cls.name: cls() for cls in BUILTIN}
 
 
@@ -27,8 +28,14 @@ def _load_plugins() -> None:
 _load_plugins()
 
 
+def no_effort(name: str, effort: str) -> str:
+    """The refusal of an `effort` that provider `name` does not take."""
+    levels = ", ".join(get(name).efforts)
+    return f"{name} has no effort '{effort}' ({f'use: {levels}' if levels else 'it takes none'})"
+
+
 def builtin_labels() -> str:
-    """The supported harnesses as people read them: `Claude Code, Codex, OpenCode and Cursor`."""
+    """The supported harnesses as people read them: `Claude Code, Codex, ... and Gemini CLI`."""
     labels = [getattr(cls, "label", None) or cls.name for cls in BUILTIN]
     return " and ".join([", ".join(labels[:-1]), labels[-1]] if len(labels) > 1 else labels)
 

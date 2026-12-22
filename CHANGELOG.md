@@ -9,8 +9,14 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 ### Added
 
+- Gemini CLI (`gemini`) is the fifth supported harness: Google's CLI runs an agent's turns
+  headless and resumes its session. `openfleet providers` checks its version and which login is
+  set. Google serves this CLI only to Gemini Code Assist licences and paid API or Vertex AI
+  keys. It reports no cost and no context size, and has not been tried with a signed-in CLI yet
+  ([providers.md](docs/providers.md#gemini-cli-gemini)).
+
 - The full record of every chat: messages, replies, tool uses, test runs and team messages are
-  kept in openfleet's own database, in one shape for Claude Code, Codex, OpenCode and Cursor,
+  kept in openfleet's own database, in one shape for every supported harness,
   until you delete the chat. The JSON API searches a project's chats by text and reads a chat's
   record ([usage](https://github.com/KernelMcgregor/openfleet/blob/main/docs/usage.md)).
 

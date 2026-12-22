@@ -222,7 +222,9 @@ class Provider(Protocol):
     #                                   reads the output of `login_args` too: False: not
     #                                   logged in; a text: none listed, but a login it does
     #                                   not list may work (`unknown`, the text the reason);
-    #                                   None: it cannot tell (login not checked)
+    #                                   None: it cannot tell (login not checked). Without
+    #                                   `login_args` it gets "" and reads the CLI's settings
+    #                                   itself, never a secret
     #   reports_cost: bool | None       whether its turns report a cost; None: not said
     #   role_prompt: str | None         "every_turn" or "first_turn": when it gets the role
     #                                   prompt; None: not said

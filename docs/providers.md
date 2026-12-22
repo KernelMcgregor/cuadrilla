@@ -1,7 +1,7 @@
 # Providers
 
 A *provider* is the coding-agent CLI (the harness) that runs an agent's turns. openfleet
-supports four: Claude Code, Codex, OpenCode and Cursor. It checks which of them this machine can
+supports five: Claude Code, Codex, OpenCode, Cursor and Gemini CLI. It checks which of them this machine can
 start, and new agents and projects get one of those.
 
 - [Supported harnesses](#supported-harnesses)
@@ -10,6 +10,7 @@ start, and new agents and projects get one of those.
   - [OpenCode (`opencode`)](#opencode-opencode)
     - [Connecting DeepSeek, Grok or a local model](#connecting-deepseek-grok-or-a-local-model)
   - [Cursor (`cursor`)](#cursor-cursor)
+  - [Gemini CLI (`gemini`)](#gemini-cli-gemini)
 - [Availability](#availability)
   - [Where the CLI is looked for](#where-the-cli-is-looked-for)
   - [When no provider is available](#when-no-provider-is-available)
@@ -27,8 +28,9 @@ start, and new agents and projects get one of those.
 | Codex | `codex` | `codex` |
 | OpenCode | `opencode` | `opencode` |
 | Cursor | `cursor` | `cursor-agent` |
+| Gemini CLI | `gemini` | `gemini` |
 
-The registry order (`claude`, `codex`, `opencode`, `cursor`, then [other providers](#other-providers)) is the
+The registry order (`claude`, `codex`, `opencode`, `cursor`, `gemini`, then [other providers](#other-providers)) is the
 order in which "the first available one" is chosen. Model and effort are set per provider
 ([configuration.md](configuration.md#model-and-effort)).
 
@@ -237,6 +239,64 @@ What else to know:
 - **The prompt** goes on the command line, as the CLI takes it. One of more than 100,000 bytes,
   or of a single word, goes to its standard input instead.
 
+### Gemini CLI (`gemini`)
+
+Google's coding agent CLI, run as `gemini --output-format stream-json` with the prompt on its
+standard input. The turn, its flags and its events were read from the published package 0.74.1
+(its documentation and source); they have not been tried with a signed-in CLI yet.
+
+| | |
+|---|---|
+| efforts | none |
+| cost | not reported |
+| role prompt | first turn of a conversation |
+| compaction | none: the Compact button and `openfleet compact` refuse a Gemini CLI agent |
+| loadout | none |
+| attribution | the Gemini CLI line, in the first turn |
+| permissions | `default`: edits in the worktree and shell commands are allowed, any other request that would ask for approval is rejected; `yolo`: every request is approved. Neither has a sandbox |
+
+Limits:
+
+- works only with a Gemini Code Assist licence or a paid Gemini API or Vertex AI key
+- reports no cost: budgets do not count its turns
+- takes no effort
+- gets its role prompt and attribution only in the first turn
+- cannot compact: Gemini CLI compresses on its own, and that is not reported
+- does not report the context size
+- asks for an answer schema in the prompt without enforcing it
+- takes no MCP servers added in openfleet (`mcp:<name>`) yet, as Codex; the `orch` server it does
+- of the loadout nothing applies: the user's Gemini settings, GEMINI.md files, MCP servers, extensions and hooks load as in the user's own sessions
+- has no sandbox unless the user's settings turn one on
+- attaches the file that an `@name` in a prompt matches in the worktree
+- does not tell a shell command that failed from one that succeeded
+
+What else to know:
+
+- **Who can use it.** Since 18 June 2026 Google serves this CLI only to Gemini Code Assist
+  Standard and Enterprise licences and to paid Gemini API and Vertex AI keys. Free, Google AI Pro
+  and Google AI Ultra accounts were moved to another CLI, Antigravity CLI (`agy`), which openfleet
+  does not support. Google also says that Gemini CLI is not tuned for Gemini 4 and later models.
+- **Login.** Run `gemini` once and choose one, or set `GEMINI_API_KEY`. The check reads which
+  login your Gemini settings or the environment name, and no secret: a key in the environment is
+  `available`; a key that may be in the keychain or a `.env` file is `available` with
+  `login not checked`; sign-in with Google is `unknown`, because only a turn can tell whether the
+  account has a licence; none at all is `not_logged_in`.
+- **Model.** The models are the ones `gemini models` lists. Without a login, that is the CLI's
+  own list.
+- **Configuration.** Your `~/.gemini` is used as it is and not changed. What a turn adds is in a
+  private file that is the lowest layer of Gemini CLI's settings
+  (`GEMINI_CLI_SYSTEM_DEFAULTS_PATH`) and is removed with the turn; this machine's own system
+  defaults are copied into it. `--skip-trust` trusts the agent's worktree for the turn, so the
+  project's `.gemini` settings, hooks and MCP servers load.
+- **Shell commands** are allowed by a policy of the lowest priority among your own: a rule in
+  your `~/.gemini/policies` wins over it.
+- **The `orch` MCP server** is in that file too, with only the agent's own tools. If your Gemini
+  settings turn on its sandbox, the server runs inside it and may not reach openfleet's files.
+- **Test runs in the chat's record.** Gemini CLI reports a shell command as done whatever its
+  exit code, so the record leaves the outcome open unless the output says that it failed.
+- **Sessions** are kept with your own, per folder. `openfleet attach` opens one with
+  `gemini --resume <id>`.
+
 More on these: [agents.md](agents.md#context-and-compaction),
 [architecture.md](architecture.md#platform-support-and-limitations).
 `openfleet providers --json` lists the same limits for each provider.
@@ -268,9 +328,9 @@ chosen as one list ([usage.md](usage.md)).
 | status | meaning | can be chosen |
 |---|---|---|
 | `available` | the CLI was found and answered `--version` | yes |
-| `not_installed` | the CLI was not found, its `#!` interpreter (such as `node`) is missing, it could not be started, or its version is older than the provider's `min_version` (opencode: 2.2.3, Cursor: 2026.1) | no |
-| `not_logged_in` | the provider's own login check failed; opencode has one, where only a failing `opencode auth list` counts, and Cursor, where `cursor-agent status` shows no login and no key is set | no |
-| `unknown` | the CLI was found but `--version` failed or did not answer within 5 seconds, the provider names no CLI, opencode's `opencode auth list` lists no login, Cursor has a key but no login or had its headless mode turned off, or the check has not run yet | yes |
+| `not_installed` | the CLI was not found, its `#!` interpreter (such as `node`) is missing, it could not be started, or its version is older than the provider's `min_version` (opencode: 2.2.3, Cursor: 2026.1, Gemini CLI: 0.74) | no |
+| `not_logged_in` | the provider's own login check failed; opencode has one, where only a failing `opencode auth list` counts, and Cursor, where `cursor-agent status` shows no login and no key is set, and Gemini CLI, where neither its settings nor the environment name a login | no |
+| `unknown` | the CLI was found but `--version` failed or did not answer within 5 seconds, the provider names no CLI, opencode's `opencode auth list` lists no login, Cursor has a key but no login or had its headless mode turned off, Gemini CLI is set to sign in with Google, or the check has not run yet | yes |
 
 `unknown` can be chosen: the check could not tell, and the turn shows whether the CLI works.
 
@@ -278,12 +338,14 @@ The check runs only `<cli> --version`, with a 5-second timeout; for opencode als
 `opencode auth list --standalone --format json`, which lists the connected providers by name
 and never a secret, and for Cursor `cursor-agent status --format json`. It runs no agent turn
 and reads no credentials, and it makes no network request but for Cursor's: when logged in,
-`cursor-agent status` asks Cursor for the account's name, which openfleet does not keep.
+`cursor-agent status` asks Cursor for the account's name, which openfleet does not keep. Gemini
+CLI has no command for it: the check reads which login its `settings.json` names and which of its
+variables are set.
 With `--json` (and in the dashboard) an available CLI is also asked for its models: Claude Code
 reads them without a model request, Codex with `codex debug models`, opencode with
 `opencode models` (without fetching its catalogue, and outside any project): the models of
 the providers it has credentials for, plus its free ones; Cursor with `cursor-agent models`,
-which asks Cursor's service. Each process keeps the availability for 5 minutes, and `openfleet providers`
+which asks Cursor's service; Gemini CLI with `gemini models`, which may refresh its login. Each process keeps the availability for 5 minutes, and `openfleet providers`
 always checks again. It keeps a complete model list until it is asked to check again
 (**Check again**, `?refresh=1`) or ends; an empty or stand-in list is asked for again after
 10 minutes. Each process checks with its own `PATH`: what `openfleet providers` finds
@@ -322,7 +384,7 @@ refuse with it; these errors, like the refusal of a provider that is not availab
 An error that says no provider is available, or that a provider is not, gives each one's
 status and reason. What to do:
 
-1. Install a CLI (Claude Code, Codex, OpenCode or Cursor, as its own documentation describes) and log
+1. Install a CLI (Claude Code, Codex, OpenCode, Cursor or Gemini CLI, as its own documentation describes) and log
    in with it in a terminal.
 2. Run `openfleet providers`. It should show the CLI as `available`. If it shows
    `not_installed`, put the CLI's directory on `PATH` or install it into one of the
@@ -453,6 +515,8 @@ and a line in the chat says so. The agent's log and record go on as before.
 - **Claude Code** answers that it has no such session; the turn then runs again in a new one.
 - **Codex** and **Cursor**: openfleet looks for the session's file before the turn, and for Codex
   reads the CLI's error too.
+- **Gemini CLI**, which also deletes sessions after 30 days by default, stops with an error; the
+  turn then runs again in a new one.
 - **OpenCode** starts a missing session anew, empty and without a word, so openfleet looks for it
   in OpenCode's database before the turn.
 
@@ -473,7 +537,7 @@ protocol in `src/agentd/providers/base.py`. Its self-description is optional:
 | `executable` | the CLI's command name, for the availability check | not checked: `unknown`, which can be chosen |
 | `version_args` | what the check runs | `--version` |
 | `login_args` | a command that exits non-zero when not logged in; offline, never prompting | the login is not checked |
-| `logged_in` | reads the output of `login_args`: `True` logged in, `False` not, a text: none listed but a login it does not list may work (`unknown`, the text its reason), `None` cannot tell | the exit code alone decides |
+| `logged_in` | reads the output of `login_args`: `True` logged in, `False` not, a text: none listed but a login it does not list may work (`unknown`, the text its reason), `None` cannot tell. Without `login_args` it gets an empty text and reads the CLI's settings itself | the exit code alone decides |
 | `failure` | why a turn that ended without a result failed, read from the CLI's stderr | the end of the stderr |
 | `reports_cost` | whether its turns report a cost | not said |
 | `role_prompt` | `every_turn` or `first_turn` | not said |

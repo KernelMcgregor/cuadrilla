@@ -21,8 +21,8 @@ The functions behind each part, with lines: [codebase-map.md](codebase-map.md).
 There is no daemon. `openfleet`, the dashboard and the MCP server write to a SQLite database and
 start one detached runner process (`python -m agentd.runner <run-id>`) per turn. The
 runner waits for dependencies, creates the worktree if needed, runs `claude -p
---output-format stream-json`, `codex exec --json`, `opencode run --format json` or `cursor-agent -p
---output-format stream-json`, and turns the output into uniform events. Every turn is its own process, and the command line, the
+--output-format stream-json`, `codex exec --json`, `opencode run --format json`, `cursor-agent -p
+--output-format stream-json` or `gemini --output-format stream-json`, and turns the output into uniform events. Every turn is its own process, and the command line, the
 dashboard and the MCP server read the same database, so they can be used side by side.
 
 The CLI runs in the runner's process group, but what it starts need not stay there. An
@@ -57,7 +57,8 @@ macOS the background service writes to `logs/web.log`; the window of `openfleet 
 
 Claude agents run with `--permission-mode auto`, Codex agents in the `workspace-write`
 sandbox, opencode agents in its `default` mode (a request that would ask for approval is
-rejected and the turn goes on), Cursor agents in Cursor's sandbox; `openfleet spawn --permission` overrides this per agent.
+rejected and the turn goes on), Cursor agents in Cursor's sandbox, Gemini CLI agents with edits and shell commands allowed
+and no sandbox; `openfleet spawn --permission` overrides this per agent.
 
 Providers implement a small protocol (`providers/base.py`); further providers can be
 registered with `ORCH_PROVIDERS="name=package.module:Class"`. Details:
@@ -65,7 +66,7 @@ registered with `ORCH_PROVIDERS="name=package.module:Class"`. Details:
 
 Which providers can run is checked per process (`core/availability.py`): each CLI is looked
 for on `PATH` and in the usual install directories and asked `--version`, opencode also
-`auth list` and Cursor `status` (`providers/locate.py`), and the result is kept for 5 minutes, not in the database, because
+`auth list` and Cursor `status` (`providers/locate.py`), Gemini CLI's login is read from its settings, and the result is kept for 5 minutes, not in the database, because
 the command line, the service and the MCP servers can each see another `PATH`. New agents and
 projects get an available provider. Details: [providers.md](providers.md).
 
@@ -96,9 +97,13 @@ projects get an available provider. Details: [providers.md](providers.md).
   [providers.md](providers.md#cursor-cursor). The provider was written from the published CLI
   package and has not run with a signed-in CLI yet. It reports neither cost nor context size,
   cannot be compacted, and no loadout key applies to it.
+- **Gemini CLI.** Its limits are listed in its `limits` attribute (`providers/gemini.py`) and in
+  [providers.md](providers.md#gemini-cli-gemini). The provider was written from the published CLI
+  package and has not run with a signed-in CLI yet. It reports neither cost nor context size,
+  takes no effort, cannot be compacted, and no loadout key applies to it. It has no sandbox.
 - **Notifications.** A lead's answer reaches its parent only once the lead and all of its
   agents are idle.
-- **Role prompts.** A Codex or Cursor agent receives its role prompt in the first turn of its session
+- **Role prompts.** A Codex, Cursor or Gemini CLI agent receives its role prompt in the first turn of its session
   and keeps that version; a running `openfleet chat` session keeps the prompt it started with.
   Headless Claude and OpenCode agents receive the current role prompt with every turn.
 - **Upgrades.** A running `openfleet web` keeps the code it was started with; restart it after an
@@ -174,7 +179,7 @@ services/agentd/src/agentd/
   runner.py        one turn in its own detached process
   store.py         SQLite (WAL): the only shared state
   providers/       __init__.py (the registry, `BUILTIN`), base.py (protocol), claude.py,
-                   codex.py, opencode.py, cursor.py, locate.py (finding a CLI, the `--version`
+                   codex.py, opencode.py, cursor.py, gemini.py, locate.py (finding a CLI, the `--version`
                    and login checks),
                    kit.py (building blocks the providers share)
   notify.py        notification turns to parents
