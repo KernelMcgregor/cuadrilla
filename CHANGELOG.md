@@ -9,6 +9,16 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 ### Added
 
+- Any folder opens, with or without Git. In a folder without Git each chat works on a copy of it
+  (instant where the disk can share the blocks), without what `.gitignore` files exclude,
+  packages and caches, and files over 100 MB; the chat says what was left out. Snapshots are taken
+  before and after each change, so a file can be put back as it was. The folder itself changes
+  only when a chat's changes are applied to it, and never over a change of yours without asking.
+  Initializing Git turns the chats' copies into worktrees with branches. Snapshots, undo, apply
+  and initialize are in the JSON API, for the desktop app's coming screens; the app hides Graph
+  and Pull request in such a folder
+  ([concepts.md](docs/concepts.md#folders-without-git)).
+
 - Issues from several places at once, for the desktop app's coming Issues view and board: the
   repository's GitHub issues, with their status in a GitHub Project if you choose one, and the
   project's own, one Markdown file each in `.agents/issues/`. A status changed in the app shows at

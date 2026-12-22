@@ -181,7 +181,7 @@ On the old machine:
 2. Stop everything that writes to the home: `cuadrilla service uninstall` and
    `cuadrilla app uninstall`, if you have installed them.
 3. `cuadrilla state backup --logs`: a checked copy to fall back on.
-4. Copy the whole home directory (with `worktrees/`, the only place of uncommitted work, and
+4. Copy the whole home directory (with `worktrees/`, the only place of uncommitted work, `snapshots/`, and
    `orch.db` together with any `orch.db-wal` beside it) and every project repository, each to
    the same absolute path on the new machine, keeping permissions. For agents to continue
    their conversations, copy the provider sessions too (`~/.claude/projects/`,

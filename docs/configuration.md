@@ -954,7 +954,8 @@ The main files under `~/.orchestrator/` (or `$ORCH_HOME`):
 | path | contents |
 |---|---|
 | `orch.db` | the SQLite database: projects, agents, turns, events, settings, budgets, board, decisions, notices |
-| `worktrees/<project>/<agent-id>/` | agents' worktrees |
+| `worktrees/<project>/<agent-id>/` | agents' worktrees, and the chats' copies of a folder without Git |
+| `snapshots/<project>/<agent-id>/` | the snapshots of such a copy ([concepts.md](concepts.md#folders-without-git)) |
 | `workspace/` | the orchestrator's working directory |
 | `roles/`, `loadout.toml` | your roles and loadout overrides |
 | `backups/` | backups made by `cuadrilla state backup` and `restore` ([state.md](state.md)) |

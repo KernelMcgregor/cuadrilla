@@ -183,6 +183,7 @@ services/agentd/src/agentd/
     skill_list.py    a project's skill registry with each skill's usage, for the IDE
     chats.py         a project's chats (its tasks) for the IDE: listing, searching, starting, renaming, archiving,
                      deleting; their states and the idle rule
+    folders.py       folders without Git: a chat's copy, snapshots, undo, apply, Initialize Git
     workflow_editor.py  workflow files for the IDE's editor: listing, checking, saving
     devservers.py    dev servers per worktree: started on demand, stopped with the agent
     ports.py         the servers that run for each chat, and who holds a port
@@ -199,6 +200,7 @@ services/agentd/src/agentd/
                    codex.py, opencode.py, cursor.py, gemini.py, agy.py, grok.py, locate.py (finding a CLI, the `--version`
                    and login checks),
                    kit.py (building blocks the providers share)
+  copies.py        copies of folders without Git and their snapshots, in a private repository
   notify.py        notification turns to parents
   replies.py       results cut to a size budget for agents
   models.py        Project, Agent, Run (one turn), Event

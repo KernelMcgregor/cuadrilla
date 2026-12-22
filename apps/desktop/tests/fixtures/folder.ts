@@ -12,6 +12,5 @@ export function fakeFolder(folder: Folder | null = MY_APP): OpenfleetApi["folder
     recent: async () => [],
     pick: async () => ({ state: "cancelled" }),
     openRecent: async () => ({ state: "cancelled" }),
-    init: async () => ({ state: "cancelled" }),
   };
 }

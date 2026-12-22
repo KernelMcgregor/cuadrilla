@@ -67,7 +67,8 @@ cuadrilla project list
 cuadrilla project rm NAME [--yes|-y]
 ```
 
-- `add` registers the git repository containing `PATH` (default: the current directory). The
+- `add` registers the git repository containing `PATH` (default: the current directory), or, in
+  no repository, the folder itself ([Folders without Git](concepts.md#folders-without-git)). The
   name defaults to the repository's directory name; `--provider` is the default provider for
   the project's agents, and must be available here (default: the first available one,
   [providers.md](providers.md#how-a-provider-is-chosen)). The branch checked out at that
@@ -805,7 +806,7 @@ convenient from scripts:
   leaves out too). A chat is a task: a lead started for it, with its team; the project's
   long-lived lead is not one. Each has its `id` (the lead's), `title`, `state`, `marked_done`,
   `snoozed_until`, `archived`, `lead` (`id`, `provider`, `status`: how its last turn ended),
-  `workflow`, `branch`, `worktree`, `agents` (how many), `ports` (`first` and `last`, `null`
+  `workflow`, `branch`, `worktree`, `copy`, `agents` (how many), `ports` (`first` and `last`, `null`
   until something of the chat needs them), `servers`, `created_at` and `last_activity`.
   `servers` are the ones that run for it ([Ports per chat](configuration.md#ports-per-chat)),
   each with its `port`, `url`, `name` (the program's), `pid`, `started_by` (an agent's id,
@@ -816,7 +817,11 @@ convenient from scripts:
   not. `marked_done` is `null` or `{"at", "how"}` (`manual`: you, `auto`:
   [the idle rule](configuration.md#chats-done-by-themselves-done_after_days)), also while its
   agents still finish. `branch` and `worktree` are `null` until a change needs them, and stay so
-  in a workflow whose workers each have their own.
+  in a workflow whose workers each have their own. In a folder without Git `branch` stays `null`,
+  `worktree` is the chat's copy of the folder, and `copy` tells about it (`null` elsewhere):
+  `folder`, `made_at` (both `null` until the first turn makes it), `left_out` (at most 200, each
+  with its `path`, its `reason`: `ignored`, `large`, `link`, `git` or `unreadable`, and its `size`, set
+  for `large`) and `left_out_total`.
 - `POST /api/projects/<name>/chats` with `{"message": "How does the login work?"}` starts a
   chat, titled from the message. Optional: `"workflow"` (default: the repo's), `"provider"`,
   `"model"` and `"effort"`. The reply has the `chat`, the `run_id` and a `note` (`null`, or a
@@ -840,7 +845,8 @@ convenient from scripts:
     set for a moved file, `added` and `removed` count lines, and `diff` is unified, from its
     first `@@`. `diff` and the counts are `null` when they are not known: a binary file, one
     over 1 MB, or, with a harness that reports only the path, a file outside the working
-    directory, one Git ignores, or the first change of a file in a folder without Git.
+    directory, one Git ignores, or the first change of a file an agent makes in a folder
+    without Git itself (not in a chat's copy of it).
   - `commands` holds the shell commands an agent ran one after another in a turn, even a single
     one: each in `commands` as an entry of its own, of kind `command` or `test` (it runs a test
     suite), with its `exit_code` (`null`: not reported). The `ok` of the whole is `false` when
@@ -887,6 +893,20 @@ convenient from scripts:
   the chat's record, its agents, their worktrees and their local branches are deleted, merged or
   not; remote branches and pull requests stay. Refused while a turn of the chat is queued or
   running.
+- In a [folder without Git](concepts.md#folders-without-git), for its chats' copies:
+  - `GET /api/projects/<name>/chats/<chat id>/snapshots`: `{"snapshots": [...]}`, the latest 200,
+    newest first, each with its `id`, `at`, `label`, `agent` and `run` (`null`: something you
+    did) and `files`, those that differ from the one before.
+  - `POST …/chats/<chat id>/undo` with `{"path": "src/a.py"}` puts one file back as it was when
+    the folder was copied (or last applied to); with `"to": "<snapshot id>"`, as that snapshot
+    has it. The reply has the `path` and `snapshot`, the state before, to undo it with.
+  - `POST …/chats/<chat id>/apply` with `{}` writes the chat's changes to the folder, or only
+    those of `"paths": [...]`: `{"applied": [...], "too_large": [...]}`. When a file changed in
+    the folder since it was copied, the reply is `{"confirm": "…"}`, which files, and nothing is
+    written, until the request is repeated with `"confirm": true`.
+  - `POST /api/projects/<name>/init-git` with `{}` makes the folder a Git repository:
+    `{"project", "branch", "agents", "left_out"}`, `agents` those whose copies became worktrees,
+    `left_out` what was not committed. Refused while a turn of the project is queued or running.
 - `GET /api/ports/<port>`: who holds a port now: `{"port", "holder"}`. `holder` is `null` for a
   free port, else it has the `chat`, its `title` and `project`, `started_by`, and the program's
   `name` and `pid`; `chat` is `null` for a program of no chat.
@@ -920,7 +940,9 @@ convenient from scripts:
   global setting `weekly_limit_usd`.
 - `GET /api/agents/<id>/code/changes`, `…/code/patch?path=<path>`, `…/code/tree` and
   `…/code/file?path=<path>`: the code view (`web/code_api.py`). Besides the Host check, these
-  refuse a request whose `Origin` or `Sec-Fetch-Site` names another site, GET included.
+  refuse a request whose `Origin` or `Sec-Fetch-Site` names another site, GET included. For a copy
+  of a folder without Git the changes are counted from the folder as it was copied; `changes` and
+  `patch` take `?since=<snapshot id>` to count them from a snapshot.
 
 ## Upgrading
 

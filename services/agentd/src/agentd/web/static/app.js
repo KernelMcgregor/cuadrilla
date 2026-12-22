@@ -698,8 +698,8 @@ function renderHeader(agent, setupFreshness = true) {
   syncDetailTabs();
   showDetails();
   // The code view: only for an agent with a worktree of its own (a branch).
-  $('codeButton').hidden = !agent?.branch;
-  if (!agent?.branch && codeShown) toggleCode(false);
+  $('codeButton').hidden = !agent?.branch && !agent?.copy;
+  if (!agent?.branch && !agent?.copy && codeShown) toggleCode(false);
   // The team's messages: for an agent in a team (the Maestro has none), reloaded while open.
   const lead = agent && agent.id !== ORCH ? agent.team_lead : null;
   $('busButton').hidden = !lead;

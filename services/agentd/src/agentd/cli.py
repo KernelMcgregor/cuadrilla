@@ -596,10 +596,10 @@ def service_logs(
 
 @project_app.command("add")
 def project_add(
-    path: Annotated[str, typer.Argument(help="A directory inside the git repository.")] = ".",
-    name: Annotated[
-        str | None, typer.Option(help="Defaults to the repository directory name.")
-    ] = None,
+    path: Annotated[
+        str, typer.Argument(help="A directory inside the git repository, or a folder without Git.")
+    ] = ".",
+    name: Annotated[str | None, typer.Option(help="Defaults to the directory name.")] = None,
     provider: Annotated[
         str | None,
         typer.Option(
@@ -614,9 +614,9 @@ def project_add(
         project = o.add_project(path, name, provider)
     except (OrchestratorError, KeyError) as exc:
         raise fail(exc) from None
+    base = f"base branch: {project.base_branch}" if project.git else "no Git"
     typer.echo(
-        f"added {project.name}  {project.path}  (base branch: {project.base_branch},"
-        f" provider: {project.default_provider})"
+        f"added {project.name}  {project.path}  ({base}, provider: {project.default_provider})"
     )
     if note := o.project_note(project):
         typer.secho(f"note: {note}", fg=typer.colors.YELLOW)

@@ -1,0 +1,204 @@
+"""Folders without Git (spec item 17, ADR 0015): the copy each chat works on, its snapshots, undoing
+and applying its changes, and Initialize Git, after which the folder and its chats are like any
+other's. The copies themselves: copies.py."""
+
+from __future__ import annotations
+
+import contextlib
+import fcntl
+from dataclasses import asdict
+from pathlib import Path
+from typing import Any, Protocol
+
+from .. import config, copies, git, record
+from ..errors import NeedsConfirmation, OrchestratorError
+from ..models import Agent, Project
+from ..store import Store
+
+COPIED = (
+    "Working on a copy of {folder}, which has no Git; the folder changes when you apply the"
+    " chat's changes to it."
+)
+
+
+def context(agent: Agent, project: Project) -> str:
+    """What an agent of a folder without Git is told about where it works."""
+    text = (
+        "This folder has no Git: no commits, branches or pull requests, whatever your role or"
+        " a skill says, and do not run `git init`."
+    )
+    if agent.cwd == project.path:
+        return text
+    text += (
+        f" You work in a copy of `{project.path}`. Change files only in the copy, never in the"
+        " folder itself: the user applies your changes to it."
+    )
+    about = copies.about(copies.of(project.name, agent.id, agent.cwd)) if agent.owns_copy else None
+    if about and (left_out := copies.described(about, 20)):
+        text += f" Not in the copy, and to be read in the folder: {left_out}."
+    return text
+
+
+class Facade(Protocol):
+    """What these functions use of the facade (they are its methods)."""
+
+    store: Store
+
+    def project(self, name: str) -> Project: ...
+
+    def chat_lead(self, project_name: str, chat_id: str) -> Agent: ...
+
+
+def copy_of(store: Store, agent: Agent) -> copies.Copy | None:
+    """The copy the agent works in, its own or a teammate's; None: it works in none."""
+    if agent.project is None:
+        return None
+    owner: Agent | None = agent
+    if not agent.owns_copy:
+        project = store.get_project(agent.project)
+        if project is None or project.git or agent.cwd == project.path:
+            return None
+        team = store.list_agents(agent.project)
+        owner = next((each for each in team if each.owns_copy and each.cwd == agent.cwd), None)
+    return copies.of(agent.project, owner.id, owner.cwd) if owner else None
+
+
+def make_copy(store: Store, agent: Agent, project: Project) -> dict[str, Any]:
+    """Make the agent's copy: of the copy of the agent it starts from (base_ref) when that one
+    is there, else of the folder. Returns copies.about."""
+    copy = copies.of(project.name, agent.id, agent.cwd)
+    start = store.get_agent(agent.base_ref) if agent.base_ref else None
+    source = Path(start.cwd) if start and start.owns_copy and Path(start.cwd).is_dir() else None
+    return copies.make(copy, source or Path(project.path))
+
+
+def view(agent: Agent | None) -> dict[str, Any] | None:
+    """An agent's own copy, as a chat shows it: {folder, made_at, left_out, left_out_total},
+    all null or empty before it is made; None: it has none."""
+    if agent is None or not agent.owns_copy or agent.project is None:
+        return None
+    about = copies.about(copies.of(agent.project, agent.id, agent.cwd))
+    return about or {"folder": None, "made_at": None, "left_out": [], "left_out_total": 0}
+
+
+def _chat_copy(orch: Facade, project_name: str, chat_id: str) -> tuple[Project, Agent, copies.Copy]:
+    project, lead = orch.project(project_name), orch.chat_lead(project_name, chat_id)
+    if not lead.owns_copy:
+        why = "is in a Git repository: use its branch" if project.git else "has no copy of its own"
+        raise OrchestratorError(f"the chat {why}")
+    return project, lead, copies.of(project.name, lead.id, lead.cwd)
+
+
+@contextlib.contextmanager
+def _told() -> Any:
+    """A failure of the copy or of git as an answer to the caller."""
+    try:
+        yield
+    except (copies.CopyError, git.GitError, OSError) as exc:
+        raise OrchestratorError(str(exc)) from None
+
+
+@contextlib.contextmanager
+def _alone(project: Project) -> Any:
+    """One change of the project's folder at a time: an apply or Initialize Git."""
+    locks = config.snapshots_dir(project.name).parent
+    locks.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with open(locks / f".{project.name}.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def chat_snapshots(orch: Facade, project_name: str, chat_id: str) -> list[dict[str, Any]]:
+    """The snapshots of the chat's copy, the newest first: {id, at, label, agent, run, files},
+    `files` those that differ from the one before."""
+    _, _, copy = _chat_copy(orch, project_name, chat_id)
+    with _told():
+        return [asdict(each) for each in copies.snapshots(copy)]
+
+
+def undo_file(
+    orch: Facade, project_name: str, chat_id: str, path: Any, to: Any = None
+) -> dict[str, Any]:
+    """Put one file of the chat's copy back as it is in the folder's copy the changes are
+    counted from, or as the snapshot `to` has it: {path, snapshot}, `snapshot` the state before
+    this, to undo it with."""
+    if not isinstance(path, str) or not path:
+        raise OrchestratorError("'path' is required")
+    if to is not None and not isinstance(to, str):
+        raise OrchestratorError("'to' must be a snapshot's id")
+    _, _, copy = _chat_copy(orch, project_name, chat_id)
+    with _told():
+        return copies.undo(copy, path, to)
+
+
+def apply_chat(
+    orch: Facade, project_name: str, chat_id: str, paths: Any = None, confirm: bool = False
+) -> dict[str, Any]:
+    """Write what the chat changed (only `paths`, when given) to the folder: {applied,
+    too_large}. Files that changed in the folder since they were copied are overwritten only
+    with `confirm`, else NeedsConfirmation names them and nothing is written."""
+    if paths is not None and not (
+        isinstance(paths, list) and paths and all(isinstance(path, str) for path in paths)
+    ):
+        raise OrchestratorError("'paths' must be a list of files")
+    with _alone(orch.project(project_name)), _told():
+        project, lead, copy = _chat_copy(orch, project_name, chat_id)
+        try:
+            done = copies.apply(copy, Path(project.path), paths, confirm)
+        except copies.Conflict as exc:
+            raise NeedsConfirmation(
+                f"changed in {project.name} since this chat copied it, and would be"
+                f" overwritten: {exc}"
+            ) from None
+    if count := len(done["applied"]):
+        text = f"Applied {count} changed file{'' if count == 1 else 's'} to {project.name}."
+        with orch.store.transaction() as conn:
+            record.chat_note(conn, lead.id, text)
+    return done
+
+
+def initialize_git(orch: Facade, project_name: str) -> dict[str, Any]:
+    """Make the project's folder a Git repository, with its files committed, and the copies of
+    its chats worktrees on branches of their own (copies.initialize). A folder that has become
+    a repository by other means is taken as it is, once no chat has a copy. Refused while a
+    turn is queued or running in it. {project, branch, agents: those whose copies became
+    worktrees, left_out: [{path, reason, size}], not committed}."""
+    with _alone(orch.project(project_name)):
+        return _initialize(orch, orch.project(project_name))
+
+
+def _initialize(orch: Facade, project: Project) -> dict[str, Any]:
+    if project.git:
+        raise OrchestratorError(f"{project.name} has Git already")
+    owners = [agent for agent in orch.store.list_agents(project.name) if agent.owns_copy]
+    ids = {agent.id for agent in orch.store.list_agents(project.name)}
+    if busy := sorted({run.agent_id for run in orch.store.active_runs()} & ids):
+        raise OrchestratorError(f"{', '.join(busy)} has a queued or running turn: stop it first")
+    folder = Path(project.path)
+    branches = {agent.id: f"orch/{agent.id}" for agent in owners}
+    owned = {branches[a.id]: copies.of(project.name, a.id, a.cwd) for a in owners}
+    left: list[copies.LeftOut] = []
+    with _told():
+        found = (folder / ".git").exists()
+        if found and (made := [agent.id for agent in owners if owned[branches[agent.id]].made]):
+            raise OrchestratorError(
+                f"{project.name} was made a Git repository by other means, and these chats"
+                f" still have copies from before: {', '.join(made)}. Apply and delete them first"
+            )
+        if found:
+            branch = git.current_branch(folder)
+        else:
+            branch, left = copies.initialize(folder, owned)
+    if not orch.store.set_git(project.name, branch, branches):
+        if not found:
+            copies.revert(folder, owned.values())
+        raise OrchestratorError("an agent started meanwhile: nothing was changed, try again")
+    for copy in owned.values():
+        with contextlib.suppress(OSError):  # its snapshots: the branches hold the work now
+            copies.forget(copy)
+    return {
+        "project": project.name,
+        "branch": branch,
+        "agents": sorted(branches),
+        "left_out": [asdict(each) for each in left],
+    }

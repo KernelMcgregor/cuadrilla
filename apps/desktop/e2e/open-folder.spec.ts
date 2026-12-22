@@ -1,5 +1,5 @@
-// Open Folder on a fresh home, from the app alone: the welcome screen, a folder that isn't in a
-// git repository and `git init`, a second folder in a second window, a folder already open, and
+// Open Folder on a fresh home, from the app alone: the welcome screen, a folder without
+// Git, a second folder in a second window, a folder already open, and
 // each window with its own project. The system's picker is stubbed.
 
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
@@ -24,15 +24,14 @@ test("opens folders from the app alone, one window each", async () => {
     await expect(page.getByRole("heading", { name: "Open a folder to start" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Recent folders" })).toBeHidden();
 
-    // Not a repository: why not, and git init, which opens it here.
+    // Without Git it opens as it is, here, with nothing of Git to see.
     await stubPicker(app, notes);
     await page.getByRole("button", { name: "Open Folder…" }).click();
-    await expect(page.getByRole("alert")).toContainText("notes is not in a git repository.");
-    expect(existsSync(join(notes, ".git"))).toBe(false);
-    await page.getByRole("button", { name: "Run git init" }).click();
     const tasks = page.getByRole("region", { name: "Tasks" });
     await expect(tasks.getByRole("region", { name: "notes" })).toBeVisible({ timeout: 60_000 });
-    expect(existsSync(join(notes, ".git"))).toBe(true);
+    expect(existsSync(join(notes, ".git"))).toBe(false);
+    await expect(page.getByRole("tab", { name: "Session" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Pull request" })).toHaveCount(0);
 
     // A second folder, from the menu, gets a window of its own.
     await stubPicker(app, path);

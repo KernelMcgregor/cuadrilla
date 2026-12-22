@@ -43,6 +43,8 @@ export interface ProjectView {
   name: string;
   path: string;
   base_branch: string;
+  /** False: the folder has no Git. */
+  git?: boolean;
   agents: AgentView[];
 }
 

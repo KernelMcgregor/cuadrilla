@@ -14,6 +14,7 @@ import {
   setActive,
   type Layout,
 } from "../src/renderer/layout/model";
+import type { LiveState } from "../src/renderer/tasks/state";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder, MY_APP } from "./fixtures/folder";
 import { noGit, noIssues } from "./fixtures/git";
@@ -347,6 +348,21 @@ describe("the preview, an add-on", () => {
     await preview.api.open("~/src/my-app/.worktrees/web-1a2b", "http://localhost:3000");
     await renderApp();
     expect(await screen.findByRole("tab", { name: "Preview" })).toBeTruthy();
+  });
+
+  it("hides Graph and Pull request in a folder without Git", async () => {
+    current = live([]);
+    Object.assign((current as LiveState).projects[0], { base_branch: "", git: false });
+    await renderApp();
+    await waitFor(() =>
+      expect(centreTabs()).toEqual([
+        "Session",
+        "Terminal",
+        "Skills",
+        "Workflows",
+        "Plan review",
+      ]),
+    );
   });
 
   it("keeps a hidden panel's place when another moves past it", async () => {

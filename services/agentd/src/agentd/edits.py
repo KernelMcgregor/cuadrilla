@@ -15,7 +15,7 @@ import time
 from dataclasses import replace
 from pathlib import Path
 
-from . import git
+from . import copies, git
 from .models import FileEdit
 
 FILE_LIMIT = 1024 * 1024  # bytes of a file that is compared
@@ -58,10 +58,13 @@ def read(path: str) -> bytes | None:
 
 
 class Files:
-    """The files of an agent's working directory over one turn. Made before the CLI starts. In a
-    folder without Git, or when git fails, a file's content is known from its first edit on."""
+    """The files of an agent's working directory over one turn. Made before the CLI starts. In
+    the copy of a folder without Git (`copy`), what it held is read from the snapshot `taken` as
+    the turn began. In such a folder itself, or when git fails, a file's content is known from its first edit on."""
 
-    def __init__(self, cwd: str | Path) -> None:
+    def __init__(
+        self, cwd: str | Path, copy: copies.Copy | None = None, taken: str | None = None
+    ) -> None:
         self.cwd = os.path.realpath(cwd)
         self.top = self.cwd  # the paths below are relative to it
         self.commit: str | None = None
@@ -69,6 +72,9 @@ class Files:
         self.held: dict[str, bytes | None] = {}  # what a file held last; None: no such file
         self.unknown: set[str] = set()  # the files whose content was not kept
         self.seconds = SECONDS  # left for the comparing of this turn
+        if copy and taken:
+            self.commit, self.env = taken, copy.env
+            return
         try:
             self._begin()
         except git.GitError, OSError, ValueError:

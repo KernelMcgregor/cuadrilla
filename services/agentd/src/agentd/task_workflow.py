@@ -10,7 +10,7 @@ skills. A role file that is already there is kept: an edit to it sticks.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -171,12 +171,18 @@ def commits_refused(store: Store, agent: Agent) -> bool:
     (task_worktrees), their owners included: the lead commits there with `git -C`. An
     agent in a worktree of its own commits there."""
     lead = lead_of(store, agent) if agent.project else None
-    if lead is None or lead == agent:
+    if lead is None or lead == agent or not has_git(store, agent):
         return False
     hosts = {host.cwd for host in task_worktrees(store, lead)}
     if agent.cwd != lead.cwd and agent.cwd not in hosts:
         return False
     return finish_of(store, agent).commits == LEAD_COMMITS
+
+
+def has_git(store: Store, agent: Agent) -> bool:
+    """Whether the agent's project is a Git repository."""
+    project = store.get_project(agent.project) if agent.project else None
+    return project is None or project.git
 
 
 def task_worktrees(store: Store, lead: Agent) -> list[Agent]:
@@ -226,6 +232,9 @@ def brief(store: Store, agent: Agent) -> str:
     if workflow is None:
         return ""
     gates, finish = Gates.of(workflow.gates), Finish.of(workflow.finish)
+    with_git = has_git(store, agent)
+    if not with_git:
+        finish = replace(finish, pr=False)
     questions = (
         "first check your memory, `.knowledge/` and the earlier answers (below, when there"
         " are any), and ask only what they leave open; "
@@ -248,7 +257,10 @@ def brief(store: Store, agent: Agent) -> str:
     else:
         pr = "open it when the work is checked, without asking"
     commits = (
-        lead_commits(store, agent, workflow)
+        "none, this folder has no Git: leave the task's work in your copy of it, and the user"
+        " applies it to the folder"
+        if not with_git
+        else lead_commits(store, agent, workflow)
         if finish.commits == LEAD_COMMITS
         else "each agent commits its own work"
     )
@@ -267,7 +279,7 @@ def brief(store: Store, agent: Agent) -> str:
         f"## Workflow `{workflow.name}`\n"
         f"- Questions before planning: {questions}.\n"
         f"- Plan: {plan}.\n"
-        f"- Team: {team_line(workflow)}.\n"
+        f"- Team: {team_line(workflow, with_git)}.\n"
         f"- Commits: {commits}.\n"
         f"- Pull request: {pr}.\n"
         f"- Knowledge base: {curator}."
@@ -319,7 +331,7 @@ def member_questions(store: Store, agent: Agent, lead: Agent) -> str:
     )
 
 
-def team_line(workflow: workflows.Workflow) -> str:
+def team_line(workflow: workflows.Workflow, with_git: bool = True) -> str:
     """The lead's brief on its `team` limits (check_team enforces them) and worktrees
     (shared_worktree applies them)."""
     limit = workflow.team.get("max_subagents")
@@ -330,7 +342,17 @@ def team_line(workflow: workflows.Workflow) -> str:
     else:
         worker = workflow.roles.get(BASE_ROLE, {}).get("model") or "the worker's model"
         slices = f"no hard-slice worker: every worker runs {worker}"
-    if workflow.team.get("worktrees") == SHARED:
+    if not with_git and workflow.team.get("worktrees") == SHARED:
+        worktrees = (
+            "workers share your copy of the folder, so give them slices whose files do not overlap"
+        )
+    elif not with_git:
+        worktrees = (
+            "each worker gets a copy of your copy of the folder; a reviewer or tester checks one"
+            " with share_worktree_with. Only your own copy is applied to the folder: bring into"
+            " it the changes you keep"
+        )
+    elif workflow.team.get("worktrees") == SHARED:
         worktrees = (
             "workers share the task's worktree: spawn_agent starts each one in it (the first"
             " creates it), so give them slices whose files do not overlap"
