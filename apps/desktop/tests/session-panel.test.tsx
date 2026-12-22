@@ -106,6 +106,7 @@ beforeEach(() => {
     release: noRelease(),
     dictation: fakeDictation().api,
     service: { status: async () => RUNNING, onStatus: () => () => {} },
+    appearance: { load: async () => null, save: async () => {}, onChanged: () => () => {} },
     layout: { load: async () => null, save: async () => {} },
     agentd: {
       call: call as unknown as typeof window.openfleet.agentd.call,

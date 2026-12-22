@@ -1,0 +1,104 @@
+/* The design tokens: the only place colours, fonts, type sizes, radii and shadows are set
+   (tests/design-tokens.test.ts refuses them elsewhere). Each colour has its light and dark value
+   side by side; `color-scheme` picks one, so the theme is one property on the root. The accent,
+   theme, density and text size come from the user's appearance (appearance.ts). */
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 100 800;
+  font-display: swap;
+  src: url("@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2")
+    format("woff2");
+}
+
+:root {
+  color-scheme: light dark;
+
+  /* Surfaces, from the content outwards. */
+  --surface: light-dark(#ffffff, #151517);
+  --surface-side: light-dark(#fafafa, #1a1a1d);
+  --surface-control: light-dark(#ffffff, #1a1a1d);
+  --surface-hover: light-dark(#f4f4f5, #232327);
+  --surface-selected: light-dark(#ebebed, #2e2e33);
+  --line: light-dark(#e4e4e7, #2e2e33);
+  --line-strong: light-dark(#d4d4d8, #3f3f46);
+  --scrim: rgb(0 0 0 / 0.35);
+
+  --text: light-dark(#18181b, #f4f4f5);
+  --text-muted: light-dark(#5f5f68, #a1a1aa);
+
+  /* The accent, already made readable on each theme's surfaces (accent.ts); graphite by default. */
+  --accent-light: #18181b;
+  --accent-dark: #e4e4e7;
+  --on-accent-light: #ffffff;
+  --on-accent-dark: #18181b;
+  --accent: light-dark(var(--accent-light), var(--accent-dark));
+  --on-accent: light-dark(var(--on-accent-light), var(--on-accent-dark));
+
+  /* Colours that mean something. They stay the same whatever the accent. */
+  --working: light-dark(#13763a, #4ade80);
+  --waiting: light-dark(#a94c08, #fbbf24);
+  --review: light-dark(#1d5bdc, #7db0fb);
+  --failed: light-dark(#c81e1e, #f87171);
+  --passed: light-dark(#13763a, #4ade80);
+  --merged: light-dark(#7c3aed, #b79cfb);
+  --on-meaning: light-dark(#ffffff, #18181b);
+  --diff-add: light-dark(#ecfdf3, #14251a);
+  --diff-del: light-dark(#fef2f2, #2c1719);
+
+  /* Type: the text size is the root's font size, and the rest follow it. */
+  --text-size: 13px;
+  --font-ui: system-ui, sans-serif;
+  --font-code: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --text-xs: 0.846rem;
+  --text-sm: 0.923rem;
+  --text-md: 1rem;
+  --text-lg: 1.154rem;
+  --text-xl: 1.308rem;
+  --text-2xl: 1.692rem;
+  --weight-normal: 400;
+  --weight-medium: 500;
+  --weight-strong: 600;
+
+  /* Space: the density stretches or tightens every step. */
+  --density: 1;
+  --space-1: calc(2px * var(--density));
+  --space-2: calc(4px * var(--density));
+  --space-3: calc(6px * var(--density));
+  --space-4: calc(8px * var(--density));
+  --space-5: calc(12px * var(--density));
+  --space-6: calc(16px * var(--density));
+  --space-7: calc(24px * var(--density));
+  --space-8: calc(48px * var(--density));
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-full: 999px;
+
+  --icon-sm: 1.077rem;
+  --icon-md: 1.231rem;
+
+  --shadow-menu: 0 4px 16px rgb(0 0 0 / 0.15);
+  --shadow-dialog: 0 8px 32px rgb(0 0 0 / 0.25);
+
+  font-family: var(--font-ui);
+  font-size: var(--text-size);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+:root[data-density="compact"] {
+  --density: 0.75;
+}
+
+:root[data-density="roomy"] {
+  --density: 1.3;
+}

@@ -5,6 +5,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import type { Folder, OpenResult } from "../../main/folders";
+import { Button } from "../design/Button";
+import { List, ListRow } from "../design/List";
 
 export function Welcome({ statusBar }: { statusBar: ReactNode }) {
   const api = window.openfleet.folder;
@@ -39,9 +41,9 @@ export function Welcome({ statusBar }: { statusBar: ReactNode }) {
       <main className="welcome" aria-busy={opening}>
         <h1>Open a folder to start</h1>
         <p>A folder in a git repository. Your agents work in worktrees of it.</p>
-        <button type="button" onClick={() => void open(api.pick)} disabled={opening}>
+        <Button variant="primary" onClick={() => void open(api.pick)} disabled={opening}>
           Open Folder…
-        </button>
+        </Button>
         {opening && (
           <p role="status">Opening… This waits for the service when it is still starting.</p>
         )}
@@ -58,20 +60,17 @@ export function Welcome({ statusBar }: { statusBar: ReactNode }) {
         {recent.length > 0 && (
           <section aria-labelledby="recent-folders">
             <h2 id="recent-folders">Recent folders</h2>
-            <ul>
+            <List>
               {recent.map(({ path, name }) => (
-                <li key={path}>
-                  <button
-                    type="button"
-                    title={path}
-                    disabled={opening}
-                    onClick={() => void open(() => api.openRecent(path))}
-                  >
-                    {name} <span>{path}</span>
-                  </button>
-                </li>
+                <ListRow
+                  key={path}
+                  title={name}
+                  detail={path}
+                  disabled={opening}
+                  onClick={() => void open(() => api.openRecent(path))}
+                />
               ))}
-            </ul>
+            </List>
           </section>
         )}
       </main>

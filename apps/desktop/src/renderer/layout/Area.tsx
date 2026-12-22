@@ -4,7 +4,9 @@
 
 import type { DragEvent } from "react";
 
-import { Menu, type MenuItem } from "../Menu";
+import { Icon } from "../design/Icon";
+import { Menu, type MenuItem } from "../design/Menu";
+import { Tab, Tabs } from "../design/Tabs";
 import { AREA_IDS, PANEL_IDS, type AreaId, type Layout, type PanelId } from "./model";
 import { PANELS } from "./panels";
 
@@ -102,25 +104,22 @@ export function Area({
         onDragOver={allowDrop}
         onDrop={dropOn(null)}
       >
-        <div className="tabs" role="tablist" aria-label="Centre tabs">
+        <Tabs label="Centre tabs">
           {panels.map((id) => (
-            <button
+            <Tab
               key={id}
-              type="button"
-              role="tab"
               id={`tab-${id}`}
-              aria-selected={id === active}
+              selected={id === active}
               aria-controls="centre-panel"
-              tabIndex={id === active ? 0 : -1}
               onClick={() => actions.activate(id)}
               onDragOver={allowDrop}
               onDrop={dropOn(id)}
               {...dragProps(id)}
             >
               {PANELS[id].title}
-            </button>
+            </Tab>
           ))}
-        </div>
+        </Tabs>
         {active !== null ? (
           <div
             className="tabpanel"
@@ -154,6 +153,7 @@ export function Area({
             <header onDragOver={allowDrop} onDrop={dropOn(id)} {...dragProps(id)}>
               <h2>
                 <button type="button" aria-expanded={open} onClick={() => actions.toggle(id)}>
+                  <Icon name={open ? "expanded" : "collapsed"} size="sm" />
                   {PANELS[id].title}
                 </button>
               </h2>

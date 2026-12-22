@@ -22,6 +22,8 @@ import type { Check, ReviewThread } from "@openfleet/forge";
 
 import type { DiffLine, PullFile, PullView, PullViewResult } from "../../main/pullView";
 import { reviewNumber } from "../../main/task";
+import { CHECKS_TONE } from "../graph/GraphPanel";
+import { Badge, Dot, type Tone } from "../design/Badge";
 import { onSelectAgent, selectedAgent } from "../session/selection";
 import type { AgentView, LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
@@ -30,6 +32,13 @@ import { ReviewDraftPanel } from "./ReviewDraft";
 import { ReviewRequests } from "./ReviewRequests";
 
 const STATE_LABEL = { open: "Open", draft: "Draft", merged: "Merged", closed: "Closed" } as const;
+
+const STATE_TONE = {
+  open: "passed",
+  draft: undefined,
+  merged: "merged",
+  closed: "failed",
+} as const satisfies Record<keyof typeof STATE_LABEL, Tone | undefined>;
 
 const FAILED = new Set(["failure", "cancelled", "timed_out", "action_required"]);
 
@@ -202,9 +211,7 @@ function Pull({
           <span className="number">#{pull.number}</span> {pull.title}
         </h3>
         <p className="pr-meta">
-          <span className="pr-state" data-state={shown}>
-            {STATE_LABEL[shown]}
-          </span>{" "}
+          <Badge tone={STATE_TONE[shown]}>{STATE_LABEL[shown]}</Badge>{" "}
           <code>{pull.sourceBranch}</code> into <code>{pull.targetBranch}</code> by{" "}
           <Author login={pull.author.login} bot={pull.author.isBot} /> on {view.host}
           {view.unresolved !== null && view.unresolved > 0 && (
@@ -369,7 +376,7 @@ function CheckRow({ agentId, check }: { agentId: string; check: Check }) {
 
   return (
     <li className="pr-check">
-      <span className="checks" data-checks={state} />
+      <Dot tone={CHECKS_TONE[state]} />
       <span className="name">{check.name}</span>
       <span className="conclusion">{check.conclusion ?? check.status.replace("_", " ")}</span>
       {state === "failed" && (
@@ -466,8 +473,8 @@ function Thread({ thread, showPath = false }: { thread: ReviewThread; showPath?:
               {line !== undefined && `:${line}`}
             </code>
           )}
-          {thread.resolved && <span className="tag">resolved</span>}
-          {!thread.current && <span className="tag">outdated</span>}
+          {thread.resolved && <Badge>resolved</Badge>}
+          {!thread.current && <Badge>outdated</Badge>}
         </p>
       )}
       {thread.comments.map((comment) => (
@@ -494,7 +501,7 @@ function Author({ login, bot }: { login: string; bot: boolean }) {
   return (
     <span className="author">
       {login}
-      {bot && <span className="bot">bot</span>}
+      {bot && <Badge>bot</Badge>}
     </span>
   );
 }

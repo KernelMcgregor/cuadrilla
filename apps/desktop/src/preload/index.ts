@@ -1,7 +1,8 @@
-// What the UI may ask of the main process: the service's status and its changes, a newer
-// release, the window's folder and opening one, the layout saved for a repo, agentd's routes, live state and an agent's new events, the agents'
-// terminals, a project's graph, pull requests and issues, assigning an issue, a task's pull
-// request, dictation, and the browser preview's tabs.
+// What the UI may ask of the main process: the service's status and its changes, a newer release,
+// the window's folder and opening one, the layout saved for a repo, the appearance, agentd's
+// routes, live state and an agent's new events, the agents' terminals, a project's graph, pull
+// requests and issues, assigning an issue, a task's pull request, dictation, and the browser
+// preview's tabs.
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 
@@ -81,6 +82,18 @@ const api = {
     load: (repo: string): Promise<unknown> => ipcRenderer.invoke("layout:load", repo),
     save: (repo: string, layout: unknown): Promise<void> =>
       ipcRenderer.invoke("layout:save", repo, layout),
+  },
+  appearance: {
+    /** The saved appearance as stored, unchecked (see `parseAppearance`), or null. */
+    load: (): Promise<unknown> => ipcRenderer.invoke("appearance:load"),
+    /** Saves it, and shows it in the app's other windows. */
+    save: (appearance: unknown): Promise<void> => ipcRenderer.invoke("appearance:save", appearance),
+    /** A change made in another window, unchecked; returns how to stop listening. */
+    onChanged(callback: (appearance: unknown) => void): () => void {
+      const listener = (_event: IpcRendererEvent, appearance: unknown) => callback(appearance);
+      ipcRenderer.on("appearance:changed", listener);
+      return () => ipcRenderer.removeListener("appearance:changed", listener);
+    },
   },
   agentd: {
     /** One of the IDE's agentd routes (see `allowed`): its JSON reply, or a thrown error

@@ -178,6 +178,32 @@ first 16 hex characters of the SHA-256 of the repo's key. The file is in the hom
 development run with a temporary home leaves your real layout alone. A missing, damaged or
 older file gives the default layout. The key is the path of the window's folder.
 
+## The design system
+
+The colours, fonts, type sizes, spacing, radii and icons live in one folder,
+`src/renderer/design/`, after the [reviewed mockup](../../docs/design/README.md):
+
+- `tokens.css` sets every value, light and dark side by side (`light-dark()`). Colours are named
+  for their use (`--surface-side`, `--text-muted`) or their meaning (`--working`, `--waiting`,
+  `--review`, `--failed`), and the meanings stay the same whatever the accent.
+- `controls.css` and the components beside it are the controls: `Button`, `IconButton`, `Field`,
+  `Segmented`, `Badge`, `Dot`, `List`, `Tabs`, `Menu`, `Dialog` and `Icon`. A plain `<button>`,
+  `<input>`, `<select>` or `<textarea>` already has the control's look.
+- Everything else, `styles.css` included, only names tokens. `tests/design-tokens.test.ts`
+  refuses a colour, font, type size or radius set anywhere else, and checks that the text and
+  meaning colours keep a contrast of 4.5:1 on every surface.
+
+### Appearance
+
+The palette button in the top bar opens the appearance: theme (light, dark or the system's),
+accent, density (compact, comfortable, roomy) and text size (12 to 15). The accent is graphite, or
+any colour: nine swatches, a hue slider or a hex value. A colour that would not read on the theme
+is shown darker or lighter, with the same hue (`design/accent.ts`).
+
+A change shows at once in every window. The main process keeps it for all folders under
+`<ORCH_HOME>/desktop/appearance/`, as it keeps the layouts; a missing or damaged file gives the
+defaults.
+
 ## The Tasks panel
 
 The Tasks panel (`src/renderer/tasks/`) shows the folder's agents as a tree that follows the
@@ -742,6 +768,9 @@ set and checks that it refuses.
 test suite's fake CLI (`services/agentd/tests/fakecli`), so no real Claude runs. It then
 registers a temporary repo, starts a task from the New task dialog, and watches the lead go from
 running to done in the tree.
+
+`e2e/appearance.spec.ts` picks a theme, an accent and a text size, and checks that they are
+still there after a reload.
 
 `e2e/plan-review.spec.ts` reviews a plan with the same fake CLI. A lead started from New task
 plans first, and the test comments on a line of its plan and sends it back with Keep planning.

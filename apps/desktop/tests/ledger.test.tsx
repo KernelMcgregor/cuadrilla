@@ -83,6 +83,7 @@ beforeEach(() => {
         return () => {};
       },
     },
+    appearance: { load: async () => null, save: async () => {}, onChanged: () => () => {} },
     layout: { load: async () => null, save: async () => {} },
     agentd: {
       watchEvents: () => () => {},

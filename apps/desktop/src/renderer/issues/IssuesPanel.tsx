@@ -11,12 +11,13 @@ import type { IssueDetailResult } from "../../main/assign";
 import { type IssueKey, issueLabel, isTeamKey } from "../../main/issueRules";
 import type { IssuesResult } from "../../main/issues";
 import type { IssueSource } from "../../main/issueSource";
-import { CHECKS } from "../graph/GraphPanel";
+import { Badge, Dot } from "../design/Badge";
+import { CHECKS, CHECKS_TONE } from "../graph/GraphPanel";
 import { useReveal } from "../layout/reveal";
 import { selectAgent } from "../session/selection";
 import { type FromIssue, NewTaskDialog } from "../tasks/NewTaskDialog";
 import type { AgentView } from "../tasks/state";
-import { statusOf } from "../tasks/tree";
+import { statusOf, statusTone } from "../tasks/tree";
 import { useLiveState } from "../tasks/useLiveState";
 import { type Filters, filterRows, type GroupBy, groupRows, type IssueRow, rowsOf } from "./issues";
 
@@ -300,9 +301,7 @@ function IssueItem({
       </div>
       <div className="issue-facts">
         {issue.labels.map((label) => (
-          <span key={label} className="label">
-            {label}
-          </span>
+          <Badge key={label}>{label}</Badge>
         ))}
         {issue.blockedBy !== null && issue.blockedBy.length > 0 && (
           <span className="blocked">
@@ -317,7 +316,7 @@ function IssueItem({
             title={`${task.name} (${statusOf(task)})`}
             onClick={() => open(task)}
           >
-            <span className="dot" data-testid="status" data-status={statusOf(task)} />
+            <Dot tone={statusTone(task)} data-testid="status" data-status={statusOf(task)} />
             {task.name}
           </button>
         )}
@@ -327,7 +326,7 @@ function IssueItem({
             <span className="number" title={pull.title}>
               PR #{pull.number}
             </span>
-            <span className="checks" data-checks={pull.checks} title={CHECKS[pull.checks]} />
+            <Dot tone={CHECKS_TONE[pull.checks]} title={CHECKS[pull.checks]} />
           </span>
         )}
         {task === null && (

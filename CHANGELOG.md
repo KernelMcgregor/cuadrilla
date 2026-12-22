@@ -9,6 +9,11 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 ### Added
 
+- The desktop app has a designed look, light and dark, and you choose how it appears: the palette
+  button in the top bar sets the theme (or follows the system), the accent (graphite, or any
+  colour), the density and the text size
+  ([the app's README](https://github.com/KernelMcgregor/openfleet/blob/main/apps/desktop/README.md#appearance)).
+
 - Chats have states in the JSON API, for the desktop app's coming chat list: working, waiting on
   you, in review (the agents have finished) and done. You mark a chat done, move it back to
   working, snooze it for a week or until a date, or delete it with its worktrees and local

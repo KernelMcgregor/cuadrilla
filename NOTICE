@@ -7,6 +7,12 @@ It is a standalone project, not a fork, and does not track Spartito.
 Spartito is released under the MIT License, Copyright (c) 2026 Spartito contributors.
 Its license text is kept in LICENSE, as the MIT License requires.
 
+Fonts
+
+The desktop app ships JetBrains Mono (https://github.com/JetBrains/JetBrainsMono), SIL Open Font
+License 1.1. Its license text is kept in
+apps/desktop/src/renderer/public/licenses/JetBrainsMono-OFL.txt and ships with the app.
+
 Vendored skill sets
 
 Some skills are copied, unchanged unless their vendor.toml says otherwise, from other projects

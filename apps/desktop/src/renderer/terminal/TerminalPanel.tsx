@@ -10,6 +10,10 @@ import { Terminal } from "@xterm/xterm";
 import { useEffect, useRef, useState } from "react";
 
 import type { TerminalInfo } from "../../main/terminals";
+import { DEFAULT_APPEARANCE, tokenColour, useAppearance, useDark } from "../design/appearance";
+import { Dot } from "../design/Badge";
+import { IconButton } from "../design/Button";
+import { Tab, Tabs } from "../design/Tabs";
 import {
   noteSelection,
   onSelectTerminal,
@@ -51,33 +55,28 @@ export function TerminalPanel() {
   }
   return (
     <div className="terminals">
-      <div className="terminal-tabs" role="tablist" aria-label="Terminals">
+      <Tabs label="Terminals">
         {terminals.map((terminal) => (
-          <div key={terminal.id} className="terminal-tab" data-selected={terminal === shown}>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={terminal === shown}
+          <div key={terminal.id} className="terminal-tab">
+            <Tab
+              selected={terminal === shown}
               onClick={() => selectTerminal(terminal.id)}
               title={terminal.attention ?? undefined}
             >
               {terminal.title}
               {terminal.attention !== null && (
-                <span className="attention" aria-label="Needs attention" />
+                <Dot tone="waiting" role="img" aria-label="Needs attention" />
               )}
               {terminal.exited && <span className="exited"> (exited)</span>}
-            </button>
-            <button
-              type="button"
-              className="close"
-              aria-label={`Close the terminal of ${terminal.title}`}
+            </Tab>
+            <IconButton
+              icon="close"
+              label={`Close the terminal of ${terminal.title}`}
               onClick={() => void window.openfleet.terminal.close(terminal.id)}
-            >
-              ×
-            </button>
+            />
           </div>
         ))}
-      </div>
+      </Tabs>
       <Toolbar key={`bar-${shown.id}`} terminal={shown} />
       <TerminalView key={shown.id} id={shown.id} />
     </div>
@@ -130,14 +129,41 @@ function Toolbar({ terminal }: { terminal: TerminalInfo }) {
   );
 }
 
+/** xterm.js draws outside CSS: it is given the tokens' values. */
+function look() {
+  const root = getComputedStyle(document.documentElement);
+  const text = tokenColour("--text");
+  return {
+    fontFamily: root.getPropertyValue("--font-code").trim() || "monospace",
+    fontSize: parseFloat(root.fontSize) || DEFAULT_APPEARANCE.textSize,
+    theme: {
+      background: tokenColour("--surface"),
+      foreground: text,
+      cursor: text,
+      cursorAccent: tokenColour("--surface"),
+      selectionBackground: tokenColour("--surface-selected"),
+    },
+  };
+}
+
 /** One terminal in xterm.js: what it showed so far, then what comes; keys go to its shell. */
 function TerminalView({ id }: { id: string }) {
   const host = useRef<HTMLDivElement>(null);
+  const view = useRef<{ term: Terminal; fit: FitAddon } | null>(null);
+  const appearance = useAppearance();
+  const dark = useDark();
 
   useEffect(() => {
     const api = window.openfleet.terminal;
-    const term = new Terminal({ cursorBlink: true, fontSize: 13, scrollback: 5000 });
+    const term = new Terminal({
+      cursorBlink: true,
+      scrollback: 5000,
+      // The 16 ANSI colours are made for a dark background: on a light one they get darker.
+      minimumContrastRatio: 4.5,
+      ...look(),
+    });
     const fit = new FitAddon();
+    view.current = { term, fit };
     term.loadAddon(fit);
     term.open(host.current!);
     // Output pushed before the scrollback arrives is part of it: main appends each chunk to the
@@ -177,8 +203,19 @@ function TerminalView({ id }: { id: string }) {
       sized.dispose();
       selecting.dispose();
       term.dispose();
+      view.current = null;
     };
   }, [id]);
+
+  useEffect(() => {
+    if (view.current === null) return;
+    Object.assign(view.current.term.options, look());
+    try {
+      view.current.fit.fit(); // another text size fits other columns
+    } catch {
+      // Not laid out yet.
+    }
+  }, [appearance, dark]);
 
   return <div className="terminal-view" data-testid="terminal-view" ref={host} />;
 }

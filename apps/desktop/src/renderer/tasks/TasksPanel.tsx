@@ -5,12 +5,14 @@
 import { useState, type FormEvent } from "react";
 
 import { useReveal } from "../layout/reveal";
-import { Menu } from "../Menu";
+import { Badge, Dot } from "../design/Badge";
+import { Button } from "../design/Button";
+import { Menu } from "../design/Menu";
 import { selectAgent } from "../session/selection";
 import { openTerminal, takeOverAgent } from "../terminal/selection";
 import { NewTaskDialog } from "./NewTaskDialog";
 import type { AgentView, LiveState, ProviderView } from "./state";
-import { agentTree, contextLabel, statusOf, waitingOnYou } from "./tree";
+import { agentTree, contextLabel, statusOf, statusTone, waitingOnYou } from "./tree";
 import { useLiveState } from "./useLiveState";
 
 const agentPath = (agent: AgentView, action: string) =>
@@ -23,9 +25,9 @@ export function TasksPanel() {
   return (
     <div className="tasks" data-stale={!running}>
       <div className="tasks-bar">
-        <button type="button" onClick={() => setCreating(true)} disabled={!running}>
+        <Button variant="primary" onClick={() => setCreating(true)} disabled={!running}>
           New task
-        </button>
+        </Button>
       </div>
       {creating && (
         <NewTaskDialog state={state} starts={starts} onClose={() => setCreating(false)} />
@@ -134,18 +136,16 @@ function AgentRow({
       style={{ paddingLeft: `${4 + depth * 16}px` }}
     >
       <div className="line">
-        <span className="dot" data-testid="status" data-status={status} title={status} />
+        <Dot tone={statusTone(agent)} data-testid="status" data-status={status} title={status} />
         <button type="button" className="name" id={nameId} onClick={openSession}>
           {agent.name}
         </button>
         <span className="role">{agent.role}</span>
         {agent.model !== null && <span className="model">{agent.model}</span>}
         {context !== null && <span className="context">{context}</span>}
-        {waiting && <span className="badge">Waiting on you</span>}
+        {waiting && <Badge tone="waiting">Waiting on you</Badge>}
         {agent.paused_by_user && (
-          <span className="badge" title="Its turns wait until it is handed back">
-            Taken over
-          </span>
+          <Badge title="Its turns wait until it is handed back">Taken over</Badge>
         )}
         <Menu
           label={`Actions for ${agent.name}`}

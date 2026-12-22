@@ -7,6 +7,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 
 import type { DictationSetup, Engine } from "../../main/dictation";
+import { Button } from "../design/Button";
+import { Icon } from "../design/Icon";
 import { startCapture, type Capture } from "./capture";
 
 /** Held at least this long, the button talks while held; shorter, it is a tap. */
@@ -188,7 +190,7 @@ export function Dictation({
           else dictation.stop();
         }}
       >
-        <MicIcon />
+        <Icon name="mic" />
       </button>
       {dictation.settingsOpen && (
         <Settings
@@ -202,9 +204,9 @@ export function Dictation({
       {dictation.error !== null && !dictation.settingsOpen && (
         <span className="error" role="alert">
           {dictation.error}{" "}
-          <button type="button" className="link" onClick={() => dictation.setSettingsOpen(true)}>
+          <Button variant="link" onClick={() => dictation.setSettingsOpen(true)}>
             Dictation settings
-          </button>
+          </Button>
         </span>
       )}
     </span>
@@ -380,14 +382,5 @@ function Settings({ onReady, onCancel }: { onReady(): void; onCancel(): void }) 
         </span>
       )}
     </span>
-  );
-}
-
-function MicIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5">
-      <rect x="5.5" y="1.5" width="5" height="8.5" rx="2.5" />
-      <path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2.5" strokeLinecap="round" />
-    </svg>
   );
 }

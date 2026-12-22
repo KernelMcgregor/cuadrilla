@@ -156,7 +156,7 @@ describe("NewTaskDialog", () => {
     const start = within(dialog).getByRole("button", { name: "Start task" });
     start.focus();
     await user.tab();
-    expect(document.activeElement).toBe(within(dialog).getByLabelText("Project"));
+    expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Close" }));
     await user.tab({ shift: true });
     expect(document.activeElement).toBe(start);
   });

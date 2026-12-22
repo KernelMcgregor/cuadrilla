@@ -6,6 +6,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { Badge } from "../design/Badge";
 import { asEntries, memoryPath, type MemoryEntry } from "../memory/memory";
 import type { LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
@@ -274,7 +275,7 @@ function Bus({
     <li className="bus" data-mode={message.mode}>
       <span className="when">
         {sent ? `To ${other}` : `From ${other}`} · {clock(message.created_at)}
-        {message.mode === "blocking" && <span className="badge">Blocking</span>}
+        {message.mode === "blocking" && <Badge tone="waiting">Blocking</Badge>}
         {state !== null && <span className="note">{state}</span>}
       </span>
       <div className="body">{message.body}</div>

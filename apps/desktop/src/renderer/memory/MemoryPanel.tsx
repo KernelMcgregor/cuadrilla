@@ -4,6 +4,8 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
+import { Badge } from "../design/Badge";
+import { Button } from "../design/Button";
 import { useLiveState } from "../tasks/useLiveState";
 import {
   asEntries,
@@ -181,14 +183,14 @@ function MemoryCard({ entry, project, onChanged }: CardProps) {
     >
       <header>
         <h3>{entry.title}</h3>
-        <span className="tag">{entry.type}</span>
-        <span className="tag">{entry.scope}</span>
+        <Badge>{entry.type}</Badge>
+        <Badge>{entry.scope}</Badge>
         {entry.flags.map((flag) => {
           const [label, title] = FLAGS[flag] ?? [flag, flag];
           return (
-            <span key={flag} className="flag" data-flag={flag} title={title}>
+            <Badge key={flag} tone={flag === "conflict" ? "failed" : "waiting"} title={title}>
               {label}
-            </span>
+            </Badge>
           );
         })}
       </header>
@@ -342,9 +344,9 @@ function EditForm({ entry, busy, onCancel, onSave }: EditProps) {
         <input {...field("expires")} placeholder="YYYY-MM-DD" pattern="\d{4}-\d{2}-\d{2}" />
       </label>
       <div className="actions">
-        <button type="submit" disabled={busy}>
+        <Button variant="primary" type="submit" disabled={busy}>
           Save
-        </button>
+        </Button>
         <button type="button" onClick={onCancel}>
           Cancel
         </button>
