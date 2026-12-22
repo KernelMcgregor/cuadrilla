@@ -1,8 +1,9 @@
-// The Issues view (ADR 0013, ADR 0015): one list of the issues of every source the folder's
-// trackers keep (src/main/trackers.ts), GitHub, Linear and the local ones, each row marked with
-// its source. Open, With a chat or Closed, and a tick per source, choose what shows. Picking an
-// issue shows its detail: Start a chat opens New chat with the issue attached (and Debug for a
-// bug), and Open chat the chat already working on it. Read again whenever the trackers change.
+// The Issues view (ADR 0013, ADR 0015): the issues of every source the folder's trackers keep
+// (src/main/trackers.ts), GitHub, Linear and the local ones, each marked with its source, as a
+// list or as a board (BoardView.tsx). In the list, Open, With a chat or Closed choose what shows; a
+// tick per source does in both. Picking an issue shows its detail: Start a chat opens New chat
+// with the issue attached (and Debug for a bug), Open chat the chat already working on it, and
+// Column moves it on the board. Read again whenever the trackers change.
 
 import type { TrackerKind } from "@openfleet/forge";
 import { type FormEvent, useEffect, useState } from "react";
@@ -17,6 +18,9 @@ import { List, ListRow } from "../design/List";
 import { Segmented } from "../design/Segmented";
 import { useReveal } from "../layout/reveal";
 import { selectAgent } from "../session/selection";
+import { type View, VIEWS } from "./board";
+import { Board, LiveList } from "./BoardView";
+import { BoardColumns } from "./BoardColumns";
 import {
   filterRows,
   issueId,
@@ -38,6 +42,8 @@ export function IssuesPanel({
   const [show, setShow] = useState<Show>("open");
   const [hidden, setHidden] = useState<TrackerKind[]>([]);
   const [picked, setPicked] = useState<string | null>(null);
+  const [view, setView] = useState<View>("list");
+  const [editing, setEditing] = useState(false);
 
   useEffect(() => {
     let current = true;
@@ -72,20 +78,31 @@ export function IssuesPanel({
   }
 
   const rows = rowsOf(tracked.issues, tracked.links);
-  const shown = filterRows(rows, show, hidden);
+  const shown =
+    view === "board"
+      ? rows.filter(({ issue }) => !hidden.includes(issue.source))
+      : filterRows(rows, show, hidden);
   const chosen = rows.find((row) => issueId(row.issue) === picked) ?? null;
   const counts = new Map<TrackerKind, number>();
   for (const { issue } of rows) counts.set(issue.source, (counts.get(issue.source) ?? 0) + 1);
 
   return (
-    <div className="issues">
+    <div className="issues" data-view={view}>
       <aside className="issues-side" aria-label="Issue sources">
         <Segmented
-          label="Show"
-          options={SHOWS}
-          value={show}
-          onChange={(value) => setShow(value)}
+          label="View"
+          options={VIEWS}
+          value={view}
+          onChange={(value: View) => setView(value)}
         />
+        {view === "list" && (
+          <Segmented
+            label="Show"
+            options={SHOWS}
+            value={show}
+            onChange={(value) => setShow(value)}
+          />
+        )}
         <ul className="issue-sources" aria-label="Sources">
           {tracked.sources.map((source) => (
             <li key={source.source}>
@@ -115,6 +132,14 @@ export function IssuesPanel({
           label="Read the issues again"
           onClick={() => void window.openfleet.issues.refresh().catch(() => {})}
         />
+        {view === "board" && (
+          <>
+            <Button variant="ghost" onClick={() => setEditing(true)}>
+              Columns and statuses…
+            </Button>
+            <LiveList moves={tracked.moves} />
+          </>
+        )}
       </aside>
       <section className="issues-list" aria-label="Issues">
         {error !== null && (
@@ -122,7 +147,14 @@ export function IssuesPanel({
             {error}
           </p>
         )}
-        {shown.length === 0 ? (
+        {view === "board" ? (
+          <Board
+            rows={shown}
+            columns={tracked.columns}
+            picked={picked}
+            onPick={setPicked}
+          />
+        ) : shown.length === 0 ? (
           <p className="placeholder">
             {rows.length === 0 ? "No issues yet." : "No issues match the filters."}
           </p>
@@ -141,11 +173,14 @@ export function IssuesPanel({
       </section>
       {chosen !== null && (
         <IssueDetail
+          key={picked}
           row={chosen}
+          columns={tracked.columns}
           onClose={() => setPicked(null)}
           onStartChat={() => onStartChat(chosen.issue, workflowFor(chosen.issue))}
         />
       )}
+      {editing && <BoardColumns sources={tracked.sources} onClose={() => setEditing(false)} />}
     </div>
   );
 }
@@ -185,14 +220,17 @@ function IssueItem({
 
 function IssueDetail({
   row,
+  columns,
   onClose,
   onStartChat,
 }: {
   row: IssueRow;
+  columns: string[];
   onClose(): void;
   onStartChat(): void;
 }) {
   const reveal = useReveal();
+  const [moveError, setMoveError] = useState<string | null>(null);
   const { issue, chats } = row;
   const label = issueLabel(issue.key);
   const chat = chats.at(-1);
@@ -221,6 +259,31 @@ function IssueDetail({
             <Badge key={name}>{name}</Badge>
           ))}
         </p>
+      )}
+      {columns.length > 0 && (
+        <Field label="Column" error={moveError}>
+          <select
+            value={issue.column ?? ""}
+            onChange={(event) => {
+              const column = event.target.value;
+              setMoveError(null);
+              window.openfleet.issues
+                .moveTo(issue.source, issue.key, column)
+                .catch((failure: unknown) => setMoveError(problem(failure)));
+            }}
+          >
+            {(issue.column ?? null) === null && (
+              <option value="" disabled>
+                Unmapped
+              </option>
+            )}
+            {columns.map((column) => (
+              <option key={column} value={column}>
+                {column}
+              </option>
+            ))}
+          </select>
+        </Field>
       )}
       <div className="issue-actions">
         <Button variant="primary" onClick={onStartChat}>
