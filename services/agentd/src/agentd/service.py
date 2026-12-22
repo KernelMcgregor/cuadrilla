@@ -20,6 +20,7 @@ from .core import (
     costs,
     delivery,
     dispatch,
+    folders,
     grants,
     inbox,
     launcher,
@@ -76,12 +77,18 @@ class Orchestrator:
     def add_project(
         self, path: str, name: str | None = None, default_provider: str | None = None
     ) -> Project:
-        """Register a repository. `default_provider` must be usable here; None: the first
+        """Register a folder: the repository it is in, or, without Git, the folder itself
+        (core/folders.py). `default_provider` must be usable here; None: the first
         usable one (with none usable, the first supported one; project_note says so)."""
+        folder = Path(path).expanduser().resolve()
+        if not folder.is_dir():
+            raise OrchestratorError(f"{path} is not a folder")
         try:
-            root = git.repo_root(Path(path).expanduser().resolve())
-        except git.GitError, FileNotFoundError, NotADirectoryError:
-            raise OrchestratorError(f"{path} is not inside a git repository") from None
+            root = git.repository_of(folder)
+            base_branch = git.current_branch(root) if root else ""
+        except git.GitError as exc:
+            raise OrchestratorError(str(exc)) from None
+        root = root or folder
         name = slug(name or root.name)
         if self.store.get_project(name):
             raise OrchestratorError(f"project '{name}' already exists")
@@ -89,13 +96,18 @@ class Orchestrator:
             chosen = availability.choose(default_provider).provider
         except availability.NoneUsable:  # registering needs no CLI; its agents do
             chosen = next(iter(providers.PROVIDERS))
-        project = Project(name, str(root), git.current_branch(root), chosen)
+        project = Project(name, str(root), base_branch, chosen)
         return self.store.add_project(project)
 
     def project_note(self, project: Project) -> str | None:
         """What a person should know about a project right after registering it."""
         notes = [availability.default_note(project.default_provider)]
-        if not git.has_commits(project.path):
+        if not project.git:
+            notes.append(
+                "This folder has no Git: each chat works on a copy of it, and you apply its"
+                " changes to the folder. No branches or pull requests."
+            )
+        elif not git.has_commits(project.path):
             notes.append(
                 "This repository has no commits yet. The first agent that needs its own "
                 "worktree creates an empty initial commit; worktree agents only see committed "
@@ -743,6 +755,12 @@ class Orchestrator:
     unsnooze_chat = chats.unsnooze_chat
     delete_chat = chats.delete_chat
     auto_done = chats.auto_done
+    chat_lead = chats.chat_lead
+    # in a folder without Git (core/folders.py)
+    chat_snapshots = folders.chat_snapshots
+    undo_file = folders.undo_file
+    apply_chat = folders.apply_chat
+    initialize_git = folders.initialize_git
     settle_chats = chats.settle_chats  # auto_done when it is due
 
     # -- state: backup, list, restore (core/state.py) ---------------------

@@ -9,12 +9,6 @@ import { App } from "../src/renderer/App";
 import { fakeFolder } from "./fixtures/folder";
 import { noRelease } from "./fixtures/release";
 
-const NOT_A_REPO: OpenResult = {
-  state: "refused",
-  error: "notes is not in a git repository.",
-  canInit: true,
-};
-
 let recent: Folder[];
 let folder: ReturnType<typeof fakeFolder>;
 
@@ -40,28 +34,14 @@ describe("the welcome screen", () => {
     expect(document.title).toBe("cuadrilla");
   });
 
-  it("says why a folder can't be opened, and offers git init", async () => {
-    folder.pick = async () => NOT_A_REPO;
-    folder.init = vi.fn(async () => ({ state: "opened" }) as const);
-    render(<App />);
-    const user = userEvent.setup();
-    await user.click(await openButton());
-    expect((await screen.findByRole("alert")).textContent).toContain(NOT_A_REPO.error);
-    await user.click(screen.getByRole("button", { name: "Run git init" }));
-    expect(folder.init).toHaveBeenCalledOnce();
-    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
-  });
-
-  it("shows an error git init can't help with, without offering it", async () => {
+  it("says why a folder can't be opened", async () => {
     folder.pick = async () => ({
       state: "refused",
       error: "agentd is not reachable",
-      canInit: false,
     });
     render(<App />);
     await userEvent.click(await openButton());
     expect((await screen.findByRole("alert")).textContent).toBe("agentd is not reachable");
-    expect(screen.queryByRole("button", { name: "Run git init" })).toBeNull();
   });
 
   it("says nothing when the picker is cancelled, and waits while a folder opens", async () => {
@@ -80,7 +60,7 @@ describe("the welcome screen", () => {
     recent = [{ path: "/src/my-app", name: "my-app" }];
     folder.openRecent = vi.fn(async () => {
       recent = [];
-      return { state: "refused", error: "my-app is no longer there.", canInit: false } as const;
+      return { state: "refused", error: "my-app is no longer there." } as const;
     });
     render(<App />);
     await userEvent.click(await screen.findByRole("button", { name: /my-app/ }));

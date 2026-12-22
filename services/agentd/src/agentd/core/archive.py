@@ -13,7 +13,18 @@ from collections.abc import Callable, Collection
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
-from .. import board, config, decisions, git, messages, notify, roles, settings, task_workflow
+from .. import (
+    board,
+    config,
+    copies,
+    decisions,
+    git,
+    messages,
+    notify,
+    roles,
+    settings,
+    task_workflow,
+)
 from ..errors import ConfirmAgents, NeedsConfirmation, OrchestratorError
 from ..models import Agent, Project, Run, RunStatus
 from ..store import ARCHIVE_AUTO, ARCHIVE_MANUAL, Store
@@ -82,6 +93,13 @@ def unsaved(orch: Facade, agent: Agent, deadline: float | None = None) -> str | 
     project = orch.store.get_project(agent.project)
     if project is None:
         return "its project is no longer registered"
+    if agent.owns_copy:
+        try:
+            count = copies.changed(copies.of(project.name, agent.id, agent.cwd))
+        except (copies.CopyError, git.GitError, OSError) as exc:
+            return f"its work could not be checked ({exc})"
+        files = "file" if count == 1 else "files"
+        return f"{count} changed {files} not applied to {project.path}" if count else None
     try:
         commits, changes = git.unsaved_work(
             project.path, agent.cwd, agent.branch, project.base_branch, deadline
@@ -299,8 +317,13 @@ def remove(orch: Facade, agent_id: str, delete_branch: bool = False) -> None:
                 f"worktree is shared with {', '.join(sharing)}; remove those agents first"
             )
         try:
-            git.remove_worktree(project.path, agent.cwd, agent.branch if delete_branch else None)
-        except git.GitError as exc:
+            if agent.owns_copy:
+                copies.remove(copies.of(project.name, agent.id, agent.cwd))
+            else:
+                git.remove_worktree(
+                    project.path, agent.cwd, agent.branch if delete_branch else None
+                )
+        except (git.GitError, OSError) as exc:
             raise OrchestratorError(str(exc)) from None
     forwarded = [
         (decision.id, message)
@@ -490,6 +513,8 @@ def remove_project(
         ) from exc
     with contextlib.suppress(OSError):  # the folder of its worktrees, if nothing is left in it
         config.worktrees_dir(project.name).rmdir()
+    with contextlib.suppress(OSError):
+        config.snapshots_dir(project.name).rmdir()
     return {
         "removed": project.name,
         "agents": removed,

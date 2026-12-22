@@ -173,7 +173,11 @@ def state(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
         # Its provider is the one it would get now, without waiting for a check.
         "orchestrator_setup": None if top else orch.setup(ORCHESTRATOR_ID, wait=False),
         "projects": [
-            {**asdict(project), "agents": [a for a in agents if a["project"] == project.name]}
+            {
+                **asdict(project),
+                "git": project.git,
+                "agents": [a for a in agents if a["project"] == project.name],
+            }
             for project in orch.projects()
         ],
         # The supported harnesses and which can run here; never waits for a CLI: what is
@@ -369,7 +373,13 @@ def add_project(orch: Orchestrator, request: Request, body: dict) -> dict[str, A
     project = orch.add_project(
         required(body, "path"), optional(body, "name"), optional(body, "provider")
     )
-    return {**asdict(project), "note": orch.project_note(project)}
+    return {**asdict(project), "git": project.git, "note": orch.project_note(project)}
+
+
+def initialize_git(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """Make the folder a Git repository and its chats' copies worktrees (core/folders.py):
+    {project, branch, agents, left_out}."""
+    return orch.initialize_git(request.path_params["name"])
 
 
 def set_project_provider(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
@@ -764,6 +774,7 @@ app = Starlette(
         Route("/api/archive", api(archived_agents)),
         Route("/api/projects", api(add_project), methods=["POST"]),
         Route("/api/projects/{name}/remove", api(remove_project), methods=["POST"]),
+        Route("/api/projects/{name}/init-git", api(initialize_git), methods=["POST"]),
         Route("/api/projects/{name}/lead", api(message_lead), methods=["POST"]),
         Route("/api/projects/{name}/provider", api(set_project_provider), methods=["POST"]),
         Route("/api/projects/{name}/archive", api(archive_safe), methods=["POST"]),

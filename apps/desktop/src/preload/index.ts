@@ -87,8 +87,6 @@ const api = {
     pick: (): Promise<OpenResult> => ipcRenderer.invoke("folder:pick"),
     openRecent: (path: string): Promise<OpenResult> =>
       ipcRenderer.invoke("folder:openRecent", path),
-    /** `git init` in the folder this window was last refused, then open it. */
-    init: (): Promise<OpenResult> => ipcRenderer.invoke("folder:init"),
   },
   layout: {
     /** The repo's saved layout as stored, unchecked (see `parseLayout`), or null. */

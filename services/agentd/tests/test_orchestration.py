@@ -22,9 +22,9 @@ def finished(orch: Orchestrator, *agent_ids: str) -> list[dict]:
     return views
 
 
-def test_add_project_requires_a_git_repository(orch: Orchestrator, tmp_path: Path) -> None:
-    with pytest.raises(OrchestratorError, match="not inside a git repository"):
-        orch.add_project(str(tmp_path))
+def test_add_project_requires_a_folder(orch: Orchestrator, tmp_path: Path) -> None:
+    with pytest.raises(OrchestratorError, match="is not a folder"):
+        orch.add_project(str(tmp_path / "gone"))
 
 
 def test_worker_runs_in_its_own_worktree_and_branch(

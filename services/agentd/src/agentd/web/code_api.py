@@ -58,14 +58,16 @@ def route(path: str) -> Any:
 
 @route("/api/agents/{agent_id}/code/changes")
 def changes(orch: Orchestrator, agent_id: str, request: Request) -> dict[str, Any]:
-    """The changed files against the base branch with their line counts."""
-    return orch.code_changes(agent_id)
+    """The changed files against the base branch with their line counts. `?since=` a snapshot,
+    in a folder without Git: against that."""
+    return orch.code_changes(agent_id, request.query_params.get("since") or None)
 
 
 @route("/api/agents/{agent_id}/code/patch")
 def patch(orch: Orchestrator, agent_id: str, request: Request) -> dict[str, Any]:
-    """`?path=` one changed file's patch."""
-    return orch.code_patch(agent_id, request.query_params.get("path"))
+    """`?path=` one changed file's patch; `?since=` as for the changes."""
+    query = request.query_params
+    return orch.code_patch(agent_id, query.get("path"), query.get("since") or None)
 
 
 @route("/api/agents/{agent_id}/code/tree")

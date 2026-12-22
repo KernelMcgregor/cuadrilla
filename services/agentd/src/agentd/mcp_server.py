@@ -139,7 +139,8 @@ def list_projects() -> list[dict[str, Any]]:
 def add_project(
     path: str, name: str | None = None, default_provider: str | None = None
 ) -> dict[str, Any]:
-    """Register a git repository as a project. `path` may be any directory inside the repo.
+    """Register a git repository as a project. `path` may be any directory inside the repo,
+    or a folder without Git.
     `default_provider`: a provider available here; default: the first available.
     """
     orch = _orch()

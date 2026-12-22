@@ -991,6 +991,26 @@ class Store:
                 "UPDATE projects SET default_provider = ? WHERE name = ?", (provider, name)
             )
 
+    def set_git(self, name: str, base_branch: str, branches: dict[str, str]) -> bool:
+        """The project's folder has Git now: its base branch, and the branch of each agent that
+        had a copy. False, with nothing changed, while a turn is queued or running in it, or
+        when other agents have copies by now."""
+        with self.transaction() as conn:
+            busy = conn.execute(
+                "SELECT 1 FROM runs r JOIN agents a ON a.id = r.agent_id"
+                " WHERE a.project = ? AND r.status IN (?, ?) LIMIT 1",
+                (name, RunStatus.WAITING.value, RunStatus.RUNNING.value),
+            ).fetchone()
+            rows = conn.execute("SELECT id FROM agents WHERE project = ? AND branch = ''", (name,))
+            if busy or {row["id"] for row in rows} != branches.keys():
+                return False
+            conn.execute("UPDATE projects SET base_branch = ? WHERE name = ?", (base_branch, name))
+            conn.executemany(
+                "UPDATE agents SET branch = ?, base_ref = ? WHERE id = ?",
+                [(branch, base_branch, agent_id) for agent_id, branch in branches.items()],
+            )
+        return True
+
     def get_project(self, name: str) -> Project | None:
         with self._conn() as conn:
             row = conn.execute("SELECT * FROM projects WHERE name = ?", (name,)).fetchone()

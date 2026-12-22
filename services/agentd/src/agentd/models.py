@@ -34,9 +34,13 @@ NOTIFY_MODES = ("each", "all")
 class Project:
     name: str
     path: str
-    base_branch: str
+    base_branch: str  # "": the folder has no Git; its chats work on copies of it (copies.py)
     default_provider: str = "claude"
     created_at: str = ""
+
+    @property
+    def git(self) -> bool:
+        return bool(self.base_branch)
 
 
 @dataclass
@@ -49,7 +53,10 @@ class Agent:
     cwd: str
     parent_id: str | None = None
     model: str | None = None
-    branch: str | None = None  # set when the agent owns a worktree
+    # Set when the agent owns a worktree; "": it owns a copy of a folder without Git.
+    branch: str | None = None
+    # What its worktree starts from; of a copy, the agent whose copy it is one of (None: the
+    # folder itself).
     base_ref: str | None = None
     session_id: str | None = None  # provider-side conversation id, known after the first run
     permission: str | None = None
@@ -78,6 +85,10 @@ class Agent:
     @property
     def owns_worktree(self) -> bool:
         return self.branch is not None
+
+    @property
+    def owns_copy(self) -> bool:
+        return self.branch == ""
 
 
 @dataclass

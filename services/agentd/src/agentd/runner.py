@@ -31,6 +31,7 @@ from . import (
     chat_ports,
     checklists,
     config,
+    copies,
     decisions,
     edits,
     git,
@@ -52,7 +53,7 @@ from . import (
     workflows,
 )
 from . import skills as skill_registry
-from .core import bus, costs, lifecycle, memories
+from .core import bus, costs, folders, lifecycle, memories
 from .models import (
     CHECKLIST,
     COMPACT,
@@ -129,6 +130,10 @@ def wait_for_turn(store: Store, run: Run) -> str | None:
 def prepare_workspace(agent: Agent, project: Project | None) -> list[str]:
     """Create the agent's worktree on first use; return extra dirs it must be able to write."""
     cwd = Path(agent.cwd)
+    if project is not None and not project.git:
+        if not cwd.exists():
+            raise RuntimeError(f"workspace {cwd} does not exist (is its owner agent done yet?)")
+        return []
     if not cwd.exists():
         if not agent.owns_worktree or project is None:
             raise RuntimeError(f"workspace {cwd} does not exist (is its owner agent done yet?)")
@@ -256,6 +261,8 @@ def system_prompt(
         + (f" in project `{project.name}`." if project else "."),
         f"Working directory: {agent.cwd}",
     ]
+    if project and not project.git:
+        context.append(folders.context(agent, project))
     if agent.branch:
         context.append(
             f"You work on branch `{agent.branch}` in your own git worktree, "
@@ -410,7 +417,18 @@ def execute(
         store.add_event(run.id, agent.id, "error", SIZE_UNKNOWN)
         store.finish_run(run.id, RunStatus.FAILED, error=SIZE_UNKNOWN)
         return
-    if project and agent.owns_worktree and git.ensure_initial_commit(project.path):
+    if project and agent.owns_copy and not Path(agent.cwd).exists():
+        note = folders.COPIED.format(folder=project.path)
+        if left_out := copies.described(folders.make_copy(store, agent, project)):
+            note += f" Left out: {left_out}."
+        store.add_event(run.id, agent.id, "info", note)
+        record.note(store, run, note)
+    elif (
+        project
+        and agent.owns_worktree
+        and not agent.owns_copy
+        and git.ensure_initial_commit(project.path)
+    ):
         note = "the repository had no commits: created an empty initial commit to branch from"
         store.add_event(run.id, agent.id, "info", note)
     writable = prepare_workspace(agent, project)
@@ -506,7 +524,12 @@ def execute(
     acted = False  # it said something or used a tool
     answered = False  # a result answering the prompt (not a background-task notification)
     called: dict[str, float] = {}  # when each tool call began, by its id
-    files = None if compact else edits.Files(agent.cwd)
+    copy = None if compact else folders.copy_of(store, agent)
+    taking = copies.Turn(
+        copy, agent.id, run.id, lambda text: store.add_event(run.id, agent.id, "info", text)
+    )
+    files = None if compact else edits.Files(agent.cwd, copy, taking.start)
+    commands: set[str] = set()  # the calls that run one, by id: any of them may change files
 
     def handle(event: Event) -> None:
         nonlocal session_id, reported_model, noted_capabilities, context, first_context
@@ -548,6 +571,8 @@ def execute(
                 call = event.call or tool_of(event.text)
                 complete_call(call, files, called)
                 record.tool(store, run, call)
+                if copy and wrote(call, commands):
+                    taking.changed(edited_files(call))
         if event.kind == TOOL_DONE:
             return
         if event.kind == "error":
@@ -555,6 +580,7 @@ def execute(
         store.add_event(run.id, agent.id, event.kind, event.text)
 
     with (
+        taking,  # the last snapshot, once the turn's processes are gone
         # Removed when the block ends, however it ends: by then the turn's processes are.
         PrivateFiles(store, run.id, invocation.private_files) as private,
         open(scratch / "stream.jsonl", "w", encoding="utf-8") as raw,
@@ -740,6 +766,19 @@ def complete_call(call: ToolCall, files: edits.Files, called: dict[str, float]) 
     elif call.duration_ms is None and call.id in called:
         call.duration_ms = round((time.monotonic() - called.pop(call.id)) * 1000)
     call.edits = [files.edited(edit) for edit in call.edits]
+
+
+def wrote(call: ToolCall, commands: set[str]) -> bool:
+    """Whether the call has ended and may have changed files: an edit, or a command, whose
+    outcome can come apart from it (`commands`: the ids of those seen)."""
+    if isinstance(call.input, dict) and "command" in call.input and call.id:
+        commands.add(call.id)
+    return bool(call.edits) or (call.ok is not None and call.id in commands)
+
+
+def edited_files(call: ToolCall) -> str:
+    """What a snapshot taken after the call says it holds."""
+    return f"Edited {', '.join(e.path for e in call.edits)}" if call.edits else "After a command"
 
 
 def tool_of(text: str) -> ToolCall:

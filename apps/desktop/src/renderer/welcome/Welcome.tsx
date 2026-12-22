@@ -1,6 +1,5 @@
 // A window without a folder: Open Folder and the recent folders. When one can't be opened, one
-// line says why, with `git init` offered where that would help. Once one opens here, App shows
-// it in this window.
+// line says why. Once one opens here, App shows it in this window.
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 
@@ -12,7 +11,7 @@ export function Welcome({ statusBar }: { statusBar: ReactNode }) {
   const api = window.openfleet.folder;
   const [recent, setRecent] = useState<Folder[]>([]);
   const [opening, setOpening] = useState(false);
-  const [refusal, setRefusal] = useState<{ error: string; canInit: boolean } | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
 
   const readRecent = useCallback(() => {
     api.recent().then(setRecent, () => {}); // without them, Open Folder still works
@@ -24,9 +23,9 @@ export function Welcome({ statusBar }: { statusBar: ReactNode }) {
     setRefusal(null);
     try {
       const result = await run();
-      if (result.state === "refused") setRefusal(result);
+      if (result.state === "refused") setRefusal(result.error);
     } catch (error) {
-      setRefusal({ error: error instanceof Error ? error.message : String(error), canInit: false });
+      setRefusal(error instanceof Error ? error.message : String(error));
     } finally {
       setOpening(false);
       readRecent();
@@ -40,7 +39,7 @@ export function Welcome({ statusBar }: { statusBar: ReactNode }) {
       </header>
       <main className="welcome" aria-busy={opening}>
         <h1>Open a folder to start</h1>
-        <p>A folder in a git repository. Your agents work in worktrees of it.</p>
+        <p>Any folder. Your agents work in worktrees of it, or in copies when it has no Git.</p>
         <Button variant="primary" onClick={() => void open(api.pick)} disabled={opening}>
           Open Folder…
         </Button>
@@ -49,12 +48,7 @@ export function Welcome({ statusBar }: { statusBar: ReactNode }) {
         )}
         {refusal && (
           <div className="refusal" role="alert">
-            <p>{refusal.error}</p>
-            {refusal.canInit && (
-              <button type="button" onClick={() => void open(api.init)}>
-                Run git init
-              </button>
-            )}
+            <p>{refusal}</p>
           </div>
         )}
         {recent.length > 0 && (

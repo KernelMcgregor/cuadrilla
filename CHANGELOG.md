@@ -9,13 +9,15 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 ### Added
 
-- The desktop app keeps pull requests in sync with GitHub and GitLab: comments and reviews from
-  people and bots such as CodeRabbit, their suggested changes, and checks show about a minute
-  after they are made. You can reply and resolve threads from the Pull request panel, and
-  **Send to agent** goes straight to the agent that owns the file. What someone who isn't a
-  collaborator wrote is sent only once you OK it. Near the host's rate limit the sync slows
-  down, and the status bar says so
-  ([the app's README](https://github.com/KernelMcgregor/openfleet/blob/main/apps/desktop/README.md#keeping-up-with-the-host)).
+- Any folder opens, with or without Git. In a folder without Git each chat works on a copy of it
+  (instant where the disk can share the blocks), without what `.gitignore` files exclude,
+  packages and caches, and files over 100 MB; the chat says what was left out. Snapshots are taken
+  before and after each change, so a file can be put back as it was. The folder itself changes
+  only when a chat's changes are applied to it, and never over a change of yours without asking.
+  Initializing Git turns the chats' copies into worktrees with branches. Snapshots, undo, apply
+  and initialize are in the JSON API, for the desktop app's coming screens; the app hides Graph
+  and Pull request in such a folder
+  ([concepts.md](docs/concepts.md#folders-without-git)).
 
 - Issues from several places at once, for the desktop app's coming Issues view and board: the
   repository's GitHub issues, with their status in a GitHub Project if you choose one, and the
@@ -585,6 +587,14 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
   item's detail on the dashboard.
 - The top-level orchestrator can remove a project with the MCP tool `remove_project`, after
   you agree to delete the archived agents its first reply names.
+
+- The desktop app keeps pull requests in sync with GitHub and GitLab: comments and reviews from
+  people and bots such as CodeRabbit, their suggested changes, and checks show about a minute
+  after they are made. You can reply and resolve threads from the Pull request panel, and
+  **Send to agent** goes straight to the agent that owns the file. What someone who isn't a
+  collaborator wrote is sent only once you OK it. Near the host's rate limit the sync slows
+  down, and the status bar says so
+  ([the app's README](https://github.com/KernelMcgregor/openfleet/blob/main/apps/desktop/README.md#keeping-up-with-the-host)).
 
 ### Changed
 
