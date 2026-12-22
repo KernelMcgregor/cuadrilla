@@ -9,7 +9,7 @@ import type { PullsResult } from "../src/main/forge";
 import type { IssuesResult, IssueSummary } from "../src/main/issues";
 import type { ServiceStatus } from "../src/main/service";
 import { IssuesPanel } from "../src/renderer/issues/IssuesPanel";
-import type { PanelId } from "../src/renderer/layout/model";
+import type { TabId } from "../src/renderer/layout/model";
 import { RevealContext } from "../src/renderer/layout/reveal";
 import { onSelectAgent } from "../src/renderer/session/selection";
 import type { LiveState } from "../src/renderer/tasks/state";
@@ -56,12 +56,12 @@ const ISSUES: IssuesResult = {
 
 let current: LiveState | null;
 let readIssues: ReturnType<typeof vi.fn<(project: string) => Promise<IssuesResult>>>;
-let reveal: ReturnType<typeof vi.fn<(id: PanelId) => void>>;
+let reveal: ReturnType<typeof vi.fn<(id: TabId) => void>>;
 
 beforeEach(() => {
   current = null;
   readIssues = vi.fn(async () => ISSUES);
-  reveal = vi.fn<(id: PanelId) => void>();
+  reveal = vi.fn<(id: TabId) => void>();
   window.openfleet = {
     folder: fakeFolder(),
     release: noRelease(),

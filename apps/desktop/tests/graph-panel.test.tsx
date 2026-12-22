@@ -9,7 +9,7 @@ import type { GitGraph } from "../src/main/git";
 import type { ServiceStatus } from "../src/main/service";
 import { GraphPanel } from "../src/renderer/graph/GraphPanel";
 import { FAR_BEHIND } from "../src/renderer/graph/overlay";
-import type { PanelId } from "../src/renderer/layout/model";
+import type { TabId } from "../src/renderer/layout/model";
 import { RevealContext } from "../src/renderer/layout/reveal";
 import { onSelectAgent } from "../src/renderer/session/selection";
 import type { LiveState } from "../src/renderer/tasks/state";
@@ -36,7 +36,7 @@ let pullsChanged: (branches: string[]) => void;
 let current: LiveState | null;
 let readGraph: ReturnType<typeof vi.fn<(project: string) => Promise<GitGraph>>>;
 let readPulls: ReturnType<typeof vi.fn<(project: string) => Promise<PullsResult>>>;
-let reveal: ReturnType<typeof vi.fn<(id: PanelId) => void>>;
+let reveal: ReturnType<typeof vi.fn<(id: TabId) => void>>;
 
 beforeEach(() => {
   current = null;
@@ -56,7 +56,7 @@ beforeEach(() => {
       },
     ],
   }));
-  reveal = vi.fn<(id: PanelId) => void>();
+  reveal = vi.fn<(id: TabId) => void>();
   window.openfleet = {
     folder: fakeFolder(),
     release: noRelease(),

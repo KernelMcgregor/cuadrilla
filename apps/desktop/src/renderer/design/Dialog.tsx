@@ -10,10 +10,13 @@ const FIELDS = "input, select, textarea, button";
 
 export function Dialog({
   title,
+  size,
   onClose,
   children,
 }: {
   title: string;
+  /** `wide`: room for sections side by side. */
+  size?: "wide";
   onClose(): void;
   children: ReactNode;
 }) {
@@ -51,6 +54,7 @@ export function Dialog({
     <div className="ui-overlay">
       <div
         className="ui-dialog"
+        data-size={size}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

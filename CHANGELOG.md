@@ -44,8 +44,8 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
   cannot have its port says which chat holds it
   ([configuration.md](docs/configuration.md#ports-per-chat)).
 
-- The desktop app has a designed look, light and dark, and you choose how it appears: the palette
-  button in the top bar sets the theme (or follows the system), the accent (graphite, or any
+- The desktop app has a designed look, light and dark, and you choose how it appears:
+  **Appearance** in Settings sets the theme (or follows the system), the accent (graphite, or any
   colour), the density and the text size
   ([the app's README](https://github.com/KernelMcgregor/openfleet/blob/main/apps/desktop/README.md#appearance)).
 
@@ -597,6 +597,13 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
   ([the app's README](https://github.com/KernelMcgregor/openfleet/blob/main/apps/desktop/README.md#keeping-up-with-the-host)).
 
 ### Changed
+
+- The desktop app's window has fixed parts in place of the panels you moved by hand: a top bar with
+  the folder, its branch, the commits to push and the Inbox; a left bar with Chats, Source control,
+  Issues, Memory, Workflows, Usage and Settings; the tasks in a sidebar beside the tabs; and a
+  status bar. A layout saved by an older version is not carried over. A message you have not sent
+  stays while you look at another tab or view
+  ([the app's README](https://github.com/KernelMcgregor/openfleet/blob/main/apps/desktop/README.md#the-layout)).
 
 - `cuadrilla version --check` asks the project's GitHub Releases for the latest release, with
   the page to download it from, instead of PyPI: cuadrilla ships as a Mac application, not on

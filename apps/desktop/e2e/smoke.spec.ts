@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import electronPath from "electron";
 
 import type { ServiceStatus } from "../src/main/service";
@@ -19,6 +19,8 @@ async function answers(port: number): Promise<boolean> {
     return false;
   }
 }
+
+const splitterOf = (page: Page) => page.getByRole("separator", { name: "Resize the sidebar" });
 
 test("shows the service's health and restarts the service when it dies", async () => {
   const home = mkdtempSync(join(tmpdir(), "desktop-e2e-"));
@@ -35,7 +37,7 @@ test("shows the service's health and restarts the service when it dies", async (
     const state = page.getByTestId("service-state");
     await expect(state).toHaveAttribute("data-state", "running", { timeout: 60_000 });
     await expect(page.getByTestId("service-version")).not.toBeEmpty();
-    await expect(page.getByText("by this app")).toBeVisible();
+    await expect(page.getByTitle(/started by this app$/)).toBeVisible();
 
     const first = await page.evaluate(() => window.openfleet.service.status());
     expect(first.owned).toBe(true);
@@ -93,32 +95,38 @@ test("reaches agentd through the main process: its routes and its live state", a
   }
 });
 
-test("keeps the layout across restarts", async () => {
+test("keeps the open view, the tab and the sidebar across restarts", async () => {
   const home = mkdtempSync(join(tmpdir(), "desktop-e2e-"));
   const port = await freePort();
   try {
     let app = await launch(home, port);
     let page = await app.firstWindow();
-    await openFolder(app, page, repo(home));
-    const splitter = page.getByRole("separator", { name: "Resize the left column" });
+    const path = repo(home);
+    await openFolder(app, page, path);
+    // The folder's branch in the top bar, and every view of the left bar.
+    await expect(page.getByTestId("branch")).toHaveText("main");
+    for (const name of ["Source control", "Issues", "Memory", "Workflows", "Usage"]) {
+      await page.getByRole("button", { name, exact: true }).click();
+      await expect(page.getByRole("main", { name })).toBeVisible();
+    }
+    await page.getByRole("button", { name: "Chats", exact: true }).click();
+    const splitter = splitterOf(page);
     const before = Number(await splitter.getAttribute("aria-valuenow"));
     await splitter.focus();
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowRight");
-    await page.getByRole("button", { name: "Move Token ledger" }).click();
-    await page.getByRole("menuitem", { name: "To the left" }).click();
+    await page.getByRole("tab", { name: "Plan review" }).click();
+    await page.getByRole("button", { name: "Usage", exact: true }).click();
     // Saved once the change settles.
+    const layout = { version: 2, view: "usage", tab: "plan", sidebar: before + 32 };
     await expect
       .poll(() =>
         page.evaluate(async () => {
           const folder = await window.openfleet.folder.current();
-          const saved = (await window.openfleet.layout.load(folder!.path)) as {
-            areas?: { left?: { panels?: string[] } };
-          } | null;
-          return saved?.areas?.left?.panels ?? [];
+          return window.openfleet.layout.load(folder!.path);
         }),
       )
-      .toContain("ledger");
+      .toEqual(layout);
     await app.close();
 
     app = await launch(home, port);
@@ -126,13 +134,10 @@ test("keeps the layout across restarts", async () => {
       page = await app.firstWindow();
       // From the recent folders, as the welcome screen of a second launch has it.
       await page.getByRole("button", { name: /^my-app/ }).click();
-      const left = page.getByRole("region", { name: "Left" });
-      await expect(left.getByRole("region", { name: "Token ledger" })).toBeVisible({
-        timeout: 60_000,
-      });
-      await expect(
-        page.getByRole("separator", { name: "Resize the left column" }),
-      ).toHaveAttribute("aria-valuenow", String(before + 32));
+      await expect(page.getByRole("main", { name: "Usage" })).toBeVisible({ timeout: 60_000 });
+      await page.getByRole("button", { name: "Chats", exact: true }).click();
+      await expect(page.getByRole("tabpanel", { name: "Plan review" })).toBeVisible();
+      await expect(splitterOf(page)).toHaveAttribute("aria-valuenow", String(layout.sidebar));
     } finally {
       await app.close();
     }

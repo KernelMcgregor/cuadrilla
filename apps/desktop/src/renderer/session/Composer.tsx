@@ -8,6 +8,7 @@ import { useEffect, useId, useState, type FormEvent, type KeyboardEvent } from "
 import { Dictation } from "../dictation/Dictation";
 import { Button, IconButton } from "../design/Button";
 import { Menu } from "../design/Menu";
+import { useDraft } from "../layout/drafts";
 import { terminalSelection } from "../terminal/selection";
 import { hunks, label, withAttachments, type Attachment, type Hunk } from "./attachments";
 import { onOffered, takeOffered } from "./offered";
@@ -26,8 +27,8 @@ export function Composer({
   agentName: string;
   onSent(): void;
 }) {
-  const [text, setText] = useState("");
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [text, setText] = useDraft(`message:${agentId}`, "");
+  const [attachments, setAttachments] = useDraft<Attachment[]>(`attached:${agentId}`, []);
   const [picking, setPicking] = useState<Picking>({ kind: "none" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

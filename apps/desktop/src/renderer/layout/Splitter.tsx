@@ -1,37 +1,24 @@
-// The handle between a side column and the centre: drag it, or focus it and use the arrow keys.
+// The handle between the sidebar and the main area: drag it, or focus it and use the arrow keys.
 
 import type { KeyboardEvent, PointerEvent } from "react";
 
-import { MAX_WIDTH, MIN_WIDTH, type Side } from "./model";
+import { MAX_WIDTH, MIN_WIDTH } from "./model";
 
 const STEP = 16;
 
-export function Splitter({
-  side,
-  width,
-  onResize,
-}: {
-  side: Side;
-  width: number;
-  onResize: (px: number) => void;
-}) {
-  // Moving right widens the left column and narrows the right one.
-  const sign = side === "left" ? 1 : -1;
-
+export function Splitter({ width, onResize }: { width: number; onResize(px: number): void }) {
   function onKeyDown(event: KeyboardEvent) {
     const step = { ArrowRight: STEP, ArrowLeft: -STEP }[event.key];
     if (step === undefined) return;
     event.preventDefault();
-    onResize(width + sign * step);
+    onResize(width + step);
   }
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
     const handle = event.currentTarget;
     const startX = event.clientX;
-    const startWidth = width;
     handle.setPointerCapture(event.pointerId);
-    const move = (moved: globalThis.PointerEvent) =>
-      onResize(startWidth + sign * (moved.clientX - startX));
+    const move = (moved: globalThis.PointerEvent) => onResize(width + moved.clientX - startX);
     const end = () => {
       handle.removeEventListener("pointermove", move);
       handle.removeEventListener("pointerup", end);
@@ -47,7 +34,7 @@ export function Splitter({
       className="splitter"
       role="separator"
       aria-orientation="vertical"
-      aria-label={`Resize the ${side} column`}
+      aria-label="Resize the sidebar"
       aria-valuenow={width}
       aria-valuemin={MIN_WIDTH}
       aria-valuemax={MAX_WIDTH}

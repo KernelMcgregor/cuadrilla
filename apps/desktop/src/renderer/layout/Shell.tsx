@@ -1,91 +1,160 @@
-// The IDE's frame: tasks on the left, tabs in the centre, bus and ledger on the right, with the
-// layout saved per repo. The Preview panel shows only when the repo runs an app (preview/shown.ts),
-// Graph and Pull request only in a Git repository; hidden, a panel keeps its place in the saved
-// layout.
+// A folder's window, in fixed parts (ADR 0013, ADR 0015): the top bar, the left bar with its
+// views, and the status bar. Chats has a sidebar and tabs; every other view fills the main area.
+// What is open, and the sidebar's width, are saved per folder.
 
 import { useState, type ReactNode } from "react";
 
 import type { Folder } from "../../main/folders";
-import { AppearanceSettings } from "../design/AppearanceSettings";
+import type { PreviewTab } from "../../main/previews";
 import { IconButton } from "../design/Button";
-import { Dialog } from "../design/Dialog";
+import { Tab, Tabs } from "../design/Tabs";
 import { previewShown } from "../preview/shown";
 import { usePreviewTabs } from "../preview/usePreviewTabs";
+import { SettingsDialog } from "../settings/SettingsDialog";
+import type { LiveState } from "../tasks/state";
+import { TasksPanel } from "../tasks/TasksPanel";
 import { useLiveState } from "../tasks/useLiveState";
-import { Area, type AreaActions } from "./Area";
-import {
-  DEFAULT_LAYOUT,
-  hidePanels,
-  movePanel,
-  resize,
-  revealPanel,
-  setActive,
-  storedIndex,
-  toggleCollapsed,
-  type PanelId,
-  type Side,
-} from "./model";
+import { DraftsContext } from "./drafts";
+import { resize, showTab, showView, TAB_IDS, VIEW_IDS, type Layout, type TabId } from "./model";
 import { RevealContext } from "./reveal";
 import { Splitter } from "./Splitter";
+import { TopBar } from "./TopBar";
 import { useSavedLayout } from "./useSavedLayout";
+import { TABS, TOOLS, VIEWS, type ToolId } from "./views";
+
+/** Views that stay as they were left, filters and unsaved edits included, once opened. */
+const KEPT: readonly ToolId[] = ["issues", "memory", "workflows", "usage"];
 
 export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactNode }) {
   const [layout, update] = useSavedLayout(folder.path);
   const { state } = useLiveState();
-  const [styling, setStyling] = useState(false);
-  const tabs = usePreviewTabs();
-  const hidden: PanelId[] = previewShown(state, tabs) ? [] : ["preview"];
-  // A folder without Git has no branches and no pull requests (ADR 0015).
-  if (state?.projects.some((project) => project.git === false)) hidden.push("graph", "pr");
-  const shown = layout && hidePanels(layout, hidden);
-
-  const actions: AreaActions = {
-    move: (id, area, index) =>
-      update((current) =>
-        movePanel(current, id, area, storedIndex(current, hidden, id, area, index)),
-      ),
-    activate: (id) => update((current) => setActive(current, id)),
-    toggle: (id) => update((current) => toggleCollapsed(current, id)),
-  };
-  const onResize = (side: Side) => (px: number) => update((current) => resize(current, side, px));
-  const reveal = (id: PanelId) => update((current) => revealPanel(current, id));
+  const previews = usePreviewTabs();
+  const [settings, setSettings] = useState(false);
+  const [drafts] = useState(() => new Map<string, unknown>());
+  const reveal = (tab: TabId) => update((current) => showTab(current, tab));
 
   return (
-    <RevealContext.Provider value={reveal}>
-      <div className="app">
-        <header className="topbar">
-          <h1 title={folder.path}>{folder.name}</h1>
-          <div className="topbar-actions">
-            <button type="button" onClick={() => update(() => DEFAULT_LAYOUT)} disabled={!layout}>
-              Reset layout
-            </button>
-            <IconButton icon="appearance" label="Appearance" onClick={() => setStyling(true)} />
-          </div>
-        </header>
-        {shown === null ? (
-          <p className="placeholder loading">Loading the layout…</p>
-        ) : (
-          <main
-            className="shell"
-            data-testid="shell"
-            style={{
-              gridTemplateColumns: `${shown.widths.left}px 5px minmax(0, 1fr) 5px ${shown.widths.right}px`,
-            }}
-          >
-            <Area area="left" layout={shown} actions={actions} />
-            <Splitter side="left" width={shown.widths.left} onResize={onResize("left")} />
-            <Area area="centre" layout={shown} actions={actions} />
-            <Splitter side="right" width={shown.widths.right} onResize={onResize("right")} />
-            <Area area="right" layout={shown} actions={actions} />
-          </main>
-        )}
-        {statusBar}
-        {styling && (
-          <Dialog title="Appearance" onClose={() => setStyling(false)}>
-            <AppearanceSettings />
-          </Dialog>
-        )}
-      </div>
-    </RevealContext.Provider>
+    <DraftsContext.Provider value={drafts}>
+      <RevealContext.Provider value={reveal}>
+        <div className="app">
+          <TopBar folder={folder} state={state} />
+          {layout === null ? (
+            <p className="placeholder loading">Loading the layout…</p>
+          ) : (
+            <div className="shell" data-testid="shell">
+              <nav className="leftbar" aria-label="Views">
+                {VIEW_IDS.map((id) => (
+                  <IconButton
+                    key={id}
+                    icon={VIEWS[id].icon}
+                    label={VIEWS[id].title}
+                    aria-current={id === layout.view ? "page" : undefined}
+                    onClick={() => update((current) => showView(current, id))}
+                  />
+                ))}
+                <IconButton
+                  className="leftbar-end"
+                  icon="settings"
+                  label="Settings"
+                  onClick={() => setSettings(true)}
+                />
+              </nav>
+              {layout.view === "chats" && (
+                <Chats
+                  layout={layout}
+                  state={state}
+                  previews={previews}
+                  onTab={reveal}
+                  onResize={(px) => update((current) => resize(current, px))}
+                />
+              )}
+              <Tools layout={layout} state={state} />
+            </div>
+          )}
+          {statusBar}
+          {settings && <SettingsDialog onClose={() => setSettings(false)} />}
+        </div>
+      </RevealContext.Provider>
+    </DraftsContext.Provider>
   );
+}
+
+/** A folder without Git has no branches and no pull requests (ADR 0015). */
+const withoutGit = (state: LiveState | null) =>
+  state?.projects.some((project) => project.git === false) ?? false;
+
+/** The Chats view: the agents in the sidebar, and the tabs. */
+function Chats({
+  layout,
+  state,
+  previews,
+  onTab,
+  onResize,
+}: {
+  layout: Layout;
+  state: LiveState | null;
+  previews: PreviewTab[];
+  onTab(tab: TabId): void;
+  onResize(px: number): void;
+}) {
+  const applies: Partial<Record<TabId, boolean>> = {
+    preview: previewShown(state, previews),
+    pr: !withoutGit(state),
+  };
+  const tabs = TAB_IDS.filter((id) => applies[id] ?? true);
+  // The saved tab stays saved while it doesn't apply: it comes back with what it shows.
+  const active = tabs.includes(layout.tab) ? layout.tab : tabs[0];
+
+  return (
+    <>
+      <section className="sidebar" aria-label="Tasks" style={{ width: layout.sidebar }}>
+        <h2>Tasks</h2>
+        <TasksPanel />
+      </section>
+      <Splitter width={layout.sidebar} onResize={onResize} />
+      <main className="main">
+        <Tabs label="Chat tabs">
+          {tabs.map((id) => (
+            <Tab
+              key={id}
+              id={`tab-${id}`}
+              selected={id === active}
+              aria-controls="chat-panel"
+              onClick={() => onTab(id)}
+            >
+              {TABS[id].title}
+            </Tab>
+          ))}
+        </Tabs>
+        <div className="tabpanel" role="tabpanel" id="chat-panel" aria-label={TABS[active].title}>
+          {TABS[active].body}
+        </div>
+      </main>
+    </>
+  );
+}
+
+/** The other views: the open one, and the kept ones opened before it, hidden. */
+function Tools({ layout, state }: { layout: Layout; state: LiveState | null }) {
+  const [opened, setOpened] = useState<readonly ToolId[]>([]);
+  const view = layout.view === "chats" ? null : layout.view;
+  if (view !== null && KEPT.includes(view) && !opened.includes(view)) {
+    setOpened([...opened, view]);
+  }
+  const ids = Object.keys(TOOLS) as ToolId[];
+
+  return ids
+    .filter((id) => id === view || opened.includes(id))
+    .map((id) => (
+      <main key={id} className="main" aria-labelledby={`view-${id}`} hidden={id !== view}>
+        <h2 id={`view-${id}`}>{VIEWS[id].title}</h2>
+        <div className="view-body">
+          {id === "source" && withoutGit(state) ? (
+            <p className="placeholder">This folder has no Git, so it has no branches to show.</p>
+          ) : (
+            TOOLS[id]
+          )}
+        </div>
+      </main>
+    ));
 }

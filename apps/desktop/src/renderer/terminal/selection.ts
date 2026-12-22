@@ -1,5 +1,5 @@
 // Which terminal the Terminal panel shows, and the text last selected in each terminal. Both
-// outlive the panel, which unmounts while another centre tab is shown: the agent tree sets the
+// outlive the panel, which unmounts while another tab or view is shown: the agent tree sets the
 // first when it opens an agent's terminal, and the Session composer attaches the second.
 
 let selected: string | null = null;

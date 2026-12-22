@@ -5,7 +5,9 @@ import type { SyncStatus } from "../main/pullSync";
 import type { ReleaseStatus } from "../main/release";
 import type { ServiceState, ServiceStatus } from "../main/service";
 import type { OpenfleetApi } from "../preload";
+import { Dot, type Tone } from "./design/Badge";
 import { Shell } from "./layout/Shell";
+import { useLiveState } from "./tasks/useLiveState";
 import { Welcome } from "./welcome/Welcome";
 
 declare global {
@@ -14,16 +16,18 @@ declare global {
   }
 }
 
-const LABELS: Record<ServiceState, string> = {
-  checking: "Checking",
-  setup: "Setting up (first launch of this version)",
-  starting: "Starting",
-  running: "Running",
-  restarting: "Restarting",
-  error: "Error",
+const SERVICE: Record<ServiceState, { label: string; tone: Exclude<Tone, "merged"> }> = {
+  checking: { label: "Checking the service", tone: "waiting" },
+  setup: { label: "Setting up (first launch of this version)", tone: "waiting" },
+  starting: { label: "Service starting", tone: "waiting" },
+  running: { label: "Service running", tone: "working" },
+  restarting: { label: "Service restarting", tone: "waiting" },
+  error: { label: "Service error", tone: "failed" },
 };
 
-function ServiceBar() {
+/** Along the bottom of every window: the service, the folder's agents at work, notices, and the
+ *  version. Spend is in the Usage view (ADR 0015). */
+function StatusBar() {
   const [status, setStatus] = useState<ServiceStatus | null>(null);
 
   useEffect(() => {
@@ -33,40 +37,54 @@ function ServiceBar() {
   }, []);
 
   return (
-    <footer className="statusbar" aria-label="Service">
+    <footer className="statusbar" aria-label="Status">
       {status === null ? (
         <span>Connecting…</span>
       ) : (
-        <dl>
-          <dt>Service</dt>
-          <dd data-testid="service-state" data-state={status.state} className={status.state}>
-            {LABELS[status.state]}
-          </dd>
-          <dt>Address</dt>
-          <dd>http://127.0.0.1:{status.port}</dd>
-          {status.version !== null && (
-            <>
-              <dt>Version</dt>
-              <dd data-testid="service-version">{status.version}</dd>
-            </>
-          )}
-          {status.state === "running" && (
-            <>
-              <dt>Started</dt>
-              <dd>{status.owned ? "by this app" : "already running"}</dd>
-            </>
-          )}
+        <>
+          <span
+            className="service"
+            title={`http://127.0.0.1:${status.port}${
+              status.state !== "running"
+                ? ""
+                : status.owned
+                  ? ", started by this app"
+                  : ", already running when the app started"
+            }`}
+          >
+            <Dot tone={SERVICE[status.state].tone} />
+            <span data-testid="service-state" data-state={status.state}>
+              {SERVICE[status.state].label}
+            </span>
+          </span>
           {status.error !== null && (
-            <>
-              <dt>Problem</dt>
-              <dd data-testid="service-error">{status.error}</dd>
-            </>
+            <span className="error" data-testid="service-error">
+              {status.error}
+            </span>
           )}
+          {status.state === "running" && <AgentsWorking />}
           <SyncNotice />
           <UpdateNotice />
-        </dl>
+          {status.version !== null && (
+            <span className="version">
+              cuadrilla <span data-testid="service-version">{status.version}</span>
+            </span>
+          )}
+        </>
       )}
     </footer>
+  );
+}
+
+function AgentsWorking() {
+  const { state } = useLiveState();
+  const agents = state?.projects.flatMap((project) => project.agents) ?? [];
+  const working = agents.filter((agent) => agent.status === "running").length;
+  if (working === 0) return null;
+  return (
+    <span data-testid="agents-working">
+      {working} {working === 1 ? "agent" : "agents"} working
+    </span>
   );
 }
 
@@ -87,10 +105,9 @@ function SyncNotice() {
       ? ""
       : ` until ${new Date(sync.until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
   return (
-    <>
-      <dt>Pull request sync</dt>
-      <dd data-testid="sync-delayed">delayed{time} by the host's rate limit</dd>
-    </>
+    <span data-testid="sync-delayed">
+      Pull request sync delayed{time} by the host's rate limit
+    </span>
   );
 }
 
@@ -107,22 +124,17 @@ function UpdateNotice() {
 
   if (release?.state !== "newer") return null;
   return (
-    <>
-      <dt>Update</dt>
-      <dd>
-        <a
-          href={release.url}
-          className="update"
-          data-testid="release-notice"
-          onClick={(event) => {
-            event.preventDefault();
-            void window.openfleet.release.open(release.url);
-          }}
-        >
-          cuadrilla {release.latest} is out
-        </a>
-      </dd>
-    </>
+    <a
+      href={release.url}
+      className="update"
+      data-testid="release-notice"
+      onClick={(event) => {
+        event.preventDefault();
+        void window.openfleet.release.open(release.url);
+      }}
+    >
+      cuadrilla {release.latest} is out
+    </a>
   );
 }
 
@@ -144,6 +156,6 @@ export function App() {
     document.title = name === undefined ? "cuadrilla" : `${name} · cuadrilla`;
   }, [name]);
   if (folder === undefined) return null;
-  if (folder === null) return <Welcome statusBar={<ServiceBar />} />;
-  return <Shell key={folder.path} folder={folder} statusBar={<ServiceBar />} />;
+  if (folder === null) return <Welcome statusBar={<StatusBar />} />;
+  return <Shell key={folder.path} folder={folder} statusBar={<StatusBar />} />;
 }
