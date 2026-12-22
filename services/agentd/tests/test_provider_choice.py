@@ -7,6 +7,7 @@ and an agent that gets a turn is on a fake provider, or its runner is not launch
 
 from __future__ import annotations
 
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -403,15 +404,26 @@ def test_an_orchestrator_role_provider_not_registered_here_still_shows(
 def test_the_state_shows_the_orchestrator_draft_without_waiting(
     orch: Orchestrator, monkeypatch, client: TestClient
 ) -> None:
-    def slow(provider: Any) -> locate.Probe:
-        time.sleep(2)
-        return locate.Probe("available", None, None, "slow")
+    """The response comes back while the check is still blocked: the order, not a time, so
+    that a busy machine cannot fail it."""
+    checking, release = threading.Event(), threading.Event()
+    waited_out: list[str] = []
 
-    monkeypatch.setattr(availability, "probe", slow)
+    def blocked(provider: Any) -> locate.Probe:
+        checking.set()
+        if not release.wait(timeout=30):  # nobody released it: the request waits for it
+            waited_out.append(provider.name)
+            release.set()  # the other providers' checks need not wait as long
+        return locate.Probe("available", None, None, "blocked")
+
+    monkeypatch.setattr(availability, "probe", blocked)
     availability.reset()
 
-    started = time.monotonic()
-    state = client.get("/api/state").json()
+    try:
+        state = client.get("/api/state").json()
+        assert checking.wait(timeout=30)  # the request did start a check
+    finally:
+        release.set()
 
-    assert time.monotonic() - started < 1
+    assert waited_out == []
     assert state["orchestrator_setup"]["provider"] == "claude"  # not checked yet: usable
