@@ -366,7 +366,7 @@ it before the first shell (`src/main/pty.ts`).
 
 ## The Graph panel
 
-The Graph panel (`src/renderer/graph/`) draws a project's commits, on every branch, with
+The Graph panel (`src/renderer/graph/`), in the Source control view, draws a project's commits, on every branch, with
 [react-git-log](https://github.com/TomPlum/react-git-log). With more than one project, a picker
 chooses which.
 
@@ -638,7 +638,7 @@ when an agent of the project changes status, and on **Refresh**.
 
 ## The Token ledger panel
 
-The Token ledger panel (`src/renderer/ledger/`) shows the recorded spend, as the service's
+The Token ledger panel (`src/renderer/ledger/`), in the Usage view, shows the recorded spend, as the service's
 `GET /api/ledger` builds it (`core/ledger.py`). It reads it when the panel opens and again
 after the live state changes, at most every 10 seconds.
 
@@ -657,7 +657,7 @@ budgets").
 
 ## The Inbox
 
-The Inbox (`src/renderer/inbox/`) lists everything waiting on you, oldest first: the open
+The Inbox (`src/renderer/inbox/`), under its button in the top bar, lists everything waiting on you, oldest first: the open
 decisions of the live state, from every project. Each card says who asked (the agent and its
 project), when, what it asks with the recommendation, and what happens until you answer
 (`without_answer`, from `core/inbox.py`).
@@ -711,7 +711,7 @@ The panel reads the listing when it opens, when a filter changes, after each cha
 
 ## The Skills panel
 
-The Skills panel (`src/renderer/skills/`) shows a project's skill registry, as the service's
+The Skills panel (`src/renderer/skills/`), in Settings, shows a project's skill registry, as the service's
 `GET /api/skills` reads it from the project's, your user and the vendored skill folders
 ([the skill registry](../../docs/configuration.md#skill-registry)). It lists the skills under
 their source (repo, user, or a vendored set), each with its trust and its usage in the project:
