@@ -1,189 +1,59 @@
-// The IDE's layout: which panel sits in which area, the centre's active tab, the side columns'
-// widths and the folded panels. Pure functions over plain data, so it is saved as JSON and
-// tested without React.
+// What a folder's window shows: the view picked on the left bar, the tab in front in the Chats
+// view and the sidebar's width. The parts themselves are fixed (ADR 0013). Plain data, so it is
+// saved as JSON and tested without React.
 
-export const PANEL_IDS = [
-  "tasks",
-  "issues",
-  "session",
-  "terminal",
-  "preview",
-  "graph",
-  "pr",
-  "skills",
-  "workflows",
-  "plan",
-  "bus",
-  "ledger",
-  "questions",
-  "memory",
-] as const;
+/** The left bar's views, in its order. */
+export const VIEW_IDS = ["chats", "source", "issues", "memory", "workflows", "usage"] as const;
 
-export type PanelId = (typeof PANEL_IDS)[number];
+export type ViewId = (typeof VIEW_IDS)[number];
 
-export const AREA_IDS = ["left", "centre", "right"] as const;
+/** The tabs of the Chats view, in their order. */
+export const TAB_IDS = ["session", "terminal", "preview", "plan", "pr"] as const;
 
-export type AreaId = (typeof AREA_IDS)[number];
-
-export type Side = "left" | "right";
-
-export interface AreaLayout {
-  panels: PanelId[];
-  /** The panel shown when the area shows tabs (the centre), or null when the area is empty. */
-  active: PanelId | null;
-}
+export type TabId = (typeof TAB_IDS)[number];
 
 export interface Layout {
-  version: 1;
-  /** Widths of the side columns, in pixels. */
-  widths: Record<Side, number>;
-  areas: Record<AreaId, AreaLayout>;
-  /** Panels whose bodies are folded in a side column. */
-  collapsed: PanelId[];
+  /** 1 was the grid of panels moved by hand: ignored. */
+  version: 2;
+  view: ViewId;
+  tab: TabId;
+  /** The sidebar's width, in pixels. */
+  sidebar: number;
 }
 
 export const MIN_WIDTH = 180;
 export const MAX_WIDTH = 640;
 
-export const DEFAULT_LAYOUT: Layout = {
-  version: 1,
-  widths: { left: 260, right: 320 },
-  areas: {
-    left: { panels: ["tasks", "issues"], active: "tasks" },
-    centre: {
-      panels: ["session", "terminal", "preview", "graph", "pr", "skills", "workflows", "plan"],
-      active: "session",
-    },
-    right: { panels: ["bus", "ledger", "questions", "memory"], active: "bus" },
-  },
-  collapsed: [],
-};
+export const DEFAULT_LAYOUT: Layout = { version: 2, view: "chats", tab: "session", sidebar: 300 };
 
-function clampWidth(px: number): number {
-  return Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.round(px)));
-}
+const clampWidth = (px: number) => Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.round(px)));
 
-export function areaOf(layout: Layout, id: PanelId): AreaId {
-  return AREA_IDS.find((area) => layout.areas[area].panels.includes(id)) ?? "centre";
-}
+export const showView = (layout: Layout, view: ViewId): Layout => ({ ...layout, view });
 
-function withPanels(area: AreaLayout, panels: PanelId[]): AreaLayout {
-  const active = area.active !== null && panels.includes(area.active) ? area.active : null;
-  return { panels, active: active ?? panels[0] ?? null };
-}
+/** Shows a tab, whichever view was open. */
+export const showTab = (layout: Layout, tab: TabId): Layout => ({ ...layout, view: "chats", tab });
 
-/** Moves a panel to `index` in `area` (counted without the panel; appended when omitted). The
- *  panel becomes the active one of the area it lands in. */
-export function movePanel(layout: Layout, id: PanelId, area: AreaId, index?: number): Layout {
-  const areas = { ...layout.areas };
-  for (const name of AREA_IDS) {
-    if (layout.areas[name].panels.includes(id)) {
-      const current = layout.areas[name];
-      const panels = current.panels.filter((panel) => panel !== id);
-      const active = current.active === id ? null : current.active;
-      areas[name] = withPanels({ panels, active }, panels);
-    }
-  }
-  const target = [...areas[area].panels];
-  const at = index === undefined ? target.length : Math.max(0, Math.min(index, target.length));
-  target.splice(at, 0, id);
-  areas[area] = { panels: target, active: id };
-  return { ...layout, areas };
-}
+export const resize = (layout: Layout, px: number): Layout => ({
+  ...layout,
+  sidebar: clampWidth(px),
+});
 
-/** The layout as shown: the `hidden` panels left out of their areas, an area whose active panel
- *  is hidden showing its first other one. The stored layout keeps them, so they come back where
- *  they were. */
-export function hidePanels(layout: Layout, hidden: readonly PanelId[]): Layout {
-  if (hidden.length === 0) return layout;
-  const areas = {} as Record<AreaId, AreaLayout>;
-  for (const name of AREA_IDS) {
-    const area = layout.areas[name];
-    areas[name] = withPanels(area, area.panels.filter((panel) => !hidden.includes(panel)));
-  }
-  return { ...layout, areas };
-}
-
-/** Where a move made in the shown layout lands in the stored one: `index` counts the shown
- *  panels of `area` without `id`, the result all of them, so a hidden panel keeps its place.
- *  Undefined (appended) at or past the last shown panel. */
-export function storedIndex(
-  layout: Layout,
-  hidden: readonly PanelId[],
-  id: PanelId,
-  area: AreaId,
-  index?: number,
-): number | undefined {
-  const others = layout.areas[area].panels.filter((panel) => panel !== id);
-  const target = others.filter((panel) => !hidden.includes(panel))[index ?? others.length];
-  return target === undefined ? undefined : others.indexOf(target);
-}
-
-export function setActive(layout: Layout, id: PanelId): Layout {
-  const area = areaOf(layout, id);
-  return { ...layout, areas: { ...layout.areas, [area]: { ...layout.areas[area], active: id } } };
-}
-
-/** Shows a panel wherever it is: the active one of its area, and unfolded. */
-export function revealPanel(layout: Layout, id: PanelId): Layout {
-  const shown = setActive(layout, id);
-  return shown.collapsed.includes(id) ? toggleCollapsed(shown, id) : shown;
-}
-
-export function resize(layout: Layout, side: Side, px: number): Layout {
-  return { ...layout, widths: { ...layout.widths, [side]: clampWidth(px) } };
-}
-
-export function toggleCollapsed(layout: Layout, id: PanelId): Layout {
-  const collapsed = layout.collapsed.includes(id)
-    ? layout.collapsed.filter((panel) => panel !== id)
-    : [...layout.collapsed, id];
-  return { ...layout, collapsed };
-}
-
-function isPanel(value: unknown): value is PanelId {
-  return typeof value === "string" && (PANEL_IDS as readonly string[]).includes(value);
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/** A layout from stored JSON. Unknown and repeated panels are dropped, missing ones go back to
- *  their default area, widths are clamped, and anything that isn't a version 1 layout gives the
- *  default. */
+/** A layout from stored JSON: anything that isn't a version 2 layout gives the default, and so
+ *  does each part of one that is damaged. */
 export function parseLayout(value: unknown): Layout {
-  if (!isObject(value) || value.version !== 1 || !isObject(value.areas)) return DEFAULT_LAYOUT;
-  const stored = value.areas;
-  const seen = new Set<PanelId>();
-  const areas = {} as Record<AreaId, AreaLayout>;
-  for (const name of AREA_IDS) {
-    const area = isObject(stored[name]) ? stored[name] : {};
-    const panels: PanelId[] = [];
-    for (const id of Array.isArray(area.panels) ? area.panels : []) {
-      if (isPanel(id) && !seen.has(id)) {
-        seen.add(id);
-        panels.push(id);
-      }
-    }
-    areas[name] = { panels, active: isPanel(area.active) ? area.active : null };
-  }
-  for (const name of AREA_IDS) {
-    for (const id of DEFAULT_LAYOUT.areas[name].panels) {
-      if (!seen.has(id)) areas[name].panels.push(id);
-    }
-    areas[name] = withPanels(areas[name], areas[name].panels);
-  }
-
-  const widths = { ...DEFAULT_LAYOUT.widths };
-  if (isObject(value.widths)) {
-    for (const side of ["left", "right"] as const) {
-      const px = value.widths[side];
-      if (typeof px === "number" && Number.isFinite(px)) widths[side] = clampWidth(px);
-    }
-  }
-  const collapsed = Array.isArray(value.collapsed)
-    ? [...new Set(value.collapsed.filter(isPanel))]
-    : [];
-  return { version: 1, widths, areas, collapsed };
+  const stored = (typeof value === "object" && value !== null ? value : {}) as Record<
+    string,
+    unknown
+  >;
+  if (stored.version !== 2) return DEFAULT_LAYOUT;
+  const { view, tab, sidebar } = stored;
+  return {
+    version: 2,
+    view: VIEW_IDS.find((id) => id === view) ?? DEFAULT_LAYOUT.view,
+    tab: TAB_IDS.find((id) => id === tab) ?? DEFAULT_LAYOUT.tab,
+    sidebar:
+      typeof sidebar === "number" && Number.isFinite(sidebar)
+        ? clampWidth(sidebar)
+        : DEFAULT_LAYOUT.sidebar,
+  };
 }

@@ -138,7 +138,7 @@ starting with `-`.
 | `fable_usage_credits` | `cuadrilla config fable-usage-credits on\|off` | global | `off` |
 | `capabilities` | `cuadrilla capabilities on\|off\|inherit <name> [-p <project>]` | global, project | none: each capability's default (off) |
 | `role_capabilities` | `cuadrilla capabilities on\|off\|inherit <name> --role <role> [-p <project>]` | global, project | none |
-| `weekly_limit_usd` | the desktop app's Token ledger panel (`POST /api/ledger/limit`) | global | none |
+| `weekly_limit_usd` | the desktop app's Usage view (`POST /api/ledger/limit`) | global | none |
 
 A project value overrides the global one. An empty value (`""`) clears a setting, so that the
 global value or the default applies; `0` or `off` turns compaction,
@@ -734,7 +734,7 @@ Each entry of the registry holds:
 A skill that cannot be read (no frontmatter, invalid YAML, no name or description, a name that
 differs from its folder) is left out and listed under `problems` with the reason.
 
-The desktop app's Skills panel shows a project's registry, read fresh from these sources
+The desktop app's Settings, under Skills, show a project's registry, read fresh from these sources
 (`GET /api/skills?project=`), with each skill's usage in the project: how many of its agents
 it was routed to, and how many times its agents invoked it.
 

@@ -61,8 +61,8 @@ async function start(recorded: Record<string, unknown>) {
     });
 
     await openFolder(app, page, path);
-    // In the left area, open under Tasks.
-    const panel = page.getByRole("region", { name: "Issues", exact: true });
+    await page.getByRole("button", { name: "Issues", exact: true }).click();
+    const panel = page.getByRole("main", { name: "Issues" });
     return { page, panel, prompts, close };
   } catch (error) {
     await close();

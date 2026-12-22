@@ -8,6 +8,7 @@ import { useState } from "react";
 
 import { Button } from "../design/Button";
 import { Dictation } from "../dictation/Dictation";
+import { useDraft } from "../layout/drafts";
 import { useReveal } from "../layout/reveal";
 import { selectPlan } from "../plan/selection";
 import type { DecisionView } from "../tasks/state";
@@ -101,7 +102,10 @@ interface Answering {
 /** A question, or each question of a card, with its own answer box; one Send for all. */
 function Questions({ decision, busy, send }: Answering) {
   const questions = questionsOf(decision);
-  const [answers, setAnswers] = useState<string[]>(() => questions.map(() => ""));
+  const [answers, setAnswers] = useDraft<string[]>(
+    `answers:${decision.id}`,
+    questions.map(() => ""),
+  );
   const [dictating, setDictating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const many = questions.length > 1;

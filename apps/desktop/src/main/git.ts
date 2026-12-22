@@ -238,6 +238,29 @@ export async function readGraph(
   };
 }
 
+/** What is checked out in a folder. */
+export interface GitHead {
+  /** The branch, or the short hash of a detached head. */
+  branch: string;
+  /** Commits its upstream doesn't have; null without an upstream. */
+  toPush: number | null;
+}
+
+/** The folder's branch and its commits to push, or null when it has no Git. */
+export async function readHead(run: GitRunner, folder: string): Promise<GitHead | null> {
+  const read = (...args: string[]) =>
+    run(args, folder).then(
+      (out) => out.trim(),
+      () => null,
+    );
+  const [name, count] = await Promise.all([
+    read("symbolic-ref", "--quiet", "--short", "HEAD"),
+    read("rev-list", "--count", "@{upstream}..HEAD"),
+  ]);
+  const branch = name || (await read("rev-parse", "--short", "HEAD"));
+  return branch ? { branch, toPush: count ? Number(count) : null } : null;
+}
+
 /** The project's repo and base branch from the live state (the body of `/api/state`), or null
  *  for an unknown project, a path that isn't absolute, or a base branch that `git` would read
  *  as an option (Git allows no branch name that starts with `-`). */

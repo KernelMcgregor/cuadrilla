@@ -22,7 +22,7 @@ import type { PullsResult } from "../main/forge";
 import type { SyncStatus } from "../main/pullSync";
 import type { CheckLogResult, PostResult, PullViewResult } from "../main/pullView";
 import type { Folder, OpenResult } from "../main/folders";
-import type { GitGraph } from "../main/git";
+import type { GitGraph, GitHead } from "../main/git";
 import type { IssueKey } from "../main/issueRules";
 import type { IssuesResult } from "../main/issues";
 import type { IssueSource } from "../main/issueSource";
@@ -140,6 +140,8 @@ const api = {
       if (!result.ok) throw new Error(result.error);
       return result.data as GitGraph;
     },
+    /** The branch of the window's folder and its commits to push; null without Git. */
+    head: (): Promise<GitHead | null> => ipcRenderer.invoke("git:head"),
     /** The project's open pull requests, or why they can't be read (no remote, no sign-in). */
     pulls: (project: string): Promise<PullsResult> => ipcRenderer.invoke("git:pulls", project),
     /** Where the project's issues come from: its repo's host, or a Linear team. */

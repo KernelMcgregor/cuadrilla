@@ -1,4 +1,7 @@
 import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -9,6 +12,7 @@ import {
   parseLog,
   parseWorktrees,
   readGraph,
+  readHead,
 } from "../src/main/git";
 import { agent, live } from "./fixtures/live";
 import { buildFixtureRepo, type FixtureRepo, GIT_ENV } from "./fixtures/repo";
@@ -24,6 +28,37 @@ beforeAll(() => {
 }, 60_000);
 
 afterAll(() => fixture.remove());
+
+describe("readHead", () => {
+  const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, env: GIT_ENV });
+
+  it("gives the branch, with the commits to push once it has an upstream", async () => {
+    const root = mkdtempSync(join(tmpdir(), "head-"));
+    try {
+      const repo = join(root, "my-app");
+      git(root, "init", "-q", "-b", "main", repo);
+      // Before the first commit, and without an upstream.
+      expect(await readHead(runGit, repo)).toEqual({ branch: "main", toPush: null });
+      git(repo, "commit", "-q", "--allow-empty", "-m", "c1");
+      git(root, "init", "-q", "--bare", "origin.git");
+      git(repo, "remote", "add", "origin", join(root, "origin.git"));
+      git(repo, "push", "-q", "-u", "origin", "main");
+      expect(await readHead(runGit, repo)).toEqual({ branch: "main", toPush: 0 });
+      git(repo, "commit", "-q", "--allow-empty", "-m", "c2");
+      expect(await readHead(runGit, repo)).toEqual({ branch: "main", toPush: 1 });
+      git(repo, "checkout", "-q", "--detach");
+      const short = git(repo, "rev-parse", "--short", "HEAD").toString().trim();
+      expect(await readHead(runGit, repo)).toEqual({ branch: short, toPush: null });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("gives null for a folder without Git", async () => {
+    const none: GitRunner = async () => Promise.reject(new Error("not a git repository"));
+    expect(await readHead(none, "/src/notes")).toBeNull();
+  });
+});
 
 describe("readGraph", () => {
   it("lists every commit of every branch once, children before parents", async () => {

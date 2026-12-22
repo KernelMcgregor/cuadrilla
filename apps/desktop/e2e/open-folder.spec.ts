@@ -21,7 +21,7 @@ test("opens folders from the app alone, one window each", async () => {
     app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.getMenuItemById("open-folder")!.click());
   try {
     const page = await app.firstWindow();
-    await expect(page.getByRole("heading", { name: "Open a folder to start" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "cuadrilla" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Recent folders" })).toBeHidden();
 
     // Without Git it opens as it is, here, with nothing of Git to see.

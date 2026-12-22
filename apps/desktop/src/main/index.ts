@@ -42,7 +42,7 @@ import {
   type OpenResult,
   RecentFolders,
 } from "./folders";
-import { findProject, readGraph } from "./git";
+import { findProject, type GitHead, readGraph, readHead } from "./git";
 import { isIssueKey } from "./issueRules";
 import { IssueReader, type IssuesResult } from "./issues";
 import { envLinear, type IssueSource, IssueSourceStore } from "./issueSource";
@@ -428,6 +428,11 @@ async function main(): Promise<void> {
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
+  });
+  // The branch checked out in the window's folder, for its top bar.
+  ipcMain.handle("git:head", (event): Promise<GitHead | null> | null => {
+    const folder = folderOf(event.sender);
+    return folder && readHead(runGit, folder.path);
   });
   // Its open pull requests, from the host of its origin remote; a failure is part of the answer.
   // The host: the user's sign-in, or recorded responses in an end-to-end run.

@@ -1,7 +1,7 @@
 // The Preview panel: the app an agent builds, in a browser of its worktree's own (spec item 10).
 // The pages are views the main process keeps (src/main/previews.ts) and draws over this panel's
-// viewport, so they outlive the panel when another centre tab is in front. A view is drawn above
-// the page: while a menu or a modal dialog is open, the panel takes it off so it covers neither.
+// viewport, so they outlive the panel when another tab or view is in front. A view is drawn above
+// the page: while a menu, a dialog or the Inbox is open, the panel takes it off so it covers neither.
 // Select points at an element of the page, which goes to the owning agent's composer (#56).
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -72,7 +72,7 @@ function tabName(tab: PreviewTab): string {
   return tab.url === "" || tab.url === "about:blank" ? "New tab" : tab.url;
 }
 
-const OVERLAY = '[role="menu"], [aria-modal="true"]';
+const OVERLAY = '[role="menu"], [role="dialog"], [aria-modal="true"]';
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
