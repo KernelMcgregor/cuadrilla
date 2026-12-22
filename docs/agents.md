@@ -171,8 +171,8 @@ topic)` returns a topic's entries in full; without a topic it lists the scope's 
   way [skills are routed](configuration.md#skill-routing). An agent without owned paths sees
   every entry.
 - **Precedence:** entries whose titles make the same id are about the same thing, and the
-  agent sees only the strongest: private over project over user, unless the user entry is
-  marked `global`, which wins over all three. The order is fixed, not left to the model
+  agent sees only the strongest: private over learned over project over user, unless the
+  user entry is marked `global`, which wins over them all. The order is fixed, not left to the model
   ([ADR 0006](adr/0006-memory-precedence.md)).
 - **Cap:** at most 200 lines and 25 KB, like a memory index. What does not fit is left out from
   the weakest end, with a line saying how many entries; `memory_read` still reads them.
@@ -193,9 +193,10 @@ write adds:
   absolute path when `ORCH_AGENTS_HOME` is outside your home) to `~/.claude/CLAUDE.md`, or
   to `CLAUDE.md` in `CLAUDE_CONFIG_DIR`, with a line saying what it is. It is added once: a
   line that is already that import, anywhere in the file, is kept where it is.
-- **Project and private memory:** a write to either writes `.claude/rules/agents-memory.md` in
-  the project. It imports `.agents/memory.local/MEMORY.md` and `.agents/memory/MEMORY.md`, and
-  says which memory wins on the same subject: private over project over user, unless a user
+- **The project's memory:** a write to its project, learned or private memory writes `.claude/rules/agents-memory.md` in
+  the project. It imports `.agents/memory.local/MEMORY.md`,
+  `.knowledge/learned/MEMORY.md` and `.agents/memory/MEMORY.md`, and
+  says which memory wins on the same subject: private over learned over project over user, unless a user
   entry is marked global (the index shows `global` after its type). Commit it with the
   project memory; a clone without private memory skips that import. The file is generated,
   and says so: a memory write replaces it when it differs, edits to it included. A `.claude` or `.claude/rules` folder, or the file
@@ -250,6 +251,33 @@ Nothing is saved to memory without your answer, and workers never write it.
 - The agent gets your answer as a message: `Answer: This project: saved as project memory
   typography.md#fonts-are-inter (supersedes typography.md#fonts-are-geist).`, or `nothing was
   saved`.
+
+### Learned from your corrections
+
+A correction you give twice is suggested as a memory
+([ADR 0017](adr/0017-memory-from-corrections.md)):
+
+- **Kept.** When a turn ends, the messages of yours it took are read for corrections: "no, use
+  pnpm", "tabs, not spaces", "stop adding comments". Each is kept in the service's database with
+  its chat and what the agent had done that you corrected, until the chat is deleted. This goes by
+  rules on your words, in English: no model is asked. Only what you
+  type to an agent in the app or the dashboard is read: not messages sent with the command line
+  or by `cuadrilla chat`, which agents use too, nor answers to decisions, nor a message that
+  carries comments of a pull request or an issue's text. The first message of a chat corrects
+  nothing.
+- **Suggested.** The second correction in the project that says the same, in the same chat or
+  another, records a memory card for that chat's lead, with your words as its evidence. Two that
+  want the opposite never match, and a rewording that shares few words ("use pnpm", "stop
+  running npm install") is missed. A message sent again before the agent did anything counts once.
+  What was suggested before, whatever you answered, what a memory entry says already and what an
+  agent proposed is not suggested again.
+- **Your answer.** **This project** writes it to `.knowledge/learned/corrections.md`, which is
+  committed with the project (scope `learned`), **All projects** to user memory, and **Don't
+  remember** nowhere. Nothing is saved before that. Its `source` is your words.
+- **Secrets.** A message that looks like it holds a secret is not kept, so it is never
+  suggested: the formats memory refuses, "the password is ...", a password in a URL, and long words that mix letters
+  and digits. An action that looks like it holds one is left out. Detection goes by patterns and
+  can miss one, so read the card before you keep it.
 
 ### The daily log
 

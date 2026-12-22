@@ -132,12 +132,13 @@ def test_repo_write_renders_the_rules_file(repo: Path, scope: Scope) -> None:
 
 def test_rules_file_imports_resolve_to_the_indexes(repo: Path) -> None:
     write(repo, Scope.PROJECT)
+    write(repo, Scope.LEARNED)
     write(repo, Scope.PRIVATE)
     rules = repo / memory.RULES
     imports = [line[1:] for line in rules.read_text().splitlines() if line.startswith("@")]
     assert [(rules.parent / path).resolve() for path in imports] == [
         (memory.root(scope, repo) / memory.INDEX_NAME).resolve()
-        for scope in (Scope.PRIVATE, Scope.PROJECT)
+        for scope in (Scope.PRIVATE, Scope.LEARNED, Scope.PROJECT)
     ]
 
 

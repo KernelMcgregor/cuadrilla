@@ -1295,15 +1295,17 @@ def board_dispatch_items(ids: list[int], project: str | None) -> None:
 memory_app = typer.Typer(
     rich_markup_mode=MARKUP,
     help=(
-        "What agents remember: user memory, and with --project the project's project and "
-        "private memory. Alone, it lists the entries by scope, marked [stale] (not validated "
+        "What agents remember: user memory, and with --project the project's project, "
+        "learned (from your corrections) and private memory. Alone, it lists the entries by scope, marked [stale] (not validated "
         "for 90 days), [conflict] (the same title with different text) or [global] (a user "
         "entry that wins over the project's and the private ones)."
     ),
 )
 app.add_typer(memory_app, name="memory")
-ScopeOption = Annotated[str | None, typer.Option("--scope", "-s", help="user|project|private")]
-NeedScope = Annotated[str, typer.Option("--scope", "-s", help="user|project|private")]
+ScopeOption = Annotated[
+    str | None, typer.Option("--scope", "-s", help="user|project|learned|private")
+]
+NeedScope = Annotated[str, typer.Option("--scope", "-s", help="user|project|learned|private")]
 TypeOption = Annotated[
     str | None, typer.Option("--type", "-t", help="preference|feedback|decision|fact")
 ]

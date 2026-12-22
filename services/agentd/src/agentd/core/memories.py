@@ -1,5 +1,5 @@
 """Memory as the owner sees it: list, search, edit, validate and delete entries (memory.py) of
-the user location and, given a project, of its project and private locations. The facade binds
+the user location and, given a project, of its project, learned and private locations. The facade binds
 these; the dashboard (web/memory_api.py) and the `memory` command call them. And memory as an
 agent reads it: memory_read, the MCP tool's, gives the entries of its Memory section in full
 (memory_prompt.py), and each turn records which entries its section listed (record_received),
@@ -11,7 +11,8 @@ owner picks where it goes on a decision card of kind KIND (CHOICES), and the ans
 Nothing is written before that answer, and workers propose nothing: they list candidates in
 their report's `memory` field (roles/worker.schema.json). The owner's answers to questions
 are proposed too, by the facade as it delivers them (`propose_answers`, build plan, Part 3.4):
-an entry confirmed from one keeps the question from being asked again (decisions.ask).
+an entry confirmed from one keeps the question from being asked again (decisions.ask). So is a
+correction the owner gave twice (core/corrections.py), whose This project is Scope.LEARNED.
 And the curator's part (ADR 0010): its system prompt gives it the day's log and its task's
 report candidates to consolidate (`curator_section`), and the candidates its report lists
 become cards for the agent that started it (`propose_curated`), as that agent's own would:
@@ -57,6 +58,7 @@ CHOICES: dict[str, Scope | None] = {
     DONT_REMEMBER: None,
 }
 CANDIDATE_FIELDS = ("title", "body", "type", "source", "topic", "paths")
+LEARNED_ORIGIN = "owner, corrected"  # starts the origin of an entry kept from corrections
 UNTRUSTED_ORIGIN = "from untrusted text"  # added to the origin of an entry kept from one
 PROPOSABLE = (memory.AGENT, memory.UNTRUSTED)  # the provenances an agent may give
 ANSWERS_TOPIC = "answers"  # the topic file of the owner's answers (propose_answers)
@@ -82,7 +84,7 @@ def memory_list(
     query: str | None = None,
     all: bool = False,
 ) -> list[dict[str, Any]]:
-    """The entries, user first then project and private, each with its `flags` (memory.flags,
+    """The entries, user first then the project's, each with its `flags` (memory.flags,
     found across every location, whatever the filters). `query`: a case-insensitive part of
     the title, body or source. Only active entries unless `all`."""
     repo = _repo(orch, project)
@@ -216,7 +218,7 @@ def propose_memory(orch: Facade, agent_id: str, fields: dict[str, Any]) -> Decis
             f"provenance {texts['provenance']!r}: use {' or '.join(PROPOSABLE)}; only the"
             " owner's answers are marked as the owner's words"
         )
-    candidate = _candidate(texts, f"proposed by {agent.id}")
+    candidate = candidate_of(texts, f"proposed by {agent.id}")
     try:
         memory.check(candidate)
     except MemoryRefused as exc:
@@ -257,13 +259,15 @@ def prepare(orch: Facade, decision: Decision, agent: Agent, given: Any) -> tuple
     texts = decision.candidate or {}
     asked = f"Decision #{decision.id} — Remember {texts.get('title')!r}?"
     scope = CHOICES[choice]
+    if texts.get("learned") and scope is Scope.PROJECT:
+        scope = Scope.LEARNED
     if scope is None:
         return choice, Delivery(f"{asked}\nAnswer: {choice}: nothing was saved.")
     proposer = texts.get("proposer") or agent.id  # a curated card: the curator
     origin = texts.get("origin") or f"owner, decision #{decision.id}, proposed by {proposer}"
     if _provenance(texts) == memory.UNTRUSTED:
         origin = f"{origin}, {UNTRUSTED_ORIGIN}"
-    candidate = _candidate(texts, origin)
+    candidate = candidate_of(texts, origin)
     repo = orch.project(agent.project).path if agent.project else None
     delivery = Delivery(asked)
 
@@ -314,7 +318,7 @@ def propose_answers(orch: Facade, decision: Decision) -> list[Decision]:
             "paths": None,
             "provenance": memory.OWNER,
         }
-        candidate = _candidate(texts, origin)
+        candidate = candidate_of(texts, origin)
         try:
             memory.check(candidate)
             card = decisions.record(
@@ -463,7 +467,7 @@ def propose_curated(store: Store, run_id: int, agent_id: str) -> list[Decision]:
         if memory.same_text(texts["body"]) in held:
             skip(f"{title!r}: an entry says it already")
             continue
-        candidate = _candidate(texts, f"proposed by {agent.id}")
+        candidate = candidate_of(texts, f"proposed by {agent.id}")
         trusted = candidate.provenance != memory.UNTRUSTED
         try:
             memory.check(candidate)
@@ -534,7 +538,8 @@ def _note(run: Run) -> str:
     return next((line.strip() for line in (run.result or "").splitlines() if line.strip()), "")
 
 
-def _candidate(texts: dict[str, Any], origin: str) -> Candidate:
+def candidate_of(texts: dict[str, Any], origin: str) -> Candidate:
+    """The entry a card's texts propose."""
     return Candidate(
         texts["title"], texts["body"], texts["type"], texts["source"], origin,
         texts["topic"], texts.get("paths"), _provenance(texts),
@@ -622,5 +627,6 @@ def _row(entry: Entry, flags: list[str], today: dt.date) -> dict[str, Any]:
         "status": entry.status,
         "superseded_by": entry.superseded_by,
         "active": entry.active_on(today),
+        "learned": entry.origin.startswith(LEARNED_ORIGIN),  # from the owner's corrections
         "flags": flags,
     }

@@ -71,7 +71,8 @@ version of the product. The detailed plan is the
 20. **Ports per chat.** Each chat has its own port range and `PORT`, so chats can run the same
     dev server side by side; servers are detected and offered in Preview.
 21. **Memory learned from your corrections.** The same correction twice suggests a memory, with
-    your words as evidence, for this project or all projects; nothing is saved without your OK.
+    your words as evidence, for this project or all projects; nothing is saved without your OK
+    ([ADR 0017](adr/0017-memory-from-corrections.md)).
 22. **Usage and Settings.** Spend, limits and budgets have their own Usage view; Settings is a
     window over the app, with project settings shown apart from yours.
 23. **Merging without you is a permission** a project turns on: off by default, and never into a

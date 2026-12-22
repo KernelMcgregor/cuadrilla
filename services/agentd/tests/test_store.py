@@ -321,6 +321,7 @@ def test_a_master_era_database_gets_every_new_table_and_column(tmp_path: Path) -
         "messages",
         "chat_record",
         "chat_states",
+        "corrections",
     } <= tables
     assert store.paused("a-1") is None
     assert {"auto", "stopping"} <= set(columns(path, "run_meta"))
@@ -337,12 +338,12 @@ def test_a_master_era_database_gets_every_new_table_and_column(tmp_path: Path) -
     ]
     added = ["exit_code", "duration_ms", "edits", "batch"]
     assert columns(path, "chat_record")[-4:] == added
-    assert columns(path, "run_meta")[-3:] == ["capabilities", "memory", "ending"]
+    assert columns(path, "run_meta")[-4:] == ["capabilities", "memory", "ending", "typed"]
     assert store.get_agent("a-1").capabilities is None and store.meta(1).capabilities is None
     assert store.meta(1).memory is None
     assert store.provider_sessions("a-1") == {}
     assert store.meta(1).auto == 0  # an old manual compaction stays manual
-    assert store.meta(1).stopping == 0 and store.meta(1).ending == 0
+    assert store.meta(1).stopping == 0 and store.meta(1).ending == 0 and store.meta(1).typed == 0
     assert store.get_usage(1).first_context_tokens is None
     agent = store.get_agent("a-1")
     decision = decisions.record(store, agent, "Keep it?", ["yes"], None)

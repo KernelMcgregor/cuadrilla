@@ -51,6 +51,7 @@ LAYERS = {
     "plans": "domain",  # plan review: the reviewer, the answers, the task folder
     "task_workflow": "domain",  # a task's workflow at run time: its lead and its roles
     "memory": "domain",  # memory files: user, project and private (M3)
+    "corrections": "domain",  # self-contained feature owning its table: the owner's corrections
     "memory_prompt": "domain",  # what each agent reads of memory: routing, precedence
     "preview": "domain",  # the desktop app's browser tools, signed for an agent's turn
     "issues": "domain",  # issue statuses that leads set, through the desktop app

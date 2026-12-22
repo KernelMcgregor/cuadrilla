@@ -9,6 +9,12 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 ### Added
 
+- Memory learned from your corrections: when you correct an agent the same way twice in a project
+  ("no, use pnpm"), a memory card suggests remembering it, with your words as evidence. Keep it
+  for this project, in `.knowledge/learned/`, or for all your projects; nothing is saved without
+  your OK. Messages that look like they hold a secret are left out
+  ([agents.md](docs/agents.md#learned-from-your-corrections)).
+
 - Any folder opens, with or without Git. In a folder without Git each chat works on a copy of it
   (instant where the disk can share the blocks), without what `.gitignore` files exclude,
   packages and caches, and files over 100 MB; the chat says what was left out. Snapshots are taken
