@@ -1,16 +1,27 @@
-// The bar along the top: the window's folder, its branch with the commits to push, and the Inbox.
+// The bar along the top: the window's folder, its branch with the commits to push, the field that
+// opens the command palette, and the Inbox.
 
 import { useEffect, useState } from "react";
 
 import type { Folder } from "../../main/folders";
 import type { GitHead } from "../../main/git";
+import { Icon } from "../design/Icon";
+import { shortcut } from "../palette/keys";
 import type { LiveState } from "../tasks/state";
 import { InboxButton } from "../inbox/InboxButton";
 
 /** You commit and push outside the app too, so the branch is also read on a timer. */
 export const HEAD_MS = 30_000;
 
-export function TopBar({ folder, state }: { folder: Folder; state: LiveState | null }) {
+export function TopBar({
+  folder,
+  state,
+  onSearch,
+}: {
+  folder: Folder;
+  state: LiveState | null;
+  onSearch(): void;
+}) {
   const head = useHead(state);
   return (
     <header className="topbar">
@@ -25,6 +36,11 @@ export function TopBar({ folder, state }: { folder: Folder; state: LiveState | n
           <span data-testid="to-push">↑{head.toPush} to push</span>
         )}
       </div>
+      <button type="button" className="topbar-search" aria-haspopup="dialog" onClick={onSearch}>
+        <Icon name="search" size="sm" />
+        <span>Search chats, files and commands</span>
+        <kbd aria-hidden>{shortcut("K")}</kbd>
+      </button>
       <InboxButton state={state} />
     </header>
   );
