@@ -1526,6 +1526,21 @@ body {
   margin-top: var(--space-3);
 }
 
+.chat .line.team {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.chat .line.team details {
+  min-width: 0;
+}
+
+.chat .line.team .ui-button {
+  flex: none;
+  font-size: var(--text-sm);
+}
+
 .chat .live {
   display: flex;
   flex-wrap: wrap;
@@ -1620,6 +1635,92 @@ body {
   .chat .checklist li {
     transition: color 0.2s, text-decoration-color 0.2s;
   }
+}
+
+/* The Team tab (team/): the chat's agents, and the messages between them. */
+.ui-tab .count {
+  color: var(--text-muted);
+}
+
+.team-view .roster {
+  flex: 0 0 320px;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+  padding-right: var(--space-5);
+}
+
+.team-view .roster h3 {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-md);
+}
+
+.team-view .roster > ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-4);
+}
+
+.team-view .member,
+.team-view .message {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface);
+}
+
+.team-view .message[data-contract="true"] {
+  background: var(--surface-selected);
+}
+
+.team-view .top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.team-view .top .when {
+  margin-left: auto;
+}
+
+.team-view .member p,
+.team-view .message p {
+  margin: var(--space-2) 0 0;
+  overflow-wrap: anywhere;
+}
+
+.team-view .member progress {
+  width: 100%;
+  margin-top: var(--space-2);
+  accent-color: var(--accent);
+}
+
+.team-view .member summary {
+  cursor: pointer;
+}
+
+.team-view .message .body {
+  margin-top: var(--space-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.team-view .sent {
+  margin: var(--space-3) 0 0;
+  color: var(--text-muted);
+}
+
+.team-view .sent:empty {
+  margin: 0;
+}
+
+.team-view .to {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
 }
 
 .chat .composer {

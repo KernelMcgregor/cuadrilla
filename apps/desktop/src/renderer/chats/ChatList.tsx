@@ -11,7 +11,7 @@ import { Button } from "../design/Button";
 import { List, ListRow } from "../design/List";
 import { Menu, type MenuItem } from "../design/Menu";
 import { useReveal } from "../layout/reveal";
-import { onSelectAgent, selectAgent, selectedAgent } from "../session/selection";
+import { selectAgent, useSelectedAgent } from "../session/selection";
 import { NewTaskDialog } from "../tasks/NewTaskDialog";
 import type { LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
@@ -66,8 +66,7 @@ function ProjectChats({
   const [unread, setUnread] = useState<string | null>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [failed, setFailed] = useState<{ id: string; text: string } | null>(null);
-  const [agentId, setAgentId] = useState(selectedAgent);
-  useEffect(() => onSelectAgent(setAgentId), []);
+  const agentId = useSelectedAgent();
   const reveal = useReveal();
 
   // A snooze ends, and the idle rule moves a chat, with no push: look again when you come back.

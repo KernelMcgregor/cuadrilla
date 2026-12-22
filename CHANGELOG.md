@@ -27,6 +27,11 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
   opens a result beside what is open. A file opens to read, in a tab of its own
   ([desktop README](apps/desktop/README.md#the-command-palette)).
 
+- The desktop app's Team tab, for a chat with more than one agent: its agents as a tree, each with
+  its model, the files it owns and its checklist, every message between them with the contracts
+  marked, and a box to message one agent. Team messages in the Chat tab link to it
+  ([apps/desktop](apps/desktop/README.md#the-team-tab)).
+
 - The desktop app's Chat tab, in place of the Session tab: the chat as a conversation, your
   messages and its lead's replies, with its whole team's work in it. A file an agent edits shows
   as a card with its changed lines, the commands it runs fold to one line (a failure opens by

@@ -8,7 +8,8 @@ import type { ServiceStatus } from "../src/main/service";
 import { ChatPanel, FOLLOW_MS } from "../src/renderer/chat/ChatPanel";
 import type { RecordEntry } from "../src/renderer/chat/record";
 import { offerAttachment } from "../src/renderer/session/offered";
-import { selectAgent } from "../src/renderer/session/selection";
+import { RevealContext } from "../src/renderer/layout/reveal";
+import { selectAgent, selectedAgent } from "../src/renderer/session/selection";
 import type { LiveState } from "../src/renderer/tasks/state";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
@@ -217,6 +218,19 @@ describe("ChatPanel", () => {
     const tools = line(log, "core used Read, Grep");
     expect(tools.className).toBe("line quiet tools");
     expect(tools.textContent).toContain("· 2 times");
+  });
+
+  it("links team messages to the Team tab, of this chat", async () => {
+    const reveal = vi.fn();
+    selectAgent("other-9c9c");
+    render(
+      <RevealContext.Provider value={reveal}>
+        <ChatPanel agent="lead-1a2b" />
+      </RevealContext.Provider>,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Show in Team" }));
+    expect(reveal).toHaveBeenCalledWith("team");
+    expect(selectedAgent()).toBe("lead-1a2b");
   });
 
   it("shows an error as a note", async () => {

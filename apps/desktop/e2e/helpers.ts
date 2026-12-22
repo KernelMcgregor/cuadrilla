@@ -88,7 +88,10 @@ export function repo(dir: string): string {
 
 /** The sidebar's agent tree, unfolded. */
 export async function agentTree(page: Page): Promise<Locator> {
-  const agents = page.getByRole("region", { name: "Agents", exact: true });
+  // In the sidebar: the Team tab has a region of the same name.
+  const agents = page
+    .getByRole("region", { name: "Chats", exact: true })
+    .getByRole("region", { name: "Agents", exact: true });
   await agents.getByRole("button", { name: "Agents", exact: true }).click({ timeout: 15_000 });
   return agents;
 }

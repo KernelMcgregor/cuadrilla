@@ -42,6 +42,7 @@ describe("allowed", () => {
       expect(allowed("POST", `/api/projects/my-app/chats/fix-login-3f2a/${action}`)).toBe(true);
     }
     expect(allowed("POST", "/api/agents/fix-login-3f2a/restore")).toBe(true);
+    expect(allowed("GET", "/api/teams/fix-login-3f2a/messages")).toBe(true);
   });
 
   it("refuses every other method, route or shape", () => {
@@ -70,6 +71,8 @@ describe("allowed", () => {
     expect(allowed("GET", "/api/agents/fix-login-3f2a/code/patch?path=..%2Fx")).toBe(false);
     expect(allowed("GET", "/api/agents/fix-login-3f2a/events?tail=1")).toBe(false);
     expect(allowed("POST", "/api/projects")).toBe(false);
+    expect(allowed("POST", "/api/teams/fix-login-3f2a/messages")).toBe(false);
+    expect(allowed("GET", "/api/teams/fix-login-3f2a/messages?x=1")).toBe(false);
     // The chat list's actions only: no start, no undo or apply, and no search of the chats.
     expect(allowed("POST", "/api/projects/my-app/chats")).toBe(false);
     expect(allowed("POST", "/api/projects/my-app/chats/fix-login-3f2a/undo")).toBe(false);

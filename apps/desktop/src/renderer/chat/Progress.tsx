@@ -5,10 +5,10 @@
 import { Badge, type Tone } from "../design/Badge";
 import type { AgentView } from "../tasks/state";
 import { useFold } from "./Lines";
-import type { Checklist, ChatSummary } from "./record";
+import type { Checklist, ChatSummary, Step } from "./record";
 
-const FINISHED = new Set(["done", "failed", "stopped", "skipped"]);
-const TONES: Record<string, Tone> = { running: "working", waiting: "waiting", failed: "failed" };
+export const FINISHED = new Set(["done", "failed", "stopped", "skipped"]);
+export const TONES: Record<string, Tone> = { running: "working", waiting: "waiting", failed: "failed" };
 
 export function Progress({
   chat,
@@ -63,15 +63,21 @@ function Card({ checklist, model }: { checklist: Checklist; model: string | null
         {steps.length === 0 ? (
           <p className="note">No checklist.</p>
         ) : (
-          <ol className="checklist">
-            {steps.map((step, n) => (
-              <li key={n} data-state={step.state}>
-                {step.text}
-              </li>
-            ))}
-          </ol>
+          <Steps steps={steps} />
         )}
       </details>
     </li>
+  );
+}
+
+export function Steps({ steps }: { steps: Step[] }) {
+  return (
+    <ol className="checklist">
+      {steps.map((step, n) => (
+        <li key={n} data-state={step.state}>
+          {step.text}
+        </li>
+      ))}
+    </ol>
   );
 }

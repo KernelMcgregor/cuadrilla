@@ -1,6 +1,6 @@
 // The agent tree, under the chats in the sidebar: the folder's agents, each with its status,
 // model, context and whether it waits on you, the actions agentd already has for one agent, its
-// chat, and a terminal in its worktree. The Team tab replaces it (#364).
+// chat, and a terminal in its worktree. The Team tab lists a chat's agents without those actions.
 
 import { useState, type FormEvent } from "react";
 

@@ -19,12 +19,13 @@ import { Palette } from "../palette/Palette";
 import type { Item, Target } from "../palette/search";
 import { previewShown } from "../preview/shown";
 import { usePreviewTabs } from "../preview/usePreviewTabs";
-import { selectAgent } from "../session/selection";
+import { selectAgent, useSelectedAgent } from "../session/selection";
 import { SECTION_TITLES, SettingsDialog, type SectionTitle } from "../settings/SettingsDialog";
 import { NewTaskDialog } from "../tasks/NewTaskDialog";
 import type { LiveState } from "../tasks/state";
 import { TasksPanel } from "../tasks/TasksPanel";
 import { useLiveState } from "../tasks/useLiveState";
+import { useTeam } from "../team/team";
 import { DraftsContext, useDraft } from "./drafts";
 import { resize, showTab, showView, TAB_IDS, VIEW_IDS, type Layout, type TabId } from "./model";
 import { RevealContext } from "./reveal";
@@ -48,7 +49,8 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
   const [beside, setBeside] = useState<Target | null>(null);
   const [drafts] = useState(() => new Map<string, unknown>());
   const reveal = (tab: TabId) => update((current) => showTab(current, tab));
-  const tabs = tabsThatApply(state, previews, file);
+  const agents = useTeam(useSelectedAgent(), state, starts)?.team.length ?? 0;
+  const tabs = tabsThatApply(state, previews, file, agents);
 
   function openTarget(target: Target) {
     switch (target.kind) {
@@ -121,6 +123,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
                   layout={layout}
                   tabs={tabs}
                   file={file}
+                  agents={agents}
                   onCloseFile={() => setFile(null)}
                   onTab={reveal}
                   onResize={(px) => update((current) => resize(current, px))}
@@ -191,8 +194,14 @@ const tabTitle = (id: TabId, file: string | null) =>
   id === "file" ? (file?.split("/").at(-1) ?? "File") : TABS[id].title;
 
 /** The Chats view's tabs that have something to show. */
-function tabsThatApply(state: LiveState | null, previews: PreviewTab[], file: string | null) {
+function tabsThatApply(
+  state: LiveState | null,
+  previews: PreviewTab[],
+  file: string | null,
+  agents: number,
+) {
   const applies: Partial<Record<TabId, boolean>> = {
+    team: agents > 1,
     preview: previewShown(state, previews),
     pr: !withoutGit(state),
     file: file !== null,
@@ -209,6 +218,7 @@ function Chats({
   layout,
   tabs,
   file,
+  agents,
   onCloseFile,
   onTab,
   onResize,
@@ -217,6 +227,8 @@ function Chats({
   tabs: TabId[];
   /** The file in the File tab. */
   file: string | null;
+  /** How many the open chat has. */
+  agents: number;
   onCloseFile(): void;
   onTab(tab: TabId): void;
   onResize(px: number): void;
@@ -242,6 +254,7 @@ function Chats({
               onClick={() => onTab(id)}
             >
               {tabTitle(id, file)}
+              {id === "team" && <span className="count"> {agents}</span>}
             </Tab>
           ))}
           {file !== null && (

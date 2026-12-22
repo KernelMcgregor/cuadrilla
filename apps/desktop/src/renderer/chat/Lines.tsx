@@ -5,6 +5,7 @@
 import { useState, type ReactNode } from "react";
 
 import { Badge } from "../design/Badge";
+import { Button } from "../design/Button";
 import {
   base,
   counts,
@@ -16,17 +17,26 @@ import {
   type RecordEntry,
 } from "./record";
 
-const clock = (ts: string) => ts.slice(11, 16);
+/** The time of day here of the service's timestamp, which is in UTC. */
+export function clock(ts: string): string {
+  const at = new Date(ts);
+  return Number.isNaN(at.getTime())
+    ? ""
+    : at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
 
 export function LineItem({
   line,
   nameOf,
   fresh,
+  onTeam,
 }: {
   line: Line;
   nameOf: (id: string) => string;
   /** The newest edit card opens: you see what changed, then it folds once you've read it. */
   fresh: boolean;
+  /** Shows the Team tab, for a chat that has one. */
+  onTeam?(): void;
 }) {
   switch (line.type) {
     case "message":
@@ -53,7 +63,7 @@ export function LineItem({
     case "commands":
       return <Commands entry={line.entry} nameOf={nameOf} />;
     case "team":
-      return <Team entries={line.entries} nameOf={nameOf} />;
+      return <Team entries={line.entries} nameOf={nameOf} onTeam={onTeam} />;
     case "tools":
       return <Tools entries={line.entries} nameOf={nameOf} />;
     case "note":
@@ -91,11 +101,14 @@ function Folded({
   className,
   open,
   summary,
+  after,
   children,
 }: {
   className: string;
   open: boolean;
   summary: ReactNode;
+  /** Beside the summary, also while folded: a control can't be inside it. */
+  after?: ReactNode;
   children: ReactNode;
 }) {
   const [shown, setShown] = useFold(open);
@@ -105,6 +118,7 @@ function Folded({
         <summary>{summary}</summary>
         {children}
       </details>
+      {after}
     </li>
   );
 }
@@ -214,7 +228,15 @@ function Commands({ entry, nameOf }: { entry: RecordEntry; nameOf: (id: string) 
 
 const TONES = { failed: "failed", passed: "passed", running: "working" } as const;
 
-function Team({ entries, nameOf }: { entries: RecordEntry[]; nameOf: (id: string) => string }) {
+function Team({
+  entries,
+  nameOf,
+  onTeam,
+}: {
+  entries: RecordEntry[];
+  nameOf: (id: string) => string;
+  onTeam?(): void;
+}) {
   const who = [...new Set(entries.flatMap((each) => [each.author, each.recipient ?? ""]))]
     .filter(Boolean)
     .map(nameOf);
@@ -223,6 +245,13 @@ function Team({ entries, nameOf }: { entries: RecordEntry[]; nameOf: (id: string
     <Folded
       className="quiet team"
       open={false}
+      after={
+        onTeam && (
+          <Button variant="link" onClick={onTeam}>
+            Show in Team
+          </Button>
+        )
+      }
       summary={
         <>
           <span>
