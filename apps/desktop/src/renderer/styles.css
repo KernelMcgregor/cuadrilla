@@ -879,6 +879,18 @@ body {
   border-left-color: var(--passed);
 }
 
+.inbox-card[data-kind="result"] {
+  border-left-color: var(--review);
+}
+
+.inbox .cards + .cards {
+  margin-top: var(--space-4);
+}
+
+.inbox-card .open-chat {
+  margin-left: auto;
+}
+
 .inbox-card header {
   display: flex;
   flex-wrap: wrap;

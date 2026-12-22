@@ -830,9 +830,14 @@ project), when, what it asks with the recommendation, and what happens until you
 - **Plan review**: who asks you to review a plan, and that the agent stays in plan mode until
   you answer. **Review plan** opens its chat and the plan in the
   [Plan review](#the-plan-review-tab) tab.
+- **Finished**, after the decisions: each of the folder's chats whose agents finished (In
+  review, neither snoozed nor archived), with its title and how it ended. **Open chat** shows its
+  result. The card leaves when you mark the chat done or send it a message.
 
-A refused answer stays on the card with the service's reason. An answered card leaves the Inbox
-with the next live state.
+**Open chat** on a decision's card shows the asking agent's conversation in the Chat tab, which
+opens at its latest turn, where the question was asked; an agent that was removed has none. The
+button's count adds the open decisions and the finished chats. A refused answer stays on the
+card with the service's reason. An answered card leaves the Inbox with the next live state.
 
 ## The Plan review tab
 

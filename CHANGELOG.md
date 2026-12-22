@@ -9,6 +9,10 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
+- The desktop app's Inbox, in the top bar, opens the chat of each card: **Open chat** goes to
+  the chat at its question, and a plan's card to its Plan tab. Chats whose agents finished (In
+  review) wait there too, with their result one click away, and the top bar's count adds them.
+
 - New chat in the desktop app picks the program, model and effort the chat runs on. Each
   starts as the folder's, and only programs installed and signed in are offered. Settings has a
   **Folder** section for the folder's program, and its chats' model and effort

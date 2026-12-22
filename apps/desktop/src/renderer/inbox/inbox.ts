@@ -1,10 +1,19 @@
 // The Inbox's data: the open decisions of the live state (questions, question cards, plan
-// reviews and memory cards), and the body that answers one (`answer_decision` in
-// services/agentd/src/agentd/web/app.py).
+// reviews and memory cards), the chats whose results wait, and the body that answers a decision
+// (`answer_decision` in services/agentd/src/agentd/web/app.py).
 
+import type { ListedChat } from "../chats/list";
 import type { DecisionView, LiveState } from "../tasks/state";
 
 export type DecisionQuestion = NonNullable<DecisionView["questions"]>[number];
+
+/** The results waiting on you: the chats whose agents finished (In review), neither snoozed nor
+ *  archived, in the chat list's order. */
+export function finishedChats(chats: readonly ListedChat[]): ListedChat[] {
+  return chats.filter(
+    (chat) => chat.state === "in_review" && !chat.archived && !chat.snoozed_until,
+  );
+}
 
 /** The decisions waiting on you, oldest first. */
 export function openDecisions(state: LiveState | null): DecisionView[] {
