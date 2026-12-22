@@ -37,6 +37,7 @@ from .base import (
     TOOL_DONE,
     Agent,
     Event,
+    FileEdit,
     Invocation,
     RunContext,
     ToolCall,
@@ -398,6 +399,8 @@ class Stream(kit.JsonLines):
                 outcome = next(iter(result.values()), None)
                 done = ToolCall(id=call_id, output=tool_output(outcome))
                 done.ok = "success" in result if result else None
+                if isinstance(outcome, dict):
+                    Stream._ended(done, key, result, outcome)
                 return [Event(TOOL_DONE, call=done)] if call_id else []
             if isinstance(error, dict):
                 error = error.get("errorMessage") or error.get("error") or error
@@ -412,3 +415,22 @@ class Stream(kit.JsonLines):
         if name == TODO_TOOL and isinstance(args, dict):  # the whole list, or some of its steps
             events += kit.checklist(args.get("todos"), merge=args.get("merge") is True)
         return events
+
+    @staticmethod
+    def _ended(done: ToolCall, key: str, result: dict, outcome: dict) -> None:
+        """A command's exit code, or the file an edit wrote. A field that has its default (0, an
+        empty text) is left out of the line."""
+        path = outcome.get("path")
+        if key == "shellToolCall" and result.get("isBackground"):
+            done.ok = None
+        elif key == "shellToolCall" and ("success" in result or "failure" in result):
+            done.exit_code = outcome.get("exitCode", 0)
+        elif done.ok and key == "editToolCall" and path:
+            before = outcome.get("beforeFullFileContent")  # missing: perhaps a new file
+            texts = None if before is None else (before, outcome.get("afterFullFileContent", ""))
+            done.edits = [FileEdit(path, texts=texts)]
+        elif done.ok and key == "deleteToolCall" and path:
+            before = outcome.get("prevContent")
+            done.edits = [
+                FileEdit(path, "delete", texts=None if before is None else (before, None))
+            ]

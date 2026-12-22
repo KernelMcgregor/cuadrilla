@@ -41,3 +41,14 @@ def redact(value: Any) -> Any:
     if isinstance(value, list):
         return [redact(item) for item in value]
     return value
+
+
+def redact_diff(diff: str) -> str:
+    """`redact` for a unified diff: a token over several lines (a private key) keeps their number
+    and each one's `+`, `-` or space, so that the hunks still add up."""
+
+    def lines(match: re.Match[str]) -> str:
+        _, *more = match.group().split("\n")
+        return "\n".join([REDACTED, *(line[:1] + REDACTED for line in more)])
+
+    return _KNOWN.sub(lines, diff)

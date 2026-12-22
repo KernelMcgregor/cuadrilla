@@ -207,6 +207,31 @@ class Dialect:
         return [{"type": "system", "subtype": "compact_boundary", "compact_metadata": meta}]
 
     @staticmethod
+    def call(call_id: str, name: str, given: dict, content: str, output, failed: bool = False):
+        use = {"type": "tool_use", "id": call_id, "name": name, "input": given}
+        done = {"type": "tool_result", "tool_use_id": call_id, "content": content}
+        done["is_error"] = failed
+        ended = {"type": "user", "message": {"content": [done]}, "tool_use_result": output}
+        return [{"type": "assistant", "message": {"content": [use]}}], [ended]
+
+    def wrote(self, call_id: str, path: str, before: str | None, after: str | None):
+        """Write for a new file, else Edit, with the tool's structured output of 2.1.330."""
+        output = {"filePath": path, "originalFile": before, "structuredPatch": []}
+        if before is None:
+            output.update(type="create", content=after)
+            return self.call(call_id, "Write", {"file_path": path, "content": after}, "ok", output)
+        given = {"file_path": path, "old_string": before, "new_string": after}
+        output.update(oldString=before, newString=after, replaceAll=False)
+        return self.call(call_id, "Edit", given, "ok", output)
+
+    def ran(self, call_id: str, command: str, code: int, output: str):
+        if code:
+            text = f"Exit code {code}\n{output}"
+            return self.call(call_id, "Bash", {"command": command}, text, f"Error: {text}", True)
+        done = {"stdout": output, "stderr": "", "interrupted": False, "isImage": False}
+        return self.call(call_id, "Bash", {"command": command}, output, done)
+
+    @staticmethod
     def result(text: str, error: bool, usage: dict | None) -> list[dict]:
         line = {
             "type": "result",

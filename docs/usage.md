@@ -805,7 +805,11 @@ convenient from scripts:
   leaves out too). A chat is a task: a lead started for it, with its team; the project's
   long-lived lead is not one. Each has its `id` (the lead's), `title`, `state`, `marked_done`,
   `snoozed_until`, `archived`, `lead` (`id`, `provider`, `status`: how its last turn ended),
-  `workflow`, `branch`, `worktree`, `agents` (how many), `created_at` and `last_activity`.
+  `workflow`, `branch`, `worktree`, `agents` (how many), `ports` (`first` and `last`, `null`
+  until something of the chat needs them), `servers`, `created_at` and `last_activity`.
+  `servers` are the ones that run for it ([Ports per chat](configuration.md#ports-per-chat)),
+  each with its `port`, `url`, `name` (the program's), `pid`, `started_by` (an agent's id,
+  `user`, or `null`: not known) and `since`.
   `state` is `waiting` (on you: a question or a plan review of any of its agents; memory cards
   do not count), else `working` (a turn is queued or running, or you moved it back to working),
   else `done` once it is marked done, else `in_review`: the agents have finished and you have
@@ -822,15 +826,29 @@ convenient from scripts:
   title or record holds every word of the text, in any case, the last active first:
   `{"results": [{"chat", "count", "matches"}]}`. `count` is how many entries of the record
   match (all the words in one entry); `matches` are the latest three, each with its `id`,
-  `agent_id`, `run_id`, `ts`, `kind`, `author`, `tool` and a `snippet`.
+  `batch` (for a command, the `id` of the `commands` entry that holds it), `agent_id`, `run_id`, `ts`, `kind`, `author`, `tool` and a `snippet`.
 - `GET /api/projects/<name>/chats/<chat id>/record`: the chat's full record, its whole team's,
   in one shape whatever program ran each agent: `{"entries": [...], "more": false}`, the latest
   200, oldest first (`?limit=`, at most 1000; `?before=<entry id>`: the ones before it). An
-  entry's `kind` is `message` (yours), `reply`, `tool`, `test` (a command that runs a test
-  suite), `team` (a message between agents, or a task given to one), `notification`, `error` or
-  `note`. A tool use or test run has its `tool`, its input in `text` (a shell command as it
-  is, else JSON), `ok` (`null`: not known) and `output`. Messages and replies are kept whole;
-  a tool's input is cut to 20,000 characters and its output to 4,000, and tokens of well-known
+  entry's `kind` is `message` (yours), `reply`, `tool`, `edit` (a tool use that wrote files),
+  `commands`, `team` (a message between agents, or a task given to one), `notification`,
+  `error` or `note`. A tool use has its `tool`, its input in `text` (a shell command as it is,
+  else JSON), `ok` (`null`: not known, or still running), `output` and `duration_ms` (`null`
+  until it ends).
+  - An `edit` has its files in `edits`, each `{"path", "change", "old_path", "added",
+    "removed", "diff", "truncated"}`: `change` is `add`, `update` or `delete`, `old_path` is
+    set for a moved file, `added` and `removed` count lines, and `diff` is unified, from its
+    first `@@`. `diff` and the counts are `null` when they are not known: a binary file, one
+    over 1 MB, or, with a harness that reports only the path, a file outside the working
+    directory, one Git ignores, or the first change of a file in a folder without Git.
+  - `commands` holds the shell commands an agent ran one after another in a turn, even a single
+    one: each in `commands` as an entry of its own, of kind `command` or `test` (it runs a test
+    suite), with its `exit_code` (`null`: not reported). The `ok` of the whole is `false` when
+    one failed and `true` when all succeeded. It is never split between two pages.
+
+  Messages and replies are kept whole;
+  a tool's input is cut to 20,000 characters, its output to 4,000 and a file's diff to 20,000
+  (100,000 for one edit; `truncated` says so, and the counts stay whole), and tokens of well-known
   formats in them are replaced by `[redacted]`; other secrets stay
   ([state.md](state.md#what-a-backup-holds)). The record starts with
   this version and is kept until the chat's lead is deleted.
@@ -869,6 +887,11 @@ convenient from scripts:
   the chat's record, its agents, their worktrees and their local branches are deleted, merged or
   not; remote branches and pull requests stay. Refused while a turn of the chat is queued or
   running.
+- `GET /api/ports/<port>`: who holds a port now: `{"port", "holder"}`. `holder` is `null` for a
+  free port, else it has the `chat`, its `title` and `project`, `started_by`, and the program's
+  `name` and `pid`; `chat` is `null` for a program of no chat.
+- `POST /api/agents/<id>/environment` with `{}`: `{"env": {...}}`, the variables a terminal of the
+  agent's chat gets, its ports among them.
 - `GET /api/capabilities` (`?project=<name>` adds the project's settings): every capability
   with its settings and status, as `cuadrilla capabilities --json`. `POST /api/capabilities`
   with `{"name": "chrome", "state": true, "project": "<name>", "role": "<role>"}` (`state`

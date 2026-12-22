@@ -76,6 +76,10 @@ Limits:
 - compacts without instructions, once its context size is known
 - of the loadout only `codex_user_config` applies: `tools` and `memory` do not restrict it
 
+Codex names the files it edits without their diffs. cuadrilla makes them for the chat's record
+from what each file held when the turn began, or after the turn's last edit of it, so a change a
+command made in between shows in the next edit.
+
 ### OpenCode (`opencode`)
 
 The open source coding agent CLI, run as `opencode run --format json`, each turn with a
@@ -299,8 +303,9 @@ What else to know:
   your `~/.gemini/policies` wins over it.
 - **The `orch` MCP server** is in that file too, with only the agent's own tools. If your Gemini
   settings turn on its sandbox, the server runs inside it and may not reach cuadrilla's files.
-- **Test runs in the chat's record.** Gemini CLI reports a shell command as done whatever its
-  exit code, so the record leaves the outcome open unless the output says that it failed.
+- **Commands and edits in the chat's record.** Gemini CLI reports a shell command as done
+  whatever its exit code, so the record leaves the outcome open unless the output says that it
+  failed. It reports an edit without its diff, which cuadrilla makes from the file itself.
 - **Sessions** are kept with your own, per folder. `cuadrilla attach` opens one with
   `gemini --resume <id>`.
 

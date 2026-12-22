@@ -97,6 +97,24 @@ class Dialect:
     def compaction(trigger: str, pre: int, post: int) -> list[dict]:
         return []
 
+    def call(self, call_id: str, name: str, parameters: dict, output: str | None):
+        done = {} if output is None else {"output": output}
+        return (
+            [self.line("tool_use", tool_name=name, tool_id=call_id, parameters=parameters)],
+            [self.line("tool_result", tool_id=call_id, status="success", **done)],
+        )
+
+    def wrote(self, call_id: str, path: str, before: str | None, after: str | None):
+        """No diff: the CLI prints a tool's output only when it is a text."""
+        if before is None:
+            return self.call(call_id, "write_file", {"file_path": path, "content": after}, None)
+        given = {"file_path": path, "old_string": before, "new_string": after}
+        return self.call(call_id, "replace", given, None)
+
+    def ran(self, call_id: str, command: str, code: int, output: str):
+        shown = output or (f"Command exited with code: {code}" if code else "(empty)")
+        return self.call(call_id, "run_shell_command", {"command": command}, shown)
+
     def result(self, text: str, error: bool, usage: dict | None) -> list[dict]:
         stats = self.stats(usage)
         if error:

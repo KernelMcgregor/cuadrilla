@@ -22,15 +22,17 @@ import sys
 import threading
 import time
 import uuid
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
 from . import (
     capabilities,
+    chat_ports,
     checklists,
     config,
     decisions,
+    edits,
     git,
     keep_awake,
     loadout,
@@ -476,8 +478,9 @@ def execute(
         **settings.resolve(store, agent, role),
     )
     invocation = provider.invocation(ctx)
+    ports = chat_ports.environment(store, agent.id)
     # Fail closed: a server whose variables the CLI would not get is left out of the turn.
-    granted, unset = without_unset_servers(granted, _child_env(invocation, agent, token))
+    granted, unset = without_unset_servers(granted, _child_env(invocation, agent, token, ports))
     if unset:
         ctx = dataclasses.replace(ctx, wirings=granted.wirings)
         invocation = provider.invocation(ctx)
@@ -500,6 +503,8 @@ def execute(
     windows: dict[str, int] = {}
     acted = False  # it said something or used a tool
     answered = False  # a result answering the prompt (not a background-task notification)
+    called: dict[str, float] = {}  # when each tool call began, by its id
+    files = None if compact else edits.Files(agent.cwd)
 
     def handle(event: Event) -> None:
         nonlocal session_id, reported_model, noted_capabilities, context, first_context
@@ -537,8 +542,10 @@ def execute(
                 record.reply(store, run, event.text)
         if event.kind == "tool" or event.call:
             acted = True
-            if not compact:
-                record.tool(store, run, event.call or tool_of(event.text))
+            if files:
+                call = event.call or tool_of(event.text)
+                complete_call(call, files, called)
+                record.tool(store, run, call)
         if event.kind == TOOL_DONE:
             return
         if event.kind == "error":
@@ -553,7 +560,7 @@ def execute(
     ):
         if inbox:  # given to the CLI now: a turn that ended before this gave them back
             messages.mark_handed(store, run.id)
-        child = _start(invocation, agent, token, stderr)
+        child = _start(invocation, agent, token, stderr, ports)
         if invocation.canary is not None:
             try:
                 outcome = wait_for_canary(child, invocation.canary)
@@ -585,7 +592,7 @@ def execute(
                 noted, invocation = invocation, _plain(provider, plain_ctx)
                 note_invocation(store, run.id, agent.id, invocation, noted)
                 private.write(invocation.private_files)
-                child = _start(invocation, agent, token, stderr)
+                child = _start(invocation, agent, token, stderr, ports)
         assert child.stdin and child.stdout
         lines: queue.Queue[str | None] = queue.Queue()
         reader = threading.Thread(target=_pump, args=(child.stdout, lines), daemon=True)
@@ -720,6 +727,17 @@ SESSION_LOST = (
     "The {provider} session of this chat no longer exists: a new one started from a summary of"
     " the chat's record"
 )
+
+
+def complete_call(call: ToolCall, files: edits.Files, called: dict[str, float]) -> None:
+    """Add what the CLI did not report: how long a call took whose outcome comes apart from it
+    (`called`: when each began, by id), and what an edit changed in its files."""
+    if call.name is not None:
+        if call.id:
+            called[call.id] = time.monotonic()
+    elif call.duration_ms is None and call.id in called:
+        call.duration_ms = round((time.monotonic() - called.pop(call.id)) * 1000)
+    call.edits = [files.edited(edit) for edit in call.edits]
 
 
 def tool_of(text: str) -> ToolCall:
@@ -1015,8 +1033,10 @@ class CliNotFound(TurnRefused):
     """The provider's CLI is not there."""
 
 
-def _child_env(invocation: Invocation, agent: Agent, token: str) -> dict[str, str]:
-    """The environment of the turn's CLI."""
+def _child_env(
+    invocation: Invocation, agent: Agent, token: str, ports: Mapping[str, str] | None = None
+) -> dict[str, str]:
+    """The environment of the turn's CLI; `ports`: its chat's (chat_ports.environment)."""
     env = {k: v for k, v in os.environ.items() if k not in invocation.unset_env}
     env.update(invocation.env)
     # The desktop's secret signs for agents (preview.py); what an agent runs never sees it.
@@ -1024,6 +1044,7 @@ def _child_env(invocation: Invocation, agent: Agent, token: str) -> dict[str, st
     # Who runs the commands of this turn, for the command (grants: what it may give); a
     # sub-agent's runner inherits its lead's id from the lead's MCP server.
     env["ORCH_AGENT_ID"] = agent.id
+    env.update(ports or {})
     # A runner started by a service or launcher may have a thin PATH: the usual install
     # directories after it, where the CLI (and the `node` of its `#!/usr/bin/env node`) is.
     env["PATH"] = locate.search_path(env.get("PATH"))
@@ -1032,9 +1053,11 @@ def _child_env(invocation: Invocation, agent: Agent, token: str) -> dict[str, st
     return env
 
 
-def _start(invocation: Invocation, agent: Agent, token: str, stderr: Any) -> subprocess.Popen[str]:
+def _start(
+    invocation: Invocation, agent: Agent, token: str, stderr: Any, ports: Mapping[str, str]
+) -> subprocess.Popen[str]:
     cwd = agent.cwd
-    env = _child_env(invocation, agent, token)
+    env = _child_env(invocation, agent, token, ports)
     if invocation.canary is not None:
         invocation.canary.unlink(missing_ok=True)
     # In the runner's process group (the runner leads its own session and group, see

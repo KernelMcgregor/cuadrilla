@@ -19,12 +19,22 @@ import time
 from datetime import timedelta
 from typing import Any, Protocol
 
-from .. import chat_state, checklists, decisions, git, record, settings, task_workflow, workflows
+from .. import (
+    chat_ports,
+    chat_state,
+    checklists,
+    decisions,
+    git,
+    record,
+    settings,
+    task_workflow,
+    workflows,
+)
 from ..errors import NeedsConfirmation, OrchestratorError
 from ..models import Agent, Project, Run
 from ..store import Store
 from ..timeline import AgentRuns
-from . import access, memories
+from . import access, memories, ports
 from .archive import due
 from .dispatch import LEAD_ROLE
 
@@ -97,6 +107,8 @@ class _Reader:
             if decision.kind != memories.KIND
         }
         self.set = chat_state.read(self.store)
+        self.ports = chat_ports.ranges(self.store)
+        self.servers = chat_ports.servers(self.store)
         self._shared: dict[str, bool] = {}
 
     def chats(self) -> list[Agent]:
@@ -153,6 +165,8 @@ class _Reader:
             "branch": host.branch if host else None,
             "worktree": host.cwd if host else None,
             "agents": len(ids),
+            "ports": self.ports[lead.id].view() if lead.id in self.ports else None,
+            "servers": [ports.server_view(s) for s in self.servers if s.chat_id == lead.id],
             "created_at": lead.created_at,
             "last_activity": max(self.activity.get(agent_id) or "" for agent_id in ids),
         }
@@ -198,11 +212,13 @@ def chat_list(
     """The project's chats, the last active first, without the archived and the snoozed ones;
     with `archived` only the archived ones, with `snoozed` only the snoozed ones: {id, title,
     state, marked_done, snoozed_until, archived, lead: {id, provider, status}, workflow, branch,
-    worktree, agents, created_at, last_activity}. `id` is the lead's. `state`: see the module;
-    a plan review counts as a question. `marked_done`: {at, how} once the owner (`manual`) or
+    worktree, agents, ports, servers, created_at, last_activity}. `id` is the lead's. `state`:
+    see the module; a plan review counts as a question. `marked_done`: {at, how} once the owner (`manual`) or
     the idle rule (`auto`) marked it done, also while its agents still finish, else null.
     `lead.status` tells how the lead's last turn ended. `branch` and `worktree` are null while
-    the chat has none. First runs the idle rule when it is due."""
+    the chat has none, `ports` ({first, last}) until something of it needed one; `servers`:
+    what runs for it, on any port (ports.server_view). First runs the idle rule when it is
+    due."""
     project = orch.project(project_name)
     orch.store.reconcile()
     orch.settle_chats()

@@ -91,7 +91,8 @@ def test_the_record_keeps_no_known_token(
     record.tool(orch.store, run, ToolCall("shell", given, "t2"))
     record.tool(orch.store, run, ToolCall(id="t2", ok=False, output=f"was {GITHUB}"))
 
-    first, second = record.entries(orch.store, lead.id)[0]
+    entries = record.entries(orch.store, lead.id)[0]
+    first, second = entries[0].commands or entries
 
     assert (first.text, first.output) == (kept, f"is {REDACTED}")
     assert (second.text, second.output) == (kept, f"was {REDACTED}")
@@ -106,7 +107,8 @@ def test_a_token_is_replaced_before_a_text_is_cut(
     output = "x " * (record.OUTPUT_LIMIT // 6 - 5) + GITHUB + " y" * record.OUTPUT_LIMIT
     record.tool(orch.store, run, ToolCall("shell", {"command": "env"}, "t1", True, output))
 
-    (entry,) = record.entries(orch.store, lead.id)[0]
+    (batch,) = record.entries(orch.store, lead.id)[0]
+    (entry,) = batch.commands
 
     assert "ghp_" not in entry.output and "left out" in entry.output
     assert "ghp_" not in brief({"command": "x" * 270 + " " + GITHUB})

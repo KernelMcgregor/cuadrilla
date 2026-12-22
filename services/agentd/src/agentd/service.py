@@ -38,6 +38,7 @@ from .core import devservers as dev_server_ops
 from .core import ledger as ledgers
 from .core import mcp as mcp_entries
 from .core import notices as notice_reads
+from .core import ports as port_ops
 from .core import setup as agent_setup
 from .core import state as state_backups
 from .core.dispatch import ORCHESTRATOR_ID as ORCHESTRATOR_ID  # old import path
@@ -642,6 +643,13 @@ class Orchestrator:
     dev_servers = dev_server_ops.dev_servers
     dev_server_start = dev_server_ops.dev_server_start
     dev_server_stop = dev_server_ops.dev_server_stop
+
+    # -- each chat's ports, the servers on them, who holds one (core/ports.py) --
+
+    chat_environment = port_ops.chat_environment
+    detect_servers = port_ops.detect_servers
+    running_servers = port_ops.running_servers
+    port_holder = port_ops.port_holder
 
     # -- plain reads (core/reads.py) --------------------------------------
 

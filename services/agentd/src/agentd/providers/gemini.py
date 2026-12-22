@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -33,6 +34,7 @@ from .base import (
     TOOL_DONE,
     Agent,
     Event,
+    FileEdit,
     Invocation,
     RunContext,
     ToolCall,
@@ -73,6 +75,8 @@ TODO_TOOL = "write_todos"
 SHELL_TOOL = "run_shell_command"
 # What the CLI shows for a command that failed without any output.
 SHELL_FAILED = ("Command exited with code", "Command terminated by signal", "Command failed:")
+EXIT_CODE = re.compile(r"Command exited with code:? (\d+)")
+EDIT_TOOLS = ("replace", "write_file")  # each with the path as `file_path`
 # How the CLI answers `--resume` when it has no such session (exit 42, only on stderr).
 LOST_SESSION = ("invalid session identifier", "no previous sessions found for this project")
 
@@ -321,6 +325,7 @@ class Stream(kit.JsonLines):
         self.pieces: list[str] = []
         self.last_text = ""
         self.shell_calls: set[Any] = set()  # their ids
+        self.edit_calls: dict[Any, str] = {}  # id -> the file's path
 
     def said(self) -> list[Event]:
         """The text put together so far, as one event."""
@@ -347,6 +352,8 @@ class Stream(kit.JsonLines):
             args = args if args is not None else {}
             if name == SHELL_TOOL:
                 self.shell_calls.add(data.get("tool_id"))
+            elif name in EDIT_TOOLS and isinstance(args, dict) and args.get("file_path"):
+                self.edit_calls[data.get("tool_id")] = str(args["file_path"])
             call = ToolCall(name, args, data.get("tool_id"))
             events = [*self.said(), Event("tool", f"{name} {brief(args)}", call=call)]
             if name == TODO_TOOL and isinstance(args, dict):
@@ -368,8 +375,13 @@ class Stream(kit.JsonLines):
             return [Event("tool_result", "error: " + brief(done.output), call=done)]
         done.ok = True
         if done.id in self.shell_calls:
-            # `success` only says that the command ran, and its exit code is not reported.
+            # `success` only says that the command ran. Its exit code is told only when it failed
+            # without any output.
             done.ok = False if (done.output or "").startswith(SHELL_FAILED) else None
+            code = EXIT_CODE.match(done.output or "")
+            done.exit_code = int(code.group(1)) if code else None
+        elif done.id in self.edit_calls:  # without its diff
+            done.edits = [FileEdit(self.edit_calls[done.id])]
         return [Event(TOOL_DONE, call=done)] if done.id else []
 
     @staticmethod

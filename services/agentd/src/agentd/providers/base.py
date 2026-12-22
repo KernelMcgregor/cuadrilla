@@ -24,6 +24,7 @@ from ..models import (  # noqa: F401 (for the providers)
     Agent,
     Checklist,
     Event,
+    FileEdit,
     Step,
     ToolCall,
     Usage,

@@ -15,6 +15,18 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
   Code now get its task tools for this, whatever their role's `tools` list
   ([providers.md](docs/providers.md#checklists)).
 
+- A chat's record tells what each edit changed, for the desktop app's coming edit cards: the
+  file, the lines added and removed, the diff and the agent. Commands an agent runs one after
+  another are one entry, each with its exit code and how long it took. This works for Claude
+  Code, Codex, OpenCode, Cursor and Gemini CLI
+  ([usage](https://github.com/KernelMcgregor/openfleet/blob/main/docs/usage.md)).
+
+- Each chat has ports of its own, so two chats can run the same dev server side by side: `PORT` and
+  `ORCH_PORTS` are set for its agents, its terminals and its dev servers. A server that starts in a
+  chat, whoever started it, is found and noted in the chat with its port, and a dev server that
+  cannot have its port says which chat holds it
+  ([configuration.md](docs/configuration.md#ports-per-chat)).
+
 - The desktop app has a designed look, light and dark, and you choose how it appears: the palette
   button in the top bar sets the theme (or follows the system), the accent (graphite, or any
   colour), the density and the text size
