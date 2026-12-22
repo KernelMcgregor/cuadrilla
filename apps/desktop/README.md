@@ -59,7 +59,7 @@ refuses a POST whose `Origin` isn't its own address.
   an agent's `stop`, `compact`, `archive`, `model` and a merged task's `cleanup`, its session
   (`GET /api/agents/<id>/events`), a message to it (`messages` and `inbox`), its changed files,
   file list and one file's patch for attachments (`code/changes`, `code/tree`, `code/patch`),
-  the ledger's, the memory's (`GET /api/memory`, `POST /api/memory/edit`, `validate` and `delete`), `GET /api/skills`,
+  the ledger's, the cost report by model (`GET /api/cost`), the memory's (`GET /api/memory`, `POST /api/memory/edit`, `validate` and `delete`), `GET /api/skills`,
   and the workflow editor's (`GET /api/workflows` and `/api/workflows/schema`,
   `POST /api/workflows/check` and `save`). It refuses any other route.
 - While the service runs, the main process reads its live state (`GET /api/live`). It sends
@@ -179,7 +179,7 @@ The window has fixed parts ([ADR 0013](../../docs/adr/0013-folder-window-chat-ta
   the version.
 
 The other views fill the main area with the panel that was built for them: Source control the
-Graph panel, Usage the Token ledger, and Issues, Memory and Workflows their own. The later M8
+Graph panel, and Issues, Memory, Workflows and [Usage](#the-usage-view) their own. The later M8
 issues give each view its own design. [Settings](#settings) is a window over the app.
 
 A message you have not sent and an answer half written in the Inbox stay while you look
@@ -787,24 +787,28 @@ finds its project and branch in the live state. Host text is shown as text, and 
 error text never reaches the panel. The pull request is read again when the selection changes,
 when an agent of the project changes status, and on **Refresh**.
 
-## The Token ledger panel
+## The Usage view
 
-The Token ledger panel (`src/renderer/ledger/`), in the Usage view, shows the recorded spend, as the service's
-`GET /api/ledger` builds it (`core/ledger.py`). It reads it when the panel opens and again
-after the live state changes, at most every 10 seconds.
+The Usage view (`src/renderer/usage/`) shows the recorded spend: the service's ledger
+(`GET /api/ledger`, `core/ledger.py`) for the week, its limit, the chats and the flags, and its
+cost report by model (`GET /api/cost?by=model`, `core/costs.py`) for the spend per day. It reads
+them when it opens, when the service starts, and after the live state changes, at most every
+10 seconds. Plans that don't bill per token are shown at API prices, as each program reports
+them; Codex reports no cost, so its turns count as turns without one.
 
-- **This week:** what the turns since Monday (local time) reported, against the weekly limit
-  you enter in USD. No provider reports its plan's limit, so you enter it here; it is kept as
-  the global setting `weekly_limit_usd`. Codex reports no cost, so its turns don't count.
-- **Flags:** a lead whose context grew in each of its last three turns and is at half the size
-  where it would be compacted (half its context window when compaction is off).
-- **By task, by agent, by day:** turns, input, output, cache read and cache write tokens, and
-  cost. A task is an agent at the top of its project's tree with every agent under it,
-  archived ones too; deleted agents have one row per project. "n/a" means no turn reported a
-  cost, and `*` marks turns without one. The days are the last 14.
+- **This week** (from Monday, local time) and **This month:** what was spent, the turns and the
+  tokens; the spend of each day as a bar stacked by model, the three models that cost most and
+  Other for the rest, each day's figures in its tooltip; and the same spend by model as a table.
+  This week also has the weekly limit, how much of it is used, **Set a limit** or **Change the
+  limit** (which open [Settings, Usage and limits](#settings)), and the flags: a lead whose
+  context keeps growing towards compaction, a task over its estimate.
+- **By chat:** every chat's recorded spend, the costliest first, with its agents, turns, tokens
+  and cost. A chat is an agent at the top of its project's tree with every agent under it;
+  deleted agents have one row per project.
+- **By model:** every model's recorded spend.
 
-The figures are the recorded usage the cost report counts (`docs/usage.md`, "Cost and
-budgets").
+"n/a" means no turn reported a cost, and `*` marks turns without one. Spend is shown here, not
+in the status bar (ADR 0015).
 
 ## The Inbox
 

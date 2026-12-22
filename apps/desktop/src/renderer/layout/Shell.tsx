@@ -164,7 +164,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
                   layout={layout}
                   state={state}
                   opened={opened}
-                  actions={{ startChat: newChat }}
+                  actions={{ startChat: newChat, openSettings: setSettings }}
                 />
                 {beside !== null && (
                   <Beside
