@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 from typing import Any, Protocol
 
-from .. import messages, task_workflow
+from .. import messages, record, task_workflow
 from ..errors import OrchestratorError
 from ..models import Agent, Run, RunStatus
 from ..store import Store
@@ -116,7 +116,7 @@ def _wake(orch: Facade, message: messages.Message) -> None:
     try:
         orch.send(
             message.recipient_id,
-            f"Answer the blocking message {message.id} from {message.sender_id} (post_message).",
+            record.wake_prompt(message.id, message.sender_id),
             sender=message.sender_id,
         )
     except Exception:

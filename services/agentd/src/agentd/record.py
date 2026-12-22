@@ -143,12 +143,29 @@ def _has(conn: sqlite3.Connection, run_id: int, *kinds: str) -> bool:
     return conn.execute(query, (run_id, *kinds)).fetchone() is not None
 
 
+_WAKE = re.compile(r"Answer the blocking message (\d+) from \S+ \(post_message\)\.")
+
+
+def wake_prompt(message_id: int, sender_id: str) -> str:
+    """The prompt of the turn a blocking team message starts (core/bus.py). The message itself
+    is in the record (team_message), so this line is not."""
+    return f"Answer the blocking message {message_id} from {sender_id} (post_message)."
+
+
+def _wakes(conn: sqlite3.Connection, prompt: str) -> bool:
+    found = _WAKE.fullmatch(prompt)
+    query = "SELECT 1 FROM chat_record WHERE message_id = ?"
+    return bool(found and conn.execute(query, (int(found.group(1)),)).fetchone())
+
+
 def _add_message(conn: sqlite3.Connection, run: Run, kind: str, sender: str | None) -> None:
     """What started the run, once: the owner's message, another agent's, or a notification."""
     if _has(conn, run.id, MESSAGE, TEAM, NOTICE):
         return
     if kind == NOTIFICATION:
         _add(conn, run.agent_id, NOTICE, SYSTEM, run.prompt, run_id=run.id)
+    elif sender and _wakes(conn, run.prompt):
+        return
     elif sender:
         _add(conn, run.agent_id, TEAM, sender, run.prompt, run_id=run.id, recipient=run.agent_id)
     else:
@@ -333,12 +350,15 @@ def _turn(entries: list[Entry], agent_id: str, said_limit: int = SAID_LIMIT) -> 
 
 def _turns(store: Store, agent: Agent, run_id: int) -> list[list[Entry]]:
     """The agent's conversation before the run `run_id`, a list of entries per turn. A turn
-    from before the record was kept is made from its run."""
+    from before the record was kept is made from its run. Of the messages left for it, only
+    those an earlier turn got: the run has its own in its prompt, and the rest still wait."""
     with store.connection() as conn:
         rows = conn.execute(
             "SELECT * FROM chat_record WHERE run_id IS NOT ? AND (agent_id = ?"
-            " OR (kind = ? AND (recipient = ? OR author = ?))) ORDER BY id",
-            (run_id, agent.id, TEAM, agent.id, agent.id),
+            " OR (kind = ? AND (recipient = ? OR author = ?)))"
+            " AND (message_id IS NULL OR author = ? OR message_id IN (SELECT id FROM messages"
+            " WHERE delivered_at IS NOT NULL AND delivered_run_id IS NOT ?)) ORDER BY id",
+            (run_id, agent.id, TEAM, agent.id, agent.id, agent.id, run_id),
         ).fetchall()
     turns: dict[Any, list[Entry]] = {}
     for entry in map(Entry.from_row, rows):

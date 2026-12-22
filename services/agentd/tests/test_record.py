@@ -265,6 +265,21 @@ def test_the_teams_messages_and_turns_are_in_its_chat(
     assert kept(orch, worker.id) == []
 
 
+def test_a_blocking_message_is_recorded_once(
+    orch: Orchestrator, project: str, no_runners: None
+) -> None:
+    lead, first = queued(orch, "Fix it", role="lead")
+    worker, _ = queued(orch, "Do the API", parent_id=lead.id, sender=lead.id)
+    orch.store.finish_run(first.id, RunStatus.DONE)
+    orch.post_to_team(worker.id, lead.id, "Which port?", blocking=True)
+    (wake,) = orch.store.active_runs(lead.id)
+    assert wake.prompt.startswith("Answer the blocking message")
+
+    record.message(orch.store, wake)
+
+    assert said(orch, lead.id) == [("team", worker.id, "Which port?")]
+
+
 def test_the_record_stays_until_the_chat_is_deleted(
     orch: Orchestrator, project: str, no_runners: None
 ) -> None:
@@ -471,6 +486,10 @@ def test_opencode_tells_a_missing_session_from_its_database(
         conn.execute("CREATE TABLE session (id TEXT)")
         conn.execute("INSERT INTO session VALUES ('ses_2')")
     assert gone(agent_on("ses_1")) and not gone(agent_on("ses_2"))
+    with sqlite3.connect(tmp_path / "opencode" / "opencode-dev.db") as conn:  # another channel
+        conn.execute("CREATE TABLE session (id TEXT)")
+        conn.execute("INSERT INTO session VALUES ('ses_1')")
+    assert not gone(agent_on("ses_1"))
 
 
 # -- the summary -----------------------------------------------------------------------------------
@@ -496,6 +515,20 @@ def test_the_summary_keeps_the_first_message_and_the_latest_turns(
     assert "answer 1 " not in text and "earlier turns left out]" in text
     assert "the new one" not in text  # the turn's own message comes after it
     assert text.index("answer 38") < text.index("answer 39")
+
+
+def test_the_summary_has_only_the_messages_earlier_turns_got(
+    orch: Orchestrator, project: str, no_runners: None
+) -> None:
+    lead, first = queued(orch, "The goal")
+    ids = [orch.queue_message(lead.id, text).id for text in ("early", "in this turn", "waiting")]
+    new = orch.send(lead.id, "Go on")
+    orch.mark_messages_delivered(ids[:1], first.id)
+    orch.mark_messages_delivered(ids[1:2], new.id)
+
+    text = record.summary(orch.store, orch.agent(lead.id), new.id)
+
+    assert "User: early" in text and "in this turn" not in text and "waiting" not in text
 
 
 def test_turns_from_before_the_record_are_in_the_summary(

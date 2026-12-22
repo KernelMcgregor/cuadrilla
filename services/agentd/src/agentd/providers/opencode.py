@@ -118,10 +118,13 @@ GLOBAL_AGENTS_TEXT = (
 )
 
 
-def database() -> Path:
-    """opencode's own database, where it keeps its sessions."""
+def databases() -> list[Path]:
+    """opencode's own databases, where it keeps its sessions: the one OPENCODE_DB names, else
+    each `opencode*.db` there is (a pre-release channel has one of its own)."""
     data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "opencode"
-    return data / (os.environ.get("OPENCODE_DB") or "opencode.db")  # an absolute one stays
+    named = os.environ.get("OPENCODE_DB")
+    found = [data / named] if named else sorted(data.glob("opencode*.db"))
+    return [path for path in found if path.is_file()]
 
 
 def new_session_id() -> str:
@@ -456,19 +459,21 @@ class OpencodeProvider:
 
     @staticmethod
     def session_gone(agent: Agent) -> bool:
-        """The session is not in opencode's database: `--session` would create it anew, empty,
-        without a word. Only read; a database that cannot be found or read says nothing."""
-        path = database()
-        if not agent.session_id or not path.is_file():
+        """The session is in none of opencode's databases: `--session` would create it anew,
+        empty, without a word. Only read; one that cannot be found or read says nothing."""
+        paths = databases()
+        if not agent.session_id or not paths:
             return False
+        query = "SELECT 1 FROM session WHERE id = ?"
         try:
-            with contextlib.closing(
-                sqlite3.connect(f"{path.absolute().as_uri()}?mode=ro", uri=True, timeout=2)
-            ) as conn:
-                query = "SELECT 1 FROM session WHERE id = ?"
-                return conn.execute(query, (agent.session_id,)).fetchone() is None
+            for path in paths:
+                uri = f"{path.absolute().as_uri()}?mode=ro"
+                with contextlib.closing(sqlite3.connect(uri, uri=True, timeout=2)) as conn:
+                    if conn.execute(query, (agent.session_id,)).fetchone():
+                        return False
         except sqlite3.Error:
             return False
+        return True
 
     def stream(self) -> Stream:
         return Stream(structured=self._structured)

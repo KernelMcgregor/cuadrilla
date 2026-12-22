@@ -531,7 +531,8 @@ def execute(
                 record.reply(store, run, event.text)
         if event.kind == "tool" or event.call:
             acted = True
-            record.tool(store, run, event.call or tool_of(event.text))
+            if not compact:
+                record.tool(store, run, event.call or tool_of(event.text))
         if event.kind == TOOL_DONE:
             return
         if event.kind == "error":
