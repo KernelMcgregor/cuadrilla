@@ -460,6 +460,7 @@ describe("ChatList", () => {
       search = () => ({
         results: [
           { chat: WORKING, count: 0, matches: [] },
+          { chat: { ...REVIEW, snoozed_until: "2999-01-31" }, count: 0, matches: [] },
           {
             chat: LOGIN,
             count: 2,
@@ -469,9 +470,10 @@ describe("ChatList", () => {
       });
       await show();
       await userEvent.type(box(), "login token");
-      const results = within(await screen.findByRole("list", { name: "Search results" }));
-      expect(screen.getByRole("heading", { name: "2 chats" })).toBeTruthy();
-      expect(results.getByText("In the title")).toBeTruthy();
+      await screen.findByRole("list", { name: "Search results" });
+      expect(screen.getByRole("heading", { name: "3 chats" })).toBeTruthy();
+      expect(rowOf("Fix the login").textContent).toContain("In the title");
+      expect(rowOf("Show the logo").textContent).toContain("Snoozed · In the title");
       const archivedRow = rowOf("The login form");
       expect(archivedRow.textContent).toContain("Archived · …the login token · 2 matches");
       expect(screen.queryByRole("list", { name: "Working" })).toBeNull();

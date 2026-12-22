@@ -329,6 +329,7 @@ function SearchResults({
           const { chat } = each;
           const { id, label, dot } = stateOf(chat);
           const line = foundLine(each);
+          const away = chat.archived ? "Archived" : chat.snoozed_until ? "Snoozed" : null;
           return (
             <ListRow
               key={chat.id}
@@ -336,7 +337,7 @@ function SearchResults({
               leading={<Dot tone={dot} title={label} data-state={id} />}
               detail={
                 <span title={line}>
-                  {chat.archived && <span className="chat-archived">Archived · </span>}
+                  {away !== null && <span className="chat-away">{away} · </span>}
                   {line}
                 </span>
               }
