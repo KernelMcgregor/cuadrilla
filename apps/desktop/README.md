@@ -986,13 +986,14 @@ from (`src/main/recordedForge.ts`). The fake CLI's lead spawns a worker that own
 test opens the lead's pull request, sends one review thread and then all unresolved ones, and
 reads in the fake CLI's log that the lead got them with the owner named.
 
-`e2e/issues.spec.ts` uses the same recorded responses (scenario `issues`):
-1. It groups and filters a project's issues.
-2. It checks that an issue needing its owner can't be started.
-3. It assigns another issue to an agent: the label and the comment have recordings, and a
-   failed one would show as a notice.
-4. It reads in the fake CLI's log that the lead got the issue's text inside an untrusted-data
+`e2e/issues.spec.ts` needs no host: it writes one local issue, a bug, in the folder's
+`.agents/issues/`.
+1. It finds the issue in the Issues view, marked Local, and opens its detail.
+2. Start a chat opens New chat with the issue attached and the Debug workflow, and Send starts
+   the chat.
+3. It reads in the fake CLI's log that the lead got the issue's text inside an untrusted-data
    block.
+4. Back in the Issues view, the issue shows under With a chat, and Open chat opens it.
 
 `e2e/preview.spec.ts` serves a page locally and opens it for two temporary worktrees. A cookie and
 `localStorage` set in the first worktree's tab are seen by its second tab, and not by the
