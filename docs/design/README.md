@@ -1,6 +1,6 @@
 # Design: the reviewed mockup
 
-The screens show the app under its next name, cuadrilla; the rename is #395.
+The screens still say openfleet; the app becomes cuadrilla in #395.
 
 These are the 24 screens of the window mockup the owner approved on 2026-12-22 (#351). They show
 how the app should look and behave after M8 and M9; the plan behind them is in
