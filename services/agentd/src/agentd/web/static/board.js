@@ -10,7 +10,7 @@
   const LABEL = Object.fromEntries(STATES);
   const ORDER = STATES.map(([value]) => value);
   // The command (config.CLI_NAME); a server older than this page leaves the placeholder.
-  const CLI = /^[\w-]+$/.test(document.body.dataset.cliName || '') ? document.body.dataset.cliName : 'openfleet';
+  const CLI = /^[\w-]+$/.test(document.body.dataset.cliName || '') ? document.body.dataset.cliName : 'cuadrilla';
   const SHOW_DONE = 'orch-board-done';  // localStorage: the Done column's cards are shown
 
   // Each later part plugs in here, so it can be taken out on its own:
@@ -237,7 +237,7 @@
   }
   // The branch's state as {text, cls, title}: commits ahead/behind its base, uncommitted work
   // (`dirty`: the number of changed files), merged, no such branch (`ahead` null, as
-  // `openfleet board --live` says), or the error of the last check (`error` keeps the values seen
+  // `cuadrilla board --live` says), or the error of the last check (`error` keeps the values seen
   // before it).
   function gitState(git) {
     const checked = `checked ${ago(git.checked_at)}`;

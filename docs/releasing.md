@@ -1,6 +1,6 @@
 # Releasing
 
-openfleet ships as a Mac application, `openfleet.app`, attached to a
+cuadrilla ships as a Mac application, `cuadrilla.app`, attached to a
 [GitHub Release](https://github.com/KernelMcgregor/openfleet/releases) of this repository
 ([#83](https://github.com/KernelMcgregor/openfleet/issues/83)). It is not published on PyPI
 or any other package index: the distribution's name, `agentd`, is not this project's there.
@@ -13,7 +13,7 @@ or any other package index: the distribution's name, `agentd`, is not this proje
 ## The version
 
 The version lives in one place, `version` in `services/agentd/pyproject.toml`. The package reads it from the
-installed metadata (`agentd.__version__`, which `openfleet --version`, the dashboard's
+installed metadata (`agentd.__version__`, which `cuadrilla --version`, the dashboard's
 settings, `/api/ping` and the launcher report).
 Bump it, in `services/agentd/`, with:
 
@@ -34,7 +34,7 @@ change of behaviour, of the commands, of the API or of the database schema raise
 version (0.2.0 → 0.3.0); a release with fixes only raises the patch version (0.2.0 → 0.2.1).
 Schema changes stay additive in every release, so an older version keeps opening a database
 a newer one has used. A released version number is never used again, not even after a
-release is deleted. `openfleet version --check` compares versions as PEP 440 orders them, by
+release is deleted. `cuadrilla version --check` compares versions as PEP 440 orders them, by
 their release numbers first, so 0.10.0 is newer than 0.9.1.
 
 What changed in each release is in [CHANGELOG.md](../CHANGELOG.md): a pull request with a
@@ -75,29 +75,29 @@ under its own version.
    ```sh
    git switch --detach v0.2.0
    pnpm install --frozen-lockfile
-   pnpm package                    # apps/desktop/dist/openfleet-0.2.0-arm64.dmg
+   pnpm package                    # apps/desktop/dist/cuadrilla-0.2.0-arm64.dmg
    ```
 
-4. **The GitHub Release**, titled `openfleet <version>`, with the changelog's section as its
+4. **The GitHub Release**, titled `cuadrilla <version>`, with the changelog's section as its
    notes (`services/agentd/scripts/changelog_section.py` prints it, and fails when the
    section is missing or empty), and the `.dmg` files attached:
 
    ```sh
    python3 services/agentd/scripts/changelog_section.py 0.2.0 > notes.md
-   gh release create v0.2.0 --verify-tag --title "openfleet 0.2.0" --notes-file notes.md \
-       apps/desktop/dist/openfleet-0.2.0-*.dmg
+   gh release create v0.2.0 --verify-tag --title "cuadrilla 0.2.0" --notes-file notes.md \
+       apps/desktop/dist/cuadrilla-0.2.0-*.dmg
    ```
 
    Publish it as a full release, not a draft or a pre-release: the release check only sees
    the latest full release.
 5. **Verify** on the repository's Releases page. In a checkout of the tag, with a temporary
-   `ORCH_HOME`, `uv run openfleet --version` prints the new version and
-   `uv run openfleet version --check` says it is up to date.
+   `ORCH_HOME`, `uv run cuadrilla --version` prints the new version and
+   `uv run cuadrilla version --check` says it is up to date.
 
 ## How installs learn of a release
 
-`openfleet version --check` asks GitHub for the repository's latest release
+`cuadrilla version --check` asks GitHub for the repository's latest release
 (`GET https://api.github.com/repos/KernelMcgregor/openfleet/releases/latest`) and compares its
 tag with the installed version; the details are in [usage.md](usage.md#version-and-upgrades).
-The command line never asks on its own. `openfleet upgrade` prepares the upgrade of the
+The command line never asks on its own. `cuadrilla upgrade` prepares the upgrade of the
 install it runs in ([upgrading](usage.md#upgrading)).

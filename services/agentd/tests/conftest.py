@@ -410,7 +410,7 @@ def faked_probe(provider) -> locate.Probe:
 # Stands in for every built-in provider's CLI (`claude`, `codex`, `opencode`, `cursor-agent`,
 # `gemini`)
 # in every process of the suite, children included (a
-# runner, an MCP server, a `openfleet web` a test starts: none of them has this process's
+# runner, an MCP server, a `cuadrilla web` a test starts: none of them has this process's
 # patches). `--version` answers; anything else fails at once. Appends one line per call to
 # $FAKE_CLI_LOG when set: its path and arguments, each followed by \x1f.
 FAKE_PROVIDER_CLI = r"""#!/bin/sh
@@ -530,7 +530,7 @@ def project(orch: Orchestrator, repo: Path) -> str:
 
 @pytest.fixture(autouse=True)
 def no_real_launcher(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch):
-    """`openfleet app` and its launcher look in a temporary directory, never ~/Applications or
+    """`cuadrilla app` and its launcher look in a temporary directory, never ~/Applications or
     the real XDG data home, and never call lsregister."""
     from agentd.gui import launcher
 

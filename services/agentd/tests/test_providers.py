@@ -369,14 +369,14 @@ def test_an_agent_turn_leaves_out_the_memory_rules_file(tmp_path: Path) -> None:
         assert settings_of(argv)["claudeMdExcludes"] == ["**/.claude/rules/agents-memory.md"]
     assert settings_of(guarded)["hooks"]["PreToolUse"]  # next to the guards, in one settings
     assert memory.RULES.as_posix() == claude.MEMORY_RULES
-    # openfleet chat is a person's own session, with no Memory section: it keeps the file.
+    # cuadrilla chat is a person's own session, with no Memory section: it keeps the file.
     assert "--settings" not in loadout_flags(LEAD_LOADOUT)
 
 
 def test_claude_memory_needs_a_canary(tmp_path: Path) -> None:
     keeper = replace(LEAD_LOADOUT, memory=True)
 
-    assert loadout_flags(keeper) == loadout_flags(LEAD_LOADOUT)  # openfleet chat: no Write/Edit
+    assert loadout_flags(keeper) == loadout_flags(LEAD_LOADOUT)  # cuadrilla chat: no Write/Edit
     assert "--settings" in loadout_flags(keeper, tmp_path / "canary")
 
 

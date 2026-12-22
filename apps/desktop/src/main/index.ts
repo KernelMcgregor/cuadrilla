@@ -96,7 +96,7 @@ function createWindow(): BrowserWindow {
   const window = new BrowserWindow({
     width: 1200,
     height: 800,
-    title: "openfleet",
+    title: "cuadrilla",
     // The end-to-end tests drive the window without showing it on the desktop.
     show: process.env.OPENFLEET_E2E !== "1",
     webPreferences: {
@@ -205,7 +205,7 @@ async function main(): Promise<void> {
   const bridge = await startBridge(
     previews.agentHost(({ agent }) => {
       const folder = folderOfAgent(liveState, agent) ?? windows.lastFolder()?.path;
-      if (folder === undefined) throw new Error("no folder is open in openfleet for this page");
+      if (folder === undefined) throw new Error("no folder is open in cuadrilla for this page");
       return folder;
     }),
   );
@@ -786,7 +786,7 @@ async function main(): Promise<void> {
       const { response } = await messageBox(from, {
         type: "warning",
         message: result.error,
-        detail: "openfleet works in git repositories. Run git init in this folder?",
+        detail: "cuadrilla works in git repositories. Run git init in this folder?",
         buttons: ["Run git init", "Cancel"],
         defaultId: 1,
         cancelId: 1,
@@ -835,7 +835,7 @@ async function main(): Promise<void> {
     const { response } = await messageBox(frontWindow(), options);
     if (url && response === 0) await shell.openExternal(url);
   };
-  // The packaged app's `openfleet` command on the PATH (cliTool.ts).
+  // The packaged app's `cuadrilla` command on the PATH (cliTool.ts).
   const installCli = async (cli: string) => {
     const message = describeCliTool(await installCliTool(cliToolDeps, cli));
     await messageBox(frontWindow(), { type: "info", message, buttons: ["OK"] });

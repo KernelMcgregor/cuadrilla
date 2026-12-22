@@ -1,4 +1,4 @@
-"""docs/mcp.md and the `openfleet mcp` reference in docs/usage.md: every `openfleet mcp` command
+"""docs/mcp.md and the `cuadrilla mcp` reference in docs/usage.md: every `cuadrilla mcp` command
 line they show as working names a subcommand and options that exist; what later phases plan
 (`mcp tools`, `mcp measure`, `mcp login`, `--refresh`, `--also-claude-code`, the HTTP
 endpoints) exists nowhere in the command, stands only in mcp.md's design part, and is marked
@@ -44,7 +44,7 @@ def usage_part() -> str:
 
 
 def command_lines(text: str) -> list[str]:
-    """The `openfleet mcp …` lines of the code blocks (continued lines joined)."""
+    """The `cuadrilla mcp …` lines of the code blocks (continued lines joined)."""
     found, fenced, current = [], False, ""
     for line in text.splitlines():
         if line.strip().startswith("```"):
@@ -56,7 +56,7 @@ def command_lines(text: str) -> list[str]:
         if current.endswith("\\"):
             current = current[:-1] + " "
             continue
-        if current.startswith("openfleet mcp"):
+        if current.startswith("cuadrilla mcp"):
             found.append(current.split("#")[0].strip())
         current = ""
     return found
@@ -105,10 +105,10 @@ def test_every_command_line_shown_as_working_exists(where: str) -> None:
 
 
 def test_the_checker_sees_what_does_not_exist() -> None:
-    assert check("openfleet mcp tools docs-db") == ["tools"]
-    assert check("openfleet mcp --refresh") == ["mcp: --refresh"]
-    assert check("openfleet mcp add x --url U --also-claude-code") == ["add: --also-claude-code"]
-    assert check("openfleet mcp add x --command c --arg --read-only --arg=-v") == []
+    assert check("cuadrilla mcp tools docs-db") == ["tools"]
+    assert check("cuadrilla mcp --refresh") == ["mcp: --refresh"]
+    assert check("cuadrilla mcp add x --url U --also-claude-code") == ["add: --also-claude-code"]
+    assert check("cuadrilla mcp add x --command c --arg --read-only --arg=-v") == []
 
 
 @pytest.mark.parametrize("planned", sorted(PLANNED))
@@ -129,7 +129,7 @@ def test_what_later_phases_plan_stands_only_in_the_design(planned: str) -> None:
         if path != DOC:
             assert not pattern.search(path.read_text(encoding="utf-8")), f"{planned} in {path}"
     design = DOC.read_text(encoding="utf-8").split(DESIGN, 1)[1]
-    listed = [line for line in design.splitlines() if line.startswith("    openfleet mcp")]
+    listed = [line for line in design.splitlines() if line.startswith("    cuadrilla mcp")]
     for line in listed:
         if pattern.search(line):
             assert "# planned" in line, line
@@ -149,4 +149,4 @@ def test_an_mcp_capabilitys_docs_link_names_a_heading() -> None:
 def test_the_other_docs_lead_to_it() -> None:
     for name in ("capabilities.md", "usage.md", "agents.md"):
         assert "(mcp.md" in (ROOT / "docs" / name).read_text(encoding="utf-8"), name
-    assert "openfleet mcp add" in usage_part()
+    assert "cuadrilla mcp add" in usage_part()

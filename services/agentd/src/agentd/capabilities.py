@@ -24,7 +24,7 @@ ORCH_CAPABILITIES="package.module:attribute,..." registers more entries after th
 ones; the attribute is a Capability or a sequence of them. Their capabilities are off until
 turned on.
 
-The MCP servers added in openfleet (mcp.py, the store's `mcp_servers`) join them as
+The MCP servers added in cuadrilla (mcp.py, the store's `mcp_servers`) join them as
 `mcp:<server name>`, one entry per server, built each time the registry is read with a store
 (`registry`). An `mcp:` name whose server does not exist (never added, or removed) is
 unknown: off, and not listed, whatever a level says.

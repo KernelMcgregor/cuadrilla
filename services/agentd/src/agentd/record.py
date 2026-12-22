@@ -26,7 +26,7 @@ from .store import Store, now
 
 MESSAGE, REPLY, TOOL, TEST, TEAM = "message", "reply", "tool", "test", "team"
 NOTICE, ERROR, NOTE = "notification", "error", "note"
-USER, SYSTEM = "user", "system"  # authors that are no agent (system: openfleet itself)
+USER, SYSTEM = "user", "system"  # authors that are no agent (system: cuadrilla itself)
 
 # Messages and replies are kept whole; a tool's input and output can be files, so they are cut.
 INPUT_LIMIT, OUTPUT_LIMIT = 20_000, 4_000
@@ -187,7 +187,7 @@ def reply(store: Store, run: Run, text: str) -> None:
 
 
 def note(store: Store, run: Run, text: str) -> None:
-    """A line of openfleet's own in the chat."""
+    """A line of cuadrilla's own in the chat."""
     with store.connection() as conn:
         _add(conn, run.agent_id, NOTE, SYSTEM, text, run_id=run.id)
 

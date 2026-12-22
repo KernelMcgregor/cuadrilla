@@ -336,7 +336,7 @@ export class DictationManager {
       throw new Error("Dictation needs a Deepgram API key.");
     }
     if (!(await this.deps.microphone())) {
-      throw new Error("openfleet may not use the microphone: allow it in the system's settings.");
+      throw new Error("cuadrilla may not use the microphone: allow it in the system's settings.");
     }
     // whisper.cpp loads its model the first time, which can take a few seconds.
     const transcribe = engine === "local" ? await this.deps.local() : null;

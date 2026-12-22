@@ -1,6 +1,6 @@
 # packages/forge
 
-One interface for the Git hosts openfleet works with: issues, pull or merge requests, review
+One interface for the Git hosts cuadrilla works with: issues, pull or merge requests, review
 threads and checks ([ADR 0003](../../docs/adr/0003-git-host-interface.md)). It runs in the desktop
 app's main process.
 

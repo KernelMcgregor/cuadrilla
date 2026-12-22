@@ -2,7 +2,7 @@
   "name": "@openfleet/desktop",
   "private": true,
   "version": "0.2.0",
-  "description": "The openfleet desktop app (Electron).",
+  "description": "The cuadrilla desktop app (Electron).",
   "main": "out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",

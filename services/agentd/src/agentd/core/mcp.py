@@ -1,4 +1,4 @@
-"""MCP servers added in openfleet for the interfaces (mcp.py has the entries and their checks,
+"""MCP servers added in cuadrilla for the interfaces (mcp.py has the entries and their checks,
 capabilities.py turns each into the capability `mcp:<name>`): the list with each one's
 levels, one server, adding and removing.
 

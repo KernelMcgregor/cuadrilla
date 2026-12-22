@@ -9,7 +9,7 @@ import {
   shellQuote,
 } from "../src/main/cliTool";
 
-const CLI = "/Users/dev/Library/Application Support/openfleet/venv/bin/openfleet";
+const CLI = "/Users/dev/Library/Application Support/cuadrilla/venv/bin/cuadrilla";
 
 /** A file system of links and files; `writable` false: linking needs an administrator. */
 function fakeMachine(
@@ -43,11 +43,11 @@ function fakeMachine(
 }
 
 describe("Install Command Line Tool", () => {
-  it("links /usr/local/bin/openfleet to the app's command", async () => {
+  it("links /usr/local/bin/cuadrilla to the app's command", async () => {
     const machine = fakeMachine();
     expect(await installCliTool(machine.deps, CLI)).toEqual({
       state: "installed",
-      link: "/usr/local/bin/openfleet",
+      link: "/usr/local/bin/cuadrilla",
       target: CLI,
     });
     expect(machine.entries.get(LINK)).toEqual({ kind: "link", target: CLI });
@@ -60,13 +60,13 @@ describe("Install Command Line Tool", () => {
   });
 
   it.each([
-    [{ kind: "link" as const, target: "/opt/homebrew/bin/openfleet" }, "a link to /opt/homebrew/bin/openfleet"],
+    [{ kind: "link" as const, target: "/opt/homebrew/bin/cuadrilla" }, "a link to /opt/homebrew/bin/cuadrilla"],
     [{ kind: "other" as const }, "a file"],
   ])("never replaces something else: %j", async (there, what) => {
     const machine = fakeMachine({ there });
     expect(await installCliTool(machine.deps, CLI)).toEqual({
       state: "refused",
-      message: `/usr/local/bin/openfleet is already ${what}. Remove it first, then try again.`,
+      message: `/usr/local/bin/cuadrilla is already ${what}. Remove it first, then try again.`,
     });
     expect(machine.entries.get(LINK)).toEqual(there);
   });
@@ -75,7 +75,7 @@ describe("Install Command Line Tool", () => {
     const machine = fakeMachine({ writable: false });
     expect((await installCliTool(machine.deps, CLI)).state).toBe("installed");
     expect(machine.commands).toEqual([
-      `mkdir -p '/usr/local/bin' && ln -s '${CLI}' '/usr/local/bin/openfleet'`,
+      `mkdir -p '/usr/local/bin' && ln -s '${CLI}' '/usr/local/bin/cuadrilla'`,
     ]);
   });
 
@@ -89,7 +89,7 @@ describe("Install Command Line Tool", () => {
     const machine = fakeMachine({ writable: false, admin: "fail" });
     expect(await installCliTool(machine.deps, CLI)).toEqual({
       state: "refused",
-      message: "Could not link /usr/local/bin/openfleet: execution error: ln: File exists (1)",
+      message: "Could not link /usr/local/bin/cuadrilla: execution error: ln: File exists (1)",
     });
   });
 
@@ -103,7 +103,7 @@ describe("Install Command Line Tool", () => {
 
   it("says what it did", () => {
     expect(describeCliTool({ state: "installed", link: LINK, target: CLI })).toBe(
-      "Installed: /usr/local/bin/openfleet runs the openfleet command of this app.",
+      "Installed: /usr/local/bin/cuadrilla runs the cuadrilla command of this app.",
     );
     expect(describeCliTool({ state: "cancelled" })).toBe("Nothing was installed.");
   });

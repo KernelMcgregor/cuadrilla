@@ -117,7 +117,7 @@ def test_request_decision_records_an_open_decision_and_notifies(
         "-e",
         "end run",
         config.PROJECT_NAME,
-        f"Decision needed ({project}): Which database? — open openfleet to answer",
+        f"Decision needed ({project}): Which database? — open cuadrilla to answer",
     ]
 
 
@@ -569,7 +569,7 @@ def test_elsewhere_than_macos_nothing_is_shown(
 
 def test_the_texts_are_arguments_on_one_line_never_script() -> None:
     tricky = '-x" & (do shell script "touch /tmp/x") & "\nsecond\tline' + "z" * 400
-    argv = desktop.command("openfleet", tricky, "darwin", lambda name: f"/usr/bin/{name}")
+    argv = desktop.command("cuadrilla", tricky, "darwin", lambda name: f"/usr/bin/{name}")
 
     assert argv[:7] == [
         "/usr/bin/osascript",
@@ -581,7 +581,7 @@ def test_the_texts_are_arguments_on_one_line_never_script() -> None:
         "end run",
     ]
     title, body = argv[7:]
-    assert title == "openfleet"
+    assert title == "cuadrilla"
     assert body.startswith('-x" & (do shell script "touch /tmp/x") & " second linezz')
     assert len(body) == desktop.TEXT_CHARS and body.endswith("…")
 

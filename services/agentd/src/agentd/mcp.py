@@ -1,9 +1,9 @@
-"""MCP servers added in openfleet (origin `spartito`, see ORIGIN): a server's entry, the checks a new one
+"""MCP servers added in cuadrilla (origin `spartito`, see ORIGIN): a server's entry, the checks a new one
 must pass, what lists may show of it and the entry Claude Code's `mcpServers` takes. Each
 server is a capability named `mcp:<name>` (capabilities.registry), turned on and off like any
 other; its row is in the table `mcp_servers` (store.py).
 
-openfleet stores no secret. Every `env` and header value is exactly one `${VAR}` reference,
+cuadrilla stores no secret. Every `env` and header value is exactly one `${VAR}` reference,
 whose value comes from the environment of the process that runs the turns; a literal value
 is refused, and so is `${VAR:-default}` (a default would be a literal). Arguments are literal.
 """
@@ -123,7 +123,7 @@ def server_name(name: str) -> str:
 
 
 def check_name(name: Any) -> str:
-    """A name for a new server: NAME, and not one openfleet or Claude Code keeps. Raises
+    """A name for a new server: NAME, and not one cuadrilla or Claude Code keeps. Raises
     ValueError. (Whether it is taken is the store's to say.)"""
     if not isinstance(name, str) or not NAME.match(name) or "__" in name:
         raise ValueError(f"invalid MCP server name {name!r}: {NAME_RULE}")
@@ -281,7 +281,7 @@ def server(
 
 def from_row(row: Mapping[str, Any]) -> Server | None:
     """A stored row as a server, checked again as a new one would be; None when it is not
-    readable as one openfleet may wire (another origin, a definition that fails the checks)."""
+    readable as one cuadrilla may wire (another origin, a definition that fails the checks)."""
     if row.get("origin") != ORIGIN or row.get("transport") not in TRANSPORTS:
         return None
     try:

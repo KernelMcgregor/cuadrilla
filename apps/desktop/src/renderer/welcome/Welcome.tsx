@@ -34,7 +34,7 @@ export function Welcome({ statusBar }: { statusBar: ReactNode }) {
   return (
     <div className="app">
       <header className="topbar">
-        <strong>openfleet</strong>
+        <strong>cuadrilla</strong>
       </header>
       <main className="welcome" aria-busy={opening}>
         <h1>Open a folder to start</h1>

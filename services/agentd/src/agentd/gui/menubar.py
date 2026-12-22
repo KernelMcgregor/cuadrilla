@@ -1,8 +1,8 @@
-"""`openfleet menubar`: a status item in the macOS menu bar.
+"""`cuadrilla menubar`: a status item in the macOS menu bar.
 
 Its title shows the running agents and the open decisions of this home ("♪ 2 · 1"; "♪" alone
 when both are zero). Its menu: those two counts, the open decisions (a click starts
-`openfleet app --decision <id>`), "Open openfleet" (`openfleet app`) and "Quit". `openfleet app` is started
+`cuadrilla app --decision <id>`), "Open cuadrilla" (`cuadrilla app`) and "Quit". `cuadrilla app` is started
 detached; with its window open already, it brings that forward (at the decision).
 
 The counts are read through the facade in this process every READ_EVERY seconds, in a
@@ -39,7 +39,7 @@ OPEN, DECISION, QUIT = "open", "decision", "quit"
 
 
 class MenubarError(Exception):
-    """A clear one-line reason `openfleet menubar` cannot run."""
+    """A clear one-line reason `cuadrilla menubar` cannot run."""
 
 
 def say(line: str) -> None:
@@ -123,7 +123,7 @@ def lines(counts: Counts) -> list[str]:
 
 
 def open_app(decision: int | None = None) -> subprocess.Popen | None:
-    """Start `openfleet app` for this home (at `decision`) as a detached process of its own; a
+    """Start `cuadrilla app` for this home (at `decision`) as a detached process of its own; a
     thread waits for its end, so it does not stay a zombie child."""
     argv = [*APP_ARGV, "--decision", str(decision)] if decision is not None else [*APP_ARGV]
     try:
@@ -143,7 +143,7 @@ def open_app(decision: int | None = None) -> subprocess.Popen | None:
 
 @dataclass
 class Bar:
-    """The state of one `openfleet menubar`, without Cocoa: the counts read, the counts shown and
+    """The state of one `cuadrilla menubar`, without Cocoa: the counts read, the counts shown and
     when it ends. `read` runs only in the reading thread (`start_reading`); the rest on the
     main thread."""
 
@@ -292,7 +292,7 @@ def show_item(bar: Bar, cocoa: dict[str, Any]) -> None:
 
 
 def run(close_after: float | None = None, echo: Callable[[str], None] | None = None) -> int:
-    """`openfleet menubar`: show the item until "Quit", a stop signal or `close_after`; the exit
+    """`cuadrilla menubar`: show the item until "Quit", a stop signal or `close_after`; the exit
     code (128 + the signal when one ended it). MenubarError when it cannot run here."""
     if this_platform() != "darwin":
         raise MenubarError(f"{config.CLI_NAME} menubar runs on macOS only")

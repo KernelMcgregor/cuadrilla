@@ -1,6 +1,6 @@
 """The supported harnesses and their availability: providers.locate (finding and probing a
 CLI), core/availability (the per-process check), the facade, `/api/state`, `/api/providers`,
-`openfleet providers` and the runner's start of a CLI.
+`cuadrilla providers` and the runner's start of a CLI.
 
 No real `claude` or `codex` runs: the probe tests use `#!/bin/sh` fakes in a temporary
 directory used as PATH, and everything else gets conftest's faked check."""
@@ -777,7 +777,7 @@ def test_a_child_of_the_suite_runs_only_the_fake_clis(
     }
 
 
-# -- openfleet providers -----------------------------------------------------------------------
+# -- cuadrilla providers -----------------------------------------------------------------------
 
 
 def test_the_providers_command_prints_a_table(

@@ -1,6 +1,6 @@
 ---
 name: cli-command
-description: How to add or change a `openfleet` command or option. Use when the command line changes.
+description: How to add or change a `cuadrilla` command or option. Use when the command line changes.
 ---
 
 1. Commands are Typer functions in `src/agentd/cli.py` (groups such as `app`,

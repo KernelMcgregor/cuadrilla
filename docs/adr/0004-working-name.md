@@ -29,6 +29,23 @@ change again (issue #4), so a rename should be cheap.
   `/api/ping`, which tells a running dashboard server apart; and the stored MCP server origin
   `'spartito'` (`mcp.ORIGIN`), since rows of another origin are not wired.
 
+## Renamed to cuadrilla (2026-12-22, #395)
+
+The owner renamed the project from openfleet to **cuadrilla** (spelled exactly so).
+`config.PROJECT_NAME` is `cuadrilla`, so the command, the service's label
+(`local.cuadrilla.web`), the launcher and the notifications follow; the desktop app is
+`cuadrilla.app`. The command's former name stays for one release: pyproject installs
+`openfleet` next to `cuadrilla`, both running `agentd.cli:main`, which prints a one-line notice
+when started as `cli.ALIAS` (`docs/usage.md#upgrading-from-openfleet`). The release after removes
+the script and `cli.ALIAS`.
+
+These internal names keep `openfleet`, like the `orch` names above, because no user reads them
+and changing them is churn across the workspace: the workspace packages `@openfleet/*`, the
+desktop app's preload bridge `window.openfleet` (`OpenfleetApi`), the `OPENFLEET_*` variables of
+the desktop app and its tests, the `X-Openfleet-Agent` and `X-Openfleet-Worktree` headers and the
+`application/x-openfleet-panel` drag type. The repository's URL and the project board's title
+stay until the owner renames them; GitHub redirects the old URL.
+
 ## What a future rename touches
 
 1. `config.PROJECT_NAME`.
@@ -40,6 +57,10 @@ change again (issue #4), so a rename should be cheap.
    comments and docstrings of the package. A search and replace; no test depends on it.
 5. A line in `CHANGELOG.md`: an installed service and launcher keep the old label and must be
    uninstalled with the old command first (`docs/usage.md`).
+6. The desktop app's names: `productName`, `appId` and the dmg's name in
+   `apps/desktop/electron-builder.yml`, the window titles, and the link "Install Command Line
+   Tool…" makes (`apps/desktop/src/main/cliTool.ts`).
+7. The former name as an alias for one release: `cli.ALIAS` and its `[project.scripts]` entry.
 
 ## Consequences
 

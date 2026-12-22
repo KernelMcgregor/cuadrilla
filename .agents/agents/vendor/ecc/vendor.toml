@@ -14,7 +14,7 @@ reviewed = [
   "typescript-reviewer",
 ]
 
-# Not upstream: the role keys only openfleet reads, kept out of the agent files. Each table is
+# Not upstream: the role keys only cuadrilla reads, kept out of the agent files. Each table is
 # merged over its file's frontmatter. The loadout is the packaged reviewer's, read-only.
 [role.python-reviewer]
 worktree = false

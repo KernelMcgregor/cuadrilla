@@ -22,7 +22,7 @@ LAYERS = {
     "__main__": "interfaces",  # `python -m agentd`, which the background service runs
     "mcp_server": "interfaces",
     "web": "interfaces",
-    "gui": "interfaces",  # `openfleet app`: the dashboard in its own window
+    "gui": "interfaces",  # `cuadrilla app`: the dashboard in its own window
     "service": "core",
     "core": "core",  # every core/ module: dispatch, launcher, ..., delivery, access, reads
     "runner": "runner",
@@ -40,7 +40,7 @@ LAYERS = {
     "record": "domain",  # self-contained feature owning its table: the record of every chat
     "messages": "domain",  # self-contained feature owning its table
     "capabilities": "domain",  # the registry of agent capabilities and their resolution
-    "mcp": "domain",  # MCP servers added in openfleet: entries, checks, what is shown
+    "mcp": "domain",  # MCP servers added in cuadrilla: entries, checks, what is shown
     "skills": "domain",  # the skill registry: every skill an agent could be routed
     "skill_routing": "domain",  # the skills of each agent's slice, out of the registry
     "workflows": "domain",  # workflow files: format, lookup and validation
@@ -57,8 +57,8 @@ LAYERS = {
     "desktop": "infra",
     "config": "infra",  # paths and environment
     "redact": "infra",  # tokens of well-known formats, and their removal
-    "app_open": "infra",  # requests to the open window of `openfleet app`
-    "autostart": "infra",  # launchd agent and systemd user unit for `openfleet web`
+    "app_open": "infra",  # requests to the open window of `cuadrilla app`
+    "autostart": "infra",  # launchd agent and systemd user unit for `cuadrilla web`
     "memory_guard": "infra",  # hook script used by the Claude provider
     "ownership_guard": "infra",  # hook script used by the Claude provider
     "plan_guard": "infra",  # hook script used by the Claude provider

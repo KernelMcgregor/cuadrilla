@@ -8,8 +8,8 @@ import { bundleLayout, digest, type RunSpec, setupService, uvEnv } from "../src/
 // @ts-expect-error: a plain .mjs script, without types
 import { UV_SHA256, UV_VERSION, uvUrl, verify } from "../scripts/fetch-uv.mjs";
 
-const RESOURCES = "/Applications/openfleet.app/Contents/Resources";
-const SUPPORT = "/Users/dev/Library/Application Support/openfleet";
+const RESOURCES = "/Applications/cuadrilla.app/Contents/Resources";
+const SUPPORT = "/Users/dev/Library/Application Support/cuadrilla";
 const LAYOUT = bundleLayout(RESOURCES, SUPPORT);
 const LOCK = "version = 1\n";
 
@@ -39,7 +39,7 @@ describe("the bundle's layout", () => {
       uv: `${RESOURCES}/bin/uv`,
       venv: `${SUPPORT}/venv`,
       python: `${SUPPORT}/venv/bin/python`,
-      cli: `${SUPPORT}/venv/bin/openfleet`,
+      cli: `${SUPPORT}/venv/bin/cuadrilla`,
       pythonDir: `${SUPPORT}/python`,
       cacheDir: `${SUPPORT}/cache`,
       stamp: `${SUPPORT}/venv.json`,

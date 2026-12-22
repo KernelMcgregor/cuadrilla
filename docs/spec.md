@@ -1,6 +1,6 @@
-# openfleet: product spec
+# cuadrilla: product spec
 
-openfleet (a working name) is an agent-first IDE: you direct teams of coding agents that talk to
+cuadrilla (a working name) is an agent-first IDE: you direct teams of coding agents that talk to
 each other, and you can see and step into everything they do. It works like VS Code crossed with a
 chat app: you open a folder, and each message you send starts a chat that a team of agents works
 on. Any coding agent and model can do the work: Claude Code, Codex, Cursor, Gemini, and the models
@@ -37,14 +37,14 @@ version of the product. The detailed plan is the
     ([ADR 0008](adr/0008-task-estimate.md)). The ledger keeps you in control of spend; it is not
     a target to beat.
 13. **A window is a folder; a chat is a task** ([ADR 0013](adr/0013-folder-window-chat-task.md)).
-    You open a folder, as in VS Code, and openfleet reads its git repository. A message in the
+    You open a folder, as in VS Code, and cuadrilla reads its git repository. A message in the
     folder's message bar starts a chat: a lead and its team in their own worktree. A chat holds
     its conversation, its team's messages, its terminal, changes, preview, plan and pull request;
     the folder holds source control, issues, memory, the inbox, spend and settings. The window
     has fixed parts: a top bar, an activity bar, a sidebar of chats, the open chat and a status
     bar.
 14. **Any agent, any model, one history** ([ADR 0014](adr/0014-any-agent-one-history.md)). Each
-    chat, and each agent in it, picks its program, model and effort. openfleet keeps every chat's
+    chat, and each agent in it, picks its program, model and effort. cuadrilla keeps every chat's
     full record itself, in one shape for every program, so past chats stay searchable and can be
     reopened after the program's own session is gone.
 
@@ -69,4 +69,4 @@ version of the product. The detailed plan is the
 
 The code started from Spartito (see `NOTICE`): a Python 3.14 orchestrator that runs Claude Code,
 Codex and OpenCode agents headless, each turn as its own process, with state in SQLite and a web
-dashboard. openfleet is a standalone project and does not track Spartito.
+dashboard. cuadrilla is a standalone project and does not track Spartito.

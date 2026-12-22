@@ -3,7 +3,7 @@ name = "agentd"
 # The one place of the version: `uv version <new>` bumps it; the package reads it from the
 # installed metadata (agentd.__version__). A release tag is `v<version>` (docs/releasing.md).
 version = "0.2.0"
-description = "The agent service of openfleet: Claude Code agents in parallel, each in its own git worktree, steered through one orchestrator agent"
+description = "The agent service of cuadrilla: Claude Code agents in parallel, each in its own git worktree, steered through one orchestrator agent"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -42,15 +42,15 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# The native window of `openfleet app`: Cocoa on macOS (pyobjc); Qt on Linux (pywebview's own `qt`
+# The native window of `cuadrilla app`: Cocoa on macOS (pyobjc); Qt on Linux (pywebview's own `qt`
 # extra: PyQt6 and PyQt6-WebEngine, GPL-3.0, installed only with this extra and only there).
-# On macOS also the notifications openfleet posts itself (UserNotifications, MIT).
+# On macOS also the notifications cuadrilla posts itself (UserNotifications, MIT).
 app = [
     "pywebview>=6.2; sys_platform == 'darwin'",
     "pyobjc-framework-UserNotifications>=13.0; sys_platform == 'darwin'",
     "pywebview[qt]>=6.2; sys_platform == 'linux'",
 ]
-# The menu-bar status item of `openfleet menubar` (macOS only): Cocoa through pyobjc.
+# The menu-bar status item of `cuadrilla menubar` (macOS only): Cocoa through pyobjc.
 menubar = ["pyobjc-framework-Cocoa>=13.0; sys_platform == 'darwin'"]
 
 [project.urls]
@@ -61,6 +61,8 @@ Documentation = "https://github.com/KernelMcgregor/openfleet/tree/main/docs"
 Changelog = "https://github.com/KernelMcgregor/openfleet/blob/main/CHANGELOG.md"
 
 [project.scripts]
+cuadrilla = "agentd.cli:main"
+# The former name, for one release: cli.main prints a notice (docs/usage.md#upgrading-from-openfleet).
 openfleet = "agentd.cli:main"
 
 [build-system]
