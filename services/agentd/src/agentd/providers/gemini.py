@@ -186,6 +186,7 @@ class GeminiProvider:
     cache_effect = {"model": "restarts", "effort": "keeps"}
     config_env = ("GEMINI_CLI_HOME",)
 
+    model_vendor = "google"
     # An empty list (the CLI missing or failing) is asked for again.
     catalog = kit.ModelCatalog(_lookup_models, retry_when=lambda models, note: not models)
 
@@ -194,8 +195,8 @@ class GeminiProvider:
     _structured = False
 
     def models(self) -> list[tuple[str, str]]:
-        """What `gemini models` lists. Asked once per process; an empty answer is asked for
-        again once it is kit.MODEL_LIST_RETRY_SECONDS old."""
+        """What `gemini models` lists. Asked once per process, and again after a refresh
+        (catalog.forget) or once an empty answer is kit.MODEL_LIST_RETRY_SECONDS old."""
         return self.catalog.models(self)
 
     @staticmethod

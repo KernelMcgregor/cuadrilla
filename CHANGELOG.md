@@ -15,6 +15,12 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
   keys. It reports no cost and no context size, and has not been tried with a signed-in CLI yet
   ([providers.md](docs/providers.md#gemini-cli-gemini)).
 
+- DeepSeek, Grok and the other models connected in OpenCode, for the desktop app's coming model
+  picker: `GET /api/models` lists the models of every available provider in one shape, each with
+  the vendor it comes from. **Check again** (`?refresh=1`) now asks the CLIs for their models
+  anew, so a provider connected in OpenCode shows up without restarting the service
+  ([providers.md](docs/providers.md#connecting-deepseek-grok-or-a-local-model)).
+
 - Cursor (`cursor`) is the fourth supported harness: its CLI, `cursor-agent`, runs an agent's
   turns headless in Cursor's sandbox and resumes its chat. `openfleet providers` checks its
   version and login, and says when a team's administrator has turned headless mode off. It
@@ -593,6 +599,8 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 ### Fixed
 
+- Panels of the desktop app opened while the service starts no longer stay on "agentd is not
+  reachable": they load by themselves once the service is Running.
 - A stop that comes after a lead has answered keeps the answer on a busy machine too. The
   stop waits up to a minute for the lead's turn to end, where before it gave up after 8
   seconds and stored the turn as stopped.

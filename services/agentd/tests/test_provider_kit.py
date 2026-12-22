@@ -157,6 +157,15 @@ def test_a_model_catalog_reads_the_kits_interval_when_it_needs_it(
     assert provider.models() == ["m"] and not pending
 
 
+def test_a_forgotten_model_list_is_looked_up_again() -> None:
+    provider = catalog_of((["a"], None), (["a", "b"], None))[0]()
+    assert provider.models() == ["a"]
+
+    provider.catalog.forget(provider)
+
+    assert provider.models() == ["a", "b"]
+
+
 def test_each_provider_object_has_its_own_list() -> None:
     """As before the kit: a new object (each test's provider) looks up afresh."""
     provider_class, pending = catalog_of((["a"], None), (["b"], None))

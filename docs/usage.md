@@ -783,6 +783,12 @@ convenient from scripts:
 
 - `GET /api/providers`: the supported providers with their availability (`?refresh=1` checks
   again).
+- `GET /api/models`: the models of every provider that can be chosen, as one list:
+  `{"models": [{"provider": "opencode", "value": "deepseek/deepseek-v4-pro", "label": "…",
+  "vendor": "deepseek"}], "notes": {}}`. `value` is what to set as the agent's model, `vendor`
+  who the model comes from (`null` when the provider does not say), and `notes` has, per
+  provider, why its list may be incomplete. `?refresh=1` asks the CLIs again
+  ([providers.md](providers.md#connecting-deepseek-grok-or-a-local-model)).
 - `POST /api/agents/<id>/model` with `{"model": "...", "effort": null}`: `null` clears a value,
   a missing key leaves it unchanged. `"provider": "codex"` moves the agent first; for an agent
   with a conversation the reply is `{"confirm": "…"}` and nothing changes, until the request

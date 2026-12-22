@@ -17,7 +17,7 @@ const agentPath = (agent: AgentView, action: string) =>
   `/api/agents/${encodeURIComponent(agent.id)}/${action}`;
 
 export function TasksPanel() {
-  const { state, running } = useLiveState();
+  const { state, running, starts } = useLiveState();
   const [creating, setCreating] = useState(false);
   if (state === null) return <p className="placeholder">Waiting for the service…</p>;
   return (
@@ -27,7 +27,9 @@ export function TasksPanel() {
           New task
         </button>
       </div>
-      {creating && <NewTaskDialog state={state} onClose={() => setCreating(false)} />}
+      {creating && (
+        <NewTaskDialog state={state} starts={starts} onClose={() => setCreating(false)} />
+      )}
       {!running && (
         <p className="stale">The service is not running; this may be out of date.</p>
       )}

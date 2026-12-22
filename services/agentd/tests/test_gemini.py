@@ -21,6 +21,7 @@ from agentd import config, providers
 from agentd.errors import OrchestratorError
 from agentd.models import Agent, RunStatus
 from agentd.providers import McpServer, RunContext, gemini, kit
+from agentd.providers.base import model_choices
 from agentd.providers.gemini import GeminiProvider
 
 # The real lookup; conftest replaces the module attribute with a recorded answer.
@@ -291,6 +292,12 @@ def test_the_model_list_is_ids_with_their_names(fake_on_path: Path) -> None:
     assert listed == [("auto", "Auto"), ("gemini-2.5-pro", "gemini-2.5-pro")]
     assert gemini.parse_model_list(GEMINI_MODELS) == listed
     assert gemini.parse_model_list("Error: no") == [] == gemini.parse_model_list("null")
+
+
+def test_the_picker_names_google_as_the_vendor() -> None:
+    models = model_choices(GeminiProvider())["models"]
+
+    assert models[0] == {"value": "auto", "label": "Auto", "vendor": "google"}
 
 
 def selected(kind: str) -> str:
