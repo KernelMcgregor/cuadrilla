@@ -2329,7 +2329,7 @@ body {
 @keyframes board-moved {
   from {
     border-color: var(--accent);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent);
+    outline: 2px solid var(--accent);
   }
 }
 

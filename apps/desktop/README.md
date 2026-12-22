@@ -544,9 +544,10 @@ optional locks (`GIT_OPTIONAL_LOCKS=0`), so they never hold up an agent's commit
 
 The Issues view (`src/renderer/issues/`) shows the folder's issues from every source the app
 keeps ([Issue trackers](#issue-trackers)): GitHub, Linear and the folder's own issues, as a list
-or as a [board](#the-board): **List** or **Board** at the top of its sidebar. Each row is marked **GitHub**, **Linear** or **Local**, with its key, status and labels, how many of
-its sub-issues are closed, and **Chat** when a chat works on it. The issue changed last comes
-first, and the list is read again whenever a tracker changes.
+or as a [board](#the-board): **List** or **Board** at the top of its sidebar. Each row is marked
+**GitHub**, **Linear** or **Local**, with its key, status and labels, how many of its
+sub-issues are closed, and **Chat** when a chat works on it. The issue changed last comes first,
+and the list is read again whenever a tracker changes.
 
 - **Show:** **Open**, **With a chat** (open or closed), or **Closed**.
 - **Sources:** a tick per source shows or hides its issues, with how many it has and why it can't
