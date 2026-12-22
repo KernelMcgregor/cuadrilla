@@ -10,7 +10,7 @@ import { delimiter, join, resolve } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { agentTree, fakeClaude, freePort, launch, openFolder, repo, startChat } from "./helpers";
+import { agentTree, fakeClaude, freePort, launch, openFolder, repo, startTask } from "./helpers";
 
 const RECORDED = resolve(__dirname, "../tests/fixtures/forge/github.json");
 
@@ -63,7 +63,7 @@ test("shows a task's pull request and sends its review threads to its agents", a
     // The lead's first turn starts a worker that owns src/.
     const tasks = await agentTree(page);
     await expect(tasks.getByRole("region", { name: "my-app" })).toBeVisible({ timeout: 15_000 });
-    await startChat(
+    await startTask(
       page,
       'CALL spawn_agent {"task": "theme work", "name": "theme", "owned_paths": "src/"}\n' +
         "build the dark theme",

@@ -15,6 +15,7 @@ import {
   tomorrow,
   type ListedChat,
 } from "../src/renderer/chats/list";
+import { newChatShown } from "../src/renderer/chats/newChatStore";
 import { RevealContext } from "../src/renderer/layout/reveal";
 import { selectAgent, selectedAgent } from "../src/renderer/session/selection";
 import { fakeDictation } from "./fixtures/dictation";
@@ -428,9 +429,13 @@ describe("ChatList", () => {
 
   it("starts a chat only while the service runs", async () => {
     await show();
-    await userEvent.click(screen.getByRole("button", { name: "New chat" }));
-    expect(screen.getByRole("dialog", { name: "New chat" })).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    const button = screen.getByRole("button", { name: "New chat" });
+    expect(button.getAttribute("aria-keyshortcuts")).toBe("Control+N");
+    await userEvent.click(button);
+    expect(newChatShown()).toEqual({ issue: null });
+    expect(button.getAttribute("aria-pressed")).toBe("true");
+    act(() => selectAgent("lead-1a2b"));
+    expect(newChatShown()).toBeNull();
     act(() => pushStatus({ ...RUNNING, state: "restarting" }));
     expect((screen.getByRole("button", { name: "New chat" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(/may be out of date/)).toBeTruthy();

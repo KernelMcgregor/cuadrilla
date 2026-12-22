@@ -15,5 +15,6 @@ export function fakeFolder(folder: Folder | null = MY_APP): OpenfleetApi["folder
     files: async () => ({ paths: [], truncated: false }),
     readFile: async (path) => `The text of ${path}`,
     onPalette: () => () => {},
+    onNewChat: () => () => {},
   };
 }

@@ -1,6 +1,6 @@
-// A "More" button (or one with an icon or text of its own) with a menu of actions. Opening it focuses the
-// first item; Escape closes it, and the up and down arrows move between its items, wrapping
-// around. A click outside it closes it too. An item with a `checked` state is a checkbox item.
+// A "More" button (or one with an icon or text of its own) with a menu of actions. Opening it
+// focuses the first item; Escape closes it, and the up and down arrows move between its items,
+// wrapping around. A click outside it closes it too. An item with a `checked` state is a checkbox item.
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 
@@ -11,8 +11,9 @@ export type MenuItem = [
   label: string,
   action: () => void,
   checked?: boolean,
-  /** `keys`: its keyboard shortcut, shown beside it. `danger`: it destroys something. */
-  look?: { keys?: string; danger?: boolean },
+  /** `keys`: its keyboard shortcut, shown beside it. `danger`: it destroys something.
+   *  `detail`: a line under it, saying what it does. */
+  look?: { keys?: string; danger?: boolean; detail?: string },
 ];
 
 export function Menu({
@@ -24,7 +25,7 @@ export function Menu({
 }: {
   label: string;
   items: MenuItem[];
-  /** The button's text; its icon when there is none. */
+  /** The button's text; `icon` when there is none. */
   text?: string;
   icon?: IconName;
   disabled?: boolean;
@@ -87,7 +88,14 @@ export function Menu({
               {checked !== undefined && (
                 <span className="ui-menu-check">{checked && <Icon name="check" size="sm" />}</span>
               )}
-              {itemText}
+              {look?.detail === undefined ? (
+                itemText
+              ) : (
+                <span className="ui-menu-text">
+                  {itemText}
+                  <span className="ui-menu-detail">{look.detail}</span>
+                </span>
+              )}
               {look?.keys !== undefined && (
                 <span className="ui-menu-keys" aria-hidden>
                   {look.keys}

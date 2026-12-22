@@ -333,11 +333,21 @@ def start_chat(
     provider: str | None = None,
     model: str | None = None,
     effort: str | None = None,
+    branch: str | None = None,
 ) -> dict[str, Any]:
     """Start a chat from its first message: a lead without a worktree, in a folder without Git
     with a copy of it (see the module), with
-    the project's defaults for what is not given, titled from the message. Returns {chat,
+    the project's defaults for what is not given, titled from the message. `branch`: the
+    local branch its worktrees start from, else the project's base branch. Returns {chat,
     run_id, note}; `note`: what choosing the provider had to tell, else null."""
+    project = orch.project(project_name)
+    # Without Git, create_agent refuses any branch as the base of the lead's copy.
+    if (
+        branch
+        and project.git
+        and not (git.valid_branch(branch) and git.branch_exists(project.path, branch))
+    ):
+        raise OrchestratorError(f"{project.name} has no branch '{branch}'")
     title = title_of(message)
     lead, run = orch.spawn(
         project_name,
@@ -345,7 +355,8 @@ def start_chat(
         name=title,
         title=title,
         role=LEAD_ROLE,
-        worktree=not orch.project(project_name).git,
+        worktree=not project.git,
+        base=branch,
         workflow=workflow,
         provider=provider,
         model=model,

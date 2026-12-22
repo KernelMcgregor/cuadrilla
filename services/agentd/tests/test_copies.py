@@ -407,6 +407,14 @@ def test_sub_agents_share_the_chats_copy_or_get_a_copy_of_it(
         orch.create_agent("sales", parent_id=lead, base="main")
 
 
+def test_a_chat_of_a_folder_without_git_has_no_branch_to_start_from(
+    orch: Orchestrator, plain: str
+) -> None:
+    with pytest.raises(OrchestratorError, match="no Git"):
+        orch.start_chat("sales", "hello", branch="main")
+    assert orch.store.list_agents("sales") == []
+
+
 def test_the_lead_is_told_that_there_is_no_git(
     orch: Orchestrator, plain: str, folder: Path
 ) -> None:

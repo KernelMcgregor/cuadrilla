@@ -95,12 +95,13 @@ def checklists(orch: Orchestrator, request: Request, body: dict[str, Any]) -> di
 
 @route("/api/projects/{name}/chats", post=True)
 def start(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
-    """`message`, and optionally `workflow`, `provider`, `model` and `effort`: {chat, run_id,
-    note}."""
+    """`message`, and optionally `workflow`, `provider`, `model`, `effort` and `branch` (to start
+    from): {chat, run_id, note}."""
     message = _text(body, "message")
     if message is None:
         raise OrchestratorError("'message' is required")
-    options = {key: _text(body, key) for key in ("workflow", "provider", "model", "effort")}
+    keys = ("workflow", "provider", "model", "effort", "branch")
+    options = {key: _text(body, key) for key in keys}
     return orch.start_chat(request.path_params["name"], message, **options)
 
 

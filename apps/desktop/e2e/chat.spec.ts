@@ -10,7 +10,7 @@ import { delimiter, join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { agentTree, fakeClaude, freePort, launch, openFolder, repo, startChat } from "./helpers";
+import { agentTree, fakeClaude, freePort, launch, openFolder, repo, startTask } from "./helpers";
 
 test("follows a chat: its message, edits, commands, progress and reply, then a follow-up", async () => {
   // A cold service start (up to a minute) and two turns of the fake CLI.
@@ -40,7 +40,7 @@ test("follows a chat: its message, edits, commands, progress and reply, then a f
       "RUN echo checked",
       "SLEEP 8 build the login form",
     ];
-    await startChat(page, task.join("\n"));
+    await startTask(page, task.join("\n"));
 
     const lead = tasks.getByRole("listitem", { name: "lead" });
     await expect(lead.getByTestId("status")).toHaveAttribute("data-status", "running", {

@@ -249,7 +249,11 @@ def create_agent(
     if own_tree:
         base_agent = orch.store.get_agent(base) if base else None
         if project.git:
-            base_ref = (base_agent.branch if base_agent else base) or project.base_branch
+            task = task_workflow.lead_of(orch.store, parent) if parent and not base else None
+            # A chat's lead has no tree: the branch it was started from is its task's base.
+            task_base = task.base_ref if task and not task.branch else None
+            base_ref = (base_agent.branch if base_agent else base) or task_base
+            base_ref = base_ref or project.base_branch
         elif base and not (
             base_agent and base_agent.owns_copy and base_agent.project == project.name
         ):
@@ -259,6 +263,8 @@ def create_agent(
             )
         else:  # the copy it starts from; none: the folder
             base_ref = (base_agent or lead).id if base_agent or lead else None
+    elif base and project.git and role_def.lead and not share_with:
+        base_ref = base  # the branch its task's worktrees start from (above)
     for _ in range(ID_DRAWS):  # four hex digits per name: a drawn id may be taken
         agent_id = f"{slug(name or role)}-{uuid.uuid4().hex[:4]}"
         if orch.store.get_agent(agent_id):  # archived agents keep their ids too

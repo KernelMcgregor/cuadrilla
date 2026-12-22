@@ -16,6 +16,12 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
   ports, each with Open in browser and Show in Preview
   ([desktop README](apps/desktop/README.md#the-chats-tabs)).
 
+- New chat in the desktop app fills the main area, as a chat app does: a large composer with
+  attach, dictation, a workflow picker (Auto runs the folder's default) and, in a Git folder,
+  the branch to start from, then cards of the folder's open issues to start from. Send starts the
+  chat and opens it; ⌘N opens New chat. `POST /api/projects/<name>/chats` takes a `branch`
+  ([apps/desktop](apps/desktop/README.md#new-chat)).
+
 - The desktop app's sidebar lists the folder's chats: Working, Waiting on you, In review and
   Done, each with one line of what is happening. A chat's menu marks it done (⌘D), moves it back
   to working, snoozes, renames, archives and deletes it; the snoozed and archived chats are at
