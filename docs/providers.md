@@ -1,7 +1,7 @@
 # Providers
 
 A *provider* is the coding-agent CLI (the harness) that runs an agent's turns. openfleet
-supports five: Claude Code, Codex, OpenCode, Cursor and Gemini CLI. It checks which of them this machine can
+supports six: Claude Code, Codex, OpenCode, Cursor, Gemini CLI and Grok Build. It checks which of them this machine can
 start, and new agents and projects get one of those.
 
 - [Supported harnesses](#supported-harnesses)
@@ -11,6 +11,7 @@ start, and new agents and projects get one of those.
     - [Connecting DeepSeek, Grok or a local model](#connecting-deepseek-grok-or-a-local-model)
   - [Cursor (`cursor`)](#cursor-cursor)
   - [Gemini CLI (`gemini`)](#gemini-cli-gemini)
+  - [Grok Build (`grok`)](#grok-build-grok)
 - [Availability](#availability)
   - [Where the CLI is looked for](#where-the-cli-is-looked-for)
   - [When no provider is available](#when-no-provider-is-available)
@@ -29,8 +30,9 @@ start, and new agents and projects get one of those.
 | OpenCode | `opencode` | `opencode` |
 | Cursor | `cursor` | `cursor-agent` |
 | Gemini CLI | `gemini` | `gemini` |
+| Grok Build | `grok` | `grok` |
 
-The registry order (`claude`, `codex`, `opencode`, `cursor`, `gemini`, then [other providers](#other-providers)) is the
+The registry order (`claude`, `codex`, `opencode`, `cursor`, `gemini`, `grok`, then [other providers](#other-providers)) is the
 order in which "the first available one" is chosen. Model and effort are set per provider
 ([configuration.md](configuration.md#model-and-effort)).
 
@@ -216,9 +218,11 @@ Limits:
 What else to know:
 
 - **Cursor and Grok Build.** Cursor was renamed Grok Build at the end of November 2026, and its
-  site now documents another CLI, `grok`. This provider is for Cursor's own CLI, whose versions
-  are dates (`2026.12.15-…`). `cursor-agent update --channel grok` replaces it with `grok` 2.x,
-  which takes other options: the provider is then `not_installed`, its version too old.
+  site now documents another CLI, `grok`, which openfleet runs as the [`grok` provider](#grok-build-grok),
+  Cursor's successor. This provider is for Cursor's own CLI, whose versions are dates
+  (`2026.12.15-…`), and stays while Cursor still ships it. `cursor-agent update --channel grok`
+  replaces it with `grok` 2.x: the `cursor` provider is then `not_installed`, its version too old,
+  and the `grok` provider runs the new CLI.
 - **Headless mode turned off.** A team's administrator can turn off `cursor-agent -p`. A turn
   then fails at once with that reason, before the prompt is sent, and `openfleet providers`
   shows Cursor as `unknown` with the same reason. It can still be chosen, because only a turn
@@ -297,6 +301,65 @@ What else to know:
 - **Sessions** are kept with your own, per folder. `openfleet attach` opens one with
   `gemini --resume <id>`.
 
+### Grok Build (`grok`)
+
+Grok Build's coding agent CLI, run as `grok --prompt-file <file> --output-format
+streaming-json`. Cursor became Grok Build at the end of November 2026, and `grok` (2.x) runs
+Cursor's agent harness: it is the successor of [Cursor's own CLI](#cursor-cursor). The turn,
+its flags and its events were read from Grok Build's documentation and from the reference the
+published binary 2.0.25 carries; they have not been tried with a signed-in CLI yet.
+
+| | |
+|---|---|
+| efforts | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` |
+| cost | reported |
+| role prompt | first turn of a conversation |
+| compaction | none: the Compact button and `openfleet compact` refuse a Grok Build agent |
+| loadout | none |
+| attribution | the Grok Build line, in the first turn |
+| permissions | `default`: reads, shell commands, edits in the worktree and the `orch` tools are allowed, any other request is refused without asking (`--permission-mode dontAsk`); `always-approve`: every request is approved (`--always-approve`). Neither has a sandbox |
+
+Limits:
+
+- reports a cost only when xAI reports a complete one (an API key's turns): budgets do not count the others
+- gets its role prompt and attribution only in the first turn
+- cannot compact: Grok Build compacts on its own, and that is not reported
+- does not report the context size
+- asks for an answer schema in the prompt without enforcing it
+- takes no MCP servers added in openfleet (`mcp:<name>`) yet, as Codex; the `orch` server it does
+- of the loadout nothing applies: the user's Grok settings, rules, AGENTS.md files, MCP servers, plugins and hooks load as in the user's own sessions
+- has no sandbox unless the user's settings turn one on
+- does not run while a team's administrator has headless mode turned off
+
+What else to know:
+
+- **Login.** `grok login` (in a browser, or `grok login --device-auth`), or `XAI_API_KEY` in the
+  environment. There is no command that tells: the check looks whether `auth.json` is in your
+  Grok home (`~/.grok`, or `GROK_HOME`) or the key is set, and reads neither. A login that a
+  team's administrator or an expired sign-in refuses shows only in a turn.
+- **Cost.** A turn's last line carries the cost when xAI reported all of it, which it does for
+  API-key turns today; a signed-in account's turns often have none.
+- **Model and effort.** The models are the ones `grok models` lists; its lines are not
+  documented, so a model the list misses can still be named. The effort is `--effort`; a model
+  takes only the levels its own menu offers.
+- **Configuration.** Each agent has a Grok home of its own (`GROK_HOME`), because Grok Build takes
+  MCP servers from its `config.toml` only. For each turn it holds your `config.toml` with the
+  `orch` server added; everything else in it is a link to your own Grok home, so your login,
+  settings and sessions are used as they are. Your files are not changed. Whether Grok Build
+  keeps the linked `auth.json` a link when it renews a sign-in has not been seen yet.
+  `--trust` trusts the agent's worktree, so the project's Grok settings and AGENTS.md files load.
+- **Permissions.** In the `default` mode the turn runs in Grok Build's `dontAsk` mode with
+  `--allow` rules for reads (`Read`, `Grep`), shell commands (`Bash`), edits in the worktree and
+  the shared git folder (`Edit(…/**)`, `Write(…/**)`) and the agent's `orch` tools
+  (`MCPTool(orch__…)`). Your own deny rules still apply.
+- **Headless mode turned off.** A team's administrator can turn off headless runs; a turn then
+  fails with that reason before the prompt is sent.
+- **Sessions** are kept with your own (`~/.grok/sessions`). A new conversation gets its session
+  id up front (`--session-id`), so a turn that failed can still be resumed. `openfleet attach`
+  opens one with `grok --resume <id>`.
+- **The prompt** is in a private file (`--prompt-file`, with `--verbatim`), removed with the
+  turn: it is not in the process list, and it has no size limit.
+
 More on these: [agents.md](agents.md#context-and-compaction),
 [architecture.md](architecture.md#platform-support-and-limitations).
 `openfleet providers --json` lists the same limits for each provider.
@@ -328,8 +391,8 @@ chosen as one list ([usage.md](usage.md)).
 | status | meaning | can be chosen |
 |---|---|---|
 | `available` | the CLI was found and answered `--version` | yes |
-| `not_installed` | the CLI was not found, its `#!` interpreter (such as `node`) is missing, it could not be started, or its version is older than the provider's `min_version` (opencode: 2.2.3, Cursor: 2026.1, Gemini CLI: 0.74) | no |
-| `not_logged_in` | the provider's own login check failed; opencode has one, where only a failing `opencode auth list` counts, and Cursor, where `cursor-agent status` shows no login and no key is set, and Gemini CLI, where neither its settings nor the environment name a login | no |
+| `not_installed` | the CLI was not found, its `#!` interpreter (such as `node`) is missing, it could not be started, or its version is older than the provider's `min_version` (opencode: 2.2.3, Cursor: 2026.1, Gemini CLI: 0.74, Grok Build: 2.0) | no |
+| `not_logged_in` | the provider's own login check failed; opencode has one, where only a failing `opencode auth list` counts, and Cursor, where `cursor-agent status` shows no login and no key is set, and Gemini CLI, where neither its settings nor the environment name a login, and Grok Build, where neither its `auth.json` nor `XAI_API_KEY` is there | no |
 | `unknown` | the CLI was found but `--version` failed or did not answer within 5 seconds, the provider names no CLI, opencode's `opencode auth list` lists no login, Cursor has a key but no login or had its headless mode turned off, Gemini CLI is set to sign in with Google, or the check has not run yet | yes |
 
 `unknown` can be chosen: the check could not tell, and the turn shows whether the CLI works.
@@ -340,12 +403,14 @@ and never a secret, and for Cursor `cursor-agent status --format json`. It runs 
 and reads no credentials, and it makes no network request but for Cursor's: when logged in,
 `cursor-agent status` asks Cursor for the account's name, which openfleet does not keep. Gemini
 CLI has no command for it: the check reads which login its `settings.json` names and which of its
-variables are set.
+variables are set. Grok Build has none either: the check looks whether its `auth.json` is
+there or `XAI_API_KEY` is set, and reads neither.
 With `--json` (and in the dashboard) an available CLI is also asked for its models: Claude Code
 reads them without a model request, Codex with `codex debug models`, opencode with
 `opencode models` (without fetching its catalogue, and outside any project): the models of
 the providers it has credentials for, plus its free ones; Cursor with `cursor-agent models`,
-which asks Cursor's service; Gemini CLI with `gemini models`, which may refresh its login. Each process keeps the availability for 5 minutes, and `openfleet providers`
+which asks Cursor's service; Gemini CLI with `gemini models`, which may refresh its login; Grok Build with `grok
+models`, which asks xAI's service. Each process keeps the availability for 5 minutes, and `openfleet providers`
 always checks again. It keeps a complete model list until it is asked to check again
 (**Check again**, `?refresh=1`) or ends; an empty or stand-in list is asked for again after
 10 minutes. Each process checks with its own `PATH`: what `openfleet providers` finds
@@ -384,7 +449,7 @@ refuse with it; these errors, like the refusal of a provider that is not availab
 An error that says no provider is available, or that a provider is not, gives each one's
 status and reason. What to do:
 
-1. Install a CLI (Claude Code, Codex, OpenCode, Cursor or Gemini CLI, as its own documentation describes) and log
+1. Install a CLI (Claude Code, Codex, OpenCode, Cursor, Gemini CLI or Grok Build, as its own documentation describes) and log
    in with it in a terminal.
 2. Run `openfleet providers`. It should show the CLI as `available`. If it shows
    `not_installed`, put the CLI's directory on `PATH` or install it into one of the
@@ -513,7 +578,7 @@ the session of an agent, the agent's next turn starts a new one from a summary o
 and a line in the chat says so. The agent's log and record go on as before.
 
 - **Claude Code** answers that it has no such session; the turn then runs again in a new one.
-- **Codex** and **Cursor**: openfleet looks for the session's file before the turn, and for Codex
+- **Codex**, **Cursor** and **Grok Build**: openfleet looks for the session's file before the turn, and for Codex
   reads the CLI's error too.
 - **Gemini CLI**, which also deletes sessions after 30 days by default, stops with an error; the
   turn then runs again in a new one.

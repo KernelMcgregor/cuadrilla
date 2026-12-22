@@ -17,7 +17,7 @@ lists as `#12`. *Project lead* or *lead* is the agent with role `lead` of a proj
 |---|---|
 | `openfleet project add/list/rm` | register, list and unregister projects |
 | `openfleet project provider <project> <provider>` | the provider of a project's new agents |
-| `openfleet providers` | which provider CLIs (Claude Code, Codex, OpenCode, Cursor, Gemini CLI) this machine can run |
+| `openfleet providers` | which provider CLIs (Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Grok Build) this machine can run |
 | `openfleet capabilities` | capabilities such as Claude in Chrome: list, `on`/`off`/`inherit` per level, `show` an agent's |
 | `openfleet mcp` | MCP servers added in openfleet: list, `show`, `add`, `remove`, `on`/`off`/`inherit` per level |
 | `openfleet chat` | interactive orchestrator session (Claude Code) |
@@ -110,7 +110,8 @@ openfleet providers [--json]
   `opencode auth list`, which names the connected providers without a secret, and for Cursor
   `cursor-agent status`, which asks Cursor for the account when logged in: no agent turn, no
   other network request, no login check for Claude Code or Codex. For Gemini CLI, its settings
-  and the environment tell which login is set. An opencode that lists no
+  and the environment tell which login is set; for Grok Build, whether its login file or
+  `XAI_API_KEY` is there. An opencode that lists no
   login is `unknown`, which can still be chosen.
   When a provider is `not_installed`, a line below the table says to run
   `openfleet service install` or `openfleet app install` again after installing a CLI.
@@ -279,9 +280,9 @@ openfleet send AGENT MESSAGE [--after AGENT_OR_RUN ...]
   worktree; `--base` branches from a ref or from another agent's branch; `--after`
   (repeatable) waits until those agents or turns (by run id) have finished successfully, and
   skips this agent if one fails. `--permission` is the Claude permission mode, the Codex
-  sandbox mode, opencode's `default` or `auto`, Cursor's `default` or `force`, or Gemini
-  CLI's `default` or `yolo` (defaults: `auto`, `workspace-write`, `default`, `default`,
-  `default`). `--capabilities` sets the agent's own
+  sandbox mode, opencode's `default` or `auto`, Cursor's `default` or `force`, Gemini
+  CLI's `default` or `yolo`, or Grok Build's `default` or `always-approve` (defaults: `auto`,
+  `workspace-write`, `default`, `default`, `default`, `default`). `--capabilities` sets the agent's own
   capabilities, comma-separated: `"chrome"` turns one on, `"-chrome"` off
   ([capabilities.md](capabilities.md#turning-them-on-and-off)); one its provider does not
   support is kept, skipped in its turns, and `spawn` prints a `note: …` line about it.

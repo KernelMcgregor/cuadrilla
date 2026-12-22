@@ -92,6 +92,7 @@ from agentd.providers.claude import ClaudeProvider, loadout_flags, stream_json_p
 from agentd.providers.codex import CodexProvider
 from agentd.providers.cursor import CursorProvider
 from agentd.providers.gemini import GeminiProvider
+from agentd.providers.grok import GrokProvider
 from agentd.providers.opencode import OpencodeProvider
 
 SCRIPT = r"""
@@ -356,6 +357,17 @@ class FakeGemini(GeminiProvider):
         return fakecli.launch(super().invocation(ctx), "gemini", ctx.scratch)
 
 
+class FakeGrok(GrokProvider):
+    """Grok Build's provider with the fake CLI (fakecli, its grok dialect) in place of
+    `grok`."""
+
+    def models(self) -> list[str]:
+        return ["fake-grok-model"]
+
+    def invocation(self, ctx: RunContext) -> Invocation:
+        return fakecli.launch(super().invocation(ctx), "grok", ctx.scratch)
+
+
 def claude_runs(scratch) -> list[dict]:
     """What FakeClaude's CLI saw, one entry per launch (fake-claude.jsonl)."""
     return fakecli.runs(scratch, "claude")
@@ -379,3 +391,8 @@ def cursor_runs(scratch) -> list[dict]:
 def gemini_runs(scratch) -> list[dict]:
     """What FakeGemini's CLI saw, one entry per launch (fake-gemini.jsonl)."""
     return fakecli.runs(scratch, "gemini")
+
+
+def grok_runs(scratch) -> list[dict]:
+    """What FakeGrok's CLI saw, one entry per launch (fake-grok.jsonl)."""
+    return fakecli.runs(scratch, "grok")

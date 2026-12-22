@@ -10,10 +10,18 @@ from .claude import ClaudeProvider
 from .codex import CodexProvider
 from .cursor import CursorProvider
 from .gemini import GeminiProvider
+from .grok import GrokProvider
 from .opencode import OpencodeProvider
 
 # The supported harnesses, in the order "the first available one" goes by.
-BUILTIN = (ClaudeProvider, CodexProvider, OpencodeProvider, CursorProvider, GeminiProvider)
+BUILTIN = (
+    ClaudeProvider,
+    CodexProvider,
+    OpencodeProvider,
+    CursorProvider,
+    GeminiProvider,
+    GrokProvider,
+)
 PROVIDERS: dict[str, Provider] = {cls.name: cls() for cls in BUILTIN}
 
 

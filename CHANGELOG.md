@@ -9,6 +9,12 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 ### Added
 
+- Grok Build (`grok`) is the sixth supported harness: the CLI of Cursor's successor runs an
+  agent's turns headless and resumes its session, with its cost when xAI reports one.
+  `openfleet providers` checks its version and whether a login is there. The `cursor` provider
+  stays for Cursor's own CLI. It reports no context size, and has not been tried with a
+  signed-in CLI yet ([providers.md](docs/providers.md#grok-build-grok)).
+
 - Gemini CLI (`gemini`) is the fifth supported harness: Google's CLI runs an agent's turns
   headless and resumes its session. `openfleet providers` checks its version and which login is
   set. Google serves this CLI only to Gemini Code Assist licences and paid API or Vertex AI

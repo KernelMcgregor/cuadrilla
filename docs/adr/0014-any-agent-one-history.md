@@ -15,6 +15,13 @@ session files older than 30 days by default (its `cleanupPeriodDays` setting).
 - **More programs through the same interface.** Cursor's `agent` CLI and Google's `gemini` CLI
   become providers: both have a headless mode with streamed JSON events and resume by session.
   Cursor's can be turned off by a team admin; the provider reports that.
+- **Grok Build beside Cursor** (added 2026-12-22, #377). Cursor became Grok Build on
+  2026-11-30, and its new CLI, `grok`, runs Cursor's agent harness with other options;
+  `cursor-agent update --channel grok` replaces Cursor's CLI with it. `grok` becomes a provider
+  of its own beside `cursor`, as Cursor's successor. `cursor` stays while Cursor's CLI still
+  ships. Grok Build takes MCP servers only from its `config.toml`, so each Grok agent gets a
+  Grok home of its own (`GROK_HOME`) whose `config.toml` adds the `orch` server to the user's,
+  with links to the rest of the user's home (login, sessions).
 - **Models from OpenCode.** DeepSeek, Grok and the other providers OpenCode reaches (through
   models.dev), local models too, are used through the OpenCode provider. The service lists the
   models connected there.

@@ -20,7 +20,7 @@ gets.
 
 ## Capabilities, the loadout and tools
 
-A *tool* of Claude Code, Codex, OpenCode, Cursor or Gemini CLI is one thing the model can call, such as `Bash` or
+A *tool* of Claude Code, Codex, OpenCode, Cursor, Gemini CLI or Grok Build is one thing the model can call, such as `Bash` or
 `mcp__orch__spawn_agent`. The loadout's `tools` key lists the CLI's built-in tools and
 restricts them. A capability adds: one name stands for what a CLI needs for a whole feature,
 such as a flag that brings a set of tools (`chrome` brings Claude in Chrome's browser tools).
@@ -222,9 +222,9 @@ Requires:
 - the Claude in Chrome extension, version 1.0.36 or later, in Chrome or another supported Chromium browser, running while the turn runs
 - Claude Code logged in with a claude.ai account: not an API key, a long-lived token or a third-party cloud provider (Bedrock, Vertex)
 
-It is Claude only. A Codex, OpenCode, Cursor or Gemini CLI agent skips it, with a note; `openfleet providers` shows
-`chrome` in the `CAPABILITIES` column of `claude` and `-` for `codex`, `opencode`, `cursor` and
-`gemini`.
+It is Claude only. A Codex, OpenCode, Cursor, Gemini CLI or Grok Build agent skips it, with a note; `openfleet providers` shows
+`chrome` in the `CAPABILITIES` column of `claude` and `-` for `codex`, `opencode`, `cursor`,
+`gemini` and `grok`.
 
 Every Claude turn without `chrome` runs with `CLAUDE_CODE_ENABLE_CFC=0`, so an agent never gets
 the browser by accident, for example through your own Claude Code setting that turns Claude in
@@ -335,7 +335,7 @@ check its own web work. The app serves the tools as an MCP server on `127.0.0.1`
 Requires:
 
 - the desktop app, which starts this service and serves the tools
-- a Claude agent: Codex, OpenCode, Cursor and Gemini CLI don't carry openfleet's MCP servers yet
+- a Claude agent: Codex, OpenCode, Cursor, Gemini CLI and Grok Build don't carry openfleet's MCP servers yet
 
 The tools are `list_pages`, `open_page`, `navigate_page`, `read_page`, `screenshot_page`,
 `click`, `hover`, `type`, `handle_dialog` and `read_console`.
