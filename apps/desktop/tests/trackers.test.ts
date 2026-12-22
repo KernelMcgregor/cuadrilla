@@ -6,20 +6,29 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { ForgeAuthError, type TrackedIssue, TrackerUnreachableError } from "@openfleet/forge";
+import {
+  ForgeAuthError,
+  type IssueTracker,
+  type TrackedIssue,
+  TrackerUnreachableError,
+} from "@openfleet/forge";
 import type { WebContents } from "electron";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { createIssueHandler, ISSUE_STATUS_PATH, issueToken } from "../src/main/issueBridge";
 import {
   chatOf,
+  columnOf,
   type GitHubSource,
+  keyedLinear,
+  mergeLinked,
   parseKey,
   parseSettings,
+  placeByName,
   type TrackerDeps,
   Trackers,
 } from "../src/main/trackers";
-import { serveTrackers } from "../src/main/trackersIpc";
+import { serveLinearKey, serveTrackers } from "../src/main/trackersIpc";
 
 const STATE = {
   projects: [
@@ -84,6 +93,36 @@ const source: GitHubSource = {
   projectFields: async () => [],
 };
 
+/** Team ENG's states, and its one issue's, which is linked to GitHub's 12. */
+let states: string[];
+let linearStatus: string;
+let linearKey: boolean;
+
+const linearIssue = (): TrackedIssue => ({
+  ...issue("12"),
+  key: "ENG-1",
+  title: "Issue ENG-1",
+  status: linearStatus,
+  url: "https://linear.app/my-team/issue/ENG-1/issue",
+  links: ["https://github.com/my-org/my-app/issues/12"],
+});
+
+const linear: IssueTracker = {
+  kind: "linear",
+  statuses: async () => states,
+  list: async () => ({ issues: [linearIssue()], warnings: [] }),
+  get: async () => linearIssue(),
+  async setStatus(_key, status) {
+    linearStatus = status;
+    return linearIssue();
+  },
+  create: () => Promise.reject(new Error("unused")),
+  comments: async () => [],
+  comment: () => Promise.reject(new Error("unused")),
+  subIssues: async () => [],
+  quota: () => null,
+};
+
 const deps: TrackerDeps = {
   now: () => Date.parse("2026-11-02T09:15:00Z"),
   later: () => {
@@ -97,6 +136,11 @@ const deps: TrackerDeps = {
   async github() {
     if (!signedIn) throw new ForgeAuthError("Sign in with `gh auth login`.");
     return source;
+  },
+  async linear(team) {
+    if (!linearKey) throw new ForgeAuthError("No Linear API key.");
+    expect(team).toBe("ENG");
+    return linear;
   },
   changed: (path) => changed.push(path),
 };
@@ -113,6 +157,9 @@ beforeEach(async () => {
   signedIn = true;
   started = 0;
   changed = [];
+  states = ["Backlog", "Todo", "In Progress", "Done"];
+  linearStatus = "Todo";
+  linearKey = true;
 });
 
 // Retried: a change's last save may still be on its way.
@@ -216,6 +263,86 @@ describe("Trackers", () => {
   });
 });
 
+describe("a Linear team", () => {
+  const team = { linear: { on: true, team: "ENG" } };
+
+  it("is off until a team is chosen, and says what is missing", async () => {
+    const trackers = make();
+    expect((await trackers.state(project)).sources.map(({ source }) => source)).toEqual(["github", "local"]);
+    await trackers.saveSettings(project, { linear: { on: true } });
+    expect((await trackers.state(project)).problem).toBe("Choose the Linear team whose issues to show.");
+    linearKey = false;
+    await trackers.saveSettings(project, team);
+    expect((await trackers.state(project)).problem).toBe("No Linear API key.");
+    linearKey = true;
+    await trackers.refresh(project);
+    const state = await trackers.state(project);
+    expect(state.problem).toBeNull();
+    expect(state.sources.map(({ source, scope }) => [source, scope])).toEqual([
+      ["github", "github"],
+      ["linear", "linear:ENG"],
+      ["local", "local"],
+    ]);
+  });
+
+  it("lists an issue linked in both GitHub and Linear once, with both", async () => {
+    const trackers = make();
+    await trackers.saveSettings(project, team);
+    await trackers.refresh(project);
+    const { issues } = await trackers.state(project);
+    expect(issues).toEqual([
+      expect.objectContaining({
+        source: "linear",
+        key: "ENG-1",
+        also: [{ source: "github", key: "12", url: "https://github.com/my-org/my-app/issues/12" }],
+      }),
+    ]);
+  });
+
+  it("places its states on the columns of their names, then shows new ones as Unmapped", async () => {
+    const trackers = make();
+    await trackers.saveSettings(project, team);
+    await trackers.refresh(project);
+    const unmapped = async () =>
+      (await trackers.state(project)).sources.find(({ source }) => source === "linear")?.unmapped;
+    expect(await unmapped()).toEqual(["Todo"]);
+    await expect
+      .poll(async () => (await trackers.loadSettings(project)).statusColumns["linear:ENG"])
+      .toEqual({ Backlog: "Backlog", "In Progress": "In progress", Done: "Done" });
+    states = [...states, "QA"];
+    await trackers.refresh(project);
+    expect(await unmapped()).toEqual(["Todo", "QA"]);
+    // The user places one; GitHub's statuses have columns of their own.
+    const settings = await trackers.loadSettings(project);
+    settings.statusColumns["linear:ENG"].Todo = "Ready";
+    await trackers.saveSettings(project, settings);
+    expect(await unmapped()).toEqual([]);
+    await trackers.refresh(project);
+    expect(await unmapped()).toEqual(["QA"]);
+    expect((await trackers.loadSettings(project)).statusColumns.github).toEqual({});
+  });
+
+  it("lets a lead change its issue once the owner allowed it", async () => {
+    const trackers = make();
+    await trackers.saveSettings(project, team);
+    await trackers.refresh(project);
+    await expect(trackers.setByAgent(project, [], "eng-1", "Done")).rejects.toThrow(
+      "the owner hasn't allowed agents to change statuses in Linear",
+    );
+    await trackers.saveSettings(project, { linear: { ...team.linear, agentsWrite: true } });
+    expect(await trackers.setByAgent(project, [], "eng-1", "done")).toEqual({ issue: "ENG-1", status: "Done" });
+    expect(linearStatus).toBe("Done");
+    await expect(trackers.setByAgent(project, [], "OPS-1", "Done")).rejects.toThrow("ENG-12 on Linear");
+  });
+
+  it("signs in with the kept key, or else LINEAR_API_KEY", async () => {
+    await expect(keyedLinear("ENG", async () => null, { env: {} })).rejects.toThrow(ForgeAuthError);
+    const env = { LINEAR_API_KEY: " lin_api_placeholder\n" };
+    expect((await keyedLinear("ENG", async () => null, { env })).kind).toBe("linear");
+    expect((await keyedLinear("ENG", async () => "lin_api_kept")).kind).toBe("linear");
+  });
+});
+
 describe("a status set by an agent", () => {
   const allow = { github: { agentsWrite: true } };
 
@@ -275,10 +402,69 @@ describe("what comes from outside", () => {
     expect(parseSettings({ columns: ["A", " A ", "B"] }).columns).toEqual(["A", "B"]);
   });
 
+  it("reads Linear's settings and the columns of statuses", () => {
+    const defaults = parseSettings(null);
+    expect(defaults.linear).toEqual({ on: false, team: null, agentsWrite: false });
+    expect(defaults.statusColumns).toEqual({});
+    expect(parseSettings({ linear: { on: true, team: "eng", agentsWrite: 1 } }).linear).toEqual({
+      on: true,
+      team: null,
+      agentsWrite: false,
+    });
+    // As a saved file has it: `__proto__` is then a key like any other.
+    const settings = parseSettings(
+      JSON.parse(
+        '{"columns": ["Todo", "Done"], "statusColumns": {"linear:ENG": {"Started": "Doing", "Finished": "Done"},' +
+          ' "__proto__": {"x": "Done"}}}',
+      ),
+    );
+    // A column since removed leaves its statuses Unmapped.
+    expect(settings.statusColumns["linear:ENG"]).toEqual({ Finished: "Done" });
+    expect(Object.getPrototypeOf(settings.statusColumns)).toBe(Object.prototype);
+    expect(Object.hasOwn(settings.statusColumns, "__proto__")).toBe(true);
+    settings.linear.team = "ENG";
+    expect(columnOf(settings, "linear", "Finished")).toBe("Done");
+    expect(columnOf(settings, "linear", "constructor")).toBeNull();
+    expect(columnOf(settings, "local", "Todo")).toBe("Todo");
+    expect(columnOf(settings, "github", "Open")).toBeNull();
+    expect(placeByName(["todo", "Review"], ["Todo", "Done"])).toEqual({ todo: "Todo" });
+  });
+
+  it("lists a GitHub issue that isn't linked as it is", () => {
+    const github12 = { ...issue("12"), source: "github" as const, pending: false };
+    expect(mergeLinked([github12])).toEqual([github12]);
+  });
+
   it("tells a key's tracker", () => {
     expect(parseKey("#12")).toEqual({ source: "github", key: "12" });
     expect(parseKey("t-3")).toEqual({ source: "local", key: "T-3" });
     expect(parseKey("ENG-3")).toBeNull();
+    expect(parseKey("eng-3", "ENG")).toEqual({ source: "linear", key: "ENG-3" });
+    expect(parseKey("OPS-3", "ENG")).toBeNull();
+    expect(parseKey("T-3", "T")).toEqual({ source: "local", key: "T-3" });
+  });
+
+  it("keeps the Linear key without ever giving it back", async () => {
+    const handlers = new Map<string, (event: unknown, ...args: unknown[]) => Promise<unknown>>();
+    const ipc = { handle: (name: string, work: never) => void handlers.set(name, work) };
+    let kept: string | null = null;
+    serveLinearKey(ipc, {
+      has: async () => kept !== null,
+      async save(key) {
+        if (typeof key !== "string" || key === "") throw new Error("That doesn't look like a Linear API key.");
+        kept = key;
+      },
+      async clear() {
+        kept = null;
+      },
+    });
+    const call = (name: string, ...args: unknown[]) => handlers.get(`issues:${name}`)!({}, ...args);
+    expect([...handlers.keys()]).toEqual(["issues:hasLinearKey", "issues:saveLinearKey", "issues:forgetLinearKey"]);
+    expect(await call("saveLinearKey", "")).toEqual({ ok: false, error: "That doesn't look like a Linear API key." });
+    expect(await call("saveLinearKey", "lin_api_placeholder")).toEqual({ ok: true, data: null });
+    expect(await call("hasLinearKey")).toEqual({ ok: true, data: true });
+    expect(await call("forgetLinearKey")).toEqual({ ok: true, data: null });
+    expect(await call("hasLinearKey")).toEqual({ ok: true, data: false });
   });
 
   it("finds the agents above an agent", () => {

@@ -252,7 +252,7 @@ export class LinearIssueTracker implements IssueTracker {
   /** The key, checked to be one of this team's identifiers. */
   private own(key: string): string {
     const identifier = key.trim().toUpperCase();
-    const match = /^([A-Z0-9]{1,7})-[1-9]\d{0,8}$/.exec(identifier);
+    const match = /^([A-Z][A-Z0-9]{0,9})-[1-9]\d{0,8}$/.exec(identifier);
     if (match?.[1] !== this.team) throw new TrackerError(`${key} isn't an issue of the Linear team ${this.team}.`);
     return identifier;
   }

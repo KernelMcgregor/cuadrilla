@@ -441,19 +441,20 @@ own.
 
 ## Issue statuses
 
-A lead can move the issue its chat works on, in GitHub or in the project's own issues
-(`.agents/issues/`), with `set_issue_status`. The trackers are the desktop app's
+A lead can move the issue its chat works on, in GitHub, in a Linear team or in the project's own
+issues (`.agents/issues/`), with `set_issue_status`. The trackers are the desktop app's
 ([Issue trackers](../apps/desktop/README.md#issue-trackers)), so the tool is listed only when the
 app started the service.
 
 - **Which issue:** the one the chat is linked to, such as the one it was started from with
-  Assign to agent; or the one the lead names, `12` for GitHub or `T-12` for a local issue.
-- **Whether it may:** you decide per source. Local issues are allowed from the start; GitHub is
-  not until you allow it, since others see the change. A refusal tells the lead why.
+  Assign to agent; or the one the lead names, `12` for GitHub, `ENG-12` for Linear or `T-12` for
+  a local issue.
+- **Whether it may:** you decide per source. Local issues are allowed from the start; GitHub and
+  Linear are not until you allow them, since others see the change. A refusal tells the lead why.
 - **What it may write:** one of the source's statuses. An unknown one is refused with the list.
 - **How it gets there:** the lead's `orch` server has the app's address and a token
   (`ORCH_ISSUES_URL`, `ORCH_ISSUES_TOKEN`), an HMAC of the agent's id, good for this alone. The
-  sign-in to GitHub stays in the app.
+  sign-ins to GitHub and Linear stay in the app.
 
 ## Decisions
 

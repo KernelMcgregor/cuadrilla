@@ -225,6 +225,11 @@ const api = {
     /** The chat, by its lead's id, works on the issue. */
     link: (source: TrackerKind, key: string, chat: string) =>
       issues<null>("link", source, key, chat),
+    /** The Linear API key, kept encrypted for every folder: it can be saved or forgotten, never
+     *  read back. Call `refresh` after either. */
+    hasLinearKey: () => issues<boolean>("hasLinearKey"),
+    saveLinearKey: (key: string) => issues<null>("saveLinearKey", key),
+    forgetLinearKey: () => issues<null>("forgetLinearKey"),
   },
   terminal: {
     /** The agent's live terminal, or a new shell in its worktree; a thrown error says why not. */

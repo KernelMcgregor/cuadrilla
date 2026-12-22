@@ -62,7 +62,12 @@ import { fixSpawnHelper, terminalDeps } from "./pty";
 import { PreviewHub } from "./previewHub";
 import { previewDeps } from "./previewViews";
 import type { PreviewManager, Rect, Size } from "./previews";
-import { recordedForge, recordedGitHub, recordedLinear } from "./recordedForge";
+import {
+  recordedForge,
+  recordedGitHub,
+  recordedLinear,
+  recordedLinearTracker,
+} from "./recordedForge";
 import { checksAtLaunch, describeRelease, isReleasePage, ReleaseChecker } from "./release";
 import {
   type DraftDeps,
@@ -92,8 +97,8 @@ import {
   systemDeps,
 } from "./system";
 import { findAgent, type TerminalInfo, TerminalManager } from "./terminals";
-import { chatOf, cliGitHub, Trackers } from "./trackers";
-import { serveTrackers } from "./trackersIpc";
+import { chatOf, cliGitHub, keyedLinear, Trackers } from "./trackers";
+import { serveLinearKey, serveTrackers } from "./trackersIpc";
 
 // The end-to-end tests run under xvfb, where the GPU process fails to start and Chromium falls
 // back to software drawing partway through the launch; a hidden window made before that may
@@ -214,10 +219,15 @@ async function main(): Promise<void> {
     );
   });
   // Each folder's issue trackers (trackers.ts), read while its window is open. Leads set statuses
-  // in them through the browser tools' server.
+  // in them through the browser tools' server. The Linear key is encrypted with the OS keychain,
+  // as the Deepgram key is, and never goes back to the renderer.
+  const linearKey = new KeyStore(home, safeStorage, { service: "Linear", file: "linear-key.bin" });
   const trackers = new Trackers(home, {
     run: runGit,
     github: recordedGitHub(process.env) ?? cliGitHub,
+    linear:
+      recordedLinearTracker(process.env) ??
+      ((team) => keyedLinear(team, () => linearKey.read(), { env: process.env })),
     now: Date.now,
     later(ms, work) {
       const timer = setTimeout(work, ms);
@@ -226,6 +236,7 @@ async function main(): Promise<void> {
     changed: (path) => tell(windows.windowOf(path), "issues:changed"),
   });
   serveTrackers(ipcMain, trackers, (sender) => folderOf(sender)?.path ?? null);
+  serveLinearKey(ipcMain, linearKey);
   // A new agent may open a tab before the live state names it: it goes to the folder used last.
   const bridge = await startBridge(
     previews.agentHost(({ agent }) => {
