@@ -136,7 +136,8 @@ export function ChatDialog({
 
 function asking(text: string, kind: "done" | "archive" | "delete"): string {
   if (kind === "delete") return text; // a sentence of its own
+  const sentence = text.charAt(0).toUpperCase() + text.slice(1);
   return kind === "done"
-    ? `${text.charAt(0).toUpperCase()}${text.slice(1)}. Stop them, or let them finish and mark the chat done then?`
+    ? `${sentence}. Stop them, or let them finish and mark the chat done then?`
     : `${text}. Archiving keeps the branch, the worktree and the record; it only hides the chat.`;
 }

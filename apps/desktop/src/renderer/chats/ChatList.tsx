@@ -19,7 +19,7 @@ import { chatPath, chatsChanged, problem, readChats, useChatChanges } from "./ap
 import { ChatDialog, type Action, type Ask } from "./ChatDialog";
 import { ago, groupChats, stateOf, summary, type ListedChat } from "./list";
 
-/** How often a working chat's steps are read between live states. */
+/** How often a working chat's steps are read: not with each live state, one read a chat. */
 export const STEPS_MS = 10_000;
 
 export function ChatList() {
@@ -262,7 +262,7 @@ function ChatRow({
   onAsk(kind: "rename" | "snooze"): void;
 }) {
   const agents = state.projects.flatMap((each) => each.agents);
-  const checklists = useChecklists(project, chat, state, starts);
+  const checklists = useChecklists(project, chat, starts);
   const { id, label, dot } = stateOf(chat);
   const line = chat.snoozed_until
     ? `${label} · until ${new Date(chat.snoozed_until).toLocaleDateString()}`
@@ -321,7 +321,6 @@ function ChatRow({
 function useChecklists(
   project: string,
   chat: ListedChat,
-  state: LiveState,
   starts: number,
 ): Checklist[] {
   const [checklists, setChecklists] = useState<Checklist[]>([]);
@@ -341,6 +340,6 @@ function useChecklists(
       current = false;
       clearInterval(timer);
     };
-  }, [works, path, state, starts]);
+  }, [works, path, starts]);
   return works ? checklists : [];
 }

@@ -67,7 +67,9 @@ export function teamOf(chatId: string, agents: readonly AgentView[]): AgentView[
   const ids = new Set([chatId]);
   for (let size = 0; size !== ids.size; ) {
     size = ids.size;
-    for (const { id, parent_id } of agents) if (parent_id !== null && ids.has(parent_id)) ids.add(id);
+    for (const { id, parent_id } of agents) {
+      if (parent_id !== null && ids.has(parent_id)) ids.add(id);
+    }
   }
   return agents.filter((agent) => ids.has(agent.id));
 }
@@ -86,13 +88,17 @@ export function summary(
         .filter(Boolean)
         .join(" · ");
     case "waiting":
-      return asked(decisions.find((each) => isOpen(each) && team.some(({ id }) => id === each.agent_id)));
+      return asked(
+        decisions.find((each) => isOpen(each) && team.some(({ id }) => id === each.agent_id)),
+      );
     case "in_review":
       if (chat.lead?.status === "failed") return "The lead's last turn failed";
       if (chat.lead?.status === "stopped") return "The lead was stopped";
       return (chat.agents ?? 1) > 1 ? `${chat.agents} agents finished` : "Agent finished";
     case "done":
-      return chat.marked_done?.how === "auto" ? "Done by itself, left untouched" : "You marked it done";
+      return chat.marked_done?.how === "auto"
+        ? "Done by itself, left untouched"
+        : "You marked it done";
     default:
       return "";
   }

@@ -1,7 +1,8 @@
 // The New chat dialog (New task, when it starts from an issue): a task is a lead agent in a
-// worktree of its own (spec item 2), started from free text or from an issue (Assign to agent in the Issues panel), with the project's
-// workflow or one the user picks. The task can be dictated. A task from an issue starts through
-// the main process, which checks the issue against the repo's rules first (src/main/assign.ts).
+// worktree of its own (spec item 2), started from free text or from an issue (Assign to agent in
+// the Issues panel), with the project's workflow or one the user picks. The task can be dictated.
+// A task from an issue starts through the main process, which checks the issue against the
+// repo's rules first (src/main/assign.ts).
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
