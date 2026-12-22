@@ -1,14 +1,14 @@
-// One interface for everything that holds a project's issues (ADR 0015): GitHub, and
-// cuadrilla's own issues in `.agents/issues/`. Several can be on at once. Unlike a Forge, whose
+// One interface for everything that holds a project's issues (ADR 0015): GitHub, a Linear team,
+// and cuadrilla's own issues in `.agents/issues/`. Several can be on at once. Unlike a Forge, whose
 // issues are only open or closed, a tracker's issues have a status, and the tracker says which
 // statuses there are. Which chat works on an issue is kept by the app, for every tracker alike.
 
 import type { Comment, IssueState } from "../types.js";
 
-export type TrackerKind = "github" | "local";
+export type TrackerKind = "github" | "linear" | "local";
 
 export interface TrackedIssue {
-  /** The key within its tracker: `12` on GitHub, `T-12` for a local issue. */
+  /** The key within its tracker: `12` on GitHub, `ENG-12` on Linear, `T-12` for a local issue. */
   key: string;
   title: string;
   /** Untrusted text when it comes from a host (untrusted.ts). */
@@ -27,6 +27,9 @@ export interface TrackedIssue {
   updatedAt: string;
   /** The issue's page; null for a local issue. */
   url: string | null;
+  /** The pages of the same issue in another tracker, such as the GitHub issue a Linear issue
+   *  is linked to. */
+  links?: string[];
 }
 
 export interface NewTrackedIssue {
