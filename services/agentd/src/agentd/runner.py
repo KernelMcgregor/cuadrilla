@@ -31,6 +31,7 @@ from . import (
     chat_ports,
     config,
     decisions,
+    edits,
     git,
     keep_awake,
     loadout,
@@ -500,6 +501,8 @@ def execute(
     windows: dict[str, int] = {}
     acted = False  # it said something or used a tool
     answered = False  # a result answering the prompt (not a background-task notification)
+    called: dict[str, float] = {}  # when each tool call began, by its id
+    files = None if compact else edits.Files(agent.cwd)
 
     def handle(event: Event) -> None:
         nonlocal session_id, reported_model, noted_capabilities, context, first_context
@@ -533,8 +536,10 @@ def execute(
                 record.reply(store, run, event.text)
         if event.kind == "tool" or event.call:
             acted = True
-            if not compact:
-                record.tool(store, run, event.call or tool_of(event.text))
+            if files:
+                call = event.call or tool_of(event.text)
+                complete_call(call, files, called)
+                record.tool(store, run, call)
         if event.kind == TOOL_DONE:
             return
         if event.kind == "error":
@@ -716,6 +721,17 @@ SESSION_LOST = (
     "The {provider} session of this chat no longer exists: a new one started from a summary of"
     " the chat's record"
 )
+
+
+def complete_call(call: ToolCall, files: edits.Files, called: dict[str, float]) -> None:
+    """Add what the CLI did not report: how long a call took whose outcome comes apart from it
+    (`called`: when each began, by id), and what an edit changed in its files."""
+    if call.name is not None:
+        if call.id:
+            called[call.id] = time.monotonic()
+    elif call.duration_ms is None and call.id in called:
+        call.duration_ms = round((time.monotonic() - called.pop(call.id)) * 1000)
+    call.edits = [files.edited(edit) for edit in call.edits]
 
 
 def tool_of(text: str) -> ToolCall:

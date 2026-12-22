@@ -9,13 +9,24 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import time
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
+from urllib.parse import unquote, urlsplit
 
 from ..models import Agent, Event, Usage
 from ..redact import redact
 from . import kit
-from .base import Invocation, RunContext, ToolCall, brief, tool_output, wired
+from .base import (
+    FileEdit,
+    Invocation,
+    RunContext,
+    ToolCall,
+    brief,
+    tool_output,
+    wired,
+)
 
 DEFAULT_SANDBOX = "workspace-write"
 ROLLOUT_TAIL_BYTES = 2 << 20  # where the last token_count of a rollout file is looked for
@@ -228,14 +239,26 @@ class CodexProvider:
 
 
 class Stream(kit.JsonLines):
-    """The events of `codex exec --json`."""
+    """The events of `codex exec --json`. A tool call is reported once it has ended; its
+    `item.started` line only says since when it ran."""
+
+    def __init__(self) -> None:
+        self.started: dict[Any, float] = {}  # by item id
 
     def on_json(self, data: dict) -> list[Event]:
         kind = data.get("type")
         if kind == "thread.started":
             return [Event("session", session_id=data.get("thread_id"))]
+        if kind == "item.started":
+            self.started[data.get("item", {}).get("id")] = time.monotonic()
+            return []
         if kind == "item.completed":
-            return self._item(data.get("item", {}))
+            item = data.get("item", {})
+            events, began = self._item(item), self.started.pop(item.get("id"), None)
+            for event in events:
+                if event.call and began is not None:
+                    event.call.duration_ms = round((time.monotonic() - began) * 1000)
+            return events
         if kind == "turn.completed":
             # The text is the last agent_message; the runner keeps it.
             return [Event("result", usage=self._usage(data.get("usage")))]
@@ -279,7 +302,7 @@ class Stream(kit.JsonLines):
             command, code = item.get("command"), item.get("exit_code")
             ok = None if code is None else code == 0
             output = tool_output(item.get("aggregated_output"))
-            call = ToolCall("shell", {"command": command}, item.get("id"), ok, output)
+            call = ToolCall("shell", {"command": command}, item.get("id"), ok, output, code)
             return [Event("tool", f"shell {brief(command)} -> exit {code}", call=call)]
         if kind == "file_change":
             changes = ", ".join(
@@ -287,6 +310,8 @@ class Stream(kit.JsonLines):
             )
             given = {"changes": item.get("changes", [])}
             call = ToolCall("edit", given, item.get("id"), Stream._ok(item))
+            if call.ok:
+                call.edits = [file_edit(change) for change in item.get("changes", [])]
             return [Event("tool", f"edit {redact(changes)}", call=call)]
         if kind == "mcp_tool_call":
             name, given = f"{item.get('server')}.{item.get('tool')}", item.get("arguments")
@@ -304,6 +329,16 @@ class Stream(kit.JsonLines):
         if kind == "error":
             return [Event("info", brief(item.get("message"), 1000))]
         return []
+
+
+def file_edit(change: dict) -> FileEdit:
+    """A file of a `file_change` item, which has no diff: its path, what was done to it (`kind`)
+    and, for a moved file, where to (`move_path_uri`, a file URI)."""
+    edit = FileEdit(str(change.get("path")), change.get("kind"))
+    moved = change.get("move_path_uri")
+    if isinstance(moved, str) and moved.startswith("file://"):
+        edit.path, edit.old_path = unquote(urlsplit(moved).path), edit.path
+    return edit
 
 
 def _when(stamp: object) -> datetime | None:

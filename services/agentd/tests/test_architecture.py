@@ -38,6 +38,7 @@ LAYERS = {
     "board": "domain",  # self-contained feature owning its table
     "decisions": "domain",  # self-contained feature owning its table
     "record": "domain",  # self-contained feature owning its table: the record of every chat
+    "edits": "domain",  # what a tool call changed in the files it wrote
     "chat_state": "domain",  # self-contained feature owning its table: what is set on a chat
     "chat_ports": "domain",  # self-contained feature owning its tables: ports and servers
     "messages": "domain",  # self-contained feature owning its table

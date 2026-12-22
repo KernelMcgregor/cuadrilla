@@ -220,6 +220,7 @@ services/agentd/src/agentd/
   plans.py         plan review: the reviewer, the answers, the task folder
   record.py        the full record of every chat, in one shape for every provider: writing, search,
                    and the summary a new session starts from
+  edits.py         what a tool call changed in the files it wrote: the lines and the diff
   chat_state.py    what is set on a chat: marked done, back to working, snoozed
   messages.py      messages between agents: the message bus's inbox
   skills.py        the skill registry: every skill an agent could be given

@@ -335,6 +335,8 @@ def test_a_master_era_database_gets_every_new_table_and_column(tmp_path: Path) -
         "for_message",
         "candidate",
     ]
+    added = ["exit_code", "duration_ms", "edits", "batch"]
+    assert columns(path, "chat_record")[-4:] == added
     assert columns(path, "run_meta")[-3:] == ["capabilities", "memory", "ending"]
     assert store.get_agent("a-1").capabilities is None and store.meta(1).capabilities is None
     assert store.meta(1).memory is None

@@ -1,5 +1,6 @@
 """The full record of every chat (table `chat_record`, ADR 0014): what was said and done in
-it, in one shape whatever program ran the agents, kept until the chat is deleted.
+it, in one shape whatever program ran the agents, kept until the chat is deleted. An `edit` holds
+the files it wrote with their diffs; the consecutive commands of an agent's turn are one entry.
 
 The providers' own session files are not the history: each has its own format, and Claude Code
 deletes its files after 30 days. The runner writes an agent's turns here (`message`, `reply`,
@@ -16,20 +17,23 @@ import json
 import re
 import sqlite3
 from collections import Counter
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import Any
 
 from . import config
-from .models import COMPACT, NOTIFICATION, Agent, Run, RunStatus, ToolCall
-from .redact import redact
+from .models import COMPACT, NOTIFICATION, Agent, FileEdit, Run, RunStatus, ToolCall
+from .redact import redact, redact_diff
 from .store import Store, chat_of, now
 
 MESSAGE, REPLY, TOOL, TEST, TEAM = "message", "reply", "tool", "test", "team"
+COMMAND, EDIT = "command", "edit"  # tool uses with a kind of their own, as TEST is
+COMMANDS = "commands"  # consecutive COMMANDs and TESTs as one entry (`entries`), never a row
 NOTICE, ERROR, NOTE = "notification", "error", "note"
 USER, SYSTEM = "user", "system"  # authors that are no agent (system: cuadrilla itself)
 
 # Messages and replies are kept whole; a tool's input and output can be files, so they are cut.
 INPUT_LIMIT, OUTPUT_LIMIT = 20_000, 4_000
+DIFF_LIMIT, DIFFS_LIMIT = 20_000, 100_000  # characters of one file's diff, and of an edit's all
 
 
 @dataclass
@@ -50,13 +54,30 @@ class Entry:
     call_id: str | None = None
     ok: bool | None = None
     output: str | None = None
+    exit_code: int | None = None
+    duration_ms: int | None = None
+    # Of an EDIT, a dict per file: path, change, old_path, added, removed, diff, truncated.
+    edits: list[dict[str, Any]] | None = None
+    commands: list[Entry] | None = None  # of COMMANDS, in order
 
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> Entry:
         names = cls.__dataclass_fields__
         entry = cls(**{key: value for key, value in dict(row).items() if key in names})
         entry.ok = None if entry.ok is None else bool(entry.ok)
+        entry.edits = json.loads(row["edits"]) if row["edits"] else None
         return entry
+
+    @classmethod
+    def batch(cls, commands: list[Entry]) -> Entry:
+        """Consecutive commands as one entry, with the first one's id: `ok` False when one
+        failed, True when all succeeded."""
+        outcomes = {command.ok for command in commands}
+        ok = False if False in outcomes else None if None in outcomes else True
+        return replace(
+            commands[0], kind=COMMANDS, text="", ok=ok, commands=commands,
+            tool=None, call_id=None, output=None, exit_code=None, duration_ms=None,
+        )  # fmt: skip
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -102,11 +123,12 @@ def is_test_run(command: str) -> bool:
 
 def _add(
     conn: sqlite3.Connection, agent_id: str, kind: str, author: str, text: str, **more: Any
-) -> None:
-    """Write one entry of the agent's conversation; nothing for an agent that is gone."""
+) -> int | None:
+    """Write one entry of the agent's conversation and return its id; nothing for an agent that
+    is gone."""
     chat = chat_of(conn, agent_id)
     if chat is None:
-        return
+        return None
     values = {
         "project": chat["project"],
         "chat_id": chat["chat"],
@@ -118,10 +140,10 @@ def _add(
         "text": text,
         **more,
     }
-    conn.execute(
+    return conn.execute(
         f"INSERT INTO chat_record ({', '.join(values)}) VALUES ({', '.join('?' * len(values))})",
         tuple(values.values()),
-    )
+    ).lastrowid
 
 
 def _has(conn: sqlite3.Connection, run_id: int, *kinds: str) -> bool:
@@ -183,16 +205,55 @@ def chat_note(conn: sqlite3.Connection, chat_id: str, text: str) -> None:
     _add(conn, chat_id, NOTE, SYSTEM, text)
 
 
+def _edits(edits: list[FileEdit]) -> str:
+    """The files of an edit as they are kept (JSON): tokens of known formats left out, each diff
+    cut after a whole line."""
+    room = DIFFS_LIMIT
+    kept = []
+    for edit in edits:
+        entry = asdict(replace(edit, path=redact(edit.path), old_path=redact(edit.old_path)))
+        del entry["texts"]
+        diff = None if edit.diff is None else redact_diff(edit.diff)
+        limit = min(DIFF_LIMIT, room)
+        entry["truncated"] = diff is not None and len(diff) > limit
+        if entry["truncated"]:
+            diff = diff[: diff.rfind("\n", 0, limit) + 1]
+        entry["diff"] = diff
+        room -= len(diff or "")
+        kept.append(entry)
+    return json.dumps(kept, ensure_ascii=False)
+
+
+def _open_batch(conn: sqlite3.Connection, run: Run) -> int | None:
+    """The batch a command of the run goes on with: that of the agent's last entry in it, None
+    when that was no command."""
+    row = conn.execute(
+        "SELECT batch FROM chat_record WHERE run_id = ? AND agent_id = ? ORDER BY id DESC LIMIT 1",
+        (run.id, run.agent_id),
+    ).fetchone()
+    return row["batch"] if row else None
+
+
 def tool(store: Store, run: Run, call: ToolCall) -> None:
-    """Record a tool use, or, for a call recorded before (the same id), how it ended.
-    Tokens of known formats are left out (redact.py), before the cut."""
-    ok = None if call.ok is None else int(call.ok)
-    output = None if call.output is None else clip(redact(call.output), OUTPUT_LIMIT)
-    with store.connection() as conn:
+    """Record a tool use, or, for a call recorded before (the same id), how it ended. With the
+    files it wrote it is an EDIT. Tokens of known formats are left out (redact.py), before the
+    cut."""
+    ended = {
+        "ok": None if call.ok is None else int(call.ok),
+        "output": None if call.output is None else clip(redact(call.output), OUTPUT_LIMIT),
+        "exit_code": call.exit_code,
+        "duration_ms": call.duration_ms,
+    }
+    if call.edits:
+        ended["edits"] = _edits(call.edits)
+    with store.transaction() as conn:
         if call.name is None:
+            if call.edits:
+                ended["kind"] = EDIT
             conn.execute(
-                "UPDATE chat_record SET ok = ?, output = ? WHERE run_id = ? AND call_id = ?",
-                (ok, output, run.id, call.id),
+                f"UPDATE chat_record SET {', '.join(f'{key} = ?' for key in ended)}"
+                " WHERE run_id = ? AND call_id = ?",
+                (*ended.values(), run.id, call.id),
             )
             return
         given = redact(call.input)
@@ -205,11 +266,16 @@ def tool(store: Store, run: Run, call: ToolCall) -> None:
             text = given
         else:
             text = "" if given is None else json.dumps(given, ensure_ascii=False, default=str)
-        kind = TEST if isinstance(command, str) and is_test_run(command) else TOOL
-        _add(
+        kind = EDIT if call.edits else TOOL
+        if isinstance(command, str):
+            kind = TEST if is_test_run(command) else COMMAND
+            ended["batch"] = _open_batch(conn, run)
+        entry_id = _add(
             conn, run.agent_id, kind, run.agent_id, clip(text, INPUT_LIMIT), run_id=run.id,
-            tool=call.name, call_id=call.id, ok=ok, output=output,
+            tool=call.name, call_id=call.id, **ended,
         )  # fmt: skip
+        if kind in (TEST, COMMAND) and ended["batch"] is None:
+            conn.execute("UPDATE chat_record SET batch = id WHERE id = ?", (entry_id,))
 
 
 def run_ended(store: Store, run_id: int) -> None:
@@ -248,14 +314,27 @@ def entries(
     store: Store, chat_id: str, before: int | None = None, limit: int = 200
 ) -> tuple[list[Entry], bool]:
     """The chat's latest `limit` entries (before the entry id `before`), oldest first, and
-    whether there are earlier ones."""
+    whether there are earlier ones. Consecutive commands of one agent are one entry (COMMANDS),
+    in the place of the first and always whole."""
     with store.connection() as conn:
         rows = conn.execute(
             "SELECT * FROM chat_record WHERE chat_id = ? AND (? IS NULL OR id < ?)"
-            " ORDER BY id DESC LIMIT ?",
+            " AND (batch IS NULL OR batch = id) ORDER BY id DESC LIMIT ?",
             (chat_id, before, before, limit + 1),
         ).fetchall()
-    return [Entry.from_row(row) for row in reversed(rows[:limit])], len(rows) > limit
+        shown = rows[:limit]
+        batches: dict[int, list[Entry]] = {row["id"]: [] for row in shown if row["batch"]}
+        for row in conn.execute(
+            f"SELECT * FROM chat_record WHERE batch IN ({', '.join('?' * len(batches))})"
+            " ORDER BY id",
+            tuple(batches),
+        ):
+            batches[row["batch"]].append(Entry.from_row(row))
+    found = [
+        Entry.batch(batches[row["id"]]) if row["id"] in batches else Entry.from_row(row)
+        for row in reversed(shown)
+    ]
+    return found, len(rows) > limit
 
 
 SNIPPET = 160  # characters around a match
@@ -274,12 +353,13 @@ def snippet(text: str, word: str) -> str:
 def search(store: Store, project: str, query: str) -> dict[str, dict[str, Any]]:
     """The project's chats with an entry that holds every word of `query`, in any case (in
     its text, or a tool's output): {chat_id: {"count", "matches"}}, `matches` the latest
-    SHOWN as {id, agent_id, run_id, ts, kind, author, tool, snippet}, the newest first."""
+    SHOWN as {id, batch, agent_id, run_id, ts, kind, author, tool, snippet}, the newest first
+    (`batch`: the id of the COMMANDS entry a command is in)."""
     words = query.casefold().split()
     if not words:
         return {}
     found: dict[str, dict[str, Any]] = {}
-    keys = ("id", "agent_id", "run_id", "ts", "kind", "author", "tool")
+    keys = ("id", "batch", "agent_id", "run_id", "ts", "kind", "author", "tool")
     with store.connection() as conn:
         # SQLite's own LIKE and lower() know the case of ASCII letters only.
         conn.create_function("fold", 1, str.casefold, deterministic=True)
@@ -302,6 +382,7 @@ def search(store: Store, project: str, query: str) -> dict[str, dict[str, Any]]:
 
 # -- the summary a new session starts from ---------------------------------------------------
 
+USES = (TOOL, COMMAND, EDIT)  # counted in a summary; test runs are told one by one
 SUMMARY_LIMIT = 24_000  # characters of the turns in a summary, about 6k tokens
 FIRST_LIMIT, SAID_LIMIT, REPLY_LIMIT, TEAM_LIMIT = 4_000, 1_500, 2_500, 500
 TESTS_SHOWN = 3
@@ -317,7 +398,7 @@ def _turn(entries: list[Entry], agent_id: str, said_limit: int = SAID_LIMIT) -> 
     """One turn of the agent (or what reached it between turns) as text: what was said to it,
     the tools it used, counted, its tests, its last reply and how it failed."""
     lines: list[str] = []
-    tools = Counter(entry.tool for entry in entries if entry.kind == TOOL)
+    tools = Counter(entry.tool for entry in entries if entry.kind in USES)
     tests = [entry for entry in entries if entry.kind == TEST]
     replies = [entry for entry in entries if entry.kind == REPLY]
     for entry in entries:

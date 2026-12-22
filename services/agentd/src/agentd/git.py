@@ -9,6 +9,7 @@ import re
 import selectors
 import signal
 import subprocess
+import tempfile
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -664,6 +665,55 @@ def diff_stat(
         removed_n = None if binary else int(removed)
         found.append(Change(name, status, added_n, removed_n, submodule))
     return found, raw.cut or counts.cut
+
+
+def status_paths(worktree: str | Path, env: dict[str, str]) -> list[str]:
+    """The paths, from the repository's top, whose worktree file may differ from HEAD's: changed,
+    staged, deleted or untracked, not ignored. Raises GitError when there are too many to list."""
+    args = ("status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames")
+    output = _view(worktree, env, *args, "--ignore-submodules=all")
+    if output.cut:
+        raise GitError("git status: too many changed files")
+    return [entry[3:] for entry in _entries(output) if len(entry) > 3]
+
+
+def ignored(worktree: str | Path, path: str, env: dict[str, str]) -> bool:
+    """Whether git ignores `path` (from the repository's top)."""
+    args = ("--no-pager", "check-ignore", "--quiet", "--", f"./{path}")
+    code, _, err = _run(worktree, args, CHECK_TIMEOUT, env, lenient=True)
+    if code not in (0, 1):
+        raise GitError(f"git check-ignore: {err.strip()}")
+    return code == 0
+
+
+def file_at(
+    worktree: str | Path, commit: str, path: str, env: dict[str, str], cap: int
+) -> tuple[bytes | None, bool]:
+    """The file `path` (from the repository's top) as a checkout of `commit` has it (`env`, of
+    view_env, runs no filter driver), None when the commit has no such file; and whether it was
+    cut at `cap` bytes."""
+    if not _COMMIT.fullmatch(commit):
+        raise GitError(f"not a commit id: {commit!r}")
+    args = (*VIEW_FLAGS, "cat-file", "--filters", f"{commit}:{path}")
+    code, out, _, cut = _run_capped(worktree, args, CHECK_TIMEOUT, env, cap)
+    return (out if cut or code == 0 else None), cut
+
+
+def diff_texts(before: bytes, after: bytes, cap: int = VIEW_CAP) -> str:
+    """The unified diff of two contents from its first `@@`; "" when they are equal or binary.
+    Raises GitError when it is longer than `cap` bytes."""
+    if before == after:
+        return ""
+    with tempfile.TemporaryDirectory(prefix="agentd-diff-") as folder:
+        for name, content in (("a", before), ("b", after)):
+            (Path(folder) / name).write_bytes(content)
+        flags = ("--no-ext-diff", "--no-textconv", "--no-color", "--unified=3")
+        args = (*VIEW_FLAGS, "-c", "core.autocrlf=false", "diff", "--no-index", *flags, "a", "b")
+        code, out, err, cut = _run_capped(folder, args, CHECK_TIMEOUT, _own_env(), cap)
+    if cut or code not in (0, 1):
+        raise GitError(f"git diff: {'too long' if cut else err.strip() or 'failed'}")
+    _, found, hunks = out.decode("utf-8", "replace").partition("\n@@ ")
+    return f"@@ {hunks}" if found else ""
 
 
 def diff_patch(

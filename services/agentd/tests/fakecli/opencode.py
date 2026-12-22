@@ -27,6 +27,7 @@ the event shapes seen with opencode 2.3.2 (docs/providers-design.md, §2).
 
 from __future__ import annotations
 
+import difflib
 import json
 import os
 import re
@@ -135,6 +136,37 @@ class Dialect:
     @staticmethod
     def compaction(trigger: str, pre: int, post: int) -> list[dict]:
         return []
+
+    def call(self, call_id: str, tool: str, given: dict, output: str, metadata: dict):
+        """One line once the call has ended."""
+        now = int(time.time() * 1000)
+        state = {"status": "completed", "input": given, "output": output, "metadata": metadata}
+        state["time"] = {"start": now - 1500, "end": now}
+        part = {**self.part("tool", tool=tool, state=state), "callID": call_id}
+        return [], [self.line("tool_use", part=part)]
+
+    def wrote(self, call_id: str, path: str, before: str | None, after: str | None):
+        """`write` for a new file, which reports no diff, else `edit` with its patch."""
+        if before is None:
+            given = {"path": path, "content": after}
+            return self.call(call_id, "write", given, "Created file successfully", {})
+        name = os.path.relpath(path)
+        old, new = before.splitlines(True), after.splitlines(True)
+        patch = "".join(difflib.unified_diff(old, new, name, name))
+        lines = patch.splitlines()[2:]
+        file = {
+            "file": name,
+            "patch": f"Index: {name}\n{'=' * 67}\n{patch}",
+            "status": "modified",
+            "additions": sum(line.startswith("+") for line in lines),
+            "deletions": sum(line.startswith("-") for line in lines),
+        }
+        given = {"path": path, "oldString": before, "newString": after}
+        return self.call(call_id, "edit", given, f"Edited {name}", {"files": [file]})
+
+    def ran(self, call_id: str, command: str, code: int, output: str):
+        metadata = {"status": "exited", "truncated": False, "exit": code}
+        return self.call(call_id, "shell", {"command": command}, output, metadata)
 
     def result(self, text: str, error: bool, usage: dict | None) -> list[dict]:
         if error:

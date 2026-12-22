@@ -50,6 +50,7 @@ from .base import (
     REFERENCE,
     Agent,
     Event,
+    FileEdit,
     Invocation,
     RunContext,
     ToolCall,
@@ -619,7 +620,10 @@ class Stream(kit.JsonLines):
         call = ToolCall(
             str(tool), given, part.get("callID") or part.get("id"),
             ok=not failed and code in (None, 0), output=tool_output(outcome),
+            exit_code=code if isinstance(code, int) else None, duration_ms=duration(state),
         )  # fmt: skip
+        if call.ok:
+            call.edits = file_edits(str(tool), given, metadata)
         if tool == "execute":  # Code Mode: MCP calls inside a script
             code = given.get("code") if isinstance(given, dict) else given
             named = called_tools(state) or code_servers(code)  # the code: when not reported
@@ -663,3 +667,33 @@ class Stream(kit.JsonLines):
         structured = kit.extract_json(self.last_text) if self.structured else None
         result = Event("result", self.last_text, cost_usd=cost, structured=structured, usage=usage)
         return [*events, result]
+
+
+def duration(state: dict) -> int | None:
+    """How long a tool ran, from its state's `time` (`start` and `end` in ms)."""
+    time = state.get("time")
+    start, end = (time.get("start"), time.get("end")) if isinstance(time, dict) else (None, None)
+    if isinstance(start, int | float) and isinstance(end, int | float):
+        return max(0, round(end - start))
+    return None
+
+
+CHANGES = {"added": "add", "modified": "update", "deleted": "delete"}
+
+
+def file_edits(tool: str, given: Any, metadata: Any) -> list[FileEdit]:
+    """The files a tool wrote: `edit` and `patch` report each with its patch and counts in the
+    metadata's `files`, `write` only takes the path."""
+    files = metadata.get("files") if isinstance(metadata, dict) else None
+    if tool in ("edit", "patch", "apply_patch") and isinstance(files, list):
+        return [
+            FileEdit(
+                file["file"], CHANGES.get(file.get("status")),
+                added=file.get("additions"), removed=file.get("deletions"),
+                diff=file["patch"] if isinstance(file.get("patch"), str) else None,
+            )
+            for file in files
+            if isinstance(file, dict) and isinstance(file.get("file"), str)
+        ]  # fmt: skip
+    path = (given.get("filePath") or given.get("path")) if isinstance(given, dict) else None
+    return [FileEdit(path)] if tool in ("edit", "write") and isinstance(path, str) else []

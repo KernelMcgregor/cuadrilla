@@ -254,6 +254,24 @@ def from_row[T](cls: type[T], row: Any) -> T:
 
 
 @dataclass
+class FileEdit:
+    """One file a tool call wrote (ToolCall.edits). A provider fills in what its CLI reports;
+    edits.Files completes the rest from the file itself."""
+
+    path: str
+    change: str | None = None  # add | update | delete
+    old_path: str | None = None  # of a file that was moved
+    added: int | None = None  # lines; None: not known (e.g. a binary file)
+    removed: int | None = None
+    # Unified, from its first `@@` (a provider may leave the header); "": nothing changed; None:
+    # not known.
+    diff: str | None = None
+    # The file's text before and after, when the CLI reports them (None: no such file). They
+    # only make the diff and are not kept.
+    texts: tuple[str | None, str | None] | None = None
+
+
+@dataclass
 class ToolCall:
     """One use of a tool, the same for every provider (record.py keeps it). A provider that
     reports the call and its outcome apart gives both the same `id`."""
@@ -263,6 +281,9 @@ class ToolCall:
     id: str | None = None
     ok: bool | None = None  # None: not known (yet)
     output: str | None = None
+    exit_code: int | None = None  # of a command, when the CLI reports it
+    duration_ms: int | None = None  # None: the runner measures it, from the call to its outcome
+    edits: list[FileEdit] = field(default_factory=list)  # the files it wrote, once it succeeded
 
 
 # Event kind of a tool call that ended without an error: `call` has the outcome. It goes in

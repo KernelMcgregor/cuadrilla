@@ -9,6 +9,12 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 ### Added
 
+- A chat's record tells what each edit changed, for the desktop app's coming edit cards: the
+  file, the lines added and removed, the diff and the agent. Commands an agent runs one after
+  another are one entry, each with its exit code and how long it took. This works for Claude
+  Code, Codex, OpenCode, Cursor and Gemini CLI
+  ([usage](https://github.com/KernelMcgregor/openfleet/blob/main/docs/usage.md)).
+
 - Each chat has ports of its own, so two chats can run the same dev server side by side: `PORT` and
   `ORCH_PORTS` are set for its agents, its terminals and its dev servers. A server that starts in a
   chat, whoever started it, is found and noted in the chat with its port, and a dev server that
