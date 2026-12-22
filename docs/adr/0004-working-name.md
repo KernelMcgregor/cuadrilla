@@ -43,8 +43,9 @@ These internal names keep `openfleet`, like the `orch` names above, because no u
 and changing them is churn across the workspace: the workspace packages `@openfleet/*`, the
 desktop app's preload bridge `window.openfleet` (`OpenfleetApi`), the `OPENFLEET_*` variables of
 the desktop app and its tests, the `X-Openfleet-Agent` and `X-Openfleet-Worktree` headers and the
-`application/x-openfleet-panel` drag type. The repository's URL and the project board's title
-stay until the owner renames them; GitHub redirects the old URL.
+`application/x-openfleet-panel` drag type. The owner renamed the repository to
+`KernelMcgregor/cuadrilla` on 2026-12-22, and its URL changed everywhere; GitHub redirects the
+old one. The project board's title stays until the owner renames it.
 
 ## What a future rename touches
 

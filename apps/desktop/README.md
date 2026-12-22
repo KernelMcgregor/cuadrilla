@@ -96,7 +96,7 @@ names a path to open, apart from a recent folder's: the main process holds the p
 ## Updates
 
 cuadrilla ships as this app, attached to the repository's
-[GitHub Releases](https://github.com/KernelMcgregor/openfleet/releases)
+[GitHub Releases](https://github.com/KernelMcgregor/cuadrilla/releases)
 ([ADR 0012](../../docs/adr/0012-ship-as-mac-app.md)). The app's version is the service's
 (`services/agentd/pyproject.toml`; a test keeps `package.json` in step), and the status bar
 shows it.
@@ -104,13 +104,13 @@ shows it.
 The app compares that version with the latest release (`src/main/release.ts`) and, when the
 release is newer, shows **cuadrilla 0.3.0 is out** in the status bar. A click opens the
 release's page in your browser. Nothing is downloaded or installed; that waits for a signed
-build ([#68](https://github.com/KernelMcgregor/openfleet/issues/68)).
+build ([#68](https://github.com/KernelMcgregor/cuadrilla/issues/68)).
 
 - **When it asks.** Once at launch in the packaged app (never in `pnpm dev` or the end-to-end
   tests), unless `OPENFLEET_UPDATE_CHECK=off`; and whenever you choose **cuadrilla › Check for
   Updates…**, which answers in a dialog: a newer release with a button to its page, up to date,
   no release yet, or why the check failed. A failed check at launch shows nothing.
-- **What it sends.** `GET https://api.github.com/repos/KernelMcgregor/openfleet/releases/latest`
+- **What it sends.** `GET https://api.github.com/repos/KernelMcgregor/cuadrilla/releases/latest`
   with the header `User-Agent: cuadrilla` and nothing else of the app's (no version, platform,
   path, home or token), a 10-second timeout, at most 512 KB read and no redirect followed.
   Drafts and pre-releases are not the latest release.
@@ -125,7 +125,7 @@ build ([#68](https://github.com/KernelMcgregor/openfleet/issues/68)).
 `cuadrilla-<version>-<arch>.dmg` in `apps/desktop/dist/` for this Mac's architecture
 (`electron-builder.yml`). It needs network access the first time, for Electron and uv, and opens
 nothing. The build is not signed
-([#68](https://github.com/KernelMcgregor/openfleet/issues/68)): the first open is right-click ›
+([#68](https://github.com/KernelMcgregor/cuadrilla/issues/68)): the first open is right-click ›
 **Open**.
 
 1. `scripts/fetch-uv.mjs` downloads the pinned uv release for the architecture into `build/uv/`
@@ -472,8 +472,8 @@ An issue with no task has an **Assign to agent** button.
 
 Beside the Issues panel's own reading above, the app keeps every tracker of an open folder in
 step (`src/main/trackers.ts`, ADR 0015), for the coming Issues view
-([#368](https://github.com/KernelMcgregor/openfleet/issues/368)) and board
-([#406](https://github.com/KernelMcgregor/openfleet/issues/406)). No screen shows them yet: the
+([#368](https://github.com/KernelMcgregor/cuadrilla/issues/368)) and board
+([#406](https://github.com/KernelMcgregor/cuadrilla/issues/406)). No screen shows them yet: the
 renderer reaches them through `window.openfleet.issues`.
 
 - **GitHub:** the repo's issues when `origin` is on github.com, with your `gh` sign-in. An issue's

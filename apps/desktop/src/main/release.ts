@@ -4,7 +4,7 @@
 // a newer one exists, with a link. Nothing is downloaded or installed: automatic updates wait
 // for signing (#68). Fetching is injected, so the tests run without the network.
 
-export const PROJECT_URL = "https://github.com/KernelMcgregor/openfleet"; // pyproject's Homepage
+export const PROJECT_URL = "https://github.com/KernelMcgregor/cuadrilla"; // pyproject's Homepage
 export const RELEASES = `${PROJECT_URL}/releases`;
 export const LATEST_URL = `https://api.github.com/repos/${new URL(PROJECT_URL).pathname.slice(1)}/releases/latest`;
 /** A fixed word, as the service sends: no version, platform or anything else. */

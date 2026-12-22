@@ -32,7 +32,7 @@ Then read the result:
 5. **Never run the whole suite or `-n auto` locally:** several agents share the machine, and a
    full run per agent swamps the CPU, slowing every agent down and making timing tests fail.
    CI runs the whole suite on every push; whether the branch is green is CI's answer
-   (`gh api repos/KernelMcgregor/openfleet/commits/<sha>/check-runs`). To reproduce a CI
+   (`gh api repos/KernelMcgregor/cuadrilla/commits/<sha>/check-runs`). To reproduce a CI
    failure, run only the failing tests.
 
 Report the counts and every failure as it appears, without rewording it.

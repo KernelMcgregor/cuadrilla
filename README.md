@@ -4,10 +4,10 @@ cuadrilla (a working name) is an agent-first IDE: you direct teams of coding age
 each other, with Git, terminals, a browser preview and memory built around them. You open a folder,
 as in VS Code, and each message you send starts a chat that a team of agents works on, with any
 coding agent and model. The
-product is described in [docs/spec.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/spec.md) and the order of work in
-[docs/build-plan.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/build-plan.md). Its agent service started from the code of Spartito
+product is described in [docs/spec.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/spec.md) and the order of work in
+[docs/build-plan.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/build-plan.md). Its agent service started from the code of Spartito
 (MIT, see `NOTICE`). It used to be called openfleet: the `openfleet` command still works for
-one release ([upgrading from `openfleet`](https://github.com/KernelMcgregor/openfleet/blob/main/docs/usage.md#upgrading-from-openfleet)).
+one release ([upgrading from `openfleet`](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/usage.md#upgrading-from-openfleet)).
 
 What runs today is that service: it runs Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI and Grok Build agents headless and in
 parallel, each in its own git worktree and branch. You steer them through one orchestrator agent
@@ -25,7 +25,7 @@ you ── orchestrator (Maestro)
 The command is `cuadrilla`; the Python package and its distribution are `agentd`
 (`services/agentd`). The internal names stay as they were: the `orch` MCP server and its tools,
 the `ORCH_*` variables, `~/.orchestrator`, `orch.db` and the agents' `orch/` branches
-([ADR 0004](https://github.com/KernelMcgregor/openfleet/blob/main/docs/adr/0004-working-name.md)).
+([ADR 0004](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/adr/0004-working-name.md)).
 
 ## Features
 
@@ -50,23 +50,23 @@ the `ORCH_*` variables, `~/.orchestrator`, `orch.db` and the agents' `orch/` bra
 
 ## Requirements
 
-- macOS or Linux (see [Platform support](https://github.com/KernelMcgregor/openfleet#platform-support)).
+- macOS or Linux (see [Platform support](https://github.com/KernelMcgregor/cuadrilla#platform-support)).
 - Python 3.14 and [uv](https://docs.astral.sh/uv/).
 - `git`.
 - At least one of the seven supported CLIs, installed and logged in: `claude` (Claude Code),
   `codex` (Codex), `opencode` (OpenCode, 2.2.3 or later), `cursor-agent` (Cursor), `gemini` (Gemini CLI, 0.74 or later), `agy` (Antigravity CLI, 1.6 or later) or `grok` (Grok Build, 2.0 or later). `cuadrilla providers` shows which of them this machine can run; new projects
   and agents, the orchestrator agent included, get an available one, and a provider can be
   chosen per project and per agent. `cuadrilla chat` needs `claude`. Details:
-  [docs/providers.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/providers.md).
+  [docs/providers.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/providers.md).
 
 ## Installation
 
 ### The Mac app
 
 cuadrilla ships as a Mac application, `cuadrilla.app`, attached to each
-[GitHub Release](https://github.com/KernelMcgregor/openfleet/releases); it is not on a package
+[GitHub Release](https://github.com/KernelMcgregor/cuadrilla/releases); it is not on a package
 index. Open the `.dmg` and drag `cuadrilla` into Applications. The build is not signed yet
-([#68](https://github.com/KernelMcgregor/openfleet/issues/68)), so the first time, right-click
+([#68](https://github.com/KernelMcgregor/cuadrilla/issues/68)), so the first time, right-click
 the app and choose **Open**, then **Open** again.
 
 The app needs nothing installed beforehand but `git` and a signed-in `claude` (Claude Code). It
@@ -75,13 +75,13 @@ and the service's packages into `~/Library/Application Support/cuadrilla/` (abou
 minute or so), and the status bar says *Setting up* meanwhile. Later launches reuse them, and a
 new version of the app sets them up again. The app uses the real home, `~/.orchestrator`, and
 the port 8787, and starts the service there unless one already runs. It says when a newer release
-is out ([apps/desktop](https://github.com/KernelMcgregor/openfleet/blob/main/apps/desktop/README.md#updates)).
+is out ([apps/desktop](https://github.com/KernelMcgregor/cuadrilla/blob/main/apps/desktop/README.md#updates)).
 **cuadrilla › Install Command Line Tool…** puts its `cuadrilla` command on the PATH, as
 `/usr/local/bin/cuadrilla`.
 
 To build the app yourself, from a checkout with Node, pnpm and uv: `pnpm install`, then
 `pnpm package`. The app and the `.dmg` land in `apps/desktop/dist/`
-([packaging](https://github.com/KernelMcgregor/openfleet/blob/main/apps/desktop/README.md#packaging)).
+([packaging](https://github.com/KernelMcgregor/cuadrilla/blob/main/apps/desktop/README.md#packaging)).
 
 ### From a checkout
 
@@ -95,15 +95,15 @@ cuadrilla --help
 
 The extras bring the native window of `cuadrilla app` (`app`) and the macOS menu-bar item
 (`menubar`; nothing on Linux). On Linux, `app` pulls in PyQt6, which is GPL-3.0-only: see
-[docs/desktop.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/desktop.md#optional-dependencies). `--python 3.14` picks the Python
+[docs/desktop.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/desktop.md#optional-dependencies). `--python 3.14` picks the Python
 the package needs even when uv's default is older; uv downloads it if it is missing.
 
 Without the extras (`--editable .`), `cuadrilla app` opens a browser window, and on macOS
 notifications do not come from cuadrilla itself. Remove the install with
 `uv tool uninstall agentd`. To run the checkout without installing it, see
-[Development](https://github.com/KernelMcgregor/openfleet#development).
+[Development](https://github.com/KernelMcgregor/cuadrilla#development).
 Installed under an earlier name (the command `spartito` or older)? See
-[Upgrading to the distribution name `agentd`](https://github.com/KernelMcgregor/openfleet/blob/main/docs/usage.md#upgrading-to-the-distribution-name-agentd).
+[Upgrading to the distribution name `agentd`](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/usage.md#upgrading-to-the-distribution-name-agentd).
 
 cuadrilla keeps its state in `~/.orchestrator/`. Set `ORCH_HOME` to use another directory.
 
@@ -112,13 +112,13 @@ cuadrilla keeps its state in `~/.orchestrator/`. Set `ORCH_HOME` to use another 
 install (for the install above: `git pull` in the checkout, then the same `uv tool install`
 line) and what to restart afterwards. The command line makes no network request on its own;
 the Mac app asks GitHub for the latest release once at launch. The steps:
-[docs/usage.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/usage.md#upgrading).
-What each release changed: [CHANGELOG.md](https://github.com/KernelMcgregor/openfleet/blob/main/CHANGELOG.md).
+[docs/usage.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/usage.md#upgrading).
+What each release changed: [CHANGELOG.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/CHANGELOG.md).
 
 ## Quick start
 
 Register a git repository as a project (a folder without Git works too:
-[concepts](https://github.com/KernelMcgregor/openfleet/blob/main/docs/concepts.md#folders-without-git)). Its currently checked-out branch becomes the
+[concepts](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/concepts.md#folders-without-git)). Its currently checked-out branch becomes the
 project's base branch, from which agent branches start, and the first available provider its
 default (`--provider codex` chooses one):
 
@@ -142,8 +142,8 @@ notifications come from cuadrilla, and a click opens the agent or decision (macO
 cuadrilla is allowed to notify; Linux: with libnotify 0.7.10 or later). Both are undone with
 `cuadrilla service uninstall` and `cuadrilla app uninstall`. The dashboard has no login: keep it
 on the loopback address (the default), as anyone who can reach it controls agents that run
-code ([docs/usage.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/usage.md#dashboard)). Details per platform:
-[docs/desktop.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/desktop.md).
+code ([docs/usage.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/usage.md#dashboard)). Details per platform:
+[docs/desktop.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/desktop.md).
 
 Without the service or the window (or where no window is available): `cuadrilla web` serves
 the dashboard at `http://127.0.0.1:8787` until Ctrl-C; open it in a browser.
@@ -186,31 +186,31 @@ agent's worktree and records its output as events. The orchestrator and the proj
 get the `orch` MCP tools to start agents, wait for them, keep the task board and ask you for
 decisions; when an agent and its sub-agents are done, their parent receives their answers in
 an automatic notification turn. The command line, the dashboard, the desktop window and the
-MCP tools are views on the same database. More: [docs/concepts.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/concepts.md),
-[docs/architecture.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/architecture.md).
+MCP tools are views on the same database. More: [docs/concepts.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/concepts.md),
+[docs/architecture.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/architecture.md).
 
 ## Documentation
 
-- [docs/concepts.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/concepts.md): orchestrator, leads, roles, worktrees, turns, results.
-- [docs/usage.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/usage.md): every command and option, and the dashboard.
-- [docs/agents.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/agents.md): MCP tools, queue, dependencies, notifications, decisions, archiving, compaction, cost.
-- [docs/configuration.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/configuration.md): model and effort, settings, loadout, roles, providers, files.
-- [docs/providers.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/providers.md): the supported harnesses, which are available, how a provider is chosen, moving an agent.
-- [docs/board.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/board.md): the task board across projects.
-- [docs/desktop.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/desktop.md): background service, installable page, notifications, `cuadrilla app`, menu bar.
-- [docs/desktop-checklist.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/desktop-checklist.md): manual checks of the desktop app.
-- [docs/architecture.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/architecture.md): how it works at run time, limitations, code layout.
-- [docs/releasing.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/releasing.md): the version and cutting a GitHub Release.
-- [CONTRIBUTING.md](https://github.com/KernelMcgregor/openfleet/blob/main/CONTRIBUTING.md): setup, checks, conventions, pull requests, bug reports.
-- [ROADMAP.md](https://github.com/KernelMcgregor/openfleet/blob/main/ROADMAP.md): where cuadrilla is heading, in phases, with the open questions.
+- [docs/concepts.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/concepts.md): orchestrator, leads, roles, worktrees, turns, results.
+- [docs/usage.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/usage.md): every command and option, and the dashboard.
+- [docs/agents.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/agents.md): MCP tools, queue, dependencies, notifications, decisions, archiving, compaction, cost.
+- [docs/configuration.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/configuration.md): model and effort, settings, loadout, roles, providers, files.
+- [docs/providers.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/providers.md): the supported harnesses, which are available, how a provider is chosen, moving an agent.
+- [docs/board.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/board.md): the task board across projects.
+- [docs/desktop.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/desktop.md): background service, installable page, notifications, `cuadrilla app`, menu bar.
+- [docs/desktop-checklist.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/desktop-checklist.md): manual checks of the desktop app.
+- [docs/architecture.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/architecture.md): how it works at run time, limitations, code layout.
+- [docs/releasing.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/releasing.md): the version and cutting a GitHub Release.
+- [CONTRIBUTING.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/CONTRIBUTING.md): setup, checks, conventions, pull requests, bug reports.
+- [ROADMAP.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/ROADMAP.md): where cuadrilla is heading, in phases, with the open questions.
 
 ## Platform support
 
 Developed and used on macOS; Linux is supported, with parts not yet tested on a real machine;
 Windows is not supported (process handling relies on POSIX process groups and sessions).
 Details and other limitations:
-[docs/architecture.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/architecture.md#platform-support-and-limitations); the desktop
-features per platform: [docs/desktop.md](https://github.com/KernelMcgregor/openfleet/blob/main/docs/desktop.md#platform-support).
+[docs/architecture.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/architecture.md#platform-support-and-limitations); the desktop
+features per platform: [docs/desktop.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/desktop.md#platform-support).
 
 ## Development
 
@@ -233,8 +233,8 @@ node --check src/agentd/web/static/app.js
 ```
 
 How to contribute, the checks a change must pass and how to report a bug:
-[CONTRIBUTING.md](https://github.com/KernelMcgregor/openfleet/blob/main/CONTRIBUTING.md).
+[CONTRIBUTING.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/CONTRIBUTING.md).
 
 ## License
 
-MIT, see [LICENSE](https://github.com/KernelMcgregor/openfleet/blob/main/LICENSE).
+MIT, see [LICENSE](https://github.com/KernelMcgregor/cuadrilla/blob/main/LICENSE).

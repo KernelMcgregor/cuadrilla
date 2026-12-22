@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/KernelMcgregor/openfleet/schemas/workflow.schema.json",
+  "$id": "https://github.com/KernelMcgregor/cuadrilla/schemas/workflow.schema.json",
   "title": "Workflow",
   "description": "A workflow file (.agents/workflows/<name>.yaml): roles, team, messaging, gates, review and finish for a task. docs/workflows.md describes each field.",
   "type": "object",

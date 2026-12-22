@@ -19,7 +19,7 @@ INLINE_CODE = re.compile(r"(`+).*?\1")
 # [text](target) or ![alt](target); the target ends at whitespace or ")".
 LINK = re.compile(r"!?\[(?:[^\[\]]|\[[^\]]*\])*\]\(\s*<?([^)\s>]*)>?(?:\s+\"[^\"]*\")?\s*\)")
 EXTERNAL = re.compile(r"^[a-z][a-z0-9+.-]*:", re.IGNORECASE)
-REPO = "https://github.com/KernelMcgregor/openfleet"
+REPO = "https://github.com/KernelMcgregor/cuadrilla"
 UPSTREAM = "https://github.com/foszto/spartito"
 
 

@@ -43,7 +43,7 @@ describe("the app's version", () => {
     const app = JSON.parse(readFileSync(join(ROOT, "apps/desktop/package.json"), "utf8"));
     expect(app.version).toBe(/^version = "([^"]+)"$/m.exec(pyproject)?.[1]);
     expect(PROJECT_URL).toBe(/^Homepage = "([^"]+)"$/m.exec(pyproject)?.[1]);
-    expect(LATEST_URL).toBe("https://api.github.com/repos/KernelMcgregor/openfleet/releases/latest");
+    expect(LATEST_URL).toBe("https://api.github.com/repos/KernelMcgregor/cuadrilla/releases/latest");
   });
 });
 

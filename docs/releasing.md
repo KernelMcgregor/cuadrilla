@@ -1,8 +1,8 @@
 # Releasing
 
 cuadrilla ships as a Mac application, `cuadrilla.app`, attached to a
-[GitHub Release](https://github.com/KernelMcgregor/openfleet/releases) of this repository
-([#83](https://github.com/KernelMcgregor/openfleet/issues/83)). It is not published on PyPI
+[GitHub Release](https://github.com/KernelMcgregor/cuadrilla/releases) of this repository
+([#83](https://github.com/KernelMcgregor/cuadrilla/issues/83)). It is not published on PyPI
 or any other package index: the distribution's name, `agentd`, is not this project's there.
 `pnpm package` builds the app ([apps/desktop](../apps/desktop/README.md#packaging)).
 
@@ -97,7 +97,7 @@ under its own version.
 ## How installs learn of a release
 
 `cuadrilla version --check` asks GitHub for the repository's latest release
-(`GET https://api.github.com/repos/KernelMcgregor/openfleet/releases/latest`) and compares its
+(`GET https://api.github.com/repos/KernelMcgregor/cuadrilla/releases/latest`) and compares its
 tag with the installed version; the details are in [usage.md](usage.md#version-and-upgrades).
 The command line never asks on its own. `cuadrilla upgrade` prepares the upgrade of the
 install it runs in ([upgrading](usage.md#upgrading)).

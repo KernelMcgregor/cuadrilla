@@ -280,7 +280,7 @@ show the version. `cuadrilla upgrade` prepares an upgrade: it refuses while turn
 run, backs the state up, prints the command for the kind of install and lists what must be
 restarted ([upgrading](docs/usage.md#upgrading)). cuadrilla ships as a Mac application on its
 GitHub Releases, not on a package index, and `cuadrilla version --check` asks those
-([#83](https://github.com/KernelMcgregor/openfleet/issues/83), [docs/releasing.md](docs/releasing.md)). Schema changes
+([#83](https://github.com/KernelMcgregor/cuadrilla/issues/83), [docs/releasing.md](docs/releasing.md)). Schema changes
 are additive and applied when the database opens. After an update, a running dashboard keeps
 its old code while the page is new, so it has to be restarted. The launcher's copy of Python is
 signed ad hoc only.

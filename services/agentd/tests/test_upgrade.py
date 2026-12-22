@@ -229,8 +229,8 @@ def test_the_settings_show_the_version_as_text() -> None:
 # -- the check -----------------------------------------------------------------------------------
 
 
-LATEST = "/repos/KernelMcgregor/openfleet/releases/latest"
-RELEASES = "https://github.com/KernelMcgregor/openfleet/releases"
+LATEST = "/repos/KernelMcgregor/cuadrilla/releases/latest"
+RELEASES = "https://github.com/KernelMcgregor/cuadrilla/releases"
 
 
 class FakeApi:

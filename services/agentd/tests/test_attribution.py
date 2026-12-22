@@ -19,11 +19,11 @@ from agentd.runner import system_prompt
 from agentd.service import Orchestrator, OrchestratorError
 
 CLAUDE_LINE = (
-    "🤖 Generated with [cuadrilla](https://github.com/KernelMcgregor/openfleet)"
+    "🤖 Generated with [cuadrilla](https://github.com/KernelMcgregor/cuadrilla)"
     " + [Claude Code](https://claude.com/claude-code)"
 )
 CODEX_LINE = (
-    "🤖 Generated with [cuadrilla](https://github.com/KernelMcgregor/openfleet)"
+    "🤖 Generated with [cuadrilla](https://github.com/KernelMcgregor/cuadrilla)"
     " + [Codex](https://github.com/openai/codex)"
 )
 
@@ -195,7 +195,7 @@ def test_the_bot_trailer_comes_from_config() -> None:
 
 
 def test_the_project_url_is_openfleets_and_the_homepage() -> None:
-    assert config.PROJECT_URL == "https://github.com/KernelMcgregor/openfleet"
+    assert config.PROJECT_URL == "https://github.com/KernelMcgregor/cuadrilla"
     pyproject = Path(__file__).resolve().parent.parent / "pyproject.toml"
     urls = tomllib.loads(pyproject.read_text())["project"]["urls"]
     assert urls["Homepage"] == config.PROJECT_URL

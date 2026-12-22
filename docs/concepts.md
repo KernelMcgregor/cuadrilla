@@ -94,7 +94,7 @@ An agent's system prompt is its role prompt plus two sections that cuadrilla add
 the role file is your own: `Attribution` and `Context`. The `Context` section gives the agent's
 id, project, working directory and branch. The `Attribution` section tells the agent how to
 end each pull request description it writes: with
-`🤖 Generated with [cuadrilla](https://github.com/KernelMcgregor/openfleet) + [Claude Code](https://claude.com/claude-code)`,
+`🤖 Generated with [cuadrilla](https://github.com/KernelMcgregor/cuadrilla) + [Claude Code](https://claude.com/claude-code)`,
 `+ [Codex](https://github.com/openai/codex)` for a Codex agent, or `+ [OpenCode](https://opencode.ai)`
 for an OpenCode agent. It also tells the agent to add
 ` via cuadrilla` after the name in a commit's `Co-Authored-By` trailer and to keep the email, for
