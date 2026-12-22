@@ -9,6 +9,7 @@ import type { SyncStatus } from "../src/main/pullSync";
 import type { ServiceStatus } from "../src/main/service";
 import { App } from "../src/renderer/App";
 import { DEFAULT_LAYOUT, type Layout } from "../src/renderer/layout/model";
+import { selectAgent } from "../src/renderer/session/selection";
 import type { LiveState } from "../src/renderer/tasks/state";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder, MY_APP } from "./fixtures/folder";
@@ -360,6 +361,24 @@ describe("the tabs that apply", () => {
     await waitFor(() => expect(preview.placed).not.toBeNull());
     await userEvent.click(view("Usage"));
     await waitFor(() => expect(preview.placed).toBeNull());
+  });
+
+  it("shows the Team tab, with how many, for a chat of more than one agent", async () => {
+    current = live([
+      agent("lead-1a2b", { role: "lead" }),
+      agent("core-3f2a", { parent_id: "lead-1a2b" }),
+      agent("alone-9c9c", { role: "lead" }),
+    ]);
+    selectAgent("alone-9c9c");
+    stored = { ...DEFAULT_LAYOUT, tab: "team" };
+    await renderApp();
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    expect(tabs()).toEqual(["Chat", "Terminal", "Plan review", "Pull request"]);
+    expect(shownTab()).toBe("Chat");
+    act(() => selectAgent("core-3f2a"));
+    expect(tabs()).toEqual(["Chat", "Team 2", "Terminal", "Plan review", "Pull request"]);
+    // The saved tab comes back with what it shows.
+    expect(shownTab()).toBe("Team");
   });
 
   it("has no Pull request and no graph in a folder without Git", async () => {

@@ -171,8 +171,9 @@ The window has fixed parts ([ADR 0013](../../docs/adr/0013-folder-window-chat-ta
   against the branch's upstream; a branch without one shows no number.
 - **Left bar:** the views (Chats, Source control, Issues, Memory, Workflows, Usage), and
   Settings at the bottom.
-- **Sidebar and tabs**, in Chats: the tasks, then Chat, Terminal, Preview, Plan review and
-  Pull request. Preview shows only when the folder runs an app, Pull request only with Git. A
+- **Sidebar and tabs**, in Chats: the tasks, then Chat, Team, Terminal, Preview, Plan review
+  and Pull request. Team shows only when the open chat has more than one agent, Preview when the
+  folder runs an app, Pull request with Git. A
   file opened from the command palette has a tab of its own until you close it.
 - **Status bar:** the service (its address on hover), how many agents are working, notices, and
   the version.
@@ -291,8 +292,8 @@ checklists from the service (`GET /api/projects/<name>/chats/<id>/record` and `�
   binary file, a large one) says so.
 - **Folded commands:** "core ran 3 commands", with the commands and passed or failed. A batch
   that failed opens by itself, with each command's output and exit code.
-- **Quiet lines** for the messages between agents ("lead and core · 2 messages") and for other
-  tool uses ("core used Read, Grep"), folded until you open them. Notifications, notes and failed
+- **Quiet lines** for the messages between agents ("lead and core · 2 messages"), with **Show in
+  Team** to read them in the [Team tab](#the-team-tab), and for other tool uses ("core used Read, Grep"), folded until you open them. Notifications, notes and failed
   turns are lines of their own.
 - **The live line** under the conversation: what each working agent does right now, its command
   or edit that has not ended, else the step of its checklist in progress.
@@ -329,6 +330,26 @@ Enter alone starts a new line. A refused message stays in the box, with the reas
 The attachments are written into the message after your text, the selection and the hunk as
 fenced blocks, so a queued message and one sent now carry them alike. Attachments alone can be
 sent.
+
+## The Team tab
+
+The Team tab (`src/renderer/team/`) shows when the open chat has more than one agent, with how
+many. It is that chat's team only; no screen shows the messages of every chat at once.
+
+- **Agents**, on the left, each under the one that started it: its model, its status, the files
+  it owns and its checklist, folded once it has finished. A click on a name opens that agent's own
+  conversation in the Chat tab. Archived agents are listed too, marked so.
+- **Messages**, on the right: every message between the chat's agents, oldest first
+  (`GET /api/teams/<lead>/messages`, [docs/usage.md](../../docs/usage.md)), and what you queued for
+  one. A message that fixes an interface others rely on is marked **contract**, one that wakes its
+  reader **blocking**, and one its reader has not had yet "not read yet". One taken back is not
+  shown.
+- **To** picks one agent for the composer, a worker at first. It works as in the Chat tab: Queue
+  or Send now. A message sent now starts a turn, so it is in that agent's conversation, not in this
+  list; the line above the composer opens it.
+
+The messages are read again when an agent's status changes and, while one works, every 2.5
+seconds.
 
 ## Dictation
 

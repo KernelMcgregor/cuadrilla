@@ -13,6 +13,7 @@ import { MemoryPanel } from "../memory/MemoryPanel";
 import { PlanPanel } from "../plan/PlanPanel";
 import { PullPanel } from "../pr/PullPanel";
 import { PreviewPanel } from "../preview/PreviewPanel";
+import { TeamPanel } from "../team/TeamPanel";
 import { TerminalPanel } from "../terminal/TerminalPanel";
 import { WorkflowsPanel } from "../workflows/WorkflowsPanel";
 import type { Target } from "../palette/search";
@@ -46,6 +47,7 @@ export const TOOLS: Record<ToolId, (opened: Opened) => ReactNode> = {
 
 export const TABS: Record<Exclude<TabId, "file">, { title: string; body: ReactNode }> = {
   chat: { title: "Chat", body: <ChatPanel /> },
+  team: { title: "Team", body: <TeamPanel /> },
   terminal: { title: "Terminal", body: <TerminalPanel /> },
   preview: { title: "Preview", body: <PreviewPanel /> },
   plan: { title: "Plan review", body: <PlanPanel /> },

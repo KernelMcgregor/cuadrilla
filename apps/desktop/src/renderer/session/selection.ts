@@ -2,6 +2,8 @@
 // tab or view is shown. The agent tree sets it when an agent's chat is opened, and the
 // Graph panel when an agent's badge is clicked.
 
+import { useSyncExternalStore } from "react";
+
 let selected: string | null = null;
 const listeners = new Set<(id: string) => void>();
 
@@ -18,3 +20,6 @@ export function onSelectAgent(listener: (id: string) => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
+
+export const useSelectedAgent = (): string | null =>
+  useSyncExternalStore(onSelectAgent, selectedAgent);
