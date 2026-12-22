@@ -232,15 +232,14 @@ def chat_list(
     """The project's chats, the last active first, without the archived and the snoozed ones;
     with `archived` only the archived ones, with `snoozed` only the snoozed ones: {id, title,
     state, marked_done, snoozed_until, archived, lead: {id, provider, status}, workflow, plans,
-    branch, worktree, copy, agents, ports, servers, created_at, last_activity}. `id` is the lead's. `state`:
-    see the module; a plan review counts as a question. `marked_done`: {at, how} once the owner (`manual`) or
-    the idle rule (`auto`) marked it done, also while its agents still finish, else null.
-    `lead.status` tells how the lead's last turn ended. `plans`: its workflow has a plan gate.
-    `branch` and `worktree` are null while
-    the chat has none; `copy` (folders.view), in a folder without Git, is what `worktree` is
-    then. `ports` ({first, last}) until something of it needed one; `servers`:
-    what runs for it, on any port (ports.server_view). First runs the idle rule when it is
-    due."""
+    branch, worktree, copy, agents, ports, servers, created_at, last_activity}. `id` is the
+    lead's. `state`: see the module; a plan review counts as a question. `marked_done`: {at,
+    how} once the owner (`manual`) or the idle rule (`auto`) marked it done, also while its
+    agents still finish, else null. `lead.status` tells how the lead's last turn ended.
+    `plans`: its workflow has a plan gate. `branch` and `worktree` are null while the chat has
+    none; `copy` (folders.view), in a folder without Git, is what `worktree` is then. `ports`
+    ({first, last}) until something of it needed one; `servers`: what runs for it, on any port
+    (ports.server_view). First runs the idle rule when it is due."""
     project = orch.project(project_name)
     orch.store.reconcile()
     orch.settle_chats()
