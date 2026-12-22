@@ -1,0 +1,319 @@
+// The Chat tab (ADR 0013, ADR 0015): the conversation of the chat the agent picked in the sidebar
+// is in, from the chat's record, with the Progress panel beside it. Showing picks everyone or
+// one agent; picking a worker in the sidebar opens its chat showing it. The composer sends
+// follow-ups to the lead, and Stop stops the chat's agents at work.
+//
+// The record has no stream of its own: it is read again with each live state and, while an
+// agent of the chat works, every few seconds, for the tool uses that change no state.
+
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+
+import { Badge, type Tone } from "../design/Badge";
+import { Button } from "../design/Button";
+import { Composer } from "../session/Composer";
+import { onSelectAgent, selectedAgent } from "../session/selection";
+import type { AgentView, LiveState } from "../tasks/state";
+import { useLiveState } from "../tasks/useLiveState";
+import { LineItem } from "./Lines";
+import { Progress } from "./Progress";
+import {
+  agentsOf,
+  asChats,
+  asChecklists,
+  asRecord,
+  chatOf,
+  lines,
+  liveLines,
+  mergePage,
+  prependPage,
+  type ChatSummary,
+  type Checklist,
+  type Page,
+} from "./record";
+
+/** How often the record is read while an agent of the chat works. */
+export const FOLLOW_MS = 2500;
+
+const message = (failure: unknown) =>
+  failure instanceof Error ? failure.message : String(failure);
+
+const chatsPath = (project: string) => `/api/projects/${encodeURIComponent(project)}/chats`;
+
+export function ChatPanel() {
+  const { state, running, starts } = useLiveState();
+  const [agentId, setAgentId] = useState(selectedAgent);
+  useEffect(() => onSelectAgent(setAgentId), []);
+  if (agentId === null) {
+    return <p className="placeholder">Open a chat from the Tasks panel.</p>;
+  }
+  const project = agentsOf(state).find((agent) => agent.id === agentId)?.project ?? null;
+  if (project === null) return <p className="placeholder">Reading the chat…</p>;
+  return (
+    <FindChat
+      key={agentId}
+      agentId={agentId}
+      project={project}
+      state={state}
+      running={running}
+      starts={starts}
+    />
+  );
+}
+
+/** The chat the agent is in, from the project's chats. */
+function FindChat({
+  agentId,
+  project,
+  state,
+  running,
+  starts,
+}: {
+  agentId: string;
+  project: string;
+  state: LiveState | null;
+  running: boolean;
+  starts: number;
+}) {
+  const [chats, setChats] = useState<ChatSummary[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const agents = agentsOf(state);
+  const chat = chats === null ? null : chatOf(agentId, agents, chats);
+
+  // Read again with each live state: a new chat, or this one's state.
+  useEffect(() => {
+    let current = true;
+    window.openfleet.agentd
+      .call("GET", chatsPath(project))
+      .then((raw) => {
+        if (!current) return;
+        setChats(asChats(raw) ?? []);
+        setError(null);
+      })
+      .catch((failure) => current && setError(message(failure)));
+    return () => {
+      current = false;
+    };
+  }, [project, state, starts]);
+
+  if (chat === null) {
+    if (error !== null) {
+      return (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      );
+    }
+    return (
+      <p className="placeholder">
+        {chats === null ? "Reading the chat…" : "This agent is in no chat."}
+      </p>
+    );
+  }
+  return (
+    <Conversation
+      key={chat.id}
+      chat={chat}
+      project={project}
+      showingFirst={agentId === chat.id ? null : agentId}
+      agents={agents}
+      state={state}
+      running={running}
+      starts={starts}
+    />
+  );
+}
+
+function Conversation({
+  chat,
+  project,
+  showingFirst,
+  agents,
+  state,
+  running,
+  starts,
+}: {
+  chat: ChatSummary;
+  project: string;
+  showingFirst: string | null;
+  agents: AgentView[];
+  state: LiveState | null;
+  running: boolean;
+  starts: number;
+}) {
+  const [record, setRecord] = useState<Page | null>(null);
+  const [checklists, setChecklists] = useState<Checklist[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [showing, setShowing] = useState<string | null>(showingFirst);
+  const [stopping, setStopping] = useState(false);
+  const latest = useRef(0);
+  const base = `${chatsPath(project)}/${encodeURIComponent(chat.id)}`;
+
+  const read = useCallback(async () => {
+    // Only the last read counts: an earlier one may answer after it.
+    const ticket = ++latest.current;
+    try {
+      const [page, lists] = await Promise.all([
+        window.openfleet.agentd.call("GET", `${base}/record`).then(asRecord),
+        window.openfleet.agentd.call("GET", `${base}/checklists`).then(asChecklists),
+      ]);
+      if (ticket !== latest.current) return;
+      if (page === null) throw new Error("agentd sent no record");
+      setRecord((shown) => mergePage(shown, page));
+      setChecklists(lists ?? []);
+      setError(null);
+    } catch (failure) {
+      if (ticket === latest.current) setError(message(failure));
+    }
+  }, [base]);
+
+  async function earlier() {
+    const first = record?.entries[0]?.id;
+    if (first === undefined) return;
+    try {
+      const path = `${base}/record?before=${first}`;
+      const page = asRecord(await window.openfleet.agentd.call("GET", path));
+      if (page === null) throw new Error("agentd sent no record");
+      setRecord((shown) => (shown === null ? page : prependPage(shown, page)));
+    } catch (failure) {
+      setError(message(failure));
+    }
+  }
+
+  useEffect(() => {
+    void read();
+  }, [read, state, starts]);
+
+  const byId = new Map(agents.map((agent) => [agent.id, agent]));
+  const team = checklists.length > 0 ? checklists.map((each) => each.agent_id) : [chat.id];
+  const working = team.filter((id) => byId.get(id)?.status === "running");
+  const busy = working.length > 0;
+  useEffect(() => {
+    if (!busy) return;
+    const timer = setInterval(() => void read(), FOLLOW_MS);
+    return () => clearInterval(timer);
+  }, [busy, read]);
+
+  const names = new Map<string, string>([["user", "you"]]);
+  for (const agent of agents) names.set(agent.id, agent.name);
+  for (const each of checklists) names.set(each.agent_id, each.name);
+  const nameOf = (id: string) => names.get(id) ?? id;
+  const leadName = nameOf(chat.id);
+
+  const entries = record?.entries ?? [];
+  const shown = lines(entries, showing);
+  const newestEdit = shown.findLast((line) => line.type === "edit")?.key;
+  const live = liveLines(entries, checklists, working).filter(
+    (each) => showing === null || each.agentId === showing,
+  );
+
+  const log = useRef<HTMLOListElement>(null);
+  const pinned = useRef(true);
+  const size = `${shown.length}:${entries.at(-1)?.id ?? 0}`;
+  useLayoutEffect(() => {
+    if (log.current && pinned.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [size]);
+
+  async function stop() {
+    setStopping(true);
+    setError(null);
+    try {
+      // The workers first: a stopped worker could wake its lead.
+      const lead = working.includes(chat.id) ? [chat.id] : [];
+      for (const id of working.filter((each) => each !== chat.id).concat(lead)) {
+        await window.openfleet.agentd.call("POST", `/api/agents/${encodeURIComponent(id)}/stop`, {});
+      }
+    } catch (failure) {
+      setError(message(failure));
+    } finally {
+      setStopping(false);
+      void read();
+    }
+  }
+
+  return (
+    <div className="chat" data-stale={!running}>
+      <div className="conversation-column">
+        {!running && <p className="stale">The service is not running; this may be out of date.</p>}
+        <header>
+          <h3>{chat.title}</h3>
+          <Badge tone={STATES[chat.state]?.[1]}>{STATES[chat.state]?.[0] ?? chat.state}</Badge>
+          <label className="showing">
+            Showing
+            <select
+              value={showing ?? ""}
+              onChange={(event) => setShowing(event.target.value || null)}
+            >
+              <option value="">Everyone</option>
+              {team.map((id) => (
+                <option key={id} value={id}>
+                  {nameOf(id)}
+                </option>
+              ))}
+            </select>
+          </label>
+        </header>
+        {error !== null && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        {record === null ? (
+          error === null && <p className="placeholder">Reading the conversation…</p>
+        ) : (
+          <ol
+            className="conversation"
+            aria-label="Conversation"
+            ref={log}
+            onScroll={(event) => {
+              const box = event.currentTarget;
+              pinned.current = box.scrollHeight - box.scrollTop - box.clientHeight < 140;
+            }}
+          >
+            {record.more && (
+              <li className="earlier">
+                <Button variant="link" onClick={() => void earlier()}>
+                  Show earlier
+                </Button>
+              </li>
+            )}
+            {shown.length === 0 && <li className="placeholder">Nothing yet.</li>}
+            {shown.map((line) => (
+              <LineItem key={line.key} line={line} nameOf={nameOf} fresh={line.key === newestEdit} />
+            ))}
+          </ol>
+        )}
+        <div className="live" role="status" aria-live="polite">
+          {live.map(({ agentId, doing }) => (
+            <span key={agentId}>
+              <strong>{nameOf(agentId)}</strong> {doing ?? "is working"}
+            </span>
+          ))}
+        </div>
+        <div className="follow-up">
+          {busy && (
+            <Button onClick={() => void stop()} disabled={stopping}>
+              {stopping ? "Stopping…" : "Stop"}
+            </Button>
+          )}
+        </div>
+        <Composer
+          agentId={chat.id}
+          agentName={leadName}
+          takesFor={team}
+          onSent={() => {
+            pinned.current = true;
+            void read();
+          }}
+        />
+      </div>
+      <Progress chat={chat} checklists={checklists} agents={byId} />
+    </div>
+  );
+}
+
+const STATES: Record<string, [string, Tone | undefined]> = {
+  working: ["Working", "working"],
+  waiting: ["Waiting on you", "waiting"],
+  in_review: ["In review", "review"],
+  done: ["Done", undefined],
+};

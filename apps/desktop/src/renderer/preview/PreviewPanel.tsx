@@ -176,7 +176,7 @@ export function PreviewPanel() {
       if (element === null) return;
       offerAttachment(agent, { kind: "element", ...element });
       selectAgent(agent);
-      reveal("session");
+      reveal("chat");
     } catch (failure) {
       setError(message(failure));
     }

@@ -1,4 +1,4 @@
-// The Session panel's composer: a message to the agent, queued for its next turn (agentd's
+// The Chat tab's composer: a message to the chat's lead, queued for its next turn (agentd's
 // inbox, which starts no turn) or sent now (a turn of its own, after any that runs), with
 // attachments: a file of its worktree, the text selected in its terminal, a hunk of its changes,
 // or an element the Preview panel selected for it. Or dictated (dictation/Dictation.tsx).
@@ -21,10 +21,13 @@ type Picking = { kind: "none" } | { kind: "file" } | { kind: "hunk" };
 export function Composer({
   agentId,
   agentName,
+  takesFor = [agentId],
   onSent,
 }: {
   agentId: string;
   agentName: string;
+  /** Whose offered attachments it takes: the agent's, or every agent of its chat. */
+  takesFor?: readonly string[];
   onSent(): void;
 }) {
   const [text, setText] = useDraft(`message:${agentId}`, "");
@@ -37,17 +40,19 @@ export function Composer({
   const empty = text.trim() === "" && attachments.length === 0;
   const codePath = (what: string) => `/api/agents/${encodeURIComponent(agentId)}/code/${what}`;
 
-  // What another panel offered this agent (an element of the preview): now, and as it comes.
+  // What another panel offered these agents (an element of the preview): now, and as it comes.
+  const takers = takesFor.join(" ");
   useEffect(() => {
-    const take = () => {
-      const offered = takeOffered(agentId);
+    const ids = takers.split(" ");
+    const take = (id: string) => {
+      const offered = takeOffered(id);
       if (offered.length > 0) setAttachments((now) => [...now, ...offered]);
     };
-    take();
+    ids.forEach(take);
     return onOffered((id) => {
-      if (id === agentId) take();
+      if (ids.includes(id)) take(id);
     });
-  }, [agentId]);
+  }, [takers]);
 
   async function send(route: "inbox" | "messages") {
     if (empty || busy || dictating) return;

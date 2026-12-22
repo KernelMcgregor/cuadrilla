@@ -14,8 +14,8 @@ import { MemoryPanel } from "../src/renderer/memory/MemoryPanel";
 import { PlanPanel } from "../src/renderer/plan/PlanPanel";
 import { selectPlan } from "../src/renderer/plan/selection";
 import { PullPanel } from "../src/renderer/pr/PullPanel";
+import { ChatPanel } from "../src/renderer/chat/ChatPanel";
 import { selectAgent } from "../src/renderer/session/selection";
-import { SessionPanel } from "../src/renderer/session/SessionPanel";
 import { SkillsPanel } from "../src/renderer/skills/SkillsPanel";
 import { TasksPanel } from "../src/renderer/tasks/TasksPanel";
 import { WorkflowsPanel } from "../src/renderer/workflows/WorkflowsPanel";
@@ -69,9 +69,11 @@ const REPLIES: [prefix: string, body: unknown][] = [
   ["/api/memory", { entries: [MEMORY] }],
   ["/api/workflows/schema", WORKFLOW_SCHEMA],
   ["/api/workflows", { workflows: [FAST], problems: [], targets: ["repo", "user"] }],
+  ["/api/projects/my-app/chats/lead-1a2b/record", { entries: [], more: false }],
+  ["/api/projects/my-app/chats/lead-1a2b/checklists", { checklists: [] }],
   [
-    "/api/agents/lead-1a2b/events",
-    { agent: { id: "lead-1a2b", name: "fix-login" }, events: [], messages: [], decisions: [] },
+    "/api/projects/my-app/chats",
+    { chats: [{ id: "lead-1a2b", title: "fix login", state: "in_review", workflow: "default" }] },
   ],
 ];
 
@@ -148,12 +150,13 @@ describe("a panel opened before the service is up", () => {
     expect(reads("/api/workflows/schema")).toBe(2);
   });
 
-  it("the session: reads its events again", async () => {
+  it("the chat: reads the chats and its record again", async () => {
     selectAgent("lead-1a2b");
-    render(<SessionPanel />);
+    render(<ChatPanel />);
     expect((await screen.findByRole("alert")).textContent).toMatch(/not reachable/);
     await turn("running");
-    expect(await screen.findByRole("heading", { name: "fix-login" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "fix login" })).toBeTruthy();
+    expect(await screen.findByText("Nothing yet.")).toBeTruthy();
   });
 
   // What these show is tested with each panel; here, that they ask again.

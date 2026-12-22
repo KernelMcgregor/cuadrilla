@@ -103,9 +103,9 @@ function AgentRow({
   const status = statusOf(agent);
   const context = contextLabel(agent.context);
   const nameId = `agent-${agent.id}-name`;
-  const openSession = () => {
+  const openChat = () => {
     selectAgent(agent.id);
-    reveal("session");
+    reveal("chat");
   };
 
   async function run(action: () => Promise<void>) {
@@ -137,7 +137,7 @@ function AgentRow({
     >
       <div className="line">
         <Dot tone={statusTone(agent)} data-testid="status" data-status={status} title={status} />
-        <button type="button" className="name" id={nameId} onClick={openSession}>
+        <button type="button" className="name" id={nameId} onClick={openChat}>
           {agent.name}
         </button>
         <span className="role">{agent.role}</span>
@@ -150,7 +150,7 @@ function AgentRow({
         <Menu
           label={`Actions for ${agent.name}`}
           items={[
-            ["Open session", openSession],
+            ["Open chat", openChat],
             ["Stop", () => run(async () => void (await call("stop")))],
             ["Compact", () => run(async () => void (await call("compact")))],
             ["Archive", archive],

@@ -108,8 +108,8 @@ describe("the window", () => {
     expect(view("Chats").getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("region", { name: "Tasks" })).toBeTruthy();
     // No worktree has a launch config: no preview.
-    expect(tabs()).toEqual(["Session", "Terminal", "Plan review", "Pull request"]);
-    expect(shownTab()).toBe("Session");
+    expect(tabs()).toEqual(["Chat", "Terminal", "Plan review", "Pull request"]);
+    expect(shownTab()).toBe("Chat");
     // The grid's own controls are gone.
     expect(screen.queryByRole("button", { name: /^(Move|Reset layout)/ })).toBeNull();
   });
@@ -134,10 +134,10 @@ describe("the window", () => {
       expect(screen.getByRole("main", { name })).toBeTruthy();
       expect(view(name).getAttribute("aria-current")).toBe("page");
       expect(screen.queryByRole("region", { name: "Tasks" })).toBeNull();
-      expect(screen.queryByRole("tab", { name: "Session" })).toBeNull();
+      expect(screen.queryByRole("tab", { name: "Chat" })).toBeNull();
       await userEvent.click(view("Chats"));
       expect(screen.queryByRole("main", { name })).toBeNull();
-      expect(shownTab()).toBe("Session");
+      expect(shownTab()).toBe("Chat");
     },
   );
 
@@ -326,7 +326,7 @@ describe("the tabs that apply", () => {
     await renderApp();
     await act(() => new Promise((done) => setTimeout(done, 50)));
     expect(tabs()).not.toContain("Preview");
-    expect(shownTab()).toBe("Session");
+    expect(shownTab()).toBe("Chat");
     expect(screen.queryByTestId("preview-viewport")).toBeNull();
     expect(screen.queryByRole("button", { name: "New preview tab" })).toBeNull();
     expect(preview.placed).toBeNull();
@@ -339,7 +339,7 @@ describe("the tabs that apply", () => {
     ]);
     await renderApp();
     await screen.findByRole("tab", { name: "Preview" });
-    expect(tabs()).toEqual(["Session", "Terminal", "Preview", "Plan review", "Pull request"]);
+    expect(tabs()).toEqual(["Chat", "Terminal", "Preview", "Plan review", "Pull request"]);
   });
 
   it("keeps the Preview tab while a preview tab is open, as one an agent opened", async () => {
@@ -366,7 +366,7 @@ describe("the tabs that apply", () => {
     current = live([]);
     Object.assign((current as LiveState).projects[0], { base_branch: "", git: false });
     await renderApp();
-    await waitFor(() => expect(tabs()).toEqual(["Session", "Terminal", "Plan review"]));
+    await waitFor(() => expect(tabs()).toEqual(["Chat", "Terminal", "Plan review"]));
     await userEvent.click(view("Source control"));
     expect(screen.getByText(/This folder has no Git/)).toBeTruthy();
   });

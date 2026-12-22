@@ -1,0 +1,351 @@
+// @vitest-environment jsdom
+
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { ServiceStatus } from "../src/main/service";
+import { ChatPanel, FOLLOW_MS } from "../src/renderer/chat/ChatPanel";
+import type { RecordEntry } from "../src/renderer/chat/record";
+import { offerAttachment } from "../src/renderer/session/offered";
+import { selectAgent } from "../src/renderer/session/selection";
+import type { LiveState } from "../src/renderer/tasks/state";
+import { fakeDictation } from "./fixtures/dictation";
+import { fakeFolder } from "./fixtures/folder";
+import { noGit, noIssues } from "./fixtures/git";
+import { agent, live } from "./fixtures/live";
+import { fakePreview } from "./fixtures/preview";
+import { entry, ran, said } from "./fixtures/record";
+import { noRelease } from "./fixtures/release";
+import { fakeTerminal } from "./fixtures/terminal";
+
+const RUNNING: ServiceStatus = {
+  state: "running",
+  port: 8790,
+  version: "0.1.0",
+  owned: true,
+  pid: 42,
+  error: null,
+};
+
+const CHAT = "/api/projects/my-app/chats/lead-1a2b";
+const CORE = { agent_id: "core-3f2a" };
+
+const DIFF = "@@ -1,2 +1,3 @@\n import { a } from './a';\n-export const b = 1;\n+export const b = 2;\n+export const c = 3;";
+
+const RECORD: RecordEntry[] = [
+  entry(1, "message", { text: "fix the login" }),
+  said(2, "lead-1a2b", "core-3f2a", "take the API"),
+  said(3, "core-3f2a", "lead-1a2b", "agreed on the event shape"),
+  entry(4, "tool", { ...CORE, tool: "Read", text: '{"path": "src/api.ts"}', ok: true, duration_ms: 3 }),
+  entry(5, "tool", { ...CORE, tool: "Grep", text: '{"pattern": "login"}', ok: true, duration_ms: 3 }),
+  entry(6, "edit", {
+    ...CORE,
+    tool: "Edit",
+    ok: true,
+    duration_ms: 5,
+    edits: [
+      {
+        path: "src/api/events.ts",
+        change: "update",
+        old_path: null,
+        added: 2,
+        removed: 1,
+        diff: DIFF,
+        truncated: false,
+      },
+    ],
+  }),
+  entry(7, "commands", {
+    ...CORE,
+    ok: true,
+    commands: [ran(7, "npm run lint"), { ...ran(8, "npm test"), kind: "test" }],
+  }),
+  entry(9, "commands", {
+    ...CORE,
+    ok: false,
+    commands: [{ ...ran(9, "npm test", { ok: false, exit_code: 1, output: "1 failed" }), kind: "test" }],
+  }),
+  entry(10, "error", { author: "system", text: "The turn hit its time limit." }),
+  entry(11, "reply", { text: "The login is fixed." }),
+];
+
+const CHECKLISTS = [
+  {
+    agent_id: "lead-1a2b",
+    name: "fix-login",
+    status: "done",
+    steps: [{ text: "Plan the fix", state: "done" }],
+    done: 1,
+    total: 1,
+    source: "plan",
+  },
+  {
+    agent_id: "core-3f2a",
+    name: "core",
+    status: "running",
+    steps: [
+      { text: "Change the event", state: "done" },
+      { text: "Run the tests", state: "in_progress" },
+    ],
+    done: 1,
+    total: 2,
+    source: "agent",
+  },
+];
+
+const STATE = live([
+  agent("lead-1a2b", { name: "fix-login", role: "lead", model: "opus" }),
+  agent("core-3f2a", { name: "core", parent_id: "lead-1a2b", status: "running" }),
+]);
+
+let call: ReturnType<typeof vi.fn>;
+let record: { entries: RecordEntry[]; more: boolean };
+let pushState: (state: unknown) => void;
+
+beforeEach(() => {
+  record = { entries: structuredClone(RECORD), more: false };
+  call = vi.fn(async (method: string, path: string) => {
+    if (method === "POST") return {};
+    if (path === "/api/projects/my-app/chats") {
+      return {
+        chats: [{ id: "lead-1a2b", title: "Fix the login", state: "working", workflow: "default" }],
+      };
+    }
+    if (path === `${CHAT}/record`) return structuredClone(record);
+    if (path === `${CHAT}/checklists`) return { checklists: structuredClone(CHECKLISTS) };
+    throw new Error(`no reply for ${path}`);
+  });
+  window.openfleet = {
+    folder: fakeFolder(),
+    release: noRelease(),
+    dictation: fakeDictation().api,
+    issues: noIssues(),
+    service: { status: async () => RUNNING, onStatus: () => () => {} },
+    appearance: { load: async () => null, save: async () => {}, onChanged: () => () => {} },
+    layout: { load: async () => null, save: async () => {} },
+    agentd: {
+      call: call as unknown as typeof window.openfleet.agentd.call,
+      current: async () => STATE,
+      onState: (callback) => {
+        pushState = callback;
+        return () => {};
+      },
+      watchEvents: () => () => {},
+    },
+    terminal: fakeTerminal().api,
+    git: noGit(),
+    preview: fakePreview().api,
+  };
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+async function open(id = "lead-1a2b", shows = "The login is fixed.") {
+  selectAgent(id);
+  render(<ChatPanel />);
+  const log = await screen.findByRole("list", { name: "Conversation" });
+  await within(log).findByText(shows);
+  return log;
+}
+
+const reads = (path: string) => call.mock.calls.filter(([, p]) => p === path).length;
+const line = (log: HTMLElement, text: string) =>
+  within(log).getByText(text, { exact: false }).closest("li.line") as HTMLElement;
+const isOpen = (li: HTMLElement) => li.querySelector("details")?.open;
+
+describe("ChatPanel", () => {
+  it("asks for a chat until one is opened", () => {
+    // The first test: the selection outlives the panel, so later ones start with an agent.
+    render(<ChatPanel />);
+    expect(screen.getByText("Open a chat from the Tasks panel.")).toBeTruthy();
+  });
+
+  it("shows your messages and the lead's replies as a conversation", async () => {
+    const log = await open();
+    expect(screen.getByRole("heading", { name: "Fix the login" })).toBeTruthy();
+    expect(within(log).getByRole("listitem", { name: "You" }).textContent).toContain(
+      "fix the login",
+    );
+    const reply = within(log).getByRole("listitem", { name: "fix-login" });
+    expect(reply.className).toBe("line agent");
+    expect(reply.textContent).toContain("The login is fixed.");
+  });
+
+  it("shows an edit as a card with its changed lines, open while it is the newest", async () => {
+    const log = await open();
+    const card = line(log, "edited");
+    expect(card.className).toBe("line edit");
+    expect(card.querySelector("summary")?.textContent).toContain("core edited events.ts");
+    expect(card.querySelector(".counts")?.textContent).toBe("+2 −1");
+    expect(isOpen(card)).toBe(true);
+    const diff = within(card).getByLabelText("Changes to src/api/events.ts");
+    const kinds = [...diff.querySelectorAll("span")].map((span) => span.dataset.line);
+    expect(kinds).toEqual(["hunk", "context", "removed", "added", "added"]);
+
+    // A newer edit comes: this one folds.
+    record.entries.push(entry(12, "edit", { ...CORE, edits: [] }));
+    act(() => pushState(structuredClone(STATE)));
+    await waitFor(() => expect(isOpen(card)).toBe(false));
+  });
+
+  it("folds a batch of commands to one line, and opens one that failed", async () => {
+    const log = await open();
+    const [passed, failed] = within(log)
+      .getAllByText(/^core ran \d/)
+      .map((each) => each.closest("li.line") as HTMLElement);
+    expect(passed.querySelector("summary")?.textContent).toContain(
+      "core ran 2 commands (1 test run)npm run lint, npm testpassed",
+    );
+    expect(isOpen(passed)).toBe(false);
+    expect(failed.querySelector("summary")?.textContent).toContain("failed");
+    expect(isOpen(failed)).toBe(true);
+    expect(failed.textContent).toContain("exit 1");
+    expect(failed.textContent).toContain("1 failed");
+  });
+
+  it("gives team messages and other tool uses quiet lines, folded", async () => {
+    const log = await open();
+    const team = line(log, "fix-login and core · 2 messages");
+    expect(team.className).toBe("line quiet team");
+    expect(isOpen(team)).toBe(false);
+    expect(team.textContent).toContain("agreed on the event shape");
+    const tools = line(log, "core used Read, Grep");
+    expect(tools.className).toBe("line quiet tools");
+    expect(tools.textContent).toContain("· 2 times");
+  });
+
+  it("shows an error as a note", async () => {
+    const log = await open();
+    const note = line(log, "The turn hit its time limit.");
+    expect(note.className).toBe("line note error");
+    expect(note.textContent).toContain("Failed");
+  });
+
+  it("shows one agent's own conversation, and a worker's chat opens showing it", async () => {
+    const log = await open("core-3f2a", "core used Read, Grep · 2 times");
+    const showing = screen.getByRole("combobox", { name: "Showing" }) as HTMLSelectElement;
+    expect(showing.value).toBe("core-3f2a");
+    expect(within(log).queryByText("fix the login")).toBeNull();
+    expect(within(log).getByText("core used Read, Grep · 2 times")).toBeTruthy();
+
+    await userEvent.selectOptions(showing, "Everyone");
+    expect(within(log).getByText("fix the login")).toBeTruthy();
+    // The composer still writes to the lead.
+    expect(screen.getByRole("textbox", { name: "Message to fix-login" })).toBeTruthy();
+  });
+
+  it("shows each agent's progress, with a finished agent's card folded", async () => {
+    await open();
+    const progress = screen.getByRole("complementary", { name: "Progress" });
+    expect(progress.textContent).toContain("Workflow default");
+    const core = within(progress).getByRole("listitem", { name: "core" });
+    expect(isOpen(core)).toBe(true);
+    expect(within(core).getByLabelText("core: 1 of 2 steps done")).toBeTruthy();
+    expect(core.textContent).toContain("sonnet");
+    const steps = [...core.querySelectorAll(".checklist li")].map((li) => [
+      li.textContent,
+      (li as HTMLElement).dataset.state,
+    ]);
+    expect(steps).toEqual([
+      ["Change the event", "done"],
+      ["Run the tests", "in_progress"],
+    ]);
+    expect(isOpen(within(progress).getByRole("listitem", { name: "fix-login" }))).toBe(false);
+  });
+
+  it("says what a working agent does now", async () => {
+    await open();
+    const live = screen.getByRole("status");
+    expect(live.textContent).toBe("core Run the tests");
+
+    record.entries.push(
+      entry(12, "commands", { ...CORE, commands: [ran(12, "npm test", { ok: null, duration_ms: null })] }),
+    );
+    act(() => pushState(structuredClone(STATE)));
+    await waitFor(() => expect(live.textContent).toBe("core running npm test"));
+  });
+
+  it("stops the chat's working agents, the workers before the lead", async () => {
+    const both: LiveState = structuredClone(STATE);
+    both.projects[0].agents[0].status = "running";
+    window.openfleet.agentd.current = async () => both;
+    await open();
+    await userEvent.click(screen.getByRole("button", { name: "Stop" }));
+    const stops = call.mock.calls.filter(([method]) => method === "POST").map(([, path]) => path);
+    expect(stops).toEqual(["/api/agents/core-3f2a/stop", "/api/agents/lead-1a2b/stop"]);
+  });
+
+  it("has no Stop while no agent works", async () => {
+    const idle: LiveState = structuredClone(STATE);
+    idle.projects[0].agents[1].status = "done";
+    window.openfleet.agentd.current = async () => idle;
+    await open();
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe("");
+  });
+
+  it("sends a follow-up to the lead and reads the record again", async () => {
+    await open();
+    const before = reads(`${CHAT}/record`);
+    await userEvent.type(screen.getByRole("textbox", { name: "Message to fix-login" }), "and logout");
+    await userEvent.click(screen.getByRole("button", { name: "Send now" }));
+    expect(call).toHaveBeenCalledWith("POST", "/api/agents/lead-1a2b/messages", {
+      message: "and logout",
+    });
+    await waitFor(() => expect(reads(`${CHAT}/record`)).toBeGreaterThan(before));
+  });
+
+  it("attaches what was offered to any agent of the chat, for the lead", async () => {
+    offerAttachment("core-3f2a", {
+      kind: "element",
+      url: "http://localhost:3000/",
+      tag: "button",
+      selector: "main > button",
+      text: "",
+      html: "<button></button>",
+      styles: {},
+      box: { x: 0, y: 0, width: 10, height: 10 },
+      source: null,
+      components: [],
+      screenshot: null,
+    });
+    await open();
+    const attachments = await screen.findByRole("list", { name: "Attachments" });
+    expect(attachments.textContent).toContain("<button> main > button");
+  });
+
+  it("reads the record again every few seconds while an agent works", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await open();
+    const before = reads(`${CHAT}/record`);
+    await act(() => vi.advanceTimersByTimeAsync(FOLLOW_MS));
+    expect(reads(`${CHAT}/record`)).toBe(before + 1);
+  });
+
+  it("reads earlier entries on asking", async () => {
+    record = { entries: structuredClone(RECORD).slice(5), more: true };
+    const plain = call.getMockImplementation() as (method: string, path: string) => unknown;
+    call.mockImplementation(async (method: string, path: string) =>
+      path === `${CHAT}/record?before=6`
+        ? { entries: structuredClone(RECORD).slice(0, 5), more: false }
+        : plain(method, path),
+    );
+    const log = await open();
+    expect(within(log).queryByText("fix the login")).toBeNull();
+    await userEvent.click(within(log).getByRole("button", { name: "Show earlier" }));
+    expect(await within(log).findByText("fix the login")).toBeTruthy();
+    expect(within(log).queryByRole("button", { name: "Show earlier" })).toBeNull();
+  });
+
+  it("says when the agent is in no chat", async () => {
+    window.openfleet.agentd.current = async () =>
+      live([...STATE.projects[0].agents, agent("loose-0e0e")]);
+    selectAgent("loose-0e0e");
+    render(<ChatPanel />);
+    expect(await screen.findByText("This agent is in no chat.")).toBeTruthy();
+  });
+});

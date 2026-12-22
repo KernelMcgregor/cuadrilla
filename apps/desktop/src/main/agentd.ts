@@ -14,6 +14,8 @@ export type Method = "GET" | "POST";
 const AGENT = "[A-Za-z0-9][A-Za-z0-9._-]*";
 // A query string as URLSearchParams writes it.
 const QUERY = "(\\?[A-Za-z0-9=&%+._~-]*)?";
+// A project's name as encodeURIComponent writes it.
+const PROJECT = "[A-Za-z0-9%._~!*'()-]+";
 const ROUTES: [Method, RegExp][] = [
   ["GET", /^\/api\/state$/],
   ["GET", /^\/api\/ledger$/],
@@ -34,6 +36,9 @@ const ROUTES: [Method, RegExp][] = [
   ["GET", new RegExp(`^/api/agents/${AGENT}/events(\\?after=\\d+)?$`)],
   ["GET", new RegExp(`^/api/agents/${AGENT}/code/(changes|tree)$`)],
   ["GET", new RegExp(`^/api/agents/${AGENT}/code/patch\\?path=[A-Za-z0-9%+._~-]+$`)],
+  ["GET", new RegExp(`^/api/projects/${PROJECT}/chats$`)],
+  ["GET", new RegExp(`^/api/projects/${PROJECT}/chats/${AGENT}/record(\\?before=\\d+)?$`)],
+  ["GET", new RegExp(`^/api/projects/${PROJECT}/chats/${AGENT}/checklists$`)],
 ];
 
 function agentPath(agentId: string, action: string): string {

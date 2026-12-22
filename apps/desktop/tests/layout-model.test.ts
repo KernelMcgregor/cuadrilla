@@ -45,6 +45,13 @@ describe("parseLayout", () => {
     (stored) => expect(parseLayout(stored)).toEqual(DEFAULT_LAYOUT),
   );
 
+  it("opens the Chat tab for the Session tab it replaced", () => {
+    expect(parseLayout({ ...showTab(DEFAULT_LAYOUT, "plan"), tab: "session" })).toEqual(
+      DEFAULT_LAYOUT,
+    );
+    expect(DEFAULT_LAYOUT.tab).toBe("chat");
+  });
+
   it("replaces only the damaged parts", () => {
     expect(parseLayout({ version: 2, view: "gone", tab: "plan", sidebar: "wide" })).toEqual({
       ...DEFAULT_LAYOUT,

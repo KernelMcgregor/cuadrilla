@@ -8,7 +8,7 @@ export const VIEW_IDS = ["chats", "source", "issues", "memory", "workflows", "us
 export type ViewId = (typeof VIEW_IDS)[number];
 
 /** The tabs of the Chats view, in their order. */
-export const TAB_IDS = ["session", "terminal", "preview", "plan", "pr"] as const;
+export const TAB_IDS = ["chat", "terminal", "preview", "plan", "pr"] as const;
 
 export type TabId = (typeof TAB_IDS)[number];
 
@@ -24,7 +24,7 @@ export interface Layout {
 export const MIN_WIDTH = 180;
 export const MAX_WIDTH = 640;
 
-export const DEFAULT_LAYOUT: Layout = { version: 2, view: "chats", tab: "session", sidebar: 300 };
+export const DEFAULT_LAYOUT: Layout = { version: 2, view: "chats", tab: "chat", sidebar: 300 };
 
 const clampWidth = (px: number) => Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.round(px)));
 
@@ -50,7 +50,8 @@ export function parseLayout(value: unknown): Layout {
   return {
     version: 2,
     view: VIEW_IDS.find((id) => id === view) ?? DEFAULT_LAYOUT.view,
-    tab: TAB_IDS.find((id) => id === tab) ?? DEFAULT_LAYOUT.tab,
+    // The Chat tab was the Session tab.
+    tab: TAB_IDS.find((id) => id === (tab === "session" ? "chat" : tab)) ?? DEFAULT_LAYOUT.tab,
     sidebar:
       typeof sidebar === "number" && Number.isFinite(sidebar)
         ? clampWidth(sidebar)

@@ -333,7 +333,7 @@ describe("selecting an element", () => {
     expect(selectButton().getAttribute("aria-pressed")).toBe("false");
     expect(takeOffered("w-3f2a")).toEqual([{ kind: "element", ...ELEMENT }]);
     expect(selectedAgent()).toBe("w-3f2a");
-    expect(revealed).toEqual(["session"]);
+    expect(revealed).toEqual(["chat"]);
   });
 
   it("offers it to the agent of the tab's worktree when you opened the tab", async () => {
@@ -343,7 +343,7 @@ describe("selecting an element", () => {
     // The lead, not the worker that shares its worktree.
     expect(takeOffered("lead-1a2b")).toHaveLength(1);
     expect(selectedAgent()).toBe("lead-1a2b");
-    expect(revealed).toEqual(["session"]);
+    expect(revealed).toEqual(["chat"]);
   });
 
   it("stops pointing when clicked again, and offers nothing", async () => {

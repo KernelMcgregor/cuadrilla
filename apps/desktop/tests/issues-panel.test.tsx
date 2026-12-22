@@ -154,7 +154,7 @@ describe("IssuesPanel", () => {
     const stop = onSelectAgent((id) => selected.push(id));
     await userEvent.click(await screen.findByRole("button", { name: "Open issue-12's session" }));
     expect(selected).toEqual(["issue-12-1a2b"]);
-    expect(reveal).toHaveBeenCalledWith("session");
+    expect(reveal).toHaveBeenCalledWith("chat");
     stop();
   });
 

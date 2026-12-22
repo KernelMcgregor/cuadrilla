@@ -292,7 +292,7 @@ function IssueItem({
   const { issue, task, pull } = row;
   const open = (agent: AgentView) => {
     selectAgent(agent.id);
-    reveal("session");
+    reveal("chat");
   };
   return (
     <li className="issue" aria-label={`${issueLabel(issue.key)} ${issue.title}`}>

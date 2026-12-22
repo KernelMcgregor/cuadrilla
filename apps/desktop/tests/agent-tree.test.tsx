@@ -161,10 +161,10 @@ describe("TasksPanel", () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "tests" }));
     await user.click(screen.getByRole("button", { name: "Actions for fix-login" }));
-    await user.click(screen.getByRole("menuitem", { name: "Open session" }));
+    await user.click(screen.getByRole("menuitem", { name: "Open chat" }));
     stop();
     expect(opened).toEqual(["w-3f2a", "lead-1a2b"]);
-    expect(reveal.mock.calls).toEqual([["session"], ["session"]]);
+    expect(reveal.mock.calls).toEqual([["chat"], ["chat"]]);
   });
 
   it("stops and compacts an agent", async () => {

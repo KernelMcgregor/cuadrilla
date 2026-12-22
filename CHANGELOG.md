@@ -9,6 +9,14 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
+- The desktop app's Chat tab, in place of the Session tab: the chat as a conversation, your
+  messages and its lead's replies, with its whole team's work in it. A file an agent edits shows
+  as a card with its changed lines, the commands it runs fold to one line (a failure opens by
+  itself), and team messages and other tool uses are quiet lines. A live line says what each
+  agent does now, and Progress beside it shows each agent's checklist. Showing picks everyone or
+  one agent; Stop stops the chat's agents at work
+  ([apps/desktop](apps/desktop/README.md#the-chat-tab)).
+
 - Memory learned from your corrections: when you correct an agent the same way twice in a project
   ("no, use pnpm"), a memory card suggests remembering it, with your words as evidence. Keep it
   for this project, in `.knowledge/learned/`, or for all your projects; nothing is saved without
