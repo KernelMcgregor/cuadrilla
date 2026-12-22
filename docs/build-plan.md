@@ -54,7 +54,7 @@ Folder, the Cursor and Gemini CLI providers, OpenCode's models, and the full rec
 chat. A wave starts when the one before it has merged; issues in a wave run in parallel.
 
 1. **Wave 16, names and design.** The rename to cuadrilla; the reviewed design in the docs (spec
-   items 15 to 22, ADR 0015, this plan); the approved mockup exported to `docs/design/`; the
+   items 15 to 23, ADR 0015, this plan); the approved mockup exported to `docs/design/`; the
    design system from it (tokens, a graphite accent with any colour allowed, light, dark or
    system, density and text size).
 2. **Wave 17, the shell and the service behind the screens.** The new shell (top bar, left bar,

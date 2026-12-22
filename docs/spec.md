@@ -35,7 +35,7 @@ version of the product. The detailed plan is the
 12. **Token spend you can see**, in a token ledger. Each task carries a cost estimate its lead
     records after sizing it; the ledger flags a task that spends past it
     ([ADR 0008](adr/0008-task-estimate.md)). The ledger keeps you in control of spend; it is not
-    a target to beat.
+    a target to beat. In the window it lives in the Usage view (item 22).
 13. **A window is a folder; a chat is a task** ([ADR 0013](adr/0013-folder-window-chat-task.md)).
     You open a folder, as in VS Code, and cuadrilla reads its git repository if it has one. A
     message in the folder's message bar starts a chat: a lead and its team in their own worktree.
@@ -71,8 +71,9 @@ version of the product. The detailed plan is the
 21. **Memory learned from your corrections.** The same correction twice suggests a memory, with
     your words as evidence, for this project or all projects; nothing is saved without your OK.
 22. **Usage and Settings.** Spend, limits and budgets have their own Usage view; Settings is a
-    window over the app, with project settings shown apart from yours. Merging without you is a
-    project permission, off by default and never into a protected branch.
+    window over the app, with project settings shown apart from yours.
+23. **Merging without you is a permission** a project turns on: off by default, and never into a
+    protected branch.
 
 ## Principles
 
