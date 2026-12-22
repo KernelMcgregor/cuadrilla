@@ -268,6 +268,8 @@ def system_prompt(
             f"You work on branch `{agent.branch}` in your own git worktree, "
             f"based on `{agent.base_ref}`. Never switch branches."
         )
+    elif agent.base_ref and project and project.git:
+        context.append(f"Your task's worktrees start from branch `{agent.base_ref}`.")
     credit = roles.attribution(
         getattr(providers.PROVIDERS.get(agent.provider), "credit", None), bot_coauthor=bot_coauthor
     )

@@ -9,19 +9,20 @@ import { flushSync } from "react-dom";
 import type { Folder } from "../../main/folders";
 import type { PreviewTab } from "../../main/previews";
 import { ChatList } from "../chats/ChatList";
+import { NewChat } from "../chats/NewChat";
+import { closeNewChat, openNewChat, useNewChat } from "../chats/newChatStore";
 import { Button, IconButton } from "../design/Button";
 import { Icon } from "../design/Icon";
 import { Tab, Tabs } from "../design/Tabs";
 import { Beside, targetTitle } from "../palette/Beside";
 import { FileView } from "../palette/FileView";
-import { isPaletteKey } from "../palette/keys";
+import { isNewChatKey, isPaletteKey } from "../palette/keys";
 import { Palette } from "../palette/Palette";
 import type { Item, Target } from "../palette/search";
 import { previewShown } from "../preview/shown";
 import { usePreviewTabs } from "../preview/usePreviewTabs";
 import { selectAgent, useSelectedAgent } from "../session/selection";
 import { SECTION_TITLES, SettingsDialog, type SectionTitle } from "../settings/SettingsDialog";
-import { NewTaskDialog } from "../tasks/NewTaskDialog";
 import type { LiveState } from "../tasks/state";
 import { TasksPanel } from "../tasks/TasksPanel";
 import { useLiveState } from "../tasks/useLiveState";
@@ -42,15 +43,22 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
   const { state, running, starts } = useLiveState();
   const previews = usePreviewTabs();
   const [settings, setSettings] = useState<SectionTitle | null>(null);
-  const [creating, setCreating] = useState(false);
   const [palette, setPalette] = usePalette();
   const [file, setFile] = useState<string | null>(null);
   const [opened, setOpened] = useState<Opened>({});
   const [beside, setBeside] = useState<Target | null>(null);
   const [drafts] = useState(() => new Map<string, unknown>());
-  const reveal = (tab: TabId) => update((current) => showTab(current, tab));
+  const reveal = (tab: TabId) => {
+    closeNewChat();
+    update((current) => showTab(current, tab));
+  };
   const agents = useTeam(useSelectedAgent(), state, starts)?.team.length ?? 0;
   const tabs = tabsThatApply(state, previews, file, agents);
+  const newChat = () => {
+    openNewChat();
+    update((current) => showView(current, "chats"));
+  };
+  useNewChatKey(newChat);
 
   function openTarget(target: Target) {
     switch (target.kind) {
@@ -77,7 +85,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
     action: { kind: "command", run },
   });
   const commands = (): Item[] => [
-    ...(running && state !== null ? [command("New chat…", "add", () => setCreating(true))] : []),
+    ...(running && state !== null ? [command("New chat…", "add", newChat)] : []),
     ...VIEW_IDS.map((id) =>
       command(`Go to ${VIEWS[id].title}`, VIEWS[id].icon, () =>
         update((current) => showView(current, id)),
@@ -120,11 +128,13 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
               </nav>
               {layout.view === "chats" && (
                 <Chats
+                  folder={folder.name}
                   layout={layout}
                   tabs={tabs}
                   file={file}
                   agents={agents}
                   onCloseFile={() => setFile(null)}
+                  onManageWorkflows={() => update((current) => showView(current, "workflows"))}
                   onTab={reveal}
                   onResize={(px) => update((current) => resize(current, px))}
                 />
@@ -142,9 +152,6 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
           {statusBar}
           {settings !== null && (
             <SettingsDialog section={settings} onClose={() => setSettings(null)} />
-          )}
-          {creating && state !== null && (
-            <NewTaskDialog state={state} starts={starts} onClose={() => setCreating(false)} />
           )}
           {palette && layout !== null && (
             <Palette
@@ -164,6 +171,24 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
       </RevealContext.Provider>
     </DraftsContext.Provider>
   );
+}
+
+/** ⌘N opens New chat, whether the page hears it or the menu does. Not over a dialog. */
+function useNewChatKey(open: () => void) {
+  useEffect(() => {
+    const fromKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || !isNewChatKey(event)) return;
+      if (document.querySelector('[aria-modal="true"]') !== null) return;
+      event.preventDefault();
+      open();
+    };
+    window.addEventListener("keydown", fromKey);
+    const stopMenu = window.openfleet.folder.onNewChat(open);
+    return () => {
+      window.removeEventListener("keydown", fromKey);
+      stopMenu();
+    };
+  });
 }
 
 /** Whether the palette is open: ⌘K opens and closes it, whether the page hears it or the menu
@@ -215,14 +240,18 @@ const withoutGit = (state: LiveState | null) =>
 
 /** The Chats view: the chats and their agents in the sidebar, and the tabs. */
 function Chats({
+  folder,
   layout,
   tabs,
   file,
   agents,
   onCloseFile,
+  onManageWorkflows,
   onTab,
   onResize,
 }: {
+  /** The folder's name. */
+  folder: string;
   layout: Layout;
   tabs: TabId[];
   /** The file in the File tab. */
@@ -230,11 +259,13 @@ function Chats({
   /** How many the open chat has. */
   agents: number;
   onCloseFile(): void;
+  onManageWorkflows(): void;
   onTab(tab: TabId): void;
   onResize(px: number): void;
 }) {
   // The saved tab stays saved while it doesn't apply: it comes back with what it shows.
   const active = tabs.includes(layout.tab) ? layout.tab : tabs[0];
+  const newChat = useNewChat() !== null;
 
   return (
     <>
@@ -243,33 +274,43 @@ function Chats({
         <Agents />
       </section>
       <Splitter width={layout.sidebar} onResize={onResize} />
-      <main className="main">
-        <Tabs label="Chat tabs">
-          {tabs.map((id) => (
-            <Tab
-              key={id}
-              id={`tab-${id}`}
-              selected={id === active}
-              aria-controls="chat-panel"
-              onClick={() => onTab(id)}
-            >
-              {tabTitle(id, file)}
-              {id === "team" && <span className="count"> {agents}</span>}
-            </Tab>
-          ))}
-          {file !== null && (
-            <IconButton icon="close" label={`Close ${tabTitle("file", file)}`} onClick={onCloseFile} />
-          )}
-        </Tabs>
-        <div
-          className="tabpanel"
-          role="tabpanel"
-          id="chat-panel"
-          aria-label={tabTitle(active, file)}
-        >
-          {active !== "file" ? TABS[active].body : file !== null && <FileView path={file} />}
-        </div>
-      </main>
+      {newChat ? (
+        <main className="main" aria-label="New chat">
+          <NewChat folder={folder} onManageWorkflows={onManageWorkflows} />
+        </main>
+      ) : (
+        <main className="main">
+          <Tabs label="Chat tabs">
+            {tabs.map((id) => (
+              <Tab
+                key={id}
+                id={`tab-${id}`}
+                selected={id === active}
+                aria-controls="chat-panel"
+                onClick={() => onTab(id)}
+              >
+                {tabTitle(id, file)}
+                {id === "team" && <span className="count"> {agents}</span>}
+              </Tab>
+            ))}
+            {file !== null && (
+              <IconButton
+                icon="close"
+                label={`Close ${tabTitle("file", file)}`}
+                onClick={onCloseFile}
+              />
+            )}
+          </Tabs>
+          <div
+            className="tabpanel"
+            role="tabpanel"
+            id="chat-panel"
+            aria-label={tabTitle(active, file)}
+          >
+            {active !== "file" ? TABS[active].body : file !== null && <FileView path={file} />}
+          </div>
+        </main>
+      )}
     </>
   );
 }
