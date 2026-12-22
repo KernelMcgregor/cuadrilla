@@ -68,6 +68,11 @@ class ModelCatalog:
                 owner._models, owner.models_note = self.lookup()
             return owner._models
 
+    def forget(self, owner: Any) -> None:
+        """Look `owner`'s list up again when it is next asked for, however old it is."""
+        with self._lock:
+            owner._models = None
+
 
 class JsonLines:
     """Reads a CLI's output of one JSON object per line: a line that is no JSON object

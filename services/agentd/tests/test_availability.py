@@ -422,8 +422,8 @@ def test_a_provider_without_the_new_attributes_still_lists(orch: Orchestrator) -
         "attribution": False,
     }
     assert entry["models"] == [
-        {"value": "fake-small", "label": "fake-small"},
-        {"value": "fake-large", "label": "fake-large"},
+        {"value": "fake-small", "label": "fake-small", "vendor": None},
+        {"value": "fake-large", "label": "fake-large", "vendor": None},
     ]
 
 
@@ -442,8 +442,8 @@ def test_the_listing_follows_the_contract(orch: Orchestrator) -> None:
     }
     assert claude["features"]["cost"] is True and claude["features"]["compaction_instructions"]
     assert codex_entry["models"] == [
-        {"value": "gpt-test-codex", "label": "gpt-test-codex"},
-        {"value": "gpt-test-mini", "label": "gpt-test-mini"},
+        {"value": "gpt-test-codex", "label": "gpt-test-codex", "vendor": "openai"},
+        {"value": "gpt-test-mini", "label": "gpt-test-mini", "vendor": "openai"},
     ]
     assert (codex_entry["status"], codex_entry["version"], codex_entry["reason"]) == (
         "available",
@@ -604,7 +604,7 @@ def test_state_never_waits_for_a_model_list(
     assert {"name", "efforts", "models"} <= set(first[0])  # what the page reads today
     until(lambda: availability._refresher is None or not availability._refresher.is_alive())
     fake = next(e for e in client.get("/api/state").json()["providers"] if e["name"] == "fake")
-    assert fake["models"] == [{"value": "fake-small", "label": "fake-small"}]
+    assert fake["models"] == [{"value": "fake-small", "label": "fake-small", "vendor": None}]
 
 
 def test_the_providers_endpoint_waits_and_refreshes(
@@ -620,6 +620,72 @@ def test_the_providers_endpoint_waits_and_refreshes(
     assert calls.count("claude") == 2
     assert [e["name"] for e in listed][:2] == ["claude", "codex"]
     assert listed[0]["status"] == "available" and listed[0]["checked_at"]
+
+
+def test_the_models_endpoint_is_one_list_of_every_usable_provider(
+    orch: Orchestrator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    counting_probe(monkeypatch, {"claude": "not_logged_in"})
+    monkeypatch.setattr(
+        providers.opencode, "request_model_list", lambda: "deepseek/deepseek-chat\nxai/grok-4\n"
+    )
+    client = TestClient(app, base_url="http://localhost")
+
+    reply = client.get("/api/models").json()
+
+    assert all(set(m) == {"provider", "value", "label", "vendor"} for m in reply["models"])
+    assert [m for m in reply["models"] if m["provider"] == "opencode"] == [
+        {
+            "provider": "opencode",
+            "value": "deepseek/deepseek-chat",
+            "label": "deepseek/deepseek-chat",
+            "vendor": "deepseek",
+        },
+        {"provider": "opencode", "value": "xai/grok-4", "label": "xai/grok-4", "vendor": "xai"},
+    ]
+    vendors = {(m["provider"], m["vendor"]) for m in reply["models"]}
+    assert ("codex", "openai") in vendors and ("cursor", None) in vendors
+    # Registry order, and nothing of a provider that cannot be started.
+    assert list(dict.fromkeys(m["provider"] for m in reply["models"])) == [
+        name for name in providers.PROVIDERS if name != "claude"
+    ]
+    assert reply["notes"] == {}
+
+
+def test_the_models_endpoint_passes_on_the_notes(
+    orch: Orchestrator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def missing() -> str:
+        raise FileNotFoundError("claude")
+
+    monkeypatch.setattr(providers.claude, "request_model_list", missing)
+
+    reply = TestClient(app, base_url="http://localhost").get("/api/models").json()
+
+    assert reply["notes"] == {"claude": providers.claude.UNAVAILABLE_NOTE}
+    assert reply["models"][0] == {
+        "provider": "claude",
+        "value": "fable",
+        "label": "fable",
+        "vendor": "anthropic",
+    }
+
+
+def test_a_refresh_finds_a_provider_connected_in_opencode_since(
+    orch: Orchestrator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    listed = "opencode/big-pickle\n"
+    monkeypatch.setattr(providers.opencode, "request_model_list", lambda: listed)
+    client = TestClient(app, base_url="http://localhost")
+
+    def vendors(path: str) -> list[str]:
+        models = client.get(path).json()["models"]
+        return [m["vendor"] for m in models if m["provider"] == "opencode"]
+
+    assert vendors("/api/models") == ["opencode"]
+    listed += "deepseek/deepseek-chat\n"
+    assert vendors("/api/models") == ["opencode"]  # kept until asked to check again
+    assert vendors("/api/models?refresh=1") == ["opencode", "deepseek"]
 
 
 def test_the_server_starts_checking_at_once(
@@ -753,7 +819,11 @@ def test_the_providers_command_prints_json(
     listed = json.loads(result.output)  # the whole output: no advice line
     assert [e["name"] for e in listed][:2] == ["claude", "codex"]
     assert all(set(entry) == CONTRACT for entry in listed)
-    assert listed[1]["models"][0] == {"value": "gpt-test-codex", "label": "gpt-test-codex"}
+    assert listed[1]["models"][0] == {
+        "value": "gpt-test-codex",
+        "label": "gpt-test-codex",
+        "vendor": "openai",
+    }
 
 
 # -- starting a CLI ---------------------------------------------------------------------------

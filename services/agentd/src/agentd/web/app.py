@@ -216,8 +216,17 @@ def state(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
 def list_providers(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
     """The supported harnesses with their availability, checked now when `?refresh=1` (or
     when the last check is old); waits for the check."""
-    refresh = request.query_params.get("refresh") in ("1", "true")
-    return {"providers": orch.provider_list(refresh=refresh)}
+    return {"providers": orch.provider_list(refresh=_refresh_asked(request))}
+
+
+def list_models(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """The models of every usable provider as one list, each with its provider and vendor;
+    the CLIs are asked again when `?refresh=1`. Waits for the check."""
+    return orch.model_list(refresh=_refresh_asked(request))
+
+
+def _refresh_asked(request: Request) -> bool:
+    return request.query_params.get("refresh") in ("1", "true")
 
 
 def events(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
@@ -696,6 +705,7 @@ app = Starlette(
         Route("/api/state", api(state)),
         Route("/api/live", live_state),
         Route("/api/providers", api(list_providers)),
+        Route("/api/models", api(list_models)),
         Route("/api/browse", api(browse)),
         Mount("/static", NoCacheStatic(directory=Path(__file__).parent / "static")),
         Route("/api/agents/{agent_id}/events", api(events)),

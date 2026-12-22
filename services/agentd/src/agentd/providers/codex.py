@@ -90,6 +90,7 @@ class CodexProvider:
     cache_effect = {"model": "restarts", "effort": "keeps"}
     config_env = ("CODEX_HOME",)
 
+    model_vendor = "openai"
     # An empty list (the CLI missing or failing) is asked for again.
     catalog = kit.ModelCatalog(_lookup_models, retry_when=lambda models, note: not models)
 

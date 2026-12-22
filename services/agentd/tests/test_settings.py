@@ -106,8 +106,8 @@ def test_settings_over_the_api_and_cleared_values_are_dropped(
     fake = next(p for p in state["providers"] if p["name"] == "fake")
     assert fake["efforts"] == ["low", "high"] and fake["models_note"] is None
     assert fake["models"] == [
-        {"value": "fake-small", "label": "fake-small"},
-        {"value": "fake-large", "label": "fake-large"},
+        {"value": "fake-small", "label": "fake-small", "vendor": None},
+        {"value": "fake-large", "label": "fake-large", "vendor": None},
     ]
 
 
@@ -122,14 +122,20 @@ def test_state_lists_each_providers_models_as_values_and_labels(
     client.get("/api/providers")  # waits for the check; /api/state never does
     listed = {p["name"]: p for p in client.get("/api/state").json()["providers"]}
 
-    assert listed["codex"]["models"] == [{"value": "gpt-x", "label": "gpt-x"}]
+    assert listed["codex"]["models"] == [{"value": "gpt-x", "label": "gpt-x", "vendor": "openai"}]
     assert listed["claude"]["models_note"] is None
-    assert {"value": "claude-mythos-5-1", "label": "Mythos 5.1"} in listed["claude"]["models"]
+    mythos = {"value": "claude-mythos-5-1", "label": "Mythos 5.1", "vendor": "anthropic"}
+    assert mythos in listed["claude"]["models"]
     assert listed["claude"]["models"][0] == {
         "value": "default",
         "label": "Claude Code default (now claude-mythos-5-2)",
+        "vendor": "anthropic",
     }
-    assert listed["fake"]["models"][0] == {"value": "fake-small", "label": "fake-small"}
+    assert listed["fake"]["models"][0] == {
+        "value": "fake-small",
+        "label": "fake-small",
+        "vendor": None,
+    }
 
 
 def test_state_says_when_the_claude_list_is_the_fallback(
@@ -146,7 +152,11 @@ def test_state_says_when_the_claude_list_is_the_fallback(
     listed = {p["name"]: p for p in client.get("/api/providers").json()["providers"]}
 
     assert listed["claude"]["models_note"] == "model list unavailable: showing aliases"
-    assert listed["claude"]["models"][0] == {"value": "fable", "label": "fable"}
+    assert listed["claude"]["models"][0] == {
+        "value": "fable",
+        "label": "fable",
+        "vendor": "anthropic",
+    }
 
 
 def test_providers_pass_model_and_effort_to_their_cli(tmp_path: Path) -> None:
