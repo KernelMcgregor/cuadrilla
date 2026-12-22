@@ -6,7 +6,8 @@
 import { useEffect, useId, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import { Dictation } from "../dictation/Dictation";
-import { Menu } from "../Menu";
+import { Button, IconButton } from "../design/Button";
+import { Menu } from "../design/Menu";
 import { terminalSelection } from "../terminal/selection";
 import { hunks, label, withAttachments, type Attachment, type Hunk } from "./attachments";
 import { onOffered, takeOffered } from "./offered";
@@ -118,14 +119,11 @@ export function Composer({
           {attachments.map((attachment, index) => (
             <li key={index} className="chip" data-kind={attachment.kind}>
               {label(attachment)}
-              <button
-                type="button"
-                className="icon"
-                aria-label={`Remove ${label(attachment)}`}
+              <IconButton
+                icon="close"
+                label={`Remove ${label(attachment)}`}
                 onClick={() => setAttachments((now) => now.filter((_, at) => at !== index))}
-              >
-                ×
-              </button>
+              />
             </li>
           ))}
         </ul>
@@ -170,9 +168,9 @@ export function Composer({
         >
           Queue
         </button>
-        <button type="submit" disabled={empty || busy || dictating}>
+        <Button variant="primary" type="submit" disabled={empty || busy || dictating}>
           Send now
-        </button>
+        </Button>
       </div>
     </form>
   );

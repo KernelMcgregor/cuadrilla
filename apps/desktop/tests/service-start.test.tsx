@@ -111,6 +111,7 @@ beforeEach(() => {
         return () => listeners.delete(callback);
       },
     },
+    appearance: { load: async () => null, save: async () => {}, onChanged: () => () => {} },
     layout: { load: async () => null, save: async () => {} },
     agentd: {
       watchEvents: () => () => {},

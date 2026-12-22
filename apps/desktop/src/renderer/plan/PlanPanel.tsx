@@ -5,6 +5,8 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { Button, IconButton } from "../design/Button";
+import { Segmented } from "../design/Segmented";
 import { Dictation } from "../dictation/Dictation";
 import { answerPath } from "../inbox/inbox";
 import { useLiveState } from "../tasks/useLiveState";
@@ -136,21 +138,17 @@ function Review({ id }: { id: number }) {
       <header>
         <h2>{titleOf(version ? version.heading : view.heading, version ? version.n : view.n)}</h2>
         {view.versions.length > 1 && (
-          <div className="versions" role="group" aria-label="Versions">
-            {view.versions.map((each) => (
-              <button
-                key={each.n}
-                type="button"
-                aria-pressed={each.n === (shown ?? view.n)}
-                onClick={() => {
-                  setShown(each.n);
-                  setEditing(false);
-                }}
-              >
-                {each.n === view.n ? `Plan ${each.n} (under review)` : `Plan ${each.n}`}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            label="Versions"
+            options={view.versions.map(
+              ({ n }) => [n, n === view.n ? `Plan ${n} (under review)` : `Plan ${n}`] as const,
+            )}
+            value={shown ?? view.n}
+            onChange={(n) => {
+              setShown(n);
+              setEditing(false);
+            }}
+          />
         )}
       </header>
       {!current && <p className="note">An earlier version, read only.</p>}
@@ -185,18 +183,16 @@ function Review({ id }: { id: number }) {
                 <div className="plan-line">
                   <Line line={line} />
                   {canComment && (
-                    <button
-                      type="button"
+                    <IconButton
+                      icon="add"
                       className="comment-button"
-                      aria-label={`Comment on line ${line.at + 1}`}
+                      label={`Comment on line ${line.at + 1}`}
                       title="Comment on this line"
                       onClick={() => {
                         if (!comments.has(line.at)) setComment(line.at, "");
                         setOpen(line.at);
                       }}
-                    >
-                      +
-                    </button>
+                    />
                   )}
                 </div>
                 {comment !== undefined && (
@@ -254,14 +250,14 @@ function Review({ id }: { id: number }) {
             </button>
           )}
           <span className="spacer" />
-          <button
-            type="button"
+          <Button
+            variant="primary"
             onClick={() => void answer(APPROVE)}
             disabled={sending || edited || commented}
             title={commented || edited ? "Approve takes no comments or edits" : undefined}
           >
             {APPROVE}
-          </button>
+          </Button>
           <button
             type="button"
             onClick={() => void answer(APPROVE_EDITED, draft)}

@@ -61,6 +61,7 @@ beforeEach(() => {
       },
       open: vi.fn(async () => {}),
     },
+    appearance: { load: async () => null, save: async () => {}, onChanged: () => () => {} },
     layout: {
       load: vi.fn(async () => stored),
       save: vi.fn(async (repo: string, layout: unknown) => {

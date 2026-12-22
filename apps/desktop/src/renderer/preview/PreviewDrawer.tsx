@@ -5,6 +5,8 @@
 import { useEffect, useState } from "react";
 
 import type { PreviewLog } from "../../main/previewLog";
+import { Button } from "../design/Button";
+import { Tab, Tabs } from "../design/Tabs";
 
 type View = "console" | "network";
 
@@ -47,29 +49,28 @@ export function PreviewDrawer({ tab }: { tab: string }) {
   return (
     <section className="preview-drawer" data-open={open !== null} aria-label="Console and network">
       <div className="preview-drawer-bar">
-        <div role="tablist" aria-label="Drawer">
+        <Tabs label="Drawer">
           {views.map(([view, name, count]) => (
-            <button
+            <Tab
               key={view}
-              type="button"
-              role="tab"
               id={`preview-drawer-${view}`}
-              aria-selected={open === view}
+              selected={open === view}
+              // With no view open none is selected, and each is reached by Tab.
+              tabIndex={open === null || open === view ? 0 : -1}
               onClick={() => toggle(view)}
             >
               {`${name} (${count})`}
-            </button>
+            </Tab>
           ))}
-        </div>
+        </Tabs>
         {open !== null && (
-          <button
-            type="button"
-            className="icon"
+          <Button
+            variant="ghost"
             aria-label="Clear the log"
             onClick={() => preview.clearLog(tab).catch(() => {})}
           >
             Clear
-          </button>
+          </Button>
         )}
       </div>
       {open !== null && (

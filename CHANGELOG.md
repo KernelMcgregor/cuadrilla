@@ -9,6 +9,11 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 ### Added
 
+- The desktop app has a designed look, light and dark, and you choose how it appears: the palette
+  button in the top bar sets the theme (or follows the system), the accent (graphite, or any
+  colour), the density and the text size
+  ([the app's README](https://github.com/KernelMcgregor/openfleet/blob/main/apps/desktop/README.md#appearance)).
+
 - Grok Build (`grok`) is the seventh supported harness: the CLI of Cursor's successor runs an
   agent's turns headless and resumes its session, with its cost when xAI reports one.
   `cuadrilla providers` checks its version and whether a login is there. The `cursor` provider

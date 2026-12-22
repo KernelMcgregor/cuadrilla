@@ -6,6 +6,7 @@
 
 import { useState } from "react";
 
+import { Button } from "../design/Button";
 import { Dictation } from "../dictation/Dictation";
 import { useReveal } from "../layout/reveal";
 import { selectPlan } from "../plan/selection";
@@ -174,9 +175,9 @@ function Questions({ decision, busy, send }: Answering) {
         );
       })}
       {error !== null && <p className="error">{error}</p>}
-      <button type="submit" disabled={busy || dictating}>
+      <Button variant="primary" type="submit" disabled={busy || dictating}>
         Send
-      </button>
+      </Button>
     </form>
   );
 }
@@ -218,15 +219,15 @@ function Plan({ decision }: { decision: DecisionView }) {
     <>
       <p className="body">{decision.question}</p>
       <div className="options">
-        <button
-          type="button"
+        <Button
+          variant="primary"
           onClick={() => {
             selectPlan(decision.id);
             reveal("plan");
           }}
         >
           Review plan
-        </button>
+        </Button>
       </div>
     </>
   );

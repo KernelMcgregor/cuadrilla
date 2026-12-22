@@ -246,6 +246,16 @@ async function main(): Promise<void> {
     if (typeof repo !== "string") throw new Error("layout:save needs a repo");
     return layouts.save(repo, layout);
   });
+  // How the app looks is one setting for every folder. The other windows follow a change at once;
+  // the one that made it already shows it, and may be past it (a slider being dragged).
+  const appearance = new LayoutStore(home, "appearance");
+  ipcMain.handle("appearance:load", () => appearance.load("user"));
+  ipcMain.handle("appearance:save", (event, value: unknown) => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (window.webContents !== event.sender) window.webContents.send("appearance:changed", value);
+    }
+    return appearance.save("user", value);
+  });
   // agentd's routes for the renderer, which can't reach it (see agentd.ts). A failure comes
   // back as a value: an error thrown here reaches the renderer wrapped in Electron's words.
   const agentd = new AgentdClient(agentdDeps, supervisor.url);

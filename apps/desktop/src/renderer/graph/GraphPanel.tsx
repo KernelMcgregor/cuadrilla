@@ -9,10 +9,12 @@ import { useEffect, useMemo, useState } from "react";
 
 import type { PullsResult, PullSummary } from "../../main/forge";
 import type { GitGraph } from "../../main/git";
+import { useDark } from "../design/appearance";
+import { Dot, type Tone } from "../design/Badge";
 import { useReveal } from "../layout/reveal";
 import { selectAgent } from "../session/selection";
 import type { AgentView } from "../tasks/state";
-import { statusOf } from "../tasks/tree";
+import { statusOf, statusTone } from "../tasks/tree";
 import { useLiveState } from "../tasks/useLiveState";
 import { type BranchRow, branchRows, headsByCommit, toEntries } from "./overlay";
 
@@ -23,10 +25,6 @@ interface Read {
 }
 
 const UNREAD: Read = { graph: null, error: null };
-
-const prefersDark = () =>
-  typeof window.matchMedia === "function" &&
-  window.matchMedia("(prefers-color-scheme: dark)").matches;
 
 export function GraphPanel() {
   const { state, running } = useLiveState();
@@ -130,6 +128,7 @@ function Graph({
   archived: string[];
   pulls: PullSummary[];
 }) {
+  const dark = useDark();
   const reveal = useReveal();
   const rows = branchRows(graph, agents, archived);
   const heads = headsByCommit(rows);
@@ -154,7 +153,11 @@ function Graph({
               title={`${agent.name} (${agent.role}, ${statusOf(agent)})`}
               onClick={() => open(agent)}
             >
-              <span className="dot" data-testid="status" data-status={statusOf(agent)} />
+              <Dot
+                tone={statusTone(agent)}
+                data-testid="status"
+                data-status={statusOf(agent)}
+              />
               {agent.name}
             </button>
           ))}
@@ -190,7 +193,7 @@ function Graph({
         <GitLog
           entries={entries}
           currentBranch={graph.currentBranch}
-          theme={prefersDark() ? "dark" : "light"}
+          theme={dark ? "dark" : "light"}
         >
           <GitLog.GraphHTMLGrid />
           <GitLog.Table row={row} />
@@ -207,6 +210,14 @@ export const CHECKS: Record<PullSummary["checks"], string> = {
   none: "No checks",
   unknown: "Checks unknown",
 };
+
+export const CHECKS_TONE = {
+  passed: "passed",
+  failed: "failed",
+  pending: "waiting",
+  none: undefined,
+  unknown: undefined,
+} as const satisfies Record<PullSummary["checks"], Tone | undefined>;
 
 function BranchItem({
   row,
@@ -238,7 +249,7 @@ function BranchItem({
           <span className="number" title={pull.title}>
             #{pull.number}
           </span>
-          <span className="checks" data-checks={pull.checks} title={CHECKS[pull.checks]} />
+          <Dot tone={CHECKS_TONE[pull.checks]} title={CHECKS[pull.checks]} />
           {pull.unresolved !== null && pull.unresolved > 0 && (
             <span className="unresolved">{pull.unresolved} unresolved</span>
           )}

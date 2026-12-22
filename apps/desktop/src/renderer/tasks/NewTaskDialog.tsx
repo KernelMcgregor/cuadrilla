@@ -3,10 +3,13 @@
 // workflow or one the user picks. The task can be dictated. A task from an issue starts through
 // the main process, which checks the issue against the repo's rules first (src/main/assign.ts).
 
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import type { IssueDetail } from "../../main/assign";
 import { issueLabel } from "../../main/issueRules";
+import { Button } from "../design/Button";
+import { Dialog } from "../design/Dialog";
+import { Field } from "../design/Field";
 import { Dictation } from "../dictation/Dictation";
 import { issueTask } from "../issues/task";
 import { asWorkflowList } from "../workflows/workflows";
@@ -46,7 +49,6 @@ export function NewTaskDialog({
   // While a dictation writes the task, it is read-only and can't be started.
   const [dictating, setDictating] = useState(false);
   const taskField = useRef<HTMLTextAreaElement>(null);
-  const dialog = useRef<HTMLDivElement>(null);
 
   useEffect(() => taskField.current?.focus(), []);
 
@@ -111,117 +113,84 @@ export function NewTaskDialog({
     if (!sending) onClose();
   };
 
-  // Escape closes; Tab and Shift+Tab go round the dialog's own fields, as in a modal.
-  function onKeyDown(event: KeyboardEvent) {
-    if (event.key === "Escape") return close();
-    if (event.key !== "Tab") return;
-    const fields = [
-      ...(dialog.current?.querySelectorAll<HTMLElement>("input, select, textarea, button") ?? []),
-    ].filter((field) => !(field as HTMLButtonElement).disabled);
-    if (fields.length === 0) return;
-    const first = fields[0];
-    const last = fields[fields.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  }
-
   const refusal = from?.issue.refusal ?? null;
   const ready = project !== "" && task.trim() !== "" && !sending && !dictating && refusal === null;
   return (
-    <div className="overlay">
-      <div
-        className="dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="new-task-title"
-        ref={dialog}
-        onKeyDown={onKeyDown}
-      >
-        <h2 id="new-task-title">New task</h2>
-        <form onSubmit={submit}>
-          {projects.length === 0 && (
-            <p className="placeholder">
-              Open a folder first: the task runs in a worktree of its repository.
-            </p>
-          )}
-          {from && (
-            <p className="from-issue">
-              From issue {issueLabel(from.issue.key)}: {from.issue.title}
-            </p>
-          )}
-          {refusal !== null && (
-            <p className="error" role="alert">
-              {refusal}
-            </p>
-          )}
-          <label>
-            Project
-            <select
-              value={project}
-              // An issue's task runs in the issue's project.
-              disabled={from !== undefined}
-              onChange={(event) => chooseProject(event.target.value)}
-            >
-              {projects.map((p) => (
-                <option key={p.name} value={p.name}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Task
-            <textarea
-              ref={taskField}
-              rows={5}
-              value={task}
-              readOnly={dictating}
-              placeholder="What should the team do?"
-              onChange={(event) => setTask(event.target.value)}
-            />
-          </label>
-          <Dictation value={task} onChange={setTask} onActive={setDictating} />
-          <label>
-            Workflow
-            <select value={workflow} onChange={(event) => setWorkflow(event.target.value)}>
-              <option value="">Project default</option>
-              {workflows.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Base branch
-            <input
-              value={base}
-              onChange={(event) => {
-                setBase(event.target.value);
-                setBaseEdited(true);
-              }}
-            />
-          </label>
-          {error !== null && (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          )}
-          <div className="buttons">
-            <button type="button" onClick={close} disabled={sending}>
-              Cancel
-            </button>
-            <button type="submit" disabled={!ready}>
-              Start task
-            </button>
-          </div>
-        </form>
+    <Dialog title="New task" onClose={close}>
+    <form className="new-task" onSubmit={submit}>
+      {projects.length === 0 && (
+        <p className="placeholder">
+          Open a folder first: the task runs in a worktree of its repository.
+        </p>
+      )}
+      {from && (
+        <p className="from-issue">
+          From issue {issueLabel(from.issue.key)}: {from.issue.title}
+        </p>
+      )}
+      {refusal !== null && (
+        <p className="error" role="alert">
+          {refusal}
+        </p>
+      )}
+      <Field label="Project">
+        <select
+          value={project}
+          // An issue's task runs in the issue's project.
+          disabled={from !== undefined}
+          onChange={(event) => chooseProject(event.target.value)}
+        >
+          {projects.map((p) => (
+            <option key={p.name} value={p.name}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label="Task">
+        <textarea
+          ref={taskField}
+          rows={5}
+          value={task}
+          readOnly={dictating}
+          placeholder="What should the team do?"
+          onChange={(event) => setTask(event.target.value)}
+        />
+      </Field>
+      <Dictation value={task} onChange={setTask} onActive={setDictating} />
+      <Field label="Workflow">
+        <select value={workflow} onChange={(event) => setWorkflow(event.target.value)}>
+          <option value="">Project default</option>
+          {workflows.map((name) => (
+            <option key={name} value={name}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label="Base branch">
+        <input
+          value={base}
+          onChange={(event) => {
+            setBase(event.target.value);
+            setBaseEdited(true);
+          }}
+        />
+      </Field>
+      {error !== null && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="buttons">
+        <button type="button" onClick={close} disabled={sending}>
+          Cancel
+        </button>
+        <Button variant="primary" type="submit" disabled={!ready}>
+          Start task
+        </Button>
       </div>
-    </div>
+    </form>
+    </Dialog>
   );
 }

@@ -4,6 +4,7 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { changeAppearance, DEFAULT_APPEARANCE } from "../src/renderer/design/appearance";
 import type { ServiceStatus } from "../src/main/service";
 import { RevealContext } from "../src/renderer/layout/reveal";
 import { TasksPanel } from "../src/renderer/tasks/TasksPanel";
@@ -23,6 +24,7 @@ const xterm = vi.hoisted(() => ({
     written: string[];
     typed: ((data: string) => void) | null;
     disposed: boolean;
+    options: { fontSize?: number };
     select: ((text: string) => void) | null;
   }[],
 }));
@@ -35,8 +37,10 @@ vi.mock("@xterm/xterm", () => ({
       written: [] as string[],
       typed: null as ((data: string) => void) | null,
       disposed: false,
+      options: {} as { fontSize?: number },
       select: null as ((text: string) => void) | null,
     };
+    options = this.record.options;
     selection = "";
     constructor() {
       xterm.instances.push(this.record);
@@ -91,6 +95,7 @@ function bridge(fake: ReturnType<typeof fakeTerminal>, state: unknown = null) {
     dictation: fakeDictation().api,
     service: { status: async () => RUNNING, onStatus: () => () => {} },
     layout: { load: async () => null, save: async () => {} },
+    appearance: { load: async () => null, save: async () => {}, onChanged: () => () => {} },
     agentd: {
       call: vi.fn(async () => ({})),
       current: async () => state,
@@ -159,6 +164,21 @@ describe("TerminalPanel", () => {
     act(() => xterm.instances[1].select!("x"));
     act(() => xterm.instances[1].select!(""));
     expect(terminalSelection("t-2")).toBe("");
+  });
+
+  it("follows a change of text size without losing the terminal", async () => {
+    // jsdom does not compute the root's size from the token.
+    const root = document.documentElement;
+    bridge(fakeTerminal([terminalInfo("t-1")]));
+    render(<TerminalPanel />);
+    await waitFor(() => expect(xterm.instances[0]?.options.fontSize).toBeTruthy());
+
+    root.style.fontSize = "15px";
+    act(() => changeAppearance({ textSize: 15 }));
+    expect(xterm.instances[0].options.fontSize).toBe(15);
+    expect(xterm.instances[0].disposed).toBe(false);
+    act(() => changeAppearance(DEFAULT_APPEARANCE));
+    root.style.fontSize = "";
   });
 
   it("switches terminals and closes one", async () => {

@@ -8,7 +8,9 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import type { PreviewTab } from "../../main/previews";
 import { useReveal } from "../layout/reveal";
-import { Menu, type MenuItem } from "../Menu";
+import { IconButton } from "../design/Button";
+import { Menu, type MenuItem } from "../design/Menu";
+import { Tab, Tabs } from "../design/Tabs";
 import { offerAttachment } from "../session/offered";
 import { selectAgent } from "../session/selection";
 import type { LiveState } from "../tasks/state";
@@ -188,13 +190,11 @@ export function PreviewPanel() {
 
   return (
     <div className="preview">
-      <div className="preview-tabs" role="tablist" aria-label="Preview tabs">
+      <Tabs className="preview-tabs" label="Preview tabs">
         {tabs.map((tab) => (
           <span key={tab.id} className="preview-tab" data-active={tab.active}>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab.active}
+            <Tab
+              selected={tab.active}
               title={
                 tab.owner === null ? tab.url : `${tab.url}, opened by ${agentName(tab.owner)}`
               }
@@ -204,55 +204,40 @@ export function PreviewPanel() {
               {tab.owner !== null && (
                 <span className="preview-owner">{agentName(tab.owner)}</span>
               )}
-            </button>
-            <button
-              type="button"
-              className="icon"
-              aria-label={`Close ${tabName(tab)}`}
+            </Tab>
+            <IconButton
+              icon="close"
+              label={`Close ${tabName(tab)}`}
               onClick={() => run(preview.close(tab.id))}
-            >
-              ×
-            </button>
+            />
           </span>
         ))}
-        <button
-          type="button"
-          className="icon"
-          aria-label="New preview tab"
+        <IconButton
+          icon="add"
+          label="New preview tab"
           disabled={worktree === null}
           onClick={() => worktree !== null && run(preview.open(worktree))}
-        >
-          +
-        </button>
-      </div>
+        />
+      </Tabs>
       <form className="preview-bar" onSubmit={go}>
-        <button
-          type="button"
-          className="icon"
-          aria-label="Back"
+        <IconButton
+          icon="back"
+          label="Back"
           disabled={!active?.canGoBack}
           onClick={() => active && run(preview.back(active.id))}
-        >
-          ‹
-        </button>
-        <button
-          type="button"
-          className="icon"
-          aria-label="Forward"
+        />
+        <IconButton
+          icon="forward"
+          label="Forward"
           disabled={!active?.canGoForward}
           onClick={() => active && run(preview.forward(active.id))}
-        >
-          ›
-        </button>
-        <button
-          type="button"
-          className="icon"
-          aria-label="Reload"
+        />
+        <IconButton
+          icon="reload"
+          label="Reload"
           disabled={active === null}
           onClick={() => active && run(preview.reload(active.id))}
-        >
-          ↻
-        </button>
+        />
         <input
           type="text"
           aria-label="URL"

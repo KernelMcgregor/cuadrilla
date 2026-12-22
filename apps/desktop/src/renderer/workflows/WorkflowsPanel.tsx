@@ -5,6 +5,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { Badge } from "../design/Badge";
+import { Button } from "../design/Button";
+import { Segmented } from "../design/Segmented";
 import { useLiveState } from "../tasks/useLiveState";
 import { SchemaForm, type FieldError } from "./SchemaForm";
 import type { Schema } from "./schema";
@@ -20,6 +23,11 @@ import {
 } from "./workflows";
 
 type View = "form" | "yaml";
+
+const VIEWS = [
+  ["form", "Form"],
+  ["yaml", "YAML"],
+] as const;
 
 interface Draft {
   /** The workflow it started from; null for a new one. */
@@ -222,7 +230,7 @@ export function WorkflowsPanel() {
                     >
                       {row.name}
                     </button>
-                    <span className="tag">{row.origin}</span>
+                    <Badge>{row.origin}</Badge>
                   </li>
                 ))}
               </ul>
@@ -260,22 +268,12 @@ export function WorkflowsPanel() {
                     ": saving writes a copy, which then comes first"}
                 </span>
               )}
-              <div className="views" role="group" aria-label="View">
-                <button
-                  type="button"
-                  aria-pressed={view === "form"}
-                  onClick={() => void switchTo("form")}
-                >
-                  Form
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={view === "yaml"}
-                  onClick={() => void switchTo("yaml")}
-                >
-                  YAML
-                </button>
-              </div>
+              <Segmented
+                label="View"
+                options={VIEWS}
+                value={view}
+                onChange={(next) => void switchTo(next)}
+              />
             </header>
             {failure !== null && (
               <p className="error" role="alert">
@@ -333,9 +331,9 @@ export function WorkflowsPanel() {
               <button type="button" onClick={() => void checkNow()}>
                 Check
               </button>
-              <button type="button" disabled={busy} onClick={() => void save()}>
+              <Button variant="primary" disabled={busy} onClick={() => void save()}>
                 Save
-              </button>
+              </Button>
               {notice !== null && <span className="notice">{notice}</span>}
             </footer>
           </section>

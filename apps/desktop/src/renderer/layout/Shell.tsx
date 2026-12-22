@@ -2,9 +2,12 @@
 // layout saved per repo. The Preview panel shows only when the repo runs an app (preview/shown.ts);
 // hidden, it keeps its place in the saved layout.
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import type { Folder } from "../../main/folders";
+import { AppearanceSettings } from "../design/AppearanceSettings";
+import { IconButton } from "../design/Button";
+import { Dialog } from "../design/Dialog";
 import { previewShown } from "../preview/shown";
 import { usePreviewTabs } from "../preview/usePreviewTabs";
 import { useLiveState } from "../tasks/useLiveState";
@@ -28,6 +31,7 @@ import { useSavedLayout } from "./useSavedLayout";
 export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactNode }) {
   const [layout, update] = useSavedLayout(folder.path);
   const { state } = useLiveState();
+  const [styling, setStyling] = useState(false);
   const tabs = usePreviewTabs();
   const hidden: PanelId[] = previewShown(state, tabs) ? [] : ["preview"];
   const shown = layout && hidePanels(layout, hidden);
@@ -48,9 +52,12 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
       <div className="app">
         <header className="topbar">
           <h1 title={folder.path}>{folder.name}</h1>
-          <button type="button" onClick={() => update(() => DEFAULT_LAYOUT)} disabled={!layout}>
-            Reset layout
-          </button>
+          <div className="topbar-actions">
+            <button type="button" onClick={() => update(() => DEFAULT_LAYOUT)} disabled={!layout}>
+              Reset layout
+            </button>
+            <IconButton icon="appearance" label="Appearance" onClick={() => setStyling(true)} />
+          </div>
         </header>
         {shown === null ? (
           <p className="placeholder loading">Loading the layout…</p>
@@ -70,6 +77,11 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
           </main>
         )}
         {statusBar}
+        {styling && (
+          <Dialog title="Appearance" onClose={() => setStyling(false)}>
+            <AppearanceSettings />
+          </Dialog>
+        )}
       </div>
     </RevealContext.Provider>
   );

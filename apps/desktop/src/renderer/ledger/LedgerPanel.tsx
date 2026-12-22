@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
+import { Segmented } from "../design/Segmented";
 import { useLiveState } from "../tasks/useLiveState";
 import {
   allTokens,
@@ -97,18 +98,12 @@ export function LedgerPanel() {
           ))}
         </ul>
       )}
-      <div className="views" role="group" aria-label="Group the spend">
-        {VIEWS.map(([name, label]) => (
-          <button
-            key={name}
-            type="button"
-            aria-pressed={view === name}
-            onClick={() => setView(name)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        label="Group the spend"
+        options={VIEWS}
+        value={view}
+        onChange={(next) => setView(next)}
+      />
       <SpendTable view={view} rows={rows} total={view === "day" ? null : ledger.total} />
     </div>
   );

@@ -55,6 +55,19 @@ export function statusOf(agent: AgentView): string {
   return finished && agent.children_running > 0 ? "idle" : agent.status;
 }
 
+const STATUS_TONES = {
+  running: "working",
+  idle: "working",
+  waiting: "waiting",
+  failed: "failed",
+  done: "done",
+} as const;
+
+/** The dot of `statusOf(agent)`; none for a state that asks for nothing, such as stopped. */
+export function statusTone(agent: AgentView) {
+  return STATUS_TONES[statusOf(agent) as keyof typeof STATUS_TONES];
+}
+
 function tokens(n: number): string {
   return n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
 }
