@@ -62,6 +62,12 @@ them, and a new status shows as Unmapped until you place it. Agents move cards o
 events and write the status back to the source when allowed. When two people move a card, the
 source wins.
 
+*Settled when built (#402):* a local issue is `T-<n>`, its number and a title in the file's name,
+its fields in YAML front matter. Agents may change local issues from the start and GitHub's only
+once you allow it, because others see those. The switches and the Project field are kept in your
+home, not in the repository, which agents can edit. A status waits while its source can't be
+reached; a new issue or a comment fails instead, so that it is never posted twice.
+
 - *Options weighed:* GitHub only, which leaves Linear teams and folders without a host out; and
   columns fixed to one source's statuses, which cannot hold two sources at once.
 
