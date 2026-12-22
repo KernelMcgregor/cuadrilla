@@ -97,6 +97,20 @@ describe("LinearIssueTracker", () => {
     expect(linear.quota()).toEqual({ remaining: 2488, limit: 2500, resetAt: RESET });
   });
 
+  it("reads a reset given in seconds as well", async () => {
+    const headers = {
+      "x-ratelimit-requests-limit": "2500",
+      "x-ratelimit-requests-remaining": "10",
+      "x-ratelimit-requests-reset": String(RESET / 1000),
+    };
+    fake = fakeFetch(API, [
+      { method: "POST", path: "", operation: "TeamStates", headers, response: { data: { teams: { nodes: [] } } } },
+    ]);
+    const linear = new LinearIssueTracker({ token: "lin_api_placeholderKey", team: "ENG", fetch: fake.fetch, now: () => NOW });
+    await linear.statuses().catch(() => {});
+    expect(linear.quota()).toEqual({ remaining: 10, limit: 2500, resetAt: RESET });
+  });
+
   it("gets one issue; a canceled one is closed", async () => {
     expect(await tracker("get").get("eng-9")).toEqual(
       expect.objectContaining({ key: "ENG-9", status: "Canceled", state: "closed" }),

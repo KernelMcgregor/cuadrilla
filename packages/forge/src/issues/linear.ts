@@ -264,8 +264,9 @@ export class LinearIssueTracker implements IssueTracker {
       Number(headers.get(`x-ratelimit-requests-${name}`) ?? Number.NaN),
     ) as [number, number, number];
     if (![remaining, limit, reset].every(Number.isFinite) || limit <= 0) return;
-    // Linear gives the reset in milliseconds since the epoch.
-    this.limit = { remaining, limit, resetAt: reset };
+    // Linear gives the reset in milliseconds since the epoch; a number too small for that is
+    // seconds, so that the pause near the limit holds either way.
+    this.limit = { remaining, limit, resetAt: reset < 1e12 ? reset * 1000 : reset };
   }
 
   private async guard<T>(what: string, work: () => Promise<T>): Promise<T> {
