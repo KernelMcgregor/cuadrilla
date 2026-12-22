@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 import { ChatPanel } from "../chat/ChatPanel";
 import { IconButton } from "../design/Button";
-import { MemoryPanel } from "../memory/MemoryPanel";
+import { MemoryView } from "../memory/MemoryView";
 import { WorkflowsPanel } from "../workflows/WorkflowsPanel";
 import { FileView } from "./FileView";
 import type { Target } from "./search";
@@ -21,7 +21,7 @@ function body(target: Target): ReactNode {
     case "workflow":
       return <WorkflowsPanel show={target} />;
     case "memory":
-      return <MemoryPanel show={target} />;
+      return <MemoryView show={target} />;
   }
 }
 
