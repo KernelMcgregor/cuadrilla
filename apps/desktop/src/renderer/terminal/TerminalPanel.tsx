@@ -1,7 +1,9 @@
-// The Terminal panel: a tab per open terminal (a shell in an agent's worktree, or its
-// conversation taken over; both kept in the main process) and the selected one in xterm.js. A
-// shell's agent can be taken over from here, and a take-over handed back. A terminal that asked
-// for attention (OSC 9 or 777) is marked until it is shown.
+// The open chat's Terminal tab: yours, not the agents' (ADR 0015). A tab per terminal of the
+// chat's agents (a shell in an agent's worktree, with the chat's ports, or its conversation taken
+// over; both kept in the main process) and the selected one in xterm.js. A shell's agent can be
+// taken over from here, and a take-over handed back. A terminal that asked for attention (OSC 9
+// or 777) is marked until it is shown. Above them, the servers that run on the chat's ports, to
+// open in the browser or in the Preview tab.
 
 import "@xterm/xterm/css/xterm.css";
 
@@ -10,20 +12,27 @@ import { Terminal } from "@xterm/xterm";
 import { useEffect, useRef, useState } from "react";
 
 import type { TerminalInfo } from "../../main/terminals";
+import { useOpenChat, type OpenChat } from "../chats/open";
 import { DEFAULT_APPEARANCE, tokenColour, useAppearance, useDark } from "../design/appearance";
 import { Dot } from "../design/Badge";
 import { IconButton } from "../design/Button";
 import { Tab, Tabs } from "../design/Tabs";
+import { useReveal } from "../layout/reveal";
 import {
   noteSelection,
   onSelectTerminal,
+  openTerminal,
   selectedTerminal,
   selectTerminal,
   takeOverAgent,
 } from "./selection";
 
+const message = (failure: unknown) =>
+  failure instanceof Error ? failure.message : String(failure);
+
 export function TerminalPanel() {
-  const [terminals, setTerminals] = useState<TerminalInfo[] | null>(null);
+  const chat = useOpenChat();
+  const [all, setTerminals] = useState<TerminalInfo[] | null>(null);
   const [selected, setSelected] = useState(selectedTerminal);
 
   useEffect(() => {
@@ -37,6 +46,9 @@ export function TerminalPanel() {
     };
   }, []);
 
+  // The chat's own: those of its agents.
+  const terminals =
+    all?.filter((terminal) => chat?.team.some((agent) => agent.id === terminal.agentId)) ?? null;
   const shown =
     terminals?.find((terminal) => terminal.id === selected) ?? terminals?.at(-1) ?? null;
 
@@ -45,16 +57,19 @@ export function TerminalPanel() {
     if (shown?.attention) void window.openfleet.terminal.seen(shown.id);
   }, [shown?.id, shown?.attention]);
 
+  if (chat === null) return <p className="placeholder">Open a chat to use its terminal.</p>;
   if (terminals === null) return null;
   if (shown === null) {
     return (
-      <p className="placeholder">
-        No terminal open. Choose "Open terminal" in an agent's menu in Tasks.
-      </p>
+      <div className="terminals">
+        <Servers chat={chat} />
+        <OpenShell chat={chat} />
+      </div>
     );
   }
   return (
     <div className="terminals">
+      <Servers chat={chat} />
       <Tabs label="Terminals">
         {terminals.map((terminal) => (
           <div key={terminal.id} className="terminal-tab">
@@ -80,6 +95,85 @@ export function TerminalPanel() {
       <Toolbar key={`bar-${shown.id}`} terminal={shown} />
       <TerminalView key={shown.id} id={shown.id} />
     </div>
+  );
+}
+
+/** A shell in the chat's worktree, for a chat without a terminal open. */
+function OpenShell({ chat }: { chat: OpenChat }) {
+  const [error, setError] = useState<string | null>(null);
+  const [opening, setOpening] = useState(false);
+
+  async function open() {
+    setError(null);
+    setOpening(true);
+    try {
+      await openTerminal(chat.host, () => {});
+    } catch (failure) {
+      setError(message(failure));
+    } finally {
+      setOpening(false);
+    }
+  }
+
+  return (
+    <div className="placeholder">
+      <p>No terminal open in this chat. Its shells start in {chat.worktree}.</p>
+      <button type="button" disabled={opening} onClick={() => void open()}>
+        Open a terminal
+      </button>
+      {error !== null && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The servers that run on the chat's ports: each opens in your browser or a Preview tab. */
+function Servers({ chat }: { chat: OpenChat }) {
+  const reveal = useReveal();
+  const [error, setError] = useState<string | null>(null);
+  if (chat.servers.length === 0) return null;
+
+  function run(call: Promise<unknown>, then?: () => void) {
+    setError(null);
+    call.then(then, (failure) => setError(message(failure)));
+  }
+
+  return (
+    <section className="terminal-servers" aria-label="Servers">
+      <ul>
+        {chat.servers.map((server) => (
+          <li key={server.port}>
+            <span>
+              {server.name ?? "A server"} on <code>{server.url}</code>
+            </span>
+            <button
+              type="button"
+              onClick={() => run(window.openfleet.preview.external(server.url))}
+            >
+              Open in browser
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                run(window.openfleet.preview.open(chat.worktree, server.url), () =>
+                  reveal("preview"),
+                )
+              }
+            >
+              Show in Preview
+            </button>
+          </li>
+        ))}
+      </ul>
+      {error !== null && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </section>
   );
 }
 

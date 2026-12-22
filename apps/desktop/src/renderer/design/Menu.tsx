@@ -1,6 +1,6 @@
-// A "More" button (or one with text of its own) with a menu of actions. Opening it focuses the
-// first item; Escape closes it, and the up and down arrows move between its items, wrapping
-// around. A click outside it closes it too. An item with a `checked` state is a checkbox item.
+// A "More" button (or one with an icon or text of its own) with a menu of actions. Opening it
+// focuses the first item; Escape closes it, and the up and down arrows move between its items,
+// wrapping around. A click outside it closes it too. An item with a `checked` state is a checkbox item.
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 

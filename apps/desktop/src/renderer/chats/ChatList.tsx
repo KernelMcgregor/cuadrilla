@@ -16,6 +16,7 @@ import { selectAgent, useSelectedAgent } from "../session/selection";
 import type { LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { chatPath, chatsChanged, problem, readChats, useChatChanges } from "./api";
+import { noteChats } from "./open";
 import { ChatDialog, type Action, type Ask } from "./ChatDialog";
 import { ago, groupChats, stateOf, summary, type ListedChat } from "./list";
 import { openNewChat, useNewChat } from "./newChatStore";
@@ -93,6 +94,11 @@ function ProjectChats({
       current = false;
     };
   }, [project, state, starts, changes, visits]);
+
+  // The open chat's tabs read its row from here.
+  useEffect(() => {
+    noteChats(project, [...(chats ?? []), ...snoozed, ...archived]);
+  }, [project, chats, snoozed, archived]);
 
   // The archive can be long and changes seldom: read when it does, not with each live state.
   const archive = state.archived.join();

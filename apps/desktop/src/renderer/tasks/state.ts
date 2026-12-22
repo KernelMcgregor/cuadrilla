@@ -92,12 +92,31 @@ export interface SettingsView {
   projects?: Record<string, Record<string, unknown>>;
 }
 
+/** A server that runs for a chat, on one of its ports (`running_servers` in
+ *  services/agentd/src/agentd/core/ports.py). */
+export interface ServerView {
+  /** The chat's id: its lead's. */
+  chat: string;
+  project: string | null;
+  port: number;
+  /** `http://localhost:<port>`. */
+  url: string;
+  /** The program's. */
+  name: string | null;
+  pid: number | null;
+  /** An agent's id, `user`, or null when it could not be told. */
+  started_by: string | null;
+  since: string | null;
+}
+
 export interface LiveState {
   projects: ProjectView[];
   archived: string[];
   decisions: DecisionView[];
   providers: ProviderView[];
   settings?: SettingsView;
+  /** Older agentd: none. */
+  servers: ServerView[];
 }
 
 const list = <T,>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : []);
@@ -114,5 +133,8 @@ export function asLiveState(raw: unknown): LiveState | null {
     providers: list<ProviderView>(body.providers),
     ...(typeof body.settings === "object" &&
       body.settings !== null && { settings: body.settings as SettingsView }),
+    servers: list<ServerView>(body.servers).filter(
+      (each) => typeof each?.chat === "string" && typeof each.port === "number",
+    ),
   };
 }

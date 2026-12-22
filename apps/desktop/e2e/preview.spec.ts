@@ -1,14 +1,14 @@
 // The preview's sessions: two worktrees' tabs on the same address don't share storage or
 // cookies, and two tabs of one worktree do. Its drawer shows a page's console and requests.
 
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 
 import { expect, test, type ElectronApplication } from "@playwright/test";
 
-import { freePort, launch, openFolder, repo } from "./helpers";
+import { agentTree, fakeClaude, freePort, launch, openFolder, repo } from "./helpers";
 
 function serve(port: number): Promise<Server> {
   const server = createServer((_request, response) => {
@@ -108,8 +108,10 @@ test("refuses an address that isn't http or https", async () => {
 });
 
 test("the drawer shows a page's console.log and its fetch", async () => {
-  const home = mkdtempSync(join(tmpdir(), "desktop-e2e-"));
-  const worktree = mkdtempSync(join(tmpdir(), "worktree-a-"));
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "desktop-e2e-")));
+  const home = join(dir, "home");
+  const bin = fakeClaude(dir);
+  const path = repo(dir);
   const web = createServer((request, response) => {
     if (request.url === "/api/ping") {
       response.writeHead(200, { "content-type": "application/json" });
@@ -126,11 +128,32 @@ test("the drawer shows a page's console.log and its fetch", async () => {
   await new Promise<void>((done) => web.listen(0, "127.0.0.1", done));
   const address = web.address();
   const origin = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
-  const app = await launch(home, await freePort());
+  const port = await freePort();
+  const app = await launch(home, port, { PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` });
   try {
     const page = await app.firstWindow();
-    await openFolder(app, page, repo(home));
-    // No agent has a launch config here: the Preview tab shows once a preview tab is open.
+    await expect(page.getByTestId("service-state")).toHaveAttribute("data-state", "running", {
+      timeout: 60_000,
+    });
+    await openFolder(app, page, path);
+    // The Preview tab is a chat's: an agent's, opened from the agent tree.
+    const base = `http://127.0.0.1:${port}`;
+    const spawned = await fetch(`${base}/api/agents`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: base },
+      body: JSON.stringify({ project: "my-app", task: "hello", name: "builder" }),
+    });
+    expect(spawned.status, await spawned.clone().text()).toBe(200);
+    await (await agentTree(page)).getByRole("button", { name: "builder", exact: true }).click({
+      timeout: 15_000,
+    });
+    const worktree = await page.evaluate(async () => {
+      const state = (await window.openfleet.agentd.current()) as {
+        projects: { agents: { name: string; cwd: string }[] }[];
+      };
+      return state.projects[0].agents.find((agent) => agent.name === "builder")!.cwd;
+    });
+    // No agent has a launch config here: the Preview tab shows once a page of the chat is open.
     await page.evaluate(([worktree, url]) => window.openfleet.preview.open(worktree, url), [
       worktree,
       `${origin}/`,
@@ -149,6 +172,6 @@ test("the drawer shows a page's console.log and its fetch", async () => {
   } finally {
     await app.close();
     web.close();
-    for (const dir of [home, worktree]) rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true });
   }
 });

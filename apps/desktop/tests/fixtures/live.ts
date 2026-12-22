@@ -30,6 +30,7 @@ export function live(agents: AgentView[], fields: Partial<LiveState> = {}): Live
     projects: [{ name: "my-app", path: "~/src/my-app", base_branch: "main", agents }],
     archived: [],
     decisions: [],
+    servers: [],
     providers: [
       {
         name: "claude",

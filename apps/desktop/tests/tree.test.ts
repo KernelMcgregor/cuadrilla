@@ -79,7 +79,13 @@ describe("contextLabel", () => {
 describe("asLiveState", () => {
   it("takes a state with projects, and fills what an older service leaves out", () => {
     const state = asLiveState({ projects: [] });
-    expect(state).toEqual({ projects: [], archived: [], decisions: [], providers: [] });
+    expect(state).toEqual({
+      projects: [],
+      archived: [],
+      decisions: [],
+      providers: [],
+      servers: [],
+    });
   });
 
   it("refuses anything else", () => {

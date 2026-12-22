@@ -19,6 +19,7 @@ import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
 import { BRANCH, recordedView } from "./fixtures/forge";
 import { agent, live } from "./fixtures/live";
+import { inChat } from "./fixtures/openChat";
 import { noGit } from "./fixtures/git";
 import { fakePreview } from "./fixtures/preview";
 import { fakeTerminal } from "./fixtures/terminal";
@@ -77,6 +78,9 @@ beforeEach(() => {
   reply = vi.fn(async (): Promise<PostResult> => ({ ok: true }));
   resolve = vi.fn(async (): Promise<PostResult> => ({ ok: true }));
   const state: LiveState = live([LEAD, THEME]);
+  // The panel and the open chat above it each listen.
+  const listeners = new Set<(state: unknown) => void>();
+  pushState = (next) => listeners.forEach((listener) => listener(next));
   call = vi.fn(async () => ({}));
   window.openfleet = {
     folder: fakeFolder(),
@@ -91,8 +95,8 @@ beforeEach(() => {
       current: async () => state,
       watchEvents: () => () => {},
       onState: (callback) => {
-        pushState = callback;
-        return () => {};
+        listeners.add(callback);
+        return () => void listeners.delete(callback);
       },
     },
     terminal: fakeTerminal().api,
@@ -117,7 +121,7 @@ afterEach(cleanup);
 
 describe("PullPanel", () => {
   it("shows the task's pull request with its checks", async () => {
-    render(<PullPanel />);
+    render(inChat(<PullPanel />));
     await screen.findByText("feat: dark theme");
     expect(readPull).toHaveBeenCalledWith(LEAD.id);
     expect(screen.getByText("Draft")).toBeTruthy();
@@ -132,7 +136,7 @@ describe("PullPanel", () => {
   });
 
   it("shows a failed check's log on demand, read once", async () => {
-    render(<PullPanel />);
+    render(inChat(<PullPanel />));
     const checks = await screen.findByRole("region", { name: "Checks" });
     const [show] = within(checks).getAllByRole("button", { name: "Show log" });
     await userEvent.click(show);
@@ -146,7 +150,7 @@ describe("PullPanel", () => {
   });
 
   it("drops a log read for an earlier head when a new commit is pushed", async () => {
-    render(<PullPanel />);
+    render(inChat(<PullPanel />));
     const checks = await screen.findByRole("region", { name: "Checks" });
     await userEvent.click(within(checks).getAllByRole("button", { name: "Show log" })[0]);
     await screen.findByLabelText("Log of test");
@@ -165,7 +169,7 @@ describe("PullPanel", () => {
       ok: false,
       error: "github does not support logs of commit statuses (open the check's link instead)",
     });
-    render(<PullPanel />);
+    render(inChat(<PullPanel />));
     const checks = await screen.findByRole("region", { name: "Checks" });
     await userEvent.click(within(checks).getAllByRole("button", { name: "Show log" })[1]);
     const why = await within(checks).findByText(/does not support logs of commit statuses/);
@@ -174,7 +178,7 @@ describe("PullPanel", () => {
   });
 
   it("shows the diff by file, with each thread under its line and bots marked", async () => {
-    render(<PullPanel />);
+    render(inChat(<PullPanel />));
     const files = await screen.findByRole("region", { name: "Files" });
     expect(within(files).getByText("2 files changed")).toBeTruthy();
     const rows = within(files).getAllByRole("row");
@@ -198,14 +202,14 @@ describe("PullPanel", () => {
     const view = structuredClone(recorded);
     view.pull.title = "<img src=x onerror=alert(1)> title";
     readPull.mockResolvedValue({ ok: true, branch: BRANCH, view });
-    const { container } = render(<PullPanel />);
+    const { container } = render(inChat(<PullPanel />));
     await screen.findByText("<img src=x onerror=alert(1)> title", { exact: false });
     expect(container.querySelector("img")).toBeNull();
   });
 
   it("says when the branch has no pull request, or why none can be read", async () => {
     readPull.mockResolvedValueOnce({ ok: true, branch: BRANCH, view: null });
-    render(<PullPanel />);
+    render(inChat(<PullPanel />));
     expect(await screen.findByText(BRANCH)).toBeTruthy();
     expect(screen.getByText(/No pull request from/)).toBeTruthy();
     readPull.mockResolvedValueOnce({ ok: false, error: "No github token for github.com from gh." });
@@ -214,18 +218,25 @@ describe("PullPanel", () => {
   });
 
   it("reads again when an agent of the project changes status", async () => {
-    render(<PullPanel />);
+    render(inChat(<PullPanel />));
     await screen.findByText("feat: dark theme");
     await waitFor(() => expect(readPull).toHaveBeenCalledTimes(1));
     act(() => pushState(live([{ ...LEAD, status: "done" }])));
     await waitFor(() => expect(readPull).toHaveBeenCalledTimes(2));
   });
 
-  it("follows the selected agent", async () => {
-    render(<PullPanel />);
+  it("shows the open chat's, whichever of its agents is selected", async () => {
+    const other = agent("lead-9c1d", { name: "search", role: "lead" });
+    const worker = agent("w-9c1d", { name: "index", parent_id: other.id });
+    render(inChat(<PullPanel />));
     await screen.findByText("feat: dark theme");
-    act(() => selectAgent("worker-9"));
-    await waitFor(() => expect(readPull).toHaveBeenLastCalledWith("worker-9"));
+    act(() => pushState(live([LEAD, THEME, other, worker])));
+
+    act(() => selectAgent(THEME.id));
+    act(() => selectAgent(worker.id));
+    await waitFor(() => expect(readPull).toHaveBeenLastCalledWith(other.id));
+    expect(readPull.mock.calls.map(([id]) => id)).not.toContain(THEME.id);
+    expect(readPull.mock.calls.map(([id]) => id)).not.toContain(worker.id);
   });
 });
 
@@ -237,7 +248,7 @@ describe("PullPanel cleans up a merged task", () => {
   };
 
   it("offers no cleanup while the pull request is open", async () => {
-    render(<PullPanel />);
+    render(inChat(<PullPanel />));
     await screen.findByText("feat: dark theme");
     expect(screen.queryByRole("button", { name: "Clean up the task" })).toBeNull();
   });
@@ -245,7 +256,7 @@ describe("PullPanel cleans up a merged task", () => {
   it("removes the task once confirmed, giving agentd the merged head", async () => {
     merged();
     call.mockResolvedValue({ removed: [THEME.id, LEAD.id] });
-    render(<PullPanel />);
+    render(inChat(<PullPanel />));
     const section = await screen.findByRole("region", { name: "Clean up" });
     await userEvent.click(within(section).getByRole("button", { name: "Clean up the task" }));
     await userEvent.click(within(section).getByRole("button", { name: "Cancel" }));
@@ -267,7 +278,7 @@ describe("PullPanel cleans up a merged task", () => {
   it("says why agentd refused", async () => {
     merged();
     call.mockRejectedValue(new Error("the task was not cleaned up: lead-1a2b has 1 commit"));
-    render(<PullPanel />);
+    render(inChat(<PullPanel />));
     const section = await screen.findByRole("region", { name: "Clean up" });
     await userEvent.click(within(section).getByRole("button", { name: "Clean up the task" }));
     await userEvent.click(within(section).getByRole("button", { name: "Remove" }));
@@ -279,7 +290,7 @@ describe("PullPanel cleans up a merged task", () => {
 
 describe("PullPanel keeps up with the host", () => {
   it("reads again when its pull request changed there, and not for another's", async () => {
-    render(<PullPanel />);
+    render(inChat(<PullPanel />));
     await screen.findByText("feat: dark theme");
     act(() => pullsChanged(["feat/other"]));
     expect(readPull).toHaveBeenCalledTimes(1);
@@ -291,7 +302,7 @@ describe("PullPanel keeps up with the host", () => {
   });
 
   it("keeps the view and a reply being written when that read fails", async () => {
-    render(<PullPanel />);
+    render(inChat(<PullPanel />));
     const files = await screen.findByRole("region", { name: "Files" });
     await userEvent.click(within(files).getAllByRole("button", { name: "Reply" })[0]);
     await userEvent.type(within(files).getByLabelText("Your reply"), "On it");
@@ -314,7 +325,7 @@ describe("PullPanel answers on the host", () => {
   };
 
   it("shows a bot's suggested change apart from its text", async () => {
-    render(<PullPanel />);
+    render(inChat(<PullPanel />));
     const thread = await firstThread();
     const suggested = within(thread).getByRole("figure", { name: "Suggested change" });
     expect(suggested.querySelector("pre")?.textContent).toBe(
@@ -323,7 +334,7 @@ describe("PullPanel answers on the host", () => {
   });
 
   it("posts a reply as the user, then reads the pull request again", async () => {
-    render(<PullPanel />);
+    render(inChat(<PullPanel />));
     const thread = await firstThread();
     await userEvent.click(within(thread).getByRole("button", { name: "Reply" }));
     await userEvent.type(within(thread).getByLabelText("Your reply"), "Will copy it.");
@@ -335,7 +346,7 @@ describe("PullPanel answers on the host", () => {
 
   it("keeps a reply that couldn't be posted, and says why", async () => {
     reply.mockResolvedValue({ ok: false, error: "Couldn't post the reply to github.com." });
-    render(<PullPanel />);
+    render(inChat(<PullPanel />));
     const thread = await firstThread();
     await userEvent.click(within(thread).getByRole("button", { name: "Reply" }));
     await userEvent.type(within(thread).getByLabelText("Your reply"), "Done");
@@ -346,7 +357,7 @@ describe("PullPanel answers on the host", () => {
   });
 
   it("resolves a thread, and offers it on no plain comment", async () => {
-    render(<PullPanel />);
+    render(inChat(<PullPanel />));
     const thread = await firstThread();
     await userEvent.click(within(thread).getByRole("button", { name: "Resolve" }));
     expect(resolve).toHaveBeenCalledWith(LEAD.id, THREAD);
@@ -367,7 +378,7 @@ describe("PullPanel asks before an agent gets an outsider's words", () => {
   };
 
   it("sends a visitor's comment only once you say so", async () => {
-    render(<PullPanel />);
+    render(inChat(<PullPanel />));
     const comments = await screen.findAllByRole("article", { name: "Comment" });
     const visitor = comments.at(-1)!;
     expect(within(visitor).getByText("not a collaborator")).toBeTruthy();
@@ -386,7 +397,7 @@ describe("PullPanel asks before an agent gets an outsider's words", () => {
   it("asks again when the comment changed since it asked", async () => {
     const view = byVisitor();
     readPull.mockResolvedValue({ ok: true, branch: BRANCH, view });
-    render(<PullPanel />);
+    render(inChat(<PullPanel />));
     const text = await screen.findByText("Mention the theme setting here.");
     const thread = text.closest("article")!;
     await userEvent.click(within(thread).getByRole("button", { name: "Send to agent" }));
@@ -402,7 +413,7 @@ describe("PullPanel asks before an agent gets an outsider's words", () => {
 
   it("can send every unresolved thread but the outsider's", async () => {
     readPull.mockResolvedValue({ ok: true, branch: BRANCH, view: byVisitor() });
-    render(<PullPanel />);
+    render(inChat(<PullPanel />));
     const bar = await screen.findByRole("region", { name: "Send to the lead" });
     await userEvent.click(within(bar).getByRole("button", { name: "Send all unresolved (2)" }));
     expect(call).not.toHaveBeenCalled();
@@ -421,7 +432,7 @@ describe("PullPanel sends review threads to an agent", () => {
   };
 
   it("sends a thread on a file no member owns to the lead", async () => {
-    render(<PullPanel />);
+    render(inChat(<PullPanel />));
     const text = await screen.findByText("Mention the theme setting here.");
     const thread = text.closest("article")!;
     await userEvent.click(within(thread).getByRole("button", { name: "Send to agent" }));
@@ -430,7 +441,7 @@ describe("PullPanel sends review threads to an agent", () => {
   });
 
   it("sends one thread to the member that owns its file, naming its lead", async () => {
-    render(<PullPanel />);
+    render(inChat(<PullPanel />));
     const files = await screen.findByRole("region", { name: "Files" });
     const [first] = within(files).getAllByRole("button", { name: "Send to agent" });
     await userEvent.click(first);
@@ -443,7 +454,7 @@ describe("PullPanel sends review threads to an agent", () => {
   });
 
   it("sends every unresolved thread in one message, resolvable when allowed", async () => {
-    render(<PullPanel />);
+    render(inChat(<PullPanel />));
     const bar = await screen.findByRole("region", { name: "Send to the lead" });
     await userEvent.click(within(bar).getByRole("checkbox"));
     await userEvent.click(within(bar).getByRole("button", { name: "Send all unresolved (2)" }));
@@ -456,14 +467,14 @@ describe("PullPanel sends review threads to an agent", () => {
   });
 
   it("offers no Send to agent on a resolved thread", async () => {
-    render(<PullPanel />);
+    render(inChat(<PullPanel />));
     const elsewhere = await screen.findByRole("region", { name: "Threads on other files" });
     expect(within(elsewhere).queryByRole("button", { name: "Send to agent" })).toBeNull();
   });
 
   it("says why a message couldn't be sent", async () => {
     call.mockRejectedValueOnce(new Error("agent lead-1a2b is taken over"));
-    render(<PullPanel />);
+    render(inChat(<PullPanel />));
     const bar = await screen.findByRole("region", { name: "Send to the lead" });
     await userEvent.click(within(bar).getByRole("button", { name: /Send all unresolved/ }));
     expect((await screen.findByRole("status")).textContent).toBe("agent lead-1a2b is taken over");

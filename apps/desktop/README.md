@@ -171,10 +171,10 @@ The window has fixed parts ([ADR 0013](../../docs/adr/0013-folder-window-chat-ta
   against the branch's upstream; a branch without one shows no number.
 - **Left bar:** the views (Chats, Source control, Issues, Memory, Workflows, Usage), and
   Settings at the bottom.
-- **Sidebar and tabs**, in Chats: the [chats](#the-chat-list) and their agents, then Chat, Team,
-  Terminal, Preview, Plan review and Pull request. Team shows only when the open chat has more
-  than one agent, Preview when the folder runs an app, Pull request with Git. A file opened from
-  the command palette has a tab of its own until you close it.
+- **Sidebar and tabs**, in Chats: the [chats](#the-chat-list) and their agents, then the open
+  chat's tabs: Chat, Team, Terminal, Preview, Plan review and Pull request. Each shows that chat
+  and nothing of another ([the chat's tabs](#the-chats-tabs)). A file opened from the command
+  palette has a tab of its own until you close it.
 - **Status bar:** the service (its address on hover), how many agents are working, notices, and
   the version.
 
@@ -187,8 +187,26 @@ A message you have not sent and an answer half written in the Inbox stay while y
 elsewhere (`layout/drafts.ts`), until the window closes. Issues, Memory, Workflows and Usage stay
 as you left them.
 
+### The chat's tabs
+
+A tab shows only when it has something to show (`tabsThatApply` in `src/renderer/layout/Shell.tsx`):
+
+| Tab | Shows when |
+| --- | --- |
+| Chat, Terminal | Always |
+| Team | The open chat has more than one agent |
+| Preview | A server runs on the chat's ports, one of its worktrees has a `.claude/launch.json`, or a page of its worktrees is open |
+| Plan review | The chat's workflow plans (it has a plan gate), or a plan of its agents waits for you |
+| Pull request | The folder has Git |
+
+**`+`** at the end of the tabs adds any tab that doesn't show. A tab you added stays, in every
+chat, and is saved with the layout. The Shell works out the open chat once
+(`src/renderer/chats/open.ts`): the selected agent's chat, its team, the worktree its work is in
+(the chat list's `worktree`, else its lead's directory), whether its workflow plans (`plans`) and
+the servers that run for it (the live state's `servers`).
+
 Drag the line beside the sidebar, or focus it and press the left and right arrow keys, to resize
-it. The open view, the tab in front and the sidebar's width are saved per folder, 300 ms after a
+it. The open view, the tab in front, the tabs you added and the sidebar's width are saved per folder, 300 ms after a
 change, by the main process (`src/main/layouts.ts`): `<ORCH_HOME>/desktop/layouts/<digest>.json`,
 where the digest is the first 16 hex characters of the SHA-256 of the folder's path. The file is
 in the home, so a development run with a temporary home leaves your real layout alone. A missing
@@ -454,9 +472,15 @@ To check it by hand, in a development run with a temporary home:
 
 ## The Terminal panel
 
-**Open terminal** in an agent's `⋯` menu opens a shell in its working directory (its worktree,
-or the checkout it shares) and shows the Terminal panel. Each agent has one shell; opening it
-again shows the same one. The shell doesn't affect the agent: its turns go on as before.
+The Terminal tab is yours, not the agents': it shows the open chat's terminals only. With none
+open, **Open a terminal** starts a shell in the chat's worktree. **Open terminal** in an agent's
+`⋯` menu opens a shell in its working directory (its worktree, or the checkout it shares), opens
+its chat and shows the Terminal tab. Each agent has one shell; opening it again shows the same
+one. The shell doesn't affect the agent: its turns go on as before.
+
+- **The chat's ports:** a shell gets the chat's ports in its environment (`PORT`, `ORCH_PORTS`).
+  Above the terminals, each server that runs on them has **Open in browser** and **Show in
+  Preview**. The browser opens only this machine's pages (`localPage` in `src/main/previews.ts`).
 
 - **The shell** is your `$SHELL` (else `zsh` on macOS, `bash` elsewhere), with the app's
   environment, so `cuadrilla` in it uses the app's home.
@@ -644,10 +668,10 @@ over a Linear team whose key is `T`.
 
 ## The Pull request panel
 
-The Pull request panel (`src/renderer/pr/`) shows the pull or merge request of the selected
-agent's task: the one from the task's branch (the agent's own, or its lead's for an agent that
-shares the lead's worktree), open first, else the latest merged or closed one. Select an agent
-from the agent tree or a badge on the graph.
+The Pull request panel (`src/renderer/pr/`) shows the pull or merge request of the open chat's
+task: the one from its lead's branch, open first, else the latest merged or closed one. Any agent
+of the chat shows the same one. Open a chat from the chat list, the agent tree or a badge on the
+graph.
 
 - **Header:** its number, title and state (open, draft, merged, closed), its branches, author
   and count of unresolved review threads.
@@ -804,15 +828,17 @@ project), when, what it asks with the recommendation, and what happens until you
 - **Remember this?**: a memory card shows the entry proposed. **This project**, **All
   projects**, **Private** or **Don't remember** answers it at once.
 - **Plan review**: who asks you to review a plan, and that the agent stays in plan mode until
-  you answer. **Review plan** opens it in the [Plan review](#the-plan-review-tab) tab.
+  you answer. **Review plan** opens its chat and the plan in the
+  [Plan review](#the-plan-review-tab) tab.
 
 A refused answer stays on the card with the service's reason. An answered card leaves the Inbox
 with the next live state.
 
 ## The Plan review tab
 
-The Plan review tab (`src/renderer/plan/`) shows the plan a plan review is about, as the
-service's `GET /api/decisions/<number>/plan` returns it (`docs/plans.md`). The plan is rendered
+The Plan review tab (`src/renderer/plan/`) shows the open chat's plan: the one opened from the
+Inbox, else the newest of its agents' plans that waits for you. It reads it as the service's
+`GET /api/decisions/<number>/plan` returns it (`docs/plans.md`). The plan is rendered
 as Markdown, line by line, under its heading.
 
 - **Comment** on any line with the **+** at its end, and dictate into the comment if you like.
@@ -884,16 +910,18 @@ Edits in the form write the file anew, so its comments go; edit in the YAML view
 
 ## The preview
 
-The Preview panel (`src/renderer/preview/`) shows the app an agent builds, in a browser of its
-worktree's own. Pick the worktree (each agent's, from the live state), type the app's address
+The Preview panel (`src/renderer/preview/`) shows the app the open chat builds, in a browser of
+its worktree's own. It lists the chat's pages only, and never draws another chat's. Pick the
+worktree (the chat's, then its agents' own), type the app's address
 (`localhost:3000` gets `http://`) and press Enter. `+` opens a blank tab; each tab has back,
 forward and reload. The device menu shows the page at a phone's, a tablet's or a laptop's size
 (390 × 844, 820 × 1180, 1280 × 800), never larger than the panel, or filling it (Responsive).
 
-The browser is an add-on: the Preview tab shows only when an agent's worktree has a
-`.claude/launch.json` (its dev servers, [configuration.md](../../docs/configuration.md#dev-servers-claudelaunchjson)),
-or while a preview tab is open, one an agent opened, say (`src/renderer/preview/shown.ts`). Hidden,
-it keeps its place in the saved layout and comes back there.
+The browser is an add-on: the Preview tab shows only while a server runs on the chat's ports,
+when one of its worktrees has a `.claude/launch.json` (its dev servers,
+[configuration.md](../../docs/configuration.md#dev-servers-claudelaunchjson)), or while a page of
+its worktrees is open, one an agent opened, say (`src/renderer/preview/shown.ts`). Hidden, it
+keeps its place in the saved layout and comes back there.
 
 The pages are kept by the main process (`src/main/previews.ts`): one `WebContentsView` per tab,
 drawn over the panel, so a tab keeps its page while another tab or view is in front.

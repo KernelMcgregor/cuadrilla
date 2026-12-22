@@ -11,6 +11,7 @@ import { Dictation } from "../dictation/Dictation";
 import { useDraft } from "../layout/drafts";
 import { useReveal } from "../layout/reveal";
 import { selectPlan } from "../plan/selection";
+import { selectAgent } from "../session/selection";
 import type { DecisionView } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { answerBody, answerPath, kindOf, openDecisions, questionsOf } from "./inbox";
@@ -226,7 +227,9 @@ function Plan({ decision }: { decision: DecisionView }) {
         <Button
           variant="primary"
           onClick={() => {
-            selectPlan(decision.id);
+            // The Plan tab shows the open chat's plan: open the plan's chat.
+            selectAgent(decision.agent_id);
+            selectPlan(decision.id, decision.agent_id);
             reveal("plan");
           }}
         >
