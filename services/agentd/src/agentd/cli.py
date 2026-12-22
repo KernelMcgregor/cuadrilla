@@ -38,6 +38,8 @@ from .settings import (
     COMPACT_AT,
     COMPACT_AT_DEFAULT,
     DESKTOP_NOTIFICATIONS,
+    DONE_AFTER,
+    DONE_AFTER_DEFAULT,
     FABLE_CREDITS,
     KEEP_AWAKE,
     ROLE_MODELS,
@@ -717,6 +719,10 @@ def config_show(project: Annotated[str | None, typer.Option("--project", "-p")] 
         typer.echo(f"  archive after {hours_text(data[ARCHIVE_AFTER])}")
     elif not project:
         typer.echo(f"  archive after {hours_text(ARCHIVE_AFTER_DEFAULT)} (default)")
+    if DONE_AFTER in data:
+        typer.echo(f"  chats in review done after {days_text(data[DONE_AFTER])}")
+    elif not project:
+        typer.echo(f"  chats in review done after {days_text(DONE_AFTER_DEFAULT)} (default)")
     if not project:
         on = data.get(KEEP_AWAKE, True) is not False
         default = "" if KEEP_AWAKE in data else " (default)"
@@ -741,6 +747,10 @@ def config_show(project: Annotated[str | None, typer.Option("--project", "-p")] 
 
 def compact_text(tokens: int) -> str:
     return "off (never)" if not tokens else f"above {tokens:,} tokens of context"
+
+
+def days_text(days: float) -> str:
+    return "off (never by themselves)" if not days else f"{days:g} idle days"
 
 
 def hours_text(hours: float) -> str:
@@ -814,6 +824,29 @@ def config_archive_after(
     try:
         data = o.settings(project)
         data[ARCHIVE_AFTER] = hours
+        o.update_settings(data, project)
+    except OrchestratorError as exc:
+        raise fail(exc) from None
+    config_show(project)
+
+
+@config_app.command("done-after")
+def config_done_after(
+    days: Annotated[str, typer.Argument(help='Idle days; 0 or "off": never; "" clears (inherit).')],
+    project: Annotated[
+        str | None,
+        typer.Option("--project", "-p", help="For one project instead of the global default."),
+    ] = None,
+) -> None:
+    """Move a chat in review to done after this many idle days (default 14).
+
+    Idle: no message, no turn and no commit in it. The chat says so, and a message brings it
+    back to working.
+    """
+    o = orch()
+    try:
+        data = o.settings(project)
+        data[DONE_AFTER] = days
         o.update_settings(data, project)
     except OrchestratorError as exc:
         raise fail(exc) from None

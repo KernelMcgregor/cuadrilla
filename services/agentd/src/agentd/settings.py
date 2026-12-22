@@ -26,6 +26,9 @@ One more key, `archive_after_hours`, is not a tier: after how many idle hours a 
 agent whose work is safe is archived automatically (0: never). A project's value overrides
 the global one; without either it is ARCHIVE_AFTER_DEFAULT.
 
+Likewise `done_after_days`: after how many idle days a chat in review counts as done
+(core/chats.py: auto_done; 0: never); without a value it is DONE_AFTER_DEFAULT.
+
 And `keep_awake`, global only: whether a turn keeps the machine from sleeping on idle
 (keep_awake.py); on unless set to false. Likewise `desktop_notifications`, global only:
 whether this machine shows desktop notifications (desktop.py). And `bot_coauthor`, global
@@ -64,6 +67,8 @@ ADVISOR_PROVIDER = "claude"  # the only CLI with an advisor tool (providers/clau
 WORKFLOW_PROVIDER = "claude"  # the provider whose models workflows name (workflows.py)
 ARCHIVE_AFTER = "archive_after_hours"
 ARCHIVE_AFTER_DEFAULT = 24.0
+DONE_AFTER = "done_after_days"
+DONE_AFTER_DEFAULT = 14.0
 KEEP_AWAKE = "keep_awake"
 COMPACT_AT = "compact_at_tokens"
 COMPACT_AT_DEFAULT = 256_000
@@ -108,19 +113,29 @@ def tier_of(agent: Agent, role: Role) -> str:
 
 
 def archive_hours(value: Any) -> float | None:
-    """An `archive_after_hours` value: hours (>= 0; 0 or "off": never), None for empty
-    (inherit). Raises ValueError."""
+    """An `archive_after_hours` value (idle_time)."""
+    return idle_time(value, ARCHIVE_AFTER, "hours")
+
+
+def done_days(value: Any) -> float | None:
+    """A `done_after_days` value (idle_time)."""
+    return idle_time(value, DONE_AFTER, "days")
+
+
+def idle_time(value: Any, key: str, unit: str) -> float | None:
+    """A number of hours or days (`unit`) for the setting `key` (>= 0; 0 or "off": never),
+    None for empty (inherit). Raises ValueError."""
     if value is None or (isinstance(value, str) and not value.strip()):
         return None
     if isinstance(value, str) and value.strip().lower() == "off":
         return 0.0
     try:
-        hours = float(value)
+        amount = float(value)
     except TypeError, ValueError:
-        raise ValueError(f"{ARCHIVE_AFTER} must be a number of hours or 'off'") from None
-    if not hours >= 0 or hours == float("inf") or isinstance(value, bool):
-        raise ValueError(f"{ARCHIVE_AFTER} must be 0 or more hours ('off' or 0: never)")
-    return hours
+        raise ValueError(f"{key} must be a number of {unit} or 'off'") from None
+    if not amount >= 0 or amount == float("inf") or isinstance(value, bool):
+        raise ValueError(f"{key} must be 0 or more {unit} ('off' or 0: never)")
+    return amount
 
 
 def archive_after(store: Store, project: str | None) -> float:
@@ -133,6 +148,18 @@ def archive_after(store: Store, project: str | None) -> float:
             except ValueError:
                 return 0.0  # unreadable: do not archive
     return ARCHIVE_AFTER_DEFAULT
+
+
+def done_after(store: Store, project: str) -> float:
+    """Idle days after which the project's chats in review count as done; 0: never."""
+    for scope in (project, GLOBAL):
+        value = store.get_settings(scope).get(DONE_AFTER)
+        if value is not None:
+            try:
+                return done_days(value) or 0.0
+            except ValueError:
+                return 0.0  # unreadable: leave them in review
+    return DONE_AFTER_DEFAULT
 
 
 def on_off(value: Any, key: str = KEEP_AWAKE) -> bool | None:
@@ -245,6 +272,11 @@ def clean(data: Any) -> dict[str, Any]:
             hours = archive_hours(per_provider)
             if hours is not None:
                 result[ARCHIVE_AFTER] = int(hours) if hours.is_integer() else hours
+            continue
+        if tier == DONE_AFTER:
+            days = done_days(per_provider)
+            if days is not None:
+                result[DONE_AFTER] = int(days) if days.is_integer() else days
             continue
         if tier == COMPACT_AT:
             tokens = compact_tokens(per_provider)

@@ -188,7 +188,7 @@ def test_the_state_of_a_chat_is_its_teams(
     lead = post(client, message="Fix it")["chat"]["id"]
     worker = orch.create_agent(project, parent_id=lead)
     finish(orch)
-    assert listed(client)[0]["state"] == "done"
+    assert listed(client)[0]["state"] == "in_review"
 
     orch.store.add_run(worker.id, "slice")
     assert listed(client)[0]["state"] == "working"
@@ -201,7 +201,7 @@ def test_the_state_of_a_chat_is_its_teams(
     orch.store.add_run(lead, "again")
     finish(orch, RunStatus.FAILED)
     [chat] = listed(client)
-    assert (chat["state"], chat["lead"]["status"]) == ("done", "failed")
+    assert (chat["state"], chat["lead"]["status"]) == ("in_review", "failed")
 
 
 def test_a_memory_card_does_not_keep_a_chat_waiting(
@@ -213,7 +213,7 @@ def test_a_memory_card_does_not_keep_a_chat_waiting(
     with orch.store.connection() as conn:
         conn.execute("UPDATE decisions SET kind = 'memory' WHERE id = ?", (asked.id,))
 
-    assert listed(client)[0]["state"] == "done"
+    assert listed(client)[0]["state"] == "in_review"
 
 
 def test_the_list_has_every_task_and_not_the_projects_lead(

@@ -18,10 +18,12 @@ version of the product. The detailed plan is the
    whatever workflow runs. This is the core of the product.
 2. **One lead per task, one worktree per task.** A lead agent plans the task, decides which
    sub-agents it needs, and spawns them. Sub-agents share the task's worktree and own set paths.
+   In a workflow with steps, each agent step has its own lead, one at a time; only parallel
+   steps that write get worktrees of their own (item 24).
 3. **Plans you review.** The lead writes a Markdown plan; you comment on it inline, then approve,
    edit or send it back, as in Claude Code's plan mode.
 4. **Workflows.** A default workflow (Opus lead, Sonnet workers with an Opus advisor) plus
-   pre-built and custom ones, set per task.
+   pre-built and custom ones, set per task. A workflow can have steps (item 24).
 5. **Skills routed per agent.** Each sub-agent starts with only the skills that fit its slice.
 6. **Memory at two levels.** Project memory and user memory, written from your corrections and
    answers, with you choosing the scope.
@@ -74,6 +76,14 @@ version of the product. The detailed plan is the
     window over the app, with project settings shown apart from yours.
 23. **Merging without you is a permission** a project turns on: off by default, and never into a
     protected branch.
+24. **Workflows have steps** ([ADR 0016](adr/0016-workflows-with-steps.md)). You pick a workflow,
+    change it and watch it run. Its blocks are agent steps, with or without sub-agents, gates
+    that wait for you, loops, parallel steps, branches and an end: merge, open a pull request,
+    write a report, or nothing. Steps hand over through files, each with a fresh context. The
+    workflow is a file in the repo, and a visual editor edits that file. cuadrilla checks the
+    rules itself (commands pass, size, paths, dependencies), never on an agent's word; loops have
+    a cap, and only the end merges (item 23). Runs survive a restart. Nothing in a preset assumes
+    a repository's branches or tools: the project's config names its base branch and checks.
 
 ## Principles
 

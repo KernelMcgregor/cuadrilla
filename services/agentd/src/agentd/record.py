@@ -22,7 +22,7 @@ from typing import Any
 from . import config
 from .models import COMPACT, NOTIFICATION, Agent, Run, RunStatus, ToolCall
 from .redact import redact
-from .store import Store, now
+from .store import Store, chat_of, now
 
 MESSAGE, REPLY, TOOL, TEST, TEAM = "message", "reply", "tool", "test", "team"
 NOTICE, ERROR, NOTE = "notification", "error", "note"
@@ -100,25 +100,11 @@ def is_test_run(command: str) -> bool:
 # -- writing ------------------------------------------------------------------------------
 
 
-def _chat_of(conn: sqlite3.Connection, agent_id: str) -> sqlite3.Row | None:
-    """The agent's `project` and `provider`, and its `chat`: the agent at the top of its tree
-    within the project (core/chats.py). None: there is no such agent."""
-    return conn.execute(
-        "WITH RECURSIVE up(id, parent_id, project, depth) AS ("
-        " SELECT id, parent_id, project, 0 FROM agents WHERE id = ?"
-        " UNION SELECT a.id, a.parent_id, a.project, up.depth + 1 FROM agents a"
-        " JOIN up ON a.id = up.parent_id AND a.project IS up.project WHERE up.depth < 100)"
-        " SELECT a.project, a.provider, (SELECT id FROM up ORDER BY depth DESC LIMIT 1) AS chat"
-        " FROM agents a WHERE a.id = ?",
-        (agent_id, agent_id),
-    ).fetchone()
-
-
 def _add(
     conn: sqlite3.Connection, agent_id: str, kind: str, author: str, text: str, **more: Any
 ) -> None:
     """Write one entry of the agent's conversation; nothing for an agent that is gone."""
-    chat = _chat_of(conn, agent_id)
+    chat = chat_of(conn, agent_id)
     if chat is None:
         return
     values = {
@@ -190,6 +176,11 @@ def note(store: Store, run: Run, text: str) -> None:
     """A line of cuadrilla's own in the chat."""
     with store.connection() as conn:
         _add(conn, run.agent_id, NOTE, SYSTEM, text, run_id=run.id)
+
+
+def chat_note(conn: sqlite3.Connection, chat_id: str, text: str) -> None:
+    """A line of cuadrilla's own in the chat, about no turn of it."""
+    _add(conn, chat_id, NOTE, SYSTEM, text)
 
 
 def tool(store: Store, run: Run, call: ToolCall) -> None:
@@ -356,11 +347,12 @@ def _turns(store: Store, agent: Agent, run_id: int) -> list[list[Entry]]:
     those an earlier turn got: the run has its own in its prompt, and the rest still wait."""
     with store.connection() as conn:
         rows = conn.execute(
-            "SELECT * FROM chat_record WHERE run_id IS NOT ? AND (agent_id = ?"
+            "SELECT * FROM chat_record WHERE run_id IS NOT ?"
+            " AND NOT (kind = ? AND run_id IS NULL) AND (agent_id = ?"  # chat_note: no turn
             " OR (kind = ? AND (recipient = ? OR author = ?)))"
             " AND (message_id IS NULL OR author = ? OR message_id IN (SELECT id FROM messages"
             " WHERE delivered_at IS NOT NULL AND delivered_run_id IS NOT ?)) ORDER BY id",
-            (run_id, agent.id, TEAM, agent.id, agent.id, agent.id, run_id),
+            (run_id, NOTE, agent.id, TEAM, agent.id, agent.id, agent.id, run_id),
         ).fetchall()
     turns: dict[Any, list[Entry]] = {}
     for entry in map(Entry.from_row, rows):

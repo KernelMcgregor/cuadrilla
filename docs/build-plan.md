@@ -23,7 +23,7 @@ runtime lane (M1 to M3), which is the critical path.
 | M5: Git integration | Branch graph, issues assigned to agents, PRs and review threads sent to agents, GitHub then GitLab | Built; gate #63 after M8 |
 | M6: Browser preview and select-to-chat | Per-worktree previews agents can drive, element selection mapped to source | Built; gate #64 after M8 |
 | M8: Chat and folder redesign | A window per folder, a chat per task, fixed layout, a designed look; any agent and model; one history; the behaviour behind each screen ([ADR 0013](adr/0013-folder-window-chat-task.md), [ADR 0014](adr/0014-any-agent-one-history.md), [ADR 0015](adr/0015-reviewed-design.md)) | In progress |
-| M9: Workflows | Workflows anyone can build: steps, gates, loops, parallel steps, sub-agents and endings, presets, a visual editor, overnight mode | Not started |
+| M9: Workflows | Workflows anyone can build: steps, gates, loops, parallel steps, sub-agents and endings, presets, a visual editor, overnight mode ([ADR 0016](adr/0016-workflows-with-steps.md)) | In progress |
 | M7: Dogfood, harden and ship | A month of daily use, crash recovery, a security review, packaging | Not started |
 
 ## M0: Foundations
@@ -82,7 +82,8 @@ branch and checks in `.agents/config.yaml`. M9's service work runs beside M8's s
 does not touch them. Plan: the Workflows tab of the
 [cuadrilla build plan](https://claude.ai/artifact/Mr8znCnx15dBLnWDZCFx78).
 
-1. **Wave 17.** The ADR and spec item for workflows with steps.
+1. **Wave 17.** [ADR 0016](adr/0016-workflows-with-steps.md) and spec item 24: workflows with
+   steps. The format's design is in [workflows.md](workflows.md#workflows-with-steps-design).
 2. **Wave 18.** Steps in the workflow file and its JSON Schema (today's files load as one step);
    roles as files in `.agents/roles/`, reading Claude Code's `.claude/agents/` too.
 3. **Wave 19.** The step runner: steps in order, handing over through files, a run record,

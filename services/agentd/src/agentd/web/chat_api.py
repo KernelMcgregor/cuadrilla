@@ -1,5 +1,5 @@
-"""The IDE's chats of a folder, as JSON (core/chats.py): list, search, start, rename, archive,
-and read a chat's record. `ROUTES` is mounted by app.py, behind its LocalOnly middleware like
+"""The IDE's chats of a folder, as JSON (core/chats.py): list, search, start, rename, mark done
+or working, snooze, archive, delete, and read a chat's record. `ROUTES` is mounted by app.py, behind its LocalOnly middleware like
 every route. Following up in a chat is a message to its lead (`POST /api/agents/{id}/messages`).
 
 The listing holds the paths of the owner's worktrees, so, like the code view's reads, these
@@ -49,9 +49,12 @@ def _text(body: dict[str, Any], key: str) -> str | None:
 
 @route("/api/projects/{name}/chats")
 def listing(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
-    """The project's chats, the last active first; `?archived=1`: the archived ones."""
-    archived = request.query_params.get("archived") in ("1", "true")
-    return {"chats": orch.chat_list(request.path_params["name"], archived)}
+    """The project's chats, the last active first; `?archived=1`: the archived ones,
+    `?snoozed=1`: the snoozed ones, which the plain list leaves out like those."""
+    archived, snoozed = (
+        request.query_params.get(key) in ("1", "true") for key in ("archived", "snoozed")
+    )
+    return {"chats": orch.chat_list(request.path_params["name"], archived, snoozed)}
 
 
 @route("/api/projects/{name}/chats/search")
@@ -105,5 +108,43 @@ def archive(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[
     path = request.path_params
     try:
         return orch.archive_chat(path["name"], path["chat_id"], body.get("confirm") is True)
+    except NeedsConfirmation as exc:
+        return {"confirm": str(exc)}
+
+
+@route("/api/projects/{name}/chats/{chat_id}/done", post=True)
+def done(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """{chat}. With agents at work the reply is `confirm` (who) instead, until the request is
+    repeated with `running`: `stop` (them) or `wait` (done once they finish)."""
+    path = request.path_params
+    try:
+        return {"chat": orch.mark_chat_done(path["name"], path["chat_id"], _text(body, "running"))}
+    except NeedsConfirmation as exc:
+        return {"confirm": str(exc)}
+
+
+@route("/api/projects/{name}/chats/{chat_id}/working", post=True)
+def working(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """Back to working: {chat}."""
+    path = request.path_params
+    return {"chat": orch.mark_chat_working(path["name"], path["chat_id"])}
+
+
+@route("/api/projects/{name}/chats/{chat_id}/snooze", post=True)
+def snooze(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """{chat}. `until`: a date, or a date and time; absent: a week; null: end the snooze."""
+    path = request.path_params
+    if "until" in body and body["until"] is None:
+        return {"chat": orch.unsnooze_chat(path["name"], path["chat_id"])}
+    return {"chat": orch.snooze_chat(path["name"], path["chat_id"], body.get("until"))}
+
+
+@route("/api/projects/{name}/chats/{chat_id}/delete", post=True)
+def delete(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """{deleted, agents}; without `confirm: true` the reply is `confirm` (what goes) and
+    nothing changes."""
+    path = request.path_params
+    try:
+        return orch.delete_chat(path["name"], path["chat_id"], body.get("confirm") is True)
     except NeedsConfirmation as exc:
         return {"confirm": str(exc)}

@@ -487,6 +487,7 @@ cuadrilla config set TIER [--provider claude] [--model M] [--effort E] [-p PROJE
 cuadrilla config set --role ROLE [--provider claude] [--model M] [--effort E] [--advisor A] [-p PROJECT]
 cuadrilla config compact-at TOKENS [-p PROJECT]
 cuadrilla config archive-after HOURS [-p PROJECT]
+cuadrilla config done-after DAYS [-p PROJECT]
 cuadrilla config keep-awake on|off
 cuadrilla config desktop-notifications on|off
 cuadrilla config bot-coauthor on|off
@@ -800,14 +801,18 @@ convenient from scripts:
 - `POST /api/projects/<name>/provider` with `{"provider": "codex"}`: the project's default
   provider; the reply has the project and a `note`.
 - `GET /api/projects/<name>/chats`: the project's chats, the last active first
-  (`?archived=1`: the archived ones). A chat is a task: a lead started for it, with its team;
-  the project's long-lived lead is not one. Each has its `id` (the lead's), `title`, `state`,
-  `archived`, `lead` (`id`, `provider`, `status`: how its last turn ended), `workflow`,
-  `branch`, `worktree`, `agents` (how many), `created_at` and `last_activity`. `state` is
-  `waiting` (on you: a question or a plan review of any of its agents; memory cards do not
-  count), else `working` (a turn is queued or running), else `done`. `branch` and `worktree`
-  are `null` until a change needs them, and stay so in a workflow whose workers each have
-  their own.
+  (`?archived=1`: the archived ones; `?snoozed=1`: the snoozed ones, which the plain list
+  leaves out too). A chat is a task: a lead started for it, with its team; the project's
+  long-lived lead is not one. Each has its `id` (the lead's), `title`, `state`, `marked_done`,
+  `snoozed_until`, `archived`, `lead` (`id`, `provider`, `status`: how its last turn ended),
+  `workflow`, `branch`, `worktree`, `agents` (how many), `created_at` and `last_activity`.
+  `state` is `waiting` (on you: a question or a plan review of any of its agents; memory cards
+  do not count), else `working` (a turn is queued or running, or you moved it back to working),
+  else `done` once it is marked done, else `in_review`: the agents have finished and you have
+  not. `marked_done` is `null` or `{"at", "how"}` (`manual`: you, `auto`:
+  [the idle rule](configuration.md#chats-done-by-themselves-done_after_days)), also while its
+  agents still finish. `branch` and `worktree` are `null` until a change needs them, and stay so
+  in a workflow whose workers each have their own.
 - `POST /api/projects/<name>/chats` with `{"message": "How does the login work?"}` starts a
   chat, titled from the message. Optional: `"workflow"` (default: the repo's), `"provider"`,
   `"model"` and `"effort"`. The reply has the `chat`, the `run_id` and a `note` (`null`, or a
@@ -836,6 +841,23 @@ convenient from scripts:
   `{"confirm": "…"}` and nothing changes, until the request is repeated with
   `"confirm": true`. The lead is archived and its team's dev servers stop; a message to the
   chat, or `POST /api/agents/<chat id>/restore`, brings it back.
+- `POST /api/projects/<name>/chats/<chat id>/done` with `{}` marks the chat done; the reply has
+  the `chat`. With agents at work the reply is `{"confirm": "…"}` and nothing changes, until the
+  request is repeated with `"running": "stop"` (stop them) or `"running": "wait"` (the chat is
+  done once they finish). Refused while the chat waits for your answer. A message to the chat,
+  an answer included, takes the mark off.
+- `POST /api/projects/<name>/chats/<chat id>/working` with `{}` moves a chat in review, or a done
+  one, back to `working`, until its agents have worked again; the reply has the `chat`.
+- `POST /api/projects/<name>/chats/<chat id>/snooze` with `{}` takes the chat off the list for a
+  week; `{"until": "2030-01-31"}` until that day begins, or until a date and time, in this
+  machine's time zone; `{"until": null}` ends the snooze, and so does a message to the chat. Its
+  `state` goes on changing meanwhile, and its questions still show in the inbox. The reply has
+  the `chat`.
+- `POST /api/projects/<name>/chats/<chat id>/delete` with `{}`: the reply is `{"confirm": "…"}`,
+  what is lost, and nothing changes, until the request is repeated with `"confirm": true`. Then
+  the chat's record, its agents, their worktrees and their local branches are deleted, merged or
+  not; remote branches and pull requests stay. Refused while a turn of the chat is queued or
+  running.
 - `GET /api/capabilities` (`?project=<name>` adds the project's settings): every capability
   with its settings and status, as `cuadrilla capabilities --json`. `POST /api/capabilities`
   with `{"name": "chrome", "state": true, "project": "<name>", "role": "<role>"}` (`state`
