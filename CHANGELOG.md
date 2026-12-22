@@ -16,6 +16,11 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
   stay). A role that a workflow uses keeps the files it may change
   ([configuration.md](docs/configuration.md#roles)).
 
+- A command palette in the desktop app: ⌘K searches the folder's chats, files, commands,
+  workflows and memory in one box, worked by the keyboard. `>` keeps only the commands, and ⌘↵
+  opens a result beside what is open. A file opens to read, in a tab of its own
+  ([desktop README](apps/desktop/README.md#the-command-palette)).
+
 - The desktop app's Chat tab, in place of the Session tab: the chat as a conversation, your
   messages and its lead's replies, with its whole team's work in it. A file an agent edits shows
   as a card with its changed lines, the commands it runs fold to one line (a failure opens by

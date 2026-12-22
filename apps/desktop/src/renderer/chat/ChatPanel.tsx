@@ -39,9 +39,12 @@ const message = (failure: unknown) =>
 
 const chatsPath = (project: string) => `/api/projects/${encodeURIComponent(project)}/chats`;
 
-export function ChatPanel() {
+/** The chat of the agent picked in the sidebar, or of `agent` when one is given (a chat opened
+ *  beside). */
+export function ChatPanel({ agent }: { agent?: string }) {
   const { state, running, starts } = useLiveState();
-  const [agentId, setAgentId] = useState(selectedAgent);
+  const [picked, setAgentId] = useState(selectedAgent);
+  const agentId = agent ?? picked;
   useEffect(() => onSelectAgent(setAgentId), []);
   if (agentId === null) {
     return <p className="placeholder">Open a chat from the Tasks panel.</p>;

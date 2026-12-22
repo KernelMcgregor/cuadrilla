@@ -4,6 +4,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { allowed } from "../src/main/agentd";
 import type { ServiceStatus } from "../src/main/service";
 import { asEntries, memoryPath, type MemoryEntry } from "../src/renderer/memory/memory";
 import { MemoryPanel } from "../src/renderer/memory/MemoryPanel";
@@ -84,6 +85,13 @@ afterEach(cleanup);
 const gets = () => call.mock.calls.filter(([method]) => method === "GET").map(([, path]) => path);
 
 describe("memory helpers", () => {
+  it("writes a search as agentd's routes take it", () => {
+    const filters = { project: "", scope: "", type: "", all: false } as const;
+    const path = memoryPath({ ...filters, q: "a..b *.ts" });
+    expect(allowed("GET", path)).toBe(true);
+    expect(new URLSearchParams(path.split("?")[1]).get("q")).toBe("a..b *.ts");
+  });
+
   it("builds the listing's query from the filters", () => {
     expect(memoryPath({ project: "", scope: "", type: "", q: "", all: false })).toBe(
       "/api/memory",

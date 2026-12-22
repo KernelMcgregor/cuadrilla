@@ -18,6 +18,7 @@ import type { Method } from "../main/agentd";
 import type { DictationSetup, Engine } from "../main/dictation";
 import type { AssignFields, AssignResult, IssueDetailResult } from "../main/assign";
 import type { PickedElement } from "../main/elementPick";
+import type { FileList } from "../main/files";
 import type { PullsResult } from "../main/forge";
 import type { SyncStatus } from "../main/pullSync";
 import type { CheckLogResult, PostResult, PullViewResult } from "../main/pullView";
@@ -72,7 +73,7 @@ const api = {
     open: (url: string): Promise<void> => ipcRenderer.invoke("release:open", url),
   },
   /** The window's folder (src/main/folders.ts). The main process holds every path: the page
-   *  never names one but a recent folder's. */
+   *  never names one but a recent folder's, or a file's within the folder. */
   folder: {
     /** The folder of this window, or null while it has none. */
     current: (): Promise<Folder | null> => ipcRenderer.invoke("folder:current"),
@@ -87,6 +88,16 @@ const api = {
     pick: (): Promise<OpenResult> => ipcRenderer.invoke("folder:pick"),
     openRecent: (path: string): Promise<OpenResult> =>
       ipcRenderer.invoke("folder:openRecent", path),
+    /** The folder's files, by their paths in it (src/main/files.ts). */
+    files: (): Promise<FileList> => invoke("folder:files"),
+    /** The text of one of them; a thrown error says why it can't be shown. */
+    readFile: (path: string): Promise<string> => invoke("folder:readFile", path),
+    /** Command Palette… was picked in the menu; returns how to stop listening. */
+    onPalette(callback: () => void): () => void {
+      const listener = () => callback();
+      ipcRenderer.on("folder:palette", listener);
+      return () => ipcRenderer.removeListener("folder:palette", listener);
+    },
   },
   layout: {
     /** The repo's saved layout as stored, unchecked (see `parseLayout`), or null. */

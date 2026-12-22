@@ -24,15 +24,24 @@ const FLAGS: Record<string, [string, string]> = {
 const message = (failure: unknown) =>
   failure instanceof Error ? failure.message : String(failure);
 
-export function MemoryPanel() {
+/** The filters that show one entry, or none. */
+const filtersFor = (show?: { project: string; title: string }): MemoryFilters => ({
+  project: show?.project ?? "",
+  scope: "",
+  type: "",
+  q: show?.title ?? "",
+  all: false,
+});
+
+/** `show`: the entry to show, by its title; a new object shows it again. */
+export function MemoryPanel({ show }: { show?: { project: string; title: string } }) {
   const { state, running, starts } = useLiveState();
-  const [filters, setFilters] = useState<MemoryFilters>({
-    project: "",
-    scope: "",
-    type: "",
-    q: "",
-    all: false,
-  });
+  const [filters, setFilters] = useState<MemoryFilters>(() => filtersFor(show));
+  const [shown, setShown] = useState(show);
+  if (show !== shown) {
+    setShown(show);
+    setFilters(filtersFor(show));
+  }
   const [entries, setEntries] = useState<MemoryEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const latest = useRef(0);

@@ -47,13 +47,16 @@ const message = (failure: unknown) =>
 const call = (method: "GET" | "POST", path: string, body?: unknown) =>
   window.openfleet.agentd.call(method, path, body);
 
-export function WorkflowsPanel() {
+/** `show`: the workflow to open; a new object opens it again. */
+export function WorkflowsPanel({ show }: { show?: { project: string; name: string } }) {
   const { state, running, starts } = useLiveState();
   const projects = state?.projects.map((project) => project.name) ?? [];
   const [picked, setPicked] = useState<string | null>(null);
   // The first project until one is picked; "" is no project (the user's and built-in ones).
   const project = picked !== null && (picked === "" || projects.includes(picked)) ? picked : (projects[0] ?? "");
   const [list, setList] = useState<WorkflowList | null>(null);
+  /** The project `list` is of. */
+  const [listOf, setListOf] = useState<string | null>(null);
   const [schema, setSchema] = useState<Schema | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -74,6 +77,7 @@ export function WorkflowsPanel() {
       if (ticket !== latest.current) return null;
       if (next === null) throw new Error("agentd sent no list of workflows");
       setList(next);
+      setListOf(project);
       setLoadError(null);
       return next;
     } catch (failed) {
@@ -110,6 +114,25 @@ export function WorkflowsPanel() {
     const own = row && (targets as string[]).includes(row.origin) ? (row.origin as Target) : null;
     setTarget(own ?? targets[0] ?? "user");
   }
+
+  // The workflow to show: read again, in case it is newer than the list, and opened once the
+  // list of its project has it.
+  const opened = useRef<typeof show>(undefined);
+  useEffect(() => {
+    if (show === undefined) return;
+    setPicked(show.project);
+    void read();
+    // Not on a new `read`, which comes with another project and is called by the effect above.
+  }, [show]);
+  useEffect(() => {
+    if (show === undefined || opened.current === show || list === null) return;
+    if (project !== show.project || listOf !== project) return;
+    const row = list.workflows.find((each) => each.name === show.name);
+    if (row === undefined) return;
+    opened.current = show;
+    setView("form");
+    open(row, list.targets);
+  }, [show, list, listOf, project]);
 
   /** agentd's check of the draft as the current view holds it. */
   async function check(from: View, current: Draft): Promise<Checked | null> {
