@@ -1,7 +1,7 @@
 // The Forge on GitHub (ADR 0003): REST through Octokit, and GraphQL for review threads, whose
 // resolved state REST does not have.
 
-import { Octokit } from "@octokit/rest";
+import type { Octokit } from "@octokit/rest";
 
 import { tokenFromCli } from "../auth.js";
 import { type Forge, ForgeUnsupportedError } from "../forge.js";
@@ -22,15 +22,11 @@ import type {
   SubmittedReview,
   User,
 } from "../types.js";
+import { createOctokit, type GitHubOptions } from "./client.js";
 import * as map from "./map.js";
 import type { KeptResponse, ResponseCache } from "./responses.js";
 
-export interface GitHubForgeOptions {
-  token: string;
-  /** The API's base URL; GitHub Enterprise Server's is `https://<host>/api/v3`. */
-  baseUrl?: string;
-  /** Replaces the global `fetch`; tests pass one that answers from recorded responses. */
-  fetch?: typeof fetch;
+export interface GitHubForgeOptions extends GitHubOptions {
   /** Keeps answers with their ETags, so that reading what hasn't changed costs nothing. */
   responses?: ResponseCache;
 }
@@ -45,13 +41,7 @@ export class GitHubForge implements Forge {
   private readonly rates = new Map<string, RateLimit>();
 
   constructor(options: GitHubForgeOptions) {
-    this.octokit = new Octokit({
-      auth: options.token,
-      ...(options.baseUrl && { baseUrl: options.baseUrl }),
-      ...(options.fetch && { request: { fetch: options.fetch } }),
-      // Octokit logs failed requests to the console by default; the app reports errors itself.
-      log: { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
-    });
+    this.octokit = createOctokit(options);
     this.watchRequests(options.responses);
   }
 
