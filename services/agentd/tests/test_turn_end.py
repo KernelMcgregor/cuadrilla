@@ -18,7 +18,7 @@ from agentd.core import launcher
 from agentd.models import Agent, RunStatus
 from agentd.providers import RunContext, get
 from agentd.providers.base import NOTIFICATION_RESULT
-from agentd.providers.claude import NO_BACKGROUND_ENV
+from agentd.providers.claude import NO_BACKGROUND_ENV, TASK_TOOLS_ENV
 from agentd.runner import (
     RUNNER_ARGV,
     _send,
@@ -490,7 +490,7 @@ def test_claude_leads_cannot_start_background_commands(tmp_path: Path, lead: boo
 
     env = get("claude").invocation(ctx).env
 
-    assert env == (NO_BACKGROUND_ENV if lead else {})
+    assert env == {**TASK_TOOLS_ENV, **(NO_BACKGROUND_ENV if lead else {})}
     assert NO_BACKGROUND_ENV == {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}
 
 
