@@ -236,7 +236,7 @@ async function main(): Promise<void> {
     changed: (path) => tell(windows.windowOf(path), "issues:changed"),
   });
   serveTrackers(ipcMain, trackers, (sender) => folderOf(sender)?.path ?? null);
-  serveLinearKey(ipcMain, linearKey);
+  serveLinearKey(ipcMain, linearKey, () => trackers.linearKeyChanged());
   // A new agent may open a tab before the live state names it: it goes to the folder used last.
   const bridge = await startBridge(
     previews.agentHost(({ agent }) => {

@@ -226,7 +226,7 @@ const api = {
     link: (source: TrackerKind, key: string, chat: string) =>
       issues<null>("link", source, key, chat),
     /** The Linear API key, kept encrypted for every folder: it can be saved or forgotten, never
-     *  read back. Call `refresh` after either. */
+     *  read back. Either signs Linear in again everywhere it is on. */
     hasLinearKey: () => issues<boolean>("hasLinearKey"),
     saveLinearKey: (key: string) => issues<null>("saveLinearKey", key),
     forgetLinearKey: () => issues<null>("forgetLinearKey"),

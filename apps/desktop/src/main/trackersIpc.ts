@@ -76,10 +76,11 @@ export function serveTrackers(
 }
 
 /** The Linear API key, kept for every folder alike: the renderer may save or forget it, and ask
- *  whether one is kept, never read it. Read the trackers again after a change. */
+ *  whether one is kept, never read it. `changed`: after a save or a forget. */
 export function serveLinearKey(
   ipc: Pick<IpcMain, "handle">,
   key: Pick<KeyStore, "has" | "save" | "clear">,
+  changed: () => Promise<void>,
 ): void {
   const handle = (name: string, work: (...args: Args) => Promise<unknown>) =>
     ipc.handle(`issues:${name}`, async (_event, ...args: Args) => {
@@ -90,6 +91,12 @@ export function serveLinearKey(
       }
     });
   handle("hasLinearKey", () => key.has());
-  handle("saveLinearKey", (value) => key.save(value));
-  handle("forgetLinearKey", () => key.clear());
+  handle("saveLinearKey", async (value) => {
+    await key.save(value);
+    await changed();
+  });
+  handle("forgetLinearKey", async () => {
+    await key.clear();
+    await changed();
+  });
 }

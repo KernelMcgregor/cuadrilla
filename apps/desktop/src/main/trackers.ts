@@ -354,6 +354,12 @@ export class Trackers {
     await Promise.all([...syncs.values()].map((sync) => sync.refresh()));
   }
 
+  /** The Linear key was saved or forgotten: every project with Linear on signs in again. */
+  async linearKeyChanged(): Promise<void> {
+    const using = [...this.current].filter(([, project]) => project.settings.linear.on);
+    await Promise.all(using.map(([path]) => this.rebuild(path)));
+  }
+
   async loadSettings(path: string): Promise<TrackerSettings> {
     return parseSettings(await this.settings.load(path));
   }

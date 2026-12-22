@@ -285,6 +285,15 @@ describe("a Linear team", () => {
     ]);
   });
 
+  it("signs in again when the key is saved or forgotten", async () => {
+    const trackers = make();
+    await trackers.saveSettings(project, team);
+    expect((await trackers.state(project)).problem).toBeNull();
+    linearKey = false;
+    await trackers.linearKeyChanged();
+    expect((await trackers.state(project)).problem).toBe("No Linear API key.");
+  });
+
   it("lists an issue linked in both GitHub and Linear once, with both", async () => {
     const trackers = make();
     await trackers.saveSettings(project, team);
@@ -448,6 +457,7 @@ describe("what comes from outside", () => {
     const handlers = new Map<string, (event: unknown, ...args: unknown[]) => Promise<unknown>>();
     const ipc = { handle: (name: string, work: never) => void handlers.set(name, work) };
     let kept: string | null = null;
+    let changes = 0;
     serveLinearKey(ipc, {
       has: async () => kept !== null,
       async save(key) {
@@ -457,6 +467,8 @@ describe("what comes from outside", () => {
       async clear() {
         kept = null;
       },
+    }, async () => {
+      changes += 1;
     });
     const call = (name: string, ...args: unknown[]) => handlers.get(`issues:${name}`)!({}, ...args);
     expect([...handlers.keys()]).toEqual(["issues:hasLinearKey", "issues:saveLinearKey", "issues:forgetLinearKey"]);
@@ -465,6 +477,8 @@ describe("what comes from outside", () => {
     expect(await call("hasLinearKey")).toEqual({ ok: true, data: true });
     expect(await call("forgetLinearKey")).toEqual({ ok: true, data: null });
     expect(await call("hasLinearKey")).toEqual({ ok: true, data: false });
+    // The refused save changed nothing.
+    expect(changes).toBe(2);
   });
 
   it("finds the agents above an agent", () => {
