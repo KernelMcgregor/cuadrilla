@@ -175,7 +175,7 @@ def task_roles(store: Store, agent: Agent, project: Project | None) -> bool:
     folder = task_workflow.roles_dir(store, agent)
     try:
         return bool(
-            task_workflow.generate(workflows.find(name, project.path), folder, project.path)
+            task_workflow.generate(task_workflow.find(name, project.path), folder, project.path)
         )
     except (workflows.WorkflowError, KeyError) as exc:
         raise TurnRefused(f"the task's workflow cannot be used: {exc}") from None

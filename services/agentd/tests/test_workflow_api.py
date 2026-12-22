@@ -56,8 +56,8 @@ def test_check_names_the_field_of_the_error() -> None:
     )
     assert workflows.check(with_(extra=1), "mine") == (
         "",
-        "unknown field 'extra' (use: name, description, roles, team, messaging, gates, review,"
-        " finish, allow_weaker_lead)",
+        "unknown field 'extra' (use: name, description, roles, steps, end, team, messaging, gates,"
+        " review, finish, allow_weaker_lead)",
     )
 
 
