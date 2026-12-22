@@ -301,6 +301,35 @@ describe("MemoryView", () => {
     await vi.waitFor(() => expect(screen.queryByRole("region", { name: "use pnpm" })).toBeNull());
   });
 
+  it("hides the entry picked once the kind or search leaves it out", async () => {
+    const user = userEvent.setup();
+    render(<MemoryView />);
+    await user.click(within(await entryList()).getByRole("button", { name: /use pnpm/ }));
+    expect(screen.getByRole("region", { name: "use pnpm" })).toBeTruthy();
+    const kinds = screen.getByRole("list", { name: "Kinds" });
+    await user.click(within(kinds).getByRole("button", { name: /Decisions/ }));
+    expect(screen.queryByRole("region", { name: "use pnpm" })).toBeNull();
+    await user.click(within(kinds).getByRole("button", { name: /Everything/ }));
+    expect(screen.getByRole("region", { name: "use pnpm" })).toBeTruthy();
+  });
+
+  it("keeps the entry and says why when forgetting fails", async () => {
+    const user = userEvent.setup();
+    call.mockImplementation(async (method: string) => {
+      if (method === "GET") return { entries };
+      throw new Error("the memory file could not be written");
+    });
+    render(<MemoryView />);
+    await user.click(within(await entryList()).getByRole("button", { name: /use pnpm/ }));
+    const detail = screen.getByRole("region", { name: "use pnpm" });
+    await user.click(within(detail).getByRole("button", { name: "Forget" }));
+    await user.click(within(detail).getByRole("button", { name: "Forget for good" }));
+    expect((await within(detail).findByRole("alert")).textContent).toMatch(/could not be written/);
+    // Still asking: Keep goes back, and nothing was removed.
+    expect(within(detail).getByRole("button", { name: "Keep" })).toBeTruthy();
+    expect(titles(await entryList())).toContain("use pnpm");
+  });
+
   it("marks an inactive entry", async () => {
     const user = userEvent.setup();
     entries = [entry("old-rule", { active: false, superseded_by: "general.md#new-rule" })];

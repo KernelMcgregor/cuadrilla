@@ -99,7 +99,8 @@ export function MemoryView({ show }: { show?: { project: string; title: string }
   const listed = entries ?? [];
   const counts = countKinds(listed);
   const rows = picked === "waiting" ? [] : entriesOf(listed, picked, q);
-  const entry = listed.find((each) => keyOf(each) === chosen) ?? null;
+  // The entry picked shows while the kind and search keep it in the list.
+  const entry = rows.find((each) => keyOf(each) === chosen) ?? null;
 
   return (
     <div className="memory-view" data-stale={!running}>
