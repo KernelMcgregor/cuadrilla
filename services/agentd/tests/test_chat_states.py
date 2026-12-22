@@ -431,6 +431,9 @@ def test_a_message_that_arrives_during_the_check_wins(orch: Orchestrator, chat: 
 
     assert not chat_state.settle(orch.store, chat, {chat}, cutoff, "note")
 
+    assert not chat_state.mark(orch.store, chat, chat_state.DONE, idle={chat})
+    assert chat_state.read(orch.store) == {}
+
     finish(orch)
     assert chat_state.settle(orch.store, chat, {chat}, cutoff, "note")
 

@@ -65,10 +65,24 @@ def _mark(conn: sqlite3.Connection, chat_id: str, mark: str | None, how: str | N
     )
 
 
-def mark(store: Store, chat_id: str, value: str | None) -> None:
-    """Mark the chat DONE or WORKING by hand; None: take its mark off."""
-    with store.connection() as conn:
+def _busy(conn: sqlite3.Connection, agent_ids: Collection[str]) -> bool:
+    """Whether one of the agents has a queued or running turn."""
+    marks = ", ".join("?" * len(agent_ids))
+    query = (
+        f"SELECT 1 FROM runs WHERE agent_id IN ({marks})"
+        f" AND status IN ('{ACTIVE[0]}', '{ACTIVE[1]}') LIMIT 1"
+    )
+    return conn.execute(query, tuple(agent_ids)).fetchone() is not None
+
+
+def mark(store: Store, chat_id: str, value: str | None, idle: Collection[str] = ()) -> bool:
+    """Mark the chat DONE or WORKING by hand; None: take its mark off. False, with nothing
+    changed: one of the agents `idle` has a turn (atomic against a message arriving)."""
+    with store.transaction() as conn:
+        if idle and _busy(conn, idle):
+            return False
         _mark(conn, chat_id, value, MANUAL if value else None)
+    return True
 
 
 def snooze(store: Store, chat_id: str, until: str | None) -> None:
@@ -123,18 +137,12 @@ def settle(store: Store, chat_id: str, agent_ids: Collection[str], cutoff: str, 
     """Mark the chat done by the idle rule, with `note` as a line in it, unless something of it
     (its agents: `agent_ids`) works, or it was active after `cutoff`, or it has a mark; atomic
     against a message arriving meanwhile. Whether it was marked."""
-    marks = ", ".join("?" * len(agent_ids))
     with store.transaction() as conn:
-        busy = conn.execute(
-            f"SELECT 1 FROM runs WHERE agent_id IN ({marks})"
-            f" AND status IN ('{ACTIVE[0]}', '{ACTIVE[1]}') LIMIT 1",
-            tuple(agent_ids),
-        ).fetchone()
         marked = conn.execute(
             "SELECT 1 FROM chat_states WHERE chat_id = ? AND mark IS NOT NULL", (chat_id,)
         ).fetchone()
         latest = [store.activity_of(conn, agent_id) or "" for agent_id in agent_ids]
-        if busy or marked or max(*latest, last_message(conn, agent_ids)) > cutoff:
+        if _busy(conn, agent_ids) or marked or max(*latest, last_message(conn, agent_ids)) > cutoff:
             return False
         _mark(conn, chat_id, DONE, AUTO)
         record.chat_note(conn, chat_id, note)

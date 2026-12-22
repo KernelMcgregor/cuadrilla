@@ -340,18 +340,18 @@ def mark_chat_done(
     ids = reader.ids(lead)
     if ids & reader.asking:
         raise OrchestratorError("the chat waits for your answer: answer or withdraw it first")
-    working = sorted(ids & reader.busy)
-    if working and running is None:
-        verb = "is" if len(working) == 1 else "are"
-        raise NeedsConfirmation(f"{', '.join(working)} {verb} still working")
-    if working and running == STOP:
+    if running == STOP:
         _stop_all(orch, project_name, chat_id)
-    chat_state.mark(orch.store, lead.id, chat_state.DONE)
+    if not chat_state.mark(orch.store, lead.id, chat_state.DONE, () if running == WAIT else ids):
+        busy = {run.agent_id for run in orch.store.active_runs()}
+        names = ", ".join(sorted(ids & busy)) or "an agent of the chat"
+        raise NeedsConfirmation(f"still working: {names}")
     return _view(orch, project_name, chat_id)
 
 
 def _stop_all(orch: Facade, project_name: str, chat_id: str) -> None:
-    """Stop every turn of the chat, the last started agents first and the lead last."""
+    """Stop every turn of the chat, the last started agents first and the lead last. An error
+    leaves those stopped that were."""
     for _ in range(STOP_PASSES):
         reader, lead = _find(orch, project_name, chat_id)
         working = [agent for agent in [lead, *reader.team(lead)] if agent.id in reader.busy]
