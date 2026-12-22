@@ -16,7 +16,11 @@ export class LayoutStore {
 
   /** `folder`: under <home>/desktop; other settings keep their own (issueSource.ts, and
    *  the user's appearance in index.ts). */
-  constructor(home: string, folder = "layouts") {
+  constructor(
+    home: string,
+    folder = "layouts",
+    private readonly maxBytes = MAX_BYTES,
+  ) {
     this.dir = join(home, "desktop", folder);
   }
 
@@ -37,7 +41,7 @@ export class LayoutStore {
   /** Saves the repo's layout: written to a temporary file, then renamed over the old one. */
   save(repo: string, layout: unknown): Promise<void> {
     const text = JSON.stringify(layout);
-    if (text === undefined || Buffer.byteLength(text) > MAX_BYTES) {
+    if (text === undefined || Buffer.byteLength(text) > this.maxBytes) {
       return Promise.reject(new Error("layout is too large to save"));
     }
     const write = async () => {

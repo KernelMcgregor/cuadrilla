@@ -21,7 +21,7 @@ import { TasksPanel } from "../src/renderer/tasks/TasksPanel";
 import { WorkflowsPanel } from "../src/renderer/workflows/WorkflowsPanel";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
-import { noGit } from "./fixtures/git";
+import { noGit, noIssues } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
 import { noRelease } from "./fixtures/release";
@@ -104,6 +104,7 @@ beforeEach(() => {
     folder: fakeFolder(),
     release: noRelease(),
     dictation: fakeDictation().api,
+    issues: noIssues(),
     service: {
       status: async () => status(state),
       onStatus: (callback) => {

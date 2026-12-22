@@ -1,0 +1,73 @@
+// The renderer's way to its folder's trackers. The folder is the window's own, never one the
+// renderer names, and every argument is checked here. A failure comes back as a value: an error
+// thrown here reaches the renderer wrapped in Electron's words.
+
+import type { IpcMain, WebContents } from "electron";
+import type { NewTrackedIssue, TrackerKind } from "@openfleet/forge";
+
+import type { Trackers } from "./trackers";
+
+type Args = unknown[];
+
+function sourceOf(value: unknown): TrackerKind {
+  if (value !== "github" && value !== "local") throw new Error("not an issue source");
+  return value;
+}
+
+function text(value: unknown, what: string): string {
+  if (typeof value !== "string" || value.trim() === "") throw new Error(`needs ${what}`);
+  return value;
+}
+
+function newIssue(value: unknown): NewTrackedIssue {
+  const { title, body, labels } = (value ?? {}) as Record<string, unknown>;
+  return {
+    title: text(title, "a title"),
+    ...(typeof body === "string" && { body }),
+    ...(Array.isArray(labels) && { labels: labels.map((label) => text(label, "labels as text")) }),
+  };
+}
+
+export function serveTrackers(
+  ipc: Pick<IpcMain, "handle">,
+  trackers: Trackers,
+  folderOf: (sender: WebContents) => string | null,
+): void {
+  const handle = (name: string, work: (path: string, ...args: Args) => Promise<unknown>) =>
+    ipc.handle(`issues:${name}`, async (event, ...args: Args) => {
+      try {
+        const path = folderOf(event.sender);
+        if (path === null) throw new Error("Open a folder first.");
+        return { ok: true, data: (await work(path, ...args)) ?? null };
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) };
+      }
+    });
+  const issue = (source: unknown, key: unknown) =>
+    [sourceOf(source), text(key, "an issue's key")] as const;
+
+  handle("state", (path) => trackers.state(path));
+  handle("refresh", (path) => trackers.refresh(path));
+  handle("settings", (path) => trackers.loadSettings(path));
+  handle("saveSettings", (path, settings) => trackers.saveSettings(path, settings));
+  handle("projectFields", (path) => trackers.projectFields(path));
+  handle("get", (path, ...args) => trackers.get(path, ...issue(args[0], args[1])));
+  handle("comments", (path, ...args) => trackers.comments(path, ...issue(args[0], args[1])));
+  handle("subIssues", (path, ...args) => trackers.subIssues(path, ...issue(args[0], args[1])));
+  handle("create", (path, source, fields) =>
+    trackers.create(path, sourceOf(source), newIssue(fields)),
+  );
+  handle("comment", (path, source, key, body) =>
+    trackers.comment(path, ...issue(source, key), text(body, "a comment")),
+  );
+  handle("setStatus", (path, source, key, status) =>
+    trackers.setStatus(path, ...issue(source, key), text(status, "a status")),
+  );
+  handle("link", async (path, source, key, chat) => {
+    const [kind, name] = issue(source, key);
+    const lead = text(chat, "a chat");
+    const { issues } = await trackers.state(path);
+    const url = issues.find((each) => each.source === kind && each.key === name)?.url ?? null;
+    return trackers.link(path, { source: kind, key: name, url, chat: lead });
+  });
+}

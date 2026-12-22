@@ -454,6 +454,43 @@ An issue with no task has an **Assign to agent** button.
    the lead posts its own plan on the issue. If the label or the comment fails, the task keeps
    running and the panel says what failed. A Linear issue gets neither.
 
+## Issue trackers
+
+Beside the Issues panel's own reading above, the app keeps every tracker of an open folder in
+step (`src/main/trackers.ts`, ADR 0015), for the coming Issues view
+([#368](https://github.com/KernelMcgregor/openfleet/issues/368)) and board
+([#406](https://github.com/KernelMcgregor/openfleet/issues/406)). No screen shows them yet: the
+renderer reaches them through `window.openfleet.issues`.
+
+- **GitHub:** the repo's issues when `origin` is on github.com, with your `gh` sign-in. An issue's
+  status is open or closed, or its value of a single-select field of a linked GitHub Project. A
+  Project needs a scope `gh` doesn't ask for by itself: `gh auth refresh --scopes project`.
+- **Local issues:** one Markdown file each in `.agents/issues/`, which you commit with the rest.
+  They are read and written in the project's folder, not in a chat's worktree. The file format is
+  in [packages/forge](../../packages/forge/README.md).
+
+How they are kept in step (`src/main/issueSync.ts`):
+
+- **Reading:** when the folder opens, then every two minutes while its window is open. Asking
+  GitHub again for issues that didn't change costs nothing of its rate limit. With less than 20%
+  of the limit left it reads every eight minutes, and with less than 5% it waits until the limit
+  is full again.
+- **Your changes and the agents'** show at once and go out right after. While GitHub can't be
+  reached a changed status waits, also through a restart, and goes out before the next read. If
+  the status changed on GitHub meanwhile, GitHub's stays and yours is dropped, with a notice.
+  A new issue or a comment doesn't wait: it fails, so that it is never posted twice.
+
+The choices are kept per repo under the service's home, in `desktop/issue-trackers/`, and not in
+the repo, where an agent could change them:
+
+| Field | Default | What it does |
+| --- | --- | --- |
+| `github.on` | `true` | Read the repo's GitHub issues |
+| `github.agentsWrite` | `false` | Leads may change their status |
+| `github.status` | `null` | The Project field the status is: `{ "projectId", "fieldId" }` |
+| `local.agentsWrite` | `true` | Leads may change local issues' status |
+| `columns` | Backlog, Ready, In progress, In review, Done | The statuses of local issues; an issue in the last one is closed |
+
 ## The Pull request panel
 
 The Pull request panel (`src/renderer/pr/`) shows the pull or merge request of the selected

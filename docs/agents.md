@@ -54,6 +54,7 @@ can act on every project.
 | `add_board_item(project, title, description, state)` | add an item |
 | `update_board_item(item_id, state, title, description, agent, branch)` | change an item |
 | `delete_board_item(item_id)` | delete a wrong or duplicate item for good, with its history |
+| `set_issue_status(status, issue)` | move an issue on the owner's board (leads, and only in the desktop app); see [Issue statuses](#issue-statuses) |
 | `dispatch_board(project, items)` | send board items to the project's lead (default: all `ready`; orchestrator only) |
 
 Replies are kept short: results and logs are cut to a budget, and say how to read the rest
@@ -409,6 +410,22 @@ item's id, title and description, and the request to keep their states up to dat
 `update_board_item`. The items move to `in_progress`, linked to the lead, so a second dispatch
 does not send them again. With no `ready` item nothing is sent. Dispatch never happens on its
 own.
+
+## Issue statuses
+
+A lead can move the issue its chat works on, in GitHub or in the project's own issues
+(`.agents/issues/`), with `set_issue_status`. The trackers are the desktop app's
+([Issue trackers](../apps/desktop/README.md#issue-trackers)), so the tool is listed only when the
+app started the service.
+
+- **Which issue:** the one the chat is linked to, such as the one it was started from with
+  Assign to agent; or the one the lead names, `12` for GitHub or `T-12` for a local issue.
+- **Whether it may:** you decide per source. Local issues are allowed from the start; GitHub is
+  not until you allow it, since others see the change. A refusal tells the lead why.
+- **What it may write:** one of the source's statuses. An unknown one is refused with the list.
+- **How it gets there:** the lead's `orch` server has the app's address and a token
+  (`ORCH_ISSUES_URL`, `ORCH_ISSUES_TOKEN`), an HMAC of the agent's id, good for this alone. The
+  sign-in to GitHub stays in the app.
 
 ## Decisions
 

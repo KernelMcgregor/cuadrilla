@@ -24,3 +24,6 @@ export function noGit(): OpenfleetApi["git"] {
     onSyncStatus: () => () => {},
   };
 }
+
+/** No trackers: a panel under test here reads none. */
+export const noIssues = () => ({}) as typeof window.openfleet.issues;

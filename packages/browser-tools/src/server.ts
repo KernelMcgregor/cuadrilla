@@ -38,7 +38,7 @@ const failure = (id: Id, code: number, message: string, status = 200): Reply => 
 
 /** The body, or null when it is over the limit: the rest is read and dropped, so the reply
  *  still reaches the client. */
-function readBody(request: IncomingMessage): Promise<string | null> {
+export function readBody(request: IncomingMessage): Promise<string | null> {
   return new Promise((done, fail) => {
     const chunks: Buffer[] = [];
     let size = 0;
@@ -53,10 +53,14 @@ function readBody(request: IncomingMessage): Promise<string | null> {
   });
 }
 
+/** Whether a program on this machine sent it, not a page in a browser. */
+export const isLocal = (request: IncomingMessage) =>
+  request.headers.origin === undefined && LOOPBACK_HOST.test(request.headers.host ?? "");
+
 /** The request handler of the server, for `http.createServer`. */
 export function createHandler(host: PageHost, secret: string) {
   async function reply(request: IncomingMessage): Promise<Reply> {
-    if (request.headers.origin !== undefined || !LOOPBACK_HOST.test(request.headers.host ?? "")) {
+    if (!isLocal(request)) {
       return { status: 403, body: { error: "only local, non-browser clients" } };
     }
     if (request.method !== "POST") return { status: 405 };

@@ -7,6 +7,7 @@ export { LocalIssueTracker, type LocalTrackerOptions } from "./issues/local.js";
 export {
   DEFAULT_COLUMNS,
   type IssueTracker,
+  matchStatus,
   type NewTrackedIssue,
   type ProjectField,
   type Quota,

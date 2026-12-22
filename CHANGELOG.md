@@ -17,6 +17,13 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
   down, and the status bar says so
   ([the app's README](https://github.com/KernelMcgregor/openfleet/blob/main/apps/desktop/README.md#keeping-up-with-the-host)).
 
+- Issues from several places at once, for the desktop app's coming Issues view and board: the
+  repository's GitHub issues, with their status in a GitHub Project if you choose one, and the
+  project's own, one Markdown file each in `.agents/issues/`. A status changed in the app shows at
+  once, and waits while GitHub can't be reached. A lead can move the issue its chat works on:
+  local issues from the start, GitHub's once you allow it
+  ([agents.md](docs/agents.md#issue-statuses)).
+
 - Live checklists in the JSON API, for the desktop app's coming Progress panel: the steps each
   agent of a chat works through, pending, in progress or done, pushed as they change. They come
   from the agent's own task list, todos or plan, or else from its lead's plan. Agents on Claude
