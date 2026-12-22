@@ -46,6 +46,8 @@ class Facade(Protocol):
 
     def tidy(self) -> list[str]: ...
 
+    def settle_chats(self) -> list[str]: ...
+
     def board_sync(self) -> dict[str, Any]: ...
 
 
@@ -243,10 +245,12 @@ def overview(
 ) -> list[dict[str, Any]]:
     """The agents (of one project) as listings show them: the ones not archived, or
     with `archived` only the archived ones (with `archived_at` and `archived_how`).
-    The default listing first runs the automatic archive check when it is due."""
+    The default listing first runs the automatic archive check and the chats' idle rule
+    (chats.auto_done) when they are due."""
     orch.store.reconcile()
     if not archived:
         orch.tidy()
+        orch.settle_chats()
         orch.board_sync()  # throttled, never raises
     marks = orch.store.archived(project)
     views = []

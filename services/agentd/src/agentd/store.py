@@ -423,6 +423,18 @@ CREATE INDEX IF NOT EXISTS chat_record_chat ON chat_record(chat_id, id);
 CREATE INDEX IF NOT EXISTS chat_record_run ON chat_record(run_id);
 CREATE INDEX IF NOT EXISTS chat_record_agent ON chat_record(agent_id, id);
 CREATE INDEX IF NOT EXISTS chat_record_message ON chat_record(message_id);
+-- What the owner (or the idle rule) set on a chat (chat_state.py); the rest of its state is
+-- read from its turns and decisions. chat_id: its lead; mark: 'done' | 'working' (back to
+-- working) | NULL; how: 'manual' | 'auto'; snoozed_until: hidden from the list until then. A
+-- message from outside the chat deletes the row (Store.wake_chat). A table of its own, unknown
+-- to older code.
+CREATE TABLE IF NOT EXISTS chat_states (
+    chat_id TEXT PRIMARY KEY,
+    mark TEXT,
+    marked_at TEXT,
+    how TEXT,
+    snoozed_until TEXT
+);
 """
 
 ANYONE = object()  # withdraw_queued/replace_queued: whoever queued the run
@@ -692,6 +704,20 @@ def _sessions(stored: str | None) -> dict[str, str]:
     if not isinstance(found, dict):
         return {}
     return {k: v for k, v in found.items() if isinstance(k, str) and isinstance(v, str) and v}
+
+
+def chat_of(conn: sqlite3.Connection, agent_id: str) -> sqlite3.Row | None:
+    """The agent's `project` and `provider`, and its `chat`: the agent at the top of its tree
+    within the project (core/chats.py). None: there is no such agent."""
+    return conn.execute(
+        "WITH RECURSIVE up(id, parent_id, project, depth) AS ("
+        " SELECT id, parent_id, project, 0 FROM agents WHERE id = ?"
+        " UNION SELECT a.id, a.parent_id, a.project, up.depth + 1 FROM agents a"
+        " JOIN up ON a.id = up.parent_id AND a.project IS up.project WHERE up.depth < 100)"
+        " SELECT a.project, a.provider, (SELECT id FROM up ORDER BY depth DESC LIMIT 1) AS chat"
+        " FROM agents a WHERE a.id = ?",
+        (agent_id, agent_id),
+    ).fetchone()
 
 
 def subtree_sql(column: str = "?") -> str:
@@ -1091,6 +1117,7 @@ class Store:
         with self.transaction() as conn:
             self._keep_spent(conn, agent_id)
             conn.execute("DELETE FROM chat_record WHERE chat_id = ?", (agent_id,))
+            conn.execute("DELETE FROM chat_states WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM events WHERE agent_id = ?", (agent_id,))
             for table in ("run_usage", "run_meta"):
                 conn.execute(
@@ -1169,7 +1196,7 @@ class Store:
             ).fetchone()
             if busy:
                 return True
-            if idle_since and (self._last_activity(conn, agent_id) or "") > idle_since:
+            if idle_since and (self.activity_of(conn, agent_id) or "") > idle_since:
                 return True
             if held and (reason := held(conn)):
                 return reason
@@ -1199,7 +1226,7 @@ class Store:
         return {row["id"]: row["latest"] for row in rows}
 
     @staticmethod
-    def _last_activity(conn: sqlite3.Connection, agent_id: str) -> str | None:
+    def activity_of(conn: sqlite3.Connection, agent_id: str) -> str | None:
         row = conn.execute(
             "SELECT MAX(t) AS latest FROM (SELECT created_at AS t FROM agents WHERE id = ?"
             " UNION ALL SELECT MAX(created_at) FROM runs WHERE agent_id = ?"
@@ -1287,7 +1314,30 @@ class Store:
         )
         if kind == MESSAGE:  # a message to an archived agent restores it
             conn.execute(RESTORE_SQL, (now(), agent_id))
+        if kind != COMPACT:
+            Store.wake_chat(conn, agent_id, sender, message=kind == MESSAGE)
         return run_id
+
+    @staticmethod
+    def wake_chat(
+        conn: sqlite3.Connection, agent_id: str, sender: str | None, message: bool = True
+    ) -> None:
+        """What a turn or a message does to the state the owner set on its chat (chat_states).
+        A message from outside the chat (`sender` None: the owner) ends all of it: done,
+        snoozed, back to working. The team's own turns (its messages, notifications) end only
+        `working`: a chat marked done stays so once they are over."""
+        found = chat_of(conn, agent_id)
+        if found is None:
+            return
+        chat = found["chat"]
+        other = chat_of(conn, sender) if sender else None
+        if message and (other is None or other["chat"] != chat):
+            conn.execute("DELETE FROM chat_states WHERE chat_id = ?", (chat,))
+        else:
+            conn.execute(
+                "UPDATE chat_states SET mark = NULL WHERE chat_id = ? AND mark = 'working'",
+                (chat,),
+            )
 
     def delete_run(self, run_id: int, conn: sqlite3.Connection | None = None) -> None:
         """Remove a run that never had a turn (a notification with nothing to say)."""

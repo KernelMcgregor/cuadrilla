@@ -718,6 +718,7 @@ class Orchestrator:
     tidy = archiving.tidy
     remove = archiving.remove
     clean_up_task = archiving.clean_up_task
+    delete_task = archiving.delete_task
 
     # -- chats: a folder's tasks as conversations (core/chats.py) ---------
 
@@ -727,6 +728,13 @@ class Orchestrator:
     start_chat = chats.start_chat
     rename_chat = chats.rename_chat
     archive_chat = chats.archive_chat
+    mark_chat_done = chats.mark_chat_done
+    mark_chat_working = chats.mark_chat_working
+    snooze_chat = chats.snooze_chat
+    unsnooze_chat = chats.unsnooze_chat
+    delete_chat = chats.delete_chat
+    auto_done = chats.auto_done
+    settle_chats = chats.settle_chats  # auto_done when it is due
 
     # -- state: backup, list, restore (core/state.py) ---------------------
 

@@ -88,6 +88,7 @@ def update_settings(orch: Facade, data: Any, project: str | None = None) -> dict
     # before a key existed does not send that one).
     kept = (
         settings.ARCHIVE_AFTER,
+        settings.DONE_AFTER,
         settings.COMPACT_AT,
         settings.CAPABILITIES,
         settings.ROLE_CAPABILITIES,

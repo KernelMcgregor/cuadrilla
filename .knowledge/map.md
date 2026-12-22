@@ -16,7 +16,9 @@ links. Paths are under `services/agentd/src/agentd/`; search for the symbol.
 
 - One SQLite database, `store.py` `SCHEMA`. Main tables: `agents` (with `parent_id`),
   `runs`, `run_meta` (kind, sender, notify), `deliveries`, `events`, `settings`, `decisions`,
-  `chat_record` (`record.py`: every chat's full record, from the runner and the message bus).
+  `chat_record` (`record.py`: every chat's full record, from the runner and the message bus),
+  `chat_states` (`chat_state.py`: a chat marked done, back to working or snoozed; the rest of its
+  state is derived in `core/chats.py` from runs and decisions).
 - Schema changes are additive: new tables in `SCHEMA`, new columns in the `*_ADDED` lists.
 
 ## Agents talking today

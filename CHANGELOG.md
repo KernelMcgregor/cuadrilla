@@ -9,6 +9,13 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 ### Added
 
+- Chats have states in the JSON API, for the desktop app's coming chat list: working, waiting on
+  you, in review (the agents have finished) and done. You mark a chat done, move it back to
+  working, snooze it for a week or until a date, or delete it with its worktrees and local
+  branches. A chat in review moves to done by itself after 14 idle days, and says so;
+  `cuadrilla config done-after` changes the number of days or turns it off
+  ([configuration.md](docs/configuration.md#chats-done-by-themselves-done_after_days)).
+
 - Grok Build (`grok`) is the seventh supported harness: the CLI of Cursor's successor runs an
   agent's turns headless and resumes its session, with its cost when xAI reports one.
   `cuadrilla providers` checks its version and whether a login is there. The `cursor` provider

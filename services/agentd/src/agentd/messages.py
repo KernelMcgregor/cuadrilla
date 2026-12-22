@@ -94,6 +94,8 @@ def add(
         )  # fmt: skip
         message_id = cursor.lastrowid
         record.team_message(conn, message_id, sender_id, recipient_id, body)
+        if sender_id == USER:
+            store.wake_chat(conn, recipient_id, None)
     message = get(store, message_id)
     assert message is not None
     return message

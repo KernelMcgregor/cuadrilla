@@ -131,6 +131,7 @@ starting with `-`.
 | `role_models` (model, effort and advisor per role) | `cuadrilla config set --role <role>` | global, project | none: the role file's |
 | `compact_at_tokens` | `cuadrilla config compact-at <tokens>` | global, project | `256000` |
 | `archive_after_hours` | `cuadrilla config archive-after <hours>` | global, project | `24` |
+| `done_after_days` | `cuadrilla config done-after <days>` | global, project | `14` |
 | `keep_awake` | `cuadrilla config keep-awake on\|off` | global | `on` |
 | `desktop_notifications` | `cuadrilla config desktop-notifications on\|off` | global | `on` |
 | `bot_coauthor` | `cuadrilla config bot-coauthor on\|off` | global | `off` |
@@ -140,7 +141,8 @@ starting with `-`.
 | `weekly_limit_usd` | the desktop app's Token ledger panel (`POST /api/ledger/limit`) | global | none |
 
 A project value overrides the global one. An empty value (`""`) clears a setting, so that the
-global value or the default applies; `0` or `off` turns compaction and archiving off.
+global value or the default applies; `0` or `off` turns compaction,
+archiving and the chats' idle rule off.
 
 ### Automatic compaction: `compact_at_tokens`
 
@@ -166,6 +168,18 @@ cuadrilla config archive-after off -p my-app
 
 Archives idle agents whose work is safe after that many idle hours. Leads and the
 orchestrator are never archived automatically. Details: [agents.md](agents.md#archiving).
+
+### Chats done by themselves: `done_after_days`
+
+```sh
+cuadrilla config done-after 30              # 0 or off: never
+cuadrilla config done-after off -p my-app
+```
+
+A chat whose agents have finished stays in review until you mark it done. After this many days
+without a message, a turn or a commit in it, it moves to done by itself, and a line in the chat
+says so. A snoozed chat's days count from the end of the snooze. A message brings a done chat
+back to working. The check runs when the chats or agents are listed, at most every five minutes.
 
 ### Keep-awake: `keep_awake`
 

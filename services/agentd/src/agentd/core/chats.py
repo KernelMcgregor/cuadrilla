@@ -4,19 +4,28 @@ the top of its project's tree and every agent below it. The project's long-lived
 
 A chat starts without a worktree: its lead reads the main checkout and answers a question
 there. When a change is asked for, the first worker it starts creates the task's worktree
-(task_workflow.shared_worktree), which is then the chat's."""
+(task_workflow.shared_worktree), which is then the chat's.
+
+A chat's state (ADR 0015) is `waiting` while an agent of it asks the owner something, else
+`working` while a turn of it is queued or running, else what is set on it (chat_state.py: done,
+or back to working), else `in_review`: its agents have finished and the owner has not. So it
+changes with the events themselves; only the idle rule (auto_done) needs a pass of its own."""
 
 from __future__ import annotations
 
 import re
+import sys
+import time
+from datetime import timedelta
 from typing import Any, Protocol
 
-from .. import decisions, record, task_workflow, workflows
+from .. import chat_state, decisions, git, record, settings, task_workflow, workflows
 from ..errors import NeedsConfirmation, OrchestratorError
 from ..models import Agent, Project, Run
 from ..store import Store
 from ..timeline import AgentRuns
 from . import access, memories
+from .archive import due
 from .dispatch import LEAD_ROLE
 
 
@@ -35,8 +44,21 @@ class Facade(Protocol):
 
     def dev_server_stop(self, agent_id: str, name: str | None = None) -> list[dict]: ...
 
+    def stop(self, agent_id: str) -> int: ...
 
-WORKING, WAITING, DONE = "working", "waiting", "done"
+    def delete_task(self, lead: Agent) -> list[str]: ...
+
+    def auto_done(self) -> list[str]: ...
+
+    def settle_chats(self) -> list[str]: ...
+
+
+WORKING, WAITING, IN_REVIEW, DONE = "working", "waiting", "in_review", "done"
+STOP, WAIT = "stop", "wait"  # what marking a chat done does with its running agents
+STOP_PASSES = 3  # a stopped agent's parent may be woken by it, and is stopped in turn
+# The idle rule runs from the listings, as the automatic archive check does (archive.tidy).
+AUTO_DONE_EVERY = 300.0
+AUTO_DONE_BUDGET = 5.0  # seconds; the chats not checked by then are checked next time
 TITLE_CHARS = 60  # of a title made from a message
 TITLE_LIMIT = 200  # of one the owner gives
 
@@ -74,6 +96,7 @@ class _Reader:
             for decision in decisions.listing(self.store)
             if decision.kind != memories.KIND
         }
+        self.set = chat_state.read(self.store)
         self._shared: dict[str, bool] = {}
 
     def chats(self) -> list[Agent]:
@@ -91,15 +114,35 @@ class _Reader:
         below = access.descendants(self.agents, lead.id)
         return [agent for agent in self.agents if agent.id in below]
 
+    def ids(self, lead: Agent) -> set[str]:
+        return {lead.id, *(agent.id for agent in self.team(lead))}
+
+    def is_set(self, lead: Agent) -> chat_state.Set:
+        return self.set.get(lead.id) or chat_state.Set()
+
+    def state(self, lead: Agent) -> str:
+        """The chat's state (see the module)."""
+        ids = self.ids(lead)
+        if ids & self.asking:
+            return WAITING
+        if ids & self.busy:
+            return WORKING
+        return {chat_state.DONE: DONE, chat_state.WORKING: WORKING}.get(
+            self.is_set(lead).mark or "", IN_REVIEW
+        )
+
     def view(self, lead: Agent) -> dict[str, Any]:
         team = self.team(lead)
         ids = {lead.id, *(agent.id for agent in team)}
         host = self._host(lead, team)
-        state = WAITING if ids & self.asking else WORKING if ids & self.busy else DONE
+        given = self.is_set(lead)
+        done = {"at": given.marked_at, "how": given.how}
         return {
             "id": lead.id,
             "title": lead.title or lead.name,
-            "state": state,
+            "state": self.state(lead),
+            "marked_done": done if given.mark == chat_state.DONE else None,
+            "snoozed_until": given.snoozed_until if given.snoozed else None,
             "archived": lead.id in self.archived,
             "lead": {
                 "id": lead.id,
@@ -149,18 +192,26 @@ def _find(orch: Facade, project_name: str, chat_id: str) -> tuple[_Reader, Agent
     raise OrchestratorError(f"unknown chat '{chat_id}' in project '{reader.project.name}'")
 
 
-def chat_list(orch: Facade, project_name: str, archived: bool = False) -> list[dict[str, Any]]:
-    """The project's chats, or with `archived` only the archived ones, the last active first:
-    {id, title, state, archived, lead: {id, provider, status}, workflow, branch, worktree,
-    agents, created_at, last_activity}. `id` is the lead's. `state`: `waiting` (an agent of it
-    asked the owner something, a plan review included), else `working` (a turn of it is queued
-    or running), else `done`; `lead.status` tells how the lead's last turn ended. `branch` and
-    `worktree` are null while the chat has none."""
+def chat_list(
+    orch: Facade, project_name: str, archived: bool = False, snoozed: bool = False
+) -> list[dict[str, Any]]:
+    """The project's chats, the last active first, without the archived and the snoozed ones;
+    with `archived` only the archived ones, with `snoozed` only the snoozed ones: {id, title,
+    state, marked_done, snoozed_until, archived, lead: {id, provider, status}, workflow, branch,
+    worktree, agents, created_at, last_activity}. `id` is the lead's. `state`: see the module;
+    a plan review counts as a question. `marked_done`: {at, how} once the owner (`manual`) or
+    the idle rule (`auto`) marked it done, also while its agents still finish, else null.
+    `lead.status` tells how the lead's last turn ended. `branch` and `worktree` are null while
+    the chat has none. First runs the idle rule when it is due."""
     project = orch.project(project_name)
     orch.store.reconcile()
+    orch.settle_chats()
     reader = _Reader(orch, project)
     views = [
-        reader.view(lead) for lead in reader.chats() if (lead.id in reader.archived) == archived
+        reader.view(lead)
+        for lead in reader.chats()
+        if (lead.id in reader.archived) == archived
+        and (archived or reader.is_set(lead).snoozed == snoozed)
     ]
     return sorted(views, key=lambda view: view["last_activity"], reverse=True)
 
@@ -268,3 +319,157 @@ def archive_chat(
     for agent in team:
         orch.dev_server_stop(agent.id)
     return {"archived": lead.id}
+
+
+def _view(orch: Facade, project_name: str, chat_id: str) -> dict[str, Any]:
+    reader, lead = _find(orch, project_name, chat_id)
+    return reader.view(lead)
+
+
+def mark_chat_done(
+    orch: Facade, project_name: str, chat_id: str, running: str | None = None
+) -> dict[str, Any]:
+    """Mark the chat done; returns the chat. While agents of it work, `running` says what
+    happens to them: STOP them, or WAIT: they finish, and the chat is done then; without it,
+    NeedsConfirmation names them. Refused while the chat waits for the owner's answer. A later
+    message from outside the chat, an answer included, brings it back to working."""
+    if running not in (None, STOP, WAIT):
+        raise OrchestratorError(f"'running' must be '{STOP}' or '{WAIT}'")
+    orch.store.reconcile()
+    reader, lead = _find(orch, project_name, chat_id)
+    ids = reader.ids(lead)
+    if ids & reader.asking:
+        raise OrchestratorError("the chat waits for your answer: answer or withdraw it first")
+    working = sorted(ids & reader.busy)
+    if working and running is None:
+        verb = "is" if len(working) == 1 else "are"
+        raise NeedsConfirmation(f"{', '.join(working)} {verb} still working")
+    if working and running == STOP:
+        _stop_all(orch, project_name, chat_id)
+    chat_state.mark(orch.store, lead.id, chat_state.DONE)
+    return _view(orch, project_name, chat_id)
+
+
+def _stop_all(orch: Facade, project_name: str, chat_id: str) -> None:
+    """Stop every turn of the chat, the last started agents first and the lead last."""
+    for _ in range(STOP_PASSES):
+        reader, lead = _find(orch, project_name, chat_id)
+        working = [agent for agent in [lead, *reader.team(lead)] if agent.id in reader.busy]
+        if not working:
+            return
+        for agent in reversed(working):
+            orch.stop(agent.id)
+    reader, lead = _find(orch, project_name, chat_id)
+    if left := sorted(reader.ids(lead) & reader.busy):
+        raise OrchestratorError(f"{', '.join(left)} could not be stopped; try again")
+
+
+def mark_chat_working(orch: Facade, project_name: str, chat_id: str) -> dict[str, Any]:
+    """Move a chat in review, or a done one, back to working, where it stays until its agents
+    have worked again; returns the chat. While they work it only takes a done mark off."""
+    orch.store.reconcile()
+    reader, lead = _find(orch, project_name, chat_id)
+    busy = reader.ids(lead) & reader.busy
+    chat_state.mark(orch.store, lead.id, None if busy else chat_state.WORKING)
+    return _view(orch, project_name, chat_id)
+
+
+def snooze_chat(orch: Facade, project_name: str, chat_id: str, until: Any = None) -> dict[str, Any]:
+    """Hide the chat from the list until `until` (chat_state.wake_time; None: for a week), or
+    until a message from outside it; returns the chat. Its state goes on changing meanwhile,
+    and its questions show in the inbox."""
+    _, lead = _find(orch, project_name, chat_id)
+    try:
+        end = chat_state.week() if until is None else chat_state.wake_time(until)
+    except ValueError as exc:
+        raise OrchestratorError(str(exc)) from None
+    chat_state.snooze(orch.store, lead.id, end)
+    return _view(orch, project_name, chat_id)
+
+
+def unsnooze_chat(orch: Facade, project_name: str, chat_id: str) -> dict[str, Any]:
+    """Show a snoozed chat again; returns the chat."""
+    _, lead = _find(orch, project_name, chat_id)
+    chat_state.snooze(orch.store, lead.id, None)
+    return _view(orch, project_name, chat_id)
+
+
+def delete_chat(
+    orch: Facade, project_name: str, chat_id: str, confirm: bool = False
+) -> dict[str, Any]:
+    """Delete the chat for good: its record, its agents, their worktrees and local branches,
+    merged or not; nothing on a remote. Refused while a turn of it is queued or running.
+    Without `confirm`, NeedsConfirmation says what goes. Returns {deleted, agents}."""
+    orch.store.reconcile()
+    reader, lead = _find(orch, project_name, chat_id)
+    if working := sorted(reader.ids(lead) & reader.busy):
+        raise OrchestratorError(f"{', '.join(working)} has a queued or running turn: stop it first")
+    if not confirm:
+        team = [lead, *reader.team(lead)]
+        parts = ["its record"]
+        if branches := [agent.branch for agent in team if agent.branch]:
+            parts.append(f"its worktrees and local branches ({', '.join(branches)})")
+        text = f"This deletes '{lead.title or lead.name}' for good: {' and '.join(parts)}."
+        lost = [f"{agent.id} has {held}" for agent in team if (held := orch.unsaved(agent))]
+        raise NeedsConfirmation(f"{text} {'; '.join(lost)}." if lost else text)
+    return {"deleted": lead.id, "agents": orch.delete_task(lead)}
+
+
+def auto_done(orch: Facade) -> list[str]:
+    """The idle rule: mark done, with a line in the chat that says so, each chat in review
+    without a message, a turn or a commit for the project's `done_after_days`; a snooze counts
+    as activity until it ends. A chat whose commits cannot be read stays. Returns the ids."""
+    deadline = time.monotonic() + AUTO_DONE_BUDGET
+    moved = []
+    for project in orch.store.list_projects():
+        days = settings.done_after(orch.store, project.name)
+        if days <= 0:
+            continue
+        try:
+            cutoff = chat_state.stamp(chat_state.clock() - timedelta(days=days))
+        except OverflowError:  # longer than there are dates
+            continue
+        reader = _Reader(orch, project)
+        for lead in reader.chats():
+            if time.monotonic() >= deadline:
+                return moved
+            ids = reader.ids(lead)
+            if (
+                lead.id in reader.archived
+                or reader.state(lead) != IN_REVIEW
+                or max(reader.activity.get(agent_id) or "" for agent_id in ids) > cutoff
+                or (reader.is_set(lead).snoozed_until or "") > cutoff
+                or _committed_since(reader, ids, cutoff, deadline)
+            ):
+                continue
+            note = f"Moved to Done: nothing happened here for {days:g} days."
+            if chat_state.settle(orch.store, lead.id, ids, cutoff, note):
+                moved.append(lead.id)
+    return moved
+
+
+def _committed_since(reader: _Reader, ids: set[str], cutoff: str, deadline: float) -> bool:
+    """Whether a branch or worktree of these agents has a commit from after `cutoff`, or that
+    could not be told."""
+    for agent in reader.agents:
+        if agent.id not in ids or agent.branch is None:
+            continue
+        try:
+            made = git.last_commit(reader.project.path, agent.cwd, agent.branch, deadline)
+        except git.GitError, OSError, ValueError:
+            return True
+        if made is not None and chat_state.stamp(made) > cutoff:
+            return True
+    return False
+
+
+def settle_chats(orch: Facade) -> list[str]:
+    """Run `auto_done` if no process ran it in the last AUTO_DONE_EVERY seconds. Never raises;
+    returns the ids moved."""
+    if not due("auto-done.stamp", AUTO_DONE_EVERY):
+        return []
+    try:
+        return orch.auto_done()
+    except Exception as exc:
+        print(f"moving idle chats to done failed: {exc!r}", file=sys.stderr)
+        return []
