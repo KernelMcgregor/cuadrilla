@@ -52,7 +52,10 @@ function request(name: string): void {
 
 const tracker: IssueTracker = {
   kind: "github",
-  statuses: async () => STATUSES,
+  async statuses() {
+    if (failure) throw failure;
+    return STATUSES;
+  },
   async list() {
     request("list");
     return { issues: [...host].map(([key, status]) => issue(key, status)), warnings: [] };
@@ -272,6 +275,27 @@ describe("IssueSync changes", () => {
     const sync = make();
     await sync.refresh();
     await Promise.all([sync.setStatus("1", "In progress"), sync.setStatus("1", "Done")]);
+    expect(host.get("1")).toBe("Done");
+    expect(shown(sync)["1"]).toBe("Done");
+  });
+
+  it("tells who changed it of a refusal, also when a read sent the change first", async () => {
+    const sync = make();
+    await sync.refresh();
+    const reading = sync.refresh(); // queued before the change, so it sends it
+    failure = new TrackerError("Your GitHub sign-in isn't allowed to.");
+    await expect(sync.setStatus("1", "Done")).rejects.toThrow("isn't allowed");
+    await reading;
+    expect(calls.filter((call) => call.startsWith("set"))).toEqual(["set 1 Done"]);
+  });
+
+  it("keeps a change made before the tracker was ever reached", async () => {
+    failure = new TrackerUnreachableError("GitHub can't be reached.");
+    const sync = make();
+    expect(await sync.setStatus("1", "done")).toBe("waiting");
+    expect(kept).toEqual([{ key: "1", status: "done", waited: true }]);
+    failure = null;
+    await sync.refresh();
     expect(host.get("1")).toBe("Done");
     expect(shown(sync)["1"]).toBe("Done");
   });

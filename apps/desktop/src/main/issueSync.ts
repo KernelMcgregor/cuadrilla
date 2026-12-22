@@ -74,6 +74,7 @@ export type ChangeOutcome = "saved" | "waiting" | "overtaken";
 export class IssueSync {
   private issues = new Map<string, TrackedIssue>();
   private readonly pending = new Map<string, PendingStatus>();
+  private readonly sent = new WeakMap<PendingStatus, Promise<ChangeOutcome>>();
   private statuses: string[] = [];
   private syncedAt: number | null = null;
   private failed = false;
@@ -134,6 +135,11 @@ export class IssueSync {
     });
   }
 
+  /** The changes the tracker doesn't have yet. */
+  waiting(): PendingStatus[] {
+    return [...this.pending.values()];
+  }
+
   /** Reads the tracker now; a read under way is the one. */
   refresh(): Promise<void> {
     this.reading ??= this.inTurn(() => this.read()).finally(() => {
@@ -146,12 +152,18 @@ export class IssueSync {
   /** Shows the status at once and sends it. Throws when there is no such status, or when the
    *  tracker refuses it: the issue then shows the tracker's again. */
   async setStatus(key: string, status: string): Promise<ChangeOutcome> {
-    if (this.statuses.length === 0) this.statuses = await this.tracker.statuses();
+    let wanted = status.trim();
+    try {
+      if (this.statuses.length === 0) this.statuses = await this.tracker.statuses();
+      wanted = matchStatus(status, this.statuses);
+    } catch (error) {
+      if (!isTransient(error)) throw error; // else it waits, and is checked when it goes out
+    }
     const known = this.issues.get(key);
     const before = this.pending.get(key);
     const change: PendingStatus = {
       key,
-      status: matchStatus(status, this.statuses),
+      status: wanted,
       waited: before?.waited ?? false,
       ...(before ? "from" in before && { from: before.from } : known && { from: known.status }),
     };
@@ -170,7 +182,7 @@ export class IssueSync {
 
   private async read(): Promise<void> {
     // What was changed here goes first, and the read then has it.
-    for (const change of [...this.pending.values()]) {
+    for (const change of this.waiting()) {
       const outcome = await this.send(change).catch((error: unknown) => {
         this.notice(messageOf(error)); // nobody waits for this one's answer any more
         return null;
@@ -194,7 +206,22 @@ export class IssueSync {
     this.deps.changed();
   }
 
-  private async send(change: PendingStatus): Promise<ChangeOutcome> {
+  /** Sends a change once: a read may send it before its own turn comes, and whoever made it
+   *  must still hear what came of it. */
+  private send(change: PendingStatus): Promise<ChangeOutcome> {
+    let sent = this.sent.get(change);
+    if (sent === undefined) {
+      sent = this.attempt(change);
+      this.sent.set(change, sent);
+      sent.then(
+        (outcome) => outcome === "waiting" && this.sent.delete(change),
+        () => {},
+      );
+    }
+    return sent;
+  }
+
+  private async attempt(change: PendingStatus): Promise<ChangeOutcome> {
     // A later change to the same issue took its place, or it went out already.
     if (this.pending.get(change.key) !== change) return "saved";
     try {
@@ -255,7 +282,7 @@ export class IssueSync {
   }
 
   private keep(): void {
-    this.deps.keep([...this.pending.values()]);
+    this.deps.keep(this.waiting());
   }
 
   private inTurn<T>(work: () => Promise<T>): Promise<T> {

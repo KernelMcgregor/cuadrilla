@@ -162,6 +162,8 @@ export class Trackers {
   private readonly links: LayoutStore;
   private readonly pending: LayoutStore;
   private readonly projects = new Map<string, Promise<Project>>();
+  /** The same, once built. */
+  private readonly current = new Map<string, Project>();
   /** The projects whose window is open: only these are read again and again. */
   private readonly open = new Set<string>();
   private linking: Promise<unknown> = Promise.resolve();
@@ -327,27 +329,36 @@ export class Trackers {
   // -- the trackers of a project ----------------------------------------------------------------
 
   private project(path: string): Promise<Project> {
-    let project = this.projects.get(path);
-    if (project === undefined) {
-      project = this.build(path);
-      this.projects.set(path, project);
-      project.catch(() => this.projects.delete(path));
-    }
+    return this.projects.get(path) ?? this.start(path);
+  }
+
+  private start(path: string, waiting: Record<string, PendingStatus[]> = {}): Promise<Project> {
+    const project = this.build(path, waiting);
+    this.projects.set(path, project);
+    project.then(
+      (built) => this.current.set(path, built),
+      () => this.projects.delete(path),
+    );
     return project;
   }
 
   /** With the settings as they are now. */
   private async rebuild(path: string): Promise<void> {
-    const before = this.projects.get(path);
-    this.projects.delete(path);
-    if (before) for (const sync of (await before).syncs.values()) sync.stop();
+    const before = await this.projects.get(path);
+    // What waits goes along: its last save may still be on its way to the disk.
+    const waiting: Record<string, PendingStatus[]> = {};
+    for (const [kind, sync] of before?.syncs ?? []) {
+      sync.stop();
+      waiting[kind] = sync.waiting();
+    }
+    this.start(path, waiting);
     if (this.open.has(path)) await this.watch(path);
     this.deps.changed(path);
   }
 
-  private async build(path: string): Promise<Project> {
+  private async build(path: string, carried: Record<string, PendingStatus[]>): Promise<Project> {
     const settings = await this.loadSettings(path);
-    const waiting = record(await this.pending.load(path));
+    const waiting = { ...record(await this.pending.load(path)), ...carried };
     const project: Project = { settings, syncs: new Map(), github: null, problem: null };
     const kept: Record<string, unknown> = { ...waiting };
     const add = (tracker: IssueTracker) => {
@@ -357,6 +368,8 @@ export class Trackers {
         later: this.deps.later,
         changed: () => this.deps.changed(path),
         keep: (pending) => {
+          // One that was replaced, ending its last request: the new one holds the changes.
+          if (this.current.get(path) !== project) return;
           kept[kind] = pending;
           this.pending.save(path, kept).catch(() => {}); // it still waits here, until the app quits
         },

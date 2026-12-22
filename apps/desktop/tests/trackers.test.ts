@@ -193,6 +193,17 @@ describe("Trackers", () => {
       .toBe("Closed");
   });
 
+  it("keeps a change that waits through a change of the settings", async () => {
+    const trackers = make();
+    await trackers.refresh(project);
+    down = true;
+    await trackers.setStatus(project, "github", "12", "Closed");
+    await trackers.saveSettings(project, { github: { agentsWrite: true } });
+    down = false;
+    await trackers.refresh(project);
+    expect(github.get("12")).toBe("Closed");
+  });
+
   it("keeps a chat's link once, also when its tracker is turned off", async () => {
     const trackers = make();
     await trackers.refresh(project);

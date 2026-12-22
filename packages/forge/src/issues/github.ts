@@ -106,7 +106,8 @@ export class GitHubIssueTracker implements IssueTracker {
         const failure = this.failure("read the Project", error);
         // Without its statuses every issue would look unplaced: only what the user must mend is
         // worth showing the issues for.
-        if (failure instanceof TrackerUnreachableError || failure instanceof TrackerRateLimitError) throw failure;
+        const later = [TrackerUnreachableError, TrackerRateLimitError, ForgeAuthError];
+        if (later.some((kind) => failure instanceof kind)) throw failure;
         warnings.push(failure.message);
       }
       return { issues: issues.map((issue) => this.map(issue, statuses.get(issue.number) ?? null)), warnings };
