@@ -311,7 +311,8 @@ its chats run on (the project's default provider, `POST /api/projects/<name>/pro
 their model and effort on that program (the project's `lead` settings for it,
 `POST /api/settings`; the folder's other settings are kept). **Default** takes yours. Only
 programs installed and signed in are offered. A window has only its own folder's settings
-(`main/folders.ts`).
+(`main/folders.ts`), and the app writes only a folder's settings, never yours
+(`main/agentd.ts`).
 
 ## The agent tree
 

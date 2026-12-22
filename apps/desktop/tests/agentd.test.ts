@@ -278,6 +278,19 @@ describe("AgentdClient.call", () => {
     expect(sent).toEqual([]);
   });
 
+  it("writes a folder's settings, never yours", async () => {
+    const { deps, sent } = fakeDeps(() => reply(200, {}));
+    const client = new AgentdClient(deps, BASE);
+    for (const body of [{ data: {} }, { project: "", data: {} }, { project: null }, null]) {
+      await expect(client.call("POST", "/api/settings", body)).rejects.toThrow(
+        "not allowed: POST /api/settings",
+      );
+    }
+    expect(sent).toEqual([]);
+    await client.call("POST", "/api/settings", { project: "my-app", data: {} });
+    expect(sent).toHaveLength(1);
+  });
+
   it("says when agentd does not answer", async () => {
     const { deps } = fakeDeps(() => {
       throw new TypeError("fetch failed");

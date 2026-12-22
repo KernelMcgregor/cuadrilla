@@ -1,9 +1,9 @@
 // New chat (ADR 0013, ADR 0015): the Chats view's main area as a chat app's first screen. A large
 // composer: attach a file of the folder, dictate, pick the program, model and effort (ADR 0014:
 // the folder's by default, and only programs installed and signed in), a workflow (Auto: the
-// folder's default) and, in a Git folder, the branch to start from. Send starts a chat with the message
-// (`POST /api/projects/<name>/chats`) and opens it. Below, the folder's open issues that have no
-// chat yet: picking one starts the chat from it, and links the two.
+// folder's default) and, in a Git folder, the branch to start from. Send starts a chat with the
+// message (`POST /api/projects/<name>/chats`) and opens it. Below, the folder's open issues that
+// have no chat yet: picking one starts the chat from it, and links the two.
 
 import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
 

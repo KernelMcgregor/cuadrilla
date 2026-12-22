@@ -62,6 +62,13 @@ export function allowed(method: string, path: string): boolean {
   return ROUTES.some(([m, pattern]) => m === method && pattern.test(path));
 }
 
+/** A route whose body names what it changes: the settings only of a folder, never yours. */
+export function allowedBody(method: string, path: string, body: unknown): boolean {
+  if (method !== "POST" || path !== "/api/settings") return true;
+  const project = (body as { project?: unknown } | null)?.project;
+  return typeof project === "string" && project !== "";
+}
+
 export interface SseFrame {
   event: string;
   data: string;
@@ -114,7 +121,9 @@ export class AgentdClient {
 
   /** One call of an allowed route: agentd's JSON reply, or a thrown error with its message. */
   async call(method: Method, path: string, body?: unknown): Promise<unknown> {
-    if (!allowed(method, path)) throw new Error(`not allowed: ${method} ${path}`);
+    if (!allowed(method, path) || !allowedBody(method, path, body)) {
+      throw new Error(`not allowed: ${method} ${path}`);
+    }
     return this.request(method, path, body);
   }
 
