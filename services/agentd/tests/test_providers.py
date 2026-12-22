@@ -232,12 +232,18 @@ def test_claude_passes_the_loadout_on_fresh_and_resumed_turns(
     )
 
     assert ("--resume" in lead.argv) == bool(session_id)
-    assert lead.argv[lead.argv.index("--tools") + 1] == "Bash,Read,Glob,Grep"
+    assert (
+        lead.argv[lead.argv.index("--tools") + 1]
+        == "Bash,Read,Glob,Grep,TaskCreate,TaskUpdate,TaskList"
+    )
     assert "--strict-mcp-config" in lead.argv and "--mcp-config" in lead.argv
     assert lead.argv[lead.argv.index("--allowedTools") + 1] == "mcp__orch"
     assert lead.argv[lead.argv.index("--setting-sources") + 1] == "project,local"
     assert "--disable-slash-commands" not in lead.argv
-    assert worker.argv[worker.argv.index("--tools") + 1] == "Bash,Read,Edit,Write,Glob,Grep"
+    assert (
+        worker.argv[worker.argv.index("--tools") + 1]
+        == "Bash,Read,Edit,Write,Glob,Grep,TaskCreate,TaskUpdate,TaskList"
+    )
     assert "--strict-mcp-config" in worker.argv and "--mcp-config" not in worker.argv
     assert "--disable-slash-commands" in worker.argv
 
@@ -246,7 +252,9 @@ def test_claude_inherit_and_default_values_restrict_nothing(tmp_path: Path) -> N
     inherit = Loadout(tools=None, strict_mcp=False, setting_sources=None)
     none = Loadout(tools=())
 
-    argv = get("claude").invocation(loadout_context(tmp_path, inherit, True)).argv
+    invocation = get("claude").invocation(loadout_context(tmp_path, inherit, True))
+    argv = invocation.argv
+    assert invocation.env["CLAUDE_CODE_ENABLE_TODO_TOOLS"] == "1"  # its default set, task list too
     no_tools = get("claude").invocation(loadout_context(tmp_path, none, False)).argv
 
     for flag in ("--tools", "--strict-mcp-config", "--setting-sources", "--disable-slash-commands"):
@@ -330,7 +338,10 @@ def test_claude_memory_adds_write_and_edit_behind_the_guard_on_every_turn(
     argv = guarded.argv
 
     assert ("--resume" in argv) == bool(session_id)
-    assert argv[argv.index("--tools") + 1] == "Bash,Read,Glob,Grep,Write,Edit"
+    assert (
+        argv[argv.index("--tools") + 1]
+        == "Bash,Read,Glob,Grep,Write,Edit,TaskCreate,TaskUpdate,TaskList"
+    )
     settings = json.loads(argv[argv.index("--settings") + 1])
     assert "disableAllHooks" not in settings  # a user's or project's kill switch is respected
     (entry,) = settings["hooks"]["PreToolUse"]
@@ -348,7 +359,10 @@ def test_claude_memory_adds_write_and_edit_behind_the_guard_on_every_turn(
     # Without memory: as before, nothing waits for a canary.
     assert plain.canary is None and plain.stdin == "do it"
     assert "hooks" not in settings_of(plain.argv) and "--input-format" not in plain.argv
-    assert plain.argv[plain.argv.index("--tools") + 1] == "Bash,Read,Glob,Grep"
+    assert (
+        plain.argv[plain.argv.index("--tools") + 1]
+        == "Bash,Read,Glob,Grep,TaskCreate,TaskUpdate,TaskList"
+    )
 
 
 def settings_of(argv: list[str]) -> dict:
@@ -389,7 +403,10 @@ def test_claude_memory_leaves_tools_that_already_write_alone(tmp_path: Path) -> 
     default = claude.invocation(loadout_context(tmp_path, Loadout(memory=True), False)).argv
 
     assert "hooks" not in settings_of(worker) and "hooks" not in settings_of(default)
-    assert worker[worker.index("--tools") + 1] == "Bash,Read,Edit,Write,Glob,Grep"
+    assert (
+        worker[worker.index("--tools") + 1]
+        == "Bash,Read,Edit,Write,Glob,Grep,TaskCreate,TaskUpdate,TaskList"
+    )
     assert "--tools" not in default
 
 

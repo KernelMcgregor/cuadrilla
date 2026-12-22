@@ -13,6 +13,7 @@ from fakeprovider import FakeClaude, claude_runs
 
 from agentd import config, providers, settings, workflows
 from agentd.models import RunStatus
+from agentd.providers.claude import TASK_TOOLS
 from agentd.service import Orchestrator
 
 BUILTIN = Path(str(workflows.folders()[-1][1]))
@@ -102,4 +103,4 @@ def test_a_smoke_run_starts_the_lead_and_each_role(
         assert run.status is RunStatus.DONE, (role, run.error)
         assert option(run, "--model") == values.get("model"), role
         if "tools" in values:
-            assert option(run, "--tools") == ",".join(values["tools"]), role
+            assert option(run, "--tools") == ",".join([*values["tools"], *TASK_TOOLS]), role

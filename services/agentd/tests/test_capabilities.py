@@ -338,7 +338,7 @@ def test_claude_gets_chrome_exactly_when_it_is_on(tmp_path: Path, session: str |
 
     assert on.argv.count("--chrome") == 1 and "CLAUDE_CODE_ENABLE_CFC" not in on.env
     assert on.argv.index("--chrome") < on.argv.index("--append-system-prompt")
-    assert "--chrome" not in off.argv and off.env == CFC_OFF
+    assert "--chrome" not in off.argv and off.env == {**plain.env, **CFC_OFF}
     assert ("--resume" in on.argv) is bool(session)
     assert "--no-chrome" not in on.argv + off.argv
     # Nothing else of the command line changes (a new session's id is random).

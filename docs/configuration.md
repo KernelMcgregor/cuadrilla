@@ -348,7 +348,7 @@ If you rely on `~/.claude/settings.json` or on Codex's
 
 | key | values | CLI flag |
 |---|---|---|
-| `tools` | comma-separated built-in tools; `default` = the CLI's default set; `none` = no built-in tools. MCP tools are not affected. | `--tools` |
+| `tools` | comma-separated built-in tools; `default` = the CLI's default set; `none` = no built-in tools. MCP tools are not affected. An agent on Claude Code also gets the task tools its [checklist](providers.md#checklists) comes from, unless it is `none`. | `--tools` |
 | `mcp` | `strict` = only the `orch` server (lead roles) and the [MCP servers added in cuadrilla](mcp.md) that are on for the turn; `inherit` = also user, project, plugin and claude.ai connector servers (not from a project's own files, see [below](#overrides-loadouttoml)) | `--strict-mcp-config` |
 | `setting_sources` | `project,local` = without the user level (user plugins, skills, commands, hooks), keeping the project's `CLAUDE.md` and `.claude/`; `user,project,local` = everything | `--setting-sources` |
 | `slash_commands` | `false` = no skills or slash commands at all, the project's included | `--disable-slash-commands` |

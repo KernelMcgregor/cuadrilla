@@ -18,7 +18,8 @@ links. Paths are under `services/agentd/src/agentd/`; search for the symbol.
   `runs`, `run_meta` (kind, sender, notify), `deliveries`, `events`, `settings`, `decisions`,
   `chat_record` (`record.py`: every chat's full record, from the runner and the message bus),
   `chat_states` (`chat_state.py`: a chat marked done, back to working or snoozed; the rest of its
-  state is derived in `core/chats.py` from runs and decisions).
+  state is derived in `core/chats.py` from runs and decisions),
+  `checklists` (`checklists.py`: each agent's steps, from its CLI's todo or plan events).
 - Schema changes are additive: new tables in `SCHEMA`, new columns in the `*_ADDED` lists.
 
 ## Agents talking today

@@ -24,6 +24,10 @@ runner passed it (prompt, system_prompt, slash_commands, tool_search, output_sch
 compact_below, the capabilities' wirings, and as `loadout_flags` the loadout flags a Claude
 turn would get) to `ctx.json` in the run's scratch directory.
 
+`TODO <items>` reports the agent's whole checklist, `<text>:<state>` separated by commas, `_`
+for a space in a text (`Read_it:done,Fix_it:in_progress`), in its turn among the `SLEEP`s;
+`STEP <key>=<text>:<state>` one step of it, by its key (an empty text: as it was).
+
 `ENVCHILD` has a child process (like a command the agent runs) write its environment to
 `.fake-env.json` in the working directory, complete when it appears.
 
@@ -85,7 +89,7 @@ import sys
 
 import fakecli
 
-from agentd.models import Agent, Event, Usage
+from agentd.models import CHECKLIST, Agent, Checklist, Event, Step, Usage
 from agentd.providers import kit
 from agentd.providers.agy import AgyProvider
 from agentd.providers.base import NOTIFICATION_RESULT, Invocation, RunContext
@@ -149,6 +153,13 @@ usage = None
 for flag, value in zip(words, words[1:]):
     if flag == "SLEEP":
         time.sleep(float(value))
+    if flag in ("TODO", "STEP"):
+        steps = []
+        for item in value.split(","):
+            text, _, state = item.rpartition(":")
+            key, _, text = text.rpartition("=")
+            steps.append([text.replace("_", " ") or None, state, key or None])
+        print(json.dumps({"steps": steps, "merge": flag == "STEP"}), flush=True)
     if flag == "TOUCH":
         pathlib.Path(value).write_text("x")
     if flag == "TOKENS":
@@ -274,6 +285,9 @@ class FakeProvider:
             return [Event("session", session_id=data["session"], model=data.get("model"))]
         if "text" in data:
             return [Event("text", data["text"])]
+        if "steps" in data:
+            steps = [Step(*step) for step in data["steps"]]
+            return [Event(CHECKLIST, checklist=Checklist(steps, data["merge"]))]
         if "context" in data:
             return [
                 Event("context", usage=Usage(context_tokens=data["context"], model=data["model"]))

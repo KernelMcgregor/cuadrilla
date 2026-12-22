@@ -10,6 +10,10 @@ tool calls), in the row shape of `/api/agents/<id>/events`, after the event id `
 (default: the agent's latest when the stream opens). Those frames carry no `id`, so the
 client's `Last-Event-ID` stays the state digest; a client resumes the events with `?after=`.
 
+With `?chat=<id>` it also sends `event: checklists`: `{"chat_id", "checklists"}`, how far each
+agent of the chat is, as `/api/projects/<name>/chats/<id>/checklists` tells it; at once when the
+stream opens, then on each change. Those frames carry no `id` either.
+
 Actions stay on the REST routes; this route only reads.
 """
 
@@ -31,6 +35,7 @@ MAX_TICKS: int | None = None  # tests end the stream after so many looks; None: 
 
 Snapshot = Callable[[], dict[str, Any]]
 NewEvents = Callable[[int], list[dict[str, Any]]]
+Checklists = Callable[[], dict[str, Any]]
 
 
 def encode(value: Any) -> str:
@@ -53,11 +58,13 @@ async def frames(
     agent_id: str | None = None,
     new_events: NewEvents | None = None,
     after: int = 0,
+    checklists: Checklists | None = None,
 ) -> AsyncIterator[str]:
     """The stream's text: `retry`, then a state frame on each change, the agent's new
-    events, and a keepalive comment after a quiet spell. `snapshot` and `new_events` block,
-    so they run in a thread."""
+    events, the chat's checklists on each change, and a keepalive comment after a quiet spell.
+    `snapshot`, `new_events` and `checklists` block, so they run in a thread."""
     yield f"retry: {RETRY_MS}\n\n"
+    listed: str | None = None
     ticks, quiet = 0, 0.0
     while True:
         body = encode(await anyio.to_thread.run_sync(snapshot))
@@ -70,6 +77,11 @@ async def frames(
             if rows:
                 yield frame("events", encode({"agent_id": agent_id, "events": rows}))
                 after, sent = rows[-1]["id"], True
+        if checklists is not None:
+            body = encode(await anyio.to_thread.run_sync(checklists))
+            if body != listed:
+                yield frame("checklists", body)
+                listed, sent = body, True
         ticks += 1
         if MAX_TICKS is not None and ticks >= MAX_TICKS:
             return
@@ -86,9 +98,11 @@ def response(
     agent_id: str | None = None,
     new_events: NewEvents | None = None,
     after: int = 0,
+    checklists: Checklists | None = None,
 ) -> Response:
+    last_id = request.headers.get("last-event-id")
     return StreamingResponse(
-        frames(snapshot, request.headers.get("last-event-id"), agent_id, new_events, after),
+        frames(snapshot, last_id, agent_id, new_events, after, checklists),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )

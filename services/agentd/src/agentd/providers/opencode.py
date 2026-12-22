@@ -81,6 +81,8 @@ TOOL_ACTIONS = {
     "Agent": "subagent",
     "Skill": "skill",
 }
+# Its todo tool, with the whole list in every call. 2.3.2 has it behind the flag `todo`.
+TODO_TOOL = "todowrite"
 BUILTIN_ACTIONS = tuple(dict.fromkeys(TOOL_ACTIONS.values()))
 # Denied in every turn: nobody answers a question, and cuadrilla owns worktrees and sessions
 # (the `opencode` namespace tools; their action is `opencode_<function>`, seen in 2.3.2).
@@ -636,6 +638,8 @@ class Stream(kit.JsonLines):
                     call.ok = False
         else:
             events = [Event("tool", f"{tool} {brief(given)}", call=call)]
+            if tool == TODO_TOOL and not failed and isinstance(given, dict):
+                events += kit.checklist(given.get("todos"))
         if failed:
             events.append(Event("tool_result", "error: " + brief(state.get("error"))))
         return events

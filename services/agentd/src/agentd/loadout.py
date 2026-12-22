@@ -6,6 +6,7 @@ every request. Keys, in a role's frontmatter or a loadout.toml table:
 
   tools              comma-separated built-in tools (Claude `--tools`); `default` = the CLI's
                      default set, `none` = no built-in tools. MCP tools are not affected.
+                     A Claude agent also gets the task tools of its checklist (not with `none`)
   mcp                `strict` = only the orchestrator's own server (`--strict-mcp-config`);
                      `inherit` = also user, project, plugin and claude.ai connector servers;
                      `inherit` is ignored (with a warning) from a project's own files,

@@ -211,8 +211,9 @@ starts from.
 (`web/live.py`), an `event: state` whenever the state changes, its `id` a digest of the body,
 so a reconnect with that `Last-Event-ID` gets nothing until the next change. With
 `?agent=<id>` it also sends `event: events`, that agent's new events after `?after=` (default:
-its latest when the stream opens), after the `retry` and the first state frame. Actions
-stay on the REST routes.
+its latest when the stream opens), after the `retry` and the first state frame. With
+`?chat=<id>` it also sends `event: checklists`, that chat's checklists on each change
+(`checklists.py`). Actions stay on the REST routes.
 
 ## Extension points for M1
 

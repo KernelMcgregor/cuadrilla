@@ -9,6 +9,12 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 ### Added
 
+- Live checklists in the JSON API, for the desktop app's coming Progress panel: the steps each
+  agent of a chat works through, pending, in progress or done, pushed as they change. They come
+  from the agent's own task list, todos or plan, or else from its lead's plan. Agents on Claude
+  Code now get its task tools for this, whatever their role's `tools` list
+  ([providers.md](docs/providers.md#checklists)).
+
 - The desktop app has a designed look, light and dark, and you choose how it appears: the palette
   button in the top bar sets the theme (or follows the system), the accent (graphite, or any
   colour), the density and the text size

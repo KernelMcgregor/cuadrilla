@@ -270,6 +270,30 @@ class ToolCall:
 TOOL_DONE = "tool_done"
 
 
+# A step's state in an agent's checklist (checklists.py). REMOVED only in a change: the step goes.
+PENDING, IN_PROGRESS, DONE, REMOVED = "pending", "in_progress", "done", "removed"
+
+
+@dataclass
+class Step:
+    text: str | None  # None: as it was (a change to a step known by its key)
+    state: str | None = PENDING  # None: as it was
+    key: str | None = None  # the CLI's own id of the step, when it has one
+
+
+@dataclass
+class Checklist:
+    """What a CLI's todo or plan event says: the agent's whole list, or, with `merge`, a change
+    to the steps named by their keys."""
+
+    steps: list[Step] = field(default_factory=list)
+    merge: bool = False
+
+
+# Event kind of such a report: `checklist` has it. It is not part of the agent's log.
+CHECKLIST = "checklist"
+
+
 @dataclass
 class Event:
     """A normalised, provider-independent line of agent activity."""
@@ -277,7 +301,7 @@ class Event:
     # session | text | tool | tool_result | result | error | info; parsers also yield
     # `context` (usage.context_tokens/model of a model request) and `compact` (a compaction,
     # text and usage.compact_*), which the runner keeps on the run's usage, not as events,
-    # and `tool_done` (TOOL_DONE).
+    # `tool_done` (TOOL_DONE) and `checklist` (CHECKLIST).
     kind: str
     text: str = ""
     session_id: str | None = None
@@ -291,6 +315,7 @@ class Event:
     # it reports none).
     mcp: dict[str, str] | None = None
     call: ToolCall | None = None  # on tool, tool_result and tool_done events
+    checklist: Checklist | None = None  # on checklist events
     id: int = 0
     run_id: int = 0
     agent_id: str = ""

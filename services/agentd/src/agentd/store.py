@@ -435,6 +435,17 @@ CREATE TABLE IF NOT EXISTS chat_states (
     how TEXT,
     snoozed_until TEXT
 );
+-- Each agent's checklist as its CLI last reported it (checklists.py): steps: JSON list of
+-- {"key", "text", "state"}, state 'pending' | 'in_progress' | 'done', key the CLI's own id of
+-- the step (null: it has none); run_id, session_id: the turn that reported it and that turn's
+-- session. A table of its own, unknown to older code.
+CREATE TABLE IF NOT EXISTS checklists (
+    agent_id TEXT PRIMARY KEY,
+    run_id INTEGER,
+    session_id TEXT,
+    updated_at TEXT NOT NULL,
+    steps TEXT NOT NULL
+);
 """
 
 ANYONE = object()  # withdraw_queued/replace_queued: whoever queued the run
@@ -1132,6 +1143,7 @@ class Store:
             conn.execute("DELETE FROM runs WHERE agent_id = ?", (agent_id,))
             conn.execute("DELETE FROM archived_agents WHERE agent_id = ?", (agent_id,))
             conn.execute("DELETE FROM agent_pauses WHERE agent_id = ?", (agent_id,))
+            conn.execute("DELETE FROM checklists WHERE agent_id = ?", (agent_id,))
             conn.execute("UPDATE agents SET parent_id = NULL WHERE parent_id = ?", (agent_id,))
             conn.execute("DELETE FROM agents WHERE id = ?", (agent_id,))
 

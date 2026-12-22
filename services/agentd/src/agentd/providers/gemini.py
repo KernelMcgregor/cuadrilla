@@ -68,6 +68,8 @@ allowRedirection = true
 allowCommandSubstitution = true
 """
 
+# Its todo tool, with the whole list in every call. 0.74.1 offers it to Gemini 2 models only.
+TODO_TOOL = "write_todos"
 SHELL_TOOL = "run_shell_command"
 # What the CLI shows for a command that failed without any output.
 SHELL_FAILED = ("Command exited with code", "Command terminated by signal", "Command failed:")
@@ -346,7 +348,10 @@ class Stream(kit.JsonLines):
             if name == SHELL_TOOL:
                 self.shell_calls.add(data.get("tool_id"))
             call = ToolCall(name, args, data.get("tool_id"))
-            return [*self.said(), Event("tool", f"{name} {brief(args)}", call=call)]
+            events = [*self.said(), Event("tool", f"{name} {brief(args)}", call=call)]
+            if name == TODO_TOOL and isinstance(args, dict):
+                events += kit.checklist(args.get("todos"), text="description")
+            return events
         if kind == "tool_result":
             return self._tool_result(data)
         if kind == "error":

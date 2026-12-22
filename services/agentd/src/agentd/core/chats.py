@@ -19,7 +19,7 @@ import time
 from datetime import timedelta
 from typing import Any, Protocol
 
-from .. import chat_state, decisions, git, record, settings, task_workflow, workflows
+from .. import chat_state, checklists, decisions, git, record, settings, task_workflow, workflows
 from ..errors import NeedsConfirmation, OrchestratorError
 from ..models import Agent, Project, Run
 from ..store import Store
@@ -252,6 +252,39 @@ def chat_record(
     count = max(1, min(limit, RECORD_PAGE_MAX))
     entries, more = record.entries(orch.store, lead.id, before, count)
     return {"entries": [entry.to_dict() for entry in entries], "more": more}
+
+
+def chat_checklists(orch: Facade, project_name: str, chat_id: str) -> list[dict[str, Any]]:
+    """How far each agent of the chat is, the lead first, then in the order they were started:
+    {agent_id, name, status, source, steps: [{text, state}], done, total, updated_at}. `state`:
+    pending, in_progress or done. `source`: `agent`, the list its CLI keeps (`updated_at`: when
+    it last changed); `plan`, for an agent without one, what the lead's plan gives it; null: no
+    steps. `status`: as in chat_list's `lead`."""
+    reader, lead = _find(orch, project_name, chat_id)
+    team = reader.team(lead)
+    everyone = [lead, *team]
+    statuses = {agent.id: AgentRuns.read(orch.store, agent.id).state()[0] for agent in everyone}
+    own = {key: kept for key, kept in checklists.read(orch.store, statuses).items() if kept.steps}
+    planned = (
+        checklists.from_plan(orch.store, lead, team, statuses) if len(own) < len(everyone) else {}
+    )
+    views = []
+    for agent in everyone:
+        kept = own.get(agent.id)
+        steps = kept.steps if kept else planned.get(agent.id, [])
+        views.append(
+            {
+                "agent_id": agent.id,
+                "name": agent.name,
+                "status": statuses[agent.id],
+                "source": "agent" if kept else "plan" if steps else None,
+                "steps": [{"text": step["text"], "state": step["state"]} for step in steps],
+                "done": sum(step["state"] == checklists.DONE for step in steps),
+                "total": len(steps),
+                "updated_at": kept.updated_at if kept else None,
+            }
+        )
+    return views
 
 
 def start_chat(

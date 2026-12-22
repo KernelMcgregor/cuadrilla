@@ -143,9 +143,10 @@ services/agentd/src/agentd/
     app.py           the page and the JSON API, with the guards against other origins
     board_api.py     the JSON API of the board view across projects
     chat_api.py      the JSON API of a folder's chats: list, search, start, rename, mark done, snooze,
-                     archive, delete, the record
+                     archive, delete, the record, the checklists
     code_api.py      the JSON API of the code view of an agent's worktree (read-only)
-    live.py          `/api/live`: the state and an agent's new events, pushed as server-sent events
+    live.py          `/api/live`: the state, an agent's new events and a chat's checklists, pushed as
+                     server-sent events
     memory_api.py    the JSON API of the memory window: list, edit, validate, delete
     workflow_api.py  the JSON API of the IDE's workflow editor: list, schema, check, save
     serve.py         running the dashboard server, shared by `cuadrilla web` and `cuadrilla app`
@@ -218,6 +219,7 @@ services/agentd/src/agentd/
   record.py        the full record of every chat, in one shape for every provider: writing, search,
                    and the summary a new session starts from
   chat_state.py    what is set on a chat: marked done, back to working, snoozed
+  checklists.py    each agent's checklist: its CLI's own todo or plan, else its lead's plan
   messages.py      messages between agents: the message bus's inbox
   skills.py        the skill registry: every skill an agent could be given
   skill_routing.py the skills of a sub-agent's slice, preloaded; the rest hidden

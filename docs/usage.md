@@ -834,6 +834,17 @@ convenient from scripts:
   formats in them are replaced by `[redacted]`; other secrets stay
   ([state.md](state.md#what-a-backup-holds)). The record starts with
   this version and is kept until the chat's lead is deleted.
+- `GET /api/projects/<name>/chats/<chat id>/checklists`: how far each agent of the chat is, the
+  lead first: `{"checklists": [...]}`, each with its `agent_id`, `name`, `status` (as a chat's
+  `lead` has it), `steps` (`text` and `state`: `pending`, `in_progress` or `done`), `done` and
+  `total` (how many), `source` and `updated_at`. `source` is `agent` for the list the agent's own
+  program keeps, and `plan` for an agent without one: the entries of its lead's plan, under
+  `## Team`, all of them for the lead and its own for a worker, each as far as the agent it
+  names (by name, title or role). It is `null` when there are no steps
+  ([which programs keep a list](providers.md#checklists)).
+- `GET /api/live?chat=<chat id>` pushes the same as server-sent events: next to the state,
+  `event: checklists` with `{"chat_id", "checklists"}`, once when the stream opens and then on
+  each change.
 - `POST /api/projects/<name>/chats/<chat id>/rename` with `{"title": "..."}` (at most 200
   characters); the reply has the `chat`.
 - `POST /api/projects/<name>/chats/<chat id>/archive` with `{}`: refused while a turn of the

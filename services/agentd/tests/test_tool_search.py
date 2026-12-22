@@ -26,6 +26,7 @@ from agentd.providers.claude import (
     CHROME,
     NO_BACKGROUND_ENV,
     PARENT_SESSION_ENV,
+    TASK_TOOLS,
     loadout_flags,
     tool_search,
 )
@@ -82,7 +83,8 @@ def turn(
 
 
 def tools(invocation) -> str | None:
-    return option(invocation.argv, "--tools")
+    """The turn's tools, less the task list's, which every restricted list gets last."""
+    return option(invocation.argv, "--tools").removesuffix("," + ",".join(TASK_TOOLS))
 
 
 def server(invocation) -> dict:
@@ -103,7 +105,7 @@ def test_a_worker_without_a_capability_runs_exactly_as_before(tmp_path: Path) ->
             "claude", "-p", "--output-format", "stream-json", "--verbose",
             "--resume", "sid", "--permission-mode", "auto",
             "--settings", RULES_SETTINGS,
-            "--tools", "Bash,Read,Edit,Write,Glob,Grep",
+            "--tools", "Bash,Read,Edit,Write,Glob,Grep,TaskCreate,TaskUpdate,TaskList",
             "--strict-mcp-config", "--setting-sources", "project,local",
             "--disable-slash-commands", "--append-system-prompt", "ROLE",
         ], mode  # fmt: skip
@@ -117,7 +119,8 @@ def test_a_worker_with_chrome_gets_tool_search(tmp_path: Path) -> None:
     assert tools(on) == "Bash,Read,Edit,Write,Glob,Grep,ToolSearch"
     assert "--mcp-config" not in on.argv
     # The rest of the command line is what it was: the tool list and --chrome only.
-    assert without(on.argv, "--chrome", tools(on)) == without(off.argv, tools(off))
+    listed = [option(turned.argv, "--tools") for turned in (on, off)]
+    assert without(on.argv, "--chrome", listed[0]) == without(off.argv, listed[1])
 
 
 def test_a_lead_with_chrome_keeps_its_own_tools_loaded(tmp_path: Path) -> None:
@@ -333,7 +336,7 @@ def test_a_resumed_lead_without_a_capability_has_the_command_line_of_before(
         "claude", "-p", "--output-format", "stream-json", "--verbose",
         "--resume", "sid", "--permission-mode", "auto",
         "--settings", guard_settings(invocation.canary),
-        "--tools", "Bash,Read,Glob,Grep,Write,Edit",
+        "--tools", "Bash,Read,Glob,Grep,Write,Edit,TaskCreate,TaskUpdate,TaskList",
         "--strict-mcp-config", "--setting-sources", "project,local",
         "--disable-slash-commands", "--append-system-prompt", "ROLE",
         "--mcp-config", MCP_CONFIG, "--allowedTools", "mcp__orch",
@@ -351,7 +354,7 @@ def test_a_new_worker_turn_without_a_capability_has_the_command_line_of_before(
         "claude", "-p", "--output-format", "stream-json", "--verbose",
         "--session-id", "<uuid>", "--name", "fix-login-3f2a", "--permission-mode", "auto",
         "--settings", RULES_SETTINGS,
-        "--tools", "Bash,Read,Edit,Write,Glob,Grep",
+        "--tools", "Bash,Read,Edit,Write,Glob,Grep,TaskCreate,TaskUpdate,TaskList",
         "--strict-mcp-config", "--setting-sources", "project,local",
         "--disable-slash-commands", "--append-system-prompt", "ROLE",
     ]  # fmt: skip
@@ -368,7 +371,7 @@ def test_a_new_lead_turn_without_a_capability_has_the_command_line_of_before(
         "claude", "-p", "--output-format", "stream-json", "--verbose",
         "--session-id", "<uuid>", "--name", "fix-login-3f2a", "--permission-mode", "auto",
         "--settings", guard_settings(invocation.canary),
-        "--tools", "Bash,Read,Glob,Grep,Write,Edit",
+        "--tools", "Bash,Read,Glob,Grep,Write,Edit,TaskCreate,TaskUpdate,TaskList",
         "--strict-mcp-config", "--setting-sources", "project,local",
         "--disable-slash-commands", "--append-system-prompt", "ROLE",
         "--mcp-config", MCP_CONFIG, "--allowedTools", "mcp__orch",
@@ -392,7 +395,7 @@ def test_a_compaction_without_a_capability_has_the_command_line_of_before(
         "claude", "-p", "--output-format", "stream-json", "--verbose",
         "--resume", "sid", "--permission-mode", "auto",
         "--settings", RULES_SETTINGS,
-        "--tools", "Bash,Read,Edit,Write,Glob,Grep",
+        "--tools", "Bash,Read,Edit,Write,Glob,Grep,TaskCreate,TaskUpdate,TaskList",
         "--strict-mcp-config", "--setting-sources", "project,local",
         "--append-system-prompt", "ROLE",
     ]  # fmt: skip
@@ -402,7 +405,7 @@ def test_a_compaction_without_a_capability_has_the_command_line_of_before(
         "claude", "-p", "--output-format", "stream-json", "--verbose",
         "--resume", "sid", "--permission-mode", "auto",
         "--settings", guard_settings(lead.canary),
-        "--tools", "Bash,Read,Glob,Grep,Write,Edit",
+        "--tools", "Bash,Read,Glob,Grep,Write,Edit,TaskCreate,TaskUpdate,TaskList",
         "--strict-mcp-config", "--setting-sources", "project,local",
         "--append-system-prompt", "ROLE",
         "--mcp-config", MCP_CONFIG, "--allowedTools", "mcp__orch",

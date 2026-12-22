@@ -14,7 +14,20 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from ..loadout import Loadout
-from ..models import TOOL_DONE, Agent, Event, ToolCall, Usage  # noqa: F401 (for the providers)
+from ..models import (  # noqa: F401 (for the providers)
+    CHECKLIST,
+    DONE,
+    IN_PROGRESS,
+    PENDING,
+    REMOVED,
+    TOOL_DONE,
+    Agent,
+    Checklist,
+    Event,
+    Step,
+    ToolCall,
+    Usage,
+)
 from ..redact import redact
 
 # Event kind of a result the CLI produced on its own rather than in answer to the prompt:

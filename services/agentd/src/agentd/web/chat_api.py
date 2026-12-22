@@ -1,6 +1,7 @@
 """The IDE's chats of a folder, as JSON (core/chats.py): list, search, start, rename, mark done
-or working, snooze, archive, delete, and read a chat's record. `ROUTES` is mounted by app.py, behind its LocalOnly middleware like
-every route. Following up in a chat is a message to its lead (`POST /api/agents/{id}/messages`).
+or working, snooze, archive, delete, and read a chat's record and its agents' checklists.
+`ROUTES` is mounted by app.py, behind its LocalOnly middleware like every route. Following up
+in a chat is a message to its lead (`POST /api/agents/{id}/messages`).
 
 The listing holds the paths of the owner's worktrees, so, like the code view's reads, these
 refuse a request another site's page makes (code_api.foreign).
@@ -81,6 +82,13 @@ def record(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[s
     path = request.path_params
     before, limit = _number(request, "before", None), _number(request, "limit", RECORD_PAGE)
     return orch.chat_record(path["name"], path["chat_id"], before, limit)
+
+
+@route("/api/projects/{name}/chats/{chat_id}/checklists")
+def checklists(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """{checklists}, one per agent. `/api/live?chat=` pushes the same when it changes."""
+    path = request.path_params
+    return {"checklists": orch.chat_checklists(path["name"], path["chat_id"])}
 
 
 @route("/api/projects/{name}/chats", post=True)

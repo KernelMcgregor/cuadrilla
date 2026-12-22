@@ -276,17 +276,32 @@ def event_rows(rows: list[Any]) -> list[dict[str, Any]]:
 
 
 async def live_state(request: Request) -> Response:
-    """`/api/live`: the state, and with `?agent=` that agent's new events, pushed as
-    server-sent events (live.py). One facade for the whole stream: its ticks run one at a
-    time, and each opens its own database connection."""
+    """`/api/live`: the state, with `?agent=` that agent's new events and with `?chat=` that
+    chat's checklists, pushed as server-sent events (live.py). One facade for the whole stream:
+    its ticks run one at a time, and each opens its own database connection."""
     orch = Orchestrator()
 
     def snapshot() -> dict[str, Any]:
         return state(orch, request, {})
 
+    checklists = None
+    if chat_id := request.query_params.get("chat"):
+        try:
+            project = (await anyio.to_thread.run_sync(orch.agent, chat_id)).project or ""
+            await anyio.to_thread.run_sync(orch.chat_checklists, project, chat_id)
+        except OrchestratorError as exc:
+            return live.refused(str(exc))
+
+        def checklists() -> dict[str, Any]:
+            try:
+                now = orch.chat_checklists(project, chat_id)
+            except OrchestratorError:  # deleted since
+                now = []
+            return {"chat_id": chat_id, "checklists": now}
+
     agent_id = request.query_params.get("agent")
     if not agent_id:
-        return live.response(request, snapshot)
+        return live.response(request, snapshot, checklists=checklists)
     after = request.query_params.get("after")
     try:
         if after is not None and not after.isdigit():
@@ -303,7 +318,7 @@ async def live_state(request: Request) -> Response:
     def new_events(cursor: int) -> list[dict[str, Any]]:
         return event_rows(orch.events(agent.id, after=cursor))
 
-    return live.response(request, snapshot, agent.id, new_events, start)
+    return live.response(request, snapshot, agent.id, new_events, start, checklists)
 
 
 def _is_repo(path: Path) -> bool:

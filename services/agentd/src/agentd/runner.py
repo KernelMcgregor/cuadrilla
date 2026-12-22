@@ -28,6 +28,7 @@ from typing import Any
 
 from . import (
     capabilities,
+    checklists,
     config,
     decisions,
     git,
@@ -50,6 +51,7 @@ from . import (
 from . import skills as skill_registry
 from .core import bus, costs, lifecycle, memories
 from .models import (
+    CHECKLIST,
     COMPACT,
     CONTEXT_FIELDS,
     MESSAGE,
@@ -519,6 +521,10 @@ def execute(
         if event.kind == "compact":
             compaction, context = event.usage, None
             store.add_event(run.id, agent.id, "info", event.text)
+            return
+        if event.kind == CHECKLIST:
+            if event.checklist and not compact:
+                checklists.update(store, run, event.checklist, session_id or agent.session_id)
             return
         if event.kind in ("result", NOTIFICATION_RESULT):
             windows.update(event.windows or {})

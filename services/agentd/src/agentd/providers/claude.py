@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -75,6 +76,12 @@ CHROME = Support(
 # tool's full schema with every request (verified with Claude Code 2.1.322). The CLI's
 # default set has it; ENABLE_TOOL_SEARCH, when inherited, still applies as the CLI reads it.
 TOOL_SEARCH = "ToolSearch"
+# The CLI's tools for the agent's own task list, which is its checklist (checklists.py). For
+# current models the CLI offers them only when `--tools` names them or, with its default set,
+# when the variable is set (seen in the `init` line of 2.1.330).
+TASK_TOOLS = ("TaskCreate", "TaskUpdate", "TaskList")
+TASK_TOOLS_ENV = {"CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"}
+TASK_CREATED = re.compile(r"Task #(\S+) created successfully")
 
 OWN_SERVER = kit.OWN_SERVER
 
@@ -368,6 +375,7 @@ def loadout_flags(
     planning: Planning | None = None,
     no_commit: bool = False,
     memory_rules: bool = True,
+    task_list: bool = False,
 ) -> list[str]:
     """CLI flags for a loadout. Needed on every turn: `--resume` does not remember them.
 
@@ -380,6 +388,7 @@ def loadout_flags(
     settings. `no_commit`: refuse commits (commit_guard.py), with a `canary` too.
     `memory_rules`: False for an agent's turn, which leaves the memory rules file out
     (memory_rules_settings); `cuadrilla chat` keeps it.
+    `task_list`: add TASK_TOOLS to a restricted tool list, for an agent's checklist.
     """
     if owned is not None and canary is None:
         raise ValueError("owned paths are enforced by hooks: a canary must prove they run")
@@ -411,6 +420,8 @@ def loadout_flags(
         flags += ["--settings", json.dumps(settings)]
     if search and tools is not None and TOOL_SEARCH not in tools:
         tools = (*tools, TOOL_SEARCH)
+    if task_list and tools and loadout.tools:  # `none` stays none, also with ToolSearch added
+        tools = (*tools, *(tool for tool in TASK_TOOLS if tool not in tools))
     if tools is not None:
         flags += ["--tools", ",".join(tools)]
     if loadout.strict_mcp:
@@ -489,6 +500,7 @@ class ClaudeProvider:
             ctx.planning,
             ctx.no_commit,
             memory_rules=False,
+            task_list=True,
         )
         if ctx.model:
             argv += ["--model", ctx.model]
@@ -520,6 +532,7 @@ class ClaudeProvider:
             argv += ["--allowedTools", f"mcp__{OWN_SERVER}" if ctx.lead else ",".join(own)]
         if ctx.output_schema:
             argv += ["--json-schema", json.dumps(ctx.output_schema)]
+        own_env = TASK_TOOLS_ENV if ctx.loadout.tools is None else {}
         stdin = ctx.prompt
         if canary:  # read only once the runner has seen the canary
             argv += ["--input-format", "stream-json"]
@@ -528,7 +541,7 @@ class ClaudeProvider:
             argv=argv,
             stdin=stdin,
             canary=canary,
-            env={**extra_env, **(NO_BACKGROUND_ENV if ctx.lead else {})},
+            env={**extra_env, **own_env, **(NO_BACKGROUND_ENV if ctx.lead else {})},
             unset_env=PARENT_SESSION_ENV,
             private_files=private_files,
         )
@@ -561,6 +574,9 @@ class ClaudeProvider:
 class Stream(kit.JsonLines):
     """The events of Claude Code's `stream-json` output."""
 
+    def __init__(self) -> None:
+        self.created: dict[str, str] = {}  # TaskCreate calls without a result: id -> the subject
+
     def on_json(self, data: dict) -> list[Event]:
         kind = data.get("type")
         if kind == "system" and data.get("subtype") == "init":
@@ -570,9 +586,9 @@ class Stream(kit.JsonLines):
         if kind == "system" and data.get("subtype") == "compact_boundary":
             return self._compaction(data)
         if kind == "assistant":
-            return [*self._context(data), *self._content(data)]
+            return [*self._context(data), *self._content(data), *self._tasks(data)]
         if kind == "user":
-            return self._tool_results(data)
+            return [*self._tool_results(data), *self._tasks_created(data)]
         if kind == "result":
             failed = bool(data.get("is_error")) or data.get("subtype") != "success"
             text = data.get("result") or ""
@@ -694,6 +710,39 @@ class Stream(kit.JsonLines):
                 skill = given.get("skill") if isinstance(given, dict) else None
                 if block.get("name") == "Skill" and isinstance(skill, str) and not prefix:
                     events.append(Event("skill", skill))  # which skills an agent invoked
+        return events
+
+    def _tasks(self, data: dict) -> list[Event]:
+        """What the main chain's calls do to its task list (a subagent has its own). A new task
+        waits for its result, which has its number. TodoWrite: the whole list, which the CLI
+        offers instead with CLAUDE_CODE_ENABLE_TASKS=0."""
+        events: list[Event] = []
+        if data.get("parent_tool_use_id"):
+            return events
+        for block in data.get("message", {}).get("content", []):
+            given = block.get("input") if block.get("type") == "tool_use" else None
+            if not isinstance(given, dict):
+                continue
+            name = block.get("name")
+            if name == "TaskCreate" and isinstance(given.get("subject"), str):
+                self.created[str(block.get("id"))] = given["subject"]
+            elif name == "TaskUpdate":  # the CLI takes the other names of the id too
+                key = given.get("taskId") or given.get("task_id") or given.get("id")
+                task = {"id": key, "content": given.get("subject"), "status": given.get("status")}
+                events += kit.checklist([task], merge=True) if key else []
+            elif name == "TodoWrite":
+                events += kit.checklist(given.get("todos"))
+        return events
+
+    def _tasks_created(self, data: dict) -> list[Event]:
+        events: list[Event] = []
+        content = data.get("message", {}).get("content", [])
+        for block in content if isinstance(content, list) else []:
+            subject = self.created.pop(str(block.get("tool_use_id")), None)
+            number = TASK_CREATED.match(tool_output(block.get("content")) or "")
+            if subject and number:
+                task = {"id": number.group(1), "content": subject, "status": "pending"}
+                events += kit.checklist([task], merge=True)
         return events
 
     @staticmethod

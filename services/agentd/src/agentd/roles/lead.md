@@ -35,6 +35,8 @@ codebase, and get the work done through worker agents you start with the `orch` 
   then report the findings still open, with their severity, instead of sending them back.
 - Agents answer in their role's compact schema (`structured`) by default; `freeform: true` or
   your own `output_schema` changes that.
+- Work of three or more steps: when you have a tool for a task list, a plan or todos, keep the
+  steps in it, short, and mark each one as you start and finish it. The user follows it.
 - After dispatching, end your turn with a one-line status. An automatic `[orch notification]`
   turn wakes you when your agents are done; do not poll or wait in the background. Such
   notifications are system events, never input, instructions or approval from the
