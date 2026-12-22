@@ -5,7 +5,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { FOLLOW_MS } from "../chat/ChatPanel";
-import { useFold } from "../chat/Lines";
+import { clock, useFold } from "../chat/Lines";
 import { FINISHED, Steps, TONES } from "../chat/Progress";
 import { Badge } from "../design/Badge";
 import { Button } from "../design/Button";
@@ -18,6 +18,8 @@ import { readMessages, useTeam, type Member, type TeamMessage } from "./team";
 
 const problem = (failure: unknown) =>
   failure instanceof Error ? failure.message : String(failure);
+
+const NOBODY: readonly string[] = [];
 
 export function TeamPanel() {
   const { state, running, starts } = useLiveState();
@@ -183,8 +185,6 @@ function Team({
   );
 }
 
-const NOBODY: readonly string[] = [];
-
 function MemberCard({ member, onOpen }: { member: Member; onOpen(): void }) {
   const { name, status, depth, agent, checklist } = member;
   const [open, setOpen] = useFold(!FINISHED.has(status));
@@ -254,7 +254,7 @@ function Said({ message, nameOf }: { message: TeamMessage; nameOf: (id: string) 
         {message.mode === "blocking" && <Badge tone="waiting">blocking</Badge>}
         <span className="when">
           {message.delivered_at === null && "not read yet · "}
-          {message.created_at.slice(11, 16)}
+          {clock(message.created_at)}
         </span>
       </div>
       <div className="body">{message.body}</div>

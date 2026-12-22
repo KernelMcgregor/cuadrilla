@@ -17,7 +17,13 @@ import {
   type RecordEntry,
 } from "./record";
 
-const clock = (ts: string) => ts.slice(11, 16);
+/** The time of day here of the service's timestamp, which is in UTC. */
+export function clock(ts: string): string {
+  const at = new Date(ts);
+  return Number.isNaN(at.getTime())
+    ? ""
+    : at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
 
 export function LineItem({
   line,

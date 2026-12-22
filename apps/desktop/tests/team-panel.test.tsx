@@ -173,6 +173,16 @@ describe("the chat's team", () => {
 });
 
 describe("TeamPanel", () => {
+  it("keeps the messages and the workers of an archived lead below the chat's", async () => {
+    const state = structuredClone(STATE);
+    state.projects[0].agents = state.projects[0].agents.filter((each) => each.id !== CORE);
+    window.openfleet.agentd.current = async () => state;
+    const log = await open();
+    await within(log).findByText("which event?");
+    expect(card("core").textContent).toContain("archived");
+    expect(card("ui").textContent).not.toContain("archived");
+  });
+
   it("lists the chat's agents, each under the one that started it", async () => {
     await open(UI);
     await roster().findByRole("listitem", { name: "docs" });
@@ -219,6 +229,11 @@ describe("TeamPanel", () => {
     expect(rows[1].textContent).toContain("not read yet");
     expect(rows[2].textContent).toContain(".agents/notes/event.md");
     expect(log.textContent).not.toContain("never mind");
+    const local = new Date("2026-12-22T14:01:00Z").toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    expect(rows[0].textContent).toContain(local);
   });
 
   it("opens an agent's own conversation in the Chat tab", async () => {

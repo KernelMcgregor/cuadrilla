@@ -70,7 +70,10 @@ export function members(
   for (const checklist of checklists) {
     const { agent_id: id, name, status } = checklist;
     if (seen.has(id)) continue;
-    out.push({ id, name, status, depth: id === chatId ? 0 : 1, agent: null, checklist });
+    // Archived, or at work under an archived one.
+    const agent = agents.find((each) => each.id === id) ?? null;
+    if (agent) add(agent, 1);
+    else out.push({ id, name, status, depth: id === chatId ? 0 : 1, agent, checklist });
   }
   return out;
 }
@@ -85,13 +88,17 @@ export function asMessages(raw: unknown): TeamMessage[] | null {
 }
 
 /** Every message between the chat's agents, oldest first. The service keeps them by the nearest
- *  lead above the sender, so each agent that has its own agents is asked for. */
+ *  lead above the sender, so each agent that has its own agents is asked for, and each
+ *  archived one, which may have had some. */
 export async function readMessages(
   chatId: string,
   team: readonly Member[],
 ): Promise<TeamMessage[]> {
   const parents = new Set(team.map((each) => each.agent?.parent_id));
-  const leads = [chatId, ...team.map((each) => each.id).filter((id) => parents.has(id))];
+  const leads = [
+    chatId,
+    ...team.filter((each) => each.agent === null || parents.has(each.id)).map((each) => each.id),
+  ];
   const read = await Promise.all(
     [...new Set(leads)].map(async (id) => {
       const path = `/api/teams/${encodeURIComponent(id)}/messages`;
