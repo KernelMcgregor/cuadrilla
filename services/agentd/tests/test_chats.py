@@ -10,9 +10,10 @@ import pytest
 import yaml
 from starlette.testclient import TestClient
 
-from agentd import decisions, git
+from agentd import decisions, git, roles
 from agentd.core import chats, launcher
-from agentd.models import RunStatus
+from agentd.models import Agent, RunStatus
+from agentd.runner import system_prompt
 from agentd.service import Orchestrator, OrchestratorError
 from agentd.web.app import app
 
@@ -119,6 +120,20 @@ def test_a_chat_takes_the_repos_default_workflow_or_the_given_one(
     assert orch.agent(given["id"]).model == "m-1"
 
 
+def test_a_chat_says_whether_its_workflow_plans(
+    orch: Orchestrator, project: str, client: TestClient
+) -> None:
+    # The app shows the chat's Plan tab by it: default has a plan gate, solo none.
+    planned = post(client, message="One")["chat"]
+    alone = post(client, message="Two", workflow="solo")["chat"]
+
+    assert (planned["plans"], alone["plans"]) == (True, False)
+    assert {chat["id"]: chat["plans"] for chat in listed(client)} == {
+        planned["id"]: True,
+        alone["id"]: False,
+    }
+
+
 def test_a_refused_start_leaves_no_chat(
     orch: Orchestrator, project: str, client: TestClient
 ) -> None:
@@ -168,6 +183,52 @@ def test_a_sub_leads_worktree_is_not_the_chats(
     assert chat["id"] == lead and chat["branch"] is None
     worker = orch.create_agent(project, parent_id=lead)
     assert listed(client)[0]["branch"] == worker.branch
+
+
+def test_a_chat_from_another_branch_starts_its_worktrees_there(
+    orch: Orchestrator, project: str, client: TestClient
+) -> None:
+    subprocess.run(["git", "-C", orch.project(project).path, "branch", "release"], check=True)
+
+    lead = post(client, message="Fix the release", branch="release")["chat"]["id"]
+
+    assert orch.agent(lead).base_ref == "release" and not orch.agent(lead).owns_worktree
+    worker = orch.create_agent(project, parent_id=lead)
+    sub = orch.create_agent(project, parent_id=lead, role="lead", worktree=True)
+    assert worker.base_ref == sub.base_ref == "release"
+    assert orch.create_agent(project, parent_id=lead, base="main").base_ref == "main"
+    assert orch.create_agent(project, parent_id=sub.id, worktree=True).base_ref == "main"
+
+
+def test_the_lead_is_told_which_branch_its_task_starts_from(
+    orch: Orchestrator, project: str, client: TestClient
+) -> None:
+    subprocess.run(["git", "-C", orch.project(project).path, "branch", "release"], check=True)
+    lead = orch.agent(post(client, message="Fix it", branch="release")["chat"]["id"])
+    plain = orch.agent(post(client, message="Fix it")["chat"]["id"])
+
+    def prompt(agent: Agent) -> str:
+        return system_prompt(agent, orch.project(project), roles.load("lead"), bot_coauthor=False)
+
+    assert "Your task's worktrees start from branch `release`." in prompt(lead)
+    assert "worktrees start from" not in prompt(plain)
+
+
+def test_a_chat_without_a_branch_starts_from_the_projects_base(
+    orch: Orchestrator, project: str, client: TestClient
+) -> None:
+    lead = post(client, message="Fix it", branch=" ")["chat"]["id"]
+
+    assert orch.agent(lead).base_ref is None
+    assert orch.create_agent(project, parent_id=lead).base_ref == orch.project(project).base_branch
+
+
+def test_a_chat_from_a_branch_that_is_not_there_is_refused(
+    orch: Orchestrator, project: str, client: TestClient
+) -> None:
+    assert "no branch 'gone'" in refused(client, message="Hi", branch="gone")
+    assert "no branch" in refused(client, message="Hi", branch="-x")
+    assert listed(client) == [] and orch.store.list_agents(project) == []
 
 
 def test_a_chat_whose_workers_have_worktrees_of_their_own_names_none(

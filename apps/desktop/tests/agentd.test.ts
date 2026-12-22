@@ -38,6 +38,7 @@ describe("allowed", () => {
     expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/checklists")).toBe(true);
     expect(allowed("GET", "/api/projects/my-app/chats?archived=1")).toBe(true);
     expect(allowed("GET", "/api/projects/my-app/chats?snoozed=1")).toBe(true);
+    expect(allowed("POST", "/api/projects/my-app/chats")).toBe(true);
     for (const action of ["rename", "done", "working", "snooze", "archive", "delete"]) {
       expect(allowed("POST", `/api/projects/my-app/chats/fix-login-3f2a/${action}`)).toBe(true);
     }
@@ -73,8 +74,8 @@ describe("allowed", () => {
     expect(allowed("POST", "/api/projects")).toBe(false);
     expect(allowed("POST", "/api/teams/fix-login-3f2a/messages")).toBe(false);
     expect(allowed("GET", "/api/teams/fix-login-3f2a/messages?x=1")).toBe(false);
-    // The chat list's actions only: no start, no undo or apply, and no search of the chats.
-    expect(allowed("POST", "/api/projects/my-app/chats")).toBe(false);
+    // The chat list's actions and a start only: no undo or apply, and no search of the chats.
+    expect(allowed("POST", "/api/projects/my-app/chats?x=1")).toBe(false);
     expect(allowed("POST", "/api/projects/my-app/chats/fix-login-3f2a/undo")).toBe(false);
     expect(allowed("POST", "/api/projects/my-app/chats/fix-login-3f2a/apply")).toBe(false);
     expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/delete")).toBe(false);

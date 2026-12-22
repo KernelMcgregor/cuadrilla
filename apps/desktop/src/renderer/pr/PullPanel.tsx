@@ -1,12 +1,12 @@
-// The Pull request panel: the pull or merge request of the selected agent's task (its own
-// branch, or its lead's), from the main process (src/main/pullView.ts). Its checks, with the
+// The open chat's Pull request tab: the pull or merge request of the chat's task (its lead's
+// branch), from the main process (src/main/pullView.ts). Its checks, with the
 // log of a failed one on demand, then its diff by file with the review threads under the lines
 // they point at, after the comments on the pull request as a whole. Host text is shown as text,
 // never as markup; a bot's comments (CodeRabbit's among them) carry a badge, from the author's
 // account. You can reply, as yourself on the host, and resolve a thread. A comment can be sent to
 // the agent that owns its file, else to the task's lead, and every unresolved thread at once to
 // the lead (./review.ts); what someone outside the repo's collaborators wrote asks for your OK
-// first. It is read again when the selection changes, when an agent of the project changes
+// first. It is read again when another chat opens, when an agent of the project changes
 // status, when the main process finds the pull request changed on the host
 // (src/main/pullSync.ts), and on Refresh. Above it, the pull requests that wait for the user's
 // review (./ReviewRequests); for a review task, its draft review instead of a pull request
@@ -35,7 +35,8 @@ import type {
 import { reviewNumber } from "../../main/task";
 import { CHECKS_TONE } from "../graph/GraphPanel";
 import { Badge, Dot, type Tone } from "../design/Badge";
-import { onSelectAgent, selectedAgent } from "../session/selection";
+import { useOpenChat } from "../chats/open";
+import { useSelectedAgent } from "../session/selection";
 import type { AgentView, LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import {
@@ -74,8 +75,10 @@ const message = (failure: unknown) =>
 
 export function PullPanel() {
   const { state, starts } = useLiveState();
-  const [agentId, setAgentId] = useState(selectedAgent);
-  useEffect(() => onSelectAgent(setAgentId), []);
+  // The chat's lead: another agent of the same chat shows the same pull request. A chat cleaned
+  // up here has left the live state: what was selected stays, to say so.
+  const selected = useSelectedAgent();
+  const agentId = useOpenChat()?.id ?? selected;
   const projects = state?.projects ?? [];
   const project = projects.find((p) => p.agents.some((a) => a.id === agentId)) ?? null;
   const current = project?.name ?? null;

@@ -114,6 +114,7 @@ class _Reader:
         self.ports = chat_ports.ranges(self.store)
         self.servers = chat_ports.servers(self.store)
         self._shared: dict[str, bool] = {}
+        self._planned: dict[str, bool] = {}
 
     def chats(self) -> list[Agent]:
         ids = {agent.id for agent in self.agents}
@@ -166,6 +167,7 @@ class _Reader:
                 "status": AgentRuns.read(self.store, lead.id).state()[0],
             },
             "workflow": lead.workflow or task_workflow.DEFAULT,
+            "plans": self._plans(lead.workflow or task_workflow.DEFAULT),
             "branch": (host.branch or None) if host else None,
             "worktree": host.cwd if host else None,
             "copy": folders.view(host),
@@ -203,6 +205,16 @@ class _Reader:
             self._shared[lead.id] = team.get("worktrees") == task_workflow.SHARED
         return self._shared[lead.id]
 
+    def _plans(self, name: str) -> bool:
+        """Whether the workflow's lead plans for the owner's review first (its plan gate)."""
+        if name not in self._planned:
+            try:
+                gates = workflows.find(name, self.project.path).gates
+            except workflows.WorkflowError:
+                gates = {}
+            self._planned[name] = task_workflow.Gates.of(gates).plan
+        return self._planned[name]
+
 
 def _find(orch: Facade, project_name: str, chat_id: str) -> tuple[_Reader, Agent]:
     reader = _Reader(orch, orch.project(project_name))
@@ -222,15 +234,15 @@ def chat_list(
 ) -> list[dict[str, Any]]:
     """The project's chats, the last active first, without the archived and the snoozed ones;
     with `archived` only the archived ones, with `snoozed` only the snoozed ones: {id, title,
-    state, marked_done, snoozed_until, archived, lead: {id, provider, status}, workflow, branch,
-    worktree, copy, agents, ports, servers, created_at, last_activity}. `id` is the lead's. `state`:
-    see the module; a plan review counts as a question. `marked_done`: {at, how} once the owner (`manual`) or
-    the idle rule (`auto`) marked it done, also while its agents still finish, else null.
-    `lead.status` tells how the lead's last turn ended. `branch` and `worktree` are null while
-    the chat has none; `copy` (folders.view), in a folder without Git, is what `worktree` is
-    then. `ports` ({first, last}) until something of it needed one; `servers`:
-    what runs for it, on any port (ports.server_view). First runs the idle rule when it is
-    due."""
+    state, marked_done, snoozed_until, archived, lead: {id, provider, status}, workflow, plans,
+    branch, worktree, copy, agents, ports, servers, created_at, last_activity}. `id` is the
+    lead's. `state`: see the module; a plan review counts as a question. `marked_done`: {at,
+    how} once the owner (`manual`) or the idle rule (`auto`) marked it done, also while its
+    agents still finish, else null. `lead.status` tells how the lead's last turn ended.
+    `plans`: its workflow has a plan gate. `branch` and `worktree` are null while the chat has
+    none; `copy` (folders.view), in a folder without Git, is what `worktree` is then. `ports`
+    ({first, last}) until something of it needed one; `servers`: what runs for it, on any port
+    (ports.server_view). First runs the idle rule when it is due."""
     project = orch.project(project_name)
     orch.store.reconcile()
     steps.resume(orch.store, orch._launch)  # what a crash or a sleep left of a workflow's run
@@ -325,11 +337,21 @@ def start_chat(
     provider: str | None = None,
     model: str | None = None,
     effort: str | None = None,
+    branch: str | None = None,
 ) -> dict[str, Any]:
     """Start a chat from its first message: a lead without a worktree, in a folder without Git
     with a copy of it (see the module), with
-    the project's defaults for what is not given, titled from the message. Returns {chat,
+    the project's defaults for what is not given, titled from the message. `branch`: the
+    local branch its worktrees start from, else the project's base branch. Returns {chat,
     run_id, note}; `note`: what choosing the provider had to tell, else null."""
+    project = orch.project(project_name)
+    # Without Git, create_agent refuses any branch as the base of the lead's copy.
+    if (
+        branch
+        and project.git
+        and not (git.valid_branch(branch) and git.branch_exists(project.path, branch))
+    ):
+        raise OrchestratorError(f"{project.name} has no branch '{branch}'")
     title = title_of(message)
     lead, run = orch.spawn(
         project_name,
@@ -337,7 +359,8 @@ def start_chat(
         name=title,
         title=title,
         role=LEAD_ROLE,
-        worktree=not orch.project(project_name).git,
+        worktree=not project.git,
+        base=branch,
         workflow=workflow,
         provider=provider,
         model=model,

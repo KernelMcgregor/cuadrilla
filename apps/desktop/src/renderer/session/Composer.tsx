@@ -187,13 +187,17 @@ const files = (raw: unknown, key: "files"): unknown[] => {
   return Array.isArray(list) ? list : [];
 };
 
-/** A file of the worktree as git lists it (`/code/tree`), typed with suggestions. */
-function FilePicker({
+/** A file of the worktree as git lists it (`/code/tree`), or of `where`, typed with
+ *  suggestions. */
+export function FilePicker({
   load,
+  where = "its worktree",
   onPick,
   onCancel,
 }: {
+  /** `{files: [path, …]}`. */
   load(): Promise<unknown>;
+  where?: string;
   onPick(path: string): void;
   onCancel(): void;
 }) {
@@ -215,7 +219,7 @@ function FilePicker({
   function pick() {
     const chosen = path.trim();
     if (paths !== null && !paths.includes(chosen)) {
-      setError(`${chosen} is not a file of its worktree.`);
+      setError(`${chosen} is not a file of ${where}.`);
       return;
     }
     onPick(chosen);

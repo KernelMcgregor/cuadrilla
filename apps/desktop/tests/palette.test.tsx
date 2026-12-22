@@ -7,6 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/renderer/App";
+import { closeNewChat } from "../src/renderer/chats/newChatStore";
 import { DEFAULT_LAYOUT } from "../src/renderer/layout/model";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
@@ -105,6 +106,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  closeNewChat();
   vi.restoreAllMocks();
 });
 
@@ -130,6 +132,23 @@ async function open() {
   await userEvent.keyboard("{Control>}k{/Control}");
   await waitFor(() => expect(options()).toContain("Fix the loginDone"));
 }
+
+describe("New chat", () => {
+  it("opens with Ctrl+N from any view, and leaves when a tab is shown", async () => {
+    render(<App />);
+    await screen.findByTestId("shell");
+    await userEvent.click(screen.getByRole("button", { name: "Usage" }));
+    await userEvent.keyboard("{Control>}n{/Control}");
+    expect(screen.getByRole("main", { name: "New chat" })).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { name: "What should we work on in my-app?" }),
+    ).toBeTruthy();
+    await userEvent.keyboard("{Control>}k{/Control}");
+    await userEvent.type(box(), ">terminal{Enter}");
+    expect(screen.queryByRole("main", { name: "New chat" })).toBeNull();
+    expect(shownTab()).toBe("Terminal");
+  });
+});
 
 describe("opening the palette", () => {
   it("opens with Ctrl+K and closes with it or Escape, giving the focus back", async () => {
@@ -282,7 +301,7 @@ describe("commands", () => {
       "Go to Usage",
       "Show Chat",
       "Show Terminal",
-      "Show Plan review",
+      // No chat is open: no Plan review.
       "Show Pull request",
       "Settings: Appearance",
       "Settings: Skills",
@@ -312,7 +331,7 @@ describe("commands", () => {
     expect(document.activeElement).toBe(usage);
     await userEvent.keyboard("{Control>}k{/Control}");
     await userEvent.type(box(), ">new chat{Enter}");
-    expect(screen.getByRole("dialog", { name: "New chat" })).toBeTruthy();
+    expect(screen.getByRole("main", { name: "New chat" })).toBeTruthy();
   });
 });
 

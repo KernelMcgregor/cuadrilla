@@ -15,7 +15,7 @@ import react from "@vitejs/plugin-react";
 import { createServer as createViteServer } from "vite";
 
 import type { PickedElement } from "../src/main/elementPick";
-import { agentTree, fakeClaude, freePort, launch, openFolder, repo, startChat } from "./helpers";
+import { agentTree, fakeClaude, freePort, launch, openFolder, repo, startTask } from "./helpers";
 
 const PAGE =
   "<!doctype html><title>my-app</title>" +
@@ -63,6 +63,14 @@ async function loaded(app: ElectronApplication, url: string) {
     .toBe(true);
 }
 
+/** Draws the tab in front on the window, as an open chat's Preview tab would: these tests open
+ *  pages on worktrees of no chat, so no Preview tab shows them. */
+async function draw(page: Page) {
+  await page.evaluate(() =>
+    window.openfleet.preview.place({ x: 0, y: 0, width: 1024, height: 700 }, null),
+  );
+}
+
 /** Picks in tab `id` and clicks the page at `url` at (x, y): the element picked. */
 async function pickAt(
   app: ElectronApplication,
@@ -100,7 +108,7 @@ test("picks the element clicked in the preview, mapped to its source", async () 
       worktree,
       origin,
     ] as const);
-    await page.getByRole("tab", { name: "Preview", exact: true }).click();
+    await draw(page);
     await loaded(app, origin);
 
     const picking = () =>
@@ -174,7 +182,7 @@ async function pickInFixture(tagged: boolean): Promise<{ root: string; element: 
       root,
       origin,
     ] as const);
-    await page.getByRole("tab", { name: "Preview", exact: true }).click();
+    await draw(page);
     await loaded(app, origin);
     return { root, element: await pickAt(app, page, id, origin, 100, 140) };
   } finally {
@@ -226,13 +234,14 @@ test("sends the element selected to the agent whose worktree the tab shows", asy
 
     const tasks = await agentTree(page);
     await expect(tasks.getByRole("region", { name: "my-app" })).toBeVisible({ timeout: 15_000 });
-    await startChat(page, "build the save button");
+    await startTask(page, "build the save button");
     const lead = tasks.getByRole("listitem", { name: "lead" });
     await expect(lead.getByTestId("status")).toHaveAttribute("data-status", "done", {
       timeout: 60_000,
     });
 
-    // You open the lead's app in its worktree, then select its Save button.
+    // You open the chat, then the lead's app in its worktree, then select its Save button.
+    await lead.getByRole("button", { name: "lead", exact: true }).click();
     const worktree = await page.evaluate(async () => {
       const state = (await window.openfleet.agentd.current()) as {
         projects: { agents: { name: string; cwd: string }[] }[];

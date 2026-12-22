@@ -115,10 +115,10 @@ test("keeps the open view, the tab and the sidebar across restarts", async () =>
     await splitter.focus();
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowRight");
-    await page.getByRole("tab", { name: "Plan review" }).click();
+    await page.getByRole("tab", { name: "Terminal", exact: true }).click();
     await page.getByRole("button", { name: "Usage", exact: true }).click();
     // Saved once the change settles.
-    const layout = { version: 2, view: "usage", tab: "plan", sidebar: before + 32 };
+    const layout = { version: 2, view: "usage", tab: "terminal", added: [], sidebar: before + 32 };
     await expect
       .poll(() =>
         page.evaluate(async () => {
@@ -136,7 +136,7 @@ test("keeps the open view, the tab and the sidebar across restarts", async () =>
       await page.getByRole("button", { name: /^my-app/ }).click();
       await expect(page.getByRole("main", { name: "Usage" })).toBeVisible({ timeout: 60_000 });
       await page.getByRole("button", { name: "Chats", exact: true }).click();
-      await expect(page.getByRole("tabpanel", { name: "Plan review" })).toBeVisible();
+      await expect(page.getByRole("tabpanel", { name: "Terminal" })).toBeVisible();
       await expect(splitterOf(page)).toHaveAttribute("aria-valuenow", String(layout.sidebar));
     } finally {
       await app.close();

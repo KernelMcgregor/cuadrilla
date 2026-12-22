@@ -3,7 +3,7 @@
 // Panels opened while the service starts: their first read fails, and they read again by
 // themselves once the service's status turns Running.
 
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,12 +17,12 @@ import { PullPanel } from "../src/renderer/pr/PullPanel";
 import { ChatPanel } from "../src/renderer/chat/ChatPanel";
 import { selectAgent } from "../src/renderer/session/selection";
 import { SkillsPanel } from "../src/renderer/skills/SkillsPanel";
-import { ChatList } from "../src/renderer/chats/ChatList";
 import { WorkflowsPanel } from "../src/renderer/workflows/WorkflowsPanel";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
 import { noGit, noIssues } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
+import { inChat } from "./fixtures/openChat";
 import { fakePreview } from "./fixtures/preview";
 import { noRelease } from "./fixtures/release";
 import { fakeTerminal } from "./fixtures/terminal";
@@ -167,8 +167,9 @@ describe("a panel opened before the service is up", () => {
       "Plan review",
       "/api/decisions/4/plan",
       () => {
-        selectPlan(4);
-        return <PlanPanel />;
+        selectAgent("lead-1a2b");
+        selectPlan(4, "lead-1a2b");
+        return inChat(<PlanPanel />);
       },
     ],
   ])("%s: reads again", async (_name, path, panel) => {
@@ -201,20 +202,6 @@ describe("while the service runs", () => {
     await screen.findByRole("article", { name: "fonts are inter" });
     await turn("running");
     expect(reads("/api/memory")).toBe(1);
-  });
-
-  it("New chat: offers the workflows again after a restart", async () => {
-    render(<ChatList />);
-    const button = await screen.findByRole("button", { name: "New chat" });
-    await screen.findByRole("list", { name: "In review" });
-    // The service has just stopped; its status does not say so yet.
-    call.mockRejectedValueOnce(new Error("agentd is not reachable"));
-    await userEvent.setup().click(button);
-    const workflow = within(screen.getByRole("dialog")).getByLabelText("Workflow");
-    expect(within(workflow).queryByRole("option", { name: "fast" })).toBeNull();
-    await turn("restarting");
-    await turn("running");
-    expect(await within(workflow).findByRole("option", { name: "fast" })).toBeTruthy();
   });
 
   it("keeps an open workflow draft over a restart", async () => {

@@ -11,20 +11,22 @@ import { Button } from "../design/Button";
 import { List, ListRow } from "../design/List";
 import { Menu, type MenuItem } from "../design/Menu";
 import { useReveal } from "../layout/reveal";
+import { mac, shortcut } from "../palette/keys";
 import { selectAgent, useSelectedAgent } from "../session/selection";
-import { NewTaskDialog } from "../tasks/NewTaskDialog";
 import type { LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { chatPath, chatsChanged, problem, readChats, useChatChanges } from "./api";
+import { noteChats } from "./open";
 import { ChatDialog, type Action, type Ask } from "./ChatDialog";
 import { ago, groupChats, stateOf, summary, type ListedChat } from "./list";
+import { openNewChat, useNewChat } from "./newChatStore";
 
 /** How often a working chat's steps are read: not with each live state, one read a chat. */
 export const STEPS_MS = 10_000;
 
 export function ChatList() {
   const { state, running, starts } = useLiveState();
-  const [creating, setCreating] = useState(false);
+  const creating = useNewChat() !== null;
   if (state === null) return <p className="placeholder">Waiting for the service…</p>;
   // The window's folder is one project (main/folders.ts).
   const project = state.projects[0]?.name;
@@ -32,15 +34,16 @@ export function ChatList() {
     <div className="chats" data-stale={!running}>
       <Button
         className="new-chat"
-        onClick={() => setCreating(true)}
-        // The dialog takes the project as it opens.
+        aria-pressed={creating}
+        aria-keyshortcuts={mac() ? "Meta+N" : "Control+N"}
+        onClick={() => openNewChat()}
         disabled={!running || project === undefined}
       >
         New chat
+        <span className="keys" aria-hidden>
+          {shortcut("N")}
+        </span>
       </Button>
-      {creating && (
-        <NewTaskDialog state={state} starts={starts} onClose={() => setCreating(false)} />
-      )}
       {!running && <p className="stale">The service is not running; this may be out of date.</p>}
       {project !== undefined && (
         <ProjectChats key={project} project={project} state={state} starts={starts} />
@@ -91,6 +94,11 @@ function ProjectChats({
       current = false;
     };
   }, [project, state, starts, changes, visits]);
+
+  // The open chat's tabs read its row from here.
+  useEffect(() => {
+    noteChats(project, [...(chats ?? []), ...snoozed, ...archived]);
+  }, [project, chats, snoozed, archived]);
 
   // The archive can be long and changes seldom: read when it does, not with each live state.
   const archive = state.archived.join();

@@ -4,6 +4,7 @@
 
 import { useState, type FormEvent } from "react";
 
+import type { TabId } from "../layout/model";
 import { useReveal } from "../layout/reveal";
 import { Badge, Dot } from "../design/Badge";
 import { Menu } from "../design/Menu";
@@ -92,10 +93,12 @@ function AgentRow({
   const status = statusOf(agent);
   const context = contextLabel(agent.context);
   const nameId = `agent-${agent.id}-name`;
-  const openChat = () => {
+  /** Opens the agent's chat at the tab. */
+  const inChat = (tab: TabId) => {
     selectAgent(agent.id);
-    reveal("chat");
+    reveal(tab);
   };
+  const openChat = () => inChat("chat");
 
   async function run(action: () => Promise<void>) {
     setError(null);
@@ -144,8 +147,9 @@ function AgentRow({
             ["Compact", () => run(async () => void (await call("compact")))],
             ["Archive", archive],
             ["Change model", () => setMode({ kind: "model" })],
-            ["Open terminal", () => run(() => openTerminal(agent.id, () => reveal("terminal")))],
-            ["Take over", () => run(() => takeOverAgent(agent.id, () => reveal("terminal")))],
+            // The Terminal tab is the open chat's: the agent's chat opens with it.
+            ["Open terminal", () => run(() => openTerminal(agent.id, () => inChat("terminal")))],
+            ["Take over", () => run(() => takeOverAgent(agent.id, () => inChat("terminal")))],
           ]}
         />
       </div>

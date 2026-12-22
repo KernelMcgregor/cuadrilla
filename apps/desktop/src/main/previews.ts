@@ -154,6 +154,19 @@ export function normaliseUrl(input: string): string {
   return url.href;
 }
 
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/** A page of this machine's, for your browser: a chat's server opened from its Terminal tab.
+ *  Throws for any other URL, so the window can't send the browser anywhere else. */
+export function localPage(url: unknown): string {
+  const page = typeof url === "string" ? normaliseUrl(url) : "";
+  const { protocol, hostname } = new URL(page === "" || page === "about:blank" ? "x:" : page);
+  if ((protocol !== "http:" && protocol !== "https:") || !LOCAL_HOSTS.has(hostname)) {
+    throw new Error(`opens only this machine's pages in the browser, not ${String(url)}`);
+  }
+  return page;
+}
+
 function isAllowed(url: string): boolean {
   try {
     return normaliseUrl(url) !== "";

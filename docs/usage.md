@@ -808,8 +808,9 @@ convenient from scripts:
   leaves out too). A chat is a task: a lead started for it, with its team; the project's
   long-lived lead is not one. Each has its `id` (the lead's), `title`, `state`, `marked_done`,
   `snoozed_until`, `archived`, `lead` (`id`, `provider`, `status`: how its last turn ended),
-  `workflow`, `branch`, `worktree`, `copy`, `agents` (how many), `ports` (`first` and `last`, `null`
-  until something of the chat needs them), `servers`, `created_at` and `last_activity`.
+  `workflow`, `plans` (its workflow has a plan gate), `branch`, `worktree`, `copy`, `agents`
+  (how many), `ports` (`first` and `last`, `null` until something of the chat needs them),
+  `servers`, `created_at` and `last_activity`.
   `servers` are the ones that run for it ([Ports per chat](configuration.md#ports-per-chat)),
   each with its `port`, `url`, `name` (the program's), `pid`, `started_by` (an agent's id,
   `user`, or `null`: not known) and `since`.
@@ -826,9 +827,10 @@ convenient from scripts:
   for `large`) and `left_out_total`.
 - `POST /api/projects/<name>/chats` with `{"message": "How does the login work?"}` starts a
   chat, titled from the message. Optional: `"workflow"` (default: the repo's), `"provider"`,
-  `"model"` and `"effort"`. The reply has the `chat`, the `run_id` and a `note` (`null`, or a
-  provider fallback). Follow up with `POST /api/agents/<chat id>/messages` and
-  `{"message": "..."}`.
+  `"model"`, `"effort"` and `"branch"`, the local branch the chat's worktrees start from
+  (default: the project's base branch; refused in a folder without Git). The reply has the
+  `chat`, the `run_id` and a `note` (`null`, or a provider fallback). Follow up with
+  `POST /api/agents/<chat id>/messages` and `{"message": "..."}`.
 - `GET /api/projects/<name>/chats/search?q=<text>`: the chats, archived ones included, whose
   title or record holds every word of the text, in any case, the last active first:
   `{"results": [{"chat", "count", "matches"}]}`. `count` is how many entries of the record
