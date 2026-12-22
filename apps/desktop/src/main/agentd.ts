@@ -125,6 +125,19 @@ export class AgentdClient {
     await this.request("POST", "/api/projects", name === undefined ? { path } : { path, name });
   }
 
+  /** The variables of the agent's chat (its ports: PORT, ORCH_PORTS, ORCH_CHAT) for a terminal
+   *  of it. The main process only, as it gives the chat its ports. */
+  async environment(agentId: string): Promise<Record<string, string>> {
+    const reply = (await this.request("POST", agentPath(agentId, "environment"))) as {
+      env?: unknown;
+    } | null;
+    const env: Record<string, string> = {};
+    for (const [name, value] of Object.entries(reply?.env ?? {})) {
+      if (typeof value === "string") env[name] = value;
+    }
+    return env;
+  }
+
   async handBack(agentId: string): Promise<void> {
     await this.request("POST", agentPath(agentId, "handback"));
   }

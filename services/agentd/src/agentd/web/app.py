@@ -9,7 +9,9 @@ form cannot send).
 from __future__ import annotations
 
 import contextlib
+import functools
 import hashlib
+import sys
 from collections.abc import AsyncIterator
 from dataclasses import asdict
 from html import escape
@@ -207,6 +209,8 @@ def state(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
         ],
         # The open ones, oldest first: the header count and the decisions dialog.
         "decisions": orch.list_decisions(),
+        # The servers that run for the chats (watch_servers), for the Terminal and the Preview.
+        "servers": orch.running_servers(),
         # A second `cuadrilla app` asks the window's page (`?app=`) to show a target (app_open.py):
         # {id, target} while the request is fresh, else null.
         "app_open": orch.app_open_request(),
@@ -688,12 +692,43 @@ def dispatch_board(orch: Orchestrator, request: Request, body: dict) -> dict[str
     return orch.dispatch_board(required(body, "project"), body.get("ids"))
 
 
+def agent_environment(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """The variables a terminal of the agent's chat gets: PORT, ORCH_PORTS and ORCH_CHAT."""
+    return {"env": orch.chat_environment(request.path_params["agent_id"])}
+
+
+def port_holder(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """Who holds the port: `holder`, null when it is free."""
+    port = request.path_params["port"]
+    if not 0 < port < 65536:
+        raise OrchestratorError("a port is a number from 1 to 65535")
+    return {"port": port, "holder": orch.port_holder(port)}
+
+
+SERVERS_EVERY = 3.0  # seconds between two looks at what listens
+
+
+async def watch_servers() -> None:
+    """Keep the chats' running servers up to date while the dashboard's server runs."""
+    seen = None
+    while True:
+        await anyio.sleep(SERVERS_EVERY)
+        try:
+            look = functools.partial(Orchestrator().detect_servers, seen)
+            seen = await anyio.to_thread.run_sync(look, abandon_on_cancel=True)
+        except Exception as exc:  # a locked database, say: the next look tries again
+            print(f"looking for the chats' servers failed: {exc!r}", file=sys.stderr)
+
+
 @contextlib.asynccontextmanager
 async def lifespan(app: Starlette) -> AsyncIterator[None]:
     """Start checking the providers at once, in the background: the first page load then
-    finds them checked, and the server's start does not wait for any CLI."""
+    finds them checked, and the server's start does not wait for any CLI. Meanwhile, look for the chats' servers."""
     Orchestrator().provider_list(wait=False)
-    yield
+    async with anyio.create_task_group() as tasks:
+        tasks.start_soon(watch_servers)
+        yield
+        tasks.cancel_scope.cancel()
 
 
 app = Starlette(
@@ -729,6 +764,10 @@ app = Starlette(
         Route("/api/agents/{agent_id}/stop", api(stop_agent), methods=["POST"]),
         Route("/api/agents/{agent_id}/takeover", api(take_over_agent), methods=["POST"]),
         Route("/api/agents/{agent_id}/handback", api(hand_back_agent), methods=["POST"]),
+        Route(
+            "/api/agents/{agent_id}/environment", own_site(api(agent_environment)), methods=["POST"]
+        ),
+        Route("/api/ports/{port:int}", own_site(api(port_holder))),
         Route("/api/agents/{agent_id}/compact", api(compact_agent), methods=["POST"]),
         Route("/api/agents/{agent_id}/archive", api(archive_agent), methods=["POST"]),
         Route("/api/agents/{agent_id}/restore", api(restore_agent), methods=["POST"]),
