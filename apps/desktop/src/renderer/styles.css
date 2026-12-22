@@ -445,6 +445,9 @@ body {
   right: auto;
   left: 0;
   z-index: 2;
+  /* A program may list many models. */
+  max-height: 50vh;
+  overflow-y: auto;
 }
 
 .new-chat-end {

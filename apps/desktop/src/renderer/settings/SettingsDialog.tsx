@@ -6,13 +6,15 @@ import { AppearanceSettings } from "../design/AppearanceSettings";
 import { Dialog } from "../design/Dialog";
 import { List, ListRow } from "../design/List";
 import { SkillsPanel } from "../skills/SkillsPanel";
+import { FolderSettings } from "./FolderSettings";
 
-export const SECTION_TITLES = ["Appearance", "Skills"] as const;
+export const SECTION_TITLES = ["Appearance", "Folder", "Skills"] as const;
 
 export type SectionTitle = (typeof SECTION_TITLES)[number];
 
 const BODIES: Record<SectionTitle, ReactNode> = {
   Appearance: <AppearanceSettings />,
+  Folder: <FolderSettings />,
   Skills: <SkillsPanel />,
 };
 

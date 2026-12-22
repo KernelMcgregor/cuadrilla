@@ -301,3 +301,109 @@ describe("NewChat", () => {
     expect(send().disabled).toBe(false);
   });
 });
+
+describe("NewChat's program, model and effort", () => {
+  /** Claude and Codex signed in, OpenCode not; the folder runs on Claude with Sonnet. */
+  function programs(fields: Partial<LiveState> = {}): LiveState {
+    const state = live([], {
+      providers: [
+        {
+          name: "claude",
+          label: "Claude Code",
+          usable: true,
+          models: [
+            { value: "opus", label: "Opus" },
+            { value: "sonnet", label: "Sonnet" },
+          ],
+          efforts: ["low", "medium", "high"],
+        },
+        {
+          name: "codex",
+          label: "Codex",
+          usable: true,
+          models: [{ value: "gpt-6", label: "GPT-6" }],
+          efforts: ["low", "high"],
+        },
+        { name: "opencode", label: "OpenCode", usable: false, models: [], efforts: ["low"] },
+      ],
+      settings: {
+        global: { lead: { claude: { effort: "high" } } },
+        projects: { "my-app": { lead: { claude: { model: "sonnet" } } } },
+      },
+      ...fields,
+    });
+    state.projects[0].default_provider = "claude";
+    return state;
+  }
+  const items = (name: string) =>
+    within(screen.getByRole("menu", { name }))
+      .getAllByRole("menuitemcheckbox")
+      .map((item) => [item.textContent, item.getAttribute("aria-checked")]);
+
+  it("shows the folder's, and sends none of them unless changed", async () => {
+    const { user } = setup(programs());
+    await user.click(await screen.findByRole("button", { name: "Claude Code" }));
+    expect(items("Program")).toEqual([
+      ["Claude CodeThe folder's program", "true"],
+      ["Codex", "false"],
+    ]);
+    await user.click(screen.getByRole("button", { name: "Default model" }));
+    expect(items("Model")[0]).toEqual(["DefaultThe folder's: Sonnet", "true"]);
+    await user.click(screen.getByRole("button", { name: "Default effort" }));
+    expect(items("Effort")[0]).toEqual(["DefaultThe folder's: high", "true"]);
+
+    await user.type(box(), "Fix it{Enter}");
+    await waitFor(() => expect(posted()).toEqual([["POST", CHATS, { message: "Fix it" }]]));
+  });
+
+  it("starts the chat on another program, with its model and effort", async () => {
+    const { user } = setup(programs());
+    await user.click(await screen.findByRole("button", { name: "Default effort" }));
+    await user.click(screen.getByRole("menuitemcheckbox", { name: "high" }));
+    await user.click(screen.getByRole("button", { name: "Claude Code" }));
+    await user.click(screen.getByRole("menuitemcheckbox", { name: "Codex" }));
+    // Codex has high too, so the effort stays; the models are Codex's own.
+    expect(screen.getByRole("button", { name: "Effort: high" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Default model" }));
+    expect(items("Model")).toEqual([
+      ["DefaultThe program's own", "true"],
+      ["GPT-6gpt-6", "false"],
+    ]);
+    await user.click(screen.getByRole("menuitemcheckbox", { name: /^GPT-6/ }));
+    await user.type(box(), "Fix it{Enter}");
+    await waitFor(() =>
+      expect(posted()).toEqual([
+        ["POST", CHATS, { message: "Fix it", provider: "codex", model: "gpt-6", effort: "high" }],
+      ]),
+    );
+  });
+
+  it("sends the program with a model chosen on the folder's", async () => {
+    const { user } = setup(programs());
+    await user.click(await screen.findByRole("button", { name: "Default model" }));
+    await user.click(screen.getByRole("menuitemcheckbox", { name: /^Opus/ }));
+    await user.type(box(), "Fix it{Enter}");
+    await waitFor(() =>
+      expect(posted()).toEqual([
+        ["POST", CHATS, { message: "Fix it", provider: "claude", model: "opus" }],
+      ]),
+    );
+  });
+
+  it("runs on the first program signed in when the folder's is not", async () => {
+    const state = programs();
+    state.projects[0].default_provider = "opencode";
+    const { user } = setup(state);
+    await user.click(await screen.findByRole("button", { name: "Claude Code" }));
+    expect(items("Program").map(([text]) => text)).toEqual([
+      "Claude CodeThe folder's program",
+      "Codex",
+    ]);
+  });
+
+  it("offers no program before the service lists one", async () => {
+    setup(programs({ providers: [] }));
+    await screen.findByRole("button", { name: "Workflow: Auto" });
+    expect(screen.queryByRole("button", { name: "Default model" })).toBeNull();
+  });
+});

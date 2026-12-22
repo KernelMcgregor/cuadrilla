@@ -1,6 +1,7 @@
 // New chat (ADR 0013, ADR 0015): the Chats view's main area as a chat app's first screen. A large
-// composer: attach a file of the folder, dictate, pick a workflow (Auto: the folder's default)
-// and, in a Git folder, the branch to start from. Send starts a chat with the message
+// composer: attach a file of the folder, dictate, pick the program, model and effort (ADR 0014:
+// the folder's by default, and only programs installed and signed in), a workflow (Auto: the
+// folder's default) and, in a Git folder, the branch to start from. Send starts a chat with the message
 // (`POST /api/projects/<name>/chats`) and opens it. Below, the folder's open issues that have no
 // chat yet: picking one starts the chat from it, and links the two.
 
@@ -21,6 +22,7 @@ import { selectAgent } from "../session/selection";
 import { useLiveState } from "../tasks/useLiveState";
 import { asWorkflowList } from "../workflows/workflows";
 import { chatsPath, chatsChanged, problem } from "./api";
+import { folderDefaults, folderProgram, modelLabel, offered, programLabel } from "./models";
 import { openNewChat, useNewChat } from "./newChatStore";
 
 /** How many issue cards are offered. */
@@ -49,6 +51,10 @@ export function NewChat({
   // "": Auto, the folder's own workflow. The branch: null, the project's base branch.
   const [workflow, setWorkflow] = useDraft("new-chat:workflow", "");
   const [branch, setBranch] = useDraft<string | null>("new-chat:branch", null);
+  // The program, model and effort: "", the folder's.
+  const [program, setProgram] = useDraft("new-chat:program", "");
+  const [model, setModel] = useDraft("new-chat:model", "");
+  const [effort, setEffort] = useDraft("new-chat:effort", "");
   const [workflows, setWorkflows] = useState<Choice[]>([]);
   const [branches, setBranches] = useState<string[]>([]);
   const [issues, setIssues] = useState<ListedIssue[]>([]);
@@ -63,6 +69,17 @@ export function NewChat({
   const name = project?.name;
   const git = project !== undefined && project.git !== false;
   const base = project?.base_branch ?? "";
+
+  // Only programs that can run here are offered; a choice that no longer can is dropped, with
+  // its model and effort, which belong to it.
+  const programs = offered(state);
+  const picked = programs.some((each) => each.name === program) ? program : "";
+  const runsOn = picked || folderProgram(state, project);
+  const provider = programs.find((each) => each.name === runsOn);
+  const defaults = name === undefined ? null : folderDefaults(state, name, runsOn);
+  const pickedModel = picked === program ? model : "";
+  const pickedEffort =
+    picked === program && provider?.efforts.includes(effort) === true ? effort : "";
 
   // The workflows the folder can run; a choice it lost goes back to Auto.
   useEffect(() => {
@@ -144,6 +161,10 @@ export function NewChat({
         message: issue === null ? written : withIssue(written, issue),
         ...(workflow !== "" && { workflow }),
         ...(branch !== null && branch !== base && { branch }),
+        // A model or an effort is the shown program's, so that program goes with it.
+        ...((picked !== "" || pickedModel !== "" || pickedEffort !== "") && { provider: runsOn }),
+        ...(pickedModel !== "" && { model: pickedModel }),
+        ...(pickedEffort !== "" && { effort: pickedEffort }),
       })) as { chat?: { id?: unknown } } | null;
       const id = reply?.chat?.id;
       if (typeof id !== "string") throw new Error("The service started no chat.");
@@ -182,6 +203,48 @@ export function NewChat({
       ],
     ),
     ["Manage workflows…", onManageWorkflows],
+  ];
+  const folderOwn = folderProgram(state, project);
+  const programItems: MenuItem[] = programs.map((each) => [
+    programLabel(each, each.name),
+    () => {
+      if (each.name === runsOn) return;
+      // Model names are a program's own; an effort carries over where the program has it.
+      setProgram(each.name === folderOwn ? "" : each.name);
+      setModel("");
+      setEffort((now) => (each.efforts.includes(now) ? now : ""));
+    },
+    each.name === runsOn,
+    each.name === folderOwn ? { detail: "The folder's program" } : undefined,
+  ]);
+  const ownWord = (value: string, shown: string) =>
+    value === "" ? "The program's own" : `The folder's: ${shown}`;
+  const modelItems: MenuItem[] = [
+    [
+      "Default",
+      () => setModel(""),
+      pickedModel === "",
+      { detail: ownWord(defaults?.model ?? "", modelLabel(provider, defaults?.model ?? "")) },
+    ],
+    ...(provider?.models ?? []).map(
+      (each): MenuItem => [
+        each.label,
+        () => setModel(each.value),
+        pickedModel === each.value,
+        each.label === each.value ? undefined : { detail: each.value },
+      ],
+    ),
+  ];
+  const effortItems: MenuItem[] = [
+    [
+      "Default",
+      () => setEffort(""),
+      pickedEffort === "",
+      { detail: ownWord(defaults?.effort ?? "", defaults?.effort ?? "") },
+    ],
+    ...(provider?.efforts ?? []).map(
+      (each): MenuItem => [each, () => setEffort(each), pickedEffort === each],
+    ),
   ];
   const from = branch ?? base;
   const branchItems: MenuItem[] = (branches.length > 0 ? branches : [base]).map((each) => [
@@ -252,6 +315,27 @@ export function NewChat({
         )}
         <div className="new-chat-bar">
           <Menu label="Attach" icon="add" items={[["File…", () => setPicking(true)]]} />
+          {programs.length > 0 && (
+            <>
+              <Menu
+                label="Program"
+                text={programLabel(provider, runsOn)}
+                items={programItems}
+              />
+              <Menu
+                label="Model"
+                text={pickedModel === "" ? "Default model" : modelLabel(provider, pickedModel)}
+                items={modelItems}
+              />
+              {(provider?.efforts.length ?? 0) > 0 && (
+                <Menu
+                  label="Effort"
+                  text={pickedEffort === "" ? "Default effort" : `Effort: ${pickedEffort}`}
+                  items={effortItems}
+                />
+              )}
+            </>
+          )}
           <Menu
             label="Workflow"
             text={`Workflow: ${chosen?.name ?? "Auto"}`}

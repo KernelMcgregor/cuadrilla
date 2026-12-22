@@ -39,6 +39,8 @@ const ROUTES: [Method, RegExp][] = [
   ["GET", new RegExp(`^/api/teams/${AGENT}/messages$`)],
   ["GET", new RegExp(`^/api/projects/${PROJECT}/chats(\\?(archived|snoozed)=1)?$`)],
   ["POST", new RegExp(`^/api/projects/${PROJECT}/chats$`)],
+  ["POST", new RegExp(`^/api/projects/${PROJECT}/provider$`)],
+  ["POST", /^\/api\/settings$/],
   ["GET", new RegExp(`^/api/projects/${PROJECT}/chats/${AGENT}/record(\\?before=\\d+)?$`)],
   ["GET", new RegExp(`^/api/projects/${PROJECT}/chats/${AGENT}/checklists$`)],
   [

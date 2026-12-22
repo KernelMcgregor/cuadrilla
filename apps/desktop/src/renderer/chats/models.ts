@@ -1,0 +1,90 @@
+// The program, model and effort a chat runs on (ADR 0014): the folder's defaults, and what the
+// New chat composer and the Folder settings offer. A program is an agentd provider; a chat's lead
+// takes the folder's `default_provider` and its `lead` settings for that program (the service's
+// `settings.resolve`), unless the composer names others.
+
+import type { LiveState, ProjectView, ProviderView } from "../tasks/state";
+
+/** A model and an effort; "" for either: the one the settings give, or the program's own. */
+export interface Setup {
+  model: string;
+  effort: string;
+}
+
+/** The tiers a folder's settings may set (the orchestrator's is global only). */
+const FOLDER_TIERS = ["lead", "worker"] as const;
+
+type Scope = Record<string, unknown>;
+
+/** The programs a chat can run on: installed and signed in. One not checked yet counts, as it
+ *  does for the service (`usable`); an older service that says nothing offers them all. */
+export function offered(state: LiveState | null): ProviderView[] {
+  return (state?.providers ?? []).filter((provider) => provider.usable !== false);
+}
+
+/** The program the folder's chats run on: its default while it can run, else the first that
+ *  can, as the service falls back (`availability.choose`). "" when none is known. */
+export function folderProgram(state: LiveState | null, project: ProjectView | undefined): string {
+  const programs = offered(state).map((provider) => provider.name);
+  const own = project?.default_provider;
+  if (own !== undefined && programs.includes(own)) return own;
+  return programs[0] ?? own ?? "";
+}
+
+/** A folder's own settings, or the global ones with `project` undefined. */
+function scopeOf(state: LiveState | null, project?: string): Scope {
+  const settings = state?.settings;
+  const scope = project === undefined ? settings?.global : settings?.projects?.[project];
+  return typeof scope === "object" && scope !== null ? scope : {};
+}
+
+function leadOf(scope: Scope, program: string): Setup {
+  const tier = scope.lead as Record<string, Partial<Setup> | undefined> | undefined;
+  const entry = typeof tier === "object" && tier !== null ? tier[program] : undefined;
+  const text = (value: unknown) => (typeof value === "string" ? value : "");
+  return { model: text(entry?.model), effort: text(entry?.effort) };
+}
+
+/** What the folder sets itself for its chats on `program`. */
+export function folderOwn(state: LiveState | null, project: string, program: string): Setup {
+  return leadOf(scopeOf(state, project), program);
+}
+
+/** What your settings give chats on `program` in a folder that sets nothing. */
+export function yourSetup(state: LiveState | null, program: string): Setup {
+  return leadOf(scopeOf(state), program);
+}
+
+/** What a chat on `program` gets with no choice of its own: the folder's value, else yours. */
+export function folderDefaults(state: LiveState | null, project: string, program: string): Setup {
+  const own = folderOwn(state, project, program);
+  const yours = yourSetup(state, program);
+  return { model: own.model || yours.model, effort: own.effort || yours.effort };
+}
+
+/** The body of `POST /api/settings` that sets the folder's chats on `program` to `setup` and
+ *  keeps its other model and effort settings (the request replaces the folder's tiers). */
+export function withFolderSetup(
+  state: LiveState | null,
+  project: string,
+  program: string,
+  setup: Setup,
+): { project: string; data: Scope } {
+  const scope = scopeOf(state, project);
+  const data: Scope = {};
+  for (const tier of FOLDER_TIERS) {
+    if (typeof scope[tier] === "object" && scope[tier] !== null) data[tier] = { ...scope[tier] };
+  }
+  const entry = Object.fromEntries(Object.entries(setup).filter(([, value]) => value !== ""));
+  data.lead = { ...(data.lead as Scope | undefined), [program]: entry };
+  return { project, data };
+}
+
+/** A program's name as people know it. */
+export const programLabel = (provider: ProviderView | undefined, name: string) =>
+  provider?.label ?? name;
+
+/** A model's label, or its value for one the program does not list (yet). */
+export function modelLabel(provider: ProviderView | undefined, value: string): string {
+  return provider?.models.find((model) => model.value === value)?.label ?? value;
+}

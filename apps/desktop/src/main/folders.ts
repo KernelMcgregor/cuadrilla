@@ -230,18 +230,31 @@ const projectsOf = (state: unknown): StateProject[] => {
 };
 
 /** The live state (the body of `/api/state`) for the window of the folder at `path`: its
- *  project alone, with that project's decisions and those of no project. */
+ *  project alone, with that project's decisions and those of no project, and its settings
+ *  beside yours. */
 export function folderState(state: unknown, path: string | null): unknown {
   if (typeof state !== "object" || state === null) return null;
   const projects = projectsOf(state).filter((project) => path !== null && project.path === path);
   const names = new Set(projects.map((project) => project.name));
-  const { decisions } = state as { decisions?: unknown };
+  const { decisions, settings } = state as { decisions?: unknown; settings?: unknown };
   return {
     ...state,
     projects,
     decisions: (Array.isArray(decisions) ? decisions : []).filter(
       (decision: { project?: unknown }) => decision.project == null || names.has(decision.project),
     ),
+    ...(typeof settings === "object" &&
+      settings !== null && { settings: ownSettings(settings, names) }),
+  };
+}
+
+/** The settings with only the named projects' own. */
+function ownSettings(settings: object, names: Set<unknown>): object {
+  const { projects } = settings as { projects?: unknown };
+  const all = typeof projects === "object" && projects !== null ? projects : {};
+  return {
+    ...settings,
+    projects: Object.fromEntries(Object.entries(all).filter(([name]) => names.has(name))),
   };
 }
 

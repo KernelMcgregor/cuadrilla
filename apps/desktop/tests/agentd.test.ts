@@ -39,6 +39,8 @@ describe("allowed", () => {
     expect(allowed("GET", "/api/projects/my-app/chats?archived=1")).toBe(true);
     expect(allowed("GET", "/api/projects/my-app/chats?snoozed=1")).toBe(true);
     expect(allowed("POST", "/api/projects/my-app/chats")).toBe(true);
+    expect(allowed("POST", "/api/projects/my%20app/provider")).toBe(true);
+    expect(allowed("POST", "/api/settings")).toBe(true);
     for (const action of ["rename", "done", "working", "snooze", "archive", "delete"]) {
       expect(allowed("POST", `/api/projects/my-app/chats/fix-login-3f2a/${action}`)).toBe(true);
     }
@@ -72,6 +74,9 @@ describe("allowed", () => {
     expect(allowed("GET", "/api/agents/fix-login-3f2a/code/patch?path=..%2Fx")).toBe(false);
     expect(allowed("GET", "/api/agents/fix-login-3f2a/events?tail=1")).toBe(false);
     expect(allowed("POST", "/api/projects")).toBe(false);
+    expect(allowed("GET", "/api/projects/my-app/provider")).toBe(false);
+    expect(allowed("GET", "/api/settings")).toBe(false);
+    expect(allowed("POST", "/api/settings?project=my-app")).toBe(false);
     expect(allowed("POST", "/api/teams/fix-login-3f2a/messages")).toBe(false);
     expect(allowed("GET", "/api/teams/fix-login-3f2a/messages?x=1")).toBe(false);
     // The chat list's actions and a start only: no undo or apply, and no search of the chats.
@@ -267,8 +272,8 @@ describe("AgentdClient.call", () => {
 
   it("refuses a route outside the allowlist without sending it", async () => {
     const { deps, sent } = fakeDeps(() => reply(200, {}));
-    await expect(new AgentdClient(deps, BASE).call("POST", "/api/settings", {})).rejects.toThrow(
-      "not allowed: POST /api/settings",
+    await expect(new AgentdClient(deps, BASE).call("POST", "/api/projects", {})).rejects.toThrow(
+      "not allowed: POST /api/projects",
     );
     expect(sent).toEqual([]);
   });

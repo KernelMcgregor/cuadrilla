@@ -9,6 +9,11 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
+- New chat in the desktop app picks the program, model and effort the chat runs on. Each
+  starts as the folder's, and only programs installed and signed in are offered. Settings has a
+  **Folder** section for the folder's program, and its chats' model and effort
+  ([apps/desktop](apps/desktop/README.md#new-chat)).
+
 - New chat in the desktop app fills the main area, as a chat app does: a large composer with
   attach, dictation, a workflow picker (Auto runs the folder's default) and, in a Git folder,
   the branch to start from, then cards of the folder's open issues to start from. Send starts the

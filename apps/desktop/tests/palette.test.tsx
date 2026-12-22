@@ -304,6 +304,7 @@ describe("commands", () => {
       "Show Plan review",
       "Show Pull request",
       "Settings: Appearance",
+      "Settings: Folder",
       "Settings: Skills",
     ]);
   });

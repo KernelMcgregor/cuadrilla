@@ -180,8 +180,8 @@ The window has fixed parts ([ADR 0013](../../docs/adr/0013-folder-window-chat-ta
 
 The other views fill the main area with the panel that was built for them: Source control the
 Graph panel, Usage the Token ledger, and Issues, Memory and Workflows their own. Settings is a
-window over the app with two sections, Appearance and Skills. The later M8 issues give each view
-its own design.
+window over the app with three sections: Appearance, [Folder](#new-chat) and Skills. The later
+M8 issues give each view its own design.
 
 A message you have not sent and an answer half written in the Inbox stay while you look
 elsewhere (`layout/drafts.ts`), until the window closes. Issues, Memory, Workflows and Usage stay
@@ -287,6 +287,13 @@ wrote stays until you send it.
 
 - **Attach** (+): **File…** attaches a file of the folder, by its path.
 - **Microphone:** dictates into the box ([Dictation](#dictation)).
+- **Program, model and effort** (`chats/models.ts`): what the chat's lead runs on. Each starts
+  as the folder's: its program, and the model and effort the folder sets for that program, else
+  yours, else the program's own (**Default**). Only programs installed and signed in are offered;
+  when the folder's is not one of them, the first that is. Picking another program clears the
+  model, which belongs to the program, and keeps the effort if the new program has it. Nothing is
+  sent unless you change it. A model or an effort goes with its program, as `provider`, `model`
+  and `effort`.
 - **Workflow:** **Auto** runs the folder's default, the workflow named in its
   `.agents/config.yaml`, or the built-in `default` when it names none. The others are the
   workflows the folder can run, each with its description; **Manage workflows…** opens the
@@ -298,6 +305,13 @@ wrote stays until you send it.
   without words of your own. Its title and body go into the message as untrusted data, and the
   chat is linked to the issue. Assign to agent in the Issues panel still opens its own dialog,
   which checks the issue first.
+
+**Folder**, in Settings (`settings/FolderSettings.tsx`), sets the folder's defaults: the program
+its chats run on (the project's default provider, `POST /api/projects/<name>/provider`), and
+their model and effort on that program (the project's `lead` settings for it,
+`POST /api/settings`; the folder's other settings are kept). **Default** takes yours. Only
+programs installed and signed in are offered. A window has only its own folder's settings
+(`main/folders.ts`).
 
 ## The agent tree
 
