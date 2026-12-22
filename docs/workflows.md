@@ -492,8 +492,8 @@ until it is merged there.
 
 A role is a Markdown file in `.agents/roles/`: frontmatter (name, description, program, model,
 tools, the files it may change), then its instructions. Files in `.claude/agents/` are read as
-roles too. Lookup is the repo, then you, then built-in; #411 fits today's
-[role folders](configuration.md#roles) into that order. A sub-agent that a step's agent makes up
+roles too. Lookup is the repo, then you (`~/.agents/roles/`), then built-in. The format and the
+whole order: [configuration.md](configuration.md#roles). A sub-agent that a step's agent makes up
 gets written instructions, kept in the chat's record, and no more access than that agent has.
 
 ### Running

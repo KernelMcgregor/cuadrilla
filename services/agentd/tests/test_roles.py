@@ -1,4 +1,4 @@
-"""Roles from vendored agent definitions (.agents/agents/vendor/<set>/)."""
+"""Role files: vendored agent definitions, .agents/roles/ and .claude/agents/."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from agentd import config, roles
-from agentd.service import Orchestrator
+from agentd.service import Orchestrator, OrchestratorError
 
 AGENT = """\
 ---
@@ -159,6 +159,209 @@ def test_an_agent_is_created_with_a_vendored_role(orch: Orchestrator, repo: Path
     view = orch.view(agent, detail=True)
     assert view["role"] == "py-reviewer"
     assert view["skills"] == ["pat"]
+
+
+# Role files: .agents/roles/ in the project and in the owner's home, and .claude/agents/
+
+
+FRONTEND = """\
+---
+name: frontend
+description: "UI work: the settings screens"
+program: codex
+model: gpt-6-luna
+tools: [Read, Edit, Bash]
+owns:
+  - packages/ui/**
+  - docs/ui.md
+---
+
+Use the components in packages/ui.
+"""
+
+SUBAGENT = """\
+---
+name: api-reviewer
+description: |
+  Reviews API changes.
+  mcp: inherit
+tools: Read, Grep, Bash(git *), Agent(worker, helper), mcp__github__*
+disallowedTools: Grep
+model: opus
+memory: project
+permissionMode: plan
+color: blue
+---
+
+You review API changes.
+"""
+
+
+def write(path: Path, text: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def subagent(project: Path, fields: str, name: str = "helper") -> roles.Role:
+    text = f"---\nname: {name}\ndescription: Helps.\n{fields}\n---\nHelp.\n"
+    write(project / ".claude" / "agents" / f"{name}.md", text)
+    return roles.load(name, project)
+
+
+def test_a_role_file_of_the_project(tmp_path: Path) -> None:
+    path = write(tmp_path / ".agents" / "roles" / "frontend.md", FRONTEND)
+    role = roles.load("frontend", tmp_path)
+    assert role.description == "UI work: the settings screens"
+    assert (role.provider, role.model) == ("codex", "gpt-6-luna")
+    assert role.loadout == {"tools": "Read, Edit, Bash"}
+    assert role.owns == ["packages/ui", "docs/ui.md"]
+    assert role.prompt == "Use the components in packages/ui."
+    assert role.source == str(path) and role.from_project
+    assert "frontend" in {role.name for role in roles.available(tmp_path)}
+    with pytest.raises(KeyError):
+        roles.load("frontend")
+
+
+def test_a_claude_code_subagent_is_a_role(tmp_path: Path) -> None:
+    path = write(tmp_path / ".claude" / "agents" / "review" / "api.md", SUBAGENT)
+    role = roles.load("api-reviewer", tmp_path)  # by its `name`, at any depth
+    assert role.source == str(path) and role.from_project
+    assert role.description == "Reviews API changes. mcp: inherit"
+    assert (role.provider, role.model) == ("claude", "opus")
+    assert role.loadout == {"tools": "Read"}
+    assert role.prompt == "You review API changes."
+    assert role.worktree and not role.lead
+    assert "api-reviewer" in {role.name for role in roles.available(tmp_path)}
+    with pytest.raises(KeyError):
+        roles.load("api", tmp_path)
+
+
+def test_this_repositorys_own_subagent_is_a_role() -> None:
+    role = roles.load("spec-reviewer", ROOT)
+    assert role.loadout == {"tools": "Read, Grep, Glob, Bash"} and role.model == "sonnet"
+
+
+@pytest.mark.parametrize(
+    ("fields", "tools"),
+    [
+        ("color: red", None),
+        ("tools: '*'", "default"),
+        ("tools: Bash(git *)", "none"),
+        ("tools: Read, Write\ndisallowedTools: [Write]", "Read"),
+        ("disallowedTools: mcp__github", None),
+        ("disallowedTools: '*'", "none"),
+        (
+            "disallowedTools: Write, Edit, Bash(rm *)",
+            "Read, NotebookEdit, Glob, Grep, WebSearch, WebFetch, Skill",
+        ),
+    ],
+)
+def test_claude_code_tools_are_never_widened(
+    tmp_path: Path, fields: str, tools: str | None
+) -> None:
+    assert subagent(tmp_path, fields).loadout.get("tools") == tools
+
+
+def test_an_inherited_model_is_no_role_model(tmp_path: Path) -> None:
+    role = subagent(tmp_path, "model: inherit")
+    assert role.model is None and role.provider is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "# About these agents\n",
+        "---\ndescription: No name.\n---\nBody.\n",
+        "---\nname: helper\n---\nNo description.\n",
+        "---\nname: helper\ndescription: a: b: c\n---\nNot YAML.\n",
+        "---\nname: ../helper\ndescription: Outside.\n---\nBody.\n",
+    ],
+)
+def test_other_files_beside_the_subagents_are_no_roles(tmp_path: Path, text: str) -> None:
+    before = {role.name for role in roles.available(tmp_path)}
+    write(tmp_path / ".claude" / "agents" / "helper.md", text)
+    assert {role.name for role in roles.available(tmp_path)} == before
+
+
+@pytest.mark.parametrize("name", ["lead", "orchestrator"])
+def test_a_subagent_does_not_replace_a_role_that_leads(tmp_path: Path, name: str) -> None:
+    assert subagent(tmp_path, "model: haiku", name).lead
+
+
+def test_a_changed_file_is_read_again(tmp_path: Path) -> None:
+    assert subagent(tmp_path, "model: opus").model == "opus"
+    assert subagent(tmp_path, "model: sonnet").model == "sonnet"
+
+
+def test_the_lookup_is_the_project_then_the_owner_then_built_in(tmp_path: Path) -> None:
+    project = tmp_path / "my-app"
+    vendor(project, "reviewer", 'reviewed = ["reviewer"]\n')
+    lines = "---\ndescription: {0}\n---\nBody."
+    named = "---\nname: reviewer\ndescription: {0}\n---\nBody."
+    places = [
+        (config.user_roles_dir() / "reviewer.md", lines),
+        (config.agents_home() / "roles" / "reviewer.md", named),
+        (project / ".claude" / "agents" / "reviewer.md", named),
+        (project / ".orch" / "roles" / "reviewer.md", lines),
+        (project / ".agents" / "roles" / "reviewer.md", named),
+    ]
+    assert roles.load("reviewer", project).description == "Reviews reviewer changes."
+    for place, text in places:  # each wins over the ones before it
+        write(place, text.format(place.parent))
+        role = roles.load("reviewer", project)
+        assert role.description == str(place.parent)
+        assert role.from_project == place.is_relative_to(project)
+    names = [role.name for role in roles.available(project)]
+    assert names.count("reviewer") == 1
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        ("Just a prompt.\n", "a role file must start with a --- line"),
+        ("---\nname: other\n---\nBody.\n", "its `name` is 'other'"),
+        ("---\ntools: [Read\n---\nBody.\n", "not valid YAML"),
+        ("---\nowns: src/*.py\n---\nBody.\n", "not patterns like 'src/\\*.py'"),
+    ],
+)
+def test_a_broken_role_file_is_refused_and_not_replaced(
+    orch: Orchestrator, repo: Path, text: str, reason: str
+) -> None:
+    project = orch.add_project(str(repo), "demo", "fake").name
+    path = write(repo / ".agents" / "roles" / "reviewer.md", text)
+    with pytest.raises(roles.RoleFileError, match=reason):
+        roles.load("reviewer", repo)
+    with pytest.raises(OrchestratorError, match=reason) as refused:
+        orch.create_agent(project, role="reviewer", provider="fake")
+    assert str(path) in str(refused.value)
+    names = {role.name for role in roles.available(repo)}
+    assert "reviewer" not in names and "worker" in names
+
+
+def test_an_agent_whose_role_file_breaks_can_still_be_viewed(
+    orch: Orchestrator, repo: Path
+) -> None:
+    project = orch.add_project(str(repo), "demo", "fake").name
+    path = write(repo / ".agents" / "roles" / "docs.md", "---\nmodel: m\n---\nBody.\n")
+    agent = orch.create_agent(project, role="docs", provider="fake", worktree=False)
+    path.write_text("no frontmatter\n", encoding="utf-8")
+    assert orch.view(agent, detail=True)["role"] == "docs"
+
+
+def test_the_output_schema_lies_beside_the_role_file(tmp_path: Path) -> None:
+    folder = tmp_path / ".agents" / "roles"
+    write(folder / "own.md", "---\noutput_schema: own.schema.json\n---\nBody.\n")
+    write(folder / "own.schema.json", '{"type": "object"}')
+    assert roles.output_schema(roles.load("own", tmp_path), tmp_path) == {"type": "object"}
+
+
+def test_dashes_in_a_value_do_not_end_the_frontmatter(tmp_path: Path) -> None:
+    path = tmp_path / ".orch" / "roles" / "own.md"
+    write(path, "---\ndescription: a --- b\ntools: Read\n---\nBody.\n")
+    role = roles.load("own", tmp_path)
+    assert (role.description, role.prompt) == ("a --- b", "Body.")
+    assert role.loadout == {"tools": "Read"}
 
 
 # The agent definitions vendored in this repository (.agents/agents/vendor/)

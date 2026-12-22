@@ -6,7 +6,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any, Protocol
 
-from .. import capabilities, providers, settings, task_workflow
+from .. import capabilities, providers, roles, settings, task_workflow
 from ..errors import NeedsConfirmation, OrchestratorError
 from ..models import Agent, Project
 from ..store import Store
@@ -154,7 +154,8 @@ def effective(orch: Facade, agent: Agent) -> dict[str, str | None]:
     project = orch.store.get_project(agent.project) if agent.project else None
     try:
         role = task_workflow.role_of(orch.store, agent, project.path if project else None)
-    except KeyError:  # the role file was removed; the next turn would fail anyway
+    except KeyError, roles.RoleFileError:
+        # The role file was removed or broken; the next turn would fail anyway.
         return {"model": agent.model, "effort": agent.effort, "advisor": None}
     return settings.resolve(orch.store, agent, role)
 

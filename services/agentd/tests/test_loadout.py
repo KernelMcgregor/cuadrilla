@@ -335,6 +335,18 @@ def test_a_project_role_file_cannot_inherit_mcp(home: Path, tmp_path: Path) -> N
     assert warnings == [ignored_inherit(f"{role.source} (frontmatter)")]
 
 
+@pytest.mark.parametrize("folder", [".agents/roles", ".claude/agents"])
+def test_no_role_file_of_a_project_can_inherit_mcp(home: Path, tmp_path: Path, folder: str) -> None:
+    project = tmp_path / "my-app"
+    write_role(project / folder, "custom", DECLARED.replace("---\n", "---\nname: custom\n", 1))
+    warnings: list[str] = []
+
+    role = roles.load("custom", project)
+
+    assert resolve(role, project, warn=warnings.append).strict_mcp
+    assert warnings == [ignored_inherit(f"{role.source} (frontmatter)")]
+
+
 def test_an_ignored_project_inherit_falls_through_to_the_home(home: Path, tmp_path: Path) -> None:
     project = tmp_path / "my-app"
     (project / ".orch").mkdir(parents=True)

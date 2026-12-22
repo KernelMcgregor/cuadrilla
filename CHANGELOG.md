@@ -9,6 +9,13 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
+- Roles as files in `.agents/roles/`, in a project or in `~/.agents/roles/` for all of them: a
+  name, a description, the program, model and tools, the files the role may change, and its
+  instructions. A project's Claude Code subagents in `.claude/agents/` are roles too, so one named
+  like a built-in role, such as `reviewer`, now takes its place there (`lead` and `orchestrator`
+  stay). A role that a workflow uses keeps the files it may change
+  ([configuration.md](docs/configuration.md#roles)).
+
 - The desktop app's Chat tab, in place of the Session tab: the chat as a conversation, your
   messages and its lead's replies, with its whole team's work in it. A file an agent edits shows
   as a card with its changed lines, the commands it runs fold to one line (a failure opens by

@@ -195,17 +195,22 @@ GRANTS = {
 }
 
 
+def grant_of(key: str, value: Any) -> str | None:
+    """What this value would give an agent that a project's own files cannot; None: nothing."""
+    written = str(value).strip().lower() if isinstance(value, bool | str) else ""
+    return GRANTS.get((key, written))
+
+
 def _ignored(
     key: str, value: Any, where: str, project: bool, warn: Callable[[str], None] | None
 ) -> bool:
     """True for a GRANTS value from a project's own file, reported through `warn`."""
-    written = str(value).strip().lower() if isinstance(value, bool | str) else None
-    grant = GRANTS.get((key, written)) if project else None
+    grant = grant_of(key, value) if project else None
     if grant is None:
         return False
     if warn:
         warn(
-            f"{where}: ignoring `{key} = {written}`: a project's own files cannot give its "
+            f"{where}: ignoring `{key} = {str(value).strip().lower()}`: a project's own files cannot give its "
             f"agents {grant}; set it in {config.home() / FILENAME}"
         )
     return True
@@ -243,10 +248,10 @@ def resolve(
     layers.append((f"{role.source} (frontmatter)", role.loadout))
     layers.append(("fallback", FALLBACK))
     # A repository grants nothing: `mcp = inherit` and `opencode_user_config = true` from
-    # its own files (the project's loadout.toml, a role file in its .orch/roles/) are
+    # its own files (the project's loadout.toml, a role file of its own) are
     # skipped as if the key were absent.
     project_layers = {0, 1} if project_path else set()
-    if project_path and Path(role.source).is_relative_to(Path(project_path) / ".orch"):
+    if role.from_project:
         project_layers.add(len(layers) - 2)
     values: dict[str, Any] = {}
     for key in KEYS:

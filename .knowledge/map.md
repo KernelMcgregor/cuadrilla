@@ -37,7 +37,8 @@ links. Paths are under `services/agentd/src/agentd/`; search for the symbol.
 
 - Worktree per agent by default (`core/dispatch.py` `create_agent`, `git.py` `add_worktree`);
   `share_worktree_with` shares the `cwd` with no record of who owns which paths.
-- Roles: `roles/*.md`, overridable in `<project>/.orch/roles/` (`roles.py` `load`). What an
+- Roles: `roles/*.md`, overridable in `<project>/.agents/roles/`, `.orch/roles/` and
+  `.claude/agents/`, then `~/.agents/roles/` (`roles.py` `load`). What an
   agent loads: `loadout.py` `resolve`.
 - Model and effort: `settings.py` `resolve`, keyed by tier (orchestrator, lead, worker) and
   provider, with the role's `model` as the last resort.

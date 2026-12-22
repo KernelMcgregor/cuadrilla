@@ -109,6 +109,17 @@ plus cuadrilla's fields. Files in `.claude/agents/` load as roles too. A step's 
 from saved roles, from the step's own agent, or both. The ones it makes up get written
 instructions, kept in the chat's record, and never more access than the agent that made them.
 
+Settled in #411:
+
+- The lookup is the repo (`.agents/roles/`, `.orch/roles/`, `.claude/agents/`), then you
+  (`~/.agents/roles/`, `~/.orchestrator/roles/`), then the reviewed vendored agents
+  ([ADR 0007](0007-vendored-agents.md)) and the built-in roles.
+- `~/.claude/agents/` is not read: agents leave your user-level Claude Code setup out by default.
+- A `.claude/agents/` file cannot replace `lead` or `orchestrator`: its format cannot say that a
+  role runs agents, and a project would lose its lead.
+- What a role cannot say (a tool limited to some calls) narrows it, never widens it, and a
+  repository's role file cannot grant MCP servers, in a task's copy of it too.
+
 ### Nothing names a repository's branch or tools
 
 `base` is the branch the chat started from: the one you picked, else the project's, else the

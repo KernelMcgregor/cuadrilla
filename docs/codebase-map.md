@@ -152,13 +152,14 @@ Nothing records which paths each sharer owns.
 
 ## Roles and loadout
 
-A role is a Markdown file with frontmatter: packaged in `roles/`, overridden in
-`<project>/.orch/roles/` or `$ORCH_HOME/roles/`.
+A role is a Markdown file with frontmatter: packaged in `roles/`, overridden in the
+project (`.agents/roles/`, `.orch/roles/`, `.claude/agents/`) or the home (`~/.agents/roles/`,
+`$ORCH_HOME/roles/`).
 
 | What | Where |
 | --- | --- |
-| The `Role` fields (`lead`, `worktree`, `provider`, `model`, `effort`, `advisor`, loadout keys) | [`roles.py:39`](../services/agentd/src/agentd/roles.py#L39) `Role` |
-| Lookup: project, home, packaged | [`roles.py:179`](../services/agentd/src/agentd/roles.py#L179) `load` |
+| The `Role` fields (`lead`, `worktree`, `provider`, `model`, `effort`, `advisor`, loadout keys) | [`roles.py:82`](../services/agentd/src/agentd/roles.py#L82) `Role` |
+| Lookup: project, home, packaged | [`roles.py:408`](../services/agentd/src/agentd/roles.py#L408) `load` |
 | Loadout keys (tools, MCP, setting sources, memory, …) | [`loadout.py:62`](../services/agentd/src/agentd/loadout.py#L62) `KEYS` |
 | What a role that declares nothing gets | [`loadout.py:78`](../services/agentd/src/agentd/loadout.py#L78) `FALLBACK` |
 | Layering: project file, home file, frontmatter, fallback | [`loadout.py:213`](../services/agentd/src/agentd/loadout.py#L213) `resolve` |
@@ -276,7 +277,7 @@ principle 1). Each point below is where the change starts, not a design.
 
 1. **Workflows.** A workflow decides the lead's model, the workers' models and advisor, and
    permission defaults for one task. Workflow files can be found as roles are
-   ([`roles.py:179`](../services/agentd/src/agentd/roles.py#L179) `load`: project,
+   ([`roles.py:408`](../services/agentd/src/agentd/roles.py#L408) `load`: project,
    home, packaged) and layered as loadouts are
    ([`loadout.py:213`](../services/agentd/src/agentd/loadout.py#L213) `resolve`).
    The choice is made where a task's lead is created
