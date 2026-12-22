@@ -29,7 +29,7 @@ const FILTERS: { key: keyof Filters; label: string }[] = [
 ];
 
 export function IssuesPanel() {
-  const { state, running } = useLiveState();
+  const { state, running, starts } = useLiveState();
   const [chosen, setChosen] = useState<string | null>(null);
   const [issues, setIssues] = useState<IssuesResult | null>(null);
   const [pulls, setPulls] = useState<PullsResult | null>(null);
@@ -101,6 +101,7 @@ export function IssuesPanel() {
       {assigning !== null && (
         <NewTaskDialog
           state={state}
+          starts={starts}
           from={assigning}
           onClose={(said) => {
             setAssigning(null);

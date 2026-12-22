@@ -187,8 +187,9 @@ class Provider(Protocol):
     name: str
     efforts: tuple[str, ...]  # reasoning-effort levels the CLI accepts
 
-    def models(self) -> Sequence[str | tuple[str, str]]:
-        """Models worth offering in a picker: names, or (value for the CLI, label) pairs.
+    def models(self) -> Sequence[str | tuple[str, str] | tuple[str, str, str | None]]:
+        """Models worth offering in a picker: names, (value for the CLI, label) pairs, or
+        (value, label, vendor), the vendor being who the model comes from (`deepseek`).
 
         Any other name is still accepted. A provider whose list is a stand-in may say so in
         an optional `models_note` attribute (read after this call).
@@ -226,6 +227,8 @@ class Provider(Protocol):
     #   role_prompt: str | None         "every_turn" or "first_turn": when it gets the role
     #                                   prompt; None: not said
     #   limits: tuple[str, ...]         what it does not support, one phrase each
+    #   model_vendor: str | None        the vendor of the models that name none in `models()`;
+    #                                   None (default): not said
     #
     # Optional behaviour, looked up with getattr:
     #   compact_prompt(instructions: str | None) -> str
@@ -298,11 +301,13 @@ def turn_stream(provider: Provider) -> TurnStream:
 
 
 def model_choices(provider: Provider) -> dict[str, Any]:
-    """A provider's picker list as {"models": [{"value", "label"}], "models_note"}."""
-    models = [
-        {"value": m, "label": m} if isinstance(m, str) else {"value": m[0], "label": m[1]}
-        for m in provider.models()
-    ]
+    """A provider's picker list as {"models": [{"value", "label", "vendor"}], "models_note"}:
+    the same shape for every provider."""
+    vendor = getattr(provider, "model_vendor", None)
+    models = []
+    for model in provider.models():
+        value, label, *own = (model, model) if isinstance(model, str) else model
+        models.append({"value": value, "label": label, "vendor": own[0] if own else vendor})
     return {"models": models, "models_note": getattr(provider, "models_note", None)}
 
 

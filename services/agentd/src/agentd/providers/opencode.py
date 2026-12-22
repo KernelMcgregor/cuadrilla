@@ -284,9 +284,10 @@ def shell_wrapper(original: str | None) -> str:
 def _lookup_models() -> kit.Models:
     """The listed models; none when the CLI is missing or fails."""
     try:
-        return parse_model_list(request_model_list()), None
+        listed = parse_model_list(request_model_list())
     except OSError, subprocess.SubprocessError:
         return [], None
+    return [(model, model, model.partition("/")[0]) for model in listed], None
 
 
 def model_list_dir() -> str:
@@ -379,9 +380,11 @@ class OpencodeProvider:
     # One turn per runner process.
     _structured = False
 
-    def models(self) -> list[str]:
-        """What `opencode models` lists. Asked once per process; an empty answer is asked
-        for again once it is kit.MODEL_LIST_RETRY_SECONDS old."""
+    def models(self) -> list[tuple[str, str, str]]:
+        """What `opencode models` lists, each with the opencode provider it belongs to (the
+        part before the first slash) as its vendor. Asked once per process, and again
+        after a refresh (catalog.forget) or once an empty answer is
+        kit.MODEL_LIST_RETRY_SECONDS old."""
         return self.catalog.models(self)
 
     @staticmethod

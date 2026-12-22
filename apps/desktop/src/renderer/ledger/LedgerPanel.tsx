@@ -29,7 +29,7 @@ const message = (failure: unknown) =>
   failure instanceof Error ? failure.message : String(failure);
 
 export function LedgerPanel() {
-  const { state, running } = useLiveState();
+  const { state, running, starts } = useLiveState();
   const [ledger, setLedger] = useState<Ledger | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<View>("task");
@@ -49,10 +49,14 @@ export function LedgerPanel() {
 
   useEffect(() => {
     void read();
-    return () => {
+  }, [read, starts]);
+
+  useEffect(
+    () => () => {
       if (pending.current !== null) clearTimeout(pending.current);
-    };
-  }, [read]);
+    },
+    [],
+  );
 
   // A new live state means turns may have ended: read again, but not more than once per
   // REFRESH_MS, since the state changes with every event of every agent.

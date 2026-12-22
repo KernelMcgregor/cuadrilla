@@ -48,6 +48,9 @@ Electron's main process supervises the service (`src/main/service.ts`):
 | `OPENFLEET_UPDATE_CHECK` | on (packaged app only) | `off`: no check for a newer release at launch ([Updates](#updates)) |
 
 The UI gets the service's status from the main process over Electron's IPC (`src/preload`).
+Each time the service comes up, the panels that read from it read again (`starts` in
+`src/renderer/tasks/useLiveState.ts`), so one opened during the first launch's setup fills by
+itself.
 
 The UI reaches the service through the main process too (`src/main/agentd.ts`). The page can't
 fetch it itself: its content security policy allows only its own origin, and the service

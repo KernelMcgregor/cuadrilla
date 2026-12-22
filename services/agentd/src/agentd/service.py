@@ -554,6 +554,7 @@ class Orchestrator:
     # -- the supported harnesses and their availability (core/availability.py)
 
     provider_list = availability.provider_list
+    model_list = availability.model_list  # every usable one's models as one list
 
     # -- workflow files (workflows.py) ----------------------------------
 

@@ -11,7 +11,7 @@ const message = (failure: unknown) =>
   failure instanceof Error ? failure.message : String(failure);
 
 export function SkillsPanel() {
-  const { state, running } = useLiveState();
+  const { state, running, starts } = useLiveState();
   const projects = state?.projects.map((project) => project.name) ?? [];
   const [picked, setPicked] = useState("");
   // The picked project while it is registered, else the first one.
@@ -39,7 +39,7 @@ export function SkillsPanel() {
 
   useEffect(() => {
     void read();
-  }, [read]);
+  }, [read, starts]);
 
   if (state !== null && projects.length === 0) {
     return (

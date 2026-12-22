@@ -445,6 +445,7 @@ class ClaudeProvider:
     cache_effect = {"model": "restarts", "effort": "may restart"}
     config_env = ("CLAUDE_CONFIG_DIR",)
 
+    model_vendor = "anthropic"
     models_note: str | None = None  # set when the list is the fallback or looks generic
     # A fallback or generic list (one with a note) is asked for again; a full one is kept.
     catalog = kit.ModelCatalog(_lookup_models, retry_when=lambda models, note: note is not None)
