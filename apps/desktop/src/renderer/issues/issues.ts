@@ -54,7 +54,10 @@ export function filterRows(
   );
 }
 
+/** A label that says bug: `bug`, or `bug` after a prefix such as `type: ` or `kind/`. */
+const BUG = /^(?:[\w .-]+(?::\s*|\/))?bug$/i;
+
 /** The workflow a chat for the issue starts with: Debug for a bug, else the folder's own (null).
  *  New chat drops a workflow the folder can't run. */
 export const workflowFor = (issue: ListedIssue): string | null =>
-  issue.labels.some((label) => /\bbug\b/i.test(label)) ? "debug" : null;
+  issue.labels.some((label) => BUG.test(label.trim())) ? "debug" : null;

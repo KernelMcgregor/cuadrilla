@@ -558,7 +558,7 @@ Picking an issue shows its detail: its source, state, status, milestone and assi
 and its description, as text.
 
 - **Start a chat for this issue** opens [New chat](#new-chat) with the issue attached. A bug (a
-  label with the word `bug`) starts on the **Debug** workflow when the folder has it; the program,
+  label `bug`, or `bug` after a prefix such as `type: `) starts on the **Debug** workflow when the folder has it; the program,
   model and workflow can be changed there before you send. The chat is linked to the issue.
 - **Open chat** opens the chat last linked to it, when it has one.
 

@@ -95,7 +95,11 @@ describe("workflowFor", () => {
   it("starts a bug with Debug, and anything else with the folder's workflow", () => {
     expect(workflowFor(issue("1", { labels: ["bug"] }))).toBe("debug");
     expect(workflowFor(issue("1", { labels: ["type: Bug"] }))).toBe("debug");
+    expect(workflowFor(issue("1", { labels: ["kind/bug"] }))).toBe("debug");
     expect(workflowFor(issue("1", { labels: ["enhancement", "debugger"] }))).toBeNull();
+    expect(
+      workflowFor(issue("1", { labels: ["not-a-bug", "bug-bash", "bug: fixed"] })),
+    ).toBeNull();
     expect(workflowFor(issue("1"))).toBeNull();
   });
 });
