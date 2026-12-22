@@ -13,7 +13,7 @@ import pytest
 from fakeprovider import FakeClaude, FakeCodex, FakeCursor, FakeGemini, FakeOpencode
 from starlette.testclient import TestClient
 
-from agentd import edits, providers, record
+from agentd import edits, providers, record, runner
 from agentd.models import Agent, FileEdit, Run, ToolCall
 from agentd.providers.base import turn_stream
 from agentd.providers.claude import ClaudeProvider
@@ -114,7 +114,8 @@ def test_a_turns_edits_and_commands(
 
     slept, failed = batch.commands
     assert "sleep 0.3" in slept.text and "exit 3" in failed.text
-    assert slept.duration_ms >= 250 and failed.duration_ms is not None
+    # Measured as the runner reads the lines, so a busy machine shortens it: how long, below.
+    assert slept.duration_ms is not None and failed.duration_ms is not None
     assert "no" in failed.output
     if name == "gemini":  # it reports no exit code of a command with output
         assert (slept.exit_code, slept.ok, failed.exit_code, failed.ok) == (None,) * 4
@@ -123,6 +124,28 @@ def test_a_turns_edits_and_commands(
         assert (slept.exit_code, slept.ok, failed.exit_code, failed.ok) == (0, True, 3, False)
         assert batch.ok is False and last.ok is True
     assert len(last.commands) == 1
+
+
+def test_a_calls_duration_runs_from_the_call_to_its_outcome(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = [100.0]
+    monkeypatch.setattr(runner.time, "monotonic", lambda: now[0])
+    files, called = edits.Files(tmp_path), dict[str, float]()
+
+    runner.complete_call(ToolCall(name="Bash", id="t1"), files, called)
+    now[0] += 0.25
+    outcome = ToolCall(id="t1", ok=True)
+    runner.complete_call(outcome, files, called)
+    assert outcome.duration_ms == 250 and called == {}
+
+    runner.complete_call(ToolCall(name="Bash", id="t2"), files, called)
+    reported = ToolCall(id="t2", duration_ms=5)
+    runner.complete_call(reported, files, called)
+    assert reported.duration_ms == 5
+    unknown = ToolCall(id="t3")
+    runner.complete_call(unknown, files, called)
+    assert unknown.duration_ms is None
 
 
 # -- what the CLIs report -----------------------------------------------------------------------
