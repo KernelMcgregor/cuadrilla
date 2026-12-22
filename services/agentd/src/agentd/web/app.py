@@ -406,12 +406,13 @@ def remove_project(orch: Orchestrator, request: Request, body: dict) -> dict[str
 
 
 def spawn_agent(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
-    task, name = required(body, "task"), optional(body, "name")
+    project, task = required(body, "project"), required(body, "task")
+    name = optional(body, "name")
     role, worktree = optional(body, "role") or "worker", optional(body, "worktree")
     # A task's lead without a name is a chat like start_chat's: titled from its message.
     title = title_of(task) if role == LEAD_ROLE and worktree and not name else None
     agent, run = orch.spawn(
-        required(body, "project"),
+        project,
         task,
         name=name,
         title=title,
