@@ -96,12 +96,26 @@ export async function agentTree(page: Page): Promise<Locator> {
   return agents;
 }
 
-/** Starts a chat from the New chat dialog. */
-export async function startChat(page: Page, task: string): Promise<void> {
+/** Starts a chat from New chat's composer, which opens it. */
+export async function startChat(page: Page, message: string): Promise<void> {
   const chats = page.getByRole("region", { name: "Chats", exact: true });
   await chats.getByRole("button", { name: "New chat" }).click({ timeout: 15_000 });
-  const dialog = page.getByRole("dialog", { name: "New chat" });
-  await dialog.getByLabel("Task").fill(task);
-  await dialog.getByRole("button", { name: "Start task" }).click();
-  await expect(dialog).toBeHidden();
+  const composer = page.getByRole("form", { name: "New chat" });
+  await composer.getByRole("textbox", { name: "Message" }).fill(message);
+  await composer.getByRole("button", { name: "Send" }).click();
+  await expect(composer).toBeHidden({ timeout: 15_000 });
+}
+
+/** Starts a task as the issues' Assign to agent does: a lead named `lead`, in a worktree of its
+ *  own from the start. */
+export async function startTask(page: Page, task: string): Promise<void> {
+  await page.evaluate(async (task) => {
+    const state = (await window.openfleet.agentd.current()) as { projects: { name: string }[] };
+    await window.openfleet.agentd.call("POST", "/api/agents", {
+      project: state.projects[0].name,
+      task,
+      role: "lead",
+      worktree: true,
+    });
+  }, task);
 }

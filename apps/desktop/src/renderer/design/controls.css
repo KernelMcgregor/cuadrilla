@@ -368,6 +368,19 @@
   color: var(--text-muted);
 }
 
+.ui-menu-text {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-1) 0;
+}
+
+.ui-menu-detail {
+  max-width: 320px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  white-space: normal;
+}
+
 .ui-menu-check {
   display: inline-flex;
   width: var(--icon-sm);

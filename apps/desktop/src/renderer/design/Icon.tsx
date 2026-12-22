@@ -4,6 +4,7 @@
 import {
   ArrowLeft,
   ArrowRight,
+  ArrowUp,
   ChartColumn,
   Check,
   ChevronDown,
@@ -46,6 +47,7 @@ const ICONS = {
   more: Ellipsis,
   reload: RotateCw,
   search: Search,
+  send: ArrowUp,
   settings: Settings,
   source: GitBranch,
   usage: ChartColumn,

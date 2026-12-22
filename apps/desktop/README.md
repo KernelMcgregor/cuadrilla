@@ -277,17 +277,27 @@ they are. An archived chat can be restored, renamed or deleted; it still opens i
 
 ## New chat
 
-**New chat** starts a task: a lead agent in a worktree of its own, branched from the base
-branch. The chat is titled from the task's first line. The dialog has these fields:
+**New chat** (`src/renderer/chats/NewChat.tsx`) fills the main area, as a chat app does: "What
+should we work on in my-app?" over a large composer. It opens from the button at the top of the
+sidebar, **New chat…** in the palette, File > New Chat, or ⌘N (Ctrl+N elsewhere). Send, or
+Enter (Shift+Enter starts a new line), starts a chat with your message
+(`POST /api/projects/<name>/chats`, [docs/usage.md](../../docs/usage.md)) and opens it. The
+chat is titled from the message's first line. Opening another chat leaves New chat, and what you
+wrote stays until you send it.
 
-- **Project:** the window's folder ([Opening a folder](#opening-a-folder)).
-- **Task:** what to do, in your own words, or the issue it starts from (Assign to agent in the
-  [Issues panel](#the-issues-panel)).
-- **Workflow:** **Project default** runs the workflow named in the repo's
-  `.agents/config.yaml`, or the built-in `default` when the repo names none. You can also pick
-  any other workflow the project can run.
-- **Base branch:** starts at the project's own, and follows the project you pick until you
-  edit it.
+- **Attach** (+): **File…** attaches a file of the folder, by its path.
+- **Microphone:** dictates into the box ([Dictation](#dictation)).
+- **Workflow:** **Auto** runs the folder's default, the workflow named in its
+  `.agents/config.yaml`, or the built-in `default` when it names none. The others are the
+  workflows the folder can run, each with its description; **Manage workflows…** opens the
+  Workflows view.
+- **Branch from** (in a Git folder): the local branch the chat's worktrees start from, the
+  project's base branch first. The agents' own `orch/` branches are not offered.
+- **Issue cards** under the composer: the three open issues changed last that no chat works on
+  yet, from the folder's [issue sources](#the-issues-panel). Pick one to start from it, with or
+  without words of your own. Its title and body go into the message as untrusted data, and the
+  chat is linked to the issue. Assign to agent in the Issues panel still opens its own dialog,
+  which checks the issue first.
 
 ## The agent tree
 
@@ -384,7 +394,7 @@ seconds.
 
 ## Dictation
 
-The composer and the New chat dialog have a microphone button
+The composer, New chat and the New task dialog have a microphone button
 ([ADR 0009](../../docs/adr/0009-dictation.md)). Tap it to start and again to stop, or hold it
 while you talk. The words go after what the box holds and follow what you say; the box is
 read-only, and can't be sent, until the dictation ends.
@@ -883,7 +893,7 @@ drawn over the panel, so a tab keeps its page while another tab or view is in fr
   elsewhere. It has no preload and no Node, and every permission it asks for (camera,
   location, notifications…) is refused. A page's new window opens as a tab of the same
   worktree.
-- The page is drawn above the window's own content, so while a menu or the New chat dialog is
+- The page is drawn above the window's own content, so while a menu or a dialog is
   open, the preview steps aside.
 - **The drawer** under the page shows the active tab's **Console** (each message's level,
   source and line, from the page's `console-message`) and **Network** (each request's method,
@@ -962,13 +972,13 @@ set and checks that it refuses.
 
 `e2e/tasks.spec.ts` runs a task end to end. It puts a `claude` first on `PATH` that runs the
 test suite's fake CLI (`services/agentd/tests/fakecli`), so no real Claude runs. It then
-registers a temporary repo, starts a task from the New chat dialog, and watches the lead go from
+registers a temporary repo, starts a task with a worktree of its own, and watches the lead go from
 running to done in the tree. Then it renames the chat, marks it done, archives it and restores it.
 
 `e2e/appearance.spec.ts` picks a theme, an accent and a text size, and checks that they are
 still there after a reload.
 
-`e2e/plan-review.spec.ts` reviews a plan with the same fake CLI. A lead started from New chat
+`e2e/plan-review.spec.ts` reviews a plan with the same fake CLI. A task's lead
 plans first, and the test comments on a line of its plan and sends it back with Keep planning.
 The lead submits a second version, the test shows the first one again, and Approve starts the
 lead on the plan.

@@ -1,4 +1,4 @@
-// A task from the New chat dialog, run by the real service against the test suite's fake
+// A task with a worktree of its own (as Assign to agent starts one), run by the real service against the test suite's fake
 // Claude CLI (services/agentd/tests/fakecli), watched in the agent tree and counted in
 // the Usage view.
 
@@ -8,7 +8,7 @@ import { delimiter, join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { agentTree, fakeClaude, freePort, launch, openFolder, repo, startChat } from "./helpers";
+import { agentTree, fakeClaude, freePort, launch, openFolder, repo, startTask } from "./helpers";
 
 test("creates a task against the fake CLI and watches it run", async () => {
   const dir = mkdtempSync(join(tmpdir(), "desktop-e2e-"));
@@ -31,7 +31,7 @@ test("creates a task against the fake CLI and watches it run", async () => {
 
     const tasks = await agentTree(page);
     await expect(tasks.getByRole("region", { name: "my-app" })).toBeVisible({ timeout: 15_000 });
-    await startChat(page, "SLEEP 3 TOKENS 100000 build the login form");
+    await startTask(page, "SLEEP 3 TOKENS 100000 build the login form");
 
     const lead = tasks.getByRole("listitem", { name: "lead" });
     const status = lead.getByTestId("status");

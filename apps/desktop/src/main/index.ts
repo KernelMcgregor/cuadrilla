@@ -904,13 +904,13 @@ async function main(): Promise<void> {
     }
   };
 
-  // The page hears ⌘K itself while it has the keyboard; from the menu it also works while a
-  // preview's page has it.
-  const paletteFromMenu = () => {
+  // The page hears ⌘K and ⌘N itself while it has the keyboard; from the menu they also work
+  // while a preview's page has it.
+  const toPage = (channel: "folder:palette" | "folder:newChat") => () => {
     const window = frontWindow();
     if (window === null || window.isDestroyed()) return;
     window.webContents.focus();
-    tell(window, "folder:palette");
+    tell(window, channel);
   };
 
   supervisor.onStatus((status) => {
@@ -980,6 +980,12 @@ async function main(): Promise<void> {
         label: "File",
         submenu: [
           {
+            id: "new-chat",
+            label: "New Chat",
+            accelerator: "CmdOrCtrl+N",
+            click: toPage("folder:newChat"),
+          },
+          {
             id: "open-folder",
             label: "Open Folder…",
             accelerator: "CmdOrCtrl+O",
@@ -998,7 +1004,7 @@ async function main(): Promise<void> {
             id: "command-palette",
             label: "Command Palette…",
             accelerator: "CmdOrCtrl+K",
-            click: paletteFromMenu,
+            click: toPage("folder:palette"),
           },
         ],
       },
