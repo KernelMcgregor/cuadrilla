@@ -9,6 +9,14 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 ### Added
 
+- Antigravity CLI (`agy`) is the sixth supported harness: Google's CLI for personal accounts
+  (free, Google AI Pro and Ultra) runs an agent's turns headless, resumes its conversation and
+  takes effort and answer schemas. `openfleet providers` checks its version and login. Its agents
+  cannot reach the `orch` tools yet, so they work alone; it reports no cost and no context size,
+  and has not been tried with a signed-in CLI yet
+  ([providers.md](docs/providers.md#antigravity-cli-agy), which also says which Google account
+  needs which CLI).
+
 - Gemini CLI (`gemini`) is the fifth supported harness: Google's CLI runs an agent's turns
   headless and resumes its session. `openfleet providers` checks its version and which login is
   set. Google serves this CLI only to Gemini Code Assist licences and paid API or Vertex AI

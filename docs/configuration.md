@@ -19,7 +19,7 @@ overrides. Every setting can also be changed in the dashboard's **Models and eff
 ### Tiers
 
 Model and effort are configured per tier and per provider (`claude`, `codex`, `opencode`,
-`cursor`, `gemini`),
+`cursor`, `gemini`, `agy`),
 because model names and effort levels differ between providers:
 
 | tier | agents |
@@ -40,7 +40,7 @@ openfleet config set worker --model ""                   # clear the global work
 
 Effort levels: Claude `low`, `medium`, `high`, `xhigh`, `max`; Codex `low`, `medium`, `high`,
 `xhigh`; OpenCode `low`, `medium`, `high`, `max`; Cursor `low`, `medium`, `high`, `xhigh`, `max`;
-Gemini CLI none.
+Gemini CLI none; Antigravity CLI `low`, `medium`, `high`, `xhigh`, `max`.
 
 An OpenCode model is `provider/model`, as `opencode models` lists it. The effort becomes the
 model's variant: model `openrouter/openai/gpt-4.1-mini` with effort `high` runs as
@@ -94,7 +94,7 @@ roles' values ([Precedence](#precedence)).
 
 The `advisor` names a model for Claude Code's advisor tool: the agent runs on its own model
 and consults the advisor (normally a stronger model) when it needs a second opinion. openfleet
-passes it to Claude as `--advisor <model>`; Codex, OpenCode, Cursor and Gemini CLI have no advisor and ignore it.
+passes it to Claude as `--advisor <model>`; Codex, OpenCode, Cursor, Gemini CLI and Antigravity CLI have no advisor and ignore it.
 It comes from a task's workflow role, the [per-role settings](#per-role-models-role_models)
 or the role file's `advisor` field (for agents of the role's provider), in that order; the
 tiers name none. Claude Code itself leaves out an advisor that is less capable than the
@@ -796,7 +796,7 @@ A new agent's provider is, first hit wins: `--provider` (or `provider` in `spawn
 (`openfleet project add --provider`, default: the first available provider; changed with
 `openfleet project provider`). An explicit provider must be available here
 (`openfleet providers`). When the role's or the project's is not, the agent runs on the first available one
-in the order `claude`, `codex`, `opencode`, `cursor`, `gemini`, then the providers of `ORCH_PROVIDERS`; the reply and the
+in the order `claude`, `codex`, `opencode`, `cursor`, `gemini`, `agy`, then the providers of `ORCH_PROVIDERS`; the reply and the
 agent's log say so. The orchestrator agent uses the provider chosen before its first message
 (`openfleet model orchestrator --provider`), else the `provider` of the `orchestrator` role (an
 override in `~/.orchestrator/roles/orchestrator.md`), else the first available one; it is fixed
@@ -813,7 +813,10 @@ OpenCode has no sandbox: only its own tools are held back, by the loadout's rule
 run in its sandbox (`default`), or without it and with every request approved (`force`). Gemini
 CLI agents may edit files and run shell commands, and any other request that would ask for
 approval is rejected (`default`), or every request is approved (`yolo`); it has no sandbox unless
-your own Gemini settings turn one on.
+your own Gemini settings turn one on. Antigravity CLI agents may edit files in the worktree and
+run shell commands, web requests and MCP tools, below your own permission rules, and any other
+action that would ask is skipped (`default`), or every action is approved (`yolo`); it has no
+sandbox unless your own settings turn one on.
 `openfleet spawn --permission <mode>` sets another mode for one agent.
 
 A new agent CLI can be added by implementing the `Provider` protocol
