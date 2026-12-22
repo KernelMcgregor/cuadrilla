@@ -164,14 +164,17 @@ wait for it. Remove the command with `sudo rm /usr/local/bin/cuadrilla`.
 The window has fixed parts ([ADR 0013](../../docs/adr/0013-folder-window-chat-task.md),
 [ADR 0015](../../docs/adr/0015-reviewed-design.md)), in `src/renderer/layout/`:
 
-- **Top bar:** the folder, its branch, the commits to push, and the [Inbox](#the-inbox). The
+- **Top bar:** the folder, its branch, the commits to push, the field that opens the
+  [command palette](#the-command-palette), and the [Inbox](#the-inbox). The
   main process reads the branch (`readHead` in `src/main/git.ts`) when an agent's branch or
   status changes, when the window comes to the front, and every 30 seconds. "To push" counts
   against the branch's upstream; a branch without one shows no number.
 - **Left bar:** the views (Chats, Source control, Issues, Memory, Workflows, Usage), and
   Settings at the bottom.
-- **Sidebar and tabs**, in Chats: the [chats](#the-chat-list) and their agents, then Chat, Terminal, Preview, Plan review and
-  Pull request. Preview shows only when the folder runs an app, Pull request only with Git.
+- **Sidebar and tabs**, in Chats: the [chats](#the-chat-list) and their agents, then Chat,
+  Terminal, Preview, Plan review and Pull request. Preview shows only when the folder runs an
+  app, Pull request only with Git. A file opened from the command palette has a tab of its own
+  until you close it.
 - **Status bar:** the service (its address on hover), how many agents are working, notices, and
   the version.
 
@@ -191,6 +194,32 @@ where the digest is the first 16 hex characters of the SHA-256 of the folder's p
 in the home, so a development run with a temporary home leaves your real layout alone. A missing
 or damaged file gives the default, and so does one from the older app, whose panels were moved by
 hand.
+
+## The command palette
+
+⌘K (Ctrl+K outside macOS), the field in the top bar, or Go > Command Palette… opens one box over
+the folder's chats, files, commands, workflows and memory (`src/renderer/palette/`). Type words in
+any order; results are grouped by kind, the best match of each first. A leading `>` keeps only the
+commands: a new task, the views, the tabs and the sections of Settings.
+
+| Key | Does |
+| --- | --- |
+| ↑ ↓ | Move in the list, round its ends |
+| ↵ | Open: a chat in the Chat tab, a file in a tab of its own, a workflow or a memory in its view; run a command |
+| ⌘↵ | Open beside: in one pane to the right of what is open, until you close it or open another |
+| Esc, ⌘K | Close |
+
+- **Chats, workflows and memory** are read from the service when the box opens. One that can't be
+  read says why under the results, and the others still work. Archived chats are not listed.
+- **Files** come from the main process (`src/main/files.ts`): in a repository what Git tracks and
+  what is new, without what it ignores; in a folder without Git everything but hidden folders,
+  `node_modules` and `__pycache__`. It searches 50,000 files at most, and says so when there are
+  more.
+- **A file opens to read**, as it is in the folder, not in a chat's worktree. Text up to 1 MB is
+  shown; a path or a link that leads out of the folder is refused.
+
+⌘K does nothing while a dialog such as Settings is open. What is open beside, and the open file,
+are not kept when the window closes.
 
 ## The design system
 
@@ -262,9 +291,10 @@ branch. The chat is titled from the task's first line. The dialog has these fiel
 
 ## The agent tree
 
-**Agents**, folded under the chats until you open it (`src/renderer/tasks/`), shows the folder's agents as a tree that follows the
-live state. An agent sits under the agent that started it; one whose parent is elsewhere (the
-orchestrator, an archived agent) is at the top. Archived agents are not shown.
+**Agents**, folded under the chats until you open it (`src/renderer/tasks/`), shows the folder's
+agents as a tree that follows the live state. An agent sits under the agent that started it; one
+whose parent is elsewhere (the orchestrator, an archived agent) is at the top. Archived agents are
+not shown.
 
 - **Status dot:** running, waiting, done, failed or stopped. An agent shows as idle when its own
   turn ended well but its agents still work.

@@ -1,8 +1,10 @@
 // A folder's window, in fixed parts (ADR 0013, ADR 0015): the top bar, the left bar with its
 // views, and the status bar. Chats has a sidebar and tabs; every other view fills the main area.
-// What is open, and the sidebar's width, are saved per folder.
+// What is open, and the sidebar's width, are saved per folder. The command palette (⌘K) opens
+// things in their view or tab, or in one pane beside the main area; what it opened is not saved.
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 
 import type { Folder } from "../../main/folders";
 import type { PreviewTab } from "../../main/previews";
@@ -10,9 +12,16 @@ import { ChatList } from "../chats/ChatList";
 import { Button, IconButton } from "../design/Button";
 import { Icon } from "../design/Icon";
 import { Tab, Tabs } from "../design/Tabs";
+import { Beside, targetTitle } from "../palette/Beside";
+import { FileView } from "../palette/FileView";
+import { isPaletteKey } from "../palette/keys";
+import { Palette } from "../palette/Palette";
+import type { Item, Target } from "../palette/search";
 import { previewShown } from "../preview/shown";
 import { usePreviewTabs } from "../preview/usePreviewTabs";
-import { SettingsDialog } from "../settings/SettingsDialog";
+import { selectAgent } from "../session/selection";
+import { SECTION_TITLES, SettingsDialog, type SectionTitle } from "../settings/SettingsDialog";
+import { NewTaskDialog } from "../tasks/NewTaskDialog";
 import type { LiveState } from "../tasks/state";
 import { TasksPanel } from "../tasks/TasksPanel";
 import { useLiveState } from "../tasks/useLiveState";
@@ -22,24 +31,70 @@ import { RevealContext } from "./reveal";
 import { Splitter } from "./Splitter";
 import { TopBar } from "./TopBar";
 import { useSavedLayout } from "./useSavedLayout";
-import { TABS, TOOLS, VIEWS, type ToolId } from "./views";
+import { TABS, TOOLS, VIEWS, type Opened, type ToolId } from "./views";
 
 /** Views that stay as they were left, filters and unsaved edits included, once opened. */
 const KEPT: readonly ToolId[] = ["issues", "memory", "workflows", "usage"];
 
 export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactNode }) {
   const [layout, update] = useSavedLayout(folder.path);
-  const { state } = useLiveState();
+  const { state, running, starts } = useLiveState();
   const previews = usePreviewTabs();
-  const [settings, setSettings] = useState(false);
+  const [settings, setSettings] = useState<SectionTitle | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [palette, setPalette] = usePalette();
+  const [file, setFile] = useState<string | null>(null);
+  const [opened, setOpened] = useState<Opened>({});
+  const [beside, setBeside] = useState<Target | null>(null);
   const [drafts] = useState(() => new Map<string, unknown>());
   const reveal = (tab: TabId) => update((current) => showTab(current, tab));
+  const tabs = tabsThatApply(state, previews, file);
+
+  function openTarget(target: Target) {
+    switch (target.kind) {
+      case "chat":
+        selectAgent(target.id);
+        return reveal("chat");
+      case "file":
+        setFile(target.path);
+        return reveal("file");
+      case "workflow":
+        setOpened((now) => ({ ...now, workflow: { ...target } }));
+        return update((current) => showView(current, "workflows"));
+      case "memory":
+        setOpened((now) => ({ ...now, memory: { ...target } }));
+        return update((current) => showView(current, "memory"));
+    }
+  }
+
+  const command = (title: string, icon: Item["icon"], run: () => void): Item => ({
+    key: `command:${title}`,
+    group: "Commands",
+    icon,
+    title,
+    action: { kind: "command", run },
+  });
+  const commands = (): Item[] => [
+    ...(running && state !== null ? [command("New chat…", "add", () => setCreating(true))] : []),
+    ...VIEW_IDS.map((id) =>
+      command(`Go to ${VIEWS[id].title}`, VIEWS[id].icon, () =>
+        update((current) => showView(current, id)),
+      ),
+    ),
+    ...tabs.map((id) => command(`Show ${tabTitle(id, file)}`, "command", () => reveal(id))),
+    ...SECTION_TITLES.map((title) =>
+      command(`Settings: ${title}`, "settings", () => setSettings(title)),
+    ),
+    ...(beside === null
+      ? []
+      : [command(`Close ${targetTitle(beside)}`, "close", () => setBeside(null))]),
+  ];
 
   return (
     <DraftsContext.Provider value={drafts}>
       <RevealContext.Provider value={reveal}>
         <div className="app">
-          <TopBar folder={folder} state={state} />
+          <TopBar folder={folder} state={state} onSearch={() => setPalette(true)} />
           {layout === null ? (
             <p className="placeholder loading">Loading the layout…</p>
           ) : (
@@ -58,27 +113,91 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
                   className="leftbar-end"
                   icon="settings"
                   label="Settings"
-                  onClick={() => setSettings(true)}
+                  onClick={() => setSettings("Appearance")}
                 />
               </nav>
               {layout.view === "chats" && (
                 <Chats
                   layout={layout}
-                  state={state}
-                  previews={previews}
+                  tabs={tabs}
+                  file={file}
+                  onCloseFile={() => setFile(null)}
                   onTab={reveal}
                   onResize={(px) => update((current) => resize(current, px))}
                 />
               )}
-              <Tools layout={layout} state={state} />
+              <Tools layout={layout} state={state} opened={opened} />
+              {beside !== null && (
+                <Beside
+                  key={`${beside.kind}:${beside.kind === "chat" ? beside.id : targetTitle(beside)}`}
+                  target={beside}
+                  onClose={() => setBeside(null)}
+                />
+              )}
             </div>
           )}
           {statusBar}
-          {settings && <SettingsDialog onClose={() => setSettings(false)} />}
+          {settings !== null && (
+            <SettingsDialog section={settings} onClose={() => setSettings(null)} />
+          )}
+          {creating && state !== null && (
+            <NewTaskDialog state={state} starts={starts} onClose={() => setCreating(false)} />
+          )}
+          {palette && layout !== null && (
+            <Palette
+              project={state?.projects[0]?.name ?? null}
+              commands={commands()}
+              onClose={() => setPalette(false)}
+              onOpen={({ action }, aside) => {
+                // Closed first, so that a dialog it opens gives the focus back to what had it.
+                flushSync(() => setPalette(false));
+                if (action.kind === "command") action.run();
+                else if (aside) setBeside(action);
+                else openTarget(action);
+              }}
+            />
+          )}
         </div>
       </RevealContext.Provider>
     </DraftsContext.Provider>
   );
+}
+
+/** Whether the palette is open: ⌘K opens and closes it, whether the page hears it or the menu
+ *  does. Not over a dialog, which may hold something half written. */
+function usePalette(): [boolean, (open: boolean) => void] {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const toggle = () => {
+      if (open) setOpen(false);
+      else if (document.querySelector('[aria-modal="true"]') === null) setOpen(true);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || !isPaletteKey(event)) return;
+      event.preventDefault();
+      toggle();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    const stopMenu = window.openfleet.folder.onPalette(toggle);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      stopMenu();
+    };
+  }, [open]);
+  return [open, setOpen];
+}
+
+const tabTitle = (id: TabId, file: string | null) =>
+  id === "file" ? (file?.split("/").at(-1) ?? "File") : TABS[id].title;
+
+/** The Chats view's tabs that have something to show. */
+function tabsThatApply(state: LiveState | null, previews: PreviewTab[], file: string | null) {
+  const applies: Partial<Record<TabId, boolean>> = {
+    preview: previewShown(state, previews),
+    pr: !withoutGit(state),
+    file: file !== null,
+  };
+  return TAB_IDS.filter((id) => applies[id] ?? true);
 }
 
 /** A folder without Git has no branches and no pull requests (ADR 0015). */
@@ -88,22 +207,20 @@ const withoutGit = (state: LiveState | null) =>
 /** The Chats view: the chats and their agents in the sidebar, and the tabs. */
 function Chats({
   layout,
-  state,
-  previews,
+  tabs,
+  file,
+  onCloseFile,
   onTab,
   onResize,
 }: {
   layout: Layout;
-  state: LiveState | null;
-  previews: PreviewTab[];
+  tabs: TabId[];
+  /** The file in the File tab. */
+  file: string | null;
+  onCloseFile(): void;
   onTab(tab: TabId): void;
   onResize(px: number): void;
 }) {
-  const applies: Partial<Record<TabId, boolean>> = {
-    preview: previewShown(state, previews),
-    pr: !withoutGit(state),
-  };
-  const tabs = TAB_IDS.filter((id) => applies[id] ?? true);
   // The saved tab stays saved while it doesn't apply: it comes back with what it shows.
   const active = tabs.includes(layout.tab) ? layout.tab : tabs[0];
 
@@ -124,12 +241,20 @@ function Chats({
               aria-controls="chat-panel"
               onClick={() => onTab(id)}
             >
-              {TABS[id].title}
+              {tabTitle(id, file)}
             </Tab>
           ))}
+          {file !== null && (
+            <IconButton icon="close" label={`Close ${tabTitle("file", file)}`} onClick={onCloseFile} />
+          )}
         </Tabs>
-        <div className="tabpanel" role="tabpanel" id="chat-panel" aria-label={TABS[active].title}>
-          {TABS[active].body}
+        <div
+          className="tabpanel"
+          role="tabpanel"
+          id="chat-panel"
+          aria-label={tabTitle(active, file)}
+        >
+          {active !== "file" ? TABS[active].body : file !== null && <FileView path={file} />}
         </div>
       </main>
     </>
@@ -153,16 +278,24 @@ function Agents() {
 }
 
 /** The other views: the open one, and the kept ones opened before it, hidden. */
-function Tools({ layout, state }: { layout: Layout; state: LiveState | null }) {
-  const [opened, setOpened] = useState<readonly ToolId[]>([]);
+function Tools({
+  layout,
+  state,
+  opened,
+}: {
+  layout: Layout;
+  state: LiveState | null;
+  opened: Opened;
+}) {
+  const [kept, setKept] = useState<readonly ToolId[]>([]);
   const view = layout.view === "chats" ? null : layout.view;
-  if (view !== null && KEPT.includes(view) && !opened.includes(view)) {
-    setOpened([...opened, view]);
+  if (view !== null && KEPT.includes(view) && !kept.includes(view)) {
+    setKept([...kept, view]);
   }
   const ids = Object.keys(TOOLS) as ToolId[];
 
   return ids
-    .filter((id) => id === view || opened.includes(id))
+    .filter((id) => id === view || kept.includes(id))
     .map((id) => (
       <main key={id} className="main" aria-labelledby={`view-${id}`} hidden={id !== view}>
         <h2 id={`view-${id}`}>{VIEWS[id].title}</h2>
@@ -170,7 +303,7 @@ function Tools({ layout, state }: { layout: Layout; state: LiveState | null }) {
           {id === "source" && withoutGit(state) ? (
             <p className="placeholder">This folder has no Git, so it has no branches to show.</p>
           ) : (
-            TOOLS[id]
+            TOOLS[id](opened)
           )}
         </div>
       </main>

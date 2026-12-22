@@ -31,6 +31,7 @@ import {
 } from "./assign";
 import { bundleLayout, setupService } from "./bundle";
 import { describeCliTool, installCliTool } from "./cliTool";
+import { listFiles, readText } from "./files";
 import { cliForge, PullReader, type PullsResult } from "./forge";
 import {
   type Folder,
@@ -863,6 +864,26 @@ async function main(): Promise<void> {
     const from = BrowserWindow.fromWebContents(event.sender);
     return showFolder(from, await opener.open(known.path));
   });
+  // The folder's files, for the command palette (files.ts). A failure comes back as a value, as
+  // for agentd's routes.
+  const inFolder = async (sender: WebContents, read: (folder: string) => Promise<unknown>) => {
+    try {
+      const folder = folderOf(sender);
+      if (folder === null) throw new Error("This window has no folder.");
+      return { ok: true, data: await read(folder.path) };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  };
+  ipcMain.handle("folder:files", (event) =>
+    inFolder(event.sender, (folder) => listFiles(runGit, folder)),
+  );
+  ipcMain.handle("folder:readFile", (event, path: unknown) =>
+    inFolder(event.sender, (folder) => {
+      if (!isText(path)) throw new Error("folder:readFile needs a path");
+      return readText(folder, path);
+    }),
+  );
   /** The window a menu command is about: the one in front, else the one used last. */
   const frontWindow = (): BrowserWindow | null => {
     const focused = BrowserWindow.getFocusedWindow();
@@ -881,6 +902,15 @@ async function main(): Promise<void> {
     if (result.state === "refused") {
       await messageBox(from, { type: "warning", message: result.error, buttons: ["OK"] });
     }
+  };
+
+  // The page hears ⌘K itself while it has the keyboard; from the menu it also works while a
+  // preview's page has it.
+  const paletteFromMenu = () => {
+    const window = frontWindow();
+    if (window === null || window.isDestroyed()) return;
+    window.webContents.focus();
+    tell(window, "folder:palette");
   };
 
   supervisor.onStatus((status) => {
@@ -961,6 +991,17 @@ async function main(): Promise<void> {
       },
       { role: "editMenu" },
       { role: "viewMenu" },
+      {
+        label: "Go",
+        submenu: [
+          {
+            id: "command-palette",
+            label: "Command Palette…",
+            accelerator: "CmdOrCtrl+K",
+            click: paletteFromMenu,
+          },
+        ],
+      },
       { role: "windowMenu" },
     ]),
   );

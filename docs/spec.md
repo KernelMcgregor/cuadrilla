@@ -45,7 +45,8 @@ version of the product. The detailed plan is the
     pull request; the folder holds source control, issues, memory, workflows, the inbox and usage.
     The window has fixed parts: a top bar, a left bar (Chats, Source control, Issues, Memory,
     Workflows, Usage, and Settings at the bottom), a sidebar, the open chat and a status bar
-    ([ADR 0015](adr/0015-reviewed-design.md)).
+    ([ADR 0015](adr/0015-reviewed-design.md)). ⌘K searches chats, files, commands, workflows and
+    memory in one box; `>` keeps only the commands, and ⌘↵ opens a result beside what is open.
 14. **Any agent, any model, one history** ([ADR 0014](adr/0014-any-agent-one-history.md)). Each
     chat, and each agent in it, picks its program, model and effort. cuadrilla keeps every chat's
     full record itself, in one shape for every program, so past chats stay searchable and can be
@@ -81,7 +82,8 @@ version of the product. The detailed plan is the
     change it and watch it run. Its blocks are agent steps, with or without sub-agents, gates
     that wait for you, loops, parallel steps, branches and an end: merge, open a pull request,
     write a report, or nothing. Steps hand over through files, each with a fresh context. The
-    workflow is a file in the repo, and a visual editor edits that file. cuadrilla checks the
+    workflow is a file in the repo, and a visual editor edits that file. Its roles are files too,
+    yours or the repo's, Claude Code's subagents included. cuadrilla checks the
     rules itself (commands pass, size, paths, dependencies), never on an agent's word; loops have
     a cap, and only the end merges (item 23). Runs survive a restart. Nothing in a preset assumes
     a repository's branches or tools: the project's config names its base branch and checks.

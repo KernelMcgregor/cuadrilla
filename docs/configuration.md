@@ -403,7 +403,7 @@ for the shared `.git`. These hold with your global opencode config too, and so d
 the permission mode, and `mcp = strict`: the MCP servers of your global config stay refused.
 
 `opencode_user_config` is set like any other key, but only your own files can turn it on: a
-`true` from a project's `.orch/loadout.toml` or from a role file in its `.orch/roles/` is
+`true` from a project's `.orch/loadout.toml` or from a role file of the project is
 skipped with an `info` event, as `mcp = "inherit"` is ([below](#overrides-loadouttoml)); a
 `false` from there applies. It changes nothing for Claude Code and Codex, so a role keeps
 `setting_sources = project,local` for Claude. To leave your global opencode config out of
@@ -436,11 +436,11 @@ an unknown role (for example a misspelt `[wroker]`) is ignored and reported as a
 event.
 
 **`mcp = "inherit"` is honoured only from your own files**: `~/.orchestrator/loadout.toml`,
-a role file in `~/.orchestrator/roles/` and the packaged roles. It gives an agent every MCP
+a role file in your home and the packaged roles. It gives an agent every MCP
 server Claude Code would load, with your credentials: your own servers, plugin servers,
 claude.ai connectors and the servers of the repository's `.mcp.json`. A repository must not
 be able to grant that to itself, so from the project's `.orch/loadout.toml` (`[<role>]` and
-`[default]`) and from a role file in `<project>/.orch/roles/` the value is skipped, as if the
+`[default]`) and from any role file in the project the value is skipped, as if the
 key were not there, and the next level decides. The turn's log gets an `info` event naming
 the file. `mcp = "strict"` from a project's files still applies. The same holds for
 `opencode_user_config = true` ([OpenCode](#opencode)).
@@ -554,27 +554,33 @@ A role is a Markdown file: frontmatter, then the prompt. Lookup order, first hit
 1. for an agent in a task, the task's roles, generated from its workflow:
    `.agents/tasks/<task>/roles/<name>.md` in the lead's working directory
    ([workflows.md](workflows.md#at-run-time))
-2. `<project>/.orch/roles/<name>.md`
-3. `~/.orchestrator/roles/<name>.md`
+2. the project: `<project>/.agents/roles/<name>.md`, then `<project>/.orch/roles/<name>.md`,
+   then its [Claude Code subagents](#claude-code-subagents) in `<project>/.claude/agents/`
+3. you: `~/.agents/roles/<name>.md`, then `~/.orchestrator/roles/<name>.md`
 4. `<project>/.agents/agents/vendor/<set>/<name>.md`, the project's reviewed
    [vendored agents](#vendored-agents)
 5. the packaged roles (`src/agentd/roles/`)
 
+Save new roles in `.agents/roles/`: in the project, so that your team gets them with the code,
+or in your home for all your projects. The `.orch/roles/` and `~/.orchestrator/roles/` folders
+of earlier versions keep working.
+
 A file with the name of a packaged role overrides it completely: copy the packaged file and
 change it, rather than writing only the keys that differ. `cuadrilla roles` lists the packaged roles
-and those in `~/.orchestrator/roles/` (whether each is a lead role, and whether it works in a
-worktree or the checkout); it has no project option and does not list roles under
-`<project>/.orch/roles/`. Those are still used by `cuadrilla spawn -p <project> -r <name>` and are
+and yours (whether each is a lead role, and whether it works in a
+worktree or the checkout); it has no project option and does not list a project's own roles.
+Those are still used by `cuadrilla spawn -p <project> -r <name>` and are
 listed for agents by the MCP tool `list_roles(project)`.
 
 ### Frontmatter
 
 ```markdown
 ---
+name: docs-writer
 description: Writes and updates API documentation
 lead: false
 worktree: true
-provider: claude
+program: claude
 model: sonnet
 effort: medium
 advisor: opus
@@ -585,17 +591,24 @@ tools: Bash,Read,Edit,Write,Glob,Grep
 You are a documentation agent. ...
 ```
 
+In `.agents/roles/` the frontmatter is YAML, so `tools`, `owns` and `skills` may also be lists.
+A file there that cannot be used (no frontmatter, invalid YAML, a `name` that is not the file's)
+is left out of listings, and starting an agent with it is refused with the reason; no role
+further down the lookup takes its place. In the two older folders the frontmatter is plain
+`key: value` lines, and `program` and `name` are not read.
+
 | key | meaning | default |
 |---|---|---|
+| `name` | the role's name, the same as the file's | the file's name |
 | `description` | one line shown in listings | empty |
 | `lead` | `true` gives the agent the `orch` MCP tools so it can start agents | `false` |
 | `worktree` | `false` makes the agent work in the main checkout by default | `true` |
-| `provider` | default provider for the role (falls back when not available, [providers.md](providers.md#how-a-provider-is-chosen)) | the project's |
+| `program` or `provider` | default provider for the role: `claude`, `codex`, `opencode`, … (falls back when not available, [providers.md](providers.md#how-a-provider-is-chosen)) | the project's |
 | `model` | the role's model, above the tier settings and below the per-role settings in precedence ([Precedence](#precedence)); only for agents of the role's `provider` | none |
 | `effort` | the role's effort, likewise | none |
 | `advisor` | model for Claude's advisor tool ([The advisor](#the-advisor)); only for agents of the role's `provider` | none |
 | `output_schema` | file name of a JSON Schema for the final answer; `none` = free text | `none` |
-| `owns` | comma-separated paths, relative to the agent's working directory, that its file-writing tools alone may change ([Owned paths](#owned-paths)) | none: no restriction |
+| `owns` | the files it may change: comma-separated paths, relative to the agent's working directory, that its file-writing tools alone may change ([Owned paths](#owned-paths)). A folder may be written `src/ui/**`; other patterns are refused | none: no restriction |
 | loadout keys | see [Loadout](#loadout) | see there |
 
 ### Packaged roles
@@ -615,6 +628,28 @@ You are a documentation agent. ...
 A role with a `provider` starts its agents on that provider unless the request names another
 ([providers.md](providers.md#how-a-provider-is-chosen)). The curator owns `.knowledge/`
 ([Owned paths](#owned-paths)): its edits anywhere else are refused.
+
+### Claude Code subagents
+
+The `.md` files in a project's `.claude/agents/`, at any depth, are roles too, under the `name`
+in their frontmatter. As in Claude Code, a file without valid YAML frontmatter, a `name` or a
+`description` is not an agent. They are read as follows; tools a role cannot express are left
+out, not widened:
+
+- `tools` and `disallowedTools` become the role's `tools`. A tool limited to some calls
+  (`Bash(git *)`) is left out, and so are MCP tools, which [`mcp`](#keys) decides on. A file with
+  only `disallowedTools` starts from Claude Code's usual tools.
+- A `model` or `effort` makes Claude the role's provider; `model: inherit` sets no model.
+- `skills` must name skills of the [registry](#skill-registry), reviewed if vendored, or the
+  agent is refused.
+- The [role keys](#frontmatter), such as `owns` or `worktree`, work here too; Claude Code ignores
+  them. Its other fields (`permissionMode`, `hooks`, `mcpServers`, `memory`, …) are not read.
+
+A subagent named like a packaged role, such as `reviewer`, takes its place in that project,
+workflows included. One named `lead` or `orchestrator` does not: those must be able to run agents,
+which this format cannot say. Your own `~/.claude/agents/` is not read, as agents leave out your
+user-level Claude Code setup by default ([Loadout](#loadout)); copy a file to `~/.agents/roles/`
+to use it everywhere.
 
 ### Vendored agents
 
@@ -643,8 +678,8 @@ left out.
 Of the file's frontmatter, the [role keys](#frontmatter) are kept (`description`, `tools`,
 `model`, ...) and the rest (`name`, `color`) left out, as is `model: inherit`. A
 `[role.<name>]` table holds the keys only cuadrilla reads and is merged over the frontmatter,
-so the file stays as it is upstream. A role of the project, of `~/.orchestrator/roles/` or of a
-task wins over a vendored one; between sets, the first in name order wins.
+so the file stays as it is upstream. A role of the project, of your home or of a task wins over a
+vendored one; between sets, the first in name order wins.
 
 cuadrilla's own repository vendors two of
 [Everything Claude Code](https://github.com/affaan-m/everything-claude-code)'s agents (MIT),

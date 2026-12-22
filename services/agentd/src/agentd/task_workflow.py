@@ -14,7 +14,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from . import messages, roles, workflows
+from . import loadout, messages, roles, workflows
 from .models import Agent
 from .store import Store
 
@@ -66,7 +66,8 @@ def roles_dir(store: Store, agent: Agent) -> Path | None:
 
 
 def role_of(store: Store, agent: Agent, project_path: str | None) -> roles.Role:
-    """The agent's role, from its task's roles first. Raises KeyError for an unknown one."""
+    """The agent's role, from its task's roles first. Raises KeyError for an unknown one,
+    RoleFileError for one whose file cannot be used."""
     return roles.load(agent.role, project_path, roles_dir(store, agent))
 
 
@@ -485,7 +486,14 @@ def generate(workflow: workflows.Workflow, folder: Path, project_path: str | Non
 
 
 def render(base: roles.Role, spec: dict, workflow_name: str) -> str:
-    """A role file: the base role with the workflow role's values in its front matter."""
+    """A role file: the base role with the workflow role's values in its front matter. The
+    file no longer says where the role came from, so what a repository's own role may not
+    grant (loadout.GRANTS) is left out here."""
+    declared = {
+        key: value
+        for key, value in base.loadout.items()
+        if not (base.from_project and loadout.grant_of(key, value))
+    }
     meta = {
         "description": base.description,
         "lead": "true" if base.lead else None,
@@ -494,7 +502,8 @@ def render(base: roles.Role, spec: dict, workflow_name: str) -> str:
         "model": spec.get("model", base.model),
         "effort": spec.get("effort", base.effort),
         "advisor": spec.get("advisor", base.advisor),
-        **base.loadout,
+        **declared,
+        "owns": None if base.owns is None else ", ".join(base.owns),
         "skills": ",".join(spec.get("skills", base.skills)) or None,
         "output_schema": base.output_schema or "none",
         "workflow": workflow_name,

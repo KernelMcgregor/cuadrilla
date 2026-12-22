@@ -15,6 +15,7 @@ import { PullPanel } from "../pr/PullPanel";
 import { PreviewPanel } from "../preview/PreviewPanel";
 import { TerminalPanel } from "../terminal/TerminalPanel";
 import { WorkflowsPanel } from "../workflows/WorkflowsPanel";
+import type { Target } from "../palette/search";
 import type { TabId, ViewId } from "./model";
 
 /** The views but Chats, which has the sidebar and the tabs instead of a body. */
@@ -29,15 +30,21 @@ export const VIEWS: Record<ViewId, { title: string; icon: IconName }> = {
   usage: { title: "Usage", icon: "usage" },
 };
 
-export const TOOLS: Record<ToolId, ReactNode> = {
-  source: <GraphPanel />,
-  issues: <IssuesPanel />,
-  memory: <MemoryPanel />,
-  workflows: <WorkflowsPanel />,
-  usage: <LedgerPanel />,
+/** The workflow and the memory the palette opened last, for the view that shows each. */
+export interface Opened {
+  workflow?: Extract<Target, { kind: "workflow" }>;
+  memory?: Extract<Target, { kind: "memory" }>;
+}
+
+export const TOOLS: Record<ToolId, (opened: Opened) => ReactNode> = {
+  source: () => <GraphPanel />,
+  issues: () => <IssuesPanel />,
+  memory: ({ memory }) => <MemoryPanel show={memory} />,
+  workflows: ({ workflow }) => <WorkflowsPanel show={workflow} />,
+  usage: () => <LedgerPanel />,
 };
 
-export const TABS: Record<TabId, { title: string; body: ReactNode }> = {
+export const TABS: Record<Exclude<TabId, "file">, { title: string; body: ReactNode }> = {
   chat: { title: "Chat", body: <ChatPanel /> },
   terminal: { title: "Terminal", body: <TerminalPanel /> },
   preview: { title: "Preview", body: <PreviewPanel /> },

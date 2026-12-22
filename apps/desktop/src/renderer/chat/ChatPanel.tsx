@@ -35,9 +35,12 @@ import {
 /** How often the record is read while an agent of the chat works. */
 export const FOLLOW_MS = 2500;
 
-export function ChatPanel() {
+/** The chat of the agent picked in the sidebar, or of `agent` when one is given (a chat opened
+ *  beside). */
+export function ChatPanel({ agent }: { agent?: string }) {
   const { state, running, starts } = useLiveState();
-  const [agentId, setAgentId] = useState(selectedAgent);
+  const [picked, setAgentId] = useState(selectedAgent);
+  const agentId = agent ?? picked;
   useEffect(() => onSelectAgent(setAgentId), []);
   if (agentId === null) {
     return <p className="placeholder">Open a chat from the list.</p>;
