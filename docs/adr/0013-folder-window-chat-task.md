@@ -1,6 +1,7 @@
 # ADR 0013: A window is a folder; a chat is a task
 
-**Status:** accepted, 2026-12-21
+**Status:** accepted, 2026-12-21; amended by [ADR 0015](0015-reviewed-design.md) (any folder
+opens, spend moves to the Usage view, Settings is a window)
 
 ## Context
 
