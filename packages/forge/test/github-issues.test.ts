@@ -145,6 +145,21 @@ describe("GitHubIssueTracker", () => {
     ]);
   });
 
+  it("finds GitHub Enterprise Server's GraphQL beside its REST API", async () => {
+    const asked: string[] = [];
+    const github = new GitHubIssueTracker({
+      token: "placeholder-token",
+      baseUrl: "https://git.example.com/api/v3",
+      repo: { owner: "my-org", name: "my-app" },
+      fetch: async (input) => {
+        asked.push(String(input));
+        return Response.json({ data: { repository: { projectsV2: { nodes: [] } } } });
+      },
+    });
+    expect(await github.projectFields()).toEqual([]);
+    expect(asked).toEqual(["https://git.example.com/api/graphql"]);
+  });
+
   it("tells what is left of the limit nearest its end", async () => {
     const github = tracker("project", true);
     expect(github.quota()).toBeNull();

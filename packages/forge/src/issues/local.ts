@@ -157,8 +157,11 @@ export class LocalIssueTracker implements IssueTracker {
       if (text === "") throw new TrackerError("A comment needs some text.");
       const file = await this.read(await this.nameOf(key));
       const at = this.stamp();
-      // An author with `-->` in it would end the marker early.
-      const by = JSON.stringify({ author: this.author, at }).replaceAll(">", "\\u003e");
+      // An author with `-->` or a line's end in it would end the marker early.
+      const by = JSON.stringify({ author: this.author, at }).replace(
+        /[>\u2028\u2029]/g,
+        (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
+      );
       file.rest = `${file.rest.trimEnd()}\n\n<!-- comment ${by} -->\n${text}\n`;
       file.front.set("updated", at);
       await this.write(file);
@@ -266,6 +269,7 @@ export class LocalIssueTracker implements IssueTracker {
     if (front.errors.length > 0) throw refuse("has front matter that isn't valid YAML");
     try {
       const values: unknown = front.toJS();
+      if (values === null) front.contents = null; // a `~`, which can't be given fields
       if (values !== null && (typeof values !== "object" || Array.isArray(values))) throw new Error();
     } catch {
       throw refuse("has front matter that isn't a list of fields");
@@ -304,7 +308,7 @@ export class LocalIssueTracker implements IssueTracker {
     // Written by hand, a status may differ in case; one that is no column is kept as it is.
     const column = this.columns.find((each) => each.toLowerCase() === status?.toLowerCase()) ?? status;
     const updated = time(values.updated) ?? file.modified;
-    const parent = text(values.parent);
+    const parent = text(values.parent)?.replace(/^(?=\d+$)/, "T-") ?? null;
     const comments = file.rest.search(COMMENT);
     return {
       key,
@@ -348,7 +352,7 @@ function slugOf(title: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
-/** Text that holds a comment's marker would be read as one. */
+/** Text that holds a comment's marker would be read as one: Markdown shows the entity as `<`. */
 const escapeMarkers = (body: string) => body.replace(/^<!-- comment /gm, "&lt;!-- comment ");
 
 function commentsOf(rest: string): Comment[] {

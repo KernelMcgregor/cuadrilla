@@ -54,6 +54,8 @@ export class GitHubIssueTracker implements IssueTracker {
   private readonly octokit: Octokit;
   private readonly repo: { owner: string; repo: string };
   private readonly now: () => number;
+  /** GitHub Enterprise Server's is not below its REST API. */
+  private readonly graphqlUrl: string;
   /** The last answer to each list request, with its ETag. */
   private readonly kept = new Map<string, { etag: string; issues: RawIssue[] }>();
   /** What is left of each of GitHub's limits: REST and GraphQL have their own. */
@@ -63,6 +65,9 @@ export class GitHubIssueTracker implements IssueTracker {
     this.octokit = createOctokit(options);
     this.repo = { owner: options.repo.owner, repo: options.repo.name };
     this.now = options.now ?? Date.now;
+    this.graphqlUrl = options.baseUrl?.endsWith("/api/v3")
+      ? options.baseUrl.replace(/v3$/, "graphql")
+      : "/graphql";
   }
 
   // -- reading ----------------------------------------------------------------------------------
@@ -320,7 +325,7 @@ export class GitHubIssueTracker implements IssueTracker {
 
   private async graphql<T>(query: string, variables: Record<string, unknown>): Promise<T> {
     // Through `request`, whose answer has the headers with what is left of the limit.
-    const { data, headers } = await this.octokit.request("POST /graphql", { query, variables });
+    const { data, headers } = await this.octokit.request(`POST ${this.graphqlUrl}`, { query, variables });
     this.note(headers);
     const answer = data as { data?: T; errors?: { type?: string }[] };
     if (answer.errors?.length) throw new GraphQLFailure(answer.errors.map((error) => error.type ?? ""));

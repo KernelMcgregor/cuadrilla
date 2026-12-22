@@ -137,10 +137,16 @@ describe("LocalIssueTracker", () => {
     expect(await tracker().get("T-4")).toMatchObject({ body: "Just a note.", status: "Ready" });
   });
 
+  it.each(["", "~\n", "# only a note\n"])("gives fields to front matter that has none: %j", async (matter) => {
+    await put("T-5.md", `---\n${matter}---\nBody.\n`);
+    await tracker().setStatus("T-5", "Ready");
+    expect(await tracker().get("T-5")).toMatchObject({ status: "Ready", body: "Body." });
+  });
+
   it("counts sub-issues and lists them", async () => {
     await put("T-1.md", "---\ntitle: Parent\n---\n");
     await put("T-2.md", "---\ntitle: First\nparent: T-1\nstatus: Done\n---\n");
-    await put("T-3.md", "---\ntitle: Second\nparent: T-1\n---\n");
+    await put("T-3.md", "---\ntitle: Second\nparent: 1\n---\n");
     expect((await tracker().get("T-1")).subIssues).toEqual({ total: 2, closed: 1 });
     expect((await tracker().subIssues("T-1")).map((issue) => issue.key)).toEqual(["T-2", "T-3"]);
   });
@@ -168,6 +174,13 @@ describe("LocalIssueTracker", () => {
     await tracker().comment("T-1", forged);
     expect((await tracker().comments("T-1")).map((comment) => comment.author.login)).toEqual(["you"]);
     expect((await tracker().get("T-1")).body).toContain("Approved.");
+  });
+
+  it("reads back a comment whose author would break its marker", async () => {
+    const author = "a --> b\u2028c";
+    await tracker().create({ title: "One" });
+    await new LocalIssueTracker({ project, author }).comment("T-1", "Hello");
+    expect((await tracker().comments("T-1"))[0]).toMatchObject({ author: { login: author }, body: "Hello" });
   });
 
   it("follows no link: neither an issue's file nor the folder", async () => {
