@@ -286,6 +286,25 @@ describe("UsageView", () => {
     expect(screen.getByRole("heading", { name: "Usage this month" })).toBeTruthy();
   });
 
+  it("refreshes the period shown now, when it changed while a refresh waited", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    view();
+    await screen.findByRole("region", { name: "By day" });
+    // A refresh waits, planned while This week was shown.
+    act(() => pushState(live([agent("lead-1a2b", { status: "running" })])));
+    const periods = screen.getByRole("list", { name: "Show" });
+    await user.click(within(periods).getByRole("button", { name: "This month" }));
+    await screen.findByRole("heading", { name: "Usage this month" });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(REFRESH_MS);
+    });
+    const reports = paths().filter((path) => path.startsWith("/api/cost"));
+    expect(reports[0]).toBe("/api/cost?by=model&since=2026-12-14");
+    expect(reports.slice(1).every((path) => !path.endsWith("since=2026-12-14"))).toBe(true);
+    expect(reports.length).toBeGreaterThan(2);
+  });
+
   it("reads again on a new live state, at most once per interval", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     view();

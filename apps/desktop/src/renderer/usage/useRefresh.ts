@@ -1,6 +1,7 @@
 // Spend changes when turns end, which the live state shows: `read` runs at first, whenever the
 // service starts, and after the live state changes, at most once per REFRESH_MS since the state
-// changes with every event of every agent.
+// changes with every event of every agent. A refresh already waiting runs the `read` of now, not
+// the one it was planned with, which may read another period.
 
 import { useEffect, useRef } from "react";
 
@@ -12,6 +13,10 @@ export function useRefresh(read: () => Promise<void>): { running: boolean } {
   const { state, running, starts } = useLiveState();
   const lastRead = useRef(0);
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const current = useRef(read);
+  useEffect(() => {
+    current.current = read;
+  }, [read]);
 
   useEffect(() => {
     lastRead.current = Date.now();
@@ -31,9 +36,9 @@ export function useRefresh(read: () => Promise<void>): { running: boolean } {
     pending.current = setTimeout(() => {
       pending.current = null;
       lastRead.current = Date.now();
-      void read();
+      void current.current();
     }, wait);
-  }, [state, read]);
+  }, [state]);
 
   return { running };
 }
