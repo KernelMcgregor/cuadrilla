@@ -1,7 +1,9 @@
 // The part of JSON Schema (2020-12) the workflow editor generates its form from
 // (services/agentd/src/agentd/schemas/workflow.schema.json): objects with properties, maps
 // (`additionalProperties` with a schema), enums, booleans, integers with bounds, strings with a
-// pattern, string lists, and `$ref` to `#/$defs/…`. Pure functions over plain data.
+// pattern, string lists, `$ref` to `#/$defs/…`, and `allOf` entries whose `if` asks only whether
+// fields are there (a workflow without `steps` needs `roles` and its lead). Pure functions over
+// plain data.
 
 export interface Schema {
   $ref?: string;
@@ -20,9 +22,46 @@ export interface Schema {
   minLength?: number;
   maxLength?: number;
   pattern?: string;
+  allOf?: Schema[];
+  if?: Schema;
+  then?: Schema;
+  else?: Schema;
+  not?: Schema;
 }
 
 export type Path = (string | number)[];
+
+/** Whether `test`, a schema that asks only which fields are there (`required`, or `not` of
+ * one), holds for `value`; null for a test of anything else. */
+function holds(test: Schema, value: Record<string, unknown>): boolean | null {
+  if (test.not) {
+    const inner = holds(test.not, value);
+    return inner === null ? null : !inner;
+  }
+  const keys = Object.keys(test);
+  if (keys.length !== 1 || !test.required) return null;
+  return test.required.every((key) => key in value);
+}
+
+/** The object schema with its `allOf` conditions applied to `value`: each branch that holds
+ * adds its `required` fields, and its properties' `required` to theirs. A condition it cannot
+ * read adds nothing. */
+export function applied(schema: Schema, value: Record<string, unknown>): Schema {
+  let required = [...(schema.required ?? [])];
+  const properties = { ...schema.properties };
+  for (const entry of schema.allOf ?? []) {
+    const result = entry.if ? holds(entry.if, value) : null;
+    const branch = result === null ? undefined : result ? entry.then : entry.else;
+    if (!branch) continue;
+    required = [...required, ...(branch.required ?? [])];
+    for (const [key, extra] of Object.entries(branch.properties ?? {})) {
+      const base = properties[key];
+      if (!base || !extra.required) continue;
+      properties[key] = { ...base, required: [...(base.required ?? []), ...extra.required] };
+    }
+  }
+  return { ...schema, required, properties };
+}
 
 /** The schema itself, or the definition its `$ref` names (refs nest). */
 export function resolve(root: Schema, schema: Schema): Schema {

@@ -83,7 +83,7 @@ does not touch them. Plan: the Workflows tab of the
 [cuadrilla build plan](https://claude.ai/artifact/Mr8znCnx15dBLnWDZCFx78).
 
 1. **Wave 17.** [ADR 0016](adr/0016-workflows-with-steps.md) and spec item 24: workflows with
-   steps. The format's design is in [workflows.md](workflows.md#workflows-with-steps-design).
+   steps. The format's design is in [workflows.md](workflows.md#workflows-with-steps).
 2. **Wave 18.** Steps in the workflow file and its JSON Schema (today's files load as one step);
    roles as files in `.agents/roles/`, reading Claude Code's `.claude/agents/` too.
 3. **Wave 19.** The step runner: steps in order, handing over through files, a run record,

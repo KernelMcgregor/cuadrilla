@@ -2,9 +2,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/KernelMcgregor/cuadrilla/schemas/workflow.schema.json",
   "title": "Workflow",
-  "description": "A workflow file (.agents/workflows/<name>.yaml): roles, team, messaging, gates, review and finish for a task. docs/workflows.md describes each field.",
+  "description": "A workflow file (.agents/workflows/<name>.yaml): its steps and end, or the one team of a workflow without steps; the roles, team, messaging, gates, review and finish. docs/workflows.md describes each field.",
   "type": "object",
-  "required": ["name", "description", "roles"],
+  "required": ["name", "description"],
   "additionalProperties": false,
   "properties": {
     "name": {
@@ -20,13 +20,20 @@
       "maxLength": 1000
     },
     "roles": {
-      "description": "Each role the task may use, by role name. `lead` is required.",
+      "description": "Each role the task may use, by role name. Without steps, `lead` is required; with steps, an entry changes a role's model or effort for this workflow.",
       "type": "object",
-      "required": ["lead"],
       "minProperties": 1,
       "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$", "maxLength": 64 },
       "additionalProperties": { "$ref": "#/$defs/role" }
     },
+    "steps": {
+      "description": "What runs, in order, from top to bottom. Without steps, the workflow is one step: its lead and team.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 50,
+      "items": { "$ref": "#/$defs/step" }
+    },
+    "end": { "$ref": "#/$defs/end" },
     "team": {
       "type": "object",
       "additionalProperties": false,
@@ -144,6 +151,322 @@
       "description": "A Claude model: an alias, or a full id such as claude-sonnet-5.",
       "type": "string",
       "pattern": "^(fable|opus|sonnet|haiku|opusplan|claude-(fable|opus|sonnet|haiku)(-[a-z0-9.]+)+)$"
+    },
+    "id": {
+      "description": "A step's name, unique in the file; `end` is the end's.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "maxLength": 64
+    },
+    "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "maxLength": 64 },
+    "result": {
+      "description": "A verdict, such as approved or changes_needed.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]*$",
+      "maxLength": 64
+    },
+    "file": {
+      "description": "A file in the task folder (.agents/tasks/<task>/), by a relative path.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "^(?!/)(?!(.*/)?\\.\\.(/|$))[^\\\\]+$"
+    },
+    "step": {
+      "description": "One step: an agent step, a gate, parallel steps or a branch, by the key it has.",
+      "type": "object",
+      "required": ["id"],
+      "properties": { "id": { "$ref": "#/$defs/id" } },
+      "allOf": [
+        { "if": { "required": ["agent"] }, "then": { "$ref": "#/$defs/agent_step" } },
+        { "if": { "required": ["gate"] }, "then": { "$ref": "#/$defs/gate_step" } },
+        { "if": { "required": ["parallel"] }, "then": { "$ref": "#/$defs/parallel_step" } },
+        { "if": { "required": ["branch"] }, "then": { "$ref": "#/$defs/branch_step" } }
+      ]
+    },
+    "agent_step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "agent"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "agent": { "$ref": "#/$defs/agent" },
+        "output": {
+          "description": "The file the step hands over to the next ones.",
+          "$ref": "#/$defs/file"
+        },
+        "results": {
+          "description": "The verdicts the step's agent may give; it gives one as data.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/result" }
+        },
+        "loop": { "$ref": "#/$defs/loop" },
+        "caps": { "$ref": "#/$defs/caps" }
+      }
+    },
+    "agent": {
+      "description": "The step's lead: a role, instructions of its own, or both.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "role": { "description": "A role, by name.", "$ref": "#/$defs/name" },
+        "instructions": {
+          "description": "What the agent is to do, besides its role's or instead of one.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20000
+        },
+        "program": {
+          "description": "The program that runs the agent (claude, codex, opencode); else the role's or the project's.",
+          "$ref": "#/$defs/name"
+        },
+        "model": {
+          "description": "The program's model; on Claude, an alias or a full id.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "effort": { "enum": ["low", "medium", "high", "xhigh", "max"] },
+        "tools": {
+          "description": "The tools the agent may use.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
+        "read_only": {
+          "description": "The agent changes no file; checked after the step.",
+          "type": "boolean"
+        },
+        "owns": {
+          "description": "The only paths the agent may change, relative to the worktree.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "minItems": 1
+        },
+        "sub_agents": { "$ref": "#/$defs/sub_agents" }
+      }
+    },
+    "sub_agents": {
+      "description": "The workers the step's agent may start; without it, `team` applies.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from"],
+      "properties": {
+        "from": {
+          "description": "Saved roles only, saved roles and its own, or its own only.",
+          "enum": ["roles", "roles_and_own", "own"]
+        },
+        "roles": {
+          "description": "The saved roles it may start.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/name" }
+        },
+        "max_at_once": { "type": "integer", "minimum": 1, "maximum": 32 },
+        "worktrees": { "enum": ["shared", "separate"] }
+      }
+    },
+    "loop": {
+      "description": "Go back and run again until the check holds, at most max_rounds times.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["until", "max_rounds"],
+      "properties": {
+        "back_to": {
+          "description": "This step or an earlier one; this step when left out.",
+          "$ref": "#/$defs/id"
+        },
+        "until": { "$ref": "#/$defs/conditions" },
+        "max_rounds": {
+          "description": "The most rounds, the first included.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "fresh_context": {
+          "description": "Whether each round starts a new session (the default).",
+          "type": "boolean"
+        }
+      }
+    },
+    "caps": {
+      "description": "Where the step stops and waits on you.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "turns": { "type": "integer", "minimum": 1, "maximum": 1000 },
+        "minutes": { "type": "integer", "minimum": 1, "maximum": 10080 },
+        "cost_usd": { "type": "number", "exclusiveMinimum": 0, "maximum": 10000 }
+      }
+    },
+    "gate_step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "gate"],
+      "properties": { "id": { "$ref": "#/$defs/id" }, "gate": { "$ref": "#/$defs/gate" } }
+    },
+    "gate": {
+      "description": "Waits for you: you approve, or send the step before it back with a comment.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "show": { "description": "A file of the task folder, or `diff`.", "$ref": "#/$defs/file" },
+        "ask": {
+          "description": "The question.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "timeout": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["minutes", "then"],
+          "properties": {
+            "minutes": { "type": "integer", "minimum": 1, "maximum": 43200 },
+            "then": {
+              "description": "Go on as approved, or stop the run.",
+              "enum": ["approve", "stop"]
+            }
+          }
+        }
+      }
+    },
+    "parallel_step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "parallel"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "parallel": {
+          "description": "Agent steps side by side, then a join.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["steps"],
+          "properties": {
+            "steps": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 16,
+              "items": { "$ref": "#/$defs/agent_step" }
+            },
+            "wait": {
+              "description": "For all of them (the default), or for the first whose work passes `until`.",
+              "enum": ["all", "first"]
+            },
+            "until": { "$ref": "#/$defs/conditions" }
+          },
+          "if": { "required": ["wait"], "properties": { "wait": { "const": "first" } } },
+          "then": { "required": ["until"] }
+        },
+        "loop": { "$ref": "#/$defs/loop" }
+      }
+    },
+    "branch_step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "branch"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "branch": {
+          "description": "The first case that holds picks the next step; only forward.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["cases"],
+          "properties": {
+            "cases": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["when", "go_to"],
+                "properties": {
+                  "when": { "$ref": "#/$defs/conditions" },
+                  "go_to": { "$ref": "#/$defs/id" }
+                }
+              }
+            },
+            "otherwise": {
+              "description": "Where to go when no case holds; the next step when left out.",
+              "$ref": "#/$defs/id"
+            }
+          }
+        }
+      }
+    },
+    "end": {
+      "description": "How the run finishes: the action, and the rules and results it needs.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["action"],
+      "properties": {
+        "action": {
+          "description": "Merge into the base branch, open a pull request into it, write a report, or nothing.",
+          "enum": ["merge", "pull_request", "report", "none"]
+        },
+        "when": { "$ref": "#/$defs/conditions" },
+        "otherwise": {
+          "description": "When one fails: wait on you with the reason.",
+          "enum": ["ask"]
+        }
+      }
+    },
+    "conditions": {
+      "description": "One condition, or a list of them that must all hold.",
+      "x-mistake": "must be a rule (checks_pass, no_new_dependencies, {command: …}, {max_changed_lines: N} or {allowed_paths: […]}) or a step's result ({step: ID, result: NAME}), or a list of them",
+      "anyOf": [
+        { "$ref": "#/$defs/condition" },
+        { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/condition" } }
+      ]
+    },
+    "condition": {
+      "description": "A rule cuadrilla checks itself, or a step's result.",
+      "x-mistake": "must be a rule (checks_pass, no_new_dependencies, {command: …}, {max_changed_lines: N} or {allowed_paths: […]}) or a step's result ({step: ID, result: NAME}), or a list of them",
+      "oneOf": [
+        { "enum": ["checks_pass", "no_new_dependencies"] },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["command"],
+          "properties": { "command": { "type": "string", "minLength": 1, "maxLength": 2000 } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["max_changed_lines"],
+          "properties": { "max_changed_lines": { "type": "integer", "minimum": 0 } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["allowed_paths"],
+          "properties": {
+            "allowed_paths": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 },
+              "uniqueItems": true,
+              "minItems": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["step", "result"],
+          "properties": { "step": { "$ref": "#/$defs/id" }, "result": { "$ref": "#/$defs/result" } }
+        }
+      ]
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": { "not": { "required": ["steps"] } },
+      "then": { "required": ["roles"], "properties": { "roles": { "required": ["lead"] } } },
+      "else": { "required": ["end"] }
+    }
+  ]
 }

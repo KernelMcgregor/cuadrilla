@@ -11,11 +11,17 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 - Linear as an issue source, for the desktop app's coming Issues view and board: a team's issues,
   sub-issues and comments next to GitHub's and the project's own, read every two minutes within
-  Linear's rate limit. The API key
-  is kept encrypted with the OS keychain. Each team's statuses map onto the board's columns, and a
-  new status shows as Unmapped until you place it. An issue linked in both GitHub and Linear
-  shows once. Leads can move Linear issues once you allow it
+  Linear's rate limit. The API key is kept encrypted with the OS keychain. Each team's statuses
+  map onto the board's columns, and a new status shows as Unmapped until you place it. An issue
+  linked in both GitHub and Linear shows once. Leads can move Linear issues once you allow it
   ([desktop README](apps/desktop/README.md#issue-trackers)).
+
+- Workflow files can have steps: agent steps with sub-agents, gates, loops, parallel steps,
+  branches and an end that merges, opens a pull request, writes a report or does nothing, with
+  conditions on rules and on each step's declared results. A file with steps is checked and shown
+  by `cuadrilla workflow show`; running one comes next, and until then a lead refuses it. Files
+  without steps work as before, as one step. `.agents/config.yaml` can name the project's `base`
+  branch and its `checks` ([workflows.md](docs/workflows.md#workflows-with-steps)).
 
 - Memory learned from your corrections: when you correct an agent the same way twice in a project
   ("no, use pnpm"), a memory card suggests remembering it, with your words as evidence. Keep it

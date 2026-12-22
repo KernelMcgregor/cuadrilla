@@ -62,6 +62,10 @@ def test_each_builtin_loads_and_validates(name: str) -> None:
     assert workflow.origin == "built-in"
     assert workflow.roles["lead"].get("model")
     assert len(workflow.description) >= 100  # a paragraph for the picker, not a label
+    # Written before steps: one step, for the lead, that ends as `finish.pr` says.
+    assert workflow.steps == [{"id": "lead", "agent": {"role": "lead"}}]
+    pr = workflow.finish.get("pr", True)
+    assert workflow.end == {"action": "pull_request" if pr else "report"}
 
 
 @pytest.mark.parametrize("name", ["review-pr", "research"])

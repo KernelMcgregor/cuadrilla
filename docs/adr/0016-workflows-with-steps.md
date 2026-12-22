@@ -10,7 +10,7 @@ builder, then a separate approver". The owner reviewed a design for that on 2026
 Workflows tab of the [cuadrilla build plan](https://claude.ai/artifact/Mr8znCnx15dBLnWDZCFx78),
 and screens 11 to 14 of [docs/design](../design/README.md)). This ADR records it and settles what
 the issues that build it (#410 to #424) need to agree on. The format is described in
-[workflows.md](../workflows.md#workflows-with-steps-design); `docs/spec.md` holds the binding
+[workflows.md](../workflows.md#workflows-with-steps); `docs/spec.md` holds the binding
 short form.
 
 The feature is general. Presets ship with it, and neither they nor the runner assume a

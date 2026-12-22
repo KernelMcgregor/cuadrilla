@@ -179,7 +179,7 @@ def create_agent(
             except workflows.WorkflowError as exc:
                 raise OrchestratorError(str(exc)) from None
         try:
-            chosen = workflows.find(workflow or task_workflow.DEFAULT, project.path)
+            chosen = task_workflow.find(workflow or task_workflow.DEFAULT, project.path)
             gates = task_workflow.Gates.of(chosen.gates)
         except workflows.WorkflowError as exc:
             if repo_name:
@@ -209,7 +209,7 @@ def create_agent(
     ):
         workflow = task_workflow.DEFAULT
         try:
-            fallback = workflows.find(workflow, project.path)
+            fallback = task_workflow.find(workflow, project.path)
         except workflows.WorkflowError as exc:
             raise OrchestratorError(f"{refused}; and {exc}") from None
         if fable_refusal(orch.store, fallback):
