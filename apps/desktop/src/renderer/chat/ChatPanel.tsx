@@ -10,8 +10,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 
 import { Badge, type Tone } from "../design/Badge";
 import { Button } from "../design/Button";
+import { useReveal } from "../layout/reveal";
 import { Composer } from "../session/Composer";
-import { onSelectAgent, selectedAgent } from "../session/selection";
+import { onSelectAgent, selectAgent, selectedAgent } from "../session/selection";
 import type { AgentView, LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { LineItem } from "./Lines";
@@ -151,6 +152,7 @@ function Conversation({
   // Kept apart from `error`, which the next good read clears.
   const [unstopped, setUnstopped] = useState<string | null>(null);
   const latest = useRef(0);
+  const reveal = useReveal();
   const base = `${chatsPath(project)}/${encodeURIComponent(chat.id)}`;
 
   const read = useCallback(async () => {
@@ -237,6 +239,13 @@ function Conversation({
     void read();
   }
 
+  /** The Team tab follows the agent picked in the sidebar, which a chat opened beside may not
+   *  have. */
+  function showTeam() {
+    if (!team.includes(selectedAgent() ?? "")) selectAgent(chat.id);
+    reveal("team");
+  }
+
   return (
     <div className="chat" data-stale={!running}>
       <div className="conversation-column">
@@ -285,7 +294,13 @@ function Conversation({
             )}
             {shown.length === 0 && <li className="placeholder">Nothing yet.</li>}
             {shown.map((line) => (
-              <LineItem key={line.key} line={line} nameOf={nameOf} fresh={line.key === newestEdit} />
+              <LineItem
+                key={line.key}
+                line={line}
+                nameOf={nameOf}
+                fresh={line.key === newestEdit}
+                onTeam={team.length > 1 ? showTeam : undefined}
+              />
             ))}
           </ol>
         )}

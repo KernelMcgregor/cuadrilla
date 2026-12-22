@@ -36,6 +36,7 @@ describe("allowed", () => {
     expect(allowed("GET", "/api/projects/my%20app/chats/fix-login-3f2a/record")).toBe(true);
     expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/record?before=40")).toBe(true);
     expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/checklists")).toBe(true);
+    expect(allowed("GET", "/api/teams/fix-login-3f2a/messages")).toBe(true);
   });
 
   it("refuses every other method, route or shape", () => {
@@ -64,6 +65,8 @@ describe("allowed", () => {
     expect(allowed("GET", "/api/agents/fix-login-3f2a/code/patch?path=..%2Fx")).toBe(false);
     expect(allowed("GET", "/api/agents/fix-login-3f2a/events?tail=1")).toBe(false);
     expect(allowed("POST", "/api/projects")).toBe(false);
+    expect(allowed("POST", "/api/teams/fix-login-3f2a/messages")).toBe(false);
+    expect(allowed("GET", "/api/teams/fix-login-3f2a/messages?x=1")).toBe(false);
     // A chat is only read: no change of it, and no search of the project's chats.
     expect(allowed("POST", "/api/projects/my-app/chats")).toBe(false);
     expect(allowed("POST", "/api/projects/my-app/chats/fix-login-3f2a/delete")).toBe(false);
