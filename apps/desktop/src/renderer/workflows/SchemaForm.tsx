@@ -6,7 +6,7 @@
 
 import { useId, useState, type ReactNode } from "react";
 
-import { dotted, errorAt, kindOf, resolve, type Path, type Schema } from "./schema";
+import { applied, dotted, errorAt, kindOf, resolve, type Path, type Schema } from "./schema";
 
 export interface FieldError {
   field: string;
@@ -48,8 +48,9 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** The fields of an object's properties, each set or unset in `value`. */
-function Properties({ root, schema, value, path, error, onChange }: NodeProps) {
+function Properties({ root, schema: given, value, path, error, onChange }: NodeProps) {
   const current = isObject(value) ? value : {};
+  const schema = applied(given, current);
   const required = new Set(schema.required ?? []);
   const set = (key: string, next: unknown) => {
     const copy = { ...current };

@@ -1,0 +1,464 @@
+"""Workflows with steps: the format of `steps` and `end`, the checks across steps, a file
+without steps as one step, and the project's `base` and `checks` (docs/workflows.md)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import jsonschema
+import pytest
+import yaml
+from typer.testing import CliRunner
+
+from agentd import cli, workflows
+from agentd.errors import OrchestratorError
+from agentd.service import Orchestrator
+
+STEPS: dict[str, Any] = {
+    "name": "mine",
+    "description": "A spec you approve, a builder, and an approver.",
+    "steps": [
+        {"id": "spec", "agent": {"role": "spec-writer"}, "output": "spec.md"},
+        {"id": "approve-spec", "gate": {"show": "spec.md", "ask": "Approve the spec?"}},
+        {
+            "id": "build",
+            "agent": {
+                "role": "builder",
+                "sub_agents": {"from": "roles_and_own", "roles": ["frontend"], "max_at_once": 4},
+            },
+            "caps": {"turns": 40, "minutes": 120, "cost_usd": 5},
+        },
+        {
+            "id": "approve",
+            "agent": {"role": "approver", "read_only": True},
+            "results": ["approved", "changes_needed"],
+            "loop": {
+                "back_to": "build",
+                "until": {"step": "approve", "result": "approved"},
+                "max_rounds": 2,
+            },
+        },
+    ],
+    "end": {
+        "action": "merge",
+        "when": ["checks_pass", {"max_changed_lines": 400}, "no_new_dependencies"],
+        "otherwise": "ask",
+    },
+}
+
+PARALLEL = {
+    "id": "try",
+    "parallel": {
+        "steps": [
+            {"id": "one", "agent": {"instructions": "Try it one way."}},
+            {"id": "two", "agent": {"instructions": "Try it another way.", "program": "codex"}},
+        ],
+        "wait": "first",
+        "until": {"command": "make test"},
+    },
+}
+
+BRANCH = {
+    "id": "route",
+    "branch": {
+        "cases": [{"when": {"step": "approve", "result": "approved"}, "go_to": "end"}],
+        "otherwise": "fix",
+    },
+}
+
+FIX = {"id": "fix", "agent": {"role": "builder"}}
+
+
+def steps(*extra: dict[str, Any], **changes: Any) -> dict[str, Any]:
+    """STEPS with `extra` steps after its own, and top-level `changes` (... removes one)."""
+    data = json.loads(json.dumps(STEPS))
+    data["steps"].extend(json.loads(json.dumps(extra)))
+    for key, value in changes.items():
+        if value is ...:
+            del data[key]
+        else:
+            data[key] = value
+    return data
+
+
+def write(folder: Path, data: dict[str, Any], name: str = "mine") -> Path:
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{name}.yaml"
+    path.write_text(yaml.safe_dump(data, sort_keys=False))
+    return path
+
+
+def error_of(tmp_path: Path, data: dict[str, Any]) -> str:
+    with pytest.raises(workflows.WorkflowError) as info:
+        workflows.load(write(tmp_path, data))
+    return str(info.value).removeprefix(f"{tmp_path / 'mine.yaml'}: ")
+
+
+# -- the format ---------------------------------------------------------------
+
+
+def test_a_file_with_steps_loads_them_and_its_end(tmp_path: Path) -> None:
+    workflow = workflows.load(write(tmp_path, steps(PARALLEL, BRANCH, FIX)))
+
+    assert workflow.stepped
+    assert [step["id"] for step in workflow.steps] == [
+        "spec", "approve-spec", "build", "approve", "try", "route", "fix",
+    ]  # fmt: skip
+    assert workflow.end["action"] == "merge"
+    assert workflow.roles == {}
+
+
+def test_a_file_with_steps_validates_against_the_schema() -> None:
+    schema = json.loads(workflows.schema_path().read_text())
+
+    jsonschema.Draft202012Validator.check_schema(schema)
+    jsonschema.validate(steps(PARALLEL, BRANCH, FIX), schema)
+
+
+def test_with_steps_roles_only_tune_models_and_need_no_lead(tmp_path: Path) -> None:
+    data = steps(roles={"builder": {"model": "opus", "effort": "high"}, "approver": {}})
+
+    workflow = workflows.load(write(tmp_path, data))
+
+    assert workflow.roles["builder"]["model"] == "opus"
+
+
+def test_the_smallest_file_with_steps(tmp_path: Path) -> None:
+    data = {
+        "name": "mine",
+        "description": "One agent, then a report.",
+        "steps": [{"id": "do", "agent": {"instructions": "Answer the question in report.md."}}],
+        "end": {"action": "report"},
+    }
+
+    assert workflows.load(write(tmp_path, data)).end == {"action": "report"}
+
+
+def test_dump_puts_steps_and_end_after_the_roles() -> None:
+    text = workflows.dump({"end": {"action": "none"}, **steps(end=...), "roles": {"x": {}}})
+
+    keys = [line.split(":")[0] for line in text.splitlines() if line[:1].isalpha()]
+    assert keys == ["name", "description", "roles", "steps", "end"]
+
+
+# -- a file without steps -----------------------------------------------------
+
+
+def test_a_file_without_steps_is_one_step_for_its_lead(tmp_path: Path) -> None:
+    data = {"name": "mine", "description": "Lead only.", "roles": {"lead": {"model": "opus"}}}
+
+    workflow = workflows.load(write(tmp_path, data))
+
+    assert not workflow.stepped
+    assert workflow.steps == [{"id": "lead", "agent": {"role": "lead"}}]
+    assert workflow.end == {"action": "pull_request"}
+
+
+def test_a_file_without_steps_and_without_a_pull_request_ends_in_a_report(tmp_path: Path) -> None:
+    data = {
+        "name": "mine",
+        "description": "Lead only.",
+        "roles": {"lead": {}},
+        "finish": {"pr": False},
+    }
+
+    assert workflows.load(write(tmp_path, data)).end == {"action": "report"}
+
+
+def test_a_file_without_steps_still_needs_roles_and_a_lead(tmp_path: Path) -> None:
+    data = {"name": "mine", "description": "Nothing."}
+
+    assert error_of(tmp_path, data) == "'roles' is a required property"
+    assert "needs a lead role" in error_of(tmp_path, {**data, "roles": {"worker": {}}})
+
+
+def test_a_file_without_steps_has_no_end(tmp_path: Path) -> None:
+    data = {
+        "name": "mine",
+        "description": "Lead only.",
+        "roles": {"lead": {}},
+        "end": {"action": "merge"},
+    }
+
+    assert error_of(tmp_path, data).startswith("end: a workflow without steps ends as its finish")
+
+
+# -- mistakes -----------------------------------------------------------------
+
+
+def agent(step_id: str, **fields: Any) -> dict[str, Any]:
+    return {"id": step_id, "agent": {"role": "builder", **fields}}
+
+
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        (steps(end=...), "'end' is a required property"),
+        (steps({"id": "odd"}), "steps.4: a step is one of agent, gate, parallel or branch"),
+        (
+            steps({"id": "odd", "agent": {"role": "x"}, "gate": {"ask": "?"}}),
+            "steps.4: a step is one of agent, gate, parallel or branch, not agent and gate",
+        ),
+        (steps(agent("spec")), "steps.4.id: 'spec' is the id of another step"),
+        (steps(agent("end")), "steps.4.id: 'end' is the end's; give the step another id"),
+        (steps({"id": "x", "agent": {}}), "steps.4.agent: give a role, instructions or both"),
+        (steps(agent("x", model="gpt-9")), "steps.4.agent.model: unknown model 'gpt-9'"),
+        (steps(agent("x", effort="huge")), "steps.4.agent.effort: 'huge' is not one of"),
+        (
+            steps(
+                {**agent("x"), "loop": {"back_to": "y", "until": "checks_pass", "max_rounds": 2}}
+            ),
+            "steps.4.loop.back_to: 'y' is not this step or an earlier one",
+        ),
+        (
+            steps({**agent("x"), "loop": {"until": "checks_pass"}}),
+            "steps.4.loop: 'max_rounds' is a required property",
+        ),
+        (
+            steps({**agent("x"), "loop": {"until": "tests_pass", "max_rounds": 2}}),
+            "steps.4.loop.until: must be a rule (checks_pass",
+        ),
+        (
+            steps(
+                {
+                    **agent("x"),
+                    "loop": {"until": {"step": "later", "result": "ok"}, "max_rounds": 2},
+                },
+                {**agent("later"), "results": ["ok"]},
+            ),
+            "steps.4.loop.until: step 'later' is not this step or an earlier one",
+        ),
+        (
+            steps(
+                {
+                    **agent("x"),
+                    "loop": {"until": {"step": "approve", "result": "ok"}, "max_rounds": 2},
+                }
+            ),
+            "steps.4.loop.until: step 'approve' gives approved or changes_needed, not 'ok'",
+        ),
+        (
+            steps(
+                {**agent("x"), "loop": {"until": {"step": "spec", "result": "ok"}, "max_rounds": 2}}
+            ),
+            "steps.4.loop.until: step 'spec' gives no results",
+        ),
+        (
+            steps({"id": "try", "parallel": {"steps": [agent("a"), agent("b")], "wait": "first"}}),
+            "steps.4.parallel: 'until' is a required property",
+        ),
+        (
+            steps(
+                {
+                    "id": "try",
+                    "parallel": {
+                        "steps": [
+                            agent("a"),
+                            {**agent("b"), "loop": {"until": "checks_pass", "max_rounds": 2}},
+                        ]
+                    },
+                }
+            ),
+            "steps.4.parallel.steps.1.loop: a loop goes on the whole parallel block, not inside it",
+        ),
+        (
+            steps(
+                {
+                    "id": "try",
+                    "parallel": {"steps": [{"id": "a", "gate": {"ask": "?"}}, agent("b")]},
+                }
+            ),
+            "steps.4.parallel.steps.0: unknown field 'gate'",
+        ),
+        (
+            steps({"id": "go", "branch": {"cases": [{"when": "checks_pass", "go_to": "build"}]}}),
+            "steps.4.branch.cases.0.go_to: 'build' is not a later step; a branch only goes forward",
+        ),
+        (
+            steps({"id": "go", "branch": {"cases": [{"when": "checks_pass", "go_to": "go"}]}}),
+            "steps.4.branch.cases.0.go_to: 'go' is not a later step",
+        ),
+        (
+            steps(
+                {
+                    "id": "go",
+                    "branch": {
+                        "cases": [{"when": "checks_pass", "go_to": "end"}],
+                        "otherwise": "nope",
+                    },
+                }
+            ),
+            "steps.4.branch.otherwise: 'nope' is not a later step",
+        ),
+        (
+            steps(
+                {
+                    "id": "go",
+                    "branch": {
+                        "cases": [{"when": {"step": "fix", "result": "ok"}, "go_to": "end"}]
+                    },
+                },
+                {**agent("fix"), "results": ["ok"]},
+            ),
+            "steps.4.branch.cases.0.when: step 'fix' has not run yet",
+        ),
+        (
+            steps({"id": "g", "gate": {"timeout": {"minutes": 5, "then": "approve"}}}),
+            "steps.4.gate: give what to show, a question or both",
+        ),
+        (
+            steps({"id": "g", "gate": {"show": "../secret"}}),
+            "steps.4.gate.show: '../secret' does not match",
+        ),
+        (
+            steps({"id": "g", "gate": {"show": "/etc/passwd"}}),
+            "steps.4.gate.show: '/etc/passwd' does not match",
+        ),
+        (
+            steps(agent("x", sub_agents={"from": "roles"})),
+            "steps.4.agent.sub_agents: name the roles it may start",
+        ),
+        (
+            steps(agent("x", sub_agents={"from": "own", "roles": ["a"]})),
+            "steps.4.agent.sub_agents.roles: from own starts no saved roles",
+        ),
+        (steps(end={"action": "deploy"}), "end.action: 'deploy' is not one of"),
+        (
+            steps(end={"action": "merge", "when": {"step": "nope", "result": "ok"}}),
+            "end.when: no step 'nope'",
+        ),
+        (steps(gates={"plan": True}), "gates.plan: a workflow with steps says this with its steps"),
+        (steps(gates={"pr": True}), "gates.pr: a workflow with steps says this with its steps"),
+        (
+            steps(review={"target": "diff"}),
+            "review: a workflow with steps says this with its steps",
+        ),
+        (steps(finish={"pr": False}), "finish.pr: a workflow with steps says this with its end"),
+        (steps(steps=[]), "steps: [] should be non-empty"),
+    ],
+)
+def test_each_mistake_in_the_steps_fails_with_a_clear_message(
+    tmp_path: Path, data: dict[str, Any], expected: str
+) -> None:
+    assert error_of(tmp_path, data).startswith(expected)
+
+
+def test_what_stays_with_steps_is_accepted(tmp_path: Path) -> None:
+    data = steps(
+        team={"max_subagents": 3},
+        messaging={"scope": "task"},
+        gates={"questions": "assume"},
+        finish={"commits": "workers", "curator": False},
+    )
+
+    workflow = workflows.load(write(tmp_path, data))
+
+    assert (workflow.team, workflow.gates) == ({"max_subagents": 3}, {"questions": "assume"})
+
+
+def test_check_names_the_field_of_a_step_mistake() -> None:
+    assert workflows.check(steps(agent("spec")), "mine") == (
+        "steps.4.id",
+        "'spec' is the id of another step",
+    )
+
+
+# -- a task does not run steps yet --------------------------------------------
+
+
+def test_a_lead_refuses_a_workflow_with_steps_before_it_exists(
+    orch: Orchestrator, project: str
+) -> None:
+    repo = Path(orch.project(project).path)
+    write(repo / ".agents" / "workflows", steps())
+
+    with pytest.raises(OrchestratorError, match="'mine' has steps, which a task cannot run yet"):
+        orch.create_agent(project, role="lead", worktree=False, workflow="mine")
+
+    assert orch.store.list_agents(project) == []
+
+
+def test_workflow_show_prints_the_steps_and_the_end(
+    orch: Orchestrator, project: str, repo: Path
+) -> None:
+    write(repo / ".agents" / "workflows", steps(PARALLEL, BRANCH, FIX))
+
+    result = CliRunner().invoke(cli.app, ["workflow", "show", "mine", "-p", project])
+
+    assert result.exit_code == 0, result.output
+    lines = result.output.splitlines()
+    assert "steps:" in lines
+    assert "  spec           agent spec-writer -> spec.md" in lines
+    assert '  approve-spec   gate show spec.md, ask "Approve the spec?"' in lines
+    assert "  approve        agent approver, results approved|changes_needed, loop to build" in (
+        lines
+    )
+    assert "  try            parallel one, two (first)" in lines
+    assert "  route          branch to end, otherwise fix" in lines
+    assert "end: merge when checks_pass, max_changed_lines=400, no_new_dependencies" in lines
+    assert "roles:" not in lines
+
+
+# -- the project's base and checks --------------------------------------------
+
+
+def config_file(tmp_path: Path, text: str) -> Path:
+    path = tmp_path / ".agents" / "config.yaml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    return path
+
+
+def test_the_project_names_its_base_branch_and_checks(tmp_path: Path) -> None:
+    config_file(
+        tmp_path, "workflow: mine\nbase: develop\nchecks: [pnpm test, pnpm lint]\nother: kept\n"
+    )
+
+    found = workflows.repo_settings(tmp_path)
+
+    assert (found.workflow, found.base, found.checks) == (
+        "mine",
+        "develop",
+        ["pnpm test", "pnpm lint"],
+    )
+
+
+def test_without_a_config_file_there_is_no_base_and_no_check(tmp_path: Path) -> None:
+    found = workflows.repo_settings(tmp_path)
+
+    assert (found.workflow, found.base, found.checks) == (None, None, [])
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("base: [main]\n", "base: must be a branch's name"),
+        ("base: 'two words'\n", "base: must be a branch's name"),
+        ("checks: pnpm test\n", "checks: must be a list of commands"),
+        ("checks: [pnpm test, '']\n", "checks: must be a list of commands"),
+        ("checks: [1]\n", "checks: must be a list of commands"),
+    ],
+)
+def test_a_broken_base_or_check_names_the_file(tmp_path: Path, text: str, message: str) -> None:
+    path = config_file(tmp_path, text)
+
+    with pytest.raises(workflows.WorkflowError, match=message) as raised:
+        workflows.repo_settings(tmp_path)
+    assert str(raised.value).startswith(f"{path}: ")
+
+
+def test_a_broken_check_does_not_stop_the_repo_default(tmp_path: Path) -> None:
+    config_file(tmp_path, "workflow: mine\nchecks: pnpm test\n")
+
+    assert workflows.repo_default(tmp_path) == "mine"
+
+
+def test_repo_settings_reads_a_given_text_too() -> None:
+    # A run reads the config as committed on the default branch (ADR 0016), so it passes text.
+    found = workflows.parse_repo_settings("checks: [make test]\n", "main:.agents/config.yaml")
+
+    assert found.checks == ["make test"]
+    with pytest.raises(workflows.WorkflowError, match=r"^main:\.agents/config\.yaml: checks:"):
+        workflows.parse_repo_settings("checks: 3\n", "main:.agents/config.yaml")

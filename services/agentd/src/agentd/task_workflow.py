@@ -203,13 +203,25 @@ def task_worktrees(store: Store, lead: Agent) -> list[Agent]:
     return hosts
 
 
+def find(name: str, project_path: str | Path | None) -> workflows.Workflow:
+    """The workflow `name` as a task runs it: one lead and its team. A workflow with steps is
+    refused until the step runner runs it. Raises WorkflowError."""
+    workflow = workflows.find(name, project_path)
+    if workflow.stepped:
+        raise workflows.WorkflowError(
+            f"the workflow '{name}' has steps, which a task cannot run yet;"
+            " choose a workflow without steps"
+        )
+    return workflow
+
+
 def workflow_of(store: Store, agent: Agent) -> workflows.Workflow | None:
     """The workflow of the agent's task; None: it is in no task. Raises WorkflowError."""
     lead = lead_of(store, agent) if agent.project else None
     if lead is None:
         return None
     project = store.get_project(agent.project) if agent.project else None
-    return workflows.find(lead.workflow or DEFAULT, project.path if project else None)
+    return find(lead.workflow or DEFAULT, project.path if project else None)
 
 
 def brief(store: Store, agent: Agent) -> str:
@@ -384,7 +396,7 @@ def worktree_owners(store: Store, lead: Agent, project_path: str | None) -> list
     (a sub-lead's is its own task's), when its workflow shares the task's worktree
     (`team.worktrees: shared`); [] otherwise, and for a workflow that does not load."""
     try:
-        workflow = workflows.find(lead.workflow or DEFAULT, project_path)
+        workflow = find(lead.workflow or DEFAULT, project_path)
     except workflows.WorkflowError:
         return []
     if workflow.team.get("worktrees") != SHARED:
@@ -416,7 +428,7 @@ def check_team(
     if lead is None:
         return
     name = lead.workflow or DEFAULT
-    workflow = workflows.find(name, project_path)
+    workflow = find(name, project_path)
     team = workflow.team
     limit = team.get("max_subagents")
     running = sorted(agent.id for agent in members(store, lead) if store.active_runs(agent.id))

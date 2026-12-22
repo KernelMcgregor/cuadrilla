@@ -6,7 +6,7 @@ import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { SchemaForm, type FieldError } from "../src/renderer/workflows/SchemaForm";
-import { errorAt, getIn, kindOf, resolve, setIn } from "../src/renderer/workflows/schema";
+import { applied, errorAt, getIn, kindOf, resolve, setIn } from "../src/renderer/workflows/schema";
 import { WORKFLOW_SCHEMA } from "./fixtures/workflow-schema";
 
 afterEach(cleanup);
@@ -55,6 +55,16 @@ describe("schema helpers", () => {
     expect(getIn(next, ["team", "max_subagents"])).toBe(4);
     expect(START).not.toHaveProperty("team");
     expect(setIn(next, ["team", "max_subagents"], undefined)).toEqual({ ...START, team: {} });
+  });
+
+  it("needs roles and their lead only in a workflow without steps", () => {
+    const without = applied(WORKFLOW_SCHEMA, { name: "mine" });
+    expect(without.required).toContain("roles");
+    expect(without.properties?.roles.required).toEqual(["lead"]);
+    const stepped = applied(WORKFLOW_SCHEMA, { name: "mine", steps: [] });
+    expect(stepped.required).not.toContain("roles");
+    expect(stepped.required).toContain("end");
+    expect(stepped.properties?.roles.required).toBeUndefined();
   });
 
   it("places an error at its field, or inside it", () => {
