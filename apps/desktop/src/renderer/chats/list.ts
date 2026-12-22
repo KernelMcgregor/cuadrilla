@@ -16,6 +16,10 @@ export interface ListedChat extends ChatSummary {
   lead?: { status?: string };
   /** How many, the lead included. */
   agents?: number;
+  /** Where its work is; null while it has no worktree of its own. */
+  worktree?: string | null;
+  /** Its workflow has the lead plan for your review first; older agentd: none. */
+  plans?: boolean;
   last_activity?: string;
 }
 

@@ -108,8 +108,8 @@ describe("the window", () => {
     ]);
     expect(view("Chats").getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("region", { name: "Chats" })).toBeTruthy();
-    // No worktree has a launch config: no preview.
-    expect(tabs()).toEqual(["Chat", "Terminal", "Plan review", "Pull request"]);
+    // No chat is open: no preview, no plan.
+    expect(tabs()).toEqual(["Chat", "Terminal", "Pull request"]);
     expect(shownTab()).toBe("Chat");
     // The grid's own controls are gone.
     expect(screen.queryByRole("button", { name: /^(Move|Reset layout)/ })).toBeNull();
@@ -176,13 +176,13 @@ describe("the window", () => {
   });
 
   it("applies the saved layout, and does not save it back unchanged", async () => {
-    stored = { version: 2, view: "usage", tab: "plan", sidebar: 333 };
+    stored = { version: 2, view: "usage", tab: "terminal", sidebar: 333 };
     await renderApp();
     expect(screen.getByRole("main", { name: "Usage" })).toBeTruthy();
     await act(() => new Promise((done) => setTimeout(done, 400)));
     expect(saved).toEqual([]);
     await userEvent.click(view("Chats"));
-    expect(shownTab()).toBe("Plan review");
+    expect(shownTab()).toBe("Terminal");
     expect(screen.getByRole("separator").getAttribute("aria-valuenow")).toBe("333");
   });
 
@@ -345,25 +345,55 @@ describe("the tabs that apply", () => {
     expect(preview.placed).toBeNull();
   });
 
-  it("shows the Preview tab, in its place, when a worktree has a launch config", async () => {
+  it("shows the Preview tab, in its place, for a chat whose worktree has a launch config", async () => {
     current = live([
       agent("api-3c4d", { cwd: "~/src/my-app/.worktrees/api-3c4d" }),
       agent("web-1a2b", { cwd: "~/src/my-app/.worktrees/web-1a2b", launch_config: true }),
     ]);
+    selectAgent("web-1a2b");
     await renderApp();
     await screen.findByRole("tab", { name: "Preview" });
-    expect(tabs()).toEqual(["Chat", "Terminal", "Preview", "Plan review", "Pull request"]);
+    expect(tabs()).toEqual(["Chat", "Terminal", "Preview", "Pull request"]);
+    act(() => selectAgent("api-3c4d"));
+    expect(tabs()).toEqual(["Chat", "Terminal", "Pull request"]);
   });
 
-  it("keeps the Preview tab while a preview tab is open, as one an agent opened", async () => {
-    current = live([agent("web-1a2b", { cwd: "~/src/my-app/.worktrees/web-1a2b" })]);
-    await preview.api.open("~/src/my-app/.worktrees/web-1a2b", "http://localhost:3000");
+  it("shows the Preview tab while a server runs for the chat, and only for it", async () => {
+    const server = {
+      chat: "web-1a2b",
+      project: "my-app",
+      port: 20000,
+      url: "http://localhost:20000",
+      name: "node",
+      pid: 7,
+      started_by: "user",
+      since: null,
+    };
+    current = live([agent("web-1a2b"), agent("api-3c4d")], { servers: [server] });
+    selectAgent("web-1a2b");
     await renderApp();
     expect(await screen.findByRole("tab", { name: "Preview" })).toBeTruthy();
+    act(() => selectAgent("api-3c4d"));
+    expect(tabs()).not.toContain("Preview");
+  });
+
+  it("keeps the Preview tab while a preview tab of the chat is open, as one an agent opened", async () => {
+    current = live([
+      agent("web-1a2b", { cwd: "~/src/my-app/.worktrees/web-1a2b" }),
+      agent("api-3c4d", { cwd: "~/src/my-app/.worktrees/api-3c4d" }),
+    ]);
+    await preview.api.open("~/src/my-app/.worktrees/web-1a2b", "http://localhost:3000");
+    selectAgent("web-1a2b");
+    await renderApp();
+    expect(await screen.findByRole("tab", { name: "Preview" })).toBeTruthy();
+    act(() => selectAgent("api-3c4d"));
+    expect(tabs()).not.toContain("Preview");
   });
 
   it("takes the preview off the window while the Inbox is over it, and in another view", async () => {
     current = live([agent("web-1a2b", { launch_config: true })]);
+    selectAgent("web-1a2b");
+    await preview.api.open("/work/my-app/.orch/worktrees/web-1a2b", "http://localhost:3000");
     stored = { ...DEFAULT_LAYOUT, tab: "preview" };
     await renderApp();
     await waitFor(() => expect(preview.placed).not.toBeNull());
@@ -377,18 +407,18 @@ describe("the tabs that apply", () => {
 
   it("shows the Team tab, with how many, for a chat of more than one agent", async () => {
     current = live([
-      agent("lead-1a2b", { role: "lead" }),
-      agent("core-3f2a", { parent_id: "lead-1a2b" }),
+      agent("lead-4d4d", { role: "lead" }),
+      agent("core-3f2a", { parent_id: "lead-4d4d" }),
       agent("alone-9c9c", { role: "lead" }),
     ]);
     selectAgent("alone-9c9c");
     stored = { ...DEFAULT_LAYOUT, tab: "team" };
     await renderApp();
     await act(() => new Promise((done) => setTimeout(done, 50)));
-    expect(tabs()).toEqual(["Chat", "Terminal", "Plan review", "Pull request"]);
+    expect(tabs()).toEqual(["Chat", "Terminal", "Pull request"]);
     expect(shownTab()).toBe("Chat");
     act(() => selectAgent("core-3f2a"));
-    expect(tabs()).toEqual(["Chat", "Team 2", "Terminal", "Plan review", "Pull request"]);
+    expect(tabs()).toEqual(["Chat", "Team 2", "Terminal", "Pull request"]);
     // The saved tab comes back with what it shows.
     expect(shownTab()).toBe("Team");
   });
@@ -397,8 +427,56 @@ describe("the tabs that apply", () => {
     current = live([]);
     Object.assign((current as LiveState).projects[0], { base_branch: "", git: false });
     await renderApp();
-    await waitFor(() => expect(tabs()).toEqual(["Chat", "Terminal", "Plan review"]));
+    await waitFor(() => expect(tabs()).toEqual(["Chat", "Terminal"]));
     await userEvent.click(view("Source control"));
     expect(screen.getByText(/This folder has no Git/)).toBeTruthy();
+  });
+
+  it("shows the Plan tab when the chat's workflow plans, or a plan of it waits", async () => {
+    current = live(
+      [agent("lead-1a2b"), agent("lead-5e6f"), agent("w-5e6f", { parent_id: "lead-5e6f" })],
+      { decisions: [{ id: 8, agent_id: "w-5e6f", question: "The plan", kind: "plan" }] },
+    );
+    // The chat list's rows say whose workflow plans.
+    const chats = [
+      { id: "lead-1a2b", title: "Fix login", state: "working", workflow: "default", plans: true },
+      { id: "lead-5e6f", title: "Search", state: "waiting", workflow: "solo", plans: false },
+    ];
+    vi.mocked(window.openfleet.agentd.call).mockImplementation(async (_method, path) =>
+      path === "/api/projects/my-app/chats" ? { chats } : {},
+    );
+    selectAgent("lead-1a2b");
+    await renderApp();
+    expect(await screen.findByRole("tab", { name: "Plan review" })).toBeTruthy();
+    act(() => selectAgent("lead-5e6f"));
+    expect(tabs()).toContain("Plan review");
+
+    cleanup();
+    current = live([agent("lead-0000")]);
+    selectAgent("lead-0000");
+    await renderApp();
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    expect(tabs()).not.toContain("Plan review");
+  });
+
+  it("adds a tab that doesn't show with +, and keeps it", async () => {
+    current = live([agent("lead-0000")]);
+    selectAgent("lead-0000");
+    await renderApp();
+    await userEvent.click(screen.getByRole("button", { name: "Add a tab" }));
+    const items = screen.getAllByRole("menuitem").map((item) => item.textContent);
+    expect(items).toEqual(["Team", "Preview", "Plan review"]);
+    await userEvent.click(screen.getByRole("menuitem", { name: "Preview" }));
+    expect(tabs()).toEqual(["Chat", "Terminal", "Preview", "Pull request"]);
+    expect(shownTab()).toBe("Preview");
+    await waitFor(() =>
+      expect(saved.at(-1)?.layout).toEqual({ ...DEFAULT_LAYOUT, tab: "preview", added: ["preview"] }),
+    );
+
+    // It stays in another chat, and in the window opened again.
+    cleanup();
+    stored = saved.at(-1)?.layout;
+    await renderApp();
+    expect(tabs()).toEqual(["Chat", "Terminal", "Preview", "Pull request"]);
   });
 });

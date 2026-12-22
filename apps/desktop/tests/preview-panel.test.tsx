@@ -9,11 +9,12 @@ import type { ServiceStatus } from "../src/main/service";
 import { RevealContext } from "../src/renderer/layout/reveal";
 import { PreviewPanel } from "../src/renderer/preview/PreviewPanel";
 import { takeOffered } from "../src/renderer/session/offered";
-import { selectedAgent } from "../src/renderer/session/selection";
+import { selectAgent, selectedAgent } from "../src/renderer/session/selection";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
 import { noGit, noIssues } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
+import { inChat } from "./fixtures/openChat";
 import { fakePreview, type FakePreview } from "./fixtures/preview";
 import { fakeTerminal } from "./fixtures/terminal";
 import { noRelease } from "./fixtures/release";
@@ -41,20 +42,29 @@ const TEAM = live([
     cwd: "/src/my-app/.worktrees/fix-login-3f2a",
     branch: "orch/fix-login-3f2a",
   }),
+  // A worker with a worktree of its own.
   agent("lead-9c1d", {
     name: "add-search",
-    role: "lead",
+    parent_id: "lead-1a2b",
     cwd: "/src/my-app/.worktrees/add-search-9c1d",
     branch: "orch/add-search-9c1d",
   }),
   // Not started: no working directory yet.
-  agent("new-0000", { name: "not-started", cwd: "" }),
+  agent("new-0000", { name: "not-started", parent_id: "lead-1a2b", cwd: "" }),
+  // Another chat.
+  agent("lead-7e8f", {
+    name: "dark-mode",
+    role: "lead",
+    cwd: "/src/my-app/.worktrees/dark-mode-7e8f",
+    branch: "orch/dark-mode-7e8f",
+  }),
 ]);
 
 let preview: FakePreview;
 let current: unknown;
 
 beforeEach(() => {
+  selectAgent("lead-1a2b");
   preview = fakePreview();
   current = TEAM;
   window.openfleet = {
@@ -82,32 +92,66 @@ afterEach(cleanup);
 const names = (calls: FakePreview["calls"]) => calls.map((call) => call.name);
 
 async function showPanel() {
-  render(<PreviewPanel />);
+  render(inChat(<PreviewPanel />));
   await screen.findByRole("option", { name: /add-search/ });
 }
 
 describe("PreviewPanel", () => {
-  it("lists each worktree of the live state once, with its branch", async () => {
+  it("lists each worktree of the open chat once, with its branch", async () => {
     await showPanel();
     const options = within(screen.getByRole("combobox", { name: "Worktree" }))
       .getAllByRole("option")
       .map((option) => option.textContent);
     expect(options).toEqual([
-      "my-app / fix-login (orch/fix-login-3f2a)",
-      "my-app / add-search (orch/add-search-9c1d)",
+      "fix-login (orch/fix-login-3f2a)",
+      "add-search (orch/add-search-9c1d)",
     ]);
   });
 
-  it("says so when no agent has a worktree yet", async () => {
-    current = live([agent("new-0000", { cwd: "" })]);
-    render(<PreviewPanel />);
-    expect(await screen.findByText(/No agent has a worktree yet/)).toBeTruthy();
+  it("asks for a chat while none is open", async () => {
+    current = live([]);
+    render(inChat(<PreviewPanel />));
+    expect(await screen.findByText("Open a chat to preview its app.")).toBeTruthy();
+  });
+
+  it("shows the open chat's pages only, and never draws another chat's", async () => {
+    await act(async () => {
+      await preview.api.open("/src/my-app/.worktrees/dark-mode-7e8f", "localhost:20010");
+    });
+    await showPanel();
+    expect(screen.queryByRole("tab", { name: "http://localhost:20010/" })).toBeNull();
+    expect(preview.placed).toBeNull();
+
+    // The chat's own page comes in front, and is drawn.
+    await act(async () => {
+      await preview.api.open("/src/my-app/.worktrees/add-search-9c1d", "localhost:20000");
+      await preview.api.select("p1");
+    });
+    await waitFor(() => expect(preview.calls.at(-1)?.name).toBe("place"));
+    expect(screen.getByRole("tab", { name: "http://localhost:20000/" })).toBeTruthy();
+    expect(preview.tabs.find((tab) => tab.active)?.id).toBe("p2");
+  });
+
+  it("offers the chat's server as the address to type", async () => {
+    const server = {
+      chat: "lead-1a2b",
+      project: "my-app",
+      port: 20000,
+      url: "http://localhost:20000",
+      name: "node",
+      pid: 7,
+      started_by: "w-3f2a",
+      since: null,
+    };
+    current = { ...TEAM, servers: [server, { ...server, chat: "lead-7e8f", port: 20010 }] };
+    await showPanel();
+    expect(screen.getByText("Type the address of the chat's app, as localhost:20000.")).toBeTruthy();
   });
 
   it("opens the typed URL in a tab on the chosen worktree", async () => {
     const user = userEvent.setup();
     await showPanel();
-    await user.selectOptions(screen.getByRole("combobox", { name: "Worktree" }), "my-app / add-search (orch/add-search-9c1d)");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Worktree" }), "add-search (orch/add-search-9c1d)");
     await user.type(screen.getByRole("textbox", { name: "URL" }), "localhost:3000{Enter}");
     expect(preview.calls.find((call) => call.name === "open")?.args).toEqual([
       "/src/my-app/.worktrees/add-search-9c1d",
@@ -173,16 +217,24 @@ describe("PreviewPanel", () => {
     const user = userEvent.setup();
     await showPanel();
     await user.click(screen.getByRole("button", { name: "New preview tab" }));
-    expect(preview.calls.at(-1)).toEqual({
+    expect(preview.calls.find((call) => call.name === "open")).toEqual({
       name: "open",
       args: ["/src/my-app/.worktrees/fix-login-3f2a", undefined],
     });
     expect(await screen.findByRole("tab", { name: "New tab" })).toBeTruthy();
   });
 
+  /** The panel, with a page of the chat open. */
+  async function showPage() {
+    await showPanel();
+    await act(async () => {
+      await preview.api.open("/src/my-app/.worktrees/fix-login-3f2a", "localhost:3000");
+    });
+  }
+
   it("places the preview at the chosen device size", async () => {
     const user = userEvent.setup();
-    await showPanel();
+    await showPage();
     await waitFor(() => expect(preview.placed).not.toBeNull());
     expect(preview.placed?.device).toBeNull();
     await user.selectOptions(screen.getByRole("combobox", { name: "Device size" }), "Phone");
@@ -192,7 +244,7 @@ describe("PreviewPanel", () => {
   });
 
   it("hides the preview while a menu or a modal dialog is open, and when it goes", async () => {
-    await showPanel();
+    await showPage();
     await waitFor(() => expect(preview.placed).not.toBeNull());
 
     const menu = document.createElement("div");
@@ -310,7 +362,7 @@ describe("selecting an element", () => {
     const revealed: string[] = [];
     render(
       <RevealContext.Provider value={(id) => revealed.push(id)}>
-        <PreviewPanel />
+        {inChat(<PreviewPanel />)}
       </RevealContext.Provider>,
     );
     await screen.findByRole("option", { name: /add-search/ });
@@ -357,18 +409,8 @@ describe("selecting an element", () => {
     expect(revealed).toEqual([]);
   });
 
-  it("says why when no agent works in the tab's worktree, or the pick fails", async () => {
-    await withTab("/src/elsewhere");
+  it("says why when the pick fails", async () => {
     const user = userEvent.setup();
-    await user.click(selectButton());
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      "No agent works in /src/elsewhere to send it to.",
-    );
-    expect(preview.calls.some((call) => call.name === "pick")).toBe(false);
-
-    cleanup();
-    preview = fakePreview();
-    window.openfleet.preview = preview.api;
     await withTab(FIX_LOGIN);
     await user.click(selectButton());
     await act(async () => preview.choose(new Error("the element is gone")));

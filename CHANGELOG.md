@@ -9,6 +9,13 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
+- The desktop app's Terminal, Preview, Plan review and Pull request tabs are the open chat's:
+  its shells, its pages, its plan and its pull request, and nothing of another chat. A tab shows
+  when it applies (Preview while a server runs for the chat, Plan review when its workflow
+  plans), and `+` adds any other, which stays. The Terminal lists the servers on the chat's
+  ports, each with Open in browser and Show in Preview
+  ([desktop README](apps/desktop/README.md#the-chats-tabs)).
+
 - New chat in the desktop app fills the main area, as a chat app does: a large composer with
   attach, dictation, a workflow picker (Auto runs the folder's default) and, in a Git folder,
   the branch to start from, then cards of the folder's open issues to start from. Send starts the

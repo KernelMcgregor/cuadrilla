@@ -62,7 +62,7 @@ import {
 import { fixSpawnHelper, terminalDeps } from "./pty";
 import { PreviewHub } from "./previewHub";
 import { previewDeps } from "./previewViews";
-import type { PreviewManager, Rect, Size } from "./previews";
+import { localPage, type PreviewManager, type Rect, type Size } from "./previews";
 import {
   recordedForge,
   recordedGitHub,
@@ -766,6 +766,7 @@ async function main(): Promise<void> {
   preview("unshare", (tabs, id, agent) => tabs.unshare(tabId(id), agentId(agent)));
   preview("place", (tabs, rect, device) => tabs.place(asRect(rect), asSize(device)));
   preview("hide", (tabs) => tabs.hide());
+  preview("external", (_tabs, url) => shell.openExternal(localPage(url)));
 
   const openWindow = (): BrowserWindow => {
     const opened = createWindow();

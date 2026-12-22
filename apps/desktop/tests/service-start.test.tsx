@@ -22,6 +22,7 @@ import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
 import { noGit, noIssues } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
+import { inChat } from "./fixtures/openChat";
 import { fakePreview } from "./fixtures/preview";
 import { noRelease } from "./fixtures/release";
 import { fakeTerminal } from "./fixtures/terminal";
@@ -166,8 +167,9 @@ describe("a panel opened before the service is up", () => {
       "Plan review",
       "/api/decisions/4/plan",
       () => {
-        selectPlan(4);
-        return <PlanPanel />;
+        selectAgent("lead-1a2b");
+        selectPlan(4, "lead-1a2b");
+        return inChat(<PlanPanel />);
       },
     ],
   ])("%s: reads again", async (_name, path, panel) => {
