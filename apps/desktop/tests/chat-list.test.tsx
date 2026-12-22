@@ -16,6 +16,7 @@ import {
   type ListedChat,
 } from "../src/renderer/chats/list";
 import { newChatShown } from "../src/renderer/chats/newChatStore";
+import { asResults, foundLine, type Found } from "../src/renderer/chats/search";
 import { RevealContext } from "../src/renderer/layout/reveal";
 import { selectAgent, selectedAgent } from "../src/renderer/session/selection";
 import { fakeDictation } from "./fixtures/dictation";
@@ -152,6 +153,7 @@ describe("ChatList", () => {
   let snoozed: ListedChat[];
   let archived: ListedChat[];
   let reply: (path: string, body: unknown) => unknown;
+  let search: (query: string) => unknown;
   let call: ReturnType<typeof vi.fn>;
   let reveal: ReturnType<typeof vi.fn<(tab: string) => void>>;
   let pushStatus: (status: ServiceStatus) => void;
@@ -165,8 +167,12 @@ describe("ChatList", () => {
     snoozed = [];
     archived = [];
     reply = () => ({});
+    search = () => ({ results: [] });
     call = vi.fn(async (method: string, path: string, body: unknown) => {
       if (method === "POST") return reply(path, body);
+      if (path.startsWith(`${CHATS}/search?q=`)) {
+        return search(decodeURIComponent(path.slice(`${CHATS}/search?q=`.length)));
+      }
       if (path === CHATS) return { chats: listed };
       if (path === `${CHATS}?snoozed=1`) return { chats: snoozed };
       if (path === `${CHATS}?archived=1`) return { chats: archived };
@@ -439,5 +445,107 @@ describe("ChatList", () => {
     act(() => pushStatus({ ...RUNNING, state: "restarting" }));
     expect((screen.getByRole("button", { name: "New chat" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(/may be out of date/)).toBeTruthy();
+  });
+
+  describe("search", () => {
+    const LOGIN = chat("lead-6f7a", "The login form", "done", { archived: true });
+    const searches = () =>
+      call.mock.calls
+        .map(([, path]) => path as string)
+        .filter((path) => path.startsWith(`${CHATS}/search`));
+    const box = () => screen.getByRole("searchbox", { name: "Search chats" });
+
+    it("finds chats by their record, archived ones too, in place of the list", async () => {
+      archived = [LOGIN];
+      search = () => ({
+        results: [
+          { chat: WORKING, count: 0, matches: [] },
+          {
+            chat: LOGIN,
+            count: 2,
+            matches: [{ id: 9, agent_id: "lead-6f7a", kind: "reply", snippet: "…the login token" }],
+          },
+        ],
+      });
+      await show();
+      await userEvent.type(box(), "login token");
+      const results = within(await screen.findByRole("list", { name: "Search results" }));
+      expect(screen.getByRole("heading", { name: "2 chats" })).toBeTruthy();
+      expect(results.getByText("In the title")).toBeTruthy();
+      const archivedRow = rowOf("The login form");
+      expect(archivedRow.textContent).toContain("Archived · …the login token · 2 matches");
+      expect(screen.queryByRole("list", { name: "Working" })).toBeNull();
+      // Asked once the keys stopped, not with each one.
+      expect(searches()).toEqual([`${CHATS}/search?q=login%20token`]);
+
+      await userEvent.click(within(archivedRow).getByRole("button"));
+      expect(selectedAgent()).toBe("lead-6f7a");
+      expect(reveal).toHaveBeenCalledWith("chat");
+      expect(document.querySelector('[aria-current="true"]')?.textContent).toContain(
+        "The login form",
+      );
+    });
+
+    it("says when no chat holds the words, and Escape brings the list back", async () => {
+      await show();
+      await userEvent.type(box(), "nowhere");
+      expect(await screen.findByText("No chat holds “nowhere”.")).toBeTruthy();
+      await userEvent.keyboard("{Escape}");
+      expect((box() as HTMLInputElement).value).toBe("");
+      expect(screen.getByRole("list", { name: "Working" })).toBeTruthy();
+    });
+
+    it("says why a search failed", async () => {
+      search = () => {
+        throw new Error("agentd is not reachable");
+      };
+      await show();
+      await userEvent.type(box(), "login");
+      expect((await screen.findByRole("alert")).textContent).toBe("agentd is not reachable");
+    });
+
+    it("searches nothing for blanks", async () => {
+      await show();
+      await userEvent.type(box(), "   ");
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      expect(searches()).toEqual([]);
+      expect(screen.getByRole("list", { name: "Working" })).toBeTruthy();
+    });
+  });
+});
+
+describe("asResults and foundLine", () => {
+  it("keeps the results with a chat and the matches with a snippet", () => {
+    const found = asResults({
+      results: [
+        { chat: WORKING, count: 3, matches: [{ id: 1, snippet: "a" }, { id: 2 }, null] },
+        { chat: { title: "no id" }, count: 1, matches: [] },
+        "junk",
+        { chat: DONE },
+      ],
+    });
+    expect(found?.map(({ chat, count, matches }) => [chat.id, count, matches.length])).toEqual([
+      ["lead-1a2b", 3, 1],
+      ["lead-4d5e", 0, 0],
+    ]);
+    expect(asResults({ chats: [] })).toBeNull();
+  });
+
+  it("says where the words are", () => {
+    const found = (count: number, snippets: string[]): Found => ({
+      chat: WORKING,
+      count,
+      matches: snippets.map((snippet, id) => ({
+        id,
+        agent_id: "",
+        kind: "",
+        author: "",
+        ts: "",
+        snippet,
+      })),
+    });
+    expect(foundLine(found(0, []))).toBe("In the title");
+    expect(foundLine(found(1, ["the token"]))).toBe("the token");
+    expect(foundLine(found(5, ["the token", "older"]))).toBe("the token · 5 matches");
   });
 });

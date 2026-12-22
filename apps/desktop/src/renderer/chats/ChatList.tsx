@@ -1,7 +1,8 @@
 // The Chats sidebar (ADR 0013, ADR 0015): New chat, then the folder's chats by state, each with a
 // dot, when it last changed and one line of what is happening. A chat's menu (its ⋯ button, or
 // a right-click) marks it done, snoozes, renames, archives and deletes it; the snoozed and the
-// archived chats are at the foot.
+// archived chats are at the foot. The search above the list finds any chat by its title or its
+// record, archived ones too (ADR 0014); opening one lets you continue it.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -20,6 +21,7 @@ import { noteChats } from "./open";
 import { ChatDialog, type Action, type Ask } from "./ChatDialog";
 import { ago, groupChats, stateOf, summary, type ListedChat } from "./list";
 import { openNewChat, useNewChat } from "./newChatStore";
+import { foundLine, searchChats, SEARCH_MS, type Found } from "./search";
 
 /** How often a working chat's steps are read: not with each live state, one read a chat. */
 export const STEPS_MS = 10_000;
@@ -69,6 +71,7 @@ function ProjectChats({
   const [unread, setUnread] = useState<string | null>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [failed, setFailed] = useState<{ id: string; text: string } | null>(null);
+  const [query, setQuery] = useState("");
   const agentId = useSelectedAgent();
   const reveal = useReveal();
 
@@ -160,6 +163,10 @@ function ProjectChats({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [act]);
 
+  const openChat = (chat: ListedChat) => {
+    selectAgent(chat.id);
+    reveal("chat");
+  };
   const row = (chat: ListedChat) => (
     <ChatRow
       key={chat.id}
@@ -169,10 +176,7 @@ function ProjectChats({
       starts={starts}
       selected={chat.id === open?.id}
       error={ask === null && failed?.id === chat.id ? failed.text : null}
-      onOpen={() => {
-        selectAgent(chat.id);
-        reveal("chat");
-      }}
+      onOpen={() => openChat(chat)}
       onAct={(action, body) => void act(chat, action, body)}
       onAsk={(kind) => {
         setFailed(null);
@@ -183,25 +187,51 @@ function ProjectChats({
   const toggle = (which: "snoozed" | "archived") =>
     setShown((current) => (current === which ? null : which));
 
+  const searching = query.trim() !== "";
+
   return (
     <>
-      {unread !== null && (
+      <input
+        type="search"
+        className="chat-search"
+        aria-label="Search chats"
+        placeholder="Search chats"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && query !== "") {
+            event.preventDefault();
+            setQuery("");
+          }
+        }}
+      />
+      {searching && (
+        <SearchResults
+          project={project}
+          query={query.trim()}
+          changes={changes}
+          openId={open?.id ?? null}
+          onOpen={openChat}
+        />
+      )}
+      {!searching && unread !== null && (
         <p className="error" role="alert">
           {unread}
         </p>
       )}
-      {chats === null
-        ? unread === null && <p className="placeholder">Reading the chats…</p>
-        : groupChats(chats).map((group) => (
-            <section key={group.state.id} className="chat-group">
-              <h3>{group.state.label}</h3>
-              <List label={group.state.label}>{group.chats.map(row)}</List>
-            </section>
-          ))}
-      {chats?.length === 0 && (
+      {!searching &&
+        (chats === null
+          ? unread === null && <p className="placeholder">Reading the chats…</p>
+          : groupChats(chats).map((group) => (
+              <section key={group.state.id} className="chat-group">
+                <h3>{group.state.label}</h3>
+                <List label={group.state.label}>{group.chats.map(row)}</List>
+              </section>
+            )))}
+      {!searching && chats?.length === 0 && (
         <p className="placeholder">No chats here. New chat starts one.</p>
       )}
-      {(snoozed.length > 0 || archived.length > 0) && (
+      {!searching && (snoozed.length > 0 || archived.length > 0) && (
         <div className="chat-foot">
           {snoozed.length > 0 && (
             <Button
@@ -223,10 +253,10 @@ function ProjectChats({
           )}
         </div>
       )}
-      {shown === "snoozed" && snoozed.length > 0 && (
+      {!searching && shown === "snoozed" && snoozed.length > 0 && (
         <List label="Snoozed">{snoozed.map(row)}</List>
       )}
-      {shown === "archived" && archived.length > 0 && (
+      {!searching && shown === "archived" && archived.length > 0 && (
         <List label="Archive">{archived.map(row)}</List>
       )}
       {ask !== null && (
@@ -242,6 +272,82 @@ function ProjectChats({
         />
       )}
     </>
+  );
+}
+
+/** The chats that hold the search's words, in place of the list while there is a search. */
+function SearchResults({
+  project,
+  query,
+  changes,
+  openId,
+  onOpen,
+}: {
+  project: string;
+  query: string;
+  changes: number;
+  openId: string | null;
+  onOpen(chat: ListedChat): void;
+}) {
+  const [found, setFound] = useState<{ query: string; results: Found[] } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // Asked once the keys stop; an answer to an earlier search is dropped.
+  useEffect(() => {
+    let current = true;
+    const timer = setTimeout(() => {
+      searchChats(project, query)
+        .then((results) => {
+          if (!current) return;
+          setFound({ query, results });
+          setError(null);
+        })
+        .catch((failure) => current && setError(problem(failure)));
+    }, SEARCH_MS);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [project, query, changes]);
+
+  if (error !== null) {
+    return (
+      <p className="error" role="alert">
+        {error}
+      </p>
+    );
+  }
+  if (found === null) return <p className="placeholder">Searching…</p>;
+  if (found.results.length === 0) {
+    return <p className="placeholder">No chat holds “{found.query}”.</p>;
+  }
+  return (
+    <section className="chat-group">
+      <h3>{found.results.length === 1 ? "1 chat" : `${found.results.length} chats`}</h3>
+      <List label="Search results">
+        {found.results.map((each) => {
+          const { chat } = each;
+          const { id, label, dot } = stateOf(chat);
+          const line = foundLine(each);
+          return (
+            <ListRow
+              key={chat.id}
+              title={chat.title}
+              leading={<Dot tone={dot} title={label} data-state={id} />}
+              detail={
+                <span title={line}>
+                  {chat.archived && <span className="chat-archived">Archived · </span>}
+                  {line}
+                </span>
+              }
+              meta={ago(chat.last_activity)}
+              selected={chat.id === openId}
+              onClick={() => onOpen(chat)}
+            />
+          );
+        })}
+      </List>
+    </section>
   );
 }
 

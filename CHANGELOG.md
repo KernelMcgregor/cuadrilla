@@ -9,6 +9,11 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
+- The desktop app's Chats sidebar has **Search chats**: it finds any chat of the folder by its
+  title or its record, archived ones too, whatever program ran it. A result opens the chat, and a
+  message continues it, from a summary when the program's session is gone
+  ([apps/desktop](apps/desktop/README.md#history)).
+
 - The desktop app's Issues view lists the folder's issues from GitHub, Linear and its own
   `.agents/issues/` in one list, each marked with its source: Open, With a chat or Closed, and a
   tick per source. An issue's detail has **Start a chat for this issue**, which opens New chat

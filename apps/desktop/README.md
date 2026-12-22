@@ -293,6 +293,22 @@ on it, has what applies to the chat:
 At the foot, **Snoozed** and **Archive** open the chats that are out of the list, with how many
 they are. An archived chat can be restored, renamed or deleted; it still opens in the Chat tab.
 
+### History
+
+The field at the top, **Search chats**, finds any chat of the folder by its title or its record,
+archived and snoozed ones too, whatever program ran it
+([ADR 0014](../../docs/adr/0014-any-agent-one-history.md)). The service keeps every chat's record
+itself (`GET /api/projects/<name>/chats/search?q=`, [docs/usage.md](../../docs/usage.md)), so a
+chat stays searchable after its program's own session files are gone. While the field holds text
+the results take the list's place, the last active first: each with its dot, its title, "Archived"
+when it is, and a line around the words in its newest entry that holds them, with how many
+entries do. Escape clears the field.
+
+A click opens the chat in the Chat tab, archived or not, and the composer continues it. A message
+brings an archived chat back to the list. When its program still has the session, the turn
+resumes it; when it has not (deleted, or another program), the service starts a new session from
+a summary of the record, and the chat shows one line saying so.
+
 ## New chat
 
 **New chat** (`src/renderer/chats/NewChat.tsx`) fills the main area, as a chat app does: "What
@@ -971,6 +987,10 @@ set and checks that it refuses.
 test suite's fake CLI (`services/agentd/tests/fakecli`), so no real Claude runs. It then
 registers a temporary repo, starts a task with a worktree of its own, and watches the lead go from
 running to done in the tree. Then it renames the chat, marks it done, archives it and restores it.
+
+`e2e/history.spec.ts` archives a chat of the same fake CLI, finds it with **Search chats** by a
+word of its record, opens it and sends a follow-up. The fake CLI has lost the session
+(`FAKE_LOST_SESSION=1`), so the turn goes on from a summary, and the chat is back in the list.
 
 `e2e/appearance.spec.ts` picks a theme, an accent and a text size, and checks that they are
 still there after a reload.
