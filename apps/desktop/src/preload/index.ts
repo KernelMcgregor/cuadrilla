@@ -19,7 +19,8 @@ import type { DictationSetup, Engine } from "../main/dictation";
 import type { AssignFields, AssignResult, IssueDetailResult } from "../main/assign";
 import type { PickedElement } from "../main/elementPick";
 import type { PullsResult } from "../main/forge";
-import type { CheckLogResult, PullViewResult } from "../main/pullView";
+import type { SyncStatus } from "../main/pullSync";
+import type { CheckLogResult, PostResult, PullViewResult } from "../main/pullView";
 import type { Folder, OpenResult } from "../main/folders";
 import type { GitGraph } from "../main/git";
 import type { IssueKey } from "../main/issueRules";
@@ -172,6 +173,25 @@ const api = {
     /** The end of the log of one of that pull request's checks. */
     checkLog: (agentId: string, checkId: string): Promise<CheckLogResult> =>
       ipcRenderer.invoke("git:checkLog", agentId, checkId),
+    /** Post the user's answer to a thread or comment of that pull request, as them. */
+    reply: (agentId: string, threadId: string, body: string): Promise<PostResult> =>
+      ipcRenderer.invoke("git:reply", agentId, threadId, body),
+    /** Resolve one of its review threads. */
+    resolve: (agentId: string, threadId: string): Promise<PostResult> =>
+      ipcRenderer.invoke("git:resolve", agentId, threadId),
+    /** The branches of the window's folder whose pull requests changed on the host. */
+    onPullsChanged(callback: (branches: string[]) => void): () => void {
+      const listener = (_event: IpcRendererEvent, branches: string[]) => callback(branches);
+      ipcRenderer.on("git:pullsChanged", listener);
+      return () => ipcRenderer.removeListener("git:pullsChanged", listener);
+    },
+    /** Whether the host's rate limit delays those changes (src/main/pullSync.ts). */
+    syncStatus: (): Promise<SyncStatus> => ipcRenderer.invoke("git:syncStatus"),
+    onSyncStatus(callback: (status: SyncStatus) => void): () => void {
+      const listener = (_event: IpcRendererEvent, status: SyncStatus) => callback(status);
+      ipcRenderer.on("git:syncStatus", listener);
+      return () => ipcRenderer.removeListener("git:syncStatus", listener);
+    },
   },
   /** The issues of the window's folder, from every tracker that is on (src/main/trackers.ts). A
    *  thrown error says why not, in words for the user. */

@@ -1,3 +1,4 @@
+import type { RateLimit } from "./rateLimit.js";
 import type {
   Check,
   Comment,
@@ -51,9 +52,15 @@ export interface Forge {
   listReviewThreads(repo: RepoRef, number: number): Promise<ReviewThread[]>;
   replyToThread(repo: RepoRef, number: number, threadId: string, body: string): Promise<Comment>;
   resolveThread(repo: RepoRef, number: number, threadId: string): Promise<void>;
+  /** The comments outside the review threads, reviews' own texts among them, oldest first. */
+  listPlainComments(repo: RepoRef, number: number): Promise<ReviewThread[]>;
+  addPullRequestComment(repo: RepoRef, number: number, body: string): Promise<Comment>;
 
   listChecks(repo: RepoRef, sha: string): Promise<Check[]>;
   getCheckLog(repo: RepoRef, checkId: string): Promise<string>;
+
+  /** The host's rate limit closest to its end, as of the last answers; null when unknown. */
+  rateLimit(): RateLimit | null;
 }
 
 /** Thrown by an adapter for a feature its host does not have. */

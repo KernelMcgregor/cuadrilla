@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import type { Folder } from "../main/folders";
+import type { SyncStatus } from "../main/pullSync";
 import type { ReleaseStatus } from "../main/release";
 import type { ServiceState, ServiceStatus } from "../main/service";
 import type { OpenfleetApi } from "../preload";
@@ -61,10 +62,35 @@ function ServiceBar() {
               <dd data-testid="service-error">{status.error}</dd>
             </>
           )}
+          <SyncNotice />
           <UpdateNotice />
         </dl>
       )}
     </footer>
+  );
+}
+
+/** Pull requests are looked at less often, or not until a time, because the host's rate limit is
+ *  near or reached. Nothing while they are on time. */
+function SyncNotice() {
+  const [sync, setSync] = useState<SyncStatus | null>(null);
+
+  useEffect(() => {
+    const unsubscribe = window.openfleet.git.onSyncStatus(setSync);
+    window.openfleet.git.syncStatus().then((current) => setSync((seen) => seen ?? current));
+    return unsubscribe;
+  }, []);
+
+  if (!sync?.delayed) return null;
+  const time =
+    sync.until === null
+      ? ""
+      : ` until ${new Date(sync.until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+  return (
+    <>
+      <dt>Pull request sync</dt>
+      <dd data-testid="sync-delayed">delayed{time} by the host's rate limit</dd>
+    </>
   );
 }
 

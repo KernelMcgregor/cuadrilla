@@ -3,6 +3,7 @@
 import type { RestEndpointMethodTypes } from "@octokit/rest";
 
 import type {
+  Association,
   Check,
   CheckConclusion,
   CheckStatus,
@@ -17,6 +18,7 @@ import type {
 type Rest = RestEndpointMethodTypes;
 type RawIssue = Rest["issues"]["get"]["response"]["data"];
 type RawComment = Rest["issues"]["getComment"]["response"]["data"];
+type RawReview = Rest["pulls"]["listReviews"]["response"]["data"][number];
 type RawPull = Rest["pulls"]["get"]["response"]["data"];
 type RawPullListItem = Rest["pulls"]["list"]["response"]["data"][number];
 type RawCheckRun = Rest["checks"]["get"]["response"]["data"];
@@ -60,14 +62,51 @@ export function issue(raw: RawIssue): Issue {
   };
 }
 
+/** Owners, members of the owning organization and invited collaborators are inside. A past
+ *  contributor is not: having had a change merged gives no access. */
+const INSIDE = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
+
+function association(raw: string | undefined): { association?: Association } {
+  return raw ? { association: INSIDE.has(raw) ? "collaborator" : "outside" } : {};
+}
+
 export function comment(raw: RawComment): Comment {
   return {
     id: String(raw.id),
     author: user(raw.user),
+    ...association(raw.author_association),
     body: raw.body ?? "",
     createdAt: raw.created_at,
     url: raw.html_url,
   };
+}
+
+const plain = (id: string, of: Comment): ReviewThread => ({
+  id,
+  resolved: false,
+  current: true,
+  plain: true,
+  comments: [of],
+});
+
+export function plainComment(raw: RawComment): ReviewThread {
+  return plain(`comment:${raw.id}`, comment(raw));
+}
+
+/** A review's own text (its line comments are threads); null for one without text, or one its
+ *  author hasn't submitted. */
+export function reviewText(raw: RawReview): ReviewThread | null {
+  if (!raw.body || raw.state === "PENDING") {
+    return null;
+  }
+  return plain(`review:${raw.id}`, {
+    id: String(raw.id),
+    author: user(raw.user),
+    ...association(raw.author_association),
+    body: raw.body,
+    createdAt: raw.submitted_at ?? "",
+    url: raw.html_url,
+  });
 }
 
 export function pullRequest(raw: RawPull | RawPullListItem): PullRequest {
@@ -101,6 +140,8 @@ export interface RawThread {
   path: string;
   line: number | null;
   originalLine: number | null;
+  startLine?: number | null;
+  originalStartLine?: number | null;
   diffSide: "LEFT" | "RIGHT";
   comments: { nodes: RawThreadComment[] };
 }
@@ -111,6 +152,7 @@ export interface RawThreadComment {
   createdAt: string;
   url: string;
   author: { __typename: string; login: string; url: string } | null;
+  authorAssociation?: string;
   originalCommit: { oid: string } | null;
 }
 
@@ -124,11 +166,20 @@ function graphqlUser(raw: RawThreadComment["author"]): User {
 }
 
 export function threadComment(raw: RawThreadComment): Comment {
-  return { id: raw.id, author: graphqlUser(raw.author), body: raw.body, createdAt: raw.createdAt, url: raw.url };
+  return {
+    id: raw.id,
+    author: graphqlUser(raw.author),
+    ...association(raw.authorAssociation),
+    body: raw.body,
+    createdAt: raw.createdAt,
+    url: raw.url,
+  };
 }
 
 export function reviewThread(raw: RawThread, baseSha: string, headSha: string): ReviewThread {
   const line = raw.line ?? raw.originalLine;
+  // The start goes with the line it was read beside: an outdated thread has only the original's.
+  const start = (raw.line === null ? raw.originalStartLine : raw.startLine) ?? null;
   const side = raw.diffSide === "LEFT" ? "oldLine" : "newLine";
   return {
     id: raw.id,
@@ -137,6 +188,7 @@ export function reviewThread(raw: RawThread, baseSha: string, headSha: string): 
     position: {
       path: raw.path,
       ...(line !== null && { [side]: line }),
+      ...(line !== null && start !== null && start < line && { startLine: start }),
       baseSha,
       headSha: raw.comments.nodes[0]?.originalCommit?.oid ?? headSha,
     },

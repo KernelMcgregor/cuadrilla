@@ -1,21 +1,28 @@
 // The Pull request panel's data: the pull or merge request of a task's branch, its diff split by
-// file with each file's review threads under the lines they point at, and its checks, with the
-// log of one read on demand (ADR 0003). As for the Graph panel's overlay (./forge.ts), neither
-// the token nor a host's own error text reaches the renderer.
+// file with each file's review threads under the lines they point at, its other comments, and its
+// checks, with the log of one read on demand (ADR 0003); and the user's own replies, posted as
+// them. As for the Graph panel's overlay (./forge.ts), neither the token nor a host's own error
+// text reaches the renderer.
 
 import {
   type Check,
   type Forge,
-  ForgeAuthError,
   type ForgeKind,
-  ForgeUnsupportedError,
+  type PullRequest,
   type PullRequestState,
   type RepoRef,
   type ReviewThread,
   type User,
 } from "@openfleet/forge";
 
-import { type ChecksState, originOf, type PullDeps, type Remote, summariseChecks } from "./forge";
+import {
+  type ChecksState,
+  hostFailure,
+  originOf,
+  type PullDeps,
+  type Remote,
+  summariseChecks,
+} from "./forge";
 import { type TaskAgent, taskLeadOf } from "./task";
 
 export type FileStatus = "added" | "deleted" | "renamed" | "modified";
@@ -62,12 +69,14 @@ export interface PullView {
   repo: RepoRef;
   pull: PullInfo;
   files: PullFile[];
-  /** Threads on the pull request as a whole (GitLab's general discussions). */
+  /** On the pull request as a whole: its plain comments, then GitLab's general discussions. */
   general: ReviewThread[];
   /** Threads on files that are no longer in the diff. */
   elsewhere: ReviewThread[];
   /** Null when the threads couldn't be read. */
   unresolved: number | null;
+  /** False when the plain comments couldn't be read. */
+  commentsRead: boolean;
   /** Null when the checks couldn't be read. */
   checks: Check[] | null;
   checksState: ChecksState;
@@ -76,6 +85,12 @@ export interface PullView {
 export type PullViewResult =
   | { ok: true; branch: string; view: PullView | null }
   | { ok: false; error: string };
+
+/** The answer to a reply or a resolve. */
+export type PostResult = { ok: true } | { ok: false; error: string };
+
+/** GitHub's own limit on a comment. */
+export const REPLY_LIMIT = 65_536;
 
 export type CheckLogResult = { ok: true; log: string } | { ok: false; error: string };
 
@@ -201,24 +216,36 @@ export function logTail(log: string, limit = LOG_LIMIT): string {
 /** Check ids as the adapters make them: GitHub's `run:` and `status:`, GitLab's `job:`. */
 const CHECK_ID = /^(?:run|status|job):\d+$/;
 
+const NOT_THERE: { ok: false; error: string } = {
+  ok: false,
+  error: "The comment is no longer on this pull request. Refresh and try again.",
+};
+
+/** The newest pull request from the branch, open ones first, or null when it has none. */
+async function pullOf(forge: Forge, { repo }: Remote, branch: string): Promise<PullRequest | null> {
+  const listed = await forge.listPullRequests(repo, {
+    sourceBranch: branch,
+    state: "all",
+    limit: 20,
+  });
+  // A fork's branch isn't the task's, even when it has the same name.
+  const own = listed.filter((pr) => !pr.fromFork && pr.sourceBranch === branch);
+  return own.find((pr) => pr.state === "open") ?? own[0] ?? null;
+}
+
 export class PullViewReader {
   constructor(private readonly deps: PullDeps) {}
 
   /** The newest pull request from the branch, open ones first, or null when it has none. */
   async read(repoPath: string, branch: string): Promise<PullViewResult> {
-    return this.withForge(repoPath, "pull request", async (forge, { kind, host, repo }) => {
-      const listed = await forge.listPullRequests(repo, {
-        sourceBranch: branch,
-        state: "all",
-        limit: 20,
-      });
-      // A fork's branch isn't the task's, even when it has the same name.
-      const own = listed.filter((pr) => !pr.fromFork && pr.sourceBranch === branch);
-      const pr = own.find((p) => p.state === "open") ?? own[0];
-      if (pr === undefined) return { ok: true, branch, view: null };
-      const [diff, threads, checks] = await Promise.all([
+    return this.withForge(repoPath, "read the pull request from", async (forge, remote) => {
+      const { kind, host, repo } = remote;
+      const pr = await pullOf(forge, remote, branch);
+      if (pr === null) return { ok: true, branch, view: null };
+      const [diff, threads, plain, checks] = await Promise.all([
         forge.getPullRequestDiff(repo, pr.number),
         forge.listReviewThreads(repo, pr.number).catch(() => null),
+        forge.listPlainComments(repo, pr.number).catch(() => null),
         forge.listChecks(repo, pr.headSha).catch(() => null),
       ]);
       const placed = placeThreads(splitDiff(diff), threads ?? []);
@@ -241,6 +268,8 @@ export class PullViewReader {
             headSha: pr.headSha,
           },
           ...placed,
+          general: [...(plain ?? []), ...placed.general],
+          commentsRead: plain !== null,
           unresolved: threads === null ? null : threads.filter((t) => !t.resolved).length,
           checks,
           checksState: checks === null ? "unknown" : summariseChecks(checks),
@@ -252,15 +281,52 @@ export class PullViewReader {
   /** The end of a check's log. */
   async checkLog(repoPath: string, checkId: string): Promise<CheckLogResult> {
     if (!CHECK_ID.test(checkId)) return { ok: false, error: `Not a check: ${checkId}` };
-    return this.withForge(repoPath, "log", async (forge, { repo }) => ({
+    return this.withForge(repoPath, "read the log from", async (forge, { repo }) => ({
       ok: true,
       log: logTail(await forge.getCheckLog(repo, checkId)),
     }));
   }
 
-  private async withForge<T extends { ok: true }>(
+  /** Posts the user's answer to a thread of the branch's pull request, or to a plain comment,
+   *  as a new one. The thread is looked for first: an id alone could name any on the host. */
+  async reply(
     repoPath: string,
-    what: string,
+    branch: string,
+    threadId: string,
+    text: string,
+  ): Promise<PostResult> {
+    const body = text.trim();
+    if (body === "") return { ok: false, error: "Write a reply first." };
+    if (body.length > REPLY_LIMIT) return { ok: false, error: "The reply is too long to post." };
+    return this.withForge(repoPath, "post the reply to", async (forge, remote) => {
+      const pr = await pullOf(forge, remote, branch);
+      if (pr === null) return NOT_THERE;
+      const has = (threads: ReviewThread[]) => threads.some((thread) => thread.id === threadId);
+      if (has(await forge.listReviewThreads(remote.repo, pr.number))) {
+        await forge.replyToThread(remote.repo, pr.number, threadId, body);
+      } else if (has(await forge.listPlainComments(remote.repo, pr.number))) {
+        await forge.addPullRequestComment(remote.repo, pr.number, body);
+      } else {
+        return NOT_THERE;
+      }
+      return { ok: true };
+    });
+  }
+
+  /** Resolves a thread of the branch's pull request. */
+  async resolve(repoPath: string, branch: string, threadId: string): Promise<PostResult> {
+    return this.withForge(repoPath, "resolve the thread on", async (forge, remote) => {
+      const pr = await pullOf(forge, remote, branch);
+      const threads = pr === null ? [] : await forge.listReviewThreads(remote.repo, pr.number);
+      if (pr === null || !threads.some((thread) => thread.id === threadId)) return NOT_THERE;
+      await forge.resolveThread(remote.repo, pr.number, threadId);
+      return { ok: true };
+    });
+  }
+
+  private async withForge<T extends { ok: boolean }>(
+    repoPath: string,
+    doing: string,
     work: (forge: Forge, remote: Remote) => Promise<T>,
   ): Promise<T | { ok: false; error: string }> {
     const remote = await originOf(this.deps.run, repoPath);
@@ -268,12 +334,7 @@ export class PullViewReader {
     try {
       return await work(await this.deps.forge(remote.kind, remote.host), remote);
     } catch (error) {
-      // The sign-in error says what to run and carries no token; an unsupported feature names
-      // itself; a host's own error might carry anything.
-      if (error instanceof ForgeAuthError || error instanceof ForgeUnsupportedError) {
-        return { ok: false, error: error.message };
-      }
-      return { ok: false, error: `Couldn't read the ${what} from ${remote.host}.` };
+      return { ok: false, error: hostFailure(error, `Couldn't ${doing} ${remote.host}.`) };
     }
   }
 }

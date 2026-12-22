@@ -2,7 +2,8 @@
 // of the branch it works on, and its branches with how far ahead and behind the base they are
 // and their open pull requests. The graph and the pull requests come from the main process
 // (src/main/git.ts, src/main/forge.ts); both are read again when the project or an agent's
-// branch or status changes, which is when commits land.
+// branch or status changes, which is when commits land, and the pull requests also when one
+// changes on the host (src/main/pullSync.ts).
 
 import { GitLog, type CustomTableRow } from "@tomplum/react-git-log";
 import { useEffect, useMemo, useState } from "react";
@@ -68,6 +69,22 @@ export function GraphPanel() {
       cancelled = true;
     };
   }, [key, projectName]);
+
+  useEffect(() => {
+    if (projectName === null) return;
+    let cancelled = false;
+    const stop = window.openfleet.git.onPullsChanged(() => {
+      window.openfleet.git
+        .pulls(projectName)
+        // What is shown stays when nobody asked and it can't be read.
+        .then((result) => !cancelled && result.ok && setPulls(result))
+        .catch(() => {});
+    });
+    return () => {
+      cancelled = true;
+      stop();
+    };
+  }, [projectName]);
 
   if (state === null) return <p className="placeholder">Waiting for the service…</p>;
   if (project === null) return <p className="placeholder">No projects yet.</p>;

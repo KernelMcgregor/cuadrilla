@@ -1,5 +1,10 @@
-import { ForgeAuthError, type ReviewThread } from "@openfleet/forge";
-import { afterEach, describe, expect, it } from "vitest";
+import {
+  type Forge,
+  ForgeAuthError,
+  ForgeRateLimitError,
+  type ReviewThread,
+} from "@openfleet/forge";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { gitlabBots, type PullDeps } from "../src/main/forge";
 import { logTail, placeThreads, PullViewReader, splitDiff, taskBranch } from "../src/main/pullView";
@@ -181,6 +186,16 @@ describe("PullViewReader on GitHub (recorded responses)", () => {
     expect(result.unresolved).toBe(2);
   });
 
+  it("reads the comments outside the threads, which leave nothing to resolve", async () => {
+    const result = await view("github", "openPull");
+    expect(result.commentsRead).toBe(true);
+    expect(result.general.map((t) => [t.id, t.plain, authors(t)[0][0]])).toEqual([
+      ["comment:501", true, "coderabbitai[bot]"],
+      ["review:601", true, "coderabbitai[bot]"],
+      ["comment:502", true, "visitor"],
+    ]);
+  });
+
   it("reads the checks of the pull request's head", async () => {
     const result = await view("github", "openPull");
     expect(result.checksState).toBe("failed");
@@ -253,8 +268,10 @@ describe("PullViewReader on GitLab (recorded responses)", () => {
     ]);
     // The thread from before the rename sits on the renamed file.
     expect(result.files[2].threads.map((t) => t.comments[0].body)).toEqual(["Why rename this?"]);
-    expect(result.general.map((t) => t.comments[0].body)).toEqual([
-      "Mention the theme setting in the README.",
+    // Its plain note first, then the general discussion, which can be resolved.
+    expect(result.general.map((t) => [t.comments[0].body, t.plain ?? false])).toEqual([
+      ["Looks good overall.", true],
+      ["Mention the theme setting in the README.", false],
     ]);
     expect(result.unresolved).toBe(2);
     expect(result.checksState).toBe("failed");
@@ -264,6 +281,74 @@ describe("PullViewReader on GitLab (recorded responses)", () => {
     expect(await reader("gitlab", "checkLog").checkLog("/repos/my-app", "job:9001")).toEqual({
       ok: true,
       log: "$ pnpm test\nFAIL test/login.test.ts\nERROR: Job failed: exit code 1\n",
+    });
+  });
+});
+
+describe("PullViewReader's replies", () => {
+  const pr = { number: 7, state: "open", fromFork: false, sourceBranch: "feat/a" };
+  const some = (id: string) => ({ id, resolved: false, current: true, comments: [] });
+  const fake = (pulls: unknown[] = [pr]) => ({
+    listPullRequests: vi.fn(async () => pulls),
+    listReviewThreads: vi.fn(async () => [some("T1")]),
+    listPlainComments: vi.fn(async () => [{ ...some("comment:5"), plain: true }]),
+    replyToThread: vi.fn(async () => ({})),
+    addPullRequestComment: vi.fn(async () => ({})),
+    resolveThread: vi.fn(async () => {}),
+  });
+  const on = (forge: object) =>
+    new PullViewReader({
+      run: async () => "git@github.com:my-org/my-app.git",
+      forge: async () => forge as Forge,
+      now: () => 0,
+    });
+  const REPO = { owner: "my-org", name: "my-app" };
+  const GONE = {
+    ok: false,
+    error: "The comment is no longer on this pull request. Refresh and try again.",
+  };
+
+  it("answers a thread on it, and a plain comment with a new one", async () => {
+    const forge = fake();
+    expect(await on(forge).reply("/r", "feat/a", "T1", " Done. ")).toEqual({ ok: true });
+    expect(forge.replyToThread).toHaveBeenCalledWith(REPO, 7, "T1", "Done.");
+    expect(await on(forge).reply("/r", "feat/a", "comment:5", "Yes.")).toEqual({ ok: true });
+    expect(forge.addPullRequestComment).toHaveBeenCalledWith(REPO, 7, "Yes.");
+  });
+
+  it("resolves a thread", async () => {
+    const forge = fake();
+    expect(await on(forge).resolve("/r", "feat/a", "T1")).toEqual({ ok: true });
+    expect(forge.resolveThread).toHaveBeenCalledWith(REPO, 7, "T1");
+  });
+
+  it("posts nothing to a thread that isn't on the branch's own pull request", async () => {
+    const forge = fake();
+    expect(await on(forge).reply("/r", "feat/a", "T9", "Done.")).toEqual(GONE);
+    expect(await on(forge).resolve("/r", "feat/a", "comment:5")).toEqual(GONE);
+    const fork = fake([{ ...pr, fromFork: true }]);
+    expect(await on(fork).reply("/r", "feat/a", "T1", "Done.")).toEqual(GONE);
+    expect(await on(fork).resolve("/r", "feat/a", "T1")).toEqual(GONE);
+    for (const post of [forge.replyToThread, forge.addPullRequestComment, fork.replyToThread]) {
+      expect(post).not.toHaveBeenCalled();
+    }
+    expect(forge.resolveThread).not.toHaveBeenCalled();
+  });
+
+  it("refuses an empty or endless reply, and says when the rate limit is reached", async () => {
+    const forge = fake();
+    expect((await on(forge).reply("/r", "feat/a", "T1", "  \n")).ok).toBe(false);
+    expect((await on(forge).reply("/r", "feat/a", "T1", "x".repeat(70_000))).ok).toBe(false);
+    expect(forge.listPullRequests).not.toHaveBeenCalled();
+    forge.replyToThread.mockRejectedValueOnce(new Error("403 token=secret"));
+    expect(await on(forge).reply("/r", "feat/a", "T1", "Done.")).toEqual({
+      ok: false,
+      error: "Couldn't post the reply to github.com.",
+    });
+    forge.replyToThread.mockRejectedValueOnce(new ForgeRateLimitError("github", 0));
+    expect(await on(forge).reply("/r", "feat/a", "T1", "Done.")).toEqual({
+      ok: false,
+      error: "GitHub's rate limit is reached until 1970-01-01 00:00 UTC.",
     });
   });
 });

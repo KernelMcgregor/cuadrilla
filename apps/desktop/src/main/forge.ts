@@ -8,9 +8,12 @@ import {
   type Forge,
   ForgeAuthError,
   type ForgeKind,
+  ForgeRateLimitError,
+  ForgeUnsupportedError,
   GitHubForge,
   GitLabForge,
   type RepoRef,
+  ResponseCache,
   tokenFromCli,
 } from "@openfleet/forge";
 
@@ -93,6 +96,17 @@ export async function originOf(
   return `${what[0].toUpperCase()}${what.slice(1)} from ${host} aren't supported yet.`;
 }
 
+/** What to say of a failure: a sign-in error says what to run and carries no token, and the
+ *  rate limit and an unsupported feature name themselves; a host's own error might carry
+ *  anything, so it gives the fallback. */
+export function hostFailure(error: unknown, fallback: string): string {
+  return error instanceof ForgeAuthError ||
+    error instanceof ForgeRateLimitError ||
+    error instanceof ForgeUnsupportedError
+    ? error.message
+    : fallback;
+}
+
 const FAILED = new Set(["failure", "cancelled", "timed_out", "action_required"]);
 
 /** One state for a commit's checks: any failure fails, any unfinished check waits. */
@@ -136,6 +150,10 @@ export class ReadCache<T extends { ok: boolean }> {
     this.kept.set(repoPath, { at: now, result });
     return result;
   }
+
+  forget(repoPath: string): void {
+    this.kept.delete(repoPath);
+  }
 }
 
 export class PullReader {
@@ -151,6 +169,11 @@ export class PullReader {
   /** The open pull requests of the repo at this path; a failure comes back as a message. */
   read(repoPath: string): Promise<PullsResult> {
     return this.cache.read(repoPath, () => this.fetch(repoPath));
+  }
+
+  /** Something changed on the host: the next read asks it again. */
+  forget(repoPath: string): void {
+    this.cache.forget(repoPath);
   }
 
   private async fetch(repoPath: string): Promise<PullsResult> {
@@ -183,9 +206,8 @@ export class PullReader {
       });
       return { ok: true, host: remote.host, pulls: summaries };
     } catch (error) {
-      // The sign-in error says what to run and carries no token; a host's own error might.
-      if (error instanceof ForgeAuthError) return { ok: false, error: error.message };
-      return { ok: false, error: `Couldn't read the pull requests from ${remote.host}.` };
+      const fallback = `Couldn't read the pull requests from ${remote.host}.`;
+      return { ok: false, error: hostFailure(error, fallback) };
     }
   }
 }
@@ -201,10 +223,19 @@ export function gitlabBots(env: Record<string, string | undefined>): string[] {
   return [...new Set(["coderabbitai", ...listed])];
 }
 
+/** GitHub's last answers, per host: kept here, since each sign-in makes a new Forge. */
+const responses = new Map<string, ResponseCache>();
+
+function responsesOf(host: string): ResponseCache {
+  const kept = responses.get(host) ?? new ResponseCache();
+  responses.set(host, kept);
+  return kept;
+}
+
 /** A Forge signed in with the user's `gh` or `glab` token for the host. */
 export async function cliForge(kind: ForgeKind, host: string): Promise<Forge> {
   const token = await tokenFromCli(kind, { hostname: host });
-  if (kind === "github") return new GitHubForge({ token });
+  if (kind === "github") return new GitHubForge({ token, responses: responsesOf(host) });
   return new GitLabForge({
     token,
     botUsernames: gitlabBots(process.env),

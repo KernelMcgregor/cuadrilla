@@ -7,12 +7,16 @@ app's main process.
 - `src/types.ts`: the host-neutral shapes screens and agent messages use.
 - `src/forge.ts`: the `Forge` interface each host's adapter implements, and
   `ForgeUnsupportedError` for a feature a host lacks.
+- `src/rateLimit.ts`: how much of a host's rate limit is left (`Forge.rateLimit()`, GitHub only),
+  and `ForgeRateLimitError`, which says when to ask again.
 - `src/auth.ts`: the token from the user's CLI sign-in (`gh auth token`, or glab's stored token).
   It is never logged or put in an error.
 - `src/untrusted.ts`: `asUntrusted` marks host text as data before it reaches an agent.
 
 - `src/github/`: `GitHubForge`, on Octokit. REST for issues, pull requests, diffs, review
-  requests and checks; GraphQL for review threads, whose resolved state REST lacks.
+  requests, plain comments and checks; GraphQL for review threads, whose resolved state REST
+  lacks. Given a `ResponseCache`, each GET carries the last answer's ETag, and an unchanged one
+  doesn't count against the rate limit.
   `GitHubForge.fromCli()` signs in with `gh`.
 
 - `src/gitlab/`: `GitLabForge`, over REST v4 through a small `fetch` client. Merge requests

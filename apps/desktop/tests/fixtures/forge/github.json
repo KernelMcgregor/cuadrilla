@@ -169,7 +169,7 @@
                       "nodes": [
                         {
                           "id": "PRRC_kwDOAAAAAc4AAAAB",
-                          "body": "_⚠️ Potential issue_\n\nPushing onto a shared array changes it for every caller.",
+                          "body": "_⚠️ Potential issue_\n\nPushing onto a shared array changes it for every caller.\n\n```suggestion\nexport const all = [...themes, \"dark\"];\n```",
                           "createdAt": "2026-11-01T09:00:00Z",
                           "url": "https://github.com/my-org/my-app/pull/7#discussion_r1",
                           "author": {
@@ -179,7 +179,8 @@
                           },
                           "originalCommit": {
                             "oid": "3333333333333333333333333333333333333333"
-                          }
+                          },
+                          "authorAssociation": "NONE"
                         },
                         {
                           "id": "PRRC_kwDOAAAAAc4AAAAC",
@@ -193,7 +194,8 @@
                           },
                           "originalCommit": {
                             "oid": "3333333333333333333333333333333333333333"
-                          }
+                          },
+                          "authorAssociation": "MEMBER"
                         }
                       ]
                     }
@@ -220,7 +222,8 @@
                           },
                           "originalCommit": {
                             "oid": "4444444444444444444444444444444444444444"
-                          }
+                          },
+                          "authorAssociation": "OWNER"
                         }
                       ]
                     }
@@ -271,8 +274,13 @@
                           "body": "Mention the theme setting here.",
                           "createdAt": "2026-11-01T10:00:00Z",
                           "url": "https://github.com/my-org/my-app/pull/7#discussion_r4",
-                          "author": null,
-                          "originalCommit": null
+                          "author": {
+                            "__typename": "User",
+                            "login": "dev-one",
+                            "url": "https://github.com/dev-one"
+                          },
+                          "originalCommit": null,
+                          "authorAssociation": "OWNER"
                         }
                       ]
                     }
@@ -353,6 +361,88 @@
           }
         ]
       }
+    },
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/issues/7/comments",
+      "query": {
+        "per_page": "100"
+      },
+      "response": [
+        {
+          "id": 501,
+          "body": "## Walkthrough\n\nAdds a dark theme.",
+          "user": {
+            "login": "coderabbitai[bot]",
+            "type": "Bot",
+            "html_url": "https://github.com/apps/coderabbitai"
+          },
+          "author_association": "NONE",
+          "created_at": "2026-11-01T08:10:00Z",
+          "updated_at": "2026-11-01T08:10:00Z",
+          "html_url": "https://github.com/my-org/my-app/pull/7#issuecomment-501"
+        },
+        {
+          "id": 502,
+          "body": "Could this follow the system theme?",
+          "user": {
+            "login": "visitor",
+            "type": "User",
+            "html_url": "https://github.com/visitor"
+          },
+          "author_association": "NONE",
+          "created_at": "2026-11-03T08:00:00Z",
+          "updated_at": "2026-11-03T08:00:00Z",
+          "html_url": "https://github.com/my-org/my-app/pull/7#issuecomment-502"
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/pulls/7/reviews",
+      "query": {
+        "per_page": "100"
+      },
+      "response": [
+        {
+          "id": 601,
+          "state": "COMMENTED",
+          "body": "**Actionable comments posted: 1**",
+          "user": {
+            "login": "coderabbitai[bot]",
+            "type": "Bot",
+            "html_url": "https://github.com/apps/coderabbitai"
+          },
+          "author_association": "NONE",
+          "submitted_at": "2026-11-02T10:00:00Z",
+          "html_url": "https://github.com/my-org/my-app/pull/7#pullrequestreview-601"
+        },
+        {
+          "id": 602,
+          "state": "APPROVED",
+          "body": "",
+          "user": {
+            "login": "dev-one",
+            "type": "User",
+            "html_url": "https://github.com/dev-one"
+          },
+          "author_association": "OWNER",
+          "submitted_at": "2026-11-02T11:00:00Z",
+          "html_url": "https://github.com/my-org/my-app/pull/7#pullrequestreview-602"
+        },
+        {
+          "id": 603,
+          "state": "PENDING",
+          "body": "Not sent yet",
+          "user": {
+            "login": "dev-two",
+            "type": "User",
+            "html_url": "https://github.com/dev-two"
+          },
+          "author_association": "MEMBER",
+          "html_url": "https://github.com/my-org/my-app/pull/7#pullrequestreview-603"
+        }
+      ]
     }
   ],
   "mergedPull": [
@@ -463,6 +553,22 @@
         "total_count": 0,
         "statuses": []
       }
+    },
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/issues/9/comments",
+      "query": {
+        "per_page": "100"
+      },
+      "response": []
+    },
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/pulls/9/reviews",
+      "query": {
+        "per_page": "100"
+      },
+      "response": []
     }
   ],
   "noPull": [
