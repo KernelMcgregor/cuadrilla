@@ -3,9 +3,11 @@
 // the folder's by default, and only programs installed and signed in), a workflow (Auto: the
 // folder's default) and, in a Git folder, the branch to start from. Send starts a chat with the
 // message (`POST /api/projects/<name>/chats`) and opens it. Below, the folder's open issues that
-// have no chat yet: picking one starts the chat from it, and links the two.
+// have no chat yet: picking one starts the chat from it, and links the two. An issue picked here
+// or in the Issues view may ask for a workflow (Debug for a bug), which is picked if the folder
+// has it.
 
-import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import type { ListedIssue } from "../../main/trackers";
 import { issueLabel } from "../../main/issueRules";
@@ -13,6 +15,7 @@ import { Button, IconButton } from "../design/Button";
 import { Icon } from "../design/Icon";
 import { Menu, type MenuItem } from "../design/Menu";
 import { Dictation } from "../dictation/Dictation";
+import { workflowFor } from "../issues/issues";
 import { withIssue } from "../issues/task";
 import { useDraft } from "../layout/drafts";
 import { useReveal } from "../layout/reveal";
@@ -23,7 +26,7 @@ import { useLiveState } from "../tasks/useLiveState";
 import { asWorkflowList } from "../workflows/workflows";
 import { chatsPath, chatsChanged, problem } from "./api";
 import { folderDefaults, folderProgram, modelLabel, offered, programLabel } from "./models";
-import { openNewChat, useNewChat } from "./newChatStore";
+import { type NewChatShown, openNewChat, useNewChat } from "./newChatStore";
 
 /** How many issue cards are offered. */
 export const CARDS = 3;
@@ -44,7 +47,8 @@ export function NewChat({
   onManageWorkflows(): void;
 }) {
   const { state, running, starts } = useLiveState();
-  const issue = useNewChat()?.issue ?? null;
+  const shown = useNewChat();
+  const issue = shown?.issue ?? null;
   const reveal = useReveal();
   const [text, setText] = useDraft("new-chat", "");
   const [attachments, setAttachments] = useDraft<Attachment[]>("new-chat:attached", []);
@@ -99,6 +103,16 @@ export function NewChat({
       current = false;
     };
   }, [name, starts]);
+
+  // The workflow the issue asks for, once, when the folder has it; your own pick stays after.
+  const applied = useRef<NewChatShown | null>(null);
+  useEffect(() => {
+    const asked = shown?.workflow ?? null;
+    if (shown === null || asked === null || applied.current === shown) return;
+    if (!workflows.some((each) => each.name === asked)) return;
+    applied.current = shown;
+    setWorkflow(asked);
+  }, [shown, workflows]);
 
   // The folder's own branches, the base first.
   useEffect(() => {
@@ -365,7 +379,7 @@ export function NewChat({
               type="button"
               className="issue-card"
               aria-pressed={issue?.source === each.source && issue.key === each.key}
-              onClick={() => openNewChat(each)}
+              onClick={() => openNewChat(each, workflowFor(each))}
             >
               <span className="issue-card-key">
                 {[issueLabel(each.key), each.labels[0]].filter(Boolean).join(" · ")}

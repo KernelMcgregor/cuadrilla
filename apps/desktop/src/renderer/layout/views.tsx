@@ -4,6 +4,7 @@
 
 import type { ReactNode } from "react";
 
+import type { ListedIssue } from "../../main/trackers";
 import type { IconName } from "../design/Icon";
 import { ChatPanel } from "../chat/ChatPanel";
 import { GraphPanel } from "../graph/GraphPanel";
@@ -37,9 +38,15 @@ export interface Opened {
   memory?: Extract<Target, { kind: "memory" }>;
 }
 
-export const TOOLS: Record<ToolId, (opened: Opened) => ReactNode> = {
+/** What a view may ask of the window. */
+export interface ViewActions {
+  /** Opens New chat in the Chats view, from the issue. */
+  startChat(issue: ListedIssue, workflow: string | null): void;
+}
+
+export const TOOLS: Record<ToolId, (opened: Opened, actions: ViewActions) => ReactNode> = {
   source: () => <GraphPanel />,
-  issues: () => <IssuesPanel />,
+  issues: (_opened, { startChat }) => <IssuesPanel onStartChat={startChat} />,
   memory: ({ memory }) => <MemoryPanel show={memory} />,
   workflows: ({ workflow }) => <WorkflowsPanel show={workflow} />,
   usage: () => <LedgerPanel />,

@@ -9,6 +9,7 @@ import { flushSync } from "react-dom";
 
 import type { Folder } from "../../main/folders";
 import type { PreviewTab } from "../../main/previews";
+import type { ListedIssue } from "../../main/trackers";
 import { ChatList } from "../chats/ChatList";
 import { NewChat } from "../chats/NewChat";
 import { closeNewChat, openNewChat, useNewChat } from "../chats/newChatStore";
@@ -46,7 +47,7 @@ import { RevealContext } from "./reveal";
 import { Splitter } from "./Splitter";
 import { TopBar } from "./TopBar";
 import { useSavedLayout } from "./useSavedLayout";
-import { TABS, TOOLS, VIEWS, type Opened, type ToolId } from "./views";
+import { TABS, TOOLS, VIEWS, type Opened, type ToolId, type ViewActions } from "./views";
 
 /** Views that stay as they were left, filters and unsaved edits included, once opened. */
 const KEPT: readonly ToolId[] = ["issues", "memory", "workflows", "usage"];
@@ -71,11 +72,11 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
   const tabs = TAB_IDS.filter(
     (id) => applies.includes(id) || (id !== "file" && layout?.added.includes(id)),
   );
-  const newChat = () => {
-    openNewChat();
+  const newChat = (issue: ListedIssue | null = null, workflow: string | null = null) => {
+    openNewChat(issue, workflow);
     update((current) => showView(current, "chats"));
   };
-  useNewChatKey(newChat);
+  useNewChatKey(() => newChat());
 
   function openTarget(target: Target) {
     switch (target.kind) {
@@ -102,7 +103,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
     action: { kind: "command", run },
   });
   const commands = (): Item[] => [
-    ...(running && state !== null ? [command("New chat…", "add", newChat)] : []),
+    ...(running && state !== null ? [command("New chat…", "add", () => newChat())] : []),
     ...VIEW_IDS.map((id) =>
       command(`Go to ${VIEWS[id].title}`, VIEWS[id].icon, () =>
         update((current) => showView(current, id)),
@@ -158,7 +159,12 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
                     onResize={(px) => update((current) => resize(current, px))}
                   />
                 )}
-                <Tools layout={layout} state={state} opened={opened} />
+                <Tools
+                  layout={layout}
+                  state={state}
+                  opened={opened}
+                  actions={{ startChat: newChat }}
+                />
                 {beside !== null && (
                   <Beside
                     key={`${beside.kind}:${beside.kind === "chat" ? beside.id : targetTitle(beside)}`}
@@ -371,10 +377,12 @@ function Tools({
   layout,
   state,
   opened,
+  actions,
 }: {
   layout: Layout;
   state: LiveState | null;
   opened: Opened;
+  actions: ViewActions;
 }) {
   const [kept, setKept] = useState<readonly ToolId[]>([]);
   const view = layout.view === "chats" ? null : layout.view;
@@ -392,7 +400,7 @@ function Tools({
           {id === "source" && withoutGit(state) ? (
             <p className="placeholder">This folder has no Git, so it has no branches to show.</p>
           ) : (
-            TOOLS[id](opened)
+            TOOLS[id](opened, actions)
           )}
         </div>
       </main>
