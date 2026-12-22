@@ -926,6 +926,8 @@ convenient from scripts:
   `{"error": "…"}`.
 - `POST /api/agents` takes `"workflow": "<name>"` for a new lead, as `spawn --workflow`; an
   unknown one is a 400 with `{"error": "…"}`.
+- `POST /api/agents` with `"role": "lead"`, `"worktree": true` and no `"name"` starts a task whose
+  chat is titled from the first line of its `task`.
 - `POST /api/agents/<id>/compact` with `{"instructions": "..."}`.
 - `GET /api/cost?by=project|day|agent|model|role&since=YYYY-MM-DD&until=YYYY-MM-DD&project=<name>`:
   the cost report (with `days`, every local day of the range, and `series`, the spend per day

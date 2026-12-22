@@ -9,6 +9,12 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
+- The desktop app's sidebar lists the folder's chats: Working, Waiting on you, In review and
+  Done, each with one line of what is happening. A chat's menu marks it done (⌘D), moves it back
+  to working, snoozes, renames, archives and deletes it; the snoozed and archived chats are at
+  the foot. The tree of agents is folded under them. A task started without a name is titled from
+  its first line ([apps/desktop](apps/desktop/README.md#the-chat-list)).
+
 - Roles as files in `.agents/roles/`, in a project or in `~/.agents/roles/` for all of them: a
   name, a description, the program, model and tools, the files the role may change, and its
   instructions. A project's Claude Code subagents in `.claude/agents/` are roles too, so one named

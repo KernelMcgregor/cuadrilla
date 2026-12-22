@@ -310,7 +310,6 @@ body {
   overflow: auto;
 }
 
-.sidebar > h2,
 .main > h2 {
   margin: 0;
   padding: var(--space-4) var(--space-5);
@@ -371,18 +370,116 @@ body {
   overflow: auto;
 }
 
-/* The Tasks panel: each project's agents as a tree. */
+/* The chats of the folder, by state, and what is snoozed and archived at the foot. */
+.chats {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-5) var(--space-4);
+}
+
+.chats .new-chat {
+  justify-content: flex-start;
+  font-weight: var(--weight-strong);
+}
+
+.chats .placeholder,
+.chats .stale,
+.chats .error {
+  margin: 0;
+}
+
+.chats .stale {
+  color: var(--waiting);
+}
+
+.chats .error {
+  color: var(--failed);
+}
+
+.chats[data-stale="true"] .ui-list {
+  opacity: 0.6;
+}
+
+.chat-group h3 {
+  margin: 0 0 var(--space-2);
+  padding: 0 var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.chats .ui-list-item .error {
+  grid-column: 1 / -1;
+  padding: 0 var(--space-4) var(--space-3);
+}
+
+.chats .ui-list-detail [data-state="waiting"] {
+  color: var(--waiting);
+}
+
+/* The menu's button shows with the pointer or the focus on its row. */
+.chats .ui-list-item .ui-icon-button {
+  opacity: 0;
+}
+
+.chats .ui-list-item:hover .ui-icon-button,
+.chats .ui-list-item:focus-within .ui-icon-button {
+  opacity: 1;
+}
+
+.chat-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: auto;
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-3);
+}
+
+.chat-dialog {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.chat-dialog p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.chat-dialog-name {
+  font-weight: var(--weight-strong);
+}
+
+.chat-dialog .buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-4);
+}
+
+.chat-dialog .error {
+  color: var(--failed);
+}
+
+/* The agent tree, under the chats. */
+.sidebar-agents {
+  flex: none;
+  border-top: 1px solid var(--line);
+}
+
+.sidebar-agents > h2 {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+}
+
 .tasks {
   margin: var(--space-4);
 }
 
-.tasks-bar {
-  display: flex;
-  justify-content: flex-end;
-  margin: 0 0 var(--space-4);
-}
-
-/* A modal dialog over the whole window, such as New task. */
+/* A modal dialog over the whole window, such as New chat. */
 .new-task {
   display: grid;
   gap: var(--space-4);

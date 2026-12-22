@@ -30,8 +30,10 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 from .. import __version__, config, roles
+from ..core.chats import title_of
 from ..models import Agent, RunStatus
 from ..service import (
+    LEAD_ROLE,
     ORCHESTRATOR_ID,
     ConfirmAgents,
     NeedsConfirmation,
@@ -404,15 +406,21 @@ def remove_project(orch: Orchestrator, request: Request, body: dict) -> dict[str
 
 
 def spawn_agent(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    project, task = required(body, "project"), required(body, "task")
+    name = optional(body, "name")
+    role, worktree = optional(body, "role") or "worker", optional(body, "worktree")
+    # A task's lead without a name is a chat like start_chat's: titled from its message.
+    title = title_of(task) if role == LEAD_ROLE and worktree and not name else None
     agent, run = orch.spawn(
-        required(body, "project"),
-        required(body, "task"),
-        name=optional(body, "name"),
-        role=optional(body, "role") or "worker",
+        project,
+        task,
+        name=name,
+        title=title,
+        role=role,
         provider=optional(body, "provider"),
         model=optional(body, "model"),
         effort=optional(body, "effort"),
-        worktree=optional(body, "worktree"),
+        worktree=worktree,
         share_with=optional(body, "share_with"),
         base=optional(body, "base"),
         after=optional(body, "after"),

@@ -4,17 +4,11 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { asChats } from "../chat/record";
+import { readChats } from "../chats/api";
+import { stateOf } from "../chats/list";
 import { asEntries, memoryPath } from "../memory/memory";
 import { asWorkflowList } from "../workflows/workflows";
 import type { Item } from "./search";
-
-const STATES: Record<string, string> = {
-  working: "Working",
-  waiting: "Waiting on you",
-  in_review: "In review",
-  done: "Done",
-};
 
 interface Read {
   items: Item[];
@@ -24,15 +18,15 @@ interface Read {
 const get = (path: string) => window.openfleet.agentd.call("GET", path);
 
 async function chats(project: string): Promise<Read> {
-  const found = asChats(await get(`/api/projects/${encodeURIComponent(project)}/chats`)) ?? [];
+  const found = await readChats(project);
   return {
-    items: found.map(({ id, title, state }) => ({
-      key: `chat:${id}`,
+    items: found.map((chat) => ({
+      key: `chat:${chat.id}`,
       group: "Chats",
       icon: "chats",
-      title,
-      detail: STATES[state] ?? state,
-      action: { kind: "chat", id, title },
+      title: chat.title,
+      detail: stateOf(chat).label,
+      action: { kind: "chat", id: chat.id, title: chat.title },
     })),
   };
 }

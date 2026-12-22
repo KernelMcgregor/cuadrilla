@@ -43,7 +43,7 @@ function setup(state: LiveState = TWO, from?: FromIssue) {
     git: { ...noGit(), assignIssue },
   };
   render(<NewTaskDialog state={state} starts={0} onClose={onClose} from={from} />);
-  const dialog = screen.getByRole("dialog", { name: "New task" });
+  const dialog = screen.getByRole("dialog", { name: from ? "New task" : "New chat" });
   return { call, assignIssue, onClose, dialog, user: userEvent.setup() };
 }
 

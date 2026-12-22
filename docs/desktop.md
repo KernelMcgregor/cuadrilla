@@ -7,7 +7,7 @@ This page is about the dashboard of the Python service. The Electron app in `app
 separate: its window shows one folder, with a top bar (folder, branch, commits to push, the ⌘K
 command palette, Inbox), a
 left bar (Chats, Source control, Issues, Memory, Workflows, Usage, and Settings), a sidebar with
-the tasks, the tabs, and a status bar. Its
+the chats, the tabs, and a status bar. Its
 [README](../apps/desktop/README.md#the-layout) describes the layout.
 
 - [Installing the extras](#installing-the-extras)

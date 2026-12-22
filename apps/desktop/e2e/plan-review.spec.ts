@@ -1,5 +1,5 @@
 // A full plan review, against the test suite's fake Claude CLI (services/agentd/tests/fakecli):
-// a lead started from New task plans first (the default workflow's plan gate), its plan waits
+// a lead started from New chat plans first (the default workflow's plan gate), its plan waits
 // in the Inbox, and the Plan review tab sends it back with an inline comment. The lead plans
 // again (the comment holds the fake's PLAN word), the earlier version is one click away, and
 // Approve starts the lead on the plan.
@@ -10,7 +10,7 @@ import { delimiter, join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { fakeClaude, freePort, launch, openFolder, repo } from "./helpers";
+import { agentTree, fakeClaude, freePort, launch, openFolder, repo, startChat } from "./helpers";
 
 test("reviews a plan: an inline comment, keep planning, a second version, approve", async () => {
   // A cold service start (up to a minute) and three turns of the fake CLI.
@@ -32,13 +32,9 @@ test("reviews a plan: an inline comment, keep planning, a second version, approv
 
     await openFolder(app, page, path);
 
-    const tasks = page.getByRole("region", { name: "Tasks" });
+    const tasks = await agentTree(page);
     await expect(tasks.getByRole("region", { name: "my-app" })).toBeVisible({ timeout: 15_000 });
-    await tasks.getByRole("button", { name: "New task" }).click();
-    const dialog = page.getByRole("dialog", { name: "New task" });
-    await dialog.getByLabel("Task").fill("PLAN fix the login redirect");
-    await dialog.getByRole("button", { name: "Start task" }).click();
-    await expect(dialog).toBeHidden();
+    await startChat(page, "PLAN fix the login redirect");
 
     // The plan waits in the Inbox, saying who asks and what happens meanwhile.
     await page.getByRole("button", { name: "Inbox 1" }).click({ timeout: 60_000 });

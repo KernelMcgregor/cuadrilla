@@ -17,7 +17,7 @@ import { PullPanel } from "../src/renderer/pr/PullPanel";
 import { ChatPanel } from "../src/renderer/chat/ChatPanel";
 import { selectAgent } from "../src/renderer/session/selection";
 import { SkillsPanel } from "../src/renderer/skills/SkillsPanel";
-import { TasksPanel } from "../src/renderer/tasks/TasksPanel";
+import { ChatList } from "../src/renderer/chats/ChatList";
 import { WorkflowsPanel } from "../src/renderer/workflows/WorkflowsPanel";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
@@ -203,11 +203,13 @@ describe("while the service runs", () => {
     expect(reads("/api/memory")).toBe(1);
   });
 
-  it("New task: offers the workflows again after a restart", async () => {
+  it("New chat: offers the workflows again after a restart", async () => {
+    render(<ChatList />);
+    const button = await screen.findByRole("button", { name: "New chat" });
+    await screen.findByRole("list", { name: "In review" });
     // The service has just stopped; its status does not say so yet.
     call.mockRejectedValueOnce(new Error("agentd is not reachable"));
-    render(<TasksPanel />);
-    await userEvent.setup().click(await screen.findByRole("button", { name: "New task" }));
+    await userEvent.setup().click(button);
     const workflow = within(screen.getByRole("dialog")).getByLabelText("Workflow");
     expect(within(workflow).queryByRole("option", { name: "fast" })).toBeNull();
     await turn("restarting");

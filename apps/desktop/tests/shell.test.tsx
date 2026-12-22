@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -91,7 +91,7 @@ const shownTab = () => screen.getByRole("tabpanel").getAttribute("aria-label");
 const view = (name: string) => screen.getByRole("button", { name });
 
 describe("the window", () => {
-  it("has the folder on top, the views on the left, the tasks and the tabs", async () => {
+  it("has the folder on top, the views on the left, the chats and the tabs", async () => {
     await renderApp();
     expect(window.openfleet.layout.load).toHaveBeenCalledWith(MY_APP.path);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("my-app");
@@ -107,7 +107,7 @@ describe("the window", () => {
       "Settings",
     ]);
     expect(view("Chats").getAttribute("aria-current")).toBe("page");
-    expect(screen.getByRole("region", { name: "Tasks" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Chats" })).toBeTruthy();
     // No worktree has a launch config: no preview.
     expect(tabs()).toEqual(["Chat", "Terminal", "Plan review", "Pull request"]);
     expect(shownTab()).toBe("Chat");
@@ -134,7 +134,7 @@ describe("the window", () => {
       await userEvent.click(view(name));
       expect(screen.getByRole("main", { name })).toBeTruthy();
       expect(view(name).getAttribute("aria-current")).toBe("page");
-      expect(screen.queryByRole("region", { name: "Tasks" })).toBeNull();
+      expect(screen.queryByRole("region", { name: "Chats" })).toBeNull();
       expect(screen.queryByRole("tab", { name: "Chat" })).toBeNull();
       await userEvent.click(view("Chats"));
       expect(screen.queryByRole("main", { name })).toBeNull();
@@ -152,6 +152,18 @@ describe("the window", () => {
     expect(screen.getByRole("main", { name: "Memory" })).toBe(memory);
   });
 
+  it("folds the agent tree under the chats, and keeps it as you left it", async () => {
+    current = live([agent("lead-1a2b", { name: "fix-login" })]);
+    await renderApp();
+    const fold = () => within(screen.getByRole("region", { name: "Agents" }));
+    expect(fold().queryByRole("list")).toBeNull();
+    await userEvent.click(fold().getByRole("button", { name: "Agents" }));
+    expect(await fold().findByRole("listitem", { name: "fix-login" })).toBeTruthy();
+    await userEvent.click(view("Usage"));
+    await userEvent.click(view("Chats"));
+    expect(await fold().findByRole("listitem", { name: "fix-login" })).toBeTruthy();
+  });
+
   it("resizes the sidebar with the arrow keys on its splitter", async () => {
     await renderApp();
     const splitter = screen.getByRole("separator", { name: "Resize the sidebar" });
@@ -159,7 +171,7 @@ describe("the window", () => {
     await userEvent.keyboard("{ArrowRight}{ArrowRight}{ArrowLeft}");
     const width = DEFAULT_LAYOUT.sidebar + 16;
     expect(splitter.getAttribute("aria-valuenow")).toBe(String(width));
-    expect(screen.getByRole("region", { name: "Tasks" }).style.width).toBe(`${width}px`);
+    expect(screen.getByRole("region", { name: "Chats" }).style.width).toBe(`${width}px`);
     await waitFor(() => expect(saved.at(-1)?.layout.sidebar).toBe(width));
   });
 

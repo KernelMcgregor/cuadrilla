@@ -193,6 +193,23 @@ describe("Menu", () => {
     await userEvent.click(screen.getByRole("menuitem", { name: "Stop" }));
     expect(run).toHaveBeenCalledOnce();
     expect(screen.queryByRole("menu")).toBeNull();
+    expect(focused()).toBe(opener);
+  });
+
+  it("closes on a click outside, and shows an item's shortcut and danger", async () => {
+    const look = { keys: "⌘D", danger: true };
+    render(
+      <>
+        <Menu label="Actions" items={[["Delete", () => {}, undefined, look]]} />
+        <button type="button">Elsewhere</button>
+      </>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Actions" }));
+    const item = screen.getByRole("menuitem", { name: "Delete" });
+    expect(item.textContent).toBe("Delete⌘D");
+    expect(item.dataset.danger).toBe("true");
+    await userEvent.click(screen.getByRole("button", { name: "Elsewhere" }));
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 });
 

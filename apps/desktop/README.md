@@ -171,10 +171,10 @@ The window has fixed parts ([ADR 0013](../../docs/adr/0013-folder-window-chat-ta
   against the branch's upstream; a branch without one shows no number.
 - **Left bar:** the views (Chats, Source control, Issues, Memory, Workflows, Usage), and
   Settings at the bottom.
-- **Sidebar and tabs**, in Chats: the tasks, then Chat, Team, Terminal, Preview, Plan review
-  and Pull request. Team shows only when the open chat has more than one agent, Preview when the
-  folder runs an app, Pull request with Git. A
-  file opened from the command palette has a tab of its own until you close it.
+- **Sidebar and tabs**, in Chats: the [chats](#the-chat-list) and their agents, then Chat, Team,
+  Terminal, Preview, Plan review and Pull request. Team shows only when the open chat has more
+  than one agent, Preview when the folder runs an app, Pull request with Git. A file opened from
+  the command palette has a tab of its own until you close it.
 - **Status bar:** the service (its address on hover), how many agents are working, notices, and
   the version.
 
@@ -247,11 +247,54 @@ A change shows at once in every window. The main process keeps it for all folder
 `<ORCH_HOME>/desktop/appearance/`, as it keeps the layouts; a missing or damaged file gives the
 defaults.
 
-## The Tasks panel
+## The chat list
 
-The Tasks panel (`src/renderer/tasks/`) shows the folder's agents as a tree that follows the
-live state. An agent sits under the agent that started it; one whose parent is elsewhere (the
-orchestrator, an archived agent) is at the top. Archived agents are not shown.
+The sidebar of Chats (`src/renderer/chats/`) lists the folder's chats by state: Working, Waiting
+on you, In review and Done ([ADR 0015](../../docs/adr/0015-reviewed-design.md)). The service owns
+the states (`GET /api/projects/<name>/chats`, [docs/usage.md](../../docs/usage.md)); the list
+shows them, and is read again with each live state, after each change made here and when the
+window comes to the front. A row has:
+
+- a dot in its state's colour (hollow for Done), the title, and when the chat last changed;
+- one line of what is happening: who works and how many steps of their checklists are done ("core
+  working · 3 of 5 steps"), the question or plan that waits on you, or how the chat got to In
+  review or Done.
+
+A click opens the chat in the [Chat tab](#the-chat-tab). The `⋯` button of a row, or a right-click
+on it, has what applies to the chat:
+
+- **Mark done** (⌘D for the open chat): while its agents work, you pick between stopping them
+  and letting them finish first. A chat that waits for your answer needs the answer first.
+- **Back to working:** for a chat in review or done.
+- **Snooze for a week**, **Snooze until…** a day, and **End snooze**.
+- **Rename…**
+- **Archive:** hides the chat and keeps everything. It asks first when work is not merged.
+- **Delete…:** says what goes (the record, the worktrees and local branches) and asks first.
+  Nothing on a remote is touched.
+
+At the foot, **Snoozed** and **Archive** open the chats that are out of the list, with how many
+they are. An archived chat can be restored, renamed or deleted; it still opens in the Chat tab.
+
+## New chat
+
+**New chat** starts a task: a lead agent in a worktree of its own, branched from the base
+branch. The chat is titled from the task's first line. The dialog has these fields:
+
+- **Project:** the window's folder ([Opening a folder](#opening-a-folder)).
+- **Task:** what to do, in your own words, or the issue it starts from (Assign to agent in the
+  [Issues panel](#the-issues-panel)).
+- **Workflow:** **Project default** runs the workflow named in the repo's
+  `.agents/config.yaml`, or the built-in `default` when the repo names none. You can also pick
+  any other workflow the project can run.
+- **Base branch:** starts at the project's own, and follows the project you pick until you
+  edit it.
+
+## The agent tree
+
+**Agents**, folded under the chats until you open it (`src/renderer/tasks/`), shows the folder's
+agents as a tree that follows the live state. An agent sits under the agent that started it; one
+whose parent is elsewhere (the orchestrator, an archived agent) is at the top. Archived agents are
+not shown.
 
 - **Status dot:** running, waiting, done, failed or stopped. An agent shows as idle when its own
   turn ended well but its agents still work.
@@ -265,18 +308,6 @@ model and effort, opens its terminal, or takes it over. An empty model or effort
 the default. To archive an agent with
 unmerged work, you confirm first. While the service is not running, the tree is dimmed: it may
 be out of date.
-
-**New task** starts a task: a lead agent in a worktree of its own, branched from the base
-branch. The dialog has these fields:
-
-- **Project:** the window's folder ([Opening a folder](#opening-a-folder)).
-- **Task:** what to do, in your own words, or the issue it starts from (Assign to agent in the
-  [Issues panel](#the-issues-panel)).
-- **Workflow:** **Project default** runs the workflow named in the repo's
-  `.agents/config.yaml`, or the built-in `default` when the repo names none. You can also pick
-  any other workflow the project can run.
-- **Base branch:** starts at the project's own, and follows the project you pick until you
-  edit it.
 
 ## The Chat tab
 
@@ -353,7 +384,7 @@ seconds.
 
 ## Dictation
 
-The composer and the New task dialog have a microphone button
+The composer and the New chat dialog have a microphone button
 ([ADR 0009](../../docs/adr/0009-dictation.md)). Tap it to start and again to stop, or hold it
 while you talk. The words go after what the box holds and follow what you say; the box is
 read-only, and can't be sent, until the dictation ends.
@@ -386,7 +417,7 @@ To check it by hand, in a development run with a temporary home:
 - [ ] Tap, speak, tap: the words appear while you talk, after the text already there.
 - [ ] Hold, speak, release: the same, and it stops on release.
 - [ ] While dictating, ⌘↩ and **Send now** do nothing; after it ends they send the words.
-- [ ] A project or agent name is spelled as in the Tasks panel.
+- [ ] A project or agent name is spelled as in the agent tree.
 - [ ] A wrong key gives an error with **Dictation settings**; **Forget key** asks for one again.
 - [ ] On macOS, a refused microphone gives an error that says where to allow it.
 - [ ] Right-click the button, choose **On this machine**: without whisper.cpp it says to install
@@ -591,7 +622,7 @@ over a Linear team whose key is `T`.
 The Pull request panel (`src/renderer/pr/`) shows the pull or merge request of the selected
 agent's task: the one from the task's branch (the agent's own, or its lead's for an agent that
 shares the lead's worktree), open first, else the latest merged or closed one. Select an agent
-from the Tasks panel or a badge on the graph.
+from the agent tree or a badge on the graph.
 
 - **Header:** its number, title and state (open, draft, merged, closed), its branches, author
   and count of unresolved review threads.
@@ -852,7 +883,7 @@ drawn over the panel, so a tab keeps its page while another tab or view is in fr
   elsewhere. It has no preload and no Node, and every permission it asks for (camera,
   location, notifications…) is refused. A page's new window opens as a tab of the same
   worktree.
-- The page is drawn above the window's own content, so while a menu or the New task dialog is
+- The page is drawn above the window's own content, so while a menu or the New chat dialog is
   open, the preview steps aside.
 - **The drawer** under the page shows the active tab's **Console** (each message's level,
   source and line, from the page's `console-message`) and **Network** (each request's method,
@@ -931,13 +962,13 @@ set and checks that it refuses.
 
 `e2e/tasks.spec.ts` runs a task end to end. It puts a `claude` first on `PATH` that runs the
 test suite's fake CLI (`services/agentd/tests/fakecli`), so no real Claude runs. It then
-registers a temporary repo, starts a task from the New task dialog, and watches the lead go from
-running to done in the tree.
+registers a temporary repo, starts a task from the New chat dialog, and watches the lead go from
+running to done in the tree. Then it renames the chat, marks it done, archives it and restores it.
 
 `e2e/appearance.spec.ts` picks a theme, an accent and a text size, and checks that they are
 still there after a reload.
 
-`e2e/plan-review.spec.ts` reviews a plan with the same fake CLI. A lead started from New task
+`e2e/plan-review.spec.ts` reviews a plan with the same fake CLI. A lead started from New chat
 plans first, and the test comments on a line of its plan and sends it back with Keep planning.
 The lead submits a second version, the test shows the first one again, and Approve starts the
 lead on the plan.

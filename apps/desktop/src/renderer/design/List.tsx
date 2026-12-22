@@ -16,6 +16,8 @@ export function ListRow({
   leading,
   meta,
   selected = false,
+  actions,
+  below,
   ...rest
 }: Omit<ComponentProps<"button">, "title" | "children" | "className"> & {
   title: string;
@@ -25,9 +27,13 @@ export function ListRow({
   /** At the end of the row, such as a time. */
   meta?: ReactNode;
   selected?: boolean;
+  /** Beside the row, such as its Menu. */
+  actions?: ReactNode;
+  /** Under the row, such as what went wrong with it. */
+  below?: ReactNode;
 }) {
   return (
-    <li>
+    <li className="ui-list-item">
       <button
         type="button"
         {...rest}
@@ -44,6 +50,8 @@ export function ListRow({
         </span>
         {meta !== undefined && <span className="ui-list-meta">{meta}</span>}
       </button>
+      {actions}
+      {below}
     </li>
   );
 }

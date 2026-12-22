@@ -257,6 +257,12 @@
   list-style: none;
 }
 
+.ui-list-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
 .ui-list-row {
   display: flex;
   align-items: baseline;
@@ -350,6 +356,16 @@
 .ui-menu-item:hover:enabled,
 .ui-menu-item:focus-visible {
   background: var(--surface-hover);
+}
+
+.ui-menu-item[data-danger="true"] {
+  color: var(--failed);
+}
+
+.ui-menu-keys {
+  margin-left: auto;
+  padding-left: var(--space-5);
+  color: var(--text-muted);
 }
 
 .ui-menu-check {

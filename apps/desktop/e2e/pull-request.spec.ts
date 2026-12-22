@@ -10,7 +10,7 @@ import { delimiter, join, resolve } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { fakeClaude, freePort, launch, openFolder, repo } from "./helpers";
+import { agentTree, fakeClaude, freePort, launch, openFolder, repo, startChat } from "./helpers";
 
 const RECORDED = resolve(__dirname, "../tests/fixtures/forge/github.json");
 
@@ -61,18 +61,13 @@ test("shows a task's pull request and sends its review threads to its agents", a
     await openFolder(app, page, path);
 
     // The lead's first turn starts a worker that owns src/.
-    const tasks = page.getByRole("region", { name: "Tasks" });
+    const tasks = await agentTree(page);
     await expect(tasks.getByRole("region", { name: "my-app" })).toBeVisible({ timeout: 15_000 });
-    await tasks.getByRole("button", { name: "New task" }).click();
-    const dialog = page.getByRole("dialog", { name: "New task" });
-    await dialog
-      .getByLabel("Task")
-      .fill(
-        'CALL spawn_agent {"task": "theme work", "name": "theme", "owned_paths": "src/"}\n' +
-          "build the dark theme",
-      );
-    await dialog.getByRole("button", { name: "Start task" }).click();
-    await expect(dialog).toBeHidden();
+    await startChat(
+      page,
+      'CALL spawn_agent {"task": "theme work", "name": "theme", "owned_paths": "src/"}\n' +
+        "build the dark theme",
+    );
 
     let agents: AgentRow[] = [];
     await expect
@@ -87,6 +82,8 @@ test("shows a task's pull request and sends its review threads to its agents", a
         { timeout: 60_000 },
       )
       .toEqual(["src/"]);
+    // The app's live state follows the service's within a second or so.
+    await expect(tasks.getByRole("listitem", { name: "theme" })).toBeVisible({ timeout: 15_000 });
     const lead = agents.find((a) => a.role === "lead")!;
     expect(lead.branch).toBeTruthy();
 

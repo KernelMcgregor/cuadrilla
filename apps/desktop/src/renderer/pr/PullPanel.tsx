@@ -95,7 +95,7 @@ export function PullPanel() {
       )}
       {agentId === null ? (
         <p className="placeholder">
-          Open an agent's session from the Tasks panel to see its task's pull request.
+          Open a chat to see its pull request.
         </p>
       ) : reviewing && lead !== null ? (
         // Keyed by the lead: selecting another agent of the same review keeps the edits.

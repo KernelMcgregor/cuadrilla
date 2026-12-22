@@ -273,7 +273,7 @@ describe("commands", () => {
     await open();
     await userEvent.type(box(), ">");
     expect(options()).toEqual([
-      "New task…",
+      "New chat…",
       "Go to Chats",
       "Go to Source control",
       "Go to Issues",
@@ -311,8 +311,8 @@ describe("commands", () => {
     await userEvent.keyboard("{Escape}");
     expect(document.activeElement).toBe(usage);
     await userEvent.keyboard("{Control>}k{/Control}");
-    await userEvent.type(box(), ">new task{Enter}");
-    expect(screen.getByRole("dialog", { name: "New task" })).toBeTruthy();
+    await userEvent.type(box(), ">new chat{Enter}");
+    expect(screen.getByRole("dialog", { name: "New chat" })).toBeTruthy();
   });
 });
 
