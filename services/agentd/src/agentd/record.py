@@ -20,7 +20,7 @@ from collections import Counter
 from dataclasses import asdict, dataclass, replace
 from typing import Any
 
-from . import config
+from . import config, step_runs
 from .models import COMPACT, NOTIFICATION, Agent, FileEdit, Run, RunStatus, ToolCall
 from .redact import redact, redact_diff
 from .store import Store, chat_of, now
@@ -171,7 +171,7 @@ def _add_message(conn: sqlite3.Connection, run: Run, kind: str, sender: str | No
     """What started the run, once: the owner's message, another agent's, or a notification."""
     if _has(conn, run.id, MESSAGE, TEAM, NOTICE):
         return
-    if kind == NOTIFICATION:
+    if kind == NOTIFICATION or step_runs.is_own(conn, run.id):  # a workflow's, core/steps.py
         _add(conn, run.agent_id, NOTICE, SYSTEM, run.prompt, run_id=run.id)
     elif sender and _wakes(conn, run.prompt):
         return

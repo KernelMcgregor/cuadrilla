@@ -27,6 +27,15 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
   chat and opens it; ⌘N opens New chat. `POST /api/projects/<name>/chats` takes a `branch`
   ([apps/desktop](apps/desktop/README.md#new-chat)).
 
+- A new chat runs a workflow with steps, one agent step at a time: each step's lead starts in a
+  new session, earlier steps hand over through files in the task folder, a step gives its result
+  with the `step_result` tool, and a branch on a result skips ahead. The run keeps the workflow
+  it started with and goes on at the right step after a crash or a sleep. A turn cut short is
+  retried once; a cap on turns, minutes or cost, or a second failure, puts the chat in Waiting
+  on you with Retry and Stop. Gates, loops, parallel steps, sub-agents, rules and endings that
+  merge or open a pull request are refused when the chat starts, until they are built
+  ([workflows.md](docs/workflows.md#running)).
+
 - The desktop app's sidebar lists the folder's chats: Working, Waiting on you, In review and
   Done, each with one line of what is happening. A chat's menu marks it done (⌘D), moves it back
   to working, snoozes, renames, archives and deletes it; the snoozed and archived chats are at
@@ -68,8 +77,8 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 - Workflow files can have steps: agent steps with sub-agents, gates, loops, parallel steps,
   branches and an end that merges, opens a pull request, writes a report or does nothing, with
   conditions on rules and on each step's declared results. A file with steps is checked and shown
-  by `cuadrilla workflow show`; running one comes next, and until then a lead refuses it. Files
-  without steps work as before, as one step. `.agents/config.yaml` can name the project's `base`
+  by `cuadrilla workflow show`; a new chat runs its agent steps (above). Files without steps
+  work as before, as one step. `.agents/config.yaml` can name the project's `base`
   branch and its `checks` ([workflows.md](docs/workflows.md#workflows-with-steps)).
 
 - Memory learned from your corrections: when you correct an agent the same way twice in a project

@@ -8,7 +8,7 @@ import contextlib
 from pathlib import Path
 from typing import Any
 
-from . import app_open, board, decisions, desktop, git, messages, plans, providers
+from . import app_open, board, decisions, desktop, git, messages, plans, providers, step_runs
 from . import workflows as workflow_files
 from .core import (
     access,
@@ -28,6 +28,7 @@ from .core import (
     memories,
     reads,
     skill_list,
+    steps,
     takeover,
     upgrade,
     views,
@@ -225,6 +226,19 @@ class Orchestrator:
         number = asked.earlier[0].decision
         return decisions.get(self.store, number) if number is not None else None
 
+    def give_step_result(self, agent_id: str, result: str) -> dict[str, Any]:
+        """Record the result the agent gives as its chat's current step's lead (the
+        step_result tool; core/steps.py)."""
+        try:
+            return steps.give_result(self.store, self.agent(agent_id), result)
+        except steps.StepError as exc:
+            raise OrchestratorError(str(exc)) from None
+
+    def step_results(self, agent_id: str) -> list[str]:
+        """The results the agent's current step declares; [] when it leads none."""
+        agent = self.store.get_agent(agent_id)
+        return steps.results_of(self.store, agent) if agent else []
+
     def ask_owner(
         self, agent_id: str, questions: Any, for_message: int | None = None
     ) -> decisions.Asked:
@@ -320,6 +334,15 @@ class Orchestrator:
 
             def prepare(decision: decisions.Decision, agent: Agent, given: Any) -> Any:
                 return memories.prepare(self, decision, agent, given)
+
+        elif asked is not None and asked.kind == step_runs.KIND:
+            if isinstance(answer, list):  # the command line gives a list of answers
+                if len(answer) != 1:
+                    raise OrchestratorError("a step's question takes one answer")
+                answer = answer[0]
+
+            def prepare(decision: decisions.Decision, agent: Agent, given: Any) -> Any:
+                return steps.prepare(self.store, decision, agent, given)
 
         elif asked is not None and asked.kind == plans.KIND:
             if isinstance(answer, list):  # the command line gives a list of answers

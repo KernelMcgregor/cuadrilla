@@ -60,6 +60,8 @@ LEAD_EXTRA_CHARS.update(MESSAGING_CHARS)
 # listing, not off what is new: the budget above still limits what every agent pays.
 LEAD_DROPPED_CHARS = 560 + 712
 ISSUE_STATUS_CHARS = 412
+STEP_RESULT_CHARS = 359  # step_result, as listed: only to a step's lead, while its step
+# declares results (#412)
 LEAD_BASE_CHARS = MASTER_LISTING_CHARS - LEAD_DROPPED_CHARS
 
 
@@ -148,12 +150,17 @@ def test_the_tool_listing_costs_a_lead_only_its_budget(
     assert chars(seen) <= LEAD_BASE_CHARS + lead_extra + extra
     if not extra:
         assert chars(seen) == LEAD_BASE_CHARS + lead_extra
-        assert removed == [*mcp_server.ORCHESTRATOR_TOOLS, "set_issue_status"]
+        assert removed == [
+            *mcp_server.ORCHESTRATOR_TOOLS, mcp_server.STEP_TOOL, "set_issue_status",
+        ]  # fmt: skip
         # Listed only to a lead of the desktop app's service, on top of its budget.
         (status,) = [tool for tool in listing() if tool["name"] == "set_issue_status"]
         assert len(json.dumps(status)) <= ISSUE_STATUS_CHARS
+        # Listed only to the lead of a workflow step that declares results.
+        (result,) = [tool for tool in listing() if tool["name"] == mcp_server.STEP_TOOL]
+        assert len(json.dumps(result)) <= STEP_RESULT_CHARS
     else:
-        assert removed == ["set_issue_status"]
+        assert removed == [mcp_server.STEP_TOOL, "set_issue_status"]
         only = [tool for tool in seen if tool["name"] in mcp_server.ORCHESTRATOR_TOOLS]
         text = sum(len(t["description"]) + len(json.dumps(t["inputSchema"])) for t in only)
         listed = [tool for tool in only if tool["name"] in ("dispatch_board", "remove_project")]
