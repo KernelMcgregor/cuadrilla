@@ -87,6 +87,7 @@ import fakecli
 
 from agentd.models import Agent, Event, Usage
 from agentd.providers import kit
+from agentd.providers.agy import AgyProvider
 from agentd.providers.base import NOTIFICATION_RESULT, Invocation, RunContext
 from agentd.providers.claude import ClaudeProvider, loadout_flags, stream_json_prompt
 from agentd.providers.codex import CodexProvider
@@ -379,3 +380,19 @@ def cursor_runs(scratch) -> list[dict]:
 def gemini_runs(scratch) -> list[dict]:
     """What FakeGemini's CLI saw, one entry per launch (fake-gemini.jsonl)."""
     return fakecli.runs(scratch, "gemini")
+
+
+class FakeAgy(AgyProvider):
+    """Antigravity CLI's provider with the fake CLI (fakecli, its agy dialect) in place of
+    `agy`."""
+
+    def models(self) -> list[str]:
+        return ["fake-agy-model"]
+
+    def invocation(self, ctx: RunContext) -> Invocation:
+        return fakecli.launch(super().invocation(ctx), "agy", ctx.scratch)
+
+
+def agy_runs(scratch) -> list[dict]:
+    """What FakeAgy's CLI saw, one entry per launch (fake-agy.jsonl)."""
+    return fakecli.runs(scratch, "agy")

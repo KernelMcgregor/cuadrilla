@@ -15,6 +15,14 @@ session files older than 30 days by default (its `cleanupPeriodDays` setting).
 - **More programs through the same interface.** Cursor's `agent` CLI and Google's `gemini` CLI
   become providers: both have a headless mode with streamed JSON events and resume by session.
   Cursor's can be turned off by a team admin; the provider reports that.
+- **Antigravity CLI for personal Google accounts** (amended 2026-12-22, #390). Since 18 June 2026
+  Gemini CLI serves only Gemini Code Assist licences and paid Gemini API and Vertex AI keys; free,
+  Google AI Pro and Ultra accounts use Antigravity CLI, `agy`. It becomes a provider beside
+  `gemini`: its headless mode streams JSON events in and out (`--input-format stream-json
+  --output-format stream-json`) and resumes by conversation (`--conversation <id>`). It takes MCP
+  servers only from the user's or the worktree's files, so its agents run without the `orch`
+  server until a way to give it one per turn is found: they answer their task but cannot message
+  other agents or start sub-agents.
 - **Models from OpenCode.** DeepSeek, Grok and the other providers OpenCode reaches (through
   models.dev), local models too, are used through the OpenCode provider. The service lists the
   models connected there.
