@@ -34,10 +34,10 @@ test("keeps the theme, the accent and the text size", async () => {
       });
     const dark = { backgroundColor: "rgb(26, 26, 29)", fontSize: "15px" };
     expect(await look()).toEqual(dark);
-    // The code font is in the app, not the network or the system.
-    expect(
-      await page.evaluate(async () => (await document.fonts.load('13px "JetBrains Mono"')).length),
-    ).toBe(1);
+    // The code font is in the app, and loaded before a terminal can measure it.
+    expect(await page.evaluate(() => [...document.fonts].map((font) => font.status))).toEqual([
+      "loaded",
+    ]);
 
     await page.reload();
     await expect(page.getByTestId("shell")).toBeVisible({ timeout: 60_000 });

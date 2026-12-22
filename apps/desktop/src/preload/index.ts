@@ -1,7 +1,8 @@
-// What the UI may ask of the main process: the service's status and its changes, a newer
-// release, the window's folder and opening one, the layout saved for a repo, the appearance, agentd's routes, live state and an agent's new events, the agents'
-// terminals, a project's graph, pull requests and issues, assigning an issue, a task's pull
-// request, dictation, and the browser preview's tabs.
+// What the UI may ask of the main process: the service's status and its changes, a newer release,
+// the window's folder and opening one, the layout saved for a repo, the appearance, agentd's
+// routes, live state and an agent's new events, the agents' terminals, a project's graph, pull
+// requests and issues, assigning an issue, a task's pull request, dictation, and the browser
+// preview's tabs.
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 

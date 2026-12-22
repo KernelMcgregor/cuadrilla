@@ -65,12 +65,19 @@ function show(next: Appearance) {
   for (const listener of listeners) listener();
 }
 
+/** The code font comes with the app but loads on first use, and a terminal measures its cells once,
+ *  when it opens: with the font not there yet, it would keep the fallback's widths. */
+async function loadCodeFont() {
+  await document.fonts?.load('1em "JetBrains Mono"').catch(() => []);
+}
+
 /** Shows the saved appearance, and follows the changes other windows make. Call it once, and
  *  render when it is done. One that can't be read is the default: the app must still open. */
 export async function startAppearance() {
   const api = window.openfleet.appearance;
   api.onChanged((stored) => show(parseAppearance(stored)));
-  show(parseAppearance(await api.load().catch(() => null)));
+  const [stored] = await Promise.all([api.load().catch(() => null), loadCodeFont()]);
+  show(parseAppearance(stored));
 }
 
 export function changeAppearance(change: Partial<Appearance>) {
