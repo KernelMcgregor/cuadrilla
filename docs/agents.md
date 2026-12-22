@@ -447,7 +447,7 @@ issues (`.agents/issues/`), with `set_issue_status`. The trackers are the deskto
 app started the service.
 
 - **Which issue:** the one the chat is linked to, such as the one it was started from with
-  Assign to agent; or the one the lead names, `12` for GitHub, `ENG-12` for Linear or `T-12` for
+  Start a chat in the Issues view; or the one the lead names, `12` for GitHub, `ENG-12` for Linear or `T-12` for
   a local issue.
 - **Whether it may:** you decide per source. Local issues are allowed from the start; GitHub and
   Linear are not until you allow them, since others see the change. A refusal tells the lead why.

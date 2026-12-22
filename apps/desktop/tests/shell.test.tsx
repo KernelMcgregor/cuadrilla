@@ -7,7 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RELEASES, type ReleaseStatus } from "../src/main/release";
 import type { SyncStatus } from "../src/main/pullSync";
 import type { ServiceStatus } from "../src/main/service";
+import type { ListedIssue } from "../src/main/trackers";
 import { App } from "../src/renderer/App";
+import { closeNewChat } from "../src/renderer/chats/newChatStore";
 import { DEFAULT_LAYOUT, type Layout } from "../src/renderer/layout/model";
 import { selectAgent } from "../src/renderer/session/selection";
 import type { LiveState } from "../src/renderer/tasks/state";
@@ -150,6 +152,41 @@ describe("the window", () => {
     expect(memory.hidden).toBe(true);
     await userEvent.click(view("Memory"));
     expect(screen.getByRole("main", { name: "Memory" })).toBe(memory);
+  });
+
+  it("starts a chat from an issue of the Issues view in New chat, with the issue attached", async () => {
+    current = live([]);
+    const login: ListedIssue = {
+      key: "12",
+      title: "Login fails",
+      body: "",
+      state: "open",
+      status: null,
+      labels: [],
+      assignees: [],
+      milestone: null,
+      parent: null,
+      subIssues: null,
+      createdAt: "2026-12-01T00:00:00Z",
+      updatedAt: "2026-12-01T00:00:00Z",
+      url: null,
+      source: "github",
+      pending: false,
+    };
+    window.openfleet.issues = {
+      state: async () => ({ sources: [], issues: [login], links: [], problem: null }),
+      onChange: () => () => {},
+    } as unknown as typeof window.openfleet.issues;
+    await renderApp();
+    await userEvent.click(view("Issues"));
+    await userEvent.click(await screen.findByRole("button", { name: "#12 Login fails" }));
+    await userEvent.click(screen.getByRole("button", { name: "Start a chat for this issue" }));
+    expect(view("Chats").getAttribute("aria-current")).toBe("page");
+    const main = screen.getByRole("main", { name: "New chat" });
+    expect(within(main).getByRole("list", { name: "Attachments" }).textContent).toContain(
+      "#12 Login fails",
+    );
+    act(() => closeNewChat());
   });
 
   it("folds the agent tree under the chats, and keeps it as you left it", async () => {

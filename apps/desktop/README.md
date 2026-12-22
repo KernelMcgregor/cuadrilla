@@ -43,7 +43,7 @@ Electron's main process supervises the service (`src/main/service.ts`):
 | `ORCH_HOME` | `~/.orchestrator` (packaged app only) | The service's home, passed to a service the app starts |
 | `OPENFLEET_SERVICE_PORT` | `8787` (packaged app only) | The service's port on 127.0.0.1 |
 | `OPENFLEET_GITLAB_BOTS` | none | GitLab usernames, comma-separated, whose comments are a bot's ([Pull request panel](#the-pull-request-panel)) |
-| `LINEAR_API_KEY` | none | A Linear personal API key, for a project whose issues come from a Linear team ([Issues from Linear](#issues-from-linear)) |
+| `LINEAR_API_KEY` | none | A Linear personal API key, used when the app keeps none ([Issue trackers](#issue-trackers)) |
 | `OPENFLEET_UPDATE_CHECK` | on (packaged app only) | `off`: no check for a newer release at launch ([Updates](#updates)) |
 
 The UI gets the service's status from the main process over Electron's IPC (`src/preload`).
@@ -319,10 +319,10 @@ wrote stays until you send it.
 - **Branch from** (in a Git folder): the local branch the chat's worktrees start from, the
   project's base branch first. The agents' own `orch/` branches are not offered.
 - **Issue cards** under the composer: the three open issues changed last that no chat works on
-  yet, from the folder's [issue sources](#the-issues-panel). Pick one to start from it, with or
+  yet, from the folder's [issue sources](#issue-trackers). Pick one to start from it, with or
   without words of your own. Its title and body go into the message as untrusted data, and the
-  chat is linked to the issue. Assign to agent in the Issues panel still opens its own dialog,
-  which checks the issue first.
+  chat is linked to the issue. A bug starts on the **Debug** workflow when the folder has it, as
+  from the [Issues view](#the-issues-view).
 
 **Folder**, in Settings (`settings/FolderSettings.tsx`), sets the folder's defaults: the program
 its chats run on (the project's default provider, `POST /api/projects/<name>/provider`), and
@@ -540,85 +540,34 @@ last graph stays, with the error above it. The graph is read again when the proj
 when an agent's branch or status changes, which is when commits land. Its reads take no
 optional locks (`GIT_OPTIONAL_LOCKS=0`), so they never hold up an agent's commit.
 
-## The Issues panel
+## The Issues view
 
-The Issues panel (`src/renderer/issues/`) lists a project's open issues, grouped by milestone or
-by label. An issue with several labels shows under each of them. With more than one project, a
-picker chooses which one.
+The Issues view (`src/renderer/issues/`) is one list of the folder's issues from every source the
+app keeps ([Issue trackers](#issue-trackers)): GitHub, Linear and the folder's own issues. Each
+row is marked **GitHub**, **Linear** or **Local**, with its key, status and labels, how many of
+its sub-issues are closed, and **Chat** when a chat works on it. The issue changed last comes
+first, and the list is read again whenever a tracker changes.
 
-- **Filters:**
-  - **Assigned to me:** the issues assigned to the user you are signed in as.
-  - **Agent-ready:** the issues an agent may take. Such an issue has no task yet, no `epic` or
-    `needs owner` label, and no open issue blocking it.
-  - **Not blocked:** the issues no open issue is known to block.
-- **Blockers:** an issue blocked by open issues names them. On GitHub these come from the
-  issue's dependencies. On GitLab they come from its "is blocked by" links.
-- **Task, branch and pull request:** an issue's task is the lead named `issue-<N>`. Its badge
-  shows the task's status, and a click on it shows its chat. The task's branch is
-  shown next to it, with that branch's open pull request and a dot for its checks.
+- **Show:** **Open**, **With a chat** (open or closed), or **Closed**.
+- **Sources:** a tick per source shows or hides its issues, with how many it has and why it can't
+  be read when it can't. **Read the issues again** asks every source now.
+- **Connect Linear…** (while Linear is off): the team's key (the `ENG` of `ENG-123`) and a
+  personal API key turn Linear on for the folder. A key already kept needn't be given again.
 
-The issues come from the host and sign-in that the Graph panel uses (`src/main/issues.ts`), or
-from a Linear team ([Issues from Linear](#issues-from-linear)). Up to 100 open issues are read,
-at most once a minute per project. They are read again when the project or its issue source
-changes, or when an agent's branch or status changes. Listing the issues never reads their
-bodies.
+Picking an issue shows its detail: its source, state, status, milestone and assignees, its labels
+and its description, as text.
 
-### Issues from Linear
-
-A project can take its issues from a Linear team instead of its repo's host. Linear is only
-read: Assign to agent writes nothing there (ADR 0003).
-
-1. **Create a personal API key** in Linear's settings, under Security & access.
-2. **Set `LINEAR_API_KEY`** in the environment the app starts from. The app reads it from its
-   own environment, so an app started from the Dock or Finder needs it set for the whole login
-   session (on macOS, `launchctl setenv LINEAR_API_KEY <key>`, then start the app again).
-3. **Pick the team** in the Issues panel: set **Issues from** to **Linear**, enter the team's
-   key (the `ENG` of `ENG-123`) and click **Use team**. The choice is kept per repo, under the
-   service's home in `desktop/issue-sources/`. **Repo host** switches back.
-
-With a Linear team:
-
-- The issues go by their identifiers, such as `ENG-123`. An issue's task is the lead named
-  `issue-ENG-123`, and its pull request is still the one on the repo's host from the task's
-  branch.
-- **Assigned to me** means assigned to the key's user. Milestones are the issues' project
-  milestones, and blockers are the open issues with a "blocks" relation to them.
-- **Assign to agent** checks the same rules. When the task starts, the issue gets no label and
-  no comment, and the lead's task says so.
-
-### Assign to agent
-
-An issue with no task has an **Assign to agent** button.
-
-1. **The issue is read again.** New task then opens in the issue's project with these fields:
-   - **Base branch:** the project's own.
-   - **Workflow:** Project default.
-   - **Task:** names the issue and tells the lead to follow the repo's rules for issues (its
-     `work-an-issue` skill, when it has one). The issue's title and body follow inside an
-     `<untrusted-data source="issue #N">` block (spec principle 11). The body can't close that
-     block early, and an issue URL that could carry Markdown is left out.
-
-   You can edit any of these fields before you start.
-2. **Start reads the issue once more and checks the repo's rules** (`src/main/assign.ts`). It
-   refuses, and says why, if the issue:
-   - is an `epic`;
-   - has `needs owner`;
-   - is blocked by an open issue;
-   - or if its blockers can't be read.
-
-   An issue the dialog already knows is refused can't be started at all.
-3. **Otherwise the task starts.** Its lead is named `issue-<N>`. On the repo's host, the issue
-   gets the label `status: agent working` and a comment that names the task and its branch, and
-   the lead posts its own plan on the issue. If the label or the comment fails, the task keeps
-   running and the panel says what failed. A Linear issue gets neither.
+- **Start a chat for this issue** opens [New chat](#new-chat) with the issue attached. A bug (a
+  label with the word `bug`) starts on the **Debug** workflow when the folder has it; the program,
+  model and workflow can be changed there before you send. The chat is linked to the issue.
+- **Open chat** opens the chat last linked to it, when it has one.
 
 ## Issue trackers
 
-Beside the Issues panel's own reading above, the app keeps every tracker of an open folder in
-step (`src/main/trackers.ts`, ADR 0015), for the coming Issues view
-([#368](https://github.com/KernelMcgregor/cuadrilla/issues/368)) and board
-([#406](https://github.com/KernelMcgregor/cuadrilla/issues/406)). No screen shows them yet: the
-renderer reaches them through `window.openfleet.issues`.
+The app keeps every tracker of an open folder in step (`src/main/trackers.ts`, ADR 0015), for
+the [Issues view](#the-issues-view), New chat's issue cards and the coming board
+([#406](https://github.com/KernelMcgregor/cuadrilla/issues/406)). The renderer reaches them
+through `window.openfleet.issues`.
 
 - **GitHub:** the repo's issues when `origin` is on github.com, with your `gh` sign-in. An issue's
   status is open or closed, or its value of a single-select field of a linked GitHub Project. A

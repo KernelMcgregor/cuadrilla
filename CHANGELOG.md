@@ -9,6 +9,14 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
+- The desktop app's Issues view lists the folder's issues from GitHub, Linear and its own
+  `.agents/issues/` in one list, each marked with its source: Open, With a chat or Closed, and a
+  tick per source. An issue's detail has **Start a chat for this issue**, which opens New chat
+  with the issue attached (on the Debug workflow for a bug), and **Open chat** once it has one.
+  **Connect Linear…** turns Linear on with a team and an API key. This replaces the Issues
+  panel's single source and its Assign to agent
+  ([apps/desktop](apps/desktop/README.md#the-issues-view)).
+
 - New chat in the desktop app picks the program, model and effort the chat runs on. Each
   starts as the folder's, and only programs installed and signed in are offered. Settings has a
   **Folder** section for the folder's program, and its chats' model and effort

@@ -1,83 +1,60 @@
-// The Issues panel's rows: each open issue with its task and that task's pull request, and the
-// filters and groups the panel shows them in. An issue's task is the lead named `issue-<N>`,
-// which Assign to agent starts; its branch is the task's, and its pull request the one from
-// that branch.
+// The Issues view's rows (ADR 0015): the issues of every source the folder's trackers keep, each
+// with the chats linked to it, the newest change first; and the filters they are shown through.
 
-import type { PullSummary } from "../../main/forge";
-import type { IssueSummary } from "../../main/issues";
-import { STOP_LABELS } from "../../main/issueRules";
-import { taskName } from "../../main/task";
-import type { AgentView } from "../tasks/state";
+import type { TrackerKind } from "@openfleet/forge";
+
+import type { IssueLink, ListedIssue } from "../../main/trackers";
 
 export interface IssueRow {
-  issue: IssueSummary;
-  task: AgentView | null;
-  pull: PullSummary | null;
+  issue: ListedIssue;
+  /** The chats (their leads) that work on it, the last linked last. */
+  chats: string[];
 }
 
-export interface Filters {
-  /** Assigned to the signed-in user. */
-  mine: boolean;
-  ready: boolean;
-  /** Not known to be blocked by an open issue. */
-  unblocked: boolean;
+/** Which issues show: the open ones, the ones with a chat whatever their state, the closed ones. */
+export type Show = "open" | "chat" | "closed";
+
+export const SHOWS: readonly (readonly [Show, string])[] = [
+  ["open", "Open"],
+  ["chat", "With a chat"],
+  ["closed", "Closed"],
+];
+
+export const SOURCE_NAMES: Record<TrackerKind, string> = {
+  github: "GitHub",
+  linear: "Linear",
+  local: "Local",
+};
+
+/** One issue among every source's: the same key may be in two. */
+export const issueId = (issue: { source: TrackerKind; key: string }): string =>
+  `${issue.source}:${issue.key}`;
+
+export function rowsOf(issues: ListedIssue[], links: IssueLink[]): IssueRow[] {
+  return issues
+    .map((issue) => {
+      // A Linear issue lists its GitHub twin in `also`: a chat linked to either works on it.
+      const ids = new Set([issue, ...(issue.also ?? [])].map(issueId));
+      const chats = links.filter((link) => ids.has(issueId(link))).map((link) => link.chat);
+      return { issue, chats: [...new Set(chats)] };
+    })
+    .sort((a, b) => b.issue.updatedAt.localeCompare(a.issue.updatedAt));
 }
 
-export type GroupBy = "milestone" | "label";
-
-export interface Group {
-  name: string;
-  rows: IssueRow[];
-}
-
-export function rowsOf(
-  issues: IssueSummary[],
-  agents: AgentView[],
-  pulls: PullSummary[],
+/** The rows to show, leaving out the sources whose tick is off. */
+export function filterRows(
+  rows: IssueRow[],
+  show: Show,
+  hidden: readonly TrackerKind[],
 ): IssueRow[] {
-  return issues.map((issue) => {
-    // The newest, when an issue was assigned more than once.
-    const task =
-      agents.findLast((a) => a.parent_id === null && a.name === taskName(issue.key)) ?? null;
-    const pull =
-      task?.branch != null ? (pulls.find((p) => p.branch === task.branch) ?? null) : null;
-    return { issue, task, pull };
-  });
-}
-
-/** An agent may take it: no task yet, no stop label, and no open blocker (known). */
-export function isAgentReady({ issue, task }: IssueRow): boolean {
-  return (
-    task === null &&
-    issue.blockedBy !== null &&
-    issue.blockedBy.length === 0 &&
-    !issue.labels.some((label) => STOP_LABELS.includes(label))
-  );
-}
-
-export function filterRows(rows: IssueRow[], filters: Filters, me: string | null): IssueRow[] {
   return rows.filter(
-    (row) =>
-      (!filters.mine || (me !== null && row.issue.assignees.includes(me))) &&
-      (!filters.ready || isAgentReady(row)) &&
-      (!filters.unblocked || !row.issue.blockedBy?.length),
+    ({ issue, chats }) =>
+      !hidden.includes(issue.source) &&
+      (show === "chat" ? chats.length > 0 : issue.state === show),
   );
 }
 
-/** Groups in name order, the issues with no milestone or no label last. An issue shows under
- *  each of its labels. */
-export function groupRows(rows: IssueRow[], by: GroupBy): Group[] {
-  const groups = new Map<string, IssueRow[]>();
-  const none: IssueRow[] = [];
-  for (const row of rows) {
-    const names = by === "milestone" ? [row.issue.milestone ?? ""] : row.issue.labels;
-    const kept = names.filter((name) => name !== "");
-    if (kept.length === 0) none.push(row);
-    for (const name of kept) groups.set(name, [...(groups.get(name) ?? []), row]);
-  }
-  const named = [...groups]
-    .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
-    .map(([name, grouped]) => ({ name, rows: grouped }));
-  const rest = by === "milestone" ? "No milestone" : "No label";
-  return none.length > 0 ? [...named, { name: rest, rows: none }] : named;
-}
+/** The workflow a chat for the issue starts with: Debug for a bug, else the folder's own (null).
+ *  New chat drops a workflow the folder can't run. */
+export const workflowFor = (issue: ListedIssue): string | null =>
+  issue.labels.some((label) => /\bbug\b/i.test(label)) ? "debug" : null;
