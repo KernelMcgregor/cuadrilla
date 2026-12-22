@@ -261,6 +261,12 @@ describe("the window", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     act(() => fromMenu());
     expect(screen.getByRole("dialog", { name: "Settings" })).toBeTruthy();
+    // Not over another dialog, from the menu either.
+    await userEvent.keyboard("{Escape}");
+    await userEvent.keyboard("{Control>}k{/Control}");
+    act(() => fromMenu());
+    expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Command palette" })).toBeTruthy();
   });
 
   it("goes from Settings' Workflows to the Workflows view", async () => {

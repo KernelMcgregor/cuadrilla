@@ -227,16 +227,20 @@ function useNewChatKey(open: () => void) {
   });
 }
 
-/** ⌘, opens Settings, whether the page hears it or the menu does. Not over another dialog. */
+/** ⌘, opens Settings, whether the page hears it or the menu does. Not over another dialog,
+ *  which may hold something half written; over Settings, it stays as it is. */
 function useSettingsKey(open: () => void) {
   useEffect(() => {
+    const openUnlessCovered = () => {
+      if (document.querySelector('[aria-modal="true"]') === null) open();
+    };
     const fromKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || !isSettingsKey(event)) return;
       event.preventDefault();
-      if (document.querySelector('[aria-modal="true"]') === null) open();
+      openUnlessCovered();
     };
     window.addEventListener("keydown", fromKey);
-    const stopMenu = window.openfleet.folder.onSettings(open);
+    const stopMenu = window.openfleet.folder.onSettings(openUnlessCovered);
     return () => {
       window.removeEventListener("keydown", fromKey);
       stopMenu();
