@@ -9,6 +9,12 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
+- Settings in the desktop app opens with ⌘, (Ctrl+, elsewhere) and from the app menu, and has
+  the sections of the reviewed design that hold something today: Appearance, Agents and
+  models, Skills, Workflows, and Usage and limits, where the weekly limit is set. Each says
+  whether it holds your settings or the folder's
+  ([apps/desktop](apps/desktop/README.md#settings)).
+
 - The desktop app's Issues view lists the folder's issues from GitHub, Linear and its own
   `.agents/issues/` in one list, each marked with its source: Open, With a chat or Closed, and a
   tick per source. An issue's detail has **Start a chat for this issue**, which opens New chat
@@ -22,8 +28,8 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
   review) wait there too, with their result one click away, and the top bar's count adds them.
 
 - New chat in the desktop app picks the program, model and effort the chat runs on. Each
-  starts as the folder's, and only programs installed and signed in are offered. Settings has a
-  **Folder** section for the folder's program, and its chats' model and effort
+  starts as the folder's, and only programs installed and signed in are offered. Settings has an
+  **Agents and models** section for the folder's program, and its chats' model and effort
   ([apps/desktop](apps/desktop/README.md#new-chat)).
 
 - The desktop app's Terminal, Preview, Plan review and Pull request tabs are the open chat's:

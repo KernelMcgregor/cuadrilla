@@ -179,9 +179,8 @@ The window has fixed parts ([ADR 0013](../../docs/adr/0013-folder-window-chat-ta
   the version.
 
 The other views fill the main area with the panel that was built for them: Source control the
-Graph panel, Usage the Token ledger, and Issues, Memory and Workflows their own. Settings is a
-window over the app with three sections: Appearance, [Folder](#new-chat) and Skills. The later
-M8 issues give each view its own design.
+Graph panel, Usage the Token ledger, and Issues, Memory and Workflows their own. The later M8
+issues give each view its own design. [Settings](#settings) is a window over the app.
 
 A message you have not sent and an answer half written in the Inbox stay while you look
 elsewhere (`layout/drafts.ts`), until the window closes. Issues, Memory, Workflows and Usage stay
@@ -254,6 +253,22 @@ The colours, fonts, type sizes, spacing, radii and icons live in one folder,
   refuses a colour, font, type size or radius set anywhere else, and checks that the text and
   meaning colours keep a contrast of 4.5:1 on every surface.
 
+### Settings
+
+Settings (`src/renderer/settings/`) opens from the gear at the foot of the left bar, with ⌘,
+(Ctrl+, elsewhere) or **Settings…** in the app menu (the File menu elsewhere), or a "Settings:"
+command of the palette. Its sections are on the left; each says whose settings it holds, yours
+in every window or the folder's, and everything is saved as you go.
+
+- **Appearance:** [below](#appearance).
+- **Agents and models:** the folder's program, model and effort ([New chat](#new-chat)).
+- **Skills:** the [Skills panel](#the-skills-panel).
+- **Workflows:** what a workflow is, and **Open Workflows**, which closes Settings and shows the
+  Workflows view.
+- **Usage and limits:** the weekly limit in USD, with this week's spend against it
+  (`POST /api/ledger/limit`). An empty field or **Remove** takes the limit away; anything but a
+  positive number is refused before it is sent.
+
 ### Appearance
 
 **Appearance**, in Settings, has the theme (light, dark or the system's),
@@ -324,7 +339,7 @@ wrote stays until you send it.
   chat is linked to the issue. A bug starts on the **Debug** workflow when the folder has it, as
   from the [Issues view](#the-issues-view).
 
-**Folder**, in Settings (`settings/FolderSettings.tsx`), sets the folder's defaults: the program
+**Agents and models**, in Settings (`settings/FolderSettings.tsx`), sets the folder's defaults: the program
 its chats run on (the project's default provider, `POST /api/projects/<name>/provider`), and
 their model and effort on that program (the project's `lead` settings for it,
 `POST /api/settings`; the folder's other settings are kept). **Default** takes yours. Only

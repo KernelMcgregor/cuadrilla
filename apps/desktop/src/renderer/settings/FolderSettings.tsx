@@ -1,4 +1,4 @@
-// The Folder settings: the program the window's folder's chats run on, and their model and effort
+// Settings > Agents and models: the program the window's folder's chats run on, and their model and effort
 // on it (ADR 0014). The New chat composer starts from these. Only programs installed and signed
 // in are offered. The program is the project's default provider; the model and effort are the
 // project's `lead` settings for that program, over yours.
