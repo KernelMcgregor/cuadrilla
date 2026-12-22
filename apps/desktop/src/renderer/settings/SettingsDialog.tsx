@@ -7,30 +7,40 @@ import { Dialog } from "../design/Dialog";
 import { List, ListRow } from "../design/List";
 import { SkillsPanel } from "../skills/SkillsPanel";
 
-const SECTIONS: [title: string, body: ReactNode][] = [
-  ["Appearance", <AppearanceSettings />],
-  ["Skills", <SkillsPanel />],
-];
+export const SECTION_TITLES = ["Appearance", "Skills"] as const;
 
-export function SettingsDialog({ onClose }: { onClose(): void }) {
-  const [shown, setShown] = useState(0);
-  const [title, body] = SECTIONS[shown];
+export type SectionTitle = (typeof SECTION_TITLES)[number];
+
+const BODIES: Record<SectionTitle, ReactNode> = {
+  Appearance: <AppearanceSettings />,
+  Skills: <SkillsPanel />,
+};
+
+export function SettingsDialog({
+  section = SECTION_TITLES[0],
+  onClose,
+}: {
+  /** The section open at first. */
+  section?: SectionTitle;
+  onClose(): void;
+}) {
+  const [shown, setShown] = useState(section);
   return (
     <Dialog title="Settings" size="wide" onClose={onClose}>
       <div className="settings">
         <nav aria-label="Settings sections">
           <List>
-            {SECTIONS.map(([name], index) => (
+            {SECTION_TITLES.map((name) => (
               <ListRow
                 key={name}
                 title={name}
-                selected={index === shown}
-                onClick={() => setShown(index)}
+                selected={name === shown}
+                onClick={() => setShown(name)}
               />
             ))}
           </List>
         </nav>
-        <section aria-label={title}>{body}</section>
+        <section aria-label={shown}>{BODIES[shown]}</section>
       </div>
     </Dialog>
   );

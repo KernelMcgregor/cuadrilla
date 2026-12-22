@@ -47,7 +47,8 @@ export function memoryPath(filters: MemoryFilters): string {
   if (filters.type) query.set("type", filters.type);
   if (filters.q.trim()) query.set("q", filters.q.trim());
   if (filters.all) query.set("all", "1");
-  const text = query.toString();
+  // agentd's routes take neither as they are (`allowed` in src/main/agentd.ts).
+  const text = query.toString().replaceAll("*", "%2A").replaceAll("..", "%2E%2E");
   return text ? `/api/memory?${text}` : "/api/memory";
 }
 

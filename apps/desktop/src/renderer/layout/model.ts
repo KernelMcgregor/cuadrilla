@@ -7,8 +7,8 @@ export const VIEW_IDS = ["chats", "source", "issues", "memory", "workflows", "us
 
 export type ViewId = (typeof VIEW_IDS)[number];
 
-/** The tabs of the Chats view, in their order. */
-export const TAB_IDS = ["chat", "terminal", "preview", "plan", "pr"] as const;
+/** The tabs of the Chats view, in their order. File is there while a file is open. */
+export const TAB_IDS = ["chat", "terminal", "preview", "plan", "pr", "file"] as const;
 
 export type TabId = (typeof TAB_IDS)[number];
 

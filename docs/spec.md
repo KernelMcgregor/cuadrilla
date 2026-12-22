@@ -45,7 +45,8 @@ version of the product. The detailed plan is the
     pull request; the folder holds source control, issues, memory, workflows, the inbox and usage.
     The window has fixed parts: a top bar, a left bar (Chats, Source control, Issues, Memory,
     Workflows, Usage, and Settings at the bottom), a sidebar, the open chat and a status bar
-    ([ADR 0015](adr/0015-reviewed-design.md)).
+    ([ADR 0015](adr/0015-reviewed-design.md)). ⌘K searches chats, files, commands, workflows and
+    memory in one box; `>` keeps only the commands, and ⌘↵ opens a result beside what is open.
 14. **Any agent, any model, one history** ([ADR 0014](adr/0014-any-agent-one-history.md)). Each
     chat, and each agent in it, picks its program, model and effort. cuadrilla keeps every chat's
     full record itself, in one shape for every program, so past chats stay searchable and can be
