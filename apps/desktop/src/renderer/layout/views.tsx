@@ -6,13 +6,13 @@ import type { ReactNode } from "react";
 
 import type { IconName } from "../design/Icon";
 import { ChatPanel } from "../chat/ChatPanel";
-import { GraphPanel } from "../graph/GraphPanel";
 import { IssuesPanel } from "../issues/IssuesPanel";
 import { LedgerPanel } from "../ledger/LedgerPanel";
 import { MemoryPanel } from "../memory/MemoryPanel";
 import { PlanPanel } from "../plan/PlanPanel";
 import { PullPanel } from "../pr/PullPanel";
 import { PreviewPanel } from "../preview/PreviewPanel";
+import { SourcePanel } from "../source/SourcePanel";
 import { TeamPanel } from "../team/TeamPanel";
 import { TerminalPanel } from "../terminal/TerminalPanel";
 import { WorkflowsPanel } from "../workflows/WorkflowsPanel";
@@ -38,7 +38,7 @@ export interface Opened {
 }
 
 export const TOOLS: Record<ToolId, (opened: Opened) => ReactNode> = {
-  source: () => <GraphPanel />,
+  source: () => <SourcePanel />,
   issues: () => <IssuesPanel />,
   memory: ({ memory }) => <MemoryPanel show={memory} />,
   workflows: ({ workflow }) => <WorkflowsPanel show={workflow} />,

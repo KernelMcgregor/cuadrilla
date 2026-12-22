@@ -2618,3 +2618,148 @@ body {
 .pr-cleanup .sent {
   color: var(--passed);
 }
+
+/* Source control: the folder's Git beside its branch graph. */
+.source {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+}
+
+.source-side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-5);
+  width: 320px;
+  padding: var(--space-4);
+  overflow: auto;
+  border-right: 1px solid var(--line);
+  background: var(--surface-side);
+}
+
+.source-graph {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+}
+
+.source-side h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+}
+
+.source-side h3 .count {
+  color: var(--text-muted);
+  font-weight: var(--weight-normal);
+}
+
+.source-side p {
+  margin: 0;
+}
+
+.source-branch .upstream,
+.source-side .placeholder,
+.source-side .notice {
+  color: var(--text-muted);
+}
+
+.source-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.source-said.error {
+  color: var(--failed);
+  white-space: pre-wrap;
+}
+
+.source-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.source-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 24px;
+}
+
+.source-list .row {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.source-list button.row:hover {
+  background: var(--surface-hover);
+}
+
+.source-list .path,
+.source-list .title,
+.source-commit {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.source-list .path {
+  flex: 1;
+  font-family: var(--font-code);
+  font-size: var(--text-xs);
+}
+
+.change .kind {
+  width: 1.5em;
+  font-family: var(--font-code);
+  font-weight: var(--weight-strong);
+  text-align: center;
+}
+
+.change[data-kind="added"] .kind,
+.change[data-kind="untracked"] .kind {
+  color: var(--passed);
+}
+
+.change[data-kind="deleted"] .kind,
+.change[data-kind="conflicted"] .kind {
+  color: var(--failed);
+}
+
+.change[data-kind="modified"] .kind,
+.change[data-kind="renamed"] .kind,
+.change[data-kind="copied"] .kind {
+  color: var(--waiting);
+}
+
+.source-list .staged,
+.source-list .branch,
+.source-list .number,
+.source-list .checks,
+.source-list .draft {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.source-list .branch {
+  font-family: var(--font-code);
+}
+
+.source-list .unresolved {
+  color: var(--waiting);
+  font-size: var(--text-xs);
+}

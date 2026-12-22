@@ -9,6 +9,12 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
+- The desktop app's Source control view shows the folder's Git as VS Code does: the branch with
+  Fetch, Pull and Push (Publish for a branch not on a remote yet), the uncommitted changes, the
+  commits to push and to pull, each chat's branch with its state, and the open pull requests with
+  their checks and the comments waiting for you, beside the branch graph. Pull only
+  fast-forwards ([apps/desktop](apps/desktop/README.md#source-control)).
+
 - The desktop app's Terminal, Preview, Plan review and Pull request tabs are the open chat's:
   its shells, its pages, its plan and its pull request, and nothing of another chat. A tab shows
   when it applies (Preview while a server runs for the chat, Plan review when its workflow

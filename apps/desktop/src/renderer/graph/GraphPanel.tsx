@@ -2,8 +2,9 @@
 // of the branch it works on, and its branches with how far ahead and behind the base they are
 // and their open pull requests. The graph and the pull requests come from the main process
 // (src/main/git.ts, src/main/forge.ts); both are read again when the project or an agent's
-// branch or status changes, which is when commits land, and the pull requests also when one
-// changes on the host (src/main/pullSync.ts).
+// branch or status changes, which is when commits land, after a Fetch, Pull or Push, and the
+// pull requests also when one changes on the host (src/main/pullSync.ts). The Source control
+// view shows it beside its sidebar (src/renderer/source/SourcePanel.tsx).
 
 import { GitLog, type CustomTableRow } from "@tomplum/react-git-log";
 import { useEffect, useMemo, useState } from "react";
@@ -14,6 +15,7 @@ import { useDark } from "../design/appearance";
 import { Dot, type Tone } from "../design/Badge";
 import { useReveal } from "../layout/reveal";
 import { selectAgent } from "../session/selection";
+import { useGitChanges } from "../source/changed";
 import type { AgentView } from "../tasks/state";
 import { statusOf, statusTone } from "../tasks/tree";
 import { useLiveState } from "../tasks/useLiveState";
@@ -45,6 +47,7 @@ export function GraphPanel() {
     ? [project.name, ...agents.map((a) => `${a.id}:${a.branch}:${a.status}`)].join("\n")
     : null;
   const projectName = project?.name ?? null;
+  const changes = useGitChanges();
 
   useEffect(() => {
     if (projectName === null) return;
@@ -68,7 +71,7 @@ export function GraphPanel() {
     return () => {
       cancelled = true;
     };
-  }, [key, projectName]);
+  }, [key, projectName, changes]);
 
   useEffect(() => {
     if (projectName === null) return;

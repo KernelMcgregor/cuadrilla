@@ -24,6 +24,7 @@ import type { SyncStatus } from "../main/pullSync";
 import type { CheckLogResult, PostResult, PullViewResult } from "../main/pullView";
 import type { Folder, OpenResult } from "../main/folders";
 import type { GitGraph, GitHead } from "../main/git";
+import type { SourceState, SyncAction, SyncResult } from "../main/source";
 import type { IssueKey } from "../main/issueRules";
 import type { IssuesResult } from "../main/issues";
 import type { IssueSource } from "../main/issueSource";
@@ -159,6 +160,11 @@ const api = {
     },
     /** The branch of the window's folder and its commits to push; null without Git. */
     head: (): Promise<GitHead | null> => ipcRenderer.invoke("git:head"),
+    /** The window's folder for Source control: its branch, changes and commits to push and pull;
+     *  null without Git. */
+    source: (): Promise<SourceState | null> => ipcRenderer.invoke("git:source"),
+    /** Fetch, Pull or Push the window's folder; a failure says why, in git's words. */
+    sync: (action: SyncAction): Promise<SyncResult> => ipcRenderer.invoke("git:sync", action),
     /** The project's open pull requests, or why they can't be read (no remote, no sign-in). */
     pulls: (project: string): Promise<PullsResult> => ipcRenderer.invoke("git:pulls", project),
     /** Where the project's issues come from: its repo's host, or a Linear team. */

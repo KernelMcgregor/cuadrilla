@@ -14,6 +14,7 @@ import { adminScript, type CliToolDeps } from "./cliTool";
 import type { FolderSystem } from "./folders";
 import type { GitRunner } from "./git";
 import { READ_LIMIT, type ReleaseDeps } from "./release";
+import { gitReason } from "./source";
 import type { Child, Deps, SpawnSpec } from "./service";
 
 /** The service's home: ORCH_HOME, else ~/.orchestrator (as `config.home()` in agentd). */
@@ -232,6 +233,32 @@ export const runGit: GitRunner = (args, cwd) =>
         timeout: 15_000,
       },
       (error, stdout) => (error ? reject(new Error(`git ${args[0]} failed`)) : resolve(stdout)),
+    );
+  });
+
+/** How long Fetch, Pull or Push may take: a slow remote, a large repo. */
+export const REMOTE_GIT_MS = 120_000;
+
+/** `git` for Fetch, Pull and Push, which you started and wait for. It never asks for a password
+ *  (there is no terminal to type it in), and its error is git's own reason, in English and
+ *  without credentials, for the Source control view to show. */
+export const runGitRemote: GitRunner = (args, cwd) =>
+  new Promise((resolve, reject) => {
+    execFile(
+      "git",
+      args,
+      {
+        cwd,
+        env: { ...process.env, GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" },
+        encoding: "utf8",
+        maxBuffer: 32 * 1024 * 1024,
+        timeout: REMOTE_GIT_MS,
+      },
+      (error, stdout, stderr) => {
+        if (!error) return resolve(stdout);
+        if (error.killed) return reject(new Error(`git ${args[0]} took too long and was stopped.`));
+        reject(new Error(gitReason(stderr) || `git ${args[0]} failed.`));
+      },
     );
   });
 
