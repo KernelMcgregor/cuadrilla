@@ -243,6 +243,12 @@ def load(path: Path, origin: str = "") -> Workflow:
         _check(data, path.stem)
     except _Invalid as exc:
         raise WorkflowError(f"{path}: {exc}") from None
+    return from_data(data, str(path), origin)
+
+
+def from_data(data: dict[str, Any], source: str = "", origin: str = "") -> Workflow:
+    """The workflow of a file's checked data (`load`), or of the data a run pinned when it
+    started (step_runs.py)."""
     stepped = "steps" in data
     finish = data.get("finish") or {}
     return Workflow(
@@ -260,7 +266,7 @@ def load(path: Path, origin: str = "") -> Workflow:
         if stepped
         else {"action": "pull_request" if finish.get("pr", True) else "report"},
         stepped=stepped,
-        source=str(path),
+        source=source,
         origin=origin,
         data=data,
     )

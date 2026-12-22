@@ -180,9 +180,8 @@ The window has fixed parts ([ADR 0013](../../docs/adr/0013-folder-window-chat-ta
 
 The other views fill the main area with the panel that was built for them: Source control its
 own ([Source control](#source-control)), Usage the Token ledger, and Issues, Memory and
-Workflows theirs. Settings is a
-window over the app with two sections, Appearance and Skills. The later M8 issues give each view
-its own design.
+Workflows theirs. Settings is a window over the app with three sections: Appearance,
+[Folder](#new-chat) and Skills. The later M8 issues give each view its own design.
 
 A message you have not sent and an answer half written in the Inbox stay while you look
 elsewhere (`layout/drafts.ts`), until the window closes. Issues, Memory, Workflows and Usage stay
@@ -306,6 +305,13 @@ wrote stays until you send it.
 
 - **Attach** (+): **File…** attaches a file of the folder, by its path.
 - **Microphone:** dictates into the box ([Dictation](#dictation)).
+- **Program, model and effort** (`chats/models.ts`): what the chat's lead runs on. Each starts
+  as the folder's: its program, and the model and effort the folder sets for that program, else
+  yours, else the program's own (**Default**). Only programs installed and signed in are offered;
+  when the folder's is not one of them, the first that is. Picking another program clears the
+  model, which belongs to the program, and keeps the effort if the new program has it. Nothing is
+  sent unless you change it. A model or an effort goes with its program, as `provider`, `model`
+  and `effort`.
 - **Workflow:** **Auto** runs the folder's default, the workflow named in its
   `.agents/config.yaml`, or the built-in `default` when it names none. The others are the
   workflows the folder can run, each with its description; **Manage workflows…** opens the
@@ -317,6 +323,14 @@ wrote stays until you send it.
   without words of your own. Its title and body go into the message as untrusted data, and the
   chat is linked to the issue. Assign to agent in the Issues panel still opens its own dialog,
   which checks the issue first.
+
+**Folder**, in Settings (`settings/FolderSettings.tsx`), sets the folder's defaults: the program
+its chats run on (the project's default provider, `POST /api/projects/<name>/provider`), and
+their model and effort on that program (the project's `lead` settings for it,
+`POST /api/settings`; the folder's other settings are kept). **Default** takes yours. Only
+programs installed and signed in are offered. A window has only its own folder's settings
+(`main/folders.ts`), and the app writes only a folder's settings, never yours
+(`main/agentd.ts`).
 
 ## The agent tree
 
@@ -843,9 +857,14 @@ project), when, what it asks with the recommendation, and what happens until you
 - **Plan review**: who asks you to review a plan, and that the agent stays in plan mode until
   you answer. **Review plan** opens its chat and the plan in the
   [Plan review](#the-plan-review-tab) tab.
+- **Finished**, after the decisions: each of the folder's chats whose agents finished (In
+  review, neither snoozed nor archived), with its title and how it ended. **Open chat** shows its
+  result. The card leaves when you mark the chat done or send it a message.
 
-A refused answer stays on the card with the service's reason. An answered card leaves the Inbox
-with the next live state.
+**Open chat** on a decision's card shows the asking agent's conversation in the Chat tab, which
+opens at its latest turn, where the question was asked; an agent that was removed has none. The
+button's count adds the open decisions and the finished chats. A refused answer stays on the
+card with the service's reason. An answered card leaves the Inbox with the next live state.
 
 ## The Plan review tab
 

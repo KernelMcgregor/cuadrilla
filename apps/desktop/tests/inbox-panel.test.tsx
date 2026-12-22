@@ -5,10 +5,19 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ServiceStatus } from "../src/main/service";
-import { answerBody, answerPath, openDecisions, questionsOf } from "../src/renderer/inbox/inbox";
+import type { ListedChat } from "../src/renderer/chats/list";
+import {
+  answerBody,
+  answerPath,
+  finishedChats,
+  openDecisions,
+  questionsOf,
+} from "../src/renderer/inbox/inbox";
+import { InboxButton } from "../src/renderer/inbox/InboxButton";
 import { InboxPanel } from "../src/renderer/inbox/InboxPanel";
 import { RevealContext } from "../src/renderer/layout/reveal";
 import { selectedPlan } from "../src/renderer/plan/selection";
+import { selectedAgent } from "../src/renderer/session/selection";
 import type { DecisionView } from "../src/renderer/tasks/state";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
@@ -67,6 +76,14 @@ const MEMORY = decision(5, {
   candidate: { title: "Use Postgres", body: "The app's database is Postgres.", type: "decision" },
   without_answer: "Nothing is remembered until you answer.",
 });
+
+const FINISHED = {
+  id: "fix-login-3f2a",
+  title: "Fix the login",
+  state: "in_review",
+  agents: 2,
+  lead: { status: "done" },
+} as ListedChat;
 
 let decisions: DecisionView[];
 let call: ReturnType<typeof vi.fn>;
@@ -232,10 +249,108 @@ describe("InboxPanel", () => {
     expect(call).not.toHaveBeenCalled();
   });
 
+  it("opens the chat at the question", async () => {
+    const user = userEvent.setup();
+    const reveal = vi.fn();
+    decisions = [decision(2, { agent_id: "worker-3c4d", agent_name: "worker" })];
+    render(
+      <RevealContext.Provider value={reveal}>
+        <InboxPanel />
+      </RevealContext.Provider>,
+    );
+    const question = await card(2);
+
+    await user.click(within(question).getByRole("button", { name: "Open chat" }));
+
+    expect(selectedAgent()).toBe("worker-3c4d");
+    expect(reveal).toHaveBeenCalledWith("chat");
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it("has no way to the chat of a removed agent", async () => {
+    decisions = [decision(2, { agent_state: "gone" })];
+    render(<InboxPanel />);
+    const question = await card(2);
+
+    expect(within(question).getByText("removed")).toBeTruthy();
+    expect(within(question).queryByRole("button", { name: "Open chat" })).toBeNull();
+  });
+
+  it("lists the finished chats after the decisions, and opens one at its result", async () => {
+    const user = userEvent.setup();
+    const reveal = vi.fn();
+    decisions = [decision(2)];
+    render(
+      <RevealContext.Provider value={reveal}>
+        <InboxPanel finished={[FINISHED]} />
+      </RevealContext.Provider>,
+    );
+
+    await card(2);
+    const lists = screen.getAllByRole("list");
+    expect(lists.map((list) => list.getAttribute("aria-label"))).toEqual([
+      "Waiting on you",
+      "Finished",
+    ]);
+    const result = screen.getByRole("listitem", { name: "Chat Fix the login" });
+    expect(within(result).getByText("Finished")).toBeTruthy();
+    expect(within(result).getByText("2 agents finished")).toBeTruthy();
+    await user.click(within(result).getByRole("button", { name: "Open chat" }));
+
+    expect(selectedAgent()).toBe("fix-login-3f2a");
+    expect(reveal).toHaveBeenCalledWith("chat");
+  });
+
   it("says so when nothing waits", async () => {
     decisions = [];
     render(<InboxPanel />);
 
     expect(await screen.findByText("Nothing is waiting on you.")).toBeTruthy();
+  });
+
+  it("is not empty while a result waits", async () => {
+    decisions = [];
+    render(<InboxPanel finished={[FINISHED]} />);
+
+    expect(await screen.findByRole("listitem", { name: "Chat Fix the login" })).toBeTruthy();
+    expect(screen.queryByText("Nothing is waiting on you.")).toBeNull();
+  });
+});
+
+describe("InboxButton", () => {
+  const chats = [
+    FINISHED,
+    { ...FINISHED, id: "a-1", title: "Working", state: "working" },
+    { ...FINISHED, id: "a-2", title: "Snoozed", snoozed_until: "2027-01-02T00:00:00Z" },
+    { ...FINISHED, id: "a-3", title: "Archived", archived: true },
+    { ...FINISHED, id: "a-4", title: "Done", state: "done" },
+  ];
+
+  it("counts the open decisions and the finished chats", async () => {
+    call.mockImplementation(async (method: string, path: string) =>
+      method === "GET" && path === "/api/projects/my-app/chats" ? { chats } : {},
+    );
+    const state = live([agent("lead-1a2b", { role: "lead" })], { decisions });
+    render(<InboxButton state={state} />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Inbox 5" }));
+
+    const finished = screen.getByRole("list", { name: "Finished" });
+    const cards = within(finished).getAllByRole("listitem");
+    expect(cards.map((each) => each.getAttribute("aria-label"))).toEqual(["Chat Fix the login"]);
+  });
+
+  it("counts the decisions alone when the chats can't be read", async () => {
+    call.mockRejectedValue(new Error("no route"));
+    const state = live([agent("lead-1a2b", { role: "lead" })], { decisions });
+    render(<InboxButton state={state} />);
+
+    expect(await screen.findByRole("button", { name: "Inbox 4" })).toBeTruthy();
+  });
+
+  it("keeps finishedChats to In review chats you haven't put away", () => {
+    expect(finishedChats(chats as ListedChat[]).map((chat) => chat.id)).toEqual([
+      "fix-login-3f2a",
+    ]);
   });
 });

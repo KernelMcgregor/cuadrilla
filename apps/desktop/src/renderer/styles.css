@@ -445,6 +445,9 @@ body {
   right: auto;
   left: 0;
   z-index: 2;
+  /* A program may list many models. */
+  max-height: 50vh;
+  overflow-y: auto;
 }
 
 .new-chat-end {
@@ -874,6 +877,18 @@ body {
 
 .inbox-card[data-kind="memory"] {
   border-left-color: var(--passed);
+}
+
+.inbox-card[data-kind="result"] {
+  border-left-color: var(--review);
+}
+
+.inbox .cards + .cards {
+  margin-top: var(--space-4);
+}
+
+.inbox-card .open-chat {
+  margin-left: auto;
 }
 
 .inbox-card header {

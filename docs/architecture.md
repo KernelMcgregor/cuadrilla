@@ -159,7 +159,10 @@ services/agentd/src/agentd/
   core/            the operations behind the facade, one module per area:
     dispatch.py      creating agents, queueing turns with dependencies, withdrawing a message
     launcher.py      starting and stopping runner processes
-    lifecycle.py     the steps after a turn ends (compaction check, notifications)
+    lifecycle.py     the steps after a turn ends (compaction check, notifications, the
+                     next move of a workflow's run)
+    steps.py         the step runner: a chat's workflow with steps, one agent step at a
+                     time; caps, retries, Retry and Stop, resuming after a crash
     compaction.py    compacting a conversation, by hand and automatically
     archive.py       archiving, restoring and deleting agents; the automatic archive check
     setup.py         model and effort: settings, overrides, what the next turn uses; moving
@@ -227,6 +230,7 @@ services/agentd/src/agentd/
                    and the summary a new session starts from
   edits.py         what a tool call changed in the files it wrote: the lines and the diff
   chat_state.py    what is set on a chat: marked done, back to working, snoozed
+  step_runs.py     the record of a chat's runs of a workflow with steps: pinned, a row per step
   checklists.py    each agent's checklist: its CLI's own todo or plan, else its lead's plan
   messages.py      messages between agents: the message bus's inbox
   skills.py        the skill registry: every skill an agent could be given

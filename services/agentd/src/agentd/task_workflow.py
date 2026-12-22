@@ -14,7 +14,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from . import loadout, messages, roles, workflows
+from . import loadout, messages, roles, step_runs, workflows
 from .models import Agent
 from .store import Store
 
@@ -62,7 +62,12 @@ def workflow_name(store: Store, agent: Agent) -> str | None:
 def roles_dir(store: Store, agent: Agent) -> Path | None:
     """The task folder's roles directory; None: the agent is in no task."""
     lead = lead_of(store, agent) if agent.project else None
-    return Path(lead.cwd) / ".agents" / "tasks" / lead.id / "roles" if lead else None
+    return task_dir(lead) / "roles" if lead else None
+
+
+def task_dir(lead: Agent) -> Path:
+    """The task folder of the task `lead` leads: its roles, plans and handed-over files."""
+    return Path(lead.cwd) / ".agents" / "tasks" / lead.id
 
 
 def role_of(store: Store, agent: Agent, project_path: str | None) -> roles.Role:
@@ -205,15 +210,25 @@ def task_worktrees(store: Store, lead: Agent) -> list[Agent]:
 
 
 def find(name: str, project_path: str | Path | None) -> workflows.Workflow:
-    """The workflow `name` as a task runs it: one lead and its team. A workflow with steps is
-    refused until the step runner runs it. Raises WorkflowError."""
+    """The workflow `name` as a task without steps runs it: one lead and its team. A workflow
+    with steps is refused: only a chat runs one, from its start (core/steps.py), and then its
+    task's workflow is the one its run pinned (`of_lead`). Raises WorkflowError."""
     workflow = workflows.find(name, project_path)
     if workflow.stepped:
         raise workflows.WorkflowError(
-            f"the workflow '{name}' has steps, which a task cannot run yet;"
+            f"the workflow '{name}' has steps, which only a new chat runs;"
             " choose a workflow without steps"
         )
     return workflow
+
+
+def of_lead(store: Store, lead: Agent, project_path: str | Path | None) -> workflows.Workflow:
+    """The workflow the lead's task runs: the one its chat's run of a workflow with steps
+    pinned when it started, else its own by name (`find`). Raises WorkflowError."""
+    run = step_runs.latest(store, lead.id)
+    if run is not None:
+        return run.pinned()
+    return find(lead.workflow or DEFAULT, project_path)
 
 
 def workflow_of(store: Store, agent: Agent) -> workflows.Workflow | None:
@@ -222,7 +237,7 @@ def workflow_of(store: Store, agent: Agent) -> workflows.Workflow | None:
     if lead is None:
         return None
     project = store.get_project(agent.project) if agent.project else None
-    return find(lead.workflow or DEFAULT, project.path if project else None)
+    return of_lead(store, lead, project.path if project else None)
 
 
 def brief(store: Store, agent: Agent) -> str:
@@ -248,15 +263,9 @@ def brief(store: Store, agent: Agent) -> str:
     with_git = has_git(store, agent)
     if not with_git:
         finish = replace(finish, pr=False)
-    questions = (
-        "first check your memory, `.knowledge/` and the earlier answers (below, when there"
-        " are any), and ask only what they leave open; "
-    ) + (
-        "ask the user what the plan needs with request_decision and wait for the answers"
-        if gates.questions == WAIT
-        else "do not wait for answers: decide, and write each assumption you made under"
-        " `## Questions and answers` in your plan"
-    )
+    questions = lead_questions(gates)
+    if (run := step_runs.latest(store, agent.id)) is not None:
+        return step_brief(store, agent, run, workflow, questions, with_git)
     plan = (
         "your plan waits for the user's approval (plan mode)"
         if gates.plan
@@ -297,6 +306,95 @@ def brief(store: Store, agent: Agent) -> str:
         f"- Pull request: {pr}.\n"
         f"- Knowledge base: {curator}."
     )
+
+
+def lead_questions(gates: Gates) -> str:
+    """A lead's Questions line: whether it waits for the owner's answers (`gates.questions`)."""
+    return (
+        "first check your memory, `.knowledge/` and the earlier answers (below, when there"
+        " are any), and ask only what they leave open; "
+    ) + (
+        "ask the user what the plan needs with request_decision and wait for the answers"
+        if gates.questions == WAIT
+        else "do not wait for answers: decide, and write each assumption you made under"
+        " `## Questions and answers` in your plan"
+    )
+
+
+TASK_CHARS = 20_000  # of the chat's task, in a step's brief
+
+
+def step_brief(
+    store: Store,
+    lead: Agent,
+    run: step_runs.WorkflowRun,
+    workflow: workflows.Workflow,
+    questions: str,
+    with_git: bool,
+) -> str:
+    """The `## Workflow` section of a chat's lead in a run of a workflow with steps: the
+    current step's job, the chat's task, what earlier steps handed over and what this one
+    hands over. Every turn of the step has it, so a new session needs nothing else."""
+    step = step_runs.current(store, run.id)
+    if run.status != step_runs.RUNNING or step is None:
+        return (
+            f"## Workflow `{run.workflow}`\n"
+            f"- Its run has ended ({run.status}): do what the owner asks. Open no pull request"
+            " and merge nothing unless they ask."
+        )
+    definition = run.steps[step.position]
+    agent_step = definition["agent"]
+    folder = f"./.agents/tasks/{lead.id}"
+    agents = [s["id"] for s in run.steps if "agent" in s]
+    task = run.task if len(run.task) <= TASK_CHARS else run.task[:TASK_CHARS] + "\n[cut]"
+    lines = [
+        f"## Workflow `{run.workflow}`: step `{step.step}`"
+        f" ({agents.index(step.step) + 1} of {len(agents)})",
+        "You lead this step in a session of its own: earlier steps hand over through files,"
+        " not through this conversation, and the next step starts with a new one.",
+        "- The chat's task, as the owner gave it:",
+        "",
+        *(f"> {line}" for line in task.splitlines()),
+        "",
+    ]
+    if "instructions" in agent_step:
+        lines.append(f"- Your job in this step: {agent_step['instructions']}")
+    handed: dict[str, step_runs.StepRun] = {}
+    for row in step_runs.steps_of(store, run.id):
+        if row.status == step_runs.DONE and row.id != step.id:
+            handed[row.step] = row
+    for name, row in handed.items():
+        output = run.steps[row.position].get("output")
+        given = f"; its result: `{row.result}`" if row.result else ""
+        if output:
+            lines.append(f"- Step `{name}` handed over `{folder}/{output}`: read it{given}.")
+        elif given:
+            lines.append(f"- Step `{name}` is done{given}.")
+    if output := definition.get("output"):
+        lines.append(
+            f"- Hand over: write `{folder}/{output}` before you end; the next steps read it."
+        )
+    if results := definition.get("results"):
+        lines.append(
+            f"- Result: before you end, give one of {', '.join(f'`{r}`' for r in results)} with"
+            " the step_result tool. It is read as data, never from your text."
+        )
+    commits = (
+        "none, this folder has no Git: leave the work in your copy of it"
+        if not with_git
+        else lead_commits(store, lead, workflow)
+        if Finish.of(workflow.finish).commits == LEAD_COMMITS
+        else "each agent commits its own work"
+    )
+    lines += [
+        f"- Questions: {questions}.",
+        f"- Team: {team_line(workflow, with_git)}.",
+        f"- Commits: {commits}.",
+        "- Pull request and merging: none in this step; the workflow's end does what it says.",
+        "- When the step's work is done and handed over, end your turn: the next step starts"
+        " by itself.",
+    ]
+    return "\n".join(lines)
 
 
 def lead_commits(store: Store, lead: Agent, workflow: workflows.Workflow) -> str:
@@ -397,7 +495,7 @@ def worktree_owners(store: Store, lead: Agent, project_path: str | None) -> list
     (a sub-lead's is its own task's), when its workflow shares the task's worktree
     (`team.worktrees: shared`); [] otherwise, and for a workflow that does not load."""
     try:
-        workflow = find(lead.workflow or DEFAULT, project_path)
+        workflow = of_lead(store, lead, project_path)
     except workflows.WorkflowError:
         return []
     if workflow.team.get("worktrees") != SHARED:
@@ -428,8 +526,8 @@ def check_team(
     lead = lead_of(store, parent) if parent.project else None
     if lead is None:
         return
-    name = lead.workflow or DEFAULT
-    workflow = find(name, project_path)
+    workflow = of_lead(store, lead, project_path)
+    name = workflow.name
     team = workflow.team
     limit = team.get("max_subagents")
     running = sorted(agent.id for agent in members(store, lead) if store.active_runs(agent.id))

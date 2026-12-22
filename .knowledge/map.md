@@ -9,7 +9,8 @@ links. Paths are under `services/agentd/src/agentd/`; search for the symbol.
 - `runner.py` `take_turn` waits (`wait_for_turn`, `Store.may_start`), then `execute` builds a
   `RunContext` (prompt, `system_prompt`, model, loadout, MCP server) and calls the provider's
   `invocation` (`providers/claude.py`).
-- When it ends, `core/lifecycle.py` `run_ended` checks for compaction and parent notifications.
+- When it ends, `core/lifecycle.py` `run_ended` checks for compaction and parent notifications,
+  then moves a chat's workflow with steps on (`core/steps.py` `drive`).
 - Run kinds: `message`, `notification`, `compact` (`models.py`).
 
 ## State
@@ -20,7 +21,9 @@ links. Paths are under `services/agentd/src/agentd/`; search for the symbol.
   `chat_states` (`chat_state.py`: a chat marked done, back to working or snoozed; the rest of its
   state is derived in `core/chats.py` from runs and decisions),
   `checklists` (`checklists.py`: each agent's steps, from its CLI's todo or plan events),
-  `corrections` (`corrections.py`: the owner's corrections, a memory card on the second).
+  `corrections` (`corrections.py`: the owner's corrections, a memory card on the second),
+  `workflow_runs`, `step_runs`, `step_turns` (`step_runs.py`: a chat's runs of a workflow with
+  steps, pinned, a row per step).
 - Schema changes are additive: new tables in `SCHEMA`, new columns in the `*_ADDED` lists.
 
 ## Agents talking today

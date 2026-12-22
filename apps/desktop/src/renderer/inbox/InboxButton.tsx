@@ -1,14 +1,16 @@
-// The Inbox in the top bar: a button that says how many decisions wait on you, and the Inbox
-// under it. It closes with Escape, with a click outside it, and when a card opens a tab. What was
-// written in a card is kept (layout/drafts.ts).
+// The Inbox in the top bar: a button that says how many decisions and results wait on you, and
+// the Inbox under it. It closes with Escape, with a click outside it, and when a card opens a
+// chat or a tab. What was written in a card is kept (layout/drafts.ts).
 
 import { useEffect, useRef, useState } from "react";
 
+import { readChats, useChatChanges } from "../chats/api";
+import type { ListedChat } from "../chats/list";
 import { Button } from "../design/Button";
 import { Icon } from "../design/Icon";
 import { RevealContext, useReveal } from "../layout/reveal";
 import type { LiveState } from "../tasks/state";
-import { openDecisions } from "./inbox";
+import { finishedChats, openDecisions } from "./inbox";
 import { InboxPanel } from "./InboxPanel";
 
 export function InboxButton({ state }: { state: LiveState | null }) {
@@ -17,7 +19,8 @@ export function InboxButton({ state }: { state: LiveState | null }) {
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const popover = useRef<HTMLDivElement>(null);
-  const waiting = openDecisions(state).length;
+  const finished = useFinished(state);
+  const waiting = openDecisions(state).length + finished.length;
 
   useEffect(() => {
     if (!open) return;
@@ -64,10 +67,40 @@ export function InboxButton({ state }: { state: LiveState | null }) {
               reveal(tab);
             }}
           >
-            <InboxPanel />
+            <InboxPanel finished={finished} />
           </RevealContext.Provider>
         </div>
       )}
     </div>
   );
+}
+
+/** The folder's finished chats, read as the chat list reads them: with each live state, each
+ *  change made here, and when the window comes back (a snooze ends with no push). The chat list
+ *  is not always on screen, so the Inbox reads them itself. A failed read keeps what was read. */
+function useFinished(state: LiveState | null): ListedChat[] {
+  const [finished, setFinished] = useState<ListedChat[]>([]);
+  const changes = useChatChanges();
+  const [visits, setVisits] = useState(0);
+  // The window's folder is one project (main/folders.ts).
+  const project = state?.projects[0]?.name;
+
+  useEffect(() => {
+    const visit = () => setVisits((count) => count + 1);
+    window.addEventListener("focus", visit);
+    return () => window.removeEventListener("focus", visit);
+  }, []);
+
+  useEffect(() => {
+    if (project === undefined) return;
+    let current = true;
+    readChats(project)
+      .then((chats) => current && setFinished(finishedChats(chats)))
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [project, state, changes, visits]);
+
+  return project === undefined ? [] : finished;
 }
