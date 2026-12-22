@@ -77,11 +77,12 @@ test("creates a task against the fake CLI and watches it run", async () => {
       .map((line) => (JSON.parse(line) as { prompt?: string }).prompt ?? "");
     expect(prompts.some((prompt) => prompt.includes("build the login form"))).toBe(true);
 
-    // Its usage (TOKENS 100000: $1.00) reaches the ledger, under the task's chat.
-    const ledger = page.getByRole("main", { name: "Usage" });
+    // Its usage (TOKENS 100000: $1.00) reaches the Usage view, under the task's chat.
+    const usage = page.getByRole("main", { name: "Usage" });
     await page.getByRole("button", { name: "Usage" }).click();
-    const byTask = ledger.getByRole("table", { name: "Spend by task" });
-    await expect(byTask.getByRole("row", { name: /^The login form/ })).toContainText("$1.00", {
+    await usage.getByRole("list", { name: "Show" }).getByRole("button", { name: "By chat" }).click();
+    const byChat = usage.getByRole("table", { name: "Spend by chat" });
+    await expect(byChat.getByRole("row", { name: /^The login form/ })).toContainText("$1.00", {
       timeout: 30_000,
     });
   } finally {

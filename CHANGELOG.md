@@ -14,6 +14,11 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
   chat, and a message continues it, from a summary when the program's session is gone
   ([apps/desktop](apps/desktop/README.md#history)).
 
+- The desktop app's Usage view shows this week's or this month's spend, with each day's spend
+  stacked by model, the weekly limit and what needs a look, and every chat's and every model's
+  spend. This replaces the Token ledger panel; the limit is set in Settings
+  ([apps/desktop](apps/desktop/README.md#the-usage-view)).
+
 - Settings in the desktop app opens with ⌘, (Ctrl+, elsewhere) and from the app menu, and has
   the sections of the reviewed design that hold something today: Appearance, Agents and
   models, Skills, Workflows, and Usage and limits, where the weekly limit is set. Each says

@@ -740,92 +740,268 @@ body {
   color: var(--failed);
 }
 
-/* The Token ledger panel: the week, the flags and the spend table. */
-.ledger {
-  margin: var(--space-4);
+/* The Usage view: the periods, then the totals, the spend by day and the limit. */
+.usage-view {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
 }
 
-.ledger[data-stale="true"] .spend {
+.usage-side,
+.usage-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.usage-side {
+  border-right: 1px solid var(--line);
+}
+
+.usage-view[data-stale="true"] .usage-main > :not(.stale) {
   opacity: 0.6;
 }
 
-.ledger .stale {
-  margin: 0 0 var(--space-4);
+.usage-view .stale {
+  margin: 0;
   color: var(--waiting);
 }
 
-.ledger .error {
-  margin: 0 0 var(--space-4);
+.usage-view .error {
+  margin: 0;
   color: var(--failed);
 }
 
-.week h3 {
-  margin: 0 0 var(--space-2);
-  font-size: var(--text-sm);
+.usage-note {
+  margin: 0;
   color: var(--text-muted);
+  font-size: var(--text-xs);
 }
 
-.week p {
-  margin: 0 0 var(--space-2);
+.usage-side .usage-note {
+  margin-top: auto;
 }
 
-.week progress {
-  width: 100%;
-}
-
-.week form {
+.usage-header {
   display: flex;
-  flex-wrap: wrap;
-  align-items: end;
+  align-items: baseline;
   gap: var(--space-3);
-  margin: var(--space-2) 0;
 }
 
-.week label {
-  display: grid;
-  gap: var(--space-1);
+.usage-header h3,
+.usage-header p {
+  margin: 0;
+}
+
+.usage-header h3 {
+  font-size: var(--text-lg);
+}
+
+.usage-header p {
   color: var(--text-muted);
 }
 
-.flags {
-  margin: var(--space-4) 0;
-  padding-left: var(--space-6);
-  color: var(--waiting);
+.usage-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--space-3);
 }
 
-.spend {
-  width: 100%;
-  border-collapse: collapse;
+.usage-tile,
+.usage-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface);
+}
+
+.usage-tile p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.usage-tile strong {
+  display: block;
+  font-size: var(--text-xl);
+  font-weight: var(--weight-strong);
   font-variant-numeric: tabular-nums;
 }
 
-.spend th,
-.spend td {
-  padding: var(--space-1) var(--space-3);
-  text-align: right;
-  white-space: nowrap;
+.usage-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(220px, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.usage-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.usage-card h4 {
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.usage-chart header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.usage-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.usage-swatch {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-sm);
+}
+
+.usage-bars {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--space-2);
+  height: 200px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
   border-bottom: 1px solid var(--line);
 }
 
-.spend th[scope="row"],
-.spend thead th:first-child {
-  text-align: left;
+.usage-bars li {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  justify-items: center;
+  min-width: 0;
 }
 
-.spend .project {
-  margin-left: var(--space-3);
+/* A bar: its models stacked from the baseline, a surface gap between them, the top rounded. */
+.usage-bar {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-start;
+  gap: 2px;
+  width: min(24px, 100%);
+  height: 100%;
+}
+
+.usage-segment {
+  display: block;
+  min-height: 2px;
+}
+
+.usage-segment:last-child {
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+}
+
+.usage-day {
+  padding-top: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.usage-view [data-series="1"] {
+  background: var(--series-1);
+}
+
+.usage-view [data-series="2"] {
+  background: var(--series-2);
+}
+
+.usage-view [data-series="3"] {
+  background: var(--series-3);
+}
+
+.usage-view [data-series="4"] {
+  background: var(--series-4);
+}
+
+.usage-meter p {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-sm);
+}
+
+.usage-meter progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.usage-meter progress[data-over="true"] {
+  accent-color: var(--failed);
+}
+
+.usage-card > .ui-button {
+  align-self: flex-start;
+}
+
+.usage-flags {
+  margin: 0;
+  padding-left: var(--space-4);
+  color: var(--waiting);
+  font-size: var(--text-sm);
+}
+
+.usage-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-table th,
+.usage-table td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+}
+
+.usage-table th[scope="row"],
+.usage-table thead th:first-child {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.usage-table thead th {
   color: var(--text-muted);
   font-weight: var(--weight-normal);
 }
 
-.spend tr[data-removed="true"] th {
+.usage-table tr[data-removed="true"] th {
   color: var(--text-muted);
+  font-style: italic;
 }
 
-.spend tfoot th,
-.spend tfoot td {
+.usage-table tfoot th,
+.usage-table tfoot td {
   font-weight: var(--weight-strong);
-  border-bottom: none;
+  border-bottom: 0;
+}
+
+.usage-table .unpriced {
+  color: var(--waiting);
 }
 
 /* The status bar. */
