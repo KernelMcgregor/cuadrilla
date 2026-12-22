@@ -633,14 +633,15 @@ A role with a `provider` starts its agents on that provider unless the request n
 
 The `.md` files in a project's `.claude/agents/`, at any depth, are roles too, under the `name`
 in their frontmatter. As in Claude Code, a file without valid YAML frontmatter, a `name` or a
-`description` is not an agent. They are read as follows, and never give an agent more than the
-file does:
+`description` is not an agent. They are read as follows; tools a role cannot express are left
+out, not widened:
 
 - `tools` and `disallowedTools` become the role's `tools`. A tool limited to some calls
   (`Bash(git *)`) is left out, and so are MCP tools, which [`mcp`](#keys) decides on. A file with
   only `disallowedTools` starts from Claude Code's usual tools.
 - A `model` or `effort` makes Claude the role's provider; `model: inherit` sets no model.
-- `skills` must name skills of the [registry](#skill-registry), or the agent is refused.
+- `skills` must name skills of the [registry](#skill-registry), reviewed if vendored, or the
+  agent is refused.
 - The [role keys](#frontmatter), such as `owns` or `worktree`, work here too; Claude Code ignores
   them. Its other fields (`permissionMode`, `hooks`, `mcpServers`, `memory`, …) are not read.
 
@@ -677,7 +678,8 @@ left out.
 Of the file's frontmatter, the [role keys](#frontmatter) are kept (`description`, `tools`,
 `model`, ...) and the rest (`name`, `color`) left out, as is `model: inherit`. A
 `[role.<name>]` table holds the keys only cuadrilla reads and is merged over the frontmatter,
-so the file stays as it is upstream. A role of the project, of your home or of a task wins over a vendored one; between sets, the first in name order wins.
+so the file stays as it is upstream. A role of the project, of your home or of a task wins over a
+vendored one; between sets, the first in name order wins.
 
 cuadrilla's own repository vendors two of
 [Everything Claude Code](https://github.com/affaan-m/everything-claude-code)'s agents (MIT),

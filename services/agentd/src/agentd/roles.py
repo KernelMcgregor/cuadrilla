@@ -364,13 +364,22 @@ def _home_dirs() -> list[Path]:
     return [config.agents_home() / "roles", config.user_roles_dir()]
 
 
+def _lines_file(name: str, path: Path) -> Role:
+    """The role of a file with `key: value` lines. Raises RoleFileError."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise RoleFileError(f"{path}: cannot read: {exc}") from None
+    return _parse(name, text, str(path))
+
+
 def _role_file(name: str, directory: Path, *, from_project: bool) -> Role | None:
     """The role `name` of a role folder; None without its file. Raises RoleFileError."""
     path = directory / f"{name}.md"
     if not path.is_file():
         return None
     if directory.parent.name == ".orch" or directory == config.user_roles_dir():
-        role = _parse(name, path.read_text(encoding="utf-8"), str(path))
+        role = _lines_file(name, path)
         role.from_project = from_project
         return role
     try:
@@ -413,7 +422,7 @@ def load(name: str, project_path: str | Path | None = None, task_dir: Path | Non
     if not _plain(name):
         raise KeyError(f"unknown role '{name}' (available: {', '.join(sorted(packaged))})")
     if task_dir and (path := task_dir / f"{name}.md").is_file():
-        return _parse(name, path.read_text(encoding="utf-8"), str(path))
+        return _lines_file(name, path)
     for directory in _project_dirs(project_path):
         if role := _role_file(name, directory, from_project=True):
             return role
@@ -435,7 +444,7 @@ def available(project_path: str | Path | None = None) -> list[Role]:
     names = set(_packaged()) | set(_vendored(project_path)) | set(_claude_agents(project_path))
     for directory in (*_project_dirs(project_path), *_home_dirs()):
         if directory.is_dir():
-            names.update(path.stem for path in directory.glob("*.md"))
+            names.update(path.stem for path in directory.glob("*.md") if path.is_file())
     found = []
     for name in sorted(names):
         try:

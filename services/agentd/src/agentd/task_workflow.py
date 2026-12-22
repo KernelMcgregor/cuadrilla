@@ -66,7 +66,8 @@ def roles_dir(store: Store, agent: Agent) -> Path | None:
 
 
 def role_of(store: Store, agent: Agent, project_path: str | None) -> roles.Role:
-    """The agent's role, from its task's roles first. Raises KeyError for an unknown one."""
+    """The agent's role, from its task's roles first. Raises KeyError for an unknown one,
+    RoleFileError for one whose file cannot be used."""
     return roles.load(agent.role, project_path, roles_dir(store, agent))
 
 

@@ -117,8 +117,9 @@ Settled in #411:
 - `~/.claude/agents/` is not read: agents leave your user-level Claude Code setup out by default.
 - A `.claude/agents/` file cannot replace `lead` or `orchestrator`: its format cannot say that a
   role runs agents, and a project would lose its lead.
-- What a role cannot say (a tool limited to some calls) narrows it, never widens it, and a
-  repository's role file cannot grant MCP servers, in a task's copy of it too.
+- A tool limited to some calls, which a role cannot express, is left out, not widened. `mcp =
+  inherit` and `opencode_user_config = true` in a repository's role file are ignored, in a task's
+  copy of it too, as they were for `.orch/roles/`.
 
 ### Nothing names a repository's branch or tools
 

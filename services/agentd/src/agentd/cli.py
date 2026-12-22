@@ -305,7 +305,10 @@ def chat(
         allowed = ", ".join(providers.get("claude").efforts)
         raise fail(f"claude has no effort '{effort}' (use: {allowed})")
     credit = getattr(providers.get("claude"), "credit", None)
-    role = roles.load("orchestrator")
+    try:
+        role = roles.load("orchestrator")
+    except roles.RoleFileError as exc:
+        raise fail(exc) from None
     try:
         # No project: only $ORCH_HOME/loadout.toml applies.
         chosen = loadout.resolve(

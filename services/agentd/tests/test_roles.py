@@ -339,6 +339,18 @@ def test_a_broken_role_file_is_refused_and_not_replaced(
     assert "reviewer" not in names and "worker" in names
 
 
+@pytest.mark.parametrize("folder", [".agents", ".orch"])
+def test_an_unreadable_role_file_breaks_no_other_role(tmp_path: Path, folder: str) -> None:
+    directory = tmp_path / folder / "roles"
+    (directory / "folder.md").mkdir(parents=True)
+    (directory / "gone.md").symlink_to(tmp_path / "nowhere.md")
+    (directory / "binary.md").write_bytes(b"---\ndescription: \xff\n---\n")
+    names = {role.name for role in roles.available(tmp_path)}
+    assert "worker" in names and not names & {"folder", "gone", "binary"}
+    with pytest.raises(roles.RoleFileError, match=r"binary\.md"):
+        roles.load("binary", tmp_path)
+
+
 def test_an_agent_whose_role_file_breaks_can_still_be_viewed(
     orch: Orchestrator, repo: Path
 ) -> None:

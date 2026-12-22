@@ -159,10 +159,10 @@ project (`.agents/roles/`, `.orch/roles/`, `.claude/agents/`) or the home (`~/.a
 | What | Where |
 | --- | --- |
 | The `Role` fields (`lead`, `worktree`, `provider`, `model`, `effort`, `advisor`, loadout keys) | [`roles.py:82`](../services/agentd/src/agentd/roles.py#L82) `Role` |
-| Lookup: project, home, packaged | [`roles.py:408`](../services/agentd/src/agentd/roles.py#L408) `load` |
-| Loadout keys (tools, MCP, setting sources, memory, …) | [`loadout.py:62`](../services/agentd/src/agentd/loadout.py#L62) `KEYS` |
-| What a role that declares nothing gets | [`loadout.py:78`](../services/agentd/src/agentd/loadout.py#L78) `FALLBACK` |
-| Layering: project file, home file, frontmatter, fallback | [`loadout.py:213`](../services/agentd/src/agentd/loadout.py#L213) `resolve` |
+| Lookup: project, home, packaged | [`roles.py:417`](../services/agentd/src/agentd/roles.py#L417) `load` |
+| Loadout keys (tools, MCP, setting sources, memory, …) | [`loadout.py:63`](../services/agentd/src/agentd/loadout.py#L63) `KEYS` |
+| What a role that declares nothing gets | [`loadout.py:79`](../services/agentd/src/agentd/loadout.py#L79) `FALLBACK` |
+| Layering: project file, home file, frontmatter, fallback | [`loadout.py:219`](../services/agentd/src/agentd/loadout.py#L219) `resolve` |
 | Loadout as Claude Code flags | [`providers/claude.py:271`](../services/agentd/src/agentd/providers/claude.py#L271) `loadout_flags` |
 | Capabilities (Chrome, MCP servers) per agent and role | [`capabilities.py:400`](../services/agentd/src/agentd/capabilities.py#L400) `resolve` |
 | A PreToolUse hook that confines writes (the `memory` key) | [`memory_guard.py:153`](../services/agentd/src/agentd/memory_guard.py#L153) `refusal` |
@@ -277,9 +277,9 @@ principle 1). Each point below is where the change starts, not a design.
 
 1. **Workflows.** A workflow decides the lead's model, the workers' models and advisor, and
    permission defaults for one task. Workflow files can be found as roles are
-   ([`roles.py:408`](../services/agentd/src/agentd/roles.py#L408) `load`: project,
+   ([`roles.py:417`](../services/agentd/src/agentd/roles.py#L417) `load`: project,
    home, packaged) and layered as loadouts are
-   ([`loadout.py:213`](../services/agentd/src/agentd/loadout.py#L213) `resolve`).
+   ([`loadout.py:219`](../services/agentd/src/agentd/loadout.py#L219) `resolve`).
    The choice is made where a task's lead is created
    ([`core/dispatch.py:261`](../services/agentd/src/agentd/core/dispatch.py#L261)
    `lead`, [`core/dispatch.py:237`](../services/agentd/src/agentd/core/dispatch.py#L237)
@@ -288,7 +288,7 @@ principle 1). Each point below is where the change starts, not a design.
    `DEFAULT_PERMISSION`).
 2. **Skill routing.** Skills arrive today through the `project` setting source and the
    `Skill` tool, the same for every agent of a role
-   ([`loadout.py:62`](../services/agentd/src/agentd/loadout.py#L62) `KEYS`,
+   ([`loadout.py:63`](../services/agentd/src/agentd/loadout.py#L63) `KEYS`,
    [`providers/claude.py:271`](../services/agentd/src/agentd/providers/claude.py#L271)
    `loadout_flags`). Per-agent skills need a new loadout key set per agent at spawn, and a
    way to hand Claude Code only those skills for the turn, decided in M2.
