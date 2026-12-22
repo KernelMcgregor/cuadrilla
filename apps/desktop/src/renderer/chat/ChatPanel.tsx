@@ -8,7 +8,9 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { Badge, type Tone } from "../design/Badge";
+import { chatPath, problem as message, readChats, useChatChanges } from "../chats/api";
+import { stateOf } from "../chats/list";
+import { Badge } from "../design/Badge";
 import { Button } from "../design/Button";
 import { Composer } from "../session/Composer";
 import { onSelectAgent, selectedAgent } from "../session/selection";
@@ -18,7 +20,6 @@ import { LineItem } from "./Lines";
 import { Progress } from "./Progress";
 import {
   agentsOf,
-  asChats,
   asChecklists,
   asRecord,
   chatOf,
@@ -34,19 +35,18 @@ import {
 /** How often the record is read while an agent of the chat works. */
 export const FOLLOW_MS = 2500;
 
-const message = (failure: unknown) =>
-  failure instanceof Error ? failure.message : String(failure);
-
-const chatsPath = (project: string) => `/api/projects/${encodeURIComponent(project)}/chats`;
-
 export function ChatPanel() {
   const { state, running, starts } = useLiveState();
   const [agentId, setAgentId] = useState(selectedAgent);
   useEffect(() => onSelectAgent(setAgentId), []);
   if (agentId === null) {
-    return <p className="placeholder">Open a chat from the Tasks panel.</p>;
+    return <p className="placeholder">Open a chat from the list.</p>;
   }
-  const project = agentsOf(state).find((agent) => agent.id === agentId)?.project ?? null;
+  // An archived chat's agents may not be in the live state; the window has one project.
+  const project =
+    agentsOf(state).find((agent) => agent.id === agentId)?.project ??
+    state?.projects[0]?.name ??
+    null;
   if (project === null) return <p className="placeholder">Reading the chat…</p>;
   return (
     <FindChat
@@ -60,7 +60,7 @@ export function ChatPanel() {
   );
 }
 
-/** The chat the agent is in, from the project's chats. */
+/** The chat the agent is in, from the project's chats; also a snoozed or an archived one. */
 function FindChat({
   agentId,
   project,
@@ -77,23 +77,32 @@ function FindChat({
   const [chats, setChats] = useState<ChatSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const agents = agentsOf(state);
+  const changes = useChatChanges();
   const chat = chats === null ? null : chatOf(agentId, agents, chats);
 
   // Read again with each live state: a new chat, or this one's state.
   useEffect(() => {
     let current = true;
-    window.openfleet.agentd
-      .call("GET", chatsPath(project))
-      .then((raw) => {
+    const team = agentsOf(state);
+    readChats(project)
+      .then(async (listed) => {
+        if (chatOf(agentId, team, listed) !== null) return listed;
+        const hidden = await Promise.all([
+          readChats(project, "snoozed"),
+          readChats(project, "archived"),
+        ]);
+        return listed.concat(...hidden);
+      })
+      .then((found) => {
         if (!current) return;
-        setChats(asChats(raw) ?? []);
+        setChats(found);
         setError(null);
       })
       .catch((failure) => current && setError(message(failure)));
     return () => {
       current = false;
     };
-  }, [project, state, starts]);
+  }, [agentId, project, state, starts, changes]);
 
   if (chat === null) {
     if (error !== null) {
@@ -148,7 +157,8 @@ function Conversation({
   // Kept apart from `error`, which the next good read clears.
   const [unstopped, setUnstopped] = useState<string | null>(null);
   const latest = useRef(0);
-  const base = `${chatsPath(project)}/${encodeURIComponent(chat.id)}`;
+  const base = chatPath(project, chat.id);
+  const { label, tone } = stateOf(chat);
 
   const read = useCallback(async () => {
     // Only the last read counts: an earlier one may answer after it.
@@ -240,7 +250,7 @@ function Conversation({
         {!running && <p className="stale">The service is not running; this may be out of date.</p>}
         <header>
           <h3>{chat.title}</h3>
-          <Badge tone={STATES[chat.state]?.[1]}>{STATES[chat.state]?.[0] ?? chat.state}</Badge>
+          <Badge tone={tone}>{label}</Badge>
           <label className="showing">
             Showing
             <select
@@ -319,10 +329,3 @@ function Conversation({
     </div>
   );
 }
-
-const STATES: Record<string, [string, Tone | undefined]> = {
-  working: ["Working", "working"],
-  waiting: ["Waiting on you", "waiting"],
-  in_review: ["In review", "review"],
-  done: ["Done", undefined],
-};

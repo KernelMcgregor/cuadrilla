@@ -36,6 +36,12 @@ describe("allowed", () => {
     expect(allowed("GET", "/api/projects/my%20app/chats/fix-login-3f2a/record")).toBe(true);
     expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/record?before=40")).toBe(true);
     expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/checklists")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/chats?archived=1")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/chats?snoozed=1")).toBe(true);
+    for (const action of ["rename", "done", "working", "snooze", "archive", "delete"]) {
+      expect(allowed("POST", `/api/projects/my-app/chats/fix-login-3f2a/${action}`)).toBe(true);
+    }
+    expect(allowed("POST", "/api/agents/fix-login-3f2a/restore")).toBe(true);
   });
 
   it("refuses every other method, route or shape", () => {
@@ -64,9 +70,12 @@ describe("allowed", () => {
     expect(allowed("GET", "/api/agents/fix-login-3f2a/code/patch?path=..%2Fx")).toBe(false);
     expect(allowed("GET", "/api/agents/fix-login-3f2a/events?tail=1")).toBe(false);
     expect(allowed("POST", "/api/projects")).toBe(false);
-    // A chat is only read: no change of it, and no search of the project's chats.
+    // The chat list's actions only: no start, no undo or apply, and no search of the chats.
     expect(allowed("POST", "/api/projects/my-app/chats")).toBe(false);
-    expect(allowed("POST", "/api/projects/my-app/chats/fix-login-3f2a/delete")).toBe(false);
+    expect(allowed("POST", "/api/projects/my-app/chats/fix-login-3f2a/undo")).toBe(false);
+    expect(allowed("POST", "/api/projects/my-app/chats/fix-login-3f2a/apply")).toBe(false);
+    expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/delete")).toBe(false);
+    expect(allowed("GET", "/api/projects/my-app/chats?archived=1&x=1")).toBe(false);
     expect(allowed("GET", "/api/projects/my-app/chats/search?q=x")).toBe(false);
     expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/record?limit=1000")).toBe(false);
     expect(allowed("GET", "/api/projects/a/b/chats")).toBe(false);

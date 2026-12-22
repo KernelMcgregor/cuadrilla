@@ -8,7 +8,7 @@ import { delimiter, join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { fakeClaude, freePort, launch, openFolder, repo } from "./helpers";
+import { agentTree, fakeClaude, freePort, launch, openFolder, repo } from "./helpers";
 
 test("opens a shell in the agent's worktree that survives a reload", async () => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "desktop-e2e-")));
@@ -40,7 +40,7 @@ test("opens a shell in the agent's worktree that survives a reload", async () =>
     const spawned = await post("/api/agents", { project: "my-app", task: "hello", name: "builder" });
     expect(spawned.status, await spawned.clone().text()).toBe(200);
 
-    const tasks = page.getByRole("region", { name: "Tasks" });
+    const tasks = await agentTree(page);
     const row = tasks.getByRole("listitem", { name: "builder" });
     await row.getByRole("button", { name: "Actions for builder" }).click({ timeout: 15_000 });
     await page.getByRole("menuitem", { name: "Open terminal" }).click();
@@ -103,7 +103,7 @@ test("takes an agent over and hands it back, with no lost or duplicate turn", as
     const { agent_id: id } = (await spawned.json()) as { agent_id: string };
 
     // Its first turn gives it a session to continue.
-    const row = page.getByRole("region", { name: "Tasks" }).getByRole("listitem", { name: "builder" });
+    const row = (await agentTree(page)).getByRole("listitem", { name: "builder" });
     await expect(row.getByTestId("status")).toHaveAttribute("data-status", "done", {
       timeout: 60_000,
     });

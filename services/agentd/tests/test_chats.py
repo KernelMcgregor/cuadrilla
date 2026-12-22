@@ -236,6 +236,21 @@ def test_the_list_has_every_task_and_not_the_projects_lead(
     assert [row["id"] for row in listed(client)] == [task.id, chat["id"]]
 
 
+def test_a_task_started_without_a_name_is_titled_from_its_message(
+    client: TestClient, orch: Orchestrator, project: str
+) -> None:
+    def started(**body: Any) -> str | None:
+        body = {"project": project, "task": "# Fix the login\nIt fails.", **body}
+        reply = client.post("/api/agents", json=body, headers=ORIGIN)
+        assert reply.status_code == 200, reply.text
+        return orch.agent(reply.json()["agent_id"]).title
+
+    assert started(role="lead", worktree=True) == "Fix the login"
+    assert listed(client)[0]["title"] == "Fix the login"
+    assert started(role="lead", worktree=True, name="issue-7") is None
+    assert started() is None  # a worker leads no chat
+
+
 # -- renaming and archiving ------------------------------------------------------------
 
 

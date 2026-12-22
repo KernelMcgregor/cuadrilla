@@ -15,7 +15,7 @@ import react from "@vitejs/plugin-react";
 import { createServer as createViteServer } from "vite";
 
 import type { PickedElement } from "../src/main/elementPick";
-import { fakeClaude, freePort, launch, openFolder, repo } from "./helpers";
+import { agentTree, fakeClaude, freePort, launch, openFolder, repo, startChat } from "./helpers";
 
 const PAGE =
   "<!doctype html><title>my-app</title>" +
@@ -224,13 +224,9 @@ test("sends the element selected to the agent whose worktree the tab shows", asy
     });
     await openFolder(app, page, path);
 
-    const tasks = page.getByRole("region", { name: "Tasks" });
+    const tasks = await agentTree(page);
     await expect(tasks.getByRole("region", { name: "my-app" })).toBeVisible({ timeout: 15_000 });
-    await tasks.getByRole("button", { name: "New task" }).click();
-    const dialog = page.getByRole("dialog", { name: "New task" });
-    await dialog.getByLabel("Task").fill("build the save button");
-    await dialog.getByRole("button", { name: "Start task" }).click();
-    await expect(dialog).toBeHidden();
+    await startChat(page, "build the save button");
     const lead = tasks.getByRole("listitem", { name: "lead" });
     await expect(lead.getByTestId("status")).toHaveAttribute("data-status", "done", {
       timeout: 60_000,

@@ -31,14 +31,20 @@ const ROUTES: [Method, RegExp][] = [
   ["POST", /^\/api\/agents$/],
   [
     "POST",
-    new RegExp(`^/api/agents/${AGENT}/(stop|compact|archive|model|messages|inbox|cleanup)$`),
+    new RegExp(`^/api/agents/${AGENT}/(stop|compact|archive|model|messages|inbox|cleanup|restore)$`),
   ],
   ["GET", new RegExp(`^/api/agents/${AGENT}/events(\\?after=\\d+)?$`)],
   ["GET", new RegExp(`^/api/agents/${AGENT}/code/(changes|tree)$`)],
   ["GET", new RegExp(`^/api/agents/${AGENT}/code/patch\\?path=[A-Za-z0-9%+._~-]+$`)],
-  ["GET", new RegExp(`^/api/projects/${PROJECT}/chats$`)],
+  ["GET", new RegExp(`^/api/projects/${PROJECT}/chats(\\?(archived|snoozed)=1)?$`)],
   ["GET", new RegExp(`^/api/projects/${PROJECT}/chats/${AGENT}/record(\\?before=\\d+)?$`)],
   ["GET", new RegExp(`^/api/projects/${PROJECT}/chats/${AGENT}/checklists$`)],
+  [
+    "POST",
+    new RegExp(
+      `^/api/projects/${PROJECT}/chats/${AGENT}/(rename|done|working|snooze|archive|delete)$`,
+    ),
+  ],
 ];
 
 function agentPath(agentId: string, action: string): string {

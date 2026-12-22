@@ -1,5 +1,5 @@
-// The New task dialog: a task is a lead agent in a worktree of its own (spec item 2), started
-// from free text or from an issue (Assign to agent in the Issues panel), with the project's
+// The New chat dialog (New task, when it starts from an issue): a task is a lead agent in a
+// worktree of its own (spec item 2), started from free text or from an issue (Assign to agent in the Issues panel), with the project's
 // workflow or one the user picks. The task can be dictated. A task from an issue starts through
 // the main process, which checks the issue against the repo's rules first (src/main/assign.ts).
 
@@ -116,7 +116,7 @@ export function NewTaskDialog({
   const refusal = from?.issue.refusal ?? null;
   const ready = project !== "" && task.trim() !== "" && !sending && !dictating && refusal === null;
   return (
-    <Dialog title="New task" onClose={close}>
+    <Dialog title={from ? "New task" : "New chat"} onClose={close}>
     <form className="new-task" onSubmit={submit}>
       {projects.length === 0 && (
         <p className="placeholder">

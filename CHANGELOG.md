@@ -9,6 +9,12 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
+- The desktop app's sidebar lists the folder's chats: Working, Waiting on you, In review and
+  Done, each with one line of what is happening. A chat's menu marks it done (⌘D), moves it back
+  to working, snoozes, renames, archives and deletes it; the snoozed and archived chats are at
+  the foot. The tree of agents is folded under them. A task started without a name is titled from
+  its first line ([apps/desktop](apps/desktop/README.md#the-chat-list)).
+
 - The desktop app's Chat tab, in place of the Session tab: the chat as a conversation, your
   messages and its lead's replies, with its whole team's work in it. A file an agent edits shows
   as a card with its changed lines, the commands it runs fold to one line (a failure opens by

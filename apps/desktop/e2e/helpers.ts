@@ -6,7 +6,7 @@ import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 
-import { _electron as electron, expect, type ElectronApplication, type Page } from "@playwright/test";
+import { _electron as electron, expect, type ElectronApplication, type Locator, type Page } from "@playwright/test";
 
 export function freePort(): Promise<number> {
   return new Promise((done, fail) => {
@@ -84,4 +84,21 @@ export function repo(dir: string): string {
   git("init", "-q", "-b", "main");
   git("commit", "-q", "--allow-empty", "-m", "start");
   return path;
+}
+
+/** The sidebar's agent tree, unfolded. */
+export async function agentTree(page: Page): Promise<Locator> {
+  const agents = page.getByRole("region", { name: "Agents", exact: true });
+  await agents.getByRole("button", { name: "Agents", exact: true }).click({ timeout: 15_000 });
+  return agents;
+}
+
+/** Starts a chat from the New chat dialog. */
+export async function startChat(page: Page, task: string): Promise<void> {
+  const chats = page.getByRole("region", { name: "Chats", exact: true });
+  await chats.getByRole("button", { name: "New chat" }).click({ timeout: 15_000 });
+  const dialog = page.getByRole("dialog", { name: "New chat" });
+  await dialog.getByLabel("Task").fill(task);
+  await dialog.getByRole("button", { name: "Start task" }).click();
+  await expect(dialog).toBeHidden();
 }

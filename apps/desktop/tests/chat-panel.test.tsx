@@ -112,6 +112,7 @@ beforeEach(() => {
         chats: [{ id: "lead-1a2b", title: "Fix the login", state: "working", workflow: "default" }],
       };
     }
+    if (path.startsWith("/api/projects/my-app/chats?")) return { chats: [] };
     if (path === `${CHAT}/record`) return structuredClone(record);
     if (path === `${CHAT}/checklists`) return { checklists: structuredClone(CHECKLISTS) };
     throw new Error(`no reply for ${path}`);
@@ -161,7 +162,7 @@ describe("ChatPanel", () => {
   it("asks for a chat until one is opened", () => {
     // The first test: the selection outlives the panel, so later ones start with an agent.
     render(<ChatPanel />);
-    expect(screen.getByText("Open a chat from the Tasks panel.")).toBeTruthy();
+    expect(screen.getByText("Open a chat from the list.")).toBeTruthy();
   });
 
   it("shows your messages and the lead's replies as a conversation", async () => {
@@ -354,6 +355,18 @@ describe("ChatPanel", () => {
     await userEvent.click(within(log).getByRole("button", { name: "Show earlier" }));
     expect(await within(log).findByText("fix the login")).toBeTruthy();
     expect(within(log).queryByRole("button", { name: "Show earlier" })).toBeNull();
+  });
+
+  it("opens an archived chat, whose agents the live state leaves out", async () => {
+    window.openfleet.agentd.current = async () => live([agent("other-1c1c", { role: "lead" })]);
+    const plain = call.getMockImplementation() as (method: string, path: string) => unknown;
+    call.mockImplementation(async (method: string, path: string) => {
+      const listed = await plain(method, "/api/projects/my-app/chats");
+      if (path === "/api/projects/my-app/chats") return { chats: [] };
+      return path === "/api/projects/my-app/chats?archived=1" ? listed : plain(method, path);
+    });
+    await open();
+    expect(screen.getByRole("heading", { name: "Fix the login" })).toBeTruthy();
   });
 
   it("says when the agent is in no chat", async () => {

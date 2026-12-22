@@ -1,16 +1,14 @@
-// The Tasks panel: every project's agents as a live tree, each with its status, model, context
-// and whether it waits on you, the actions agentd already has for one agent, its session, a
-// terminal in its worktree, and a new task.
+// The agent tree, under the chats in the sidebar: the folder's agents, each with its status,
+// model, context and whether it waits on you, the actions agentd already has for one agent, its
+// chat, and a terminal in its worktree. The Team tab replaces it (#364).
 
 import { useState, type FormEvent } from "react";
 
 import { useReveal } from "../layout/reveal";
 import { Badge, Dot } from "../design/Badge";
-import { Button } from "../design/Button";
 import { Menu } from "../design/Menu";
 import { selectAgent } from "../session/selection";
 import { openTerminal, takeOverAgent } from "../terminal/selection";
-import { NewTaskDialog } from "./NewTaskDialog";
 import type { AgentView, LiveState, ProviderView } from "./state";
 import { agentTree, contextLabel, statusOf, statusTone, waitingOnYou } from "./tree";
 import { useLiveState } from "./useLiveState";
@@ -19,19 +17,10 @@ const agentPath = (agent: AgentView, action: string) =>
   `/api/agents/${encodeURIComponent(agent.id)}/${action}`;
 
 export function TasksPanel() {
-  const { state, running, starts } = useLiveState();
-  const [creating, setCreating] = useState(false);
+  const { state, running } = useLiveState();
   if (state === null) return <p className="placeholder">Waiting for the service…</p>;
   return (
     <div className="tasks" data-stale={!running}>
-      <div className="tasks-bar">
-        <Button variant="primary" onClick={() => setCreating(true)} disabled={!running}>
-          New task
-        </Button>
-      </div>
-      {creating && (
-        <NewTaskDialog state={state} starts={starts} onClose={() => setCreating(false)} />
-      )}
       {!running && (
         <p className="stale">The service is not running; this may be out of date.</p>
       )}

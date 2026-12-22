@@ -8,7 +8,7 @@ import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { freePort, launch, repo, stubPicker } from "./helpers";
+import { agentTree, freePort, launch, repo, stubPicker } from "./helpers";
 
 test("opens folders from the app alone, one window each", async () => {
   test.setTimeout(180_000);
@@ -27,7 +27,8 @@ test("opens folders from the app alone, one window each", async () => {
     // Without Git it opens as it is, here, with nothing of Git to see.
     await stubPicker(app, notes);
     await page.getByRole("button", { name: "Open Folder…" }).click();
-    const tasks = page.getByRole("region", { name: "Tasks" });
+    await expect(page.getByRole("button", { name: "New chat" })).toBeEnabled({ timeout: 60_000 });
+    const tasks = await agentTree(page);
     await expect(tasks.getByRole("region", { name: "notes" })).toBeVisible({ timeout: 60_000 });
     expect(existsSync(join(notes, ".git"))).toBe(false);
     await expect(page.getByRole("tab", { name: "Chat" })).toBeVisible();
@@ -38,7 +39,7 @@ test("opens folders from the app alone, one window each", async () => {
     const opening = app.waitForEvent("window");
     await openFromMenu();
     const second = await opening;
-    const others = second.getByRole("region", { name: "Tasks" });
+    const others = await agentTree(second);
     await expect(others.getByRole("region", { name: "my-app" })).toBeVisible({ timeout: 30_000 });
     await expect(others.getByRole("region", { name: "notes" })).toHaveCount(0);
     await expect(tasks.getByRole("region", { name: "my-app" })).toHaveCount(0);
