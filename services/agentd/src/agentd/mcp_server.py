@@ -539,6 +539,17 @@ def set_task_estimate(usd: float) -> dict[str, Any]:
     return orch.set_task_estimate(caller.id, usd)
 
 
+@server.tool(structured_output=False)
+def step_result(result: str) -> dict[str, Any]:
+    """Give the result of the workflow step you lead: one of those your brief lists. It is
+    read as data, never from your text; give it before you end the step's turn."""
+    orch = _orch()
+    caller = Caller.from_env(orch).agent()
+    if caller is None:
+        raise OrchestratorError("this session leads no step of a workflow")
+    return orch.give_step_result(caller.id, result)
+
+
 DECISION_NEXT = (
     "the owner's answer arrives as a user message; continue with whatever does not depend"
     " on it (withdraw_decision if it is no longer needed)"
@@ -943,19 +954,23 @@ ORCHESTRATOR_TOOLS = (
 )
 
 
+STEP_TOOL = "step_result"  # only a step's lead, while its step declares results
+
+
 def removed_tools(caller: str | None) -> list[str]:
     """The tools a caller does not get: the orchestrator's tools for any agent but the
-    orchestrator, and every tool but the messaging ones for an agent that is not a lead
-    (or that cannot be found: fail closed)."""
+    orchestrator, step_result for any but the lead of a workflow step that declares results,
+    and every tool but the messaging ones for an agent that is not a lead (or that cannot be
+    found: fail closed)."""
     if not caller or caller == ORCHESTRATOR_ID:
-        return []
+        return [STEP_TOOL]
     orch = _orch()
     try:
         lead = orch.gets_lead_tools(orch.agent(caller))
     except OrchestratorError:  # unknown agent
         lead = False
     if lead:
-        return list(ORCHESTRATOR_TOOLS)
+        return [*ORCHESTRATOR_TOOLS, *([] if orch.step_results(caller) else [STEP_TOOL])]
     every = [tool.name for tool in server._tool_manager.list_tools()]
     return [name for name in every if name not in MESSAGING_TOOLS]
 

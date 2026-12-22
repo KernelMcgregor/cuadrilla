@@ -36,7 +36,7 @@ from ..errors import NeedsConfirmation, OrchestratorError
 from ..models import Agent, Project, Run
 from ..store import Store
 from ..timeline import AgentRuns
-from . import access, folders, memories, ports
+from . import access, folders, memories, ports, steps
 from .archive import due
 from .dispatch import LEAD_ROLE
 
@@ -63,6 +63,8 @@ class Facade(Protocol):
     def auto_done(self) -> list[str]: ...
 
     def settle_chats(self) -> list[str]: ...
+
+    def _launch(self, run: Run) -> None: ...
 
 
 WORKING, WAITING, IN_REVIEW, DONE = "working", "waiting", "in_review", "done"
@@ -183,7 +185,7 @@ class _Reader:
         if lead.owns_worktree:
             return lead
         owners = [agent for agent in team if agent.owns_worktree]
-        if not owners or not self._shares(lead.workflow or task_workflow.DEFAULT):
+        if not owners or not self._shares(lead):
             return None
         inner = [agent for agent in team if task_workflow.is_lead(self.store, agent)]
         others = {agent.id for agent in inner}  # a sub-lead's team is a task of its own
@@ -192,15 +194,16 @@ class _Reader:
         owners = [agent for agent in owners if agent.id not in others]
         return min(owners, key=lambda agent: agent.id in self.archived, default=None)
 
-    def _shares(self, name: str) -> bool:
-        """Whether the workflow's workers share the task's worktree."""
-        if name not in self._shared:
+    def _shares(self, lead: Agent) -> bool:
+        """Whether the workers of the lead's task share its worktree (its workflow's `team`:
+        the one its run pinned, task_workflow.of_lead)."""
+        if lead.id not in self._shared:
             try:
-                team = workflows.find(name, self.project.path).team
+                team = task_workflow.of_lead(self.store, lead, self.project.path).team
             except workflows.WorkflowError:
                 team = {}
-            self._shared[name] = team.get("worktrees") == task_workflow.SHARED
-        return self._shared[name]
+            self._shared[lead.id] = team.get("worktrees") == task_workflow.SHARED
+        return self._shared[lead.id]
 
     def _plans(self, name: str) -> bool:
         """Whether the workflow's lead plans for the owner's review first (its plan gate)."""
@@ -242,6 +245,7 @@ def chat_list(
     (ports.server_view). First runs the idle rule when it is due."""
     project = orch.project(project_name)
     orch.store.reconcile()
+    steps.resume(orch.store, orch._launch)  # what a crash or a sleep left of a workflow's run
     orch.settle_chats()
     reader = _Reader(orch, project)
     views = [
