@@ -20,7 +20,10 @@ test("starts a chat from New chat with a workflow and a branch, and opens it", a
   const path = repo(dir);
   execFileSync("git", ["branch", "release"], { cwd: path });
   const port = await freePort();
-  const app = await launch(home, port, { PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` });
+  const app = await launch(home, port, {
+    PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`,
+    FAKE_CLAUDE_LOG: join(dir, "fake-claude.jsonl"),
+  });
   try {
     const page = await app.firstWindow();
     await expect(page.getByTestId("service-state")).toHaveAttribute("data-state", "running", {

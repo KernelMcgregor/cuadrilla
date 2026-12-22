@@ -329,6 +329,7 @@ def start_chat(
     local branch its worktrees start from, else the project's base branch. Returns {chat,
     run_id, note}; `note`: what choosing the provider had to tell, else null."""
     project = orch.project(project_name)
+    # Without Git, create_agent refuses any branch as the base of the lead's copy.
     if (
         branch
         and project.git
