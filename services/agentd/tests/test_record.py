@@ -200,8 +200,10 @@ def test_every_providers_events_are_kept_in_one_shape(
         elif event.kind == "text":
             record.reply(orch.store, run, event.text)
 
-    first, test, tool, reply = kept(orch, lead.id)
+    first, commands, tool, reply = kept(orch, lead.id)
 
+    assert (commands.kind, commands.ok) == ("commands", False)
+    (test,) = commands.commands
     assert (first.kind, first.author, first.text) == ("message", "user", "Fix it")
     assert (test.kind, test.tool, test.ok, test.output) == ("test", "shell", False, "1 failed")
     assert SUITE in test.text and test.call_id == "t1"

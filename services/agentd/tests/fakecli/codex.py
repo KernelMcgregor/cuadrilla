@@ -36,6 +36,27 @@ class Dialect:
     def compaction(trigger: str, pre: int, post: int) -> list[dict]:
         return []
 
+    @staticmethod
+    def item(kind: str, call_id: str, **fields) -> dict:
+        return {"type": f"item.{kind}", "item": {"id": call_id, **fields}}
+
+    def wrote(self, call_id: str, path: str, before: str | None, after: str | None):
+        kind = "add" if before is None else "delete" if after is None else "update"
+        call = {"type": "file_change", "changes": [{"path": path, "kind": kind}]}
+        return (
+            [self.item("started", call_id, **call, status="in_progress")],
+            [self.item("completed", call_id, **call, status="completed")],
+        )
+
+    def ran(self, call_id: str, command: str, code: int, output: str):
+        call = {"type": "command_execution", "command": f"/bin/zsh -lc '{command}'"}
+        ended = {"aggregated_output": output, "exit_code": code}
+        status = "failed" if code else "completed"
+        return (
+            [self.item("started", call_id, **call, status="in_progress")],
+            [self.item("completed", call_id, **call, **ended, status=status)],
+        )
+
     def result(self, text: str, error: bool, usage: dict | None) -> list[dict]:
         if usage and "resume" in self.argv:
             text, error = "fakecli codex: no TOKENS on a resumed thread (no running total)", True

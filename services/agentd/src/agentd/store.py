@@ -398,7 +398,7 @@ CREATE TABLE IF NOT EXISTS agent_pauses (
 -- the chat is deleted; a table of its own, unknown to older code (whose turns are not in it).
 -- chat_id: the agent at the top of the task's tree when the row was written; agent_id: whose
 -- conversation it is (a team message: its sender's); kind: 'message' | 'reply' | 'tool' |
--- 'test' | 'team' | 'notification' | 'error' | 'note'; author: 'user', 'system' or an agent id;
+-- 'command' | 'test' | 'edit' | 'team' | 'notification' | 'error' | 'note'; author: 'user', 'system' or an agent id;
 -- recipient, message_id: of a team message (messages.id); text: what was said, or a tool's
 -- input; tool, call_id, ok (NULL: not known), output: of a tool use or a test run.
 CREATE TABLE IF NOT EXISTS chat_record (
@@ -492,6 +492,16 @@ DECISIONS_ADDED = (
 # recorded by older code, anyone may take it); claimed_by: '<role>:<pid>' of the
 # claimer (NULL: older code). Older code inserts and claims with named columns, unaffected.
 NOTICES_ADDED = (("route", "TEXT"), ("claimed_by", "TEXT"))
+# chat_record columns added after its first version. exit_code, duration_ms: of a tool use, when
+# known. edits: the files an 'edit' wrote, JSON [{"path", "change", "old_path", "added",
+# "removed", "diff", "truncated"}]. batch: the id of the first of the consecutive commands an
+# entry belongs to, its own for the first (NULL: no command, or written by older code).
+CHAT_RECORD_ADDED = (
+    ("exit_code", "INTEGER"),
+    ("duration_ms", "INTEGER"),
+    ("edits", "TEXT"),
+    ("batch", "INTEGER"),
+)
 # run_usage columns added after its first version.
 RUN_USAGE_ADDED = (
     ("session_id", "TEXT"),
@@ -545,6 +555,7 @@ def known_schema() -> dict[str, set[str]]:
         conn.executescript(SCHEMA)
         added = (("run_meta", RUN_META_ADDED), ("run_usage", RUN_USAGE_ADDED))
         added += (("notices", NOTICES_ADDED), ("agents", AGENTS_ADDED))
+        added += (("chat_record", CHAT_RECORD_ADDED),)
         for table, columns in (*added, ("decisions", DECISIONS_ADDED)):
             present = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
             for name, ddl in columns:
@@ -747,6 +758,7 @@ class Store:
                 ("run_usage", RUN_USAGE_ADDED),
                 ("notices", NOTICES_ADDED),
                 ("decisions", DECISIONS_ADDED),
+                ("chat_record", CHAT_RECORD_ADDED),
             ):
                 present = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
                 for name, ddl in added:
@@ -760,6 +772,7 @@ class Store:
         self._complete_run_meta()
         with self._conn() as conn:
             conn.execute("CREATE INDEX IF NOT EXISTS run_meta_unchecked ON run_meta(checked)")
+            conn.execute("CREATE INDEX IF NOT EXISTS chat_record_batch ON chat_record(batch)")
         if any(column["name"] == "project" and column["notnull"] for column in columns):
             self._make_agent_project_nullable()
 

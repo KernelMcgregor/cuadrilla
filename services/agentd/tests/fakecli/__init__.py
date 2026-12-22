@@ -28,13 +28,16 @@ The scenario words of the prompt:
 Any other prompt is answered with `done: <prompt>`.
 
 The agent's actions, one per line of the prompt (a dialect that has them, see engine.py), in
-order before the scenario words; the answer gets a line `<CALL tool|EDIT path> -> <outcome>`
+order before the scenario words; the answer gets a line `<CALL tool|EDIT path|WRITE path|RUN command> -> <outcome>`
 for each:
 - `CALL <tool> <json arguments>`: calls the tool of its MCP server, as the agent would.
   The rest of the line is the JSON, so a task given to another agent there (with SLEEP or
   FAIL in it) is no scenario of this one.
 - `EDIT <path>`: edits the file at `path`, relative to the working directory, if the CLI's
   hooks let it.
+- `WRITE <path> <json text>`: makes the text the content of the file (null: deletes it), and
+  `RUN <command>`: runs a shell command. Each is reported as the CLI's own tool call: its lines
+  before and after.
 A message prepended to the prompt (`[from <id>]: <body>`) is part of it: an action line in its
 body is done too, as an agent acts on what it reads.
 

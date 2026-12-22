@@ -10,12 +10,15 @@ Optional: `command()`, the exit code of a call that is no turn (it has answered 
 turn), `exit_code`, the turn's (default 0), `scenario(words)`, output lines and the answer
 of a scenario of its own (None: none), and the agent's actions of a turn (see __init__):
 `call_tool(name, arguments)` and `edit(path)`, each returning one line of outcome, and
-`finish()`, called after them.
+`finish()`, called after them. For WRITE and RUN: `wrote(call_id, path, before, after)` (texts,
+None: no such file) and `ran(call_id, command, code, output)`, each the CLI's output lines before
+and after the call; the first are also asked for before it is made, without an outcome.
 """
 
 import importlib
 import json
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -28,7 +31,32 @@ def emit(lines: list[dict]) -> None:
         print(json.dumps(line), flush=True)
 
 
-ACTIONS = ("CALL ", "EDIT ")
+ACTIONS = ("CALL ", "EDIT ", "WRITE ", "RUN ")
+AFTER_WRITE = 0.3  # seconds; a model takes longer than this to answer a tool's result
+
+
+def write(cli, path: str, text: str | None) -> str:
+    target = Path.cwd() / path
+    before = target.read_text() if target.exists() else None
+    call_id = f"write-{time.monotonic_ns()}"
+    begin, end = cli.wrote(call_id, str(target), before, text)
+    emit(begin)
+    if text is None:
+        target.unlink()
+    else:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text)
+    emit(end)
+    time.sleep(AFTER_WRITE)
+    return "written"
+
+
+def run(cli, command: str) -> str:
+    call_id = f"run-{time.monotonic_ns()}"
+    emit(cli.ran(call_id, command, 0, "")[0])
+    done = subprocess.run(command, shell=True, capture_output=True, text=True, check=False)
+    emit(cli.ran(call_id, command, done.returncode, done.stdout + done.stderr)[1])
+    return f"exit {done.returncode}"
 
 
 def act(cli, line: str) -> str:
@@ -39,6 +67,11 @@ def act(cli, line: str) -> str:
         handler = getattr(cli, "call_tool", None)
         outcome = handler(name, json.loads(arguments or "{}")) if handler else "no tool calls"
         return f"CALL {name} -> {outcome}"
+    if word == "WRITE":
+        path, _, text = rest.strip().partition(" ")
+        return f"WRITE {path} -> {write(cli, path, json.loads(text))}"
+    if word == "RUN":
+        return f"RUN {rest} -> {run(cli, rest)}"
     handler = getattr(cli, "edit", None)
     return f"EDIT {rest.strip()} -> {handler(rest.strip()) if handler else 'no edits'}"
 
@@ -63,8 +96,9 @@ def main() -> None:
     outcomes = [act(cli, line) for line in lines if line.startswith(ACTIONS)]
     if finish := getattr(cli, "finish", None):  # e.g. stops the MCP servers it started
         finish()
-    # A CALL line's arguments are no scenario words (a task sent to another agent).
-    words = " ".join(line for line in lines if not line.startswith("CALL ")).split()
+    # What an action line is given is no scenario word (a task sent to another agent, a text).
+    given = ("CALL ", "WRITE ", "RUN ")
+    words = " ".join(line for line in lines if not line.startswith(given)).split()
     usage = None
     for flag, value in zip(words, words[1:], strict=False):
         if flag == "SLEEP":

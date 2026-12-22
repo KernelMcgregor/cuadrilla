@@ -94,6 +94,31 @@ class Dialect:
     def compaction(trigger: str, pre: int, post: int) -> list[dict]:
         return []
 
+    def call(self, call_id: str, name: str, args: dict, result: dict):
+        """A call's lines; as the CLI's, without the fields that have their default."""
+        [(outcome, fields)] = result.items()
+        result = {outcome: {key: value for key, value in fields.items() if value not in (0, "")}}
+        line = {"call_id": call_id}
+        done = {name: {"args": args, "result": result}}
+        return (
+            [self.line("tool_call", subtype="started", **line, tool_call={name: {"args": args}})],
+            [self.line("tool_call", subtype="completed", **line, tool_call=done)],
+        )
+
+    def wrote(self, call_id: str, path: str, before: str | None, after: str | None):
+        if after is None:
+            gone = {"path": path, "deletedFile": path, "prevContent": before}
+            return self.call(call_id, "deleteToolCall", {"path": path}, {"success": gone})
+        done = {"path": path, "afterFullFileContent": after, "message": "written"}
+        if before is not None:
+            done["beforeFullFileContent"] = before
+        return self.call(call_id, "editToolCall", {"path": path}, {"success": done})
+
+    def ran(self, call_id: str, command: str, code: int, output: str):
+        ended = {"command": command, "exitCode": code, "stdout": output, "executionTime": 5}
+        result = {"failure" if code else "success": ended}
+        return self.call(call_id, "shellToolCall", {"command": command}, result)
+
     def result(self, text: str, error: bool, usage: dict | None) -> list[dict]:
         if error:
             print(text, file=sys.stderr)

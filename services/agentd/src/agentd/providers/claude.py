@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -20,6 +21,7 @@ from . import kit
 from .base import (
     NOTIFICATION_RESULT,
     TOOL_DONE,
+    FileEdit,
     Invocation,
     Planning,
     RunContext,
@@ -558,8 +560,22 @@ class ClaudeProvider:
         return f"/compact {words}" if words else "/compact"
 
 
+SHELL_TOOL = "Bash"
+EDIT_TOOLS = {  # tool -> the name of its path in the input
+    "Edit": "file_path",
+    "MultiEdit": "file_path",
+    "Write": "file_path",
+    "NotebookEdit": "notebook_path",
+}
+EXIT_CODE = re.compile(r"(?:Error: )?Exit code (\d+)")  # how a failed command's result begins
+
+
 class Stream(kit.JsonLines):
     """The events of Claude Code's `stream-json` output."""
+
+    def __init__(self) -> None:
+        self.shell_calls: set[Any] = set()  # their ids
+        self.edit_calls: dict[Any, str] = {}  # id -> the file's path
 
     def on_json(self, data: dict) -> list[Event]:
         kind = data.get("type")
@@ -678,8 +694,7 @@ class Stream(kit.JsonLines):
             cumulative=cumulative,
         )
 
-    @staticmethod
-    def _content(data: dict) -> list[Event]:
+    def _content(self, data: dict) -> list[Event]:
         events = []
         prefix = "[subagent] " if data.get("parent_tool_use_id") else ""
         for block in data.get("message", {}).get("content", []):
@@ -688,6 +703,11 @@ class Stream(kit.JsonLines):
             elif block.get("type") == "tool_use":
                 given = block.get("input")
                 call = ToolCall(str(block.get("name")), given, block.get("id"))
+                path = EDIT_TOOLS.get(call.name) if isinstance(given, dict) else None
+                if call.name == SHELL_TOOL:
+                    self.shell_calls.add(call.id)
+                elif path and isinstance(given.get(path), str):
+                    self.edit_calls[call.id] = given[path]
                 events.append(
                     Event("tool", f"{prefix}{block.get('name')} {brief(given)}", call=call)
                 )
@@ -696,17 +716,71 @@ class Stream(kit.JsonLines):
                     events.append(Event("skill", skill))  # which skills an agent invoked
         return events
 
-    @staticmethod
-    def _tool_results(data: dict) -> list[Event]:
+    def _tool_results(self, data: dict) -> list[Event]:
         events = []
         content = data.get("message", {}).get("content", [])
-        for block in content if isinstance(content, list) else []:
-            if block.get("type") != "tool_result":
-                continue
+        blocks = [
+            block
+            for block in (content if isinstance(content, list) else [])
+            if block.get("type") == "tool_result"
+        ]
+        # The tool's own output, structured; it says nothing of whose it is among several.
+        found = data.get("tool_use_result") if len(blocks) == 1 else None
+        found = found if isinstance(found, dict) else {}
+        for block in blocks:
             content, failed = block.get("content"), bool(block.get("is_error"))
             call = ToolCall(id=block.get("tool_use_id"), ok=not failed, output=tool_output(content))
+            if call.id in self.shell_calls:
+                self._command_ended(call, found)
+            elif call.id in self.edit_calls and not failed and not found.get("staged"):
+                call.edits = [file_edit(self.edit_calls[call.id], found)]
             if failed:
                 events.append(Event("tool_result", "error: " + brief(content), call=call))
             elif call.id:
                 events.append(Event(TOOL_DONE, call=call))
         return events
+
+    @staticmethod
+    def _command_ended(call: ToolCall, found: dict) -> None:
+        """A failed command's exit code begins its output. One that succeeded exited with 0,
+        unless the CLI explains its code or left it running in the background."""
+        if not call.ok:
+            code = EXIT_CODE.match(call.output or "")
+            call.exit_code = int(code.group(1)) if code else None
+        elif found.get("backgroundTaskId"):
+            call.ok = None
+        elif "stdout" in found and not found.get("returnCodeInterpretation"):
+            call.exit_code = None if found.get("interrupted") else 0
+
+
+def file_edit(path: str, found: dict) -> FileEdit:
+    """What an edit changed, from the `tool_use_result` of Write (`content`) or Edit (`oldString`,
+    `newString`, `replaceAll`), both with `originalFile` (null: a new file, or left out for its
+    size) and `structuredPatch`, whose tabs may be spaces: it is used only without the texts.
+    Seen in Claude Code 2.1.330."""
+    edit = FileEdit(path)
+    before, after = found.get("originalFile"), found.get("content")
+    old, new = found.get("oldString"), found.get("newString")
+    created = found.get("type") == "create" or old == ""
+    if isinstance(old, str) and isinstance(new, str) and old in (before or ""):
+        if old and not new and not old.endswith("\n") and f"{old}\n" in before:
+            old += "\n"  # the CLI deletes the line break with the text
+        after = (before or "").replace(old, new, -1 if found.get("replaceAll") else 1)
+    if isinstance(after, str) and (isinstance(before, str) or created):
+        edit.texts = (before, after)
+        return edit
+    patch = found.get("structuredPatch")
+    try:
+        lines = [
+            line
+            for hunk in (patch if isinstance(patch, list) else [])
+            for line in (
+                f"@@ -{hunk['oldStart']},{hunk['oldLines']}"
+                f" +{hunk['newStart']},{hunk['newLines']} @@",
+                *hunk["lines"],
+            )
+        ]
+    except KeyError, TypeError:
+        lines = []
+    edit.diff = "".join(f"{line}\n" for line in lines) or None
+    return edit
