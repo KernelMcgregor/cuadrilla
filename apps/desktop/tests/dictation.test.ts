@@ -134,6 +134,14 @@ describe("KeyStore", () => {
     writeFileSync(join(home, "desktop", "dictation-key.bin"), "from another machine");
     expect(await new KeyStore(home, fakeSecrets()).read()).toBeNull();
   });
+
+  it("keeps another service's key in a file of its own", async () => {
+    const linear = new KeyStore(home, fakeSecrets(), { service: "Linear", file: "linear-key.bin" });
+    await expect(linear.save("two words")).rejects.toThrow("doesn't look like a Linear API key");
+    await linear.save("lin_api_placeholder");
+    expect(await new KeyStore(home, fakeSecrets()).has()).toBe(false);
+    expect(statSync(join(home, "desktop", "linear-key.bin")).mode & 0o777).toBe(0o600);
+  });
 });
 
 describe("EngineStore", () => {

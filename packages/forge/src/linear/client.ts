@@ -4,11 +4,13 @@
 export class LinearError extends Error {
   override readonly name = "LinearError";
 
-  /** `status` is the HTTP status, or 200 when the request succeeded but the operation failed. */
+  /** `status` is the HTTP status, or 200 when the request succeeded but the operation failed.
+   *  `codes` are the errors' `extensions.code`, such as `RATELIMITED`. */
   constructor(
     readonly status: number,
     operation: string,
     detail: string,
+    readonly codes: string[] = [],
   ) {
     super(`Linear ${operation}: ${detail}`);
   }
@@ -16,7 +18,7 @@ export class LinearError extends Error {
 
 interface GraphQLError {
   message?: string;
-  extensions?: { userPresentableMessage?: string };
+  extensions?: { code?: string; userPresentableMessage?: string };
 }
 
 interface GraphQLResponse<T> {
@@ -29,6 +31,8 @@ export class LinearClient {
     private readonly url: string,
     private readonly token: string,
     private readonly fetchFn: typeof fetch = fetch,
+    /** Sees every answer's headers, which say what is left of the rate limit. */
+    private readonly observe: (headers: Headers) => void = () => {},
   ) {}
 
   /** Runs `query`, whose operation is named `operation`, and returns its data. */
@@ -43,9 +47,11 @@ export class LinearClient {
       },
       body: JSON.stringify({ query, variables }),
     });
+    this.observe(response.headers);
     const body = (await response.json().catch(() => ({}))) as GraphQLResponse<T>;
     if (!response.ok || body.errors?.length || !body.data) {
-      throw new LinearError(response.status, operation, detail(body.errors) ?? response.statusText);
+      const codes = (body.errors ?? []).flatMap((e) => (e.extensions?.code ? [e.extensions.code] : []));
+      throw new LinearError(response.status, operation, detail(body.errors) ?? response.statusText, codes);
     }
     return body.data;
   }

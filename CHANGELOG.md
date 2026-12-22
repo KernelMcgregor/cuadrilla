@@ -9,6 +9,13 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
+- Linear as an issue source, for the desktop app's coming Issues view and board: a team's issues,
+  sub-issues and comments next to GitHub's and the project's own, read every two minutes within
+  Linear's rate limit. The API key is kept encrypted with the OS keychain. Each team's statuses
+  map onto the board's columns, and a new status shows as Unmapped until you place it. An issue
+  linked in both GitHub and Linear shows once. Leads can move Linear issues once you allow it
+  ([desktop README](apps/desktop/README.md#issue-trackers)).
+
 - Workflow files can have steps: agent steps with sub-agents, gates, loops, parallel steps,
   branches and an end that merges, opens a pull request, writes a report or does nothing, with
   conditions on rules and on each step's declared results. A file with steps is checked and shown

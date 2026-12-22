@@ -68,6 +68,13 @@ once you allow it, because others see those. The switches and the Project field 
 home, not in the repository, which agents can edit. A status waits while its source can't be
 reached; a new issue or a comment fails instead, so that it is never posted twice.
 
+*Settled when built (#403):* Linear is one team per project, its issues named by identifier
+(`ENG-12`), its API key encrypted with the OS keychain in your home. Agents may change its
+statuses only once you allow it, as on GitHub. The column of each status is kept per scope
+(`github`, `linear:<team>`); the first time a source is read, its statuses go in the columns of
+the same name and the rest are Unmapped, as is every status that appears later. An issue linked
+in both is listed as the Linear issue, with the GitHub one beside it.
+
 - *Options weighed:* GitHub only, which leaves Linear teams and folders without a host out; and
   columns fixed to one source's statuses, which cannot hold two sources at once.
 

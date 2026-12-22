@@ -17,7 +17,7 @@ import {
 
 import type { PullDeps } from "./forge";
 import type { LinearSource } from "./issueSource";
-import { cliGitHub, type TrackerDeps } from "./trackers";
+import { cliGitHub, keyedLinear, type TrackerDeps } from "./trackers";
 
 const API = {
   github: "https://api.github.com",
@@ -71,6 +71,21 @@ export function recordedGitHub(
     return cliGitHub(repo, status, {
       token: "placeholder-token",
       fetch: await recordedFetch(file, "github"),
+    });
+  };
+}
+
+/** The recorded Linear tracker for an end-to-end run, or null outside one; none without
+ *  recordings, as for GitHub. */
+export function recordedLinearTracker(
+  env: Record<string, string | undefined>,
+): TrackerDeps["linear"] | null {
+  if (env.OPENFLEET_E2E !== "1") return null;
+  const file = recordingsFile(env);
+  return async (team) => {
+    if (file === null) throw new TrackerError("No recorded Linear in this run.");
+    return keyedLinear(team, async () => "placeholder-token", {
+      fetch: await recordedFetch(file, "linear"),
     });
   };
 }

@@ -41,6 +41,11 @@ app's main process.
   - `GitHubIssueTracker`: REST with ETags, so asking again for unchanged issues costs nothing of
     the limit. The status is open or closed, or the value of a single-select field of a linked
     Project (GraphQL; `projectFields()` lists them), which needs `gh`'s `project` scope.
+  - `LinearIssueTracker`: one Linear team's issues over GraphQL, with a personal API key. The
+    status is the issue's workflow state; `states()` lists the team's in Linear's order with
+    their types. Linear has no conditional requests: a read asks for the open issues 50 at a
+    time, the closed ones changed last, and the states. What is left of the limit comes from its
+    `x-ratelimit-requests-*` headers. An issue's `links` are the GitHub issues it is linked to.
   - `LocalIssueTracker`: cuadrilla's own issues, one Markdown file each in `.agents/issues/`.
     `T-12-fix-login.md` is issue T-12: `title`, `status`, `labels`, `assignees`, `milestone`,
     `parent`, `created` and `updated` in YAML front matter, then the body, then the comments. The

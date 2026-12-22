@@ -5,12 +5,15 @@
 import type { IpcMain, WebContents } from "electron";
 import type { NewTrackedIssue, TrackerKind } from "@openfleet/forge";
 
+import type { KeyStore } from "./dictation";
 import type { Trackers } from "./trackers";
 
 type Args = unknown[];
 
 function sourceOf(value: unknown): TrackerKind {
-  if (value !== "github" && value !== "local") throw new Error("not an issue source");
+  if (value !== "github" && value !== "linear" && value !== "local") {
+    throw new Error("not an issue source");
+  }
   return value;
 }
 
@@ -69,5 +72,31 @@ export function serveTrackers(
     const { issues } = await trackers.state(path);
     const url = issues.find((each) => each.source === kind && each.key === name)?.url ?? null;
     return trackers.link(path, { source: kind, key: name, url, chat: lead });
+  });
+}
+
+/** The Linear API key, kept for every folder alike: the renderer may save or forget it, and ask
+ *  whether one is kept, never read it. `changed`: after a save or a forget. */
+export function serveLinearKey(
+  ipc: Pick<IpcMain, "handle">,
+  key: Pick<KeyStore, "has" | "save" | "clear">,
+  changed: () => Promise<void>,
+): void {
+  const handle = (name: string, work: (...args: Args) => Promise<unknown>) =>
+    ipc.handle(`issues:${name}`, async (_event, ...args: Args) => {
+      try {
+        return { ok: true, data: (await work(...args)) ?? null };
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) };
+      }
+    });
+  handle("hasLinearKey", () => key.has());
+  handle("saveLinearKey", async (value) => {
+    await key.save(value);
+    await changed();
+  });
+  handle("forgetLinearKey", async () => {
+    await key.clear();
+    await changed();
   });
 }
