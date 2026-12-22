@@ -1,7 +1,7 @@
-"""Run the dashboard server: what `openfleet web` and `openfleet app` share.
+"""Run the dashboard server: what `cuadrilla web` and `cuadrilla app` share.
 
 Once it listens, the server records itself in `$ORCH_HOME/run/web.json` (pid, host, port,
-start time) so `openfleet app` can find it, and removes the record at shutdown if it is still its
+start time) so `cuadrilla app` can find it, and removes the record at shutdown if it is still its
 own (a later server of the same home may have replaced it).
 """
 

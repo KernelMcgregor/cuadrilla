@@ -1,9 +1,9 @@
-# openfleet.app and its .dmg (`pnpm package`, apps/desktop/README.md#packaging). Unsigned until
+# cuadrilla.app and its .dmg (`pnpm package`, apps/desktop/README.md#packaging). Unsigned until
 # #68: the first open is right-click > Open. The bundle carries the agentd service's source and
 # a pinned uv (scripts/fetch-uv.mjs); src/main/bundle.ts sets the service up on launch.
-appId: io.github.kernelmcgregor.openfleet
-productName: openfleet
-copyright: Copyright (c) the openfleet contributors
+appId: io.github.kernelmcgregor.cuadrilla
+productName: cuadrilla
+copyright: Copyright (c) the cuadrilla contributors
 directories:
   output: dist
 files:
@@ -39,6 +39,6 @@ mac:
   identity: null
   icon: ../../services/agentd/src/agentd/gui/icon.icns
 dmg:
-  artifactName: openfleet-${version}-${arch}.dmg
+  artifactName: cuadrilla-${version}-${arch}.dmg
   # No auto-update metadata: updates are a link to the release until signing (#68).
   writeUpdateInfo: false

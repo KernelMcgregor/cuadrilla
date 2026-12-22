@@ -37,7 +37,7 @@ PRELOAD_HEADER = (
     "Follow them where they apply. Other skills are not available to you."
 )
 # Superpowers gives using-superpowers to every session through a session hook, which is not
-# vendored; openfleet gives it to leads only, never to workers (build plan, M2). lead-task is
+# vendored; cuadrilla gives it to leads only, never to workers (build plan, M2). lead-task is
 # built in: how a lead sizes its task and picks its team (issue #46).
 LEAD_SKILLS = ("using-superpowers", "lead-task")
 LEAD_HEADER = (

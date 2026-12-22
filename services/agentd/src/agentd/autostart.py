@@ -1,4 +1,4 @@
-"""`openfleet web` as a background service that starts at login and restarts when it dies.
+"""`cuadrilla web` as a background service that starts at login and restarts when it dies.
 
 - macOS: a launchd agent, `~/Library/LaunchAgents/<label>.plist`, in the `gui/<uid>` domain;
   stdout and stderr go to `$ORCH_HOME/logs/web.log` (cut when above LOG_LIMIT at install).

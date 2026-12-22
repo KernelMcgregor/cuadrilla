@@ -506,7 +506,7 @@ def test_a_value_the_cli_has_too_is_a_reference_but_the_agent_id(
         "XDG_DATA_HOME": "{env:XDG_DATA_HOME}",
         "ORCH_AGENT_ID": "fix-login-3f2a",
         "PATH": "{env:PATH}",  # the CLI gets the install directories on PATH too
-        "ORCH_HOME": "/elsewhere",  # not the CLI's: openfleet's own value
+        "ORCH_HOME": "/elsewhere",  # not the CLI's: cuadrilla's own value
     }
 
 
@@ -893,7 +893,7 @@ def test_a_projects_opencode_json_replaces_neither_the_shell_nor_the_orch_server
     orch, opencode_turns: str
 ) -> None:
     """The project's config loads after the OPENCODE_CONFIG file and before the content:
-    what openfleet must keep is in the content."""
+    what cuadrilla must keep is in the content."""
     leave_the_user_config_out()  # for the shell wrapper
     user_home = os.environ["XDG_CONFIG_HOME"]
     path = Path(orch.store.get_project(opencode_turns).path)
@@ -1089,10 +1089,10 @@ def test_attach_runs_the_cli_with_pwd_set_to_the_agents_directory(
 def test_the_label_list_names_every_builtin() -> None:
     assert (
         providers.builtin_labels()
-        == "Claude Code, Codex, OpenCode, Cursor, Gemini CLI and Grok Build"
+        == "Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI and Grok Build"
     )
     assert (
-        "Claude Code, Codex, OpenCode, Cursor, Gemini CLI and Grok Build"
+        "Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI and Grok Build"
         in mcp_server.server.instructions
     )
 
@@ -1140,8 +1140,9 @@ def test_the_command_line_lists_and_takes_opencode(orch, repo: Path) -> None:
     assert listed.exit_code == 0 and re.search(r"^\s+opencode\s+available", listed.output, re.M)
     assert "One of: claude, codex, opencode" in plain(spawn_help)
     assert "default or auto" in plain(spawn_help)
-    assert "Claude Code, Codex, OpenCode, Cursor, Gemini CLI and Grok Build agents" in plain(
-        app_help
+    assert (
+        "Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI and Grok Build agents"
+        in plain(app_help)
     )
     assert added.exit_code == 0, added.output
     assert orch.store.get_project("repo").default_provider == "opencode"

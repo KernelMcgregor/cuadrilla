@@ -16,7 +16,7 @@ agent has a configuration folder:
   with it.
 - everything else of the user's home (`auth.json`, `sessions`, `trusted_folders.toml`, ...) as a
   link to the user's, so the login and the sessions are the user's own and
-  `grok --resume` finds an agent's session outside openfleet too.
+  `grok --resume` finds an agent's session in the user's own list too.
 
 In the `default` permission mode the turn runs in `dontAsk`: what no allow rule covers is
 refused without asking. The rules allow reads, shell commands, edits in the agent's worktree

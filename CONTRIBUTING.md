@@ -1,4 +1,4 @@
-# Contributing to openfleet
+# Contributing to cuadrilla
 
 Bug reports, fixes, documentation and features are welcome. For a larger feature, open an
 issue first to agree on the direction. Questions go to the repository's issues as well. New
@@ -11,8 +11,8 @@ You need Python 3.14, [uv](https://docs.astral.sh/uv/), `git` and, for the dashb
 scripts, `node`. Fork the repository on GitHub, then:
 
 ```sh
-git clone <your fork's URL> openfleet
-cd openfleet/services/agentd
+git clone <your fork's URL> cuadrilla
+cd cuadrilla/services/agentd
 uv sync
 ```
 
@@ -27,7 +27,7 @@ installs PyQt6 and PyQt6-WebEngine, which are GPL-3.0-only, plus about 200 MB of
 libraries, and no test needs them. They are optional dependencies, not part of this
 repository ([docs/desktop.md](docs/desktop.md#optional-dependencies)).
 
-**Run the tool from the checkout, never against your real state.** openfleet keeps its state
+**Run the tool from the checkout, never against your real state.** cuadrilla keeps its state
 in `~/.orchestrator/` unless `ORCH_HOME` says otherwise. If you develop against that
 directory, you can damage your own projects, agents and database. Point `ORCH_HOME` at a
 temporary directory in every shell you develop in, and switch desktop notifications off
@@ -37,16 +37,16 @@ you start there notifies on your desktop when it finishes:
 ```sh
 export ORCH_HOME="$(mktemp -d)"
 export ORCH_DESKTOP_NOTIFICATIONS=off
-uv run openfleet --help
+uv run cuadrilla --help
 ```
 
-After `uv sync`, `uv run openfleet` runs the checkout's own script (`.venv/bin/openfleet`), which
-imports the package from `src/`. To check this, run `uv run which openfleet`. If it shows
+After `uv sync`, `uv run cuadrilla` runs the checkout's own script (`.venv/bin/cuadrilla`), which
+imports the package from `src/`. To check this, run `uv run which cuadrilla`. If it shows
 another path, or the command is missing, run `uv sync` again, or use
 `uv run python -m agentd …`, which always runs the checkout's code. Do not develop
-with an installed `openfleet` from your `PATH`. Be careful with `openfleet service install`
-and `openfleet app install`: a temporary home gets a service of its own, but the launcher
-always goes to the same place (`~/Applications/openfleet.app`, or `openfleet.desktop` on
+with an installed `cuadrilla` from your `PATH`. Be careful with `cuadrilla service install`
+and `cuadrilla app install`: a temporary home gets a service of its own, but the launcher
+always goes to the same place (`~/Applications/cuadrilla.app`, or `cuadrilla.desktop` on
 Linux) and replaces an existing one ([docs/desktop.md](docs/desktop.md)).
 
 ## Checks
@@ -133,7 +133,7 @@ Three tests guard the rules below:
 ## Documentation conventions
 
 - English, short and concrete. Details go in `docs/`; the README is a front page that links.
-- Every command and option shown must exist: check with `uv run openfleet <command> --help`.
+- Every command and option shown must exist: check with `uv run cuadrilla <command> --help`.
 - Relative links are checked by `tests/test_docs_links.py`.
 
 ## Privacy in a public repository
@@ -164,19 +164,19 @@ directly, and the branch of a pull request is never force-pushed.
 
 ## Releases
 
-Maintainers tag a version and publish it as a GitHub Release; openfleet is on no package
+Maintainers tag a version and publish it as a GitHub Release; cuadrilla is on no package
 index: [docs/releasing.md](docs/releasing.md).
 
 ## Licence
 
-openfleet is under the MIT licence ([LICENSE](LICENSE)). By contributing, you agree that your
+cuadrilla is under the MIT licence ([LICENSE](LICENSE)). By contributing, you agree that your
 contribution is licensed under the same terms. There is no contributor licence agreement.
 
 ## Reporting bugs
 
 Open an issue with:
 
-- the version (`openfleet --version`), and for a checkout the commit you run
+- the version (`cuadrilla --version`), and for a checkout the commit you run
   (`git rev-parse --short HEAD`);
 - the platform and its version (macOS or the Linux distribution) and the Python version;
 - the provider CLI versions (`claude --version`, `codex --version`);
@@ -184,4 +184,4 @@ Open an issue with:
 - the relevant log excerpt, with private data removed. Each turn logs to
   `$ORCH_HOME/logs/run-<id>/` (default `~/.orchestrator/logs/`): the CLI's output, stderr,
   `result.md`. The service logs to `logs/web.log` on macOS and to the journal on Linux (see
-  `openfleet service logs`); the window of `openfleet app` to `logs/app.log`.
+  `cuadrilla service logs`); the window of `cuadrilla app` to `logs/app.log`.

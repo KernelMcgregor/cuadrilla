@@ -1,4 +1,4 @@
-"""MCP servers added in openfleet, wired into Claude's turns: one private MCP configuration
+"""MCP servers added in cuadrilla, wired into Claude's turns: one private MCP configuration
 file per turn with servers (providers/claude.py, Invocation.private_files), written and
 removed by the runner; the pre-turn check of their `${NAME}` references; the statuses the
 CLI reports, recorded with the turn (runner.py). Fake CLIs only (fakeprovider.FakeClaude)."""
@@ -393,13 +393,13 @@ WORKER_ALLOWED = (
 
 
 def brought(config_: dict) -> dict:
-    """A turn's MCP configuration without openfleet's own server, which every turn has."""
+    """A turn's MCP configuration without cuadrilla's own server, which every turn has."""
     assert "orch" in config_["mcpServers"]
     return {"mcpServers": {k: v for k, v in config_["mcpServers"].items() if k != "orch"}}
 
 
 def own_only(seen: dict) -> bool:
-    """The turn had openfleet's own server only, on the command line (no file)."""
+    """The turn had cuadrilla's own server only, on the command line (no file)."""
     inline = json.loads(option(seen["argv"], "--mcp-config"))
     return list(inline["mcpServers"]) == ["orch"] and "config_path" not in seen
 

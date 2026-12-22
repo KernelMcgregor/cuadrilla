@@ -10,8 +10,8 @@
 - [Environment variables](#environment-variables)
 - [Files](#files)
 
-Settings are stored in the database (`~/.orchestrator/orch.db`). `openfleet config show` prints
-the global settings with their defaults, `openfleet config show -p <project>` a project's
+Settings are stored in the database (`~/.orchestrator/orch.db`). `cuadrilla config show` prints
+the global settings with their defaults, `cuadrilla config show -p <project>` a project's
 overrides. Every setting can also be changed in the dashboard's **Models and effort** window.
 
 ## Model and effort
@@ -19,29 +19,30 @@ overrides. Every setting can also be changed in the dashboard's **Models and eff
 ### Tiers
 
 Model and effort are configured per tier and per provider (`claude`, `codex`, `opencode`,
-`cursor`, `gemini`, `grok`),
+`cursor`, `gemini`, `agy`, `grok`),
 because model names and effort levels differ between providers:
 
 | tier | agents |
 |---|---|
-| `orchestrator` | the top-level orchestrator (Maestro), and `openfleet chat` |
+| `orchestrator` | the top-level orchestrator (Maestro), and `cuadrilla chat` |
 | `lead` | project leads (every role with `lead: true` inside a project) |
 | `worker` | every other role: worker, planner, reviewer, tester, custom roles |
 
 ```sh
-openfleet config set orchestrator --model opus --effort high
-openfleet config set lead --model sonnet --effort medium
-openfleet config set worker --model haiku --effort low
-openfleet config set worker --provider codex --model gpt-6-luna
-openfleet config set worker --provider opencode --model openrouter/openai/gpt-4.1-mini --effort high
-openfleet config set worker --model sonnet -p my-app     # only in my-app
-openfleet config set worker --model ""                   # clear the global worker model
+cuadrilla config set orchestrator --model opus --effort high
+cuadrilla config set lead --model sonnet --effort medium
+cuadrilla config set worker --model haiku --effort low
+cuadrilla config set worker --provider codex --model gpt-6-luna
+cuadrilla config set worker --provider opencode --model openrouter/openai/gpt-4.1-mini --effort high
+cuadrilla config set worker --model sonnet -p my-app     # only in my-app
+cuadrilla config set worker --model ""                   # clear the global worker model
 ```
 
 Effort levels: Claude `low`, `medium`, `high`, `xhigh`, `max`; Codex `low`, `medium`, `high`,
 `xhigh`; OpenCode `low`, `medium`, `high`, `max`; Cursor `low`, `medium`, `high`, `xhigh`, `max`;
-Gemini CLI none; Grok Build `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` (a
-model takes only the levels its own menu offers).
+Gemini CLI none; Antigravity CLI `low`, `medium`, `high`, `xhigh`, `max`; Grok Build `none`,
+`minimal`, `low`, `medium`, `high`, `xhigh`, `max` (a model takes only the levels its own menu
+offers).
 
 An OpenCode model is `provider/model`, as `opencode models` lists it. The effort becomes the
 model's variant: model `openrouter/openai/gpt-4.1-mini` with effort `high` runs as
@@ -53,8 +54,8 @@ variant fails the turn with opencode's error.
 
 For each turn, the first value found applies:
 
-1. the agent's own value (`openfleet spawn --model/--effort`, the dashboard's new-agent form,
-   `openfleet model`, the agent header in the dashboard);
+1. the agent's own value (`cuadrilla spawn --model/--effort`, the dashboard's new-agent form,
+   `cuadrilla model`, the agent header in the dashboard);
 2. in a task, the role its workflow wrote ([workflows.md](workflows.md#at-run-time)), for
    agents on Claude;
 3. the project's [per-role setting](#per-role-models-role_models) for the agent's role and
@@ -77,41 +78,41 @@ To change a role's model, effort or advisor, set it per role, globally or for on
 instead of copying the role file:
 
 ```sh
-openfleet config set --role explorer --model sonnet
-openfleet config set --role reviewer --model sonnet --effort high --advisor opus
-openfleet config set --role tester --provider codex --model gpt-6-luna -p my-app
-openfleet config set --role reviewer --advisor ""          # clear one value
+cuadrilla config set --role explorer --model sonnet
+cuadrilla config set --role reviewer --model sonnet --effort high --advisor opus
+cuadrilla config set --role tester --provider codex --model gpt-6-luna -p my-app
+cuadrilla config set --role reviewer --advisor ""          # clear one value
 ```
 
 `--provider` is `claude` unless named, as for the tiers. The values are stored per role and
 provider:
 `{"explorer": {"claude": {"model": "haiku", "effort": "low", "advisor": "opus"}}}`. They are
 checked like the tier values, and only Claude takes an `advisor`. The role may be any role
-name, also one that exists in one project only. `openfleet config show` lists them, and the
+name, also one that exists in one project only. `cuadrilla config show` lists them, and the
 dashboard's Settings window has a **Per role** tab. A task's workflow still sets its own
 roles' values ([Precedence](#precedence)).
 
 ### The advisor
 
 The `advisor` names a model for Claude Code's advisor tool: the agent runs on its own model
-and consults the advisor (normally a stronger model) when it needs a second opinion. openfleet
-passes it to Claude as `--advisor <model>`; Codex, OpenCode, Cursor, Gemini CLI and Grok Build have no advisor and ignore it.
+and consults the advisor (normally a stronger model) when it needs a second opinion. cuadrilla
+passes it to Claude as `--advisor <model>`; Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI and Grok Build have no advisor and ignore it.
 It comes from a task's workflow role, the [per-role settings](#per-role-models-role_models)
 or the role file's `advisor` field (for agents of the role's provider), in that order; the
 tiers name none. Claude Code itself leaves out an advisor that is less capable than the
 agent's model.
 
 Values are resolved when a turn starts, so a changed setting applies to existing agents from
-their next turn. `openfleet chat` uses the global Claude setting of the `orchestrator` tier;
+their next turn. `cuadrilla chat` uses the global Claude setting of the `orchestrator` tier;
 `--model` and `--effort` override it.
 
 ### One agent
 
 ```sh
-openfleet model fix-login-3f2a                         # effective, own and inherited values
-openfleet model fix-login-3f2a --model opus --effort high
-openfleet model fix-login-3f2a --model ""              # clear: the tier setting applies again
-openfleet model orchestrator --effort high
+cuadrilla model fix-login-3f2a                         # effective, own and inherited values
+cuadrilla model fix-login-3f2a --model opus --effort high
+cuadrilla model fix-login-3f2a --model ""              # clear: the tier setting applies again
+cuadrilla model orchestrator --effort high
 ```
 
 A running turn keeps its model. In an existing session, a model change starts a new prompt
@@ -126,16 +127,16 @@ starting with `-`.
 
 | key | command | scope | default |
 |---|---|---|---|
-| tier values (model and effort) | `openfleet config set <tier>` | global, project | none: the CLI's default |
-| `role_models` (model, effort and advisor per role) | `openfleet config set --role <role>` | global, project | none: the role file's |
-| `compact_at_tokens` | `openfleet config compact-at <tokens>` | global, project | `256000` |
-| `archive_after_hours` | `openfleet config archive-after <hours>` | global, project | `24` |
-| `keep_awake` | `openfleet config keep-awake on\|off` | global | `on` |
-| `desktop_notifications` | `openfleet config desktop-notifications on\|off` | global | `on` |
-| `bot_coauthor` | `openfleet config bot-coauthor on\|off` | global | `off` |
-| `fable_usage_credits` | `openfleet config fable-usage-credits on\|off` | global | `off` |
-| `capabilities` | `openfleet capabilities on\|off\|inherit <name> [-p <project>]` | global, project | none: each capability's default (off) |
-| `role_capabilities` | `openfleet capabilities on\|off\|inherit <name> --role <role> [-p <project>]` | global, project | none |
+| tier values (model and effort) | `cuadrilla config set <tier>` | global, project | none: the CLI's default |
+| `role_models` (model, effort and advisor per role) | `cuadrilla config set --role <role>` | global, project | none: the role file's |
+| `compact_at_tokens` | `cuadrilla config compact-at <tokens>` | global, project | `256000` |
+| `archive_after_hours` | `cuadrilla config archive-after <hours>` | global, project | `24` |
+| `keep_awake` | `cuadrilla config keep-awake on\|off` | global | `on` |
+| `desktop_notifications` | `cuadrilla config desktop-notifications on\|off` | global | `on` |
+| `bot_coauthor` | `cuadrilla config bot-coauthor on\|off` | global | `off` |
+| `fable_usage_credits` | `cuadrilla config fable-usage-credits on\|off` | global | `off` |
+| `capabilities` | `cuadrilla capabilities on\|off\|inherit <name> [-p <project>]` | global, project | none: each capability's default (off) |
+| `role_capabilities` | `cuadrilla capabilities on\|off\|inherit <name> --role <role> [-p <project>]` | global, project | none |
 | `weekly_limit_usd` | the desktop app's Token ledger panel (`POST /api/ledger/limit`) | global | none |
 
 A project value overrides the global one. An empty value (`""`) clears a setting, so that the
@@ -144,9 +145,9 @@ global value or the default applies; `0` or `off` turns compaction and archiving
 ### Automatic compaction: `compact_at_tokens`
 
 ```sh
-openfleet config compact-at 256k            # also 256000, 1M; 0 or off: never
-openfleet config compact-at 400k -p my-app
-openfleet config compact-at "" -p my-app    # inherit the global value again
+cuadrilla config compact-at 256k            # also 256000, 1M; 0 or off: never
+cuadrilla config compact-at 400k -p my-app
+cuadrilla config compact-at "" -p my-app    # inherit the global value again
 ```
 
 When an agent's turn ends successfully with its context above the threshold, a compaction is
@@ -159,8 +160,8 @@ the window). How compaction works, and when automatic compaction pauses:
 ### Automatic archiving: `archive_after_hours`
 
 ```sh
-openfleet config archive-after 48           # 0 or off: never
-openfleet config archive-after off -p my-app
+cuadrilla config archive-after 48           # 0 or off: never
+cuadrilla config archive-after off -p my-app
 ```
 
 Archives idle agents whose work is safe after that many idle hours. Leads and the
@@ -185,37 +186,37 @@ agent started by a lead does not notify you.
 Each notification is recorded as a notice in the database (kept for one day). Who shows it,
 the first of these that is there:
 
-- on macOS, openfleet's open window: it posts the notice when *openfleet* is allowed (a click
+- on macOS, cuadrilla's open window: it posts the notice when *cuadrilla* is allowed (a click
   opens the agent or decision), else shows it inside the window (a banner, the Dock's badge);
-- with no window that may post, the launcher's app, once *openfleet* is allowed: started
+- with no window that may post, the launcher's app, once *cuadrilla* is allowed: started
   hidden, it posts the notice;
-- an open dashboard page (a tab, the installed app, or the browser window of `openfleet app`) that
+- an open dashboard page (a tab, the installed app, or the browser window of `cuadrilla app`) that
   is allowed to show notifications: the **Enable notifications** button in its header, or
   **Models and effort** › **Notifications** › **Allow in this browser**. It shows them as
   Web Notifications, and a click opens the agent or the decision. It counts while it has
   polled within the last 15 seconds; on Linux it comes first, then `notify-send`. The native
-  window of `openfleet app` is not such a page: it has no **Enable notifications** button, and
-  openfleet shows the notifications itself there (on Linux with `notify-send`);
+  window of `cuadrilla app` is not such a page: it has no **Enable notifications** button, and
+  cuadrilla shows the notifications itself there (on Linux with `notify-send`);
 - with a launcher that may post or a window, but none of these able to take it now: the
   notice waits, and the window shows it when it next opens;
 - otherwise, on macOS, `osascript` shows a plain notification, whose text ends with where to
-  look (`— open openfleet to answer`, `— open openfleet to see it`), as its click cannot open
-  openfleet.
+  look (`— open cuadrilla to answer`, `— open cuadrilla to see it`), as its click cannot open
+  cuadrilla.
 
-`openfleet notices` lists how the recent ones were shown, by which process, and why.
+`cuadrilla notices` lists how the recent ones were shown, by which process, and why.
 Off, nothing is recorded and nothing is shown. Details, including hidden tabs, the launcher and
 Linux: [desktop.md](desktop.md#notifications-with-click-through).
 
 ### Bot co-author: `bot_coauthor`
 
 ```sh
-openfleet config bot-coauthor on            # off: the default again
+cuadrilla config bot-coauthor on            # off: the default again
 ```
 
-Off by default. openfleet has no GitHub App of its own yet, so there is no bot to credit:
-for now no trailer is added even when the setting is on, and `openfleet config show` says so.
+Off by default. cuadrilla has no GitHub App of its own yet, so there is no bot to credit:
+for now no trailer is added even when the setting is on, and `cuadrilla config show` says so.
 
-Once openfleet has a GitHub App (`BOT_NAME`, `BOT_USER_ID` in `config.py`), the setting on
+Once cuadrilla has a GitHub App (`BOT_NAME`, `BOT_USER_ID` in `config.py`), the setting on
 makes the `Attribution` section of every agent's system prompt, and of the orchestrator's
 session, tell the agent to add a line such as this one to each commit message it writes,
 besides the `Co-Authored-By` trailer of its CLI (and also when it adds none of its own):
@@ -226,9 +227,9 @@ Co-Authored-By: my-app[bot] <1+my-app[bot]@users.noreply.github.com>
 
 GitHub lists someone under a repository's Contributors when a commit's co-author trailer
 carries the email of a GitHub account. A trailer such as
-`Co-Authored-By: <model> via openfleet <noreply@anthropic.com>` credits only the account of that
-email; the address of the project's GitHub App bot lists openfleet too. Off, or without a bot,
-the section is what it was before this setting: the pull request line and ` via openfleet`
+`Co-Authored-By: <model> via cuadrilla <noreply@anthropic.com>` credits only the account of that
+email; the address of the project's GitHub App bot lists cuadrilla too. Off, or without a bot,
+the section is what it was before this setting: the pull request line and ` via cuadrilla`
 stay, and there is no bot trailer. Where an organization's managed settings
 prescribe the attribution lines, they take precedence either way: the agent uses exactly those
 lines and adds no bot trailer. What the section says: [concepts.md](concepts.md#agents-and-roles).
@@ -237,13 +238,13 @@ The setting is read when a turn starts, so a change applies to turns started aft
 headless Claude agent gets the section with every turn, so its next turn follows the new value.
 A Codex agent gets its role prompt and the section only in the first turn of its session and
 keeps that version: an existing Codex agent goes on as it started, and new agents follow the
-new value. A running `openfleet chat` session keeps the section it started with; start the
+new value. A running `cuadrilla chat` session keeps the section it started with; start the
 session again for the new value.
 
 ### Fable usage credits: `fable_usage_credits`
 
 ```sh
-openfleet config fable-usage-credits on     # off: the default again
+cuadrilla config fable-usage-credits on     # off: the default again
 ```
 
 Your consent to spend usage credits on Fable, off unless you turn it on (also in the
@@ -258,12 +259,12 @@ change applies to leads created afterwards.
 Which capabilities agents get, such as `chrome` (Claude in Chrome): `capabilities` is a
 `{"chrome": true}` object, `role_capabilities` one such object per role
 (`{"reviewer": {"chrome": false}}`); `false` turns one off, a name that is missing inherits.
-An MCP server added in openfleet is named `mcp:<name>` there (`{"mcp:docs-db": true}`,
+An MCP server added in cuadrilla is named `mcp:<name>` there (`{"mcp:docs-db": true}`,
 [mcp.md](mcp.md)).
 The levels apply per capability, from the default over the global and the project's setting
 to the role's (the project's entry for a role before the global one) and the agent's own, and a
-role's `false` is final. `openfleet capabilities` lists them;
-`openfleet config show` does not. All of it: [capabilities.md](capabilities.md).
+role's `false` is final. `cuadrilla capabilities` lists them;
+`cuadrilla config show` does not. All of it: [capabilities.md](capabilities.md).
 
 ### Review rounds
 
@@ -277,7 +278,7 @@ this, override the `lead` role (see [Roles](#roles)).
 A budget limits what the recorded turns may cost: one global budget, counting every agent and
 the orchestrator, and one per project, counting that project's agents. Budgets are kept in a
 table of their own in the database, not among the settings, and are set with
-`openfleet budget set` ([usage.md](usage.md#cost-and-budgets)); the dashboard's **Cost** view
+`cuadrilla budget set` ([usage.md](usage.md#cost-and-budgets)); the dashboard's **Cost** view
 shows them.
 
 | field | values | default |
@@ -308,9 +309,9 @@ shows them.
   message turn of any agent the budget counts (Maestro, a lead, a worker) is refused before
   its CLI starts: it ends as failed, with an error that names the budget and says that
   changing it is the owner's decision. The error reaches the parent agent, so it does not
-  spell out the commands; you raise the budget with `openfleet budget set AMOUNT`, turn the
-  stop off with `openfleet budget set --no-hard-stop` or remove it with
-  `openfleet budget remove`, with `-p PROJECT` for a project's budget. A running turn is never
+  spell out the commands; you raise the budget with `cuadrilla budget set AMOUNT`, turn the
+  stop off with `cuadrilla budget set --no-hard-stop` or remove it with
+  `cuadrilla budget remove`, with `-p PROJECT` for a project's budget. A running turn is never
   stopped. Notification turns (a parent told that its agents finished) and compactions still
   run, so no parent is left waiting. With no budget, or the stop off, turns run as without
   budgets. The hard stop is a spending brake, not a security boundary: an agent with a shell
@@ -334,7 +335,7 @@ If you rely on `~/.claude/settings.json` or on Codex's
 | key | values | CLI flag |
 |---|---|---|
 | `tools` | comma-separated built-in tools; `default` = the CLI's default set; `none` = no built-in tools. MCP tools are not affected. | `--tools` |
-| `mcp` | `strict` = only the `orch` server (lead roles) and the [MCP servers added in openfleet](mcp.md) that are on for the turn; `inherit` = also user, project, plugin and claude.ai connector servers (not from a project's own files, see [below](#overrides-loadouttoml)) | `--strict-mcp-config` |
+| `mcp` | `strict` = only the `orch` server (lead roles) and the [MCP servers added in cuadrilla](mcp.md) that are on for the turn; `inherit` = also user, project, plugin and claude.ai connector servers (not from a project's own files, see [below](#overrides-loadouttoml)) | `--strict-mcp-config` |
 | `setting_sources` | `project,local` = without the user level (user plugins, skills, commands, hooks), keeping the project's `CLAUDE.md` and `.claude/`; `user,project,local` = everything | `--setting-sources` |
 | `slash_commands` | `false` = no skills or slash commands at all, the project's included | `--disable-slash-commands` |
 | `codex_user_config` | `false` = Codex does not read `$CODEX_HOME/config.toml` (the login is kept) | `--ignore-user-config` |
@@ -383,7 +384,7 @@ configuration, which a project's `opencode.json` cannot lift:
 | `memory`, `tool_search`, `codex_user_config` | no effect |
 
 Every OpenCode turn also denies opencode's `question` tool (nobody answers), its tools that
-move sessions or manage worktrees (openfleet owns both), and access outside the worktree but
+move sessions or manage worktrees (cuadrilla owns both), and access outside the worktree but
 for the shared `.git`. These hold with your global opencode config too, and so do `tools`,
 the permission mode, and `mcp = strict`: the MCP servers of your global config stay refused.
 
@@ -443,7 +444,7 @@ setting_sources = "user,project,local"   # Claude: ~/.claude/settings.json appli
 codex_user_config = true                 # Codex: ~/.codex/config.toml applies again
 ```
 
-A model can also be set with `openfleet config set` instead.
+A model can also be set with `cuadrilla config set` instead.
 
 **User-level plugins and skills.** A project that needs them turns the three layers back on;
 `tools` is set per role, so `Skill` must be added to every role that uses skills. The MCP
@@ -477,7 +478,7 @@ Claude Code can load MCP tools on demand: it sends their names, and a tool's sch
 the model has looked it up with the built-in tool `ToolSearch`. It does so only when
 `ToolSearch` is among the built-in tools: with a `tools` list that leaves it out, every MCP
 tool's full schema goes with every request. The CLI's default set (`tools = default`) has it.
-`tool_search` decides when openfleet adds it to a role's list:
+`tool_search` decides when cuadrilla adds it to a role's list:
 
 | value | `ToolSearch` is added | the `orch` tools of a lead |
 |---|---|---|
@@ -488,7 +489,7 @@ tool's full schema goes with every request. The CLI's default set (`tools = defa
 Nothing is added with `tools = default` or to a list that names `ToolSearch` already.
 `tools = none` gets `ToolSearch` alone under the same rule, since without it the MCP tools
 would all load upfront. Under `auto`, a turn without such a capability runs with the same
-flags as before. `openfleet chat` has no capabilities, so only `always` adds it there. openfleet
+flags as before. `cuadrilla chat` has no capabilities, so only `always` adds it there. cuadrilla
 neither sets nor removes `ENABLE_TOOL_SEARCH`: a value in its environment reaches the CLI and
 keeps applying (`false`, for example, removes `ToolSearch` even from a list that names it).
 Codex is not affected.
@@ -509,17 +510,17 @@ turn:
 ### Notes
 
 - The flags are passed on every turn, resumed ones included.
-- `openfleet chat` uses the `orchestrator` role's loadout, with only the home-level
-  `loadout.toml` applied. `Bash` is always kept (for `openfleet` commands), and slash commands stay
+- `cuadrilla chat` uses the `orchestrator` role's loadout, with only the home-level
+  `loadout.toml` applied. `Bash` is always kept (for `cuadrilla` commands), and slash commands stay
   on so that `/compact`, `/clear`, `/model` and `/context` work; `slash_commands` affects only
   headless agents.
 - With Codex and `codex_user_config = false`, the model, MCP servers and plugins of the user
-  configuration are not loaded (the model is Codex's default unless set in openfleet), and the
+  configuration are not loaded (the model is Codex's default unless set in cuadrilla), and the
   lead roles' `orch` tools run without approval.
 - **`memory`** keeps Claude Code's memory (one file per fact and a `MEMORY.md` index) usable
   for the orchestrator and the leads; a lead's memory is the project's, shared with your own
   interactive sessions there. Only `Write` and `Edit` are confined, not `Bash`. It has no
-  effect when `tools` already grants a writing tool (`default` does), in `openfleet chat`, or with
+  effect when `tools` already grants a writing tool (`default` does), in `cuadrilla chat`, or with
   Codex. It takes effect only when the session's hooks are proven to run: the prompt is sent
   after a marker file written by the hook appears. If hooks are disabled (`disableAllHooks`,
   the policy `allowManagedHooksOnly`), the turn restarts without `Write`/`Edit`; this is
@@ -546,10 +547,10 @@ A role is a Markdown file: frontmatter, then the prompt. Lookup order, first hit
 5. the packaged roles (`src/agentd/roles/`)
 
 A file with the name of a packaged role overrides it completely: copy the packaged file and
-change it, rather than writing only the keys that differ. `openfleet roles` lists the packaged roles
+change it, rather than writing only the keys that differ. `cuadrilla roles` lists the packaged roles
 and those in `~/.orchestrator/roles/` (whether each is a lead role, and whether it works in a
 worktree or the checkout); it has no project option and does not list roles under
-`<project>/.orch/roles/`. Those are still used by `openfleet spawn -p <project> -r <name>` and are
+`<project>/.orch/roles/`. Those are still used by `cuadrilla spawn -p <project> -r <name>` and are
 listed for agents by the MCP tool `list_roles(project)`.
 
 ### Frontmatter
@@ -605,7 +606,7 @@ A role with a `provider` starts its agents on that provider unless the request n
 
 A project can copy Claude Code agent definitions (a `.md` file with `name`, `description`,
 `tools` and `model`, then the prompt) from another project into
-`.agents/agents/vendor/<set>/`. They are roles: openfleet's agents are top-level sessions and
+`.agents/agents/vendor/<set>/`. They are roles: cuadrilla's agents are top-level sessions and
 never Claude Code's built-in subagents, so a lead gives one to a sub-agent with
 `spawn_agent(role="<name>")`. The set's `vendor.toml` names where they came from and decides
 which are roles:
@@ -627,11 +628,11 @@ and a listed name that is not a plain file name, or whose file has no readable f
 left out.
 Of the file's frontmatter, the [role keys](#frontmatter) are kept (`description`, `tools`,
 `model`, ...) and the rest (`name`, `color`) left out, as is `model: inherit`. A
-`[role.<name>]` table holds the keys only openfleet reads and is merged over the frontmatter,
+`[role.<name>]` table holds the keys only cuadrilla reads and is merged over the frontmatter,
 so the file stays as it is upstream. A role of the project, of `~/.orchestrator/roles/` or of a
 task wins over a vendored one; between sets, the first in name order wins.
 
-openfleet's own repository vendors two of
+cuadrilla's own repository vendors two of
 [Everything Claude Code](https://github.com/affaan-m/everything-claude-code)'s agents (MIT),
 from the commit its skill set pins: `python-reviewer` and `typescript-reviewer`. Both are
 read-only, with the packaged `reviewer`'s loadout, and start with their language's patterns
@@ -669,7 +670,7 @@ optional value expressed as nullable or as an empty list.
 
 ## Skill registry
 
-Skills are routed per agent, so openfleet keeps an index of every skill an agent could be given,
+Skills are routed per agent, so cuadrilla keeps an index of every skill an agent could be given,
 outside any agent's always-on context: `<project>/.agents/skills/registry.json` (generated; keep
 it out of Git). It is built from these sources, in this order; each skill is a folder holding a
 `SKILL.md` in the [Agent Skills](https://agentskills.io/specification) format:
@@ -725,7 +726,7 @@ it was routed to, and how many times its agents invoked it.
 
 ### Vendored sets
 
-openfleet's own repository vendors these sets, for its agents to use:
+cuadrilla's own repository vendors these sets, for its agents to use:
 
 | set | upstream | skills |
 |---|---|---|
@@ -761,7 +762,7 @@ orders them. `unreviewed` skills are never routed, and a name that no routable s
 refused. Matches past the limit are left out, and the `spawn_agent` reply says which.
 
 On each turn the chosen skills' full text is preloaded into the agent's system prompt
-(`--append-system-prompt`; openfleet's agents are top-level sessions, so a subagent's
+(`--append-system-prompt`; cuadrilla's agents are top-level sessions, so a subagent's
 `skills:` field does not apply), and an info event records it with its size against every
 skill's: `skills routed: renderer-change (412 of 6,900 tokens)`. For a Claude agent, a
 vendored skill with a `[claude.<skill>]` table is preloaded with its frontmatter, the table
@@ -785,7 +786,7 @@ issue, the knowledge base and memory, sizes the task (one worker for small work,
 on paths that do not overlap for large work), splits it into slices with owned paths, done
 conditions and contract files, picks a model per slice within the workflow's
 [team limits](workflows.md#team-limits), writes the plan and briefs each worker from a
-template. It is built into openfleet (`services/agentd/src/agentd/lead_skills/lead-task/`), so
+template. It is built into cuadrilla (`services/agentd/src/agentd/lead_skills/lead-task/`), so
 a lead has it in any project; a repo, user or reviewed vendored `lead-task` wins over the
 built-in one, to tailor it. Built-in skills reach leads only, and are not in a project's
 registry.
@@ -794,17 +795,17 @@ registry.
 
 A new agent's provider is, first hit wins: `--provider` (or `provider` in `spawn_agent` and
 `ask_project_lead`, or the dashboard's choice), the role's `provider`, the project's default
-(`openfleet project add --provider`, default: the first available provider; changed with
-`openfleet project provider`). An explicit provider must be available here
-(`openfleet providers`). When the role's or the project's is not, the agent runs on the first available one
-in the order `claude`, `codex`, `opencode`, `cursor`, `gemini`, `grok`, then the providers of `ORCH_PROVIDERS`; the reply and the
+(`cuadrilla project add --provider`, default: the first available provider; changed with
+`cuadrilla project provider`). An explicit provider must be available here
+(`cuadrilla providers`). When the role's or the project's is not, the agent runs on the first available one
+in the order `claude`, `codex`, `opencode`, `cursor`, `gemini`, `agy`, `grok`, then the providers of `ORCH_PROVIDERS`; the reply and the
 agent's log say so. The orchestrator agent uses the provider chosen before its first message
-(`openfleet model orchestrator --provider`), else the `provider` of the `orchestrator` role (an
+(`cuadrilla model orchestrator --provider`), else the `provider` of the `orchestrator` role (an
 override in `~/.orchestrator/roles/orchestrator.md`), else the first available one; it is fixed
 when the agent is first created (by its first message, or by setting its model, effort or
-provider), until it is moved with `openfleet model orchestrator --provider`. A moved agent
+provider), until it is moved with `cuadrilla model orchestrator --provider`. A moved agent
 continues its last conversation on the new provider, or starts one there; nothing is carried
-over between providers. `openfleet chat` always runs Claude Code. All of it, with the
+over between providers. `cuadrilla chat` always runs Claude Code. All of it, with the
 availability check: [providers.md](providers.md).
 
 Claude agents run with `--permission-mode auto`, Codex agents in the `workspace-write`
@@ -814,11 +815,14 @@ OpenCode has no sandbox: only its own tools are held back, by the loadout's rule
 run in its sandbox (`default`), or without it and with every request approved (`force`). Gemini
 CLI agents may edit files and run shell commands, and any other request that would ask for
 approval is rejected (`default`), or every request is approved (`yolo`); it has no sandbox unless
-your own Gemini settings turn one on. Grok Build agents may read, run shell commands and
+your own Gemini settings turn one on. Antigravity CLI agents may edit files in the worktree and
+run shell commands, web requests and MCP tools, below your own permission rules, and any other
+action that would ask is skipped (`default`), or every action is approved (`yolo`); it has no
+sandbox unless your own settings turn one on. Grok Build agents may read, run shell commands and
 edit files in their worktree, and any other request is refused without asking (`default`),
 or every request is approved (`always-approve`); it has no sandbox unless your own Grok
 settings turn one on.
-`openfleet spawn --permission <mode>` sets another mode for one agent.
+`cuadrilla spawn --permission <mode>` sets another mode for one agent.
 
 A new agent CLI can be added by implementing the `Provider` protocol
 (`src/agentd/providers/base.py`) and registering it in `providers/__init__.py`, or from
@@ -832,7 +836,7 @@ no declarative pipeline layer.
 ## Dev servers: `.claude/launch.json`
 
 A project with a web front end describes its dev servers in `.claude/launch.json`, in the format
-of Claude Code desktop's, so the same file works in both. openfleet reads it from the agent's
+of Claude Code desktop's, so the same file works in both. cuadrilla reads it from the agent's
 worktree, so a branch can change it; a project without the file has no dev servers, and the
 desktop app shows it no Preview tab (an agent's view has `launch_config`: whether its worktree
 has the file).
@@ -866,7 +870,7 @@ has the file).
 | `url` | where it is reached (default `http://localhost:${port}`) |
 
 `${port}` in `runtimeArgs`, `env` and `url` becomes the port the server gets. Each agent's
-worktree gets its own server on its own port: a port another dev server of openfleet holds or
+worktree gets its own server on its own port: a port another dev server of cuadrilla holds or
 another program listens on is skipped, so five tasks can run the same configuration side by side.
 A server starts when it is asked for, runs in a process group of its own (a turn's end does not
 stop it), and stops when its agent is archived or deleted. Its output goes to
@@ -885,8 +889,8 @@ an agent included, can start a process this way, as they could with the project'
 | `ORCH_PROVIDERS` | extra providers, `name=package.module:Class`, comma-separated |
 | `ORCH_CAPABILITIES` | extra capabilities, `package.module:attribute`, comma-separated ([capabilities.md](capabilities.md#adding-a-capability)) |
 | `ORCH_NOTIFY_DELAY` | seconds a notification turn waits to collect results (default 5) |
-| `ORCH_DESKTOP_NOTIFICATIONS` | `off` (or `0`, `false`, `no`): no desktop notification by any path; notices are still recorded, with the reason, in `openfleet notices` ([desktop.md](desktop.md#notifications-with-click-through)). For CI and manual runs of a checkout |
-| `ORCH_AGENT_ID` | set by the runner for every command of an agent's turn: its own agent id. A `openfleet` command run there acts as that agent ([capabilities.md](capabilities.md#giving-capabilities-from-agents)) |
+| `ORCH_DESKTOP_NOTIFICATIONS` | `off` (or `0`, `false`, `no`): no desktop notification by any path; notices are still recorded, with the reason, in `cuadrilla notices` ([desktop.md](desktop.md#notifications-with-click-through)). For CI and manual runs of a checkout |
+| `ORCH_AGENT_ID` | set by the runner for every command of an agent's turn: its own agent id. A `cuadrilla` command run there acts as that agent ([capabilities.md](capabilities.md#giving-capabilities-from-agents)) |
 | `ORCH_TURN_HOME` | set by the runner for an agent's turn: the home of the instance it belongs to. A process with it that works on another home shows no desktop notification |
 | `CODEX_HOME` | read for Codex rollout files and `config.toml` (Codex's own variable) |
 | `CURSOR_CONFIG_DIR`, `CURSOR_DATA_DIR` | where Cursor's CLI finds its settings and chats, and its data (Cursor's own variables); passed on to turns and to the `orch` MCP server of leads |
@@ -894,9 +898,9 @@ an agent included, can start a process this way, as they could with the project'
 | `GROK_HOME` | Grok Build's home: its settings, login and sessions (its own variable); a Grok Build agent's turn gets a home of its own, linked to yours; passed on to turns and to the `orch` MCP server of leads |
 | `XAI_API_KEY` | Grok Build's API key (its own variable): the login check counts it as a login |
 | `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `OPENCODE_DB` | where opencode finds its config, its data and its database (opencode's own variables); passed on to turns and to the `orch` MCP server of leads |
-| `PYWEBVIEW_GUI` | the pywebview backend of `openfleet app` on Linux (pywebview's own variable; default Qt) |
+| `PYWEBVIEW_GUI` | the pywebview backend of `cuadrilla app` on Linux (pywebview's own variable; default Qt) |
 
-The background service (`openfleet service install`) keeps only `PATH`, `LANG`, `LC_*`, `ORCH_*`
+The background service (`cuadrilla service install`) keeps only `PATH`, `LANG`, `LC_*`, `ORCH_*`
 (not `ORCH_AGENT_ID`, `ORCH_TURN`, `ORCH_TURN_HOME` or `ORCH_DESKTOP_NOTIFICATIONS`),
 `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `OPENCODE_DB` from the
 shell it is installed from; run the install
@@ -912,18 +916,18 @@ The main files under `~/.orchestrator/` (or `$ORCH_HOME`):
 | `worktrees/<project>/<agent-id>/` | agents' worktrees |
 | `workspace/` | the orchestrator's working directory |
 | `roles/`, `loadout.toml` | your roles and loadout overrides |
-| `backups/` | backups made by `openfleet state backup` and `restore` ([state.md](state.md)) |
+| `backups/` | backups made by `cuadrilla state backup` and `restore` ([state.md](state.md)) |
 | `logs/run-<id>/` | per turn: the CLI's output, stderr, `result.md`, `result.json` |
 | `logs/web.log` | output of the background service (macOS; emptied at install above 5 MB) |
 | `hooks-off/` | agents whose memory hook did not run (see [Loadout](#notes)) |
 | `run/web.json` | the running dashboard server: pid, host, port, start time |
 | `run/devservers.json` | the running dev servers: agent, name, pid, port, URL ([Dev servers](#dev-servers-claudelaunchjson)) |
-| `run/app.lock` | held by the open `openfleet app` window |
+| `run/app.lock` | held by the open `cuadrilla app` window |
 | `run/page-notifier` | touched by a dashboard page that shows notifications |
 | `run/app-notifier`, `run/app-notifier.json` | the open native window's pid, start time and notification state |
 | `run/app-notify.json` | the launcher's app that may post notifications |
 | `run/private/` | readable by you only (0700): a turn's MCP configuration while it runs; OpenCode's files per agent (`agents/<agent-id>/`: the role prompt, the moved config home, the shell wrapper) and Cursor's (its configuration folder), removed with the agent; Gemini CLI's settings and policy for a turn, removed with the turn; Grok Build's home per agent (links to yours, removed with the agent) and its `config.toml` and prompt for a turn, removed with the turn; the directory `opencode models` runs in |
 | `run/notices/` | notices the busy database did not take yet (recorded by the next helper or poll) |
-| `logs/notices.log` | one line per step of each notification (see `openfleet notices`) |
-| `run/app-profile/` | the browser profile of `openfleet app` in Chromium app mode |
+| `logs/notices.log` | one line per step of each notification (see `cuadrilla notices`) |
+| `run/app-profile/` | the browser profile of `cuadrilla app` in Chromium app mode |
 | `run/app-webview/` | the native window's web storage (Linux; macOS WebKit keeps its own) |

@@ -1,6 +1,6 @@
 # Roadmap
 
-Where openfleet is heading. This is a direction, not a schedule: there are no dates, and an
+Where cuadrilla is heading. This is a direction, not a schedule: there are no dates, and an
 item can change or be dropped. Each item says what it would mean for you, what it builds on
 today, and the questions that are still open. Ideas and comments are welcome in the
 repository's issues ([CONTRIBUTING.md](CONTRIBUTING.md)).
@@ -31,10 +31,10 @@ guidance for TLS. Remote control depends on it.
 
 **Today.** The dashboard has no login. It accepts only loopback `Host` headers (a guard
 against DNS rebinding), and writes only from its own origin with a JSON body.
-`openfleet web --host` with a non-loopback address accepts any `Host` and prints a warning
+`cuadrilla web --host` with a non-loopback address accepts any `Host` and prints a warning
 instead of protecting anything ([dashboard](docs/usage.md#dashboard)).
 
-**Open questions.** A login of openfleet's own, a token, or a tunnel or VPN in front of an
+**Open questions.** A login of cuadrilla's own, a token, or a tunnel or VPN in front of an
 unchanged dashboard? Built-in TLS, or guidance for a reverse proxy? One user, or several
 (see [team projects](#team-level-project-management))?
 
@@ -66,7 +66,7 @@ working assumption is read-only browsing and diffs.
 base branch, committed and uncommitted together, with each file's patch, and the worktree's
 files with their content ([usage.md](docs/usage.md#dashboard)). Only files git tracks or would
 track are served, symbolic links are never followed, binary files are not shown, and large
-lists, patches and files are cut. `openfleet status` still shows only the commits and the
+lists, patches and files are cut. `cuadrilla status` still shows only the commits and the
 uncommitted files.
 
 **What remains.** Review comments sent back to the agent, editing, and the code view on the
@@ -126,7 +126,7 @@ first.
 #### Devcontainers
 
 **What it means.** A project's agents could run inside that project's container, with its
-toolchain and a boundary between them and the rest of the machine. openfleet's service could
+toolchain and a boundary between them and the rest of the machine. cuadrilla's service could
 run in a Docker container too.
 
 **Today.** Every turn is a detached runner process on the host that runs `claude -p` or
@@ -148,7 +148,7 @@ decision. Agents and logs would never carry secret values. Devcontainers would b
 isolation layer underneath.
 
 **Today.** Claude agents run with `--permission-mode auto` and Codex agents in the
-`workspace-write` sandbox. `openfleet spawn --permission` changes this for one agent
+`workspace-write` sandbox. `cuadrilla spawn --permission` changes this for one agent
 ([permissions](docs/configuration.md#providers-and-permissions)), and the
 [loadout](docs/configuration.md#loadout) sets the built-in tools per role and project. The
 service and the launcher pass only a fixed set of environment variables to agents.
@@ -206,7 +206,7 @@ needed for this exact case: a client that is not an editor, with agents running 
 
 #### GitHub automations
 
-**What it means.** Per project and opt-in, openfleet could watch pull requests, reviews and CI
+**What it means.** Per project and opt-in, cuadrilla could watch pull requests, reviews and CI
 with `gh`, and turn events into board items or messages to the project lead.
 
 **Today.** The lead role answers PR review comments it is given and asks before every push.
@@ -275,11 +275,11 @@ asleep, and how cost is kept in check.
 package, a signed macOS launcher), a backup of the state before the schema changes, and no
 mismatch between the page and the server after an update.
 
-**Today.** Done in part. `openfleet --version`, `openfleet version` and the dashboard's settings
-show the version. `openfleet upgrade` prepares an upgrade: it refuses while turns
+**Today.** Done in part. `cuadrilla --version`, `cuadrilla version` and the dashboard's settings
+show the version. `cuadrilla upgrade` prepares an upgrade: it refuses while turns
 run, backs the state up, prints the command for the kind of install and lists what must be
-restarted ([upgrading](docs/usage.md#upgrading)). openfleet ships as a Mac application on its
-GitHub Releases, not on a package index, and `openfleet version --check` asks those
+restarted ([upgrading](docs/usage.md#upgrading)). cuadrilla ships as a Mac application on its
+GitHub Releases, not on a package index, and `cuadrilla version --check` asks those
 ([#83](https://github.com/KernelMcgregor/openfleet/issues/83), [docs/releasing.md](docs/releasing.md)). Schema changes
 are additive and applied when the database opens. After an update, a running dashboard keeps
 its old code while the page is new, so it has to be restarted. The launcher's copy of Python is
@@ -293,10 +293,10 @@ another version (`/api/ping` reports it).
 **What it means.** Searchable run history and logs, timelines per agent and per board item, a
 record of how each notification was shown, and export of results and decisions.
 
-**Today.** The dashboard shows each agent's runs and events, `openfleet logs` and
-`openfleet status` show them in the terminal, and every turn keeps its logs in
+**Today.** The dashboard shows each agent's runs and events, `cuadrilla logs` and
+`cuadrilla status` show them in the terminal, and every turn keeps its logs in
 `logs/run-<id>/`. A board item's detail shows its history and runs. On macOS the window of
-`openfleet app` logs its notification state to `logs/app.log`. There is no search and no
+`cuadrilla app` logs its notification state to `logs/app.log`. There is no search and no
 export.
 
 **Open questions.** What is searched, how long it is kept, and how exports stay free of
@@ -307,7 +307,7 @@ private data.
 **What it means.** Limits per project, agent or day that warn or stop, and cost over time and
 per board item.
 
-**Today.** Done in part. `openfleet cost` and the dashboard's **Cost** view report the recorded
+**Today.** Done in part. `cuadrilla cost` and the dashboard's **Cost** view report the recorded
 spend per project, local day, agent, model or role, deleted agents' spend included. Budgets,
 global and per project, per day, month or all time, warn once at a threshold and once at the
 amount; an opt-in hard stop refuses new message turns once the amount is reached and never
@@ -322,9 +322,9 @@ reports no cost (by tokens?).
 **What it means.** Back up the state, export it, and move it to another machine. This is a
 step towards shared team state.
 
-**Today.** `openfleet state backup` copies the database with SQLite's online backup API, safe
+**Today.** `cuadrilla state backup` copies the database with SQLite's online backup API, safe
 while agents run, with the home's roles and `loadout.toml` and optionally the logs;
-`openfleet state list` lists the backups; `openfleet state restore` restores one in place,
+`cuadrilla state list` lists the backups; `cuadrilla state restore` restores one in place,
 refusing while turns run and keeping the replaced state as a new backup
 ([state.md](docs/state.md)). Moving a home is a documented procedure that keeps every absolute
 path ([moving a home](docs/state.md#moving-a-home)).
@@ -346,7 +346,7 @@ uncommitted worktree files and provider sessions along; scheduled backups and pr
 
 #### Windows support
 
-**What it means.** openfleet could run on Windows.
+**What it means.** cuadrilla could run on Windows.
 
 **Today.** Windows is not supported: process handling relies on POSIX process groups and
 sessions, and the service, the launcher and the notifications are built for macOS and Linux
@@ -361,7 +361,7 @@ sessions, and the service, the launcher and the notifications are built for macO
 **What it means.** Several people could share projects, the task board and decisions, see who
 started which agent, and answer decisions meant for them.
 
-**Today.** openfleet is single-user. All state is one local SQLite database, decisions go to
+**Today.** cuadrilla is single-user. All state is one local SQLite database, decisions go to
 the one owner, and the dashboard has no users. The [task board](docs/board.md) and
 [decisions](docs/agents.md) are the parts a team would share first. Authentication and
 state export come before it.

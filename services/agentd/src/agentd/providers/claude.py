@@ -372,14 +372,14 @@ def loadout_flags(
     """CLI flags for a loadout. Needed on every turn: `--resume` does not remember them.
 
     `memory` takes effect only with a `canary` (see agent_settings) and a caller that
-    waits for it before the prompt; `openfleet chat` passes none, so it gets no Write/Edit.
+    waits for it before the prompt; `cuadrilla chat` passes none, so it gets no Write/Edit.
     `search`: add ToolSearch to a restricted tool list (tool_search). `owned`: the agent's
     owned paths, guarded by the same settings; they need a `canary` as well, and so does
     `planning` (a planning turn's ExitPlanMode guard and plans directory).
     `hidden_skills`: the skills a routed agent does not get (skill_settings), in the same
     settings. `no_commit`: refuse commits (commit_guard.py), with a `canary` too.
     `memory_rules`: False for an agent's turn, which leaves the memory rules file out
-    (memory_rules_settings); `openfleet chat` keeps it.
+    (memory_rules_settings); `cuadrilla chat` keeps it.
     """
     if owned is not None and canary is None:
         raise ValueError("owned paths are enforced by hooks: a canary must prove they run")

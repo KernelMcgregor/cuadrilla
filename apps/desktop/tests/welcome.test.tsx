@@ -37,7 +37,7 @@ describe("the welcome screen", () => {
     render(<App />);
     expect(await openButton()).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Recent folders" })).toBeNull();
-    expect(document.title).toBe("openfleet");
+    expect(document.title).toBe("cuadrilla");
   });
 
   it("says why a folder can't be opened, and offers git init", async () => {

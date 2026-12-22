@@ -2,7 +2,7 @@
 check for a newer release among the project's GitHub Releases, and the preparation of an
 upgrade.
 
-openfleet ships as a Mac application attached to a GitHub Release, not on a package index
+cuadrilla ships as a Mac application attached to a GitHub Release, not on a package index
 (#83). Nothing here runs on its own: the check is the only network call this tool makes, and
 only when someone types `version --check`. `prepare` never runs a package manager or git:
 it refuses while turns are active, backs the state up (core/state.py), names the command for
@@ -42,7 +42,7 @@ TIMEOUT = 10.0  # seconds
 READ_LIMIT = 512 * 1024  # bytes of GitHub's answer at most
 EXTRAS = "app,menubar"  # the extras the docs install
 # Files of config.runtime_dir() that live processes keep: web/serve.py (the dashboard server's
-# record), gui/window.py (the lock of `openfleet app` and the port of its own server) and
+# record), gui/window.py (the lock of `cuadrilla app` and the port of its own server) and
 # gui/menubar.py (its lock). tests/test_upgrade.py checks that the names match.
 WEB_RECORD = "web.json"
 APP_LOCK = "app.lock"

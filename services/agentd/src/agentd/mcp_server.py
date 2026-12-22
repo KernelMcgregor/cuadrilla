@@ -3,7 +3,7 @@
 Every agent gets this server; one that is not a lead sees only the messaging tools
 (MESSAGING_TOOLS). An agent's own identity arrives in ORCH_AGENT_ID: agents it spawns become
 its children, and it is confined to its own project. The top-level orchestrator has no project (or no ORCH_AGENT_ID at all,
-for the interactive `openfleet chat` session) and may act everywhere.
+for the interactive `cuadrilla chat` session) and may act everywhere.
 """
 
 from __future__ import annotations
@@ -618,7 +618,7 @@ def _short(text: str, limit: int) -> str:
 
 
 def _actor(access: Caller) -> board.Actor:
-    """The calling agent as the one who changes the board (no id: the `openfleet chat` session)."""
+    """The calling agent as the one who changes the board (no id: the `cuadrilla chat` session)."""
     return board.Actor(board.AGENT_KIND, access.id or None)
 
 

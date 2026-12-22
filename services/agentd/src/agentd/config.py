@@ -8,7 +8,7 @@ from pathlib import Path
 
 # The product's name: the one place a rename changes (docs/adr/0004-working-name.md lists the
 # rest). Display names only: ids, and the role keep "orchestrator"; the package is `agentd`.
-PROJECT_NAME = "openfleet"  # a working name
+PROJECT_NAME = "cuadrilla"  # a working name
 # The name as an identifier: the command, launchd labels, bundle ids, the desktop entry.
 SLUG = re.sub(r"[^a-z0-9]+", "-", PROJECT_NAME.lower()).strip("-")
 ORCHESTRATOR_NAME = "Maestro"  # the top-level orchestrator agent

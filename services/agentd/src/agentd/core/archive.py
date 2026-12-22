@@ -53,7 +53,7 @@ class Facade(Protocol):
     def dev_server_stop(self, agent_id: str, name: str | None = None) -> list[dict]: ...
 
 
-# The automatic archive check runs from the listings (dashboard poll, `openfleet ps`,
+# The automatic archive check runs from the listings (dashboard poll, `cuadrilla ps`,
 # list_agents), at most once per AUTO_ARCHIVE_EVERY seconds across all processes, and stops
 # checking further agents once it has spent AUTO_ARCHIVE_BUDGET seconds (the rest: next time).
 AUTO_ARCHIVE_EVERY = 300.0

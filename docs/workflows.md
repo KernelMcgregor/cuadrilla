@@ -91,16 +91,16 @@ A workflow is looked up by name, and the first hit wins:
 
 1. the repo: `<project>/.agents/workflows/`
 2. you, across repos: `~/.agents/workflows/` (`ORCH_AGENTS_HOME` moves it)
-3. the workflows built into openfleet ([below](#built-in-workflows))
+3. the workflows built into cuadrilla ([below](#built-in-workflows))
 
 So a repo can replace a built-in workflow by adding a file of the same name, and so can you for
 every repo. In each folder, `<name>.yaml` comes before `<name>.yml`.
 
 ## Built-in workflows
 
-openfleet ships these, in
+cuadrilla ships these, in
 [`services/agentd/src/agentd/workflows/`](../services/agentd/src/agentd/workflows/).
-`openfleet workflow show NAME` prints one in full, and its description says when to use it.
+`cuadrilla workflow show NAME` prints one in full, and its description says when to use it.
 
 | Workflow | Team | Use it for |
 | --- | --- | --- |
@@ -138,7 +138,7 @@ Everything else, such as an unknown field or a value out of range, is caught by 
 A task is a lead and the agents below it, up to the next lead. The lead records the task's
 workflow when it is created, the first of:
 
-1. the one you choose when it starts: `openfleet spawn -r lead --workflow <name>`
+1. the one you choose when it starts: `cuadrilla spawn -r lead --workflow <name>`
    ([usage.md](usage.md#starting-and-talking-to-agents)), `workflow` in `spawn_agent`
    ([agents.md](agents.md)) or in `POST /api/agents`;
 2. for a lead started inside a task, that task's workflow;
@@ -155,7 +155,7 @@ workflow: careful
 
 The name goes through the lookup above, so it may name a workflow of the repo, yours or a
 built-in one. The project's lead takes it too when it is first created
-(`openfleet ask`). Only a lead runs a workflow: `--workflow` on another role is refused.
+(`cuadrilla ask`). Only a lead runs a workflow: `--workflow` on another role is refused.
 
 The choice is checked before the lead exists. An unknown or invalid workflow, chosen or the
 repo's default, fails with the validation message of the file (the repo's default also names
@@ -172,14 +172,14 @@ changes later; the workflow file itself is read again at each turn (below).
 Fable spends usage credits, so a lead on Claude whose workflow runs a role on Fable (its
 `model` or its `advisor`), such as the built-in `frontier`, runs that workflow only when:
 
-- you agreed to spend usage credits on Fable: `openfleet config fable-usage-credits on`, off
+- you agreed to spend usage credits on Fable: `cuadrilla config fable-usage-credits on`, off
   by default ([configuration.md](configuration.md#fable-usage-credits-fable_usage_credits));
-- and your account offers Fable. openfleet reads the model list that the Claude CLI last gave
-  for your account (`openfleet providers`). A list that names no Fable model stops the
+- and your account offers Fable. cuadrilla reads the model list that the Claude CLI last gave
+  for your account (`cuadrilla providers`). A list that names no Fable model stops the
   workflow. No list yet, or the generic list the CLI gives before it knows the account, lets it
   through, and the CLI then says what is wrong.
 
-Otherwise the lead is created with `default` instead, and its note says why: `openfleet spawn`
+Otherwise the lead is created with `default` instead, and its note says why: `cuadrilla spawn`
 prints it, `spawn_agent` returns it, and the log of the lead's first turn starts with it. The check runs
 when the lead is created, a lead started inside a `frontier` task included; a running task
 keeps its workflow when you turn the consent off. A lead on another provider is not checked,
@@ -319,8 +319,8 @@ turned off, a guarded agent's turn does not start.
 ## Commands
 
 ```sh
-openfleet workflow list [-p PROJECT]
-openfleet workflow show NAME [-p PROJECT]
+cuadrilla workflow list [-p PROJECT]
+cuadrilla workflow show NAME [-p PROJECT]
 ```
 
 `list` shows each workflow the lookup finds and where it came from, and lists the files that

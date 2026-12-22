@@ -600,7 +600,7 @@ class Orchestrator:
     agent_capabilities = grants.agent_capabilities
     set_agent_capabilities = grants.set_agent_capabilities
 
-    # -- MCP servers added in openfleet, each the capability mcp:<name> (core/mcp.py) --
+    # -- MCP servers added in cuadrilla, each the capability mcp:<name> (core/mcp.py) --
     # Turning one on, off or back to inherit: set_capability / set_agent_capabilities.
 
     mcp_list = mcp_entries.listing
@@ -674,7 +674,7 @@ class Orchestrator:
     task_estimate = ledgers.task_estimate
     set_task_estimate = ledgers.set_task_estimate
 
-    # -- notices: pages, openfleet's window and posting process (core/notices.py) --
+    # -- notices: pages, cuadrilla's window and posting process (core/notices.py) --
 
     notices = notice_reads.notices
     page_notices = notice_reads.page_notices
@@ -690,9 +690,9 @@ class Orchestrator:
     notice_trace = notice_reads.notice_trace
     page_present = notice_reads.page_present
 
-    # -- the dashboard window of `openfleet app` (app_open.py) ----------------
+    # -- the dashboard window of `cuadrilla app` (app_open.py) ----------------
 
-    # A second `openfleet app` asks the open window to come forward (and show a target); its page
+    # A second `cuadrilla app` asks the open window to come forward (and show a target); its page
     # gets the request with /api/state. No store: callable on the class.
     request_app_open = staticmethod(app_open.request)
     app_open_request = staticmethod(app_open.latest)

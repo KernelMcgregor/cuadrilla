@@ -1,0 +1,56 @@
+# Design: the reviewed mockup
+
+The screens still say openfleet; the app becomes cuadrilla in #395.
+
+These are the 24 screens of the window mockup the owner approved on 2026-12-22 (#351). They show
+how the app should look and behave after M8 and M9; the plan behind them is in
+[`docs/build-plan.md`](../build-plan.md). Each image is 1440 by 900.
+
+The mockup uses a sample project, OpenTicker, and sample agents (lead, core, renderer). Its names
+and numbers are placeholders. Branch names, paths and settings files in it are placeholders: the app
+assumes no branch names, and its real files are where `docs/configuration.md` says.
+
+| # | Screen | Image |
+| --- | --- | --- |
+| 1 | A busy chat | [01-chat-busy.png](01-chat-busy.png) |
+| 2 | New chat, picking a workflow | [02-chat-new.png](02-chat-new.png) |
+| 3 | Chat tab, showing one worker's conversation | [03-chat-one-agent.png](03-chat-one-agent.png) |
+| 4 | Team tab: the roster and what agents tell each other | [04-tab-team.png](04-tab-team.png) |
+| 5 | Changes tab | [05-tab-changes.png](05-tab-changes.png) |
+| 6 | Terminal tab: your own shell in the worktree | [06-tab-terminal.png](06-tab-terminal.png) |
+| 7 | Preview tab (only when something runs) | [07-tab-preview.png](07-tab-preview.png) |
+| 8 | Plan tab (only when the workflow plans) | [08-tab-plan.png](08-tab-plan.png) |
+| 9 | Pull request tab, with GitHub and CodeRabbit comments | [09-tab-pull-request.png](09-tab-pull-request.png) |
+| 10 | A folder with no Git: only the tabs that apply | [10-folder-without-git.png](10-folder-without-git.png) |
+| 11 | A chat running a workflow | [11-workflow-run.png](11-workflow-run.png) |
+| 12 | Workflows library | [12-workflows-library.png](12-workflows-library.png) |
+| 13 | Workflow editor: the builder fans out to sub-agents | [13-workflow-editor.png](13-workflow-editor.png) |
+| 14 | Roles: saved sub-agents | [14-workflow-roles.png](14-workflow-roles.png) |
+| 15 | A chat in review, with its menu | [15-chat-in-review.png](15-chat-in-review.png) |
+| 16 | Source control | [16-view-source-control.png](16-view-source-control.png) |
+| 17 | Issues from GitHub, Linear and the project itself | [17-view-issues.png](17-view-issues.png) |
+| 18 | Board: agents move cards live; your own columns | [18-view-board.png](18-view-board.png) |
+| 19 | Memory: per project, learned from your corrections | [19-view-memory.png](19-view-memory.png) |
+| 20 | Usage | [20-view-usage.png](20-view-usage.png) |
+| 21 | Welcome, no folder open | [21-app-welcome.png](21-app-welcome.png) |
+| 22 | Settings, as a window over the app | [22-app-settings.png](22-app-settings.png) |
+| 23 | Command palette | [23-app-command-palette.png](23-app-command-palette.png) |
+| 24 | Dark theme, with the Inbox open | [24-app-dark-inbox.png](24-app-dark-inbox.png) |
+
+## What they settle
+
+- **Chats.** A window is a folder and a chat is a task. A chat is Working, Waiting on you, In
+  review or Done; you mark it done, and an untouched chat in review moves to Done after 14 days.
+- **Progress.** Each agent shows a live checklist; edits show as cards with their changed lines;
+  terminal commands fold into one line per batch.
+- **Tabs.** Chat, Changes and Terminal always show; Team, Preview, Plan and Pull request only
+  when they apply. The Terminal is your own shell in the chat's worktree.
+- **Folders without Git** work: agents use a copy, with snapshots to review and undo.
+- **Issues** come from GitHub, Linear, both, or the project itself; the Board maps every
+  source's statuses onto your own columns.
+- **Workflows** have steps, sub-agents (saved roles or the builder's own), gates and loops, and
+  end by merging into the base branch only where the project allows it.
+- **Look.** A graphite accent you can change to any colour, light and dark themes, Settings as a
+  window, spend in its own Usage view.
+
+Code in the images uses the system's monospace font; the app uses JetBrains Mono.

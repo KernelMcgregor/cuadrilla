@@ -22,7 +22,7 @@ from home_guard import (  # noqa: F401  (no test reaches a real home: its hooks 
 
 from agentd import desktop, providers
 from agentd.core import availability, views
-from agentd.providers import claude, codex, cursor, gemini, grok, locate, opencode
+from agentd.providers import agy, claude, codex, cursor, gemini, grok, locate, opencode
 from agentd.service import Orchestrator
 
 
@@ -398,6 +398,10 @@ CURSOR_MODELS = (
 GEMINI_MODELS = (
     '[{"id": "auto", "name": "Auto"}, {"id": "gemini-2.5-pro", "name": "gemini-2.5-pro"}]'
 )
+# What `agy models` is taken to print: a heading, then `slug  Name` lines.
+AGY_MODELS = (
+    "Available models\n  gemini-3.1-pro-high  Gemini 3.1 Pro (High)\n  gemini-3.8-flash-high\n"
+)
 # What `grok models` prints: the heading is the CLI's own, the lines under it a guess (no
 # documentation shows them); grok.parse_model_list takes either way of naming a model.
 GROK_MODELS = (
@@ -417,9 +421,9 @@ def faked_probe(provider) -> locate.Probe:
 
 
 # Stands in for every built-in provider's CLI (`claude`, `codex`, `opencode`, `cursor-agent`,
-# `gemini`, `grok`)
+# `gemini`, `agy`, `grok`)
 # in every process of the suite, children included (a
-# runner, an MCP server, a `openfleet web` a test starts: none of them has this process's
+# runner, an MCP server, a `cuadrilla web` a test starts: none of them has this process's
 # patches). `--version` answers; anything else fails at once. Appends one line per call to
 # $FAKE_CLI_LOG when set: its path and arguments, each followed by \x1f.
 FAKE_PROVIDER_CLI = r"""#!/bin/sh
@@ -477,7 +481,8 @@ def fake_provider_clis(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def no_real_provider_clis(monkeypatch: pytest.MonkeyPatch, fake_provider_clis: Path):
     """No test runs a real built-in provider's CLI: in this process the availability
     check reports each as available (version "test") without running anything, Codex's,
-    opencode's, Cursor's, Gemini CLI's and Grok Build's model lists are recorded ones (Claude's: recorded_claude_models), no usual
+    opencode's, Cursor's, Gemini CLI's, Antigravity CLI's and Grok Build's model lists are
+    recorded ones (Claude's: recorded_claude_models), no usual
     install directory is
     searched, and no check of an earlier test is kept; children find fake_provider_clis.
     Tests of the real check call locate.probe with a PATH of fakes."""
@@ -491,6 +496,8 @@ def no_real_provider_clis(monkeypatch: pytest.MonkeyPatch, fake_provider_clis: P
     monkeypatch.setitem(providers.PROVIDERS, "cursor", cursor.CursorProvider())
     monkeypatch.setattr(gemini, "request_model_list", lambda: GEMINI_MODELS)
     monkeypatch.setitem(providers.PROVIDERS, "gemini", gemini.GeminiProvider())
+    monkeypatch.setattr(agy, "request_model_list", lambda: AGY_MODELS)
+    monkeypatch.setitem(providers.PROVIDERS, "agy", agy.AgyProvider())
     monkeypatch.setattr(grok, "request_model_list", lambda: GROK_MODELS)
     monkeypatch.setitem(providers.PROVIDERS, "grok", grok.GrokProvider())
     availability.reset()
@@ -541,7 +548,7 @@ def project(orch: Orchestrator, repo: Path) -> str:
 
 @pytest.fixture(autouse=True)
 def no_real_launcher(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch):
-    """`openfleet app` and its launcher look in a temporary directory, never ~/Applications or
+    """`cuadrilla app` and its launcher look in a temporary directory, never ~/Applications or
     the real XDG data home, and never call lsregister."""
     from agentd.gui import launcher
 

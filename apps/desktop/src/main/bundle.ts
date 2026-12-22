@@ -1,6 +1,6 @@
-// The service inside the packaged app (#83): openfleet.app carries the agentd service's source
+// The service inside the packaged app (#83): cuadrilla.app carries the agentd service's source
 // and a pinned uv in its Resources. On launch the bundled uv installs Python and the service's
-// environment into the app's support folder (~/Library/Application Support/openfleet), once
+// environment into the app's support folder (~/Library/Application Support/cuadrilla), once
 // per version of the app; later launches reuse it. Files and processes are injected, so the
 // tests run without uv or the network.
 
@@ -15,7 +15,7 @@ export interface BundleLayout {
   /** The service's environment, its Python, and what uv keeps, in the support folder. */
   venv: string;
   python: string;
-  /** The environment's `openfleet` command, which "Install Command Line Tool…" links. */
+  /** The environment's `cuadrilla` command, which "Install Command Line Tool…" links. */
   cli: string;
   pythonDir: string;
   cacheDir: string;
@@ -30,7 +30,7 @@ export function bundleLayout(resources: string, support: string): BundleLayout {
     uv: join(resources, "bin", "uv"),
     venv: join(support, "venv"),
     python: join(support, "venv", "bin", "python"),
-    cli: join(support, "venv", "bin", "openfleet"),
+    cli: join(support, "venv", "bin", "cuadrilla"),
     pythonDir: join(support, "python"),
     cacheDir: join(support, "cache"),
     stamp: join(support, "venv.json"),

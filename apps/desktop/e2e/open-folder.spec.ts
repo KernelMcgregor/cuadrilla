@@ -43,7 +43,7 @@ test("opens folders from the app alone, one window each", async () => {
     await expect(others.getByRole("region", { name: "my-app" })).toBeVisible({ timeout: 30_000 });
     await expect(others.getByRole("region", { name: "notes" })).toHaveCount(0);
     await expect(tasks.getByRole("region", { name: "my-app" })).toHaveCount(0);
-    await expect(second).toHaveTitle("my-app · openfleet");
+    await expect(second).toHaveTitle("my-app · cuadrilla");
 
     // A folder that is open already gets no second window, and is registered once.
     const windows = app.windows().length;

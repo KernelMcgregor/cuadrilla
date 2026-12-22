@@ -43,7 +43,7 @@ agentDialog.children[1].append(capsField);
 
 const CHROME = { name: 'chrome', label: 'Claude in Chrome', description: 'Browser tools',
   reaches: 'your real browser, signed in as you', requires: [], providers: ['claude'], status: 'unknown',
-  reason: 'openfleet cannot see the extension', default: false, global: null, roles: { reviewer: false },
+  reason: 'cuadrilla cannot see the extension', default: false, global: null, roles: { reviewer: false },
   plugin: false, docs: 'docs/capabilities.md#chrome' };
 state.capabilities = [CHROME];
 state.spent = { tokens: null, cost_usd: 0 };
@@ -111,8 +111,8 @@ out({ before, on, inherit: posted.at(-1), refused: box.querySelector('.cap-statu
         "rows": 1,
         "head": "Claude in ChromeClaude",
         "reaches": "Reaches your real browser, signed in as you",
-        "status": "Status: unknown (openfleet cannot see the extension)",
-        "statusTitle": "openfleet cannot see the extension",
+        "status": "Status: unknown (cuadrilla cannot see the extension)",
+        "statusTitle": "cuadrilla cannot see the extension",
         "radios": [["inherit (off)", True, False], ["on", False, False], ["off", False, False]],
         "inheritTitle": "Takes the default: off",
         "roles": ["role reviewer: off (final)"],
@@ -246,7 +246,7 @@ def test_a_refused_change_is_shown_and_the_choice_put_back() -> None:
         """
 renderSetup(agentSetup([item({ source: 'role', final: true })], { role: 'reviewer' }));
 replies.push(new Error("chrome is off for role reviewer, and an agent's own setting cannot turn it on; "
-  + "change the role's: `openfleet capabilities on chrome --role reviewer`"));
+  + "change the role's: `cuadrilla capabilities on chrome --role reviewer`"));
 capSelect().value = 'on';
 capSelect().onchange();
 await settle();
@@ -260,7 +260,7 @@ out({ request: posted.at(-1), note: note && note.textContent, value: capSelect()
     }
     assert result["note"] == (
         "chrome is off for role reviewer, and an agent's own setting cannot turn it on; "
-        "change the role's: `openfleet capabilities on chrome --role reviewer`"
+        "change the role's: `cuadrilla capabilities on chrome --role reviewer`"
     )
     assert result["value"] == ""
 
@@ -560,7 +560,7 @@ out({ detached: seen.detached, same: radios(box)[0].parentNode.parentNode.parent
         "same": True,
         "inside": True,
         "statuses": [
-            "Status: unknown (openfleet cannot see the extension)",
+            "Status: unknown (cuadrilla cannot see the extension)",
             "Status: available (found)",
         ],
     }
@@ -616,7 +616,7 @@ out({ early, meanwhile, after: [radioView(box), statusOf()] });
 """
     )
     on = [["inherit (off)", False, False], ["on", True, False], ["off", False, False]]
-    assert result["early"] == [on, "Status: unknown (openfleet cannot see the extension)"]
+    assert result["early"] == [on, "Status: unknown (cuadrilla cannot see the extension)"]
     assert result["meanwhile"] == result["early"]
     assert result["after"] == [on, "Status: available (found)"]
 
@@ -648,7 +648,7 @@ out({ request: posted.at(-1), early, after: [radioView(box), statusOf()] });
     }
     assert result["early"] == [
         [["inherit (off)", False, False], ["on", True, False], ["off", False, False]],
-        "Status: unknown (openfleet cannot see the extension)",
+        "Status: unknown (cuadrilla cannot see the extension)",
     ]
     assert result["after"] == [
         [["inherit (off)", False, False], ["on", True, False], ["off", False, False]],

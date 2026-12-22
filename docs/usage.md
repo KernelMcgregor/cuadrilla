@@ -4,66 +4,67 @@
 - [Command reference](#command-reference)
 - [Dashboard](#dashboard)
 - [Upgrading](#upgrading)
+- [Upgrading from `openfleet`](#upgrading-from-openfleet)
 - [Upgrading from `orch`](#upgrading-from-orch)
 - [Upgrading to the distribution name `agentd`](#upgrading-to-the-distribution-name-agentd)
 
 Terms used here (see [concepts.md](concepts.md)): a *turn* is one prompt and
-the agent's answer; its *run id* is the number commands print as `run 12` and `openfleet status`
+the agent's answer; its *run id* is the number commands print as `run 12` and `cuadrilla status`
 lists as `#12`. *Project lead* or *lead* is the agent with role `lead` of a project.
 
 ## Commands at a glance
 
 | command | purpose |
 |---|---|
-| `openfleet project add/list/rm` | register, list and unregister projects |
-| `openfleet project provider <project> <provider>` | the provider of a project's new agents |
-| `openfleet providers` | which provider CLIs (Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Grok Build) this machine can run |
-| `openfleet capabilities` | capabilities such as Claude in Chrome: list, `on`/`off`/`inherit` per level, `show` an agent's |
-| `openfleet mcp` | MCP servers added in openfleet: list, `show`, `add`, `remove`, `on`/`off`/`inherit` per level |
-| `openfleet chat` | interactive orchestrator session (Claude Code) |
-| `openfleet web` | dashboard |
-| `openfleet app` | dashboard in its own window |
-| `openfleet menubar` | running agents and open decisions in the macOS menu bar |
-| `openfleet service install/uninstall/status/logs` | dashboard as a background service |
-| `openfleet notices` | how the recent desktop notifications were shown, and why |
-| `openfleet ask <project> "…"` | message the project lead (creates it; `--provider` for a new one) |
-| `openfleet spawn -p <project> "…"` | start an agent (`-r` role, `-n` name, `--provider`, `--after`, `--share`, `--base`, `--capabilities`, `--plan`, `--workflow`) |
-| `openfleet send <agent> "…"` | follow-up message, queued if the agent is busy |
-| `openfleet ps` | tree of projects and agents: state, model/effort, context, tokens, cost |
-| `openfleet status <agent>` | one agent: last result, queue, context, capabilities, commits and changes |
-| `openfleet logs <agent> -f` | activity: messages, tool calls, errors |
-| `openfleet wait <agent>…` | block until idle; exit code 0 done, 1 failed, 2 timeout |
-| `openfleet withdraw <run>`, `openfleet edit <run> "…"` | withdraw or rewrite a queued message |
-| `openfleet stop <agent>` | stop its running and queued turns |
-| `openfleet attach <agent>` | continue its session interactively in `claude` / `codex`; its turns wait meanwhile |
-| `openfleet handback <agent>` | end a take-over that was left behind |
-| `openfleet model <agent>` | show or set its own model and effort, or move it to another provider |
-| `openfleet compact <agent>` | compact its conversation |
-| `openfleet archive`, `openfleet restore`, `openfleet rm` | archive, bring back, delete for good |
-| `openfleet board …`, `openfleet decisions`, `openfleet decide` | task board and decisions |
-| `openfleet memory …` | memory entries: list, search, show, edit, validate, delete |
-| `openfleet config …` | settings |
-| `openfleet cost` | spend of the recorded turns per project, day, agent, model or role |
-| `openfleet budget …` | budgets: list, set, remove |
-| `openfleet estimate <agent> [amount]` | show, set or remove the estimated cost of an agent's task |
-| `openfleet state backup/list/restore` | back up the state, list and restore backups |
-| `openfleet --version`, `openfleet version [--check]` | the version, the kind of install, a check for a newer release |
-| `openfleet upgrade` | prepare an upgrade: backup, the command for this install, what to restart |
-| `openfleet roles` | available roles |
-| `openfleet workflow list/show` | workflow files: the ones the lookup finds, and one resolved and validated |
+| `cuadrilla project add/list/rm` | register, list and unregister projects |
+| `cuadrilla project provider <project> <provider>` | the provider of a project's new agents |
+| `cuadrilla providers` | which provider CLIs (Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI, Grok Build) this machine can run |
+| `cuadrilla capabilities` | capabilities such as Claude in Chrome: list, `on`/`off`/`inherit` per level, `show` an agent's |
+| `cuadrilla mcp` | MCP servers added in cuadrilla: list, `show`, `add`, `remove`, `on`/`off`/`inherit` per level |
+| `cuadrilla chat` | interactive orchestrator session (Claude Code) |
+| `cuadrilla web` | dashboard |
+| `cuadrilla app` | dashboard in its own window |
+| `cuadrilla menubar` | running agents and open decisions in the macOS menu bar |
+| `cuadrilla service install/uninstall/status/logs` | dashboard as a background service |
+| `cuadrilla notices` | how the recent desktop notifications were shown, and why |
+| `cuadrilla ask <project> "…"` | message the project lead (creates it; `--provider` for a new one) |
+| `cuadrilla spawn -p <project> "…"` | start an agent (`-r` role, `-n` name, `--provider`, `--after`, `--share`, `--base`, `--capabilities`, `--plan`, `--workflow`) |
+| `cuadrilla send <agent> "…"` | follow-up message, queued if the agent is busy |
+| `cuadrilla ps` | tree of projects and agents: state, model/effort, context, tokens, cost |
+| `cuadrilla status <agent>` | one agent: last result, queue, context, capabilities, commits and changes |
+| `cuadrilla logs <agent> -f` | activity: messages, tool calls, errors |
+| `cuadrilla wait <agent>…` | block until idle; exit code 0 done, 1 failed, 2 timeout |
+| `cuadrilla withdraw <run>`, `cuadrilla edit <run> "…"` | withdraw or rewrite a queued message |
+| `cuadrilla stop <agent>` | stop its running and queued turns |
+| `cuadrilla attach <agent>` | continue its session interactively in `claude` / `codex`; its turns wait meanwhile |
+| `cuadrilla handback <agent>` | end a take-over that was left behind |
+| `cuadrilla model <agent>` | show or set its own model and effort, or move it to another provider |
+| `cuadrilla compact <agent>` | compact its conversation |
+| `cuadrilla archive`, `cuadrilla restore`, `cuadrilla rm` | archive, bring back, delete for good |
+| `cuadrilla board …`, `cuadrilla decisions`, `cuadrilla decide` | task board and decisions |
+| `cuadrilla memory …` | memory entries: list, search, show, edit, validate, delete |
+| `cuadrilla config …` | settings |
+| `cuadrilla cost` | spend of the recorded turns per project, day, agent, model or role |
+| `cuadrilla budget …` | budgets: list, set, remove |
+| `cuadrilla estimate <agent> [amount]` | show, set or remove the estimated cost of an agent's task |
+| `cuadrilla state backup/list/restore` | back up the state, list and restore backups |
+| `cuadrilla --version`, `cuadrilla version [--check]` | the version, the kind of install, a check for a newer release |
+| `cuadrilla upgrade` | prepare an upgrade: backup, the command for this install, what to restart |
+| `cuadrilla roles` | available roles |
+| `cuadrilla workflow list/show` | workflow files: the ones the lookup finds, and one resolved and validated |
 
 ## Command reference
 
-`openfleet <command> --help` shows the same options. Agent ids are those printed by `openfleet spawn` and
-listed by `openfleet ps`; the top-level orchestrator's id is `orchestrator`.
+`cuadrilla <command> --help` shows the same options. Agent ids are those printed by `cuadrilla spawn` and
+listed by `cuadrilla ps`; the top-level orchestrator's id is `orchestrator`.
 
 ### Projects
 
 ```sh
-openfleet project add [PATH] [--name NAME] [--provider claude|codex]
-openfleet project provider PROJECT PROVIDER
-openfleet project list
-openfleet project rm NAME [--yes|-y]
+cuadrilla project add [PATH] [--name NAME] [--provider claude|codex]
+cuadrilla project provider PROJECT PROVIDER
+cuadrilla project list
+cuadrilla project rm NAME [--yes|-y]
 ```
 
 - `add` registers the git repository containing `PATH` (default: the current directory). The
@@ -76,15 +77,15 @@ openfleet project rm NAME [--yes|-y]
   empty initial commit, and worktree agents only see committed files.
 - `provider` changes the provider of the project's new agents; it must be available here.
   Existing agents keep theirs, and a note lists those on another provider;
-  `openfleet model AGENT --provider` moves one
+  `cuadrilla model AGENT --provider` moves one
   ([providers.md](providers.md#a-projects-default-provider)).
 - `rm` unregisters a project: its settings, its budget, its board items (with their history
   and links) and all its decisions, open and closed, are deleted. The repository and its
   branches are not touched. It is refused while the project has agents that are not archived
-  (`openfleet archive` them), or archived agents with commits not merged into the base branch
-  or uncommitted changes (merge or commit the work, or delete them with `openfleet rm`); the
+  (`cuadrilla archive` them), or archived agents with commits not merged into the base branch
+  or uncommitted changes (merge or commit the work, or delete them with `cuadrilla rm`); the
   refusal names the exact commands. The remaining archived agents are deleted with the project
-  as `openfleet rm` deletes one, with their worktrees but not their branches, after a
+  as `cuadrilla rm` deletes one, with their worktrees but not their branches, after a
   confirmation that names them (`--yes` skips it). The confirmation holds for exactly the
   agents it named: if another one was archived meanwhile, it asks again. The dashboard's
   **Remove** asks the same way; the orchestrator does it with the MCP tool
@@ -92,14 +93,14 @@ openfleet project rm NAME [--yes|-y]
   removal is not one transaction: if it stops part way (a git error while deleting an agent),
   the message says what was deleted, the project stays registered, and running `rm` again
   completes it. Only what the deleted agents had spent is kept, for the cost history: it stays
-  in the total and in `openfleet cost`, under the project's name. A project registered again
+  in the total and in `cuadrilla cost`, under the project's name. A project registered again
   under the same name counts it in a budget of period `total`, not in a `day` or `month`
   budget (that spend has no date).
 
 ### Providers
 
 ```sh
-openfleet providers [--json]
+cuadrilla providers [--json]
 ```
 
 - `providers` checks now which provider CLIs this machine can run, one line each: name,
@@ -110,21 +111,21 @@ openfleet providers [--json]
   `opencode auth list`, which names the connected providers without a secret, and for Cursor
   `cursor-agent status`, which asks Cursor for the account when logged in: no agent turn, no
   other network request, no login check for Claude Code or Codex. For Gemini CLI, its settings
-  and the environment tell which login is set; for Grok Build, whether its login file or
-  `XAI_API_KEY` is there. An opencode that lists no
+  and the environment tell which login is set; for Antigravity CLI, `agy login --status` does;
+  for Grok Build, whether its login file or `XAI_API_KEY` is there. An opencode that lists no
   login is `unknown`, which can still be chosen.
   When a provider is `not_installed`, a line below the table says to run
-  `openfleet service install` or `openfleet app install` again after installing a CLI.
+  `cuadrilla service install` or `cuadrilla app install` again after installing a CLI.
   `--json` adds each provider's description, features, limits and models, without that line. The statuses, where
   the CLIs are looked for and what is not checked: [providers.md](providers.md#availability).
 
 ### Capabilities
 
 ```sh
-openfleet capabilities [-p PROJECT] [--json]
-openfleet capabilities on|off|inherit NAME [-p PROJECT] [--role|-r ROLE]
-openfleet capabilities on|off|inherit NAME --agent|-a AGENT
-openfleet capabilities show AGENT
+cuadrilla capabilities [-p PROJECT] [--json]
+cuadrilla capabilities on|off|inherit NAME [-p PROJECT] [--role|-r ROLE]
+cuadrilla capabilities on|off|inherit NAME --agent|-a AGENT
+cuadrilla capabilities show AGENT
 ```
 
 - `capabilities` lists the capabilities: the providers that support each one, the global
@@ -150,25 +151,25 @@ The levels, the safety of `chrome` and what is not verified yet:
 
 ### MCP servers
 
-> **Changed:** `openfleet mcp` without a subcommand now lists MCP servers; it used to run the
-> `orch` MCP server on stdio, which is now `openfleet mcp serve`. openfleet's own agents and
-> `openfleet chat` never started it through the command and need nothing. If you registered
-> `openfleet mcp` as an MCP server's command in another tool (for example
-> `claude mcp add openfleet -- openfleet mcp`), change its arguments to `mcp serve`, or run
+> **Changed:** `cuadrilla mcp` without a subcommand now lists MCP servers; it used to run the
+> `orch` MCP server on stdio, which is now `cuadrilla mcp serve`. cuadrilla's own agents and
+> `cuadrilla chat` never started it through the command and need nothing. If you registered
+> `cuadrilla mcp` as an MCP server's command in another tool (for example
+> `claude mcp add cuadrilla -- cuadrilla mcp`), change its arguments to `mcp serve`, or run
 > `<python> -m agentd.mcp_server` with the install's Python.
 
 ```sh
-openfleet mcp [-p PROJECT] [--json]
-openfleet mcp show NAME [-p PROJECT] [--json]
-openfleet mcp add NAME --command CMD [--arg ARG]… [--env 'NAME=${VAR}']… [--reaches TEXT]
-openfleet mcp add NAME --url URL [--header 'Name: ${VAR}']… [--reaches TEXT]
-openfleet mcp remove NAME
-openfleet mcp on|off|inherit NAME [-p PROJECT] [--role|-r ROLE]
-openfleet mcp on|off|inherit NAME --agent|-a AGENT
-openfleet mcp serve
+cuadrilla mcp [-p PROJECT] [--json]
+cuadrilla mcp show NAME [-p PROJECT] [--json]
+cuadrilla mcp add NAME --command CMD [--arg ARG]… [--env 'NAME=${VAR}']… [--reaches TEXT]
+cuadrilla mcp add NAME --url URL [--header 'Name: ${VAR}']… [--reaches TEXT]
+cuadrilla mcp remove NAME
+cuadrilla mcp on|off|inherit NAME [-p PROJECT] [--role|-r ROLE]
+cuadrilla mcp on|off|inherit NAME --agent|-a AGENT
+cuadrilla mcp serve
 ```
 
-- `mcp` lists the MCP servers added in openfleet: name, transport, the command or the URL's
+- `mcp` lists the MCP servers added in cuadrilla: name, transport, the command or the URL's
   origin, the global setting (with `-p` the project's too) and the status the latest turn that
   had the server reported (`-`: none), and below the table the roles' settings. Without
   servers it says how to add one. `--json` gives each server's capability entry with its
@@ -191,11 +192,11 @@ openfleet mcp serve
   it reaches.
 - `remove` removes a server and its setting at every level, and says where there was one.
 - `add` and `remove` are the owner's alone: refused when run in any agent's turn and in a
-  `openfleet chat` session (its model may run `openfleet` commands without asking); run them in
+  `cuadrilla chat` session (its model may run `cuadrilla` commands without asking); run them in
   your own shell.
-- `on`, `off` and `inherit` are `openfleet capabilities on|off|inherit mcp:NAME`, with the same
+- `on`, `off` and `inherit` are `cuadrilla capabilities on|off|inherit mcp:NAME`, with the same
   options, rules and output.
-- `serve` runs openfleet's own `orch` MCP server on stdio. `openfleet chat` and the agents with a
+- `serve` runs cuadrilla's own `orch` MCP server on stdio. `cuadrilla chat` and the agents with a
   lead role start the same server themselves, as `<python> -m agentd.mcp_server` (not
   through this command); there is no need to run it by hand.
 
@@ -205,45 +206,45 @@ What an agent's turn gets, the variables, safety and what is not built yet:
 ### Orchestrator
 
 ```sh
-openfleet chat [--continue|-c] [--here] [--model MODEL] [--effort EFFORT]
-openfleet web [--host 127.0.0.1] [--port 8787]
+cuadrilla chat [--continue|-c] [--here] [--model MODEL] [--effort EFFORT]
+cuadrilla web [--host 127.0.0.1] [--port 8787]
 ```
 
 - `chat` opens the orchestrator as an interactive Claude Code session (requires `claude`, also
   when the dashboard's Maestro runs on Codex). It
   runs in `~/.orchestrator/workspace/` unless `--here` is given; `--continue` continues the
   last conversation there. Model and effort default to the global Claude setting of the
-  `orchestrator` tier. The session gets the `orch` MCP tools and may run `openfleet …` commands
+  `orchestrator` tier. The session gets the `orch` MCP tools and may run `cuadrilla …` commands
   through Bash. It is separate from the dashboard's orchestrator agent but sees the same state.
   Being interactive, it is never woken by notifications: use `wait_for_agents` there.
 - `web` serves the [dashboard](#dashboard). With a non-loopback `--host` it prints a warning:
   the dashboard has no authentication.
-- `openfleet mcp serve` runs the `orch` MCP server by hand ([MCP servers](#mcp-servers)).
+- `cuadrilla mcp serve` runs the `orch` MCP server by hand ([MCP servers](#mcp-servers)).
 
 ### Dashboard window, menu bar and background service
 
 ```sh
-openfleet app [--port PORT] [--agent ID | --decision N]
-openfleet app install | uninstall
-openfleet menubar
-openfleet service install [--host 127.0.0.1] [--port 8787]
-openfleet service status
-openfleet service logs [--lines|-n 20]
-openfleet service uninstall
-openfleet notices [--limit|-n 20] [--verbose|-v] [--json]
+cuadrilla app [--port PORT] [--agent ID | --decision N]
+cuadrilla app install | uninstall
+cuadrilla menubar
+cuadrilla service install [--host 127.0.0.1] [--port 8787]
+cuadrilla service status
+cuadrilla service logs [--lines|-n 20]
+cuadrilla service uninstall
+cuadrilla notices [--limit|-n 20] [--verbose|-v] [--json]
 ```
 
 - `app` shows the dashboard in its own window: a native one with the extra `app`, else a
   Chromium-family browser in app mode, else the default browser. It uses the running
-  `openfleet web` (or service) of this home, or serves the dashboard on `127.0.0.1` (a free port,
-  or `--port`) until the window is closed. One window per home: a second `openfleet app` brings it
+  `cuadrilla web` (or service) of this home, or serves the dashboard on `127.0.0.1` (a free port,
+  or `--port`) until the window is closed. One window per home: a second `cuadrilla app` brings it
   to the front, at `--agent` or `--decision` when given.
-- `app install` adds a launcher with openfleet's name and icon (macOS:
-  `~/Applications/openfleet.app`, which also posts notifications itself; Linux: a desktop
+- `app install` adds a launcher with cuadrilla's name and icon (macOS:
+  `~/Applications/cuadrilla.app`, which also posts notifications itself; Linux: a desktop
   entry); `app uninstall` removes it.
 - `menubar` (macOS, extra `menubar`) shows the running agents and open decisions of this home
-  in the menu bar; its menu opens a decision or `openfleet app`. One item per home.
-- `service install` runs `openfleet web --host … --port …` in the background, started at login and
+  in the menu bar; its menu opens a decision or `cuadrilla app`. One item per home.
+- `service install` runs `cuadrilla web --host … --port …` in the background, started at login and
   restarted when it stops (macOS: launchd agent; Linux: systemd user unit). Running it again
   replaces the unit and restarts the service. `status` shows whether it is installed and
   running and whether the dashboard answers; `logs` shows where its output goes (on macOS
@@ -262,12 +263,12 @@ Details: [desktop.md](desktop.md).
 ### Starting and talking to agents
 
 ```sh
-openfleet spawn TASK -p PROJECT [-n NAME] [-r ROLE] [--provider P] [--model M] [--effort E]
+cuadrilla spawn TASK -p PROJECT [-n NAME] [-r ROLE] [--provider P] [--model M] [--effort E]
            [--worktree|--no-worktree] [--share AGENT] [--base REF_OR_AGENT]
            [--after AGENT_OR_RUN ...] [--permission MODE] [--capabilities LIST] [--plan]
            [--workflow NAME]
-openfleet ask PROJECT MESSAGE [--provider P]
-openfleet send AGENT MESSAGE [--after AGENT_OR_RUN ...]
+cuadrilla ask PROJECT MESSAGE [--provider P]
+cuadrilla send AGENT MESSAGE [--after AGENT_OR_RUN ...]
 ```
 
 - `spawn` starts a new agent and returns at once, printing its id, run id and working
@@ -281,8 +282,9 @@ openfleet send AGENT MESSAGE [--after AGENT_OR_RUN ...]
   (repeatable) waits until those agents or turns (by run id) have finished successfully, and
   skips this agent if one fails. `--permission` is the Claude permission mode, the Codex
   sandbox mode, opencode's `default` or `auto`, Cursor's `default` or `force`, Gemini
-  CLI's `default` or `yolo`, or Grok Build's `default` or `always-approve` (defaults: `auto`,
-  `workspace-write`, `default`, `default`, `default`, `default`). `--capabilities` sets the agent's own
+  CLI's or Antigravity CLI's `default` or `yolo`, or Grok Build's `default` or
+  `always-approve` (defaults: `auto`, `workspace-write`, `default`, `default`, `default`,
+  `default`, `default`). `--capabilities` sets the agent's own
   capabilities, comma-separated: `"chrome"` turns one on, `"-chrome"` off
   ([capabilities.md](capabilities.md#turning-them-on-and-off)); one its provider does not
   support is kept, skipped in its turns, and `spawn` prints a `note: …` line about it.
@@ -301,11 +303,11 @@ openfleet send AGENT MESSAGE [--after AGENT_OR_RUN ...]
 Examples:
 
 ```sh
-openfleet spawn -p my-app -r planner "Plan the password reset flow."
-openfleet spawn -p my-app -n api --after planner-9c1e "Implement this plan: {{result:planner-9c1e}}"
-openfleet spawn -p my-app -r reviewer --provider codex --share api-b7d0 --after api-b7d0 "Review the change."
-openfleet send api-b7d0 "Address the review findings: {{result:reviewer-41aa}}"
-openfleet ask my-app "Add rate limiting to the login endpoint."
+cuadrilla spawn -p my-app -r planner "Plan the password reset flow."
+cuadrilla spawn -p my-app -n api --after planner-9c1e "Implement this plan: {{result:planner-9c1e}}"
+cuadrilla spawn -p my-app -r reviewer --provider codex --share api-b7d0 --after api-b7d0 "Review the change."
+cuadrilla send api-b7d0 "Address the review findings: {{result:reviewer-41aa}}"
+cuadrilla ask my-app "Add rate limiting to the login endpoint."
 ```
 
 The text forms `{{result:<agent-id>}}` and `{{result:<agent-id>:full}}` are described in
@@ -314,10 +316,10 @@ The text forms `{{result:<agent-id>}}` and `{{result:<agent-id>:full}}` are desc
 ### Following agents
 
 ```sh
-openfleet ps [-p PROJECT] [--archived|-a]
-openfleet status AGENT
-openfleet logs AGENT [--follow|-f] [--tail|-n 50]
-openfleet wait AGENT... [--timeout 3600]
+cuadrilla ps [-p PROJECT] [--archived|-a]
+cuadrilla status AGENT
+cuadrilla logs AGENT [--follow|-f] [--tail|-n 50]
+cuadrilla wait AGENT... [--timeout 3600]
 ```
 
 - `ps` prints the orchestrator (once it exists), then each project with its agents as a tree:
@@ -328,7 +330,7 @@ openfleet wait AGENT... [--timeout 3600]
   turns are queued. `--archived` lists the archive instead.
 - `status` shows one agent: state, model and effort (and whether set on the agent), the
   capabilities its next turn has (`capabilities chrome`, or
-  `capabilities none  (skipped: chrome; openfleet capabilities show AGENT)`), usage, context and
+  `capabilities none  (skipped: chrome; cuadrilla capabilities show AGENT)`), usage, context and
   automatic compaction state, the last compaction, the queue (with run ids), the commits and
   uncommitted changes in its worktree, and the last turn's result or error.
 - `logs` prints the agent's events (messages, tool calls, errors, info); `-f` follows.
@@ -338,11 +340,11 @@ openfleet wait AGENT... [--timeout 3600]
 ### Changing queued turns and stopping
 
 ```sh
-openfleet withdraw RUN_ID
-openfleet edit RUN_ID MESSAGE
-openfleet stop AGENT
-openfleet attach AGENT
-openfleet handback AGENT
+cuadrilla withdraw RUN_ID
+cuadrilla edit RUN_ID MESSAGE
+cuadrilla stop AGENT
+cuadrilla attach AGENT
+cuadrilla handback AGENT
 ```
 
 - `withdraw` removes a queued message or compaction before it starts; `edit` replaces a queued
@@ -360,15 +362,15 @@ openfleet handback AGENT
 ### Model, effort and compaction of one agent
 
 ```sh
-openfleet model AGENT [--model MODEL] [--effort EFFORT] [--provider P [--yes|-y]]
-openfleet compact AGENT [INSTRUCTIONS]
+cuadrilla model AGENT [--model MODEL] [--effort EFFORT] [--provider P [--yes|-y]]
+cuadrilla compact AGENT [INSTRUCTIONS]
 ```
 
 - `model` without options shows the effective, own and inherited values; with options it sets
   the agent's own value (`""` clears it). The change applies from the next turn. In an existing
   session a model change starts a new prompt cache (the next turn reads the whole conversation
   at full price); an effort change keeps the cache with Codex and may start a new one with
-  Claude or OpenCode. The orchestrator can be set too (`openfleet model orchestrator --effort high`).
+  Claude or OpenCode. The orchestrator can be set too (`cuadrilla model orchestrator --effort high`).
 - `model --provider` moves an idle agent, the orchestrator included, to another available
   provider. Nothing of a conversation is carried over: the next message continues the agent's
   last conversation on that provider, or starts a new one if it has none there; its
@@ -384,19 +386,19 @@ openfleet compact AGENT [INSTRUCTIONS]
   [agents.md](agents.md#context-and-compaction).
 
 A model name can be any single word: names with whitespace or control characters, a leading
-`-`, or more than 200 characters are refused (`openfleet spawn`, `openfleet config set`, `openfleet model`
+`-`, or more than 200 characters are refused (`cuadrilla spawn`, `cuadrilla config set`, `cuadrilla model`
 and the MCP `spawn_agent` check this).
 
 ### Archive
 
 ```sh
-openfleet archive AGENT [--yes|-y]
-openfleet archive --safe [-p PROJECT]
-openfleet restore AGENT
-openfleet rm AGENT [--delete-branch]
+cuadrilla archive AGENT [--yes|-y]
+cuadrilla archive --safe [-p PROJECT]
+cuadrilla restore AGENT
+cuadrilla rm AGENT [--delete-branch]
 ```
 
-- `archive` hides an agent from `openfleet ps`, the dashboard and `list_agents`; its record, turns,
+- `archive` hides an agent from `cuadrilla ps`, the dashboard and `list_agents`; its record, turns,
   logs, branch and worktree are kept. It asks for confirmation when the branch has commits not
   in the base branch or the worktree has uncommitted changes (`--yes` skips the question). An
   agent that, or whose sub-agents, has a queued or running turn cannot be archived.
@@ -412,21 +414,21 @@ Safe work and automatic archiving: [agents.md](agents.md#archiving).
 ### Task board and decisions
 
 ```sh
-openfleet board [-p PROJECT] [--state|-s STATE] [--live]
-openfleet board add TITLE -p PROJECT [--description|-d TEXT] [--state|-s idea]
-openfleet board edit ITEM_ID [--title T] [-d TEXT] [-s STATE] [--agent AGENT] [--branch BRANCH]
-openfleet board move ITEM_ID up|down
-openfleet board rm ITEM_ID [--yes|-y]
-openfleet board dispatch -p PROJECT
-openfleet board dispatch ITEM_ID...
-openfleet board show ITEM_ID
-openfleet board link ITEM_ID DECISION_ID [--remove]
+cuadrilla board [-p PROJECT] [--state|-s STATE] [--live]
+cuadrilla board add TITLE -p PROJECT [--description|-d TEXT] [--state|-s idea]
+cuadrilla board edit ITEM_ID [--title T] [-d TEXT] [-s STATE] [--agent AGENT] [--branch BRANCH]
+cuadrilla board move ITEM_ID up|down
+cuadrilla board rm ITEM_ID [--yes|-y]
+cuadrilla board dispatch -p PROJECT
+cuadrilla board dispatch ITEM_ID...
+cuadrilla board show ITEM_ID
+cuadrilla board link ITEM_ID DECISION_ID [--remove]
 
-openfleet decisions [--all|-a]
-openfleet decide DECISION_ID ANSWER...
+cuadrilla decisions [--all|-a]
+cuadrilla decide DECISION_ID ANSWER...
 ```
 
-States: `idea`, `ready`, `in_progress`, `done`. `openfleet board` without `-p` lists every
+States: `idea`, `ready`, `in_progress`, `done`. `cuadrilla board` without `-p` lists every
 project's board. In `board edit`, `""` clears `--agent` or `--branch`. `board rm` deletes an
 item for good, with its history and decision links, after a question (`--yes` skips it).
 `decide` takes an option number or free text, one per question for a card of several
@@ -440,13 +442,13 @@ dispatching named items:
 ### Memory
 
 ```sh
-openfleet memory [-p PROJECT] [--scope|-s SCOPE] [--type|-t TYPE] [--all|-a]
-openfleet memory --agent AGENT
-openfleet memory search TEXT [-p PROJECT] [-s SCOPE] [-t TYPE] [-a]
-openfleet memory show ENTRY_ID [-p PROJECT] [-s SCOPE]
-openfleet memory edit ENTRY_ID -s SCOPE [-p PROJECT] [--title T] [--body|-b TEXT] [-t TYPE] [--paths GLOB] [--expires YYYY-MM-DD] [--global|--no-global]
-openfleet memory validate ENTRY_ID -s SCOPE [-p PROJECT]
-openfleet memory rm ENTRY_ID -s SCOPE [-p PROJECT] [--yes|-y]
+cuadrilla memory [-p PROJECT] [--scope|-s SCOPE] [--type|-t TYPE] [--all|-a]
+cuadrilla memory --agent AGENT
+cuadrilla memory search TEXT [-p PROJECT] [-s SCOPE] [-t TYPE] [-a]
+cuadrilla memory show ENTRY_ID [-p PROJECT] [-s SCOPE]
+cuadrilla memory edit ENTRY_ID -s SCOPE [-p PROJECT] [--title T] [--body|-b TEXT] [-t TYPE] [--paths GLOB] [--expires YYYY-MM-DD] [--global|--no-global]
+cuadrilla memory validate ENTRY_ID -s SCOPE [-p PROJECT]
+cuadrilla memory rm ENTRY_ID -s SCOPE [-p PROJECT] [--yes|-y]
 ```
 
 Memory lives in three places: user memory (`~/.agents/memory/`), and a project's project memory
@@ -480,16 +482,16 @@ memory writes add to `~/.claude/CLAUDE.md` and `.claude/rules/agents-memory.md`
 ### Settings and roles
 
 ```sh
-openfleet config show [-p PROJECT]
-openfleet config set TIER [--provider claude] [--model M] [--effort E] [-p PROJECT]
-openfleet config set --role ROLE [--provider claude] [--model M] [--effort E] [--advisor A] [-p PROJECT]
-openfleet config compact-at TOKENS [-p PROJECT]
-openfleet config archive-after HOURS [-p PROJECT]
-openfleet config keep-awake on|off
-openfleet config desktop-notifications on|off
-openfleet config bot-coauthor on|off
-openfleet config fable-usage-credits on|off
-openfleet roles
+cuadrilla config show [-p PROJECT]
+cuadrilla config set TIER [--provider claude] [--model M] [--effort E] [-p PROJECT]
+cuadrilla config set --role ROLE [--provider claude] [--model M] [--effort E] [--advisor A] [-p PROJECT]
+cuadrilla config compact-at TOKENS [-p PROJECT]
+cuadrilla config archive-after HOURS [-p PROJECT]
+cuadrilla config keep-awake on|off
+cuadrilla config desktop-notifications on|off
+cuadrilla config bot-coauthor on|off
+cuadrilla config fable-usage-credits on|off
+cuadrilla roles
 ```
 
 See [configuration.md](configuration.md).
@@ -497,8 +499,8 @@ See [configuration.md](configuration.md).
 ### Workflows
 
 ```sh
-openfleet workflow list [-p PROJECT]
-openfleet workflow show NAME [-p PROJECT]
+cuadrilla workflow list [-p PROJECT]
+cuadrilla workflow show NAME [-p PROJECT]
 ```
 
 - `workflow list` lists the workflows the lookup finds, one line each: name, where it came
@@ -512,11 +514,11 @@ openfleet workflow show NAME [-p PROJECT]
 ### Cost and budgets
 
 ```sh
-openfleet cost [--by project|day|agent|model|role] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [-p PROJECT] [--json]
-openfleet budget [list]
-openfleet budget set [AMOUNT] [-p PROJECT] [--period day|month|total] [--warn-at PERCENT] [--hard-stop|--no-hard-stop]
-openfleet budget remove [-p PROJECT]
-openfleet estimate AGENT [AMOUNT] [--clear]
+cuadrilla cost [--by project|day|agent|model|role] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [-p PROJECT] [--json]
+cuadrilla budget [list]
+cuadrilla budget set [AMOUNT] [-p PROJECT] [--period day|month|total] [--warn-at PERCENT] [--hard-stop|--no-hard-stop]
+cuadrilla budget remove [-p PROJECT]
+cuadrilla estimate AGENT [AMOUNT] [--clear]
 ```
 
 - `cost` reports what the recorded turns spent, grouped by project (the default), by day
@@ -553,9 +555,9 @@ How budgets count, warn and stop: [configuration.md](configuration.md#budgets).
 ### State backup and restore
 
 ```sh
-openfleet state backup [--to DIR] [--logs]
-openfleet state list [--json]
-openfleet state restore BACKUP [--yes|-y] [--logs]
+cuadrilla state backup [--to DIR] [--logs]
+cuadrilla state list [--json]
+cuadrilla state restore BACKUP [--yes|-y] [--logs]
 ```
 
 - `backup` copies the database with SQLite's online backup API (safe while agents run),
@@ -582,23 +584,23 @@ Details, and moving a home to another directory or machine: [state.md](state.md)
 ### Version and upgrades
 
 ```sh
-openfleet --version
-openfleet version [--check]
-openfleet upgrade [--dry-run]
+cuadrilla --version
+cuadrilla version [--check]
+cuadrilla upgrade [--dry-run]
 ```
 
-- `--version` prints `openfleet <version>` and exits.
+- `--version` prints `cuadrilla <version>` and exits.
 - `version` prints the version and the kind of install: `editable checkout` with the
   checkout's directory, or `installed package` (with `(uv tool)` for a `uv tool install`).
   `--check` asks the project's [GitHub Releases](https://github.com/KernelMcgregor/openfleet/releases)
-  whether a newer release exists (openfleet is on no package index:
+  whether a newer release exists (cuadrilla is on no package index:
   [releasing.md](releasing.md)) and says one of: up to date, a newer release (which one, with
   the page to download it from), this install is newer than the latest release, or no release
   yet (GitHub's 404 is an answer, exit code 0). Drafts and pre-releases do not count. A network
   failure, an error answer (GitHub's rate limit is one) or an answer it does not understand is
   a one-line error with exit code 1. The request is
   `GET https://api.github.com/repos/KernelMcgregor/openfleet/releases/latest` with the header
-  `User-Agent: openfleet` and no other header of openfleet's own (no version, platform, path,
+  `User-Agent: cuadrilla` and no other header of cuadrilla's own (no version, platform, path,
   home or token), a 10-second timeout, at most 512 KB read and no redirect followed. The
   release's tag (`v0.2.0`) is compared without its `v`, as PEP 440 orders the plain
   cases: by their release numbers (`0.10.0` is newer than `0.9.1`), then
@@ -612,13 +614,13 @@ openfleet upgrade [--dry-run]
   prints the same plan without a backup and lists the active turns instead of refusing.
   The steps around it: [Upgrading](#upgrading).
 
-**No automatic check.** openfleet makes no network request of its own: nothing checks for
+**No automatic check.** cuadrilla makes no network request of its own: nothing checks for
 updates in the background, at start or on a schedule, and the dashboard does not either.
-`openfleet version --check` is the one request, and only when you type it.
+`cuadrilla version --check` is the one request, and only when you type it.
 
 ## Dashboard
 
-`openfleet web` serves a single page on `http://127.0.0.1:8787`. It reads the same database as the
+`cuadrilla web` serves a single page on `http://127.0.0.1:8787`. It reads the same database as the
 command line, so both can be used side by side.
 
 **Left column.** **Maestro** (the orchestrator) at the top; then each project with its agents
@@ -630,8 +632,8 @@ folder picker that marks git repositories. The header has the **Decisions** butt
 number of open decisions), the **Models and effort** settings and the theme switch. The
 summary at the bottom left counts the listed agents, but its tokens and cost are totals over
 every run ever recorded, archived agents included, and it keeps what agents deleted for good
-(`openfleet rm`, or **Delete** in the archive) had spent. An agent deleted by an older version
-of openfleet running on the same database still takes its spend out of the total.
+(`cuadrilla rm`, or **Delete** in the archive) had spent. An agent deleted by an older version
+of cuadrilla running on the same database still takes its spend out of the total.
 
 **Links.** `#<agent-id>` selects an agent and `#decision:<id>` opens the **Decisions** window
 on that decision, for example `http://127.0.0.1:8787/#decision:12`.
@@ -669,7 +671,7 @@ last):
 - **Usage**: the agent's tokens and cost, and its recent turns with the tokens, cost and model
   of each;
 - **About**: project, who started it, workspace, session, turns, the last run's model, the
-  command to take it over in a terminal (`openfleet attach`) and the memory entries its latest
+  command to take it over in a terminal (`cuadrilla attach`) and the memory entries its latest
   turn was given;
 - **Changes**: the commits of its branch and its uncommitted changes (not for Maestro).
 
@@ -703,7 +705,7 @@ files in the tree, 2,000 lines or 1 MB of one patch, 512 KB of one file, and 4 M
 list git gives. Nothing is edited, and neither the repository's nor a submodule's own diff,
 textconv, filter or fsmonitor commands are run.
 
-**Cost** (the entry at the bottom of the left column): the report of `openfleet cost`. Its
+**Cost** (the entry at the bottom of the left column): the report of `cuadrilla cost`. Its
 toolbar chooses the grouping (project, model, role or agent), a range of local days (the last
 7, 30 or 90 days, today included, all time, or any from–to; the last 30 days by default), a
 project, and whether the chart shows cost or tokens. Each budget comes first, with what is
@@ -715,7 +717,7 @@ turns, prompt tokens, output tokens and cost. Codex turns show their tokens and 
 cost, never `$0.00`: in the chart a day with such turns has a hollow mark. The footnotes are
 the command's. What removed agents had spent has no dates, so the chart never shows it, and
 the table shows it only for all time. It is read-only: budgets are set with
-`openfleet budget set`. It loads when it is opened, when a choice changes and on **Refresh**,
+`cuadrilla budget set`. It loads when it is opened, when a choice changes and on **Refresh**,
 never with the page's regular refresh.
 
 **New agent** (**+** in a project's row): task, role, provider, name, model, effort,
@@ -835,7 +837,7 @@ convenient from scripts:
   `"confirm": true`. The lead is archived and its team's dev servers stop; a message to the
   chat, or `POST /api/agents/<chat id>/restore`, brings it back.
 - `GET /api/capabilities` (`?project=<name>` adds the project's settings): every capability
-  with its settings and status, as `openfleet capabilities --json`. `POST /api/capabilities`
+  with its settings and status, as `cuadrilla capabilities --json`. `POST /api/capabilities`
   with `{"name": "chrome", "state": true, "project": "<name>", "role": "<role>"}` (`state`
   `false`: off, `null`: inherit; `project` and `role` optional) sets one and returns the
   listing of that scope.
@@ -866,66 +868,96 @@ convenient from scripts:
 
 ## Upgrading
 
-The dashboard's settings show the installed version, and `openfleet version` the version and
-the kind of install. openfleet ships as a Mac application on its GitHub Releases, not on a
+The dashboard's settings show the installed version, and `cuadrilla version` the version and
+the kind of install. cuadrilla ships as a Mac application on its GitHub Releases, not on a
 package index ([releasing.md](releasing.md)). The app is upgraded by replacing it with the
 new release's; its next launch sets the service up again. A checkout is upgraded as below.
 An upgrade has three parts.
 
-**Before.** Run `openfleet upgrade` (or `openfleet upgrade --dry-run` first, which changes
-nothing). It refuses while any turn is queued or running: wait for them (`openfleet ps` shows
-no agent `running` or `waiting`) or `openfleet stop` the agents. Then it backs the state up and
+**Before.** Run `cuadrilla upgrade` (or `cuadrilla upgrade --dry-run` first, which changes
+nothing). It refuses while any turn is queued or running: wait for them (`cuadrilla ps` shows
+no agent `running` or `waiting`) or `cuadrilla stop` the agents. Then it backs the state up and
 prints where, with the command that brings it back, for example:
 
 ```
 backup: /home/dev/.orchestrator/backups/20261113T142530Z
-  to go back: `openfleet state restore 20261113T142530Z --yes`
+  to go back: `cuadrilla state restore 20261113T142530Z --yes`
 ```
 
-**The upgrade.** `openfleet upgrade` prints the command for the kind of install it found, with
+**The upgrade.** `cuadrilla upgrade` prints the command for the kind of install it found, with
 paths quoted for the shell:
 
 | install | upgrade |
 |---|---|
 | `uv tool install --editable '.[app,menubar]'` from a checkout | in the checkout: `git pull` (or update its branch as you do), then the same `uv tool install --editable` line with the extras the install has |
-| a checkout used with `uv run` (openfleet runs in the checkout's own `.venv`) | in the checkout: `git pull`, then `uv sync` with the extras you synced with ([CONTRIBUTING.md](../CONTRIBUTING.md#setup)) |
+| a checkout used with `uv run` (cuadrilla runs in the checkout's own `.venv`) | in the checkout: `git pull`, then `uv sync` with the extras you synced with ([CONTRIBUTING.md](../CONTRIBUTING.md#setup)) |
 | a checkout installed editable into another environment | in the checkout: `git pull`, then `<python> -m pip install -e .` with that environment's Python and the extras you installed (`uv pip install --python <python> -e .` where it has no pip) |
-| the Mac app's own environment (installed from `openfleet.app/Contents/Resources/agentd`) | download the new release's `.dmg` from the Releases page and replace the app; quit it first |
+| the Mac app's own environment (installed from `cuadrilla.app/Contents/Resources/agentd`) | download the new release's `.dmg` from the Releases page and replace the app; quit it first |
 
 A package installed from a file or URL is installed again from there. A package from an index
-is not this project's: `upgrade` names no index command, and says to download openfleet from
+is not this project's: `upgrade` names no index command, and says to download cuadrilla from
 its Releases page or install it from a checkout instead. An
 environment without the distribution `agentd` (an install from before it was renamed) takes
 the steps of [Upgrading to the distribution name `agentd`](#upgrading-to-the-distribution-name-agentd).
 
 **After.** Processes that started before the upgrade keep running the old code until they are
-restarted. `openfleet upgrade` lists the ones it finds for this home, with how to restart each:
+restarted. `cuadrilla upgrade` lists the ones it finds for this home, with how to restart each:
 
-- the background service, if it is installed: `openfleet service install` again, with the
+- the background service, if it is installed: `cuadrilla service install` again, with the
   `--host` and `--port` of its unit, which it prints; this restarts it;
-- an open `openfleet app` window (found by the lock it holds): quit it and open it again; its
+- an open `cuadrilla app` window (found by the lock it holds): quit it and open it again; its
   own dashboard server stops with it;
-- the menu-bar item (found the same way): quit it and start `openfleet menubar` again;
+- the menu-bar item (found the same way): quit it and start `cuadrilla menubar` again;
 - a dashboard server recorded as running that is neither the service's nor the window's: a
-  `openfleet web` started by hand, to stop (Ctrl-C) and start again;
-- the launcher, if it is installed: `openfleet app install` again, which records the new
+  `cuadrilla web` started by hand, to stop (Ctrl-C) and start again;
+- the launcher, if it is installed: `cuadrilla app install` again, which records the new
   version and the install's Python.
 
-What it cannot see it names in words: an open `openfleet chat` (leave it, and continue with
-`openfleet chat --continue`), and a `openfleet web` started by hand that is not the last
+What it cannot see it names in words: an open `cuadrilla chat` (leave it, and continue with
+`cuadrilla chat --continue`), and a `cuadrilla web` started by hand that is not the last
 dashboard server started (only that one is recorded). Then check the version with
-`openfleet version`, and in the dashboard's settings once the page is reloaded.
+`cuadrilla version`, and in the dashboard's settings once the page is reloaded.
 
 **Going back.** Install the previous version (in the checkout, check out the earlier commit
 and install or sync as above), restart as above, and if the newer version
 changed the state in a way you want undone, restore the backup:
-`openfleet state restore <name> --yes`.
+`cuadrilla state restore <name> --yes`.
 Schema changes are additive, so an older version opens a database a newer one has used
 ([backups and versions](state.md#backups-and-versions)).
 
+## Upgrading from `openfleet`
+
+The product and its command were `openfleet`; they are now `cuadrilla`
+([ADR 0004](adr/0004-working-name.md)). For one release `openfleet` still works: it runs the
+same command and prints a one-line notice on stderr. The release after that removes it. The
+home `~/.orchestrator`, its projects and agents, and every internal name stay as they are.
+
+The background service's label and the launcher's name come from the product's name, so they
+change too (`local.cuadrilla.web`, `cuadrilla.app`), and the new command cannot remove the old
+ones. For an install from the checkout:
+
+1. Before you update the checkout, with the old command: `openfleet service uninstall` and
+   `openfleet app uninstall`, for whichever you installed. Quit `openfleet menubar` if it runs.
+2. Update the checkout, then in its `services/agentd`:
+   `uv tool install --python 3.14 --editable '.[app,menubar]'`, with the extras you installed
+   before. The distribution is still `agentd`, so this replaces the tool and adds the command
+   `cuadrilla` next to the alias.
+3. `cuadrilla service install` (with the `--host` and `--port` you used) and
+   `cuadrilla app install`. Start `cuadrilla menubar` again if you use it.
+
+An open `openfleet chat` session keeps working through the alias; continue it with
+`cuadrilla chat --continue`, which allows `Bash(cuadrilla *)`. Your own scripts and aliases that
+call `openfleet` need the new name before the alias goes.
+
+**The Mac app** is now `cuadrilla.app`. Move `openfleet.app` to the Trash and install the new
+one: it sets up its Python environment again, in `~/Library/Application Support/cuadrilla`,
+on its first launch. Then the old `~/Library/Application Support/openfleet` and the link
+`/usr/local/bin/openfleet` can be removed; **Install Command Line Tool…** links
+`/usr/local/bin/cuadrilla`.
+
 ## Upgrading from `orch`
 
-The command used to be `orch` (then `spartito`); it is now `openfleet`, and `orch` is gone
+The command used to be `orch` (then `spartito` and `openfleet`); it is now `cuadrilla`, and `orch` is gone
 (there is no alias). The internal names keep theirs: the home `~/.orchestrator` with
 `orch.db`, the `ORCH_*` variables, the `orch` MCP server and its `mcp__orch__…` tools and the
 agents' `orch/` branches. The Python package, then `orchestrator`, is now `agentd`.
@@ -935,18 +967,18 @@ script imports the package `orchestrator`, so it stops working once the checkout
 code. Replace it with the steps of
 [Upgrading to the distribution name `agentd`](#upgrading-to-the-distribution-name-agentd):
 `uv tool uninstall orchestrator` removes `orch` with the old tool, the next step installs
-`openfleet`, and the service and the launcher are installed again for the new environment.
+`cuadrilla`, and the service and the launcher are installed again for the new environment.
 Until then the command is `orch`: run `orch ps` in step 1, before you update the checkout.
 
 - **An open `orch chat` session** was allowed `Bash(orch *)`, and `orch` no longer exists.
-  Leave it and continue it with `openfleet chat --continue`, which allows `Bash(openfleet *)`.
+  Leave it and continue it with `cuadrilla chat --continue`, which allows `Bash(cuadrilla *)`.
   Its conversation still shows `orch …` commands: if it tries one, tell it the new name.
 - **Your own scripts, aliases and notes** that call `orch` need the new name.
 
 ## Upgrading to the distribution name `agentd`
 
 The checkout installs itself as the Python distribution `agentd`, with the import package
-`agentd` and the command `openfleet` ([ADR 0004](adr/0004-working-name.md)). Before, the
+`agentd` and the command `cuadrilla` ([ADR 0004](adr/0004-working-name.md)). Before, the
 distribution was `spartito` (and earlier `orchestrator`), the import package `orchestrator` and
 the command `spartito` (earlier: [Upgrading from `orch`](#upgrading-from-orch)). The home
 and every internal name stay. uv names a tool after its distribution, so
@@ -967,13 +999,13 @@ launcher import the package `orchestrator`, which is gone. So:
    `orchestrator`, whichever `uv tool list` shows).
 3. In the checkout's `services/agentd`: `uv tool install --python 3.14 --editable '.[app,menubar]'`,
    with the extras you installed before.
-4. `openfleet service install`, with the `--host` and `--port` you used: it rewrites the unit
+4. `cuadrilla service install`, with the `--host` and `--port` you used: it rewrites the unit
    with the new environment's Python and `-m agentd`, and restarts the dashboard.
-5. `openfleet app install`: the launcher under its new name, with a new copy of Python and its
+5. `cuadrilla app install`: the launcher under its new name, with a new copy of Python and its
    record.
-6. Check: `uv tool list` shows `agentd` with the executable `openfleet`;
-   `openfleet service status` shows that the web UI answers. Start `openfleet menubar` again
-   if you use it, and continue a chat with `openfleet chat --continue`.
+6. Check: `uv tool list` shows `agentd` with the executable `cuadrilla`;
+   `cuadrilla service status` shows that the web UI answers. Start `cuadrilla menubar` again
+   if you use it, and continue a chat with `cuadrilla chat --continue`.
 
 Between steps 2 and 5, the processes started from the old environment cannot start anything
 new, because its Python and its package are gone:
@@ -983,13 +1015,13 @@ new, because its Python and its package are gone:
   the message again.
 - **The dashboard service** still serves the page, but starting a turn fails with an error
   and leaves the agent `waiting` with no runner, and later messages queue behind that turn.
-  Run `openfleet stop <agent>`, then send again. If the service stops, launchd or systemd
+  Run `cuadrilla stop <agent>`, then send again. If the service stops, launchd or systemd
   cannot restart it before step 4.
 - **The launcher** names the removed environment: it reports that Python changed since
-  `openfleet app install`, does not open, and posts no notifications until step 5.
+  `cuadrilla app install`, does not open, and posts no notifications until step 5.
 - **A Claude Code agent in a running turn** has an MCP server from the old environment: its
-  `spawn` and `send` calls fail and leave the new turn `waiting` (`openfleet stop`, then again),
+  `spawn` and `send` calls fail and leave the new turn `waiting` (`cuadrilla stop`, then again),
   and writes to its memory directory are refused until the turn ends. Its next turn uses the
-  new environment. The same holds for the MCP server of an open `openfleet chat`.
+  new environment. The same holds for the MCP server of an open `cuadrilla chat`.
 
 In a checkout used with `uv run`, `uv sync` does the same for `.venv`: nothing else to do.

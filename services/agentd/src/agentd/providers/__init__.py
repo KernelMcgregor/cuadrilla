@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib
 import os
 
+from .agy import AgyProvider
 from .base import Invocation, McpServer, Provider, RunContext
 from .claude import ClaudeProvider
 from .codex import CodexProvider
@@ -20,6 +21,7 @@ BUILTIN = (
     OpencodeProvider,
     CursorProvider,
     GeminiProvider,
+    AgyProvider,
     GrokProvider,
 )
 PROVIDERS: dict[str, Provider] = {cls.name: cls() for cls in BUILTIN}
@@ -43,7 +45,7 @@ def no_effort(name: str, effort: str) -> str:
 
 
 def builtin_labels() -> str:
-    """The supported harnesses as people read them: `Claude Code, Codex, ... and Gemini CLI`."""
+    """The supported harnesses as people read them: `Claude Code, Codex, ... and Antigravity CLI`."""
     labels = [getattr(cls, "label", None) or cls.name for cls in BUILTIN]
     return " and ".join([", ".join(labels[:-1]), labels[-1]] if len(labels) > 1 else labels)
 

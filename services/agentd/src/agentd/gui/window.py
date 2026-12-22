@@ -1,4 +1,4 @@
-"""`openfleet app`: the dashboard in its own window, with the server it needs.
+"""`cuadrilla app`: the dashboard in its own window, with the server it needs.
 
 The server: this home's running one when `locate` finds it (never stopped here), otherwise
 one of its own on 127.0.0.1 in a thread, stopped when the window is gone.
@@ -14,12 +14,12 @@ The window, by the first way that works; each step that fails says so in one lin
   c. the default browser; the own server then runs in the foreground until Ctrl-C.
 On Linux without a display none of them is tried: the URL is printed and served until Ctrl-C.
 
-One `openfleet app` per home: a second one asks the open window to come to the front, and to show
+One `cuadrilla app` per home: a second one asks the open window to come to the front, and to show
 its target (`--agent`, `--decision`), through app_open.py, and leaves; one that only serves
 (c, or no display) gives that up, so the next one reuses its server. SIGTERM and SIGHUP end
 it as closing the window does.
 
-Identity: on macOS with the launcher of this home installed (launcher.py), a `openfleet app`
+Identity: on macOS with the launcher of this home installed (launcher.py), a `cuadrilla app`
 started from a terminal runs on as that app (exec of the launcher's interpreter copy, or with
 CFProcessPath without a current one; same pid, terminal and exit code), so the Dock shows its
 name and icon; without the launcher the Dock icon is set at run time. Run through the copy,
@@ -72,10 +72,10 @@ INSTALL_HINT = "install the extra agentd[app]"
 LAUNCHER_HINT = f"then run `{config.CLI_NAME} app install`"
 DOCS_HINT = "see docs/desktop.md"
 ALREADY_OPEN = "the dashboard window of this home is already open"
-# The baseline a `openfleet app` read before its lock, handed to itself across its relaunch:
+# The baseline a `cuadrilla app` read before its lock, handed to itself across its relaunch:
 # requests written in between are answered.
 BASELINE_VAR = "ORCH_APP_BASELINE"
-ANSWER_TIMEOUT = 5.0  # seconds a second `openfleet app` waits for the open window's answer
+ANSWER_TIMEOUT = 5.0  # seconds a second `cuadrilla app` waits for the open window's answer
 WATCH_EVERY = 0.3  # seconds between two looks at the request file
 ACTIVE_WAIT = 1.0  # seconds for the native window to become the active one (macOS)
 PORT_FILE = "app-port"  # in config.runtime_dir(): the port of the last own server
@@ -106,7 +106,7 @@ LINUX_BROWSERS = (
 
 
 class AppError(Exception):
-    """A clear one-line reason `openfleet app` cannot run."""
+    """A clear one-line reason `cuadrilla app` cannot run."""
 
 
 def say(line: str) -> None:
@@ -161,7 +161,7 @@ def no_display() -> bool:
 
 
 class OwnServer:
-    """The dashboard server of this `openfleet app`: 127.0.0.1 only, in a thread."""
+    """The dashboard server of this `cuadrilla app`: 127.0.0.1 only, in a thread."""
 
     def __init__(self, port: int = 0) -> None:
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -197,7 +197,7 @@ class OwnServer:
 
 @dataclass
 class Session:
-    """One `openfleet app`: its lock, its server and how it ends."""
+    """One `cuadrilla app`: its lock, its server and how it ends."""
 
     lock: IO[str]
     close_after: float | None = None
@@ -224,7 +224,7 @@ class Session:
 
     def hold(self) -> None:
         """Serve in the foreground until Ctrl-C, a stop signal or `close_after`. Only serving,
-        it gives up the lock: another `openfleet app` reuses this server."""
+        it gives up the lock: another `cuadrilla app` reuses this server."""
         self.lock.close()
         since = time.monotonic()
         with contextlib.suppress(KeyboardInterrupt):
@@ -239,7 +239,7 @@ def fragment(target: str) -> str:
 
 @contextlib.contextmanager
 def watching_requests(session: Session, bring_forward: Callable[[], tuple[bool, str]]):
-    """While the window is open (this block), answer each new request of a second `openfleet app`
+    """While the window is open (this block), answer each new request of a second `cuadrilla app`
     (app_open.py) by bringing the window forward; `bring_forward` returns whether that worked
     and what was done, or why not."""
     stop = threading.Event()
@@ -615,7 +615,7 @@ class WindowView:
 
 
 def notify_only() -> str | None:
-    """`openfleet app --notify`: post the pending notices as the launcher's app and leave; the
+    """`cuadrilla app --notify`: post the pending notices as the launcher's app and leave; the
     target of a click that came meanwhile (the caller then opens the window there)."""
     if this_platform() != "darwin":
         return None
@@ -774,7 +774,7 @@ def devtools_port(profile: Path) -> int:
 
 
 def bring_chromium_forward(profile: Path) -> tuple[bool, str]:
-    """Ask the browser of `openfleet app` (its DevTools endpoint) to activate its page, which
+    """Ask the browser of `cuadrilla app` (its DevTools endpoint) to activate its page, which
     brings its window forward as far as the browser does (not checked)."""
     try:
         port = devtools_port(profile)
@@ -824,7 +824,7 @@ def app_mode(session: Session) -> bool:
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            start_new_session=True,  # Ctrl-C reaches openfleet app, which ends the browser
+            start_new_session=True,  # Ctrl-C reaches cuadrilla app, which ends the browser
         )
     except OSError as exc:
         say(f"{browser.name} did not start ({exc.strerror or exc}); {then}")
@@ -888,7 +888,7 @@ def show(session: Session) -> None:
 
 
 def single_instance(name: str = "app.lock") -> IO[str] | None:
-    """The lock `name` of this home (`openfleet app`'s by default), held while the file stays open;
+    """The lock `name` of this home (`cuadrilla app`'s by default), held while the file stays open;
     None when another process holds it."""
     handle = (config.runtime_dir() / name).open("a")
     try:
@@ -1046,13 +1046,13 @@ def run(
     item: launcher.Launcher | None = None,
     echo_location: bool = False,
 ) -> int:
-    """`openfleet app`: open the dashboard window (at `target`) and return once it is gone, with
+    """`cuadrilla app`: open the dashboard window (at `target`) and return once it is gone, with
     the exit code (128 + the signal when SIGTERM or SIGHUP ended it); with a window of this
     home open already, bring that forward instead. `item`: the launcher to look for (default:
     this home's). AppError when no server can be had."""
     app_open.check_target(target)
     bundled, own_bundle = take_bundle_identity()
-    # The baseline from before the lock: a second `openfleet app` that finds the lock taken
+    # The baseline from before the lock: a second `cuadrilla app` that finds the lock taken
     # writes its request after it, and this window answers it.
     baseline = handed_baseline()
     lock = single_instance()

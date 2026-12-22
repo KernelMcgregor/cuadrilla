@@ -49,7 +49,7 @@ def by_interpreter(argv: list[str] | tuple[str, ...], module: str) -> None:
 
 
 def test_the_service_runs_the_interpreter() -> None:
-    svc = autostart.service(port=18891, label="local.openfleet.test")
+    svc = autostart.service(port=18891, label="local.cuadrilla.test")
     by_interpreter(svc.argv, "agentd")
     by_interpreter(plistlib.loads(autostart.render_plist(svc))["ProgramArguments"], "agentd")
     exec_start = next(
@@ -60,7 +60,7 @@ def test_the_service_runs_the_interpreter() -> None:
 
 @pytest.mark.parametrize("own_python", [False, True])
 def test_the_launcher_script_runs_the_interpreter(tmp_path: Path, own_python: bool) -> None:
-    item = launcher.launcher("openfleet Test", tmp_path, platform="darwin")
+    item = launcher.launcher("cuadrilla Test", tmp_path, platform="darwin")
     by_interpreter(item.argv, "agentd")
     script = launcher.render_script(item, own_python)
     execs = [shlex.split(line)[1:] for line in script.splitlines() if "exec " in line]
@@ -72,7 +72,7 @@ def test_the_launcher_script_runs_the_interpreter(tmp_path: Path, own_python: bo
 
 
 def test_the_desktop_entry_runs_the_interpreter(tmp_path: Path) -> None:
-    item = launcher.launcher("openfleet Test", tmp_path, platform="linux")
+    item = launcher.launcher("cuadrilla Test", tmp_path, platform="linux")
     exec_line = next(
         line for line in launcher.render_desktop(item).splitlines() if line.startswith("Exec=")
     )
@@ -113,9 +113,10 @@ def test_mcp_servers_and_runners_run_the_interpreter(monkeypatch: pytest.MonkeyP
 # -- the entry point -------------------------------------------------------------------------
 
 
-def test_the_only_entry_point_is_the_command() -> None:
+def test_the_entry_points_are_the_command_and_its_alias() -> None:
     project = tomllib.loads((SERVICE / "pyproject.toml").read_text())["project"]
-    assert project["scripts"] == {config.CLI_NAME: "agentd.cli:main"}
+    assert project["scripts"] == {config.CLI_NAME: "agentd.cli:main", cli.ALIAS: "agentd.cli:main"}
+    assert cli.ALIAS != config.CLI_NAME
 
 
 # -- the product's name lives in config (docs/adr/0004-working-name.md) ----------------------
@@ -332,6 +333,25 @@ def test_the_help_docstrings_name_the_product_through_config() -> None:
     texts = docs(cli.app)
     assert not [text for text in texts if "{project}" in text]
     assert any(f"{config.PROJECT_NAME}'s own MCP server" in text for text in texts)
+
+
+# -- the former name, an alias for one release -----------------------------------------------
+
+
+def test_the_alias_runs_the_command_with_a_notice(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The command's former name runs the same code for one release, and says so on stderr in
+    one line, so its output stays the command's."""
+    monkeypatch.setattr(sys, "argv", [f"/tools/bin/{cli.ALIAS}", "roles"])
+    with pytest.raises(SystemExit) as done:
+        cli.main()
+    out, err = capsys.readouterr()
+    assert done.value.code == 0 and "worker" in out
+    assert err == (
+        f"notice: `{cli.ALIAS}` is now `{config.CLI_NAME}`; the `{cli.ALIAS}` alias goes away"
+        " in the next release\n"
+    )
 
 
 # -- a script left by an older install -------------------------------------------------------
