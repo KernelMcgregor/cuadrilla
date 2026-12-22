@@ -39,6 +39,7 @@ LAYERS = {
     "decisions": "domain",  # self-contained feature owning its table
     "record": "domain",  # self-contained feature owning its table: the record of every chat
     "chat_state": "domain",  # self-contained feature owning its table: what is set on a chat
+    "chat_ports": "domain",  # self-contained feature owning its tables: ports and servers
     "messages": "domain",  # self-contained feature owning its table
     "capabilities": "domain",  # the registry of agent capabilities and their resolution
     "mcp": "domain",  # MCP servers added in cuadrilla: entries, checks, what is shown
@@ -64,6 +65,7 @@ LAYERS = {
     "ownership_guard": "infra",  # hook script used by the Claude provider
     "plan_guard": "infra",  # hook script used by the Claude provider
     "commit_guard": "infra",  # hook script used by the Claude provider
+    "listeners": "infra",  # which processes listen on a port, and where they come from
     "devserver": "infra",  # dev server processes, their ports and their record
 }
 # The runner is a process entry point that uses the core (core/lifecycle); the core starts it

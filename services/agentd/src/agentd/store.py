@@ -435,6 +435,22 @@ CREATE TABLE IF NOT EXISTS chat_states (
     how TEXT,
     snoozed_until TEXT
 );
+-- The first port of each chat's range (chat_ports.py), until the chat is archived or deleted.
+CREATE TABLE IF NOT EXISTS chat_ports (
+    chat_id TEXT PRIMARY KEY,
+    first INTEGER NOT NULL UNIQUE
+);
+-- The servers that run for each chat, as the service last saw them (chat_ports.sync).
+-- started_by: an agent's id | 'user' | NULL (not known); name: the program's.
+CREATE TABLE IF NOT EXISTS chat_servers (
+    chat_id TEXT NOT NULL,
+    port INTEGER NOT NULL,
+    pid INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    started_by TEXT,
+    since TEXT NOT NULL,
+    PRIMARY KEY (chat_id, port)
+);
 """
 
 ANYONE = object()  # withdraw_queued/replace_queued: whoever queued the run
@@ -1118,6 +1134,8 @@ class Store:
             self._keep_spent(conn, agent_id)
             conn.execute("DELETE FROM chat_record WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM chat_states WHERE chat_id = ?", (agent_id,))
+            conn.execute("DELETE FROM chat_ports WHERE chat_id = ?", (agent_id,))
+            conn.execute("DELETE FROM chat_servers WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM events WHERE agent_id = ?", (agent_id,))
             for table in ("run_usage", "run_meta"):
                 conn.execute(
@@ -1206,6 +1224,7 @@ class Store:
                 " archived_at = excluded.archived_at, how = excluded.how, restored_at = NULL",
                 (agent_id, now(), how),
             )
+            conn.execute("DELETE FROM chat_ports WHERE chat_id = ?", (agent_id,))
         return None
 
     def restore(self, agent_id: str) -> bool:

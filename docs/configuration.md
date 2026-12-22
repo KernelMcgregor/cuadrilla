@@ -877,10 +877,10 @@ has the file).
 |---|---|
 | `name` | the server's name, unique in the file |
 | `runtimeExecutable`, `runtimeArgs` | the command and its arguments |
-| `port` | the port it should get; none: any free port |
+| `port` | the port it should get; none: a free one of [the chat's ports](#ports-per-chat) |
 | `cwd` | the directory it runs in, relative to the worktree (default: the worktree) |
 | `env` | extra environment variables; `PORT` is always set to the port it gets |
-| `autoPort` | `true` (the default): another free port when `port` is taken; `false`: refuse to start |
+| `autoPort` | `true` (the default): another free port, the chat's own first, when `port` is taken; `false`: refuse to start, and say which chat holds it |
 | `url` | where it is reached (default `http://localhost:${port}`) |
 
 `${port}` in `runtimeArgs`, `env` and `url` becomes the port the server gets. Each agent's
@@ -894,6 +894,31 @@ The service runs the command, with the service's environment, outside the agent'
 permission prompts: running this file's commands is the feature. Whoever can write a worktree,
 an agent included, can start a process this way, as they could with the project's own scripts.
 
+## Ports per chat
+
+Each chat gets ten ports of its own, between 20000 and 31999, the first time an agent of it runs
+or a terminal or dev server of it starts. It keeps them until it is archived or deleted; a chat
+brought back from the archive gets others. When none are left, a new chat has no `PORT` until
+another is archived or deleted. Its agents' turns, its terminals in the desktop app,
+`cuadrilla attach` and its dev servers have them in their environment:
+
+| variable | meaning |
+|---|---|
+| `PORT` | the first port of the range, which many dev servers take by themselves (a dev server of `launch.json`: the port it got) |
+| `ORCH_PORTS` | the whole range, such as `20000-20009` |
+| `ORCH_CHAT` | the chat's id |
+
+A server that ignores `PORT` still needs its port as an argument, such as `--port $PORT`.
+
+While the dashboard's server runs, it looks every three seconds at what listens on this machine.
+A server started from a chat, by an agent or by you, on any port, is listed with the chat, and the
+chat gets a line that says which port and who started it; one that stops leaves the list without
+a line. A process belongs to the chat whose
+`ORCH_CHAT` it or a parent of it has, else to the one whose own worktree it runs in. Ports the
+system gives out by itself (from 32768 on Linux, 49152 on macOS) are not listed, except for the
+dev servers of `launch.json`: tests and tools use them for a moment. Only your own processes are
+looked at.
+
 ## Environment variables
 
 | variable | meaning |
@@ -905,6 +930,7 @@ an agent included, can start a process this way, as they could with the project'
 | `ORCH_NOTIFY_DELAY` | seconds a notification turn waits to collect results (default 5) |
 | `ORCH_DESKTOP_NOTIFICATIONS` | `off` (or `0`, `false`, `no`): no desktop notification by any path; notices are still recorded, with the reason, in `cuadrilla notices` ([desktop.md](desktop.md#notifications-with-click-through)). For CI and manual runs of a checkout |
 | `ORCH_AGENT_ID` | set by the runner for every command of an agent's turn: its own agent id. A `cuadrilla` command run there acts as that agent ([capabilities.md](capabilities.md#giving-capabilities-from-agents)) |
+| `ORCH_CHAT`, `ORCH_PORTS`, `PORT` | set for what a chat starts: the chat and its ports ([Ports per chat](#ports-per-chat)) |
 | `ORCH_TURN_HOME` | set by the runner for an agent's turn: the home of the instance it belongs to. A process with it that works on another home shows no desktop notification |
 | `CODEX_HOME` | read for Codex rollout files and `config.toml` (Codex's own variable) |
 | `CURSOR_CONFIG_DIR`, `CURSOR_DATA_DIR` | where Cursor's CLI finds its settings and chats, and its data (Cursor's own variables); passed on to turns and to the `orch` MCP server of leads |
@@ -915,7 +941,8 @@ an agent included, can start a process this way, as they could with the project'
 | `PYWEBVIEW_GUI` | the pywebview backend of `cuadrilla app` on Linux (pywebview's own variable; default Qt) |
 
 The background service (`cuadrilla service install`) keeps only `PATH`, `LANG`, `LC_*`, `ORCH_*`
-(not `ORCH_AGENT_ID`, `ORCH_TURN`, `ORCH_TURN_HOME` or `ORCH_DESKTOP_NOTIFICATIONS`),
+(not `ORCH_AGENT_ID`, `ORCH_TURN`, `ORCH_CHAT`, `ORCH_PORTS`, `ORCH_TURN_HOME` or
+`ORCH_DESKTOP_NOTIFICATIONS`),
 `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `OPENCODE_DB` from the
 shell it is installed from; run the install
 again after changing them. See [desktop.md](desktop.md#background-service).

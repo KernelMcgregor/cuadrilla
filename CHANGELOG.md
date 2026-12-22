@@ -9,6 +9,12 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 ### Added
 
+- Each chat has ports of its own, so two chats can run the same dev server side by side: `PORT` and
+  `ORCH_PORTS` are set for its agents, its terminals and its dev servers. A server that starts in a
+  chat, whoever started it, is found and noted in the chat with its port, and a dev server that
+  cannot have its port says which chat holds it
+  ([configuration.md](docs/configuration.md#ports-per-chat)).
+
 - The desktop app has a designed look, light and dark, and you choose how it appears: the palette
   button in the top bar sets the theme (or follows the system), the accent (graphite, or any
   colour), the density and the text size

@@ -22,12 +22,13 @@ import sys
 import threading
 import time
 import uuid
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
 from . import (
     capabilities,
+    chat_ports,
     config,
     decisions,
     git,
@@ -474,8 +475,9 @@ def execute(
         **settings.resolve(store, agent, role),
     )
     invocation = provider.invocation(ctx)
+    ports = chat_ports.environment(store, agent.id)
     # Fail closed: a server whose variables the CLI would not get is left out of the turn.
-    granted, unset = without_unset_servers(granted, _child_env(invocation, agent, token))
+    granted, unset = without_unset_servers(granted, _child_env(invocation, agent, token, ports))
     if unset:
         ctx = dataclasses.replace(ctx, wirings=granted.wirings)
         invocation = provider.invocation(ctx)
@@ -547,7 +549,7 @@ def execute(
     ):
         if inbox:  # given to the CLI now: a turn that ended before this gave them back
             messages.mark_handed(store, run.id)
-        child = _start(invocation, agent, token, stderr)
+        child = _start(invocation, agent, token, stderr, ports)
         if invocation.canary is not None:
             try:
                 outcome = wait_for_canary(child, invocation.canary)
@@ -579,7 +581,7 @@ def execute(
                 noted, invocation = invocation, _plain(provider, plain_ctx)
                 note_invocation(store, run.id, agent.id, invocation, noted)
                 private.write(invocation.private_files)
-                child = _start(invocation, agent, token, stderr)
+                child = _start(invocation, agent, token, stderr, ports)
         assert child.stdin and child.stdout
         lines: queue.Queue[str | None] = queue.Queue()
         reader = threading.Thread(target=_pump, args=(child.stdout, lines), daemon=True)
@@ -1009,8 +1011,10 @@ class CliNotFound(TurnRefused):
     """The provider's CLI is not there."""
 
 
-def _child_env(invocation: Invocation, agent: Agent, token: str) -> dict[str, str]:
-    """The environment of the turn's CLI."""
+def _child_env(
+    invocation: Invocation, agent: Agent, token: str, ports: Mapping[str, str] | None = None
+) -> dict[str, str]:
+    """The environment of the turn's CLI; `ports`: its chat's (chat_ports.environment)."""
     env = {k: v for k, v in os.environ.items() if k not in invocation.unset_env}
     env.update(invocation.env)
     # The desktop's secret signs for agents (preview.py); what an agent runs never sees it.
@@ -1018,6 +1022,7 @@ def _child_env(invocation: Invocation, agent: Agent, token: str) -> dict[str, st
     # Who runs the commands of this turn, for the command (grants: what it may give); a
     # sub-agent's runner inherits its lead's id from the lead's MCP server.
     env["ORCH_AGENT_ID"] = agent.id
+    env.update(ports or {})
     # A runner started by a service or launcher may have a thin PATH: the usual install
     # directories after it, where the CLI (and the `node` of its `#!/usr/bin/env node`) is.
     env["PATH"] = locate.search_path(env.get("PATH"))
@@ -1026,9 +1031,11 @@ def _child_env(invocation: Invocation, agent: Agent, token: str) -> dict[str, st
     return env
 
 
-def _start(invocation: Invocation, agent: Agent, token: str, stderr: Any) -> subprocess.Popen[str]:
+def _start(
+    invocation: Invocation, agent: Agent, token: str, stderr: Any, ports: Mapping[str, str]
+) -> subprocess.Popen[str]:
     cwd = agent.cwd
-    env = _child_env(invocation, agent, token)
+    env = _child_env(invocation, agent, token, ports)
     if invocation.canary is not None:
         invocation.canary.unlink(missing_ok=True)
     # In the runner's process group (the runner leads its own session and group, see

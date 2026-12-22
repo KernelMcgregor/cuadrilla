@@ -171,6 +171,14 @@ describe("AgentdClient take-over", () => {
     expect(sent[0].init.headers).toMatchObject({ Origin: BASE });
   });
 
+  it("asks for the variables of the agent's chat", async () => {
+    const { deps, sent } = fakeDeps(() => reply(200, { env: { PORT: "20000", odd: 1 } }));
+    const env = await new AgentdClient(deps, BASE).environment("fix-login-3f2a");
+    expect(env).toEqual({ PORT: "20000" });
+    expect(sent[0].url).toBe(`${BASE}/api/agents/fix-login-3f2a/environment`);
+    expect(allowed("POST", "/api/agents/fix-login-3f2a/environment")).toBe(false);
+  });
+
   it("passes on a refusal and checks what comes back", async () => {
     const refused = fakeDeps(() => reply(400, { error: "a turn is running" }));
     await expect(new AgentdClient(refused.deps, BASE).takeOver("a-1")).rejects.toThrow(

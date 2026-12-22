@@ -1,5 +1,6 @@
 """Dev servers per worktree: started on demand from the agent's `.claude/launch.json`, each on
-a port no other dev server holds, and stopped with the agent (archive, remove)."""
+a port no other dev server holds (the one its file names, else one of its chat's), and stopped
+with the agent (archive, remove)."""
 
 from __future__ import annotations
 
@@ -8,10 +9,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
-from .. import config, devserver, launch
+from .. import chat_ports, config, devserver, launch
 from ..errors import OrchestratorError
 from ..models import Agent
 from ..store import Store
+from . import ports
 
 
 class Facade(Protocol):
@@ -30,7 +32,8 @@ def dev_servers(orch: Facade, agent_id: str | None = None) -> list[dict[str, Any
 
 def dev_server_start(orch: Facade, agent_id: str, name: str | None = None) -> dict[str, Any]:
     """Start the agent's dev server `name` (the first of its launch file when not given) in
-    its worktree, or return it when it runs already."""
+    its worktree, or return it when it runs already. `note`, only when the port its file names
+    was taken: who holds it."""
     agent = orch.agent(agent_id)
     if agent.project and orch.store.archived(agent.project).get(agent.id):
         raise OrchestratorError(f"{agent.id} is archived; restore it first")
@@ -43,16 +46,28 @@ def dev_server_start(orch: Facade, agent_id: str, name: str | None = None) -> di
     chosen = next((each for each in configs if name in (None, each.name)), None)
     if chosen is None:
         raise OrchestratorError(f"no dev server named {name} in {launch.LAUNCH_FILE}")
+    environment = chat_ports.environment(orch.store, agent.id)
+    chat = environment.get(chat_ports.CHAT_ENV)
+    own = chat_ports.range_of(orch.store, chat) if chat else None
+    # Asked before the record is locked: it looks at every process that listens.
+    holder = ports.port_holder(orch, chosen.port) if chosen.port else None
     with devserver.registry() as entries:
         for entry in entries:
             if (entry["agent"], entry["name"]) == (agent.id, chosen.name):
                 return dict(entry)
         taken = {entry["port"] for entry in entries}
         log = config.logs_dir() / f"devserver-{agent.id}-{_slug(chosen.name)}.log"
+        note = None
+        if chosen.port and (chosen.port in taken or not devserver.is_free(chosen.port)):
+            note = f"port {chosen.port} is in use, held {ports.held_by(holder)}"
+            if not chosen.auto_port:
+                raise OrchestratorError(f"{chosen.name}: {note} (set autoPort to take another)")
         try:
-            port = devserver.pick_port(chosen.port, taken, chosen.auto_port)
+            port = devserver.pick_port(
+                chosen.port, taken, chosen.auto_port, own.ports() if own else ()
+            )
             run = chosen.resolve(worktree, port)
-            pid = devserver.spawn(run.argv, run.cwd, run.env, log)
+            pid = devserver.spawn(run.argv, run.cwd, {**environment, **run.env}, log)
         except devserver.DevServerError as exc:
             raise OrchestratorError(f"{chosen.name}: {exc}") from None
         entry = {
@@ -66,7 +81,7 @@ def dev_server_start(orch: Facade, agent_id: str, name: str | None = None) -> di
             "started": datetime.now(UTC).isoformat(timespec="seconds"),
         }
         entries.append(entry)
-        return dict(entry)
+        return {**entry, "note": note} if note else dict(entry)
 
 
 def dev_server_stop(orch: Facade, agent_id: str, name: str | None = None) -> list[dict[str, Any]]:

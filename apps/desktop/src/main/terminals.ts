@@ -44,6 +44,8 @@ export interface TakeoverDriver {
    *  agentd's refusal (a turn is running, no session yet, already taken over). */
   takeOver(agentId: string): Promise<{ argv: string[]; cwd: string }>;
   handBack(agentId: string): Promise<void>;
+  /** What its chat's terminals get beside the app's environment: the chat's ports. */
+  environment(agentId: string): Promise<Record<string, string>>;
 }
 
 /** A terminal as the renderer lists it. */
@@ -185,6 +187,7 @@ export class TerminalManager {
       agent = this.findAgent(agentId);
       if (agent === null) throw new Error(`no agent ${agentId}`);
     }
+    const chat = await this.chatEnvironment(agentId);
     // Another open may have started its shell meanwhile.
     const started = this.live(agentId, "shell");
     if (started) return { ...started.info };
@@ -192,7 +195,7 @@ export class TerminalManager {
       const where = agent.cwd ?? "its directory";
       throw new Error(`${where} is not a directory yet: its worktree may still be being created`);
     }
-    return this.start(agent, "shell", this.shell(), [], agent.cwd!);
+    return this.start(agent, "shell", this.shell(), [], agent.cwd!, chat);
   }
 
   /** The agent's live take-over, or a new one: agentd pauses its turns and gives the command
@@ -202,11 +205,12 @@ export class TerminalManager {
     if (live) return { ...live.info };
     const agent = this.findAgent(agentId);
     if (agent === null) throw new Error(`no agent ${agentId}`);
+    const chat = await this.chatEnvironment(agentId);
     const { argv, cwd } = await this.driver.takeOver(agentId);
     try {
       if (argv.length === 0) throw new Error("agentd gave no command to run");
       this.checkDirectory(cwd);
-      return this.start(agent, "takeover", argv[0], argv.slice(1), cwd);
+      return this.start(agent, "takeover", argv[0], argv.slice(1), cwd, chat);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       try {
@@ -271,6 +275,16 @@ export class TerminalManager {
     await Promise.all([...this.terminals.keys()].map((id) => this.close(id)));
   }
 
+  /** The chat's ports for its terminal; none when agentd cannot say: a terminal without them is
+   *  better than no terminal. */
+  private async chatEnvironment(agentId: string): Promise<Record<string, string>> {
+    try {
+      return await this.driver.environment(agentId);
+    } catch {
+      return {};
+    }
+  }
+
   private live(agentId: string, kind: TerminalInfo["kind"]): Terminal | undefined {
     return [...this.terminals.values()].find(
       (terminal) =>
@@ -294,11 +308,12 @@ export class TerminalManager {
     file: string,
     args: string[],
     cwd: string,
+    chat: Record<string, string>,
   ): TerminalInfo {
     const pty = this.deps.spawn(file, args, {
       name: "xterm-256color",
       cwd,
-      env: this.env(cwd),
+      env: { ...this.env(cwd), ...chat },
       cols: 80,
       rows: 24,
     });
