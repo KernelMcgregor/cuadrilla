@@ -905,12 +905,13 @@ async function main(): Promise<void> {
     open: (path) => opener.open(path),
   };
   ipcMain.handle("folder:clone", async (event, url: unknown): Promise<OpenResult> => {
-    const checked = checkCloneUrl(isText(url) ? url : "");
+    const source = isText(url) ? url : "";
+    const checked = checkCloneUrl(source);
     if (!checked.ok) return { state: "refused", error: checked.error };
     const from = BrowserWindow.fromWebContents(event.sender);
     const parent = await pickFolder(from, `Clone ${checked.name} into`, "Clone Here");
     if (parent === null) return { state: "cancelled" };
-    return showFolder(from, await cloneRepository(newFolderDeps, url as string, parent));
+    return showFolder(from, await cloneRepository(newFolderDeps, source, parent));
   });
   ipcMain.handle(
     "folder:create",
