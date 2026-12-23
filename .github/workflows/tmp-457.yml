@@ -9,20 +9,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          ps --version
           cat > /tmp/m.py <<'P'
-          import collections, subprocess, time
-          procs = []
-          for _ in range(40):
-              procs.append(subprocess.Popen(["sleep", "300"])); time.sleep(0.025)
-          seen = collections.defaultdict(collections.Counter)
-          for _ in range(150):
-              for p in procs:
-                  out = subprocess.run(["ps", "-o", "lstart=", "-p", str(p.pid)], capture_output=True, text=True).stdout.strip()
-                  seen[p.pid][out] += 1
-          for pid, c in seen.items():
-              print(pid, dict(c))
-          print("processes with more than one start time:", sum(len(c) > 1 for c in seen.values()), "of", len(procs))
-          for p in procs: p.kill()
+          import os, subprocess, time
+          p = subprocess.Popen(["sleep", "900"])
+          def read():
+              ps = subprocess.run(["ps", "-o", "lstart=", "-p", str(p.pid)], capture_output=True, text=True).stdout.strip()
+              btime = next(l for l in open("/proc/stat") if l.startswith("btime")).split()[1]
+              ticks = open(f"/proc/{p.pid}/stat").read().rpartition(")")[2].split()[19]
+              return ps, btime, ticks
+          def offset():
+              return time.clock_gettime(time.CLOCK_REALTIME) - time.clock_gettime(time.CLOCK_BOOTTIME)
+          last, base, low, high = read(), offset(), 0, 0
+          print("start", last, "boot offset", base)
+          end = time.monotonic() + 420
+          while time.monotonic() < end:
+              now, d = read(), offset() - base
+              low, high = min(low, d), max(high, d)
+              if now != last:
+                  print("natural change", last, "->", now, "offset moved", d); last = now
+              time.sleep(0.05)
+          print("natural offset range (s):", low, high)
+          print("before a 1 s clock step:", read())
+          subprocess.run(["sudo", "date", "-s", "+1 second"], check=True)
+          print("after a 1 s clock step: ", read())
+          p.kill()
           P
-          python3 /tmp/m.py
+          python3 -u /tmp/m.py
