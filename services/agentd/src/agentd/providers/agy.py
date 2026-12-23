@@ -15,7 +15,8 @@ workspace's `.agents/mcp_config.json`; no option or variable adds one for a turn
 no `orch` server: writing one into either file would change the user's setup or the worktree.
 
 The facts about the CLI were read from its documentation (antigravity.google/docs/cli, for
-1.6), not observed in a run.
+1.6), not observed in a run; the names and path arguments of the tools that write files also from
+the published binary 1.6.3.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ import json
 import os
 import re
 import subprocess
+from typing import Any
 
 from .. import config
 from . import kit
@@ -31,6 +33,7 @@ from .base import (
     TOOL_DONE,
     Agent,
     Event,
+    FileEdit,
     Invocation,
     RunContext,
     ToolCall,
@@ -52,6 +55,15 @@ NO_UPDATE = {"AGY_CLI_DISABLE_AUTO_UPDATE": "true"}
 
 SUCCESS = "SUCCESS"
 SHELL_TOOL = "run_command"
+# The tools that write a file -> the argument with its path. 1.6.3 has two sets, and which one a
+# turn has is the CLI's choice. None of them deletes a file.
+EDIT_TOOLS = {
+    "write_file": "Path",
+    "edit_file": "Path",
+    "write_to_file": "TargetFile",
+    "replace_file_content": "TargetFile",
+    "multi_replace_file_content": "TargetFile",
+}
 # A model slug, as `agy models` lists them: `gemini-3.1-pro-high`.
 SLUG = re.compile(r"[a-z0-9][a-z0-9._/]*(?:-[a-z0-9._/]+)+")
 # How a turn fails when `--conversation` names one the CLI does not have (1.5.20 and later;
@@ -201,6 +213,7 @@ class Stream(kit.JsonLines):
         self.pieces: list[str] = []
         self.last_text = ""
         self.called: set[str] = set()  # the tool steps whose call was reported
+        self.edit_steps: dict[str, str] = {}  # step id -> the file's path
 
     def said(self) -> list[Event]:
         """The text put together so far, as one event."""
@@ -242,14 +255,19 @@ class Stream(kit.JsonLines):
             name = str(info.get("name") or step.get("tool_name"))
             args = info.get("parameters")
             args = args if args is not None else {}
-            call = ToolCall(name, args, step_id)
+            given = args
+            if name == SHELL_TOOL and isinstance(args, dict) and "CommandLine" in args:
+                given = {**args, "command": args["CommandLine"]}  # as ToolCall.input has it
+                del given["CommandLine"]
+            call = ToolCall(name, given, step_id)
             events.append(Event("tool", f"{name} {brief(args)}", call=call))
+        if path := edited_path(info.get("name") or step.get("tool_name"), info.get("parameters")):
+            self.edit_steps[step_id] = path
         if step.get("state") == "DONE" and step_id in self.called:
             events.append(self._tool_result(step_id, step, info))
         return events
 
-    @staticmethod
-    def _tool_result(step_id: str, step: dict, info: dict) -> Event:
+    def _tool_result(self, step_id: str, step: dict, info: dict) -> Event:
         done = ToolCall(id=step_id, output=tool_output(info.get("output")))
         error = info.get("error")
         if error:
@@ -259,6 +277,8 @@ class Stream(kit.JsonLines):
         name = info.get("name") or step.get("tool_name")
         # A command's exit code is not reported: only that it ran.
         done.ok = None if name == SHELL_TOOL else True
+        if step_id in self.edit_steps:  # without its diff
+            done.edits = [FileEdit(self.edit_steps[step_id])]
         return Event(TOOL_DONE, call=done)
 
     def _result(self, data: dict) -> Event:
@@ -298,3 +318,10 @@ class Stream(kit.JsonLines):
             cumulative=isinstance(turns, int) and turns > 1,
             session_id=data.get("conversation_id") or None,
         )
+
+
+def edited_path(tool: Any, given: Any) -> str | None:
+    """The file a tool call writes; None: no such tool, or no path among its arguments."""
+    key = EDIT_TOOLS.get(tool) if isinstance(tool, str) else None
+    path = given.get(key) if key and isinstance(given, dict) else None
+    return path if isinstance(path, str) and path else None

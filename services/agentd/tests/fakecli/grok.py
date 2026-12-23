@@ -16,6 +16,8 @@
   `available_commands` line, a text before a tool call with TOOL, the answer in two pieces,
   a `usage` line and the `end` line with the TOKENS usage and cost; it has no line that names
   the session but `end`.
+- WRITE and RUN (engine.py) are the calls `write`, `search_replace` and `run_terminal_command`,
+  whose output has the `exit_code`: names and fields read in the published binary 2.0.25.
 - FAIL ends with an `error` line with the message and exit 1, as the CLI does.
 """
 
@@ -100,6 +102,41 @@ class Dialect:
     @staticmethod
     def compaction(trigger: str, pre: int, post: int) -> list[dict]:
         return []
+
+    @staticmethod
+    def call(call_id: str, name: str, kind: str, given: dict, output: dict):
+        begin = {
+            "type": "tool_call",
+            "toolCallId": call_id,
+            "title": name,
+            "kind": kind,
+            "status": "in_progress",
+            "toolName": name,
+            "rawInput": given,
+            "content": [],
+            "locations": [],
+        }
+        end = {
+            "type": "tool_call_update",
+            "toolCallId": call_id,
+            "status": "completed",
+            "content": [],
+            "rawOutput": output,
+            "locations": [],
+        }
+        return [begin], [end]
+
+    def wrote(self, call_id: str, path: str, before: str | None, after: str | None):
+        if before is None:
+            given = {"file_path": path, "content": after}
+            return self.call(call_id, "write", "edit", given, {})
+        given = {"file_path": path, "old_string": before, "new_string": after}
+        return self.call(call_id, "search_replace", "edit", given, {})
+
+    def ran(self, call_id: str, command: str, code: int, output: str):
+        done = {"output_for_prompt": output, "exit_code": code}
+        given = {"command": command}
+        return self.call(call_id, "run_terminal_command", "execute", given, done)
 
     def result(self, text: str, error: bool, usage: dict | None) -> list[dict]:
         if error:

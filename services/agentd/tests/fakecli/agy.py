@@ -13,6 +13,9 @@ from a run).
   init line, the user's step, a text before a tool step with TOOL (its call while ACTIVE, its
   output when DONE), the answer in two text deltas and the result with the answer as its
   `response` and the TOKENS usage of this process (`num_turns` 1).
+- WRITE and RUN (engine.py) are tool steps: `write_file` and `edit_file` (`Path`), read in the
+  published binary 1.6.3 and the documentation of its hooks, and `run_command`, whose exit code
+  is not reported.
 - FAIL ends with a result line with status ERROR and the message, and exit 1.
 """
 
@@ -35,6 +38,7 @@ class Dialect:
         self.exit_code = 0
         self.words: list[str] = []
         self.step = 0
+        self.steps: dict[str, int] = {}  # call id -> its step
 
     def option(self, name: str) -> str | None:
         return self.argv[self.argv.index(name) + 1] if name in self.argv else None
@@ -102,6 +106,25 @@ class Dialect:
     @staticmethod
     def compaction(trigger: str, pre: int, post: int) -> list[dict]:
         return []
+
+    def call(self, call_id: str, name: str, parameters: dict, output: str) -> tuple:
+        if call_id not in self.steps:  # `ran` is asked for twice: before the command and after
+            self.steps[call_id] = self.step
+            self.step += 1
+        info = {"name": name, "parameters": parameters}
+        begin = self.update("tool", "ACTIVE", tool_name=name, tool_info=info)["step_update"]
+        begin["step_index"] = self.steps[call_id]
+        end = {**begin, "state": "DONE", "tool_info": {**info, "output": output}}
+        return tuple([{"event": "step_update", "step_update": step}] for step in (begin, end))
+
+    def wrote(self, call_id: str, path: str, before: str | None, after: str | None):
+        if before is None:
+            return self.call(call_id, "write_file", {"Path": path, "Content": after}, "Created")
+        given = {"Path": path, "Target": before, "Replacement": after}
+        return self.call(call_id, "edit_file", given, "Edited")
+
+    def ran(self, call_id: str, command: str, code: int, output: str):
+        return self.call(call_id, "run_command", {"CommandLine": command}, output)
 
     def result(self, text: str, error: bool, usage: dict | None) -> list[dict]:
         end = {

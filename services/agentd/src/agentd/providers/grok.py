@@ -24,7 +24,8 @@ and the folders it may write, and the `orch` tools the agent may call.
 
 The facts about the CLI were read from docs.grok.com/build and from the reference the published
 binary 2.0.25 carries, not observed with a signed-in CLI: in particular the lines of
-`grok models`, and whether the CLI keeps a linked `auth.json` a link when it renews the login.
+`grok models`, the `exit_code` in a shell call's output (a field name in the binary), and whether
+the CLI keeps a linked `auth.json` a link when it renews the login.
 """
 
 from __future__ import annotations
@@ -45,6 +46,7 @@ from .base import (
     TOOL_DONE,
     Agent,
     Event,
+    FileEdit,
     Invocation,
     RunContext,
     ToolCall,
@@ -75,6 +77,17 @@ KEY_VARIABLE = "XAI_API_KEY"
 # How the stream ends a turn that answered; any other stop reason is no success.
 ANSWERED = "end_turn"
 DONE_STATUSES = ("completed", "failed")
+SHELL_TOOLS = ("run_terminal_command", "run_terminal_cmd", "Shell")
+# The tools that write files, in each of the CLI's toolsets (its own, Cursor's, Codex's and
+# opencode's), and the arguments that name the file. A patch has no such argument.
+DELETE_TOOL = "Delete"
+EDIT_TOOLS = (
+    *("search_replace", "hashline_edit", "write"),
+    *("StrReplace", "Write", "EditNotebook", DELETE_TOOL),
+    *("apply_patch", "edit"),
+)
+EDIT_KINDS = ("edit", "delete")  # what a call of a tool not named above says of itself
+PATH_KEYS = ("file_path", "path", "target_notebook", "filePath")
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 
@@ -344,6 +357,7 @@ class Stream(kit.JsonLines):
         self.session_id = session_id
         self.pieces: list[str] = []
         self.last_text = ""
+        self.calls: dict[Any, dict] = {}  # id -> what was reported of a call that has not ended
 
     def said(self) -> list[Event]:
         """The text put together so far, as one event."""
@@ -368,7 +382,7 @@ class Stream(kit.JsonLines):
         elif kind == "tool_call":
             events += [*self.said(), *self._call(data)]
         elif kind == "tool_call_update":
-            events += self._done(data)
+            events += self._update(data)
         elif kind == "plan":  # the agent's whole todo list, after each change
             events += kit.checklist(data.get("entries"))
         elif kind == "error":
@@ -387,7 +401,21 @@ class Stream(kit.JsonLines):
         events = [Event("tool", f"{name} {brief(args)}", call=call)]
         if data.get("status") in DONE_STATUSES:  # a call that came done
             events += self._done(data)
+        elif data.get("toolCallId"):
+            self.calls[data["toolCallId"]] = data
         return events
+
+    def _update(self, data: dict) -> list[Event]:
+        """A change to a call: what it does not report, or reports empty, is as it was."""
+        call_id = data.get("toolCallId")
+        call = {**self.calls.get(call_id, {}), **{key: val for key, val in data.items() if val}}
+        if data.get("status") in DONE_STATUSES:
+            self.calls.pop(call_id, None)
+            call["rawOutput"] = data.get("rawOutput")  # 0 and "" are outputs too
+            return self._done(call)
+        if call_id:
+            self.calls[call_id] = call
+        return []
 
     @staticmethod
     def _done(data: dict) -> list[Event]:
@@ -400,7 +428,16 @@ class Stream(kit.JsonLines):
             output = list(texts(data.get("content"))) or None
             output = "\n".join(output) if output else None
         done = ToolCall(id=call_id, output=tool_output(output), ok=status == "completed")
-        if done.ok:
+        if data.get("toolName") in SHELL_TOOLS:
+            raw = data.get("rawOutput")
+            code = raw.get("exit_code") if isinstance(raw, dict) else None
+            if isinstance(code, int):
+                done.ok, done.exit_code = done.ok and code == 0, code
+            elif done.ok:  # it ran, or was left running: how it ended is not told
+                done.ok = None
+        elif done.ok:
+            done.edits = file_edits(data)
+        if status == "completed":
             return [Event(TOOL_DONE, call=done)]
         return [Event("tool_result", "error: " + brief(done.output or "failed"), call=done)]
 
@@ -442,6 +479,24 @@ class Stream(kit.JsonLines):
             cost_usd=cost if isinstance(cost, int | float) else None,
             model=max(by_output, key=by_output.__getitem__) if by_output else None,
         )
+
+
+def file_edits(call: dict) -> list[FileEdit]:
+    """The files that a call which succeeded wrote, without their diffs: the one its arguments
+    name, else those of its diffs and locations. Whether a diff's texts are the whole file's is
+    not documented, so they are not used."""
+    name, kind, given = call.get("toolName"), call.get("kind"), call.get("rawInput")
+    if name not in EDIT_TOOLS and kind not in EDIT_KINDS:
+        return []
+    named = [given.get(key) for key in PATH_KEYS] if isinstance(given, dict) else []
+    paths = [path for path in named if path and isinstance(path, str)][:1]
+    if not paths:
+        reported = [call.get("content"), call.get("locations")]
+        blocks = [each for found in reported if isinstance(found, list) for each in found]
+        found = [each.get("path") for each in blocks if isinstance(each, dict)]
+        paths = list(dict.fromkeys(path for path in found if path and isinstance(path, str)))
+    change = "delete" if name == DELETE_TOOL or kind == "delete" else None
+    return [FileEdit(path, change) for path in paths]
 
 
 def texts(content: Any) -> Iterable[str]:

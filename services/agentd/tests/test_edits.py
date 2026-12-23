@@ -10,15 +10,25 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fakeprovider import FakeClaude, FakeCodex, FakeCursor, FakeGemini, FakeOpencode
+from fakeprovider import (
+    FakeAgy,
+    FakeClaude,
+    FakeCodex,
+    FakeCursor,
+    FakeGemini,
+    FakeGrok,
+    FakeOpencode,
+)
 from starlette.testclient import TestClient
 
 from agentd import edits, providers, record, runner
 from agentd.models import Agent, FileEdit, Run, ToolCall
+from agentd.providers.agy import AgyProvider
 from agentd.providers.base import turn_stream
 from agentd.providers.claude import ClaudeProvider
 from agentd.providers.codex import CodexProvider
 from agentd.providers.cursor import CursorProvider
+from agentd.providers.grok import GrokProvider
 from agentd.providers.opencode import OpencodeProvider
 from agentd.redact import REDACTED, redact_diff
 from agentd.service import Orchestrator
@@ -29,10 +39,12 @@ from agentd.web.app import app
 pytestmark = pytest.mark.usefixtures("team_chats")
 
 FAKES = {
+    "agy": FakeAgy,
     "claude": FakeClaude,
     "codex": FakeCodex,
     "cursor": FakeCursor,
     "gemini": FakeGemini,
+    "grok": FakeGrok,
     "opencode": FakeOpencode,
 }
 OLD = "one\ntwo\nthree\n"
@@ -68,7 +80,7 @@ def test_a_turns_edits_and_commands(
     tmp_path: Path,
     name: str,
 ) -> None:
-    for variable in ("CODEX_HOME", "CURSOR_CONFIG_DIR", "XDG_DATA_HOME"):
+    for variable in ("CODEX_HOME", "CURSOR_CONFIG_DIR", "GROK_HOME", "XDG_DATA_HOME"):
         monkeypatch.setenv(variable, str(tmp_path / variable))
     cls = FAKES[name]
     fakes = f"fake=fakeprovider:FakeProvider,{name}=fakeprovider:{cls.__name__}"
@@ -120,7 +132,7 @@ def test_a_turns_edits_and_commands(
     # Measured as the runner reads the lines, so a busy machine shortens it: how long, below.
     assert slept.duration_ms is not None and failed.duration_ms is not None
     assert "no" in failed.output
-    if name == "gemini":  # it reports no exit code of a command with output
+    if name in ("agy", "gemini"):  # no exit code (Gemini CLI: of a command with output)
         assert (slept.exit_code, slept.ok, failed.exit_code, failed.ok) == (None,) * 4
         assert batch.ok is None and last.ok is None
     else:
@@ -248,6 +260,90 @@ def test_an_opencode_patch_of_several_files() -> None:
         ("a", "update", None),
         ("b", "add", 0),
     ]
+
+
+def agy(name: str, given: dict, **done: Any) -> ToolCall:
+    """The outcome of a tool step whose parameters come with the call only."""
+
+    def step(state: str, info: dict) -> dict:
+        update = {"step_type": "tool", "step_index": 1, "state": state, "tool_name": name}
+        return {"event": "step_update", "step_update": {**update, "tool_info": info}}
+
+    asked = step("ACTIVE", {"name": name, "parameters": given})
+    return calls(AgyProvider(), asked, step("DONE", {"name": name, **done}))[-1]
+
+
+@pytest.mark.parametrize(
+    ("name", "key"),
+    [
+        ("write_file", "Path"),
+        ("edit_file", "Path"),
+        ("write_to_file", "TargetFile"),
+        ("replace_file_content", "TargetFile"),
+        ("multi_replace_file_content", "TargetFile"),
+    ],
+)
+def test_agy_edits(name: str, key: str) -> None:
+    given = {key: "/w/a.txt"}
+
+    assert agy(name, given, output="ok").edits == [FileEdit("/w/a.txt")]
+    assert agy(name, given, error={"message": "denied"}).edits == []
+    assert agy(name, {}).edits == []
+
+
+def test_agy_reads_are_no_edits() -> None:
+    assert agy("read_file", {"Path": "/w/a.txt"}, output="text").edits == []
+    assert agy("view_file", {"AbsolutePath": "/w/a.txt"}, output="text").edits == []
+
+
+def grok(name: str, given: Any, status: str = "completed", **more: Any) -> ToolCall:
+    """The outcome of a call; `more`: fields of the call (`kind`) or, of `done`, of its end."""
+    done = {"type": "tool_call_update", "toolCallId": "c", "status": status, **more.pop("done", {})}
+    asked = {"type": "tool_call", "toolCallId": "c", "toolName": name, "rawInput": given, **more}
+    return calls(GrokProvider(), asked, done)[-1]
+
+
+@pytest.mark.parametrize(
+    ("name", "key"),
+    [
+        ("search_replace", "file_path"),
+        ("hashline_edit", "file_path"),
+        ("write", "file_path"),
+        ("StrReplace", "path"),
+        ("Write", "path"),
+        ("EditNotebook", "target_notebook"),
+    ],
+)
+def test_grok_edits(name: str, key: str) -> None:
+    given = {key: "/w/a.txt"}
+
+    assert grok(name, given).edits == [FileEdit("/w/a.txt")]
+    assert grok(name, given, "failed").edits == []
+    assert grok(name, {}).edits == []
+
+
+def test_grok_deletes_patches_and_other_calls() -> None:
+    assert grok("Delete", {"path": "/w/a.txt"}).edits == [FileEdit("/w/a.txt", "delete")]
+    # The text of a patch is its only argument: the files are in what the call reports.
+    diff = {"type": "diff", "path": "/w/a.txt", "oldText": "a", "newText": "b"}
+    places = [{"path": "/w/a.txt", "line": 1}, {"path": "/w/b.txt"}]
+    patched = grok("apply_patch", {"patch": "…"}, done={"content": [diff], "locations": places})
+    assert patched.edits == [FileEdit("/w/a.txt"), FileEdit("/w/b.txt")]
+    # A tool this does not know, by its kind; the end's empty fields take nothing away.
+    known = grok("new_edit", {}, kind="edit", locations=places[:1], done={"locations": []})
+    assert known.edits == [FileEdit("/w/a.txt")]
+    assert grok("read_file", {"path": "/w/a.txt"}, kind="read", locations=places).edits == []
+
+
+def test_grok_commands() -> None:
+    def ended(output: Any) -> tuple:
+        call = grok("run_terminal_command", {"command": "x"}, done={"rawOutput": output})
+        return call.ok, call.exit_code
+
+    assert ended({"exit_code": 0}) == (True, 0)
+    assert ended({"exit_code": 3}) == (False, 3)
+    assert ended({"task_id": "b1"}) == (None, None)  # in the background
+    assert ended("text") == (None, None)
 
 
 # -- what a file held ------------------------------------------------------------------------------
