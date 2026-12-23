@@ -46,6 +46,9 @@ export interface SyncedIssue extends TrackedIssue {
 export interface SourceState {
   source: TrackerKind;
   statuses: string[];
+  /** Who is signed in to it, as its issues' assignees name them; null when unknown, or it has
+   *  no users. */
+  me: string | null;
   /** When it was last read whole, in milliseconds since the epoch; null before the first time. */
   syncedAt: number | null;
   /** It couldn't be read since: what is shown may be old. */
@@ -76,6 +79,7 @@ export class IssueSync {
   private readonly pending = new Map<string, PendingStatus>();
   private readonly sent = new WeakMap<PendingStatus, Promise<ChangeOutcome>>();
   private statuses: string[] = [];
+  private me: string | null = null;
   private syncedAt: number | null = null;
   private failed = false;
   private error: string | null = null;
@@ -114,6 +118,7 @@ export class IssueSync {
     return {
       source: this.tracker.kind,
       statuses: this.statuses,
+      me: this.me,
       syncedAt: this.syncedAt,
       stale: this.failed,
       delayed: this.wait() > POLL_MS || this.pausedUntil > this.deps.now(),
@@ -195,6 +200,9 @@ export class IssueSync {
         if (isTransient(error) || error instanceof ForgeAuthError) throw error;
         return []; // a Project that can't be used: the list has a warning of it
       });
+      // Asked until it answers: without it, only Assigned to me is empty. A source without users
+      // answers null each time, at no cost, and GitHub and Linear keep their answer.
+      this.me ??= await this.tracker.me().catch(() => null);
       this.issues = new Map(issues.map((issue) => [issue.key, issue]));
       this.warnings = warnings;
       this.syncedAt = this.deps.now();

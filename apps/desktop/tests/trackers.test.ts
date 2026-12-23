@@ -96,6 +96,7 @@ const source: GitHubSource = {
   comments: async () => [],
   comment: () => Promise.reject(new Error("unused")),
   subIssues: async () => [],
+  me: async () => "dev-one",
   quota: () => null,
   projectFields: async () => [],
 };
@@ -127,6 +128,7 @@ const linear: IssueTracker = {
   comments: async () => [],
   comment: () => Promise.reject(new Error("unused")),
   subIssues: async () => [],
+  me: async () => "Dev One",
   quota: () => null,
 };
 
@@ -182,9 +184,9 @@ describe("Trackers", () => {
       ["github", "12", "Open"],
       ["local", "T-1", "Backlog"],
     ]);
-    expect(state.sources.map(({ source, agentsWrite }) => [source, agentsWrite])).toEqual([
-      ["github", false],
-      ["local", true],
+    expect(state.sources.map(({ source, agentsWrite, me }) => [source, agentsWrite, me])).toEqual([
+      ["github", false, "dev-one"],
+      ["local", true, null],
     ]);
     expect(changed).toContain(project);
   });
@@ -305,7 +307,13 @@ describe("a Linear team", () => {
     const trackers = make();
     await trackers.saveSettings(project, team);
     await trackers.refresh(project);
-    const { issues } = await trackers.state(project);
+    const { issues, sources } = await trackers.state(project);
+    // Each source says who you are in it: names differ from one to the other.
+    expect(sources.map(({ source, me }) => [source, me])).toEqual([
+      ["github", "dev-one"],
+      ["linear", "Dev One"],
+      ["local", null],
+    ]);
     expect(issues).toEqual([
       expect.objectContaining({
         source: "linear",

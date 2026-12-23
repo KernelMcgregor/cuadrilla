@@ -121,6 +121,11 @@ export class LocalIssueTracker implements IssueTracker {
     return commentsOf((await this.read(await this.nameOf(key))).rest);
   }
 
+  /** The files have no users: an assignee is only a name someone wrote. */
+  me(): Promise<null> {
+    return Promise.resolve(null);
+  }
+
   quota(): null {
     return null;
   }

@@ -60,6 +60,7 @@ export class GitHubIssueTracker implements IssueTracker {
   private readonly kept = new Map<string, { etag: string; issues: RawIssue[] }>();
   /** What is left of each of GitHub's limits: REST and GraphQL have their own. */
   private readonly quotas = new Map<string, Quota>();
+  private login: Promise<string> | null = null;
 
   constructor(private readonly options: GitHubTrackerOptions) {
     this.octokit = createOctokit(options);
@@ -150,6 +151,21 @@ export class GitHubIssueTracker implements IssueTracker {
         this.map(issue, statuses ? (statuses.get(issue.number) ?? null) : openOrClosed(issue)),
       );
     });
+  }
+
+  /** The login of the token's user; asked once. */
+  me(): Promise<string | null> {
+    this.login ??= this.guard("read who is signed in", async () => {
+      const { data, headers } = await this.octokit.rest.users.getAuthenticated();
+      this.note(headers);
+      return data.login;
+    });
+    const asked = this.login;
+    // A failure is asked again next time.
+    asked.catch(() => {
+      if (this.login === asked) this.login = null;
+    });
+    return asked;
   }
 
   /** The single-select fields of the Projects linked to the repo, to pick the status from. */

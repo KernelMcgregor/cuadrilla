@@ -137,6 +137,19 @@ describe("GitHubIssueTracker", () => {
     expect((await tracker("subIssues").subIssues("12")).map((issue) => issue.key)).toEqual(["13"]);
   });
 
+  it("knows who is signed in, as an assignee is named, asking once", async () => {
+    const github = tracker("me");
+    expect(await github.me()).toBe("dev-one");
+    expect(await github.me()).toBe("dev-one");
+    expect(fake!.requests).toHaveLength(1);
+  });
+
+  it("asks who is signed in again after a failure", async () => {
+    const github = tracker("meUnavailable");
+    expect(await failure(github.me())).toBeInstanceOf(TrackerUnreachableError);
+    expect(await github.me()).toBe("dev-one");
+  });
+
   it("lists the single-select fields of the linked Projects", async () => {
     const common = { projectId: "P_one", project: "Roadmap" };
     expect(await tracker("projectFields").projectFields()).toEqual([
