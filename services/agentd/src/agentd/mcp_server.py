@@ -243,6 +243,46 @@ def spawn_agent(
     return {**reply, "skills": json.loads(agent.skills)} if agent.skills is not None else reply
 
 
+@server.tool()
+def make_agent(
+    instructions: str,
+    task: str,
+    name: str | None = None,
+    model: str | None = None,
+    effort: str | None = None,
+    after: list[str] | None = None,
+    owned_paths: str = "",
+    notify: str = "each",
+) -> dict[str, Any]:
+    """Start an agent you make yourself, on your own program and with no more access than you.
+
+    instructions: what the agent is and how it works, in place of a saved role. The user can
+      read them in the chat.
+    The rest as in spawn_agent, which starts the saved roles.
+    """
+    orch = _orch()
+    access = Caller.from_env(orch)
+    caller = access.agent()
+    if caller is None:
+        raise OrchestratorError("only the lead of a workflow's step makes agents of its own")
+    agent, run = orch.spawn(
+        access.project(None),
+        task,
+        name=name,
+        model=model,
+        effort=effort,
+        after=after,
+        role_schema=True,
+        parent_id=caller.id,
+        sender=caller.id,
+        notify=notify,
+        granter=caller,
+        owned_paths=_owned(owned_paths),
+        instructions=instructions,
+    )
+    return _queued(orch, agent.id, run.id, notify, agent.provider_note)
+
+
 def _names(text: str) -> list[str] | None:
     """`a,b` as a list of the non-empty names; None when there are none."""
     return [name.strip() for name in text.split(",") if name.strip()] or None
@@ -937,6 +977,8 @@ _without_titles("set_task_estimate")
 _lean("post_message", "blocking", "attachment", "contract")
 _lean("add_project", "default_provider")
 _lean("spawn_agent", "capabilities", "plan", "workflow")
+_without_titles("make_agent")
+_lean("make_agent", "name", "model", "effort", "after", "owned_paths", "notify")
 _without_titles("review_plan")
 _lean("review_plan", "comments")
 _lean("send_message", "capabilities")
@@ -955,22 +997,27 @@ ORCHESTRATOR_TOOLS = (
 
 
 STEP_TOOL = "step_result"  # only a step's lead, while its step declares results
+MAKE_TOOL = "make_agent"  # only a step's lead, while its step lets it make agents
 
 
 def removed_tools(caller: str | None) -> list[str]:
     """The tools a caller does not get: the orchestrator's tools for any agent but the
     orchestrator, step_result for any but the lead of a workflow step that declares results,
-    and every tool but the messaging ones (and that one) for an agent that is not a lead (or that cannot be
+    make_agent for any but the lead of one whose sub-agents may be its own, and every tool but the messaging ones (and that one) for an agent that is not a lead (or that cannot be
     found: fail closed)."""
     if not caller or caller == ORCHESTRATOR_ID:
-        return [STEP_TOOL]
+        return [STEP_TOOL, MAKE_TOOL]
     orch = _orch()
     try:
         lead = orch.gets_lead_tools(orch.agent(caller))
     except OrchestratorError:  # unknown agent
         lead = False
     if lead:
-        return [*ORCHESTRATOR_TOOLS, *([] if orch.step_results(caller) else [STEP_TOOL])]
+        return [
+            *ORCHESTRATOR_TOOLS,
+            *([] if orch.step_results(caller) else [STEP_TOOL]),
+            *([] if orch.makes_agents(caller) else [MAKE_TOOL]),
+        ]
     every = [tool.name for tool in server._tool_manager.list_tools()]
     kept = {*MESSAGING_TOOLS, *([STEP_TOOL] if orch.step_results(caller) else [])}
     return [name for name in every if name not in kept]  # a parallel step's agent gives results

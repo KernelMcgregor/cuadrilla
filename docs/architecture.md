@@ -164,6 +164,7 @@ services/agentd/src/agentd/
     steps.py         the step runner: a chat's workflow with steps, one step at a time;
                      gates, loops, caps, retries, what waits on you, resuming after a crash
     step_parallel.py the agents of parallel steps, their worktrees, and joining their work
+    made_agents.py   the agents a step's lead makes itself: their role and what they may do
     step_check.py    the process that runs the commands a loop or a parallel step is judged by
     compaction.py    compacting a conversation, by hand and automatically
     archive.py       archiving, restoring and deleting agents; the automatic archive check
@@ -232,6 +233,7 @@ services/agentd/src/agentd/
                    and the summary a new session starts from
   edits.py         what a tool call changed in the files it wrote: the lines and the diff
   chat_state.py    what is set on a chat: marked done, back to working, snoozed
+  step_team.py     the agents a workflow's step may start (`sub_agents`)
   step_runs.py     the record of a chat's runs of a workflow with steps: pinned, a row per step
   checklists.py    each agent's checklist: its CLI's own todo or plan, else its lead's plan
   messages.py      messages between agents: the message bus's inbox

@@ -68,6 +68,9 @@ KEYS = frozenset(
 )
 # The frontmatter of a role file with `key: value` lines, and the text after it.
 FRONTMATTER = re.compile(r"\A---[ \t]*\n(.*?)^---[ \t]*(?:\n|\Z)", re.DOTALL | re.MULTILINE)
+# How the role of an agent that a workflow's step made itself starts, in its task's roles
+# (core/made_agents.py). The dot keeps it apart from the names a workflow can give a role.
+MADE = "own."
 # The roles the service starts by itself, which must lead. Claude Code's format does not say
 # so, hence a `.claude/agents/` file of that name is another agent, not a replacement.
 LEADS = frozenset({"lead", "orchestrator"})
@@ -76,6 +79,11 @@ STANDARD_TOOLS = (
     *("Bash", "Read", "Edit", "Write", "NotebookEdit", "Glob", "Grep"),
     *("WebSearch", "WebFetch", "Skill"),
 )
+
+
+def made_name(step: str, agent_id: str) -> str:
+    """The role of the agent that the lead of `step` made."""
+    return f"{MADE}{step}.{agent_id}"
 
 
 @dataclass
@@ -96,6 +104,7 @@ class Role:
     skills: list[str] = field(default_factory=list)  # routed when the lead routes none
     workflow: str | None = None  # the workflow it was generated from (task_workflow.py)
     from_project: bool = False  # the repository's own file, which grants nothing (loadout.py)
+    made: bool = False  # MADE: its loadout is its maker's, whatever the loadout files say
 
 
 class SchemaError(Exception):
@@ -422,7 +431,9 @@ def load(name: str, project_path: str | Path | None = None, task_dir: Path | Non
     if not _plain(name):
         raise KeyError(f"unknown role '{name}' (available: {', '.join(sorted(packaged))})")
     if task_dir and (path := task_dir / f"{name}.md").is_file():
-        return _lines_file(name, path)
+        role = _lines_file(name, path)
+        role.made = name.startswith(MADE)
+        return role
     for directory in _project_dirs(project_path):
         if role := _role_file(name, directory, from_project=True):
             return role

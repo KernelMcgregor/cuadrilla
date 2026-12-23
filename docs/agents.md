@@ -32,6 +32,7 @@ can act on every project.
 | `remove_project(project, confirm)` | unregister a project with its settings, budget, board items, decisions and messages; archived agents with safe work deleted only with `confirm`: their ids, as the first reply names them (orchestrator only) |
 | `list_roles(project)` | roles available, with `lead` and `worktree` flags |
 | `spawn_agent(task, project, name, role, provider, model, effort, worktree, share_worktree_with, base, after, output_schema, freeform, notify, capabilities, owned_paths, skills, skill_tags, plan, workflow)` | start an agent; returns at once; `plan`: it plans first and you review the plan ([plans.md](plans.md)); `workflow`: a lead's ([workflows.md](workflows.md#choosing-a-workflow)) |
+| `make_agent(instructions, task, name, model, effort, after, owned_paths, notify)` | start an agent you make yourself: its instructions, kept in the chat, take the place of a role, and it has no more access than you (only the lead of a workflow's step whose `sub_agents` may be its own); see [workflows.md](workflows.md#sub-agents) |
 | `ask_project_lead(project, message, notify, provider)` | message a project's lead, creating it; `provider` applies to a new lead only (orchestrator only) |
 | `send_message(agent_id, message, after, output_schema, freeform, notify, capabilities)` | follow-up to an agent; queued if busy |
 | `withdraw_message(run_id, replacement)` | withdraw a message you sent that has not started, or replace its text |

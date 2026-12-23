@@ -9,6 +9,11 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
+- A step of a workflow can fan out to agents (`sub_agents`): only the saved roles it names, those
+  and agents its lead makes itself, or only its own; at most so many at once, in one shared or in
+  separate worktrees. The instructions of an agent the lead makes are kept in the chat, and it
+  gets no more access than the lead has ([workflows.md](docs/workflows.md#sub-agents)).
+
 - Gates, loops and parallel steps run in a workflow with steps. A gate waits for you to approve,
   send the work back with a comment or stop, with an optional timeout. A loop goes back until a
   step's result or a command says it is done, and waits on you when its rounds are used up.
@@ -834,6 +839,8 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Fixed
 
+- A lead can start a role that only its workflow names, such as `hard-worker`: `spawn_agent` and
+  `send_message` refused it as an unknown role.
 - Panels of the desktop app opened while the service starts no longer stay on "agentd is not
   reachable": they load by themselves once the service is Running.
 - A stop that comes after a lead has answered keeps the answer on a busy machine too. The

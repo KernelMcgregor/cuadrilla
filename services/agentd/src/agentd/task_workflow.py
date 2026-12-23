@@ -11,10 +11,11 @@ skills. A role file that is already there is kept: an edit to it sticks.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import loadout, messages, roles, step_runs, workflows
+from . import loadout, messages, roles, step_runs, step_team, workflows
 from .models import Agent
 from .store import Store
 
@@ -22,6 +23,7 @@ DEFAULT = "default"
 BASE_ROLE = "worker"  # what a role only the workflow names (`hard-worker`) is based on
 HARD_WORKER = "hard-worker"  # the stronger worker a lead may add for a hard slice
 SHARED = "shared"  # `team.worktrees`: the task's workers share one worktree
+SEPARATE = "separate"  # each has its own
 ANSWER_FILE = "answer.md"  # the last answer of a step that sent the run back, in its history
 
 
@@ -362,6 +364,7 @@ def step_brief(
         " not through this conversation, and the next step starts with a new one.",
         *_step_lines(store, run, step, f"./.agents/tasks/{lead.id}"),
     ]
+    sub = step_team.current(store, lead.id)
     commits = (
         "none, this folder has no Git: leave the work in your copy of it"
         if not with_git
@@ -371,9 +374,11 @@ def step_brief(
     )
     lines += [
         f"- Questions: {questions}.",
-        f"- Team: {team_line(workflow, with_git)}.",
+        *_starts_lines(sub),
+        f"- Team: {step_team_line(workflow, sub, with_git)}.",
         f"- Commits: {commits}.",
-        "- Pull request and merging: none in this step; the workflow's end does what it says.",
+        "- Pull request and merging into the base branch: none in this step; the workflow's end"
+        " does what it says.",
         "- When the step's work is done and handed over, end your turn: the next step starts"
         " by itself.",
     ]
@@ -503,7 +508,7 @@ def _why_back(
 def lead_commits(store: Store, lead: Agent, workflow: workflows.Workflow) -> str:
     """The lead's Commits line under `finish.commits: lead` (commits_refused): in a shared
     task whose worktree is not the lead's, it commits there with `git -C`."""
-    if workflow.team.get("worktrees") != SHARED or lead.owns_worktree:
+    if not shares(store, lead, workflow) or lead.owns_worktree:
         return "you commit the task's work; the agents in your worktree may not"
     hosts = task_worktrees(store, lead)
     if len(hosts) > 1:
@@ -545,9 +550,53 @@ def member_questions(store: Store, agent: Agent, lead: Agent) -> str:
     )
 
 
-def team_line(workflow: workflows.Workflow, with_git: bool = True) -> str:
+def _starts_lines(sub: step_team.SubAgents | None) -> list[str]:
+    """In a step's brief: which agents its lead may start (check_team enforces it)."""
+    if sub is None:
+        return []
+    saved = ", ".join(f"`{role}`" for role in sub.roles)
+    own = (
+        "agents you make yourself with make_agent, whose `instructions` say what the agent is and"
+        " how it works. They are kept in the chat, and the agent has your program, tools and"
+        " paths, never more"
+    )
+    if not sub.own:
+        which = f"only the saved roles {saved}"
+    elif saved:
+        which = f"the saved roles {saved}, and {own}"
+    else:
+        which = f"no saved role, only {own}"
+    return [f"- Agents you may start, whatever your role says: {which}."]
+
+
+def step_team_line(
+    workflow: workflows.Workflow, sub: step_team.SubAgents | None, with_git: bool
+) -> str:
+    """team_line for a step's lead: with what its `sub_agents` say in place of `team`."""
+    if sub is None:
+        return team_line(workflow, with_git)
+    team = dict(workflow.team)
+    if sub.max_at_once is not None:
+        team["max_subagents"] = sub.max_at_once
+    if sub.worktrees is not None:
+        team["worktrees"] = sub.worktrees
+    line = team_line(
+        replace(workflow, team=team),
+        with_git,
+        hard_slices=HARD_WORKER in sub.roles or not team.get("hard_slice_worker", True),
+    )
+    if with_git and sub.worktrees == SEPARATE and workflow.team.get("worktrees") == SHARED:
+        line += (
+            ". Each starts from the last commit of the task's worktree, so commit there first;"
+            " before there is one, the first worker's becomes it. Merge the branches you keep into"
+            " the task's worktree before you end: the next steps see only that one"
+        )
+    return line
+
+
+def team_line(workflow: workflows.Workflow, with_git: bool = True, hard_slices: bool = True) -> str:
     """The lead's brief on its `team` limits (check_team enforces them) and worktrees
-    (shared_worktree applies them)."""
+    (shared_worktree applies them). `hard_slices`: whether to say who takes a hard slice."""
     limit = workflow.team.get("max_subagents")
     count = f"at most {limit} sub-agents at once" if limit is not None else "no limit on sub-agents"
     if workflow.team.get("hard_slice_worker", True):
@@ -576,7 +625,35 @@ def team_line(workflow: workflows.Workflow, with_git: bool = True) -> str:
             "each worker gets its own worktree and branch; a reviewer or tester checks one"
             " with share_worktree_with"
         )
-    return f"{count}; {slices}; {worktrees}"
+    return "; ".join([count, *([slices] if hard_slices else []), worktrees])
+
+
+def shares(store: Store, lead: Agent, workflow: workflows.Workflow) -> bool:
+    """Whether the lead's task has a worktree its agents share: its workflow's `team` says so,
+    or the `sub_agents` of the step it is in."""
+    if workflow.team.get("worktrees") == SHARED:
+        return True
+    sub = step_team.current(store, lead.id)
+    return sub is not None and sub.worktrees == SHARED
+
+
+def worker_host(store: Store, parent: Agent, project_path: str | None) -> Agent | None:
+    """The agent whose worktree a new sub-agent of `parent` joins when its lead names none
+    (shared_worktree); None in a step whose agents each get their own."""
+    return None if _separate(store, parent) else shared_worktree(store, parent, project_path)
+
+
+def worker_base(store: Store, parent: Agent, project_path: str | None) -> str | None:
+    """The branch the worktree of a new sub-agent of `parent` starts from, in a step whose agents
+    each get their own beside the task's shared one: that one's. None: as in any other task."""
+    host = shared_worktree(store, parent, project_path) if _separate(store, parent) else None
+    return host.branch if host and Path(host.cwd).is_dir() else None
+
+
+def _separate(store: Store, parent: Agent) -> bool:
+    lead = lead_of(store, parent) if parent.project else None
+    sub = step_team.current(store, lead.id) if lead else None
+    return sub is not None and sub.worktrees == SEPARATE
 
 
 def shared_worktree(store: Store, parent: Agent, project_path: str | None) -> Agent | None:
@@ -595,13 +672,13 @@ def shared_worktree(store: Store, parent: Agent, project_path: str | None) -> Ag
 
 def worktree_owners(store: Store, lead: Agent, project_path: str | None) -> list[Agent]:
     """The agents of the lead's task, lead first, archived or not, that own a worktree of it
-    (a sub-lead's is its own task's), when its workflow shares the task's worktree
-    (`team.worktrees: shared`); [] otherwise, and for a workflow that does not load."""
+    (a sub-lead's is its own task's), when they share the task's worktree (`shares`); []
+    otherwise, and for a workflow that does not load."""
     try:
         workflow = of_lead(store, lead, project_path)
     except workflows.WorkflowError:
         return []
-    if workflow.team.get("worktrees") != SHARED:
+    if not shares(store, lead, workflow):
         return []
     return [
         agent
@@ -620,21 +697,39 @@ def task_agents(store: Store, agent: Agent) -> list[Agent]:
 
 
 def check_team(
-    store: Store, parent: Agent, role: str, model: str | None, project_path: str | None
+    store: Store,
+    parent: Agent,
+    role: str,
+    model: str | None,
+    project_path: str | None,
+    made: bool = False,
 ) -> None:
     """Refuse a sub-agent that `parent`'s task's workflow does not allow (`team`): one past
     `max_subagents` running at once, or, without `hard_slice_worker`, a `hard-worker` or a
-    model stronger than the workflow's worker. Raises ValueError with the reason, and
-    workflows.WorkflowError for a workflow that does not load."""
+    model stronger than the workflow's worker. In a step with `sub_agents`, those say which
+    agents and how many at once. `made`: an agent with instructions its lead wrote, which only
+    such a step starts. Raises ValueError with the reason, and workflows.WorkflowError for a
+    workflow that does not load."""
     lead = lead_of(store, parent) if parent.project else None
+    sub = step_team.current(store, lead.id) if lead else None
+    if made and sub is None:
+        raise ValueError(
+            "only a workflow's step whose `sub_agents` may be its own makes agents: start a"
+            " saved role with spawn_agent"
+        )
     if lead is None:
         return
+    if sub is not None:
+        if why := sub.refusal(role, made):
+            raise ValueError(why)
+        check_room(store, lead)
     workflow = of_lead(store, lead, project_path)
     name = workflow.name
     team = workflow.team
     limit = team.get("max_subagents")
     running = sorted(agent.id for agent in members(store, lead) if store.active_runs(agent.id))
-    if limit is not None and len(running) >= limit:
+    in_step = sub is not None and sub.max_at_once is not None  # checked above
+    if not in_step and limit is not None and len(running) >= limit:
         raise ValueError(
             f"the task's workflow '{name}' runs at most {limit} sub-agents at once, and"
             f" {len(running)} are running ({', '.join(running)}): wait for one to finish, or"
@@ -654,6 +749,56 @@ def check_team(
             f"the task's workflow '{name}' allows no hard-slice worker, so no model stronger"
             f" than its worker's ({worker}): leave the model out, or use {worker}"
         )
+
+
+STARTING_SECONDS = 60  # a new agent's first turn is queued well within this
+
+
+def check_room(store: Store, parent: Agent, starting: str | None = None) -> None:
+    """In a step with `max_at_once`, refuse one more running agent past it; `starting`: the agent
+    that would run, when it is there already. A new agent counts before its first turn is queued,
+    so with the write lock held (Store.transaction) no other call can take the same place.
+    Raises ValueError."""
+    lead = lead_of(store, parent) if parent.project else None
+    sub = step_team.current(store, lead.id) if lead else None
+    if lead is None or sub is None or sub.max_at_once is None:
+        return
+    running = sorted(
+        agent.id
+        for agent in members(store, lead)
+        if agent.id != starting and (store.active_runs(agent.id) or _starting(store, agent))
+    )
+    if len(running) >= sub.max_at_once:
+        raise ValueError(
+            f"the step '{sub.step}' runs at most {sub.max_at_once} agents at once, and"
+            f" {len(running)} are running ({', '.join(running)}): wait for one to finish"
+        )
+
+
+def _starting(store: Store, agent: Agent) -> bool:
+    age = datetime.now(UTC) - datetime.fromisoformat(agent.created_at)
+    return age.total_seconds() < STARTING_SECONDS and not store.runs_of(agent.id)
+
+
+def check_message(store: Store, sender: Agent, agent: Agent) -> None:
+    """Refuse a message by which a lead would set an idle agent of its task to work that its step
+    may not start (step_team.py), or one too many at once. An agent that another step's lead made
+    has what that lead had, so no other step uses it. A new agent was checked when it was created
+    (check_team), and one with a turn already only gets another. Raises ValueError."""
+    sub = step_team.current(store, sender.id)
+    made = agent.role.startswith(roles.MADE)
+    if (sub is None and not made) or agent not in members(store, sender):
+        return
+    if store.active_runs(agent.id) or not store.runs_of(agent.id):
+        return
+    if made and (sub is None or not agent.role.startswith(roles.made_name(sub.step, ""))):
+        raise ValueError(
+            f"'{agent.id}' was made by the lead of another step, with that step's access: start"
+            " another agent"
+        )
+    if sub is not None and (why := sub.refusal(agent.role, made)):
+        raise ValueError(why)
+    check_room(store, sender, agent.id)
 
 
 def members(store: Store, lead: Agent) -> list[Agent]:

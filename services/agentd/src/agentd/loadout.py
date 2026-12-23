@@ -216,6 +216,21 @@ def _ignored(
     return True
 
 
+def written(loadout: Loadout) -> dict[str, str]:
+    """The loadout as a role's frontmatter says it: every key, so that nothing falls back."""
+    tools = loadout.tools
+    return {
+        "tools": "default" if tools is None else ", ".join(tools) or "none",
+        "mcp": "strict" if loadout.strict_mcp else "inherit",
+        "setting_sources": ",".join(loadout.setting_sources or SOURCES),
+        "slash_commands": str(loadout.slash_commands).lower(),
+        "codex_user_config": str(loadout.codex_user_config).lower(),
+        "opencode_user_config": str(loadout.opencode_user_config).lower(),
+        "memory": str(loadout.memory).lower(),
+        "tool_search": loadout.tool_search,
+    }
+
+
 def resolve(
     role: Role,
     project_path: str | Path | None = None,
@@ -224,14 +239,16 @@ def resolve(
     """The loadout an agent with this role runs with. Raises LoadoutError.
 
     Tables naming no known role are ignored (a home-level file may name a role that exists
-    only in another project) and reported through `warn`.
+    only in another project) and reported through `warn`. An agent that another one made
+    (Role.made) has its maker's loadout, in its role: no loadout.toml adds to it.
     """
     from . import roles  # roles imports KEYS from here
 
     files = []
-    if project_path:
+    if project_path and not role.made:
         files.append(Path(project_path) / ".orch" / FILENAME)
-    files.append(config.home() / FILENAME)
+    if not role.made:
+        files.append(config.home() / FILENAME)
     layers: list[tuple[str, dict[str, Any]]] = []
     known: set[str] | None = None
     for path in files:
@@ -250,7 +267,7 @@ def resolve(
     # A repository grants nothing: `mcp = inherit` and `opencode_user_config = true` from
     # its own files (the project's loadout.toml, a role file of its own) are
     # skipped as if the key were absent.
-    project_layers = {0, 1} if project_path else set()
+    project_layers = {0, 1} if project_path and not role.made else set()
     if role.from_project:
         project_layers.add(len(layers) - 2)
     values: dict[str, Any] = {}

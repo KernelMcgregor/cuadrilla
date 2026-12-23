@@ -1438,8 +1438,13 @@ class Store:
         notify: str = "each",
         cause_run: int | None = None,
         typed: bool = False,
+        check: Callable[[], None] | None = None,
     ) -> Run:
-        with self._conn() as conn:
+        """Queue a run. `check`: called with the write lock held, so that what it reads still
+        holds when the run is written; it refuses the run by raising."""
+        with self.transaction() if check else self._conn() as conn:
+            if check:
+                check()
             run_id = self.insert_run(
                 conn, agent_id, prompt, depends_on, output_schema, kind, sender, notify, cause_run
             )

@@ -133,6 +133,21 @@ Settled in #411:
   inherit` and `opencode_user_config = true` in a repository's role file are ignored, in a task's
   copy of it too, as they were for `.orch/roles/`.
 
+Settled in #414:
+
+- A step's `sub_agents` replace the workflow's `team` while the step runs, for its limit and its
+  worktrees as well as for its roles. A role that leads is refused there: its own agents would
+  escape the step's list.
+- An agent that a step's lead makes has a role of its own in the task folder, a copy of what its
+  maker has at that moment: tools and loadout, owned paths, permission, and the capabilities it
+  lacks turned off. It runs on its maker's program, because not every program enforces `tools`.
+  *Options weighed:* the `worker` role's tools for all of them, which can give a read-only step
+  agents that write.
+- It is made with a tool of its own, `make_agent`, listed only while the step allows it, so no
+  other lead pays for it.
+- With separate worktrees in a chat that shares one, the step's lead merges what it keeps.
+  cuadrilla merges only parallel steps, whose work is always all wanted, or the first's.
+
 ### Nothing names a repository's branch or tools
 
 `base` is the branch the chat started from: the one you picked, else the project's, else the
