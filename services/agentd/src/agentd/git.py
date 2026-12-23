@@ -216,7 +216,8 @@ def push_commit(
     """Push `commit` to the remote's `branch` as a fast-forward: False when the branch moved
     on there meanwhile (git refuses it). Raises GitError for any other refusal."""
     args = ("push", "--quiet", remote, f"{commit}:refs/heads/{branch}")
-    code, out, err = _run(worktree, args, seconds)
+    env = own_env() | {"LC_ALL": "C"}  # its reason is read
+    code, out, err = _run(worktree, args, seconds, env)
     if code == 0:
         return True
     if any(word in err for word in ("non-fast-forward", "fetch first", "[rejected]")):
