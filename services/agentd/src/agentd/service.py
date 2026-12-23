@@ -741,6 +741,7 @@ class Orchestrator:
 
     code_changes = code_views.code_changes
     code_patch = code_views.code_patch
+    code_commits = code_views.code_commits
     code_tree = code_views.code_tree
     code_file = code_views.code_file
     revert_file = code_views.revert_file

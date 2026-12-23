@@ -1,7 +1,8 @@
 // The open chat's changes, from the service's code view of the agent whose worktree is the chat's
 // (`GET /api/agents/<id>/code/changes`, core/code_view.py in services/agentd): the files that
 // differ from the base branch, committed or not; in a folder without Git, from the folder as the
-// chat copied it. The Shell reads them once, for the tab's counts and for the tab itself.
+// chat copied it. With them, the branch's commits and whether it is pushed (`code/commits`).
+// The Shell reads them once, for the tab's counts and for the tab itself.
 
 import { createContext, useCallback, useEffect, useRef, useState } from "react";
 
@@ -58,6 +59,65 @@ export function asChangeList(raw: unknown): ChangeList | null {
   };
 }
 
+export interface BranchCommit {
+  sha: string;
+  author: string;
+  /** ISO 8601. */
+  date: string;
+  subject: string;
+  /** The paths it changed. */
+  files: string[];
+}
+
+export interface CommitList {
+  /** Newest first. */
+  commits: BranchCommit[];
+  total: number;
+  /** There are more than `commits`. */
+  truncated: boolean;
+  /** The remote-tracking branch it is compared with; null: none. */
+  upstream: string | null;
+  /** Its commits not there; null without one. */
+  unpushed: number | null;
+}
+
+export function asCommitList(raw: unknown): CommitList | null {
+  const list = raw as Partial<CommitList> | null;
+  if (typeof list !== "object" || list === null || !Array.isArray(list.commits)) return null;
+  const text = (value: unknown) => (typeof value === "string" ? value : "");
+  const commits = list.commits
+    .filter((each) => typeof each?.sha === "string")
+    .map((each) => ({
+      sha: each.sha,
+      author: text(each.author),
+      date: text(each.date),
+      subject: text(each.subject),
+      files: Array.isArray(each.files) ? each.files.filter((path) => typeof path === "string") : [],
+    }));
+  return {
+    commits,
+    total: typeof list.total === "number" ? list.total : commits.length,
+    truncated: list.truncated === true,
+    upstream: typeof list.upstream === "string" ? list.upstream : null,
+    unpushed: typeof list.unpushed === "number" ? list.unpushed : null,
+  };
+}
+
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+/** The list's footer: "5 files · 3 commits · not pushed". */
+export function branchLine(changes: ChangeList, commits: CommitList | null): string {
+  const files = count(changes.total ?? changes.files.length, "file");
+  if (commits === null) return files;
+  const pushed =
+    commits.upstream === null || commits.unpushed === null
+      ? "not pushed"
+      : commits.unpushed === 0
+        ? "pushed"
+        : `${commits.unpushed} not pushed`;
+  return `${files} · ${count(commits.total, "commit")} · ${pushed}`;
+}
+
 /** The lines added and removed by all the files; null without a changed file. */
 export function totals(list: ChangeList | null): { added: number; removed: number } | null {
   if (list === null || list.files.length === 0) return null;
@@ -82,6 +142,8 @@ export interface OpenChanges {
   owner: string | null;
   /** Null until they are read. */
   changes: ChangeList | null;
+  /** The branch's commits; null until read, without Git, or when they could not be. */
+  commits: CommitList | null;
   error: string | null;
   refresh(): Promise<void>;
 }
@@ -98,9 +160,11 @@ export function useReadChanges(
   const picked = usePicked(chat?.id ?? null).agent;
   const owners = chat?.owners ?? [];
   const owner = owners.find((id) => id === picked) ?? owners[0] ?? null;
+  const git = chat?.git ?? false;
   const [read, setRead] = useState<{
     owner: string;
     changes: ChangeList | null;
+    commits: CommitList | null;
     error: string | null;
   } | null>(null);
   const latest = useRef(0);
@@ -109,21 +173,28 @@ export function useReadChanges(
     // Only the last read counts: an earlier one may answer after it.
     const ticket = ++latest.current;
     if (owner === null) return;
+    const code = `/api/agents/${encodeURIComponent(owner)}/code`;
+    const listed = window.openfleet.agentd.call("GET", `${code}/changes`);
+    // The commits only add to the list: without them it still shows.
+    const commits = git
+      ? window.openfleet.agentd.call("GET", `${code}/commits`).then(asCommitList, () => null)
+      : Promise.resolve(null);
     try {
-      const path = `/api/agents/${encodeURIComponent(owner)}/code/changes`;
-      const changes = asChangeList(await window.openfleet.agentd.call("GET", path));
+      const changes = asChangeList(await listed);
       if (changes === null) throw new Error("agentd sent no changes");
-      if (ticket === latest.current) setRead({ owner, changes, error: null });
+      const branch = await commits;
+      if (ticket === latest.current) setRead({ owner, changes, commits: branch, error: null });
     } catch (failure) {
       if (ticket !== latest.current) return;
       const error = problem(failure);
       setRead((last) => ({
         owner,
         changes: last?.owner === owner ? last.changes : null,
+        commits: last?.owner === owner ? last.commits : null,
         error,
       }));
     }
-  }, [owner]);
+  }, [owner, git]);
 
   const team = chat?.team ?? [];
   const statuses = team.map((agent) => `${agent.id}:${agent.status}`).join(" ");
@@ -139,5 +210,11 @@ export function useReadChanges(
   }, [following, refresh]);
 
   const current = read?.owner === owner ? read : null;
-  return { owner, changes: current?.changes ?? null, error: current?.error ?? null, refresh };
+  return {
+    owner,
+    changes: current?.changes ?? null,
+    commits: current?.commits ?? null,
+    error: current?.error ?? null,
+    refresh,
+  };
 }

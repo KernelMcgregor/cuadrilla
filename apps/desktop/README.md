@@ -517,6 +517,9 @@ against its base branch. The tab says how many lines were added and removed.
   it. A line's number opens a comment on that line, sent to the same agent with the lines of
   the diff up to it. Both are ordinary messages (`POST /api/agents/<id>/messages`): an agent
   that is working reads them after its turn.
+- **Under the list**, how many files and commits the branch has, and whether it is pushed:
+  "pushed", "2 not pushed" (commits its remote branch lacks) or "not pushed" (no remote branch).
+  It goes by what was last fetched or pushed (`code/commits`).
 
 - **Revert file** puts the picked file back as the base branch has it, in the agent's worktree,
   as a change not yet committed (`POST /api/agents/<id>/code/revert`). What the file held is

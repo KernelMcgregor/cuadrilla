@@ -1,6 +1,7 @@
 """The code view's JSON API, read-only: an agent's changed files against its base branch, one
-file's patch, the worktree's files and one file's content (core/code_view.py). `ROUTES` is
-mounted by app.py, behind its LocalOnly middleware (the Host check) like every other route.
+file's patch, the branch's commits, the worktree's files and one file's content
+(core/code_view.py). `ROUTES` is mounted by app.py, behind its LocalOnly middleware (the Host
+check) like every other route.
 
 GET only, but for reverting a file (POST). File contents are more than the rest of the API
 shows, so these routes also refuse a request another site's page makes: an `Origin` other
@@ -71,6 +72,12 @@ def changes(orch: Orchestrator, agent_id: str, request: Request) -> dict[str, An
     """The changed files against the base branch with their line counts. `?since=` a snapshot,
     in a folder without Git: against that."""
     return orch.code_changes(agent_id, request.query_params.get("since") or None)
+
+
+@route("/api/agents/{agent_id}/code/commits")
+def commits(orch: Orchestrator, agent_id: str, request: Request) -> dict[str, Any]:
+    """The branch's commits since its base, with their files, and whether it is pushed."""
+    return orch.code_commits(agent_id)
 
 
 @route("/api/agents/{agent_id}/code/patch")

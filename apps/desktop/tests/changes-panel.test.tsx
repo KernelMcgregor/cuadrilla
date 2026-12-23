@@ -4,7 +4,15 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { asChangeList, byFolder, ChangesContext, totals, useReadChanges } from "../src/renderer/changes/changes";
+import {
+  asChangeList,
+  asCommitList,
+  branchLine,
+  byFolder,
+  ChangesContext,
+  totals,
+  useReadChanges,
+} from "../src/renderer/changes/changes";
 import { ChangesPanel } from "../src/renderer/changes/ChangesPanel";
 import { openChange } from "../src/renderer/changes/selection";
 import { FOLLOW_MS } from "../src/renderer/chat/ChatPanel";
@@ -60,6 +68,7 @@ function withoutGit(): LiveState {
 let files: object[];
 let list: object;
 let patches: Record<string, object>;
+let commits: object | Error;
 let replies: Record<string, object[]>;
 let call: ReturnType<typeof vi.fn>;
 
@@ -68,9 +77,14 @@ beforeEach(() => {
   list = { base: "main", requested_base: "main", base_fallback: false, truncated: false };
   patches = { "README.md": { patch: "" }, "src/login.ts": { patch: PATCH } };
   replies = {};
+  commits = { commits: [], total: 0, truncated: false, upstream: null, unpushed: null };
   call = vi.fn(async (method: string, path: string) => {
     if (method === "POST") return replies[path.split("/").at(-1)!].shift();
     if (path.endsWith("/code/changes")) return { ...list, files, total: files.length };
+    if (path.endsWith("/code/commits")) {
+      if (commits instanceof Error) throw commits;
+      return commits;
+    }
     const asked = new URL(path, "http://x").searchParams.get("path")!;
     return patches[asked];
   });
@@ -131,6 +145,28 @@ describe("the list", () => {
     expect(totals(asChangeList({ files: [] }))).toBeNull();
     expect(asChangeList({})).toBeNull();
   });
+
+  it("says how many commits the branch has, and whether they are pushed", () => {
+    const changes = asChangeList({ files: [file("a.ts")], total: 5 })!;
+    const branch = (fields: object) =>
+      asCommitList({ commits: [{ sha: "c0ffee", files: ["a.ts", 7] }], total: 3, ...fields });
+    expect(branch({})?.commits[0]).toEqual({
+      sha: "c0ffee",
+      author: "",
+      date: "",
+      subject: "",
+      files: ["a.ts"],
+    });
+    expect(branchLine(changes, branch({}))).toBe("5 files · 3 commits · not pushed");
+    expect(branchLine(changes, branch({ upstream: "origin/x", unpushed: 0 }))).toBe(
+      "5 files · 3 commits · pushed",
+    );
+    expect(branchLine(changes, branch({ upstream: "origin/x", unpushed: 1, total: 1 }))).toBe(
+      "5 files · 1 commit · 1 not pushed",
+    );
+    expect(branchLine(changes, null)).toBe("5 files");
+    expect(asCommitList({})).toBeNull();
+  });
 });
 
 describe("ChangesPanel", () => {
@@ -162,6 +198,9 @@ describe("ChangesPanel", () => {
       ["", "5", "+const b = 2;"],
       ["", "6", "+const c = 3;"],
     ]);
+    expect(listed.querySelector(".changes-branch")?.textContent).toBe(
+      "2 files · 0 commits · not pushed",
+    );
     // With Git there is nothing to apply, and a branch to undo with.
     expect(screen.queryByRole("button", { name: /Apply|Undo/ })).toBeNull();
   });
@@ -213,6 +252,21 @@ describe("ChangesPanel", () => {
     const hidden = lists().length;
     await act(() => vi.advanceTimersByTimeAsync(FOLLOW_MS * 2));
     expect(lists().length).toBe(hidden);
+  });
+
+  it("shows the list when the commits cannot be read, and does not ask without Git", async () => {
+    commits = new Error("git log: failed");
+    const { unmount } = open(inGit());
+    await screen.findByText(/2 files changed/);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(document.querySelector(".changes-branch")?.textContent).toBe("2 files");
+    unmount();
+
+    call.mockClear();
+    open(withoutGit());
+    await screen.findByText(/2 files changed/);
+    expect(call.mock.calls.some(([, path]) => String(path).endsWith("/commits"))).toBe(false);
+    expect(document.querySelector(".changes-branch")).toBeNull();
   });
 
   it("keeps the list when a later read fails, and says why", async () => {

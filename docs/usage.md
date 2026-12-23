@@ -976,10 +976,17 @@ convenient from scripts:
   refuse a request whose `Origin` or `Sec-Fetch-Site` names another site, GET included. For a copy
   of a folder without Git the changes are counted from the folder as it was copied; `changes` and
   `patch` take `?since=<snapshot id>` to count them from a snapshot.
+  `…/code/commits` lists the branch's commits since it left its base, newest first, each with
+  the files it changed, and whether the branch is pushed: `upstream` is the remote-tracking
+  branch it is compared with (its upstream, else the remote's branch of the same name) and
+  `unpushed` the commits not there, both `null` when there is none. It asks the remote nothing:
+  it goes by what was last fetched or pushed.
   `POST /api/agents/<id>/code/revert` with `{"path": "src/app.ts"}` puts one changed file of a
   repository's worktree back as its base has it, as an uncommitted change (the index is left
   alone): `{path, snapshot}`, where `snapshot` names what the file held before, kept in the
-  repository for about two weeks. The same request with `"to": <snapshot>` puts that back. A
+  repository for about two weeks. The same request with `"to": <snapshot>` puts that back. Each file
+  is reverted on its own: renames are not followed, so reverting a renamed file's new name
+  removes it, and its old name stays deleted until that one is reverted too. A
   folder without Git undoes a file of the chat's copy instead
   (`POST /api/projects/<name>/chats/<id>/undo`).
 
