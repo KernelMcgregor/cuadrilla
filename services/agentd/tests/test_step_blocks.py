@@ -21,7 +21,7 @@ from test_step_runner import (
 )
 
 from agentd import decisions, mcp_server, record, runner, step_runs, task_workflow
-from agentd.core import archive, inbox, launcher, step_check, steps
+from agentd.core import archive, folders, inbox, launcher, step_check, steps
 from agentd.errors import OrchestratorError
 from agentd.models import Agent, RunStatus
 from agentd.service import Orchestrator
@@ -673,6 +673,72 @@ def test_stopping_at_a_parallel_step_stops_those_beside_it(
     assert {row.status for row in rows[1:]} == {step_runs.STOPPED}
 
 
+@pytest.fixture
+def plain(orch: Orchestrator, tmp_path: Path) -> str:
+    """A project of a folder without Git."""
+    folder = tmp_path / "sales"
+    folder.mkdir()
+    (folder / "a.txt").write_text("one\n")
+    return orch.add_project(str(folder), "sales", "fake").name
+
+
+def copied(orch: Orchestrator, who: Agent) -> Path:
+    """The agent's copy, as its runner makes it."""
+    if not Path(who.cwd).exists():
+        folders.make_copy(orch.store, who, orch.project(who.project or ""))
+    return Path(who.cwd)
+
+
+def test_parallel_steps_without_git_start_from_and_join_the_chats_copy(
+    orch: Orchestrator, plain: str
+) -> None:
+    lead = start(orch, plain, fanned())
+    (copied(orch, orch.agent(lead)) / "base.py").write_text("x\n")
+    hand_over(orch, lead)
+    end_turn(orch)
+    api, web = agents(orch, lead)
+    assert api.owns_copy and web.owns_copy and api.base_ref == web.base_ref == lead
+    text = brief(orch, web.id)
+    assert "each in a copy of the folder of its own" in text and "no Git" in text
+
+    (copied(orch, api) / "api.py").write_text("x\n")
+    (copied(orch, web) / "web.py").write_text("x\n")
+    (Path(web.cwd) / "a.txt").write_text("web\n")
+    web_md(orch, lead)
+    end_turn(orch)  # nothing to commit: done as it is
+
+    assert current(orch, lead).step == "wrap"
+    root = Path(orch.agent(lead).cwd)
+    assert {"a.txt", "api.py", "base.py", "web.py"} <= {path.name for path in root.iterdir()}
+    assert (root / "a.txt").read_text() == "web\n"
+    assert not (Path(orch.project(plain).path) / "api.py").exists()  # applied by the owner
+    assert {api.id, web.id} <= set(orch.store.archived())
+
+
+def test_copies_that_conflict_wait_on_you_with_both_sides_marked_in_the_chats(
+    orch: Orchestrator, plain: str
+) -> None:
+    lead = start(orch, plain, fanned())
+    copied(orch, orch.agent(lead))
+    hand_over(orch, lead)
+    end_turn(orch)
+    api, web = agents(orch, lead)
+    (copied(orch, api) / "a.txt").write_text("api\n")
+    (copied(orch, web) / "a.txt").write_text("web\n")
+    web_md(orch, lead)
+    end_turn(orch)
+
+    asked = open_step_decision(orch, lead)
+    assert "`web` conflicts with the work before it in a.txt" in asked.question
+    root = Path(orch.agent(lead).cwd)
+    assert "<<<<<<<" in (root / "a.txt").read_text()
+
+    (root / "a.txt").write_text("both\n")
+    answer(orch, lead, steps.JOIN)
+    assert current(orch, lead).step == "wrap"
+    assert (root / "a.txt").read_text() == "both\n"
+
+
 def idle_for_days(orch: Orchestrator) -> None:
     """Every agent idle since long ago, its results received by its parent."""
     with orch.store.connection() as conn:
@@ -868,12 +934,6 @@ def test_a_chat_refuses_what_it_could_not_finish(
 def test_a_condition_without_wait_first_is_a_mistake() -> None:
     mistake = steps.workflows.check(fanned(until={"command": "true"}), "fanned")
     assert mistake is not None and mistake[0] == "steps.1.parallel.until"
-
-
-def test_parallel_steps_need_git() -> None:
-    workflow = steps.workflows.from_data(fanned())
-    assert steps.unsupported(workflow) is None
-    assert "this folder has none" in (steps.unsupported(workflow, with_git=False) or "")
 
 
 def test_rules_on_the_diff_need_git() -> None:

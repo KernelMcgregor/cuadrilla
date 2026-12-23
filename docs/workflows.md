@@ -825,6 +825,13 @@ output. It runs no agents of its own, so a chat refuses `sub_agents` there. Caps
 
 A loop's next round has new agents too, which start from the joined work.
 
+In a folder without Git, each step's agent works on a copy of the chat's copy instead, and there
+is nothing to commit: what its copy changed is its work. Joining brings each copy's changes into
+the chat's copy, in the order of the file, as a merge from what the copy started from. Two steps
+that changed the same lines leave both versions in the chat's copy, between conflict markers, and
+put the chat in Waiting on you with the files: keep what is right in the chat's copy, then choose
+**Join again**. The chat's snapshots hold the copy as it was before each join, so it can be undone.
+
 #### What a chat refuses
 
 When it starts, so that no run stops half-way:
@@ -833,8 +840,7 @@ When it starts, so that no run stops half-way:
 - a role that does not load, or a lead's role among a step's `sub_agents`;
 - parallel steps, or a loop or a branch with a rule, without `team: {worktrees: shared}`: they
   need the chat to have one worktree;
-- parallel steps, or rules on the diff, in a folder without Git, which has nothing to join them
-  with or to compare;
+- rules on the diff in a folder without Git, which has nothing to compare;
 - `fresh_context: false` in a loop with parallel steps, whose agents are new in each round;
 - an end with rules, or one that opens a pull request, without `team: {worktrees: shared}`: it
   delivers the chat's one worktree.
