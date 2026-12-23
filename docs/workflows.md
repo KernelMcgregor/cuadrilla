@@ -504,7 +504,8 @@ rules and its action run in a process of their own, as a loop's do, while the ch
   in the repository, moved on in the checkout that has it if one does. If the base moved on
   meanwhile, it merges and checks again, up to three times. A base that conflicts with the
   chat's branch waits on you: merge it by hand, then try the end again. A branch the base has
-  already is not merged twice.
+  already is not merged twice. When a rule fails after the base was merged in, the merge commit
+  stays on the chat's branch, and the next try starts from it.
 
 Merging also needs the project's permission (`allow_merge`), which is off by default, and never
 goes into a protected branch: one the project lists in `protected_branches`, or one the host
@@ -531,7 +532,8 @@ allow_merge: true                  # off unless set
 
 `base` is a branch's name and `checks` a list of commands; either one malformed fails with the
 file and the field. `checks_pass` reads `checks`. `protected_branches` is a list of branches,
-names or patterns where `*` matches any characters, and `allow_merge` is `true` or `false`;
+names or shell patterns (`*` matches any characters, `?` one, `[…]` one of a set), and
+`allow_merge` is `true` or `false`;
 either malformed fails a merge with the file and the field. A broken setting does not stop a
 lead from taking the file's `workflow`.
 
