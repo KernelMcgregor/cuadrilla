@@ -43,6 +43,13 @@ def no_marks(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(launcher, "launch", lambda store, run: None)
 
 
+@pytest.fixture(autouse=True)
+def own_ports(own_ports: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The second half of the worker's ports: the first may hold ports that the dev servers of
+    other tests just closed, which cannot be taken for a while (TIME_WAIT)."""
+    monkeypatch.setattr(chat_ports, "FIRST", chat_ports.FIRST + 200)
+
+
 @pytest.fixture
 def serve() -> Iterator[Serve]:
     started = []

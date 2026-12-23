@@ -50,9 +50,10 @@ def isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 def own_ports(monkeypatch: pytest.MonkeyPatch) -> None:
     """A part of the chats' ports for each test worker, so that two never take the same. Each
     has a home of its own, so each would give out the same first range: two dev servers then
-    start on one port, one of them ends, and its test gets the answer of the other (#457)."""
+    start on one port, one of them ends, and its test gets the answer of the other (#457).
+    400 ports each: the second half is for test_chat_ports.py."""
     worker = int(os.environ.get("PYTEST_XDIST_WORKER", "gw0").removeprefix("gw") or 0)
-    monkeypatch.setattr(chat_ports, "FIRST", 21000 + 200 * (worker % 50))
+    monkeypatch.setattr(chat_ports, "FIRST", 20000 + 400 * (worker % 30))
 
 
 @pytest.fixture(autouse=True)

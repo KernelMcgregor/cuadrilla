@@ -10,7 +10,8 @@ jobs:
       fail-fast: false
       matrix:
         tests: [before, after]
-    name: 50 runs ${{ matrix.tests }}
+        run: ['-n auto tests/test_devservers.py tests/test_chat_ports.py', '-n 12 tests/test_devservers.py']
+    name: 50 runs ${{ matrix.tests }} ${{ matrix.run }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -29,7 +30,7 @@ jobs:
       - run: |
           failed=0
           for i in $(seq 1 50); do
-            uv run pytest -q -n auto tests/test_devservers.py tests/test_chat_ports.py > out.txt 2>&1 \
+            uv run pytest -q ${{ matrix.run }} > out.txt 2>&1 \
               || { failed=$((failed+1)); echo "run $i"; grep -E "^(FAILED|ERROR)" out.txt; }
           done
           tail -1 out.txt
