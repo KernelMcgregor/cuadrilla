@@ -10,7 +10,8 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from agentd import cli, config, mcp_server, providers, roles
+from agentd import cli, config, mcp_server, providers, roles, runner
+from agentd.core import launcher
 from agentd.models import RunStatus
 from agentd.runner import RESULT_CHARS, render_prompt
 from agentd.service import Orchestrator, OrchestratorError
@@ -283,6 +284,22 @@ def test_mcp_spawn_of_a_lead_gets_no_schema(orch: Orchestrator, project: str) ->
     idle(orch, spawned["id"])
 
     assert run_schema(orch, spawned["run_id"]) is None
+
+
+def test_a_role_only_the_workflow_names_can_be_started_and_written_to(
+    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lead = orch.create_agent(project, role="lead", workflow="default")
+    monkeypatch.setattr(launcher, "launch", lambda store, run: None)
+    runner.task_roles(orch.store, lead, orch.project(project))
+    monkeypatch.setenv("ORCH_AGENT_ID", lead.id)
+
+    hard = mcp_server.spawn_agent("The hard slice.", role="hard-worker", worktree=False)
+    again = mcp_server.send_message(hard["id"], "Once more.")
+
+    assert hard["role"] == "hard-worker"
+    worker = orch.role_schema("worker", orch.project(project).path)
+    assert [orch.store.get_run(r["run_id"]).output_schema for r in (hard, again)] == [worker] * 2
 
 
 def test_mcp_send_message_applies_the_role_schema_unless_told_otherwise(

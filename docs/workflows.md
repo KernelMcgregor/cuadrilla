@@ -346,10 +346,11 @@ and the end's conditions to the YAML view until the visual editor (#418).
 
 ## Workflows with steps
 
-**Agent steps, gates, loops, parallel steps and branches run; the rest is still being built.** A
+**Agent steps, their sub-agents, gates, loops, parallel steps and branches run; the rest is still
+being built.** A
 file with `steps` loads, is checked as below and is listed and shown by `cuadrilla workflow`. A
 new chat runs it ([Running](#running)). A chat refuses, when it starts, a workflow with
-sub-agents, a read-only step or owned paths, a rule other than a loop's or a parallel block's
+sub-agents in a parallel step, a read-only step or owned paths, a rule other than a loop's or a parallel block's
 `command`, or an end other than `none` ("which a chat cannot run yet"); the M9 issues build them.
 It also refuses one that [could not finish](#what-a-chat-refuses). The rest of this section is the design they build
 ([ADR 0016](adr/0016-workflows-with-steps.md) has the reasons, spec item 24 the short form); the
@@ -392,7 +393,7 @@ file with `steps` needs an `end`; a file without them may not have one.
 | Block | What it does | Settings |
 | --- | --- | --- |
 | Agent step | One lead agent does one job in a new session. | `agent`: a `role`, `instructions` of its own, or both; `program` (`claude`, `codex`, `opencode`), `model` and `effort`; `tools`; `read_only`; `owns`, the only paths it may change. Beside `agent`: `output`, the file it hands over; `results`, the verdicts it may give; `caps`: `turns`, `minutes` and `cost_usd` |
-| Sub-agents | The step's agent fans out to workers. | `agent.sub_agents`: `from`: `roles` (only those in `roles`), `roles_and_own`, or `own`; `max_at_once`, 1 to 32; `worktrees`: `separate` or `shared` |
+| Sub-agents | The step's agent fans out to workers ([below](#sub-agents)). | `agent.sub_agents`: `from`: `roles` (only those in `roles`), `roles_and_own`, or `own`; `max_at_once`, 1 to 32; `worktrees`: `separate` or `shared` |
 | Gate | Waits for you. | `show`: a file of the task folder, or `diff`; `ask`: the question; at least one of them. `timeout`: `minutes`, and `then`: `approve` or `stop` |
 | Loop | Goes back and repeats until a check passes. | `back_to`, this step or an earlier one (this step when left out); `until`, conditions; `max_rounds`, 1 to 20, required; `fresh_context`, true by default |
 | Parallel | Runs agent steps side by side, then joins. | `steps`, 2 to 16 agent steps; `wait`: `all` (the default), or `first`, with `until`, the conditions the first must pass |
@@ -497,8 +498,8 @@ until it is merged there.
 A role is a Markdown file in `.agents/roles/`: frontmatter (name, description, program, model,
 tools, the files it may change), then its instructions. Files in `.claude/agents/` are read as
 roles too. Lookup is the repo, then you (`~/.agents/roles/`), then built-in. The format and the
-whole order: [configuration.md](configuration.md#roles). A sub-agent that a step's agent makes up
-gets written instructions, kept in the chat's record, and no more access than that agent has.
+whole order: [configuration.md](configuration.md#roles). A step's agent may also make agents that
+have no role file ([Sub-agents](#sub-agents)).
 
 ### Running
 
@@ -540,6 +541,36 @@ first, a retry, a second ask) show in the chat as cuadrilla's, not as yours.
 A message you send during a run goes to the current step's lead. At a gate or during parallel
 steps the lead has no step: it answers you, and the next step starts once its turn has ended. The
 chat's view of its steps and the list of a workflow's past runs come with #419.
+
+#### Sub-agents
+
+A step's lead starts agents as `team` allows. With `sub_agents`, the step says it instead, for as
+long as it runs:
+
+| `from` | What the lead may start |
+| --- | --- |
+| `roles` | the saved roles in `roles`, and nothing else |
+| `roles_and_own` | those, and agents it makes itself |
+| `own` | only agents it makes itself |
+
+- **`max_at_once`** counts the chat's agents with a turn queued or running. An idle agent that is
+  given more work counts again. Left out, `team.max_subagents` holds.
+- **`worktrees: shared`**: the agents work in the chat's one worktree, the first one that an agent
+  of the chat made. **`separate`**: each has a worktree and branch of its own. When `team` shares
+  one, they start from its last commit, and the step's lead merges the branches it keeps into it,
+  because the next steps see only that one. Before there is one, the first agent's becomes it.
+  Left out, `team.worktrees` holds.
+- A role in `roles` is a [saved role](#roles) or one of the workflow's `roles`. It may not lead:
+  such an agent would start agents that the step does not name.
+
+**An agent the lead makes** gets instructions that the lead writes with the `make_agent` tool,
+which only the lead of such a step has. They are kept in the chat, as a line that names the agent.
+The agent has what the lead has when it makes it, never more: its program, its tools and the rest
+of its loadout, its owned paths and its permission. It has none of the capabilities the lead lacks,
+and it starts no agents. So for agents that write files, give the step a role or `tools` that can:
+the built-in `lead` role, which a step without a `role` takes, has no `Edit` or `Write`. This
+stops accidents; it is no sandbox. A model for it comes from the workflow's `worker` role, unless
+the lead names one.
 
 #### At a gate
 
@@ -584,7 +615,7 @@ Each step has an agent of its own, on a branch and worktree that start from the 
 chat's worktree (before it has one, from the branch the chat started from). It is told what a
 step's lead is told, writes its `output` in the chat's task folder, gives its own result, and
 commits its work: a step that leaves changes uncommitted is asked once more, as for a missing
-output. It runs no agents of its own. Caps, the retry and Waiting on you apply to each step.
+output. It runs no agents of its own, so a chat refuses `sub_agents` there. Caps, the retry and Waiting on you apply to each step.
 
 - **`all`**: once every step is done, cuadrilla merges their branches into the chat's worktree, in
   the order of the file. Before the chat has a worktree, the first step's becomes the chat's. Two
@@ -601,6 +632,7 @@ A loop's next round has new agents too, which start from the joined work.
 When it starts, so that no run stops half-way:
 
 - a first step that is no agent step: the chat's first message goes to an agent;
+- a role that does not load, or a lead's role among a step's `sub_agents`;
 - parallel steps, or a loop with a `command`, without `team: {worktrees: shared}`: both need the
   chat to have one worktree;
 - parallel steps in a folder without Git, which has nothing to join them with;

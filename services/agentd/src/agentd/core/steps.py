@@ -32,8 +32,7 @@ the owner. The steps of a parallel block (`_drive_block`) are driven as any step
 agent of its own (core/step_parallel.py), and the block is done when their work has joined the
 chat's. Nothing moves on while the lead has a turn, since the next step seats it again.
 
-What #414 (sub-agents), #415 (rules, endings) and #470 (read-only steps, owned paths) bring is
-refused when a chat starts (`unsupported`), never met half-way through a run.
+What #415 (rules, endings) and #470 (read-only steps, owned paths) bring is refused when a chat starts (`unsupported`), never met half-way through a run.
 """
 
 from __future__ import annotations
@@ -87,8 +86,8 @@ def unsupported(workflow: workflows.Workflow, with_git: bool = True) -> str | No
         block = step.get("parallel")
         for inner in block["steps"] if block else [step]:
             agent = inner.get("agent") or {}
-            if "sub_agents" in agent:
-                return _not_yet(workflow, f"sub-agents (step '{inner['id']}')")
+            if block and "sub_agents" in agent:
+                return _not_yet(workflow, f"sub-agents in a parallel step ('{inner['id']}')")
             if "read_only" in agent or "owns" in agent:
                 what = f"a read-only step or owned paths (step '{inner['id']}')"
                 return _not_yet(workflow, what)
@@ -236,20 +235,37 @@ def write_role(store: Store, agent: Agent) -> bool:
 
 def check(workflow: workflows.Workflow, project_path: str | None, with_git: bool = True) -> None:
     """Refuse, before a chat starts, a workflow it cannot run: a block the runner does not have
-    yet (`unsupported`), or a step whose role does not load. Raises StepError."""
+    yet (`unsupported`), or a step with a role that does not load, its own or one its agent may
+    start; the latter may not lead, or it would start agents the step does not name. Raises
+    StepError."""
     if why := unsupported(workflow, with_git):
         raise StepError(why)
     for top in workflow.steps:
         for step in top["parallel"]["steps"] if "parallel" in top else [top]:
-            name = (step.get("agent") or {}).get("role")
-            if name is None or name in workflow.roles:
-                continue
-            try:
-                roles.load(name, project_path)
-            except (KeyError, roles.RoleFileError) as exc:
-                raise StepError(
-                    f"the workflow '{workflow.name}', step '{step['id']}': {exc.args[0]}"
-                ) from None
+            agent = step.get("agent") or {}
+            where = f"the workflow '{workflow.name}', step '{step['id']}'"
+            _loads(agent.get("role"), workflow, project_path, where)
+            for name in agent.get("sub_agents", {}).get("roles", []):
+                if _loads(name, workflow, project_path, where):
+                    raise StepError(
+                        f"{where}: its agent may not start '{name}', a lead, which would start"
+                        " agents of its own"
+                    )
+
+
+def _loads(
+    name: str | None, workflow: workflows.Workflow, project_path: str | None, where: str
+) -> bool:
+    """Whether the role `name` is a lead's. Raises StepError for one that does not load, unless
+    the workflow gives it (a worker then)."""
+    if name is None:
+        return False
+    try:
+        return roles.load(name, project_path).lead
+    except (KeyError, roles.RoleFileError) as exc:
+        if isinstance(exc, KeyError) and name in workflow.roles:
+            return False
+        raise StepError(f"{where}: {exc.args[0]}") from None
 
 
 # -- moving on ------------------------------------------------------------------------------

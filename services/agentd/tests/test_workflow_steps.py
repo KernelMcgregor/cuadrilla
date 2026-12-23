@@ -390,7 +390,7 @@ def test_a_chat_refuses_a_workflow_with_a_block_the_runner_does_not_have_yet(
 
     with pytest.raises(
         OrchestratorError,
-        match=r"'mine' has sub-agents \(step 'build'\), which a chat cannot run yet",
+        match=r"'mine' has a read-only step or owned paths .*, which a chat cannot run yet",
     ):
         orch.start_chat(project, "Build it", workflow="mine")
 

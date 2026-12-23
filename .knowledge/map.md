@@ -11,7 +11,8 @@ links. Paths are under `services/agentd/src/agentd/`; search for the symbol.
   `invocation` (`providers/claude.py`).
 - When it ends, `core/lifecycle.py` `run_ended` checks for compaction and parent notifications,
   then moves a chat's workflow with steps on (`core/steps.py` `drive`; parallel steps in
-  `core/step_parallel.py`, a loop's commands in a process of their own, `core/step_check.py`).
+  `core/step_parallel.py`, a loop's commands in a process of their own, `core/step_check.py`; which agents a step may
+  start, `step_team.py`, and those its lead makes, `core/made_agents.py`).
 - Run kinds: `message`, `notification`, `compact` (`models.py`).
 
 ## State

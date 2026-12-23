@@ -20,6 +20,7 @@ from . import (
     plans,
     providers,
     step_runs,
+    step_team,
 )
 from . import workflows as workflow_files
 from .core import (
@@ -250,6 +251,11 @@ class Orchestrator:
         """The results the agent's current step declares; [] when it leads none."""
         agent = self.store.get_agent(agent_id)
         return steps.results_of(self.store, agent) if agent else []
+
+    def makes_agents(self, agent_id: str) -> bool:
+        """Whether the agent leads a workflow's step that may make agents of its own."""
+        sub = step_team.current(self.store, agent_id)
+        return sub is not None and sub.own
 
     def ask_owner(
         self, agent_id: str, questions: Any, for_message: int | None = None
