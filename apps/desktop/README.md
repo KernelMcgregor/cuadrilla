@@ -991,18 +991,35 @@ without editing them by hand. It lists the workflows the lookup finds for the pr
 (or with no project, yours and the built-in ones), with where each comes from, and the files
 that could not be read.
 
+- **Visual:** the workflow's steps on a canvas ([React Flow](https://reactflow.dev/)), left to
+  right from New chat to the end, with each agent step's sub-agents and each parallel step's
+  agents below it. A workflow with steps opens here. The palette under the canvas adds an
+  agent step, a gate, parallel steps or a branch after the selected step. It also adds
+  sub-agents or a loop to the selected step, and the end when there is none. A workflow without
+  steps gets its first step and an end. Drawing from a step's right edge back to itself or to an
+  earlier step makes a loop (`loop.back_to`). Drawing from a branch forward adds a case. Every
+  other connection is refused as you draw, and the line under the canvas says why. Selecting a
+  loop or a case and pressing Delete, or its **Remove** button, takes it out. The inspector
+  beside the canvas edits the selected block's fields from the schema: conditions and a
+  branch's cases are one line of YAML, and a new id is taken by every reference to the step.
+  **Move earlier**, **Move later** and **Remove step** reorder and remove steps; removing one
+  drops the loops and cases that led to it. Each edit is written into the file's text, so the
+  YAML view shows it at once and the file's comments, order and flow style stay.
 - **Form:** a form generated from the workflow JSON Schema: a section per part of the file, a
   menu for each choice, numbers within their bounds, lists as comma-separated text, and the
   roles, which you add by name and remove (the lead stays). A field left at "(default)" stays
   out of the file.
-- **YAML:** the file's own text. Switching views converts through the service, which checks
-  the workflow as it does when a task loads it; YAML that doesn't parse stays in its view.
-- **Check** and **Save** show the first mistake at its field, or above the YAML. **Save to**
+- **YAML:** the file's own text. Switching to the Visual view reads it in the app; switching to
+  the form converts through the service. YAML that doesn't parse stays in its view.
+- The service checks the workflow as it does when a task loads it. It checks half a second after
+  each edit, and again on **Check** and **Save**. The first mistake shows at its field, above the
+  canvas or the YAML, and on the block it is in. **Save to**
   picks this repo's `.agents/workflows/` or your `~/.agents/workflows/`; a workflow saves over
   its own file there, and a new one or a copy is refused when its name is taken. A built-in
   workflow is never written: saving it writes a copy, which then comes first in the lookup.
 
-Edits in the form write the file anew, so its comments go; edit in the YAML view to keep them.
+Edits in the form write the file anew, so its comments go; edit in the Visual or YAML view to
+keep them.
 
 ## The preview
 

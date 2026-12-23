@@ -1,7 +1,10 @@
 // The Workflows panel: the workflows the lookup finds (a project's, the user's and the built-in
-// ones), and an editor with a form generated from the workflow JSON Schema and a raw YAML view.
-// agentd converts between the two and checks the workflow (`/api/workflows/check`) when the
-// view changes, on Check and before a save; the save goes to the repo's or the user's folder.
+// ones), and an editor with three views: Visual (a canvas of the steps, WorkflowCanvas.tsx), a
+// form generated from the workflow JSON Schema, and the raw YAML. The Visual and YAML views share
+// the file's text: a canvas edit is written into it with its comments kept (yamlDoc.ts), and the
+// text is read back when the canvas opens. agentd converts the form's data and checks the
+// workflow (`/api/workflows/check`) as you edit, when the view changes, on Check and before a
+// save; the save goes to the repo's or the user's folder.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -11,6 +14,7 @@ import { Segmented } from "../design/Segmented";
 import { useLiveState } from "../tasks/useLiveState";
 import { SchemaForm, type FieldError } from "./SchemaForm";
 import type { Schema } from "./schema";
+import { WorkflowCanvas } from "./WorkflowCanvas";
 import {
   asChecked,
   asWorkflowList,
@@ -21,13 +25,22 @@ import {
   type WorkflowList,
   type WorkflowRow,
 } from "./workflows";
+import { parse, patch } from "./yamlDoc";
 
-type View = "form" | "yaml";
+type View = "visual" | "form" | "yaml";
 
 const VIEWS = [
+  ["visual", "Visual"],
   ["form", "Form"],
   ["yaml", "YAML"],
 ] as const;
+
+/** How long the editor waits after an edit before agentd checks it. */
+const CHECK_AFTER_MS = 500;
+
+/** A workflow with steps opens on its canvas; one without, in the form. */
+const firstView = (row: WorkflowRow | null): View =>
+  row !== null && Array.isArray(row.data.steps) ? "visual" : "form";
 
 interface Draft {
   /** The workflow it started from; null for a new one. */
@@ -39,6 +52,8 @@ interface Draft {
   textFresh: boolean;
   /** Bumped when the draft is replaced, so the form starts over. */
   key: number;
+  /** Bumped by every edit, so agentd checks it. */
+  revision: number;
 }
 
 const message = (failure: unknown) =>
@@ -67,6 +82,9 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
   const [target, setTarget] = useState<Target>("user");
   const [busy, setBusy] = useState(false);
   const latest = useRef(0);
+  /** The pending check of an edit, and the ticket of the last one: only it may show its error. */
+  const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const checking = useRef(0);
 
   const read = useCallback(async (): Promise<WorkflowList | null> => {
     // Only the last read counts: the project settles once the live state comes.
@@ -107,6 +125,7 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
       dataFresh: true,
       textFresh: row !== null,
       key: Date.now(),
+      revision: 0,
     });
     setError(null);
     setFailure(null);
@@ -130,14 +149,14 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
     const row = list.workflows.find((each) => each.name === show.name);
     if (row === undefined) return;
     opened.current = show;
-    setView("form");
+    setView(firstView(row));
     open(row, list.targets);
   }, [show, list, listOf, project]);
 
   /** agentd's check of the draft as the current view holds it. */
   async function check(from: View, current: Draft): Promise<Checked | null> {
     try {
-      const body = from === "yaml" ? { text: current.text } : { data: current.data };
+      const body = from === "form" ? { data: current.data } : { text: current.text };
       const checked = asChecked(await call("POST", "/api/workflows/check", body));
       setFailure(null);
       return checked;
@@ -147,10 +166,51 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
     }
   }
 
+  /** An edit's check waits until the edits pause; a newer check or a view change drops it. */
+  useEffect(() => {
+    if (draft === null || draft.revision === 0) return;
+    const ticket = ++checking.current;
+    const current = draft;
+    const from = view;
+    pending.current = setTimeout(() => {
+      void check(from, current).then((checked) => {
+        if (checked !== null && ticket === checking.current) setError(checked.error);
+      });
+    }, CHECK_AFTER_MS);
+    return () => {
+      if (pending.current !== null) clearTimeout(pending.current);
+    };
+    // Only an edit starts a check; the rest of the draft and the view come with it.
+  }, [draft?.revision]);
+
+  function dropPendingCheck() {
+    checking.current += 1;
+    if (pending.current !== null) clearTimeout(pending.current);
+  }
+
+  const edited = (current: Draft, change: Partial<Draft>): Draft => ({
+    ...current,
+    ...change,
+    revision: current.revision + 1,
+  });
+
   async function switchTo(next: View) {
     if (draft === null || next === view) return;
     setNotice(null);
-    const stale = next === "yaml" ? !draft.textFresh : !draft.dataFresh;
+    dropPendingCheck();
+    if (next === "visual" && view === "yaml") {
+      // The canvas reads the text itself, so the file's comments stay with it.
+      const read = parse(draft.text);
+      if (read.data === null) {
+        setError({ field: "", message: read.error ?? "not a workflow" });
+        return;
+      }
+      setDraft({ ...draft, data: read.data, dataFresh: true, textFresh: true });
+      setView(next);
+      return;
+    }
+    const stale = next === "form" ? !draft.dataFresh : !draft.textFresh;
+    if (!stale && next === "form") setDraft({ ...draft, key: draft.key + 1 });
     if (stale) {
       const checked = await check(view, draft);
       if (checked === null) return;
@@ -170,6 +230,7 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
 
   async function checkNow() {
     if (draft === null) return;
+    dropPendingCheck();
     const checked = await check(view, draft);
     if (checked === null) return;
     setError(checked.error);
@@ -180,6 +241,7 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
     if (draft === null || list === null) return;
     setBusy(true);
     setNotice(null);
+    dropPendingCheck();
     try {
       const checked = await check(view, draft);
       if (checked === null) return;
@@ -189,8 +251,7 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
       const replace =
         original !== null && original.origin === target && original.name === checked.data.name;
       // The text when it is current, so an untouched form keeps the file's comments.
-      const body =
-        view === "yaml" || draft.textFresh ? { text: draft.text } : { data: draft.data };
+      const body = view !== "form" || draft.textFresh ? { text: draft.text } : { data: draft.data };
       const reply = (await call("POST", "/api/workflows/save", {
         project: project || null,
         to: target,
@@ -247,7 +308,7 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
                       aria-pressed={selected === row.name}
                       title={row.description}
                       onClick={() => {
-                        setView("form");
+                        setView(firstView(row));
                         open(row, targets);
                       }}
                     >
@@ -303,26 +364,46 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
                 {failure}
               </p>
             )}
-            {error !== null && (view === "yaml" || error.field === "") && (
+            {error !== null && (view !== "form" || error.field === "") && (
               <p className="error" role="alert">
                 {error.field ? `${error.field}: ${error.message}` : error.message}
               </p>
             )}
-            {view === "form" ? (
+            {view === "visual" ? (
+              schema === null ? (
+                <p className="placeholder">Reading the schema…</p>
+              ) : (
+                <WorkflowCanvas
+                  schema={schema}
+                  data={draft.data}
+                  error={error}
+                  onChange={(data) =>
+                    setDraft(
+                      edited(draft, {
+                        data,
+                        text: patch(draft.text, data),
+                        dataFresh: true,
+                        textFresh: true,
+                      }),
+                    )
+                  }
+                />
+              )
+            ) : view === "form" ? (
               schema === null ? (
                 <p className="placeholder">Reading the schema…</p>
               ) : (
                 <>
                   <p className="hint">
                     A save after edits in the form writes the file anew, without its comments;
-                    edit in the YAML view to keep them.
+                    edit in the Visual or YAML view to keep them.
                   </p>
                   <SchemaForm
                     key={draft.key}
                     schema={schema}
                     value={draft.data}
                     error={error}
-                    onChange={(data) => setDraft({ ...draft, data, textFresh: false })}
+                    onChange={(data) => setDraft(edited(draft, { data, textFresh: false }))}
                   />
                 </>
               )
@@ -333,7 +414,7 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
                 spellCheck={false}
                 value={draft.text}
                 onChange={(event) =>
-                  setDraft({ ...draft, text: event.target.value, dataFresh: false })
+                  setDraft(edited(draft, { text: event.target.value, dataFresh: false }))
                 }
               />
             )}

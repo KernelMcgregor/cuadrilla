@@ -339,10 +339,13 @@ failed to load with the reason. `show` resolves one workflow, validates it and p
 workflow with steps one step a line and then its end. `-p` looks in the project's
 `.agents/workflows/` first. See [usage.md](usage.md#workflows).
 
-The desktop app edits workflows too, in a form generated from the JSON Schema or as YAML, and
-saves them to the repo's or your `.agents/workflows/`; a built-in one is saved as a copy
-([the Workflows panel](../apps/desktop/README.md#the-workflows-panel)). The form leaves `steps`
-and the end's conditions to the YAML view until the visual editor (#418).
+The desktop app edits workflows too. It has three views: a canvas of the steps with a palette
+and an inspector, a form generated from the JSON Schema, and the YAML. It saves them to the
+repo's or your `.agents/workflows/`, and a built-in one is saved as a copy
+([the Workflows panel](../apps/desktop/README.md#the-workflows-panel)). The canvas and the YAML
+stay in step, and an edit on the canvas keeps the file's comments. The canvas refuses wiring the
+format can't hold: a loop goes back, to its own step or an earlier one, and a branch goes
+forward. The form leaves `steps` and the end's conditions to the other two views.
 
 ## Workflows with steps
 
