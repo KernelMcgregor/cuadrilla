@@ -513,6 +513,10 @@ against its base branch. The tab says how many lines were added and removed.
 - **On the right**, the diff of the file you pick, with the line numbers before and after.
   **Show in Changes** on an edit card in the Chat tab picks its file.
 - **Changes of** picks the agent, in a chat whose workers have a worktree each.
+- **Ask for a change** sends the agent whose worktree the file is in what you want changed in
+  it. A line's number opens a comment on that line, sent to the same agent with the lines of
+  the diff up to it. Both are ordinary messages (`POST /api/agents/<id>/messages`): an agent
+  that is working reads them after its turn.
 
 A chat has no changes to show until one of its agents needs a branch. The changes come from the
 service's code view (`GET /api/agents/<id>/code/changes` and `code/patch`), of the agent whose
