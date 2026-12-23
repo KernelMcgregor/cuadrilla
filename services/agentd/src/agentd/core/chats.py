@@ -32,6 +32,7 @@ from .. import (
     settings,
     step_runs,
     task_workflow,
+    workflow_picks,
     workflows,
 )
 from ..errors import NeedsConfirmation, OrchestratorError
@@ -116,6 +117,9 @@ class _Reader:
     def __init__(self, orch: Facade, project: Project) -> None:
         self.store = orch.store
         self.project = project
+        # Before the agents: a pick that ends in between then shows the workflow recorded on its
+        # lead, not `default`.
+        self.unpicked = {pick.chat_id for pick in workflow_picks.unstarted(self.store)}
         self.agents = self.store.list_agents(project.name)
         self.archived = self.store.archived(project.name)
         self.activity = self.store.last_activity()
@@ -164,6 +168,7 @@ class _Reader:
         host = self._host(lead, team)
         given = self.is_set(lead)
         done = {"at": given.marked_at, "how": given.how}
+        picking = lead.workflow is None and lead.id in self.unpicked  # on Auto
         return {
             "id": lead.id,
             "title": lead.title or lead.name,
@@ -176,8 +181,8 @@ class _Reader:
                 "provider": lead.provider,
                 "status": AgentRuns.read(self.store, lead.id).state()[0],
             },
-            "workflow": lead.workflow or task_workflow.DEFAULT,
-            "plans": self._plans(lead),
+            "workflow": None if picking else lead.workflow or task_workflow.DEFAULT,
+            "plans": not picking and self._plans(lead),
             "branch": (host.branch or None) if host else None,
             "worktree": host.cwd if host else None,
             "worktree_agent": host.id if host else None,
@@ -253,6 +258,7 @@ def chat_list(
     `marked_done`: {at, how} once the owner (`manual`) or the idle rule (`auto`) marked it
     done, also while its agents still finish, else null. `lead.status` tells how the lead's
     last turn ended.
+    `workflow` is null while the lead of a chat on Auto picks it (core/auto_pick.py).
     `plans`: its workflow has a plan gate. `branch`, `worktree` and `worktree_agent` (whose it is,
     maybe archived) are null while the chat has none; `copy` (folders.view), in a folder without
     Git, is what `worktree` is then. `ports`

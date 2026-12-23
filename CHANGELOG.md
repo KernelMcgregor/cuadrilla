@@ -906,6 +906,8 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Fixed
 
+- A chat on Auto whose lead is still picking its workflow no longer shows `default`: the app
+  shows **Auto (picking)**, and the chat list of the API gives `"workflow": null`.
 - A chat with steps on a program other than Claude keeps the model and effort you chose where
   the workflow's roles name Claude's.
 - The Inbox shows when a decision was asked in your local time, not in UTC.

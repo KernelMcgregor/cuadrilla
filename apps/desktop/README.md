@@ -432,6 +432,8 @@ checklists from the service (`GET /api/projects/<name>/chats/<id>/record` and `â
   or edit that has not ended, else the step of its checklist in progress.
 - **Showing:** Everyone, or one agent's own conversation: its turns and the messages it sent and
   got. Picking a worker in the sidebar opens its chat showing it.
+- **Auto (picking)**, in the header and in Progress, while the lead of a chat on Auto has yet to
+  pick its workflow ([workflows.md](../../docs/workflows.md#auto)).
 - **Progress**, on the right: the chat's workflow, then a card per agent with its model, a
   progress bar, its status and its checklist. Done steps are struck through; a finished
   agent's card folds.

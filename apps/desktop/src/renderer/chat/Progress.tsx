@@ -10,7 +10,7 @@ import { Badge, type Tone } from "../design/Badge";
 import type { AgentView } from "../tasks/state";
 import type { WorkflowRun } from "../workflows/runs";
 import { useFold } from "./Lines";
-import type { Checklist, ChatSummary, Step } from "./record";
+import { PICKING, type Checklist, type ChatSummary, type Step } from "./record";
 import { StepStrip } from "./StepStrip";
 
 export const FINISHED = new Set(["done", "failed", "stopped", "skipped"]);
@@ -34,7 +34,7 @@ export function Progress({
       <h3>Progress</h3>
       <Announce label="Steps done" text={ticked} />
       <p className="workflow">
-        Workflow <strong>{run?.workflow ?? chat.workflow}</strong>
+        Workflow <strong>{run?.workflow ?? chat.workflow ?? PICKING}</strong>
       </p>
       {run && run.steps.length > 0 && <StepStrip run={run} list />}
       {checklists.length === 0 ? (

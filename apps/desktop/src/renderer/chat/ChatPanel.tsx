@@ -32,6 +32,7 @@ import {
   lines,
   liveLines,
   mergePage,
+  PICKING,
   prependPage,
   type ChatSummary,
   type Checklist,
@@ -277,6 +278,7 @@ function Conversation({
         <header>
           <h3>{chat.title}</h3>
           <Badge tone={tone}>{label}</Badge>
+          {run === null && chat.workflow === null && <Badge>{PICKING}</Badge>}
           <label className="showing">
             Showing
             <select

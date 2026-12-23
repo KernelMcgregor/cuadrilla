@@ -1248,7 +1248,8 @@ When that turn has ended, the chat records the workflow, notes `Auto picked <nam
 its first step starts in a new session with your first message, as in a chat that named the
 workflow. A turn that picked nothing, or a workflow that can no longer run by then, runs
 `default`, and the note says why. A message you send while the lead picks waits for the pick,
-and a pick turn you stop leaves the chat picking: your next message picks too.
+and a pick turn you stop leaves the chat picking: your next message picks too. Until the picked
+workflow starts, the app shows the chat's workflow as **Auto (picking)**.
 
 ### Fable
 

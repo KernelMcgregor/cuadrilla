@@ -64,8 +64,12 @@ export interface ChatSummary {
   title: string;
   /** working, waiting, in_review or done. */
   state: string;
-  workflow: string;
+  /** Null while the lead of a chat on Auto picks it. */
+  workflow: string | null;
 }
+
+/** What stands for the workflow of a chat on Auto until its lead has picked one. */
+export const PICKING = "Auto (picking)";
 
 const list = <T,>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : []);
 const isObject = (value: unknown): value is Record<string, unknown> =>

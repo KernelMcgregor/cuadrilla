@@ -106,16 +106,19 @@ let call: ReturnType<typeof vi.fn>;
 let record: { entries: RecordEntry[]; more: boolean };
 /** The chat's run view; undefined: an older agentd, which has no such route. */
 let steps: unknown;
+/** The chat's workflow in the chat list; null: its lead is still picking it. */
+let workflow: string | null;
 let pushState: (state: unknown) => void;
 
 beforeEach(() => {
   record = { entries: structuredClone(RECORD), more: false };
   steps = undefined;
+  workflow = "default";
   call = vi.fn(async (method: string, path: string) => {
     if (method === "POST") return {};
     if (path === "/api/projects/my-app/chats") {
       return {
-        chats: [{ id: "lead-1a2b", title: "Fix the login", state: "working", workflow: "default" }],
+        chats: [{ id: "lead-1a2b", title: "Fix the login", state: "working", workflow }],
       };
     }
     if (path.startsWith("/api/projects/my-app/chats?")) return { chats: [] };
@@ -459,6 +462,20 @@ describe("the chat's workflow steps", () => {
     within(list)
       .getAllByRole("listitem")
       .map((li) => [li.querySelector(".name")?.textContent, li.dataset.state, li.getAttribute("aria-current")]);
+
+  it("says that a chat on Auto is picking its workflow, until it has one", async () => {
+    workflow = null;
+    const log = await open();
+    const header = log.closest(".chat")?.querySelector("header") as HTMLElement;
+    const progress = screen.getByRole("complementary", { name: "Progress" });
+    expect(within(header).getByText("Auto (picking)")).toBeTruthy();
+    expect(within(progress).getByText("Auto (picking)")).toBeTruthy();
+
+    workflow = "solo";
+    act(() => pushState(structuredClone(STATE)));
+    expect(await within(progress).findByText("solo")).toBeTruthy();
+    expect(screen.queryByText("Auto (picking)")).toBeNull();
+  });
 
   it("shows where the chat is in its workflow, over the conversation and in Progress", async () => {
     steps = { run: workflowRun() };
