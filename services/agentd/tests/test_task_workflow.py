@@ -103,7 +103,8 @@ def test_a_saved_role_keeps_its_limits_in_a_task(tmp_path: Path) -> None:
     saved.parent.mkdir(parents=True)
     saved.write_text(
         "---\ndescription: |\n  UI ---\n  lead: true\n"
-        "tools: [Read, Edit]\nowns: [packages/ui]\nmcp: inherit\n---\nBuild the UI.\n"
+        "tools: [Read, Edit]\nowns: [packages/ui]\nmcp: inherit\n"
+        "setting_sources: [user, project]\ncodex_user_config: true\n---\nBuild the UI.\n"
     )
     workflow = workflows.Workflow("w", "d", roles={"frontend": {"model": "sonnet"}})
 
@@ -119,12 +120,13 @@ def test_a_saved_role_keeps_its_limits_in_a_task(tmp_path: Path) -> None:
 def test_an_owners_role_keeps_its_grants_in_a_task(tmp_path: Path) -> None:
     saved = config.agents_home() / "roles" / "mine.md"
     saved.parent.mkdir(parents=True)
-    saved.write_text("---\nmcp: inherit\n---\nMine.\n")
+    saved.write_text("---\nmcp: inherit\nsetting_sources: user\n---\nMine.\n")
     workflow = workflows.Workflow("w", "d", roles={"mine": {}})
 
     task_workflow.generate(workflow, tmp_path / "roles", None)
 
-    assert roles.load("mine", None, tmp_path / "roles").loadout == {"mcp": "inherit"}
+    kept = roles.load("mine", None, tmp_path / "roles").loadout
+    assert kept == {"mcp": "inherit", "setting_sources": "user"}
 
 
 def test_a_role_file_already_there_is_kept(tmp_path: Path) -> None:

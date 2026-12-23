@@ -13,9 +13,11 @@ every request. Keys, in a role's frontmatter or a loadout.toml table:
                      see resolve()
   setting_sources    Claude setting sources (`--setting-sources`); `project,local` drops the
                      user level (user plugins, skills, commands, hooks) but keeps the
-                     project's CLAUDE.md and .claude/; `user,project,local` = inherit
+                     project's CLAUDE.md and .claude/; `user,project,local` = inherit.
+                     A list with `user` is ignored from a project's own files (resolve())
   slash_commands     `false` disables every skill and slash command (`--disable-slash-commands`)
-  codex_user_config  `false` = Codex ignores $CODEX_HOME/config.toml (`--ignore-user-config`)
+  codex_user_config  `false` = Codex ignores $CODEX_HOME/config.toml (`--ignore-user-config`);
+                     only `false` counts from a project's own files (resolve())
   opencode_user_config
                      `true` = OpenCode keeps the user's global configuration
                      ($XDG_CONFIG_HOME/opencode: providers and models, plugins, skills, the
@@ -43,7 +45,8 @@ Resolved per key, first hit wins:
 
 Dropping the `user` setting source drops all of ~/.claude/settings.json (env, apiKeyHelper,
 model, ...), and `codex_user_config = false` drops model_provider and profiles too; users
-who rely on those set `setting_sources = "user,project,local"` / `codex_user_config = true`.
+who rely on those set `setting_sources = "user,project,local"` / `codex_user_config = true`
+in $ORCH_HOME/loadout.toml.
 """
 
 from __future__ import annotations
@@ -188,17 +191,29 @@ def load_file(path: Path) -> dict[str, dict[str, Any]]:
     return data
 
 
-# What a project's own files cannot grant: (key, value as written) -> what it would give.
+# What a project's own files cannot grant: (key, value as written) -> what it would give. For
+# `setting_sources`, a list, the value is any of its items. `memory` is not here: it loads
+# nothing of the user's, and gives less than the `tools` a project may set.
 GRANTS = {
     ("mcp", "inherit"): "more MCP servers",
+    ("setting_sources", "user"): (
+        "the user's own Claude Code setup (settings, plugins, skills, commands, hooks)"
+    ),
+    ("codex_user_config", "true"): "the user's Codex configuration",
     ("opencode_user_config", "true"): "the user's global opencode configuration",
 }
 
 
+def _as_written(value: Any) -> str:
+    items = value if isinstance(value, list) else [value]
+    return ", ".join(str(item).strip().lower() for item in items)
+
+
 def grant_of(key: str, value: Any) -> str | None:
     """What this value would give an agent that a project's own files cannot; None: nothing."""
-    written = str(value).strip().lower() if isinstance(value, bool | str) else ""
-    return GRANTS.get((key, written))
+    text = _as_written(value)
+    items = [item.strip() for item in text.split(",")] if key == "setting_sources" else [text]
+    return next((GRANTS[key, item] for item in items if (key, item) in GRANTS), None)
 
 
 def _ignored(
@@ -210,8 +225,8 @@ def _ignored(
         return False
     if warn:
         warn(
-            f"{where}: ignoring `{key} = {str(value).strip().lower()}`: a project's own files cannot give its "
-            f"agents {grant}; set it in {config.home() / FILENAME}"
+            f"{where}: ignoring `{key} = {_as_written(value)}`: a project's own files cannot"
+            f" give its agents {grant}; set it in {config.home() / FILENAME}"
         )
     return True
 
@@ -264,9 +279,8 @@ def resolve(
             layers.append((f"{path} [{name}]", tables.get(name, {})))
     layers.append((f"{role.source} (frontmatter)", role.loadout))
     layers.append(("fallback", FALLBACK))
-    # A repository grants nothing: `mcp = inherit` and `opencode_user_config = true` from
-    # its own files (the project's loadout.toml, a role file of its own) are
-    # skipped as if the key were absent.
+    # A repository grants nothing: a GRANTS value from its own files (the project's
+    # loadout.toml, a role file of its own) is skipped as if the key were absent.
     project_layers = {0, 1} if project_path and not role.made else set()
     if role.from_project:
         project_layers.add(len(layers) - 2)

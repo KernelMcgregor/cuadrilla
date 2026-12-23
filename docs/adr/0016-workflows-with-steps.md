@@ -131,7 +131,10 @@ Settled in #411:
   role runs agents, and a project would lose its lead.
 - A tool limited to some calls, which a role cannot express, is left out, not widened. `mcp =
   inherit` and `opencode_user_config = true` in a repository's role file are ignored, in a task's
-  copy of it too, as they were for `.orch/roles/`.
+  copy of it too, as they were for `.orch/roles/`. Since #460, so are `setting_sources` with
+  `user` in it and `codex_user_config = true`, from a repository's `loadout.toml` too: they load
+  your user-level setup. `memory` and `lead` stay allowed: neither loads anything of yours, and a
+  project's own `lead` needs the latter.
 
 Settled in #415 (the rules, #504):
 

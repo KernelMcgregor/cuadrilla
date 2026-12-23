@@ -350,9 +350,9 @@ If you rely on `~/.claude/settings.json` or on Codex's
 |---|---|---|
 | `tools` | comma-separated built-in tools; `default` = the CLI's default set; `none` = no built-in tools. MCP tools are not affected. An agent on Claude Code also gets the task tools its [checklist](providers.md#checklists) comes from, unless it is `none`. | `--tools` |
 | `mcp` | `strict` = only the `orch` server (lead roles) and the [MCP servers added in cuadrilla](mcp.md) that are on for the turn; `inherit` = also user, project, plugin and claude.ai connector servers (not from a project's own files, see [below](#overrides-loadouttoml)) | `--strict-mcp-config` |
-| `setting_sources` | `project,local` = without the user level (user plugins, skills, commands, hooks), keeping the project's `CLAUDE.md` and `.claude/`; `user,project,local` = everything | `--setting-sources` |
+| `setting_sources` | `project,local` = without the user level (user plugins, skills, commands, hooks), keeping the project's `CLAUDE.md` and `.claude/`; `user,project,local` = everything. A list with `user` does not count from a project's own files, see [below](#overrides-loadouttoml) | `--setting-sources` |
 | `slash_commands` | `false` = no skills or slash commands at all, the project's included | `--disable-slash-commands` |
-| `codex_user_config` | `false` = Codex does not read `$CODEX_HOME/config.toml` (the login is kept) | `--ignore-user-config` |
+| `codex_user_config` | `false` = Codex does not read `$CODEX_HOME/config.toml` (the login is kept); `true` = it does. Only `false` counts from a project's own files, see [below](#overrides-loadouttoml) | `--ignore-user-config` |
 | `opencode_user_config` | `true` (default) = OpenCode keeps your global opencode config, whatever `setting_sources` says; `false` = `setting_sources` decides ([OpenCode](#opencode)). Only `false` counts from a project's own files | none (OpenCode's configuration) |
 | `memory` | `true` = also `Write` and `Edit`, but only into the session's own memory directory (`~/.claude/projects/<project>/memory/`), and on a planning turn into its plan file ([plans.md](plans.md#submitting)) | `--settings` (a PreToolUse hook) |
 | `tool_search` | `auto`, `always` or `never`: when Claude Code loads MCP tools on demand ([Tool search](#tool-search)) | `ToolSearch` in `--tools` |
@@ -435,15 +435,24 @@ A malformed file or value makes the turn fail with the file and the error named.
 an unknown role (for example a misspelt `[wroker]`) is ignored and reported as an `info`
 event.
 
-**`mcp = "inherit"` is honoured only from your own files**: `~/.orchestrator/loadout.toml`,
-a role file in your home and the packaged roles. It gives an agent every MCP
-server Claude Code would load, with your credentials: your own servers, plugin servers,
-claude.ai connectors and the servers of the repository's `.mcp.json`. A repository must not
-be able to grant that to itself, so from the project's `.orch/loadout.toml` (`[<role>]` and
-`[default]`) and from any role file in the project the value is skipped, as if the
-key were not there, and the next level decides. The turn's log gets an `info` event naming
-the file. `mcp = "strict"` from a project's files still applies. The same holds for
-`opencode_user_config = true` ([OpenCode](#opencode)).
+**Some values are honoured only from your own files**: `~/.orchestrator/loadout.toml`,
+a role file in your home and the packaged roles. They load your own setup into an agent, which
+a repository must not be able to grant to itself:
+
+| value | what it gives an agent |
+|---|---|
+| `mcp = "inherit"` | every MCP server Claude Code would load, with your credentials: your own servers, plugin servers, claude.ai connectors and the servers of the repository's `.mcp.json` |
+| `setting_sources` with `user` in it | your `~/.claude/settings.json`, plugins, skills, commands and hooks |
+| `codex_user_config = true` | your `~/.codex/config.toml` |
+| `opencode_user_config = true` | your global opencode config ([OpenCode](#opencode)) |
+
+From the project's `.orch/loadout.toml` (`[<role>]` and `[default]`) and from any role file in
+the project, such a value is skipped whole, as if the key were not there, and the next level
+decides. The turn's log gets an `info` event naming the file. Values that leave your setup out,
+such as `mcp = "strict"` or `setting_sources = "project"`, still apply from there.
+
+A project may set `memory = true`, which only lets an agent write to that project's own memory
+folder, and `lead: true` in a role file, which gives the role the `orch` tools.
 
 **Authentication and model settings.** Dropping the `user` setting source drops all of
 `~/.claude/settings.json`, not only plugins: also `env` (for example Bedrock, Vertex or proxy
@@ -460,20 +469,21 @@ codex_user_config = true                 # Codex: ~/.codex/config.toml applies a
 
 A model can also be set with `cuadrilla config set` instead.
 
-**User-level plugins and skills.** A project that needs them turns the three layers back on;
-`tools` is set per role, so `Skill` must be added to every role that uses skills. The MCP
-servers of plugins, your user level and connectors can only be turned on in your home's file:
+**User-level plugins and skills.** Your user level, and the MCP servers of plugins, your user
+level and connectors, can only be turned on in your home's file, for every project. A project
+then turns on slash commands and skills; `tools` is set per role, so `Skill` must be added to
+every role that uses skills:
 
 ```toml
 # ~/.orchestrator/loadout.toml
 [default]
+setting_sources = "user,project,local"   # user plugins, skills, commands
 mcp = "inherit"                          # plugin, user and connector MCP servers
 ```
 
 ```toml
 # <project>/.orch/loadout.toml
 [default]
-setting_sources = "user,project,local"   # user plugins, skills, commands
 slash_commands = true
 
 [worker]

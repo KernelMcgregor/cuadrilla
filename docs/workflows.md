@@ -1318,8 +1318,10 @@ checked first, and nothing is written when it is not valid.
 - The built-in roles are not copied, since every project has them. Neither is a
   [vendored one](configuration.md#vendored-agents), whose set says where it came from: vendor the
   set there. A role that no file has is named.
-- A role loses `mcp: inherit` and `opencode_user_config: true` on the way: a repository's role
-  [grants neither](configuration.md#overrides-loadouttoml), and would gain them in your own folder.
+- A role loses `mcp: inherit`, `setting_sources` with `user` in it, `codex_user_config: true` and
+  `opencode_user_config: true` on the way: a repository's role
+  [grants none of them](configuration.md#overrides-loadouttoml), and would gain them in your own
+  folder.
 - Read what you import before you run it. A workflow's commands and a role's instructions run as
   you.
 
