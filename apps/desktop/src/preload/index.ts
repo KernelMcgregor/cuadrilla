@@ -19,6 +19,7 @@ import type { DictationSetup, Engine } from "../main/dictation";
 import type { PickedElement } from "../main/elementPick";
 import type { FileList } from "../main/files";
 import type { PullsResult } from "../main/forge";
+import type { PullChatResult } from "../main/pullChat";
 import type { SyncStatus } from "../main/pullSync";
 import type { CheckLogResult, PostResult, PullViewResult } from "../main/pullView";
 import type { Folder, OpenResult } from "../main/folders";
@@ -182,6 +183,9 @@ const api = {
     /** Fetch the pull request's head and start the read-only review team on it. */
     startReview: (project: string, number: number): Promise<StartReviewResult> =>
       ipcRenderer.invoke("git:startReview", project, number),
+    /** Fetch the pull request's head into a local branch, for a chat to start from. */
+    openPull: (project: string, number: number): Promise<PullChatResult> =>
+      ipcRenderer.invoke("git:openPull", project, number),
     /** The draft review of the agent's review task, once its lead has answered. */
     reviewDraft: (agentId: string): Promise<ReviewDraftResult> =>
       ipcRenderer.invoke("git:reviewDraft", agentId),

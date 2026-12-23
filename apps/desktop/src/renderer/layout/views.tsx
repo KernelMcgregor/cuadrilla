@@ -44,12 +44,14 @@ export interface Opened {
 export interface ViewActions {
   /** Opens New chat in the Chats view, from the issue. */
   startChat(issue: ListedIssue, workflow: string | null): void;
+  /** Opens New chat in the Chats view, starting from the branch. */
+  startChatOn(branch: string): void;
   /** Opens Settings at a section. */
   openSettings(section: SectionTitle): void;
 }
 
 export const TOOLS: Record<ToolId, (opened: Opened, actions: ViewActions) => ReactNode> = {
-  source: () => <SourcePanel />,
+  source: (_opened, { startChatOn }) => <SourcePanel onStartChat={startChatOn} />,
   issues: (_opened, { startChat }) => <IssuesPanel onStartChat={startChat} />,
   memory: ({ memory }) => <MemoryView show={memory} />,
   workflows: ({ workflow }) => <WorkflowsPanel show={workflow} />,
