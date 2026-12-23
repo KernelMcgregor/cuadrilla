@@ -112,14 +112,17 @@ def workflow_runs(orch: Orchestrator, request: Request, body: dict[str, Any]) ->
 
 @route("/api/projects/{name}/chats", post=True)
 def start(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
-    """`message`, and optionally `workflow`, `provider`, `model`, `effort` and `branch` (to start
-    from): {chat, run_id, note}."""
+    """`message`, and optionally `workflow`, `provider`, `model`, `effort`, `branch` (to start
+    from) and `trial` (true: the workflow editor's try of `workflow`): {chat, run_id, note}."""
     message = _text(body, "message")
     if message is None:
         raise OrchestratorError("'message' is required")
+    trial = body.get("trial", False)
+    if not isinstance(trial, bool):
+        raise OrchestratorError("'trial' is true or false")
     keys = ("workflow", "provider", "model", "effort", "branch")
     options = {key: _text(body, key) for key in keys}
-    return orch.start_chat(request.path_params["name"], message, **options)
+    return orch.start_chat(request.path_params["name"], message, trial=trial, **options)
 
 
 @route("/api/projects/{name}/chats/{chat_id}/rename", post=True)

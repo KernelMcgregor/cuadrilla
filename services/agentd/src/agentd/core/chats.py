@@ -76,6 +76,7 @@ STOP_PASSES = 3  # a stopped agent's parent may be woken by it, and is stopped i
 AUTO_DONE_EVERY = 300.0
 AUTO_DONE_BUDGET = 5.0  # seconds; the chats not checked by then are checked next time
 TITLE_CHARS = 60  # of a title made from a message
+TRIAL_TITLE = "Trial: "  # before the title of a chat that tries a workflow
 TITLE_LIMIT = 200  # of one the owner gives
 
 
@@ -351,12 +352,15 @@ def start_chat(
     model: str | None = None,
     effort: str | None = None,
     branch: str | None = None,
+    trial: bool = False,
 ) -> dict[str, Any]:
     """Start a chat from its first message: a lead without a worktree, in a folder without Git
     with a copy of it (see the module), with
     the project's defaults for what is not given, titled from the message. `branch`: the
-    local branch its worktrees start from, else the project's base branch. Returns {chat,
-    run_id, note}; `note`: what choosing the provider had to tell, else null."""
+    local branch its worktrees start from, else the project's base branch. `trial`: the
+    workflow editor's try of `workflow`, one with steps, on an issue: titled `Trial: …`, and
+    its end checks the rules and delivers nothing (core/step_end.py). Returns {chat, run_id,
+    note}; `note`: what choosing the provider had to tell, else null."""
     project = orch.project(project_name)
     # Without Git, create_agent refuses any branch as the base of the lead's copy.
     if (
@@ -365,7 +369,9 @@ def start_chat(
         and not (git.valid_branch(branch) and git.branch_exists(project.path, branch))
     ):
         raise OrchestratorError(f"{project.name} has no branch '{branch}'")
-    title = title_of(message)
+    if trial and not workflow:
+        raise OrchestratorError("a trial names the workflow it tries")
+    title = title_of(f"{TRIAL_TITLE}{title_of(message)}" if trial else message)
     lead, run = orch.spawn(
         project_name,
         message,
@@ -378,9 +384,18 @@ def start_chat(
         provider=provider,
         model=model,
         effort=effort,
+        trial=trial,
     )
     reader, found = _find(orch, project_name, lead.id)
     return {"chat": reader.view(found), "run_id": run.id, "note": lead.provider_note}
+
+
+def in_trial(orch: Facade, agent_id: str) -> bool:
+    """Whether the agent works in a chat that tries a workflow (start_chat's `trial`)."""
+    agent = orch.store.get_agent(agent_id)
+    lead = task_workflow.lead_of(orch.store, agent) if agent and agent.project else None
+    run = step_runs.latest(orch.store, lead.id) if lead else None
+    return run is not None and run.trial
 
 
 def rename_chat(orch: Facade, project_name: str, chat_id: str, title: Any) -> dict[str, Any]:

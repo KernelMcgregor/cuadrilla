@@ -19,7 +19,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from typing import Any
 
 from . import workflows
@@ -47,6 +47,7 @@ class WorkflowRun:
     status: str
     created_at: str
     ended_at: str | None
+    trial: bool = False  # started by the workflow editor's Try on an issue (core/step_end.py)
 
     @property
     def steps(self) -> list[dict[str, Any]]:
@@ -79,8 +80,10 @@ class WorkflowRun:
 
     @classmethod
     def of(cls, row: sqlite3.Row) -> WorkflowRun:
-        data = dict(row)
+        known = {field.name for field in fields(cls)}  # a newer version may add columns
+        data = {key: value for key, value in dict(row).items() if key in known}
         data["definition"] = json.loads(data["definition"])
+        data["trial"] = bool(data.get("trial"))
         return cls(**data)
 
 
@@ -123,9 +126,11 @@ def start(
     provider: str,
     model: str | None,
     effort: str | None,
+    trial: bool = False,
 ) -> WorkflowRun:
     """Record a new run of `workflow` for the chat, pinned, with its first step's row (not
-    queued yet). The chat's earlier run, if any, ends as stopped."""
+    queued yet). The chat's earlier run, if any, ends as stopped. `trial`: a try of the
+    workflow (WorkflowRun.trial)."""
     stamp = now()
     with store.transaction() as conn:
         conn.execute(
@@ -134,7 +139,7 @@ def start(
         )
         run_id = conn.execute(
             "INSERT INTO workflow_runs (chat_id, workflow, definition, task, provider, model,"
-            " effort, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " effort, status, created_at, trial) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 chat_id,
                 workflow.name,
@@ -145,6 +150,7 @@ def start(
                 effort,
                 RUNNING,
                 stamp,
+                1 if trial else None,
             ),
         ).lastrowid
         _add_step(conn, run_id, workflow.steps[0]["id"], 0)

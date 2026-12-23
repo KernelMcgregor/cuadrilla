@@ -73,6 +73,7 @@ def test_a_chats_run_shows_each_step_with_its_agent_time_cost_and_state(
         "Build the login page",
     )
     assert run["chat"] == {"id": lead, "title": "Build the login page"}
+    assert run["trial"] is False
     assert states(run) == [
         ("spec", "running", True),
         ("build", "pending", False),
@@ -142,6 +143,9 @@ def test_a_workflows_runs_are_the_projects_newest_first(orch: Orchestrator, proj
     assert len(orch.workflow_runs(project, "three", limit=10**9)) == 2  # capped, not refused
     assert [run["chat"]["id"] for run in orch.workflow_runs(project, "other")] == [other]
     assert orch.workflow_runs(project, "none") == []
+    tried = orch.start_chat(project, "Fix it", workflow="three", trial=True)["chat"]["id"]
+    newest = orch.workflow_runs(project, "three")[0]
+    assert (newest["chat"]["id"], newest["trial"]) == (tried, True)
     with pytest.raises(OrchestratorError):
         orch.workflow_runs("elsewhere", "three")
 

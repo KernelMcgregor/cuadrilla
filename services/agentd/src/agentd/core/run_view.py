@@ -66,9 +66,11 @@ def workflow_runs(
 
 
 def view(store: Store, run: WorkflowRun, lead: Agent) -> dict[str, Any]:
-    """{id, workflow, status, task, chat: {id, title}, created_at, ended_at, cost_usd, steps:
-    [{id, kind, state, current}], rows: [{id, step, position, block, status, outcome, result,
-    note, why, started_at, ended_at, cost_usd, agent}]}. `kind`: agent, gate, parallel or branch;
+    """{id, workflow, status, trial, task, chat: {id, title}, created_at, ended_at, cost_usd,
+    steps: [{id, kind, state, current}], rows: [{id, step, position, block, status, outcome,
+    result, note, why, started_at, ended_at, cost_usd, agent}]}. `trial`: a try of the workflow
+    on an issue, whose end delivers nothing (core/step_end.py); `kind`: agent, gate, parallel or
+    branch;
     `current`: the run's step now (the end's row is none of `steps`); a row's `agent`: {role,
     program, model}, null for a gate, a block or the end."""
     rows = step_runs.steps_of(store, run.id)
@@ -80,6 +82,7 @@ def view(store: Store, run: WorkflowRun, lead: Agent) -> dict[str, Any]:
         "id": run.id,
         "workflow": run.workflow,
         "status": run.status,
+        "trial": run.trial,
         "task": run.task,
         "chat": {"id": lead.id, "title": lead.title or lead.name},
         "created_at": run.created_at,
