@@ -30,7 +30,8 @@ next sweep. A step with a loop is judged once it is done (`_judge`): results at 
 a process of their own. The run then goes on, goes back, or, with the rounds used up, waits on
 the owner. The steps of a parallel block (`_drive_block`) are driven as any step is, each with an
 agent of its own (core/step_parallel.py), which starts agents of its own as its `sub_agents`
-say (task_workflow.team_head), and the block is done when their work has joined the chat's. Nothing moves on while the lead has a turn, since the next step seats it again.
+say (task_workflow.team_head), and the block is done when their work has joined the chat's.
+Nothing moves on while the lead has a turn, since the next step seats it again.
 
 A rule (rules.py) is checked by cuadrilla: in a loop or a parallel block by the same process as
 the commands, and the rules on the diff in a branch as the run goes past it (`next_position`).

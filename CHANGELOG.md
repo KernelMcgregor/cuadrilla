@@ -9,10 +9,6 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
-- A parallel step of a workflow may have `sub_agents`: its agent starts agents of its own, within
-  the step's own list and limit, in its worktree or on branches from it, and their work joins with
-  the step's. A chat no longer refuses such a workflow. See
-  [docs/workflows.md](docs/workflows.md#sub-agents).
 - Overnight mode: `cuadrilla overnight on --until 07:00` lets agents act without asking until
   that time. Gates pass, plans are approved and questions get the agent's own best guess, each
   recorded as overnight mode's. Worktrees, the merge permission, protected branches, caps,
