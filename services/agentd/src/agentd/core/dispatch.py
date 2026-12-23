@@ -626,6 +626,8 @@ def spawn(orch: Facade, project_name: str, task: str, **options: Any) -> tuple[A
             orch.store.delete_agent(agent.id)
             raise OrchestratorError(str(exc)) from None
         agent = orch.agent(agent.id)
+        if "parallel" in workflow.steps[0]:  # no lead takes the first message: the block does
+            return agent, steps.first_message(orch.store, agent, task, orch._launch)
     run = orch.send(agent.id, task, after, output_schema, sender=sender, notify=notify_mode)
     if step is not None:
         steps.started(orch.store, step, run.id)

@@ -159,7 +159,9 @@ This already runs. A few things to know about it:
   ([Roles](#roles)).
 - **`output`** is the file the step hands over, in the task folder. The step is not done until
   it has written it.
-- **The first step must be an agent step**: your first message goes to it.
+- **The first step must be an agent step or parallel steps**: your first message goes to
+  it. Parallel steps first take it as the chat's task, which each step's brief holds, and
+  the chat's lead runs no turn for it.
 - **`team: {worktrees: shared}`** gives the chat one worktree. An end that opens a pull request or
   merges delivers that worktree, so without it a chat refuses the workflow when it starts, and so
   it does for parallel steps and rules ([What a chat refuses](#what-a-chat-refuses)).
@@ -836,7 +838,8 @@ put the chat in Waiting on you with the files: keep what is right in the chat's 
 
 When it starts, so that no run stops half-way:
 
-- a first step that is no agent step: the chat's first message goes to an agent;
+- a first step that is no agent step and no parallel block: the chat's first message starts
+  its work;
 - a role that does not load, or a lead's role among a step's `sub_agents`;
 - parallel steps, or a loop or a branch with a rule, without `team: {worktrees: shared}`: they
   need the chat to have one worktree;

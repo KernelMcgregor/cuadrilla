@@ -23,7 +23,7 @@ from dataclasses import dataclass, fields
 from typing import Any
 
 from . import workflows
-from .models import COMPACT, MESSAGE, Agent, RunStatus
+from .models import COMPACT, MESSAGE, Agent, Run, RunStatus
 from .store import Store, now
 from .store import chat_of as _chat_of
 
@@ -443,6 +443,21 @@ def add_step(
         step_id = workflows.END if position == len(run.steps) else run.steps[position]["id"]
         _add_step(conn, run.id, step_id, position, back_from)
     return True
+
+
+def without_turn(store: Store, chat_id: str, prompt: str) -> Run:
+    """The owner's message to the chat, as a run that ended at once and started no turn: it never
+    started, so it was never launched; its parents have nothing to hear (core/steps.py)."""
+    with store.transaction() as conn:
+        run_id = store.insert_run(conn, chat_id, prompt)
+        conn.execute(
+            "UPDATE runs SET status = ?, ended_at = ? WHERE id = ?",
+            (RunStatus.DONE.value, now(), run_id),
+        )
+        conn.execute("UPDATE run_meta SET checked = 1 WHERE run_id = ?", (run_id,))
+    run = store.get_run(run_id)
+    assert run is not None
+    return run
 
 
 def fan_out(
