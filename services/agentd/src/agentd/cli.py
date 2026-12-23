@@ -2177,6 +2177,63 @@ def workflow_show(name: str, project: WorkflowProject = None) -> None:
         typer.echo("allow_weaker_lead: true")
 
 
+ShareTo = Annotated[
+    str | None,
+    typer.Option("--to", help="The project to write to. Default: your ~/.agents/."),
+]
+ShareAs = Annotated[
+    str | None, typer.Option("--as", help="Its name there. Default: the name it has.")
+]
+ShareReplace = Annotated[
+    bool, typer.Option("--replace", help="Replace the files of the same names there.")
+]
+
+
+def print_shared(shared: dict) -> None:
+    """What a copy or an import wrote, and what did not carry over."""
+    for path in shared["files"]:
+        typer.echo(f"wrote {path}")
+    if shared["notes"]:
+        typer.echo("Check these:")
+    for note in shared["notes"]:
+        typer.echo(f"  - {note}")
+
+
+@workflow_app.command("copy")
+def workflow_copy(
+    name: str,
+    project: WorkflowProject = None,
+    to: ShareTo = None,
+    new_name: ShareAs = None,
+    replace: ShareReplace = False,
+) -> None:
+    """Copy a workflow, and the role files it names, to a project or to your own folder."""
+    try:
+        print_shared(orch().workflow_copy(name, project, to, new_name, replace))
+    except OrchestratorError as exc:
+        raise fail(exc) from None
+
+
+@workflow_app.command("import")
+def workflow_import(
+    file: Annotated[
+        Path,
+        typer.Argument(
+            help="A workflow file (.yaml), an Archon workflow's or a Claude Code subagent's (.md)."
+        ),
+    ],
+    to: ShareTo = None,
+    new_name: ShareAs = None,
+    replace: ShareReplace = False,
+) -> None:
+    """Import a workflow with its repo's roles, an Archon workflow, or a Claude Code subagent
+    as a role, and say what did not carry over."""
+    try:
+        print_shared(orch().workflow_import(file, to, new_name, replace))
+    except OrchestratorError as exc:
+        raise fail(exc) from None
+
+
 # -- capabilities ---------------------------------------------------------------
 
 capabilities_app = typer.Typer(

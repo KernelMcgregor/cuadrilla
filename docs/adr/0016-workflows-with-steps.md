@@ -205,6 +205,19 @@ Settled in #416 (the presets), by the owner:
   roles. `best-of-n` and `debug` try their approaches as sub-agents in worktrees of their own,
   since parallel steps that all write are merged together.
 
+Settled in #422 (sharing and importing):
+
+- A copy takes the workflow and the role files it names, not the built-in or the vendored roles.
+  Nothing there is replaced unasked. *Options weighed:* a bundle format of its own, which adds a
+  second way to write what the repo's files already say.
+- Archon's graph becomes a list in the order of its dependencies. What has no block here is left
+  out and named, never approximated silently: a condition that no result can say leaves its step
+  running, and a shell node becomes an agent step told to run it, since only rules run commands.
+- An imported workflow ends with `none`, because Archon's have no end and an import should not
+  start opening pull requests.
+- A copied or imported role loses what a repository's role file may not grant, so that moving it
+  to your own folder gives it nothing.
+
 ### Nothing names a repository's branch or tools
 
 `base` is the branch the chat started from: the one you picked, else the project's, else the

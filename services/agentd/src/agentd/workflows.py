@@ -387,19 +387,24 @@ def save(folder: Path, data: dict[str, Any], text: str | None, *, replace: bool 
     path = next((each for each in existing if each.is_file()), existing[0])
     if path.exists() and not replace:
         raise WorkflowError(f"a workflow '{name}' is already in {folder}; choose another name")
-    folder.mkdir(parents=True, exist_ok=True)
-    fd, temp = tempfile.mkstemp(dir=folder, prefix=f".{name}.", suffix=".tmp")
+    write_file(path, text if text is not None else dump(data))
+    return path
+
+
+def write_file(path: Path, text: str) -> None:
+    """Write a file of the repo's or the user's `.agents/`, whole or not at all."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.stem}.", suffix=".tmp")
     try:
         # mkstemp makes the file private; a workflow is a plain file like the repo's others.
         # (Not the umask's mode: reading the umask changes it for every thread meanwhile.)
         os.fchmod(fd, 0o644)
         with os.fdopen(fd, "w", encoding="utf-8") as out:
-            out.write(text if text is not None else dump(data))
+            out.write(text)
         os.replace(temp, path)
     except BaseException:
         Path(temp).unlink(missing_ok=True)
         raise
-    return path
 
 
 class _Invalid(Exception):

@@ -86,7 +86,9 @@ version of the product. The detailed plan is the
     a visual editor edits that file; it can try the workflow on a real issue in a throwaway
     worktree, stopping before an end that would merge or open a pull request
     ([ADR 0018](adr/0018-trying-a-workflow.md)). Its roles are files too,
-    yours or the repo's, Claude Code's subagents included. cuadrilla checks the
+    yours or the repo's, Claude Code's subagents included. A workflow copies to another repo with
+    its roles, and Archon's workflows and Claude Code's subagents import, with what did not carry
+    over named. cuadrilla checks the
     rules itself (commands pass, size, paths, dependencies), never on an agent's word; loops have
     a cap, and only the end merges (item 23). Runs survive a restart. Nothing in a preset assumes
     a repository's branches or tools: the project's config names its base branch and checks.
