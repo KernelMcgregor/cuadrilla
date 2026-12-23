@@ -1850,8 +1850,8 @@ body {
   margin-left: auto;
 }
 
-.workflow-card-copy {
-  max-width: 120px;
+.workflow-card-copy select {
+  max-width: 160px;
 }
 
 .workflow-notes {
@@ -1860,8 +1860,6 @@ body {
 }
 
 .workflow-notes ul {
-  max-height: 180px;
-  overflow-y: auto;
   margin: var(--space-2) 0;
   padding-left: var(--space-6);
 }

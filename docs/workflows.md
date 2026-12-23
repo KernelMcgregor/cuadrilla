@@ -399,7 +399,10 @@ is one of yours or a built-in one; without `--to` it goes to your own `~/.agents
 - **a Claude Code subagent** (`.md`), saved as a role in `.agents/roles/`. Its `tools` are read
   as those of a [subagent in the project](configuration.md#claude-code-subagents) are.
 
-Both print the files they wrote and what did not carry over or needs a look. The workflow is
+In the desktop app, the Workflows library's **Copy to…** and **Import YAML** do the same for
+workflows ([the Workflows panel](../apps/desktop/README.md#the-workflows-panel)).
+
+Both commands print the files they wrote and what did not carry over or needs a look. The workflow is
 checked first, and nothing is written when it is not valid.
 
 - A workflow of the same name there is refused: choose another name with `--as`, or `--replace`

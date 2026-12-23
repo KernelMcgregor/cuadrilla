@@ -95,7 +95,8 @@ def workflow_convert(orch: Facade, text: str) -> dict[str, Any]:
     try:
         data = workflows.parse(text)
         if not archon.is_archon(data):
-            return {**workflow_editor.workflow_check(orch, text=text), "notes": []}
+            checked = workflow_editor.workflow_check(orch, text=text)
+            return {**checked, "notes": [] if checked["error"] else _refused(data)}
         converted, notes = archon.convert(data, lambda name: None)
     except workflows.WorkflowError as exc:
         return {
@@ -106,11 +107,13 @@ def workflow_convert(orch: Facade, text: str) -> dict[str, Any]:
         }
     checked = workflow_editor.workflow_check(orch, data=converted)
     if checked["error"] is None:
-        notes += _refused(workflows.from_data(converted))
+        notes += _refused(converted)
     return {**checked, "notes": notes}
 
 
-def _refused(workflow: workflows.Workflow) -> list[str]:
+def _refused(data: dict[str, Any]) -> list[str]:
+    """Why a chat would refuse the checked workflow, as a note."""
+    workflow = workflows.from_data(data)
     why = steps.unsupported(workflow) if workflow.stepped else None
     return [f"a chat cannot run it as it is: {why}"] if why else []
 
@@ -149,7 +152,7 @@ def _write(
     for path, content in writes.items():
         workflows.write_file(path, content)
     saved = workflows.save(folder, data, text, replace=replace)
-    notes += _refused(workflow)
+    notes += _refused(data)
     return {"name": workflow.name, "files": [str(p) for p in (saved, *writes)], "notes": notes}
 
 

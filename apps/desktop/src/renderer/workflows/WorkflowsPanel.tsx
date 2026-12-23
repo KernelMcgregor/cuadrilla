@@ -103,6 +103,12 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
   const [busy, setBusy] = useState(false);
   /** What the last copy to another place did. */
   const [copied, setCopied] = useState<{ text: string; notes: string[] } | null>(null);
+  const [copying, setCopying] = useState(false);
+  /** The last copy: only it may say what it did, and only in the library it was made from. */
+  const copies = useRef(0);
+  /** The draft on screen, for a reply that comes after it changed. */
+  const shown = useRef(draft);
+  shown.current = draft;
   const latest = useRef(0);
   /** The pending check of an edit, and the ticket of the last one: only it may show its error. */
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -129,7 +135,7 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
   // Another project closes the draft; a restarted service does not.
   useEffect(() => {
     setDraft(null);
-    setCopied(null);
+    forgetCopy();
   }, [project]);
 
   useEffect(() => {
@@ -143,7 +149,7 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
   }, [starts]);
 
   function open(row: WorkflowRow | null, targets: Target[], fresh?: Omit<Draft, "key" | "revision">) {
-    setDraft({
+    const next: Draft = {
       ...(fresh ?? {
         original: row,
         data: row ? row.data : blank(),
@@ -153,11 +159,13 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
       }),
       key: Date.now(),
       revision: 0,
-    });
+    };
+    shown.current = next; // a reply may come before the next render
+    setDraft(next);
     setError(null);
     setFailure(null);
     setNotice(null);
-    setCopied(null);
+    forgetCopy();
     const own = row && (targets as string[]).includes(row.origin) ? (row.origin as Target) : null;
     setTarget(own ?? targets[0] ?? "user");
   }
@@ -177,17 +185,28 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
     });
   }
 
+  function forgetCopy() {
+    copies.current += 1;
+    setCopied(null);
+    setCopying(false);
+  }
+
   /** Copy a workflow and its roles to a project, or with null to the user's folder. */
   async function copyTo(row: WorkflowRow, to: string | null) {
-    setCopied(null);
+    forgetCopy();
     setLoadError(null);
+    setCopying(true);
+    const ticket = copies.current;
     try {
       const body = { name: row.name, project: project || null, to };
       const notes = asNotes(await call("POST", "/api/workflows/copy", body));
+      if (ticket !== copies.current) return;
       setCopied({ text: `Copied ${row.name} to ${to ?? ORIGIN_LABEL.user}.`, notes });
       if (to === null) void read();
     } catch (failed) {
-      setLoadError(message(failed));
+      if (ticket === copies.current) setLoadError(message(failed));
+    } finally {
+      if (ticket === copies.current) setCopying(false);
     }
   }
 
@@ -216,9 +235,10 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
     try {
       reply = await call("POST", "/api/workflows/convert", { text });
     } catch (failed) {
-      setFailure(message(failed));
+      if (shown.current?.text === text) setFailure(message(failed));
       return;
     }
+    if (shown.current?.text !== text) return; // closed, edited or another one meanwhile
     const checked = asChecked(reply);
     const notes = asNotes(reply);
     setError(checked.error);
@@ -388,10 +408,14 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
           {loadError}
         </p>
       )}
-      {draft === null && copied !== null && (
+      {draft === null && (
         <div role="status">
-          <p className="notice">{copied.text}</p>
-          <Notes notes={copied.notes} />
+          {copied !== null && (
+            <>
+              <p className="notice">{copied.text}</p>
+              <Notes notes={copied.notes} />
+            </>
+          )}
         </div>
       )}
       {draft === null ? (
@@ -407,6 +431,7 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
             }}
             onDuplicate={(row) => duplicate(row, targets)}
             projects={projects.filter((name) => name !== project)}
+            copying={copying}
             onCopy={(row, to) => void copyTo(row, to)}
             onNew={() => {
               setView("form");
@@ -542,8 +567,8 @@ function Notes({ notes }: { notes: string[] }) {
     <details className="workflow-notes" open>
       <summary>Check these ({notes.length})</summary>
       <ul>
-        {notes.map((note) => (
-          <li key={note}>{note}</li>
+        {notes.map((note, n) => (
+          <li key={n}>{note}</li>
         ))}
       </ul>
     </details>

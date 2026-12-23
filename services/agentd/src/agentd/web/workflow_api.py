@@ -77,7 +77,7 @@ def convert(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[
 
 
 @route("/api/workflows/copy", post=True)
-def copy(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+def copy_workflow(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
     """`name` as `project` finds it, with its roles, `to` a project (none: the owner's folder):
     {name, files, notes}. Nothing there is replaced."""
     return orch.workflow_copy(

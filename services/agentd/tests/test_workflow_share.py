@@ -465,6 +465,9 @@ def test_the_editors_routes(orch: Orchestrator, two: tuple[Path, Path]) -> None:
     assert any("command file 'investigate' was not found" in note for note in read["notes"])
     ours = post("/api/workflows/convert", {"text": BUILD}).json()
     assert (ours["text"], ours["error"], ours["notes"]) == (BUILD, None, [])
+    gate_first = BUILD.replace("  - id: build ", "  - {id: ok, gate: {ask: Go on}}\n  - id: build ")
+    ours = post("/api/workflows/convert", {"text": gate_first}).json()
+    assert any("no agent step" in note for note in ours["notes"])
     for bad in ("nodes: []", "- a list"):
         read = post("/api/workflows/convert", {"text": bad}).json()
         assert (read["text"], read["data"]) == (bad, None)

@@ -30,6 +30,8 @@ export interface LibraryProps {
   onImport(file: File): void;
   /** The other projects, to copy a workflow to. */
   projects: string[];
+  /** A copy is being made. */
+  copying: boolean;
   /** `to` null: the user's folder. */
   onCopy(row: WorkflowRow, to: string | null): void;
 }
@@ -42,6 +44,7 @@ export function WorkflowsLibrary({
   onNew,
   onImport,
   projects,
+  copying,
   onCopy,
 }: LibraryProps) {
   const [source, setSource] = useState<Source>("all");
@@ -135,6 +138,7 @@ export function WorkflowsLibrary({
                 onOpen={() => onOpen(row)}
                 onDuplicate={() => onDuplicate(row)}
                 projects={projects}
+                copying={copying}
                 onCopy={(to) => onCopy(row, to)}
               />
             ))}
@@ -162,6 +166,7 @@ function Card({
   onOpen,
   onDuplicate,
   projects,
+  copying,
   onCopy,
 }: {
   row: WorkflowRow;
@@ -172,8 +177,11 @@ function Card({
   onOpen(): void;
   onDuplicate(): void;
   projects: string[];
+  copying: boolean;
   onCopy(to: string | null): void;
 }) {
+  /** Where to copy it: `user`, `project:<name>`, or "" until one is picked. */
+  const [to, setTo] = useState("");
   const steps = stepLabels(row.data);
   // A built-in one is everywhere already.
   const copies = row.origin !== "built-in" && (row.origin === "repo" || projects.length > 0);
@@ -209,26 +217,35 @@ function Card({
           {uses !== null && <span className="workflow-card-uses">{usedIn(uses)}</span>}
           {running > 0 && <Badge tone="working">{running} running now</Badge>}
           {copies && (
-            <select
-              className="workflow-card-copy"
-              aria-label={`Copy ${row.name} to`}
-              title="Copies the workflow and the roles it names"
-              value=""
-              onChange={(event) => {
-                const [kind, name] = event.target.value.split(/:(.*)/s);
-                onCopy(kind === "project" ? name : null);
-              }}
-            >
-              <option value="" disabled>
-                Copy to…
-              </option>
-              {row.origin === "repo" && <option value="user">Your folder</option>}
-              {projects.map((name) => (
-                <option key={name} value={`project:${name}`}>
-                  {name}
-                </option>
-              ))}
-            </select>
+            <span className="workflow-card-copy">
+              <select
+                aria-label={`Copy ${row.name} to`}
+                value={to}
+                onChange={(event) => setTo(event.target.value)}
+              >
+                <option value="">Copy to…</option>
+                {row.origin === "repo" && <option value="user">Your folder</option>}
+                {projects.map((name) => (
+                  <option key={name} value={`project:${name}`}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+              {to !== "" && (
+                <Button
+                  variant="ghost"
+                  aria-label={`Copy ${row.name}`}
+                  title="Copies the workflow and the roles it names"
+                  disabled={copying}
+                  onClick={() => {
+                    onCopy(to === "user" ? null : to.slice("project:".length));
+                    setTo("");
+                  }}
+                >
+                  Copy
+                </Button>
+              )}
+            </span>
           )}
           <Button variant="ghost" aria-label={`Duplicate ${row.name}`} onClick={onDuplicate}>
             Duplicate
