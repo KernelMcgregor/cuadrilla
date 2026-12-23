@@ -149,7 +149,7 @@ def alive(pid: object, since: object, kernel_start: object = None) -> bool:
 
 
 def stop(
-    pid: int, since: str, kernel_start: str | None = None, grace: float = STOP_GRACE_SECONDS
+    pid: int, since: str, kernel_start: str | None = None, *, grace: float = STOP_GRACE_SECONDS
 ) -> None:
     """SIGTERM the server's process group, and SIGKILL what is left of it after `grace`;
     nothing when the pid is no longer the server's."""
