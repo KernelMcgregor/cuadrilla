@@ -3917,6 +3917,15 @@ body {
   overflow-wrap: anywhere;
 }
 
+.changes-files > .ui-segmented {
+  margin-bottom: var(--space-3);
+}
+
+.changes-sha {
+  margin-left: var(--space-2);
+  font-weight: var(--weight-normal);
+}
+
 .changes-files .ui-list-title {
   font-family: var(--font-code);
   font-size: var(--text-sm);

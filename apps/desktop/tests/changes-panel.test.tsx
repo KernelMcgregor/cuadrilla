@@ -8,6 +8,7 @@ import {
   asChangeList,
   asCommitList,
   branchLine,
+  byCommit,
   byFolder,
   ChangesContext,
   totals,
@@ -337,6 +338,92 @@ describe("the split view", () => {
 
     await userEvent.click(within(diff()).getByRole("button", { name: "Unified" }));
     expect(within(diff()).getByRole("table").hasAttribute("data-split")).toBe(false);
+  });
+});
+
+describe("grouping the files", () => {
+  const COMMIT = { sha: "c0ffee1234", author: "t", date: "", subject: "Fix login" };
+
+  it("puts each file under the commits that changed it, then what is not committed", () => {
+    const parsed = asChangeList({ files: [file("a.ts"), file("b.ts"), file("c.ts")] })!;
+    const list = asCommitList({
+      commits: [
+        { ...COMMIT, sha: "2", files: ["a.ts", "gone.ts"] },
+        { ...COMMIT, sha: "1", files: ["a.ts", "b.ts"] },
+        { ...COMMIT, sha: "0", files: ["gone.ts"] },
+      ],
+      total: 3,
+    })!;
+    expect(
+      byCommit(parsed.files, list).map(({ commit, files: in_ }) => [
+        commit?.sha ?? null,
+        in_.map((each) => each.path),
+      ]),
+    ).toEqual([
+      ["2", ["a.ts"]],
+      ["1", ["a.ts", "b.ts"]],
+      [null, ["c.ts"]],
+    ]);
+  });
+
+  it("lists the files by commit, with who changed them", async () => {
+    commits = {
+      commits: [{ ...COMMIT, files: ["src/login.ts"] }],
+      total: 1,
+      upstream: null,
+      unpushed: null,
+    };
+    open(inGit());
+    const listed = await screen.findByRole("region", { name: "Changed files" });
+    await within(listed).findByText(/2 files changed/);
+    await userEvent.click(within(listed).getByRole("button", { name: "By commit" }));
+    const fix = within(listed).getByRole("region", { name: "Fix login" });
+    expect(fix.querySelector("h3")?.textContent).toBe("Fix loginc0ffee1");
+    expect(within(fix).getByRole("button", { name: /login\.ts/ }).textContent).toContain("core");
+    const rest = within(listed).getByRole("region", { name: "Not committed" });
+    await userEvent.click(within(rest).getByRole("button", { name: /README\.md/ }));
+    expect(await within(diff()).findByText("README.md")).toBeTruthy();
+  });
+
+  it("lists each agent's files, and picks a file of another agent's worktree", async () => {
+    const state = inGit();
+    state.projects[0].agents.push(agent(UI, { name: "ui", parent_id: LEAD }));
+    call.mockImplementation(async (_method: string, path: string) => {
+      if (path === `/api/agents/${UI}/code/changes`) {
+        return { ...list, files: [file("ui/button.tsx")], total: 1 };
+      }
+      if (path.endsWith("/code/changes")) return { ...list, files, total: files.length };
+      if (path.endsWith("/code/commits")) return commits;
+      return patches[new URL(path, "http://x").searchParams.get("path")!] ?? { patch: "" };
+    });
+    open(state);
+    const listed = await screen.findByRole("region", { name: "Changed files" });
+    await within(listed).findByText(/2 files changed/);
+    expect(within(listed).getByRole("combobox", { name: "Changes of" })).toBeTruthy();
+    await userEvent.click(within(listed).getByRole("button", { name: "By agent" }));
+    // One list per agent, so no agent to pick.
+    expect(within(listed).queryByRole("combobox")).toBeNull();
+    const ui = await within(listed).findByRole("region", { name: "ui" });
+    const core = within(listed).getByRole("region", { name: "core" });
+    expect(within(core).getAllByRole("button")).toHaveLength(2);
+    await userEvent.click(await within(ui).findByRole("button", { name: /button\.tsx/ }));
+    await waitFor(() =>
+      expect(call).toHaveBeenCalledWith(
+        "GET",
+        `/api/agents/${UI}/code/patch?${new URLSearchParams({ path: "ui/button.tsx" })}`,
+      ),
+    );
+    // The agent left keeps its list while it is read again.
+    expect(within(within(listed).getByRole("region", { name: "core" })).getAllByRole("button"))
+      .toHaveLength(2);
+  });
+
+  it("has no commits to group by without Git", async () => {
+    open(withoutGit());
+    const listed = await screen.findByRole("region", { name: "Changed files" });
+    await within(listed).findByText(/2 files changed/);
+    expect(within(listed).getByRole("button", { name: "By agent" })).toBeTruthy();
+    expect(within(listed).queryByRole("button", { name: "By commit" })).toBeNull();
   });
 });
 
