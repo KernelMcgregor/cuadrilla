@@ -82,6 +82,7 @@ beforeEach(() => {
       {
         source: "github",
         statuses: ["Open", "Closed"],
+        me: null,
         syncedAt: 1,
         stale: false,
         delayed: false,

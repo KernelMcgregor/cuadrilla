@@ -9,6 +9,8 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
+- The Issues view's **Show** has **Assigned to me**: the open GitHub and Linear issues assigned
+  to you, as your `gh` login and your Linear API key's user.
 - Overnight mode: `cuadrilla overnight on --until 07:00` lets agents act without asking until
   that time. Gates pass, plans are approved and questions get the agent's own best guess, each
   recorded as overnight mode's. Worktrees, the merge permission, protected branches, caps,

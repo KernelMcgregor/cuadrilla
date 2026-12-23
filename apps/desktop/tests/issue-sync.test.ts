@@ -44,6 +44,9 @@ let gate: Promise<void> | null;
 let timer: { ms: number; work: () => void } | null;
 let kept: PendingStatus[];
 let changes: number;
+/** Who the tracker says is signed in; a failure while it is null. */
+let signedIn: string | null;
+let askedMe: number;
 
 function request(name: string): void {
   calls.push(name);
@@ -78,6 +81,11 @@ const tracker: IssueTracker = {
   comments: async () => [],
   comment: () => Promise.reject(new Error("unused")),
   subIssues: async () => [],
+  async me() {
+    askedMe += 1;
+    if (signedIn === null) throw new TrackerUnreachableError("GitHub can't be reached.");
+    return signedIn;
+  },
   quota: () => quota,
 };
 
@@ -128,6 +136,8 @@ beforeEach(() => {
   timer = null;
   kept = [];
   changes = 0;
+  signedIn = "dev-one";
+  askedMe = 0;
 });
 
 describe("IssueSync reading", () => {
@@ -162,6 +172,19 @@ describe("IssueSync reading", () => {
     failure = null;
     await tick(sync);
     expect(sync.state()).toMatchObject({ syncedAt: now, stale: false, error: null });
+  });
+
+  it("says who is signed in, asking until the tracker answers", async () => {
+    signedIn = null;
+    const sync = make();
+    sync.start();
+    await sync.refresh();
+    expect(sync.state()).toMatchObject({ me: null, stale: false, error: null });
+    signedIn = "dev-one";
+    await tick(sync);
+    expect(sync.state().me).toBe("dev-one");
+    await tick(sync);
+    expect(askedMe).toBe(2);
   });
 
   it("never shows the text of an error that isn't the tracker's own", async () => {

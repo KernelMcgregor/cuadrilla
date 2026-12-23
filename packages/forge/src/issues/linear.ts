@@ -55,6 +55,7 @@ export class LinearIssueTracker implements IssueTracker {
   private readonly now: () => number;
   private teamId: string | null = null;
   private limit: Quota | null = null;
+  private viewer: Promise<string> | null = null;
 
   constructor(options: LinearTrackerOptions) {
     this.team = options.team.trim().toUpperCase();
@@ -149,6 +150,17 @@ export class LinearIssueTracker implements IssueTracker {
       // A sub-issue may be in another team, which is another tracker.
       return issue.children.nodes.filter((child) => child.team.key === this.team).map((child) => this.map(child));
     });
+  }
+
+  /** The display name of the key's user, as an assignee is named; asked once. */
+  me(): Promise<string | null> {
+    this.viewer ??= this.guard("read who is signed in", async () => {
+      const { viewer } = await this.api.query<{ viewer: { displayName: string } }>("Viewer", VIEWER, {});
+      return viewer.displayName;
+    });
+    // A failure is asked again next time.
+    this.viewer.catch(() => (this.viewer = null));
+    return this.viewer;
   }
 
   quota(): Quota | null {
@@ -403,6 +415,10 @@ const TEAM_ISSUES = `query TeamIssues($filter: IssueFilter, $first: Int!, $after
 
 const GET_ISSUE = `query GetIssue($id: String!) {
   issue(id: $id) { ${ISSUE_FIELDS} }
+}`;
+
+const VIEWER = `query Viewer {
+  viewer { displayName }
 }`;
 
 const ISSUE_ID = `query IssueId($id: String!) {

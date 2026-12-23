@@ -68,6 +68,8 @@ export interface IssueTracker {
    *  `UnknownStatusError` for any other. */
   setStatus(key: string, status: string): Promise<TrackedIssue>;
   subIssues(key: string): Promise<TrackedIssue[]>;
+  /** Who is signed in, as `assignees` names them; null for a tracker without users. */
+  me(): Promise<string | null>;
 
   /** Null when there is no limit, or none is known yet. */
   quota(): Quota | null;

@@ -85,6 +85,25 @@ describe("filterRows", () => {
     expect(keys(filterRows(rows, "chat", []))).toEqual(["local:T-3", "github:4"]);
   });
 
+  it("shows the open issues assigned to you, as each source names you", () => {
+    const mine = rowsOf(
+      [
+        issue("1", { assignees: ["Dev-One"] }),
+        issue("2", { assignees: ["dev-one"], state: "closed" }),
+        issue("3", { assignees: ["Dev One"] }),
+        issue("ENG-4", { source: "linear", assignees: ["Dev One"] }),
+        issue("ENG-5", { source: "linear", assignees: ["dev-one"] }),
+        issue("T-6", { source: "local", assignees: ["dev-one"] }),
+      ],
+      [],
+    );
+    const me = { github: "dev-one", linear: "Dev One", local: null };
+    expect(keys(filterRows(mine, "mine", [], me))).toEqual(["github:1", "linear:ENG-4"]);
+    expect(keys(filterRows(mine, "mine", ["linear"], me))).toEqual(["github:1"]);
+    // Signed in nowhere: nothing is yours.
+    expect(filterRows(mine, "mine", [])).toEqual([]);
+  });
+
   it("leaves out the sources whose tick is off", () => {
     expect(keys(filterRows(rows, "open", ["github"]))).toEqual(["local:T-3"]);
     expect(keys(filterRows(rows, "chat", ["local"]))).toEqual(["github:4"]);

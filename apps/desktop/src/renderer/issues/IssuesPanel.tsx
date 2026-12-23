@@ -1,9 +1,9 @@
 // The Issues view (ADR 0013, ADR 0015): the issues of every source the folder's trackers keep
 // (src/main/trackers.ts), GitHub, Linear and the local ones, each marked with its source, as a
-// list or as a board (BoardView.tsx). In the list, Open, With a chat or Closed choose what shows; a
-// tick per source does in both. Picking an issue shows its detail: Start a chat opens New chat
-// with the issue attached (and Debug for a bug), Open chat the chat already working on it, and
-// Column moves it on the board. Read again whenever the trackers change.
+// list or as a board (BoardView.tsx). In the list, Open, Assigned to me, With a chat or Closed
+// choose what shows; a tick per source does in both. Picking an issue shows its detail: Start a
+// chat opens New chat with the issue attached (and Debug for a bug), Open chat the chat already
+// working on it, and Column moves it on the board. Read again whenever the trackers change.
 
 import type { TrackerKind } from "@openfleet/forge";
 import { type FormEvent, useEffect, useState } from "react";
@@ -81,7 +81,12 @@ export function IssuesPanel({
   const shown =
     view === "board"
       ? rows.filter(({ issue }) => !hidden.includes(issue.source))
-      : filterRows(rows, show, hidden);
+      : filterRows(
+          rows,
+          show,
+          hidden,
+          Object.fromEntries(tracked.sources.map((source) => [source.source, source.me])),
+        );
   const chosen = rows.find((row) => issueId(row.issue) === picked) ?? null;
   const counts = new Map<TrackerKind, number>();
   for (const { issue } of rows) counts.set(issue.source, (counts.get(issue.source) ?? 0) + 1);
