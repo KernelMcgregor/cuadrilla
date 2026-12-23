@@ -51,6 +51,8 @@ describe("allowed", () => {
     expect(allowed("GET", `/api/projects/my-app/chats/search?q=${asked}`)).toBe(true);
     expect(allowed("POST", "/api/projects/my-app/chats")).toBe(true);
     expect(allowed("POST", "/api/projects/my%20app/provider")).toBe(true);
+    expect(allowed("POST", "/api/projects/my%20app/init-git")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/init-git")).toBe(false);
     expect(allowed("POST", "/api/settings")).toBe(true);
     for (const action of ["rename", "done", "working", "snooze", "archive", "delete", "undo", "apply"]) {
       expect(allowed("POST", `/api/projects/my-app/chats/fix-login-3f2a/${action}`)).toBe(true);

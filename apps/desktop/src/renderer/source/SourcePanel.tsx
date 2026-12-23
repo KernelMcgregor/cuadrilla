@@ -1,9 +1,10 @@
 // The Source control view (ADR 0013): the folder's Git as in VS Code. A sidebar with the branch
-// and Fetch, Pull and Push, the changes not yet committed, the commits to push and to pull, each
-// chat's branch with its state, and the open pull requests with their checks and the comments
-// waiting for you; beside it, the branch graph with each chat's agents marked on its branch.
-// A pull request opened outside the app can be opened as a chat: its head is fetched into a local
-// branch (src/main/pullChat.ts), and New chat opens on that branch.
+// and Fetch, Pull and Push (and a remote URL to add when there is none), the changes not yet
+// committed, the commits to push and to pull, each chat's branch with its state, and the open
+// pull requests with their checks and the comments waiting for you; beside it, the branch graph
+// with each chat's agents marked on its branch. A folder without Git gets Initialize Git
+// (NoGit.tsx). A pull request opened outside the app can be opened as a chat: its head is
+// fetched into a local branch (src/main/pullChat.ts), and New chat opens on that branch.
 // Everything comes from the window's folder (src/main/source.ts, src/main/forge.ts).
 
 import { useEffect, useState } from "react";
@@ -14,6 +15,7 @@ import { stateOf } from "../chats/list";
 import { useChatRows } from "../chats/open";
 import { Button } from "../design/Button";
 import { Dot } from "../design/Badge";
+import { Field } from "../design/Field";
 import { CHECKS, CHECKS_TONE, GraphPanel } from "../graph/GraphPanel";
 import { useReveal } from "../layout/reveal";
 import { HEAD_MS } from "../layout/useHead";
@@ -22,6 +24,7 @@ import type { AgentView, LiveState } from "../tasks/state";
 import { statusOf, statusTone } from "../tasks/tree";
 import { useLiveState } from "../tasks/useLiveState";
 import { gitChanged, useGitChanges } from "./changed";
+import { NoGit, withoutGit } from "./NoGit";
 
 export function SourcePanel({ onStartChat }: { onStartChat(branch: string): void }) {
   return (
@@ -37,24 +40,36 @@ export function SourcePanel({ onStartChat }: { onStartChat(branch: string): void
 /** What the last read gave: not read yet, no Git, or the folder's state. */
 type Read = { kind: "reading" } | { kind: "none" } | { kind: "read"; source: SourceState };
 
-const DOING: Record<SyncAction, string> = {
+/** What runs: Fetch, Pull, Push, or Add remote. */
+type Doing = SyncAction | "remote";
+
+const DOING: Record<Doing, string> = {
   fetch: "Fetching…",
   pull: "Pulling…",
   push: "Pushing…",
+  remote: "Adding the remote…",
 };
-const DONE: Record<SyncAction, string> = { fetch: "Fetched.", pull: "Pulled.", push: "Pushed." };
+const DONE: Record<Doing, string> = {
+  fetch: "Fetched.",
+  pull: "Pulled.",
+  push: "Pushed.",
+  remote: "Added origin. Publish pushes your branch to it.",
+};
 
 function SourceSide({ onStartChat }: { onStartChat(branch: string): void }) {
   const { state } = useLiveState();
   const read = useSource(state);
-  const [busy, setBusy] = useState<SyncAction | null>(null);
+  const [busy, setBusy] = useState<Doing | null>(null);
   const [said, setSaid] = useState<{ text: string; failed: boolean } | null>(null);
 
-  const run = async (action: SyncAction) => {
+  const run = async (action: Doing, url = "") => {
     setBusy(action);
     setSaid(null);
     try {
-      const result = await window.openfleet.git.sync(action);
+      const result =
+        action === "remote"
+          ? await window.openfleet.git.addRemote(url)
+          : await window.openfleet.git.sync(action);
       setSaid(
         result.ok ? { text: DONE[action], failed: false } : { text: result.error, failed: true },
       );
@@ -69,10 +84,17 @@ function SourceSide({ onStartChat }: { onStartChat(branch: string): void }) {
   return (
     <section className="source-side" aria-label="Source control">
       {read.kind === "reading" && <p className="placeholder">Reading Git…</p>}
-      {read.kind === "none" && <p className="placeholder">This folder has no Git.</p>}
+      {read.kind === "none" && (
+        <NoGit project={(withoutGit(state) ?? state?.projects[0])?.name ?? null} />
+      )}
       {read.kind === "read" && (
         <>
-          <Branch source={read.source} busy={busy} onRun={(action) => void run(action)} />
+          <Branch
+            source={read.source}
+            busy={busy}
+            onRun={(action) => void run(action)}
+            onAddRemote={(url) => void run("remote", url)}
+          />
           {busy !== null && (
             <p className="source-said" role="status">
               {DOING[busy]}
@@ -147,10 +169,12 @@ function Branch({
   source,
   busy,
   onRun,
+  onAddRemote,
 }: {
   source: SourceState;
-  busy: SyncAction | null;
+  busy: Doing | null;
   onRun(action: SyncAction): void;
+  onAddRemote(url: string): void;
 }) {
   const noRemote = source.remotes.length === 0;
   const detached = source.branch === null;
@@ -198,7 +222,36 @@ function Branch({
         {button("pull", "Pull")}
         {button("push", source.upstream === null && !detached && !noRemote ? "Publish" : "Push")}
       </div>
+      {noRemote && <AddRemote busy={busy !== null} onAdd={onAddRemote} />}
     </div>
+  );
+}
+
+/** A remote URL for a folder that has none: it becomes origin, and Push publishes to it. */
+function AddRemote({ busy, onAdd }: { busy: boolean; onAdd(url: string): void }) {
+  const [url, setUrl] = useState("");
+  return (
+    <form
+      className="source-remote"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onAdd(url);
+      }}
+    >
+      <Field label="Remote URL" hint="It becomes origin, and Push publishes your branch to it.">
+        <input
+          type="text"
+          value={url}
+          placeholder="https://github.com/my-org/my-app.git"
+          spellCheck={false}
+          autoComplete="off"
+          onChange={(event) => setUrl(event.target.value)}
+        />
+      </Field>
+      <Button type="submit" disabled={busy || url.trim() === ""}>
+        Add remote
+      </Button>
+    </form>
   );
 }
 

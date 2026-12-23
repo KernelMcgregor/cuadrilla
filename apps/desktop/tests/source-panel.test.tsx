@@ -56,6 +56,8 @@ const commit = (hash: string, message: string) => ({
 let current: LiveState | null;
 let readSource: ReturnType<typeof vi.fn<() => Promise<SourceState | null>>>;
 let sync: ReturnType<typeof vi.fn<(action: SyncAction) => Promise<SyncResult>>>;
+let addRemote: ReturnType<typeof vi.fn<(url: string) => Promise<SyncResult>>>;
+let call: ReturnType<typeof vi.fn<(method: string, path: string) => Promise<unknown>>>;
 let readHead: ReturnType<typeof vi.fn<() => Promise<GitHead | null>>>;
 let readPulls: ReturnType<typeof vi.fn<(project: string) => Promise<PullsResult>>>;
 let reveal: ReturnType<typeof vi.fn<(id: TabId) => void>>;
@@ -66,6 +68,8 @@ beforeEach(() => {
   current = null;
   readSource = vi.fn(async () => CLEAN);
   sync = vi.fn(async (): Promise<SyncResult> => ({ ok: true }));
+  addRemote = vi.fn(async (): Promise<SyncResult> => ({ ok: true }));
+  call = vi.fn(async () => ({}));
   readHead = vi.fn(async () => ({ branch: "main", toPush: 0, remote: true }));
   readPulls = vi.fn(async (): Promise<PullsResult> => ({
     ok: true,
@@ -84,7 +88,7 @@ beforeEach(() => {
     appearance: { load: async () => null, save: async () => {}, onChanged: () => () => {} },
     layout: { load: async () => null, save: async () => {} },
     agentd: {
-      call: async () => ({}),
+      call,
       current: async () => current,
       watchEvents: () => () => {},
       onState: () => () => {},
@@ -96,6 +100,7 @@ beforeEach(() => {
       head: readHead,
       source: readSource,
       sync,
+      addRemote,
       pulls: readPulls,
       openPull,
     },
@@ -262,10 +267,51 @@ describe("SourcePanel", () => {
     }
   });
 
-  it("says when the folder has no Git", async () => {
+  it("offers to add a remote, and says Publish pushes to it", async () => {
+    const lonely = { upstream: null, remotes: [], ahead: null, behind: null };
+    readSource.mockResolvedValue({ ...CLEAN, ...lonely });
+    show();
+    const field = (await within(side()).findByLabelText("Remote URL")) as HTMLInputElement;
+    expect(button("Add remote").disabled).toBe(true);
+    await userEvent.type(field, "https://github.com/my-org/my-app.git");
+    const reads = readSource.mock.calls.length;
+    readSource.mockResolvedValue({ ...CLEAN, ...lonely, remotes: ["origin"] });
+
+    await userEvent.click(button("Add remote"));
+    expect(addRemote).toHaveBeenCalledWith("https://github.com/my-org/my-app.git");
+    expect(await screen.findByText("Added origin. Publish pushes your branch to it.")).toBeTruthy();
+    await waitFor(() => expect(readSource.mock.calls.length).toBeGreaterThan(reads));
+    // With origin, the field goes and Push publishes.
+    await waitFor(() => expect(within(side()).queryByLabelText("Remote URL")).toBeNull());
+    expect(button("Publish").disabled).toBe(false);
+  });
+
+  it("says why a remote can't be added", async () => {
+    addRemote.mockResolvedValue({ ok: false, error: "That isn't a remote URL." });
+    readSource.mockResolvedValue({ ...CLEAN, upstream: null, remotes: [], ahead: null });
+    show();
+    await userEvent.type(await within(side()).findByLabelText("Remote URL"), "two words");
+    await userEvent.click(button("Add remote"));
+    expect((await screen.findByRole("alert")).textContent).toBe("That isn't a remote URL.");
+  });
+
+  it("offers to initialize Git in a folder without it", async () => {
     readSource.mockResolvedValue(null);
     show();
-    expect(await screen.findByText("This folder has no Git.")).toBeTruthy();
+    expect(await screen.findByText(/This folder has no Git/)).toBeTruthy();
+    await userEvent.click(button("Initialize Git"));
+    expect(call).toHaveBeenCalledWith("POST", "/api/projects/my-app/init-git");
+  });
+
+  it("says why Git couldn't be initialized", async () => {
+    readSource.mockResolvedValue(null);
+    call.mockRejectedValue(new Error("lead-1a2b has a queued or running turn: stop it first"));
+    show();
+    await userEvent.click(await within(side()).findByRole("button", { name: "Initialize Git" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "lead-1a2b has a queued or running turn: stop it first",
+    );
+    expect(button("Initialize Git").disabled).toBe(false);
   });
 
   it("lists each chat's branch, and opens the chat", async () => {
