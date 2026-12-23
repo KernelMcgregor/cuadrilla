@@ -39,10 +39,13 @@ class Tree:
 
 def record(team: list[Agent], repo: str, base: str) -> str:
     """The team's worktrees as they are now, and the commits they and `base` (the chat's base
-    branch, in the repository at `repo`) are at, as the row keeps it. Raises GitError, OSError."""
+    branch, in the repository at `repo`) are at, as the row keeps it. Raises GitError (also for a
+    base that names no commit: a new worktree could not be told from one with work), OSError."""
     trees = {agent.cwd: _read(agent.cwd) for agent in _worktrees(team)}
     found = git.resolve_commit(repo, base, git.view_env(repo))
-    known = sorted({tree.head for tree in trees.values()} | ({found} if found else set()))
+    if found is None:
+        raise git.GitError(f"the base branch '{base}' names no commit")
+    known = sorted({tree.head for tree in trees.values()} | {found})
     return json.dumps(
         {"known": known, "trees": {cwd: [tree.head, tree.changes] for cwd, tree in trees.items()}}
     )
@@ -52,7 +55,7 @@ def changed(team: list[Agent], recorded: str) -> list[str]:
     """What changed in the team's worktrees since `recorded`, a sentence part each, by the agent
     that owns the worktree; []: nothing. Raises GitError, OSError."""
     data = json.loads(recorded)
-    before = {cwd: Tree(*tree) for cwd, tree in data["trees"].items()}
+    before = {cwd: Tree(head, changes) for cwd, (head, changes) in data["trees"].items()}
     found = []
     for agent in _worktrees(team):
         now = _read(agent.cwd)

@@ -735,6 +735,15 @@ def test_a_read_only_steps_turn_runs_without_file_writing_tools(
     assert seen[-1] == ("Bash", "Read", "Glob", "Grep")
 
 
+def test_a_read_only_step_on_a_base_that_names_no_commit_is_refused(
+    orch: Orchestrator, project: str
+) -> None:
+    with orch.store.connection() as conn:
+        conn.execute("UPDATE projects SET base_branch = 'gone' WHERE name = ?", (project,))
+    with pytest.raises(OrchestratorError, match="the base branch 'gone' names no commit"):
+        start(orch, project, first_step(read_only=True))
+
+
 def test_a_read_only_step_has_no_file_writing_tools() -> None:
     assert read_only.tools(("Bash", "Read", "Edit", "Write", "Grep")) == ("Bash", "Read", "Grep")
     assert "Bash" in read_only.tools(None) and "Edit" not in read_only.tools(None)
