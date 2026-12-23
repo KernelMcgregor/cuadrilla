@@ -98,6 +98,10 @@ def _write(
 ) -> dict[str, Any]:
     """Save the workflow and the roles it names from `source`. The roles are read, and the
     workflow checked, before anything is written."""
+    if new_name and not workflows.NAME.match(new_name):
+        raise workflows.WorkflowError(
+            f"name: {new_name!r} must be lowercase letters, digits and dashes"
+        )
     if new_name and new_name != data.get("name"):
         data = {**data, "name": new_name}
         renamed = NAME_LINE.sub(f"name: {new_name}", text, count=1) if text else None
@@ -112,9 +116,11 @@ def _write(
     for role_name, needed in _role_names(workflow).items():
         _plan_role(role_name, needed, source, target, replace, writes, notes)
     folder = workflows.folders(target)[0][1]
-    saved = workflows.save(folder, data, text, replace=replace)
+    workflows.place(folder, workflow.name, replace=replace)
+    # The workflow last: a role that cannot be written leaves none that misses it.
     for path, content in writes.items():
         workflows.write_file(path, content)
+    saved = workflows.save(folder, data, text, replace=replace)
     if workflow.stepped and (why := steps.unsupported(workflow)):
         notes.append(f"a chat cannot run it as it is: {why}")
     return {"name": workflow.name, "files": [str(p) for p in (saved, *writes)], "notes": notes}
@@ -191,6 +197,9 @@ def _add_role(
     schema = roles.schema_file(role, source)
     if schema is None:
         return
+    if schema.suffix != ".json":  # another role's file, say, which must not go along unread
+        notes.append(f"role '{role.name}': its output schema {schema.name} is no .json file")
+        return
     content, goal = schema.read_text(encoding="utf-8"), folder / schema.name
     if goal.is_file() and goal.read_text(encoding="utf-8") != content and not replace:
         notes.append(f"role '{role.name}': kept its output schema in {goal}, which differs")
@@ -258,10 +267,12 @@ def _import_role(
     except ValueError as exc:
         text = str(exc)
         raise OrchestratorError(text if str(path) in text else f"{path}: {text}") from None
-    if new_name:
-        if not workflows.NAME.match(new_name) or new_name in roles.LEADS:
-            raise OrchestratorError(f"a subagent cannot be imported as the role {new_name!r}")
-        role = changed(role, name=new_name)
+    role = changed(role, name=new_name or role.name, lead=False)
+    if not workflows.NAME.match(role.name) or role.name in roles.LEADS:
+        raise OrchestratorError(
+            f"a subagent cannot be the role {role.name!r}: name it with --as, in lowercase"
+            " letters, digits and dashes"
+        )
     there = roles.own(role.name, target)
     if there and not replace and Path(there.source) != path and not _same(role, there):
         raise OrchestratorError(
@@ -269,6 +280,8 @@ def _import_role(
             " --replace it"
         )
     notes = []
+    if written.get("lead"):
+        notes.append("left out `lead`: an imported subagent starts no agents")
     left = sorted(str(key) for key in written if key not in SUBAGENT_KEYS)
     if "memory" in written and "memory" not in role.loadout:
         left.append("memory")

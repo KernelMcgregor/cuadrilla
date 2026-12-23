@@ -482,7 +482,7 @@ class _Reader:
             return f"node '{node.name}'" if key in own else "the workflow"
 
         program = raw.get("provider")
-        if program in providers.PROVIDERS:
+        if isinstance(program, str) and program in providers.PROVIDERS:
             found["program"] = program
         elif program:
             self.note(
@@ -630,4 +630,4 @@ def _unique[T](found: list[T]) -> list[T]:
 
 def _number(value: object) -> float | None:
     number = isinstance(value, int | float) and not isinstance(value, bool)
-    return value if number and value > 0 else None
+    return value if number and math.isfinite(value) and value > 0 else None

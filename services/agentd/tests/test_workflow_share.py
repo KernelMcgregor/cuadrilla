@@ -139,6 +139,37 @@ def test_copy_takes_the_output_schema_and_names_what_is_missing(
     assert [note for note in notes if "'auditor': no file found" in note]
 
 
+def test_a_schema_that_is_a_role_does_not_go_along(
+    orch: Orchestrator, two: tuple[Path, Path]
+) -> None:
+    folder = two[0] / ".agents" / "roles"
+    put(folder / "backend.md", BACKEND.replace("model: sonnet", "output_schema: other.md"))
+    put(folder / "other.md", BACKEND.replace("backend", "other") + "mcp: inherit\n")
+    notes = orch.workflow_copy("build-it", "one")["notes"]
+    assert any("other.md is no .json file" in note for note in notes)
+    assert not (config.agents_home() / "roles" / "other.md").exists()
+
+
+def test_a_failed_copy_leaves_no_workflow_without_its_roles(
+    orch: Orchestrator, two: tuple[Path, Path]
+) -> None:
+    put(two[1] / ".agents" / "roles", "a file")
+    with pytest.raises(OrchestratorError):
+        orch.workflow_copy("build-it", "one", "other")
+    assert not (two[1] / ".agents" / "workflows" / "build-it.yaml").exists()
+
+
+@pytest.mark.parametrize("name", ["new\n", r"x\1", "Bad Name", "a/b"])
+def test_a_name_that_is_no_file_name_is_refused(
+    orch: Orchestrator, two: tuple[Path, Path], tmp_path: Path, name: str
+) -> None:
+    with pytest.raises(OrchestratorError, match="lowercase"):
+        orch.workflow_copy("build-it", "one", "other", name)
+    with pytest.raises(OrchestratorError, match="lowercase"):
+        orch.workflow_import(put(tmp_path / "auditor.md", AUDITOR), "other", name)
+    assert not (two[1] / ".agents").exists()
+
+
 # importing
 
 
@@ -160,12 +191,13 @@ def test_import_of_our_own_file_brings_its_repos_roles(
 def test_import_of_a_subagent_says_what_a_role_has_not(
     orch: Orchestrator, two: tuple[Path, Path], tmp_path: Path
 ) -> None:
-    file = put(tmp_path / "auditor.md", AUDITOR)
+    file = put(tmp_path / "auditor.md", AUDITOR.replace("hooks: {}", "hooks: {}\nlead: true"))
     imported = orch.workflow_import(file, "other")
     assert imported["files"] == [str(two[1] / ".agents" / "roles" / "auditor.md")]
     assert roles.load("auditor", two[1]).description == "Audits a change"
+    assert not roles.load("auditor", two[1]).lead
     said = " ".join(imported["notes"])
-    for word in ("`hooks`", "`permissionMode`", "Bash(git *)", "mcp__docs__search"):
+    for word in ("`lead`", "`hooks`", "`permissionMode`", "Bash(git *)", "mcp__docs__search"):
         assert word in said
     assert orch.workflow_import(file, "other")["files"] == []  # the same again
     file.write_text(AUDITOR + "More.\n")
@@ -337,6 +369,15 @@ def test_what_has_no_place_here_is_noted() -> None:
         "no end",
     ):
         assert words in said
+
+
+def test_values_of_the_wrong_kind_are_left_out() -> None:
+    loop = {"prompt": "Go on.", "until_bash": "true", "max_iterations": float("inf")}
+    converted, _ = convert(
+        {"id": "a", "loop": loop, "timeout": float("inf"), "provider": ["x"]}, provider={"a": 1}
+    )
+    assert converted["steps"][0]["loop"]["max_rounds"] == 20
+    assert "caps" not in converted["steps"][0]
 
 
 def test_loops_that_end_on_a_field_or_an_older_signal() -> None:
