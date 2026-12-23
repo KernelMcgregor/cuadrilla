@@ -803,8 +803,6 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Changed
 
-- The desktop app shows a chat's Pull request tab only in a repository with a remote. `+` adds it
-  anywhere else ([apps/desktop](apps/desktop/README.md#the-chats-tabs)).
 - The desktop app works better by keyboard and with VoiceOver on every screen: the focus always
   shows, every control has a name, a dialog keeps Tab inside, and what agents are doing and the
   steps they finish are read out politely. An accent that looks like a colour with a meaning, such
