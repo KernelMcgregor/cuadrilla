@@ -224,6 +224,7 @@ services/agentd/src/agentd/
   plan_guard.py    hook that holds ExitPlanMode and hands the plan over for review
   launch.py        a worktree's `.claude/launch.json`: its dev servers
   devserver.py     dev server processes: a free port, a process group, `run/devservers.json`
+  procstart.py     a process's start by the kernel (Linux), against a reused pid
   chat_ports.py    each chat's port range, its variables, and the record of its running servers
   listeners.py     which processes listen on a port, and where they come from (`lsof`, `/proc`)
   settings.py      tiers and settings, global and per project
