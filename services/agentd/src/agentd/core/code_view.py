@@ -37,6 +37,7 @@ from typing import Any, Protocol
 from .. import copies, git
 from ..errors import OrchestratorError
 from ..models import Agent, Project
+from . import worktrees
 
 MAX_FILE_BYTES = 512 * 1024  # of a file's content served (and of an untracked file counted)
 MAX_PATCH_LINES = 2000  # of one file's patch
@@ -90,6 +91,11 @@ def _worktree(orch: Facade, agent_id: str) -> Worktree:
     if agent.project is None or not agent.owns_worktree:
         raise OrchestratorError(f"{agent.id} has no worktree of its own")
     project = orch.project(agent.project)
+    if worktrees.removed(agent):
+        raise OrchestratorError(
+            f"the worktree of {agent.id} was removed after its work was merged or pushed: it is"
+            f" on the branch {agent.branch}, and a message to the chat checks it out again"
+        )
     if not Path(agent.cwd).exists():
         raise OrchestratorError(f"the worktree of {agent.id} does not exist (yet)")
     if agent.owns_copy:

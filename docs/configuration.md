@@ -181,6 +181,13 @@ without a message, a turn or a commit in it, it moves to done by itself, and a l
 says so. A snoozed chat's days count from the end of the snooze. A message brings a done chat
 back to working. The check runs when the chats or agents are listed, at most every five minutes.
 
+A chat that has been done for 30 days, and an archived one, gives its disk space back: its
+worktrees are removed when they have no uncommitted changes and every commit is in the project's
+base branch or on a branch of a remote, as last fetched or pushed. The branches stay, and work
+that is only on this machine is never removed. Files that git ignores (`.env`, build output) go
+with the worktree, but for the agents' own notes. A message to the chat checks its worktrees out
+again. This check runs from the same listings, at most once an hour.
+
 ### Keep-awake: `keep_awake`
 
 While any agent's turn is running (queued and idle agents do not count), the machine does not

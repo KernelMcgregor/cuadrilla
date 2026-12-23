@@ -302,6 +302,30 @@ def unsaved_work(
     return commits, changes
 
 
+def disposable(repo: str | Path, path: str | Path, branch: str, base: str) -> bool:
+    """Whether the worktree of `repo` at `path` can go while `branch` stays: it has `branch`
+    checked out, no uncommitted change (untracked files count, ignored ones do not), and no
+    commit that is neither in `base` nor on a branch of a remote, as last fetched or pushed.
+    Raises GitError, also when `path` is no such worktree."""
+    verified_worktree(repo, path)
+    env = own_env()
+    code, head, _ = _run(path, ("symbolic-ref", "--quiet", "HEAD"), CHECK_TIMEOUT, env)
+    if code != 0 or head.strip() != f"refs/heads/{branch}":
+        return False
+    status = ("-c", "status.showUntrackedFiles=normal", "--no-optional-locks", "status")
+    if git(path, *status, "--porcelain", timeout=CHECK_TIMEOUT, env=env):
+        return False
+    only_here = ("rev-list", "--max-count=1", "HEAD", "--not", base, "--remotes", "--")
+    return not git(path, *only_here, timeout=CHECK_TIMEOUT, env=env)
+
+
+def remove_clean_worktree(repo: str | Path, path: str | Path) -> None:
+    """Remove the worktree at `path`, keeping its branch. git refuses (GitError) when it has
+    uncommitted changes, is locked or has submodules."""
+    args = ("-c", "status.showUntrackedFiles=normal", "worktree", "remove", str(path))
+    git(repo, *args, timeout=MERGE_TIMEOUT, env=own_env())
+
+
 def last_commit(
     repo: str | Path, path: str | Path, branch: str, deadline: float | None = None
 ) -> datetime | None:

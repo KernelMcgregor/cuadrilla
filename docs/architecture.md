@@ -190,6 +190,8 @@ services/agentd/src/agentd/
     skill_list.py    a project's skill registry with each skill's usage, for the IDE
     chats.py         a project's chats (its tasks) for the IDE: listing, searching, starting, renaming, archiving,
                      deleting; their states and the idle rule
+    worktrees.py     finished chats' worktrees: removing them, checking them out again
+    worktree_sweep.py  the process that removes them
     folders.py       folders without Git: a chat's copy, snapshots, undo, apply, Initialize Git
     workflow_editor.py  workflow files for the IDE's editor: listing, checking, saving
     workflow_share.py  copying a workflow with its roles, and importing one or a subagent

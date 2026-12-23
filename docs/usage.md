@@ -401,7 +401,9 @@ cuadrilla rm AGENT [--delete-branch]
 ```
 
 - `archive` hides an agent from `cuadrilla ps`, the dashboard and `list_agents`; its record, turns,
-  logs, branch and worktree are kept. It asks for confirmation when the branch has commits not
+  logs, branch and worktree are kept (a chat's worktrees until
+  [their work is merged or pushed](configuration.md#chats-done-by-themselves-done_after_days)).
+  It asks for confirmation when the branch has commits not
   in the base branch or the worktree has uncommitted changes (`--yes` skips the question). An
   agent that, or whose sub-agents, has a queued or running turn cannot be archived.
 - `archive --safe` archives every idle agent whose work is safe, in one project or all.
@@ -906,7 +908,9 @@ convenient from scripts:
   chat is queued or running; for unmerged work of any of its agents the reply is
   `{"confirm": "…"}` and nothing changes, until the request is repeated with
   `"confirm": true`. The lead is archived and its team's dev servers stop; a message to the
-  chat, or `POST /api/agents/<chat id>/restore`, brings it back.
+  chat, or `POST /api/agents/<chat id>/restore`, brings it back. Its worktrees are removed once
+  their work is merged or pushed
+  ([finished chats](configuration.md#chats-done-by-themselves-done_after_days)).
 - `POST /api/projects/<name>/chats/<chat id>/done` with `{}` marks the chat done; the reply has
   the `chat`. With agents at work the reply is `{"confirm": "…"}` and nothing changes, until the
   request is repeated with `"running": "stop"` (stop them) or `"running": "wait"` (the chat is

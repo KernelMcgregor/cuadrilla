@@ -20,6 +20,7 @@ import re
 import sys
 import time
 from datetime import timedelta
+from pathlib import Path
 from typing import Any, Protocol
 
 from .. import (
@@ -39,7 +40,7 @@ from ..errors import NeedsConfirmation, OrchestratorError
 from ..models import Agent, Project, Run
 from ..store import Store
 from ..timeline import AgentRuns
-from . import access, auto_pick, folders, memories, ports, steps
+from . import access, auto_pick, folders, launcher, memories, ports, steps, worktrees
 from .archive import due
 from .dispatch import LEAD_ROLE
 
@@ -67,6 +68,10 @@ class Facade(Protocol):
 
     def settle_chats(self) -> list[str]: ...
 
+    def clear_worktrees(self) -> list[str]: ...
+
+    def tidy_worktrees(self) -> bool: ...
+
     def _launch(self, run: Run) -> None: ...
 
 
@@ -76,6 +81,9 @@ STOP_PASSES = 3  # a stopped agent's parent may be woken by it, and is stopped i
 # The idle rule runs from the listings, as the automatic archive check does (archive.tidy).
 AUTO_DONE_EVERY = 300.0
 AUTO_DONE_BUDGET = 5.0  # seconds; the chats not checked by then are checked next time
+# So does the removal of finished chats' worktrees, less often: it looks at each one it kept.
+CLEAR_AFTER = timedelta(days=30)  # after the chat was marked done; an archived one's at once
+CLEAR_EVERY = 3600.0
 TITLE_CHARS = 60  # of a title made from a message
 TRIAL_TITLE = "Trial: "  # before the title of a chat that tries a workflow
 TITLE_LIMIT = 200  # of one the owner gives
@@ -263,12 +271,13 @@ def chat_list(
     maybe archived) are null while the chat has none; `copy` (folders.view), in a folder without
     Git, is what `worktree` is then. `ports`
     ({first, last}) until something of it needed one; `servers`: what runs for it, on any port
-    (ports.server_view). First runs the idle rule when it is due."""
+    (ports.server_view). First runs the idle rule and clear_worktrees when they are due."""
     project = orch.project(project_name)
     orch.store.reconcile()
     auto_pick.resume(orch.store, orch._launch)  # a chat on Auto whose pick turn a crash left
     steps.resume(orch.store, orch._launch)  # what a crash or a sleep left of a workflow's run
     orch.settle_chats()
+    orch.tidy_worktrees()
     reader = _Reader(orch, project)
     views = [
         reader.view(lead)
@@ -422,8 +431,8 @@ def rename_chat(orch: Facade, project_name: str, chat_id: str, title: Any) -> di
 def archive_chat(
     orch: Facade, project_name: str, chat_id: str, confirm: bool = False
 ) -> dict[str, Any]:
-    """Archive the chat's lead (archive.archive: everything is kept, and a message to it brings
-    it back); refused while an agent of the chat has a turn queued or running. Work of any
+    """Archive the chat's lead (archive.archive: everything is kept, but for worktrees whose
+    work is merged or pushed, see clear_worktrees; a message to it brings it back); refused while an agent of the chat has a turn queued or running. Work of any
     agent of it that is not merged needs `confirm`, else NeedsConfirmation names it. The
     other agents stay as they are, so that a chat brought back goes on in its worktree; their
     dev servers are stopped."""
@@ -597,3 +606,95 @@ def settle_chats(orch: Facade) -> list[str]:
     except Exception as exc:
         print(f"moving idle chats to done failed: {exc!r}", file=sys.stderr)
         return []
+
+
+def clear_worktrees(orch: Facade) -> list[str]:
+    """Remove the worktrees of each chat that is archived, or done for CLEAR_AFTER, when
+    nothing in them would be lost (git.disposable: clean, and merged or pushed), keeping
+    their branches, with a line in the chat that says so. A chat with a turn, an open question,
+    a workflow that goes on or an agent taken over keeps them. The chat's next turn checks them
+    out again (worktrees.bring_back). Returns the ids of the agents whose worktrees went."""
+    cutoff = _clear_cutoff()
+    cleared: list[str] = []
+    for project in orch.store.list_projects():
+        if not project.git:
+            continue
+        reader = _Reader(orch, project)
+        for lead in reader.chats():
+            if not _finished_trees(reader, lead, cutoff):
+                continue
+            with worktrees.lock(wait=False) as held:
+                if not held:  # a turn brings one back right now: next time
+                    continue
+                # Read again under the lock: what started since is seen, what starts now waits.
+                owners = _finished_trees(_Reader(orch, project), lead, cutoff)
+                gone = [each for each in owners if _clear(orch, project, each)]
+            if gone:
+                names = ", ".join(f"`{agent.branch}`" for agent in gone)
+                note = f"Removed the worktree of {names}: merged or pushed. The branch stays."
+                with orch.store.transaction() as conn:
+                    record.chat_note(conn, lead.id, note)
+                cleared += [agent.id for agent in gone]
+    return cleared
+
+
+def _clear_cutoff() -> str:
+    return chat_state.stamp(chat_state.clock() - CLEAR_AFTER)
+
+
+def _finished_trees(reader: _Reader, lead: Agent, cutoff: str) -> list[Agent]:
+    """The agents of the chat whose worktrees may go, had they nothing to lose; [] unless the
+    chat is archived or was marked done by `cutoff`, and nothing of it goes on."""
+    given = reader.is_set(lead)
+    done = given.mark == chat_state.DONE and given.marked_at is not None
+    if lead.id not in reader.archived and not (done and given.marked_at <= cutoff):
+        return []
+    ids = reader.ids(lead)
+    outside = {agent.cwd for agent in reader.agents if agent.id not in ids}
+    owners = [
+        agent
+        for agent in reader.agents
+        if agent.id in ids
+        and agent.owns_worktree
+        and not agent.owns_copy
+        and agent.cwd not in outside
+        and Path(agent.cwd).is_dir()
+    ]
+    if not owners or ids & (reader.asking | reader.busy) or lead.id in reader.checking:
+        return []
+    run = step_runs.latest(reader.store, lead.id)
+    if run is not None and run.status == step_runs.RUNNING:
+        return []
+    return [] if any(reader.store.paused(agent_id) for agent_id in ids) else owners
+
+
+def _clear(orch: Facade, project: Project, owner: Agent) -> bool:
+    """Remove the agent's worktree if nothing would be lost; one that cannot be checked or
+    removed stays."""
+    try:
+        if not git.disposable(project.path, owner.cwd, owner.branch or "", project.base_branch):
+            return False
+        for agent in orch.store.list_agents(project.name):
+            if agent.cwd == owner.cwd:  # its servers run in there
+                orch.dev_server_stop(agent.id)
+        worktrees.remove(project, owner)
+    except git.GitError, OSError:
+        return False
+    return True
+
+
+def tidy_worktrees(orch: Facade) -> bool:
+    """Start the process that runs `clear_worktrees`, when a finished chat has a worktree and
+    none was started in the last CLEAR_EVERY seconds; whether it was. Never raises."""
+    if not due("clear-worktrees.stamp", CLEAR_EVERY):
+        return False
+    try:
+        cutoff = _clear_cutoff()
+        for project in orch.store.list_projects():
+            reader = _Reader(orch, project)
+            if project.git and any(_finished_trees(reader, c, cutoff) for c in reader.chats()):
+                launcher.launch_sweep()
+                return True
+    except Exception as exc:
+        print(f"removing finished chats' worktrees failed: {exc!r}", file=sys.stderr)
+    return False
