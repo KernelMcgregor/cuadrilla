@@ -9,6 +9,11 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
+- The desktop app's Workflows view opens on a library: a card for each workflow with its steps,
+  where it comes from (built in, this repo or yours), how many chats used it and how many run it
+  now; filters by source, the chats running a workflow now with their step, and Duplicate and
+  Import YAML ([the Workflows panel](apps/desktop/README.md#the-workflows-panel)).
+
 - A workflow's end can merge the chat's branch into its base without you, when the project
   allows it with `allow_merge: true` in `.agents/config.yaml` on its default branch, and never
   into a branch the project lists in `protected_branches` or the host protects. The end's rules

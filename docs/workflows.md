@@ -339,8 +339,10 @@ failed to load with the reason. `show` resolves one workflow, validates it and p
 workflow with steps one step a line and then its end. `-p` looks in the project's
 `.agents/workflows/` first. See [usage.md](usage.md#workflows).
 
-The desktop app edits workflows too, in a form generated from the JSON Schema or as YAML, and
-saves them to the repo's or your `.agents/workflows/`; a built-in one is saved as a copy
+The desktop app lists workflows as cards with their steps, how many chats used each and which
+run one now, duplicates and imports them, and edits them in a form generated from the JSON
+Schema or as YAML, saving them to the repo's or your `.agents/workflows/`; a built-in one is
+saved as a copy
 ([the Workflows panel](../apps/desktop/README.md#the-workflows-panel)). The form leaves `steps`
 and the end's conditions to the YAML view until the visual editor (#418).
 

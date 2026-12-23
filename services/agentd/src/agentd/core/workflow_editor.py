@@ -1,36 +1,78 @@
 """Workflow files as the IDE's editor reads and writes them (workflows.py): every workflow the
-lookup finds with its text and fields, the JSON Schema, checking a workflow given as YAML or as
+lookup finds with its text and fields, and for a project how many of its chats used each, which
+of them run one now and its default, the JSON Schema, checking a workflow given as YAML or as
 fields, and saving one into the repo's or the user's folder. A built-in workflow is never
 written: saving it writes a copy there. The facade binds these; web/workflow_api.py serves them.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
+from collections import Counter
 from pathlib import Path
 from typing import Any, Protocol
 
-from .. import workflows
+from .. import step_runs, task_workflow, workflows
 from ..errors import OrchestratorError
-from ..models import Project
+from ..models import Agent, Project
+from ..store import Store
+from .chats import leads
 
 TARGETS = ("repo", "user")  # the folders a workflow may be saved into
 
 
 class Facade(Protocol):
+    store: Store
+
     def project(self, name: str) -> Project: ...
 
 
 def workflow_list(orch: Facade, project: str | None) -> dict[str, Any]:
     """{workflows: [name, description, origin, file, text, data], problems: [file, reason],
-    targets: the folders a save may go to}."""
+    targets: the folders a save may go to, uses, running, default}. With a project, `uses`
+    counts its chats by workflow name, archived ones included; `running` is its chats whose
+    workflow run has not ended, oldest first: {chat, title, workflow, step, place, waiting},
+    `step` the id of the step it is on (`end` at the end), `place` as `2 of 3`, `waiting` while
+    that step waits on the owner; `default` is the repo's default workflow (null: none, or a
+    broken `.agents/config.yaml`). Without a project they are empty and null."""
     path = orch.project(project).path if project else None
     found, problems = workflows.available(path)
-    return {
+    listing: dict[str, Any] = {
         "workflows": [_row(workflow) for workflow in found],
         "problems": [{"file": problem.file, "reason": problem.reason} for problem in problems],
         "targets": list(TARGETS) if path else ["user"],
+        "uses": {},
+        "running": [],
+        "default": None,
     }
+    if project and path:
+        chats = leads(orch.store, orch.store.list_agents(project))
+        listing["uses"] = dict(Counter(lead.workflow or task_workflow.DEFAULT for lead in chats))
+        listing["running"] = _running(orch.store, {lead.id: lead for lead in chats})
+        with contextlib.suppress(workflows.WorkflowError):
+            listing["default"] = workflows.repo_default(path)
+    return listing
+
+
+def _running(store: Store, chats: dict[str, Agent]) -> list[dict[str, Any]]:
+    running = []
+    for run in step_runs.running(store):
+        lead = chats.get(run.chat_id)
+        if lead is None:
+            continue
+        row = step_runs.current(store, run.id)
+        running.append(
+            {
+                "chat": lead.id,
+                "title": lead.title or lead.name,
+                "workflow": run.workflow,
+                "step": row.step if row else None,
+                "place": run.place(row) if row else None,
+                "waiting": row is not None and row.status == step_runs.WAITING,
+            }
+        )
+    return running
 
 
 def workflow_schema(orch: Facade) -> dict[str, Any]:

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -52,6 +52,45 @@ const DEFAULT = row({
   data: { ...FAST, name: "default", description: "The default." },
 });
 
+const MINE = row({
+  name: "loop-green",
+  description: "Until the tests pass.",
+  origin: "user",
+  file: "~/.agents/workflows/loop-green.yaml",
+  text: "name: loop-green\n",
+  data: {
+    name: "loop-green",
+    description: "Until the tests pass.",
+    steps: [
+      {
+        id: "build",
+        agent: { instructions: "Make the tests pass." },
+        loop: { until: "checks_pass", max_rounds: 8 },
+      },
+    ],
+    end: { action: "pull_request" },
+  },
+});
+
+const RUNNING_NOW = [
+  {
+    chat: "lead-1a2b",
+    title: "Fix the login",
+    workflow: "loop-green",
+    step: "build",
+    place: "1 of 1",
+    waiting: false,
+  },
+  {
+    chat: "lead-3c4d",
+    title: "Add a page",
+    workflow: "fast",
+    step: "approve-spec",
+    place: null,
+    waiting: true,
+  },
+];
+
 type Handler = (body: Record<string, unknown>) => unknown;
 
 let call: ReturnType<typeof vi.fn>;
@@ -66,10 +105,14 @@ beforeEach(() => {
   saveReply = () => ({ workflow: row() });
   call = vi.fn(async (method: string, path: string, body?: Record<string, unknown>) => {
     if (path.startsWith("/api/workflows?") || path === "/api/workflows") {
+      const project = path.includes("project=");
       return {
-        workflows: [DEFAULT, row()],
+        workflows: [DEFAULT, row(), MINE],
         problems: [{ file: "~/.agents/workflows/broken.yaml", reason: "not valid YAML" }],
-        targets: path.includes("project=") ? ["repo", "user"] : ["user"],
+        targets: project ? ["repo", "user"] : ["user"],
+        uses: project ? { default: 41, fast: 1 } : {},
+        running: project ? RUNNING_NOW : [],
+        default: project ? "fast" : null,
       };
     }
     if (path === "/api/workflows/schema") return WORKFLOW_SCHEMA;
@@ -101,21 +144,25 @@ afterEach(cleanup);
 
 const calls = (path: string) => call.mock.calls.filter(([, called]) => called === path);
 
+const library = () => screen.findByRole("region", { name: "Workflow library" });
+const cards = async () => within(await library()).findByRole("list", { name: "Workflows" });
+const card = async (name: string) => within(await cards()).getByRole("article", { name });
+
 async function openFast(user: ReturnType<typeof userEvent.setup>) {
   render(<WorkflowsPanel />);
-  const nav = await screen.findByRole("navigation", { name: "Workflows" });
-  await user.click(await within(nav).findByRole("button", { name: "fast" }));
+  await user.click(await within(await cards()).findByRole("button", { name: "fast" }));
   return screen.getByRole("region", { name: "Workflow editor" });
 }
 
 describe("WorkflowsPanel", () => {
   it("lists the first project's workflows with their origin and the broken files", async () => {
     render(<WorkflowsPanel />);
-    const nav = await screen.findByRole("navigation", { name: "Workflows" });
-    expect(await within(nav).findByRole("button", { name: "default" })).toBeTruthy();
-    expect(within(nav).getByText("built-in")).toBeTruthy();
-    expect(within(nav).getByText("repo")).toBeTruthy();
-    const problems = within(nav).getByRole("list", { name: "Workflows that could not be read" });
+    expect(within(await card("default")).getByText("Built in")).toBeTruthy();
+    expect(within(await card("fast")).getByText("This repo")).toBeTruthy();
+    expect(within(await card("loop-green")).getByText("Mine")).toBeTruthy();
+    const problems = within(await library()).getByRole("list", {
+      name: "Workflows that could not be read",
+    });
     expect(within(problems).getByText(/not valid YAML/)).toBeTruthy();
     expect(call).toHaveBeenCalledWith("GET", "/api/workflows?project=my-app", undefined);
   });
@@ -226,8 +273,7 @@ describe("WorkflowsPanel", () => {
   it("saves a built-in workflow as a copy, never over it", async () => {
     const user = userEvent.setup();
     render(<WorkflowsPanel />);
-    const nav = await screen.findByRole("navigation", { name: "Workflows" });
-    await user.click(await within(nav).findByRole("button", { name: "default" }));
+    await user.click(within(await card("default")).getByRole("button", { name: "default" }));
     const editor = screen.getByRole("region", { name: "Workflow editor" });
     expect(within(editor).getByText(/saving writes a copy/)).toBeTruthy();
     await user.selectOptions(within(editor).getByLabelText("Save to"), "user");
@@ -251,8 +297,7 @@ describe("WorkflowsPanel", () => {
   it("starts a new workflow and shows agentd's refusal of its save", async () => {
     const user = userEvent.setup();
     render(<WorkflowsPanel />);
-    const nav = await screen.findByRole("navigation", { name: "Workflows" });
-    await user.click(await within(nav).findByRole("button", { name: "New workflow" }));
+    await user.click(within(await library()).getByRole("button", { name: "New workflow" }));
     const editor = screen.getByRole("region", { name: "Workflow editor" });
     expect(within(editor).getByRole("heading", { name: "New workflow" })).toBeTruthy();
     expect(within(editor).getByRole("group", { name: "lead" })).toBeTruthy();
@@ -263,5 +308,113 @@ describe("WorkflowsPanel", () => {
     await user.click(within(editor).getByRole("button", { name: "Save" }));
     expect(calls("/api/workflows/save")[0][2]).toMatchObject({ replace: false, to: "repo" });
     expect((await within(editor).findByRole("alert")).textContent).toMatch(/already/);
+  });
+});
+
+describe("the library", () => {
+  it("shows each workflow's steps, its use, the default and what runs it now", async () => {
+    render(<WorkflowsPanel />);
+    const loop = await card("loop-green");
+    const steps = within(loop).getByRole("list", { name: "Steps" });
+    expect(within(steps).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Build ↺",
+      "Pull request",
+    ]);
+    expect(within(loop).getByText("Not used yet")).toBeTruthy();
+    expect(within(loop).getByText("1 running now")).toBeTruthy();
+    const fast = await card("fast");
+    expect(within(fast).getByText("Used in 1 chat")).toBeTruthy();
+    expect(within(fast).getByText("default for this repo")).toBeTruthy();
+    expect(within(await card("default")).getByText("Used in 41 chats")).toBeTruthy();
+    expect(within(await card("default")).queryByText("default for this repo")).toBeNull();
+
+    const running = screen.getByRole("list", { name: "Running now" });
+    const rows = within(running).getAllByRole("listitem").map((item) => item.textContent);
+    expect(rows).toEqual([
+      "Fix the loginloop-green · Build (1 of 1)",
+      "Add a pagefast · Approve spec · waiting on you",
+    ]);
+  });
+
+  it("filters by where a workflow comes from, with the counts", async () => {
+    const user = userEvent.setup();
+    render(<WorkflowsPanel />);
+    await cards();
+    const sources = screen.getByRole("list", { name: "Sources" });
+    const mine = within(sources).getByRole("button", { name: /^Mine/ });
+    expect(mine.textContent).toBe("Mine1");
+    expect(within(sources).getByRole("button", { name: /^All/ }).textContent).toBe("All3");
+    await user.click(mine);
+    const names = within(await cards())
+      .getAllByRole("article")
+      .map((each) => each.getAttribute("aria-label"));
+    expect(names).toEqual(["loop-green"]);
+  });
+
+  it("counts no chats and shows none running with no project", async () => {
+    const user = userEvent.setup();
+    render(<WorkflowsPanel />);
+    await screen.findByRole("option", { name: "my-app" });
+    await user.selectOptions(screen.getByLabelText("Project"), "");
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Running now" })).toBeNull());
+    expect(within(await card("default")).queryByText(/Used in/)).toBeNull();
+  });
+
+  it("duplicates a workflow as a new one under a free name", async () => {
+    const user = userEvent.setup();
+    render(<WorkflowsPanel />);
+    await user.click(
+      within(await card("default")).getByRole("button", { name: "Duplicate default" }),
+    );
+    const editor = screen.getByRole("region", { name: "Workflow editor" });
+    expect(within(editor).getByText("Copy of default")).toBeTruthy();
+    expect((within(editor).getByLabelText(/^name/) as HTMLInputElement).value).toBe(
+      "default-copy",
+    );
+    expect((within(editor).getByLabelText("Save to") as HTMLSelectElement).value).toBe("repo");
+    await user.click(within(editor).getByRole("button", { name: "Save" }));
+    expect(calls("/api/workflows/save")[0][2]).toEqual({
+      project: "my-app",
+      to: "repo",
+      replace: false,
+      data: { ...FAST, name: "default-copy", description: "The default." },
+    });
+  });
+
+  it("imports a YAML file into the YAML view, checked, and saves its text", async () => {
+    const user = userEvent.setup();
+    render(<WorkflowsPanel />);
+    const text = "# from another repo\nname: fast\n";
+    const file = new File([text], "fast.yaml", { type: "application/yaml" });
+    await user.upload(within(await library()).getByLabelText("Workflow file to import"), file);
+    const editor = await screen.findByRole("region", { name: "Workflow editor" });
+    expect(within(editor).getByText("Imported from fast.yaml")).toBeTruthy();
+    await waitFor(() => expect(calls("/api/workflows/check")).toHaveLength(1));
+    expect(calls("/api/workflows/check")[0][2]).toEqual({ text });
+    expect((within(editor).getByLabelText("YAML") as HTMLTextAreaElement).value).toBe(text);
+    await user.click(within(editor).getByRole("button", { name: "Save" }));
+    expect(calls("/api/workflows/save")[0][2]).toMatchObject({ text, replace: false });
+  });
+
+  it("shows the check's mistake in an imported file", async () => {
+    const user = userEvent.setup();
+    checkReply = (body) => ({
+      text: body.text,
+      data: null,
+      error: { field: "", message: "not valid YAML (line 1)" },
+    });
+    render(<WorkflowsPanel />);
+    const file = new File(["name: [\n"], "broken.yaml");
+    await user.upload(within(await library()).getByLabelText("Workflow file to import"), file);
+    const editor = await screen.findByRole("region", { name: "Workflow editor" });
+    expect((await within(editor).findByRole("alert")).textContent).toMatch(/line 1/);
+  });
+
+  it("goes back from the editor to the library", async () => {
+    const user = userEvent.setup();
+    const editor = await openFast(user);
+    await user.click(within(editor).getByRole("button", { name: "← All workflows" }));
+    expect(await cards()).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Workflow editor" })).toBeNull();
   });
 });
