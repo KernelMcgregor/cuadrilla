@@ -526,6 +526,11 @@ def _step_lines(
             lines.append(f"- Step `{name}` handed over `{folder}/{output}`: read it{given}.")
         elif given:
             lines.append(f"- Step `{name}` is done{given}.")
+    if definition["agent"].get("read_only"):
+        lines.append(
+            "- This step is read-only: change no file of the work, and have no agent of yours"
+            " change one. The worktrees are checked when the step ends, and a change fails it."
+        )
     if output := definition.get("output"):
         lines.append(
             f"- Hand over: write `{folder}/{output}` before you end; the next steps read it."

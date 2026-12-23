@@ -42,10 +42,10 @@ after the last step's. Its results are judged at once; its rules and its action 
 process (core/step_end.py). When either fails, the chat waits on you: Try the end again, or Stop.
 
 A step's owned paths (`owns`, else its role's) are its agent's while it runs, and cleared at a
-step without them (`seat`); the agents it starts may only narrow them (core/dispatch.py).
-
-What #470 (read-only steps) brings is refused when a chat starts (`unsupported`), never met
-half-way through a run.
+step without them (`seat`); the agents it starts may only narrow them (core/dispatch.py). A
+read-only step's agent has no file-writing tools (`reads_only`), and its team's worktrees are
+recorded when it is seated and compared when it is done (core/read_only.py): a change puts the
+chat in Waiting on you, as a failed step does.
 """
 
 from __future__ import annotations
@@ -76,7 +76,7 @@ from ..models import Agent, Run, RunStatus
 from ..step_runs import StepRun, WorkflowRun
 from ..store import Store, pid_alive
 from ..textfmt import fit_line
-from . import access, launcher, memories, step_parallel
+from . import access, launcher, memories, read_only, step_parallel
 from .compaction import Launch
 
 GRACE_SECONDS = 60  # before a sweep takes over what another process may be writing
@@ -112,10 +112,14 @@ def unsupported(workflow: workflows.Workflow, with_git: bool = True) -> str | No
         block = step.get("parallel")
         for inner in block["steps"] if block else [step]:
             agent = inner.get("agent") or {}
-            if "read_only" in agent:
-                return _not_yet(workflow, f"a read-only step ('{inner['id']}')")
-            if block and "owns" in agent:
-                return _not_yet(workflow, f"owned paths in a parallel step ('{inner['id']}')")
+            if block and ("read_only" in agent or "owns" in agent):
+                what = f"a read-only step or owned paths in a parallel step ('{inner['id']}')"
+                return _not_yet(workflow, what)
+            if agent.get("read_only") and not with_git:
+                return (
+                    f"the workflow '{workflow.name}' has a read-only step ('{inner['id']}'), which"
+                    " is checked with Git, and this folder has none"
+                )
         loop = step.get("loop") or {}
         judged = [c for each in (loop, block or {}) for c in _all(each.get("until", []))]
         cases = step["branch"]["cases"] if "branch" in step else []
@@ -236,8 +240,9 @@ def seat(
     that is the program's (its role file is written when its turn starts: `write_role`). A step
     that names no program takes its role's, else the chat's; on the chat's program it keeps the
     model and effort the chat started with, unless the step sets them, or the workflow does on
-    Claude, whose models a workflow's roles name. Its owned paths are the step's (`_owns`).
-    Raises StepError."""
+    Claude, whose models a workflow's roles name. Its owned paths are the step's (`_owns`), and
+    a read-only step records the team's worktrees as they are now (`_record`). Raises
+    StepError."""
     agent = run.definition_of(step)["agent"]
     base, spec = _role(store, run, step, lead)
     provider = agent.get("program") or base.provider or run.provider
@@ -250,6 +255,48 @@ def seat(
     kept, _, session_id = (session or "").partition(":")
     if session_id and kept == provider:
         store.set_session(lead.id, session_id)
+    if agent.get("read_only"):
+        _record(store, step, lead)
+
+
+def reads_only(store: Store, agent: Agent) -> bool:
+    """Whether the agent leads a read-only step now (runner: its tools, read_only.tools)."""
+    led = step_runs.led_by(store, agent.id)
+    return bool(led and (led[0].definition_of(led[1]).get("agent") or {}).get("read_only"))
+
+
+def _team(store: Store, lead: Agent) -> list[Agent]:
+    return [agent for i in team_ids(store, lead) if (agent := store.get_agent(i))]
+
+
+def _record(store: Store, step: StepRun, lead: Agent) -> None:
+    """Keep the worktrees of the read-only step's team on its row. Raises StepError."""
+    project = store.get_project(lead.project) if lead.project else None
+    if project is None:
+        raise StepError(f"step '{step.step}' is read-only, and the chat has no project")
+    try:
+        tree = read_only.record(
+            _team(store, lead), project.path, lead.base_ref or project.base_branch
+        )
+    except (git.GitError, OSError) as exc:
+        raise StepError(
+            f"step '{step.step}' is read-only, and the worktrees could not be read: {exc}"
+        ) from None
+    step_runs.set_tree(store, step, tree)
+
+
+def _changed(store: Store, step: StepRun, lead: Agent) -> str | None:
+    """What a read-only step changed in its team's worktrees, in words; None: nothing, or the
+    step is not read-only."""
+    if step.tree is None:
+        return None
+    try:
+        found = read_only.changed(_team(store, lead), step.tree)
+    except (git.GitError, OSError, ValueError) as exc:
+        return f"Step `{step.step}` is read-only, and the worktrees could not be read: {exc}"
+    if not found:
+        return None
+    return f"Step `{step.step}` is read-only, and it changed the work: {'; '.join(found)}"
 
 
 def _owns(
@@ -457,6 +504,9 @@ def _drive_step(
         return False
     missing = _missing(store, run, step, lead)
     if not missing:
+        if why := _changed(store, step, lead):
+            _wait(store, step, lead, why)
+            return False
         return step_runs.finish(store, step, _session(store, lead))
     if capped:
         _wait(store, step, lead, f"{capped}, without {missing}")
