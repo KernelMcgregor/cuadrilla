@@ -327,7 +327,7 @@ describe("grouping the files", () => {
   it("lists each agent's files, and picks a file of another agent's worktree", async () => {
     const state = inGit();
     state.projects[0].agents.push(agent(UI, { name: "ui", parent_id: LEAD }));
-    call.mockImplementation(async (method: string, path: string) => {
+    call.mockImplementation(async (_method: string, path: string) => {
       if (path === `/api/agents/${UI}/code/changes`) {
         return { ...list, files: [file("ui/button.tsx")], total: 1 };
       }
