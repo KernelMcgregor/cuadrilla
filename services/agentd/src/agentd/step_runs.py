@@ -294,8 +294,10 @@ def checking(store: Store) -> set[str]:
         rows = conn.execute(
             "SELECT DISTINCT w.chat_id FROM workflow_runs w JOIN step_runs s"
             " ON s.workflow_run = w.id"
-            " WHERE w.status = ? AND s.check_pid IS NOT NULL AND s.outcome IS NULL",
-            (RUNNING,),
+            " LEFT JOIN step_runs b ON b.id = s.block"
+            " WHERE w.status = ? AND s.check_pid IS NOT NULL AND s.outcome IS NULL"
+            " AND (b.id IS NULL OR b.status = ?)",  # not a step whose block went on without it
+            (RUNNING, RUNNING),
         ).fetchall()
     return {row["chat_id"] for row in rows}
 
@@ -521,33 +523,22 @@ def set_result(store: Store, step: StepRun, result: str) -> None:
         conn.execute("UPDATE step_runs SET result = ? WHERE id = ?", (result, step.id))
 
 
-def wait(store: Store, step: StepRun, decision_id: int, why: str) -> None:
-    """The step waits on the owner's answer to decision `decision_id`."""
-    with store.connection() as conn:
-        conn.execute(
-            "UPDATE step_runs SET status = ?, decision = ?, why = ? WHERE id = ?",
-            (WAITING, decision_id, why, step.id),
-        )
-
-
-def hold(store: Store, step: StepRun) -> bool:
-    """Mark the step (running, or done with its loop's rounds used up) as about to wait on the
-    owner, so that no other process asks too; False when it is no longer as `step` has it."""
-    with store.connection() as conn:
+def wait(
+    store: Store, step: StepRun, why: str, ask: Callable[[sqlite3.Connection], int]
+) -> int | None:
+    """Have the step (running, or done with its loop's rounds used up) wait on the owner's answer
+    to the decision that `ask` inserts on the same transaction; its id. None, with nothing asked,
+    when the step is no longer as `step` has it: another process was quicker."""
+    with store.transaction() as conn:
         cursor = conn.execute(
-            "UPDATE step_runs SET status = ? WHERE id = ? AND status = ? AND outcome IS ?",
-            (WAITING, step.id, step.status, step.outcome),
+            "UPDATE step_runs SET status = ?, why = ? WHERE id = ? AND status = ? AND outcome IS ?",
+            (WAITING, why, step.id, step.status, step.outcome),
         )
-    return cursor.rowcount == 1
-
-
-def release(store: Store, step: StepRun) -> None:
-    """Undo `hold` when the decision could not be recorded."""
-    with store.connection() as conn:
-        conn.execute(
-            "UPDATE step_runs SET status = ? WHERE id = ? AND decision IS NULL",
-            (step.status, step.id),
-        )
+        if cursor.rowcount != 1:
+            return None
+        decision_id = ask(conn)
+        conn.execute("UPDATE step_runs SET decision = ? WHERE id = ?", (decision_id, step.id))
+    return decision_id
 
 
 def again(conn: sqlite3.Connection, step: StepRun) -> None:
@@ -559,6 +550,17 @@ def again(conn: sqlite3.Connection, step: StepRun) -> None:
         " note = NULL WHERE id = ?",
         (RUNNING, now(), _last_run(conn), step.id),
     )
+
+
+def anew(conn: sqlite3.Connection, block: StepRun) -> None:
+    """On `conn`: the waiting block ends as stopped, and a new row starts it again with new
+    agents (the owner answered Retry)."""
+    cursor = conn.execute(
+        "UPDATE step_runs SET status = ?, ended_at = ? WHERE id = ? AND status = ?",
+        (STOPPED, now(), block.id, WAITING),
+    )
+    if cursor.rowcount == 1:
+        _add_step(conn, block.workflow_run, block.step, block.position)
 
 
 def go_on(conn: sqlite3.Connection, step: StepRun) -> None:

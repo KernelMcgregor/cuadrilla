@@ -287,11 +287,16 @@ def drive(store: Store, chat_id: str, launch: Launch, sweep: bool = False) -> No
         if not sweep or _older(step.ended_at, GRACE_SECONDS):
             _advance(store, run, step, lead, launch)
         return
+    if step.status == step_runs.WAITING and sweep:
+        _take_up(store, run, step, lead, launch)
+        step = _again(store, step)
     definition = run.definition_of(step)
     if "gate" in definition:
         if step.status == step_runs.WAITING:
             _time_out(store, run, step, lead, launch)
-        elif not sweep or _older(step.started_at, GRACE_SECONDS):
+        elif step.status == step_runs.RUNNING and (
+            not sweep or _older(step.started_at, GRACE_SECONDS)
+        ):
             _open_gate(store, run, step, lead)
     elif "parallel" in definition:
         _drive_block(store, run, step, lead, launch, sweep)
@@ -316,7 +321,7 @@ def _drive_step(
     turns = step_runs.turns(store, lead.id, step)
     if not turns:
         if not sweep or _older(step.started_at, GRACE_SECONDS):
-            _queue(store, run, step, lead, launch, _start_prompt(run, step))
+            _start(store, run, step, lead, launch)
         return False
     last = turns[-1]
     if last.status is RunStatus.WAITING and last.pid is None:
@@ -356,6 +361,19 @@ def _drive_step(
     else:
         _wait(store, step, lead, f"Step `{step.step}` ended without {missing}")
     return False
+
+
+def _start(store: Store, run: WorkflowRun, step: StepRun, lead: Agent, launch: Launch) -> None:
+    """Seat the step's agent and queue its first turn: together, so that a step that a crash left
+    between its row and its turn is seated too."""
+    try:
+        seat(store, run, step, lead, _kept_session(store, run, step))
+        if step.block is not None:  # its role is read before its first turn writes it
+            write_role(store, lead)
+    except (StepError, OSError) as exc:
+        _wait(store, step, lead, str(exc))
+        return
+    _queue(store, run, step, lead, launch, _start_prompt(run, step))
 
 
 def _session(store: Store, lead: Agent) -> str | None:
@@ -419,12 +437,7 @@ def _enter(
     if "parallel" in definition:
         _drive_block(store, run, following, lead, launch, False)
         return
-    try:
-        seat(store, run, following, lead, _kept_session(store, run, following))
-    except StepError as exc:
-        _wait(store, following, lead, str(exc))
-        return
-    _queue(store, run, following, lead, launch, _start_prompt(run, following))
+    _start(store, run, following, lead, launch)
 
 
 def _kept_session(store: Store, run: WorkflowRun, step: StepRun) -> str | None:
@@ -466,8 +479,13 @@ def _keep_history(store: Store, run: WorkflowRun, step: StepRun, lead: Agent, ba
     try:
         for row in latest.values():
             output = run.definition_of(row).get("output")
-            if back <= row.position <= step.position and output and (folder / output).is_file():
-                kept = history(store, run, row) / output
+            kept = history(store, run, row) / (output or "")
+            if (
+                output
+                and back <= row.position <= step.position
+                and (folder / output).is_file()
+                and not kept.exists()  # another process kept it, and may have gone on
+            ):
                 kept.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(folder / output, kept)
         if "agent" in run.definition_of(step) and (text := _last_answer(store, step, lead)):
@@ -623,13 +641,18 @@ def _drive_block(
             return
         if not _fan_out(store, run, block, lead):
             return
-        rows = step_runs.inside(store, block)
+        rows, sweep = step_runs.inside(store, block), False
     for row in rows:
         agent = store.get_agent(row.agent_id or "")
         if agent is None:
             _wait(store, block, lead, f"The agent of parallel step `{row.step}` is gone")
             return
-        _drive_step(store, run, row, agent, launch, sweep)
+        if row.status == step_runs.WAITING and sweep:
+            _take_up(store, run, row, agent, launch)
+        else:
+            _drive_step(store, run, row, agent, launch, sweep)
+    if _again(store, block).status != step_runs.RUNNING:
+        return  # one of its steps was stopped
     rows = step_runs.inside(store, block)
     if run.definition_of(block)["parallel"].get("wait") == "first":
         chosen = _first(store, run, block, lead, rows)
@@ -643,22 +666,14 @@ def _drive_block(
 
 
 def _fan_out(store: Store, run: WorkflowRun, block: StepRun, lead: Agent) -> bool:
-    """Add the agents of the block's steps and seat each; False when that failed, or another
-    process did it."""
+    """Add the agents of the block's steps; False when that failed, or another process did it."""
     step_parallel.retire(store, run)  # an earlier try's, so that these do not start from it
     try:
         agents, host = step_parallel.agents(store, run, block, lead)
-        if not step_runs.fan_out(store, block, agents, host.id if host else None):
-            return False
-        for row in step_runs.inside(store, block):
-            agent = store.get_agent(row.agent_id or "")
-            assert agent is not None
-            seat(store, run, row, agent)
-            write_role(store, agent)
-    except (StepError, step_parallel.JoinError, OSError) as exc:
+    except step_parallel.JoinError as exc:
         _wait(store, block, lead, str(exc))
         return False
-    return True
+    return step_runs.fan_out(store, block, agents, host.id if host else None)
 
 
 def _first(
@@ -714,8 +729,8 @@ def _join(
         text = f"The work of `{block.step}` did not join: {trouble}"
         _wait(store, block, lead, text, [JOIN, STOP], "Join again once that is solved, or stop?")
         return
+    step_parallel.retire(store, run)  # before it is done: the next step finds one worktree
     if step_runs.finish(store, block):
-        step_parallel.retire(store, run)
         _advance(store, run, _again(store, block), lead, launch)
 
 
@@ -933,15 +948,38 @@ def _ask(
 ) -> bool:
     """Ask the owner, once, and have the step wait for the answer; False when another process
     did."""
-    if not step_runs.hold(store, step):
+    card = [decisions.item(*decisions.check(question, options, None))]
+    asked = step_runs.wait(
+        store, step, why, lambda conn: decisions.insert(conn, lead, card, step_runs.KIND)
+    )
+    if asked is None:
         return False
-    try:
-        asked = decisions.record(store, lead, question, options, None, kind=step_runs.KIND)
-    except Exception:
-        step_runs.release(store, step)
-        raise
-    step_runs.wait(store, step, asked.id, why)
+    decisions.announce(store, asked)
     return True
+
+
+def _take_up(store: Store, run: WorkflowRun, step: StepRun, agent: Agent, launch: Launch) -> None:
+    """From a sweep: carry out an answer that a process recorded and died before it applied."""
+    asked = decisions.get(store, step.decision) if step.decision else None
+    if (
+        asked is None
+        or asked.state != decisions.ANSWERED
+        or not _older(asked.closed_at, GRACE_SECONDS)
+    ):
+        return
+    if pid_alive(step.check_pid) or not step_runs.claim_work(
+        store, step, os.getpid(), step.check_pid
+    ):
+        return  # another sweep does
+    try:
+        _, delivery = prepare(store, asked, agent, asked.answer)
+        delivery.apply()
+    finally:
+        step_runs.set_work(store, step, None)
+    if delivery.message is not None:
+        _queue_own(store, step, agent, launch, delivery.message)
+    else:
+        drive(store, run.chat_id, launch)
 
 
 def prepare(
@@ -962,6 +1000,8 @@ def prepare(
     if "gate" in definition and chosen not in decision.options:
         first, _, rest = chosen.partition("\n")
         first = decisions.choose(decision.options, first)
+        if first in (APPROVE, STOP):
+            raise ValueError(f"'{first}' takes no comment: send comments with '{SEND_BACK}'")
         comment = rest.strip() if first == SEND_BACK else chosen
         chosen = SEND_BACK
     if chosen not in decision.options:
@@ -972,9 +1012,9 @@ def prepare(
     if chosen == RETRY and "agent" in definition:
 
         def retry() -> None:
+            seat(store, run, step, agent)  # first: it may refuse, and the step waits on
             with store.transaction() as conn:
                 step_runs.again(conn, step)
-            seat(store, run, step, agent)
 
         message = (
             f"Decision #{decision.id} — the owner chose: {RETRY}.\n"
@@ -984,14 +1024,16 @@ def prepare(
     recorded = f"{chosen}\n{comment}" if comment else chosen
 
     def move() -> None:
-        if chosen == RETRY:  # a block's: new agents, from the chat's worktree
+        where = f"Gate `{step.step}`" if "gate" in definition else f"Step `{step.step}`"
+        said = f": {fit_line(comment, NOTE_CHARS)}" if comment else ""
+        if chosen == RETRY:
             for row in step_runs.inside(store, step):
                 _drop(store, row)
-            step_runs.drop(store, step)
-            step_runs.add_step(store, run, step, step.position)
-            return
         with store.transaction() as conn:
-            if chosen == JOIN:
+            record.chat_note(conn, run.chat_id, f"{where}, you chose: {chosen}{said}")
+            if chosen == RETRY:  # a block's: new agents, from the chat's worktree
+                step_runs.anew(conn, step)
+            elif chosen == JOIN:
                 step_runs.go_on(conn, step)
             else:
                 outcome = {
@@ -1001,9 +1043,6 @@ def prepare(
                     GO_ON: step_runs.PASSED,
                 }[chosen]
                 step_runs.answered(conn, step, outcome, comment or None)
-        where = f"Gate `{step.step}`" if "gate" in definition else f"Step `{step.step}`"
-        said = f": {fit_line(comment, NOTE_CHARS)}" if comment else ""
-        _note(store, run, f"{where}, you chose: {chosen}{said}")
 
     return recorded, decisions.Delivery(None, move)
 

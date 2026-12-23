@@ -552,15 +552,19 @@ cuadrilla decide 12 "Send back
 Name the tables, and say who owns them."
 ```
 
-**Stop the workflow** ends the run. Only you answer a gate: agents can neither answer nor withdraw
-it. A `timeout` counts from when the gate opened, and is noticed the next time the chats are
+**Stop the workflow** ends the run. A gate is yours to answer, and the file cannot name anyone
+else: agents have no tool that answers it, cannot withdraw it, and `cuadrilla decide` refuses it
+in an agent's turn. That keeps an agent from answering by mistake; it is no sandbox, since agents
+run as you on your machine. A `timeout` counts from when the gate opened, and is noticed the next time the chats are
 listed, which the desktop app does while it is open; an answer that comes before that counts.
 
 #### Loops
 
 A loop is judged when its step (or its parallel block) is done. Results are looked at first; if
 they hold, each `command` runs with `/bin/sh` in the chat's worktree, in a process of its own, for
-at most 30 minutes. The chat stays Working meanwhile, and a check that dies is started again.
+at most 30 minutes. The chat stays Working meanwhile, and a check that dies is started again. The commands are the
+workflow file's and run as you, outside any agent's sandbox: read a workflow from a repository you
+do not know before you start a chat on it.
 
 When the check does not pass, the run goes back. The brief of the steps that run again says which
 round it is and why, and names two files in `.agents/tasks/<task>/history/`: the last answer of

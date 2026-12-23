@@ -193,35 +193,57 @@ def record_card(
     """Record an open decision of the questions (as check_card returns them), and say so on
     the desktop. The first question also goes where older code reads it. `for_message`: the
     team message it forwards (checked by the caller); `candidate`: a memory candidate."""
-    first = questions[0]
     with store.connection() as conn:
-        cursor = conn.execute(
-            "INSERT INTO decisions (agent_id, project, question, options, recommendation,"
-            " state, created_at, kind, plan_path, questions, for_message, candidate)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                agent.id,
-                agent.project,
-                first["question"],
-                json.dumps(first["options"]),
-                first["recommendation"],
-                OPEN,
-                now(),
-                kind,
-                plan_path,
-                json.dumps(questions) if len(questions) > 1 else None,
-                for_message,
-                json.dumps(candidate) if candidate is not None else None,
-            ),
+        decision_id = insert(
+            conn, agent, questions, kind, plan_path, for_message=for_message, candidate=candidate
         )
-        decision_id = cursor.lastrowid
+    return announce(store, decision_id)
+
+
+def insert(
+    conn: sqlite3.Connection,
+    agent: Agent,
+    questions: list[dict[str, Any]],
+    kind: str | None = None,
+    plan_path: str | None = None,
+    for_message: int | None = None,
+    candidate: dict[str, Any] | None = None,
+) -> int:
+    """record_card on `conn`, without saying so: `announce` does, once it is committed."""
+    first = questions[0]
+    cursor = conn.execute(
+        "INSERT INTO decisions (agent_id, project, question, options, recommendation,"
+        " state, created_at, kind, plan_path, questions, for_message, candidate)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            agent.id,
+            agent.project,
+            first["question"],
+            json.dumps(first["options"]),
+            first["recommendation"],
+            OPEN,
+            now(),
+            kind,
+            plan_path,
+            json.dumps(questions) if len(questions) > 1 else None,
+            for_message,
+            json.dumps(candidate) if candidate is not None else None,
+        ),
+    )
+    decision_id = cursor.lastrowid
+    assert decision_id is not None
+    return decision_id
+
+
+def announce(store: Store, decision_id: int) -> Decision:
+    """Say on the desktop that the new decision waits; the decision."""
     decision = get(store, decision_id)
     assert decision is not None
-    where = agent.project or desktop.display_name(store, agent.id)
-    more = f" (and {len(questions) - 1} more)" if len(questions) > 1 else ""
-    desktop.show(
-        store, f"Decision needed ({where}): {first['question']}{more}", agent.id, decision.id
-    )
+    where = decision.project or desktop.display_name(store, decision.agent_id)
+    several = len(decision.questions)
+    more = f" (and {several - 1} more)" if several > 1 else ""
+    text = f"Decision needed ({where}): {decision.question}{more}"
+    desktop.show(store, text, decision.agent_id, decision.id)
     return decision
 
 

@@ -127,9 +127,11 @@ def test_a_gate_sent_back_runs_the_step_before_it_again_with_your_comment(
 
 def test_words_that_are_no_option_never_approve(orch: Orchestrator, project: str) -> None:
     lead = at_gate(orch, project)
-    answer(orch, lead, "Approve\nbut rename the table")
+    with pytest.raises(OrchestratorError, match="'Approve' takes no comment"):
+        answer(orch, lead, "Approve\nbut rename the table")
+    answer(orch, lead, "Rename the table")
     assert current(orch, lead).step == "spec"
-    assert "> Approve\n> but rename the table" in brief(orch, lead)
+    assert "> Rename the table" in brief(orch, lead)
 
 
 def test_stopping_at_a_gate_ends_the_run(orch: Orchestrator, project: str) -> None:
@@ -198,6 +200,59 @@ def test_a_gate_that_a_crash_left_unopened_is_opened_by_the_sweep(
     monkeypatch.setattr(steps, "GRACE_SECONDS", 0)
     steps.resume(orch.store, orch._launch)
     assert open_step_decision(orch, lead).options[0] == steps.APPROVE
+
+
+def crash_after_answer(orch: Orchestrator, agent_id: str, given: str) -> None:
+    """The owner's answer is recorded, and the process dies before it is carried out."""
+    asked = open_step_decision(orch, agent_id)
+    assert decisions._close(orch.store, asked.id, decisions.ANSWERED, answer=given)
+
+
+def test_an_answer_that_a_crash_cut_off_is_carried_out_by_the_sweep(
+    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lead = at_gate(orch, project)
+    crash_after_answer(orch, lead, "Send back\nName the tables.")
+    steps.resume(orch.store, orch._launch)
+    assert current(orch, lead).step == "ok"  # too soon: it may be on its way
+    monkeypatch.setattr(steps, "GRACE_SECONDS", 0)
+    steps.resume(orch.store, orch._launch)
+    assert current(orch, lead).step == "spec"
+    assert "> Name the tables." in brief(orch, lead)
+
+    end_turn(orch, RunStatus.FAILED, error="boom")
+    end_turn(orch, RunStatus.FAILED, error="boom")
+    crash_after_answer(orch, lead, steps.RETRY)
+    steps.resume(orch.store, orch._launch)
+    assert "Start step `spec` again" in queued(orch).prompt
+
+
+def test_a_step_that_could_not_be_asked_about_goes_on_running(
+    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*args: Any) -> int:
+        raise RuntimeError("the process died")
+
+    monkeypatch.setattr(decisions, "insert", broken)
+    lead = at_gate(orch, project)
+    assert current(orch, lead).status == step_runs.RUNNING  # nothing half written
+
+
+def test_a_step_left_between_its_row_and_its_turn_is_seated_by_the_sweep(
+    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data = flow("seats", SPEC, {"id": "build", "agent": {"instructions": "B", "model": "haiku"}})
+    lead = start(orch, project, data)
+    orch.store.set_session(lead, "spec-session")
+    hand_over(orch, lead)
+    real = steps._start
+    monkeypatch.setattr(steps, "_start", lambda *args: None)
+    end_turn(orch)
+    monkeypatch.setattr(steps, "_start", real)
+    monkeypatch.setattr(steps, "GRACE_SECONDS", 0)
+    steps.resume(orch.store, orch._launch)
+    assert (orch.agent(lead).model, orch.agent(lead).session_id) == ("haiku", None)
+    assert "Step `build`" in queued(orch).prompt
 
 
 # -- loops ------------------------------------------------------------------------------------
@@ -552,7 +607,11 @@ def test_the_first_step_that_passes_is_taken_and_the_others_stop(
 
 
 def test_when_no_parallel_step_passes_the_chat_waits_and_retry_starts_them_anew(
-    orch: Orchestrator, project: str, checks: list[int], repo: Path
+    orch: Orchestrator,
+    project: str,
+    checks: list[int],
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     data = fanned("first", until={"command": "test -f good.py"})
     lead, api, web = fan_out(orch, project, data)
@@ -565,7 +624,9 @@ def test_when_no_parallel_step_passes_the_chat_waits_and_retry_starts_them_anew(
 
     asked = open_step_decision(orch, lead)
     assert "None of the parallel steps of `both` passed: `api`: `test -f good.py`" in asked.question
-    answer(orch, lead, steps.RETRY)
+    crash_after_answer(orch, lead, steps.RETRY)
+    monkeypatch.setattr(steps, "GRACE_SECONDS", 0)
+    steps.resume(orch.store, orch._launch)
 
     new = agents(orch, lead)
     assert not {each.id for each in new} & {api.id, web.id}
@@ -630,6 +691,11 @@ def test_a_chat_refuses_what_it_could_not_finish(
 ) -> None:
     with pytest.raises(OrchestratorError, match=why):
         start(orch, project, data)
+
+
+def test_a_condition_without_wait_first_is_a_mistake() -> None:
+    mistake = steps.workflows.check(fanned(until={"command": "true"}), "fanned")
+    assert mistake is not None and mistake[0] == "steps.1.parallel.until"
 
 
 def test_parallel_steps_need_git() -> None:
