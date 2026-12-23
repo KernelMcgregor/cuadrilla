@@ -6,6 +6,7 @@ import { useState, type ReactNode } from "react";
 
 import { Badge } from "../design/Badge";
 import { Button } from "../design/Button";
+import { Counts } from "../design/Counts";
 import {
   base,
   counts,
@@ -30,6 +31,7 @@ export function LineItem({
   nameOf,
   fresh,
   onTeam,
+  onChanges,
 }: {
   line: Line;
   nameOf: (id: string) => string;
@@ -37,6 +39,8 @@ export function LineItem({
   fresh: boolean;
   /** Shows the Team tab, for a chat that has one. */
   onTeam?(): void;
+  /** Shows a file the agent edited in the Changes tab. */
+  onChanges?(path: string, agentId: string): void;
 }) {
   switch (line.type) {
     case "message":
@@ -59,7 +63,9 @@ export function LineItem({
         </li>
       );
     case "edit":
-      return <EditCard entry={line.entry} nameOf={nameOf} fresh={fresh} />;
+      return (
+        <EditCard entry={line.entry} nameOf={nameOf} fresh={fresh} onChanges={onChanges} />
+      );
     case "commands":
       return <Commands entry={line.entry} nameOf={nameOf} />;
     case "team":
@@ -127,29 +133,44 @@ function EditCard({
   entry,
   nameOf,
   fresh,
+  onChanges,
 }: {
   entry: RecordEntry;
   nameOf: (id: string) => string;
   fresh: boolean;
+  onChanges?(path: string, agentId: string): void;
 }) {
   const files = entry.edits ?? [];
+  // A path outside the agent's worktree is absolute: no change of the chat's.
+  const inside = files.filter((file) => !file.path.startsWith("/"));
   const total = counts(files);
   const what = files.length === 1 ? base(files[0].path) : `${files.length} files`;
   return (
     <Folded
       className="edit"
       open={fresh}
+      after={
+        onChanges &&
+        inside.length > 0 && (
+          <span className="to-changes">
+            {inside.map((file) => (
+              <Button
+                key={file.path}
+                variant="link"
+                onClick={() => onChanges(file.path, entry.agent_id)}
+              >
+                Show {inside.length > 1 && `${base(file.path)} `}in Changes
+              </Button>
+            ))}
+          </span>
+        )
+      }
       summary={
         <>
           <span>
             {nameOf(entry.agent_id)} edited <code>{what}</code>
           </span>
-          {total !== null && (
-            <span className="counts">
-              <span className="added">+{total.added}</span>{" "}
-              <span className="removed">−{total.removed}</span>
-            </span>
-          )}
+          {total !== null && <Counts {...total} />}
           {entry.ok === false && <Badge tone="failed">Failed</Badge>}
         </>
       }

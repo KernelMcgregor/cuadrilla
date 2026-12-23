@@ -26,7 +26,6 @@ import {
 import type { Check, ReviewThread } from "@openfleet/forge";
 
 import type {
-  DiffLine,
   PostResult,
   PullFile,
   PullView,
@@ -35,6 +34,7 @@ import type {
 import { reviewNumber } from "../../main/task";
 import { CHECKS_TONE } from "../graph/GraphPanel";
 import { Badge, Dot, type Tone } from "../design/Badge";
+import { DiffTable } from "../design/DiffTable";
 import { useOpenChat } from "../chats/open";
 import { useSelectedAgent } from "../session/selection";
 import type { AgentView, LiveState } from "../tasks/state";
@@ -542,8 +542,6 @@ function CheckRow({ agentId, check }: { agentId: string; check: Check }) {
   );
 }
 
-const SIGN = { context: " ", add: "+", del: "-", hunk: "" } as const;
-
 function FileDiff({ file }: { file: PullFile }) {
   return (
     <details className="pr-file" open>
@@ -564,39 +562,14 @@ function FileDiff({ file }: { file: PullFile }) {
       ) : file.lines.length === 0 ? (
         <p className="placeholder">No changes to its lines.</p>
       ) : (
-        <table className="pr-diff">
-          <tbody>
-            {file.lines.map((line, index) => (
-              <DiffRow key={index} line={line} />
-            ))}
-          </tbody>
-        </table>
+        <DiffTable
+          lines={file.lines}
+          under={(line) =>
+            line.threads?.map((thread) => <Thread key={thread.id} thread={thread} />)
+          }
+        />
       )}
     </details>
-  );
-}
-
-function DiffRow({ line }: { line: DiffLine }) {
-  return (
-    <>
-      <tr className="line" data-kind={line.kind}>
-        <td className="old">{line.oldLine ?? ""}</td>
-        <td className="new">{line.newLine ?? ""}</td>
-        <td className="text">
-          {SIGN[line.kind]}
-          {line.text}
-        </td>
-      </tr>
-      {line.threads && (
-        <tr className="threads">
-          <td colSpan={3}>
-            {line.threads.map((thread) => (
-              <Thread key={thread.id} thread={thread} />
-            ))}
-          </td>
-        </tr>
-      )}
-    </>
   );
 }
 

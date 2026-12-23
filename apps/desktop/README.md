@@ -58,7 +58,7 @@ refuses a POST whose `Origin` isn't its own address.
 - The main process calls the few routes the IDE uses: `GET /api/state`, `POST /api/agents`,
   an agent's `stop`, `compact`, `archive`, `model` and a merged task's `cleanup`, its session
   (`GET /api/agents/<id>/events`), a message to it (`messages` and `inbox`), its changed files,
-  file list and one file's patch for attachments (`code/changes`, `code/tree`, `code/patch`),
+  file list and one file's patch (`code/changes`, `code/tree`, `code/patch`),
   the ledger's, the cost report by model (`GET /api/cost`), the memory's (`GET /api/memory`, `POST /api/memory/edit`, `validate` and `delete`), `GET /api/skills`,
   and the workflow editor's (`GET /api/workflows` and `/api/workflows/schema`,
   `POST /api/workflows/check` and `save`). It refuses any other route.
@@ -172,7 +172,7 @@ The window has fixed parts ([ADR 0013](../../docs/adr/0013-folder-window-chat-ta
 - **Left bar:** the views (Chats, Source control, Issues, Memory, Workflows, Usage), and
   Settings at the bottom.
 - **Sidebar and tabs**, in Chats: the [chats](#the-chat-list) and their agents, then the open
-  chat's tabs: Chat, Team, Terminal, Preview, Plan review and Pull request. Each shows that chat
+  chat's tabs: Chat, Team, Changes, Terminal, Preview, Plan review and Pull request. Each shows that chat
   and nothing of another ([the chat's tabs](#the-chats-tabs)). A file opened from the command
   palette has a tab of its own until you close it.
 - **Status bar:** the service (its address on hover), how many agents are working, notices, and
@@ -193,7 +193,7 @@ A tab shows only when it has something to show (`tabsThatApply` in `src/renderer
 
 | Tab | Shows when |
 | --- | --- |
-| Chat, Terminal | Always |
+| Chat, Changes, Terminal | Always |
 | Team | The open chat has more than one agent |
 | Preview | A server runs on the chat's ports, one of its worktrees has a `.claude/launch.json`, or a page of its worktrees is open |
 | Plan review | The chat's workflow plans (it has a plan gate), or a plan of its agents waits for you |
@@ -396,7 +396,8 @@ checklists from the service (`GET /api/projects/<name>/chats/<id>/record` and `�
   name.
 - **Edit cards:** "core edited `events.ts` +22 −3", open to show the changed lines while it is
   the newest edit, folded to one line once a newer one comes. A file with no lines to show (a
-  binary file, a large one) says so.
+  binary file, a large one) says so. **Show in Changes** opens the file in the
+  [Changes tab](#the-changes-tab).
 - **Folded commands:** "core ran 3 commands", with the commands and passed or failed. A batch
   that failed opens by itself, with each command's output and exit code.
 - **Quiet lines** for the messages between agents ("lead and core · 2 messages"), with **Show in
@@ -457,6 +458,30 @@ many. It is that chat's team only; no screen shows the messages of every chat at
 
 The messages are read again when an agent's status changes and, while one works, every 2.5
 seconds.
+
+## The Changes tab
+
+The Changes tab (`src/renderer/changes/`) shows what the open chat changed, committed or not,
+against its base branch. The tab says how many lines were added and removed.
+
+- **On the left**, the changed files by folder, with their lines added and removed. Added and
+  deleted files, submodules, and binary or large files are marked.
+- **On the right**, the diff of the file you pick, with the line numbers before and after.
+  **Show in Changes** on an edit card in the Chat tab picks its file.
+- **Changes of** picks the agent, in a chat whose workers have a worktree each.
+
+A chat has no changes to show until one of its agents needs a branch. The changes come from the
+service's code view (`GET /api/agents/<id>/code/changes` and `code/patch`), of the agent whose
+worktree is the chat's (`worktree_agent` in the chat list). They are read again when an agent of
+the chat starts or stops and, while one works and the tab shows, every 2.5 seconds.
+
+In a folder without Git the chat works on a copy, and the tab compares it with the folder as it
+was copied, or last applied to:
+
+- **Undo changes** puts one file of the copy back. A snapshot is taken first: **Put it back**
+  undoes the undo.
+- **Apply to folder** writes the changes to the folder. If a file changed there since, it names
+  the file and writes nothing until you pick **Overwrite**.
 
 ## Dictation
 

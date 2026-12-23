@@ -7,7 +7,8 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { gitlabBots, type PullDeps } from "../src/main/forge";
-import { logTail, placeThreads, PullViewReader, splitDiff, taskBranch } from "../src/main/pullView";
+import { splitDiff } from "../src/main/diff";
+import { logTail, placeThreads, PullViewReader, taskBranch } from "../src/main/pullView";
 import { type Recorded, recorded, recordedView as view } from "./fixtures/forge";
 
 let used: Recorded | null = null;

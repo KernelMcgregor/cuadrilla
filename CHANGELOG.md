@@ -9,6 +9,13 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
+- The desktop app's chats have a **Changes** tab: the files the chat's branch changes against its
+  base branch, by folder, with the lines added and removed, and the diff of the one you pick. An
+  edit card in the conversation opens its file there. In a folder without Git it shows what the
+  chat changed in its copy, with **Undo changes** for a file and **Apply to folder**, which asks
+  before it overwrites what changed there since
+  ([apps/desktop](apps/desktop/README.md#the-changes-tab)).
+
 - The desktop app's Source control view shows the folder's Git as VS Code does: the branch with
   Fetch, Pull and Push (Publish for a branch not on a remote yet), the uncommitted changes, the
   commits to push and to pull, each chat's branch with its state, and the open pull requests with

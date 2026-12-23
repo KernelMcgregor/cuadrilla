@@ -1,0 +1,269 @@
+// @vitest-environment jsdom
+
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { asChangeList, byFolder, ChangesContext, totals, useReadChanges } from "../src/renderer/changes/changes";
+import { ChangesPanel } from "../src/renderer/changes/ChangesPanel";
+import { openChange } from "../src/renderer/changes/selection";
+import { FOLLOW_MS } from "../src/renderer/chat/ChatPanel";
+import type { ListedChat } from "../src/renderer/chats/list";
+import { openChat, OpenChatContext, type OpenChat } from "../src/renderer/chats/open";
+import type { LiveState } from "../src/renderer/tasks/state";
+import { agent, live } from "./fixtures/live";
+
+const LEAD = "lead-1a2b";
+const CORE = "core-3f2a";
+const UI = "ui-5e6f";
+const FOLDER = "~/src/my-app";
+
+const file = (path: string, fields: object = {}) => ({
+  path,
+  status: "M",
+  added: 2,
+  removed: 1,
+  binary: false,
+  too_large: false,
+  untracked: false,
+  submodule: false,
+  ...fields,
+});
+
+const PATCH = [
+  "diff --git a/src/login.ts b/src/login.ts",
+  "--- a/src/login.ts",
+  "+++ b/src/login.ts",
+  "@@ -4,2 +4,3 @@",
+  " const a = 1;",
+  "-const b = 1;",
+  "+const b = 2;",
+  "+const c = 3;",
+  "",
+].join("\n");
+
+const inGit = (status: "running" | "done" = "done") =>
+  live([
+    agent(LEAD, { name: "lead", role: "lead", branch: null, cwd: FOLDER }),
+    agent(CORE, { name: "core", parent_id: LEAD, status }),
+  ]);
+
+function withoutGit(): LiveState {
+  const state = live([
+    agent(CORE, { name: "core", parent_id: LEAD, branch: null, cwd: "/work/copies/lead" }),
+    agent(LEAD, { name: "lead", role: "lead", branch: null, cwd: "/work/copies/lead" }),
+  ]);
+  Object.assign(state.projects[0], { git: false, base_branch: "" });
+  return state;
+}
+
+let files: object[];
+let list: object;
+let patches: Record<string, object>;
+let replies: Record<string, object[]>;
+let call: ReturnType<typeof vi.fn>;
+
+beforeEach(() => {
+  files = [file("README.md", { added: 1, removed: 0 }), file("src/login.ts")];
+  list = { base: "main", requested_base: "main", base_fallback: false, truncated: false };
+  patches = { "README.md": { patch: "" }, "src/login.ts": { patch: PATCH } };
+  replies = {};
+  call = vi.fn(async (method: string, path: string) => {
+    if (method === "POST") return replies[path.split("/").at(-1)!].shift();
+    if (path.endsWith("/code/changes")) return { ...list, files, total: files.length };
+    const asked = new URL(path, "http://x").searchParams.get("path")!;
+    return patches[asked];
+  });
+  window.openfleet = { agentd: { call } } as unknown as typeof window.openfleet;
+  openChange(LEAD, null, null);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+function Tab({ chat, shown = true }: { chat: OpenChat | null; shown?: boolean }) {
+  const changes = useReadChanges(chat, 1, shown);
+  return (
+    <OpenChatContext.Provider value={chat}>
+      <ChangesContext.Provider value={changes}>
+        <ChangesPanel />
+      </ChangesContext.Provider>
+    </OpenChatContext.Provider>
+  );
+}
+
+const chatIn = (state: LiveState, row?: Partial<ListedChat>) =>
+  openChat(LEAD, state, row ? [{ id: LEAD, title: "", state: "", workflow: "", ...row }] : []);
+
+const open = (state: LiveState) => render(<Tab chat={chatIn(state)} />);
+const lists = () => call.mock.calls.filter(([, path]) => String(path).endsWith("/code/changes"));
+const diff = () => screen.getByRole("region", { name: "Diff" });
+
+describe("whose changes a chat has", () => {
+  it("has none before a change needs a worktree", () => {
+    const state = live([agent(LEAD, { role: "lead", branch: null, cwd: FOLDER })]);
+    expect(chatIn(state)?.owners).toEqual([]);
+  });
+
+  it("has the worktree of the agent the service names, archived or not", () => {
+    expect(chatIn(inGit())?.owners).toEqual([CORE]);
+    const gone = live([agent(LEAD, { role: "lead", branch: null, cwd: FOLDER })]);
+    expect(chatIn(gone, { worktree_agent: CORE })?.owners).toEqual([CORE]);
+  });
+
+  it("has the lead's copy without Git, whoever comes first in it", () => {
+    expect(chatIn(withoutGit())?.owners).toEqual([LEAD]);
+  });
+});
+
+describe("the list", () => {
+  it("counts lines and groups by folder, also around a folder inside", () => {
+    const parsed = asChangeList({
+      files: [file("a/b.ts"), file("a/c/d.png", { added: null, removed: null }), file("a/e.ts")],
+    });
+    expect(totals(parsed)).toEqual({ added: 4, removed: 2 });
+    expect(byFolder(parsed!.files).map(([name, in_]) => [name, in_.length])).toEqual([
+      ["a", 2],
+      ["a/c", 1],
+    ]);
+    expect(totals(asChangeList({ files: [] }))).toBeNull();
+    expect(asChangeList({})).toBeNull();
+  });
+});
+
+describe("ChangesPanel", () => {
+  it("says so without a chat, and without a branch", () => {
+    const { rerender } = render(<Tab chat={null} />);
+    expect(screen.getByText("Open a chat to see its changes.")).toBeTruthy();
+    const state = live([agent(LEAD, { role: "lead", branch: null, cwd: FOLDER })]);
+    rerender(<Tab chat={chatIn(state)} />);
+    expect(screen.getByText(/gets its own branch once it changes code/)).toBeTruthy();
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it("lists the files against the base, and shows the picked one's numbered lines", async () => {
+    open(inGit());
+    const listed = await screen.findByRole("region", { name: "Changed files" });
+    expect(await within(listed).findByText(/2 files changed against/)).toBeTruthy();
+    expect(listed.querySelector(".changes-summary")?.textContent).toBe(
+      "2 files changed against main +3 −1",
+    );
+    await userEvent.click(within(listed).getByRole("button", { name: /login\.ts/ }));
+    const table = await within(diff()).findByRole("table", { name: "Changes to src/login.ts" });
+    const rows = [...table.querySelectorAll("tr")].map((row) =>
+      [...row.querySelectorAll("td")].map((cell) => cell.textContent),
+    );
+    expect(rows).toEqual([
+      ["", "", "@@ -4,2 +4,3 @@"],
+      ["4", "4", " const a = 1;"],
+      ["5", "", "-const b = 1;"],
+      ["", "5", "+const b = 2;"],
+      ["", "6", "+const c = 3;"],
+    ]);
+    // With Git there is nothing to apply, and a branch to undo with.
+    expect(screen.queryByRole("button", { name: /Apply|Undo/ })).toBeNull();
+  });
+
+  it("says why a file has no lines to show, and marks a submodule", async () => {
+    files = [
+      file("logo.png", { binary: true, added: null, removed: null }),
+      file("vendor/lib", { submodule: true, added: 1, removed: 1 }),
+    ];
+    patches = {
+      "logo.png": { patch: null, binary: true },
+      "vendor/lib": { patch: PATCH, truncated: true },
+    };
+    open(inGit());
+    expect(await screen.findByText("A binary file.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /^lib/ }));
+    expect(await screen.findByText(/moves it to another commit/)).toBeTruthy();
+    expect(screen.getByText("The diff is cut short here.")).toBeTruthy();
+  });
+
+  it("shows the file an edit card opened, also once it has no changes", async () => {
+    openChange(LEAD, "src/login.ts", CORE);
+    open(inGit());
+    expect(await within(await screen.findByRole("table")).findByText(/const c = 3/)).toBeTruthy();
+    act(() => openChange(LEAD, "src/gone.ts", CORE));
+    expect(diff().textContent).toContain("src/gone.ts has no changes now.");
+  });
+
+  it("offers each agent's changes when they have worktrees of their own", async () => {
+    const state = inGit();
+    state.projects[0].agents.push(agent(UI, { name: "ui", parent_id: LEAD }));
+    open(state);
+    const which = await screen.findByRole("combobox", { name: "Changes of" });
+    await userEvent.selectOptions(which, "ui");
+    await waitFor(() =>
+      expect(lists().at(-1)).toEqual(["GET", `/api/agents/${UI}/code/changes`]),
+    );
+  });
+
+  it("reads again while an agent works and the tab shows, and not after", async () => {
+    vi.useFakeTimers();
+    const { rerender } = render(<Tab chat={chatIn(inGit("running"))} />);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    const before = lists().length;
+    await act(() => vi.advanceTimersByTimeAsync(FOLLOW_MS));
+    expect(lists().length).toBe(before + 1);
+    rerender(<Tab chat={chatIn(inGit("running"))} shown={false} />);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    const hidden = lists().length;
+    await act(() => vi.advanceTimersByTimeAsync(FOLLOW_MS * 2));
+    expect(lists().length).toBe(hidden);
+  });
+
+  it("keeps the list when a later read fails, and says why", async () => {
+    const { rerender } = open(inGit("running"));
+    await screen.findByText(/2 files changed/);
+    call.mockRejectedValueOnce(new Error("git diff: failed"));
+    rerender(<Tab chat={chatIn(inGit("done"))} />);
+    expect((await screen.findByRole("alert")).textContent).toBe("git diff: failed");
+    expect(screen.getByText(/2 files changed/)).toBeTruthy();
+  });
+});
+
+describe("a folder without Git", () => {
+  it("undoes a file, and puts it back", async () => {
+    replies.undo = [
+      { path: "README.md", snapshot: "abc123" },
+      { path: "README.md", snapshot: "def456" },
+    ];
+    open(withoutGit());
+    expect(await screen.findByText(/2 files changed against the folder/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Undo changes" }));
+    const undo = `/api/projects/my-app/chats/${LEAD}/undo`;
+    expect(call).toHaveBeenCalledWith("POST", undo, { path: "README.md" });
+    expect(screen.getByRole("status").textContent).toContain("Undid the changes to README.md.");
+    await userEvent.click(screen.getByRole("button", { name: "Put it back" }));
+    expect(call).toHaveBeenCalledWith("POST", undo, { path: "README.md", to: "abc123" });
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toContain("Put the changes to README.md back."),
+    );
+  });
+
+  it("applies to the folder, asking before it overwrites", async () => {
+    replies.apply = [
+      { confirm: "changed in my-app since: README.md" },
+      { applied: ["README.md", "src/login.ts"], too_large: ["data.bin"] },
+    ];
+    open(withoutGit());
+    await userEvent.click(await screen.findByRole("button", { name: "Apply to folder" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("since: README.md");
+    files = [];
+    await userEvent.click(screen.getByRole("button", { name: "Overwrite" }));
+    const apply = `/api/projects/my-app/chats/${LEAD}/apply`;
+    expect(call.mock.calls.filter(([method]) => method === "POST")).toEqual([
+      ["POST", apply, { confirm: false }],
+      ["POST", apply, { confirm: true }],
+    ]);
+    expect(screen.getByRole("status").textContent).toContain(
+      "Applied 2 files to my-app. Too large to apply: data.bin.",
+    );
+    const button = await screen.findByRole("button", { name: "Apply to folder" });
+    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(true));
+    expect(screen.getByText(/No changes against/)).toBeTruthy();
+  });
+});
