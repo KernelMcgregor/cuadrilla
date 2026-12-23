@@ -1,6 +1,6 @@
 // Whether the Chats view's main area shows New chat instead of the open chat, the issue it
-// starts from and the workflow it starts with. Like the selected agent, it outlives the screens;
-// opening a chat leaves it.
+// starts from, the workflow it starts with and the branch it starts from. Like the selected
+// agent, it outlives the screens; opening a chat leaves it.
 
 import { useSyncExternalStore } from "react";
 
@@ -12,6 +12,8 @@ export interface NewChatShown {
   issue: ListedIssue | null;
   /** The workflow to pick when it opens (the Issues view's Debug for a bug); null: as it was. */
   workflow: string | null;
+  /** The branch to pick when it opens (a pull request's, from Source control); null: as it was. */
+  branch: string | null;
 }
 
 let shown: NewChatShown | null = null;
@@ -25,7 +27,8 @@ function tell(next: NewChatShown | null) {
 export const openNewChat = (
   issue: ListedIssue | null = null,
   workflow: string | null = null,
-): void => tell({ issue, workflow });
+  branch: string | null = null,
+): void => tell({ issue, workflow, branch });
 
 export function closeNewChat(): void {
   if (shown !== null) tell(null);

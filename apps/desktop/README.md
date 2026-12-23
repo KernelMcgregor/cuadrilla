@@ -513,6 +513,10 @@ against its base branch. The tab says how many lines were added and removed.
 - **On the right**, the diff of the file you pick, with the line numbers before and after.
   **Show in Changes** on an edit card in the Chat tab picks its file.
 - **Changes of** picks the agent, in a chat whose workers have a worktree each.
+- **Ask for a change** sends the agent whose worktree the file is in what you want changed in
+  it. A line's number opens a comment on that line, sent to the same agent with the lines of
+  the diff up to it. Both are ordinary messages (`POST /api/agents/<id>/messages`): an agent
+  that is working reads them after its turn.
 - **Under the list**, how many files and commits the branch has, and whether it is pushed:
   "pushed", "2 not pushed" (commits its remote branch lacks) or "not pushed" (no remote branch).
   It goes by what was last fetched or pushed (`code/commits`).
@@ -630,6 +634,12 @@ sidebar, with the [Graph panel](#the-graph-panel) beside it.
 - **Chats:** each chat's branch with the chat's state; a click opens the chat.
 - **Pull requests:** the open ones with their checks, drafts marked, and the review threads still
   open as comments waiting for you. A chat's pull request opens that chat's Pull request tab.
+  Any other has **Open as chat**: its head is fetched from `origin` (a fork's too) into a local
+  branch, and New chat opens with that branch picked, so the chat's worktrees start at the pull
+  request's head. The branch has the pull request's name when it is in this repo, else
+  `pr-<N>` (`src/main/pullChat.ts`). A local branch of that name is kept when it already has the
+  head and moved forward when it is behind; one with commits of its own is never rewritten, and
+  the row says why it can't open.
 
 In a folder without Git the view is one screen with **Initialize Git**
 (`src/renderer/source/NoGit.tsx`). It asks the service (`POST /api/projects/<name>/init-git`)

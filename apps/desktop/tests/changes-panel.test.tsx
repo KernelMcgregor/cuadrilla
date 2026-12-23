@@ -279,6 +279,86 @@ describe("ChangesPanel", () => {
   });
 });
 
+describe("asking the agent", () => {
+  const messages = () =>
+    call.mock.calls.filter(([method, path]) => method === "POST" && path.endsWith("/messages"));
+
+  it("asks for a change to the file, from the agent whose worktree it is in", async () => {
+    replies.messages = [{}];
+    openChange(LEAD, "src/login.ts", CORE);
+    open(inGit());
+    await userEvent.click(await within(diff()).findByRole("button", { name: "Ask for a change" }));
+    const box = screen.getByRole("textbox", { name: "What to change in src/login.ts" });
+    const send = screen.getByRole("button", { name: "Send to core" });
+    expect((send as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.type(box, "Keep b at 1.");
+    await userEvent.click(send);
+    expect(messages()).toEqual([
+      [
+        "POST",
+        `/api/agents/${CORE}/messages`,
+        { message: "Keep b at 1.\n\nAbout `src/login.ts` in your worktree." },
+      ],
+    ]);
+    expect((await screen.findByRole("status")).textContent).toBe("Sent to core.");
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("comments on a line with the lines before it, and keeps it when sending fails", async () => {
+    replies.messages = [];
+    openChange(LEAD, "src/login.ts", CORE);
+    open(inGit());
+    const table = await within(diff()).findByRole("table");
+    // A hunk's header has no number to pick.
+    expect(within(table).queryAllByRole("button").map((each) => each.textContent)).toEqual([
+      "4",
+      "5",
+      "5",
+      "6",
+    ]);
+    await userEvent.click(within(table).getByRole("button", { name: "Comment on line 6" }));
+    const box = within(table).getByRole("textbox", { name: "Your comment on line 6" });
+    await userEvent.type(box, "Why c?");
+    call.mockRejectedValueOnce(new Error("core is archived"));
+    await userEvent.click(within(table).getByRole("button", { name: "Send to core" }));
+    expect((await screen.findByRole("status")).textContent).toBe("core is archived");
+    expect((box as HTMLTextAreaElement).value).toBe("Why c?");
+
+    replies.messages = [{}];
+    await userEvent.click(within(table).getByRole("button", { name: "Send to core" }));
+    const fence = "```";
+    expect(messages().at(-1)?.[2]).toEqual({
+      message: [
+        "Why c?",
+        "",
+        "On line 6 of `src/login.ts` in your worktree:",
+        `${fence}diff`,
+        " const a = 1;",
+        "-const b = 1;",
+        "+const b = 2;",
+        "+const c = 3;",
+        fence,
+      ].join("\n"),
+    });
+    await waitFor(() => expect(within(table).queryByRole("textbox")).toBeNull());
+  });
+
+  it("names a removed line by its number before the change", async () => {
+    replies.messages = [{}];
+    openChange(LEAD, "src/login.ts", CORE);
+    open(inGit());
+    const table = await within(diff()).findByRole("table");
+    const removed = within(table).getAllByRole("button", { name: "Comment on line 5" })[0];
+    expect(removed.closest("td")?.className).toBe("old");
+    await userEvent.click(removed);
+    await userEvent.type(within(table).getByRole("textbox"), "Keep it.");
+    await userEvent.click(within(table).getByRole("button", { name: "Send to core" }));
+    expect(String(messages().at(-1)?.[2].message)).toContain(
+      "On line 5 of `src/login.ts` as it was before your change (a line you removed):",
+    );
+  });
+});
+
 describe("a folder without Git", () => {
   it("undoes a file, and puts it back", async () => {
     replies.undo = [

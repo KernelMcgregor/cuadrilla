@@ -1,7 +1,8 @@
 // The open chat's Changes tab (ADR 0015): the files its branch changes against the base branch,
-// by folder, and the diff of the one picked. In a folder without Git, what the chat changed in
-// its copy, where one file can be undone and the changes applied to the folder (core/folders.py
-// in services/agentd).
+// by folder, and the diff of the one picked. A change can be asked of the file, or a line of its
+// diff commented on, in a message to the agent whose worktree it is in (ask.ts). In a folder
+// without Git, what the chat changed in its copy, where one file can be undone and the changes
+// applied to the folder (core/folders.py in services/agentd).
 
 import { useContext, useEffect, useRef, useState } from "react";
 
@@ -13,6 +14,7 @@ import { Button } from "../design/Button";
 import { Counts } from "../design/Counts";
 import { DiffTable } from "../design/DiffTable";
 import { List, ListRow } from "../design/List";
+import { askMessage, lineKey, lineMessage, lineNumber } from "./ask";
 import {
   branchLine,
   byFolder,
@@ -51,6 +53,10 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
   const starting =
     changes === null && chat.team.some((each) => ["running", "waiting", "new"].includes(each.status));
   const nameOf = (id: string) => chat.team.find((each) => each.id === id)?.name ?? id;
+  const send = useSend(owner, nameOf(owner));
+  // The change being asked of the picked file, while it is written.
+  const [asking, setAsking] = useState<string | null>(null);
+  useEffect(() => setAsking(null), [path, owner]);
 
   return (
     <div className="changes">
@@ -99,6 +105,11 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
         )}
       </section>
       <section className="changes-diff" aria-label="Diff">
+        {send.said !== null && (
+          <p className={send.said.error ? "error" : "notice"} role="status">
+            {send.said.text}
+          </p>
+        )}
         {copy.said !== null && (
           <p className={copy.said.error ? "error" : "notice"} role="status">
             {copy.said.text}{" "}
@@ -119,13 +130,42 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
             <header>
               <code className="path">{file.path}</code>
               <Meta file={file} />
-              {inCopy && (
-                <Button disabled={copy.busy} onClick={() => copy.undo(file.path)}>
-                  Undo changes
+              <span className="changes-actions">
+                <Button
+                  aria-expanded={asking !== null}
+                  onClick={() => setAsking((last) => (last === null ? "" : null))}
+                >
+                  Ask for a change
                 </Button>
-              )}
+                {inCopy && (
+                  <Button disabled={copy.busy} onClick={() => copy.undo(file.path)}>
+                    Undo changes
+                  </Button>
+                )}
+              </span>
             </header>
-            <Diff key={`${owner}:${file.path}`} owner={owner} file={file} changes={changes} />
+            {asking !== null && (
+              <SendForm
+                label={`What to change in ${file.path}`}
+                to={send.to}
+                draft={asking}
+                busy={send.busy}
+                onDraft={setAsking}
+                onCancel={() => setAsking(null)}
+                onSend={() =>
+                  void send.send(askMessage(file.path, asking)).then((sent) => {
+                    if (sent) setAsking(null);
+                  })
+                }
+              />
+            )}
+            <Diff
+              key={`${owner}:${file.path}`}
+              owner={owner}
+              file={file}
+              changes={changes}
+              send={send}
+            />
           </>
         )}
       </section>
@@ -190,13 +230,17 @@ function Diff({
   owner,
   file,
   changes,
+  send,
 }: {
   owner: string;
   file: ChangedFile;
   changes: ChangeList;
+  send: Send;
 }) {
   const [patch, setPatch] = useState<Patch | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The line being commented on, by its key, and the comment.
+  const [note, setNote] = useState<{ key: string; draft: string } | null>(null);
   useEffect(() => {
     let current = true;
     const query = new URLSearchParams({ path: file.path });
@@ -232,10 +276,117 @@ function Diff({
       {lines.length === 0 ? (
         <p className="placeholder">No changes to its lines.</p>
       ) : (
-        <DiffTable label={`Changes to ${file.path}`} lines={lines} />
+        <DiffTable
+          label={`Changes to ${file.path}`}
+          lines={lines}
+          onPick={(line) =>
+            setNote((last) =>
+              last?.key === lineKey(line) ? null : { key: lineKey(line), draft: "" },
+            )
+          }
+          under={(line, index) =>
+            note?.key === lineKey(line) && (
+              <SendForm
+                label={`Your comment on line ${lineNumber(line)}`}
+                to={send.to}
+                draft={note.draft}
+                busy={send.busy}
+                onDraft={(draft) => setNote({ ...note, draft })}
+                onCancel={() => setNote(null)}
+                onSend={() =>
+                  void send.send(lineMessage(file.path, lines, index, note.draft)).then((sent) => {
+                    if (sent) setNote(null);
+                  })
+                }
+              />
+            )
+          }
+        />
       )}
       {patch.truncated && <p className="placeholder">The diff is cut short here.</p>}
     </>
+  );
+}
+
+interface Send {
+  /** The name of the agent it goes to. */
+  to: string;
+  busy: boolean;
+  /** Where the last message went, or why it did not. */
+  said: { text: string; error: boolean } | null;
+  /** Whether it was sent. */
+  send(message: string): Promise<boolean>;
+}
+
+/** Messages to the agent whose worktree the changes are in. */
+function useSend(owner: string, to: string): Send {
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<Send["said"]>(null);
+  const working = useRef(false);
+  async function send(message: string) {
+    if (working.current) return false;
+    working.current = true;
+    setBusy(true);
+    setSaid(null);
+    try {
+      const path = `/api/agents/${encodeURIComponent(owner)}/messages`;
+      await window.openfleet.agentd.call("POST", path, { message });
+      setSaid({ text: `Sent to ${to}.`, error: false });
+      return true;
+    } catch (failure) {
+      setSaid({ text: problem(failure), error: true });
+      return false;
+    } finally {
+      working.current = false;
+      setBusy(false);
+    }
+  }
+  return { to, busy, said, send };
+}
+
+/** A message to write and send: a change asked of a file, or a comment on a line. */
+function SendForm({
+  label,
+  to,
+  draft,
+  busy,
+  onDraft,
+  onSend,
+  onCancel,
+}: {
+  label: string;
+  to: string;
+  draft: string;
+  busy: boolean;
+  onDraft(draft: string): void;
+  onSend(): void;
+  onCancel(): void;
+}) {
+  return (
+    <form
+      className="changes-ask"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSend();
+      }}
+    >
+      <textarea
+        aria-label={label}
+        rows={3}
+        value={draft}
+        disabled={busy}
+        autoFocus
+        onChange={(event) => onDraft(event.target.value)}
+      />
+      <span>
+        <Button type="submit" variant="primary" disabled={busy || draft.trim() === ""}>
+          Send to {to}
+        </Button>{" "}
+        <Button variant="ghost" disabled={busy} onClick={onCancel}>
+          Cancel
+        </Button>
+      </span>
+    </form>
   );
 }
 

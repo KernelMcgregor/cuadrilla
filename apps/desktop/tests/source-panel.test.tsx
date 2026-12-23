@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PullsResult } from "../src/main/forge";
+import type { PullChatResult } from "../src/main/pullChat";
 import type { GitHead } from "../src/main/git";
 import type { ServiceStatus } from "../src/main/service";
 import type { SourceState, SyncAction, SyncResult } from "../src/main/source";
@@ -60,6 +61,8 @@ let call: ReturnType<typeof vi.fn<(method: string, path: string) => Promise<unkn
 let readHead: ReturnType<typeof vi.fn<() => Promise<GitHead | null>>>;
 let readPulls: ReturnType<typeof vi.fn<(project: string) => Promise<PullsResult>>>;
 let reveal: ReturnType<typeof vi.fn<(id: TabId) => void>>;
+let openPull: ReturnType<typeof vi.fn<(project: string, number: number) => Promise<PullChatResult>>>;
+let startChat: ReturnType<typeof vi.fn<(branch: string) => void>>;
 
 beforeEach(() => {
   current = null;
@@ -74,6 +77,8 @@ beforeEach(() => {
     pulls: [],
   }));
   reveal = vi.fn<(id: TabId) => void>();
+  openPull = vi.fn(async (): Promise<PullChatResult> => ({ ok: true, branch: "pr-9" }));
+  startChat = vi.fn<(branch: string) => void>();
   window.openfleet = {
     folder: fakeFolder(),
     release: noRelease(),
@@ -97,6 +102,7 @@ beforeEach(() => {
       sync,
       addRemote,
       pulls: readPulls,
+      openPull,
     },
     preview: fakePreview().api,
   };
@@ -127,7 +133,7 @@ function show(state: LiveState = live([LEAD])) {
   current = state;
   return render(
     <RevealContext.Provider value={reveal}>
-      <SourcePanel />
+      <SourcePanel onStartChat={startChat} />
     </RevealContext.Provider>,
   );
 }
@@ -135,6 +141,16 @@ function show(state: LiveState = live([LEAD])) {
 const side = () => screen.getByRole("region", { name: "Source control" });
 const button = (name: string) =>
   within(side()).getByRole("button", { name }) as HTMLButtonElement;
+
+const OUTSIDE = {
+  branch: "someone-else",
+  number: 9,
+  title: "Opened elsewhere",
+  url: "https://github.com/my-org/my-app/pull/9",
+  draft: false,
+  checks: "passed" as const,
+  unresolved: 0,
+};
 
 describe("SourcePanel", () => {
   it("shows the branch, its upstream and nothing to do", async () => {
@@ -187,7 +203,7 @@ describe("SourcePanel", () => {
     render(
       <RevealContext.Provider value={reveal}>
         <Bar />
-        <SourcePanel />
+        <SourcePanel onStartChat={startChat} />
       </RevealContext.Provider>,
     );
     const push = await within(await screen.findByRole("region", { name: "Source control" }))
@@ -347,14 +363,36 @@ describe("SourcePanel", () => {
     const theirs = within(list).getByRole("listitem", { name: "#9 Opened elsewhere" });
     expect(within(theirs).getByText("draft")).toBeTruthy();
     expect(within(theirs).queryByText(/wait/)).toBeNull();
-    // Only a chat's pull request opens: in that chat's Pull request tab.
-    expect(within(theirs).queryByRole("button")).toBeNull();
+    // A chat's pull request opens in that chat's Pull request tab; any other, as a new chat.
+    expect(within(mine).queryByRole("button", { name: "Open as chat" })).toBeNull();
+    expect(within(theirs).getAllByRole("button")).toHaveLength(1);
     await userEvent.click(within(mine).getByRole("button"));
     expect(reveal).toHaveBeenCalledWith("pr");
 
     // The chat's row shows its pull request too.
     const chats = screen.getByRole("region", { name: "Chats' branches" });
     expect(within(chats).getByText("#7")).toBeTruthy();
+  });
+
+  it("opens a pull request from outside the app as a new chat on its fetched branch", async () => {
+    readPulls.mockResolvedValue({ ok: true, host: "github.com", pulls: [OUTSIDE] });
+    show();
+    const row = await screen.findByRole("listitem", { name: "#9 Opened elsewhere" });
+    await userEvent.click(within(row).getByRole("button", { name: "Open as chat" }));
+    expect(openPull).toHaveBeenCalledWith("my-app", 9);
+    expect(startChat).toHaveBeenCalledWith("pr-9");
+  });
+
+  it("says why a pull request can't be opened as a chat, and opens nothing", async () => {
+    openPull.mockResolvedValue({ ok: false, error: "Couldn't fetch the head of #9 from origin." });
+    readPulls.mockResolvedValue({ ok: true, host: "github.com", pulls: [OUTSIDE] });
+    show();
+    const row = await screen.findByRole("listitem", { name: "#9 Opened elsewhere" });
+    await userEvent.click(within(row).getByRole("button", { name: "Open as chat" }));
+    expect(await within(row).findByText("Couldn't fetch the head of #9 from origin.")).toBeTruthy();
+    expect(startChat).not.toHaveBeenCalled();
+    const again = within(row).getByRole("button", { name: "Open as chat" }) as HTMLButtonElement;
+    expect(again.disabled).toBe(false);
   });
 
   it("says why the pull requests can't be read", async () => {
