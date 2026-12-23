@@ -9,16 +9,18 @@ do nothing else. No role of a workflow is written and no agent started before th
 Once that turn has ended and the lead is idle (`run_ended`), the chat records the workflow, notes
 the pick and why, and begins its run (steps.begin): the first step starts in a new session with
 the owner's first message, as it would in a chat that named the workflow. A turn that picked
-nothing, or a pick that no longer runs, runs `default`, and the note says why. A turn the owner
-stopped leaves the chat picking: their next message is a pick turn too. What a crash leaves
-between the turn's end and the run's start is picked up by the chat list (`resume`).
+nothing, or a pick that no longer runs, runs `default`, and the note says why. A run that cannot
+begin at all leaves the chat as one of `default`'s team, with a note asking for the message
+again. A turn the owner stopped leaves the chat picking: their next message is a pick turn too.
+What a crash leaves between the turn's end and the run's start, a start claimed included, is
+picked up by the chat list (`resume`).
 """
 
 from __future__ import annotations
 
 import sys
 
-from .. import record, settings, task_workflow, workflow_picks, workflows
+from .. import record, settings, step_runs, task_workflow, workflow_picks, workflows
 from ..errors import OrchestratorError
 from ..models import Agent, RunStatus
 from ..store import Store
@@ -108,12 +110,17 @@ def pick(store: Store, lead: Agent, name: str, why: str) -> dict[str, str]:
     }
 
 
-def run_ended(store: Store, agent_id: str, launch: Launch) -> None:
+def run_ended(store: Store, agent_id: str, launch: Launch, sweep: bool = False) -> None:
     """After a run of the agent ended (core/lifecycle.run_ended): begin the run of a chat on Auto
-    whose pick turn is over."""
+    whose pick turn is over. `sweep`: from `resume`, which also takes over a start that a
+    process left half done (workflow_picks.stale)."""
     found = workflow_picks.get(store, agent_id)
-    if found is None or found.status != workflow_picks.PICKING:
+    if found is None or found.status == workflow_picks.STARTED:
         return
+    if found.status == workflow_picks.STARTING and not (
+        sweep and workflow_picks.stale(found, steps.GRACE_SECONDS)
+    ):
+        return  # another process is starting it
     lead = store.get_agent(agent_id)
     if lead is None or store.active_runs(agent_id):
         return  # a message that came meanwhile is a pick turn too
@@ -124,43 +131,66 @@ def run_ended(store: Store, agent_id: str, launch: Launch) -> None:
 
 
 def start(store: Store, lead: Agent, found: workflow_picks.Pick, launch: Launch) -> None:
-    """Record the picked workflow (else `default`) on the chat, note it and begin its run."""
-    if not workflow_picks.claim(store, lead.id):
+    """Begin the run of the picked workflow (else `default`), record it on the chat and note it.
+    A run that cannot begin leaves the chat without a workflow, its next message a turn of
+    `default`'s team, and the note says so. A run a dead process began is taken up."""
+    if not workflow_picks.claim(store, found):
         return
-    name, note = found.workflow, ""
-    workflow = None
-    if name:
-        try:
-            workflow = runnable(store, lead, name)
-            note = f"Auto picked `{name}`: {fit_line(found.why or '', WHY_CHARS)}"
-        except workflows.WorkflowError as exc:
-            note = f"Auto picked `{name}`, which cannot run now ({exc}): running `default`."
-    else:
-        note = f"Auto: the lead picked no workflow, so this chat runs `{task_workflow.DEFAULT}`."
-    if workflow is None:
-        name = task_workflow.DEFAULT
-        try:
-            workflow = runnable(store, lead, name)
-        except workflows.WorkflowError as exc:
-            _note(store, lead, f"{note} It cannot run either: {exc}")
+    run = step_runs.latest(store, lead.id)
+    if run is None:
+        note, workflow = _workflow(store, lead, found)
+        if workflow is None:
+            _give_up(store, lead, note)
             return
-    assert name is not None
+        task = next((r.prompt for r in store.runs_of(lead.id)), "")  # the owner's first message
+        try:
+            steps.begin(store, lead, workflow, task)
+        except steps.StepError as exc:
+            _give_up(store, lead, f"{note} Its run could not start: {exc}")
+            return
+        name = workflow.name
+    else:  # begun by a process that died before it was recorded
+        name, note = run.workflow, f"Auto picked `{run.workflow}`."
     store.set_workflow(lead.id, name)
-    try:
-        steps.begin(store, store.get_agent(lead.id) or lead, workflow, found.task)
-    except steps.StepError as exc:
-        _note(store, lead, f"{note} Its run could not start: {exc}")
-        return
+    workflow_picks.done(store, lead.id)
     _note(store, lead, note)
     steps.drive(store, lead.id, launch)
 
 
-def resume(store: Store, launch: Launch) -> None:
-    """Begin the run of every chat whose pick turn a crash left ended (the chat list calls it).
-    A failure is printed; it never raises."""
-    for found in workflow_picks.open_picks(store):
+def _workflow(
+    store: Store, lead: Agent, found: workflow_picks.Pick
+) -> tuple[str, workflows.Workflow | None]:
+    """The note of the pick and the workflow to run: the picked one, else `default`."""
+    if found.workflow:
         try:
-            run_ended(store, found.chat_id, launch)
+            workflow = runnable(store, lead, found.workflow)
+            return (
+                f"Auto picked `{found.workflow}`: {fit_line(found.why or '', WHY_CHARS)}",
+                workflow,
+            )
+        except workflows.WorkflowError as exc:
+            note = (
+                f"Auto picked `{found.workflow}`, which cannot run now ({exc}): running `default`."
+            )
+    else:
+        note = f"Auto: the lead picked no workflow, so this chat runs `{task_workflow.DEFAULT}`."
+    try:
+        return note, runnable(store, lead, task_workflow.DEFAULT)
+    except workflows.WorkflowError as exc:
+        return f"{note} It cannot run either: {exc}", None
+
+
+def _give_up(store: Store, lead: Agent, note: str) -> None:
+    workflow_picks.done(store, lead.id)
+    _note(store, lead, f"{note} Send your message again: the chat runs it as `default`'s team.")
+
+
+def resume(store: Store, launch: Launch) -> None:
+    """Begin the run of every chat whose pick turn ended but whose run a crash kept from
+    beginning (the chat list calls it). A failure is printed; it never raises."""
+    for found in workflow_picks.unstarted(store):
+        try:
+            run_ended(store, found.chat_id, launch, sweep=True)
         except Exception as exc:
             print(f"starting the workflow {found.chat_id} picked failed: {exc!r}", file=sys.stderr)
 

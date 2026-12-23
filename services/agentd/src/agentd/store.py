@@ -531,16 +531,17 @@ CREATE TABLE IF NOT EXISTS step_turns (
     step_run INTEGER NOT NULL
 );
 -- A new chat on Auto, whose lead picks its workflow on its first turn (workflow_picks.py,
--- core/auto_pick.py). task: the owner's first message; workflow, why: the lead's pick (NULL
--- until it picks); status: 'picking' | 'started' (its run of the workflow has begun).
+-- core/auto_pick.py). workflow, why: the lead's pick (NULL until it picks); status: 'picking'
+-- | 'starting' (since claimed_at: one process begins its run) | 'started' (its run has begun,
+-- or could not).
 CREATE TABLE IF NOT EXISTS workflow_picks (
     chat_id TEXT PRIMARY KEY,
-    task TEXT NOT NULL,
     workflow TEXT,
     why TEXT,
     status TEXT NOT NULL,
     created_at TEXT NOT NULL,
-    picked_at TEXT
+    picked_at TEXT,
+    claimed_at TEXT
 );
 """
 

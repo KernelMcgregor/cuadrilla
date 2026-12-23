@@ -2,28 +2,33 @@
 `workflow_picks`; docs/workflows.md#auto). core/auto_pick.py runs the pick; this module only
 reads and writes the record.
 
-A chat on Auto has a row from its creation, `picking` until its run of the picked workflow has
-begun, then `started`. The row keeps the owner's first message, the run's task, since the pick
-turn is not the run's.
+A chat on Auto has a row from its creation: `picking` until its pick turn is over, then
+`starting` while one process begins its run (`claim`), then `started` once the run has begun,
+or could not (`done`). A process that dies while starting leaves the row `starting`, which a
+later one takes over once it is older than a grace period (`stale`).
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from .models import Agent
 from .store import Store, now
 
-PICKING, STARTED = "picking", "started"
+PICKING, STARTING, STARTED = "picking", "starting", "started"
 
 
 @dataclass(frozen=True)
 class Pick:
     chat_id: str
-    task: str
     workflow: str | None
     why: str | None
     status: str
+    claimed_at: str | None
+
+
+COLUMNS = "chat_id, workflow, why, status, claimed_at"
 
 
 def on_auto(agent: Agent) -> bool:
@@ -32,20 +37,18 @@ def on_auto(agent: Agent) -> bool:
     return agent.title is not None and agent.parent_id is None and agent.workflow is None
 
 
-def open_pick(store: Store, chat_id: str, task: str) -> None:
+def open_pick(store: Store, chat_id: str) -> None:
     with store.connection() as conn:
         conn.execute(
-            "INSERT OR IGNORE INTO workflow_picks (chat_id, task, status, created_at)"
-            " VALUES (?, ?, ?, ?)",
-            (chat_id, task, PICKING, now()),
+            "INSERT OR IGNORE INTO workflow_picks (chat_id, status, created_at) VALUES (?, ?, ?)",
+            (chat_id, PICKING, now()),
         )
 
 
 def get(store: Store, chat_id: str) -> Pick | None:
     with store.connection() as conn:
         row = conn.execute(
-            "SELECT chat_id, task, workflow, why, status FROM workflow_picks WHERE chat_id = ?",
-            (chat_id,),
+            f"SELECT {COLUMNS} FROM workflow_picks WHERE chat_id = ?", (chat_id,)
         ).fetchone()
     return Pick(**dict(row)) if row else None
 
@@ -67,21 +70,35 @@ def choose(store: Store, chat_id: str, workflow: str, why: str) -> bool:
     return cursor.rowcount == 1
 
 
-def claim(store: Store, chat_id: str) -> bool:
-    """Mark the pick started; True for the one caller that did (a runner ending the pick turn
-    and a sweep may both try)."""
+def claim(store: Store, found: Pick) -> bool:
+    """Mark the pick `starting`, from the state it was read in; True for the one caller that
+    did (a runner ending the pick turn and a sweep may both try)."""
     with store.connection() as conn:
         cursor = conn.execute(
-            "UPDATE workflow_picks SET status = ? WHERE chat_id = ? AND status = ?",
-            (STARTED, chat_id, PICKING),
+            "UPDATE workflow_picks SET status = ?, claimed_at = ?"
+            " WHERE chat_id = ? AND status = ? AND claimed_at IS ?",
+            (STARTING, now(), found.chat_id, found.status, found.claimed_at),
         )
     return cursor.rowcount == 1
 
 
-def open_picks(store: Store) -> list[Pick]:
+def done(store: Store, chat_id: str) -> None:
+    """The pick's run has begun, or could not: nothing more to do."""
+    with store.connection() as conn:
+        conn.execute("UPDATE workflow_picks SET status = ? WHERE chat_id = ?", (STARTED, chat_id))
+
+
+def stale(found: Pick, seconds: float) -> bool:
+    """Whether a `starting` pick was claimed more than `seconds` ago: its process died."""
+    if found.status != STARTING or found.claimed_at is None:
+        return False
+    return (datetime.now(UTC) - datetime.fromisoformat(found.claimed_at)).total_seconds() >= seconds
+
+
+def unstarted(store: Store) -> list[Pick]:
+    """The picks whose run has not begun yet."""
     with store.connection() as conn:
         rows = conn.execute(
-            "SELECT chat_id, task, workflow, why, status FROM workflow_picks WHERE status = ?",
-            (PICKING,),
+            f"SELECT {COLUMNS} FROM workflow_picks WHERE status IN (?, ?)", (PICKING, STARTING)
         ).fetchall()
     return [Pick(**dict(row)) for row in rows]

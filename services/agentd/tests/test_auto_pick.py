@@ -12,11 +12,12 @@ import pytest
 from test_step_blocks import notes
 from test_step_runner import current, end_turn, launched, queued, run_of, write  # noqa: F401
 
-from agentd import mcp_server, roles, runner, step_runs, task_workflow, workflow_picks
-from agentd.core import auto_pick
+from agentd import mcp_server, roles, runner, step_runs, task_workflow, workflow_picks, workflows
+from agentd.core import auto_pick, steps
 from agentd.errors import OrchestratorError
 from agentd.models import RunStatus
 from agentd.service import Orchestrator
+from agentd.store import now
 
 TASK = "Fix the login form"
 WHY = "A contained change with a known cause."
@@ -207,6 +208,77 @@ def test_the_chat_list_starts_a_pick_that_a_crash_left(
     assert run_of(orch, lead).workflow == "solo"
     orch.chat_list(project)  # once only
     assert len(orch.store.active_runs(lead)) == 1
+
+
+def claimed(orch: Orchestrator, lead: str, at: str) -> None:
+    """The pick claimed at `at` by a process that then died."""
+    with orch.store.connection() as conn:
+        conn.execute(
+            "UPDATE workflow_picks SET status = ?, claimed_at = ? WHERE chat_id = ?",
+            (workflow_picks.STARTING, at, lead),
+        )
+
+
+def test_the_chat_list_takes_over_a_start_whose_process_died(
+    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lead = auto(orch, project, monkeypatch)
+    mcp_server.pick_workflow("solo", WHY)
+    orch.store.finish_run(queued(orch).id, RunStatus.DONE)
+    claimed(orch, lead, now())
+
+    orch.chat_list(project)
+    assert step_runs.latest(orch.store, lead) is None  # it may still be starting
+
+    claimed(orch, lead, "2026-01-01T00:00:00+00:00")
+    orch.chat_list(project)
+    assert run_of(orch, lead).workflow == "solo"
+    assert workflow_picks.get(orch.store, lead).status == workflow_picks.STARTED
+
+
+def test_a_run_a_dead_process_began_is_recorded_and_goes_on(
+    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lead = auto(orch, project, monkeypatch)
+    orch.store.finish_run(queued(orch).id, RunStatus.DONE)
+    steps.begin(orch.store, orch.agent(lead), workflows.find("solo"), TASK)
+    claimed(orch, lead, "2026-01-01T00:00:00+00:00")
+
+    orch.chat_list(project)
+
+    assert orch.agent(lead).workflow == "solo"
+    assert run_of(orch, lead).workflow == "solo"
+    assert queued(orch).prompt == TASK
+    assert "Auto picked `solo`." in notes(orch, lead)
+
+
+def test_a_run_that_cannot_begin_leaves_a_team_chat_and_asks_again(
+    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lead = auto(orch, project, monkeypatch)
+    mcp_server.pick_workflow("solo", WHY)
+
+    def refuse(*args: object) -> None:
+        raise steps.StepError("step 'build': no role 'builder'")
+
+    monkeypatch.setattr(steps, "begin", refuse)
+    end_turn(orch)
+
+    assert step_runs.latest(orch.store, lead) is None
+    assert orch.agent(lead).workflow is None  # its next message is a turn of default's team
+    assert workflow_picks.get(orch.store, lead).status == workflow_picks.STARTED
+    [note] = notes(orch, lead)
+    assert note.startswith(f"Auto picked `solo`: {WHY} Its run could not start: step 'build'")
+    assert note.endswith("Send your message again: the chat runs it as `default`'s team.")
+    assert not orch.store.active_runs(lead)
+
+
+def test_a_titled_lead_created_without_a_workflow_opens_its_pick(
+    orch: Orchestrator, project: str
+) -> None:
+    lead = orch.create_agent(project, role="lead", title="Fix it", worktree=False)
+    assert workflow_picks.picking(orch.store, lead.id)
+    assert orch.agent(lead.id).plan_state is None
 
 
 def test_deleting_the_chat_deletes_its_pick(
