@@ -65,7 +65,7 @@ sections are optional.
 | Field | What it sets |
 | --- | --- |
 | `name` | The workflow's name: lowercase letters, digits and dashes, the same as the file name. |
-| `description` | When to use it, shown in listings and, later, the workflow picker. |
+| `description` | When to use it, shown in listings and New chat's menu, and to the lead of a chat on [Auto](#auto) when it picks. |
 | `roles.<role>` | One entry per role, keyed by role name. `lead` is required in a file without `steps`. Each role may set `model`, `effort` (`low`, `medium`, `high`, `xhigh`, `max`), `advisor` (a model), `tools` and `skills` (lists of names). |
 | `steps`, `end` | What runs, in order, and how it finishes ([Workflows with steps](#workflows-with-steps)). A file without them is one step: its lead and team. |
 | `team.max_subagents` | The most sub-agents the lead may run at once, 1 to 32. |
@@ -163,7 +163,8 @@ workflow when it is created, the first of:
    ([agents.md](agents.md)) or in `POST /api/agents`;
 2. for a lead started inside a task, that task's workflow;
 3. the repo's default, `workflow:` in `<project>/.agents/config.yaml`;
-4. the built-in `default`.
+4. for a new chat, the one its lead picks ([Auto](#auto));
+5. the built-in `default`.
 
 The repo's default is a file in the repo (spec, principle 8), so the whole team gets it with
 the code:
@@ -186,6 +187,25 @@ inside a task and every other role start as usual.
 
 The name is recorded at creation, so a task keeps its workflow when the repo's default
 changes later; the workflow file itself is read again at each turn (below).
+
+### Auto
+
+A new chat that names no workflow (New chat's **Auto**, or an issue's **Assign to agent**), in
+a project whose `.agents/config.yaml` names none, runs the workflow its lead picks. The owner's
+first message starts a turn that only picks: the lead's brief lists the workflows the chat can
+run, each with its description, and the lead calls the `pick_workflow` tool with one of them and
+why, then tells you which and why. It starts no agent and changes nothing in that turn, and
+nothing of a workflow is written into the task folder before the pick.
+
+The list is every workflow the lookup finds (the repo's, yours and the built-in ones) that has
+steps the chat can run here; one that runs Fable is left out without your consent
+([Fable](#fable)). The tool refuses any other name, and says which ones the chat can run.
+
+When that turn has ended, the chat records the workflow, notes `Auto picked <name>: <why>`, and
+its first step starts in a new session with your first message, as in a chat that named the
+workflow. A turn that picked nothing, or a workflow that can no longer run by then, runs
+`default`, and the note says why. A message you send while the lead picks waits for the pick,
+and a pick turn you stop leaves the chat picking: your next message picks too.
 
 ### Fable
 
@@ -571,8 +591,8 @@ have no role file ([Sub-agents](#sub-agents)).
 
 ### Running
 
-Only a new chat runs a workflow with steps: pick it in New chat, or make it the project's
-`workflow`. A lead that is no chat's, or a lead started inside a chat, runs its team instead
+Only a new chat runs a workflow with steps: pick it in New chat, make it the project's
+`workflow`, or let the chat's lead pick it ([Auto](#auto)). A lead that is no chat's, or a lead started inside a chat, runs its team instead
 ([Outside a chat](#outside-a-chat)); one started inside a chat with steps runs `default`'s.
 
 The service runs the steps. It writes each step's row before the step starts and when it ends, so
@@ -751,8 +771,7 @@ steps and the end say the same thing.
 
 A lead that is no new chat's, such as the project's lead (`cuadrilla ask`), a lead the
 orchestrator starts, `cuadrilla spawn -r lead --workflow NAME` or the desktop app's **Review
-with agents**, runs no steps. Nor does a chat that names no workflow (New chat's **Auto**) in a
-project whose `.agents/config.yaml` names none: it runs the built-in `default`'s team. Given a workflow with steps and a `lead` role, it runs the file as
+with agents**, runs no steps. Given a workflow with steps and a `lead` role, it runs the file as
 one team, as a file without steps would be run, with its `roles`, `team`, `messaging`,
 `gates.questions`, `finish.commits` and `finish.curator`, and the rest taken from its steps and
 end:

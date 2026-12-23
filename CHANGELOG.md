@@ -9,6 +9,13 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
+- A new chat on Auto, in a project that names no default workflow, runs the workflow its lead
+  picks: its first turn picks one of the workflows the chat can run with the new
+  `pick_workflow` tool, and tells you which and why; the chat notes the pick, and the
+  workflow's first step starts with your message. A turn that picks nothing runs `default`.
+  Before, such a chat ran `default`'s team without steps
+  ([workflows.md](docs/workflows.md#auto)).
+
 - The built-in workflows have steps, and three are new: `spec-build-approve` (a spec you
   approve, a build, and a separate approver whose approval, with the checks, lets it merge or
   ask you), `loop-until-green` (one step run again until the project's checks pass) and

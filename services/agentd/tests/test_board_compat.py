@@ -64,6 +64,8 @@ STEP_RESULT_CHARS = 359  # step_result, as listed: only to a step's lead, while 
 # declares results (#412)
 MAKE_AGENT_CHARS = 892  # make_agent, as listed: only to a step's lead, while its step may
 # make agents of its own (#414)
+PICK_WORKFLOW_CHARS = 423  # pick_workflow, as listed: only to the lead of a chat on Auto, until
+# it picks (#421)
 LEAD_BASE_CHARS = MASTER_LISTING_CHARS - LEAD_DROPPED_CHARS
 
 
@@ -154,7 +156,7 @@ def test_the_tool_listing_costs_a_lead_only_its_budget(
         assert chars(seen) == LEAD_BASE_CHARS + lead_extra
         assert removed == [
             *mcp_server.ORCHESTRATOR_TOOLS, mcp_server.STEP_TOOL, mcp_server.MAKE_TOOL,
-            "set_issue_status",
+            mcp_server.PICK_TOOL, "set_issue_status",
         ]  # fmt: skip
         # Listed only to a lead of the desktop app's service, on top of its budget.
         (status,) = [tool for tool in listing() if tool["name"] == "set_issue_status"]
@@ -165,8 +167,13 @@ def test_the_tool_listing_costs_a_lead_only_its_budget(
         # Listed only to the lead of a workflow step that may make agents of its own.
         (make,) = [tool for tool in listing() if tool["name"] == mcp_server.MAKE_TOOL]
         assert len(json.dumps(make)) <= MAKE_AGENT_CHARS
+        # Listed only to the lead of a chat on Auto, until it picks its workflow.
+        (pick,) = [tool for tool in listing() if tool["name"] == mcp_server.PICK_TOOL]
+        assert len(json.dumps(pick)) <= PICK_WORKFLOW_CHARS
     else:
-        assert removed == [mcp_server.STEP_TOOL, mcp_server.MAKE_TOOL, "set_issue_status"]
+        assert removed == [
+            mcp_server.STEP_TOOL, mcp_server.MAKE_TOOL, mcp_server.PICK_TOOL, "set_issue_status",
+        ]  # fmt: skip
         only = [tool for tool in seen if tool["name"] in mcp_server.ORCHESTRATOR_TOOLS]
         text = sum(len(t["description"]) + len(json.dumps(t["inputSchema"])) for t in only)
         listed = [tool for tool in only if tool["name"] in ("dispatch_board", "remove_project")]

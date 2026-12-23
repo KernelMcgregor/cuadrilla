@@ -19,6 +19,9 @@ from agentd import copies, git, providers
 from agentd.service import NeedsConfirmation, Orchestrator, OrchestratorError
 from agentd.web.app import app
 
+# Chats on Auto run as one team, without a pick (conftest.team_chats).
+pytestmark = pytest.mark.usefixtures("team_chats")
+
 ORIGIN = {"origin": "http://localhost"}
 
 

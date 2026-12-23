@@ -79,9 +79,9 @@ version of the product. The detailed plan is the
 23. **Merging without you is a permission** a project turns on: off by default, and never into a
     protected branch.
 24. **Workflows have steps** ([ADR 0016](adr/0016-workflows-with-steps.md)). You pick a workflow,
-    change it and watch it run. Its blocks are agent steps, with or without sub-agents, gates
-    that wait for you, loops, parallel steps, branches and an end: merge, open a pull request,
-    write a report, or nothing. Steps hand over through files, each with a fresh context. The
+    change it and watch it run; on Auto, the chat's lead picks one and says which and why. Its
+    blocks are agent steps, with or without sub-agents, gates that wait for you, loops, parallel
+    steps, branches and an end: merge, open a pull request, write a report, or nothing. Steps hand over through files, each with a fresh context. The
     workflow is a file in the repo, and a visual editor edits that file. Its roles are files too,
     yours or the repo's, Claude Code's subagents included. cuadrilla checks the
     rules itself (commands pass, size, paths, dependencies), never on an agent's word; loops have

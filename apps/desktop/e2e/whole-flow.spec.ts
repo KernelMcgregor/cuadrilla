@@ -11,7 +11,16 @@ import { delimiter, join, resolve } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { fakeClaude, freePort, launch, openFolder, repo, startChat, stubPicker } from "./helpers";
+import {
+  fakeClaude,
+  freePort,
+  launch,
+  openFolder,
+  repo,
+  startChat,
+  stubPicker,
+  teamWorkflow,
+} from "./helpers";
 
 const RECORDED = resolve(__dirname, "../tests/fixtures/forge/github.json");
 
@@ -27,6 +36,7 @@ test("goes from a folder to a pull request, and works without Git", async () => 
   const notes = join(dir, "notes");
   mkdirSync(notes);
   writeFileSync(join(notes, "todo.md"), "buy milk\n");
+  teamWorkflow(notes);
   const recordings = join(dir, "forge.json");
   writeFileSync(recordings, "{}");
   const port = await freePort();

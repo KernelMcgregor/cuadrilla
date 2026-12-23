@@ -20,6 +20,9 @@ from agentd.store import Store
 from agentd.web import live
 from agentd.web.app import app
 
+# Chats on Auto run as one team, without a pick (conftest.team_chats).
+pytestmark = pytest.mark.usefixtures("team_chats")
+
 URL = "/api/projects/demo/chats"
 PLAN = """# Plan: scores
 

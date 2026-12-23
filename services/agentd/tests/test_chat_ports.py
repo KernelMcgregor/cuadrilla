@@ -24,6 +24,9 @@ from agentd.providers.base import Invocation
 from agentd.service import Orchestrator
 from agentd.web import app as web
 
+# Chats on Auto run as one team, without a pick (conftest.team_chats).
+pytestmark = pytest.mark.usefixtures("team_chats")
+
 LISTEN = """
 import socket, sys, time
 s = socket.socket()

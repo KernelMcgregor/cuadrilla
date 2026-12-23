@@ -174,6 +174,7 @@ def test_another_sites_page_reads_and_starts_nothing(project: str, client: TestC
 # -- the worktree ----------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("team_chats")  # its workers start before any step
 def test_a_change_gives_the_chat_the_worktree_of_its_first_worker(
     orch: Orchestrator, project: str, client: TestClient
 ) -> None:
@@ -189,6 +190,7 @@ def test_a_change_gives_the_chat_the_worktree_of_its_first_worker(
     assert chat["agents"] == 3
 
 
+@pytest.mark.usefixtures("team_chats")  # its workers start before any step
 def test_a_sub_leads_worktree_is_not_the_chats(
     orch: Orchestrator, project: str, client: TestClient
 ) -> None:
@@ -203,6 +205,7 @@ def test_a_sub_leads_worktree_is_not_the_chats(
     assert listed(client)[0]["branch"] == worker.branch
 
 
+@pytest.mark.usefixtures("team_chats")  # its workers start before any step
 def test_a_chat_from_another_branch_starts_its_worktrees_there(
     orch: Orchestrator, project: str, client: TestClient
 ) -> None:
@@ -232,6 +235,7 @@ def test_the_lead_is_told_which_branch_its_task_starts_from(
     assert "worktrees start from" not in prompt(plain)
 
 
+@pytest.mark.usefixtures("team_chats")  # its workers start before any step
 def test_a_chat_without_a_branch_starts_from_the_projects_base(
     orch: Orchestrator, project: str, client: TestClient
 ) -> None:
@@ -262,6 +266,7 @@ def test_a_chat_whose_workers_have_worktrees_of_their_own_names_none(
 # -- the listing -----------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("team_chats")  # its workers start before any step
 def test_the_state_of_a_chat_is_its_teams(
     orch: Orchestrator, project: str, client: TestClient
 ) -> None:
@@ -284,6 +289,7 @@ def test_the_state_of_a_chat_is_its_teams(
     assert (chat["state"], chat["lead"]["status"]) == ("in_review", "failed")
 
 
+@pytest.mark.usefixtures("team_chats")  # its workers start before any step
 def test_a_memory_card_does_not_keep_a_chat_waiting(
     orch: Orchestrator, project: str, client: TestClient
 ) -> None:
@@ -347,6 +353,7 @@ def test_a_chat_is_renamed(orch: Orchestrator, project: str, client: TestClient)
     assert "unknown chat" in refused(client, f"/{lead}/rename", title="Mine")
 
 
+@pytest.mark.usefixtures("team_chats")  # its workers start before any step
 def test_an_archived_chat_leaves_the_list_and_comes_back(
     orch: Orchestrator, project: str, client: TestClient
 ) -> None:
@@ -363,6 +370,7 @@ def test_an_archived_chat_leaves_the_list_and_comes_back(
     assert [row["id"] for row in listed(client)] == [chat]
 
 
+@pytest.mark.usefixtures("team_chats")  # its workers start before any step
 def test_archiving_asks_about_the_teams_unmerged_work_and_keeps_its_worktree(
     orch: Orchestrator, project: str, client: TestClient
 ) -> None:
@@ -380,6 +388,7 @@ def test_archiving_asks_about_the_teams_unmerged_work_and_keeps_its_worktree(
     assert orch.create_agent(project, parent_id=chat).cwd == worker.cwd
 
 
+@pytest.mark.usefixtures("team_chats")  # its workers start before any step
 def test_a_merged_chat_is_cleaned_up_and_the_projects_lead_never(
     orch: Orchestrator, project: str, client: TestClient
 ) -> None:

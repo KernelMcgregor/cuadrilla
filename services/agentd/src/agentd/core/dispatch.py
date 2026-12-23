@@ -21,6 +21,7 @@ from .. import (
     skill_routing,
     step_team,
     task_workflow,
+    workflow_picks,
     workflows,
 )
 from .. import skills as skill_registry
@@ -164,6 +165,10 @@ def create_agent(
     project = orch.project(project_name)
     parent = orch.agent(parent_id) if parent_id else None
     task_roles = task_workflow.roles_dir(orch.store, parent) if parent else None
+    if parent and workflow_picks.picking(orch.store, parent.id):
+        raise OrchestratorError(
+            "pick the chat's workflow first (pick_workflow): its steps start the team"
+        )
     if parent:
         try:
             task_workflow.check_team(
@@ -205,11 +210,15 @@ def create_agent(
             except workflows.WorkflowError as exc:
                 raise OrchestratorError(str(exc)) from None
         named = workflow is not None  # else the built-in default, recorded as none
+        # A new chat on Auto picks its workflow on its lead's first turn (core/auto_pick.py):
+        # until then it has none, and no plan gate.
+        on_auto = not named and parent is None and title is not None
         try:
-            chosen = _lead_workflow(
-                workflow or task_workflow.DEFAULT, project, parent, title, inherited, named
-            )
-            if chosen is None:  # one with steps and no team view, or a chat's, not asked for
+            if not on_auto:
+                chosen = _lead_workflow(
+                    workflow or task_workflow.DEFAULT, project, parent, title, inherited, named
+                )
+            if not on_auto and chosen is None:  # steps and no team view, or a chat's, not asked
                 if asked:
                     raise workflows.WorkflowError(
                         f"the workflow '{asked}' has steps, which only a new chat runs, and no"
@@ -217,7 +226,8 @@ def create_agent(
                     )
                 workflow = task_workflow.DEFAULT
                 chosen = task_workflow.find(workflow, project.path)
-            gates = task_workflow.Gates.of(chosen.gates)
+            if chosen is not None:
+                gates = task_workflow.Gates.of(chosen.gates)
         except workflows.WorkflowError as exc:
             if repo_name:
                 where = workflows.repo_config_path(project.path)
@@ -584,7 +594,9 @@ def spawn(orch: Facade, project_name: str, task: str, **options: Any) -> tuple[A
         output_schema = orch.role_schema(options.get("role") or "worker", path, task_roles)
     agent = orch.create_agent(project_name, **options)
     step = None
-    if (workflow := stepped(orch, agent)) is not None:
+    if workflow_picks.on_auto(agent):  # its first turn picks the workflow (core/auto_pick.py)
+        workflow_picks.open_pick(orch.store, agent.id, task)
+    elif (workflow := stepped(orch, agent)) is not None:
         # The run is recorded and the lead seated for the first step before the owner's first
         # message is queued: that message starts it (core/steps.py).
         try:

@@ -530,6 +530,18 @@ CREATE TABLE IF NOT EXISTS step_turns (
     run_id INTEGER PRIMARY KEY,
     step_run INTEGER NOT NULL
 );
+-- A new chat on Auto, whose lead picks its workflow on its first turn (workflow_picks.py,
+-- core/auto_pick.py). task: the owner's first message; workflow, why: the lead's pick (NULL
+-- until it picks); status: 'picking' | 'started' (its run of the workflow has begun).
+CREATE TABLE IF NOT EXISTS workflow_picks (
+    chat_id TEXT PRIMARY KEY,
+    task TEXT NOT NULL,
+    workflow TEXT,
+    why TEXT,
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    picked_at TEXT
+);
 """
 
 ANYONE = object()  # withdraw_queued/replace_queued: whoever queued the run
@@ -1209,6 +1221,11 @@ class Store:
         with self._conn() as conn:
             conn.execute("UPDATE agents SET title = ? WHERE id = ?", (title, agent_id))
 
+    def set_workflow(self, agent_id: str, workflow: str) -> None:
+        """The workflow of the chat `agent_id` leads, picked on Auto (core/auto_pick.py)."""
+        with self._conn() as conn:
+            conn.execute("UPDATE agents SET workflow = ? WHERE id = ?", (workflow, agent_id))
+
     def move_provider(self, agent_id: str, provider: str) -> tuple[bool, str | None]:
         """Move the agent to `provider`, unless it has a queued or running turn: (False,
         None), nothing changed. Its session is remembered under the provider it leaves; the
@@ -1295,6 +1312,7 @@ class Store:
                 (agent_id,),
             )
             conn.execute("DELETE FROM workflow_runs WHERE chat_id = ?", (agent_id,))
+            conn.execute("DELETE FROM workflow_picks WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM events WHERE agent_id = ?", (agent_id,))
             for table in ("run_usage", "run_meta"):
                 conn.execute(
