@@ -22,6 +22,7 @@ import { WorkflowCanvas } from "./WorkflowCanvas";
 import { WorkflowsLibrary } from "./WorkflowsLibrary";
 import {
   asChecked,
+  asNotes,
   asWorkflowList,
   blank,
   ORIGIN_LABEL,
@@ -52,6 +53,8 @@ interface Draft {
   original: WorkflowRow | null;
   /** What a new one came from: `Copy of fast`, `Imported from fast.yaml`. */
   from?: string;
+  /** What an imported file had that did not carry over. */
+  notes?: string[];
   data: Record<string, unknown>;
   text: string;
   /** Whether `data` and `text` say the same: the other view's edits are not converted yet. */
@@ -98,6 +101,14 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
   const [notice, setNotice] = useState<string | null>(null);
   const [target, setTarget] = useState<Target>("user");
   const [busy, setBusy] = useState(false);
+  /** What the last copy to another place did. */
+  const [copied, setCopied] = useState<{ text: string; notes: string[] } | null>(null);
+  const [copying, setCopying] = useState(false);
+  /** The last copy: only it may say what it did, and only in the library it was made from. */
+  const copies = useRef(0);
+  /** The draft on screen, for a reply that comes after it changed. */
+  const shown = useRef(draft);
+  shown.current = draft;
   const latest = useRef(0);
   /** The pending check of an edit, and the ticket of the last one: only it may show its error. */
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -122,7 +133,10 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
   }, [project]);
 
   // Another project closes the draft; a restarted service does not.
-  useEffect(() => setDraft(null), [project]);
+  useEffect(() => {
+    setDraft(null);
+    forgetCopy();
+  }, [project]);
 
   useEffect(() => {
     void read();
@@ -135,7 +149,7 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
   }, [starts]);
 
   function open(row: WorkflowRow | null, targets: Target[], fresh?: Omit<Draft, "key" | "revision">) {
-    setDraft({
+    const next: Draft = {
       ...(fresh ?? {
         original: row,
         data: row ? row.data : blank(),
@@ -145,10 +159,13 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
       }),
       key: Date.now(),
       revision: 0,
-    });
+    };
+    shown.current = next; // a reply may come before the next render
+    setDraft(next);
     setError(null);
     setFailure(null);
     setNotice(null);
+    forgetCopy();
     const own = row && (targets as string[]).includes(row.origin) ? (row.origin as Target) : null;
     setTarget(own ?? targets[0] ?? "user");
   }
@@ -168,8 +185,33 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
     });
   }
 
+  function forgetCopy() {
+    copies.current += 1;
+    setCopied(null);
+    setCopying(false);
+  }
+
+  /** Copy a workflow and its roles to a project, or with null to the user's folder. */
+  async function copyTo(row: WorkflowRow, to: string | null) {
+    forgetCopy();
+    setLoadError(null);
+    setCopying(true);
+    const ticket = copies.current;
+    try {
+      const body = { name: row.name, project: project || null, to };
+      const notes = asNotes(await call("POST", "/api/workflows/copy", body));
+      if (ticket !== copies.current) return;
+      setCopied({ text: `Copied ${row.name} to ${to ?? ORIGIN_LABEL.user}.`, notes });
+      if (to === null) void read();
+    } catch (failed) {
+      if (ticket === copies.current) setLoadError(message(failed));
+    } finally {
+      if (ticket === copies.current) setCopying(false);
+    }
+  }
+
   /** A new workflow from a file's text, in the YAML view so its comments stay, with agentd's
-   *  check of it. */
+   *  check of it. agentd converts an Archon workflow, and says what did not carry over. */
   async function importFile(file: File, targets: Target[]) {
     let text: string;
     try {
@@ -188,13 +230,23 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
     };
     setView("yaml");
     open(null, targets, fresh);
-    // Opened first, so a failure of the check shows in the editor.
-    const checked = await check("yaml", { ...fresh, key: 0, revision: 0 });
-    if (checked === null) return;
+    // Opened first, so a failure shows in the editor.
+    let reply: unknown;
+    try {
+      reply = await call("POST", "/api/workflows/convert", { text });
+    } catch (failed) {
+      if (shown.current?.text === text) setFailure(message(failed));
+      return;
+    }
+    if (shown.current?.text !== text) return; // closed, edited or another one meanwhile
+    const checked = asChecked(reply);
+    const notes = asNotes(reply);
     setError(checked.error);
     const { data } = checked;
     if (data === null) return;
-    setDraft((now) => (now?.text === text ? { ...now, data, dataFresh: true } : now));
+    setDraft((now) =>
+      now?.text === text ? { ...now, data, text: checked.text, notes, dataFresh: true } : now,
+    );
   }
 
   // The workflow to show: read again, in case it is newer than the list, and opened once the
@@ -356,6 +408,16 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
           {loadError}
         </p>
       )}
+      {draft === null && (
+        <div role="status">
+          {copied !== null && (
+            <>
+              <p className="notice">{copied.text}</p>
+              <Notes notes={copied.notes} />
+            </>
+          )}
+        </div>
+      )}
       {draft === null ? (
         list === null ? (
           loadError === null && <p className="placeholder">Reading the workflows…</p>
@@ -368,6 +430,9 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
               open(row, targets);
             }}
             onDuplicate={(row) => duplicate(row, targets)}
+            projects={projects.filter((name) => name !== project)}
+            copying={copying}
+            onCopy={(row, to) => void copyTo(row, to)}
             onNew={() => {
               setView("form");
               open(null, targets);
@@ -397,6 +462,7 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
               onChange={(next) => void switchTo(next)}
             />
           </header>
+          <Notes notes={draft.notes ?? []} />
           {failure !== null && (
             <p className="error" role="alert">
               {failure}
@@ -491,5 +557,20 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
         </section>
       )}
     </div>
+  );
+}
+
+/** What did not carry over from a file or to another place. */
+function Notes({ notes }: { notes: string[] }) {
+  if (notes.length === 0) return null;
+  return (
+    <details className="workflow-notes" open>
+      <summary>Check these ({notes.length})</summary>
+      <ul>
+        {notes.map((note, n) => (
+          <li key={n}>{note}</li>
+        ))}
+      </ul>
+    </details>
   );
 }

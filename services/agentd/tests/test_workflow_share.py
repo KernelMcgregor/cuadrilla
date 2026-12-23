@@ -9,11 +9,13 @@ from typing import Any
 
 import pytest
 import yaml
+from starlette.testclient import TestClient
 from typer.testing import CliRunner
 
 from agentd import archon, cli, config, roles, workflows
 from agentd.core import steps
 from agentd.service import Orchestrator, OrchestratorError
+from agentd.web.app import app
 
 BUILD = """\
 # How we build here.
@@ -449,3 +451,31 @@ def test_the_commands(orch: Orchestrator, two: tuple[Path, Path], tmp_path: Path
     assert (config.agents_home() / "workflows" / "fix-issue.yaml").is_file()
     done = runner.invoke(cli.app, ["workflow", "import", str(file)])
     assert done.exit_code == 1
+
+
+def test_the_editors_routes(orch: Orchestrator, two: tuple[Path, Path]) -> None:
+    client = TestClient(app, base_url="http://localhost")
+
+    def post(path: str, body: dict[str, Any]) -> Any:
+        return client.post(path, json=body, headers={"origin": "http://localhost"})
+
+    read = post("/api/workflows/convert", {"text": ARCHON}).json()
+    assert read["error"] is None
+    assert workflows.parse(read["text"]) == read["data"]
+    assert any("command file 'investigate' was not found" in note for note in read["notes"])
+    ours = post("/api/workflows/convert", {"text": BUILD}).json()
+    assert (ours["text"], ours["error"], ours["notes"]) == (BUILD, None, [])
+    gate_first = BUILD.replace("  - id: build ", "  - {id: ok, gate: {ask: Go on}}\n  - id: build ")
+    ours = post("/api/workflows/convert", {"text": gate_first}).json()
+    assert any("no agent step" in note for note in ours["notes"])
+    for bad in ("nodes: []", "- a list"):
+        read = post("/api/workflows/convert", {"text": bad}).json()
+        assert (read["text"], read["data"]) == (bad, None)
+        assert read["error"]["message"]
+    body = {"name": "build-it", "project": "one", "to": "other"}
+    assert len(post("/api/workflows/copy", body).json()["files"]) == 3
+    assert post("/api/workflows/copy", {**body, "to": None}).status_code == 200
+    assert (config.agents_home() / "workflows" / "build-it.yaml").is_file()
+    again = post("/api/workflows/copy", body)
+    assert again.status_code == 400
+    assert "already in" in again.json()["error"]

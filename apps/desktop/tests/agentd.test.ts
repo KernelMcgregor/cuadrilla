@@ -20,6 +20,8 @@ describe("allowed", () => {
     expect(allowed("GET", "/api/workflows/schema")).toBe(true);
     expect(allowed("POST", "/api/workflows/check")).toBe(true);
     expect(allowed("POST", "/api/workflows/save")).toBe(true);
+    expect(allowed("POST", "/api/workflows/convert")).toBe(true);
+    expect(allowed("POST", "/api/workflows/copy")).toBe(true);
     expect(allowed("GET", "/api/memory")).toBe(true);
     expect(allowed("GET", "/api/memory?project=my-app&scope=private&q=a+b%26c&all=1")).toBe(true);
     for (const action of ["edit", "validate", "delete"]) {
