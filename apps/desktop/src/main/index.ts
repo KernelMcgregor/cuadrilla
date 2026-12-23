@@ -55,6 +55,7 @@ import {
   PullViewReader,
   type PullViewResult,
   taskBranch,
+  taskWorktree,
 } from "./pullView";
 import { fixSpawnHelper, terminalDeps } from "./pty";
 import { PreviewHub } from "./previewHub";
@@ -598,6 +599,25 @@ async function main(): Promise<void> {
       if (repo === null) return NO_TASK;
       if (!isText(threadId)) return { ok: false, error: "git:resolve needs a thread" };
       return pullView.resolve(repo.path, repo.branch, threadId);
+    },
+  );
+  // A reviewer's suggested change, written into the task's worktree as the live state gives it.
+  ipcMain.handle(
+    "git:applySuggestion",
+    async (
+      _event,
+      agentId: unknown,
+      threadId: unknown,
+      commentId: unknown,
+      index: unknown,
+    ): Promise<PostResult> => {
+      const task = isText(agentId) ? taskWorktree(liveState, agentId) : null;
+      const found = task && findProject(liveState, task.project);
+      if (task === null || !found) return NO_TASK;
+      if (!isText(threadId) || !isText(commentId) || !Number.isInteger(index)) {
+        return { ok: false, error: "git:applySuggestion needs a thread, a comment and a block" };
+      }
+      return pullView.applySuggestion(found.path, task, threadId, commentId, index as number);
     },
   );
   // The open folders' pull requests, looked at about once a minute: a window hears which of its

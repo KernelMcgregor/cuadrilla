@@ -199,6 +199,15 @@ const api = {
     /** Resolve one of its review threads. */
     resolve: (agentId: string, threadId: string): Promise<PostResult> =>
       ipcRenderer.invoke("git:resolve", agentId, threadId),
+    /** Write the `index`th suggestion of a comment of that pull request into the task's
+     *  worktree, uncommitted; a refusal says why. */
+    applySuggestion: (
+      agentId: string,
+      threadId: string,
+      commentId: string,
+      index: number,
+    ): Promise<PostResult> =>
+      ipcRenderer.invoke("git:applySuggestion", agentId, threadId, commentId, index),
     /** The branches of the window's folder whose pull requests changed on the host. */
     onPullsChanged(callback: (branches: string[]) => void): () => void {
       const listener = (_event: IpcRendererEvent, branches: string[]) => callback(branches);

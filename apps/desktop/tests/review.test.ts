@@ -11,7 +11,7 @@ import {
   taskLead,
   threadMessage,
 } from "../src/renderer/pr/review";
-import { bodyParts } from "../src/renderer/pr/suggestion";
+import { bodyParts } from "../src/main/suggestion";
 import type { ProjectView } from "../src/renderer/tasks/state";
 import { recordedView } from "./fixtures/forge";
 import { agent } from "./fixtures/live";
@@ -118,7 +118,7 @@ describe("bodyParts", () => {
     ]);
     const more = bodyParts("````suggestion:-1+2\r\n```\n  a\n````\nor\n```suggestion\n```\n");
     expect(more).toEqual([
-      { kind: "suggestion", text: "```\n  a" },
+      { kind: "suggestion", text: "```\n  a", range: { above: 1, below: 2 } },
       { kind: "text", text: "or" },
       { kind: "suggestion", text: "" },
     ]);
