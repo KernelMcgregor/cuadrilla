@@ -471,8 +471,8 @@ def _put(tree: Worktree, path: str, state: tuple[str, str] | None) -> None:
         _remove(tree.root, path)
         return
     # A link where a file goes (or the other way round) is replaced, never written through.
-    with contextlib.suppress(OSError):
-        if stat.S_ISLNK(os.lstat(tree.root / path).st_mode):
+    with contextlib.suppress(OSError, OrchestratorError):
+        if read_entry(tree.root, path, 0).kind == "symlink":
             _remove(tree.root, path)
     git.put_entry(tree.root, path, *state, tree.env)
 

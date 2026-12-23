@@ -3,9 +3,9 @@ file's patch, the worktree's files and one file's content (core/code_view.py). `
 mounted by app.py, behind its LocalOnly middleware (the Host check) like every other route.
 
 GET only, but for reverting a file (POST). File contents are more than the rest of the API
-shows, so these routes also refuse a request another site's page makes: an `Origin` other than this server's, or a
-`Sec-Fetch-Site` of `cross-site` or `same-site` (another port of the same host is the same
-site). The page's own requests are same-origin; a typed address is `none`.
+shows, so these routes also refuse a request another site's page makes: an `Origin` other
+than this server's, or a `Sec-Fetch-Site` of `cross-site` or `same-site` (another port of the
+same host is the same site). The page's own requests are same-origin; a typed address is `none`.
 
 The handlers run as app.py's do: blocking, in a thread, an OrchestratorError answered with
 400 `{"error": …}`. Nothing is computed unless one of these routes is asked.
