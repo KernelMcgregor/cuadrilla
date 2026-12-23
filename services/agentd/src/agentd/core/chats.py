@@ -176,7 +176,7 @@ class _Reader:
                 "status": AgentRuns.read(self.store, lead.id).state()[0],
             },
             "workflow": lead.workflow or task_workflow.DEFAULT,
-            "plans": self._plans(lead.workflow or task_workflow.DEFAULT),
+            "plans": self._plans(lead),
             "branch": (host.branch or None) if host else None,
             "worktree": host.cwd if host else None,
             "worktree_agent": host.id if host else None,
@@ -215,15 +215,16 @@ class _Reader:
             self._shared[lead.id] = team.get("worktrees") == task_workflow.SHARED
         return self._shared[lead.id]
 
-    def _plans(self, name: str) -> bool:
-        """Whether the workflow's lead plans for the owner's review first (its plan gate)."""
-        if name not in self._planned:
+    def _plans(self, lead: Agent) -> bool:
+        """Whether the chat's lead plans for the owner's review first (its workflow's plan gate):
+        never in a run with steps, whose plan is a step's; else as its team does."""
+        if lead.id not in self._planned:
             try:
-                gates = workflows.find(name, self.project.path).gates
+                gates = task_workflow.of_lead(self.store, lead, self.project.path).gates
             except workflows.WorkflowError:
                 gates = {}
-            self._planned[name] = task_workflow.Gates.of(gates).plan
-        return self._planned[name]
+            self._planned[lead.id] = task_workflow.Gates.of(gates).plan
+        return self._planned[lead.id]
 
 
 def _find(orch: Facade, project_name: str, chat_id: str) -> tuple[_Reader, Agent]:

@@ -220,16 +220,17 @@ def task_worktrees(store: Store, lead: Agent) -> list[Agent]:
 
 
 def find(name: str, project_path: str | Path | None) -> workflows.Workflow:
-    """The workflow `name` as a task without steps runs it: one lead and its team. A workflow
-    with steps is refused: only a chat runs one, from its start (core/steps.py), and then its
-    task's workflow is the one its run pinned (`of_lead`). Raises WorkflowError."""
-    workflow = workflows.find(name, project_path)
-    if workflow.stepped:
+    """The workflow `name` as a task without steps runs it: one lead and its team, which for a
+    workflow with steps is its team view (workflows.as_team). One with steps and no lead role
+    is refused: only a chat runs it, from its start (core/steps.py), and then its task's
+    workflow is the one its run pinned (`of_lead`). Raises WorkflowError."""
+    team = workflows.as_team(workflows.find(name, project_path))
+    if team is None:
         raise workflows.WorkflowError(
-            f"the workflow '{name}' has steps, which only a new chat runs;"
-            " choose a workflow without steps"
+            f"the workflow '{name}' has steps, which only a new chat runs, and no lead role to"
+            " run as one team; choose another workflow"
         )
-    return workflow
+    return team
 
 
 def of_lead(store: Store, lead: Agent, project_path: str | Path | None) -> workflows.Workflow:

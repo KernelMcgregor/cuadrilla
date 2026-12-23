@@ -190,6 +190,21 @@ Settled in #414:
 - With separate worktrees in a chat that shares one, the step's lead merges what it keeps.
   cuadrilla merges only parallel steps, whose work is always all wanted, or the first's.
 
+Settled in #416 (the presets), by the owner:
+
+- The built-ins have steps and keep their team. A lead outside a new chat (the project's, the
+  orchestrator's, one started with `--workflow`, the desktop's review) runs a file with steps
+  and a `lead` role as one team: its team fields, with the plan gate, the pull request, the
+  reviewer and separate worktrees read from its steps and end
+  ([workflows.md](../workflows.md#outside-a-chat)). So each of the eight written before steps
+  runs there as it did. *Options weighed:* a separate built-in without steps for those leads,
+  which would refuse `--workflow solo` and the rest outside a chat; and shipping only the three
+  new presets.
+- No preset uses read-only steps, owned paths or sub-agents in parallel steps, which #470 and
+  #500 bring: read-only work is the lead's, whose role has no `Edit` or `Write`, with read-only
+  roles. `best-of-n` and `debug` try their approaches as sub-agents in worktrees of their own,
+  since parallel steps that all write are merged together.
+
 ### Nothing names a repository's branch or tools
 
 `base` is the branch the chat started from: the one you picked, else the project's, else the

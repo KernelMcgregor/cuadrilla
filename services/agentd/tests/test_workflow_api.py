@@ -140,8 +140,8 @@ def test_the_listing_counts_a_projects_chats_and_shows_those_running(
     config.parent.mkdir(parents=True, exist_ok=True)
     config.write_text("workflow: solo\n")
     first = orch.start_chat(project, "Fix the login", workflow="solo")["chat"]["id"]
-    orch.start_chat(project, "Add a page", workflow="solo")
-    orch.start_chat(project, "Rename a field", workflow="default")
+    page = orch.start_chat(project, "Add a page", workflow="solo")["chat"]["id"]
+    field = orch.start_chat(project, "Rename a field", workflow="default")["chat"]["id"]
     built = workflows.from_data(
         {
             "name": "build-it",
@@ -155,16 +155,18 @@ def test_the_listing_counts_a_projects_chats_and_shows_those_running(
     listing = orch.workflow_list(project)
 
     assert listing["uses"] == {"solo": 2, "default": 1}
-    assert listing["running"] == [
-        {
-            "chat": first,
-            "title": "Fix the login",
-            "workflow": "build-it",
-            "step": "build",
-            "place": "1 of 1",
-            "waiting": False,
-        }
-    ]
+    running = {each["chat"]: each for each in listing["running"]}
+    assert running[first] == {  # its latest run
+        "chat": first,
+        "title": "Fix the login",
+        "workflow": "build-it",
+        "step": "build",
+        "place": "1 of 1",
+        "waiting": False,
+    }
+    assert (running[page]["workflow"], running[page]["place"]) == ("solo", "1 of 1")
+    assert (running[field]["step"], running[field]["place"]) == ("plan", "1 of 3")
+    assert len(running) == 3
     assert listing["default"] == "solo"
     assert orch.workflow_list(None) | {"workflows": [], "problems": []} == {
         "workflows": [],

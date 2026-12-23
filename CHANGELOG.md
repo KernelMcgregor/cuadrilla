@@ -9,6 +9,14 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
+- The built-in workflows have steps, and three are new: `spec-build-approve` (a spec you
+  approve, a build, and a separate approver whose approval, with the checks, lets it merge or
+  ask you), `loop-until-green` (one step run again until the project's checks pass) and
+  `triage` (an issue's labels, size and workflow, written for you). A new chat that picks
+  `default` plans in a step that you approve at a gate. A chat on Auto, and a lead outside a
+  chat, run the same files as one team, as before
+  ([workflows.md](docs/workflows.md#built-in-workflows)).
+
 - The desktop app edits a workflow on a canvas. The Workflows panel's new Visual view shows its
   steps, sub-agents, loops and branches. A palette adds agent steps, gates, loops, parallel
   steps, branches and the end, and an inspector edits the selected block's fields. Wiring the
@@ -880,6 +888,8 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Fixed
 
+- A chat with steps on a program other than Claude keeps the model and effort you chose where
+  the workflow's roles name Claude's.
 - The Inbox shows when a decision was asked in your local time, not in UTC.
 - A lead can start a role that only its workflow names, such as `hard-worker`: `spawn_agent` and
   `send_message` refused it as an unknown role.

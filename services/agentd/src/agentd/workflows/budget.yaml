@@ -1,9 +1,10 @@
 name: budget
 description: >-
-  A lead that plans with Opus and works with Sonnet (opusplan), with an Opus advisor; Sonnet
-  workers without an advisor, and Haiku for mapping code, running tests and updating the
-  knowledge base. No hard-slice worker on Opus. Use it when the weekly limit is tight and the
-  task can wait for a cheaper team.
+  The steps of default on cheaper models: a lead that plans with Opus and works with Sonnet
+  (opusplan), with an Opus advisor, plans and you approve; Sonnet workers without an advisor
+  build it, with Haiku for mapping code, running tests and updating the knowledge base; a Sonnet
+  reviewer checks it before the pull request. No hard-slice worker on Opus. Use it when the
+  weekly limit is tight and the task can wait for a cheaper team.
 roles:
   lead:
     model: opusplan
@@ -27,12 +28,36 @@ team:
   worktrees: shared
 gates:
   questions: wait
-  plan: true
-  pr: true
-review:
-  reviewer: reviewer
-  target: diff
 finish:
   commits: lead
-  pr: true
   curator: true
+steps:
+  - id: plan
+    agent:
+      role: lead
+      instructions: >-
+        Plan the change: read the code it touches, split the work into slices and say how
+        each will be checked. Write the plan, and change nothing yet.
+    output: plan.md
+  - id: approve-plan
+    gate:
+      show: plan.md
+      ask: Approve the plan?
+  - id: build
+    agent:
+      role: lead
+      instructions: >-
+        Build the approved plan with your workers, check their work with the project's tests,
+        and commit it. Before you finish, have the curator record what the task learned.
+  - id: review
+    agent:
+      role: reviewer
+      instructions: >-
+        Review the chat's changes, in the worktree your Commits line names, against the plan:
+        correctness first, then missing tests, then what departs from the plan. Write your
+        findings, then give approved, or changes_needed with what to fix.
+    output: review.md
+    results: [approved, changes_needed]
+    loop: {back_to: build, until: {step: review, result: approved}, max_rounds: 2}
+end:
+  action: pull_request

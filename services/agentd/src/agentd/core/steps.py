@@ -54,7 +54,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from .. import decisions, git, record, roles, rules, step_runs, task_workflow, workflows
+from .. import decisions, git, record, roles, rules, settings, step_runs, task_workflow, workflows
 from ..models import Agent, RunStatus
 from ..step_runs import StepRun, WorkflowRun
 from ..store import Store, pid_alive
@@ -206,14 +206,15 @@ def seat(
     program, with its model and effort, in a new session, or in `session` (StepRun.session) when
     that is the program's (its role file is written when its turn starts: `write_role`). A step
     that names no program takes its role's, else the chat's; on the chat's program it keeps the
-    model and effort the chat started with, unless the workflow or the step set them. Raises
-    StepError."""
+    model and effort the chat started with, unless the step sets them, or the workflow does on
+    Claude, whose models a workflow's roles name. Raises StepError."""
     agent = run.definition_of(step)["agent"]
     base, spec = _role(store, run, step, lead)
     provider = agent.get("program") or base.provider or run.provider
     same = provider == run.provider
-    model = agent.get("model") or (run.model if same and "model" not in spec else None)
-    effort = agent.get("effort") or (run.effort if same and "effort" not in spec else None)
+    named = spec if provider == settings.WORKFLOW_PROVIDER else {}
+    model = agent.get("model") or (run.model if same and "model" not in named else None)
+    effort = agent.get("effort") or (run.effort if same and "effort" not in named else None)
     store.reseat(lead.id, provider, model, effort)
     kept, _, session_id = (session or "").partition(":")
     if session_id and kept == provider:

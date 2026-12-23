@@ -1,0 +1,69 @@
+name: spec-build-approve
+description: >-
+  The Opus lead writes a spec and you approve it; it builds the spec with Sonnet workers with an
+  Opus advisor and agents it makes itself, and a separate Sonnet approver, who did not build
+  it, judges the work against the spec and sends it back until it is right. The work merges
+  only when the project allows merging, its checks pass and nothing adds a dependency;
+  otherwise the chat asks you. Use it for work you want done hands-off, with you as the escape
+  hatch.
+roles:
+  lead:
+    model: opus
+    effort: high
+  worker:
+    model: sonnet
+    advisor: opus
+  explorer:
+    model: haiku
+  test-runner:
+    model: haiku
+  reviewer:
+    model: sonnet
+  curator:
+    model: sonnet
+team:
+  max_subagents: 6
+  hard_slice_worker: false
+  worktrees: shared
+gates:
+  questions: wait
+finish:
+  commits: lead
+  curator: true
+steps:
+  - id: spec
+    agent:
+      role: lead
+      instructions: >-
+        Write the spec: what the change does and does not do, the behaviour at its edges, and
+        the tests that will show it works. Change nothing yet.
+    output: spec.md
+  - id: approve-spec
+    gate:
+      show: spec.md
+      ask: Approve the spec?
+  - id: build
+    agent:
+      role: lead
+      instructions: >-
+        Build the approved spec with your workers, or agents you make for a slice no role
+        fits, check their work with the project's tests, and commit it. Before you finish,
+        have the curator record what the task learned.
+      sub_agents:
+        from: roles_and_own
+        roles: [worker, explorer, test-runner, curator]
+        max_at_once: 4
+  - id: approve
+    agent:
+      role: reviewer
+      instructions: >-
+        Judge the chat's changes, in the worktree your Commits line names, against the spec,
+        as someone who did not build them: does every part of the spec hold, and do the tests
+        show it. Write your findings, then give approved, or changes_needed with what to fix.
+    output: approval.md
+    results: [approved, changes_needed]
+    loop: {back_to: build, until: {step: approve, result: approved}, max_rounds: 3}
+end:
+  action: merge
+  when: [{step: approve, result: approved}, checks_pass, no_new_dependencies]
+  otherwise: ask

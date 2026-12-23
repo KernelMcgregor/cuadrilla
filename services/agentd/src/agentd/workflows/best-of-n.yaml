@@ -1,8 +1,9 @@
 name: best-of-n
 description: >-
-  Several Sonnet workers with an Opus advisor each build a different approach to the same task,
-  each in a worktree of its own; the reviewer checks each one, and the Opus lead compares them,
-  keeps the best and says why. Costs a few times a single attempt. Use it when the design is
+  The Opus lead plans a few different approaches to the same task and you approve them; Sonnet
+  workers with an Opus advisor each build one, each in a worktree of its own, the reviewer
+  checks each one, and the lead keeps the best and says why; the reviewer then checks what was
+  kept before the pull request. Costs a few times a single attempt. Use it when the design is
   uncertain and trying beats arguing.
 roles:
   lead:
@@ -20,15 +21,47 @@ roles:
 team:
   max_subagents: 4
   hard_slice_worker: false
-  worktrees: separate
+  worktrees: shared
 gates:
   questions: wait
-  plan: true
-  pr: true
-review:
-  reviewer: reviewer
-  target: slices
 finish:
   commits: lead
-  pr: true
   curator: true
+steps:
+  - id: plan
+    agent:
+      role: lead
+      instructions: >-
+        Plan two to four approaches to the task that differ in their design, not in details:
+        for each, what it does, its risks and how it will be checked. Write them, and change
+        nothing yet.
+    output: plan.md
+  - id: approve-plan
+    gate:
+      show: plan.md
+      ask: Approve the approaches?
+  - id: build
+    agent:
+      role: lead
+      instructions: >-
+        Give each approved approach to a worker of its own, have the reviewer check each one,
+        then keep the best: merge its branch into the chat's worktree, and write which one you
+        kept and why. Before you finish, have the curator record what the task learned.
+      sub_agents:
+        from: roles
+        roles: [worker, reviewer, test-runner, curator]
+        max_at_once: 4
+        worktrees: separate
+    output: choice.md
+  - id: review
+    agent:
+      role: reviewer
+      instructions: >-
+        Review the approach that was kept, in the worktree your Commits line names, against the
+        plan: correctness first, then missing tests. Write your findings, then give approved,
+        or changes_needed with what to fix.
+    output: review.md
+    results: [approved, changes_needed]
+    loop: {back_to: build, until: {step: review, result: approved}, max_rounds: 2}
+end:
+  action: pull_request

@@ -1,9 +1,11 @@
 name: frontier
 description: >-
-  A Fable lead that plans, decides and checks the work, Opus workers for the slices, and Sonnet
-  and Haiku for reviewing, mapping code and running tests. Fable spends usage credits, so it
-  runs only with your consent (the setting fable_usage_credits) and on an account that offers
-  Fable; otherwise the lead runs default and says why. Use it for hard or high-stakes work.
+  The steps of default on the strongest models: a Fable lead plans, you approve the plan, it
+  builds with Opus workers and Sonnet and Haiku for mapping code and running tests, and an Opus
+  reviewer checks the work until it is right before the pull request. Fable spends usage
+  credits, so it runs only with your consent (the setting fable_usage_credits) and on an account
+  that offers Fable; otherwise the lead runs default and says why. Use it for hard or
+  high-stakes work.
 roles:
   lead:
     model: fable
@@ -27,12 +29,36 @@ messaging:
   digest: true
 gates:
   questions: wait
-  plan: true
-  pr: true
-review:
-  reviewer: reviewer
-  target: diff
 finish:
   commits: lead
-  pr: true
   curator: true
+steps:
+  - id: plan
+    agent:
+      role: lead
+      instructions: >-
+        Plan the change: read the code it touches, weigh the risky decisions, split the work
+        into slices and say how each will be checked. Write the plan, and change nothing yet.
+    output: plan.md
+  - id: approve-plan
+    gate:
+      show: plan.md
+      ask: Approve the plan?
+  - id: build
+    agent:
+      role: lead
+      instructions: >-
+        Build the approved plan with your workers, check their work with the project's tests,
+        and commit it. Before you finish, have the curator record what the task learned.
+  - id: review
+    agent:
+      role: reviewer
+      instructions: >-
+        Review the chat's changes, in the worktree your Commits line names, against the plan:
+        correctness first, then missing tests, then what departs from the plan. Write your
+        findings, then give approved, or changes_needed with what to fix.
+    output: review.md
+    results: [approved, changes_needed]
+    loop: {back_to: build, until: {step: review, result: approved}, max_rounds: 3}
+end:
+  action: pull_request

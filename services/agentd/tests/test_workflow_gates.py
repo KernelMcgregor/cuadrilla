@@ -9,7 +9,7 @@ import pytest
 import yaml
 from fakeprovider import FakeClaude, claude_runs
 
-from agentd import config, plans, providers, task_workflow
+from agentd import config, plans, providers, step_runs, task_workflow
 from agentd.models import RunStatus
 from agentd.service import Orchestrator
 from agentd.task_workflow import ASSUME, WAIT, Gates
@@ -81,6 +81,18 @@ def test_the_default_workflow_has_the_plan_gate(orch: Orchestrator, claude: str)
     lead = orch.create_agent(claude, role="lead", provider="claude", worktree=False)
 
     assert orch.agent(lead.id).plan_state == plans.PLANNING
+
+
+def test_a_chat_on_auto_plans_as_defaults_team_and_one_on_default_runs_its_steps(
+    orch: Orchestrator, claude: str
+) -> None:
+    auto = orch.start_chat(claude, "Fix the login", provider="claude")["chat"]["id"]
+    picked = orch.start_chat(claude, "Fix it", workflow="default", provider="claude")["chat"]
+
+    assert orch.agent(auto).plan_state == plans.PLANNING
+    assert step_runs.latest(orch.store, auto) is None
+    assert orch.agent(picked["id"]).plan_state is None  # its plan is a step's
+    assert step_runs.latest(orch.store, picked["id"]) is not None
 
 
 def test_a_provider_that_cannot_hold_a_plan_starts_without_the_gate(

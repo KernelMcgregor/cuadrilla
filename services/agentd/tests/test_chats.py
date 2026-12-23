@@ -121,17 +121,33 @@ def test_a_chat_takes_the_repos_default_workflow_or_the_given_one(
     assert orch.agent(given["id"]).model == "m-1"
 
 
+def team_workflow(orch: Orchestrator, project: str, name: str, **fields: Any) -> None:
+    """A workflow of the repo without steps: one lead and its team."""
+    folder = Path(orch.project(project).path) / ".agents" / "workflows"
+    folder.mkdir(parents=True, exist_ok=True)
+    data = {"name": name, "description": "A team.", "roles": {"lead": {}}, **fields}
+    (folder / f"{name}.yaml").write_text(yaml.safe_dump(data))
+
+
 def test_a_chat_says_whether_its_workflow_plans(
     orch: Orchestrator, project: str, client: TestClient
 ) -> None:
-    # The app shows the chat's Plan tab by it: default has a plan gate, solo none.
-    planned = post(client, message="One")["chat"]
-    alone = post(client, message="Two", workflow="solo")["chat"]
+    # The app shows the chat's Plan tab by it: a plan gate plans, and so does a chat on Auto,
+    # which runs default's team; a chat on default runs its steps, whose plan is a step's.
+    team_workflow(orch, project, "careful", gates={"plan": True})
+    planned = post(client, message="One", workflow="careful")["chat"]
+    alone = post(client, message="Two", workflow="default")["chat"]
+    auto = post(client, message="Three")["chat"]
 
-    assert (planned["plans"], alone["plans"]) == (True, False)
+    assert (planned["plans"], alone["plans"], auto["plans"]) == (True, False, True)
+    # So does a task's lead started with a worktree outside a chat.
+    task = orch.create_agent(project, role="lead", worktree=True)
+    assert {chat["id"]: chat["plans"] for chat in listed(client)}[task.id] is True
+    orch.store.delete_agent(task.id)
     assert {chat["id"]: chat["plans"] for chat in listed(client)} == {
         planned["id"]: True,
         alone["id"]: False,
+        auto["id"]: True,
     }
 
 
@@ -236,7 +252,8 @@ def test_a_chat_from_a_branch_that_is_not_there_is_refused(
 def test_a_chat_whose_workers_have_worktrees_of_their_own_names_none(
     orch: Orchestrator, project: str, client: TestClient
 ) -> None:
-    lead = post(client, message="Try some ways", workflow="best-of-n")["chat"]["id"]
+    team_workflow(orch, project, "apart", team={"worktrees": "separate"})
+    lead = post(client, message="Try some ways", workflow="apart")["chat"]["id"]
     assert orch.create_agent(project, parent_id=lead).owns_worktree
 
     assert listed(client)[0]["worktree"] is None
