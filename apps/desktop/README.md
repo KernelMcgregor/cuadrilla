@@ -200,7 +200,7 @@ A tab shows only when it has something to show (`tabsThatApply` in `src/renderer
 | Chat, Changes, Terminal | Always |
 | Team | The open chat has more than one agent |
 | Preview | A server runs on the chat's ports, one of its worktrees has a `.claude/launch.json`, or a page of its worktrees is open |
-| Plan review | The chat's workflow plans (it has a plan gate), or a plan of its agents waits for you |
+| Plan review | The chat's workflow plans (it has a plan gate), or a plan of its agents waits for you or was just answered |
 | Pull request | The folder has Git |
 
 **`+`** at the end of the tabs adds any tab that doesn't show. A tab you added stays, in every
@@ -936,9 +936,9 @@ answer stays on the card with the service's reason. An answered card leaves the 
 ## The Plan review tab
 
 The Plan review tab (`src/renderer/plan/`) shows the open chat's plan: the one opened from the
-Inbox, else the newest of its agents' plans that waits for you. It reads it as the service's
-`GET /api/decisions/<number>/plan` returns it (`docs/plans.md`). The plan is rendered
-as Markdown, line by line, under its heading.
+Inbox, else the newest of its agents' plans that waits for you, else the last one you answered.
+It reads it as the service's `GET /api/decisions/<number>/plan` returns it (`docs/plans.md`).
+The plan is rendered as Markdown, line by line, under its heading.
 
 - **Comment** on any line with the **+** at its end, and dictate into the comment if you like.
   **Keep planning** sends every comment back to the agent, each after the line it is about,

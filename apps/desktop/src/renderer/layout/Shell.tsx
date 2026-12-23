@@ -286,7 +286,7 @@ const tabTitle = (id: TabId, file: string | null) =>
 
 /** The open chat's tabs that have something to show (ADR 0015): Chat, Changes and Terminal always,
  *  Team with more than one agent, Preview while it has a server or a page, Plan when its workflow
- *  plans or a plan of it waits, Pull request in a folder with Git. */
+ *  plans or a plan of it waits or was answered, Pull request in a folder with Git. */
 export function tabsThatApply(
   chat: OpenChat | null,
   state: LiveState | null,

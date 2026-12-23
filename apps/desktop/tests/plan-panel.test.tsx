@@ -313,4 +313,45 @@ describe("PlanPanel", () => {
     expect(selectedPlan()).toBe(7);
     expect(call).toHaveBeenLastCalledWith("GET", "/api/decisions/7/plan");
   });
+
+  it("keeps the plan you answered in the tab, until another one waits", async () => {
+    const user = userEvent.setup();
+    const waiting = (id: number): DecisionView[] => [
+      { id, agent_id: "w-5e6f", kind: "plan", state: "open" },
+    ];
+    decisions = waiting(12);
+    shown = view({ decision_id: 12, agent_id: "w-5e6f" });
+    const { agentd } = window.openfleet;
+    const service = agentd.call;
+    const first = (await agentd.current()) as object;
+    const listeners = new Set<(state: unknown) => void>();
+    const push = (state: unknown) => listeners.forEach((listener) => listener(state));
+    agentd.onState = (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    };
+    // The live state drops the answered decision before the answer's own response arrives.
+    let respond: () => void = () => {};
+    const answered = new Promise<void>((resolve) => (respond = resolve));
+    agentd.call = (async (...sent: Parameters<typeof service>) => {
+      const reply = await service(...sent);
+      if (sent[1].endsWith("/answer")) await answered;
+      return reply;
+    }) as typeof agentd.call;
+    // Opened from its tab, not from the Inbox, which would have picked the plan.
+    act(() => selectAgent("lead-5e6f"));
+    render(inChat(<PlanPanel />));
+
+    await user.click(await screen.findByRole("button", { name: "Approve" }));
+    act(() => push({ ...first, decisions: [] }));
+    expect(screen.getByRole("heading", { level: 2, name: "Plan: fix the login" })).toBeTruthy();
+    await act(async () => respond());
+    expect(await screen.findByText("Sent: Approve.")).toBeTruthy();
+
+    shown = view({ decision_id: 14, agent_id: "w-5e6f" });
+    act(() => push({ ...first, decisions: waiting(14) }));
+    expect(await screen.findByRole("button", { name: "Approve" })).toBeTruthy();
+    expect(screen.queryByText("Sent: Approve.")).toBeNull();
+    expect(call).toHaveBeenLastCalledWith("GET", "/api/decisions/14/plan");
+  });
 });

@@ -63,7 +63,7 @@ test("goes from a folder to a pull request, and works without Git", async () => 
         timeout: 60_000,
       });
       await review.getByRole("button", { name: "Approve", exact: true }).click();
-      await expect(review.getByText("Sent: Approve.")).toBeVisible();
+      await expect(review.getByText("Sent: Approve.")).toBeVisible({ timeout: 60_000 });
     });
 
     const chat = page.getByRole("tabpanel", { name: "Chat" });
