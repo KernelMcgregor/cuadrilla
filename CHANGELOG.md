@@ -911,9 +911,6 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 - The Inbox shows when a decision was asked in your local time, not in UTC.
 - A lead can start a role that only its workflow names, such as `hard-worker`: `spawn_agent` and
   `send_message` refused it as an unknown role.
-- Idle agents whose role only their task has, such as `hard-worker` and the agents of parallel
-  steps, are archived by themselves like the others. An agent of parallel steps stays until
-  they have ended.
 - Panels of the desktop app opened while the service starts no longer stay on "agentd is not
   reachable": they load by themselves once the service is Running.
 - A stop that comes after a lead has answered keeps the answer on a busy machine too. The
