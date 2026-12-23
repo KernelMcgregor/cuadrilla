@@ -271,17 +271,18 @@ _own_start: str | None = None
 
 
 def app_present(state: str = "allowed") -> None:
-    """The cuadrilla window process polled: refresh its markers, the pid (for older readers)
-    and its notification state with the pid's start time (against a reused pid)."""
+    """The cuadrilla window process polled: refresh its markers, its notification state with
+    the pid's start time (against a reused pid) and the pid (for older readers). The state
+    comes first: a pid without it reads as a window of older code (`window_presence`)."""
     global _own_start
     if _own_start is None:
         _own_start = process_start(os.getpid()) or ""
     pid = os.getpid()
-    app_marker().write_text(f"{pid}\n")
     path = app_state_path()
     temp = path.with_name(f"{path.name}.{pid}.tmp")
     temp.write_text(json.dumps({"pid": pid, "start": _own_start, "state": state}))
     temp.replace(path)
+    app_marker().write_text(f"{pid}\n")
 
 
 def app_gone() -> None:

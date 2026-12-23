@@ -405,6 +405,12 @@ class FakeWindow:
         return self.location
 
 
+# How long a window that only its test closes stays open at most: when the thread that was to
+# close it failed, the test fails on what is missing instead of hanging (#509). Longer than
+# that thread's own waits (`until_true`) together.
+OPEN_AT_MOST = 90.0
+
+
 class FakeWebview(types.ModuleType):
     """pywebview: `start` asks the page's server for /api/ping while the window is open, then
     returns when the window is destroyed (by `func`) or, without `close_after`, at once (the
@@ -417,7 +423,7 @@ class FakeWebview(types.ModuleType):
         self.options: dict = {}
         self.ping: dict | None = None
         self.main_thread = False
-        self.open_for: float | None = 0.5  # seconds until the user closes it; None: never
+        self.open_for: float | None = 0.5  # seconds until the user closes it; None: the test does
         self.on_start = lambda: None  # what happens once the window is up
         self.renderer = "cocoa"  # what the `initialized` event gets: the backend's renderer
 
@@ -436,7 +442,7 @@ class FakeWebview(types.ModuleType):
         if func:
             threading.Thread(target=func, daemon=True).start()
         self.on_start()
-        win.destroyed.wait(self.open_for)
+        win.destroyed.wait(OPEN_AT_MOST if self.open_for is None else self.open_for)
         win.events.closed.fire()
 
 

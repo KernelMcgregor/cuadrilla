@@ -17,6 +17,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 from conftest import FakeNotifySend
@@ -970,6 +971,31 @@ def test_the_window_marker_names_a_live_process():
     assert window is not None and window.state == "denied" and window.taker == "banner"
     desktop.app_gone()
     assert desktop.window_presence() is None
+
+
+def test_a_starting_window_is_never_read_as_one_of_older_code(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Between two of its writes a notice may be routed: read without its state, a window that
+    may not post would be left notices that it does not take (#509)."""
+    seen: list[desktop.Window | None] = []
+
+    def watched(name: str) -> None:
+        original = getattr(Path, name)
+
+        def write(self: Path, *args: Any, **kwargs: Any) -> Any:
+            result = original(self, *args, **kwargs)
+            seen.append(desktop.window_presence())
+            return result
+
+        monkeypatch.setattr(Path, name, write)
+
+    watched("write_text")
+    watched("replace")
+    desktop.app_present("unavailable")
+
+    assert len(seen) >= 2 and seen[-1] is not None
+    assert {window.state for window in seen if window is not None} == {"unavailable"}
 
 
 def test_a_window_of_older_code_counts_while_its_marker_is_fresh():
