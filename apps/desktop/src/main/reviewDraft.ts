@@ -14,7 +14,7 @@ import {
 } from "@openfleet/forge";
 
 import { originOf, type PullDeps, type Remote } from "./forge";
-import { type DiffFile, splitDiff } from "./pullView";
+import { type DiffFile, splitDiff } from "./diff";
 import { reviewNumber, type TaskAgent, taskLeadOf } from "./task";
 
 export interface DraftComment {

@@ -49,7 +49,7 @@ const ROUTES: [Method, RegExp][] = [
   [
     "POST",
     new RegExp(
-      `^/api/projects/${PROJECT}/chats/${AGENT}/(rename|done|working|snooze|archive|delete)$`,
+      `^/api/projects/${PROJECT}/chats/${AGENT}/(rename|done|working|snooze|archive|delete|undo|apply)$`,
     ),
   ],
 ];

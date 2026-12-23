@@ -63,6 +63,10 @@ describe("taskLead and members", () => {
     expect(taskLead(PROJECT, STYLES.id)?.id).toBe(LEAD.id);
     expect(taskLead(PROJECT, LEAD.id)?.id).toBe(LEAD.id);
     expect(taskLead(PROJECT, "nobody")).toBeNull();
+    // A chat's lead has no branch of its own: its workers share one's.
+    const chat = agent("chat-5e6f", { role: "lead", branch: null });
+    const worker = agent("worker-7a7a", { parent_id: chat.id });
+    expect(taskLead({ ...PROJECT, agents: [chat, worker] }, chat.id)).toBe(chat);
     expect(members(PROJECT, LEAD).map((a) => a.id)).toEqual([THEME.id, STYLES.id]);
   });
 });

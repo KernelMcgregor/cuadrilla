@@ -18,6 +18,8 @@ export interface ListedChat extends ChatSummary {
   agents?: number;
   /** Where its work is; null while it has no worktree of its own. */
   worktree?: string | null;
+  /** Whose that worktree is, maybe an archived agent's; older agentd: none. */
+  worktree_agent?: string | null;
   /** Its workflow has the lead plan for your review first; older agentd: none. */
   plans?: boolean;
   last_activity?: string;

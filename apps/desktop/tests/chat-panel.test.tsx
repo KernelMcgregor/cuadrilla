@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ServiceStatus } from "../src/main/service";
+import { usePicked } from "../src/renderer/changes/selection";
 import { ChatPanel, FOLLOW_MS } from "../src/renderer/chat/ChatPanel";
 import type { RecordEntry } from "../src/renderer/chat/record";
 import { offerAttachment } from "../src/renderer/session/offered";
@@ -231,6 +232,40 @@ describe("ChatPanel", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Show in Team" }));
     expect(reveal).toHaveBeenCalledWith("team");
     expect(selectedAgent()).toBe("lead-1a2b");
+  });
+
+  it("opens an edited file in the Changes tab, of this chat", async () => {
+    const reveal = vi.fn();
+    selectAgent("other-9c9c");
+    render(
+      <RevealContext.Provider value={reveal}>
+        <ChatPanel agent="lead-1a2b" />
+      </RevealContext.Provider>,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Show in Changes" }));
+    expect(reveal).toHaveBeenCalledWith("changes");
+    expect(selectedAgent()).toBe("lead-1a2b");
+    const { result } = renderHook(() => usePicked("lead-1a2b"));
+    expect(result.current).toEqual({ path: "src/api/events.ts", agent: "core-3f2a" });
+  });
+
+  it("names each file of an edit to several, but none outside the worktree", async () => {
+    const edits = ["src/a.ts", "src/b.ts", "/tmp/note.md"].map((path) => ({
+      path,
+      change: "update",
+      old_path: null,
+      added: 1,
+      removed: 0,
+      diff: null,
+      truncated: false,
+    }));
+    record.entries.push(entry(12, "edit", { ...CORE, edits }));
+    const card = line(await open(), "3 files");
+    const links = within(card).getAllByRole("button");
+    expect(links.map((each) => each.textContent)).toEqual([
+      "Show a.ts in Changes",
+      "Show b.ts in Changes",
+    ]);
   });
 
   it("shows an error as a note", async () => {

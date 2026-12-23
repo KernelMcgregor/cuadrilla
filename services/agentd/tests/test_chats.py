@@ -102,6 +102,7 @@ def test_a_message_starts_a_chat_without_a_worktree(
     assert orch.get_run(reply["run_id"]).prompt == "How does the login work?\nBriefly."
     assert chat["title"] == "How does the login work?" and chat["state"] == "working"
     assert (chat["branch"], chat["worktree"], chat["workflow"]) == (None, None, "default")
+    assert chat["worktree_agent"] is None
     assert chat["lead"] == {"id": lead.id, "provider": "fake", "status": "waiting"}
     assert reply["note"] is None
     assert listed(client) == [chat]
@@ -168,6 +169,7 @@ def test_a_change_gives_the_chat_the_worktree_of_its_first_worker(
     [chat] = listed(client)
     assert worker.owns_worktree and second.cwd == worker.cwd
     assert (chat["branch"], chat["worktree"]) == (worker.branch, worker.cwd)
+    assert chat["worktree_agent"] == worker.id
     assert chat["agents"] == 3
 
 
