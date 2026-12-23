@@ -308,6 +308,69 @@ def test_a_file_name_with_control_characters_is_listed(copy: copies.Copy) -> Non
     assert copies.snapshots(copy)[0].files == ["odd\x01\n\x03name"]
 
 
+# -- joining copies ----------------------------------------------------------------------
+
+
+def copy_of(tmp_path: Path, source: Path, name: str) -> copies.Copy:
+    made = copies.Copy(tmp_path / "copies" / name, tmp_path / "store" / name)
+    copies.make(made, source)
+    return made
+
+
+def test_a_copy_of_a_copy_joins_it_with_what_both_changed(
+    copy: copies.Copy, tmp_path: Path
+) -> None:
+    api, web = copy_of(tmp_path, copy.root, "api"), copy_of(tmp_path, copy.root, "web")
+    write(copy.root, {"src/b.txt": "the chat's\n"})
+    write(api.root, {"api.txt": "api\n", "a.txt": "two\n"})
+    os.unlink(web.root / "src/c.txt")
+    write(web.root, {"web/w.txt": "w\n"})
+
+    assert copies.join(copy, api, "api") == []
+    assert copies.join(copy, web, "web") == []
+
+    assert files(copy.root) == {"a.txt", "api.txt", "src/b.txt", "web/w.txt"}
+    assert (copy.root / "a.txt").read_text() == "two\n"
+    assert (copy.root / "src/b.txt").read_text() == "the chat's\n"
+    assert copies.snapshots(copy)[0].label == "Joined web"
+    assert copies.changed(api) == 0  # its changes are the chat's now
+    assert copies.join(copy, api, "api") == []  # joining again changes nothing
+    assert copies.snapshots(copy)[0].label == "Joined web"
+
+
+def test_a_copy_that_conflicts_leaves_both_sides_marked_in_the_chats_copy(
+    copy: copies.Copy, tmp_path: Path
+) -> None:
+    other = copy_of(tmp_path, copy.root, "web")
+    write(copy.root, {"a.txt": "mine\n"})
+    write(other.root, {"a.txt": "theirs\n", "new.txt": "n\n"})
+
+    assert copies.join(copy, other, "web") == ["a.txt"]
+
+    text = (copy.root / "a.txt").read_text()
+    assert "<<<<<<<" in text and "mine" in text and "theirs" in text
+    assert (copy.root / "new.txt").read_text() == "n\n"
+    before = next(each for each in copies.snapshots(copy) if each.label == "Before joining web")
+    copies.undo(copy, "a.txt", before.id)
+    assert (copy.root / "a.txt").read_text() == "mine\n"
+    write(copy.root, {"a.txt": "solved\n"})
+    assert copies.join(copy, other, "web") == []  # once marked, it is joined
+    assert (copy.root / "a.txt").read_text() == "solved\n"
+
+
+def test_a_copy_of_the_folder_joins_a_chats_copy_made_after_it(
+    copy: copies.Copy, folder: Path, tmp_path: Path
+) -> None:
+    write(copy.root, {"a.txt": "step\n"})
+    write(folder, {"src/b.txt": "the owner's\n"})
+    chat = copy_of(tmp_path, folder, "chat-later")
+
+    assert copies.join(chat, copy, "step") == []
+
+    assert (chat.root / "a.txt").read_text() == "step\n"
+    assert (chat.root / "src/b.txt").read_text() == "the owner's\n"
+
+
 # -- the chats of such a folder ----------------------------------------------------------
 
 

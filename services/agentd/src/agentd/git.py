@@ -332,8 +332,8 @@ def feed(
         raise GitError(f"git {args[0]}: no answer within {timeout:g} s") from None
     except OSError as exc:
         raise GitError(f"git could not be run: {exc}") from None
-    # check-ignore: 1 when it ignores none of them
-    if done.returncode and not (args[0] == "check-ignore" and done.returncode == 1):
+    # check-ignore: 1 when it ignores none of them; merge-tree: 1 when files conflict
+    if done.returncode and not (args[0] in ("check-ignore", "merge-tree") and done.returncode == 1):
         said = done.stderr.decode("utf-8", "replace").strip()
         raise GitError(f"git {args[0]}: {said or 'failed'}")
     return done.stdout
