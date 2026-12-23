@@ -759,7 +759,7 @@ end:
 
 | Outside a chat | Is on when |
 | --- | --- |
-| `gates.plan`, the plan waits for you | a gate follows the first step |
+| `gates.plan`, the plan waits for you | a gate follows the first agent step |
 | `gates.pr` and `finish.pr`, a pull request after you agree | the end opens a pull request or merges |
 | `review.reviewer` | the last agent step that gives results has a role of `roles` other than `lead`: that role. It checks each slice (`target: slices`) when it also works among sub-agents in worktrees of their own, else the `diff` |
 | `team.worktrees: separate` | the steps have a parallel block, or sub-agents in worktrees of their own |

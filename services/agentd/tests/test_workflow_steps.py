@@ -422,6 +422,15 @@ def test_the_team_view_follows_the_steps(tmp_path: Path) -> None:
 
     assert workflows.as_team(workflows.from_data(steps())) is None  # no lead role
 
+    # The gate after the first agent step is the plan's, whatever comes before that step.
+    late = steps(roles=TEAM)
+    late["steps"].insert(0, {"id": "ready", "gate": {"ask": "Ready?"}})
+    team = workflows.as_team(workflows.from_data(late))
+    assert team is not None and team.gates["plan"] is True
+    late["steps"].pop(2)  # the plan's gate
+    team = workflows.as_team(workflows.from_data(late))
+    assert team is not None and team.gates["plan"] is False
+
 
 def test_a_project_lead_takes_the_team_of_a_repo_default_with_steps(
     orch: Orchestrator, project: str
