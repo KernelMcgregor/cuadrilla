@@ -12,6 +12,8 @@ export function fakeFolder(folder: Folder | null = MY_APP): OpenfleetApi["folder
     recent: async () => [],
     pick: async () => ({ state: "cancelled" }),
     openRecent: async () => ({ state: "cancelled" }),
+    clone: async () => ({ state: "cancelled" }),
+    create: async () => ({ state: "cancelled" }),
     files: async () => ({ paths: [], truncated: false }),
     readFile: async (path) => `The text of ${path}`,
     onPalette: () => () => {},

@@ -331,6 +331,34 @@ body {
   margin: 0 0 var(--space-6);
 }
 
+.welcome-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-4);
+}
+
+.start-dialog {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.start-dialog p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.start-dialog-git {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.start-dialog .buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-4);
+}
+
 .welcome [role="status"] {
   margin: var(--space-6) 0 0;
 }

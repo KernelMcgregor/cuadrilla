@@ -68,4 +68,45 @@ describe("the welcome screen", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("no longer there");
     await waitFor(() => expect(screen.queryByRole("button", { name: /my-app/ })).toBeNull());
   });
+
+  it("clones a URL, and keeps it beside the reason when that fails", async () => {
+    let answer: (result: OpenResult) => void = () => {};
+    folder.clone = vi.fn(() => new Promise<OpenResult>((resolve) => (answer = resolve)));
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "Clone repository…" }));
+    const submit = screen.getByRole<HTMLButtonElement>("button", { name: "Clone into…" });
+    expect(submit.disabled).toBe(true);
+    const url = screen.getByRole<HTMLInputElement>("textbox", { name: "Repository URL" });
+    expect(document.activeElement).toBe(url);
+    await userEvent.type(url, "https://example.com/my-app.git{Enter}");
+    expect(folder.clone).toHaveBeenCalledWith("https://example.com/my-app.git");
+    expect(screen.getByRole("status").textContent).toContain("Cloning…");
+    await userEvent.keyboard("{Escape}"); // the answer would be lost
+    expect(screen.getByRole("dialog")).toBeTruthy();
+
+    await act(async () => answer({ state: "refused", error: "Can't clone my-app: not found" }));
+    expect(screen.getByRole("alert").textContent).toBe("Can't clone my-app: not found");
+    expect(url.value).toBe("https://example.com/my-app.git");
+    await userEvent.click(submit);
+    expect(screen.queryByRole("alert")).toBeNull();
+    await act(async () => answer({ state: "opened" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("creates a project, with Git unless you turn it off", async () => {
+    folder.create = vi.fn(async () => ({ state: "cancelled" }) as const);
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "New project" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Name" }), "my-app");
+    const submit = screen.getByRole("button", { name: "Create in…" });
+    await userEvent.click(submit);
+    expect(folder.create).toHaveBeenLastCalledWith("my-app", true);
+    // The picker was cancelled: the dialog is as it was.
+    expect(screen.queryByRole("alert")).toBeNull();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Use Git" }));
+    await userEvent.click(submit);
+    expect(folder.create).toHaveBeenLastCalledWith("my-app", false);
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
 });

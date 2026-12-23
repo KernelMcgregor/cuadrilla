@@ -74,7 +74,8 @@ refuses a POST whose `Origin` isn't its own address.
 ## Opening a folder
 
 A window is a folder ([ADR 0013](../../docs/adr/0013-folder-window-chat-task.md)). The app
-starts on a welcome screen with **Open Folder…** and the ten folders opened last;
+starts on a welcome screen with **Open Folder…**, **Clone repository…**, **New project** and the
+ten folders opened last;
 **File › Open Folder…** (Cmd+O, or Ctrl+O) does the same from any window
 (`src/main/folders.ts`):
 
@@ -88,10 +89,23 @@ starts on a welcome screen with **Open Folder…** and the ten folders opened la
    folder that is already open has its window brought to the front, and a welcome window it was
    asked for in closes.
 
+Two buttons of the welcome screen make the folder first (`src/main/newFolder.ts`), then open it
+the same way:
+
+- **Clone repository…** takes a repository's URL (`https://`, `ssh://`, `git@host:…`, or a path on
+  this computer) and asks for the folder to clone it into. Git uses the sign-in or SSH key you
+  have set up; the app never asks for a password. When the clone fails, one line says why.
+- **New project** takes a name, asks where to put it and creates a folder of that name there, as a
+  Git repository unless you turn **Use Git** off. Without Git it can't be inside a repository,
+  since opening it would open the whole repository.
+
+Neither writes over what is there: a name that is taken is refused.
+
 A window gets its folder's part of the live state, its folder's terminals and its own preview
 tabs. Closing it closes the folder's preview tabs, the ones its agents opened too; the agents
 work on. The Usage view still counts every project. The recent folders are in `<ORCH_HOME>/desktop/recent-folders.json`. The page never
-names a path to open, apart from a recent folder's: the main process holds the picked one.
+names a path to open, apart from a recent folder's or a repository to clone: the main process
+holds the picked one.
 
 ## Updates
 

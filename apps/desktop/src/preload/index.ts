@@ -74,7 +74,7 @@ const api = {
     open: (url: string): Promise<void> => ipcRenderer.invoke("release:open", url),
   },
   /** The window's folder (src/main/folders.ts). The main process holds every path: the page
-   *  never names one but a recent folder's, or a file's within the folder. */
+   *  never names one but a recent folder's, a file's within the folder, or what to clone. */
   folder: {
     /** The folder of this window, or null while it has none. */
     current: (): Promise<Folder | null> => ipcRenderer.invoke("folder:current"),
@@ -89,6 +89,11 @@ const api = {
     pick: (): Promise<OpenResult> => ipcRenderer.invoke("folder:pick"),
     openRecent: (path: string): Promise<OpenResult> =>
       ipcRenderer.invoke("folder:openRecent", path),
+    /** Clone a repository into a folder chosen in the system's picker, and open it. */
+    clone: (url: string): Promise<OpenResult> => ipcRenderer.invoke("folder:clone", url),
+    /** Make a folder of this name in one chosen in the system's picker, and open it. */
+    create: (name: string, withGit: boolean): Promise<OpenResult> =>
+      ipcRenderer.invoke("folder:create", name, withGit),
     /** The folder's files, by their paths in it (src/main/files.ts). */
     files: (): Promise<FileList> => invoke("folder:files"),
     /** The text of one of them; a thrown error says why it can't be shown. */
