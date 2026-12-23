@@ -22,7 +22,7 @@ import type { AgentView, LiveState } from "../tasks/state";
 import { statusOf, statusTone } from "../tasks/tree";
 import { useLiveState } from "../tasks/useLiveState";
 import { gitChanged, useGitChanges } from "./changed";
-import { NoGit } from "./NoGit";
+import { NoGit, withoutGit } from "./NoGit";
 
 export function SourcePanel() {
   return (
@@ -82,7 +82,9 @@ function SourceSide() {
   return (
     <section className="source-side" aria-label="Source control">
       {read.kind === "reading" && <p className="placeholder">Reading Git…</p>}
-      {read.kind === "none" && <NoGit project={state?.projects[0]?.name ?? null} />}
+      {read.kind === "none" && (
+        <NoGit project={(withoutGit(state) ?? state?.projects[0])?.name ?? null} />
+      )}
       {read.kind === "read" && (
         <>
           <Branch

@@ -30,7 +30,7 @@ import { previewShown } from "../preview/shown";
 import { usePreviewTabs } from "../preview/usePreviewTabs";
 import { selectAgent, useSelectedAgent } from "../session/selection";
 import { SECTION_TITLES, SettingsDialog, type SectionTitle } from "../settings/SettingsDialog";
-import { NoGit } from "../source/NoGit";
+import { NoGit, withoutGit } from "../source/NoGit";
 import type { LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { useTeam } from "../team/team";
@@ -311,10 +311,6 @@ export function tabsThatApply(
   };
   return TAB_IDS.filter((id) => applies[id] ?? true);
 }
-
-/** A folder without Git has no branches and no pull requests (ADR 0015): its project, or null. */
-const withoutGit = (state: LiveState | null) =>
-  state?.projects.find((project) => project.git === false) ?? null;
 
 /** The Chats view: the chats in the sidebar, and the tabs. */
 function Chats({
