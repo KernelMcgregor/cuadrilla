@@ -273,7 +273,8 @@ function Conversation({
   const byId = new Map(agents.map((agent) => [agent.id, agent]));
   const team = checklists.length > 0 ? checklists.map((each) => each.agent_id) : [chat.id];
   // With more agents, each has its actions on its card in the Team tab.
-  const only = team.length === 1 && teamOf(chat.id, agents).length === 1 ? byId.get(chat.id) : undefined;
+  const alone = team.length === 1 && teamOf(chat.id, agents).length === 1;
+  const only = alone ? byId.get(chat.id) : undefined;
   const working = team.filter((id) => byId.get(id)?.status === "running");
   const busy = working.length > 0;
   useEffect(() => {
