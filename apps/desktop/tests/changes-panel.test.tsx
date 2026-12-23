@@ -450,6 +450,9 @@ describe("asking the agent", () => {
     ]);
     expect((await screen.findByRole("status")).textContent).toBe("Sent to core.");
     expect(screen.queryByRole("textbox")).toBeNull();
+    // Another file: what was sent about this one is no longer said.
+    act(() => openChange(LEAD, "README.md", CORE));
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("comments on a line with the lines before it, and keeps it when sending fails", async () => {
@@ -503,6 +506,31 @@ describe("asking the agent", () => {
     await userEvent.click(within(table).getByRole("button", { name: "Send to core" }));
     expect(String(messages().at(-1)?.[2].message)).toContain(
       "On line 5 of `src/login.ts` as it was before your change (a line you removed):",
+    );
+  });
+});
+
+describe("a repository", () => {
+  it("reverts a file in the agent's worktree, and puts it back", async () => {
+    replies.revert = [
+      { path: "src/login.ts", snapshot: "100644:abc123" },
+      { path: "src/login.ts", snapshot: "100644:def456" },
+    ];
+    openChange(LEAD, "src/login.ts", CORE);
+    open(inGit());
+    await userEvent.click(await within(diff()).findByRole("button", { name: "Revert file" }));
+    const revert = `/api/agents/${CORE}/code/revert`;
+    expect(call).toHaveBeenCalledWith("POST", revert, { path: "src/login.ts" });
+    expect(screen.getByRole("status").textContent).toContain("Reverted src/login.ts.");
+    await userEvent.click(screen.getByRole("button", { name: "Put it back" }));
+    expect(call).toHaveBeenCalledWith("POST", revert, {
+      path: "src/login.ts",
+      to: "100644:abc123",
+    });
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toContain(
+        "Put the changes to src/login.ts back.",
+      ),
     );
   });
 });

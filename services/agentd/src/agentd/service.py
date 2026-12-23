@@ -750,6 +750,7 @@ class Orchestrator:
     code_commits = code_views.code_commits
     code_tree = code_views.code_tree
     code_file = code_views.code_file
+    revert_file = code_views.revert_file
 
     # -- memory: user, project and private entries (core/memories.py) --------
 

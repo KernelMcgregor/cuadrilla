@@ -1,6 +1,6 @@
-"""The code view of an agent's worktree, read-only: the files changed against the base branch
+"""The code view of an agent's worktree: the files changed against the base branch
 (committed and uncommitted together) with each file's patch, and the worktree's files with
-their content.
+their content. Read-only, but for reverting one changed file (revert_file).
 
 Only an agent of a registered project that owns a worktree is shown, once git verifies the
 worktree to be one of the project's repository. A path is accepted only when it is a plain
@@ -25,6 +25,7 @@ an OrchestratorError with a short message.
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import os
 import stat
@@ -46,6 +47,8 @@ MAX_COMMITS = 200  # commits in the list of the branch's commits
 MAX_TREE = 5000  # files in the file tree
 BINARY_SNIFF = 8192  # a NUL byte in this many first bytes: a binary file
 MAX_PATH_CHARS = 4096
+MAX_KEPT_BYTES = 64 * 1024 * 1024  # of a file kept before it is reverted
+NOTHING = "none"  # the state of a file that is not there, as revert_file names it
 
 
 class Facade(Protocol):
@@ -157,12 +160,14 @@ def checked_path(path: Any) -> str:
 @dataclass(frozen=True)
 class Entry:
     """What `read_entry` found: a file (`data`: at most `limit` bytes of it; `size`: its
-    whole size) or a symbolic link (`target`)."""
+    whole size; `executable`) or a symbolic link (`target`, as it is in `raw_target`)."""
 
     kind: str
     size: int = 0
     data: bytes = b""
     target: str | None = None
+    executable: bool = False
+    raw_target: bytes = b""
 
 
 _DIRS = os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY | getattr(os, "O_CLOEXEC", 0)
@@ -235,7 +240,7 @@ def read_entry(root: Path, path: str, limit: int) -> Entry:
         info = os.stat(parts[-1], dir_fd=fd, follow_symlinks=False)
         if stat.S_ISLNK(info.st_mode):
             target = os.fsencode(os.readlink(parts[-1], dir_fd=fd))
-            return Entry("symlink", target=target.decode("utf-8", "replace"))
+            return Entry("symlink", target=target.decode("utf-8", "replace"), raw_target=target)
         if not stat.S_ISREG(info.st_mode):
             raise OrchestratorError(f"{path} is not a regular file")
         handle = os.open(parts[-1], flags | os.O_NONBLOCK, dir_fd=fd)
@@ -245,7 +250,8 @@ def read_entry(root: Path, path: str, limit: int) -> Entry:
         info = os.fstat(file.fileno())
         if not stat.S_ISREG(info.st_mode):
             raise OrchestratorError(f"{path} is not a regular file")
-        return Entry("file", size=info.st_size, data=file.read(limit))
+        executable = bool(info.st_mode & stat.S_IXUSR)
+        return Entry("file", size=info.st_size, data=file.read(limit), executable=executable)
 
 
 def is_binary(data: bytes) -> bool:
@@ -450,3 +456,100 @@ def code_file(orch: Facade, agent_id: str, path: Any) -> dict[str, Any]:
         return {**answer, "binary": True}
     text = entry.data.decode("utf-8", "replace")
     return {**answer, "content": text, "truncated": entry.size > MAX_FILE_BYTES}
+
+
+# -- reverting a file ------------------------------------------------------------------------
+
+
+def _kept(tree: Worktree, path: str) -> str:
+    """The worktree's `path` as it is now, kept in the repository's object store: "<mode>:<id>",
+    or NOTHING when there is no file. Read as read_entry reads, never through a link."""
+    try:
+        entry = read_entry(tree.root, path, MAX_KEPT_BYTES + 1)
+    except FileNotFoundError:
+        return NOTHING
+    if entry.kind == "symlink":
+        return f"120000:{git.store_blob(tree.root, entry.raw_target, tree.env)}"
+    if entry.size > MAX_KEPT_BYTES:
+        raise OrchestratorError(f"{path} is too large to keep before reverting it")
+    mode = "100755" if entry.executable else "100644"
+    return f"{mode}:{git.store_blob(tree.root, entry.data, tree.env)}"
+
+
+def _remove(root: Path, path: str) -> None:
+    """Delete the worktree's file `path`, reaching it one directory at a time without
+    following a link; nothing to delete is fine."""
+    parts = path.split("/")
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY | getattr(os, "O_CLOEXEC", 0)
+    try:
+        fd = os.open(root, flags)
+    except FileNotFoundError:
+        return
+    try:
+        for part in parts[:-1]:
+            inner = os.open(part, flags, dir_fd=fd)
+            os.close(fd)
+            fd = inner
+        os.unlink(parts[-1], dir_fd=fd)
+    except FileNotFoundError:
+        return
+    finally:
+        os.close(fd)
+
+
+def _put(tree: Worktree, path: str, state: tuple[str, str] | None) -> None:
+    """Make the worktree's `path` (mode, blob id), or remove it (None)."""
+    if state is None:
+        _remove(tree.root, path)
+        return
+    # A link where a file goes (or the other way round) is replaced, never written through.
+    with contextlib.suppress(OSError, OrchestratorError):
+        if read_entry(tree.root, path, 0).kind == "symlink":
+            _remove(tree.root, path)
+    git.put_entry(tree.root, path, *state, tree.env)
+
+
+def _state(tree: Worktree, to: str) -> tuple[str, str] | None:
+    """A state revert_file named, checked: (mode, blob id), or None for NOTHING."""
+    if to == NOTHING:
+        return None
+    mode, _, oid = to.partition(":")
+    if mode not in git.FILE_MODES or not git.is_blob(tree.root, oid, tree.env):
+        raise OrchestratorError("'to' is not a state this file was kept in")
+    return mode, oid
+
+
+@_guarded
+def revert_file(orch: Facade, agent_id: str, path: Any, to: Any = None) -> dict[str, Any]:
+    """Revert one changed file of the agent's worktree in a Git repository to how its base has
+    it (from the commit HEAD shares with it, see _base), or to the state `to` an earlier
+    revert answered. The result is a change not committed; the worktree's index is left as
+    it is. What the file held before is kept first as an object of the repository's (git's
+    gc drops it once its prune expiry passes, two weeks by default): {path, snapshot}, the
+    state to put back with `to`. A file the code view does not list as changed is refused
+    (but with `to`), and a submodule always. A folder without Git: folders.undo_file."""
+    path = checked_path(path)
+    if to is not None and not isinstance(to, str):
+        raise OrchestratorError("'to' must be a state an earlier revert answered")
+    tree = _worktree(orch, agent_id)
+    if tree.copy:
+        raise OrchestratorError("a folder without Git undoes a file of the chat's copy instead")
+    base = _base(tree)
+    changes = git.diff_stat(tree.root, base.merge_base, tree.env, path, LIST_BYTES)[0]
+    tracked = next((change for change in changes if change.path == path), None)
+    if tracked is not None and tracked.submodule:
+        raise OrchestratorError(f"{path} is a submodule: move it with git")
+    if tracked is None and to is None and not _known(tree, path, untracked=True):
+        raise OrchestratorError(f"{path} has no changes against {base.name}")
+    if to is not None:
+        # Putting a kept state back: the file need not be changed (a revert left it as the base
+        # has it). `to` is only a blob of this repository and the path a checked one inside the
+        # worktree, written by git, so this writes nothing the caller could not write itself.
+        goal = _state(tree, to)
+    else:
+        goal = git.tree_entry(tree.root, base.merge_base, path, tree.env)
+        if goal is not None and goal[0] not in git.FILE_MODES:
+            raise OrchestratorError(f"{base.name} has {path} as something other than a file")
+    before = _kept(tree, path)
+    _put(tree, path, goal)
+    return {"path": path, "snapshot": before}

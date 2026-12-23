@@ -1,11 +1,12 @@
 // The open chat's Changes tab (ADR 0015): the files its branch changes against the base branch,
 // by folder, by the agent whose worktree they are in, or by the commits that changed them, and
-// the diff of the one picked. A change can be asked of the file, or a line of its
-// diff commented on, in a message to the agent whose worktree it is in (ask.ts). In a folder
+// the diff of the one picked. A change can be asked of the file, or a line of its diff commented
+// on, in a message to the agent whose worktree it is in (ask.ts). In a repository a file can be
+// reverted to its base (`code/revert`, core/code_view.py in services/agentd). In a folder
 // without Git, what the chat changed in its copy, where one file can be undone and the changes
-// applied to the folder (core/folders.py in services/agentd).
+// applied to the folder (core/folders.py).
 
-import { useContext, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 
 import { type DiffFile, splitDiff } from "../../main/diff";
 import { chatPath, problem } from "../chats/api";
@@ -50,7 +51,7 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
   const folders = byFolder(changes?.files ?? []);
   const path = picked ?? folders[0]?.[1][0].path ?? null;
   const file = changes?.files.find((each) => each.path === path) ?? null;
-  const copy = useCopy(chat, refresh);
+  const copy = useCopy(chat, owner, refresh);
   // The copy is the lead's.
   const inCopy = !chat.git && owner === chat.id;
   // Before its first turn has made it, there is no worktree to read.
@@ -80,6 +81,8 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
   // The change being asked of the picked file, while it is written.
   const [asking, setAsking] = useState<string | null>(null);
   useEffect(() => setAsking(null), [path, owner]);
+  const forget = send.forget;
+  useEffect(() => forget(), [path, owner, forget]);
 
   return (
     <div className="changes">
@@ -196,9 +199,9 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
                 >
                   Ask for a change
                 </Button>
-                {inCopy && (
+                {(inCopy || chat.git) && (
                   <Button disabled={copy.busy} onClick={() => copy.undo(file.path)}>
-                    Undo changes
+                    {chat.git ? "Revert file" : "Undo changes"}
                   </Button>
                 )}
               </span>
@@ -395,6 +398,8 @@ interface Send {
   said: { text: string; error: boolean } | null;
   /** Whether it was sent. */
   send(message: string): Promise<boolean>;
+  /** Clear `said`. */
+  forget(): void;
 }
 
 /** Messages to the agent whose worktree the changes are in. */
@@ -420,7 +425,8 @@ function useSend(owner: string, to: string): Send {
       setBusy(false);
     }
   }
-  return { to, busy, said, send };
+  const forget = useCallback(() => setSaid(null), []);
+  return { to, busy, said, send, forget };
 }
 
 /** A message to write and send: a change asked of a file, or a comment on a line. */
@@ -480,8 +486,9 @@ interface Copy {
   cancel(): void;
 }
 
-/** What you can do with the changes of a chat in a folder without Git. */
-function useCopy(chat: OpenChat, refresh: () => Promise<void>): Copy {
+/** What you can do with the changes: revert a file of a repository's worktree, or, in a folder
+ *  without Git, undo a file of the chat's copy and apply the changes to the folder. */
+function useCopy(chat: OpenChat, owner: string, refresh: () => Promise<void>): Copy {
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<Copy["said"]>(null);
   const [asking, setAsking] = useState<string | null>(null);
@@ -494,7 +501,10 @@ function useCopy(chat: OpenChat, refresh: () => Promise<void>): Copy {
     setSaid(null);
     setAsking(null);
     try {
-      const path = `${chatPath(chat.project, chat.id)}/${action}`;
+      const path =
+        chat.git && action === "undo"
+          ? `/api/agents/${encodeURIComponent(owner)}/code/revert`
+          : `${chatPath(chat.project, chat.id)}/${action}`;
       done(((await window.openfleet.agentd.call("POST", path, body)) ?? {}) as Reply);
       await refresh();
     } catch (failure) {
@@ -510,7 +520,7 @@ function useCopy(chat: OpenChat, refresh: () => Promise<void>): Copy {
       setSaid(
         to === undefined
           ? {
-              text: `Undid the changes to ${path}.`,
+              text: chat.git ? `Reverted ${path}.` : `Undid the changes to ${path}.`,
               error: false,
               ...(snapshot !== undefined && { back: () => undo(path, snapshot) }),
             }
