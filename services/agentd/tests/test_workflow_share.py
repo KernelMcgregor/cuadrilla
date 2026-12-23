@@ -116,14 +116,19 @@ def test_copy_under_another_name_keeps_the_comments(
 
 def test_a_role_gains_nothing_in_your_folder(orch: Orchestrator, two: tuple[Path, Path]) -> None:
     one, _ = two
-    granting = BACKEND.replace("model: sonnet", "model: sonnet\nmcp: inherit\nowns: [api/]")
+    granting = BACKEND.replace(
+        "model: sonnet",
+        "model: sonnet\nmcp: inherit\n"
+        "setting_sources: [user, project]\ncodex_user_config: true\nowns: [api/]",
+    )
     put(one / ".agents" / "roles" / "backend.md", granting)
     copied = orch.workflow_copy("build-it", "one")
     role = roles.load("backend")
     assert role.source == str(config.agents_home() / "roles" / "backend.md")
-    assert "mcp" not in role.loadout
+    assert not {"mcp", "setting_sources", "codex_user_config"} & set(role.loadout)
     assert role.owns == ["api/"]
-    assert any("left out `mcp: inherit`" in note for note in copied["notes"])
+    for left in ("mcp: inherit", "setting_sources: user, project", "codex_user_config: true"):
+        assert any(f"left out `{left}`" in note for note in copied["notes"])
 
 
 def test_copy_takes_the_output_schema_and_names_what_is_missing(
