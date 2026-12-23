@@ -1,6 +1,6 @@
 // The Workflows library: a card per workflow the lookup finds, with its steps, where it comes
 // from, how many of the project's chats used it and how many run it now; filters by where they
-// come from, the chats running a workflow now, and Import YAML, New workflow and Duplicate. The
+// come from, the chats running a workflow now, and Import YAML, New workflow, Duplicate and Copy to. The
 // panel around it (WorkflowsPanel) reads the list and opens what the library picks in its
 // editor.
 
@@ -28,6 +28,12 @@ export interface LibraryProps {
   onDuplicate(row: WorkflowRow): void;
   onNew(): void;
   onImport(file: File): void;
+  /** The other projects, to copy a workflow to. */
+  projects: string[];
+  /** A copy is being made. */
+  copying: boolean;
+  /** `to` null: the user's folder. */
+  onCopy(row: WorkflowRow, to: string | null): void;
 }
 
 export function WorkflowsLibrary({
@@ -37,6 +43,9 @@ export function WorkflowsLibrary({
   onDuplicate,
   onNew,
   onImport,
+  projects,
+  copying,
+  onCopy,
 }: LibraryProps) {
   const [source, setSource] = useState<Source>("all");
   const file = useRef<HTMLInputElement>(null);
@@ -128,6 +137,9 @@ export function WorkflowsLibrary({
                 running={list.running.filter((run) => run.workflow === row.name).length}
                 onOpen={() => onOpen(row)}
                 onDuplicate={() => onDuplicate(row)}
+                projects={projects}
+                copying={copying}
+                onCopy={(to) => onCopy(row, to)}
               />
             ))}
           </ul>
@@ -153,6 +165,9 @@ function Card({
   running,
   onOpen,
   onDuplicate,
+  projects,
+  copying,
+  onCopy,
 }: {
   row: WorkflowRow;
   isDefault: boolean;
@@ -161,8 +176,15 @@ function Card({
   running: number;
   onOpen(): void;
   onDuplicate(): void;
+  projects: string[];
+  copying: boolean;
+  onCopy(to: string | null): void;
 }) {
+  /** Where to copy it: `user`, `project:<name>`, or "" until one is picked. */
+  const [to, setTo] = useState("");
   const steps = stepLabels(row.data);
+  // A built-in one is everywhere already.
+  const copies = row.origin !== "built-in" && (row.origin === "repo" || projects.length > 0);
   return (
     <li className="workflow-card">
       <article aria-label={row.name}>
@@ -194,6 +216,37 @@ function Card({
         <footer>
           {uses !== null && <span className="workflow-card-uses">{usedIn(uses)}</span>}
           {running > 0 && <Badge tone="working">{running} running now</Badge>}
+          {copies && (
+            <span className="workflow-card-copy">
+              <select
+                aria-label={`Copy ${row.name} to`}
+                value={to}
+                onChange={(event) => setTo(event.target.value)}
+              >
+                <option value="">Copy to…</option>
+                {row.origin === "repo" && <option value="user">Your folder</option>}
+                {projects.map((name) => (
+                  <option key={name} value={`project:${name}`}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+              {to !== "" && (
+                <Button
+                  variant="ghost"
+                  aria-label={`Copy ${row.name}`}
+                  title="Copies the workflow and the roles it names"
+                  disabled={copying}
+                  onClick={() => {
+                    onCopy(to === "user" ? null : to.slice("project:".length));
+                    setTo("");
+                  }}
+                >
+                  Copy
+                </Button>
+              )}
+            </span>
+          )}
           <Button variant="ghost" aria-label={`Duplicate ${row.name}`} onClick={onDuplicate}>
             Duplicate
           </Button>

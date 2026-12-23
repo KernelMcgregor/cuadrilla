@@ -236,7 +236,7 @@ def _from_yaml(name: str, meta: dict, body: str, path: Path, *, from_project: bo
         del meta["model"]
     if _text(meta.get("memory")).lower() not in ("true", "false"):
         meta.pop("memory", None)  # Claude Code's memory scopes (`user`, `project`, `local`)
-    if (tools := _tools(meta)) is not None:
+    if (tools := tool_list(meta)) is not None:
         meta["tools"] = tools
     if "owns" in meta:
         owned = [part.strip().removesuffix("/**") for part in _text(meta["owns"]).split(",")]
@@ -249,7 +249,7 @@ def _from_yaml(name: str, meta: dict, body: str, path: Path, *, from_project: bo
     return _role(name, values, body, str(path), from_project=from_project)
 
 
-def _tools(meta: dict) -> str | None:
+def tool_list(meta: dict) -> str | None:
     """`tools` less `disallowedTools`, both as Claude Code takes them; None: as written, or
     absent. MCP tools are left out (the loadout's `mcp` decides on them), and so is a tool
     limited to some calls (`Bash(git *)`), which a loadout cannot say."""
@@ -270,6 +270,11 @@ def _tools(meta: dict) -> str | None:
     return ", ".join(kept) if kept and "*" not in denied else "none"
 
 
+def unsaid_tools(meta: dict) -> list[str]:
+    """The entries of `tools` that `tool_list` leaves out because a role cannot say them."""
+    return [entry for entry in _entries(meta.get("tools")) if "(" in entry or "mcp__" in entry]
+
+
 def _entries(value: object) -> list[str]:
     """The tools of a comma-separated string or a list; a comma in parentheses splits none."""
     parts = value if isinstance(value, list) else re.split(r",(?![^()]*\))", _text(value))
@@ -285,16 +290,28 @@ def _claude_agents(project_path: str | Path | None) -> dict[str, Role]:
     found: dict[str, Role] = {}
     for path in sorted(root.rglob("*.md")):
         try:
-            meta, body = _yaml_file(path)
-            name = _text(meta.get("name"))
-            if name in found or name in LEADS or not _plain(name) or not meta.get("description"):
-                continue
-            if meta.get("model", "inherit") != "inherit" or meta.get("effort"):
-                meta.setdefault("provider", "claude")  # whose model and effort they are
-            found[name] = _from_yaml(name, meta, body, path, from_project=True)
+            role, _ = claude_agent(path)
         except OSError, ValueError:
             continue
+        found.setdefault(role.name, role)
     return found
+
+
+def claude_agent(path: Path) -> tuple[Role, dict]:
+    """A Claude Code subagent's file as a role, and its frontmatter as written. Raises OSError,
+    or ValueError for a file that is none: no readable frontmatter, name or description."""
+    meta, body = _yaml_file(path)
+    name = _text(meta.get("name"))
+    if not _plain(name) or not meta.get("description"):
+        raise RoleFileError(f"{path}: a Claude Code subagent has a name and a description")
+    if name in LEADS:
+        raise RoleFileError(
+            f"{path}: a subagent cannot be the role '{name}', which runs agents: rename it"
+        )
+    written = dict(meta)
+    if meta.get("model", "inherit") != "inherit" or meta.get("effort"):
+        meta.setdefault("provider", "claude")  # whose model and effort they are
+    return _from_yaml(name, meta, body, path, from_project=True), written
 
 
 def _vendored(project_path: str | Path | None) -> dict[str, Role]:
@@ -434,19 +451,43 @@ def load(name: str, project_path: str | Path | None = None, task_dir: Path | Non
         role = _lines_file(name, path)
         role.made = name.startswith(MADE)
         return role
-    for directory in _project_dirs(project_path):
-        if role := _role_file(name, directory, from_project=True):
-            return role
-    if role := _claude_agents(project_path).get(name):
+    if role := (own(name, project_path) if project_path else None) or own(name, None):
         return role
-    for directory in _home_dirs():
-        if role := _role_file(name, directory, from_project=False):
-            return role
     if vendored := _vendored(project_path).get(name):
         return vendored
     if name not in packaged:
         raise KeyError(f"unknown role '{name}' (available: {', '.join(sorted(packaged))})")
     return _parse(name, packaged[name], f"packaged role '{name}'")
+
+
+def own(name: str, project_path: str | Path | None) -> Role | None:
+    """The role `name` of the project itself, or without one of the owner's folders; None when
+    there is none. Raises RoleFileError for a file that cannot be used."""
+    if not project_path:
+        found = (_role_file(name, folder, from_project=False) for folder in _home_dirs())
+        return next(filter(None, found), None)
+    for directory in _project_dirs(project_path):
+        if role := _role_file(name, directory, from_project=True):
+            return role
+    return _claude_agents(project_path).get(name)
+
+
+def folder(project_path: str | Path | None) -> Path:
+    """Where new roles go: the project's `.agents/roles/`, or without one the owner's."""
+    return (Path(project_path) / ".agents" if project_path else config.agents_home()) / "roles"
+
+
+def is_vendored(role: Role) -> bool:
+    return role.from_project and "/".join(VENDOR) in Path(role.source).as_posix()
+
+
+def schema_file(role: Role, project_path: str | Path | None) -> Path | None:
+    """The role's output schema when it is a file of a role folder, not a packaged one."""
+    name = role.output_schema
+    if name is None or Path(name).name != name:
+        return None
+    folders = [*_project_dirs(project_path), *_home_dirs()]
+    return next((path for each in folders if (path := each / name).is_file()), None)
 
 
 def available(project_path: str | Path | None = None) -> list[Role]:

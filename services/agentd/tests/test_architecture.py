@@ -53,6 +53,7 @@ LAYERS = {
     "skills": "domain",  # the skill registry: every skill an agent could be routed
     "skill_routing": "domain",  # the skills of each agent's slice, out of the registry
     "workflows": "domain",  # workflow files: format, lookup and validation
+    "archon": "domain",  # Archon's workflow files, read as ours
     "workflow_picks": "domain",  # owns its table: a chat on Auto, until its lead picks
     "plans": "domain",  # plan review: the reviewer, the answers, the task folder
     "task_workflow": "domain",  # a task's workflow at run time: its lead and its roles
@@ -78,6 +79,7 @@ LAYERS = {
     "plan_guard": "infra",  # hook script used by the Claude provider
     "commit_guard": "infra",  # hook script used by the Claude provider
     "listeners": "infra",  # which processes listen on a port, and where they come from
+    "procstart": "infra",  # the kernel's record of a process's start, against a reused pid
     "devserver": "infra",  # dev server processes, their ports and their record
 }
 # The runner is a process entry point that uses the core (core/lifecycle); the core starts it

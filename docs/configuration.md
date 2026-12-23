@@ -648,8 +648,9 @@ out, not widened:
 A subagent named like a packaged role, such as `reviewer`, takes its place in that project,
 workflows included. One named `lead` or `orchestrator` does not: those must be able to run agents,
 which this format cannot say. Your own `~/.claude/agents/` is not read, as agents leave out your
-user-level Claude Code setup by default ([Loadout](#loadout)); copy a file to `~/.agents/roles/`
-to use it everywhere.
+user-level Claude Code setup by default ([Loadout](#loadout)); to use one
+everywhere, import it as a role of yours: `cuadrilla workflow import FILE`
+([workflows.md](workflows.md#copying-and-importing)).
 
 ### Vendored agents
 
@@ -998,10 +999,10 @@ The main files under `~/.orchestrator/` (or `$ORCH_HOME`):
 | `logs/web.log` | output of the background service (macOS; emptied at install above 5 MB) |
 | `hooks-off/` | agents whose memory hook did not run (see [Loadout](#notes)) |
 | `run/web.json` | the running dashboard server: pid, host, port, start time |
-| `run/devservers.json` | the running dev servers: agent, name, pid, port, URL ([Dev servers](#dev-servers-claudelaunchjson)) |
+| `run/devservers.json` | the running dev servers: agent, name, pid, start by `ps` and by the kernel (Linux), port, URL ([Dev servers](#dev-servers-claudelaunchjson)) |
 | `run/app.lock` | held by the open `cuadrilla app` window |
 | `run/page-notifier` | touched by a dashboard page that shows notifications |
-| `run/app-notifier`, `run/app-notifier.json` | the open native window's pid, start time and notification state |
+| `run/app-notifier`, `run/app-notifier.json` | the open native window's pid, start by `ps` and by the kernel (Linux), and notification state |
 | `run/app-notify.json` | the launcher's app that may post notifications |
 | `run/private/` | readable by you only (0700): a turn's MCP configuration while it runs; OpenCode's files per agent (`agents/<agent-id>/`: the role prompt, the moved config home, the shell wrapper) and Cursor's (its configuration folder), removed with the agent; Gemini CLI's settings and policy for a turn, removed with the turn; Grok Build's home per agent (links to yours, removed with the agent) and its `config.toml` and prompt for a turn, removed with the turn; the directory `opencode models` runs in |
 | `run/notices/` | notices the busy database did not take yet (recorded by the next helper or poll) |

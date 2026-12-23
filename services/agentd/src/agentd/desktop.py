@@ -106,7 +106,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import app_open, config, notify, settings
+from . import app_open, config, notify, procstart, settings
 from .models import RunStatus
 from .store import COMPACT, MESSAGE, NoticeStep, Store
 
@@ -267,20 +267,24 @@ def app_state_path() -> Path:
     return config.runtime_dir() / APP_STATE
 
 
-_own_start: str | None = None
+_own_start: dict[str, str] | None = None
 
 
 def app_present(state: str = "allowed") -> None:
     """The cuadrilla window process polled: refresh its markers, its notification state with
-    the pid's start time (against a reused pid) and the pid (for older readers). The state
-    comes first: a pid without it reads as a window of older code (`window_presence`)."""
+    the pid's start, by ps and by the kernel (against a reused pid), and the pid (for older
+    readers). The state comes first: a pid without it reads as a window of older code
+    (`window_presence`)."""
     global _own_start
     if _own_start is None:
-        _own_start = process_start(os.getpid()) or ""
+        _own_start = {
+            "start": process_start(os.getpid()) or "",
+            "kernel_start": procstart.kernel_start(os.getpid()),
+        }
     pid = os.getpid()
     path = app_state_path()
     temp = path.with_name(f"{path.name}.{pid}.tmp")
-    temp.write_text(json.dumps({"pid": pid, "start": _own_start, "state": state}))
+    temp.write_text(json.dumps({"pid": pid, **_own_start, "state": state}))
     temp.replace(path)
     app_marker().write_text(f"{pid}\n")
 
@@ -355,7 +359,8 @@ class Window:
 
 def window_presence() -> Window | None:
     """The window process, None without a marker. It counts (`alive`) while its process runs:
-    the pid, guarded by the start time it recorded; a window of older code (no state file)
+    the pid, guarded by the start it recorded (the kernel's, or else the time of ps, which on
+    Linux moves with the clock); a window of older code (no state file)
     only while its marker is fresh, as older code had it."""
     age = _age(app_marker())
     try:
@@ -372,8 +377,11 @@ def window_presence() -> Window | None:
         return Window(pid, alive, age, "", why)
     if not pid_running(pid):
         return Window(pid, False, age, state, "its process is gone")
+    same = procstart.same_start(pid, data.get("kernel_start"))
+    if same:
+        return Window(pid, True, age, state)
     now_start = process_start(pid)
-    if start and now_start and now_start != start:
+    if same is False or (start and now_start and now_start != start):
         return Window(pid, False, age, state, "its pid belongs to another process now")
     if not (start and now_start) and not (age is not None and age < PAGE_FRESH_SECONDS):
         return Window(pid, False, age, state, "its start time is unknown and its marker stale")

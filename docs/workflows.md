@@ -366,12 +366,15 @@ turned off, a guarded agent's turn does not start.
 ```sh
 cuadrilla workflow list [-p PROJECT]
 cuadrilla workflow show NAME [-p PROJECT]
+cuadrilla workflow copy NAME [-p PROJECT] [--to PROJECT] [--as NEW] [--replace]
+cuadrilla workflow import FILE [--to PROJECT] [--as NEW] [--replace]
 ```
 
 `list` shows each workflow the lookup finds and where it came from, and lists the files that
 failed to load with the reason. `show` resolves one workflow, validates it and prints it, a
 workflow with steps one step a line and then its end. `-p` looks in the project's
-`.agents/workflows/` first. See [usage.md](usage.md#workflows).
+`.agents/workflows/` first. `copy` and `import` are [below](#copying-and-importing). See
+[usage.md](usage.md#workflows).
 
 The desktop app lists workflows as cards with their steps, how many chats used each and which
 run one now, and duplicates and imports them. It edits a workflow in three views: a canvas of
@@ -381,6 +384,60 @@ It saves them to the repo's or your `.agents/workflows/`, and a built-in one is 
 stay in step, and an edit on the canvas keeps the file's comments. The canvas refuses wiring the
 format can't hold: a loop goes back, to its own step or an earlier one, and a branch goes
 forward. The form leaves `steps` and the end's conditions to the other two views.
+
+## Copying and importing
+
+`cuadrilla workflow copy build-it -p my-app --to my-site` copies a workflow, as the lookup finds
+it for `my-app`, and the role files it names into another project's `.agents/`. Without `-p` it
+is one of yours or a built-in one; without `--to` it goes to your own `~/.agents/`.
+
+`cuadrilla workflow import FILE` takes a file:
+
+- **a workflow of ours** (`.yaml`), with the roles of the repo whose `.agents/workflows/` it is
+  in, so a clone need not be a project of yours;
+- **an Archon workflow** (`.yaml` with `nodes`), converted ([below](#from-archon));
+- **a Claude Code subagent** (`.md`), saved as a role in `.agents/roles/`. Its `tools` are read
+  as those of a [subagent in the project](configuration.md#claude-code-subagents) are.
+
+In the desktop app, the Workflows library's **Copy to…** and **Import YAML** do the same for
+workflows ([the Workflows panel](../apps/desktop/README.md#the-workflows-panel)).
+
+Both commands print the files they wrote and what did not carry over or needs a look. The workflow is
+checked first, and nothing is written when it is not valid.
+
+- A workflow of the same name there is refused: choose another name with `--as`, or `--replace`
+  it. A role there that differs stays, and is named; `--replace` replaces it too. An imported
+  subagent whose name is taken is refused.
+- The built-in roles are not copied, since every project has them. Neither is a
+  [vendored one](configuration.md#vendored-agents), whose set says where it came from: vendor the
+  set there. A role that no file has is named.
+- A role loses `mcp: inherit` and `opencode_user_config: true` on the way: a repository's role
+  [grants neither](configuration.md#overrides-loadouttoml), and would gain them in your own folder.
+- Read what you import before you run it. A workflow's commands and a role's instructions run as
+  you.
+
+### From Archon
+
+[Archon](https://archon.diy)'s workflows are a graph of nodes. The import puts them in the order
+of their `depends_on`:
+
+| Archon | Here |
+| --- | --- |
+| `prompt`, `command` | An agent step with that text as its instructions. The command's file is read from the `commands/` beside the workflow, its pack's `.shared/commands/`, or `.archon/commands/`. |
+| `bash`, `script` | An agent step told to run it, since only [rules](#rules) run commands without an agent. |
+| `loop` | A loop on the step: `until_bash` is a command, `until_field` a result; at most 20 rounds. |
+| `wait` for `attention`, `approval` | A gate. What ran only after a rejection is left out: here you send the work back or stop. |
+| `when` | A branch around the step, when it compares (`==`, `!=`) a field that an earlier node's `output_format` declares as an `enum` or a boolean; the field's values become that step's results. What depends on a skipped node is skipped with it. |
+| `cancel` | A branch to the end. |
+| nodes side by side | A [parallel block](#parallel-steps) when all are plain agent steps, else one after the other. |
+| `$plan.output` | The file `plan.md` that the step hands over. Variables stay in the text, with a legend after it. |
+| `provider`, `model`, `effort`, `allowed_tools`, `denied_tools`, `timeout`, `maxBudgetUsd` | The step's program, model, effort, tools and caps, where they exist here. A step's lead gets no tool that edits files, because its workers do the edits. |
+
+Everything else is named as left out, `loop_group`, `include`, `workflow` and `hooks` among it. A
+condition that cannot be said here leaves its step running always, which the import says: check
+those first. Archon's workflows have no end, so an imported one ends with `none`; set
+[`end`](#endings) to have cuadrilla open the pull request. Instructions longer than a step takes
+(20,000 characters) are refused, and so are Archon's older files with `steps`.
 
 ## Workflows with steps
 

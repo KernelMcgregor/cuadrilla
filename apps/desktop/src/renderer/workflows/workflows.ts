@@ -73,6 +73,12 @@ export function asChecked(raw: unknown): Checked {
   };
 }
 
+/** What an import or a copy says did not carry over, or needs a look. */
+export function asNotes(raw: unknown): string[] {
+  const notes = isObject(raw) ? raw.notes : undefined;
+  return Array.isArray(notes) ? notes.filter((note) => typeof note === "string") : [];
+}
+
 /** A new workflow's fields: what the schema requires, a lead with its defaults. */
 export function blank(): Record<string, unknown> {
   return { name: "", description: "", roles: { lead: {} } };

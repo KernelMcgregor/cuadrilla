@@ -25,7 +25,7 @@ from test_decisions import calls
 from test_notifications import until
 from typer.testing import CliRunner
 
-from agentd import app_open, cli, desktop
+from agentd import app_open, cli, desktop, procstart
 from agentd.service import Orchestrator
 
 BODY = "a-1 finished"
@@ -175,10 +175,29 @@ def test_a_late_window_marker_with_a_live_process_still_counts(
     assert notice["route"] == "window" and calls(fake_osascript) == []
 
 
-def test_a_reused_pid_is_not_the_window(orch: Orchestrator, macos, monkeypatch):
+def test_a_clock_step_does_not_lose_the_window(monkeypatch):
+    """On Linux the time ps shows for a process moves when the clock is set (#492)."""
+    monkeypatch.setattr(desktop, "_own_start", None)
+    monkeypatch.setattr(procstart, "kernel_start", lambda pid: "boot:2406")
+    desktop.app_present("allowed")
+    then = time.time() - desktop.PAGE_FRESH_SECONDS - 60
+    os.utime(desktop.app_marker(), (then, then))
+    monkeypatch.setattr(desktop, "process_start", lambda pid: "a second later")
+    window = desktop.window_presence()
+    assert window is not None and window.alive
+
+
+@pytest.mark.parametrize("kernel_start", ["boot:99", None])
+def test_a_reused_pid_is_not_the_window(orch: Orchestrator, macos, monkeypatch, kernel_start):
+    monkeypatch.setattr(desktop, "_own_start", None)  # not kept with the fake start
+    monkeypatch.setattr(procstart, "kernel_start", lambda pid: "boot:2406")
     desktop.app_present("allowed")
     data = json.loads(desktop.app_state_path().read_text())
-    data["start"] = "Mon Jan  1 00:00:00 2001"  # this pid's process started later
+    if kernel_start:  # the kernel tells, whatever ps shows
+        data["kernel_start"] = kernel_start
+    else:  # a window of older code, or on macOS: ps tells
+        data.pop("kernel_start")
+        data["start"] = "Mon Jan  1 00:00:00 2001"  # this pid's process started later
     desktop.app_state_path().write_text(json.dumps(data))
     window = desktop.window_presence()
     assert window is not None and not window.alive

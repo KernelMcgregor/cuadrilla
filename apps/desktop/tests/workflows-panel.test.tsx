@@ -97,6 +97,7 @@ type Handler = (body: Record<string, unknown>) => unknown;
 let call: ReturnType<typeof vi.fn>;
 let checkReply: Handler;
 let saveReply: Handler;
+let convertReply: Handler;
 let runsReply: () => unknown;
 
 beforeEach(() => {
@@ -104,6 +105,7 @@ beforeEach(() => {
     body.text !== undefined
       ? { text: body.text, data: FAST, error: null }
       : { text: "name: fast\n# from the form\n", data: body.data, error: null };
+  convertReply = (body) => ({ notes: [], ...(checkReply(body) as object) });
   saveReply = () => ({ workflow: row() });
   runsReply = () => ({ runs: [] });
   call = vi.fn(async (method: string, path: string, body?: Record<string, unknown>) => {
@@ -120,6 +122,8 @@ beforeEach(() => {
     }
     if (path === "/api/workflows/schema") return WORKFLOW_SCHEMA;
     if (path === "/api/workflows/check") return checkReply(body ?? {});
+    if (path === "/api/workflows/convert") return convertReply(body ?? {});
+    if (path === "/api/workflows/copy") return { name: "fast", files: [], notes: ["role 'a': kept"] };
     if (path === "/api/workflows/save") return saveReply(body ?? {});
     if (path.endsWith("/runs")) return runsReply();
     throw new Error(`unexpected ${method} ${path}`);
@@ -393,11 +397,63 @@ describe("the library", () => {
     await user.upload(within(await library()).getByLabelText("Workflow file to import"), file);
     const editor = await screen.findByRole("region", { name: "Workflow editor" });
     expect(within(editor).getByText("Imported from fast.yaml")).toBeTruthy();
-    await waitFor(() => expect(calls("/api/workflows/check")).toHaveLength(1));
-    expect(calls("/api/workflows/check")[0][2]).toEqual({ text });
+    await waitFor(() => expect(calls("/api/workflows/convert")).toHaveLength(1));
+    expect(calls("/api/workflows/convert")[0][2]).toEqual({ text });
     expect((within(editor).getByLabelText("YAML") as HTMLTextAreaElement).value).toBe(text);
     await user.click(within(editor).getByRole("button", { name: "Save" }));
     expect(calls("/api/workflows/save")[0][2]).toMatchObject({ text, replace: false });
+  });
+
+  it("opens an Archon file as agentd converted it, with what did not carry over", async () => {
+    const user = userEvent.setup();
+    const text = "name: fast\ndescription: Few agents.\nsteps: []\n";
+    checkReply = () => ({ text, data: FAST, error: null, notes: ["left out `hooks`"] });
+    render(<WorkflowsPanel />);
+    const file = new File(["name: fast\nnodes: []\n"], "fast.yaml");
+    await user.upload(within(await library()).getByLabelText("Workflow file to import"), file);
+    const editor = await screen.findByRole("region", { name: "Workflow editor" });
+    expect(await within(editor).findByText("left out `hooks`")).toBeTruthy();
+    expect((within(editor).getByLabelText("YAML") as HTMLTextAreaElement).value).toBe(text);
+  });
+
+  it("drops the conversion's reply once the text was edited", async () => {
+    const user = userEvent.setup();
+    let reply: (value: unknown) => void = () => {};
+    const slow = new Promise((resolve) => (reply = resolve));
+    convertReply = () => slow;
+    render(<WorkflowsPanel />);
+    const file = new File(["nodes: []"], "flow.yaml");
+    await user.upload(within(await library()).getByLabelText("Workflow file to import"), file);
+    const editor = await screen.findByRole("region", { name: "Workflow editor" });
+    await user.type(within(editor).getByLabelText("YAML"), " # mine");
+    reply({ text: "x", data: null, error: { field: "", message: "no nodes" }, notes: ["gone"] });
+    await slow;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(within(editor).queryByRole("alert")).toBeNull();
+    expect((within(editor).getByLabelText("YAML") as HTMLTextAreaElement).value).toBe(
+      "nodes: [] # mine",
+    );
+  });
+
+  it("copies a repo's workflow to your folder, and says what to check", async () => {
+    const user = userEvent.setup();
+    render(<WorkflowsPanel />);
+    await user.selectOptions(
+      within(await card("fast")).getByLabelText("Copy fast to"),
+      "Your folder",
+    );
+    expect(calls("/api/workflows/copy")).toHaveLength(0); // picking a place copies nothing yet
+    await user.click(screen.getByRole("button", { name: "Copy fast" }));
+    expect(await screen.findByText("Copied fast to your user folder.")).toBeTruthy();
+    expect(screen.getByText("role 'a': kept")).toBeTruthy();
+    expect(calls("/api/workflows/copy")[0][2]).toEqual({
+      name: "fast",
+      project: "my-app",
+      to: null,
+    });
+    // A built-in workflow is everywhere already, and there is no other project for yours.
+    expect(within(await card("default")).queryByLabelText("Copy default to")).toBeNull();
+    expect(within(await card("loop-green")).queryByLabelText("Copy loop-green to")).toBeNull();
   });
 
   it("shows the check's mistake in an imported file", async () => {

@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from agentd import config, devserver, git, launch
+from agentd import config, devserver, git, launch, procstart
 from agentd.errors import OrchestratorError
 from agentd.models import Agent
 from agentd.service import Orchestrator
@@ -325,6 +325,39 @@ def test_a_process_that_got_a_servers_pid_later_is_left_alone(
     finally:
         other.kill()
         other.wait()
+
+
+def test_a_clock_step_does_not_lose_a_running_server(
+    orch: Orchestrator, project: str, repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On Linux the time ps shows for a process moves when the clock is set (#492)."""
+    monkeypatch.setattr(procstart, "kernel_start", lambda pid: f"boot:{pid}")
+    agent = with_worktree(orch, project, repo, "one")
+    write_launch(agent.cwd, web())
+    started = orch.dev_server_start(agent.id)
+    answer(started["url"])
+    monkeypatch.setattr(devserver, "started_at", lambda pid: "a second later")
+
+    assert [entry["pid"] for entry in orch.dev_servers()] == [started["pid"]]
+    stopped = orch.dev_server_stop(agent.id)
+
+    assert [entry["pid"] for entry in stopped] == [started["pid"]]
+    assert gone(started["pid"]) and orch.dev_servers() == []
+
+
+def test_the_kernels_start_tells_a_reused_pid_whatever_ps_shows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(devserver, "_group_alive", lambda pid: True)
+    monkeypatch.setattr(devserver, "started_at", lambda pid: "then")
+    monkeypatch.setattr(procstart, "kernel_start", lambda pid: "boot:2406")
+    assert devserver.alive(7, "then", "boot:2406")
+    assert not devserver.alive(7, "then", "boot:99")
+    assert not devserver.alive(7, "then", "earlier boot:2406")
+    # An entry of older code, and one made where the kernel's start could not be read.
+    for unknown in (None, ""):
+        assert devserver.alive(7, "then", unknown)
+        assert not devserver.alive(7, "before", unknown)
 
 
 def test_a_turns_mark_is_not_passed_on(

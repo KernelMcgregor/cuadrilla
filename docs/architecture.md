@@ -192,6 +192,7 @@ services/agentd/src/agentd/
                      deleting; their states and the idle rule
     folders.py       folders without Git: a chat's copy, snapshots, undo, apply, Initialize Git
     workflow_editor.py  workflow files for the IDE's editor: listing, checking, saving
+    workflow_share.py  copying a workflow with its roles, and importing one or a subagent
     devservers.py    dev servers per worktree: started on demand, stopped with the agent
     ports.py         the servers that run for each chat, and who holds a port
     state.py         backups of the state: making, listing and restoring them
@@ -223,6 +224,7 @@ services/agentd/src/agentd/
   plan_guard.py    hook that holds ExitPlanMode and hands the plan over for review
   launch.py        a worktree's `.claude/launch.json`: its dev servers
   devserver.py     dev server processes: a free port, a process group, `run/devservers.json`
+  procstart.py     a process's start by the kernel (Linux), against a reused pid
   chat_ports.py    each chat's port range, its variables, and the record of its running servers
   listeners.py     which processes listen on a port, and where they come from (`lsof`, `/proc`)
   settings.py      tiers and settings, global and per project
@@ -236,6 +238,7 @@ services/agentd/src/agentd/
   step_team.py     the agents a workflow's step may start (`sub_agents`)
   step_runs.py     the record of a chat's runs of a workflow with steps: pinned, a row per step
   checklists.py    each agent's checklist: its CLI's own todo or plan, else its lead's plan
+  archon.py        Archon's workflow files, converted to ours
   messages.py      messages between agents: the message bus's inbox
   skills.py        the skill registry: every skill an agent could be given
   skill_routing.py the skills of a sub-agent's slice, preloaded; the rest hidden

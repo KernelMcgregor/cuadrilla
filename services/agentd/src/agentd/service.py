@@ -50,6 +50,7 @@ from .core import (
     upgrade,
     views,
     workflow_editor,
+    workflow_share,
 )
 from .core import archive as archiving
 from .core import code_view as code_views
@@ -689,6 +690,11 @@ class Orchestrator:
     workflow_schema = workflow_editor.workflow_schema
     workflow_check = workflow_editor.workflow_check
     workflow_save = workflow_editor.workflow_save
+
+    # copying and importing workflows and roles (core/workflow_share.py)
+    workflow_copy = workflow_share.workflow_copy
+    workflow_import = workflow_share.workflow_import
+    workflow_convert = workflow_share.workflow_convert
 
     # -- the skill registry with each skill's usage (core/skill_list.py) --
 
