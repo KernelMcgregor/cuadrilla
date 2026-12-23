@@ -200,7 +200,8 @@ export class IssueSync {
         if (isTransient(error) || error instanceof ForgeAuthError) throw error;
         return []; // a Project that can't be used: the list has a warning of it
       });
-      // Asked until it answers: without it, only Assigned to me is empty.
+      // Asked until it answers: without it, only Assigned to me is empty. A source without users
+      // answers null each time, at no cost, and GitHub and Linear keep their answer.
       this.me ??= await this.tracker.me().catch(() => null);
       this.issues = new Map(issues.map((issue) => [issue.key, issue]));
       this.warnings = warnings;

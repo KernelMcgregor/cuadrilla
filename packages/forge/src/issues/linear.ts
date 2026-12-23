@@ -158,9 +158,12 @@ export class LinearIssueTracker implements IssueTracker {
       const { viewer } = await this.api.query<{ viewer: { displayName: string } }>("Viewer", VIEWER, {});
       return viewer.displayName;
     });
+    const asked = this.viewer;
     // A failure is asked again next time.
-    this.viewer.catch(() => (this.viewer = null));
-    return this.viewer;
+    asked.catch(() => {
+      if (this.viewer === asked) this.viewer = null;
+    });
+    return asked;
   }
 
   quota(): Quota | null {

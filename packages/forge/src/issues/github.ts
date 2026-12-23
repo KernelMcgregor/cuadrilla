@@ -160,9 +160,12 @@ export class GitHubIssueTracker implements IssueTracker {
       this.note(headers);
       return data.login;
     });
+    const asked = this.login;
     // A failure is asked again next time.
-    this.login.catch(() => (this.login = null));
-    return this.login;
+    asked.catch(() => {
+      if (this.login === asked) this.login = null;
+    });
+    return asked;
   }
 
   /** The single-select fields of the Projects linked to the repo, to pick the status from. */
