@@ -112,7 +112,7 @@ A decision only the owner can make gets `needs owner` on the new issue, with the
 
 ## 5. Open the PR: card to In Review
 
-Run the `spec-reviewer` agent on your diff first and fix its blockers. Then open the PR **into the branch you started from**: `next`, or `main` for a small fix.
+Run the `spec-reviewer` agent on your diff first and fix its blockers, and merge `next` in (step 5a, 0) before you push. Then open the PR **into the branch you started from**: `next`, or `main` for a small fix.
 
 ```bash
 gh api repos/KernelMcgregor/cuadrilla/pulls -f title='<conventional title>' -f head='<branch>' \
@@ -145,28 +145,38 @@ MD
 
 ## 5a. Review loop: you own it, the owner doesn't read reviews
 
-The Claude review runs on every push to the PR. Don't stop after opening the PR, and don't ask the owner to read the review: wait for it, act on it, and repeat.
+The Claude review and CI both run on every push to the PR, side by side; the review usually
+finishes first. Don't stop after opening the PR, and don't ask the owner to read the review.
+React to whichever result needs you first: a push cancels the CI run and the review of the
+commit before it, so fixing at once wastes nothing.
 
-1. **Wait** for CI and the review of your current commit (each command runs under 10 minutes; run it again while it says `running`):
+0. **Before every push, merge `next` in:** `git fetch origin && git merge origin/next`. A PR
+   that doesn't merge cleanly runs no CI at all. Resolve conflicts, run the checks for what you
+   changed, then push.
+1. **Wait** with the script; it returns as soon as there is something to do (each run takes at
+   most about 9 minutes):
 
    ```bash
-   R=repos/KernelMcgregor/cuadrilla; PR=<P>; SHA=$(git rev-parse HEAD); sleep 60
-   for i in $(seq 1 16); do
-     s=$(gh api $R/commits/$SHA/check-runs --jq '[.check_runs[].status] | if length==0 then "running" elif all(.=="completed") then "done" else "running" end')
-     [ "$s" = done ] && break; sleep 30; done; echo "checks: $s"
-   gh api $R/commits/$SHA/check-runs --jq '.check_runs[] | "\(.name): \(.conclusion)"'
-   gh api "$R/issues/$PR/comments" --jq "[.[] | select(.body | contains(\"Reviewed commit: $SHA\"))] | last | .body"
-   gh api "$R/pulls/$PR/comments" --jq ".[] | select(.user.type==\"Bot\" and .commit_id==\"$SHA\") | \"\\(.id) \\(.path):\\(.line) \\(.body)\""
+   .claude/skills/work-an-issue/pr-wait.sh <P>
    ```
+
+   | It prints | Exit | Do |
+   |---|---|---|
+   | `READY` | 0 | Merge (step 5c). |
+   | `CONFLICT` | 10 | Step 0, then run it again. |
+   | `CHANGES REQUESTED` | 11 | Step 2 now, even with CI still running. |
+   | `CI FAILED` | 12 | Step 3. If the review is in too, fix both in one push. |
+   | `NO REVIEW` | 13 | See below. |
+   | `NOT PUSHED` | 14 | Push, then run it again. |
+   | `WAITING` | 20 | Run the same command again. |
 
    PRs into `next` run the tests on Ubuntu only; macOS joins on PRs into `main`. If a macOS job sits queued with no runner until it is cancelled, re-run it once; if that happens again, stop (step 7): it is GitHub's capacity, not your change.
 
-   The review is done when a comment contains `Reviewed commit: <your SHA>`; its last line is `REVIEW RESULT: no blockers` or `REVIEW RESULT: changes requested`.
-
-   **A green `review` check is not a review.** If the checks are done and there is no such comment, read the review job's log (`gh run view <run-id> --log | grep -i "workflow validation"`). A skip for workflow validation means your base is behind `main`: bring `main` into `next` (step 1b), merge `next` into your branch, push, and go back to 1. Any other missing review: wait one more round of the command above, then stop (step 7).
-2. **If changes are requested:** fix every blocker and should-fix item on the same branch (nits: fix if quick). Reply on each inline thread with what you changed: `gh api $R/pulls/$PR/comments/<id>/replies -f body='Fixed in <sha>: <what>.'`. If you disagree with a finding, reply with why instead of changing the code. Run the checks for what you changed (AGENTS.md "Checks": two workers, only the affected test files; CI runs the rest) and `spec-reviewer`, commit, push. Go back to 1.
-3. **If CI fails:** read the failing job's log (`gh run view <run-id> --log-failed`) and fix the cause. If it's a known flaky test with an open issue (for example #72), re-run once: `gh run rerun <run-id> --failed`.
-4. **Stop after 3 review rounds** that still request changes, or CI that fails for a reason outside your change: comment on the PR and the issue with what's left, and stop (step 7). That's the only point where the owner needs to look.
+   The review is a comment that contains `Reviewed commit: <your SHA>`; its last line is `REVIEW RESULT: no blockers` or `REVIEW RESULT: changes requested`. **A green `review` check is not a review.** On `NO REVIEW`, read the review job's log (`gh run view <run-id> --log | grep -i "workflow validation"`). A skip for workflow validation means your base is behind `main`: bring `main` into `next` (step 1b), merge `next` into your branch, push, and go back to 1. Any other missing review: run the script once more, then stop (step 7).
+2. **If changes are requested:** fix every blocker and should-fix item on the same branch. Reply on each inline thread with what you changed: `gh api repos/KernelMcgregor/cuadrilla/pulls/<P>/comments/<id>/replies -f body='Fixed in <sha>: <what>.'`. If you disagree with a finding, reply with why instead of changing the code. Fix the quick nits in the same push, since you are pushing anyway. Run the checks for what you changed (AGENTS.md "Checks": two workers, only the affected test files; CI runs the rest), step 0, commit, push. Go back to 1.
+3. **If CI fails:** read the failing job's log (`gh run view <run-id> --log-failed`) and fix the cause. If it's a known flaky test with an open issue, re-run once: `gh run rerun <run-id> --failed`, and go back to 1.
+4. **No blockers means done.** Don't push again for nits once the review says `no blockers`: each push costs another full round of CI and review. Merge, and mention nits worth doing in your report.
+5. **Stop after 3 review rounds** that still request changes, or CI that fails for a reason outside your change: comment on the PR and the issue with what's left, and stop (step 7). That's the only point where the owner needs to look.
 
 ## 5c. Merge into `next`
 
