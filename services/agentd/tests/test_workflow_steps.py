@@ -4,6 +4,7 @@ without steps as one step, and the project's `base` and `checks` (docs/workflows
 from __future__ import annotations
 
 import json
+import subprocess
 import time
 from pathlib import Path
 from typing import Any
@@ -389,7 +390,7 @@ def test_a_chat_refuses_a_workflow_with_a_block_the_runner_does_not_have_yet(
 
     with pytest.raises(
         OrchestratorError,
-        match=r"'mine' has a gate \(step 'approve-spec'\), which a chat cannot run yet",
+        match=r"'mine' has sub-agents \(step 'build'\), which a chat cannot run yet",
     ):
         orch.start_chat(project, "Build it", workflow="mine")
 
@@ -428,6 +429,72 @@ def test_a_chat_runs_its_steps_to_the_end_through_its_runners(
     prompts = [r.prompt for r in orch.store.runs_of(lead)]
     assert prompts[0] == "Say hello"
     assert [p.split(" (")[0] for p in prompts[1:]] == ["Step `two`", "Step `three`"]
+
+
+def test_a_chat_runs_a_gate_parallel_steps_and_a_loop_through_its_runners(
+    orch: Orchestrator, project: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for who in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{who}_NAME", "t")
+        monkeypatch.setenv(f"GIT_{who}_EMAIL", "t@example.com")
+    repo = Path(orch.project(project).path)
+    (repo / ".gitignore").write_text(".fake-*\n")  # what the fake provider leaves behind
+    subprocess.run(["git", "-C", str(repo), "add", ".gitignore"], check=True)
+    subprocess.run(["git", "-C", str(repo), "commit", "-qm", "ignore"], check=True)
+    seen = tmp_path / "seen"  # the command fails in the first round only
+    blocks = {
+        "name": "blocks",
+        "description": "Every block a chat runs.",
+        "team": {"worktrees": "shared"},
+        "steps": [
+            {"id": "one", "agent": {"instructions": "Say one."}},
+            {"id": "ok", "gate": {"ask": "Go on?"}},
+            {
+                "id": "both",
+                "parallel": {
+                    "steps": [
+                        {"id": "left", "agent": {"instructions": "Say left."}},
+                        {"id": "right", "agent": {"instructions": "Say right."}},
+                    ]
+                },
+                "loop": {
+                    "until": {"command": f"test -f {seen} || {{ touch {seen}; exit 3; }}"},
+                    "max_rounds": 2,
+                },
+            },
+            {"id": "end-it", "agent": {"instructions": "Say done."}},
+        ],
+        "end": {"action": "none"},
+    }
+    write(repo / ".agents" / "workflows", blocks, "blocks")
+    lead = orch.start_chat(project, "Say hello", workflow="blocks")["chat"]["id"]
+
+    def until(status: str, step: str) -> None:
+        deadline = time.monotonic() + 90
+        while True:
+            run = step_runs.latest(orch.store, lead)
+            assert run is not None
+            row = step_runs.current(orch.store, run.id)
+            if row and row.status == status and row.step == step:
+                return
+            rows = step_runs.steps_of(orch.store, run.id)
+            assert time.monotonic() < deadline, [(r.step, r.status, r.why) for r in rows]
+            time.sleep(0.2)
+
+    until(step_runs.WAITING, "ok")
+    [asked] = orch.list_decisions()
+    orch.answer_decision(asked["id"], "Approve")
+    until(step_runs.DONE, "end-it")
+
+    run = step_runs.latest(orch.store, lead)
+    assert run is not None
+    rows = step_runs.steps_of(orch.store, run.id)
+    assert [(row.step, row.status) for row in rows] == [
+        (step, "done")
+        for step in ("one", "ok", "both", "left", "right", "both", "left", "right", "end-it")
+    ]
+    assert [row.outcome for row in rows if row.step == "both"] == ["failed", "passed"]
+    orch.wait([lead], timeout=30)
 
 
 def test_workflow_show_prints_the_steps_and_the_end(

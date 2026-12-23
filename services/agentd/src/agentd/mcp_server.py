@@ -960,7 +960,7 @@ STEP_TOOL = "step_result"  # only a step's lead, while its step declares results
 def removed_tools(caller: str | None) -> list[str]:
     """The tools a caller does not get: the orchestrator's tools for any agent but the
     orchestrator, step_result for any but the lead of a workflow step that declares results,
-    and every tool but the messaging ones for an agent that is not a lead (or that cannot be
+    and every tool but the messaging ones (and that one) for an agent that is not a lead (or that cannot be
     found: fail closed)."""
     if not caller or caller == ORCHESTRATOR_ID:
         return [STEP_TOOL]
@@ -972,7 +972,8 @@ def removed_tools(caller: str | None) -> list[str]:
     if lead:
         return [*ORCHESTRATOR_TOOLS, *([] if orch.step_results(caller) else [STEP_TOOL])]
     every = [tool.name for tool in server._tool_manager.list_tools()]
-    return [name for name in every if name not in MESSAGING_TOOLS]
+    kept = {*MESSAGING_TOOLS, *([STEP_TOOL] if orch.step_results(caller) else [])}
+    return [name for name in every if name not in kept]  # a parallel step's agent gives results
 
 
 # The instructions of a caller left with the messaging tools only (the default ones describe

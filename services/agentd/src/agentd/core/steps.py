@@ -12,6 +12,8 @@ in the lead's brief (task_workflow.brief), so any turn of the step, a retry incl
 runner ending a turn and a sweep (`resume`) may drive the same chat at once. It runs:
 - after every run of the chat ends (`run_ended`, from core/lifecycle.run_ended, after the
   notifications, so a sub-agent's result has reached the lead first);
+- after the owner answers what a step, a gate or a loop waited for (`answered`), and after a
+  process judged a done step by a command (core/step_check.py);
 - from the chat list (`resume`), for what a crash or a sleep left between two writes: a step
   written but not started, a step done but the next one not written, a turn queued but never
   launched. These wait GRACE_SECONDS, so that they never race the process that is writing.
@@ -22,30 +24,44 @@ tool, as data) and its `output` file. Missing either, the lead is asked once mor
 turn is retried once. A cap, a second failure or a second miss put the chat in Waiting on you
 with a decision of kind step_runs.KIND: Retry starts the step again, Stop ends the run.
 
-What #413 (gates, loops, parallel steps), #414 (sub-agents) and #415 (rules, endings) bring
-is refused when a chat starts (`unsupported`), never met half-way through a run.
+A gate (`_open_gate`) waits with a decision of the same kind: Approve goes on, Send back runs the
+work before it again with the owner's comment, Stop ends the run; its timeout is noticed by the
+next sweep. A step with a loop is judged once it is done (`_judge`): results at once, commands in
+a process of their own. The run then goes on, goes back, or, with the rounds used up, waits on
+the owner. The steps of a parallel block (`_drive_block`) are driven as any step is, each with an
+agent of its own (core/step_parallel.py), and the block is done when their work has joined the
+chat's. Nothing moves on while the lead has a turn, since the next step seats it again.
+
+What #414 (sub-agents), #415 (rules, endings) and #470 (read-only steps, owned paths) bring is
+refused when a chat starts (`unsupported`), never met half-way through a run.
 """
 
 from __future__ import annotations
 
 import os
+import shutil
 import sys
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from .. import decisions, roles, step_runs, task_workflow, workflows
+from .. import decisions, git, record, roles, step_runs, task_workflow, workflows
 from ..models import Agent, RunStatus
 from ..step_runs import StepRun, WorkflowRun
-from ..store import Store
+from ..store import Store, pid_alive
 from ..textfmt import fit_line
-from . import access, memories
+from . import access, launcher, memories, step_parallel
 from .compaction import Launch
 
 GRACE_SECONDS = 60  # before a sweep takes over what another process may be writing
 RETRY, STOP = "Retry the step", "Stop the workflow"
+APPROVE, SEND_BACK = "Approve", "Send back"  # a gate's; a comment follows Send back on a new line
+MORE, GO_ON = "Run one more round", "Go on anyway"  # a loop's, its rounds used up
+JOIN = "Join again"  # a parallel block's, its work not joined
 RULES = ("checks_pass", "no_new_dependencies", "command", "max_changed_lines", "allowed_paths")
+QUESTION_CHARS = 480  # of what a step asks the owner (decisions.QUESTION_CHARS is the most)
+NOTE_CHARS = 200  # of the owner's comment, in the chat
 
 
 class StepError(ValueError):
@@ -55,37 +71,63 @@ class StepError(ValueError):
 # -- what a chat can run --------------------------------------------------------------------
 
 
-def unsupported(workflow: workflows.Workflow) -> str | None:
-    """Why a chat cannot run the workflow yet, or None. Checked when the chat starts, so no
-    run stops half-way at a block the runner does not have."""
-    what = None
-    for step in workflow.steps:
+def unsupported(workflow: workflows.Workflow, with_git: bool = True) -> str | None:
+    """Why a chat cannot run the workflow (yet), or None; `with_git`: whether its folder is a
+    Git repository. Checked when the chat starts, so no run stops half-way at a block the runner
+    does not have."""
+    first = workflow.steps[0]
+    if "agent" not in first:
+        return (
+            f"the workflow '{workflow.name}' starts with '{first['id']}', which is no agent step:"
+            " a chat's first message goes to an agent, so put an agent step first"
+        )
+    shared = workflow.team.get("worktrees") == task_workflow.SHARED
+    for index, step in enumerate(workflow.steps):
         where = f"step '{step['id']}'"
-        agent = step.get("agent") or {}
-        if "gate" in step:
-            what = f"a gate ({where})"
-        elif "parallel" in step:
-            what = f"parallel steps ({where})"
-        elif "loop" in step:
-            what = f"a loop ({where})"
-        elif "sub_agents" in agent:
-            what = f"sub-agents ({where})"
-        elif "read_only" in agent or "owns" in agent:
-            what = f"a read-only step or owned paths ({where})"
-        elif "branch" in step and any(
+        block = step.get("parallel")
+        for inner in block["steps"] if block else [step]:
+            agent = inner.get("agent") or {}
+            if "sub_agents" in agent:
+                return _not_yet(workflow, f"sub-agents (step '{inner['id']}')")
+            if "read_only" in agent or "owns" in agent:
+                what = f"a read-only step or owned paths (step '{inner['id']}')"
+                return _not_yet(workflow, what)
+        loop = step.get("loop") or {}
+        judged = [c for each in (loop, block or {}) for c in _all(each.get("until", []))]
+        if any(_rule(condition) and not _command(condition) for condition in judged):
+            return _not_yet(workflow, f"a rule other than a command ({where})")
+        if "branch" in step and any(
             _rule(condition) for case in step["branch"]["cases"] for condition in _all(case["when"])
         ):
-            what = f"a rule in a branch ({where})"
-        if what:
-            break
-    else:
-        end = workflow.end
-        if end.get("action") != "none":
-            what = f"an end that does more than finish (action: {end.get('action')})"
-        elif "when" in end:
-            what = "conditions on its end"
-    if what is None:
-        return None
+            return _not_yet(workflow, f"a rule in a branch ({where})")
+        if (block or any(map(_command, judged))) and not shared:
+            what = "parallel steps start from" if block else "a loop's command runs in"
+            return (
+                f"the workflow '{workflow.name}' needs `team: {{worktrees: shared}}`: {what} the"
+                f" chat's one worktree ({where})"
+            )
+        if block and not with_git:
+            return (
+                f"the workflow '{workflow.name}' has parallel steps ({where}), which join with"
+                " Git, and this folder has none"
+            )
+        if loop.get("fresh_context") is False:
+            back = _place_of(workflow.steps, loop.get("back_to", step["id"]))
+            if any("parallel" in each for each in workflow.steps[back : index + 1]):
+                return (
+                    f"the workflow '{workflow.name}' keeps the context in a loop with parallel"
+                    f" steps ({where}), whose agents are new in each round: leave fresh_context out"
+                )
+    end = workflow.end
+    if end.get("action") != "none":
+        what = f"an end that does more than finish (action: {end.get('action')})"
+        return _not_yet(workflow, what)
+    if "when" in end:
+        return _not_yet(workflow, "conditions on its end")
+    return None
+
+
+def _not_yet(workflow: workflows.Workflow, what: str) -> str:
     return f"the workflow '{workflow.name}' has {what}, which a chat cannot run yet"
 
 
@@ -95,6 +137,14 @@ def _all(conditions: Any) -> list[Any]:
 
 def _rule(condition: Any) -> bool:
     return condition in RULES or (isinstance(condition, dict) and "step" not in condition)
+
+
+def _command(condition: Any) -> bool:
+    return isinstance(condition, dict) and "command" in condition
+
+
+def _place_of(steps: list[dict[str, Any]], step_id: str) -> int:
+    return next(n for n, step in enumerate(steps) if step["id"] == step_id)
 
 
 # -- starting -------------------------------------------------------------------------------
@@ -117,11 +167,12 @@ def started(store: Store, step: StepRun, run_id: int) -> None:
 
 def _role(store: Store, run: WorkflowRun, step: StepRun, lead: Agent) -> tuple[roles.Role, dict]:
     """The step's role and what the workflow and the step change in it (its `roles` entry, the
-    step's tools). Raises StepError."""
-    agent = run.steps[step.position]["agent"]
+    step's tools). Without one, a parallel step is a worker's and any other the lead's. Raises
+    StepError."""
+    agent = run.definition_of(step)["agent"]
     project = store.get_project(lead.project) if lead.project else None
     project_path = project.path if project else None
-    name = agent.get("role") or workflows.LEAD
+    name = agent.get("role") or (task_workflow.BASE_ROLE if step.block else workflows.LEAD)
     overrides = run.pinned().roles
     try:
         try:
@@ -136,34 +187,43 @@ def _role(store: Store, run: WorkflowRun, step: StepRun, lead: Agent) -> tuple[r
     return base, spec
 
 
-def seat(store: Store, run: WorkflowRun, step: StepRun, lead: Agent) -> None:
-    """Make the chat's lead the step's: on the step's program, with its model and effort, in a
-    new session (its role file is written when its turn starts: `write_role`). A step that
-    names no program takes its role's, else the chat's; on the chat's program it keeps the
+def seat(
+    store: Store, run: WorkflowRun, step: StepRun, lead: Agent, session: str | None = None
+) -> None:
+    """Make the agent (the chat's lead, or a parallel step's own) the step's: on the step's
+    program, with its model and effort, in a new session, or in `session` (StepRun.session) when
+    that is the program's (its role file is written when its turn starts: `write_role`). A step
+    that names no program takes its role's, else the chat's; on the chat's program it keeps the
     model and effort the chat started with, unless the workflow or the step set them. Raises
     StepError."""
-    agent = run.steps[step.position]["agent"]
+    agent = run.definition_of(step)["agent"]
     base, spec = _role(store, run, step, lead)
     provider = agent.get("program") or base.provider or run.provider
     same = provider == run.provider
     model = agent.get("model") or (run.model if same and "model" not in spec else None)
     effort = agent.get("effort") or (run.effort if same and "effort" not in spec else None)
     store.reseat(lead.id, provider, model, effort)
+    kept, _, session_id = (session or "").partition(":")
+    if session_id and kept == provider:
+        store.set_session(lead.id, session_id)
 
 
-def write_role(store: Store, lead: Agent) -> bool:
-    """On a turn of a chat's lead in a running step (runner.task_roles, once its worktree
+def write_role(store: Store, agent: Agent) -> bool:
+    """On a turn of an agent that leads a running step (runner.task_roles, once its worktree
     exists): write the step's role as the task's `lead` role (task_workflow.render), a lead's
-    whatever the role is, so that it keeps the chat. Whether the file changed. Raises
-    StepError."""
-    run = step_runs.latest(store, lead.id)
-    step = step_runs.current(store, run.id) if run and run.status == step_runs.RUNNING else None
-    if run is None or step is None or "agent" not in run.steps[step.position]:
+    whatever the role is, so that it keeps the chat; for a parallel step's agent, as the role
+    made for it, never a lead's. Whether the file changed. Raises StepError."""
+    led = step_runs.led_by(store, agent.id)
+    if led is None or "agent" not in led[0].definition_of(led[1]):
+        return False
+    run, step = led
+    lead = agent if step.block is None else store.get_agent(run.chat_id)
+    if lead is None:
         return False
     base, spec = _role(store, run, step, lead)
-    text = task_workflow.render(replace(base, lead=True), spec, run.workflow)
+    text = task_workflow.render(replace(base, lead=step.block is None), spec, run.workflow)
     folder = task_workflow.task_dir(lead) / "roles"
-    path = folder / f"{workflows.LEAD}.md"
+    path = folder / f"{task_workflow.step_role(step.step) if step.block else workflows.LEAD}.md"
     try:
         if path.read_text(encoding="utf-8") == text:
             return False
@@ -174,21 +234,22 @@ def write_role(store: Store, lead: Agent) -> bool:
     return True
 
 
-def check(workflow: workflows.Workflow, project_path: str | None) -> None:
+def check(workflow: workflows.Workflow, project_path: str | None, with_git: bool = True) -> None:
     """Refuse, before a chat starts, a workflow it cannot run: a block the runner does not have
     yet (`unsupported`), or a step whose role does not load. Raises StepError."""
-    if why := unsupported(workflow):
+    if why := unsupported(workflow, with_git):
         raise StepError(why)
-    for step in workflow.steps:
-        name = (step.get("agent") or {}).get("role")
-        if name is None or name in workflow.roles:
-            continue
-        try:
-            roles.load(name, project_path)
-        except (KeyError, roles.RoleFileError) as exc:
-            raise StepError(
-                f"the workflow '{workflow.name}', step '{step['id']}': {exc.args[0]}"
-            ) from None
+    for top in workflow.steps:
+        for step in top["parallel"]["steps"] if "parallel" in top else [top]:
+            name = (step.get("agent") or {}).get("role")
+            if name is None or name in workflow.roles:
+                continue
+            try:
+                roles.load(name, project_path)
+            except (KeyError, roles.RoleFileError) as exc:
+                raise StepError(
+                    f"the workflow '{workflow.name}', step '{step['id']}': {exc.args[0]}"
+                ) from None
 
 
 # -- moving on ------------------------------------------------------------------------------
@@ -226,13 +287,37 @@ def drive(store: Store, chat_id: str, launch: Launch, sweep: bool = False) -> No
         if not sweep or _older(step.ended_at, GRACE_SECONDS):
             _advance(store, run, step, lead, launch)
         return
+    definition = run.definition_of(step)
+    if "gate" in definition:
+        if step.status == step_runs.WAITING:
+            _time_out(store, run, step, lead, launch)
+        elif not sweep or _older(step.started_at, GRACE_SECONDS):
+            _open_gate(store, run, step, lead)
+    elif "parallel" in definition:
+        _drive_block(store, run, step, lead, launch, sweep)
+    elif _drive_step(store, run, step, lead, launch, sweep):
+        _advance(store, run, _again(store, step), lead, launch)
+
+
+def _again(store: Store, step: StepRun) -> StepRun:
+    """The row as it is now."""
+    found = step_runs.get_step(store, step.id)
+    assert found is not None
+    return found
+
+
+def _drive_step(
+    store: Store, run: WorkflowRun, step: StepRun, lead: Agent, launch: Launch, sweep: bool
+) -> bool:
+    """Move an agent step on, `lead` its agent: start it, retry it, ask again for what it did not
+    hand over, or put it in Waiting on you. True once it is done, for the one who ended it."""
     if step.status != step_runs.RUNNING:
-        return  # it waits on the owner, or was stopped
+        return False  # it waits on the owner, or has ended
     turns = step_runs.turns(store, lead.id, step)
     if not turns:
         if not sweep or _older(step.started_at, GRACE_SECONDS):
             _queue(store, run, step, lead, launch, _start_prompt(run, step))
-        return
+        return False
     last = turns[-1]
     if last.status is RunStatus.WAITING and last.pid is None:
         # Queued, never launched: one sweep claims it and launches it.
@@ -243,67 +328,407 @@ def drive(store: Store, chat_id: str, launch: Launch, sweep: bool = False) -> No
             and (fresh := store.get_run(last.id)) is not None
         ):
             launch(fresh)
-        return
+        return False
     capped = cap_reached(store, run, step, lead, _ended(turns))
     if _busy(store, lead):
         if capped:  # its agents finish the turns they are in; no next step starts
-            _wait(store, run, step, lead, capped)
-        return
+            _wait(store, step, lead, capped)
+        return False
     if last.status is RunStatus.FAILED:
         if capped:
-            _wait(store, run, step, lead, capped)
+            _wait(store, step, lead, capped)
         elif _claim(store, step, "retried"):
             _queue_own(store, step, lead, launch, last.prompt)
         else:
-            _wait(store, run, step, lead, f"Step `{step.step}` failed twice: {last.error}")
-        return
+            _wait(store, step, lead, f"Step `{step.step}` failed twice: {last.error}")
+        return False
     if last.status is not RunStatus.DONE:  # stopped by the owner: their next message goes on
         if capped:
-            _wait(store, run, step, lead, capped)
-        return
+            _wait(store, step, lead, capped)
+        return False
     missing = _missing(store, run, step, lead)
     if not missing:
-        if step_runs.finish(store, step):
-            done = step_runs.get_step(store, step.id)
-            assert done is not None
-            _advance(store, run, done, lead, launch)
-    elif capped:
-        _wait(store, run, step, lead, f"{capped}, without {missing}")
+        return step_runs.finish(store, step, _session(store, lead))
+    if capped:
+        _wait(store, step, lead, f"{capped}, without {missing}")
     elif _claim(store, step, "nudged"):
         _queue_own(store, step, lead, launch, _nudge_prompt(run, step, missing))
     else:
-        _wait(store, run, step, lead, f"Step `{step.step}` ended without {missing}")
+        _wait(store, step, lead, f"Step `{step.step}` ended without {missing}")
+    return False
+
+
+def _session(store: Store, lead: Agent) -> str | None:
+    """The agent's session, as StepRun.session keeps it."""
+    agent = store.get_agent(lead.id)
+    return f"{agent.provider}:{agent.session_id}" if agent and agent.session_id else None
 
 
 def _advance(store: Store, run: WorkflowRun, step: StepRun, lead: Agent, launch: Launch) -> None:
-    """After `step` is done: write the next agent step's row and start it, or end the run."""
+    """After `step` is done: go back when its loop or its gate says so, else start what follows,
+    or end the run. Nothing while the chat's team has a turn: its end calls this again."""
+    if _busy(store, lead):
+        return
+    definition = run.definition_of(step)
+    back = None
+    if step.outcome == step_runs.SENT_BACK:
+        back = _work_before(store, run, step)
+    elif loop := definition.get("loop"):
+        outcome = _judge(store, run, step)
+        if outcome is None:
+            return  # a process runs its commands
+        step = _again(store, step)
+        if outcome == step_runs.FAILED:
+            done = step_runs.rounds(step_runs.steps_of(store, run.id), step.position)
+            if done >= loop["max_rounds"]:
+                rounds = "its 1 round" if done == 1 else f"its {done} rounds"
+                why = f"The loop at step `{step.step}` used {rounds}: {step.note}"
+                _wait(store, step, lead, why, [MORE, GO_ON, STOP], "What now?")
+                return
+        if outcome in (step_runs.FAILED, step_runs.AGAIN):
+            back = _place_of(run.steps, loop.get("back_to", step.step))
+    if back is not None:
+        _keep_history(store, run, step, lead, back)
+        _enter(store, run, step, back, lead, launch, back_from=step.position)
+        return
     position = next_position(run, step.position, step_runs.steps_of(store, run.id))
     if position is None:
         step_runs.end_run(store, run, step_runs.DONE)
         return
-    if not step_runs.add_step(store, run, step, position):
-        return  # another process wrote it
+    _enter(store, run, step, position, lead, launch)
+
+
+def _enter(
+    store: Store,
+    run: WorkflowRun,
+    after: StepRun,
+    position: int,
+    lead: Agent,
+    launch: Launch,
+    back_from: int | None = None,
+) -> None:
+    """Write the row of the step at `position`, unless another process did, and start it."""
+    if not step_runs.add_step(store, run, after, position, back_from):
+        return
     following = step_runs.current(store, run.id)
     assert following is not None
+    definition = run.definition_of(following)
+    if "gate" in definition:
+        _open_gate(store, run, following, lead)
+        return
+    if "parallel" in definition:
+        _drive_block(store, run, following, lead, launch, False)
+        return
     try:
-        seat(store, run, following, lead)
+        seat(store, run, following, lead, _kept_session(store, run, following))
     except StepError as exc:
-        _wait(store, run, following, lead, str(exc))
+        _wait(store, following, lead, str(exc))
         return
     _queue(store, run, following, lead, launch, _start_prompt(run, following))
 
 
+def _kept_session(store: Store, run: WorkflowRun, step: StepRun) -> str | None:
+    """In a loop's next round with `fresh_context: false`: the session the step ended its last
+    round in."""
+    rows = step_runs.steps_of(store, run.id)
+    back = step_runs.sent_back(rows, step)
+    if back is None or back.back_from is None:
+        return None
+    if (run.steps[back.back_from].get("loop") or {}).get("fresh_context") is not False:
+        return None
+    before = [row for row in rows if row.id < step.id and row.position == step.position]
+    return before[-1].session if before else None
+
+
+def _work_before(store: Store, run: WorkflowRun, gate: StepRun) -> int:
+    """The place of the work the gate judged: the last agent step or parallel block that ran
+    before it."""
+    return next(
+        row.position
+        for row in reversed(step_runs.steps_of(store, run.id))
+        if row.block is None and row.id < gate.id and "gate" not in run.definition_of(row)
+    )
+
+
+def history(store: Store, run: WorkflowRun, step: StepRun) -> Path:
+    """The folder that keeps what the row's step left behind before it runs again."""
+    lead = store.get_agent(run.chat_id)
+    assert lead is not None
+    return task_folder(store, lead) / "history" / str(step.id)
+
+
+def _keep_history(store: Store, run: WorkflowRun, step: StepRun, lead: Agent, back: int) -> None:
+    """Before the run goes back from `step` to the place `back`: copy the outputs of the steps
+    that run again, which the next ones replace, and write down the last answer of the step that
+    sent it back, which says what it found."""
+    latest = {row.step: row for row in step_runs.steps_of(store, run.id)}
+    folder = task_folder(store, lead)
+    try:
+        for row in latest.values():
+            output = run.definition_of(row).get("output")
+            if back <= row.position <= step.position and output and (folder / output).is_file():
+                kept = history(store, run, row) / output
+                kept.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(folder / output, kept)
+        if "agent" in run.definition_of(step) and (text := _last_answer(store, step, lead)):
+            path = history(store, run, step) / task_workflow.ANSWER_FILE
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+    except OSError as exc:  # the round goes on without it
+        print(f"keeping the last round of {run.chat_id} failed: {exc!r}", file=sys.stderr)
+
+
+def _last_answer(store: Store, step: StepRun, lead: Agent) -> str | None:
+    done = [t for t in step_runs.turns(store, lead.id, step) if t.status is RunStatus.DONE]
+    run = store.get_run(done[-1].id) if done else None
+    return run.result if run else None
+
+
+# -- conditions -----------------------------------------------------------------------------
+
+
+def condition_of(run: WorkflowRun, step: StepRun) -> Any:
+    """What the done step is judged by: its loop's `until`, or, inside a block that takes the
+    first to pass, the block's."""
+    if step.block is not None:
+        return run.steps[step.position]["parallel"]["until"]
+    return run.definition_of(step)["loop"]["until"]
+
+
+def commands(conditions: Any) -> list[str]:
+    return [condition["command"] for condition in _all(conditions) if _command(condition)]
+
+
+def checked_in(store: Store, run: WorkflowRun, step: StepRun) -> str:
+    """Where the step's commands run: a parallel step's own worktree, else the chat's (the
+    lead's directory before it has one)."""
+    lead = store.get_agent(run.chat_id)
+    assert lead is not None
+    own = store.get_agent(step.agent_id) if step.block and step.agent_id else None
+    return (own or step_parallel.chat_tree(store, lead) or lead).cwd
+
+
+def _judge(store: Store, run: WorkflowRun, step: StepRun) -> str | None:
+    """What the done step's condition came to; None while a process runs its commands (started
+    here when none does)."""
+    if step.outcome is not None:
+        return step.outcome
+    conditions = condition_of(run, step)
+    if why := _unmet(conditions, step_runs.steps_of(store, run.id)):
+        step_runs.judge(store, step, step_runs.FAILED, why)
+    elif not commands(conditions):
+        step_runs.judge(store, step, step_runs.PASSED)
+    else:
+        _start_check(store, step)
+        return None
+    return _again(store, step).outcome
+
+
+def _start_check(store: Store, step: StepRun) -> None:
+    """Start the process that runs the step's commands, unless one does."""
+    if pid_alive(step.check_pid):
+        return
+    if not step_runs.claim_work(store, step, os.getpid(), step.check_pid):
+        return
+    try:
+        step_runs.set_work(store, step, launcher.launch_check(step.id))
+    except Exception as exc:  # the next sweep tries again
+        step_runs.set_work(store, step, None)
+        print(f"checking step {step.step} failed to start: {exc!r}", file=sys.stderr)
+
+
+def _unmet(conditions: Any, rows: list[StepRun]) -> str | None:
+    """The first result condition that does not hold, in words; None: all do."""
+    latest = _results(rows)
+    for condition in _all(conditions):
+        if not (isinstance(condition, dict) and "step" in condition):
+            continue
+        step, wanted = condition["step"], condition["result"]
+        if (given := latest.get(step)) != wanted:
+            gave = f"gave `{given}`" if given else "gave no result"
+            return f"step `{step}` {gave}, not `{wanted}`"
+    return None
+
+
+def _results(rows: list[StepRun]) -> dict[str, str | None]:
+    """Each step's latest result."""
+    return {row.step: row.result for row in rows if row.status == step_runs.DONE}
+
+
+# -- gates ----------------------------------------------------------------------------------
+
+
+def _open_gate(store: Store, run: WorkflowRun, step: StepRun, lead: Agent) -> None:
+    """Put the chat in Waiting on you at the gate."""
+    gate = run.definition_of(step)["gate"]
+    show = gate.get("show")
+    shown = ""
+    if show == "diff":
+        shown = " (look at the chat's changes)"
+    elif show:
+        shown = f" (read {task_folder(store, lead) / show})"
+    ask = gate.get("ask") or ("Approve the changes?" if show == "diff" else f"Approve `{show}`?")
+    line = " ".join(ask.split())
+    question = fit_line(line, max(80, QUESTION_CHARS - len(shown))) + shown
+    if len(question) > decisions.QUESTION_CHARS:  # a very long path
+        question = fit_line(question, decisions.QUESTION_CHARS)
+    asked = _ask(store, step, lead, question, [APPROVE, SEND_BACK, STOP], f"gate `{step.step}`")
+    if asked and line not in question:
+        _note(store, run, f"Gate `{step.step}` asks: {ask}")
+
+
+def _time_out(store: Store, run: WorkflowRun, step: StepRun, lead: Agent, launch: Launch) -> None:
+    """A gate whose time is up: go on as approved or stop the run, as its `timeout` says."""
+    timeout = run.definition_of(step)["gate"].get("timeout")
+    if not timeout or not _older(step.started_at, timeout["minutes"] * 60):
+        return
+    approves = timeout["then"] == "approve"
+    what = "approved" if approves else "the workflow stopped"
+    note = f"No answer in {timeout['minutes']} minutes: {what}"
+    # Closed first, so that the owner cannot answer it any more; it may be closed already, by a
+    # process that died before it moved the gate.
+    decisions.withdraw_kind(store, lead.id, step_runs.KIND, note)
+    asked = decisions.get(store, step.decision) if step.decision else None
+    if asked is None or asked.state != decisions.WITHDRAWN:
+        return  # the owner was quicker
+    with store.transaction() as conn:
+        if not step_runs.answered(conn, step, step_runs.APPROVED, None):
+            return
+        if not approves:
+            step_runs.stop(conn, step)
+    _note(store, run, f"Gate `{step.step}`: {note[0].lower()}{note[1:]}.")
+    if approves:
+        _advance(store, run, _again(store, step), lead, launch)
+
+
+def _note(store: Store, run: WorkflowRun, text: str) -> None:
+    """A line of cuadrilla's own in the chat."""
+    with store.connection() as conn:
+        record.chat_note(conn, run.chat_id, text)
+
+
+# -- parallel steps -------------------------------------------------------------------------
+
+
+def _drive_block(
+    store: Store, run: WorkflowRun, block: StepRun, lead: Agent, launch: Launch, sweep: bool
+) -> None:
+    """Move a parallel block on: start its agents, drive each of its steps, and once all are
+    done (or one passes, with `wait: first`) join their work and go on."""
+    if block.status != step_runs.RUNNING:
+        return  # it waits on the owner
+    rows = step_runs.inside(store, block)
+    if not rows:
+        if (sweep and not _older(block.started_at, GRACE_SECONDS)) or _busy(store, lead):
+            return
+        if not _fan_out(store, run, block, lead):
+            return
+        rows = step_runs.inside(store, block)
+    for row in rows:
+        agent = store.get_agent(row.agent_id or "")
+        if agent is None:
+            _wait(store, block, lead, f"The agent of parallel step `{row.step}` is gone")
+            return
+        _drive_step(store, run, row, agent, launch, sweep)
+    rows = step_runs.inside(store, block)
+    if run.definition_of(block)["parallel"].get("wait") == "first":
+        chosen = _first(store, run, block, lead, rows)
+        if chosen is None:
+            return
+        rows = [chosen]
+    elif any(row.status != step_runs.DONE for row in rows):
+        return
+    if not _busy(store, lead):
+        _join(store, run, _again(store, block), rows, lead, launch)
+
+
+def _fan_out(store: Store, run: WorkflowRun, block: StepRun, lead: Agent) -> bool:
+    """Add the agents of the block's steps and seat each; False when that failed, or another
+    process did it."""
+    step_parallel.retire(store, run)  # an earlier try's, so that these do not start from it
+    try:
+        agents, host = step_parallel.agents(store, run, block, lead)
+        if not step_runs.fan_out(store, block, agents, host.id if host else None):
+            return False
+        for row in step_runs.inside(store, block):
+            agent = store.get_agent(row.agent_id or "")
+            assert agent is not None
+            seat(store, run, row, agent)
+            write_role(store, agent)
+    except (StepError, step_parallel.JoinError, OSError) as exc:
+        _wait(store, block, lead, str(exc))
+        return False
+    return True
+
+
+def _first(
+    store: Store, run: WorkflowRun, block: StepRun, lead: Agent, rows: list[StepRun]
+) -> StepRun | None:
+    """The step whose work the block takes, the others stopped; None while none has passed. With
+    none left that could, the chat waits on the owner."""
+    outcomes = [_judge(store, run, row) for row in rows if row.status == step_runs.DONE]
+    rows = step_runs.inside(store, block)
+    passed = next((row for row in rows if row.outcome == step_runs.PASSED), None)
+    if block.result is None and passed is None:
+        if len(outcomes) == len(rows) and all(o == step_runs.FAILED for o in outcomes):
+            why = "; ".join(f"`{row.step}`: {row.note}" for row in rows)
+            _wait(store, block, lead, f"None of the parallel steps of `{block.step}` passed: {why}")
+        return None
+    chosen = block.result or (step_runs.choose(store, block, passed) if passed else None)
+    for row in rows:
+        if row.step != chosen:
+            _drop(store, row)
+    return next(row for row in rows if row.step == chosen)
+
+
+def _drop(store: Store, row: StepRun) -> None:
+    """End a parallel step whose work is not taken, with its turns and what it asks."""
+    if row.agent_id is None or not step_runs.drop(store, row):
+        return
+    decisions.withdraw_all(store, row.agent_id, "another step passed first, or the block ended")
+    launcher.stop_soon(store, row.agent_id)
+
+
+def _join(
+    store: Store,
+    run: WorkflowRun,
+    block: StepRun,
+    rows: list[StepRun],
+    lead: Agent,
+    launch: Launch,
+) -> None:
+    """Join the steps' work in the chat's worktree, one process at a time, and go on; work that
+    does not join puts the chat in Waiting on you."""
+    if block.status != step_runs.RUNNING or pid_alive(block.check_pid):
+        return
+    if not step_runs.claim_work(store, block, os.getpid(), block.check_pid):
+        return
+    trouble = None
+    try:
+        step_parallel.join(store, run, block, rows)
+    except step_parallel.JoinError as exc:
+        trouble = str(exc)
+    finally:
+        step_runs.set_work(store, block, None)
+    if trouble:
+        text = f"The work of `{block.step}` did not join: {trouble}"
+        _wait(store, block, lead, text, [JOIN, STOP], "Join again once that is solved, or stop?")
+        return
+    if step_runs.finish(store, block):
+        step_parallel.retire(store, run)
+        _advance(store, run, _again(store, block), lead, launch)
+
+
 def next_position(run: WorkflowRun, after: int, done: list[StepRun]) -> int | None:
-    """The agent step that follows position `after`, through the branches on the way; None:
-    the end."""
+    """The step that follows position `after`, through the branches on the way; None: the end."""
     steps = run.steps
     position = after + 1
     while position < len(steps):
         branch = steps[position].get("branch")
         if branch is None:
             return position
-        target = next(
-            (case["go_to"] for case in branch["cases"] if _holds(case["when"], done)),
+        target = next(  # unsupported refuses rules here
+            (case["go_to"] for case in branch["cases"] if _unmet(case["when"], done) is None),
             branch.get("otherwise"),
         )
         if target is None:
@@ -311,18 +736,8 @@ def next_position(run: WorkflowRun, after: int, done: list[StepRun]) -> int | No
         elif target == workflows.END:
             return None
         else:
-            position = next(n for n, other in enumerate(steps) if other["id"] == target)
+            position = _place_of(steps, target)
     return None
-
-
-def _holds(conditions: Any, done: list[StepRun]) -> bool:
-    """Whether every condition holds: each a step's latest result (unsupported refuses
-    rules)."""
-    latest = {row.step: row.result for row in done if row.status == step_runs.DONE}
-    return all(
-        isinstance(c, dict) and latest.get(c.get("step")) == c.get("result")
-        for c in _all(conditions)
-    )
 
 
 # -- the state of a step --------------------------------------------------------------------
@@ -347,14 +762,25 @@ def team_ids(store: Store, lead: Agent) -> list[str]:
 
 
 def _missing(store: Store, run: WorkflowRun, step: StepRun, lead: Agent) -> str | None:
-    """What the step declares and has not handed over, in words; None: nothing."""
-    definition = run.steps[step.position]
+    """What the step declares and has not handed over, in words, and for a parallel step what it
+    has not committed; None: nothing. `lead`: its agent."""
+    definition = run.definition_of(step)
+    chat = lead if step.block is None else store.get_agent(run.chat_id)
     missing = []
     if definition.get("results") and step.result is None:
         missing.append(f"a result ({', '.join(definition['results'])}) given with step_result")
     output = definition.get("output")
-    if output and not (task_folder(store, lead) / output).is_file():
+    if output and chat and not (task_folder(store, chat) / output).is_file():
         missing.append(f"its output `{output}`")
+    if step.block is not None:
+        try:
+            files = step_parallel.uncommitted(lead)
+        except (git.GitError, OSError) as exc:
+            missing.append(f"a worktree that can be read ({exc})")
+        else:
+            if files:
+                left = f"{files} file is" if files == 1 else f"{files} files are"
+                missing.append(f"its work committed or discarded ({left} not)")
     return " and ".join(missing) or None
 
 
@@ -363,12 +789,22 @@ def task_folder(store: Store, lead: Agent) -> Path:
     return task_workflow.task_dir(lead)
 
 
+def handover_dir(store: Store, agent: Agent) -> str | None:
+    """The chat's task folder, for the agent of a parallel step: it hands its output over there,
+    outside its own worktree. None for any other agent."""
+    led = step_runs.led_by(store, agent.id)
+    if led is None or led[1].block is None:
+        return None
+    lead = store.get_agent(led[0].chat_id)
+    return str(task_folder(store, lead)) if lead else None
+
+
 def cap_reached(
     store: Store, run: WorkflowRun, step: StepRun, lead: Agent, turns: int | None = None
 ) -> str | None:
     """Which of the step's caps it has reached, in words; None: none (or it has none).
     `turns`: how many turns of its lead have ended, when the caller has counted them."""
-    caps = run.steps[step.position].get("caps") or {}
+    caps = run.definition_of(step).get("caps") or {}
     if "turns" in caps:
         taken = turns if turns is not None else _ended(step_runs.turns(store, lead.id, step))
         if taken >= caps["turns"]:
@@ -399,13 +835,11 @@ def deadline(store: Store, agent: Agent) -> tuple[float, str] | None:
     and the cap in words (the runner stops the turn then). None: no time cap holds it."""
     with store.connection() as conn:
         chat = step_runs.chat_of(conn, agent.id)
-    run = step_runs.latest(store, chat) if chat else None
-    if run is None or run.status != step_runs.RUNNING:
+    led = step_runs.led_by(store, agent.id) or (step_runs.led_by(store, chat) if chat else None)
+    if led is None or led[1].status != step_runs.RUNNING:
         return None
-    step = step_runs.current(store, run.id)
-    if step is None or step.status != step_runs.RUNNING:
-        return None
-    minutes = (run.steps[step.position].get("caps") or {}).get("minutes")
+    run, step = led
+    minutes = (run.definition_of(step).get("caps") or {}).get("minutes")
     if minutes is None:
         return None
     return minutes_left(
@@ -428,11 +862,14 @@ def _claim(store: Store, step: StepRun, column: str) -> bool:
 
 
 def _start_prompt(run: WorkflowRun, step: StepRun) -> str:
-    if step.position == 0:
+    if step.position == 0 and step.back_from is None:
         return run.task  # the owner's first message, which a crash kept from being queued
+    place = run.place(step) if step.block is None else f"in parallel, {run.place(step)}"
+    how = "starts" if step.back_from is None else "starts again"
+    why = "" if step.back_from is None else ", which also says why it runs again"
     return (
-        f"Step `{step.step}` ({_place(run, step)}) of the workflow `{run.workflow}` starts:"
-        " do it as your brief says."
+        f"Step `{step.step}` ({place}) of the workflow `{run.workflow}` {how}:"
+        f" do it as your brief says{why}."
     )
 
 
@@ -441,12 +878,6 @@ def _nudge_prompt(run: WorkflowRun, step: StepRun, missing: str) -> str:
         f"Step `{step.step}` of the workflow `{run.workflow}` is not done: it still needs"
         f" {missing}. Hand it over, then end your turn."
     )
-
-
-def _place(run: WorkflowRun, step: StepRun) -> str:
-    agents = [s for s in run.steps if "agent" in s]
-    number = next(n for n, s in enumerate(agents, 1) if s["id"] == step.step)
-    return f"{number} of {len(agents)}"
 
 
 def _queue(
@@ -483,19 +914,34 @@ def _launch(store: Store, run_id: int, launch: Launch) -> None:
 # -- waiting on the owner -------------------------------------------------------------------
 
 
-def _wait(store: Store, run: WorkflowRun, step: StepRun, lead: Agent, why: str) -> None:
-    """Put the chat in Waiting on you: a decision with Retry and Stop, once."""
+def _wait(
+    store: Store,
+    step: StepRun,
+    lead: Agent,
+    why: str,
+    options: list[str] | None = None,
+    ask: str = "Retry the step from its start, or stop the workflow?",
+) -> None:
+    """Put the chat in Waiting on you: a decision of the step's agent, once, with Retry and Stop
+    unless `options` says otherwise."""
+    cut = fit_line(why.rstrip(". "), QUESTION_CHARS - len(ask) - 2)
+    _ask(store, step, lead, f"{cut}. {ask}", options or [RETRY, STOP], why)
+
+
+def _ask(
+    store: Store, step: StepRun, lead: Agent, question: str, options: list[str], why: str
+) -> bool:
+    """Ask the owner, once, and have the step wait for the answer; False when another process
+    did."""
     if not step_runs.hold(store, step):
-        return
-    question = fit_line(
-        f"{why.rstrip('. ')}. Retry the step from its start, or stop the workflow?", 480
-    )
+        return False
     try:
-        asked = decisions.record(store, lead, question, [RETRY, STOP], None, kind=step_runs.KIND)
+        asked = decisions.record(store, lead, question, options, None, kind=step_runs.KIND)
     except Exception:
         step_runs.release(store, step)
         raise
     step_runs.wait(store, step, asked.id, why)
+    return True
 
 
 def prepare(
@@ -503,15 +949,27 @@ def prepare(
 ) -> tuple[str, decisions.Delivery]:
     """The owner's answer to a step that waits on them (decisions.answer's `prepare`): Retry
     seats the step's lead again and starts the step from its start; Stop ends the run, and the
-    chat goes on as an ordinary conversation. Raises ValueError."""
+    chat goes on as an ordinary conversation. The other answers, and Retry of a parallel block,
+    start no turn of their own: `answered` moves the run on. At a gate, words that are none of
+    the options send the work back with them as the comment. Raises ValueError."""
     chosen = decisions.choose(decision.options, given)
-    if chosen not in (RETRY, STOP):
-        raise ValueError(f"decision #{decision.id} takes '{RETRY}' or '{STOP}'")
     step = step_runs.by_decision(store, decision.id)
     run = step_runs.get_run(store, step.workflow_run) if step else None
     if step is None or run is None or step.status != step_runs.WAITING:
         raise ValueError(f"decision #{decision.id}: the step no longer waits")
-    if chosen == RETRY:
+    definition = run.definition_of(step)
+    comment = ""
+    if "gate" in definition and chosen not in decision.options:
+        first, _, rest = chosen.partition("\n")
+        first = decisions.choose(decision.options, first)
+        comment = rest.strip() if first == SEND_BACK else chosen
+        chosen = SEND_BACK
+    if chosen not in decision.options:
+        listed = " or ".join(f"'{option}'" for option in decision.options)
+        raise ValueError(f"decision #{decision.id} takes {listed}")
+    if chosen == STOP:
+        return chosen, _stopping(store, run, step, agent, decision.id)
+    if chosen == RETRY and "agent" in definition:
 
         def retry() -> None:
             with store.transaction() as conn:
@@ -523,31 +981,77 @@ def prepare(
             f"Start step `{step.step}` again, as your brief says."
         )
         return chosen, decisions.Delivery(message, retry)
+    recorded = f"{chosen}\n{comment}" if comment else chosen
+
+    def move() -> None:
+        if chosen == RETRY:  # a block's: new agents, from the chat's worktree
+            for row in step_runs.inside(store, step):
+                _drop(store, row)
+            step_runs.drop(store, step)
+            step_runs.add_step(store, run, step, step.position)
+            return
+        with store.transaction() as conn:
+            if chosen == JOIN:
+                step_runs.go_on(conn, step)
+            else:
+                outcome = {
+                    APPROVE: step_runs.APPROVED,
+                    SEND_BACK: step_runs.SENT_BACK,
+                    MORE: step_runs.AGAIN,
+                    GO_ON: step_runs.PASSED,
+                }[chosen]
+                step_runs.answered(conn, step, outcome, comment or None)
+        where = f"Gate `{step.step}`" if "gate" in definition else f"Step `{step.step}`"
+        said = f": {fit_line(comment, NOTE_CHARS)}" if comment else ""
+        _note(store, run, f"{where}, you chose: {chosen}{said}")
+
+    return recorded, decisions.Delivery(None, move)
+
+
+def _stopping(
+    store: Store, run: WorkflowRun, step: StepRun, agent: Agent, decision_id: int
+) -> decisions.Delivery:
+    """The owner stops the workflow at `step`: the lead hears of it, a parallel step's agent does
+    not, and the steps beside it stop too."""
 
     def stop() -> None:
+        current = step_runs.current(store, run.id)
+        for row in step_runs.inside(store, current) if current else []:
+            _drop(store, row)
         with store.transaction() as conn:
             step_runs.stop(conn, step)
+        if step.block is not None:
+            _note(store, run, f"You stopped the workflow at step `{step.step}`.")
 
     message = (
-        f"Decision #{decision.id} — the owner chose: {STOP}.\n"
+        f"Decision #{decision_id} — the owner chose: {STOP}.\n"
         f"The workflow `{run.workflow}` stopped at step `{step.step}`. Tell the owner where the"
         " work stands, then go on as they ask."
     )
-    return chosen, decisions.Delivery(message, stop)
+    return decisions.Delivery(message if step.block is None else None, stop)
+
+
+def answered(store: Store, agent_id: str, launch: Launch) -> None:
+    """After an answer that started no turn (`prepare`): move the chat of `agent_id` on. A
+    failure is printed: the next sweep goes on from here."""
+    try:
+        run_ended(store, agent_id, launch)
+    except Exception as exc:
+        print(f"moving the workflow of {agent_id} on failed: {exc!r}", file=sys.stderr)
 
 
 # -- results --------------------------------------------------------------------------------
 
 
 def give_result(store: Store, agent: Agent, result: str) -> dict[str, Any]:
-    """Record the result the current step's lead gives (the step_result tool). Raises
-    StepError for an agent that leads no step, a step that declares no results, or a result
-    it does not declare."""
-    run = step_runs.latest(store, agent.id)
-    step = step_runs.current(store, run.id) if run and run.status == step_runs.RUNNING else None
-    if run is None or step is None or step.status != step_runs.RUNNING:
+    """Record the result the current step's lead, or a parallel step's agent, gives (the
+    step_result tool). Raises StepError for an agent that leads no step, a step that declares no
+    results, or a result it does not declare."""
+    led = step_runs.led_by(store, agent.id)
+    if led is None or led[1].status != step_runs.RUNNING:
         raise StepError("you lead no step of a workflow: there is no result to give")
-    declared = run.steps[step.position].get("results") or []
+    run, step = led
+    declared = run.definition_of(step).get("results") or []
     if not declared:
         raise StepError(f"step '{step.step}' declares no results: just end your turn")
     if result not in declared:
@@ -558,8 +1062,5 @@ def give_result(store: Store, agent: Agent, result: str) -> dict[str, Any]:
 
 def results_of(store: Store, agent: Agent) -> list[str]:
     """The results the agent's current step declares; [] when it leads none or none are."""
-    run = step_runs.latest(store, agent.id)
-    step = step_runs.current(store, run.id) if run and run.status == step_runs.RUNNING else None
-    if run is None or step is None:
-        return []
-    return list(run.steps[step.position].get("results") or [])
+    led = step_runs.led_by(store, agent.id)
+    return list(led[0].definition_of(led[1]).get("results") or []) if led else []

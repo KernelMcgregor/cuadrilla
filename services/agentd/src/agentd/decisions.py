@@ -507,10 +507,11 @@ def message(decision: Decision, answers: list[str]) -> str:
 
 @dataclass
 class Delivery:
-    """An answer's message, and the changes to the agent that must hold before its turn is
-    queued (`apply`) and be undone if it could not be (`undo`)."""
+    """An answer's message (None: the answer starts no turn, core/steps.py), and the changes to
+    the agent that must hold before its turn is queued (`apply`) and be undone if it could not
+    be (`undo`)."""
 
-    message: str
+    message: str | None
     apply: Callable[[], None] = lambda: None
     undo: Callable[[], None] = lambda: None
 
@@ -520,9 +521,11 @@ class Delivery:
 type Prepare = Callable[[Decision, Agent, Any], tuple[str, Delivery]]
 
 
-def deliver(delivery: Delivery, send: Callable[[], int]) -> int:
-    """Apply the delivery's changes, then send it; undone if sending fails."""
+def deliver(delivery: Delivery, send: Callable[[], int]) -> int | None:
+    """Apply the delivery's changes, then send its message, if any; undone if sending fails."""
     delivery.apply()
+    if delivery.message is None:
+        return None
     try:
         return send()
     except BaseException:
@@ -537,9 +540,9 @@ def answer(
     send: Callable[[str, str], int],
     prepare: Prepare | None = None,
     note: str | None = None,
-) -> tuple[Decision, int]:
+) -> tuple[Decision, int | None]:
     """Answer an open decision: close it as answered, then deliver the answer to its agent
-    with `send(agent_id, text)` (returns the run id). A closed decision is refused; one
+    with `send(agent_id, text)` (returns the run id; None for an answer that starts no turn). A closed decision is refused; one
     whose agent no longer exists is closed with a note and refused. `prepare` checks and
     words the answer to a decision of another kind than a question; `note` ends a question's
     message. Raises ValueError."""
@@ -568,7 +571,7 @@ def answer(
     if not _close(store, decision_id, ANSWERED, answer=text, answers=answers):  # someone else
         raise ValueError(refusal(get(store, decision_id), decision_id))  # was quicker
     try:
-        run_id = deliver(delivery, lambda: send(decision.agent_id, delivery.message))
+        run_id = deliver(delivery, lambda: send(decision.agent_id, delivery.message or ""))
     except BaseException:
         with store.connection() as conn:  # not delivered: open again
             conn.execute(

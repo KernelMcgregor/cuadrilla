@@ -6,6 +6,11 @@ A run pins the workflow as its file said when the chat started (`definition`), s
 the file changes the next run, not this one. Each step's row is written before the step
 starts and when it ends; a step that cannot go on waits on the owner with a decision of kind
 KIND, which Retry or Stop answers.
+
+A gate and a parallel block have a row as a step does, and each step inside a block has one too,
+with the block's id in `block` and the agent that runs it in `agent_id`: "the run's step" below
+means a row without a `block`. A step that runs again (a loop's next round, a gate's Send back)
+gets a new row, whose `back_from` is the place of what sent the run back.
 """
 
 from __future__ import annotations
@@ -17,12 +22,15 @@ from dataclasses import dataclass
 from typing import Any
 
 from . import workflows
-from .models import COMPACT, MESSAGE, RunStatus
+from .models import COMPACT, MESSAGE, Agent, RunStatus
 from .store import Store, now
 from .store import chat_of as _chat_of
 
 KIND = "step"  # the decisions a step waits on the owner with (decisions.py)
 RUNNING, WAITING, DONE, STOPPED = "running", "waiting", "done", "stopped"
+# A row's `outcome`: a condition's, a gate's; AGAIN: the owner gave a loop one more round.
+PASSED, FAILED, AGAIN = "passed", "failed", "again"
+APPROVED, SENT_BACK = "approved", "sent_back"
 
 
 @dataclass(frozen=True)
@@ -46,6 +54,18 @@ class WorkflowRun:
     @property
     def end(self) -> dict[str, Any]:
         return self.definition["end"]
+
+    def definition_of(self, row: StepRun) -> dict[str, Any]:
+        """The step of the workflow the row is a run of."""
+        step = self.steps[row.position]
+        if row.block is None:
+            return step
+        return next(inner for inner in step["parallel"]["steps"] if inner["id"] == row.step)
+
+    def place(self, row: StepRun) -> str:
+        """Where the row's step is among those that do work: `2 of 3`."""
+        work = [n for n, step in enumerate(self.steps) if "agent" in step or "parallel" in step]
+        return f"{sum(n <= row.position for n in work)} of {len(work)}"
 
     def pinned(self) -> workflows.Workflow:
         """The workflow as it was when the run started."""
@@ -74,6 +94,13 @@ class StepRun:
     nudged: bool
     decision: int | None
     why: str | None
+    agent_id: str | None = None
+    block: int | None = None
+    back_from: int | None = None
+    session: str | None = None
+    outcome: str | None = None
+    note: str | None = None
+    check_pid: int | None = None
 
     @classmethod
     def of(cls, row: sqlite3.Row) -> StepRun:
@@ -120,11 +147,19 @@ def start(
     return found
 
 
-def _add_step(conn: sqlite3.Connection, run_id: int, step: str, position: int) -> None:
+def _add_step(
+    conn: sqlite3.Connection,
+    run_id: int,
+    step: str,
+    position: int,
+    back_from: int | None = None,
+    block: int | None = None,
+    agent_id: str | None = None,
+) -> None:
     conn.execute(
-        "INSERT INTO step_runs (workflow_run, step, position, status, started_at, since_run)"
-        " VALUES (?, ?, ?, ?, ?, ?)",
-        (run_id, step, position, RUNNING, now(), _last_run(conn)),
+        "INSERT INTO step_runs (workflow_run, step, position, status, started_at, since_run,"
+        " back_from, block, agent_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (run_id, step, position, RUNNING, now(), _last_run(conn), back_from, block, agent_id),
     )
 
 
@@ -163,7 +198,8 @@ def running(store: Store) -> list[WorkflowRun]:
 
 
 def steps_of(store: Store, run_id: int) -> list[StepRun]:
-    """The run's step rows in the order they started (a step that ran twice has two)."""
+    """The run's rows in the order they started, those inside parallel blocks too (a step that
+    ran twice has two)."""
     with store.connection() as conn:
         rows = conn.execute(
             "SELECT * FROM step_runs WHERE workflow_run = ? ORDER BY id", (run_id,)
@@ -172,12 +208,96 @@ def steps_of(store: Store, run_id: int) -> list[StepRun]:
 
 
 def current(store: Store, run_id: int) -> StepRun | None:
-    """The run's latest step row."""
+    """The run's latest step (not one inside a parallel block)."""
     with store.connection() as conn:
         row = conn.execute(
-            "SELECT * FROM step_runs WHERE workflow_run = ? ORDER BY id DESC LIMIT 1", (run_id,)
+            "SELECT * FROM step_runs WHERE workflow_run = ? AND block IS NULL"
+            " ORDER BY id DESC LIMIT 1",
+            (run_id,),
         ).fetchone()
     return StepRun.of(row) if row else None
+
+
+def inside(store: Store, block: StepRun) -> list[StepRun]:
+    """The rows of the steps the parallel block runs, in the workflow's order."""
+    with store.connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM step_runs WHERE block = ? ORDER BY id", (block.id,)
+        ).fetchall()
+    return [StepRun.of(row) for row in rows]
+
+
+def parallel_step(store: Store, agent_id: str) -> StepRun | None:
+    """The step inside a parallel block that the agent was started for, whatever its status;
+    None for any other agent."""
+    with store.connection() as conn:
+        row = conn.execute(
+            "SELECT * FROM step_runs WHERE agent_id = ? AND block IS NOT NULL"
+            " ORDER BY id DESC LIMIT 1",
+            (agent_id,),
+        ).fetchone()
+    return StepRun.of(row) if row else None
+
+
+def led_by(store: Store, agent_id: str) -> tuple[WorkflowRun, StepRun] | None:
+    """The step the agent leads in a run that goes on: the current one for a chat's lead (a gate
+    or a parallel block included), its own for the agent of a parallel step. None: it leads
+    none."""
+    run = latest(store, agent_id)
+    step = current(store, run.id) if run else parallel_step(store, agent_id)
+    if run is None and step is not None:
+        run = get_run(store, step.workflow_run)
+    if run is None or step is None or run.status != RUNNING:
+        return None
+    return run, step
+
+
+def rounds(rows: list[StepRun], position: int) -> int:
+    """Which round the loop of the step at `position` is in, the first being 1. What comes later
+    (another loop, a gate) and sends the run back to before it starts its rounds again."""
+    count = 1
+    for row in rows:
+        if row.block is not None or row.back_from is None or row.position > position:
+            continue
+        if row.back_from == position:
+            count += 1
+        elif row.back_from > position:
+            count = 1
+    return count
+
+
+def sent_back(rows: list[StepRun], row: StepRun) -> StepRun | None:
+    """The row that what sent the run back started, when `row` runs in the round that followed;
+    None: nothing sent it back, or the run has passed that place again."""
+    before = [each for each in rows if each.block is None and each.id <= (row.block or row.id)]
+    found = next((each for each in reversed(before) if each.back_from is not None), None)
+    if found is None or row.position > found.back_from:
+        return None
+    return found
+
+
+def sender(rows: list[StepRun], back: StepRun) -> StepRun | None:
+    """The row of the loop's step or the gate that sent the run back to `back`."""
+    return next(
+        (
+            each
+            for each in reversed(rows)
+            if each.id < back.id and each.block is None and each.position == back.back_from
+        ),
+        None,
+    )
+
+
+def checking(store: Store) -> set[str]:
+    """The chats whose run is being judged or joined by a process now."""
+    with store.connection() as conn:
+        rows = conn.execute(
+            "SELECT DISTINCT w.chat_id FROM workflow_runs w JOIN step_runs s"
+            " ON s.workflow_run = w.id"
+            " WHERE w.status = ? AND s.check_pid IS NOT NULL AND s.outcome IS NULL",
+            (RUNNING,),
+        ).fetchall()
+    return {row["chat_id"] for row in rows}
 
 
 def get_step(store: Store, step_run: int) -> StepRun | None:
@@ -269,28 +389,121 @@ def claim(conn: sqlite3.Connection, step: StepRun, column: str) -> bool:
     return cursor.rowcount == 1
 
 
-def finish(store: Store, step: StepRun) -> bool:
-    """End the running step as done; False when it is not running any more (someone else ended
-    it first)."""
+def finish(store: Store, step: StepRun, session: str | None = None) -> bool:
+    """End the running step as done, with its lead's session; False when it is not running any
+    more (someone else ended it first)."""
     with store.connection() as conn:
         cursor = conn.execute(
-            "UPDATE step_runs SET status = ?, ended_at = ? WHERE id = ? AND status = ?",
-            (DONE, now(), step.id, RUNNING),
+            "UPDATE step_runs SET status = ?, ended_at = ?, session = ? WHERE id = ? AND status = ?",
+            (DONE, now(), session, step.id, RUNNING),
         )
     return cursor.rowcount == 1
 
 
-def add_step(store: Store, run: WorkflowRun, after: StepRun, position: int) -> bool:
-    """Write the row of the step at `position`, which follows the ended step `after`; False
-    when another process wrote the next row first."""
+def add_step(
+    store: Store, run: WorkflowRun, after: StepRun, position: int, back_from: int | None = None
+) -> bool:
+    """Write the row of the step at `position`, which follows the ended step `after`;
+    `back_from`: the place of what sent the run back to it. False when another process wrote
+    the next row first, or the run has ended."""
     with store.transaction() as conn:
         latest_id = conn.execute(
-            "SELECT MAX(id) FROM step_runs WHERE workflow_run = ?", (run.id,)
+            "SELECT MAX(s.id) FROM step_runs s JOIN workflow_runs w ON w.id = s.workflow_run"
+            " WHERE w.id = ? AND w.status = ? AND s.block IS NULL",
+            (run.id, RUNNING),
         ).fetchone()[0]
         if latest_id != after.id:
             return False
-        _add_step(conn, run.id, run.steps[position]["id"], position)
+        _add_step(conn, run.id, run.steps[position]["id"], position, back_from)
     return True
+
+
+def fan_out(
+    store: Store, block: StepRun, agents: list[tuple[str, Agent]], into: str | None
+) -> bool:
+    """Add the agents of the running block's steps, each (step id, agent), with their rows;
+    `into`: the agent whose worktree they will join in, when the chat has one. False, with
+    nothing written, when the block has them already or no longer runs."""
+    with store.transaction() as conn:
+        row = conn.execute("SELECT status FROM step_runs WHERE id = ?", (block.id,)).fetchone()
+        taken = conn.execute("SELECT 1 FROM step_runs WHERE block = ? LIMIT 1", (block.id,))
+        if row is None or row["status"] != RUNNING or taken.fetchone():
+            return False
+        for step, agent in agents:
+            store.insert_agent(conn, agent)
+            _add_step(
+                conn, block.workflow_run, step, block.position, block=block.id, agent_id=agent.id
+            )
+        conn.execute("UPDATE step_runs SET agent_id = ? WHERE id = ?", (into, block.id))
+    return True
+
+
+def judge(store: Store, step: StepRun, outcome: str, note: str | None = None) -> bool:
+    """Record what the done step's condition came to, once; False when it was judged already."""
+    with store.connection() as conn:
+        cursor = conn.execute(
+            "UPDATE step_runs SET outcome = ?, note = ?, check_pid = NULL"
+            " WHERE id = ? AND status = ? AND outcome IS NULL",
+            (outcome, note, step.id, DONE),
+        )
+    return cursor.rowcount == 1
+
+
+def answered(conn: sqlite3.Connection, step: StepRun, outcome: str, note: str | None) -> bool:
+    """On `conn`: end the waiting step as done with the owner's answer (a gate's, or a loop's
+    whose rounds were used up); False when it does not wait any more."""
+    cursor = conn.execute(
+        "UPDATE step_runs SET status = ?, ended_at = ?, outcome = ?, note = COALESCE(?, note),"
+        " decision = NULL, why = NULL WHERE id = ? AND status = ?",
+        (DONE, now(), outcome, note, step.id, WAITING),
+    )
+    return cursor.rowcount == 1
+
+
+def claim_work(store: Store, step: StepRun, pid: int, dead: int | None = None) -> bool:
+    """Claim judging or joining the step for the process `pid`; `dead`: the process that had
+    claimed it and is gone. False when another one has it."""
+    with store.connection() as conn:
+        cursor = conn.execute(
+            "UPDATE step_runs SET check_pid = ? WHERE id = ? AND check_pid IS ?",
+            (pid, step.id, dead),
+        )
+    return cursor.rowcount == 1
+
+
+def set_work(store: Store, step: StepRun, pid: int | None) -> None:
+    """The process that judges the step now; None: none does."""
+    with store.connection() as conn:
+        conn.execute(
+            "UPDATE step_runs SET check_pid = ? WHERE id = ? AND outcome IS NULL", (pid, step.id)
+        )
+
+
+def choose(store: Store, block: StepRun, step: StepRun) -> str:
+    """Record `step` as the one whose work the block takes, unless one was chosen; the id of
+    the chosen step."""
+    with store.transaction() as conn:
+        conn.execute(
+            "UPDATE step_runs SET result = ? WHERE id = ? AND result IS NULL", (step.step, block.id)
+        )
+        row = conn.execute("SELECT result FROM step_runs WHERE id = ?", (block.id,)).fetchone()
+    return row["result"]
+
+
+def joined(store: Store, block: StepRun, agent_id: str) -> None:
+    """The block's steps joined in the worktree of `agent_id`."""
+    with store.connection() as conn:
+        conn.execute("UPDATE step_runs SET agent_id = ? WHERE id = ?", (agent_id, block.id))
+
+
+def drop(store: Store, step: StepRun) -> bool:
+    """End a step whose work is not taken as stopped; False when it had ended."""
+    with store.connection() as conn:
+        cursor = conn.execute(
+            "UPDATE step_runs SET status = ?, ended_at = ? WHERE id = ? AND status IN (?, ?)",
+            (STOPPED, now(), step.id, RUNNING, WAITING),
+        )
+    return cursor.rowcount == 1
 
 
 def end_run(store: Store, run: WorkflowRun, status: str) -> bool:
@@ -318,12 +531,12 @@ def wait(store: Store, step: StepRun, decision_id: int, why: str) -> None:
 
 
 def hold(store: Store, step: StepRun) -> bool:
-    """Mark the running step as about to wait on the owner, so that no other process asks too;
-    False when it is not running any more."""
+    """Mark the step (running, or done with its loop's rounds used up) as about to wait on the
+    owner, so that no other process asks too; False when it is no longer as `step` has it."""
     with store.connection() as conn:
         cursor = conn.execute(
-            "UPDATE step_runs SET status = ? WHERE id = ? AND status = ?",
-            (WAITING, step.id, RUNNING),
+            "UPDATE step_runs SET status = ? WHERE id = ? AND status = ? AND outcome IS ?",
+            (WAITING, step.id, step.status, step.outcome),
         )
     return cursor.rowcount == 1
 
@@ -333,7 +546,7 @@ def release(store: Store, step: StepRun) -> None:
     with store.connection() as conn:
         conn.execute(
             "UPDATE step_runs SET status = ? WHERE id = ? AND decision IS NULL",
-            (RUNNING, step.id),
+            (step.status, step.id),
         )
 
 
@@ -342,16 +555,29 @@ def again(conn: sqlite3.Connection, step: StepRun) -> None:
     answered Retry)."""
     conn.execute(
         "UPDATE step_runs SET status = ?, started_at = ?, since_run = ?, start_run = NULL,"
-        " retried = 0, nudged = 0, decision = NULL, why = NULL, result = NULL WHERE id = ?",
+        " retried = 0, nudged = 0, decision = NULL, why = NULL, result = NULL, outcome = NULL,"
+        " note = NULL WHERE id = ?",
         (RUNNING, now(), _last_run(conn), step.id),
     )
 
 
+def go_on(conn: sqlite3.Connection, step: StepRun) -> None:
+    """On `conn`: the waiting block runs on with the steps it has (the owner answered that it may
+    join them now)."""
+    conn.execute(
+        "UPDATE step_runs SET status = ?, decision = NULL, why = NULL WHERE id = ?",
+        (RUNNING, step.id),
+    )
+
+
 def stop(conn: sqlite3.Connection, step: StepRun) -> None:
-    """On `conn`: the step and its workflow run end as stopped (the owner answered Stop)."""
+    """On `conn`: the step, whatever runs or waits beside it, and the workflow run end as
+    stopped (the owner answered Stop, or a gate's time ran out)."""
     stamp = now()
     conn.execute(
-        "UPDATE step_runs SET status = ?, ended_at = ? WHERE id = ?", (STOPPED, stamp, step.id)
+        "UPDATE step_runs SET status = ?, ended_at = ? WHERE id = ?"
+        " OR (workflow_run = ? AND status IN (?, ?))",
+        (STOPPED, stamp, step.id, step.workflow_run, RUNNING, WAITING),
     )
     conn.execute(
         "UPDATE workflow_runs SET status = ?, ended_at = ? WHERE id = ? AND status = ?",

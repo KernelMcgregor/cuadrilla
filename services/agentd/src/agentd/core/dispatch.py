@@ -180,7 +180,7 @@ def create_agent(
             except workflows.WorkflowError as exc:
                 raise OrchestratorError(str(exc)) from None
         try:
-            chosen = _lead_workflow(workflow or task_workflow.DEFAULT, project.path, parent, title)
+            chosen = _lead_workflow(workflow or task_workflow.DEFAULT, project, parent, title)
             if chosen is None:  # one with steps that only a new chat runs, and not asked for
                 if asked:
                     raise workflows.WorkflowError(
@@ -478,18 +478,18 @@ def _check_notify(notify: str) -> None:
 
 
 def _lead_workflow(
-    name: str, project_path: str, parent: Agent | None, title: str | None
+    name: str, project: Project, parent: Agent | None, title: str | None
 ) -> workflows.Workflow | None:
     """The workflow `name` for a new lead: one with steps only for a new chat's lead (a lead
     with a title and no parent), and only one the step runner can run (steps.check); None for
     one with steps elsewhere. Raises WorkflowError."""
-    found = workflows.find(name, project_path)
+    found = workflows.find(name, project.path)
     if not found.stepped:
         return found
     if parent is not None or title is None:
         return None
     try:
-        steps.check(found, project_path)
+        steps.check(found, project.path, project.git)
     except steps.StepError as exc:
         raise workflows.WorkflowError(str(exc)) from None
     return found

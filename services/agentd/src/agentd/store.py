@@ -600,6 +600,21 @@ CHAT_RECORD_ADDED = (
     ("edits", "TEXT"),
     ("batch", "INTEGER"),
 )
+# step_runs columns added after its first version (step_runs.py). agent_id: the agent that runs a
+# parallel step, and for a parallel block the one whose worktree its steps joined in; block: the
+# row of the parallel block a step runs in (NULL: a step of the workflow itself); back_from: the
+# position of the loop or the gate that sent the run back to this row; session: its lead's when it
+# ended, `<provider>:<id>`; outcome: what its loop, its gate or its block's `until` came to (NULL:
+# not judged yet); note: why, or the owner's comment; check_pid: the process that judges or joins.
+STEP_RUNS_ADDED = (
+    ("agent_id", "TEXT"),
+    ("block", "INTEGER"),
+    ("back_from", "INTEGER"),
+    ("session", "TEXT"),
+    ("outcome", "TEXT"),
+    ("note", "TEXT"),
+    ("check_pid", "INTEGER"),
+)
 # run_usage columns added after its first version.
 RUN_USAGE_ADDED = (
     ("session_id", "TEXT"),
@@ -653,7 +668,7 @@ def known_schema() -> dict[str, set[str]]:
         conn.executescript(SCHEMA)
         added = (("run_meta", RUN_META_ADDED), ("run_usage", RUN_USAGE_ADDED))
         added += (("notices", NOTICES_ADDED), ("agents", AGENTS_ADDED))
-        added += (("chat_record", CHAT_RECORD_ADDED),)
+        added += (("chat_record", CHAT_RECORD_ADDED), ("step_runs", STEP_RUNS_ADDED))
         for table, columns in (*added, ("decisions", DECISIONS_ADDED)):
             present = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
             for name, ddl in columns:
@@ -858,6 +873,7 @@ class Store:
                 ("notices", NOTICES_ADDED),
                 ("decisions", DECISIONS_ADDED),
                 ("chat_record", CHAT_RECORD_ADDED),
+                ("step_runs", STEP_RUNS_ADDED),
             ):
                 present = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
                 for name, ddl in added:
@@ -1121,36 +1137,41 @@ class Store:
     # -- agents -----------------------------------------------------------
 
     def add_agent(self, agent: Agent) -> Agent:
-        agent.created_at = now()
         with self._conn() as conn:
-            conn.execute(
-                "INSERT INTO agents (id, project, parent_id, name, role, provider, model, cwd,"
-                " branch, base_ref, session_id, permission, created_at, effort, capabilities,"
-                " owned_paths, skills, plan_state, workflow, title)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    agent.id,
-                    agent.project,
-                    agent.parent_id,
-                    agent.name,
-                    agent.role,
-                    agent.provider,
-                    agent.model,
-                    agent.cwd,
-                    agent.branch,
-                    agent.base_ref,
-                    agent.session_id,
-                    agent.permission,
-                    agent.created_at,
-                    agent.effort,
-                    agent.capabilities,
-                    agent.owned_paths,
-                    agent.skills,
-                    agent.plan_state,
-                    agent.workflow,
-                    agent.title,
-                ),
-            )
+            return self.insert_agent(conn, agent)
+
+    @staticmethod
+    def insert_agent(conn: sqlite3.Connection, agent: Agent) -> Agent:
+        """add_agent on `conn`."""
+        agent.created_at = now()
+        conn.execute(
+            "INSERT INTO agents (id, project, parent_id, name, role, provider, model, cwd,"
+            " branch, base_ref, session_id, permission, created_at, effort, capabilities,"
+            " owned_paths, skills, plan_state, workflow, title)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                agent.id,
+                agent.project,
+                agent.parent_id,
+                agent.name,
+                agent.role,
+                agent.provider,
+                agent.model,
+                agent.cwd,
+                agent.branch,
+                agent.base_ref,
+                agent.session_id,
+                agent.permission,
+                agent.created_at,
+                agent.effort,
+                agent.capabilities,
+                agent.owned_paths,
+                agent.skills,
+                agent.plan_state,
+                agent.workflow,
+                agent.title,
+            ),
+        )
         return agent
 
     def get_agent(self, agent_id: str) -> Agent | None:

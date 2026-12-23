@@ -5,10 +5,22 @@ Most methods are functions of the core modules bound here (see core/__init__.py)
 from __future__ import annotations
 
 import contextlib
+import os
 from pathlib import Path
 from typing import Any
 
-from . import app_open, board, decisions, desktop, git, messages, plans, providers, step_runs
+from . import (
+    app_open,
+    board,
+    decisions,
+    desktop,
+    devserver,
+    git,
+    messages,
+    plans,
+    providers,
+    step_runs,
+)
 from . import workflows as workflow_files
 from .core import (
     access,
@@ -259,6 +271,12 @@ class Orchestrator:
         top-level orchestrator and the interactive session may withdraw any, a lead those
         of its project, every other agent only its own. A requester other than the caller
         is told with a user message, unless it is archived."""
+        asked = decisions.get(self.store, decision_id)
+        if asked is not None and asked.kind == step_runs.KIND and asked.state == decisions.OPEN:
+            raise OrchestratorError(
+                f"decision #{decision_id} holds a workflow until the owner answers it; it cannot"
+                " be withdrawn"
+            )
         caller = self.store.get_agent(agent_id) if agent_id else None
         everywhere = not agent_id or (caller is not None and caller.project is None)
         project = caller.project if caller and caller.project and self.is_lead(caller) else None
@@ -336,6 +354,8 @@ class Orchestrator:
                 return memories.prepare(self, decision, agent, given)
 
         elif asked is not None and asked.kind == step_runs.KIND:
+            if os.environ.get(devserver.TURN_ENV):  # the command line, run by an agent's turn
+                raise OrchestratorError("only the owner answers for a workflow's step")
             if isinstance(answer, list):  # the command line gives a list of answers
                 if len(answer) != 1:
                     raise OrchestratorError("a step's question takes one answer")
@@ -372,6 +392,8 @@ class Orchestrator:
             with contextlib.suppress(OrchestratorError):  # gone meanwhile: the lead has it
                 bus.pass_on(self, forwarded, decisions.message(decision, decision.answers))
         memories.propose_answers(self, decision)  # a question's answers, for memory
+        if decision.kind == step_runs.KIND and run_id is None:
+            steps.answered(self.store, decision.agent_id, self._launch)
         return {"decision": decision.to_dict(), "agent_id": decision.agent_id, "run_id": run_id}
 
     def review_plan(

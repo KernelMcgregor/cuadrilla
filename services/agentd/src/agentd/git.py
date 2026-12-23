@@ -143,6 +143,30 @@ def remove_worktree(repo: str | Path, path: str | Path, branch: str | None = Non
         git(repo, "branch", "-D", branch)
 
 
+MERGE_TIMEOUT = 300.0  # seconds: the project's own merge and commit hooks may run
+
+
+def merge(worktree: str | Path, branch: str, message: str) -> list[str]:
+    """Merge `branch` into the branch checked out in `worktree`: [] once it is merged (or was
+    already), else the files both changed in ways git cannot join, and the merge is undone.
+    Raises GitError when it could not be tried, such as with a merge left unfinished there."""
+    env = own_env()
+    if (
+        _run(worktree, ("rev-parse", "--quiet", "--verify", "MERGE_HEAD"), CHECK_TIMEOUT, env)[0]
+        == 0
+    ):
+        raise GitError(f"a merge is not finished in {worktree}")
+    args = ("merge", "--no-edit", "-m", message, f"refs/heads/{branch}")
+    code, out, err = _run(worktree, args, MERGE_TIMEOUT, env)
+    if code == 0:
+        return []
+    files = git(worktree, "diff", "--name-only", "--diff-filter=U", timeout=CHECK_TIMEOUT, env=env)
+    if not files:
+        raise GitError(f"git merge {branch}: {err.strip() or out.strip()}")
+    git(worktree, "merge", "--abort", timeout=CHECK_TIMEOUT, env=env)
+    return files.splitlines()
+
+
 CHECK_TIMEOUT = 20.0  # seconds for one git command of `unsaved_work` and `branch_state`
 
 

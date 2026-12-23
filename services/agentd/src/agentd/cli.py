@@ -1054,7 +1054,8 @@ def decide(
     except OrchestratorError as exc:
         raise fail(exc) from None
     chosen = "; ".join(result["decision"]["answers"])
-    typer.echo(f"#{decision_id} answered: {chosen} -> {result['agent_id']}  run {result['run_id']}")
+    run = f"  run {result['run_id']}" if result["run_id"] is not None else ""
+    typer.echo(f"#{decision_id} answered: {chosen} -> {result['agent_id']}{run}")
 
 
 # -- task board -------------------------------------------------------------
