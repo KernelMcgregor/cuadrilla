@@ -10,6 +10,13 @@ export interface AgentdDeps {
 
 export type Method = "GET" | "POST";
 
+/** What agentd pushes of a chat (web/live.py): `record`, `{entries, more}` when the stream
+ *  opens and then `{entries}`, the new and changed ones; and `checklists`, `{checklists}`. */
+export interface ChatPush {
+  event: "record" | "checklists";
+  data: Record<string, unknown>;
+}
+
 // An agent id is `<slug>-<4 hex>` (agentd's `create_agent`); anything else is refused here.
 const AGENT = "[A-Za-z0-9][A-Za-z0-9._-]*";
 // A query string as URLSearchParams writes it.
@@ -245,6 +252,26 @@ export class AgentdClient {
         const last = body.events.at(-1) as { id?: unknown } | undefined;
         if (typeof last?.id === "number") cursor = last.id;
         onEvents(body.events);
+      },
+    );
+  }
+
+  /** Read one chat's record and checklists until stopped. A dropped stream reconnects as
+   *  `live` does; agentd then sends the latest page of the record again, so nothing that
+   *  changed meanwhile is missed. */
+  chat(chatId: string, onPush: (push: ChatPush) => void): () => void {
+    if (!new RegExp(`^${AGENT}$`).test(chatId)) throw new Error(`not a chat id: ${chatId}`);
+    return this.stream(
+      () => ({ path: `/api/live?chat=${chatId}`, headers: {} }),
+      ({ event, data }) => {
+        if (event !== "record" && event !== "checklists") return;
+        let body: Record<string, unknown> | null;
+        try {
+          body = JSON.parse(data);
+        } catch {
+          return;
+        }
+        if (body?.chat_id === chatId) onPush({ event, data: body });
       },
     );
   }

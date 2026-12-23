@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ServiceStatus } from "../src/main/service";
-import { FOLLOW_MS } from "../src/renderer/chat/ChatPanel";
+import { FOLLOW_MS } from "../src/renderer/chats/api";
 import type { TabId } from "../src/renderer/layout/model";
 import { RevealContext } from "../src/renderer/layout/reveal";
 import { offerAttachment, takeOffered } from "../src/renderer/session/offered";
@@ -129,6 +129,7 @@ beforeEach(() => {
         return () => {};
       },
       watchEvents: () => () => {},
+      watchChat: () => () => {},
     },
     terminal: fakeTerminal().api,
     git: noGit(),

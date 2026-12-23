@@ -69,6 +69,7 @@ beforeEach(() => {
       call: async () => ({}),
       current: async () => current,
       watchEvents: () => () => {},
+      watchChat: () => () => {},
       onState: (callback) => {
         pushState = callback;
         return () => {};

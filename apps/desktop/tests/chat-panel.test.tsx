@@ -4,9 +4,10 @@ import { act, cleanup, render, renderHook, screen, waitFor, within } from "@test
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { ChatPush } from "../src/main/agentd";
 import type { ServiceStatus } from "../src/main/service";
 import { usePicked } from "../src/renderer/changes/selection";
-import { ChatPanel, FOLLOW_MS } from "../src/renderer/chat/ChatPanel";
+import { ChatPanel } from "../src/renderer/chat/ChatPanel";
 import type { RecordEntry } from "../src/renderer/chat/record";
 import { offerAttachment } from "../src/renderer/session/offered";
 import { RevealContext } from "../src/renderer/layout/reveal";
@@ -109,11 +110,17 @@ let steps: unknown;
 /** The chat's workflow in the chat list; null: its lead is still picking it. */
 let workflow: string | null;
 let pushState: (state: unknown) => void;
+/** What the panel watches: the chats, and those it stopped watching. */
+let watched: string[];
+let unwatched: string[];
+let pushChat: (event: ChatPush["event"], data: Record<string, unknown>) => void;
 
 beforeEach(() => {
   record = { entries: structuredClone(RECORD), more: false };
   steps = undefined;
   workflow = "default";
+  watched = [];
+  unwatched = [];
   call = vi.fn(async (method: string, path: string) => {
     if (method === "POST") return {};
     if (path === "/api/projects/my-app/chats") {
@@ -143,6 +150,11 @@ beforeEach(() => {
         return () => {};
       },
       watchEvents: () => () => {},
+      watchChat: (chatId, callback) => {
+        watched.push(chatId);
+        pushChat = (event, data) => callback({ event, data: { chat_id: chatId, ...data } });
+        return () => void unwatched.push(chatId);
+      },
     },
     terminal: fakeTerminal().api,
     git: noGit(),
@@ -413,12 +425,60 @@ describe("ChatPanel", () => {
     expect(attachments.textContent).toContain("<button> main > button");
   });
 
-  it("reads the record again every few seconds while an agent works", async () => {
+  it("follows the pushed entries and checklists, with no timer and no more reads", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
+    const log = await open();
+    expect(watched).toEqual(["lead-1a2b"]);
+    act(() => pushChat("record", structuredClone(record)));
+    act(() => pushChat("checklists", { checklists: structuredClone(CHECKLISTS) }));
+    const before = [reads(`${CHAT}/record`), reads(`${CHAT}/checklists`)];
+    const live = document.querySelector(".live")!;
+
+    // A new entry, then the same one changed: a command that runs, and ends.
+    const batch = (fields: Partial<RecordEntry>) =>
+      entry(12, "commands", { ...CORE, commands: [ran(12, "npm run build", fields)] });
+    act(() => pushChat("record", { entries: [batch({ ok: null, duration_ms: null })] }));
+    expect(live.textContent).toBe("core running npm run build");
+    act(() => pushChat("record", { entries: [{ ...batch({}), ok: true }] }));
+    expect(live.textContent).toBe("core Run the tests");
+    const runs = within(log).getAllByText("npm run build", { exact: false, selector: "summary *" });
+    expect(runs).toHaveLength(1);
+    expect(within(log).getByText("The login is fixed.")).toBeTruthy();
+
+    const lists = structuredClone(CHECKLISTS);
+    lists[1].steps[1] = { text: "Write the docs", state: "in_progress" };
+    act(() => pushChat("checklists", { checklists: lists }));
+    expect(live.textContent).toBe("core Write the docs");
+
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    act(() => pushState(structuredClone(STATE)));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect([reads(`${CHAT}/record`), reads(`${CHAT}/checklists`)]).toEqual(before);
+    expect(live.textContent).toBe("core Write the docs");
+  });
+
+  it("keeps what was pushed when a read that began before answers after it", async () => {
+    const plain = call.getMockImplementation() as (method: string, path: string) => unknown;
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    call.mockImplementation(async (method: string, path: string) => {
+      if (path === `${CHAT}/record`) await held;
+      return plain(method, path);
+    });
+    selectAgent("lead-1a2b");
+    render(<ChatPanel />);
+    await waitFor(() => expect(watched).toEqual(["lead-1a2b"]));
+    const entries = [...structuredClone(RECORD), entry(12, "reply", { text: "And logout." })];
+    act(() => pushChat("record", { entries, more: false }));
+    await act(async () => answer());
+    expect(screen.getByText("And logout.")).toBeTruthy();
+  });
+
+  it("stops watching the chat when it closes", async () => {
     await open();
-    const before = reads(`${CHAT}/record`);
-    await act(() => vi.advanceTimersByTimeAsync(FOLLOW_MS));
-    expect(reads(`${CHAT}/record`)).toBe(before + 1);
+    expect(unwatched).toEqual([]);
+    cleanup();
+    expect(unwatched).toEqual(["lead-1a2b"]);
   });
 
   it("reads earlier entries on asking", async () => {

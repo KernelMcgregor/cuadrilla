@@ -52,6 +52,7 @@ beforeEach(() => {
     layout: { load: async () => null, save: async () => {} },
     agentd: {
       watchEvents: () => () => {},
+      watchChat: () => () => {},
       call: call as unknown as typeof window.openfleet.agentd.call,
       current: async () => TEAM,
       onState: (callback) => {

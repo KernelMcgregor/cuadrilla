@@ -7,6 +7,7 @@ import {
   counts,
   lines,
   liveLines,
+  mergeEntries,
   mergePage,
   outcome,
   prependPage,
@@ -67,11 +68,28 @@ describe("mergePage", () => {
   });
 
   it("keeps what the last read showed before the latest page", () => {
-    expect(mergePage(page([5, 6], true), page([7, 8], true))).toEqual(page([5, 6, 7, 8], true));
+    expect(mergePage(page([5, 6], true), page([6, 7], true))).toEqual(page([5, 6, 7], true));
+  });
+
+  it("starts over with a page past all that is shown: entries between may be missing", () => {
+    expect(mergePage(page([5, 6], false), page([8, 9], true))).toEqual(page([8, 9], true));
   });
 
   it("has more when nothing before the latest page was read", () => {
     expect(mergePage(page([7, 8], false), page([7, 8, 9], true))).toEqual(page([7, 8, 9], true));
+  });
+});
+
+describe("mergeEntries", () => {
+  it("replaces the changed entries, adds the new ones in order, and keeps the rest", () => {
+    const shown = { entries: [entry(1, "message"), entry(4, "commands")], more: true };
+    const merged = mergeEntries(shown, [entry(6, "reply"), entry(4, "commands", { ok: true })]);
+    expect(merged.entries.map((each) => [each.id, each.ok])).toEqual([
+      [1, null],
+      [4, true],
+      [6, null],
+    ]);
+    expect(merged.more).toBe(true);
   });
 });
 

@@ -428,3 +428,49 @@ describe("AgentdClient.agentEvents", () => {
     expect(sent).toEqual([]);
   });
 });
+
+describe("AgentdClient.chat", () => {
+  const frame = (event: string, data: unknown) =>
+    `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+
+  it("passes on the chat's record and checklists, and opens a dropped stream again", async () => {
+    const chat_id = "fix-login-3f2a";
+    const first = { chat_id, entries: [{ id: 7 }], more: false };
+    const changed = { chat_id, entries: [{ id: 7, ok: true }] };
+    const lists = { chat_id, checklists: [] };
+    const answers = [
+      () =>
+        stream([
+          'id: d1\nevent: state\ndata: {"n":1}\n\n',
+          frame("record", { ...first, chat_id: "other-0000" }),
+          "event: record\ndata: {bad\n\n",
+          "event: record\ndata: null\n\n",
+          frame("checklists", lists),
+          frame("record", first),
+          frame("record", changed),
+        ]),
+      () => stream([frame("record", first)], true),
+    ];
+    const { deps, sent, sleeps } = fakeDeps(() => answers[sent.length - 1]());
+    const pushes: unknown[] = [];
+    const stop = new AgentdClient(deps, BASE).chat(chat_id, (push) => pushes.push(push));
+    await expect.poll(() => pushes.length).toBe(4);
+    stop();
+
+    expect(pushes).toEqual([
+      { event: "checklists", data: lists },
+      { event: "record", data: first },
+      { event: "record", data: changed },
+      { event: "record", data: first },
+    ]);
+    const url = `${BASE}/api/live?chat=fix-login-3f2a`;
+    expect(sent.map((s) => s.url)).toEqual([url, url]);
+    expect(sleeps).toEqual([2000]);
+  });
+
+  it("refuses an id that is not a chat's", () => {
+    const { deps, sent } = fakeDeps(() => stream([], true));
+    expect(() => new AgentdClient(deps, BASE).chat("../state", () => {})).toThrow("not a chat id");
+    expect(sent).toEqual([]);
+  });
+});

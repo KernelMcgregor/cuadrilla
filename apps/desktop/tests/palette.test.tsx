@@ -94,6 +94,7 @@ beforeEach(() => {
     layout: { load: async () => DEFAULT_LAYOUT, save: async () => {} },
     agentd: {
       watchEvents: () => () => {},
+      watchChat: () => () => {},
       call: call as unknown as typeof window.openfleet.agentd.call,
       current: async () => live([agent("lead-1a2b"), agent("lead-3c4d")]),
       onState: () => () => {},

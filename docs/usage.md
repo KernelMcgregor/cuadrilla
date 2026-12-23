@@ -901,7 +901,10 @@ convenient from scripts:
   ([which programs keep a list](providers.md#checklists)).
 - `GET /api/live?chat=<chat id>` pushes the same as server-sent events: next to the state,
   `event: checklists` with `{"chat_id", "checklists"}`, once when the stream opens and then on
-  each change.
+  each change; and `event: record`, first with the record's latest 200 entries,
+  `{"chat_id", "entries", "more"}`, then with only the entries that are new or changed since,
+  `{"chat_id", "entries"}`: one with an `id` you have replaces it. A stream opened again starts
+  with the latest 200 again.
 - `POST /api/projects/<name>/chats/<chat id>/rename` with `{"title": "..."}` (at most 200
   characters); the reply has the `chat`.
 - `POST /api/projects/<name>/chats/<chat id>/archive` with `{}`: refused while a turn of the

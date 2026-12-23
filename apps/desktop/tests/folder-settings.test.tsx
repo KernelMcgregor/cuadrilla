@@ -73,6 +73,7 @@ function setup(state: LiveState) {
         return () => {};
       },
       watchEvents: () => () => {},
+      watchChat: () => () => {},
     },
   } as typeof window.openfleet;
   render(<FolderSettings />);

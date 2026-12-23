@@ -97,6 +97,7 @@ beforeEach(() => {
     layout: { load: async () => null, save: async () => {} },
     agentd: {
       watchEvents: () => () => {},
+      watchChat: () => () => {},
       call: call as unknown as typeof window.openfleet.agentd.call,
       // Three chats: one with plans, one with a plan of its worker's, one without.
       current: async () =>

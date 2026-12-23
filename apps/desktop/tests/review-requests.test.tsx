@@ -58,6 +58,7 @@ beforeEach(() => {
       call: vi.fn(async () => ({})),
       current: async () => state,
       watchEvents: () => () => {},
+      watchChat: () => () => {},
       onState: () => () => {},
     },
     terminal: fakeTerminal().api,

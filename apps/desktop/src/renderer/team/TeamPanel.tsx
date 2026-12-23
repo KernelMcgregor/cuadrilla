@@ -4,8 +4,8 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { FOLLOW_MS } from "../chat/ChatPanel";
 import { clock } from "../chat/Lines";
+import { FOLLOW_MS } from "../chats/api";
 import { Badge } from "../design/Badge";
 import { Button } from "../design/Button";
 import { useDraft } from "../layout/drafts";

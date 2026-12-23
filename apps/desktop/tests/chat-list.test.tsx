@@ -200,6 +200,7 @@ describe("ChatList", () => {
         current: async () => live(AGENTS, { decisions: DECISIONS }),
         onState: () => () => {},
         watchEvents: () => () => {},
+        watchChat: () => () => {},
       },
       terminal: fakeTerminal().api,
       git: noGit(),

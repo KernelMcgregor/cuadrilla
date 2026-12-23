@@ -18,7 +18,7 @@ import { ChangesPanel } from "../src/renderer/changes/ChangesPanel";
 import { openChange } from "../src/renderer/changes/selection";
 import { splitRows } from "../src/renderer/design/DiffTable";
 import type { DiffLine } from "../src/main/diff";
-import { FOLLOW_MS } from "../src/renderer/chat/ChatPanel";
+import { FOLLOW_MS } from "../src/renderer/chats/api";
 import type { ListedChat } from "../src/renderer/chats/list";
 import { openChat, OpenChatContext, type OpenChat } from "../src/renderer/chats/open";
 import type { LiveState } from "../src/renderer/tasks/state";

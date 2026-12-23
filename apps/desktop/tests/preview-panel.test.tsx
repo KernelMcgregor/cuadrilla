@@ -80,6 +80,7 @@ beforeEach(() => {
       current: async () => current,
       onState: () => () => {},
       watchEvents: () => () => {},
+      watchChat: () => () => {},
     },
     terminal: fakeTerminal().api,
     git: noGit(),
