@@ -22,7 +22,7 @@ from home_guard import (  # noqa: F401  (no test reaches a real home: its hooks 
 )
 
 from agentd import chat_ports, config, desktop, providers, workflows
-from agentd.core import availability, views
+from agentd.core import availability, dispatch, views
 from agentd.providers import agy, claude, codex, cursor, gemini, grok, locate, opencode
 from agentd.service import Orchestrator
 
@@ -45,6 +45,14 @@ def isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("ORCH_TURN_HOME", raising=False)
     monkeypatch.delenv("ORCH_DESKTOP_NOTIFICATIONS", raising=False)
     monkeypatch.setenv("ORCH_NOTIFY_DELAY", "0")  # notifications start without the delay
+
+
+@pytest.fixture(autouse=True)
+def own_first_run_notes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No first-run note of an earlier test: they are kept per process, by agent id, until the
+    agent's first run. A test whose agent never runs leaves its note, and an agent of a later
+    test, in a store of its own, can draw the same id (four hex digits) and tell it (#521)."""
+    monkeypatch.setattr(dispatch, "_first_run_notes", {})
 
 
 @pytest.fixture(autouse=True)
