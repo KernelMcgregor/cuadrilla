@@ -238,6 +238,10 @@ test("every screen passes axe in both themes and shows the focus", async () => {
     const workflows = await view("Workflows");
     await workflows.getByRole("button", { name: /default/ }).first().click({ timeout: 15_000 });
     await check("Workflows");
+    await workflows.getByRole("button", { name: "Visual", exact: true }).click();
+    await workflows.getByRole("button", { name: "+ Agent", exact: true }).click();
+    await expect(workflows.getByRole("complementary", { name: "Inspector" })).toBeVisible();
+    await check("Workflows: Visual");
 
     await view("Usage");
     await check("Usage");

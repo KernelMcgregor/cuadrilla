@@ -40,6 +40,7 @@ from .core import (
     lifecycle,
     memories,
     reads,
+    run_view,
     skill_list,
     steps,
     takeover,
@@ -797,6 +798,8 @@ class Orchestrator:
     search_chats = chats.search_chats
     chat_record = chats.chat_record
     chat_checklists = chats.chat_checklists
+    chat_run = run_view.chat_run
+    workflow_runs = run_view.workflow_runs
     start_chat = chats.start_chat
     rename_chat = chats.rename_chat
     archive_chat = chats.archive_chat

@@ -17,10 +17,22 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
   chat, run the same files as one team, as before
   ([workflows.md](docs/workflows.md#built-in-workflows)).
 
+- The desktop app edits a workflow on a canvas. The Workflows panel's new Visual view shows its
+  steps, sub-agents, loops and branches. A palette adds agent steps, gates, loops, parallel
+  steps, branches and the end, and an inspector edits the selected block's fields. Wiring the
+  format can't hold is refused as you draw. Every edit is written into the YAML with the file's
+  comments kept, and the service checks it as you edit
+  ([the Workflows panel](apps/desktop/README.md#the-workflows-panel)).
+
 - The desktop app's Workflows view opens on a library: a card for each workflow with its steps,
   where it comes from (built in, this repo or yours), how many chats used it and how many run it
   now; filters by source, the chats running a workflow now with their step, and Duplicate and
   Import YAML ([the Workflows panel](apps/desktop/README.md#the-workflows-panel)).
+
+- In the app, a chat that runs a workflow with steps shows them in a strip over the conversation
+  and in the Progress panel, the current one marked. Under the editor of a workflow, the Workflows
+  view lists the project's runs of it, each step with its agent, time, cost and result
+  ([workflows.md](docs/workflows.md#watching-a-run)).
 
 - A workflow's end can merge the chat's branch into its base without you, when the project
   allows it with `allow_merge: true` in `.agents/config.yaml` on its default branch, and never
