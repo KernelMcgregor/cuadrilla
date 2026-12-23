@@ -96,6 +96,19 @@ def title_of(message: str) -> str:
     return cut.rstrip(" ,.;:") + "…"
 
 
+def leads(store: Store, agents: list[Agent]) -> list[Agent]:
+    """The leads of the chats among a project's agents (archived ones included), in their
+    order: a lead started for one task, below no other agent of the project."""
+    ids = {agent.id for agent in agents}
+    return [
+        agent
+        for agent in agents
+        if agent.parent_id not in ids
+        and task_workflow.leads_task(agent)
+        and task_workflow.is_lead(store, agent)
+    ]
+
+
 class _Reader:
     """A project's agents and what tells their chats' state, each read once for a listing."""
 
@@ -120,14 +133,7 @@ class _Reader:
         self._planned: dict[str, bool] = {}
 
     def chats(self) -> list[Agent]:
-        ids = {agent.id for agent in self.agents}
-        return [
-            agent
-            for agent in self.agents
-            if agent.parent_id not in ids
-            and task_workflow.leads_task(agent)
-            and task_workflow.is_lead(self.store, agent)
-        ]
+        return leads(self.store, self.agents)
 
     def team(self, lead: Agent) -> list[Agent]:
         """Every agent below the lead, in the order they were started."""

@@ -17,11 +17,29 @@ export interface WorkflowRow {
   data: Record<string, unknown>;
 }
 
+/** A chat of the project whose workflow run has not ended. */
+export interface RunningChat {
+  chat: string;
+  title: string;
+  workflow: string;
+  /** The step it is on, `end` at the end; null before its first. */
+  step: string | null;
+  /** `2 of 3`, of the steps that do work. */
+  place: string | null;
+  /** The step waits on you. */
+  waiting: boolean;
+}
+
 export interface WorkflowList {
   workflows: WorkflowRow[];
   problems: { file: string; reason: string }[];
   /** Where a save may go: `user`, and `repo` with a project. */
   targets: Target[];
+  /** The project's chats by workflow name; older agentd and no project: none. */
+  uses: Record<string, number>;
+  running: RunningChat[];
+  /** The repo's default workflow (`.agents/config.yaml`); null: the built-in `default`. */
+  default: string | null;
 }
 
 export interface Checked {
@@ -40,6 +58,9 @@ export function asWorkflowList(raw: unknown): WorkflowList | null {
     workflows: raw.workflows as WorkflowRow[],
     problems: Array.isArray(raw.problems) ? (raw.problems as WorkflowList["problems"]) : [],
     targets: Array.isArray(raw.targets) ? (raw.targets as Target[]) : ["user"],
+    uses: isObject(raw.uses) ? (raw.uses as Record<string, number>) : {},
+    running: Array.isArray(raw.running) ? (raw.running as RunningChat[]) : [],
+    default: typeof raw.default === "string" ? raw.default : null,
   };
 }
 

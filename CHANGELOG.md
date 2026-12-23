@@ -9,6 +9,11 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
+- The desktop app's Workflows view opens on a library: a card for each workflow with its steps,
+  where it comes from (built in, this repo or yours), how many chats used it and how many run it
+  now; filters by source, the chats running a workflow now with their step, and Duplicate and
+  Import YAML ([the Workflows panel](apps/desktop/README.md#the-workflows-panel)).
+
 - In the app, a chat that runs a workflow with steps shows them in a strip over the conversation
   and in the Progress panel, the current one marked. Under the editor of a workflow, the Workflows
   view lists the project's runs of it, each step with its agent, time, cost and result
