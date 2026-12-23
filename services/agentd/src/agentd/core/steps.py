@@ -612,6 +612,19 @@ def _release(store: Store, run: WorkflowRun) -> None:
     store.set_owned_paths(run.chat_id, None)
 
 
+def stop_run(store: Store, chat_id: str) -> None:
+    """End the chat's run, when it has not ended, as stopped: nothing of it goes on."""
+    run = step_runs.latest(store, chat_id)
+    if run is None or run.status != step_runs.RUNNING:
+        return
+    if step := step_runs.current(store, run.id):
+        with store.transaction() as conn:
+            step_runs.stop(conn, step)
+    else:
+        step_runs.end_run(store, run, step_runs.STOPPED)
+    _release(store, run)
+
+
 def _enter(
     store: Store,
     run: WorkflowRun,

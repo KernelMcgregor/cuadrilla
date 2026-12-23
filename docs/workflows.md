@@ -1208,7 +1208,8 @@ The task's `finish` sets how it ends, and the lead's `## Workflow` section state
   `spawn_agent` refuses the curator role in the task. The curator also turns the day's
   memory log and the task's reports into memory candidates, which reach you as `memory` cards
   ([agents.md](agents.md#the-curators-memory-candidates)). After you merge the pull request, the
-  desktop app's **Clean up the task** removes the task's agents, worktrees and branches.
+  desktop app's **Clean up the task** removes the lead's agents and the task's worktrees and
+  branches, and archives the chat.
 
 The commit guard is a guide rail: a commit made without naming `git commit` in the command
 (a script, an alias) gets past it. Like owned paths, it needs Claude Code's hooks: with hooks

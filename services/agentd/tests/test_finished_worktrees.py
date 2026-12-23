@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from agentd import chat_state, config, git, step_runs
-from agentd.core import chats, launcher, worktrees
+from agentd import chat_state, config, decisions, git, step_runs, workflows
+from agentd.core import chats, launcher, memories, worktrees
 from agentd.models import Agent, RunStatus
 from agentd.service import Orchestrator, OrchestratorError
 
@@ -351,3 +351,105 @@ def test_nothing_is_written_through_a_link(tmp_path: Path) -> None:
     (root / ".agents").symlink_to(outside)
 
     assert worktrees._own_folder(root, config.IDENTITY_DIR) is None
+
+
+# -- cleaning up a merged task (archive.clean_up_task) --------------------------------------
+
+
+def cleaned(orch: Orchestrator, project: str) -> tuple[str, Agent]:
+    """A chat cleaned up after its merge, and the worker it had; their turns really ran."""
+    chat = orch.start_chat(project, "Fix the login")["chat"]["id"]
+    worker, _ = orch.spawn(project, "TOUCH made.txt", parent_id=chat)
+    assert orch.wait([chat, worker.id], timeout=30)[0]
+    run_git(worker.cwd, "add", "-A")
+    run_git(worker.cwd, "commit", "-q", "-m", "made")
+    orch.clean_up_task(chat, run_git(worker.cwd, "rev-parse", "HEAD"))
+    return chat, worker
+
+
+def test_a_cleaned_up_chat_keeps_its_record_and_is_found(
+    orch: Orchestrator, project: str, repo: Path
+) -> None:
+    chat, worker = cleaned(orch, project)
+
+    assert orch.store.get_agent(worker.id) is None
+    assert not Path(worker.cwd).exists() and not git.branch_exists(repo, worker.branch or "")
+    assert orch.chat_list(project) == []
+    assert [view["id"] for view in orch.chat_list(project, archived=True)] == [chat]
+    entries = orch.chat_record(project, chat)["entries"]
+    assert any(e["kind"] == "message" and e["text"] == "Fix the login" for e in entries)
+    assert any(e["agent_id"] == worker.id and e["kind"] == "reply" for e in entries)
+    assert entries[-1]["text"].startswith("Cleaned up after the merge")
+    for words in ("fix login", "TOUCH made.txt"):  # the owner's message, and the worker's task
+        (result,) = orch.search_chats(project, words)
+        assert result["chat"]["id"] == chat and result["chat"]["archived"]
+
+
+def test_a_cleaned_up_chat_is_reopened_by_a_message_and_deleted_on_its_own(
+    orch: Orchestrator, project: str
+) -> None:
+    chat, _ = cleaned(orch, project)
+
+    run = orch.send(chat, "one more thing")
+    assert orch.wait([chat], timeout=30)[0]
+
+    ended = orch.store.get_run(run.id)
+    assert ended is not None and ended.status is RunStatus.DONE, ended
+    assert [view["id"] for view in orch.chat_list(project)] == [chat]
+    orch.delete_chat(project, chat, confirm=True)
+    assert orch.search_chats(project, "login") == []
+
+
+def test_a_cleaned_up_lead_with_a_worktree_gets_a_new_one_from_the_base(
+    orch: Orchestrator, project: str, repo: Path
+) -> None:
+    lead, _ = orch.spawn(project, "TOUCH made.txt", role="lead", worktree=True)
+    assert orch.wait([lead.id], timeout=30)[0]
+    run_git(lead.cwd, "add", "-A")
+    run_git(lead.cwd, "commit", "-q", "-m", "made")
+    orch.clean_up_task(lead.id, run_git(lead.cwd, "rev-parse", "HEAD"))
+    assert not Path(lead.cwd).exists() and not git.branch_exists(repo, lead.branch or "")
+
+    run = orch.send(lead.id, "go on")
+    assert orch.wait([lead.id], timeout=30)[0]
+
+    ended = orch.store.get_run(run.id)
+    assert ended is not None and ended.status is RunStatus.DONE, ended
+    assert run_git(lead.cwd, "rev-parse", "HEAD") == run_git(repo, "rev-parse", "main")
+
+
+def test_a_cleanup_ends_what_could_wake_the_chat_and_keeps_its_memory_cards(
+    orch: Orchestrator, project: str, queued: None
+) -> None:
+    chat, worker = a_chat(orch, project)
+    question = orch.request_decision(chat, "Which one?", ["a", "b"])
+    card = decisions.record(
+        orch.store, orch.agent(chat), "Keep it?", ["yes", "no"], None, kind=memories.KIND
+    )
+    default = workflows.find("default")
+    step_runs.start(orch.store, chat, default, "Fix the login", "fake", None, None)
+
+    orch.clean_up_task(chat, run_git(worker.cwd, "rev-parse", "HEAD"))
+
+    states = {each.id: each.state for each in decisions.asked_by(orch.store, chat)}
+    assert states == {question.id: decisions.WITHDRAWN, card.id: decisions.OPEN}
+    assert step_runs.running(orch.store) == []
+    run = step_runs.latest(orch.store, chat)
+    assert run is not None and run.status == step_runs.STOPPED
+
+
+def test_a_turn_queued_during_the_cleanup_keeps_the_worktree(
+    orch: Orchestrator, project: str, queued: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lead = orch.create_agent(project, role="lead", worktree=True)
+    git.add_worktree(orch.project(project).path, lead.cwd, lead.branch or "", "main")
+    real = worktrees.lock
+
+    def message_first(wait: bool = True):
+        orch.store.add_run(lead.id, "go on")
+        return real(wait)
+
+    monkeypatch.setattr(worktrees, "lock", message_first)
+    with pytest.raises(OrchestratorError, match="has a queued or running turn"):
+        orch.clean_up_task(lead.id, run_git(lead.cwd, "rev-parse", "HEAD"))
+    assert Path(lead.cwd).is_dir() and orch.store.archived() == {}

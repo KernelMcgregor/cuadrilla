@@ -578,8 +578,9 @@ def restore_agent(orch: Orchestrator, request: Request, body: dict) -> dict[str,
 
 
 def clean_up_task(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
-    """Delete a task whose pull request was merged (`merged_head`: its head commit), with its
-    agents' worktrees and branches; refused, changing nothing, while work would be lost."""
+    """Clean up a task whose pull request was merged (`merged_head`: its head commit): its
+    team, worktrees and branches go, its lead is archived with the chat; refused, changing
+    nothing, while work would be lost."""
     return orch.clean_up_task(request.path_params["agent_id"], body.get("merged_head"))
 
 
