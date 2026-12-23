@@ -75,6 +75,8 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
       ))}
     </List>
   );
+  // The diff in one column, or the file before and after side by side.
+  const [view, setView] = useState<View>("unified");
   // The change being asked of the picked file, while it is written.
   const [asking, setAsking] = useState<string | null>(null);
   useEffect(() => setAsking(null), [path, owner]);
@@ -182,6 +184,12 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
               <code className="path">{file.path}</code>
               <Meta file={file} />
               <span className="changes-actions">
+                <Segmented<View>
+                  label="Diff view"
+                  options={VIEWS}
+                  value={view}
+                  onChange={setView}
+                />
                 <Button
                   aria-expanded={asking !== null}
                   onClick={() => setAsking((last) => (last === null ? "" : null))}
@@ -216,6 +224,7 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
               file={file}
               changes={changes}
               send={send}
+              split={view === "split"}
             />
           </>
         )}
@@ -239,6 +248,13 @@ function Summary({ changes, git }: { changes: ChangeList; git: boolean }) {
     </p>
   );
 }
+
+type View = "unified" | "split";
+
+const VIEWS = [
+  ["unified", "Unified"],
+  ["split", "Split"],
+] as const;
 
 const STATUS: Record<string, string> = { A: "added", D: "deleted", T: "type changed" };
 
@@ -291,11 +307,13 @@ function Diff({
   file,
   changes,
   send,
+  split,
 }: {
   owner: string;
   file: ChangedFile;
   changes: ChangeList;
   send: Send;
+  split: boolean;
 }) {
   const [patch, setPatch] = useState<Patch | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -339,6 +357,7 @@ function Diff({
         <DiffTable
           label={`Changes to ${file.path}`}
           lines={lines}
+          split={split}
           onPick={(line) =>
             setNote((last) =>
               last?.key === lineKey(line) ? null : { key: lineKey(line), draft: "" },

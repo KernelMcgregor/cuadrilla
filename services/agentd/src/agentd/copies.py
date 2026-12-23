@@ -735,6 +735,33 @@ def _advance(copy: Copy, since: str, done: list[_Change]) -> None:
     git.feed(copy.root, copy.env, "update-ref", BASE, _commit(copy, tree, label))
 
 
+# -- joining a copy of the copy --------------------------------------------------------------
+
+
+def join(copy: Copy, other: Copy, name: str) -> list[str]:
+    """Bring into the copy what `other`, a copy of it or of the folder, changed since it was
+    made: a three-way merge from what `other` was made of, written to the copy between two
+    snapshots. Its changes are then counted from there, so joining it again changes nothing.
+    [] once joined; else the files both changed in ways that do not join, written with both
+    sides marked, as `git merge` leaves them. `name`: whose work it is, for the snapshots."""
+    with _locked(copy), _locked(other):
+        theirs = _take(other, "Before it was joined")
+        ours = _take(copy, f"Before joining {name}")
+        quiet = ("--quiet", "--no-tags", "--no-write-fetch-head")
+        start, taken = "refs/copy/joined/base", "refs/copy/joined/taken"
+        refs = (f"+{BASE}:{start}", f"+{TAKEN}:{taken}")
+        git.feed(copy.root, copy.env, "fetch", *quiet, str(other.store / "repo.git"), *refs)
+        args = ("merge-tree", "--write-tree", "-z", "--name-only", "--no-messages")
+        found = git.feed(copy.root, copy.env, *args, f"--merge-base={start}", ours, taken)
+        tree, *conflicts = _names(found)
+        if tree != _resolve(copy, f"{ours}^{{tree}}"):
+            git.feed(copy.root, copy.env, "read-tree", "-m", "-u", ours, tree)
+            _take(copy, f"Joined {name}")
+        made = _commit(other, _resolve(other, f"{theirs}^{{tree}}"), {"label": "Joined"})
+        git.feed(other.root, other.env, "update-ref", BASE, made)
+    return sorted(set(conflicts))
+
+
 # -- Initialize Git --------------------------------------------------------------------------
 
 SECRETS = (".env", ".env.*", "!.env.example", "!.env.sample", "!.env.template")

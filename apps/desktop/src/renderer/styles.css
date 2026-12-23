@@ -3560,6 +3560,26 @@ body {
   background: var(--diff-del);
 }
 
+.diff-table[data-split] .text {
+  width: 50%;
+}
+
+.diff-table[data-split] .new {
+  border-left: 1px solid var(--line);
+}
+
+.diff-table[data-split] .line td[data-kind="add"] {
+  background: var(--diff-add);
+}
+
+.diff-table[data-split] .line td[data-kind="del"] {
+  background: var(--diff-del);
+}
+
+.diff-table[data-split] .line td[data-kind="empty"] {
+  background: var(--surface-side);
+}
+
 .diff-table .line[data-kind="hunk"] {
   color: var(--text-muted);
   background: var(--surface-side);
