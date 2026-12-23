@@ -731,23 +731,6 @@ body {
   color: var(--failed);
 }
 
-/* A modal dialog over the whole window, such as New chat. */
-.new-task {
-  display: grid;
-  gap: var(--space-4);
-}
-
-.new-task .buttons {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-4);
-}
-
-.new-task .error {
-  margin: 0;
-  color: var(--failed);
-}
-
 /* The Usage view: the periods, then the totals, the spend by day and the limit. */
 .usage-view {
   display: grid;
@@ -2976,11 +2959,6 @@ body {
 .issue-body {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-
-.new-task .from-issue {
-  margin: 0;
-  color: var(--text-muted);
 }
 
 /* The Issues view's board (issues/BoardView.tsx): your columns side by side, scrolling across. */

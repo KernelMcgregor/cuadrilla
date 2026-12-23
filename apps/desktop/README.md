@@ -529,7 +529,7 @@ was copied, or last applied to:
 
 ## Dictation
 
-The composer, New chat and the New task dialog have a microphone button
+The composer and New chat have a microphone button
 ([ADR 0009](../../docs/adr/0009-dictation.md)). Tap it to start and again to stop, or hold it
 while you talk. The words go after what the box holds and follow what you say; the box is
 read-only, and can't be sent, until the dictation ends.

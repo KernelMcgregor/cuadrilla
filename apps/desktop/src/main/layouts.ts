@@ -14,8 +14,8 @@ export class LayoutStore {
   /** Saves run one after another, so the last one called is the one kept. */
   private queue: Promise<unknown> = Promise.resolve();
 
-  /** `folder`: under <home>/desktop; other settings keep their own (issueSource.ts, and
-   *  the user's appearance in index.ts). */
+  /** `folder`: under <home>/desktop; other settings keep their own (the trackers' in
+   *  trackers.ts, and the user's appearance in index.ts). */
   constructor(
     home: string,
     folder = "layouts",
