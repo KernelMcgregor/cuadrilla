@@ -166,8 +166,8 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 - The desktop app's sidebar lists the folder's chats: Working, Waiting on you, In review and
   Done, each with one line of what is happening. A chat's menu marks it done (⌘D), moves it back
   to working, snoozes, renames, archives and deletes it; the snoozed and archived chats are at
-  the foot. A task started without a name is titled from its first line
-  ([apps/desktop](apps/desktop/README.md#the-chat-list)).
+  the foot. The tree of agents is folded under them. A task started without a name is titled from
+  its first line ([apps/desktop](apps/desktop/README.md#the-chat-list)).
 
 - Roles as files in `.agents/roles/`, in a project or in `~/.agents/roles/` for all of them: a
   name, a description, the program, model and tools, the files the role may change, and its
@@ -802,12 +802,6 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
   ([the app's README](https://github.com/KernelMcgregor/cuadrilla/blob/main/apps/desktop/README.md#keeping-up-with-the-host)).
 
 ### Changed
-
-- In the desktop app, each agent's card in the Team tab has its actions: stop, compact, archive,
-  change model, open terminal and take over. A chat with one agent has them in the Chat tab's
-  header. Agents outside any chat are listed under the chats, and open as a card with the same
-  actions. The tree of agents in the sidebar is gone
-  ([the app's README](apps/desktop/README.md#an-agents-actions)).
 
 - The desktop app works better by keyboard and with VoiceOver on every screen: the focus always
   shows, every control has a name, a dialog keeps Tab inside, and what agents are doing and the
