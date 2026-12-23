@@ -1,0 +1,163 @@
+"""The run view (docs/workflows.md#watching-a-run): a chat's workflow run and a workflow's past
+runs, as the IDE shows them, read from the step record (step_runs.py) and never written.
+
+A run's `steps` are the workflow's, as the run pinned it, each with its `state`: what its latest
+row says, or `pending` when the run has not reached it or went back to before it. Its `rows` are
+every step row, the end's and those inside parallel blocks too, in the order they started, each
+with the agent that ran it, its time, what its turns cost and its result.
+
+A step's cost is what its team's turns cost from its start up to the next step's: the chat's lead
+and every agent below it (a parallel step's agents among them), or for a step inside a parallel
+block its own agent and those below it. So a run's cost is its steps', those inside blocks not
+counted twice.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Protocol
+
+from .. import step_runs, task_workflow, workflows
+from ..models import Agent, Project
+from ..step_runs import StepRun, WorkflowRun
+from ..store import Store
+from . import access, chats
+
+PENDING = "pending"
+RUNS_PAGE = 20  # a workflow's runs, newest first
+RUNS_PAGE_MAX = 100
+
+
+class Facade(Protocol):
+    """What these functions use of the facade (they are its methods)."""
+
+    store: Store
+
+    def project(self, name: str) -> Project: ...
+
+    def chat_lead(self, project_name: str, chat_id: str) -> Agent: ...
+
+
+def chat_run(orch: Facade, project_name: str, chat_id: str) -> dict[str, Any] | None:
+    """The chat's latest workflow run with steps, as `view` gives it; None: it never ran one."""
+    lead = chats.chat_lead(orch, project_name, chat_id)
+    run = step_runs.latest(orch.store, lead.id)
+    return view(orch.store, run, lead) if run else None
+
+
+def workflow_runs(
+    orch: Facade, project_name: str, workflow: str, limit: int = RUNS_PAGE
+) -> list[dict[str, Any]]:
+    """The project's chats' runs of the workflow, newest first, at most `limit` (up to
+    RUNS_PAGE_MAX), each as `view` gives it."""
+    project = orch.project(project_name)
+    with orch.store.connection() as conn:
+        rows = conn.execute(
+            "SELECT w.* FROM workflow_runs w JOIN agents a ON a.id = w.chat_id"
+            " WHERE a.project = ? AND w.workflow = ? ORDER BY w.id DESC LIMIT ?",
+            (project.name, workflow, max(1, min(limit, RUNS_PAGE_MAX))),
+        ).fetchall()
+    found = []
+    for row in rows:
+        run = WorkflowRun.of(row)
+        lead = orch.store.get_agent(run.chat_id)
+        if lead is not None:
+            found.append(view(orch.store, run, lead))
+    return found
+
+
+def view(store: Store, run: WorkflowRun, lead: Agent) -> dict[str, Any]:
+    """{id, workflow, status, task, chat: {id, title}, created_at, ended_at, cost_usd, steps:
+    [{id, kind, state, current}], rows: [{id, step, position, block, status, outcome, result,
+    note, why, started_at, ended_at, cost_usd, agent}]}. `kind`: agent, gate, parallel or branch;
+    `current`: the run's step now (the end's row is none of `steps`); a row's `agent`: {role,
+    program, model}, null for a gate, a block or the end."""
+    rows = step_runs.steps_of(store, run.id)
+    top = [row for row in rows if row.block is None]
+    agents = store.list_agents(lead.project)
+    costs = {row.id: _cost(store, agents, lead, row, top) for row in rows}
+    now = top[-1] if top else None
+    return {
+        "id": run.id,
+        "workflow": run.workflow,
+        "status": run.status,
+        "task": run.task,
+        "chat": {"id": lead.id, "title": lead.title or lead.name},
+        "created_at": run.created_at,
+        "ended_at": run.ended_at,
+        "cost_usd": round(sum(costs[row.id] for row in top), 6),
+        "steps": [
+            {
+                "id": step["id"],
+                "kind": next((kind for kind in workflows.KINDS if kind in step), "agent"),
+                "state": _state(top, now, position),
+                "current": now is not None and now.position == position,
+            }
+            for position, step in enumerate(run.steps)
+        ],
+        "rows": [_row(store, run, row, lead, costs[row.id]) for row in rows],
+    }
+
+
+def _state(top: list[StepRun], now: StepRun | None, position: int) -> str:
+    """A step's state: its latest row's status, or pending when the run is before it."""
+    if now is None or position > now.position:
+        return PENDING
+    return next(row.status for row in reversed(top) if row.position == position)
+
+
+def _cost(
+    store: Store, agents: list[Agent], lead: Agent, row: StepRun, top: list[StepRun]
+) -> float:
+    """What the row's team spent from its start to the next step's start (or now)."""
+    if row.block is None:
+        team = [lead.id, *access.descendants(agents, lead.id)]
+        later = [each.since_run for each in top if each.id > row.id]
+        until = later[0] if later else None
+    else:
+        if row.agent_id is None:
+            return 0.0
+        team = [row.agent_id, *access.descendants(agents, row.agent_id)]
+        until = None
+    marks = ", ".join("?" * len(team))
+    bound = "" if until is None else " AND id <= ?"
+    with store.connection() as conn:
+        found = conn.execute(
+            f"SELECT COALESCE(SUM(cost_usd), 0) FROM runs WHERE agent_id IN ({marks})"
+            f" AND id > ?{bound}",
+            (*team, row.since_run, *(() if until is None else (until,))),
+        ).fetchone()
+    return round(float(found[0]), 6)
+
+
+def _row(store: Store, run: WorkflowRun, row: StepRun, lead: Agent, cost: float) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "step": row.step,
+        "position": row.position,
+        "block": row.block,
+        "status": row.status,
+        "outcome": row.outcome,
+        "result": row.result,
+        "note": row.note,
+        "why": row.why,
+        "started_at": row.started_at,
+        "ended_at": row.ended_at,
+        "cost_usd": cost,
+        "agent": _agent(store, run, row, lead),
+    }
+
+
+def _agent(store: Store, run: WorkflowRun, row: StepRun, lead: Agent) -> dict[str, Any] | None:
+    """Who ran the row: the step's role, and the program and model it ran on. A step that runs
+    now is on its agent's; one that ended, on the program its session was of, and the model the
+    workflow set (null: the program's or the role's)."""
+    definition = run.definition_of(row).get("agent")
+    if not isinstance(definition, dict):
+        return None
+    role = definition.get("role") or (task_workflow.BASE_ROLE if row.block else workflows.LEAD)
+    who = store.get_agent(row.agent_id) if row.block is not None and row.agent_id else lead
+    if row.status in (step_runs.RUNNING, step_runs.WAITING) and who is not None:
+        return {"role": role, "program": who.provider, "model": who.model}
+    program = (row.session or "").partition(":")[0] or definition.get("program") or run.provider
+    model = definition.get("model") or (run.model if program == run.provider else None)
+    return {"role": role, "program": program, "model": model}

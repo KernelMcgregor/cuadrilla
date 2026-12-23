@@ -1,6 +1,7 @@
 // The Workflows panel: the library of the workflows the lookup finds (a project's, the user's and
 // the built-in ones; WorkflowsLibrary), and an editor with a form generated from the workflow JSON
-// Schema and a raw YAML view, for a workflow, a duplicate of one, an imported file or a new one.
+// Schema and a raw YAML view, for a workflow, a duplicate of one, an imported file or a new one; under a workflow's
+// editor, its runs in the project.
 // agentd converts between the two and checks the workflow (`/api/workflows/check`) when the
 // view changes, on Check and before a save; the save goes to the repo's or the user's folder.
 
@@ -9,6 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../design/Button";
 import { Segmented } from "../design/Segmented";
 import { useLiveState } from "../tasks/useLiveState";
+import { RunHistory } from "./RunHistory";
 import { SchemaForm, type FieldError } from "./SchemaForm";
 import type { Schema } from "./schema";
 import { copyName } from "./library";
@@ -384,6 +386,9 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
             </Button>
             {notice !== null && <span className="notice">{notice}</span>}
           </footer>
+          {draft.original && project !== "" && (
+            <RunHistory project={project} workflow={draft.original.name} state={state} />
+          )}
         </section>
       )}
     </div>

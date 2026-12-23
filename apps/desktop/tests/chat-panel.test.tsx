@@ -19,6 +19,7 @@ import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
 import { entry, ran, said } from "./fixtures/record";
 import { noRelease } from "./fixtures/release";
+import { workflowRun } from "./fixtures/run";
 import { fakeTerminal } from "./fixtures/terminal";
 
 const RUNNING: ServiceStatus = {
@@ -103,10 +104,13 @@ const STATE = live([
 
 let call: ReturnType<typeof vi.fn>;
 let record: { entries: RecordEntry[]; more: boolean };
+/** The chat's run view; undefined: an older agentd, which has no such route. */
+let steps: unknown;
 let pushState: (state: unknown) => void;
 
 beforeEach(() => {
   record = { entries: structuredClone(RECORD), more: false };
+  steps = undefined;
   call = vi.fn(async (method: string, path: string) => {
     if (method === "POST") return {};
     if (path === "/api/projects/my-app/chats") {
@@ -117,6 +121,7 @@ beforeEach(() => {
     if (path.startsWith("/api/projects/my-app/chats?")) return { chats: [] };
     if (path === `${CHAT}/record`) return structuredClone(record);
     if (path === `${CHAT}/checklists`) return { checklists: structuredClone(CHECKLISTS) };
+    if (path === `${CHAT}/steps` && steps !== undefined) return structuredClone(steps);
     throw new Error(`no reply for ${path}`);
   });
   window.openfleet = {
@@ -446,5 +451,71 @@ describe("ChatPanel", () => {
     selectAgent("loose-0e0e");
     render(<ChatPanel />);
     expect(await screen.findByText("This agent is in no chat.")).toBeTruthy();
+  });
+});
+
+describe("the chat's workflow steps", () => {
+  const stepsOf = (list: HTMLElement) =>
+    within(list)
+      .getAllByRole("listitem")
+      .map((li) => [li.querySelector(".name")?.textContent, li.dataset.state, li.getAttribute("aria-current")]);
+
+  it("shows where the chat is in its workflow, over the conversation and in Progress", async () => {
+    steps = { run: workflowRun() };
+    await open();
+    const [strip, panel] = await screen.findAllByRole("list", { name: "Steps of three" });
+    expect(strip.closest(".step-strip")).toBeTruthy();
+    expect(stepsOf(strip)).toEqual([
+      ["spec", "done", null],
+      ["build", "done", null],
+      ["review", "waiting", "step"],
+    ]);
+    expect(strip.closest(".step-strip")?.textContent).toContain("3 of 3");
+    // A screen reader hears each step's state too.
+    expect(within(strip).getByText(": waiting on you")).toBeTruthy();
+
+    const progress = screen.getByRole("complementary", { name: "Progress" });
+    expect(progress.contains(panel)).toBe(true);
+    expect(progress.textContent).toContain("Workflow three");
+    expect(within(panel).getByRole("listitem", { current: "step" }).textContent).toBe(
+      "reviewgatewaiting on you",
+    );
+  });
+
+  it("says when the run ended", async () => {
+    const run = workflowRun({ status: "stopped" });
+    run.steps = run.steps.map((step) => ({ ...step, current: false }));
+    steps = { run };
+    await open();
+    const [strip] = await screen.findAllByRole("list", { name: "Steps of three" });
+    expect(strip.closest(".step-strip")?.textContent).toContain("3 steps, stopped");
+  });
+
+  it("shows no steps for a chat without a run, or from an agentd without the run view", async () => {
+    steps = { run: null };
+    await open();
+    expect(screen.queryByRole("list", { name: /^Steps of/ })).toBeNull();
+    expect(screen.getByRole("complementary", { name: "Progress" }).textContent).toContain(
+      "Workflow default",
+    );
+    cleanup();
+    steps = undefined; // the route fails: the conversation still shows
+    await open();
+    expect(screen.queryByRole("list", { name: /^Steps of/ })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("reads the steps again with each live state", async () => {
+    steps = { run: workflowRun() };
+    await open();
+    await screen.findAllByRole("list", { name: "Steps of three" });
+    const run = workflowRun();
+    run.steps[2] = { ...run.steps[2], state: "done" };
+    steps = { run };
+    act(() => pushState(structuredClone(STATE)));
+    await waitFor(() => {
+      const [strip] = screen.getAllByRole("list", { name: "Steps of three" });
+      expect(within(strip).getByRole("listitem", { current: "step" }).dataset.state).toBe("done");
+    });
   });
 });

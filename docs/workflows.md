@@ -593,8 +593,8 @@ folder out of the chat's commits. The turns the runner queues itself (a step's s
 first, a retry, a second ask) show in the chat as cuadrilla's, not as yours.
 
 A message you send during a run goes to the current step's lead. At a gate or during parallel
-steps the lead has no step: it answers you, and the next step starts once its turn has ended. The
-chat's view of its steps and the list of a workflow's past runs come with #419.
+steps the lead has no step: it answers you, and the next step starts once its turn has ended.
+How to follow a run is in [Watching a run](#watching-a-run).
 
 #### Sub-agents
 
@@ -697,6 +697,29 @@ When it starts, so that no run stops half-way:
 - `fresh_context: false` in a loop with parallel steps, whose agents are new in each round;
 - an end with rules, or one that opens a pull request, without `team: {worktrees: shared}`: it
   delivers the chat's one worktree.
+
+#### Watching a run
+
+In the app, a chat that runs a workflow with steps shows them in a strip over the conversation,
+the current one marked, with where the run is (`2 of 4`) or how it ended. The Progress panel lists
+the same steps with each one's state (done, running, waiting on you, stopped, to come), above the
+agents' cards. A step the run went back before, after a loop's round or a gate's Send back, is
+"to come" again.
+
+The Workflows view lists, under the editor, the project's runs of the open workflow, newest first.
+Each run shows its chat, its status, when it started, how long it took and what it cost. It also
+has a row for every step it ran: a step run again (a loop's next round, a Send back, a Retry of a
+parallel block) gets a row per round, and the steps of a parallel block show under it. A row shows
+the agent (role, program and model), the time, the cost and the result.
+
+A step's cost is what its team's turns cost, from its start to the next step's: the chat's lead
+and every agent below it, or for a step of a parallel block its own agent and those below it. The
+run's cost adds up its steps', without counting those of a block twice. The model of a finished
+step is the one the workflow or the chat set; one that only its role file sets is not shown.
+
+The service gives the same as JSON: `GET /api/projects/<project>/chats/<chat>/steps` for a chat's
+latest run (`{run}`, `null` without one), and `GET /api/projects/<project>/workflows/<name>/runs`
+for a workflow's runs (`{runs}`, the latest 20, or `?limit=` up to 100).
 
 ### Files without steps
 

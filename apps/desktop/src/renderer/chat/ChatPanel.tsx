@@ -20,8 +20,10 @@ import { Composer } from "../session/Composer";
 import { onSelectAgent, selectAgent, selectedAgent } from "../session/selection";
 import type { AgentView, LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
+import { asChatRun, type WorkflowRun } from "../workflows/runs";
 import { LineItem } from "./Lines";
 import { Progress } from "./Progress";
+import { StepStrip } from "./StepStrip";
 import {
   agentsOf,
   asChecklists,
@@ -158,6 +160,7 @@ function Conversation({
 }) {
   const [record, setRecord] = useState<Page | null>(null);
   const [checklists, setChecklists] = useState<Checklist[]>([]);
+  const [run, setRun] = useState<WorkflowRun | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showing, setShowing] = useState<string | null>(showingFirst);
   const [stopping, setStopping] = useState(false);
@@ -172,14 +175,17 @@ function Conversation({
     // Only the last read counts: an earlier one may answer after it.
     const ticket = ++latest.current;
     try {
-      const [page, lists] = await Promise.all([
+      const [page, lists, steps] = await Promise.all([
         window.openfleet.agentd.call("GET", `${base}/record`).then(asRecord),
         window.openfleet.agentd.call("GET", `${base}/checklists`).then(asChecklists),
+        // An older agentd has no run view: the chat shows without its steps.
+        window.openfleet.agentd.call("GET", `${base}/steps`).then(asChatRun, () => null),
       ]);
       if (ticket !== latest.current) return;
       if (page === null) throw new Error("agentd sent no record");
       setRecord((shown) => mergePage(shown, page));
       setChecklists(lists ?? []);
+      setRun(steps);
       setError(null);
     } catch (failure) {
       if (ticket === latest.current) setError(message(failure));
@@ -286,6 +292,7 @@ function Conversation({
             </select>
           </label>
         </header>
+        {run && run.steps.length > 0 && <StepStrip run={run} />}
         {error !== null && (
           <p className="error" role="alert">
             {error}
@@ -359,7 +366,7 @@ function Conversation({
           }}
         />
       </div>
-      <Progress chat={chat} checklists={checklists} agents={byId} />
+      <Progress chat={chat} checklists={checklists} agents={byId} run={run} />
     </div>
   );
 }
