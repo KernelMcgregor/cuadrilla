@@ -475,6 +475,12 @@ async function main(): Promise<void> {
       return { ok: false, error: "git:sync needs fetch, pull or push" };
     return source.sync(folder.path, action as SyncAction);
   });
+  ipcMain.handle("git:addRemote", async (event, url: unknown): Promise<SyncResult> => {
+    const folder = folderOf(event.sender);
+    if (folder === null) return { ok: false, error: "This window has no folder." };
+    if (!isText(url)) return { ok: false, error: "Give the remote's URL." };
+    return source.addRemote(folder.path, url);
+  });
   // Its open pull requests, from the host of its origin remote; a failure is part of the answer.
   // The host: the user's sign-in, or recorded responses in an end-to-end run.
   const forge = recordedForge(process.env) ?? cliForge;

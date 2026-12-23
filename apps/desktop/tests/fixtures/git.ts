@@ -8,6 +8,7 @@ export function noGit(): OpenfleetApi["git"] {
     head: async () => null,
     source: async () => null,
     sync: async () => ({ ok: false, error: "no git" }),
+    addRemote: async () => ({ ok: false, error: "no git" }),
     pulls: async () => ({ ok: false, error: "no pull requests" }),
     issueSource: async () => ({ kind: "host" }),
     setIssueSource: async () => {},
