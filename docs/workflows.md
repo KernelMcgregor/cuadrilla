@@ -736,6 +736,26 @@ The service gives the same as JSON: `GET /api/projects/<project>/chats/<chat>/st
 latest run (`{run}`, `null` without one), and `GET /api/projects/<project>/workflows/<name>/runs`
 for a workflow's runs (`{runs}`, the latest 20, or `?limit=` up to 100).
 
+#### Trying a workflow on an issue
+
+Try on an issue, under the editor in the Workflows view, runs the open workflow on one of the
+folder's open issues before you trust it. It starts a chat titled `Trial: …` whose first message
+is the issue, as a chat started from the issue would get it. The chat runs the saved file, so Try
+waits until your changes are saved, and only a workflow with steps can be tried.
+
+A trial runs as any chat does, in worktrees of its own on `orch/` branches, until its end. There it
+checks the end's rules as usual. A merge or a pull request is then not carried out: the chat says
+what a run would have done (`would have merged orch/… into main`), and nothing is merged, pushed
+or opened. A report or `none` ends as usual. When a rule fails, the trial waits on you as any run
+does. Its agents can't change an issue's status, and the issue is not linked to the chat, so the
+Issues view and the tracker are left as they are.
+
+The trial's run shows in the run history with a `trial` mark, its end's row saying what it would
+have done. Delete the chat to remove its worktrees and branches.
+
+The service takes `"trial": true` with `workflow` on `POST /api/projects/<project>/chats`; the run
+views give each run's `trial`.
+
 ### Files without steps
 
 A file without `steps` is one agent step that runs as described in the rest of this page: its
