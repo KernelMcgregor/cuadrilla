@@ -553,21 +553,24 @@ long as it runs:
 | `roles_and_own` | those, and agents it makes itself |
 | `own` | only agents it makes itself |
 
-- **`max_at_once`** counts the chat's agents with a turn queued or running. An idle agent that is
-  given more work counts again. Left out, `team.max_subagents` holds.
+- **`max_at_once`** counts the chat's agents with a turn queued or running. An idle agent that
+  `send_message` gives more work counts again; one woken to answer a team message does not wait
+  for a place. Left out, `team.max_subagents` holds.
 - **`worktrees: shared`**: the agents work in the chat's one worktree, the first one that an agent
   of the chat made. **`separate`**: each has a worktree and branch of its own. When `team` shares
   one, they start from its last commit, and the step's lead merges the branches it keeps into it,
   because the next steps see only that one. Before there is one, the first agent's becomes it.
-  Left out, `team.worktrees` holds.
+  Left out, `team.worktrees` holds. This is where agents work by default: the lead may still name
+  another agent's worktree, for a review say.
 - A role in `roles` is a [saved role](#roles) or one of the workflow's `roles`. It may not lead:
   such an agent would start agents that the step does not name.
 
 **An agent the lead makes** gets instructions that the lead writes with the `make_agent` tool,
 which only the lead of such a step has. They are kept in the chat, as a line that names the agent.
 The agent has what the lead has when it makes it, never more: its program, its tools and the rest
-of its loadout, its owned paths and its permission. It has none of the capabilities the lead lacks,
-and it starts no agents. So for agents that write files, give the step a role or `tools` that can:
+of its loadout, its owned paths and its permission. It has none of the capabilities the lead or the
+`worker` role lacks, and it starts no agents. A later step's lead, whose access may be less, cannot
+give it work. So for agents that write files, give the step a role or `tools` that can:
 the built-in `lead` role, which a step without a `role` takes, has no `Edit` or `Write`. This
 stops accidents; it is no sandbox. A model for it comes from the workflow's `worker` role, unless
 the lead names one.

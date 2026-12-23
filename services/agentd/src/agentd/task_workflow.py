@@ -11,6 +11,7 @@ skills. A role file that is already there is kept: an edit to it sticks.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -721,8 +722,7 @@ def check_team(
     if sub is not None:
         if why := sub.refusal(role, made):
             raise ValueError(why)
-        if sub.max_at_once is not None:
-            _check_room(store, lead, sub)
+        check_room(store, lead)
     workflow = of_lead(store, lead, project_path)
     name = workflow.name
     team = workflow.team
@@ -751,36 +751,54 @@ def check_team(
         )
 
 
-def _check_room(
-    store: Store, lead: Agent, sub: step_team.SubAgents, starting: str | None = None
-) -> None:
-    """Refuse one more running agent past the step's `max_at_once`; `starting`: the agent that
-    would run, when it is there already."""
+STARTING_SECONDS = 60  # a new agent's first turn is queued well within this
+
+
+def check_room(store: Store, parent: Agent, starting: str | None = None) -> None:
+    """In a step with `max_at_once`, refuse one more running agent past it; `starting`: the agent
+    that would run, when it is there already. A new agent counts before its first turn is queued,
+    so with the write lock held (Store.transaction) no other call can take the same place.
+    Raises ValueError."""
+    lead = lead_of(store, parent) if parent.project else None
+    sub = step_team.current(store, lead.id) if lead else None
+    if lead is None or sub is None or sub.max_at_once is None:
+        return
     running = sorted(
         agent.id
         for agent in members(store, lead)
-        if agent.id != starting and store.active_runs(agent.id)
+        if agent.id != starting and (store.active_runs(agent.id) or _starting(store, agent))
     )
-    if sub.max_at_once is not None and len(running) >= sub.max_at_once:
+    if len(running) >= sub.max_at_once:
         raise ValueError(
             f"the step '{sub.step}' runs at most {sub.max_at_once} agents at once, and"
             f" {len(running)} are running ({', '.join(running)}): wait for one to finish"
         )
 
 
+def _starting(store: Store, agent: Agent) -> bool:
+    age = datetime.now(UTC) - datetime.fromisoformat(agent.created_at)
+    return age.total_seconds() < STARTING_SECONDS and not store.runs_of(agent.id)
+
+
 def check_message(store: Store, sender: Agent, agent: Agent) -> None:
-    """Refuse a message by which the lead of a step with `sub_agents` would set an idle agent to
-    work that the step may not start, or one too many at once. A new agent was checked when it
-    was created (check_team), and one with a turn already only gets another. Raises
-    ValueError."""
+    """Refuse a message by which a lead would set an idle agent of its task to work that its step
+    may not start (step_team.py), or one too many at once. An agent that another step's lead made
+    has what that lead had, so no other step uses it. A new agent was checked when it was created
+    (check_team), and one with a turn already only gets another. Raises ValueError."""
     sub = step_team.current(store, sender.id)
-    if sub is None or agent not in members(store, sender) or store.active_runs(agent.id):
+    made = agent.role.startswith(roles.MADE)
+    if (sub is None and not made) or agent not in members(store, sender):
         return
-    if not store.snapshot(agent.id)[0]:
+    if store.active_runs(agent.id) or not store.runs_of(agent.id):
         return
-    if why := sub.refusal(agent.role, agent.role.startswith(roles.MADE)):
+    if made and (sub is None or not agent.role.startswith(roles.made_name(sub.step, ""))):
+        raise ValueError(
+            f"'{agent.id}' was made by the lead of another step, with that step's access: start"
+            " another agent"
+        )
+    if sub is not None and (why := sub.refusal(agent.role, made)):
         raise ValueError(why)
-    _check_room(store, sender, sub, agent.id)
+    check_room(store, sender, agent.id)
 
 
 def members(store: Store, lead: Agent) -> list[Agent]:

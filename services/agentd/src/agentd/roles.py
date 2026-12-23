@@ -81,6 +81,11 @@ STANDARD_TOOLS = (
 )
 
 
+def made_name(step: str, agent_id: str) -> str:
+    """The role of the agent that the lead of `step` made."""
+    return f"{MADE}{step}.{agent_id}"
+
+
 @dataclass
 class Role:
     name: str

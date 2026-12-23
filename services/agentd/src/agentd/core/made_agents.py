@@ -67,18 +67,22 @@ def role_for(
 
 
 def lacking(store: Store, maker: Agent) -> dict[str, bool]:
-    """The capabilities the maker does not have, turned off for an agent it makes."""
+    """The capabilities turned off for an agent the maker makes: those it does not have itself,
+    and those the owner turned off for the `worker` role, whose place the agent takes."""
     items = capabilities.resolve(store, maker).items
-    return {item.name: False for item in items if item.state == capabilities.OFF or item.final}
+    off = {item.name for item in items if item.state == capabilities.OFF or item.final}
+    worker = capabilities.role_values(store, maker.project, task_workflow.BASE_ROLE)
+    return dict.fromkeys(off | {name for name, (on, _) in worker.items() if not on}, False)
 
 
 def add(store: Store, maker: Agent, agent: Agent, role: roles.Role) -> Agent:
     """Store the new agent with its role's file and its instructions in the chat. Raises
-    sqlite3.IntegrityError, with nothing kept, when its id was taken meanwhile."""
+    sqlite3.IntegrityError when its id was taken meanwhile, and ValueError when another agent took
+    its place in the step (task_workflow.check_room), with nothing kept."""
     lead = task_workflow.lead_of(store, maker)
     sub = step_team.current(store, lead.id) if lead else None
     assert lead is not None and sub is not None  # task_workflow.check_team let it through
-    agent = replace(agent, role=roles.MADE + agent.id)
+    agent = replace(agent, role=roles.made_name(sub.step, agent.id))
     folder = task_workflow.task_dir(lead) / "roles"
     path = folder / f"{agent.role}.md"
     folder.mkdir(parents=True, exist_ok=True)
@@ -87,6 +91,7 @@ def add(store: Store, maker: Agent, agent: Agent, role: roles.Role) -> Agent:
     note = f"Step `{sub.step}` made the agent `{agent.id}`, with these instructions:\n\n"
     try:
         with store.transaction() as conn:
+            task_workflow.check_room(store, maker)
             added = store.insert_agent(conn, agent)
             record.chat_note(conn, lead.id, note + redact(role.prompt))
     except BaseException:

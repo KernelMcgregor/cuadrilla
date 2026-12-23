@@ -5,6 +5,8 @@ step's lead makes itself may do."""
 from __future__ import annotations
 
 import subprocess
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +29,7 @@ from agentd import (
     runner,
     task_workflow,
 )
+from agentd.core import archive
 from agentd.errors import OrchestratorError
 from agentd.models import Agent, RunStatus
 from agentd.service import Orchestrator
@@ -127,7 +130,7 @@ def test_roles_and_own_starts_the_saved_roles_and_makes_agents(
 
     assert spawn(orch, role="frontend").role == "frontend"
     made = make(orch, name="schema")
-    assert made.role == f"own.{made.id}"
+    assert made.role == f"own.build.{made.id}"
     assert role_of(orch, made).prompt == WRITTEN
     with pytest.raises(Exception, match="not 'backend': frontend; or make one yourself"):
         spawn(orch, role="backend")
@@ -184,6 +187,8 @@ def test_the_next_step_has_its_own_rules(
     assert spawn(orch, role="frontend").role == "frontend"
     with pytest.raises(Exception, match="is one agent's own"):
         spawn(orch, role=made.role)
+    with pytest.raises(Exception, match="made by the lead of another step"):
+        mcp_server.send_message(made.id, "More.")
 
 
 def test_a_role_that_only_the_workflow_names_can_be_started(
@@ -268,6 +273,37 @@ def test_the_steps_limit_replaces_the_teams(
     with pytest.raises(Exception, match="at most 2 agents at once"):  # an idle one counts again
         mcp_server.send_message(first.id, "More.")
     mcp_server.send_message(second.id, "And then this.")  # it waits behind its own turn
+
+
+def test_agents_started_at_the_same_moment_keep_to_the_limit(
+    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sub = {"from": "roles_and_own", "roles": ["frontend"], "max_at_once": 2}
+    lead = begin(orch, project, monkeypatch, sub)
+    together = threading.Barrier(6)
+    checked = task_workflow.check_team
+
+    def check_team(*args: Any, **more: Any) -> None:
+        checked(*args, **more)
+        together.wait(30)  # every call has found room before any adds its agent
+
+    monkeypatch.setattr(task_workflow, "check_team", check_team)
+
+    def one(n: int) -> bool:
+        try:
+            make(orch) if n % 2 else spawn(orch, role="frontend")
+        except OrchestratorError as exc:
+            assert "at most 2 agents at once" in str(exc)
+            return False
+        return True
+
+    with ThreadPoolExecutor(6) as pool:
+        assert sum(pool.map(one, range(6))) == 2
+
+    assert len(orch.store.list_agents(project)) == 3
+    files = list((task_workflow.task_dir(orch.agent(lead)) / "roles").glob("own.*"))
+    made = [a for a in orch.store.list_agents(project) if a.role.startswith("own.")]
+    assert len(files) == len(made)  # a refused one leaves no file
 
 
 def test_an_idle_agent_the_step_may_not_start_gets_no_work(
@@ -384,6 +420,14 @@ def test_a_made_agent_lacks_the_capabilities_its_maker_lacks(
     made = make(orch)
 
     assert "chrome" not in capabilities.resolve(orch.store, made).on
+
+
+def test_a_made_agent_is_no_lead_to_the_automatic_archive(
+    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    begin(orch, project, monkeypatch, {"from": "own"})
+
+    assert not archive.is_lead(orch, make(orch))
 
 
 @pytest.mark.parametrize(

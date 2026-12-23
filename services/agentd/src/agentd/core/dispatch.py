@@ -334,8 +334,14 @@ def create_agent(
             )
             if parent and instructions is not None:
                 agent = made_agents.add(orch.store, parent, new, role_def)
+            elif parent:  # checked again where nothing can come between it and the new agent
+                with orch.store.transaction() as conn:
+                    task_workflow.check_room(orch.store, parent)
+                    agent = orch.store.insert_agent(conn, new)
             else:
                 agent = orch.store.add_agent(new)
+        except ValueError as exc:
+            raise OrchestratorError(str(exc)) from None
         except sqlite3.IntegrityError as exc:
             if "agents.id" not in str(exc):
                 raise
@@ -474,11 +480,16 @@ def send(
     """
     agent = orch.agent(agent_id)
     orch._check_notify(notify)
-    if by := orch.store.get_agent(sender) if sender else None:
-        try:
-            task_workflow.check_message(orch.store, by, agent)
-        except ValueError as exc:
-            raise OrchestratorError(str(exc)) from None
+    by = orch.store.get_agent(sender) if sender else None
+
+    def check() -> None:
+        if by is not None:
+            try:
+                task_workflow.check_message(orch.store, by, agent)
+            except ValueError as exc:
+                raise OrchestratorError(str(exc)) from None
+
+    check()  # before anything changes, and again as the run is written
     if output_schema is None and role_schema:
         project = orch.store.get_project(agent.project) if agent.project else None
         output_schema = orch.role_schema(
@@ -499,6 +510,7 @@ def send(
         notify=notify,
         cause_run=orch._cause(sender),
         typed=typed,
+        check=check if by else None,
     )
     if note := _first_run_notes.pop(agent.id, None):
         orch.store.add_event(run.id, agent.id, "info", note)

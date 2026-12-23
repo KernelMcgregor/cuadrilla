@@ -75,6 +75,8 @@ def is_lead(orch: Facade, agent: Agent) -> bool:
     """A project lead (or any role that may run sub-agents); an unreadable role counts."""
     if agent.role == LEAD_ROLE:
         return True
+    if agent.role.startswith(roles.MADE):  # its role is in its task's folder
+        return False
     project = orch.store.get_project(agent.project) if agent.project else None
     try:
         return roles.load(agent.role, project.path if project else None).lead
