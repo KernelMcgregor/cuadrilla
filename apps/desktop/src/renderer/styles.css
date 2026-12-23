@@ -1613,6 +1613,170 @@ body {
   font-size: var(--text-sm);
 }
 
+/* The library: the sources and the running chats beside the workflows' cards. */
+.workflows-library {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.workflows-side,
+.workflows-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.workflows-heading {
+  margin: var(--space-2) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.workflows-note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.workflows-running {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workflows-running li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.workflows-running-text {
+  display: grid;
+  min-width: 0;
+}
+
+.workflows-running-step {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.workflows-main > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: var(--space-4);
+}
+
+.workflows-main > header > div {
+  flex: 1 1 240px;
+}
+
+.workflows-main h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
+}
+
+.workflow-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workflow-card article {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  height: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: var(--space-5) var(--space-6);
+  background: var(--surface);
+}
+
+.workflow-card header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.workflow-card h3 {
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.workflow-card-name {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: var(--weight-strong);
+  text-align: left;
+}
+
+.workflow-card-name:hover {
+  text-decoration: underline;
+}
+
+.workflow-card-default,
+.workflow-card-uses {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.workflow-card-description {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.workflow-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--font-code);
+  font-size: var(--text-xs);
+}
+
+.workflow-steps li + li::before {
+  content: "→ ";
+  color: var(--text-muted);
+}
+
+.workflow-card footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: auto;
+}
+
+.workflow-card footer .ui-button {
+  margin-left: auto;
+}
+
+@media (max-width: 640px) {
+  .workflows-library {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .workflows .editor header {
   display: flex;
   flex-wrap: wrap;

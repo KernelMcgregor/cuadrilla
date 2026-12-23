@@ -987,9 +987,21 @@ panel reads the registry when it opens, when you pick another project, and on **
 ## The Workflows panel
 
 The Workflows panel (`src/renderer/workflows/`) edits [workflow files](../../docs/workflows.md)
-without editing them by hand. It lists the workflows the lookup finds for the project you pick
-(or with no project, yours and the built-in ones), with where each comes from, and the files
-that could not be read.
+without editing them by hand. It opens on the library: a card for each workflow the lookup finds
+for the project you pick (or with no project, yours and the built-in ones), and the files that
+could not be read.
+
+- **A card** shows the workflow's description, its steps in a line (a file without `steps` shows
+  what its gates, review and finish say), where it comes from (Built in, This repo or Mine),
+  which one is the repo's default, how many of the project's chats used it, archived ones
+  included, and how many run it now. Its name opens it in the editor.
+- **The sidebar** filters the cards by where they come from, with the counts, and lists the
+  project's chats running a workflow now, with the step each is on.
+- **Duplicate** opens a copy of a workflow under a name no workflow has (`fast-copy`), to save
+  in this repo or your folder. **Import YAML** opens a workflow file you pick in the YAML view,
+  checked, for you to save. **New workflow** starts one with only a lead.
+
+In the editor, **← All workflows** goes back to the library.
 
 - **Visual:** the workflow's steps on a canvas ([React Flow](https://reactflow.dev/)), left to
   right from New chat to the end, with each agent step's sub-agents and each parallel step's
@@ -1013,10 +1025,10 @@ that could not be read.
   the form converts through the service. YAML that doesn't parse stays in its view.
 - The service checks the workflow as it does when a task loads it. It checks half a second after
   each edit, and again on **Check** and **Save**. The first mistake shows at its field, above the
-  canvas or the YAML, and on the block it is in. **Save to**
-  picks this repo's `.agents/workflows/` or your `~/.agents/workflows/`; a workflow saves over
-  its own file there, and a new one or a copy is refused when its name is taken. A built-in
-  workflow is never written: saving it writes a copy, which then comes first in the lookup.
+  canvas or the YAML, and on the block it is in. **Save to** picks this repo's
+  `.agents/workflows/` or your `~/.agents/workflows/`; a workflow saves over its own file there,
+  and a new one or a copy is refused when its name is taken. A built-in workflow is never
+  written: saving it writes a copy, which then comes first in the lookup.
 
 Edits in the form write the file anew, so its comments go; edit in the Visual or YAML view to
 keep them.
