@@ -67,6 +67,10 @@ describe("chatBranch", () => {
     expect(chatBranch({ ...pr, sourceBranch: "-x" })).toBe("pr-7");
     expect(chatBranch({ ...pr, sourceBranch: "a..b" })).toBe("pr-7");
     expect(chatBranch({ ...pr, sourceBranch: "fix.lock" })).toBe("pr-7");
+    expect(chatBranch({ ...pr, sourceBranch: "fix.lock/login" })).toBe("pr-7");
+    expect(chatBranch({ ...pr, sourceBranch: "a/.b" })).toBe("pr-7");
+    expect(chatBranch({ ...pr, sourceBranch: ".hidden" })).toBe("pr-7");
+    expect(chatBranch({ ...pr, sourceBranch: "v1.2/fix" })).toBe("v1.2/fix");
     expect(chatBranch({ ...pr, sourceBranch: "fix login" })).toBe("pr-7");
   });
 

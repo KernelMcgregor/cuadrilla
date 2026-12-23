@@ -9,8 +9,6 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
-- Source control: a pull request opened outside the app has **Open as chat**. It fetches the
-  pull request's head into a local branch and opens New chat on that branch.
 - Overnight mode: `cuadrilla overnight on --until 07:00` lets agents act without asking until
   that time. Gates pass, plans are approved and questions get the agent's own best guess, each
   recorded as overnight mode's. Worktrees, the merge permission, protected branches, caps,

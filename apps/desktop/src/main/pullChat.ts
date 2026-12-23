@@ -23,7 +23,9 @@ export function chatBranch(pr: Pick<PullRequest, "number" | "sourceBranch" | "fr
     !pr.fromFork &&
     SAFE_BRANCH.test(own) &&
     !AGENT_BRANCH.test(own) &&
-    !/^[-/]|\/$|\.\.|\/\/|\.lock$|\.$/.test(own);
+    // git's own refusals: a component that starts with a dot or ends in .lock, `..`, `//`, and
+    // a name that starts with - or /, or ends in / or a dot.
+    !/^[-/]|(^|\/)\.|\.lock(\/|$)|\/$|\.\.|\/\/|\.$/.test(own);
   return usable ? own : `pr-${pr.number}`;
 }
 
