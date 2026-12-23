@@ -583,6 +583,16 @@ body {
   color: var(--waiting);
 }
 
+/* History: the search above the list, and an archived or snoozed chat among its results. */
+.chats .chat-search {
+  width: 100%;
+}
+
+.chats .chat-away {
+  color: var(--text-muted);
+  font-weight: var(--weight-strong);
+}
+
 /* The menu's button shows with the pointer or the focus on its row. */
 .chats .ui-list-item .ui-icon-button {
   opacity: 0;
