@@ -265,6 +265,8 @@ Every screen works by keyboard and with VoiceOver, in both themes and with any a
   in words beside it or as its title.
 - **What changes by itself** is read out politely with `Announce`: what the agents are doing, at
   most every 10 seconds, and each step of a checklist as it gets done.
+- **Tab lists** own their tabs with `aria-owns`, as close buttons stand between the tabs: in a
+  test, look for a tab in its panel or on the page, not inside the `tablist`.
 - **Focus** always shows a ring. A field without a border shows it on the box around it. Tab
   follows the screen, and a dialog keeps it inside.
 - **The branch graph's drawing** is left to the pointer; the rows beside it hold the same commits
