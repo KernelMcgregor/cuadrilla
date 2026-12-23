@@ -9,9 +9,6 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
-- The desktop app's welcome screen has **Clone repository…**, which clones a URL into a folder you
-  pick, and **New project**, which creates a folder, with Git unless you turn it off. Each then
-  opens as Open Folder does, and one line says why when it can't.
 - Overnight mode: `cuadrilla overnight on --until 07:00` lets agents act without asking until
   that time. Gates pass, plans are approved and questions get the agent's own best guess, each
   recorded as overnight mode's. Worktrees, the merge permission, protected branches, caps,
