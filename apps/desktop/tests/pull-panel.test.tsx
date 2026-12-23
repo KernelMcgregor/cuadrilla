@@ -50,6 +50,11 @@ let reply: ReturnType<
   typeof vi.fn<(agentId: string, threadId: string, body: string) => Promise<PostResult>>
 >;
 let resolve: ReturnType<typeof vi.fn<(agentId: string, threadId: string) => Promise<PostResult>>>;
+let apply: ReturnType<
+  typeof vi.fn<
+    (agentId: string, threadId: string, commentId: string, index: number) => Promise<PostResult>
+  >
+>;
 let pullsChanged: (branches: string[]) => void;
 let pushState: (state: unknown) => void;
 let readPull: ReturnType<typeof vi.fn<(agentId: string) => Promise<PullViewResult>>>;
@@ -77,6 +82,7 @@ beforeEach(() => {
   }));
   reply = vi.fn(async (): Promise<PostResult> => ({ ok: true }));
   resolve = vi.fn(async (): Promise<PostResult> => ({ ok: true }));
+  apply = vi.fn(async (): Promise<PostResult> => ({ ok: true }));
   const state: LiveState = live([LEAD, THEME]);
   // The panel and the open chat above it each listen.
   const listeners = new Set<(state: unknown) => void>();
@@ -107,6 +113,7 @@ beforeEach(() => {
       checkLog: readLog,
       reply,
       resolve,
+      applySuggestion: apply,
       onPullsChanged: (callback) => {
         pullsChanged = callback;
         return () => {};
@@ -335,6 +342,40 @@ describe("PullPanel answers on the host", () => {
     expect(suggested.querySelector("pre")?.textContent).toBe(
       'export const all = [...themes, "dark"];',
     );
+  });
+
+  it("applies a suggested change to the worktree, uncommitted", async () => {
+    render(inChat(<PullPanel />));
+    const thread = await firstThread();
+    const suggested = within(thread).getByRole("figure", { name: "Suggested change" });
+    await userEvent.click(within(suggested).getByRole("button", { name: "Apply suggestion" }));
+    const comment = recorded.files
+      .flatMap((file) => file.lines.flatMap((line) => line.threads ?? []))
+      .find((t) => t.id === THREAD)!.comments[0];
+    expect(apply).toHaveBeenCalledWith(LEAD.id, THREAD, comment.id, 0);
+    await within(thread).findByText("Applied to the worktree, not committed.");
+  });
+
+  it("says why a suggestion wasn't applied", async () => {
+    const why = "Those lines of src/theme.ts changed since the pull request's head.";
+    apply.mockResolvedValue({ ok: false, error: why });
+    render(inChat(<PullPanel />));
+    const thread = await firstThread();
+    await userEvent.click(within(thread).getByRole("button", { name: "Apply suggestion" }));
+    await within(thread).findByText(why);
+    expect(within(thread).queryByText("Applied to the worktree, not committed.")).toBeNull();
+  });
+
+  it("offers no Apply on an outdated thread", async () => {
+    const view = structuredClone(recorded);
+    for (const file of view.files) {
+      for (const line of file.lines) for (const t of line.threads ?? []) t.current = false;
+    }
+    readPull.mockResolvedValue({ ok: true, branch: BRANCH, view });
+    render(inChat(<PullPanel />));
+    const thread = await firstThread();
+    expect(within(thread).getByRole("figure", { name: "Suggested change" })).toBeTruthy();
+    expect(within(thread).queryByRole("button", { name: "Apply suggestion" })).toBeNull();
   });
 
   it("posts a reply as the user, then reads the pull request again", async () => {

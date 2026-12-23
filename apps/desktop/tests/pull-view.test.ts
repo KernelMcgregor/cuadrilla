@@ -4,11 +4,29 @@ import {
   ForgeRateLimitError,
   type ReviewThread,
 } from "@openfleet/forge";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { gitlabBots, type PullDeps } from "../src/main/forge";
 import { splitDiff } from "../src/main/diff";
-import { logTail, placeThreads, PullViewReader, taskBranch } from "../src/main/pullView";
+import {
+  logTail,
+  placeThreads,
+  PullViewReader,
+  replaceLines,
+  taskBranch,
+  taskWorktree,
+} from "../src/main/pullView";
 import { type Recorded, recorded, recordedView as view } from "./fixtures/forge";
 
 let used: Recorded | null = null;
@@ -354,6 +372,135 @@ describe("PullViewReader's replies", () => {
   });
 });
 
+describe("PullViewReader's Apply suggestion", () => {
+  const HEAD = "a1b2c3d4e5f6";
+  const HEAD_TEXT = "one\ntwo\nthree\nfour\n";
+  const pr = { number: 7, state: "open", fromFork: false, sourceBranch: "feat/a", headSha: HEAD };
+  const thread = (fields: Partial<ReviewThread> = {}, body = "Better:\n```suggestion\nTWO\n```") =>
+    ({
+      id: "T1",
+      resolved: false,
+      current: true,
+      position: { path: "src/a.ts", newLine: 2, baseSha: "0", headSha: HEAD },
+      comments: [{ id: "C1", body }],
+      ...fields,
+    }) as ReviewThread;
+  let worktree = "";
+  const file = () => readFileSync(join(worktree, "src/a.ts"), "utf8");
+  const apply = (
+    threads: ReviewThread[],
+    { busy = [] as string[], head = HEAD_TEXT as string | null, index = 0 } = {},
+  ) => {
+    const run = vi.fn(async (args: string[]) => {
+      if (args[0] === "remote") return "git@github.com:my-org/my-app.git";
+      if (head === null) throw new Error("git show failed");
+      return head;
+    });
+    const forge = {
+      listPullRequests: vi.fn(async () => [pr]),
+      listReviewThreads: vi.fn(async () => threads),
+    };
+    const reader = new PullViewReader({ run, forge: async () => forge as never, now: () => 0 });
+    return {
+      run,
+      result: reader.applySuggestion("/r", { branch: "feat/a", worktree, busy }, "T1", "C1", index),
+    };
+  };
+
+  afterEach(() => rmSync(worktree, { recursive: true, force: true }));
+  const make = (text: string) => {
+    worktree = realpathSync(mkdtempSync(join(tmpdir(), "apply-")));
+    mkdirSync(join(worktree, "src"));
+    writeFileSync(join(worktree, "src/a.ts"), text);
+  };
+
+  it("replaces the lines the thread is on, leaving the change uncommitted", async () => {
+    make(HEAD_TEXT);
+    const { run, result } = apply([thread()]);
+    expect(await result).toEqual({ ok: true });
+    expect(file()).toBe("one\nTWO\nthree\nfour\n");
+    expect(run).toHaveBeenCalledWith(["show", `${HEAD}:src/a.ts`], worktree);
+    expect(run.mock.calls.map(([args]) => args[0])).toEqual(["remote", "show"]);
+  });
+
+  it("replaces a range, or removes it, in the file's own line endings", async () => {
+    make("one\r\ntwo\r\nthree\r\nfour");
+    const range = thread({
+      position: { path: "src/a.ts", startLine: 2, newLine: 3, baseSha: "0", headSha: HEAD },
+    }, "```suggestion\n2\n2.5\n3\n```");
+    expect(await apply([range]).result).toEqual({ ok: true });
+    expect(file()).toBe("one\r\n2\r\n2.5\r\n3\r\nfour");
+    make("one\ntwo\nthree\nfour");
+    const last = thread({
+      position: { path: "src/a.ts", newLine: 4, baseSha: "0", headSha: HEAD },
+    }, "```suggestion\n```");
+    expect(await apply([last], { head: "one\ntwo\nthree\nfour" }).result).toEqual({ ok: true });
+    expect(file()).toBe("one\ntwo\nthree\n");
+  });
+
+  it("takes GitLab's range around the line, and the block it is asked for", async () => {
+    make(HEAD_TEXT);
+    const body = "```suggestion\nx\n```\nor\n```suggestion:-1+1\nall\n```";
+    expect(await apply([thread({}, body)], { index: 1 }).result).toEqual({ ok: true });
+    expect(file()).toBe("all\nfour\n");
+  });
+
+  it("refuses lines changed since the head, and a moved file", async () => {
+    make("one\ntwo, edited\nthree\nfour\n");
+    expect(await apply([thread()]).result).toEqual({
+      ok: false,
+      error: "Those lines of src/a.ts changed since the pull request's head. Nothing was changed.",
+    });
+    expect(file()).toBe("one\ntwo, edited\nthree\nfour\n");
+    renameSync(join(worktree, "src/a.ts"), join(worktree, "src/b.ts"));
+    expect(await apply([thread()]).result).toEqual({
+      ok: false,
+      error: "src/a.ts is no longer there. Nothing was changed.",
+    });
+  });
+
+  it("refuses while an agent works in the worktree, before asking the host", async () => {
+    make(HEAD_TEXT);
+    const { run, result } = apply([thread()], { busy: ["lead"] });
+    expect(await result).toEqual({
+      ok: false,
+      error: "lead is working in the task's worktree. Apply it once the turn ends.",
+    });
+    expect(run).not.toHaveBeenCalled();
+    expect(file()).toBe(HEAD_TEXT);
+  });
+
+  it("refuses an outdated thread, removed lines, a missing head or comment", async () => {
+    make(HEAD_TEXT);
+    const refused = async (threads: ReviewThread[], options = {}) => {
+      const { result } = apply(threads, options);
+      const answer = await result;
+      expect(answer.ok).toBe(false);
+      return answer.ok ? "" : answer.error;
+    };
+    expect(await refused([thread({ current: false })])).toContain("earlier version");
+    const removed = thread({
+      position: { path: "src/a.ts", oldLine: 2, baseSha: "0", headSha: HEAD },
+    });
+    expect(await refused([removed])).toContain("removed lines");
+    expect(await refused([thread()], { head: null })).toContain("Fetch it");
+    expect(await refused([thread()], { index: 1 })).toContain("no longer on this pull request");
+    expect(await refused([])).toContain("no longer on this pull request");
+    const outside = thread({
+      position: { path: "../a.ts", newLine: 2, baseSha: "0", headSha: HEAD },
+    });
+    expect(await refused([outside])).toContain("Nothing was changed.");
+    expect(file()).toBe(HEAD_TEXT);
+  });
+});
+
+describe("replaceLines", () => {
+  it("refuses a range beyond the file", () => {
+    expect(replaceLines("a\n", "a\n", { first: 3, last: 3 }, "x")).toBeNull();
+    expect(replaceLines("a\n", "a\n", { first: 0, last: 1 }, "x")).toBeNull();
+  });
+});
+
 describe("PullViewReader's failures", () => {
   const origin: PullDeps["run"] = async () => "git@github.com:my-org/my-app.git";
   const failing = (forge: PullDeps["forge"], run = origin) =>
@@ -433,6 +580,35 @@ describe("taskBranch", () => {
     expect(taskBranch(state, "loose")).toBeNull();
     expect(taskBranch(state, "nobody")).toBeNull();
     expect(taskBranch(null, "lead-1")).toBeNull();
+  });
+});
+
+describe("taskWorktree", () => {
+  const agents = [
+    { id: "lead-1", name: "lead", branch: "orch/fix-login-3f2a", cwd: "/w/fix", status: "done" },
+    { id: "w-1", name: "worker", parent_id: "lead-1", cwd: "/w/fix", status: "waiting" },
+    { id: "other", name: "other", branch: "orch/other", cwd: "/w/other", status: "running" },
+  ];
+  const state = () => ({ projects: [{ name: "my-app", agents: structuredClone(agents) }] });
+
+  it("gives the task's worktree and who is at work in it", () => {
+    expect(taskWorktree(state(), "w-1")).toEqual({
+      project: "my-app",
+      branch: "orch/fix-login-3f2a",
+      worktree: "/w/fix",
+      busy: [],
+    });
+    const busy = state();
+    busy.projects[0].agents[1].status = "running";
+    Object.assign(busy.projects[0].agents[0], { queued_runs: 1 });
+    expect(taskWorktree(busy, "lead-1")?.busy).toEqual(["lead", "worker"]);
+  });
+
+  it("gives null without a task branch or its worktree", () => {
+    expect(taskWorktree(state(), "nobody")).toBeNull();
+    const none = state();
+    none.projects[0].agents[0].cwd = "";
+    expect(taskWorktree(none, "lead-1")).toBeNull();
   });
 });
 

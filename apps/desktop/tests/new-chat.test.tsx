@@ -197,6 +197,18 @@ describe("NewChat", () => {
     );
   });
 
+  it("starts from the branch it was opened on, a pull request's from Source control", async () => {
+    openNewChat(null, null, "release");
+    const { user } = setup();
+    expect(await screen.findByRole("button", { name: "Branch from release" })).toBeTruthy();
+    await user.type(box(), "Review the release{Enter}");
+    await waitFor(() =>
+      expect(posted()).toEqual([
+        ["POST", CHATS, { message: "Review the release", branch: "release" }],
+      ]),
+    );
+  });
+
   it("has no branch to pick in a folder without Git", async () => {
     const project = { name: "my-app", path: "~/src/my-app", base_branch: "main", agents: [] };
     setup(live([], { projects: [{ ...project, git: false }] }));
@@ -272,7 +284,7 @@ describe("NewChat", () => {
     const { user } = setup();
     await user.click(await screen.findByRole("button", { name: /Issue 12/ }));
     await user.click(screen.getByRole("button", { name: "Remove #12" }));
-    expect(newChatShown()).toEqual({ issue: null, workflow: null });
+    expect(newChatShown()).toEqual({ issue: null, workflow: null, branch: null });
     expect(send().disabled).toBe(true);
   });
 
