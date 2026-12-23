@@ -180,21 +180,76 @@ def merge(worktree: str | Path, branch: str, message: str) -> list[str]:
     """Merge `branch` into the branch checked out in `worktree`: [] once it is merged (or was
     already), else the files both changed in ways git cannot join, and the merge is undone.
     Raises GitError when it could not be tried, such as with a merge left unfinished there."""
+    return merge_commit(worktree, f"refs/heads/{branch}", message)
+
+
+def merge_commit(worktree: str | Path, commit: str, message: str) -> list[str]:
+    """`merge`, of a commit or any ref."""
     env = own_env()
     if (
         _run(worktree, ("rev-parse", "--quiet", "--verify", "MERGE_HEAD"), CHECK_TIMEOUT, env)[0]
         == 0
     ):
         raise GitError(f"a merge is not finished in {worktree}")
-    args = ("merge", "--no-edit", "-m", message, f"refs/heads/{branch}")
+    args = ("merge", "--no-edit", "-m", message, commit)
     code, out, err = _run(worktree, args, MERGE_TIMEOUT, env)
     if code == 0:
         return []
     files = git(worktree, "diff", "--name-only", "--diff-filter=U", timeout=CHECK_TIMEOUT, env=env)
     if not files:
-        raise GitError(f"git merge {branch}: {err.strip() or out.strip()}")
+        raise GitError(f"git merge {commit}: {err.strip() or out.strip()}")
     git(worktree, "merge", "--abort", timeout=CHECK_TIMEOUT, env=env)
     return files.splitlines()
+
+
+def is_ancestor(repo: str | Path, commit: str, tip: str) -> bool:
+    """Whether `tip` has `commit` in its history. Raises GitError."""
+    code, _, err = _run(repo, ("merge-base", "--is-ancestor", commit, tip), CHECK_TIMEOUT)
+    if code not in (0, 1):
+        raise GitError(f"git merge-base --is-ancestor {commit} {tip}: {err.strip()}")
+    return code == 0
+
+
+def push_commit(
+    worktree: str | Path, remote: str, commit: str, branch: str, seconds: float
+) -> bool:
+    """Push `commit` to the remote's `branch` as a fast-forward: False when the branch moved
+    on there meanwhile (git refuses it). Raises GitError for any other refusal."""
+    args = ("push", "--quiet", remote, f"{commit}:refs/heads/{branch}")
+    env = own_env() | {"LC_ALL": "C"}  # its reason is read
+    code, out, err = _run(worktree, args, seconds, env)
+    if code == 0:
+        return True
+    if any(word in err for word in ("non-fast-forward", "fetch first", "[rejected]")):
+        return False
+    raise GitError(f"git push {remote} {branch}: {err.strip() or out.strip()}")
+
+
+def checked_out(repo: str | Path, branch: str) -> Path | None:
+    """The worktree of the repository that has `branch` checked out; None: none has."""
+    listing = git(repo, "worktree", "list", "--porcelain", timeout=CHECK_TIMEOUT)
+    path = None
+    for line in listing.splitlines():
+        if line.startswith("worktree "):
+            path = Path(line.removeprefix("worktree "))
+        elif line == f"branch refs/heads/{branch}":
+            return path
+    return None
+
+
+def move_branch(repo: str | Path, branch: str, old: str, new: str) -> bool:
+    """Move `branch` from the commit `old` on to `new`, a commit that has it: in the worktree
+    that has it checked out as a fast-forward (which leaves its other changes be), else its ref
+    alone. False when the branch is no longer at `old`. Raises GitError when the checkout
+    refuses, such as for a change of its own in a file the commits touch."""
+    where = checked_out(repo, branch)
+    if where is None:
+        args = ("update-ref", f"refs/heads/{branch}", new, old)
+        return _run(repo, args, CHECK_TIMEOUT)[0] == 0
+    if git(where, "rev-parse", "HEAD", timeout=CHECK_TIMEOUT) != old:
+        return False
+    git(where, "merge", "--ff-only", "--quiet", new, timeout=MERGE_TIMEOUT)
+    return True
 
 
 CHECK_TIMEOUT = 20.0  # seconds for one git command of `unsaved_work` and `branch_state`

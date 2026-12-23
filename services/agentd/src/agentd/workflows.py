@@ -152,11 +152,15 @@ def repo_config_path(project: str | Path) -> Path:
 @dataclass
 class RepoSettings:
     """What a project's `.agents/config.yaml` says about its workflows: the default workflow,
-    the base branch (None: the remote's default) and the commands `checks_pass` runs."""
+    the base branch (None: the remote's default), the commands `checks_pass` runs, the branches
+    no workflow merges into (names, or patterns such as `release/*`) and whether a workflow's
+    end may merge without the owner (off unless set)."""
 
     workflow: str | None = None
     base: str | None = None
     checks: list[str] = field(default_factory=list)
+    protected_branches: list[str] = field(default_factory=list)
+    allow_merge: bool = False
 
 
 def repo_default(project: str | Path | None) -> str | None:
@@ -226,7 +230,24 @@ def _repo_settings(data: dict[str, Any], where: str) -> RepoSettings:
         raise WorkflowError(
             f'{where}: checks: must be a list of commands, such as ["pnpm test", "pnpm lint"]'
         )
-    return RepoSettings(workflow=_repo_workflow(data, where), base=base, checks=checks)
+    protected = data.get("protected_branches", [])
+    if not (
+        isinstance(protected, list)
+        and all(isinstance(each, str) and each.strip() for each in protected)
+    ):
+        raise WorkflowError(
+            f"{where}: protected_branches: must be a list of branches, such as [main, release/*]"
+        )
+    allow = data.get("allow_merge", False)
+    if not isinstance(allow, bool):
+        raise WorkflowError(f"{where}: allow_merge: must be true or false")
+    return RepoSettings(
+        workflow=_repo_workflow(data, where),
+        base=base,
+        checks=checks,
+        protected_branches=protected,
+        allow_merge=allow,
+    )
 
 
 def load(path: Path, origin: str = "") -> Workflow:
