@@ -129,6 +129,28 @@ def team_workflow(orch: Orchestrator, project: str, name: str, **fields: Any) ->
     (folder / f"{name}.yaml").write_text(yaml.safe_dump(data))
 
 
+def test_a_trial_is_started_and_titled_as_one(
+    orch: Orchestrator, project: str, client: TestClient
+) -> None:
+    chat = post(client, message="Fix the login\n\nThe issue's text", workflow="solo", trial=True)
+    assert chat["chat"]["title"] == "Trial: Fix the login"
+    assert orch.in_trial(chat["chat"]["id"])
+    ordinary = post(client, message="Fix the login", workflow="solo", trial=False)["chat"]
+    assert ordinary["title"] == "Fix the login" and not orch.in_trial(ordinary["id"])
+
+
+def test_a_trial_needs_a_workflow_with_steps(
+    orch: Orchestrator, project: str, client: TestClient
+) -> None:
+    team_workflow(orch, project, "one-team")
+    assert "a trial names the workflow it tries" in refused(client, message="x", trial=True)
+    assert "only a workflow with steps can be tried, and 'one-team' has none" in refused(
+        client, message="x", workflow="one-team", trial=True
+    )
+    assert "'trial' is true or false" in refused(client, message="x", trial="yes")
+    assert listed(client) == []
+
+
 def test_a_chat_says_whether_its_workflow_plans(
     orch: Orchestrator, project: str, client: TestClient
 ) -> None:

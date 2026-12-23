@@ -89,6 +89,7 @@ function Run({ run, open }: { run: WorkflowRun; open: boolean }) {
         <summary>
           <span className="title">{run.chat.title}</span>
           <Badge tone={TONES[run.status]}>{run.status}</Badge>
+          {run.trial && <Badge tone="accent">trial</Badge>}
           <span className="meta">
             {when(run.created_at)} · {took(run.created_at, run.ended_at)} · {money(run.cost_usd)}
           </span>

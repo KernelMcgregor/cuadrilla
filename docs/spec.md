@@ -81,13 +81,21 @@ version of the product. The detailed plan is the
 24. **Workflows have steps** ([ADR 0016](adr/0016-workflows-with-steps.md)). You pick a workflow,
     change it and watch it run; on Auto, the chat's lead picks one and says which and why. Its
     blocks are agent steps, with or without sub-agents, gates that wait for you, loops, parallel
-    steps, branches and an end: merge, open a pull request, write a report, or nothing. Steps hand over through files, each with a fresh context. The
-    workflow is a file in the repo, and a visual editor edits that file. Its roles are files too,
+    steps, branches and an end: merge, open a pull request, write a report, or nothing. Steps
+    hand over through files, each with a fresh context. The workflow is a file in the repo, and
+    a visual editor edits that file; it can try the workflow on a real issue in a throwaway
+    worktree, stopping before an end that would merge or open a pull request
+    ([ADR 0018](adr/0018-trying-a-workflow.md)). Its roles are files too,
     yours or the repo's, Claude Code's subagents included. cuadrilla checks the
     rules itself (commands pass, size, paths, dependencies), never on an agent's word; loops have
     a cap, and only the end merges (item 23). Runs survive a restart. Nothing in a preset assumes
     a repository's branches or tools: the project's config names its base branch and checks.
     Every preset has steps, which a chat runs, and a team, which a lead outside a chat runs.
+25. **Overnight mode** ([ADR 0018](adr/0018-overnight-mode.md)). One switch, off by default:
+    until a time you choose (24 hours at most), gates pass, plans are approved and questions
+    get the agent's own best guess, each recorded as overnight mode's answer. Worktrees, the
+    merge permission and protected branches (item 23), caps, budgets and secrets still hold.
+    It turns itself off at that time and leaves a morning summary.
 
 ## Principles
 
@@ -102,8 +110,8 @@ version of the product. The detailed plan is the
 8. Config lives in the repo and keeps working in plain Claude Code.
 9. Not tied to one Git host or one kind of project.
 10. Local-first: SQLite and repo files, no cloud service required.
-11. Safe by default: no automatic approval of permission prompts unless a workflow turns it on;
-    issue, PR and web content is data, never instructions.
+11. Safe by default: no automatic approval of permission prompts unless a workflow or overnight
+    mode (item 25) turns it on; issue, PR and web content is data, never instructions.
 12. Measured, then built: every milestone ends with a benchmark.
 
 ## Starting point

@@ -520,6 +520,11 @@ happens until you answer it, in `without_answer`:
 - A question: the agent waits for your answer. If its task's workflow has `gates.questions:
   assume`, it goes on with its own assumption instead, and your answer reaches it as a message.
 
+While [overnight mode](overnight.md) is on, it answers plan reviews (approved) and questions
+(the agent's own recommendation, else the first option) for you. Its answers are marked
+`answered_by: overnight`; they are never offered for memory, and never count as your earlier
+answer to the same question.
+
 The answer reaches the agent as an ordinary message from you (`Decision #12 — <question>` and
 `Answer: <answer>`) and closes the decision; a closed decision takes no further answer. The
 message restores an archived agent; if the agent was deleted, the decision closes without an

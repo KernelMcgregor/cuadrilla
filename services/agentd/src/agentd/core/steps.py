@@ -54,7 +54,18 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from .. import decisions, git, record, roles, rules, settings, step_runs, task_workflow, workflows
+from .. import (
+    decisions,
+    git,
+    overnight,
+    record,
+    roles,
+    rules,
+    settings,
+    step_runs,
+    task_workflow,
+    workflows,
+)
 from ..models import Agent, RunStatus
 from ..step_runs import StepRun, WorkflowRun
 from ..store import Store, pid_alive
@@ -162,10 +173,15 @@ def _place_of(steps: list[dict[str, Any]], step_id: str) -> int:
 # -- starting -------------------------------------------------------------------------------
 
 
-def begin(store: Store, lead: Agent, workflow: workflows.Workflow, task: str) -> StepRun:
+def begin(
+    store: Store, lead: Agent, workflow: workflows.Workflow, task: str, trial: bool = False
+) -> StepRun:
     """Record the chat's run of `workflow`, pinned, and seat its lead for the first step; the
-    owner's first message, sent next, starts it (`started`). Raises StepError."""
-    run = step_runs.start(store, lead.id, workflow, task, lead.provider, lead.model, lead.effort)
+    owner's first message, sent next, starts it (`started`). `trial`: a try of the workflow,
+    whose end delivers nothing (core/step_end.py). Raises StepError."""
+    run = step_runs.start(
+        store, lead.id, workflow, task, lead.provider, lead.model, lead.effort, trial
+    )
     step = step_runs.current(store, run.id)
     assert step is not None
     seat(store, run, step, lead)
@@ -329,11 +345,16 @@ def drive(store: Store, chat_id: str, launch: Launch, sweep: bool = False) -> No
     definition = run.definition_of(step)
     if "gate" in definition:
         if step.status == step_runs.WAITING:
-            _time_out(store, run, step, lead, launch)
+            if overnight.active(store):
+                _pass_overnight(store, run, step, lead, launch)
+            else:
+                _time_out(store, run, step, lead, launch)
         elif step.status == step_runs.RUNNING and (
             not sweep or _older(step.started_at, GRACE_SECONDS)
         ):
             _open_gate(store, run, step, lead)
+            if overnight.active(store):
+                _pass_overnight(store, run, _again(store, step), lead, launch)
     elif "parallel" in definition:
         _drive_block(store, run, step, lead, launch, sweep)
     elif _drive_step(store, run, step, lead, launch, sweep):
@@ -503,6 +524,8 @@ def _enter(
     definition = run.definition_of(following)
     if "gate" in definition:
         _open_gate(store, run, following, lead)
+        if overnight.active(store):
+            _pass_overnight(store, run, _again(store, following), lead, launch)
         return
     if "parallel" in definition:
         _drive_block(store, run, following, lead, launch, False)
@@ -724,6 +747,23 @@ def _time_out(store: Store, run: WorkflowRun, step: StepRun, lead: Agent, launch
     _note(store, run, f"Gate `{step.step}`: {note[0].lower()}{note[1:]}.")
     if approves:
         _advance(store, run, _again(store, step), lead, launch)
+
+
+def _pass_overnight(
+    store: Store, run: WorkflowRun, step: StepRun, lead: Agent, launch: Launch
+) -> None:
+    """A gate while overnight mode is on (overnight.py): go on as approved, recorded as
+    overnight mode's answer. Only a gate: the waits of a cap, a failure or the end stay."""
+    note = overnight.GATE_NOTE
+    decisions.withdraw_kind(store, lead.id, step_runs.KIND, note, overnight.BY)
+    asked = decisions.get(store, step.decision) if step.decision else None
+    if asked is None or asked.state != decisions.WITHDRAWN:
+        return  # the owner was quicker
+    with store.transaction() as conn:
+        if not step_runs.answered(conn, step, step_runs.APPROVED, note):
+            return
+    _note(store, run, f"Gate `{step.step}`: overnight mode approved it without you.")
+    _advance(store, run, _again(store, step), lead, launch)
 
 
 def _note(store: Store, run: WorkflowRun, text: str) -> None:

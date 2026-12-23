@@ -800,6 +800,13 @@ def delete_board_item(item_id: int) -> dict[str, Any]:
 def set_issue_status(status: str, issue: str = "") -> dict[str, Any]:
     """Move an issue on the owner's board as your work moves. `issue`: 12, ENG-12 or T-12;
     default: this chat's. An unknown status is refused with the list."""
+    orch = _orch()
+    caller = Caller.from_env(orch).id
+    if caller and orch.in_trial(caller):
+        raise OrchestratorError(
+            "this chat is a trial of its workflow, so no issue's status is changed; go on"
+            " without it"
+        )
     return issues.set_status(issue or None, status)
 
 

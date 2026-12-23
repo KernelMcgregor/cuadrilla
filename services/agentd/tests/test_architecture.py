@@ -37,6 +37,7 @@ LAYERS = {
     "notify": "domain",  # notification rules; its run SQL moves to the store in task 6
     "board": "domain",  # self-contained feature owning its table
     "decisions": "domain",  # self-contained feature owning its table
+    "overnight": "domain",  # self-contained feature owning its table: overnight mode
     "record": "domain",  # self-contained feature owning its table: the record of every chat
     "edits": "domain",  # what a tool call changed in the files it wrote
     "chat_state": "domain",  # self-contained feature owning its table: what is set on a chat

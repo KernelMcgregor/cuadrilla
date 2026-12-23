@@ -530,6 +530,18 @@ CREATE TABLE IF NOT EXISTS step_turns (
     run_id INTEGER PRIMARY KEY,
     step_run INTEGER NOT NULL
 );
+-- Overnight mode (overnight.py): each time it was on. until: when it turns itself off;
+-- ended_at: when it went off (NULL: on, until `until`); summary: the morning summary (JSON),
+-- written once as it went off; seen_at: when the owner put that summary away. A table of its
+-- own, unknown to older code.
+CREATE TABLE IF NOT EXISTS overnight (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    started_at TEXT NOT NULL,
+    until TEXT NOT NULL,
+    ended_at TEXT,
+    summary TEXT,
+    seen_at TEXT
+);
 -- A new chat on Auto, whose lead picks its workflow on its first turn (workflow_picks.py,
 -- core/auto_pick.py). workflow, why: the lead's pick (NULL until it picks); status: 'picking'
 -- | 'starting' (since claimed_at: one process begins its run) | 'started' (its run has begun,
@@ -589,6 +601,7 @@ AGENTS_ADDED = (
 # older code shows it. NULL in both for a decision of one question. `for_message`: the team
 # message (messages.id) a lead forwarded to the owner; its sender gets the answer too.
 # `candidate`: a decision of kind 'memory', the memory entry proposed (JSON; core/memories.py).
+# `answered_by`: 'overnight' for an answer overnight mode gave (overnight.py); NULL: the owner.
 DECISIONS_ADDED = (
     ("kind", "TEXT"),
     ("plan_path", "TEXT"),
@@ -596,6 +609,7 @@ DECISIONS_ADDED = (
     ("answers", "TEXT"),
     ("for_message", "INTEGER"),
     ("candidate", "TEXT"),
+    ("answered_by", "TEXT"),
 )
 # notices columns added after its first version (desktop.py). route: whom the notice is left
 # to ('window', 'helper', 'page', 'banner', 'waiting'; 'osascript' or 'linux' when shown at
@@ -628,6 +642,10 @@ STEP_RUNS_ADDED = (
     ("note", "TEXT"),
     ("check_pid", "INTEGER"),
 )
+# workflow_runs columns added after its first version (step_runs.py). trial: 1 for a run the
+# workflow editor started to try the workflow on an issue, which stops before its end merges or
+# opens a pull request (core/step_end.py); NULL: an ordinary run.
+WORKFLOW_RUNS_ADDED = (("trial", "INTEGER"),)
 # run_usage columns added after its first version.
 RUN_USAGE_ADDED = (
     ("session_id", "TEXT"),
@@ -682,6 +700,7 @@ def known_schema() -> dict[str, set[str]]:
         added = (("run_meta", RUN_META_ADDED), ("run_usage", RUN_USAGE_ADDED))
         added += (("notices", NOTICES_ADDED), ("agents", AGENTS_ADDED))
         added += (("chat_record", CHAT_RECORD_ADDED), ("step_runs", STEP_RUNS_ADDED))
+        added += (("workflow_runs", WORKFLOW_RUNS_ADDED),)
         for table, columns in (*added, ("decisions", DECISIONS_ADDED)):
             present = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
             for name, ddl in columns:
@@ -887,6 +906,7 @@ class Store:
                 ("decisions", DECISIONS_ADDED),
                 ("chat_record", CHAT_RECORD_ADDED),
                 ("step_runs", STEP_RUNS_ADDED),
+                ("workflow_runs", WORKFLOW_RUNS_ADDED),
             ):
                 present = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
                 for name, ddl in added:

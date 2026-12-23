@@ -228,7 +228,7 @@ def create_agent(
                 workflow = task_workflow.DEFAULT
                 chosen = task_workflow.find(workflow, project.path)
             if chosen is not None:
-                gates = task_workflow.Gates.of(chosen.gates)
+                gates = task_workflow.in_effect(orch.store, task_workflow.Gates.of(chosen.gates))
         except workflows.WorkflowError as exc:
             if repo_name:
                 where = workflows.repo_config_path(project.path)
@@ -262,7 +262,7 @@ def create_agent(
             raise OrchestratorError(f"{refused}; and {exc}") from None
         if fable_refusal(orch.store, fallback):
             raise OrchestratorError(f"{refused}; and '{workflow}' runs Fable too")
-        gates = task_workflow.Gates.of(fallback.gates)
+        gates = task_workflow.in_effect(orch.store, task_workflow.Gates.of(fallback.gates))
         note = "; ".join(filter(None, (note, f"{refused}: this lead runs '{workflow}'")))
     if model:
         try:
@@ -588,6 +588,7 @@ def spawn(orch: Facade, project_name: str, task: str, **options: Any) -> tuple[A
     output_schema = options.pop("output_schema", None)
     sender = options.pop("sender", None)
     notify_mode = options.pop("notify", "each")
+    trial = options.pop("trial", False)
     orch._check_notify(notify_mode)
     if options.pop("role_schema", False) and output_schema is None:
         # Resolved before the agent exists, so a broken schema leaves no agent behind.
@@ -597,11 +598,17 @@ def spawn(orch: Facade, project_name: str, task: str, **options: Any) -> tuple[A
         output_schema = orch.role_schema(options.get("role") or "worker", path, task_roles)
     agent = orch.create_agent(project_name, **options)
     step = None
-    if (workflow := stepped(orch, agent)) is not None:
+    workflow = stepped(orch, agent)
+    if trial and workflow is None:  # its end is what a trial holds back (core/step_end.py)
+        orch.store.delete_agent(agent.id)
+        raise OrchestratorError(
+            f"only a workflow with steps can be tried, and '{agent.workflow or 'Auto'}' has none"
+        )
+    if workflow is not None:
         # The run is recorded and the lead seated for the first step before the owner's first
         # message is queued: that message starts it (core/steps.py).
         try:
-            step = steps.begin(orch.store, agent, workflow, task)
+            step = steps.begin(orch.store, agent, workflow, task, trial)
         except steps.StepError as exc:
             orch.store.delete_agent(agent.id)
             raise OrchestratorError(str(exc)) from None

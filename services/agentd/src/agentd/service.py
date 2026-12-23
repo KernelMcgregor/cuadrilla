@@ -17,6 +17,7 @@ from . import (
     devserver,
     git,
     messages,
+    overnight,
     plans,
     providers,
     step_runs,
@@ -56,6 +57,7 @@ from .core import devservers as dev_server_ops
 from .core import ledger as ledgers
 from .core import mcp as mcp_entries
 from .core import notices as notice_reads
+from .core import overnight as overnight_ops
 from .core import ports as port_ops
 from .core import setup as agent_setup
 from .core import state as state_backups
@@ -359,11 +361,14 @@ class Orchestrator:
         """The numbers of the open decisions (one query)."""
         return {decision.id for decision in decisions.listing(self.store)}
 
-    def answer_decision(self, decision_id: int, answer: Any) -> dict[str, Any]:
+    def answer_decision(
+        self, decision_id: int, answer: Any, by: str | None = None
+    ) -> dict[str, Any]:
         """Answer an open decision (an option number picks that option); the answer goes
         to the agent as a user message. A plan review's answer is checked and worded by
         plans.prepare, a memory card's by memories.prepare (which writes the entry). A
-        question's answers are then proposed for memory (memories.propose_answers)."""
+        question's answers are then proposed for memory (memories.propose_answers), unless
+        `by` says who answered instead of the owner (overnight.BY)."""
         asked = decisions.get(self.store, decision_id)
         prepare = None
         if asked is not None and asked.kind == memories.KIND:
@@ -395,6 +400,8 @@ class Orchestrator:
         forwarded = messages.get(self.store, asked.for_message) if asked else None
         asker = self.store.get_agent(forwarded.sender_id) if forwarded else None
         note = f"Passed on to {asker.id} (its message {forwarded.id})." if asker else None
+        if by == overnight.BY:
+            note = " ".join(filter(None, (overnight.ANSWER_NOTE, note)))
         try:
             decision, run_id = decisions.answer(
                 self.store,
@@ -403,16 +410,45 @@ class Orchestrator:
                 lambda agent_id, text: self.send(agent_id, text).id,
                 prepare,
                 note,
+                by,
             )
         except ValueError as exc:
             raise OrchestratorError(str(exc)) from None
         if forwarded is not None and asker is not None:
             with contextlib.suppress(OrchestratorError):  # gone meanwhile: the lead has it
                 bus.pass_on(self, forwarded, decisions.message(decision, decision.answers))
-        memories.propose_answers(self, decision)  # a question's answers, for memory
+        if by is None:
+            memories.propose_answers(self, decision)  # a question's answers, for memory
         if decision.kind == step_runs.KIND and run_id is None:
             steps.answered(self.store, decision.agent_id, self._launch)
         return {"decision": decision.to_dict(), "agent_id": decision.agent_id, "run_id": run_id}
+
+    def overnight(self) -> dict[str, Any]:
+        """Overnight mode: on, started_at, until, and the unseen morning summary."""
+        return overnight_ops.view(self)
+
+    def start_overnight(self, until: str) -> dict[str, Any]:
+        """Turn overnight mode on until `until` (overnight.until_of), or move its end."""
+        try:
+            overnight.start(self.store, overnight.until_of(until))
+        except ValueError as exc:
+            raise OrchestratorError(str(exc)) from None
+        return self.overnight()
+
+    def stop_overnight(self) -> dict[str, Any]:
+        """Turn overnight mode off now, with its morning summary."""
+        overnight_ops.stop(self)
+        return self.overnight()
+
+    def overnight_seen(self, window_id: int) -> dict[str, Any]:
+        """Put a morning summary away."""
+        if not overnight.seen(self.store, window_id):
+            raise OrchestratorError(f"overnight mode has no ended time #{window_id}")
+        return self.overnight()
+
+    def overnight_tick(self) -> overnight.Window | None:
+        """Overnight mode's tick (core/overnight.py): the window it ended, if any."""
+        return overnight_ops.tick(self, self._launch)
 
     def review_plan(
         self, reviewer_id: str, agent_id: str, choice: str, comments: str = ""
@@ -812,6 +848,7 @@ class Orchestrator:
     chat_run = run_view.chat_run
     workflow_runs = run_view.workflow_runs
     start_chat = chats.start_chat
+    in_trial = chats.in_trial
     rename_chat = chats.rename_chat
     archive_chat = chats.archive_chat
     mark_chat_done = chats.mark_chat_done
