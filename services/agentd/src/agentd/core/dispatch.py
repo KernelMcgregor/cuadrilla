@@ -145,8 +145,8 @@ def create_agent(
     not support is kept, and `provider_note` says so.
     `owned_paths`: the only paths, relative to its working directory, that the agent's
     file-writing tools may change (ownership_guard.py); None: the role's `owns`, or no
-    restriction. With a role that owns paths it may only narrow them. Refused on a provider
-    that cannot enforce them.
+    restriction. With a role that owns paths it may only narrow them, as it may a parent's
+    (the parent's when neither names any). Refused on a provider that cannot enforce them.
     `skills`, `skill_tags`: the skills the lead chose for the agent, by name and by tag. An
     agent with owned paths or either of them gets only the skills of its slice
     (skill_routing.py); any other agent gets every skill.
@@ -271,7 +271,7 @@ def create_agent(
             raise OrchestratorError(str(exc)) from None
     if effort and effort not in providers.get(provider_name).efforts:
         raise OrchestratorError(providers.no_effort(provider_name, effort))
-    owned = _owned(owned_paths, role_def, provider_name)
+    owned = _owned(owned_paths, role_def, provider_name, parent)
     routing = _routing(project.path, owned, skills, skill_tags)
     # The workflow's plan gate: the lead plans first, for the owner's approval, on a provider
     # that can hold a plan for review (on another one it starts without the gate).
@@ -394,9 +394,13 @@ def _routing(
         raise OrchestratorError(str(exc)) from None
 
 
-def _owned(paths: list[str] | None, role_def: roles.Role, provider_name: str) -> list[str] | None:
+def _owned(
+    paths: list[str] | None, role_def: roles.Role, provider_name: str, parent: Agent | None
+) -> list[str] | None:
     """The owned paths to store, checked; None for no restriction. The role's `owns` when
-    the spawn names none; named ones must lie inside the role's."""
+    the spawn names none; named ones must lie inside the role's. Under a parent with owned
+    paths (a workflow step's agent: core/steps.py), the parent's when neither names any, and
+    they must lie inside the parent's."""
     role_owns = None
     if role_def.owns is not None:
         try:
@@ -414,6 +418,15 @@ def _owned(paths: list[str] | None, role_def: roles.Role, provider_name: str) ->
             raise OrchestratorError(
                 f"owned paths {', '.join(wider)}: the {role_def.name} role owns only "
                 f"{', '.join(role_owns)}; a spawn may only narrow them"
+            )
+    if parent is not None and parent.owned_paths:
+        within = json.loads(parent.owned_paths)
+        if owned is None:
+            owned = within
+        elif wider := ownership_guard.outside(owned, within):
+            raise OrchestratorError(
+                f"owned paths {', '.join(wider)}: {parent.id} owns only {', '.join(within)};"
+                " the agents it starts may only narrow them"
             )
     if owned is not None:
         check_enforces(provider_name)

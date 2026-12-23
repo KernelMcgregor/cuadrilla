@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 import yaml
 
-from agentd import decisions, mcp_server, record, runner, step_runs, task_workflow
+from agentd import decisions, mcp_server, providers, record, runner, step_runs, task_workflow
 from agentd.core import launcher, steps
 from agentd.errors import OrchestratorError
 from agentd.models import COMPACT, MESSAGE, NOTIFICATION, Run, RunStatus
@@ -560,3 +560,73 @@ def test_the_runner_stops_a_turn_when_the_steps_time_is_up(
         signal.signal(signal.SIGALRM, before)
         runner.capped.clear()
     assert signals == [signal.SIGTERM]  # stopped as a stop does
+
+
+# -- owned paths ------------------------------------------------------------------------------
+
+
+def owning(**spec: Any) -> dict[str, Any]:
+    """THREE with `spec` added to its first step's agent."""
+    first = {**THREE["steps"][0], "agent": {**THREE["steps"][0]["agent"], **spec}}
+    return {**THREE, "steps": [first, *THREE["steps"][1:]]}
+
+
+@pytest.fixture
+def enforcing(orch: Orchestrator, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The fake program (`orch` registers it) enforces owned paths, as Claude does."""
+    monkeypatch.setattr(providers.PROVIDERS["fake"], "enforces_ownership", True, raising=False)
+
+
+@pytest.mark.usefixtures("enforcing")
+def test_a_step_owns_its_paths_while_it_runs_and_the_next_one_does_not(
+    orch: Orchestrator, project: str
+) -> None:
+    lead = start(orch, project, owning(owns=["docs/", "README.md"]))
+    assert orch.agent(lead).owned_paths == '["docs/", "README.md"]'
+    worker = orch.create_agent(project, parent_id=lead)
+    assert worker.owned_paths == '["docs/", "README.md"]'  # its agents get them too
+    narrower = orch.create_agent(project, parent_id=lead, owned_paths=["docs/api/"])
+    assert narrower.owned_paths == '["docs/api/"]'
+    with pytest.raises(OrchestratorError, match="may only narrow them"):
+        orch.create_agent(project, parent_id=lead, owned_paths=["src/"])
+
+    hand_over(orch, lead)
+    end_turn(orch)
+    assert current(orch, lead).step == "build"
+    assert orch.agent(lead).owned_paths is None
+    assert orch.create_agent(project, parent_id=lead, owned_paths=["src/"]).owned_paths
+
+
+@pytest.mark.usefixtures("enforcing")
+def test_the_chat_goes_on_without_the_owned_paths_of_its_last_step(
+    orch: Orchestrator, project: str
+) -> None:
+    lead = start(orch, project, {**THREE, "steps": owning(owns=["docs/"])["steps"][:1]})
+    assert orch.agent(lead).owned_paths == '["docs/"]'
+    hand_over(orch, lead)
+    end_turn(orch)
+    assert run_of(orch, lead).status == step_runs.DONE
+    assert orch.agent(lead).owned_paths is None
+
+
+def test_owned_paths_on_a_program_that_cannot_enforce_them_are_refused(
+    orch: Orchestrator, project: str
+) -> None:
+    with pytest.raises(OrchestratorError, match="codex cannot enforce them"):
+        start(orch, project, owning(owns=["docs/"], program="codex"))
+    with pytest.raises(OrchestratorError, match="fake cannot enforce them"):
+        start(orch, project, owning(owns=["docs/"]))  # the chat's program, known once seated
+    with pytest.raises(OrchestratorError, match="leads out of the working directory"):
+        start(orch, project, owning(owns=["../elsewhere"]))
+
+
+def test_a_later_step_that_owns_paths_on_such_a_program_waits_on_you(
+    orch: Orchestrator, project: str
+) -> None:
+    second = {**THREE["steps"][1], "agent": {"instructions": "Build it.", "owns": ["src/"]}}
+    lead = start(orch, project, {**THREE, "steps": [THREE["steps"][0], second]})
+    hand_over(orch, lead)
+    end_turn(orch)
+    step = current(orch, lead)
+    assert (step.step, step.status) == ("build", step_runs.WAITING)
+    assert "fake cannot enforce them" in open_step_decision(orch, lead).question

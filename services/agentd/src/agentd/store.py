@@ -1274,14 +1274,31 @@ class Store:
             )
         return True, resumed
 
-    def reseat(self, agent_id: str, provider: str, model: str | None, effort: str | None) -> None:
+    def reseat(
+        self,
+        agent_id: str,
+        provider: str,
+        model: str | None,
+        effort: str | None,
+        owned: list[str] | None = None,
+    ) -> None:
         """The agent goes on as a new step's lead (core/steps.py): on `provider`, with its own
-        `model` and `effort` (None: its role's), in a new session."""
+        `model` and `effort` (None: its role's), the step's `owned` paths (None: no
+        restriction), in a new session."""
         with self._conn() as conn:
             conn.execute(
-                "UPDATE agents SET provider = ?, model = ?, effort = ?, session_id = NULL"
-                " WHERE id = ?",
-                (provider, model, effort, agent_id),
+                "UPDATE agents SET provider = ?, model = ?, effort = ?, owned_paths = ?,"
+                " session_id = NULL WHERE id = ?",
+                (provider, model, effort, json.dumps(owned) if owned else None, agent_id),
+            )
+
+    def set_owned_paths(self, agent_id: str, owned: list[str] | None) -> None:
+        """The only paths the agent may change from now (None: any). An empty list is stored as
+        None too: owned paths are never empty (ownership_guard.check_owned, the schema)."""
+        with self._conn() as conn:
+            conn.execute(
+                "UPDATE agents SET owned_paths = ? WHERE id = ?",
+                (json.dumps(owned) if owned else None, agent_id),
             )
 
     def provider_sessions(self, agent_id: str) -> dict[str, str]:

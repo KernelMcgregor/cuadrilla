@@ -40,8 +40,11 @@ The end (`_drive_end`), when it does more than finish or has conditions, has a r
 after the last step's. Its results are judged at once; its rules and its action run in the check
 process (core/step_end.py). When either fails, the chat waits on you: Try the end again, or Stop.
 
-What #470 (read-only steps, owned paths) brings is refused when a chat starts (`unsupported`),
-never met half-way through a run.
+A step's owned paths (`owns`, else its role's) are its agent's while it runs, and cleared at a
+step without them (`seat`); the agents it starts may only narrow them (core/dispatch.py).
+
+What #470 (read-only steps) brings is refused when a chat starts (`unsupported`), never met
+half-way through a run.
 """
 
 from __future__ import annotations
@@ -58,6 +61,8 @@ from .. import (
     decisions,
     git,
     overnight,
+    ownership_guard,
+    providers,
     record,
     roles,
     rules,
@@ -108,9 +113,10 @@ def unsupported(workflow: workflows.Workflow, with_git: bool = True) -> str | No
             agent = inner.get("agent") or {}
             if block and "sub_agents" in agent:
                 return _not_yet(workflow, f"sub-agents in a parallel step ('{inner['id']}')")
-            if "read_only" in agent or "owns" in agent:
-                what = f"a read-only step or owned paths (step '{inner['id']}')"
-                return _not_yet(workflow, what)
+            if "read_only" in agent:
+                return _not_yet(workflow, f"a read-only step ('{inner['id']}')")
+            if block and "owns" in agent:
+                return _not_yet(workflow, f"owned paths in a parallel step ('{inner['id']}')")
         loop = step.get("loop") or {}
         judged = [c for each in (loop, block or {}) for c in _all(each.get("until", []))]
         cases = step["branch"]["cases"] if "branch" in step else []
@@ -223,18 +229,46 @@ def seat(
     that is the program's (its role file is written when its turn starts: `write_role`). A step
     that names no program takes its role's, else the chat's; on the chat's program it keeps the
     model and effort the chat started with, unless the step sets them, or the workflow does on
-    Claude, whose models a workflow's roles name. Raises StepError."""
+    Claude, whose models a workflow's roles name. Its owned paths are the step's (`_owns`).
+    Raises StepError."""
     agent = run.definition_of(step)["agent"]
     base, spec = _role(store, run, step, lead)
     provider = agent.get("program") or base.provider or run.provider
+    owned = _owns(step.step, agent.get("owns"), base, provider)
     same = provider == run.provider
     named = spec if provider == settings.WORKFLOW_PROVIDER else {}
     model = agent.get("model") or (run.model if same and "model" not in named else None)
     effort = agent.get("effort") or (run.effort if same and "effort" not in named else None)
-    store.reseat(lead.id, provider, model, effort)
+    store.reseat(lead.id, provider, model, effort, owned)
     kept, _, session_id = (session or "").partition(":")
     if session_id and kept == provider:
         store.set_session(lead.id, session_id)
+
+
+def _owns(
+    step_id: str, paths: list[str] | None, role: roles.Role | None, provider: str | None
+) -> list[str] | None:
+    """The only paths the step's agent may change: the step's `paths`, which lie inside its
+    `role`'s, else the role's; None: any. On a `provider` that cannot enforce them (None: not
+    known yet), refused. Raises StepError."""
+    try:
+        within = ownership_guard.check_owned(role.owns) if role and role.owns is not None else None
+        owned = ownership_guard.check_owned(paths) if paths is not None else within
+    except ValueError as exc:
+        raise StepError(f"step '{step_id}': {exc}") from None
+    if owned is None:
+        return None
+    if role and within is not None and (wider := ownership_guard.outside(owned, within)):
+        raise StepError(
+            f"step '{step_id}': owned paths {', '.join(wider)}: the {role.name} role owns only"
+            f" {', '.join(within)}"
+        )
+    if provider and not getattr(providers.get(provider), "enforces_ownership", False):
+        raise StepError(
+            f"step '{step_id}' owns paths, and {provider} cannot enforce them: run it on a"
+            " program that can (claude)"
+        )
+    return owned
 
 
 def write_role(store: Store, agent: Agent) -> bool:
@@ -265,9 +299,10 @@ def write_role(store: Store, agent: Agent) -> bool:
 
 def check(workflow: workflows.Workflow, project_path: str | None, with_git: bool = True) -> None:
     """Refuse, before a chat starts, a workflow it cannot run: a block the runner does not have
-    yet (`unsupported`), or a step with a role that does not load, its own or one its agent may
-    start; the latter may not lead, or it would start agents the step does not name. Raises
-    StepError."""
+    yet (`unsupported`), a step with a role that does not load, its own or one its agent may
+    start (the latter may not lead, or it would start agents the step does not name), or a
+    step whose owned paths are not paths, or are on the program it names, which cannot enforce
+    them. Raises StepError."""
     if why := unsupported(workflow, with_git):
         raise StepError(why)
     for top in workflow.steps:
@@ -275,6 +310,11 @@ def check(workflow: workflows.Workflow, project_path: str | None, with_git: bool
             agent = step.get("agent") or {}
             where = f"the workflow '{workflow.name}', step '{step['id']}'"
             _loads(agent.get("role"), workflow, project_path, where)
+            if "owns" in agent:
+                try:
+                    _owns(step["id"], agent["owns"], None, agent.get("program"))
+                except StepError as exc:
+                    raise StepError(f"the workflow '{workflow.name}', {exc}") from None
             for name in agent.get("sub_agents", {}).get("roles", []):
                 if _loads(name, workflow, project_path, where):
                     raise StepError(
@@ -471,7 +511,8 @@ def _advance(store: Store, run: WorkflowRun, step: StepRun, lead: Agent, launch:
     if position is not None:
         _enter(store, run, step, position, lead, launch)
     elif run.end["action"] == "none" and "when" not in run.end:
-        step_runs.end_run(store, run, step_runs.DONE)
+        if step_runs.end_run(store, run, step_runs.DONE):
+            _release(store, run)
     elif step_runs.add_step(store, run, step, len(run.steps)):
         following = step_runs.current(store, run.id)
         assert following is not None
@@ -503,8 +544,15 @@ def _drive_end(store: Store, run: WorkflowRun, row: StepRun, lead: Agent, sweep:
         why = f"The end of the workflow `{run.workflow}` did not happen: {row.note}"
         _wait(store, row, lead, why, [TRY_END, STOP], "Try the end again, or stop the workflow?")
         return
-    if step_runs.end_run(store, run, step_runs.DONE) and row.note:
-        _note(store, run, row.note)
+    if step_runs.end_run(store, run, step_runs.DONE):
+        _release(store, run)
+        if row.note:
+            _note(store, run, row.note)
+
+
+def _release(store: Store, run: WorkflowRun) -> None:
+    """After the run ended: the chat's lead goes on without the owned paths of its last step."""
+    store.set_owned_paths(run.chat_id, None)
 
 
 def _enter(
@@ -744,6 +792,8 @@ def _time_out(store: Store, run: WorkflowRun, step: StepRun, lead: Agent, launch
             return
         if not approves:
             step_runs.stop(conn, step)
+    if not approves:
+        _release(store, run)
     _note(store, run, f"Gate `{step.step}`: {note[0].lower()}{note[1:]}.")
     if approves:
         _advance(store, run, _again(store, step), lead, launch)
@@ -1228,6 +1278,7 @@ def _stopping(
             _drop(store, row)
         with store.transaction() as conn:
             step_runs.stop(conn, step)
+        _release(store, run)
         if step.block is not None:
             _note(store, run, f"You stopped the workflow at step `{step.step}`.")
 
