@@ -140,11 +140,23 @@ test("every screen passes axe in both themes and shows the focus", async () => {
     await check("Chat, with the agent tree");
 
     const sidebar = page.getByRole("region", { name: "Chats", exact: true });
+    // A chat that changes state moves to another list, which closes its menu: let it finish, and
+    // open the menu again if a late turn moved it all the same.
+    await expect(
+      sidebar.getByRole("list", { name: "In review" }).getByRole("listitem"),
+    ).toBeVisible({ timeout: 60_000 });
     const actions = sidebar.getByRole("button", { name: /^Actions for/ }).first();
-    await actions.click();
-    await expect(page.getByRole("menuitem", { name: "Rename…" })).toBeVisible();
-    await checkScreen(app, page, "A chat's menu", problems); // it closes when the focus leaves
-    await page.getByRole("menuitem", { name: "Rename…" }).click();
+    const rename = page.getByRole("menuitem", { name: "Rename…" });
+    const openMenu = async () => {
+      if (!(await rename.isVisible())) await actions.click({ timeout: 5_000 });
+      await expect(rename).toBeVisible({ timeout: 5_000 });
+    };
+    await expect(openMenu).toPass({ timeout: 30_000 });
+    await checkScreen(app, page, "A chat's menu", problems); // no walk: Tab closes it
+    await expect(async () => {
+      await openMenu();
+      await rename.click({ timeout: 5_000 });
+    }).toPass({ timeout: 30_000 });
     await expect(page.getByRole("dialog")).toBeVisible();
     await check("Rename a chat");
     await page.keyboard.press("Escape");
