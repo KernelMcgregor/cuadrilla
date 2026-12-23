@@ -19,6 +19,7 @@ from . import config
 
 STOP_GRACE_SECONDS = 5.0
 CONNECT_TIMEOUT = 0.2
+PROC = Path("/proc")
 TURN_ENV = "ORCH_TURN"  # runner.TURN_ENV: a turn's end kills the processes that carry it
 
 
@@ -41,7 +42,11 @@ def registry() -> Iterator[list[dict]]:
             entries = json.loads(path.read_text())
         except OSError, ValueError:
             entries = []
-        entries = [entry for entry in entries if alive(entry.get("pid"), entry.get("since"))]
+        entries = [
+            entry
+            for entry in entries
+            if alive(entry.get("pid"), entry.get("since"), entry.get("mark"))
+        ]
         try:
             yield entries
         finally:  # also what a failing block changed: a server it stopped is gone
@@ -119,7 +124,8 @@ def spawn(argv: list[str], cwd: Path, env: dict[str, str], log: Path) -> int:
 
 def started_at(pid: int) -> str:
     """When the process `pid` started, as ps shows it; "" when there is none. With the pid,
-    it tells the server apart from a later process that got the same pid."""
+    it tells the server apart from a later process that got the same pid, where there is no
+    `start_mark`."""
     try:
         done = subprocess.run(
             ["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True, timeout=5
@@ -129,20 +135,37 @@ def started_at(pid: int) -> str:
     return done.stdout.strip() if done.returncode == 0 else ""
 
 
-def alive(pid: object, since: object) -> bool:
+def start_mark(pid: int) -> str:
+    """The boot and the clock ticks from it to the start of the process `pid`, from Linux's
+    /proc; "" elsewhere, or when there is no such process. Unlike the time ps shows there,
+    which it works out from the clock, it stays the same when the clock is set."""
+    try:
+        boot = (PROC / "sys/kernel/random/boot_id").read_text().strip()
+        stat = (PROC / str(pid) / "stat").read_text(errors="replace")
+        # Field 22; the second, the name in parentheses, may hold spaces and parentheses.
+        return f"{boot} {stat.rpartition(')')[2].split()[19]}"
+    except OSError, IndexError:
+        return ""
+
+
+def alive(pid: object, since: object, mark: object = None) -> bool:
     """Whether the server's process group still runs: its leader, the process `pid` that
-    started at `since` (when that could be read at the start), or, once the leader is gone,
-    a member of its group (a pid is not given out again while a group of that id exists)."""
+    started at `mark` (at `since` where there are no marks, or older code recorded none), or,
+    once the leader is gone, a member of its group (a pid is not given out again while a group
+    of that id exists)."""
     if not isinstance(pid, int) or not _group_alive(pid):
         return False
+    if mark:
+        now = start_mark(pid)
+        return not now or now == mark
     leader = started_at(pid)
     return not leader or not since or leader == since
 
 
-def stop(pid: int, since: str, grace: float = STOP_GRACE_SECONDS) -> None:
+def stop(pid: int, since: str, mark: str | None = None, grace: float = STOP_GRACE_SECONDS) -> None:
     """SIGTERM the server's process group, and SIGKILL what is left of it after `grace`;
     nothing when the pid is no longer the server's."""
-    if not alive(pid, since):
+    if not alive(pid, since, mark):
         return
     _signal(pid, signal.SIGTERM)
     deadline = time.monotonic() + grace

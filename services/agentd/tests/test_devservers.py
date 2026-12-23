@@ -327,6 +327,60 @@ def test_a_process_that_got_a_servers_pid_later_is_left_alone(
         other.wait()
 
 
+def test_a_clock_step_does_not_make_a_running_server_another_process(
+    orch: Orchestrator, project: str, repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On Linux, ps works a start time out from the clock: when the clock is set, the time it
+    shows for a running process moves (#457)."""
+    agent = with_worktree(orch, project, repo, "one")
+    write_launch(agent.cwd, web())
+    monkeypatch.setattr(devserver, "start_mark", lambda pid: f"boot {pid}")
+    started = orch.dev_server_start(agent.id)
+    monkeypatch.setattr(devserver, "started_at", lambda pid: "Thu Jan  1 00:00:01 1970")
+
+    stopped = orch.dev_server_stop(agent.id)
+
+    assert [entry["pid"] for entry in stopped] == [started["pid"]]
+    assert gone(started["pid"]) and orch.dev_servers() == []
+
+
+def test_a_start_mark_tells_a_later_process_of_the_same_pid_apart(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(devserver, "_group_alive", lambda pid: True)
+    monkeypatch.setattr(devserver, "started_at", lambda pid: "then")
+    monkeypatch.setattr(devserver, "start_mark", lambda pid: "boot 2")
+    assert devserver.alive(7, "then", "boot 2")
+    assert not devserver.alive(7, "then", "boot 1")
+    # Recorded by older code, without a mark: the start time decides.
+    assert devserver.alive(7, "then")
+    assert not devserver.alive(7, "before")
+    # The leader is gone, its group is not.
+    monkeypatch.setattr(devserver, "start_mark", lambda pid: "")
+    monkeypatch.setattr(devserver, "started_at", lambda pid: "")
+    assert devserver.alive(7, "then", "boot 1")
+
+
+def test_a_start_mark_is_read_from_proc(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    boot = tmp_path / "sys" / "kernel" / "random"
+    boot.mkdir(parents=True)
+    (boot / "boot_id").write_text("some-boot\n")
+    (tmp_path / "7").mkdir()
+    # The name, in parentheses, may hold spaces and parentheses; the start is field 22.
+    fields = " ".join(["S", *(str(number) for number in range(4, 53))])
+    (tmp_path / "7" / "stat").write_text(f"7 (a (b) c) {fields}\n")
+    monkeypatch.setattr(devserver, "PROC", tmp_path)
+
+    assert devserver.start_mark(7) == "some-boot 22"
+    assert devserver.start_mark(8) == ""
+
+
+@pytest.mark.skipif(not Path("/proc/self/stat").exists(), reason="reads /proc")
+def test_a_running_process_keeps_its_start_mark() -> None:
+    mark = devserver.start_mark(os.getpid())
+    assert mark and devserver.start_mark(os.getpid()) == mark
+
+
 def test_a_turns_mark_is_not_passed_on(
     orch: Orchestrator, project: str, repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

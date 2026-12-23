@@ -75,6 +75,7 @@ def dev_server_start(orch: Facade, agent_id: str, name: str | None = None) -> di
             "name": chosen.name,
             "pid": pid,
             "since": devserver.started_at(pid),
+            "mark": devserver.start_mark(pid),
             "port": port,
             "url": run.url,
             "cwd": str(run.cwd),
@@ -93,7 +94,7 @@ def dev_server_stop(orch: Facade, agent_id: str, name: str | None = None) -> lis
             if entry["agent"] == agent_id and name in (None, entry["name"])
         ]
         for entry in stopped:
-            devserver.stop(entry["pid"], entry["since"])
+            devserver.stop(entry["pid"], entry["since"], entry.get("mark"))
             entries.remove(entry)
     return stopped
 
