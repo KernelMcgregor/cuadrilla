@@ -3003,14 +3003,14 @@ overnight_app = typer.Typer(
 app.add_typer(overnight_app, name="overnight")
 
 
-def local(stamp: str) -> str:
+def local_time(stamp: str) -> str:
     """A stored time, in local time to the minute."""
     return datetime.fromisoformat(stamp).astimezone().strftime("%Y-%m-%d %H:%M")
 
 
 def show_overnight(view: dict[str, Any]) -> None:
     if view["on"]:
-        typer.echo(f"overnight mode: on until {local(view['until'])}")
+        typer.echo(f"overnight mode: on until {local_time(view['until'])}")
     else:
         typer.echo(f"overnight mode: off; `{CLI} overnight on --until 07:00` turns it on")
     window = view["summary"]
@@ -3018,8 +3018,8 @@ def show_overnight(view: dict[str, Any]) -> None:
         return
     summary = window["summary"] or {}
     typer.echo(
-        f"\nmorning summary #{window['id']}: {local(window['started_at'])} to"
-        f" {local(window['ended_at'])}"
+        f"\nmorning summary #{window['id']}: {local_time(window['started_at'])} to"
+        f" {local_time(window['ended_at'])}"
     )
     for title, key in (
         ("finished", "finished"),

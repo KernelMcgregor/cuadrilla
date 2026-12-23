@@ -182,6 +182,20 @@ def test_a_question_gets_the_agents_own_guess_recorded_as_overnight_modes(
     assert decisions.earlier_answer(orch.store, project, "Which port?") is None
 
 
+def test_while_it_is_off_a_read_of_the_state_answers_nothing(
+    orch: Orchestrator, project: str, clock: list[datetime]
+) -> None:
+    lead = at_gate(orch, project)
+    asked = ask(orch, lead, question("Which port?", ["3000"], "3000"))
+    orch.overview()  # what every read of the state runs, with the tick
+    orch.chat_list(project)
+
+    assert current(orch, lead).status == step_runs.WAITING
+    still = decisions.get(orch.store, asked.id)
+    assert still is not None and still.state == decisions.OPEN
+    assert orch.store.active_runs() == []
+
+
 def test_a_plan_review_is_approved(orch: Orchestrator, project: str, clock: list[datetime]) -> None:
     lead = orch.create_agent(project, role="lead")
     path = Path(lead.cwd) / ".agents/tasks" / lead.id / "plans" / f"{lead.id}-plan-1.md"
