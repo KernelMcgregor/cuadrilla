@@ -58,6 +58,7 @@ import {
   createProject,
   type NewFolderDeps,
 } from "./newFolder";
+import { checkoutPull, type PullChatResult } from "./pullChat";
 import { PullSync, type SyncStatus } from "./pullSync";
 import {
   type CheckLogResult,
@@ -580,6 +581,17 @@ async function main(): Promise<void> {
       if (found === null) return { ok: false, error: `no project ${String(project)}` };
       if (!issueNumber(number)) return { ok: false, error: "git:startReview needs a number" };
       return startReview(assignDeps, found.path, project as string, number);
+    },
+  );
+  // Open as chat: a pull request opened outside the app fetched into a local branch, which New
+  // chat starts from.
+  ipcMain.handle(
+    "git:openPull",
+    async (_event, project: unknown, number: unknown): Promise<PullChatResult> => {
+      const found = isText(project) ? findProject(liveState, project) : null;
+      if (found === null) return { ok: false, error: `no project ${String(project)}` };
+      if (!issueNumber(number)) return { ok: false, error: "git:openPull needs a number" };
+      return checkoutPull(assignDeps, found.path, number);
     },
   );
   // The draft review of a review task, and posting it once the user has confirmed it. The pull

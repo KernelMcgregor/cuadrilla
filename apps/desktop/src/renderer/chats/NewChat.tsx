@@ -115,7 +115,17 @@ export function NewChat({
     setWorkflow(asked);
   }, [shown, workflows]);
 
-  // The folder's own branches, the base first.
+  // The branch it was opened on (a pull request's), once; your own pick stays after.
+  const branchApplied = useRef<NewChatShown | null>(null);
+  useEffect(() => {
+    const asked = shown?.branch ?? null;
+    if (shown === null || asked === null || branchApplied.current === shown) return;
+    branchApplied.current = shown;
+    setBranch(asked);
+  }, [shown]);
+
+  // The folder's own branches, the base first, read again when New chat opens: a pull request's
+  // branch may have just been fetched.
   useEffect(() => {
     if (name === undefined || !git) return;
     let current = true;
@@ -133,7 +143,7 @@ export function NewChat({
     return () => {
       current = false;
     };
-  }, [name, git, starts]);
+  }, [name, git, starts, shown]);
 
   // The open issues no chat works on yet, the last changed first.
   useEffect(() => {

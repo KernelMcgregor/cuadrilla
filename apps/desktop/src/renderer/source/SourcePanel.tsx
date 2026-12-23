@@ -2,6 +2,8 @@
 // and Fetch, Pull and Push, the changes not yet committed, the commits to push and to pull, each
 // chat's branch with its state, and the open pull requests with their checks and the comments
 // waiting for you; beside it, the branch graph with each chat's agents marked on its branch.
+// A pull request opened outside the app can be opened as a chat: its head is fetched into a local
+// branch (src/main/pullChat.ts), and New chat opens on that branch.
 // Everything comes from the window's folder (src/main/source.ts, src/main/forge.ts).
 
 import { useEffect, useState } from "react";
@@ -21,10 +23,10 @@ import { statusOf, statusTone } from "../tasks/tree";
 import { useLiveState } from "../tasks/useLiveState";
 import { gitChanged, useGitChanges } from "./changed";
 
-export function SourcePanel() {
+export function SourcePanel({ onStartChat }: { onStartChat(branch: string): void }) {
   return (
     <div className="source">
-      <SourceSide />
+      <SourceSide onStartChat={onStartChat} />
       <div className="source-graph">
         <GraphPanel />
       </div>
@@ -42,7 +44,7 @@ const DOING: Record<SyncAction, string> = {
 };
 const DONE: Record<SyncAction, string> = { fetch: "Fetched.", pull: "Pulled.", push: "Pushed." };
 
-function SourceSide() {
+function SourceSide({ onStartChat }: { onStartChat(branch: string): void }) {
   const { state } = useLiveState();
   const read = useSource(state);
   const [busy, setBusy] = useState<SyncAction | null>(null);
@@ -101,7 +103,7 @@ function SourceSide() {
           />
         </>
       )}
-      <ChatsAndPulls state={state} />
+      <ChatsAndPulls state={state} onStartChat={onStartChat} />
     </section>
   );
 }
@@ -291,8 +293,14 @@ function Commits({
 }
 
 /** The chats' branches with their state, and the open pull requests. A pull request of a chat's
- *  branch opens that chat's Pull request tab. */
-function ChatsAndPulls({ state }: { state: LiveState | null }) {
+ *  branch opens that chat's Pull request tab; any other can be opened as a new chat. */
+function ChatsAndPulls({
+  state,
+  onStartChat,
+}: {
+  state: LiveState | null;
+  onStartChat(branch: string): void;
+}) {
   const project = state?.projects[0] ?? null;
   const pulls = usePulls(project?.name ?? null);
   const rows = useChatRows();
@@ -355,7 +363,14 @@ function ChatsAndPulls({ state }: { state: LiveState | null }) {
         ) : (
           <ul>
             {list.map((pull) => (
-              <PullRow key={pull.number} pull={pull} lead={leadOf(pull.branch)} onOpen={open} />
+              <PullRow
+                key={pull.number}
+                pull={pull}
+                project={project.name}
+                lead={leadOf(pull.branch)}
+                onOpen={open}
+                onStartChat={onStartChat}
+              />
             ))}
           </ul>
         )}
@@ -366,13 +381,32 @@ function ChatsAndPulls({ state }: { state: LiveState | null }) {
 
 function PullRow({
   pull,
+  project,
   lead,
   onOpen,
+  onStartChat,
 }: {
   pull: PullSummary;
+  project: string;
   lead: AgentView | undefined;
   onOpen(lead: AgentView, tab: "pr"): void;
+  onStartChat(branch: string): void;
 }) {
+  const [opening, setOpening] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const openAsChat = async () => {
+    setOpening(true);
+    setError(null);
+    try {
+      const result = await window.openfleet.git.openPull(project, pull.number);
+      if (result.ok) onStartChat(result.branch);
+      else setError(result.error);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure));
+    } finally {
+      setOpening(false);
+    }
+  };
   const body = (
     <>
       <Dot tone={CHECKS_TONE[pull.checks]} title={CHECKS[pull.checks]} />
@@ -390,7 +424,13 @@ function PullRow({
   return (
     <li className="source-pull" aria-label={`#${pull.number} ${pull.title}`}>
       {lead === undefined ? (
-        <div className="row">{body}</div>
+        <>
+          <div className="row">{body}</div>
+          <Button disabled={opening} onClick={() => void openAsChat()}>
+            {opening ? "Opening…" : "Open as chat"}
+          </Button>
+          {error !== null && <p className="notice">{error}</p>}
+        </>
       ) : (
         <button type="button" className="row" onClick={() => onOpen(lead, "pr")}>
           {body}

@@ -3833,6 +3833,16 @@ body {
   font-size: var(--text-xs);
 }
 
+/* A pull request opened outside the app: Open as chat beside it, and why it failed below. */
+.source-pull {
+  flex-wrap: wrap;
+}
+
+.source-pull .notice {
+  flex-basis: 100%;
+  margin: 0;
+}
+
 /* The Changes tab (changes/): the changed files by folder, and the diff of the one picked. */
 .changes {
   display: flex;
