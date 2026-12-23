@@ -535,18 +535,26 @@ def has_rules(conditions: Any) -> bool:
 
 
 def checked_in(store: Store, run: WorkflowRun, step: StepRun) -> str:
-    """Where the step's commands run: a parallel step's own worktree, else the chat's (the
-    lead's directory before it has one)."""
+    """Where the step's commands run: its worktree (`worktree_of`), else the lead's directory."""
     lead = store.get_agent(run.chat_id)
     assert lead is not None
-    own = store.get_agent(step.agent_id) if step.block and step.agent_id else None
-    return (own or step_parallel.chat_tree(store, lead) or lead).cwd
+    return (worktree_of(store, run, step) or lead).cwd
+
+
+def worktree_of(store: Store, run: WorkflowRun, step: StepRun | None) -> Agent | None:
+    """The agent whose worktree the step's rules read: a parallel step's own, else the chat's
+    (`step` None: the chat's); None before the chat has one."""
+    own = store.get_agent(step.agent_id) if step and step.block and step.agent_id else None
+    if own:
+        return own
+    lead = store.get_agent(run.chat_id)
+    assert lead is not None
+    return step_parallel.chat_tree(store, lead)
 
 
 class Changes:
-    """The chat's changes, which the rules on the diff read, read once: in the worktree the
-    step's rules are checked in (a parallel step's own, else the chat's; `step` None: the
-    chat's), against the chat's base branch. Before the chat has a worktree nothing changed."""
+    """The chat's changes, which the rules on the diff read, read once: in the step's worktree
+    (`worktree_of`), against the chat's base branch. Before it has one, nothing changed."""
 
     def __init__(self, store: Store, run: WorkflowRun, step: StepRun | None = None) -> None:
         self.store, self.run, self.step = store, run, step
@@ -554,16 +562,13 @@ class Changes:
 
     def failure(self, condition: Any) -> str | None:
         """Why the rule on the diff does not hold; None: it holds. Raises RuleError."""
-        lead = self.store.get_agent(self.run.chat_id)
-        assert lead is not None
-        step = self.step
-        own = self.store.get_agent(step.agent_id) if step and step.block and step.agent_id else None
-        tree = own or step_parallel.chat_tree(self.store, lead)
-        if tree is None or not Path(tree.cwd).is_dir():
-            return None  # no work yet
         if self._diff is None:
-            project = self.store.get_project(lead.project) if lead.project else None
-            branch = lead.base_ref or (project.base_branch if project else "")
+            tree = worktree_of(self.store, self.run, self.step)
+            if tree is None or not Path(tree.cwd).is_dir():
+                return None  # no work yet
+            lead = self.store.get_agent(self.run.chat_id)
+            project = self.store.get_project(lead.project) if lead and lead.project else None
+            branch = (lead.base_ref if lead else None) or (project.base_branch if project else "")
             if not branch:
                 raise rules.RuleError("the chat has no base branch")
             self._diff = rules.diff(tree.cwd, branch)
