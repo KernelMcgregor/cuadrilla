@@ -4,10 +4,11 @@ core/steps.py's.
 
 Each step of a block has an agent of its own below the chat's lead, on a branch and worktree
 that start from the chat's worktree (task_workflow.shared_worktree), or, before the chat has one,
-from its base branch. It is no lead: it runs no agents. Joining merges the steps' branches, in the
-workflow's order, into the chat's worktree; when the chat had none, the first of them is the
-chat's from then on. The other agents are archived then, so that the chat keeps one worktree;
-their branches stay until the chat is deleted.
+from its base branch. It is no lead, but with `sub_agents` it starts agents of its own, in its
+worktree or on branches from it (task_workflow.team_head). Joining merges the steps' branches,
+in the workflow's order, into the chat's worktree; when the chat had none, the first of them is
+the chat's from then on. The other agents are archived then, and the agents the steps' agents
+started, so that the chat keeps one worktree; their branches stay until the chat is deleted.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from .. import config, git, step_runs, task_workflow
 from ..models import Agent
 from ..step_runs import StepRun, WorkflowRun
 from ..store import ARCHIVE_AUTO, Store
+from . import access
 
 ID_DRAWS = 64  # tries at a free `<step>-<4 hex>` agent id
 
@@ -106,12 +108,15 @@ def join(store: Store, run: WorkflowRun, block: StepRun, taken: list[StepRun]) -
 
 
 def retire(store: Store, run: WorkflowRun) -> None:
-    """Archive the idle agents of the run's parallel steps, but those whose worktree the chat
-    works in: it is always the first one that is not archived (task_workflow)."""
+    """Archive the idle agents of the run's parallel steps and the agents they started, but the
+    one whose worktree the chat works in: it is always the first one that is not archived
+    (task_workflow)."""
     rows = step_runs.steps_of(store, run.id)
     kept = {row.agent_id for row in rows if row.block is None}
     gone = store.archived()
     parallel = {row.agent_id for row in rows if row.block is not None and row.agent_id}
-    for agent_id in sorted(parallel - kept - set(gone)):
+    agents = store.list_agents()
+    started = {below for step in parallel for below in access.descendants(agents, step)}
+    for agent_id in sorted((parallel | started) - kept - set(gone)):
         if store.get_agent(agent_id) is not None:
             store.archive(agent_id, ARCHIVE_AUTO)

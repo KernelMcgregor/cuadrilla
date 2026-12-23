@@ -27,9 +27,10 @@ from agentd import (
     record,
     roles,
     runner,
+    step_runs,
     task_workflow,
 )
-from agentd.core import archive
+from agentd.core import archive, steps
 from agentd.errors import OrchestratorError
 from agentd.models import Agent, RunStatus
 from agentd.service import Orchestrator
@@ -228,19 +229,145 @@ def test_a_role_that_turned_into_a_lead_is_refused_when_it_is_started(
         spawn(orch, role="frontend")
 
 
-def test_a_chat_refuses_sub_agents_in_a_parallel_step(orch: Orchestrator, project: str) -> None:
-    fans = {"id": "a", "agent": {"instructions": "A.", "sub_agents": {"from": "own"}}}
-    data = flow(None, team={"worktrees": "shared"})
-    data["steps"] = [
-        {"id": "first", "agent": {"instructions": "Plan."}},
-        {
-            "id": "both",
-            "parallel": {"steps": [fans, {"id": "b", "agent": {"instructions": "B."}}]},
-        },
-    ]
+def test_the_agent_of_a_parallel_step_without_sub_agents_runs_none(
+    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lead, front, back = fan_out(orch, project, monkeypatch, {"from": "own"}, None)
 
-    with pytest.raises(OrchestratorError, match=r"sub-agents in a parallel step \('a'\)"):
-        start(orch, project, data)
+    assert "spawn_agent" not in mcp_server.removed_tools(front.id)
+    assert {"spawn_agent", mcp_server.MAKE_TOOL} <= set(mcp_server.removed_tools(back.id))
+    assert task_workflow.step_starts_agents(orch.store, front)  # its turn runs as a lead's
+    assert not task_workflow.step_starts_agents(orch.store, back)
+    assert not task_workflow.step_starts_agents(orch.store, orch.agent(lead))
+    assert "Agents you may start" not in brief(orch, back.id)
+    monkeypatch.setenv("ORCH_AGENT_ID", back.id)
+    with pytest.raises(Exception, match="only a workflow's step whose `sub_agents`"):
+        make(orch)
+
+
+# -- in parallel steps ------------------------------------------------------------------------
+
+
+def fanned(front: dict[str, Any] | None, back: dict[str, Any] | None) -> dict[str, Any]:
+    def step(name: str, sub: dict[str, Any] | None) -> dict[str, Any]:
+        return {
+            "id": name,
+            "agent": {"instructions": f"Do {name}.", **({"sub_agents": sub} if sub else {})},
+        }
+
+    return {
+        "name": "fans-out-twice",
+        "description": "Two parallel steps that each fan out, then a check.",
+        "steps": [
+            {"id": "plan", "agent": {"instructions": "Plan it."}},
+            {"id": "both", "parallel": {"steps": [step("front", front), step("back", back)]}},
+            {"id": "check", "agent": {"instructions": "Check it."}},
+        ],
+        "end": {"action": "none"},
+        "team": {"worktrees": "shared", "max_subagents": 1},
+    }
+
+
+def fan_out(
+    orch: Orchestrator,
+    project: str,
+    monkeypatch: pytest.MonkeyPatch,
+    front: dict[str, Any] | None,
+    back: dict[str, Any] | None,
+) -> tuple[str, Agent, Agent]:
+    """A chat at its parallel steps `front` and `back`, each in its worktree."""
+    for who in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{who}_NAME", "t")
+        monkeypatch.setenv(f"GIT_{who}_EMAIL", "t@example.com")
+    saved(orch, project, "frontend")
+    saved(orch, project, "backend")
+    lead = start(orch, project, fanned(front, back))
+    end_turn(orch)
+    rows = step_runs.inside(orch.store, current(orch, lead))
+    found = [orch.agent(row.agent_id or "") for row in rows]
+    for agent in found:
+        runner.prepare_workspace(agent, orch.project(project))
+        runner.task_roles(orch.store, agent, orch.project(project))
+    return lead, found[0], found[1]
+
+
+def commit(where: str, name: str) -> None:
+    (Path(where) / name).write_text("x\n")
+    git(where, "add", "-A")
+    git(where, "commit", "-qm", name)
+
+
+def settle(orch: Orchestrator) -> None:
+    """End every turn, and the turns those endings queue, as their runners would."""
+    for _ in range(10):
+        if not orch.store.active_runs():
+            return
+        end_turn(orch)
+    pytest.fail("turns keep coming")
+
+
+def test_two_parallel_steps_each_fan_out_within_their_own_limit_and_join(
+    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    front_sub = {"from": "roles_and_own", "roles": ["frontend"], "max_at_once": 1}
+    back_sub = {"from": "roles", "roles": ["backend"], "max_at_once": 2, "worktrees": "separate"}
+    lead, front, back = fan_out(orch, project, monkeypatch, front_sub, back_sub)
+
+    assert "spawn_agent" not in mcp_server.removed_tools(front.id)
+    assert mcp_server.MAKE_TOOL not in mcp_server.removed_tools(front.id)
+    assert mcp_server.MAKE_TOOL in mcp_server.removed_tools(back.id)
+    assert "request_decision" in mcp_server.removed_tools(front.id)  # it asks its lead
+    said = brief(orch, front.id)
+    assert "Agents you may start, whatever your role says: the saved roles `frontend`" in said
+    assert "at most 1 sub-agents at once" in said and "share your worktree" in said
+    assert "Merge the branches you keep into your worktree" in brief(orch, back.id)
+
+    monkeypatch.setenv("ORCH_AGENT_ID", front.id)
+    helper = spawn(orch, role="frontend")
+    assert (helper.cwd, helper.branch) == (front.cwd, None)  # the step's worktree
+    with pytest.raises(Exception, match="'front' runs at most 1 agents at once, and 1 are"):
+        make(orch)
+    with pytest.raises(Exception, match="not 'backend'"):
+        spawn(orch, role="backend")
+
+    monkeypatch.setenv("ORCH_AGENT_ID", back.id)
+    commit(back.cwd, "base.py")
+    first, second = spawn(orch, role="backend"), spawn(orch, role="backend")  # not front's
+    assert first.cwd != second.cwd != back.cwd
+    assert first.base_ref == second.base_ref == back.branch
+    with pytest.raises(Exception, match="'back' runs at most 2 agents at once"):
+        spawn(orch, role="backend")
+
+    commit(front.cwd, "front.py")
+    for agent in (first, second):
+        runner.prepare_workspace(agent, orch.project(project))
+        commit(agent.cwd, f"{agent.id}.py")
+        git(back.cwd, "merge", "-q", agent.branch or "")
+    settle(orch)
+
+    assert current(orch, lead).step == "check"
+    joined = task_workflow.shared_worktree(orch.store, orch.agent(lead), orch.project(project).path)
+    assert joined is not None and joined.id == front.id
+    files = set(git(front.cwd, "ls-files").split())
+    assert files == {"front.py", "base.py", f"{first.id}.py", f"{second.id}.py"}
+    assert {back.id, helper.id, first.id, second.id} <= set(orch.store.archived())
+
+
+def test_a_parallel_step_that_is_not_taken_stops_its_agents(
+    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sub = {"from": "roles", "roles": ["frontend"]}
+    lead, front, back = fan_out(orch, project, monkeypatch, sub, sub)
+    monkeypatch.setenv("ORCH_AGENT_ID", back.id)
+    helper = spawn(orch, role="frontend")
+    stopped: list[str] = []
+    monkeypatch.setattr(
+        steps.launcher, "stop_soon", lambda store, agent_id: stopped.append(agent_id)
+    )
+
+    steps._drop(orch.store, step_runs.parallel_step(orch.store, back.id))
+
+    assert stopped == [back.id, helper.id]
 
 
 @pytest.mark.parametrize(("source", "listed"), [("roles", False), ("own", True)])

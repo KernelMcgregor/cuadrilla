@@ -492,7 +492,7 @@ def execute(
         scratch=scratch,
         identity=identity,
         mcp=mcp_server(agent),  # every agent; one that is not a lead gets the messaging tools
-        lead=role.lead,
+        lead=role.lead or task_workflow.step_starts_agents(store, agent),
         output_schema=None if compact else run.output_schema,
         writable_dirs=writable,
         loadout=resolved,

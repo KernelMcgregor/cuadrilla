@@ -22,6 +22,7 @@ from . import (
     providers,
     step_runs,
     step_team,
+    task_workflow,
     workflow_picks,
 )
 from . import workflows as workflow_files
@@ -266,6 +267,11 @@ class Orchestrator:
         """The results the agent's current step declares; [] when it leads none."""
         agent = self.store.get_agent(agent_id)
         return steps.results_of(self.store, agent) if agent else []
+
+    def runs_step_team(self, agent_id: str) -> bool:
+        """Whether the agent runs a parallel step that lets it start agents, though no lead."""
+        agent = self.store.get_agent(agent_id)
+        return agent is not None and task_workflow.step_starts_agents(self.store, agent)
 
     def makes_agents(self, agent_id: str) -> bool:
         """Whether the agent leads a workflow's step that may make agents of its own."""

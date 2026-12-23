@@ -61,6 +61,49 @@ def lead_of(store: Store, agent: Agent) -> Agent | None:
     return None
 
 
+def team_head(store: Store, agent: Agent) -> Agent | None:
+    """Whose step rules the agents that `agent` starts, and counts them: the agent of a parallel
+    step that has not ended when `agent` is it or is below it, else the task's lead (None: the
+    agent is in no task). The task stays the lead's (`lead_of`): its workflow, roles and folder."""
+    lead = lead_of(store, agent) if agent.project else None
+    seen: set[str] = set()
+    current: Agent | None = agent
+    while lead and current and current.id != lead.id and current.id not in seen:
+        if runs_parallel_step(store, current):
+            return current
+        seen.add(current.id)
+        current = store.get_agent(current.parent_id) if current.parent_id else None
+    return lead
+
+
+def runs_parallel_step(store: Store, agent: Agent) -> bool:
+    """Whether the agent runs a step of a parallel block that has not ended."""
+    led = step_runs.led_by(store, agent.id)
+    return led is not None and led[1].block is not None and led[1].status != step_runs.DONE
+
+
+def step_starts_agents(store: Store, agent: Agent) -> bool:
+    """Whether the agent runs a parallel step whose `sub_agents` let it start agents: it is no
+    lead, but gets the tools to run them (mcp_server.STEP_TEAM_TOOLS)."""
+    return runs_parallel_step(store, agent) and step_team.current(store, agent.id) is not None
+
+
+def crew(store: Store, head: Agent) -> list[Agent]:
+    """The agents that `head` (team_head) counts as its own: the task's members for its lead,
+    the agents below it for a parallel step's agent."""
+    if lead_of(store, head) == head:
+        return members(store, head)
+    agents = store.list_agents(head.project)
+    below, found = {head.id}, True
+    while found:
+        found = False
+        for agent in agents:
+            if agent.parent_id in below and agent.id not in below:
+                below.add(agent.id)
+                found = True
+    return [agent for agent in agents if agent.id in below and agent.id != head.id]
+
+
 def workflow_name(store: Store, agent: Agent) -> str | None:
     """The name of the agent's task's workflow; None: the agent is in no task."""
     lead = lead_of(store, agent) if agent.project else None
@@ -198,6 +241,8 @@ def commits_refused(store: Store, agent: Agent) -> bool:
     if lead is None or lead == agent or not has_git(store, agent):
         return False
     if step_runs.parallel_step(store, agent.id) is not None:  # its worktree joins by its commits
+        return False
+    if team_head(store, agent) != lead:  # below a parallel step's agent, in its worktree
         return False
     hosts = {host.cwd for host in task_worktrees(store, lead)}
     if agent.cwd != lead.cwd and agent.cwd not in hosts:
@@ -432,6 +477,7 @@ def parallel_brief(
         " that starts from the chat's work.",
         *_step_lines(store, run, step, str(task_dir(lead))),
         member_questions(store, agent, lead),
+        *_parallel_team_lines(store, agent),
         "- Commits: commit your work on your branch before you end; leave nothing uncommitted. "
         + (
             "The first step whose work passes is taken, and the others stop."
@@ -583,6 +629,33 @@ def _starts_lines(sub: step_team.SubAgents | None) -> list[str]:
     return [f"- Agents you may start, whatever your role says: {which}."]
 
 
+def _parallel_team_lines(store: Store, agent: Agent) -> list[str]:
+    """In a parallel step's brief, when its `sub_agents` let its agent start agents: which, how
+    many at once, and where they work (check_team and worker_host apply it)."""
+    sub = step_team.current(store, agent.id)
+    if sub is None:
+        return []
+    try:
+        workflow = workflow_of(store, agent)
+    except workflows.WorkflowError:
+        workflow = None
+    team = workflow.team if workflow else {}
+    limit = sub.max_at_once if sub.max_at_once is not None else team.get("max_subagents")
+    count = f"at most {limit} sub-agents at once" if limit is not None else "no limit on sub-agents"
+    if (sub.worktrees or team.get("worktrees")) == SEPARATE:
+        where = (
+            "each gets a worktree and branch of its own, from the last commit of yours, so commit"
+            " first; a reviewer or tester checks one with share_worktree_with. Merge the branches"
+            " you keep into your worktree before you end: only yours joins the chat's work"
+        )
+    else:
+        where = (
+            "they share your worktree: spawn_agent starts each one in it, so give them slices"
+            " whose files do not overlap, and see that their work is committed before you end"
+        )
+    return [*_starts_lines(sub), f"- Team: {count}; {where}."]
+
+
 def step_team_line(
     workflow: workflows.Workflow, sub: step_team.SubAgents | None, with_git: bool
 ) -> str:
@@ -653,20 +726,33 @@ def shares(store: Store, lead: Agent, workflow: workflows.Workflow) -> bool:
 
 def worker_host(store: Store, parent: Agent, project_path: str | None) -> Agent | None:
     """The agent whose worktree a new sub-agent of `parent` joins when its lead names none
-    (shared_worktree); None in a step whose agents each get their own."""
-    return None if _separate(store, parent) else shared_worktree(store, parent, project_path)
+    (shared_worktree), the agent of a parallel step's own for those it starts; None in a step
+    whose agents each get their own."""
+    if _separate(store, parent):
+        return None
+    head = _step_agent(store, parent)
+    return head or shared_worktree(store, parent, project_path)
 
 
 def worker_base(store: Store, parent: Agent, project_path: str | None) -> str | None:
     """The branch the worktree of a new sub-agent of `parent` starts from, in a step whose agents
-    each get their own beside the task's shared one: that one's. None: as in any other task."""
-    host = shared_worktree(store, parent, project_path) if _separate(store, parent) else None
+    each get their own beside the task's shared one, or beside a parallel step's: that one's.
+    None: as in any other task."""
+    if not _separate(store, parent):
+        return None
+    host = _step_agent(store, parent) or shared_worktree(store, parent, project_path)
     return host.branch if host and Path(host.cwd).is_dir() else None
 
 
+def _step_agent(store: Store, parent: Agent) -> Agent | None:
+    """The agent of the parallel step `parent` is in (team_head); None: it is in none."""
+    head = team_head(store, parent) if parent.project else None
+    return head if head and lead_of(store, head) != head else None
+
+
 def _separate(store: Store, parent: Agent) -> bool:
-    lead = lead_of(store, parent) if parent.project else None
-    sub = step_team.current(store, lead.id) if lead else None
+    head = team_head(store, parent) if parent.project else None
+    sub = step_team.current(store, head.id) if head else None
     return sub is not None and sub.worktrees == SEPARATE
 
 
@@ -725,23 +811,24 @@ def check_team(
     such a step starts. Raises ValueError with the reason, and workflows.WorkflowError for a
     workflow that does not load."""
     lead = lead_of(store, parent) if parent.project else None
-    sub = step_team.current(store, lead.id) if lead else None
+    head = team_head(store, parent) if lead else None
+    sub = step_team.current(store, head.id) if head else None
     if made and sub is None:
         raise ValueError(
             "only a workflow's step whose `sub_agents` may be its own makes agents: start a"
             " saved role with spawn_agent"
         )
-    if lead is None:
+    if lead is None or head is None:
         return
     if sub is not None:
         if why := sub.refusal(role, made):
             raise ValueError(why)
-        check_room(store, lead)
+        check_room(store, head)
     workflow = of_lead(store, lead, project_path)
     name = workflow.name
     team = workflow.team
     limit = team.get("max_subagents")
-    running = sorted(agent.id for agent in members(store, lead) if store.active_runs(agent.id))
+    running = sorted(agent.id for agent in crew(store, head) if store.active_runs(agent.id))
     in_step = sub is not None and sub.max_at_once is not None  # checked above
     if not in_step and limit is not None and len(running) >= limit:
         raise ValueError(
@@ -773,13 +860,13 @@ def check_room(store: Store, parent: Agent, starting: str | None = None) -> None
     that would run, when it is there already. A new agent counts before its first turn is queued,
     so with the write lock held (Store.transaction) no other call can take the same place.
     Raises ValueError."""
-    lead = lead_of(store, parent) if parent.project else None
-    sub = step_team.current(store, lead.id) if lead else None
-    if lead is None or sub is None or sub.max_at_once is None:
+    head = team_head(store, parent) if parent.project else None
+    sub = step_team.current(store, head.id) if head else None
+    if head is None or sub is None or sub.max_at_once is None:
         return
     running = sorted(
         agent.id
-        for agent in members(store, lead)
+        for agent in crew(store, head)
         if agent.id != starting and (store.active_runs(agent.id) or _starting(store, agent))
     )
     if len(running) >= sub.max_at_once:
@@ -801,7 +888,7 @@ def check_message(store: Store, sender: Agent, agent: Agent) -> None:
     (check_team), and one with a turn already only gets another. Raises ValueError."""
     sub = step_team.current(store, sender.id)
     made = agent.role.startswith(roles.MADE)
-    if (sub is None and not made) or agent not in members(store, sender):
+    if (sub is None and not made) or agent not in crew(store, sender):
         return
     if store.active_runs(agent.id) or not store.runs_of(agent.id):
         return
