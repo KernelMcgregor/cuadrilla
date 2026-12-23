@@ -590,6 +590,17 @@ def step_result(result: str) -> dict[str, Any]:
     return orch.give_step_result(caller.id, result)
 
 
+@server.tool(structured_output=False)
+def pick_workflow(workflow: str, why: str) -> dict[str, Any]:
+    """Pick the workflow your chat runs, when your brief says it is on Auto: one of the names
+    it lists, and why, in a sentence. Its first step starts once your turn ends."""
+    orch = _orch()
+    caller = Caller.from_env(orch).agent()
+    if caller is None:
+        raise OrchestratorError("this session leads no chat on Auto")
+    return orch.pick_workflow(caller.id, workflow, why)
+
+
 DECISION_NEXT = (
     "the owner's answer arrives as a user message; continue with whatever does not depend"
     " on it (withdraw_decision if it is no longer needed)"
@@ -1005,15 +1016,17 @@ ORCHESTRATOR_TOOLS = (
 
 STEP_TOOL = "step_result"  # only a step's lead, while its step declares results
 MAKE_TOOL = "make_agent"  # only a step's lead, while its step lets it make agents
+PICK_TOOL = "pick_workflow"  # only the lead of a chat on Auto, until it has picked
 
 
 def removed_tools(caller: str | None) -> list[str]:
     """The tools a caller does not get: the orchestrator's tools for any agent but the
     orchestrator, step_result for any but the lead of a workflow step that declares results,
-    make_agent for any but the lead of one whose sub-agents may be its own, and every tool but the messaging ones (and that one) for an agent that is not a lead (or that cannot be
+    make_agent for any but the lead of one whose sub-agents may be its own, pick_workflow for
+    any but the lead of a chat on Auto that has yet to pick, and every tool but the messaging ones (and that one) for an agent that is not a lead (or that cannot be
     found: fail closed)."""
     if not caller or caller == ORCHESTRATOR_ID:
-        return [STEP_TOOL, MAKE_TOOL]
+        return [STEP_TOOL, MAKE_TOOL, PICK_TOOL]
     orch = _orch()
     try:
         lead = orch.gets_lead_tools(orch.agent(caller))
@@ -1024,6 +1037,7 @@ def removed_tools(caller: str | None) -> list[str]:
             *ORCHESTRATOR_TOOLS,
             *([] if orch.step_results(caller) else [STEP_TOOL]),
             *([] if orch.makes_agents(caller) else [MAKE_TOOL]),
+            *([] if orch.picks_workflow(caller) else [PICK_TOOL]),
         ]
     every = [tool.name for tool in server._tool_manager.list_tools()]
     kept = {*MESSAGING_TOOLS, *([STEP_TOOL] if orch.step_results(caller) else [])}

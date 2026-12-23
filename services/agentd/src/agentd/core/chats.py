@@ -38,7 +38,7 @@ from ..errors import NeedsConfirmation, OrchestratorError
 from ..models import Agent, Project, Run
 from ..store import Store
 from ..timeline import AgentRuns
-from . import access, folders, memories, ports, steps
+from . import access, auto_pick, folders, memories, ports, steps
 from .archive import due
 from .dispatch import LEAD_ROLE
 
@@ -260,6 +260,7 @@ def chat_list(
     (ports.server_view). First runs the idle rule when it is due."""
     project = orch.project(project_name)
     orch.store.reconcile()
+    auto_pick.resume(orch.store, orch._launch)  # a chat on Auto whose pick turn a crash left
     steps.resume(orch.store, orch._launch)  # what a crash or a sleep left of a workflow's run
     orch.settle_chats()
     reader = _Reader(orch, project)

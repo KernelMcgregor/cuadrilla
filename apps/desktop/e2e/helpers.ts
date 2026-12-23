@@ -73,7 +73,35 @@ export function fakeClaude(dir: string): string {
   return bin;
 }
 
-/** A repo with one commit on `main`, for the task's worktree to branch from. */
+// The built-in default's team as a workflow without steps (services/agentd's
+// workflows.as_team): a chat on Auto in a folder that names it runs as one team, with the plan
+// gate, as it did before Auto had its lead pick a workflow, which the fake CLI never does.
+const TEAM_WORKFLOW = `name: team
+description: The built-in default as one team, without steps.
+roles:
+  lead: {model: opus, effort: high}
+  worker: {model: sonnet, advisor: opus}
+  hard-worker: {model: opus}
+  explorer: {model: haiku}
+  test-runner: {model: haiku}
+  reviewer: {model: sonnet}
+  curator: {model: sonnet}
+team: {max_subagents: 6, hard_slice_worker: true, worktrees: shared}
+messaging: {scope: siblings, cap_chars: 2000, blocking_budget: 5, digest: true}
+gates: {questions: wait, plan: true, pr: true}
+review: {reviewer: reviewer, target: diff}
+finish: {commits: lead, curator: true, pr: true}
+`;
+
+/** Makes the team workflow the folder's default, in its .agents/config.yaml. */
+export function teamWorkflow(path: string): void {
+  mkdirSync(join(path, ".agents", "workflows"), { recursive: true });
+  writeFileSync(join(path, ".agents", "workflows", "team.yaml"), TEAM_WORKFLOW);
+  writeFileSync(join(path, ".agents", "config.yaml"), "workflow: team\n");
+}
+
+/** A repo with one commit on `main`, for the task's worktree to branch from, whose chats on
+ *  Auto run as one team (teamWorkflow). */
 export function repo(dir: string): string {
   const path = join(dir, "my-app");
   mkdirSync(path);
@@ -82,7 +110,9 @@ export function repo(dir: string): string {
       cwd: path,
     });
   git("init", "-q", "-b", "main");
-  git("commit", "-q", "--allow-empty", "-m", "start");
+  teamWorkflow(path);
+  git("add", ".agents");
+  git("commit", "-q", "-m", "start");
   return path;
 }
 

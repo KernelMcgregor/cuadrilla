@@ -50,10 +50,11 @@ from . import (
     settings,
     skill_routing,
     task_workflow,
+    workflow_picks,
     workflows,
 )
 from . import skills as skill_registry
-from .core import bus, costs, folders, lifecycle, memories, steps
+from .core import auto_pick, bus, costs, folders, lifecycle, memories, steps
 from .models import (
     CHECKLIST,
     COMPACT,
@@ -168,9 +169,11 @@ def keep_out_of_git(cwd: Path) -> None:
 def task_roles(store: Store, agent: Agent, project: Project | None) -> bool:
     """On a task lead's turn, write the roles of the task's workflow that its task folder
     does not have yet (task_workflow.py), and in a chat's step the step's role as its lead's
-    (steps.write_role); whether any was written. Raises TurnRefused for a workflow that does
-    not load."""
+    (steps.write_role); whether any was written, none before a chat on Auto has picked its
+    workflow (core/auto_pick.py). Raises TurnRefused for a workflow that does not load."""
     if project is None or task_workflow.lead_of(store, agent) != agent:
+        return False
+    if workflow_picks.picking(store, agent.id):
         return False
     folder = task_workflow.roles_dir(store, agent)
     try:
@@ -210,7 +213,10 @@ def render_prompt(store: Store, prompt: str) -> str:
 
 def workflow_brief(store: Store, agent: Agent, role: roles.Role) -> str:
     """The `## Workflow` section (task_workflow.brief); a lead's ends with its project's
-    earlier answers, which its questions line tells it to check before it asks."""
+    earlier answers, which its questions line tells it to check before it asks. A chat on Auto's
+    lead, before its pick, gets the pick's (core/auto_pick.py)."""
+    if role.lead and workflow_picks.picking(store, agent.id):
+        return auto_pick.brief(store, agent)
     brief = task_workflow.brief(store, agent)
     if brief and role.lead:
         brief += decisions.earlier_answers(store, agent.project)

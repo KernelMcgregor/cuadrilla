@@ -163,7 +163,7 @@ describe("NewChat", () => {
     const menu = screen.getByRole("menu", { name: "Workflow" });
     const items = [...menu.querySelectorAll("button")];
     expect(items.map((item) => item.textContent)).toEqual([
-      "AutoThe folder's default workflow",
+      "AutoThe folder's default, else the lead picks one",
       "defaultThe default workflow",
       "soloThe solo workflow",
       "Manage workflows…",

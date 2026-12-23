@@ -19,12 +19,18 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
   and then stops before a merge or a pull request: it says what it would have done, and nothing
   is merged, pushed or opened. The issue is left as it is. The run shows in the run history,
   marked as a trial ([workflows.md](docs/workflows.md#trying-a-workflow-on-an-issue)).
+- A new chat on Auto, in a project that names no default workflow, runs the workflow its lead
+  picks: its first turn picks one of the workflows the chat can run with the new
+  `pick_workflow` tool, and tells you which and why; the chat notes the pick, and the
+  workflow's first step starts with your message. A turn that picks nothing runs `default`.
+  Before, such a chat ran `default`'s team without steps
+  ([workflows.md](docs/workflows.md#auto)).
 - The built-in workflows have steps, and three are new: `spec-build-approve` (a spec you
   approve, a build, and a separate approver whose approval, with the checks, lets it merge or
   ask you), `loop-until-green` (one step run again until the project's checks pass) and
   `triage` (an issue's labels, size and workflow, written for you). A new chat that picks
-  `default` plans in a step that you approve at a gate. A chat on Auto, and a lead outside a
-  chat, run the same files as one team, as before
+  `default` plans in a step that you approve at a gate. A lead outside a chat runs the same
+  files as one team, as before
   ([workflows.md](docs/workflows.md#built-in-workflows)).
 
 - The desktop app edits a workflow on a canvas. The Workflows panel's new Visual view shows its

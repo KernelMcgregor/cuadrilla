@@ -26,6 +26,9 @@ from agentd.runner import SESSION_LOST
 from agentd.service import Orchestrator, OrchestratorError
 from agentd.web.app import app
 
+# Chats on Auto run as one team, without a pick (conftest.team_chats).
+pytestmark = pytest.mark.usefixtures("team_chats")
+
 URL = "/api/projects/demo/chats"
 SUITE = "uv run pytest -q"
 

@@ -9,6 +9,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fakeprovider import FakeProvider
@@ -20,7 +21,7 @@ from home_guard import (  # noqa: F401  (no test reaches a real home: its hooks 
     pytest_unconfigure,
 )
 
-from agentd import chat_ports, desktop, providers
+from agentd import chat_ports, config, desktop, providers, workflows
 from agentd.core import availability, views
 from agentd.providers import agy, claude, codex, cursor, gemini, grok, locate, opencode
 from agentd.service import Orchestrator
@@ -554,6 +555,27 @@ def repo(tmp_path: Path) -> Path:
 @pytest.fixture
 def project(orch: Orchestrator, repo: Path) -> str:
     return orch.add_project(str(repo), "demo", "fake").name
+
+
+@pytest.fixture
+def team_chats(monkeypatch: pytest.MonkeyPatch) -> str:
+    """Chats on Auto name `team`, a workflow of the user's without steps: the
+    built-in default's team. Such a chat runs as one team, with no step and no pick, as a chat
+    on Auto did before its lead picked the workflow (core/auto_pick.py). For the tests of a
+    chat's other parts: `pytestmark = pytest.mark.usefixtures("team_chats")`."""
+    data = dict(workflows.as_team(workflows.find("default")).data, name="team")
+    folder = config.agents_home() / "workflows"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "team.yaml").write_text(workflows.dump(data))
+    start = Orchestrator.start_chat
+
+    def on_team(self: Orchestrator, project: str, *args: Any, workflow: Any = None, **options):
+        if not workflow and not workflows.repo_default(self.project(project).path):
+            workflow = "team"
+        return start(self, project, *args, workflow=workflow, **options)
+
+    monkeypatch.setattr(Orchestrator, "start_chat", on_team)
+    return "team"
 
 
 @pytest.fixture(autouse=True)

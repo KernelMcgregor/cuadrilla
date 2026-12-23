@@ -22,10 +22,12 @@ from . import (
     providers,
     step_runs,
     step_team,
+    workflow_picks,
 )
 from . import workflows as workflow_files
 from .core import (
     access,
+    auto_pick,
     availability,
     boards,
     bus,
@@ -249,6 +251,15 @@ class Orchestrator:
             return steps.give_result(self.store, self.agent(agent_id), result)
         except steps.StepError as exc:
             raise OrchestratorError(str(exc)) from None
+
+    def pick_workflow(self, agent_id: str, workflow: str, why: str) -> dict[str, str]:
+        """Record the workflow the lead of a chat on Auto picks (the pick_workflow tool;
+        core/auto_pick.py)."""
+        return auto_pick.pick(self.store, self.agent(agent_id), workflow, why)
+
+    def picks_workflow(self, agent_id: str) -> bool:
+        """Whether the agent leads a chat on Auto that has yet to pick its workflow."""
+        return workflow_picks.picking(self.store, agent_id)
 
     def step_results(self, agent_id: str) -> list[str]:
         """The results the agent's current step declares; [] when it leads none."""

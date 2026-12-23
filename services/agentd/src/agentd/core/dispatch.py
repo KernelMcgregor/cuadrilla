@@ -21,6 +21,7 @@ from .. import (
     skill_routing,
     step_team,
     task_workflow,
+    workflow_picks,
     workflows,
 )
 from .. import skills as skill_registry
@@ -164,6 +165,10 @@ def create_agent(
     project = orch.project(project_name)
     parent = orch.agent(parent_id) if parent_id else None
     task_roles = task_workflow.roles_dir(orch.store, parent) if parent else None
+    if parent and workflow_picks.picking(orch.store, parent.id):
+        raise OrchestratorError(
+            "pick the chat's workflow first (pick_workflow): its steps start the team"
+        )
     if parent:
         try:
             task_workflow.check_team(
@@ -205,11 +210,16 @@ def create_agent(
             except workflows.WorkflowError as exc:
                 raise OrchestratorError(str(exc)) from None
         named = workflow is not None  # else the built-in default, recorded as none
+        # A new chat on Auto picks its workflow on its lead's first turn (core/auto_pick.py):
+        # until then it has none, and no plan gate. The same as workflow_picks.on_auto of the
+        # agent this creates, whose pick is opened below.
+        on_auto = not named and parent is None and title is not None
         try:
-            chosen = _lead_workflow(
-                workflow or task_workflow.DEFAULT, project, parent, title, inherited, named
-            )
-            if chosen is None:  # one with steps and no team view, or a chat's, not asked for
+            if not on_auto:
+                chosen = _lead_workflow(
+                    workflow or task_workflow.DEFAULT, project, parent, title, inherited, named
+                )
+            if not on_auto and chosen is None:  # steps and no team view, or a chat's, not asked
                 if asked:
                     raise workflows.WorkflowError(
                         f"the workflow '{asked}' has steps, which only a new chat runs, and no"
@@ -217,7 +227,8 @@ def create_agent(
                     )
                 workflow = task_workflow.DEFAULT
                 chosen = task_workflow.find(workflow, project.path)
-            gates = task_workflow.in_effect(orch.store, task_workflow.Gates.of(chosen.gates))
+            if chosen is not None:
+                gates = task_workflow.in_effect(orch.store, task_workflow.Gates.of(chosen.gates))
         except workflows.WorkflowError as exc:
             if repo_name:
                 where = workflows.repo_config_path(project.path)
@@ -354,6 +365,8 @@ def create_agent(
         break
     else:
         raise OrchestratorError(f"no free agent id for '{slug(name or role)}': use another name")
+    if role_def.lead and workflow_picks.on_auto(agent):  # created without a workflow (above)
+        workflow_picks.open_pick(orch.store, agent.id)
     agent = _noted(agent, note)
     if unsupported := grants.unsupported_note(provider_name, own, orch.store):  # the runner too
         agent.provider_note = "; ".join(filter(None, (agent.provider_note, unsupported)))
