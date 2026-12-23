@@ -413,6 +413,9 @@ describe("grouping the files", () => {
         `/api/agents/${UI}/code/patch?${new URLSearchParams({ path: "ui/button.tsx" })}`,
       ),
     );
+    // The agent left keeps its list while it is read again.
+    expect(within(within(listed).getByRole("region", { name: "core" })).getAllByRole("button"))
+      .toHaveLength(2);
   });
 
   it("has no commits to group by without Git", async () => {

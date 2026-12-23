@@ -3923,7 +3923,7 @@ body {
 
 .changes-sha {
   margin-left: var(--space-2);
-  font-weight: normal;
+  font-weight: var(--weight-normal);
 }
 
 .changes-files .ui-list-title {

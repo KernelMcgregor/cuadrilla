@@ -240,7 +240,8 @@ export function useReadChanges(
 }
 
 /** The changes of each agent of the chat with a worktree of its own, read once when `wanted`
- *  (By agent) and again when the shown agent's are: `shown` (already read) for its own. */
+ *  (By agent) and again when the shown agent's are: `shown` (already read) for its own, and
+ *  what was last read of each while it is read again. */
 export function useEveryOwner(
   chat: OpenChat,
   owner: string,
@@ -249,6 +250,10 @@ export function useEveryOwner(
 ): Map<string, ChangeList | null> {
   const [read, setRead] = useState<Map<string, ChangeList | null>>(new Map());
   const others = chat.owners.filter((id) => id !== owner).join(" ");
+  // The shown agent's list is kept too, so that it stays while another agent is picked.
+  useEffect(() => {
+    if (shown !== null) setRead((last) => new Map(last).set(owner, shown));
+  }, [owner, shown]);
   useEffect(() => {
     if (!wanted || others === "") return;
     let current = true;
@@ -258,10 +263,12 @@ export function useEveryOwner(
         const list = await window.openfleet.agentd.call("GET", path).then(asChangeList, () => null);
         return [id, list] as const;
       }),
-    ).then((found) => current && setRead(new Map(found)));
+    ).then((found) => current && setRead((last) => new Map([...last, ...found])));
     return () => {
       current = false;
     };
   }, [wanted, others, shown]);
-  return new Map(chat.owners.map((id) => [id, id === owner ? shown : (read.get(id) ?? null)]));
+  return new Map(
+    chat.owners.map((id) => [id, (id === owner ? shown : null) ?? read.get(id) ?? null]),
+  );
 }
