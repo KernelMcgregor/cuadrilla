@@ -474,7 +474,7 @@ describe("ChatList", () => {
     const button = screen.getByRole("button", { name: "New chat" });
     expect(button.getAttribute("aria-keyshortcuts")).toBe("Control+N");
     await userEvent.click(button);
-    expect(newChatShown()).toEqual({ issue: null, workflow: null });
+    expect(newChatShown()).toEqual({ issue: null, workflow: null, branch: null });
     expect(button.getAttribute("aria-pressed")).toBe("true");
     act(() => selectAgent("lead-1a2b"));
     expect(newChatShown()).toBeNull();
