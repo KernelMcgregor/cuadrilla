@@ -42,6 +42,8 @@ LAYERS = {
     "chat_state": "domain",  # self-contained feature owning its table: what is set on a chat
     "step_runs": "domain",  # owns its tables: the record of a chat's runs of a workflow with steps
     "step_team": "domain",  # the agents a workflow's step may start
+    "rules": "domain",  # a workflow's rules on the diff, and the project's committed settings
+    "dependencies": "domain",  # the dependencies of manifests and lockfiles
     "checklists": "domain",  # self-contained feature owning its table: each agent's steps
     "chat_ports": "domain",  # self-contained feature owning its tables: ports and servers
     "messages": "domain",  # self-contained feature owning its table

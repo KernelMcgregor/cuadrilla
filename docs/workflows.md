@@ -346,12 +346,13 @@ and the end's conditions to the YAML view until the visual editor (#418).
 
 ## Workflows with steps
 
-**Agent steps, their sub-agents, gates, loops, parallel steps and branches run; the rest is still
-being built.** A
+**Agent steps, their sub-agents, gates, loops, parallel steps, branches and rules run; the rest
+is still being built.** A
 file with `steps` loads, is checked as below and is listed and shown by `cuadrilla workflow`. A
 new chat runs it ([Running](#running)). A chat refuses, when it starts, a workflow with
-sub-agents in a parallel step, a read-only step or owned paths, a rule other than a loop's or a parallel block's
-`command`, or an end other than `none` ("which a chat cannot run yet"); the M9 issues build them.
+sub-agents in a parallel step, a read-only step or owned paths, a command or `checks_pass` in a
+branch, or an end other than `none` or with conditions ("which a chat cannot run yet"); the M9
+issues build them.
 It also refuses one that [could not finish](#what-a-chat-refuses). The rest of this section is the design they build
 ([ADR 0016](adr/0016-workflows-with-steps.md) has the reasons, spec item 24 the short form); the
 field names in it are the schema's.
@@ -451,7 +452,30 @@ has failed.
 | `allowed_paths` | the diff touches only files that match |
 | `no_new_dependencies` | the diff adds no dependency to a manifest or lockfile |
 
-Commands run in the chat's worktree, at the commit being checked.
+Commands run in the chat's worktree, at the commit being checked, each for at most 30 minutes;
+its output is kept in the task folder's `history/`, and the next round's brief names it.
+
+- **The diff** is the chat's worktree as it is, committed or not, untracked files included,
+  against the commit it shares with the base branch. A binary file counts no lines. Before the
+  chat has a worktree, nothing has changed. A parallel step's rules read its own worktree.
+- **Paths** in `allowed_paths` are globs from the repository's top: `*` matches within a folder,
+  `**` across folders, and a pattern that ends in `/` matches everything below it. So
+  `[src/**, "*.md"]` allows anything in `src/` and the Markdown files at the top. A path that
+  starts with `/` or has `..` is refused in the file. A file the diff deletes counts too.
+- **Dependencies** are read from the manifests and lockfiles of npm (`package.json`,
+  `package-lock.json`, `npm-shrinkwrap.json`), pnpm (`pnpm-lock.yaml`), Yarn (`yarn.lock`),
+  Python (`pyproject.toml`, `requirements*.txt` and `.in`, `uv.lock`, `poetry.lock`), Cargo
+  (`Cargo.toml`, `Cargo.lock`), Go (`go.mod`, `go.sum`) and Bundler (`Gemfile`,
+  `Gemfile.lock`), in any folder. A name the base did not have fails the rule; a new version
+  does not. A known file that does not parse cannot be checked.
+- **`checks_pass`** runs the project's `checks` as committed on the default branch
+  ([below](#the-projects-part)), one after the other, until one fails.
+
+A loop's or a parallel block's rules are checked in a process of their own while the chat shows
+Working. A branch takes the rules on the diff, checked as the run goes past it; a command or
+`checks_pass` there is refused when a chat starts. A rule that cannot be checked (a base branch
+that is gone, a lockfile that does not parse) fails a loop's condition, with the reason, and
+does not hold in a branch.
 
 A reviewer's verdict is not a rule but a step's result; a loop, a branch or the end's `when` can
 ask for it, as in `{step: approve, result: approved}`.
@@ -483,7 +507,7 @@ allow_merge: true                  # off unless set (#415)
 ```
 
 `base` is a branch's name and `checks` a list of commands; either one malformed fails with the
-file and the field. They are read and checked now; `protected_branches` and `allow_merge` come
+file and the field. `checks_pass` reads `checks`; `protected_branches` and `allow_merge` come
 with merging (#415), and their names may still change. A broken `base` or `checks` does not
 stop a lead from taking the file's `workflow`.
 
@@ -491,7 +515,9 @@ The base in a workflow is the branch the chat started from: the one you pick, el
 `base`, else the remote's default branch. Runs read `base`, `checks`, `protected_branches` and `allow_merge` as committed on the
 repository's default branch (with no remote, the branch checked out in the folder you opened),
 not from the chat's worktree or the branch it started on. An agent's edit to it has no effect
-until it is merged there.
+until it is merged there. The default branch is `origin`'s `HEAD` (with one remote of another
+name, that one's); when git does not know it, the rule fails and says to run
+`git remote set-head origin --auto`. In a folder without Git, the folder's own file is read.
 
 ### Roles
 
@@ -636,9 +662,10 @@ When it starts, so that no run stops half-way:
 
 - a first step that is no agent step: the chat's first message goes to an agent;
 - a role that does not load, or a lead's role among a step's `sub_agents`;
-- parallel steps, or a loop with a `command`, without `team: {worktrees: shared}`: both need the
-  chat to have one worktree;
-- parallel steps in a folder without Git, which has nothing to join them with;
+- parallel steps, or a loop or a branch with a rule, without `team: {worktrees: shared}`: they
+  need the chat to have one worktree;
+- parallel steps, or rules on the diff, in a folder without Git, which has nothing to join them
+  with or to compare;
 - `fresh_context: false` in a loop with parallel steps, whose agents are new in each round.
 
 ### Files without steps

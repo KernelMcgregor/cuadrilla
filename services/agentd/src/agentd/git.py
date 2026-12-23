@@ -93,6 +93,28 @@ def current_branch(repo: str | Path) -> str:
     return git(repo, "symbolic-ref", "--short", "HEAD")
 
 
+def default_branch(repo: str | Path, env: dict[str, str] | None = None) -> str:
+    """The repository's default branch: its remote's (`origin`, else its only remote), as
+    `origin/main`; with no remote, the branch checked out in `repo`. Raises GitError."""
+    found = git(repo, "remote", timeout=CHECK_TIMEOUT, env=env).split()
+    if not found:
+        try:
+            return git(repo, "symbolic-ref", "--short", "HEAD", timeout=CHECK_TIMEOUT, env=env)
+        except GitError:
+            raise GitError(f"{repo} has no remote and no branch checked out") from None
+    if "origin" not in found and len(found) > 1:
+        raise GitError(f"{repo} has several remotes and none is `origin`")
+    remote = "origin" if "origin" in found else found[0]
+    head = f"refs/remotes/{remote}/HEAD"
+    code, out, _ = _run(repo, ("symbolic-ref", "--short", head), CHECK_TIMEOUT, env)
+    if code != 0 or not out.strip():
+        raise GitError(
+            f"the default branch of `{remote}` is not known: run `git remote set-head {remote}"
+            " --auto` in the project"
+        )
+    return out.strip()
+
+
 def has_commits(repo: str | Path) -> bool:
     proc = subprocess.run(
         ["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", "HEAD"], capture_output=True

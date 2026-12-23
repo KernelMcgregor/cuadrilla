@@ -133,6 +133,24 @@ Settled in #411:
   inherit` and `opencode_user_config = true` in a repository's role file are ignored, in a task's
   copy of it too, as they were for `.orch/roles/`.
 
+Settled in #415 (the rules, #504):
+
+- A path in `allowed_paths` is a glob from the repository's top: `*` within a folder, `**` across
+  folders, and a pattern that ends in `/` matches what is below it. One that starts with `/` or
+  goes up with `..` is refused in the file.
+- The rules on the diff read the chat's worktree as it is, committed or not, untracked files
+  included, against the commit it shares with the base branch. A binary file counts no lines.
+  Before the chat has a worktree, nothing has changed.
+- `no_new_dependencies` knows the manifests and lockfiles of npm, pnpm, Yarn, Python (pyproject,
+  requirements, uv, Poetry), Cargo, Go and Bundler, wherever they are. A name that was not there
+  fails; a new version does not. A known file that does not parse cannot be checked, so it fails.
+- Each command, a check of `checks_pass` included, has 30 minutes, as a loop's commands had.
+- The default branch is the remote's `HEAD` (`origin`, else the only remote); a remote whose
+  `HEAD` is not known is an error that says to run `git remote set-head`, not a guess at a name.
+- A branch takes the rules on the diff, which are quick to check as the run goes past it. A
+  command or `checks_pass` there is refused when a chat starts: a branch has no row of its own to
+  hold a process. In a folder without Git, the rules on the diff are refused when it starts.
+
 Settled in #414:
 
 - A step's `sub_agents` replace the workflow's `team` while the step runs, for its limit and its

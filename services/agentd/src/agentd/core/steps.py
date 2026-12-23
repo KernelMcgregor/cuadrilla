@@ -32,7 +32,12 @@ the owner. The steps of a parallel block (`_drive_block`) are driven as any step
 agent of its own (core/step_parallel.py), and the block is done when their work has joined the
 chat's. Nothing moves on while the lead has a turn, since the next step seats it again.
 
-What #415 (rules, endings) and #470 (read-only steps, owned paths) bring is refused when a chat starts (`unsupported`), never met half-way through a run.
+A rule (rules.py) is checked by cuadrilla: in a loop or a parallel block by the same process as
+the commands, and the rules on the diff in a branch as the run goes past it (`next_position`).
+They read the chat's worktree; before it has one, nothing has changed.
+
+What #415 (endings) and #470 (read-only steps, owned paths) bring is refused when a chat starts
+(`unsupported`), never met half-way through a run.
 """
 
 from __future__ import annotations
@@ -45,7 +50,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from .. import decisions, git, record, roles, step_runs, task_workflow, workflows
+from .. import decisions, git, record, roles, rules, step_runs, task_workflow, workflows
 from ..models import Agent, RunStatus
 from ..step_runs import StepRun, WorkflowRun
 from ..store import Store, pid_alive
@@ -58,7 +63,6 @@ RETRY, STOP = "Retry the step", "Stop the workflow"
 APPROVE, SEND_BACK = "Approve", "Send back"  # a gate's; a comment follows Send back on a new line
 MORE, GO_ON = "Run one more round", "Go on anyway"  # a loop's, its rounds used up
 JOIN = "Join again"  # a parallel block's, its work not joined
-RULES = ("checks_pass", "no_new_dependencies", "command", "max_changed_lines", "allowed_paths")
 QUESTION_CHARS = 480  # of what a step asks the owner (decisions.QUESTION_CHARS is the most)
 NOTE_CHARS = 200  # of the owner's comment, in the chat
 
@@ -93,17 +97,21 @@ def unsupported(workflow: workflows.Workflow, with_git: bool = True) -> str | No
                 return _not_yet(workflow, what)
         loop = step.get("loop") or {}
         judged = [c for each in (loop, block or {}) for c in _all(each.get("until", []))]
-        if any(_rule(condition) and not _command(condition) for condition in judged):
-            return _not_yet(workflow, f"a rule other than a command ({where})")
-        if "branch" in step and any(
-            _rule(condition) for case in step["branch"]["cases"] for condition in _all(case["when"])
-        ):
-            return _not_yet(workflow, f"a rule in a branch ({where})")
-        if (block or any(map(_command, judged))) and not shared:
-            what = "parallel steps start from" if block else "a loop's command runs in"
+        cases = step["branch"]["cases"] if "branch" in step else []
+        branched = [c for case in cases for c in _all(case["when"])]
+        if any(rules.kind(condition) in rules.RUN for condition in branched):
+            return _not_yet(workflow, f"a command or checks_pass in a branch ({where})")
+        found = [rules.kind(condition) for condition in judged + branched]
+        if (block or any(found)) and not shared:
+            what = "parallel steps start from" if block else "its rules are checked in"
             return (
                 f"the workflow '{workflow.name}' needs `team: {{worktrees: shared}}`: {what} the"
                 f" chat's one worktree ({where})"
+            )
+        if not with_git and any(rule in rules.DIFF for rule in found):
+            return (
+                f"the workflow '{workflow.name}' has rules on the diff ({where}), which need Git,"
+                " and this folder has none"
             )
         if block and not with_git:
             return (
@@ -132,14 +140,6 @@ def _not_yet(workflow: workflows.Workflow, what: str) -> str:
 
 def _all(conditions: Any) -> list[Any]:
     return conditions if isinstance(conditions, list) else [conditions]
-
-
-def _rule(condition: Any) -> bool:
-    return condition in RULES or (isinstance(condition, dict) and "step" not in condition)
-
-
-def _command(condition: Any) -> bool:
-    return isinstance(condition, dict) and "command" in condition
 
 
 def _place_of(steps: list[dict[str, Any]], step_id: str) -> int:
@@ -425,7 +425,8 @@ def _advance(store: Store, run: WorkflowRun, step: StepRun, lead: Agent, launch:
         _keep_history(store, run, step, lead, back)
         _enter(store, run, step, back, lead, launch, back_from=step.position)
         return
-    position = next_position(run, step.position, step_runs.steps_of(store, run.id))
+    rows = step_runs.steps_of(store, run.id)
+    position = next_position(run, step.position, rows, Changes(store, run))
     if position is None:
         step_runs.end_run(store, run, step_runs.DONE)
         return
@@ -529,17 +530,49 @@ def condition_of(run: WorkflowRun, step: StepRun) -> Any:
     return run.definition_of(step)["loop"]["until"]
 
 
-def commands(conditions: Any) -> list[str]:
-    return [condition["command"] for condition in _all(conditions) if _command(condition)]
+def has_rules(conditions: Any) -> bool:
+    return any(rules.kind(condition) for condition in _all(conditions))
 
 
 def checked_in(store: Store, run: WorkflowRun, step: StepRun) -> str:
-    """Where the step's commands run: a parallel step's own worktree, else the chat's (the
-    lead's directory before it has one)."""
+    """Where the step's commands run: its worktree (`worktree_of`), else the lead's directory."""
     lead = store.get_agent(run.chat_id)
     assert lead is not None
-    own = store.get_agent(step.agent_id) if step.block and step.agent_id else None
-    return (own or step_parallel.chat_tree(store, lead) or lead).cwd
+    return (worktree_of(store, run, step) or lead).cwd
+
+
+def worktree_of(store: Store, run: WorkflowRun, step: StepRun | None) -> Agent | None:
+    """The agent whose worktree the step's rules read: a parallel step's own, else the chat's
+    (`step` None: the chat's); None before the chat has one."""
+    own = store.get_agent(step.agent_id) if step and step.block and step.agent_id else None
+    if own:
+        return own
+    lead = store.get_agent(run.chat_id)
+    assert lead is not None
+    return step_parallel.chat_tree(store, lead)
+
+
+class Changes:
+    """The chat's changes, which the rules on the diff read, read once: in the step's worktree
+    (`worktree_of`), against the chat's base branch. Before it has one, nothing changed."""
+
+    def __init__(self, store: Store, run: WorkflowRun, step: StepRun | None = None) -> None:
+        self.store, self.run, self.step = store, run, step
+        self._diff: rules.Diff | None = None
+
+    def failure(self, condition: Any) -> str | None:
+        """Why the rule on the diff does not hold; None: it holds. Raises RuleError."""
+        if self._diff is None:
+            tree = worktree_of(self.store, self.run, self.step)
+            if tree is None or not Path(tree.cwd).is_dir():
+                return None  # no work yet
+            lead = self.store.get_agent(self.run.chat_id)
+            project = self.store.get_project(lead.project) if lead and lead.project else None
+            branch = (lead.base_ref if lead else None) or (project.base_branch if project else "")
+            if not branch:
+                raise rules.RuleError("the chat has no base branch")
+            self._diff = rules.diff(tree.cwd, branch)
+        return rules.failure(condition, self._diff)
 
 
 def _judge(store: Store, run: WorkflowRun, step: StepRun) -> str | None:
@@ -550,7 +583,7 @@ def _judge(store: Store, run: WorkflowRun, step: StepRun) -> str | None:
     conditions = condition_of(run, step)
     if why := _unmet(conditions, step_runs.steps_of(store, run.id)):
         step_runs.judge(store, step, step_runs.FAILED, why)
-    elif not commands(conditions):
+    elif not has_rules(conditions):
         step_runs.judge(store, step, step_runs.PASSED)
     else:
         _start_check(store, step)
@@ -749,16 +782,20 @@ def _join(
         _advance(store, run, _again(store, block), lead, launch)
 
 
-def next_position(run: WorkflowRun, after: int, done: list[StepRun]) -> int | None:
-    """The step that follows position `after`, through the branches on the way; None: the end."""
+def next_position(
+    run: WorkflowRun, after: int, done: list[StepRun], changes: Changes | None = None
+) -> int | None:
+    """The step that follows position `after`, through the branches on the way; None: the end.
+    `changes`: what the rules on the diff of a branch's cases read (unsupported refuses the
+    others there); without, such a case does not hold."""
     steps = run.steps
     position = after + 1
     while position < len(steps):
         branch = steps[position].get("branch")
         if branch is None:
             return position
-        target = next(  # unsupported refuses rules here
-            (case["go_to"] for case in branch["cases"] if _unmet(case["when"], done) is None),
+        target = next(
+            (case["go_to"] for case in branch["cases"] if _holds(case["when"], done, changes)),
             branch.get("otherwise"),
         )
         if target is None:
@@ -768,6 +805,22 @@ def next_position(run: WorkflowRun, after: int, done: list[StepRun]) -> int | No
         else:
             position = _place_of(steps, target)
     return None
+
+
+def _holds(conditions: Any, done: list[StepRun], changes: Changes | None) -> bool:
+    """Whether a branch's case holds: its results, then its rules on the diff. A rule that
+    cannot be checked does not hold."""
+    if _unmet(conditions, done) is not None:
+        return False
+    for condition in _all(conditions):
+        if rules.kind(condition) is None:
+            continue
+        try:
+            if changes is None or changes.failure(condition) is not None:
+                return False
+        except rules.RuleError:
+            return False
+    return True
 
 
 # -- the state of a step --------------------------------------------------------------------

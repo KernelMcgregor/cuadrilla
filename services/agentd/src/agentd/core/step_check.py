@@ -1,11 +1,13 @@
-"""Runs the commands a done workflow step is judged by, in a process of its own
+"""Checks the rules a done workflow step is judged by (rules.py), in a process of its own
 (`python -m agentd.core.step_check STEP_RUN`, started by launcher.launch_check): a test suite may
 take minutes, and neither the runner of a turn nor a request of the app waits for it. Then it
 moves the chat on (steps.drive). One that dies is started again by the next sweep
 (steps.resume).
 
-A command passes when it exits with 0 within COMMAND_SECONDS; one that cannot run has failed. Its
-output goes to a file of the task folder, which the next round's brief names.
+The rules are checked in their order, until one fails. A command (`{command}`, and each of the
+project's `checks` for `checks_pass`) passes when it exits with 0 within COMMAND_SECONDS; one
+that cannot run has failed. Its output goes to a file of the task folder, which the next round's
+brief names. A rule that cannot be checked has failed.
 """
 
 from __future__ import annotations
@@ -15,9 +17,10 @@ import os
 import signal
 import subprocess
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
-from .. import devserver, preview, step_runs
+from .. import devserver, preview, rules, step_runs
 from ..step_runs import StepRun, WorkflowRun
 from ..store import Store
 from . import lifecycle, steps
@@ -49,11 +52,42 @@ def run_command(command: str, cwd: str, log: Path, seconds: float) -> int | None
 
 
 def failure(store: Store, run: WorkflowRun, step: StepRun) -> str | None:
-    """Run the step's commands until one fails: which one and why, in words; None: all passed."""
+    """Check the step's rules until one fails: which one and why, in words; None: all passed."""
     folder = steps.history(store, run, step)
     cwd = steps.checked_in(store, run, step)
-    for n, command in enumerate(steps.commands(steps.condition_of(run, step)), 1):
-        log = folder / f"check-{n}.log"
+    changes = steps.Changes(store, run, step)
+    logs = iter(folder / f"check-{n}.log" for n in range(1, 10_000))
+    for condition in rules.all_of(steps.condition_of(run, step)):
+        rule = rules.kind(condition)
+        try:
+            if rule == rules.COMMAND:
+                why = _run_all([condition[rule]], cwd, logs)
+            elif rule == rules.CHECKS:
+                why = _run_all(_checks(store, run), cwd, logs)
+            elif rule is not None:
+                why = changes.failure(condition)
+            else:
+                continue
+        except rules.RuleError as exc:
+            why = f"`{rule}` could not be checked: {exc}"
+        if why:
+            return why
+    return None
+
+
+def _checks(store: Store, run: WorkflowRun) -> list[str]:
+    """The project's checks, as its default branch has them. Raises RuleError."""
+    lead = store.get_agent(run.chat_id)
+    project = store.get_project(lead.project) if lead and lead.project else None
+    if project is None:
+        raise rules.RuleError("the chat has no project")
+    return rules.checks(project.path, project.git)
+
+
+def _run_all(commands: list[str], cwd: str, logs: Iterator[Path]) -> str | None:
+    """Run the commands until one fails: which one and why; None: all passed."""
+    for command in commands:
+        log = next(logs)
         try:
             code = run_command(command, cwd, log, COMMAND_SECONDS)
         except OSError as exc:

@@ -9,6 +9,13 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
+- cuadrilla checks a workflow's rules itself: `checks_pass` runs the checks your project's
+  `.agents/config.yaml` names on its default branch, `max_changed_lines` counts the lines changed
+  against the base branch, `allowed_paths` takes globs such as `src/**`, and
+  `no_new_dependencies` reads the manifests and lockfiles of npm, pnpm, Yarn, Python, Cargo, Go
+  and Bundler. A loop or a parallel block can wait for any of them, and a branch for the rules on
+  the diff ([workflows.md](docs/workflows.md#rules)).
+
 - A step of a workflow can fan out to agents (`sub_agents`): only the saved roles it names, those
   and agents its lead makes itself, or only its own; at most so many at once, in one shared or in
   separate worktrees. The instructions of an agent the lead makes are kept in the chat, and it

@@ -522,6 +522,14 @@ class _Known:
         """Each result condition names a step at or before `last` (else: it `late`) that
         declares the result."""
         for condition in conditions if isinstance(conditions, list) else [conditions]:
+            for pattern in (
+                condition.get("allowed_paths", []) if isinstance(condition, dict) else []
+            ):
+                if pattern.startswith("/") or ".." in pattern.split("/"):
+                    raise _Invalid(
+                        f"{where}.allowed_paths: '{pattern}' is no path from the repository's"
+                        " top (none starts with / or has ..)"
+                    )
             if not (isinstance(condition, dict) and "step" in condition):
                 continue
             step, result = condition["step"], condition["result"]
