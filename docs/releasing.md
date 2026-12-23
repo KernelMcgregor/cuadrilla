@@ -38,12 +38,14 @@ release is deleted. `cuadrilla version --check` compares versions as PEP 440 ord
 their release numbers first, so 0.10.0 is newer than 0.9.1.
 
 What changed in each release is in [CHANGELOG.md](../CHANGELOG.md): a pull request with a
-change users notice adds a line under `## [Unreleased]`, and the release moves those lines
-under its own version.
+change users notice adds a change note to [changes/](../changes/README.md), the release folds
+the notes under `## [Unreleased]`, and then moves those lines under its own version.
 
 ## Cutting a release
 
 1. **The release pull request**, on a branch from `main`:
+   - fold the change notes into `## [Unreleased]`: from the repository's root,
+     `python3 services/agentd/scripts/changelog_fold.py`, which also deletes them;
    - in [CHANGELOG.md](../CHANGELOG.md), move the lines under `## [Unreleased]` under a new
      heading `## [<version>] - <date>`, with the date of the release (YYYY-MM-DD), and leave
      `## [Unreleased]` empty above it;
@@ -51,8 +53,8 @@ under its own version.
      `v<version>...HEAD`, and a new `[<version>]` compares the previous tag with `v<version>`;
    - bump the version with `uv version <new>` ([The version](#the-version));
    - set the same version in `apps/desktop/package.json`;
-   - commit `CHANGELOG.md`, `services/agentd/pyproject.toml`, `services/agentd/uv.lock` and
-     `apps/desktop/package.json`, and open the pull request.
+   - commit `CHANGELOG.md`, the deleted notes in `changes/`, `services/agentd/pyproject.toml`,
+     `services/agentd/uv.lock` and `apps/desktop/package.json`, and open the pull request.
 
    Like every change, it reaches `main` once its CI run is green
    ([CONTRIBUTING.md](../CONTRIBUTING.md#git-and-pull-requests)). The tests check that
