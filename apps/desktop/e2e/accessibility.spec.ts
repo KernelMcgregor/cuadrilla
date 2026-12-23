@@ -116,8 +116,9 @@ test("every screen passes axe in both themes and shows the focus", async () => {
     const inbox = page.getByRole("dialog", { name: "Inbox" });
     await expect(inbox.getByRole("listitem").first()).toBeVisible({ timeout: 30_000 });
     await check("Inbox");
+    await page.getByRole("button", { name: /^Inbox/ }).focus(); // Escape is heard in its corner
     await page.keyboard.press("Escape");
-    if (await inbox.isVisible()) await page.getByRole("button", { name: /^Inbox/ }).click();
+    await expect(inbox).toBeHidden();
 
     await panel("Plan review").getByRole("button", { name: "Approve", exact: true }).click();
     await tab("Chat");
@@ -143,7 +144,7 @@ test("every screen passes axe in both themes and shows the focus", async () => {
     // A chat that changes state moves to another list, which closes its menu: let it finish, and
     // open the menu again if a late turn moved it all the same.
     await expect(
-      sidebar.getByRole("list", { name: "In review" }).getByRole("listitem"),
+      sidebar.getByRole("list", { name: "In review" }).getByRole("listitem").first(),
     ).toBeVisible({ timeout: 60_000 });
     const actions = sidebar.getByRole("button", { name: /^Actions for/ }).first();
     const rename = page.getByRole("menuitem", { name: "Rename…" });
@@ -193,15 +194,16 @@ test("every screen passes axe in both themes and shows the focus", async () => {
     });
     await check("Pull request");
 
+    // Preview has nothing to show yet, so it is among the tabs to add.
+    await page.getByRole("button", { name: "Add a tab" }).click();
+    await expect(page.getByRole("menuitem", { name: "Preview" })).toBeVisible();
+    await checkScreen(app, page, "Add a tab", problems); // no walk: Tab closes it
+    await page.keyboard.press("Escape");
+    // Its tab comes by itself with the page.
     await page.evaluate(
       ([worktree, url]) => window.openfleet.preview.open(worktree, url),
       [path, `http://127.0.0.1:${webPort}/`] as const,
     );
-    if (!(await page.getByRole("tab", { name: "Preview" }).isVisible())) {
-      await page.getByRole("button", { name: "Add a tab" }).click();
-      await check("Add a tab");
-      await page.getByRole("menuitem", { name: "Preview" }).click();
-    }
     await tab("Preview");
     await expect(panel("Preview")).toBeVisible();
     await check("Preview");
