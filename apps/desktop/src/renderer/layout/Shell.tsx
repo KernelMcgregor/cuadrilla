@@ -8,6 +8,7 @@ import { useContext, useEffect, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
 import type { Folder } from "../../main/folders";
+import type { GitHead } from "../../main/git";
 import type { PreviewTab } from "../../main/previews";
 import type { ListedIssue } from "../../main/trackers";
 import { ChangesContext, totals, useReadChanges } from "../changes/changes";
@@ -48,6 +49,7 @@ import {
 import { RevealContext } from "./reveal";
 import { Splitter } from "./Splitter";
 import { TopBar } from "./TopBar";
+import { useHead } from "./useHead";
 import { useSavedLayout } from "./useSavedLayout";
 import { TABS, TOOLS, VIEWS, type Opened, type ToolId, type ViewActions } from "./views";
 
@@ -57,6 +59,7 @@ const KEPT: readonly ToolId[] = ["issues", "memory", "workflows", "usage"];
 export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactNode }) {
   const [layout, update] = useSavedLayout(folder.path);
   const { state, running, starts } = useLiveState();
+  const head = useHead(state);
   const previews = usePreviewTabs();
   const [settings, setSettings] = useState<SectionTitle | null>(null);
   const [palette, setPalette] = usePalette();
@@ -75,7 +78,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
     layout?.view === "chats" && layout.tab === "changes",
   );
   const agents = useTeam(useSelectedAgent(), state, starts)?.team.length ?? 0;
-  const applies = tabsThatApply(chat, state, previews, file, agents);
+  const applies = tabsThatApply(chat, state, head, previews, file, agents);
   const tabs = TAB_IDS.filter(
     (id) => applies.includes(id) || (id !== "file" && layout?.added.includes(id)),
   );
@@ -131,7 +134,12 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
       <RevealContext.Provider value={reveal}>
         <OpenChatContext.Provider value={chat}>
           <div className="app">
-            <TopBar folder={folder} state={state} onSearch={() => setPalette(true)} />
+            <TopBar
+              folder={folder}
+              head={head}
+              state={state}
+              onSearch={() => setPalette(true)}
+            />
             {layout === null ? (
               <p className="placeholder loading">Loading the layout…</p>
             ) : (
@@ -286,10 +294,11 @@ const tabTitle = (id: TabId, file: string | null) =>
 
 /** The open chat's tabs that have something to show (ADR 0015): Chat, Changes and Terminal always,
  *  Team with more than one agent, Preview while it has a server or a page, Plan when its workflow
- *  plans or a plan of it waits or was answered, Pull request in a folder with Git. */
+ *  plans or a plan of it waits or was answered, Pull request in a repository with a remote. */
 export function tabsThatApply(
   chat: OpenChat | null,
   state: LiveState | null,
+  head: GitHead | null,
   previews: readonly PreviewTab[],
   file: string | null,
   agents: number,
@@ -298,7 +307,7 @@ export function tabsThatApply(
     team: agents > 1,
     preview: previewShown(chat, previews),
     plan: chat !== null && (chat.plans || chatPlan(chat, state?.decisions ?? []) !== null),
-    pr: !withoutGit(state),
+    pr: head?.remote === true,
     file: file !== null,
   };
   return TAB_IDS.filter((id) => applies[id] ?? true);

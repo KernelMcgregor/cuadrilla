@@ -11,6 +11,7 @@ import type { SourceState, SyncAction, SyncResult } from "../src/main/source";
 import type { TabId } from "../src/renderer/layout/model";
 import { RevealContext } from "../src/renderer/layout/reveal";
 import { TopBar } from "../src/renderer/layout/TopBar";
+import { useHead } from "../src/renderer/layout/useHead";
 import { onSelectAgent } from "../src/renderer/session/selection";
 import { SourcePanel } from "../src/renderer/source/SourcePanel";
 import type { LiveState } from "../src/renderer/tasks/state";
@@ -62,7 +63,7 @@ beforeEach(() => {
   current = null;
   readSource = vi.fn(async () => CLEAN);
   sync = vi.fn(async (): Promise<SyncResult> => ({ ok: true }));
-  readHead = vi.fn(async () => ({ branch: "main", toPush: 0 }));
+  readHead = vi.fn(async () => ({ branch: "main", toPush: 0, remote: true }));
   readPulls = vi.fn(async (): Promise<PullsResult> => ({
     ok: true,
     host: "github.com",
@@ -104,6 +105,18 @@ const LEAD = agent("lead-1a2b", {
   status: "running",
   branch: "fix-login-3f2a",
 });
+
+/** The top bar with the head it is given in the window. */
+function Bar() {
+  return (
+    <TopBar
+      folder={{ name: "my-app", path: "~/src/my-app" }}
+      head={useHead(current)}
+      state={current}
+      onSearch={() => {}}
+    />
+  );
+}
 
 function show(state: LiveState = live([LEAD])) {
   current = state;
@@ -168,11 +181,7 @@ describe("SourcePanel", () => {
     current = live([LEAD]);
     render(
       <RevealContext.Provider value={reveal}>
-        <TopBar
-          folder={{ name: "my-app", path: "~/src/my-app" }}
-          state={current}
-          onSearch={() => {}}
-        />
+        <Bar />
         <SourcePanel />
       </RevealContext.Provider>,
     );

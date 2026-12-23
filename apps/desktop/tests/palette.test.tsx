@@ -99,7 +99,7 @@ beforeEach(() => {
       onState: () => () => {},
     },
     terminal: fakeTerminal().api,
-    git: noGit(),
+    git: { ...noGit(), head: async () => ({ branch: "main", toPush: null, remote: true }) },
     preview: fakePreview().api,
   };
 });
