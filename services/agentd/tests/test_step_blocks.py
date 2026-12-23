@@ -21,7 +21,7 @@ from test_step_runner import (
 )
 
 from agentd import decisions, mcp_server, record, runner, step_runs, task_workflow
-from agentd.core import inbox, launcher, step_check, steps
+from agentd.core import archive, inbox, launcher, step_check, steps
 from agentd.errors import OrchestratorError
 from agentd.models import Agent, RunStatus
 from agentd.service import Orchestrator
@@ -671,6 +671,49 @@ def test_stopping_at_a_parallel_step_stops_those_beside_it(
     assert orch.store.active_runs() == []
     rows = step_runs.steps_of(orch.store, run_of(orch, lead).id)
     assert {row.status for row in rows[1:]} == {step_runs.STOPPED}
+
+
+def idle_for_days(orch: Orchestrator) -> None:
+    """Every agent idle since long ago, its results received by its parent."""
+    with orch.store.connection() as conn:
+        conn.execute("UPDATE agents SET created_at = '2026-01-01T00:00:00+00:00'")
+        conn.execute(
+            "UPDATE runs SET created_at = '2026-01-01T00:00:00+00:00',"
+            " started_at = NULL, ended_at = '2026-01-01T00:00:00+00:00'"
+        )
+        done = conn.execute("SELECT r.id, a.parent_id FROM runs r JOIN agents a ON a.id = agent_id")
+        received = [(row["parent_id"], row["id"]) for row in done if row["parent_id"]]
+    for parent, run in received:
+        orch.store.claim(parent, [run])
+
+
+def test_the_agents_of_a_waiting_parallel_block_are_not_archived_by_themselves(
+    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(archive, "AUTO_ARCHIVE_BUDGET", 600.0)  # a loaded machine
+    lead = start(orch, project, fanned("first", until=GOOD))
+    host = orch.create_agent(project, role="worker", parent_id=lead)
+    runner.prepare_workspace(host, orch.project(project))
+    hand_over(orch, lead)
+    end_turn(orch)
+    team = agents(orch, lead)
+    for who in team:
+        runner.prepare_workspace(who, orch.project(project))
+        orch.give_step_result(who.id, "bad")
+        end_of(orch, who)
+    asked = open_step_decision(orch, lead)  # none passed: the block waits on you
+    assert current(orch, lead).status == step_runs.WAITING
+    idle_for_days(orch)
+    everyone = {host.id, *(who.id for who in team)}
+
+    assert orch.auto_archive() == []
+    kept = orch.archive_safe(project)
+    assert kept["archived"] == [] and set(kept["kept"]) == everyone
+    assert set(kept["kept"].values()) == {"the parallel steps it belongs to have not ended"}
+
+    orch.answer_decision(asked.id, steps.STOP)
+    idle_for_days(orch)
+    assert set(orch.auto_archive()) == everyone
 
 
 GOOD = {"step": "web", "result": "good"}

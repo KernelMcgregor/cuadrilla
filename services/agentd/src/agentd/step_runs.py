@@ -251,6 +251,17 @@ def parallel_step(store: Store, agent_id: str) -> StepRun | None:
     return StepRun.of(row) if row else None
 
 
+def in_open_block(conn: sqlite3.Connection, agent_id: str) -> bool:
+    """On `conn`: whether the agent runs a step of a parallel block that has not ended (it runs
+    or waits on the owner), or owns the worktree the block's steps join in."""
+    row = conn.execute(
+        "SELECT 1 FROM step_runs s JOIN step_runs b ON b.id = s.block"
+        " WHERE (s.agent_id = ? OR b.agent_id = ?) AND b.status IN (?, ?) LIMIT 1",
+        (agent_id, agent_id, RUNNING, WAITING),
+    ).fetchone()
+    return row is not None
+
+
 def led_by(store: Store, agent_id: str) -> tuple[WorkflowRun, StepRun] | None:
     """The step the agent leads in a run that goes on: the current one for a chat's lead (a gate
     or a parallel block included), its own for the agent of a parallel step. None: it leads

@@ -27,7 +27,7 @@ from test_notifications import lead, notifications, running, settle, until
 from test_store import OLD_RUN_COLUMNS, OLD_SCHEMA, columns
 from typer.testing import CliRunner
 
-from agentd import cli, config, decisions, desktop, mcp_server, settings
+from agentd import cli, config, decisions, desktop, mcp_server, runner, settings
 from agentd.core import memories
 from agentd.core.access import Caller
 from agentd.models import RunStatus
@@ -259,6 +259,18 @@ def test_a_lead_withdraws_the_decisions_of_its_project_only(
     assert closed[workers]["state"] == decisions.WITHDRAWN
     assert closed[workers]["note"] == f"withdrawn by {lead_id}"
     assert {item["id"] for item in orch.list_decisions()} == {leads, foreign}
+
+
+def test_an_agent_whose_role_only_its_workflow_names_withdraws_only_its_own(
+    orch: Orchestrator, project: str, as_agent: Callable
+) -> None:
+    boss = orch.create_agent(project, role="lead", workflow="default", worktree=False)
+    runner.task_roles(orch.store, boss, orch.project(project))
+    hard = orch.create_agent(project, role="hard-worker", worktree=False, parent_id=boss.id)
+    asked = ask(as_agent, boss.id)["decision_id"]
+
+    with pytest.raises(OrchestratorError, match=f"you have no decision #{asked}"):
+        withdraw(as_agent, hard.id, asked)
 
 
 # -- tool errors through the MCP layer -----------------------------------------
