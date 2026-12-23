@@ -56,7 +56,8 @@ version of the product. The detailed plan is the
     days in In review moves to Done (a setting). A message brings a chat back to Working. Chats
     can be snoozed, archived to History, or deleted. The worktrees of a chat archived, or done
     for 30 days, are removed once merged or pushed, never with unpushed work; a message checks
-    them out again.
+    them out again. Cleaning up a merged task removes its team, worktrees and branches and
+    archives its chat.
 16. **A chat's tabs show when they apply.** Chat, Changes and Terminal always; Team with more than
     one agent, Preview while a dev server runs, Plan when the workflow plans, Pull request in a
     repository with a remote. `+` adds any tab. One agent's conversation is a filter of the Chat

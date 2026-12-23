@@ -1153,9 +1153,10 @@ def test_a_merged_task_is_cleaned_up_with_its_worktrees_and_branches(
     )
 
     assert done.status_code == 200, done.text
-    removed = done.json()["removed"]
-    assert removed[-1] == lead.id and set(removed) == {own.id, shared.id, lead.id}
-    assert orch.store.list_agents(project) == []
+    assert set(done.json()["removed"]) == {own.id, shared.id}
+    assert done.json()["archived"] == lead.id
+    assert [agent.id for agent in orch.store.list_agents(project)] == [lead.id]
+    assert set(orch.store.archived()) == {lead.id}
     for agent in (lead, own):
         assert not Path(agent.cwd).exists() and not git.branch_exists(repo, agent.branch)
 
@@ -1198,8 +1199,9 @@ def test_a_cleanup_that_fails_part_way_says_what_it_removed_and_completes_when_r
 
     assert f"the cleanup stopped at {lead.id} (removed so far: " in str(stopped.value)
     assert "fatal: simulated failure" in str(stopped.value)
-    assert orch.clean_up_task(lead.id, merged)["removed"] == [lead.id]
-    assert orch.store.list_agents(project) == []
+    assert orch.store.archived() == {}
+    assert orch.clean_up_task(lead.id, merged) == {"removed": [], "archived": lead.id}
+    assert set(orch.store.archived()) == {lead.id} and not Path(lead.cwd).exists()
 
 
 def test_only_an_idle_task_lead_is_cleaned_up_and_only_with_a_commit(

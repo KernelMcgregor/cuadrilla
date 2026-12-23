@@ -263,7 +263,7 @@ describe("PullPanel cleans up a merged task", () => {
 
   it("removes the task once confirmed, giving agentd the merged head", async () => {
     merged();
-    call.mockResolvedValue({ removed: [THEME.id, LEAD.id] });
+    call.mockResolvedValue({ removed: [THEME.id], archived: LEAD.id });
     render(inChat(<PullPanel />));
     const section = await screen.findByRole("region", { name: "Clean up" });
     await userEvent.click(within(section).getByRole("button", { name: "Clean up the task" }));
@@ -274,7 +274,8 @@ describe("PullPanel cleans up a merged task", () => {
     expect(call).toHaveBeenCalledWith("POST", `/api/agents/${LEAD.id}/cleanup`, {
       merged_head: recorded.pull.headSha,
     });
-    const done = "Cleaned up: removed 2 agents with their worktrees and branches.";
+    const done =
+      "Cleaned up: removed 1 agent and the task's worktrees and branches. The chat is in the Archive.";
     expect((await screen.findByRole("status")).textContent).toBe(done);
     // The task leaves the live state, and its pull request can't be read any more.
     readPull.mockResolvedValue({ ok: false, error: "This agent's task has no branch." });

@@ -35,6 +35,12 @@ session files older than 30 days by default (its `cleanupPeriodDays` setting).
   models connected there.
 - **A model per chat and per agent.** The composer picks program, model and effort; the folder's
   defaults live in Settings, and only installed, signed-in programs are offered.
+- **Cleaning up a merged task keeps its chat** (added 2026-12-23, #387). The cleanup removes the
+  task's worktrees, its branches and the workers, and archives the lead instead of deleting it, so
+  the chat stays in the archived list, searchable, and a message reopens it. Its open questions and
+  a workflow run that has not ended are closed; memory cards stay. Deleting a chat is a separate
+  action. *Option weighed:* deleting the lead too, as the cleanup did at first, which took the
+  record with it.
 - **openfleet keeps the record.** Every message, reply, tool use and team message is stored in
   openfleet's own database in one shape for every program, kept until you delete it, and
   searchable. Reopening a chat resumes the program's session when it still exists; otherwise a new

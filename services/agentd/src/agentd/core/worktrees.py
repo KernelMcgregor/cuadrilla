@@ -86,6 +86,13 @@ def remove(project: Project, owner: Agent) -> None:
         shutil.rmtree(root, ignore_errors=True)
 
 
+def delete(project: Project, owner: Agent) -> None:
+    """Delete the worktree the agent owns with its branch, and what `remove` put aside. The
+    caller holds the lock and has checked that the work is merged. Raises GitError."""
+    git.remove_worktree(project.path, owner.cwd, owner.branch)
+    shutil.rmtree(_kept(owner), ignore_errors=True)
+
+
 def bring_back(store: Store, agent: Agent) -> list[str]:
     """Check out again the removed worktrees that a turn or a take-over of the agent needs: the
     one it works in, its own or shared, and for a task's lead those of its task, which its

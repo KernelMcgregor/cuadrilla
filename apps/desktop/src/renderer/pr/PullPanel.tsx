@@ -443,8 +443,9 @@ function Pull({
   );
 }
 
-/** After the merge: the task's agents, worktrees and branches removed, once confirmed. agentd
- *  refuses, changing nothing, while any of them has work the merged head lacks. */
+/** After the merge: the task's team, worktrees and branches removed, once confirmed, and its
+ *  chat archived. agentd refuses, changing nothing, while any of them has work the merged head
+ *  lacks. */
 function CleanUp({
   lead,
   headSha,
@@ -467,9 +468,9 @@ function CleanUp({
         merged_head: headSha,
       })) as { removed?: string[] };
       const removed = done.removed ?? [];
-      const what = removed.length === 1 ? "1 agent" : `${removed.length} agents`;
-      const text = `Cleaned up: removed ${what} with their worktrees and branches.`;
-      onCleaned(text);
+      const agents = removed.length === 1 ? "1 agent" : `${removed.length} agents`;
+      const what = `${removed.length === 0 ? "" : `${agents} and `}the task's worktrees and branches`;
+      onCleaned(`Cleaned up: removed ${what}. The chat is in the Archive.`);
     } catch (failure) {
       setError(message(failure));
     } finally {
@@ -486,7 +487,8 @@ function CleanUp({
         </button>
       ) : (
         <p>
-          Remove {lead.name} and its agents, with their worktrees and local branches?{" "}
+          Remove the agents under {lead.name}, and the task's worktrees and local branches? The
+          chat moves to the Archive.{" "}
           <button type="button" onClick={() => void clean()} disabled={busy}>
             Remove
           </button>{" "}

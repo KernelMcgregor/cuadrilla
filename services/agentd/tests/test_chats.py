@@ -422,6 +422,6 @@ def test_a_merged_chat_is_cleaned_up_and_the_projects_lead_never(
         ["git", "-C", worker.cwd, "rev-parse", "HEAD"], check=True, capture_output=True, text=True
     ).stdout.strip()
 
-    assert orch.clean_up_task(chat, head)["removed"] == [worker.id, chat]
+    assert orch.clean_up_task(chat, head) == {"removed": [worker.id], "archived": chat}
     with pytest.raises(OrchestratorError, match="only a task's lead"):
         orch.clean_up_task(orch.lead(project).id, head)

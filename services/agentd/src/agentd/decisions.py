@@ -456,13 +456,14 @@ def withdrawn_message(decision: Decision, agent_id: str) -> str:
     )
 
 
-def withdraw_all(store: Store, agent_id: str, note: str) -> None:
-    """Close the agent's open decisions without an answer (it is being removed)."""
+def withdraw_all(store: Store, agent_id: str, note: str, keep: str | None = None) -> None:
+    """Close the agent's open decisions without an answer (it is being removed, or its task is
+    over), but for those of the kind `keep`."""
     with store.connection() as conn:
         conn.execute(
             "UPDATE decisions SET state = ?, note = ?, closed_at = ?"
-            " WHERE agent_id = ? AND state = ?",
-            (WITHDRAWN, note, now(), agent_id, OPEN),
+            " WHERE agent_id = ? AND state = ? AND (? IS NULL OR kind IS NOT ?)",
+            (WITHDRAWN, note, now(), agent_id, OPEN, keep, keep),
         )
 
 
