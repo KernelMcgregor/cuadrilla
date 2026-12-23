@@ -61,10 +61,21 @@ def launch(store: Store, run: Run) -> None:
 def launch_check(step_run: int) -> int:
     """Start the process that runs the commands a done workflow step is judged by
     (core/step_check.py), which outlives this one; its pid."""
+    return _detached(["agentd.core.step_check", str(step_run)], f"step-{step_run}.check.log")
+
+
+def launch_sweep() -> int:
+    """Start the process that removes finished chats' worktrees (core/worktree_sweep.py), which
+    outlives this one; its pid."""
+    return _detached(["agentd.core.worktree_sweep"], "worktree-sweep.log")
+
+
+def _detached(module: list[str], log_name: str) -> int:
+    """Run a module of ours in a process that is no part of the turn this one may belong to."""
     env = {key: value for key, value in os.environ.items() if key != devserver.TURN_ENV}
-    with open(config.logs_dir() / f"step-{step_run}.check.log", "w") as log:
+    with open(config.logs_dir() / log_name, "w") as log:
         proc = subprocess.Popen(
-            [sys.executable, "-m", "agentd.core.step_check", str(step_run)],
+            [sys.executable, "-m", *module],
             stdin=subprocess.DEVNULL,
             stdout=log,
             stderr=log,

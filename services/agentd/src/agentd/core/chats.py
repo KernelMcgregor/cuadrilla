@@ -40,7 +40,7 @@ from ..errors import NeedsConfirmation, OrchestratorError
 from ..models import Agent, Project, Run
 from ..store import Store
 from ..timeline import AgentRuns
-from . import access, auto_pick, folders, memories, ports, steps, worktrees
+from . import access, auto_pick, folders, launcher, memories, ports, steps, worktrees
 from .archive import due
 from .dispatch import LEAD_ROLE
 
@@ -70,7 +70,7 @@ class Facade(Protocol):
 
     def clear_worktrees(self) -> list[str]: ...
 
-    def tidy_worktrees(self) -> list[str]: ...
+    def tidy_worktrees(self) -> bool: ...
 
     def _launch(self, run: Run) -> None: ...
 
@@ -84,7 +84,6 @@ AUTO_DONE_BUDGET = 5.0  # seconds; the chats not checked by then are checked nex
 # So does the removal of finished chats' worktrees, less often: it looks at each one it kept.
 CLEAR_AFTER = timedelta(days=30)  # after the chat was marked done; an archived one's at once
 CLEAR_EVERY = 3600.0
-CLEAR_BUDGET = 5.0  # seconds, but for a removal that began
 TITLE_CHARS = 60  # of a title made from a message
 TRIAL_TITLE = "Trial: "  # before the title of a chat that tries a workflow
 TITLE_LIMIT = 200  # of one the owner gives
@@ -615,16 +614,13 @@ def clear_worktrees(orch: Facade) -> list[str]:
     their branches, with a line in the chat that says so. A chat with a turn, an open question,
     a workflow that goes on or an agent taken over keeps them. The chat's next turn checks them
     out again (worktrees.bring_back). Returns the ids of the agents whose worktrees went."""
-    deadline = time.monotonic() + CLEAR_BUDGET
-    cutoff = chat_state.stamp(chat_state.clock() - CLEAR_AFTER)
+    cutoff = _clear_cutoff()
     cleared: list[str] = []
     for project in orch.store.list_projects():
         if not project.git:
             continue
         reader = _Reader(orch, project)
         for lead in reader.chats():
-            if time.monotonic() >= deadline:
-                return cleared
             if not _finished_trees(reader, lead, cutoff):
                 continue
             with worktrees.lock(wait=False) as held:
@@ -632,7 +628,7 @@ def clear_worktrees(orch: Facade) -> list[str]:
                     continue
                 # Read again under the lock: what started since is seen, what starts now waits.
                 owners = _finished_trees(_Reader(orch, project), lead, cutoff)
-                gone = [each for each in owners if _clear(orch, project, each, deadline)]
+                gone = [each for each in owners if _clear(orch, project, each)]
             if gone:
                 names = ", ".join(f"`{agent.branch}`" for agent in gone)
                 note = f"Removed the worktree of {names}: merged or pushed. The branch stays."
@@ -642,12 +638,16 @@ def clear_worktrees(orch: Facade) -> list[str]:
     return cleared
 
 
+def _clear_cutoff() -> str:
+    return chat_state.stamp(chat_state.clock() - CLEAR_AFTER)
+
+
 def _finished_trees(reader: _Reader, lead: Agent, cutoff: str) -> list[Agent]:
     """The agents of the chat whose worktrees may go, had they nothing to lose; [] unless the
     chat is archived or was marked done by `cutoff`, and nothing of it goes on."""
     given = reader.is_set(lead)
-    done = given.mark == chat_state.DONE and (given.marked_at or cutoff) <= cutoff
-    if lead.id not in reader.archived and not done:
+    done = given.mark == chat_state.DONE and given.marked_at is not None
+    if lead.id not in reader.archived and not (done and given.marked_at <= cutoff):
         return []
     ids = reader.ids(lead)
     outside = {agent.cwd for agent in reader.agents if agent.id not in ids}
@@ -668,13 +668,11 @@ def _finished_trees(reader: _Reader, lead: Agent, cutoff: str) -> list[Agent]:
     return [] if any(reader.store.paused(agent_id) for agent_id in ids) else owners
 
 
-def _clear(orch: Facade, project: Project, owner: Agent, deadline: float) -> bool:
+def _clear(orch: Facade, project: Project, owner: Agent) -> bool:
     """Remove the agent's worktree if nothing would be lost; one that cannot be checked or
     removed stays."""
     try:
-        if not git.disposable(
-            project.path, owner.cwd, owner.branch or "", project.base_branch, deadline
-        ):
+        if not git.disposable(project.path, owner.cwd, owner.branch or "", project.base_branch):
             return False
         for agent in orch.store.list_agents(project.name):
             if agent.cwd == owner.cwd:  # its servers run in there
@@ -685,13 +683,18 @@ def _clear(orch: Facade, project: Project, owner: Agent, deadline: float) -> boo
     return True
 
 
-def tidy_worktrees(orch: Facade) -> list[str]:
-    """Run `clear_worktrees` if no process ran it in the last CLEAR_EVERY seconds. Never raises;
-    returns the ids of the agents whose worktrees went."""
+def tidy_worktrees(orch: Facade) -> bool:
+    """Start the process that runs `clear_worktrees`, when a finished chat has a worktree and
+    none was started in the last CLEAR_EVERY seconds; whether it was. Never raises."""
     if not due("clear-worktrees.stamp", CLEAR_EVERY):
-        return []
+        return False
     try:
-        return orch.clear_worktrees()
+        cutoff = _clear_cutoff()
+        for project in orch.store.list_projects():
+            reader = _Reader(orch, project)
+            if project.git and any(_finished_trees(reader, c, cutoff) for c in reader.chats()):
+                launcher.launch_sweep()
+                return True
     except Exception as exc:
         print(f"removing finished chats' worktrees failed: {exc!r}", file=sys.stderr)
-        return []
+    return False

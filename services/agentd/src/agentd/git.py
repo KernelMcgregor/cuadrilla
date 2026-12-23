@@ -302,23 +302,21 @@ def unsaved_work(
     return commits, changes
 
 
-def disposable(
-    repo: str | Path, path: str | Path, branch: str, base: str, deadline: float | None = None
-) -> bool:
+def disposable(repo: str | Path, path: str | Path, branch: str, base: str) -> bool:
     """Whether the worktree of `repo` at `path` can go while `branch` stays: it has `branch`
     checked out, no uncommitted change (untracked files count, ignored ones do not), and no
     commit that is neither in `base` nor on a branch of a remote, as last fetched or pushed.
-    Ends in time as `unsaved_work` does. Raises GitError, also when `path` is no such worktree."""
+    Raises GitError, also when `path` is no such worktree."""
     verified_worktree(repo, path)
     env = own_env()
-    code, head, _ = _run(path, ("symbolic-ref", "--quiet", "HEAD"), _left(deadline), env)
+    code, head, _ = _run(path, ("symbolic-ref", "--quiet", "HEAD"), CHECK_TIMEOUT, env)
     if code != 0 or head.strip() != f"refs/heads/{branch}":
         return False
     status = ("-c", "status.showUntrackedFiles=normal", "--no-optional-locks", "status")
-    if git(path, *status, "--porcelain", timeout=_left(deadline), env=env):
+    if git(path, *status, "--porcelain", timeout=CHECK_TIMEOUT, env=env):
         return False
     only_here = ("rev-list", "--max-count=1", "HEAD", "--not", base, "--remotes", "--")
-    return not git(path, *only_here, timeout=_left(deadline), env=env)
+    return not git(path, *only_here, timeout=CHECK_TIMEOUT, env=env)
 
 
 def remove_clean_worktree(repo: str | Path, path: str | Path) -> None:

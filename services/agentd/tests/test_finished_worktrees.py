@@ -5,6 +5,7 @@ chats.clear_worktrees)."""
 from __future__ import annotations
 
 import subprocess
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -198,14 +199,65 @@ def test_the_removal_runs_from_the_listings_and_not_at_every_one(
     orch: Orchestrator, project: str, queued: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     calls: list[int] = []
-    monkeypatch.setattr(Orchestrator, "clear_worktrees", lambda self: calls.append(1) or [])
+    monkeypatch.setattr(launcher, "launch_sweep", lambda: calls.append(1))
+    monkeypatch.setattr(chats, "CLEAR_EVERY", 0)
+    chat, _ = a_chat(orch, project)
+    orch.chat_list(project)
+    assert calls == []  # no finished chat
+
+    orch.archive_chat(project, chat, confirm=True)
     orch.chat_list(project)
     orch.overview()
-    assert len(calls) == 1
+    assert len(calls) == 2
 
-    monkeypatch.setattr(chats, "CLEAR_EVERY", 0)
+    monkeypatch.setattr(chats, "CLEAR_EVERY", 3600)
     orch.overview()
     assert len(calls) == 2
+
+
+def test_the_sweep_runs_in_a_process_of_its_own(
+    orch: Orchestrator, project: str, repo: Path, queued: None
+) -> None:
+    _, worker = archived(orch, project)
+    push(repo, worker)
+
+    assert orch.tidy_worktrees()
+
+    deadline = time.monotonic() + 30
+    while Path(worker.cwd).exists() and time.monotonic() < deadline:
+        time.sleep(0.1)
+    assert not Path(worker.cwd).exists()
+    with worktrees.lock():  # the process has let go of it
+        pass
+
+
+def test_the_code_view_says_why_the_worktree_is_gone(
+    orch: Orchestrator, project: str, repo: Path, queued: None
+) -> None:
+    _, worker = archived(orch, project)
+    push(repo, worker)
+    orch.clear_worktrees()
+
+    with pytest.raises(OrchestratorError, match="was removed after its work was merged or pushed"):
+        orch.code_changes(worker.id)
+
+
+def test_a_file_that_outlives_the_removal_goes_too(
+    orch: Orchestrator, project: str, repo: Path, queued: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, worker = archived(orch, project)
+    push(repo, worker)
+    real = git.remove_clean_worktree
+
+    def outlived(where: str, path: Path) -> None:
+        real(where, path)
+        path.mkdir()
+        (path / "late.log").write_text("late\n")
+        raise git.GitError("failed to delete: Directory not empty")
+
+    monkeypatch.setattr(git, "remove_clean_worktree", outlived)
+    assert orch.clear_worktrees() == [worker.id]
+    assert not Path(worker.cwd).exists()
 
 
 # -- a chat that comes back -----------------------------------------------------------------

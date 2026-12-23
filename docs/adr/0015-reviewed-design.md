@@ -30,7 +30,8 @@ History.
 
 The worktrees of an archived chat, and of one done for 30 days, are removed once they are clean
 and their work is merged or pushed (#434). Their branches stay, and the chat's next turn checks
-them out again. A worktree with work that is only on this machine is never removed.
+them out again. Commits and changes that are only on this machine are never removed; files that git
+ignores go with the worktree.
 
 - *Options weighed:* keeping every worktree until the chat is deleted, which fills the disk; and
   removing one whenever its branch is kept, which would leave unpushed work easy to forget.

@@ -41,6 +41,11 @@ def _kept(owner: Agent) -> Path:
     return config.agent_files_dir(owner.id) / "worktree"
 
 
+def removed(agent: Agent) -> bool:
+    """Whether the worktree the agent owns was removed, and not brought back since."""
+    return _kept(agent).is_dir() and not Path(agent.cwd).exists()
+
+
 def _own_folder(root: Path, name: str) -> Path | None:
     """The folder `name` of KEPT_DIRS in the worktree `root`; None when a link is on the way,
     which could lead outside it."""
