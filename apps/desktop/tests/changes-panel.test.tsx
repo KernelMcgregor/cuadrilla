@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { asChangeList, byFolder, ChangesContext, totals, useReadChanges } from "../src/renderer/changes/changes";
 import { ChangesPanel } from "../src/renderer/changes/ChangesPanel";
 import { openChange } from "../src/renderer/changes/selection";
+import { splitRows } from "../src/renderer/design/DiffTable";
+import type { DiffLine } from "../src/main/diff";
 import { FOLLOW_MS } from "../src/renderer/chat/ChatPanel";
 import type { ListedChat } from "../src/renderer/chats/list";
 import { openChat, OpenChatContext, type OpenChat } from "../src/renderer/chats/open";
@@ -222,6 +224,65 @@ describe("ChangesPanel", () => {
     rerender(<Tab chat={chatIn(inGit("done"))} />);
     expect((await screen.findByRole("alert")).textContent).toBe("git diff: failed");
     expect(screen.getByText(/2 files changed/)).toBeTruthy();
+  });
+});
+
+describe("the split view", () => {
+  const line = (kind: DiffLine["kind"], text: string, oldLine?: number, newLine?: number) => ({
+    kind,
+    text,
+    oldLine,
+    newLine,
+  });
+
+  it("pairs each run of removed lines with the added ones after it", () => {
+    const lines = [
+      line("hunk", "@@ -1,4 +1,4 @@"),
+      line("context", "a", 1, 1),
+      line("del", "b", 2),
+      line("del", "c", 3),
+      line("add", "B", undefined, 2),
+      line("add", "x", undefined, 3),
+      line("add", "y", undefined, 4),
+      line("del", "d", 4),
+    ];
+    const shown = splitRows(lines).map((row) =>
+      "hunk" in row ? "hunk" : [row.left?.[0].text ?? null, row.right?.[0].text ?? null],
+    );
+    expect(shown).toEqual([
+      "hunk",
+      ["a", "a"],
+      ["b", "B"],
+      ["c", "x"],
+      [null, "y"],
+      ["d", null],
+    ]);
+  });
+
+  it("shows the file before beside after, and still comments on a line", async () => {
+    replies.messages = [{}];
+    openChange(LEAD, "src/login.ts", CORE);
+    open(inGit());
+    await within(diff()).findByRole("table");
+    await userEvent.click(within(diff()).getByRole("button", { name: "Split" }));
+    const table = within(diff()).getByRole("table", { name: "Changes to src/login.ts" });
+    const rows = [...table.querySelectorAll("tr")].map((row) =>
+      [...row.querySelectorAll("td")].map((cell) => cell.textContent),
+    );
+    expect(rows).toEqual([
+      ["@@ -4,2 +4,3 @@"],
+      ["4", " const a = 1;", "4", " const a = 1;"],
+      ["5", "-const b = 1;", "5", "+const b = 2;"],
+      ["", "", "6", "+const c = 3;"],
+    ]);
+    // A context line is picked once, by its number after the change.
+    expect(within(table).getAllByRole("button", { name: "Comment on line 4" })).toHaveLength(1);
+    await userEvent.click(within(table).getAllByRole("button", { name: "Comment on line 5" })[1]);
+    expect(within(table).getByRole("textbox", { name: "Your comment on line 5" })).toBeTruthy();
+    expect(table.querySelectorAll("tr.threads td")[0].getAttribute("colspan")).toBe("4");
+
+    await userEvent.click(within(diff()).getByRole("button", { name: "Unified" }));
+    expect(within(diff()).getByRole("table").hasAttribute("data-split")).toBe(false);
   });
 });
 
