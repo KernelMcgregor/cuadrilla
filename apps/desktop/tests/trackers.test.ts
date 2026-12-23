@@ -42,6 +42,13 @@ const STATE = {
   ],
 };
 const LEAD = ["issue-12-1a2b"];
+/** The lead's chat works on GitHub issue #12. */
+const LEAD_ON_12 = {
+  source: "github",
+  key: "12",
+  url: "https://github.com/my-org/my-app/issues/12",
+  chat: LEAD[0],
+} as const;
 
 let root: string;
 let project: string;
@@ -254,8 +261,8 @@ describe("Trackers", () => {
   it("keeps a chat's link once, also when its tracker is turned off", async () => {
     const trackers = make();
     await trackers.refresh(project);
-    await trackers.linkHostIssue(project, "12", LEAD[0]);
-    await trackers.linkHostIssue(project, "12", LEAD[0]);
+    await trackers.link(project, LEAD_ON_12);
+    await trackers.link(project, LEAD_ON_12);
     await trackers.saveSettings(project, { github: { on: false } });
     expect((await trackers.state(project)).links).toEqual([
       { source: "github", key: "12", url: issue("12").url, chat: LEAD[0] },
@@ -357,7 +364,7 @@ describe("a status set by an agent", () => {
 
   it("changes its chat's issue once the owner allowed it", async () => {
     const trackers = make();
-    await trackers.linkHostIssue(project, "12", LEAD[0]);
+    await trackers.link(project, LEAD_ON_12);
     await expect(trackers.setByAgent(project, LEAD, null, "Closed")).rejects.toThrow(
       "the owner hasn't allowed agents to change statuses in GitHub",
     );
@@ -394,7 +401,7 @@ describe("a status set by an agent", () => {
     const trackers = make();
     await expect(trackers.setByAgent(project, LEAD, null, "Done")).rejects.toThrow("no issue is linked");
     await trackers.link(project, { source: "local", key: "T-1", url: null, chat: LEAD[0] });
-    await trackers.linkHostIssue(project, "12", LEAD[0]);
+    await trackers.link(project, LEAD_ON_12);
     await expect(trackers.setByAgent(project, LEAD, null, "Done")).rejects.toThrow("T-1, #12; name one");
     await expect(trackers.setByAgent(project, LEAD, "../x", "Done")).rejects.toThrow("isn't an issue's key");
   });
@@ -440,7 +447,7 @@ describe("the board", () => {
     const trackers = make();
     await trackers.saveSettings(project, { ...board, github: { agentsWrite: true } });
     await trackers.refresh(project);
-    await trackers.linkHostIssue(project, "12", LEAD[0]);
+    await trackers.link(project, LEAD_ON_12);
     await trackers.setByAgent(project, chatOf(STATE, "worker-3c4d"), null, "Closed");
     await trackers.moveTo(project, "github", "12", "Backlog");
     // The same status again moves nothing.

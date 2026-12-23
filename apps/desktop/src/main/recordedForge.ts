@@ -11,12 +11,10 @@ import {
   type ForgeKind,
   GitHubForge,
   GitLabForge,
-  LinearIssueSource,
   TrackerError,
 } from "@openfleet/forge";
 
 import type { PullDeps } from "./forge";
-import type { LinearSource } from "./issueSource";
 import { cliGitHub, keyedLinear, type TrackerDeps } from "./trackers";
 
 const API = {
@@ -47,16 +45,6 @@ export function recordedForge(env: Record<string, string | undefined>): PullDeps
       ? new GitHubForge({ token: "placeholder-token", fetch })
       : new GitLabForge({ token: "placeholder-token", fetch });
   };
-}
-
-/** The recorded Linear for an end-to-end run, or null outside one. */
-export function recordedLinear(
-  env: Record<string, string | undefined>,
-): (() => Promise<LinearSource>) | null {
-  const file = recordingsFile(env);
-  if (file === null) return null;
-  return async () =>
-    new LinearIssueSource({ token: "placeholder-token", fetch: await recordedFetch(file, "linear") });
 }
 
 /** The recorded GitHub tracker for an end-to-end run, or null outside one. A run without

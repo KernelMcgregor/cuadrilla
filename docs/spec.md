@@ -28,8 +28,8 @@ version of the product. The detailed plan is the
 6. **Memory at two levels.** Project memory and user memory, written from your corrections and
    answers, with you choosing the scope.
 7. **Agents ask before acting**, and their questions reach you as cards in the IDE.
-8. **Git built in.** Branches, worktrees, agents, issues and PRs on one screen; assign an issue to
-   an agent in one click; review comments, CodeRabbit's included, go to the agent that owns the code.
+8. **Git built in.** Branches, worktrees, agents, issues and PRs on one screen; start a chat for
+   an issue in one click; review comments, CodeRabbit's included, go to the agent that owns the code.
    GitHub first, GitLab next.
 9. **A terminal for every agent**, opened in its worktree, with a take-over mode.
 10. **A built-in browser preview**, which agents can drive, and select-an-element-to-chat.

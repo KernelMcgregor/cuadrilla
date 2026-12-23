@@ -152,8 +152,8 @@ export async function startChat(page: Page, message: string): Promise<void> {
   await expect(composer).toBeHidden({ timeout: 15_000 });
 }
 
-/** Starts a task as the issues' Assign to agent does: a lead named `lead`, in a worktree of its
- *  own from the start. */
+/** Starts a task through agentd: a lead named `lead`, in a worktree of its own from the
+ *  start. */
 export async function startTask(page: Page, task: string): Promise<void> {
   await page.evaluate(async (task) => {
     const state = (await window.openfleet.agentd.current()) as { projects: { name: string }[] };
