@@ -1,14 +1,17 @@
-// The Progress panel beside the conversation: the chat's workflow, then a card per agent with
-// its model, a progress bar, its status and its checklist (`checklists.py` in services/agentd).
-// A finished agent's card folds. A step that gets done is also read out.
+// The Progress panel beside the conversation: the chat's workflow with its steps and the current
+// one marked (when it runs one with steps), then a card per agent with its model, a progress
+// bar, its status and its checklist (`checklists.py` in services/agentd). A finished agent's
+// card folds. A checklist step that gets done is also read out.
 
 import { useState } from "react";
 
 import { Announce } from "../design/Announce";
 import { Badge, type Tone } from "../design/Badge";
 import type { AgentView } from "../tasks/state";
+import type { WorkflowRun } from "../workflows/runs";
 import { useFold } from "./Lines";
 import type { Checklist, ChatSummary, Step } from "./record";
+import { StepStrip } from "./StepStrip";
 
 export const FINISHED = new Set(["done", "failed", "stopped", "skipped"]);
 export const TONES: Record<string, Tone> = { running: "working", waiting: "waiting", failed: "failed" };
@@ -17,10 +20,13 @@ export function Progress({
   chat,
   checklists,
   agents,
+  run = null,
 }: {
   chat: ChatSummary;
   checklists: Checklist[];
   agents: ReadonlyMap<string, AgentView>;
+  /** The chat's workflow run with steps; null: it runs none. */
+  run?: WorkflowRun | null;
 }) {
   const ticked = useTicked(checklists);
   return (
@@ -28,8 +34,9 @@ export function Progress({
       <h3>Progress</h3>
       <Announce label="Steps done" text={ticked} />
       <p className="workflow">
-        Workflow <strong>{chat.workflow}</strong>
+        Workflow <strong>{run?.workflow ?? chat.workflow}</strong>
       </p>
+      {run && run.steps.length > 0 && <StepStrip run={run} list />}
       {checklists.length === 0 ? (
         <p className="placeholder">No agents yet.</p>
       ) : (

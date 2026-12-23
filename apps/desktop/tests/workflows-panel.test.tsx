@@ -15,6 +15,7 @@ import { fakePreview } from "./fixtures/preview";
 import { fakeTerminal } from "./fixtures/terminal";
 import { WORKFLOW_SCHEMA } from "./fixtures/workflow-schema";
 import { noRelease } from "./fixtures/release";
+import { runRow, workflowRun } from "./fixtures/run";
 
 const RUNNING: ServiceStatus = {
   state: "running",
@@ -96,6 +97,7 @@ type Handler = (body: Record<string, unknown>) => unknown;
 let call: ReturnType<typeof vi.fn>;
 let checkReply: Handler;
 let saveReply: Handler;
+let runsReply: () => unknown;
 
 beforeEach(() => {
   checkReply = (body) =>
@@ -103,6 +105,7 @@ beforeEach(() => {
       ? { text: body.text, data: FAST, error: null }
       : { text: "name: fast\n# from the form\n", data: body.data, error: null };
   saveReply = () => ({ workflow: row() });
+  runsReply = () => ({ runs: [] });
   call = vi.fn(async (method: string, path: string, body?: Record<string, unknown>) => {
     if (path.startsWith("/api/workflows?") || path === "/api/workflows") {
       const project = path.includes("project=");
@@ -118,6 +121,7 @@ beforeEach(() => {
     if (path === "/api/workflows/schema") return WORKFLOW_SCHEMA;
     if (path === "/api/workflows/check") return checkReply(body ?? {});
     if (path === "/api/workflows/save") return saveReply(body ?? {});
+    if (path.endsWith("/runs")) return runsReply();
     throw new Error(`unexpected ${method} ${path}`);
   });
   window.openfleet = {
@@ -416,6 +420,74 @@ describe("the library", () => {
     await user.click(within(editor).getByRole("button", { name: "← All workflows" }));
     expect(await cards()).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Workflow editor" })).toBeNull();
+  });
+});
+
+describe("a workflow's runs", () => {
+  it("lists the project's runs under the editor, each step with its agent, time, cost and result", async () => {
+    const older = workflowRun({
+      id: 3,
+      status: "done",
+      chat: { id: "lead-0c0c", title: "Add the logout" },
+      ended_at: "2026-12-20T10:30:00+00:00",
+      rows: [
+        runRow(),
+        runRow({ id: 4, step: "both", position: 1, agent: null, cost_usd: 1.2 }),
+        runRow({ id: 5, step: "api", position: 1, block: 4, result: "passed", cost_usd: 0.7 }),
+      ],
+    });
+    runsReply = () => ({ runs: [workflowRun(), older] });
+    const user = userEvent.setup();
+    const editor = await openFast(user);
+    const runs = within(editor).getByRole("region", { name: "Runs" });
+    expect(call).toHaveBeenCalledWith("GET", "/api/projects/my-app/workflows/fast/runs");
+    expect(within(runs).getByRole("heading").textContent).toBe("Runs in my-app");
+
+    const latest = await within(runs).findByRole("listitem", { name: "Fix the login" });
+    expect(latest.textContent).toContain("running");
+    expect(latest.textContent).toContain("$0.75");
+    expect(latest.querySelector("details")?.open).toBe(true);
+    const cells = within(latest)
+      .getAllByRole("row")
+      .slice(1)
+      .map((tr) => [...tr.children].map((cell) => cell.textContent));
+    expect(cells).toEqual([
+      ["spec", "lead · claude opus", "4 min", "$0.50", "done"],
+      ["build", "lead · claude haiku", "12 min", "$0.25", "done"],
+      ["review", "", expect.any(String), "$0.00", "waiting (your approval)"],
+    ]);
+
+    const done = within(runs).getByRole("listitem", { name: "Add the logout" });
+    expect(done.querySelector("details")?.open).toBe(false);
+    expect(done.textContent).toContain("30 min");
+    const inner = within(done).getByRole("rowheader", { name: "api" }).closest("tr")!;
+    expect(inner.dataset.inner).toBe("true");
+    expect(inner.textContent).toContain("done: passed");
+  });
+
+  it("says when no chat ran it, and shows no runs without a project or for a new workflow", async () => {
+    const user = userEvent.setup();
+    const editor = await openFast(user);
+    expect(await within(editor).findByText("No chat in my-app has run this workflow yet.")).toBeTruthy();
+
+    await user.click(within(editor).getByRole("button", { name: "← All workflows" }));
+    await user.click(within(await library()).getByRole("button", { name: "New workflow" }));
+    expect(screen.queryByRole("region", { name: "Runs" })).toBeNull();
+
+    await user.selectOptions(screen.getByLabelText("Project"), "");
+    await user.click(await within(await cards()).findByRole("button", { name: "fast" }));
+    expect(screen.getByRole("region", { name: "Workflow editor" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Runs" })).toBeNull();
+  });
+
+  it("says when the runs cannot be read", async () => {
+    runsReply = () => {
+      throw new Error("agentd is gone");
+    };
+    const user = userEvent.setup();
+    const editor = await openFast(user);
+    const runs = within(editor).getByRole("region", { name: "Runs" });
+    expect((await within(runs).findByRole("alert")).textContent).toBe("agentd is gone");
   });
 });
 

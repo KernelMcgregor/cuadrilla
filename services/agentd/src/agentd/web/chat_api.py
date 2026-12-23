@@ -1,9 +1,10 @@
 """The IDE's chats of a folder, as JSON (core/chats.py): list, search, start, rename, mark done
-or working, snooze, archive, delete, and read a chat's record and its agents' checklists. In a
-folder without Git (core/folders.py) also a chat's snapshots, undoing a file and applying its
-changes; the changes themselves are the code view's, of the chat's lead (code_api.py).
-`ROUTES` is mounted by app.py, behind its LocalOnly middleware like every route. Following up
-in a chat is a message to its lead (`POST /api/agents/{id}/messages`).
+or working, snooze, archive, delete, and read a chat's record, its agents' checklists and its
+workflow run; and a workflow's runs in the folder (core/run_view.py). In a folder without Git
+(core/folders.py) also a chat's snapshots, undoing a file and applying its changes; the changes
+themselves are the code view's, of the chat's lead (code_api.py). `ROUTES` is mounted by app.py,
+behind its LocalOnly middleware like every route. Following up in a chat is a message to its lead
+(`POST /api/agents/{id}/messages`).
 
 The listing holds the paths of the owner's worktrees, so, like the code view's reads, these
 refuse a request another site's page makes (code_api.foreign).
@@ -18,6 +19,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
 from ..core.chats import RECORD_PAGE
+from ..core.run_view import RUNS_PAGE
 from ..service import NeedsConfirmation, Orchestrator, OrchestratorError
 from .board_api import api
 from .code_api import foreign
@@ -91,6 +93,21 @@ def checklists(orch: Orchestrator, request: Request, body: dict[str, Any]) -> di
     """{checklists}, one per agent. `/api/live?chat=` pushes the same when it changes."""
     path = request.path_params
     return {"checklists": orch.chat_checklists(path["name"], path["chat_id"])}
+
+
+@route("/api/projects/{name}/chats/{chat_id}/steps")
+def steps(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """{run}: the chat's latest workflow run with steps (core/run_view.py); null: none."""
+    path = request.path_params
+    return {"run": orch.chat_run(path["name"], path["chat_id"])}
+
+
+@route("/api/projects/{name}/workflows/{workflow}/runs")
+def workflow_runs(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """{runs}: the project's runs of the workflow, newest first; `?limit=` how many."""
+    path = request.path_params
+    limit = _number(request, "limit", RUNS_PAGE)
+    return {"runs": orch.workflow_runs(path["name"], path["workflow"], limit)}
 
 
 @route("/api/projects/{name}/chats", post=True)

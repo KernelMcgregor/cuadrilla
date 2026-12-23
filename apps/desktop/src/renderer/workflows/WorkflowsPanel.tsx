@@ -1,17 +1,19 @@
 // The Workflows panel: the library of the workflows the lookup finds (a project's, the user's and
 // the built-in ones; WorkflowsLibrary), and an editor for a workflow, a duplicate of one, an
-// imported file or a new one. The editor has three views: Visual (a canvas of the steps,
-// WorkflowCanvas.tsx), a form generated from the workflow JSON Schema, and the raw YAML. The
-// Visual and YAML views share the file's text: a canvas edit is written into it with its comments
-// kept (yamlDoc.ts), and the text is read back when the canvas opens. agentd converts the form's
-// data and checks the workflow (`/api/workflows/check`) as you edit, when the view changes, on
-// Check and before a save; the save goes to the repo's or the user's folder.
+// imported file or a new one, with the workflow's runs in the project under it. The editor has
+// three views: Visual (a canvas of the steps, WorkflowCanvas.tsx), a form generated from the
+// workflow JSON Schema, and the raw YAML. The Visual and YAML views share the file's text: a
+// canvas edit is written into it with its comments kept (yamlDoc.ts), and the text is read back
+// when the canvas opens. agentd converts the form's data and checks the workflow
+// (`/api/workflows/check`) as you edit, when the view changes, on Check and before a save; the
+// save goes to the repo's or the user's folder.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "../design/Button";
 import { Segmented } from "../design/Segmented";
 import { useLiveState } from "../tasks/useLiveState";
+import { RunHistory } from "./RunHistory";
 import { SchemaForm, type FieldError } from "./SchemaForm";
 import type { Schema } from "./schema";
 import { copyName } from "./library";
@@ -465,6 +467,9 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
             </Button>
             {notice !== null && <span className="notice">{notice}</span>}
           </footer>
+          {draft.original && project !== "" && (
+            <RunHistory project={project} workflow={draft.original.name} state={state} />
+          )}
         </section>
       )}
     </div>
