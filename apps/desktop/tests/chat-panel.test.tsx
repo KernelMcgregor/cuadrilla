@@ -455,6 +455,7 @@ describe("ChatPanel", () => {
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect([reads(`${CHAT}/record`), reads(`${CHAT}/checklists`)]).toEqual(before);
     expect(live.textContent).toBe("core Write the docs");
+    expect(watched).toEqual(["lead-1a2b"]); // still the one stream
   });
 
   it("keeps what was pushed when a read that began before answers after it", async () => {
