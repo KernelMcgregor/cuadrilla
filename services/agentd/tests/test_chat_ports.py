@@ -44,10 +44,10 @@ def no_marks(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
-def own_ports(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A part of the ports for each test worker, so that two never take the same."""
-    worker = int(os.environ.get("PYTEST_XDIST_WORKER", "gw0").removeprefix("gw") or 0)
-    monkeypatch.setattr(chat_ports, "FIRST", 21000 + 200 * (worker % 50))
+def own_ports(own_ports: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The second half of the worker's ports: the first may hold ports that the dev servers of
+    other tests just closed, which cannot be taken for a while (TIME_WAIT)."""
+    monkeypatch.setattr(chat_ports, "FIRST", chat_ports.FIRST + 200)
 
 
 @pytest.fixture
@@ -143,6 +143,8 @@ def test_without_a_range_left_a_chat_still_has_its_mark(
     orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(chat_ports, "LAST", chat_ports.FIRST + chat_ports.SIZE - 1)
+    # Whatever a server of another test just closed: the one range there is must be free.
+    monkeypatch.setattr(devserver, "is_free", lambda port: True)
     port_of(orch, chat(orch, project))
     late = chat(orch, project, "Write the docs")
     assert orch.chat_environment(late) == {"ORCH_CHAT": late}

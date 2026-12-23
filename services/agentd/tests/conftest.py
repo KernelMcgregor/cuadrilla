@@ -20,7 +20,7 @@ from home_guard import (  # noqa: F401  (no test reaches a real home: its hooks 
     pytest_unconfigure,
 )
 
-from agentd import desktop, providers
+from agentd import chat_ports, desktop, providers
 from agentd.core import availability, views
 from agentd.providers import agy, claude, codex, cursor, gemini, grok, locate, opencode
 from agentd.service import Orchestrator
@@ -44,6 +44,16 @@ def isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("ORCH_TURN_HOME", raising=False)
     monkeypatch.delenv("ORCH_DESKTOP_NOTIFICATIONS", raising=False)
     monkeypatch.setenv("ORCH_NOTIFY_DELAY", "0")  # notifications start without the delay
+
+
+@pytest.fixture(autouse=True)
+def own_ports(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A part of the chats' ports for each test worker, so that two never take the same. Each
+    has a home of its own, so each would give out the same first range: two dev servers then
+    start on one port, one of them ends, and its test gets the answer of the other (#457).
+    400 ports each: the second half is for test_chat_ports.py."""
+    worker = int(os.environ.get("PYTEST_XDIST_WORKER", "gw0").removeprefix("gw") or 0)
+    monkeypatch.setattr(chat_ports, "FIRST", 20000 + 400 * (worker % 30))
 
 
 @pytest.fixture(autouse=True)
