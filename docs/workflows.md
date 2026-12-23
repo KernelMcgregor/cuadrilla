@@ -312,6 +312,37 @@ end:
   otherwise: ask
 ```
 
+### More blocks
+
+Two blocks the guide did not need. A **branch** picks the next step: here, a change of at most 20
+lines skips what follows and goes to the end. **Parallel** steps run side by side, each with an
+agent and a worktree of its own, and join when all are done:
+
+```yaml
+  - id: small-change
+    branch:
+      cases:
+        - when: {max_changed_lines: 20}
+          go_to: end
+  - id: reviews
+    parallel:
+      steps:
+        - id: security
+          agent:
+            role: reviewer
+            instructions: Review the chat's changes for security only, and write what you find.
+          output: security.md
+        - id: tests
+          agent:
+            role: reviewer
+            instructions: Review whether the tests show the change works, and write what you find.
+          output: tests.md
+```
+
+A branch only goes forward, and its conditions are results of earlier steps or the rules on the
+diff ([Blocks](#blocks)). Only agent steps go inside a parallel block, and `wait: first` takes the
+first that passes its `until` instead of joining them all ([Parallel steps](#parallel-steps)).
+
 ### Tips
 
 - **Hand over through files.** Each step starts in a new session and sees only what earlier
