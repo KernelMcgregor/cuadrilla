@@ -178,9 +178,10 @@ The window has fixed parts ([ADR 0013](../../docs/adr/0013-folder-window-chat-ta
 - **Status bar:** the service (its address on hover), how many agents are working, notices, and
   the version.
 
-The other views fill the main area with the panel that was built for them: Source control the
-Graph panel, and Issues, Memory, Workflows and [Usage](#the-usage-view) their own. The later M8
-issues give each view its own design. [Settings](#settings) is a window over the app.
+The other views fill the main area with the panel that was built for them: Source control its
+own ([Source control](#source-control)), and Issues, Memory, Workflows and [Usage](#the-usage-view)
+theirs. The later M8 issues give each view its own design. [Settings](#settings) is a window over
+the app.
 
 A message you have not sent and an answer half written in the Inbox stay while you look
 elsewhere (`layout/drafts.ts`), until the window closes. Issues, Memory, Workflows and Usage stay
@@ -539,6 +540,33 @@ for a take-over itself: the take-over routes are not among those the page may ca
 pauses an agent without a terminal that hands it back. node-pty
 1.1.0's macOS prebuilds lack the execute bit on their `spawn-helper`; the main process restores
 it before the first shell (`src/main/pty.ts`).
+
+## Source control
+
+The Source control view (`src/renderer/source/`) shows the folder's Git as VS Code does: a
+sidebar, with the [Graph panel](#the-graph-panel) beside it.
+
+- **Branch:** the branch checked out, its upstream (`origin/main`) and the commits to push (↑)
+  and to pull (↓), with **Fetch**, **Pull** and **Push**. A branch that isn't on a remote yet
+  has **Publish** in place of Push, which pushes it to `origin` (or the folder's only remote) and
+  tracks it. While one runs, all three wait; then the view says it is done, or git's own reason
+  why not.
+- **Changes:** the files not yet committed, each with a letter: M modified, A added, D deleted,
+  R renamed, C copied, U untracked, ! in conflict; and whether some of it is staged.
+- **To push** and **To pull:** the commits on each side, the newest first, up to 50 each.
+- **Chats:** each chat's branch with the chat's state; a click opens the chat.
+- **Pull requests:** the open ones with their checks, drafts marked, and the review threads still
+  open as comments waiting for you. A chat's pull request opens that chat's Pull request tab.
+
+Fetch is `git fetch --prune`. Pull is `git pull --ff-only`: when your branch and the remote's have
+both moved on, it stops and says so, since a merge or a rebase is yours to choose. Push is
+`git push`, and the first time `git push --set-upstream <remote> HEAD`. Without a remote, or
+with no branch checked out, the buttons that can't run are disabled and say why. They run in the
+window's folder (`src/main/source.ts`), never at a path from the renderer, one at a time, for up
+to two minutes, and never ask for a password: a remote that wants one fails with git's message,
+and any user or token in a remote's URL is removed from it. The view reads the folder again
+after each, when an agent's branch or status changes, when the window comes to the front, and
+every 30 seconds; the top bar's branch and the graph follow at once.
 
 ## The Graph panel
 

@@ -9,6 +9,7 @@ import { Icon } from "../design/Icon";
 import { shortcut } from "../palette/keys";
 import type { LiveState } from "../tasks/state";
 import { InboxButton } from "../inbox/InboxButton";
+import { useGitChanges } from "../source/changed";
 
 /** You commit and push outside the app too, so the branch is also read on a timer. */
 export const HEAD_MS = 30_000;
@@ -47,11 +48,13 @@ export function TopBar({
 }
 
 /** The folder's branch: read when an agent's branch or status changes, which is when commits
- *  land, when the window comes to the front, and every HEAD_MS. Null without Git. */
+ *  land, after a Fetch, Pull or Push, when the window comes to the front, and every HEAD_MS.
+ *  Null without Git. */
 function useHead(state: LiveState | null): GitHead | null {
   const [head, setHead] = useState<GitHead | null>(null);
   const agents = state?.projects.flatMap((project) => project.agents) ?? [];
   const key = agents.map((agent) => `${agent.id}:${agent.branch}:${agent.status}`).join("\n");
+  const changes = useGitChanges();
 
   useEffect(() => {
     let latest = 0;
@@ -73,7 +76,7 @@ function useHead(state: LiveState | null): GitHead | null {
       clearInterval(timer);
       window.removeEventListener("focus", read);
     };
-  }, [key]);
+  }, [key, changes]);
 
   return head;
 }

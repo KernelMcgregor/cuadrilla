@@ -9,6 +9,12 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
+- The desktop app's Source control view shows the folder's Git as VS Code does: the branch with
+  Fetch, Pull and Push (Publish for a branch not on a remote yet), the uncommitted changes, the
+  commits to push and to pull, each chat's branch with its state, and the open pull requests with
+  their checks and the comments waiting for you, beside the branch graph. Pull only
+  fast-forwards ([apps/desktop](apps/desktop/README.md#source-control)).
+
 - The desktop app's Chats sidebar has **Search chats**: it finds any chat of the folder by its
   title or its record, archived and snoozed ones too, whatever program ran it. A result opens the
   chat, and a message continues it, from a summary when the program's session is gone

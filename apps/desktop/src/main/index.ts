@@ -86,6 +86,13 @@ import {
   type StartReviewResult,
 } from "./reviews";
 import { type ServiceStatus, ServiceSupervisor } from "./service";
+import {
+  SourceControl,
+  type SourceState,
+  SYNC_ACTIONS,
+  type SyncAction,
+  type SyncResult,
+} from "./source";
 import { serviceSettings } from "./settings";
 import {
   agentdDeps,
@@ -94,6 +101,7 @@ import {
   homeDigest,
   releaseDeps,
   runGit,
+  runGitRemote,
   setupDeps,
   systemDeps,
 } from "./system";
@@ -445,6 +453,19 @@ async function main(): Promise<void> {
   ipcMain.handle("git:head", (event): Promise<GitHead | null> | null => {
     const folder = folderOf(event.sender);
     return folder && readHead(runGit, folder.path);
+  });
+  // Its Source control view: what it has to commit, push and pull, and Fetch, Pull and Push.
+  const source = new SourceControl(runGit, runGitRemote);
+  ipcMain.handle("git:source", (event): Promise<SourceState | null> | null => {
+    const folder = folderOf(event.sender);
+    return folder && source.read(folder.path);
+  });
+  ipcMain.handle("git:sync", async (event, action: unknown): Promise<SyncResult> => {
+    const folder = folderOf(event.sender);
+    if (folder === null) return { ok: false, error: "This window has no folder." };
+    if (!SYNC_ACTIONS.includes(action as SyncAction))
+      return { ok: false, error: "git:sync needs fetch, pull or push" };
+    return source.sync(folder.path, action as SyncAction);
   });
   // Its open pull requests, from the host of its origin remote; a failure is part of the answer.
   // The host: the user's sign-in, or recorded responses in an end-to-end run.

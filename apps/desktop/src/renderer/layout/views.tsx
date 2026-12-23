@@ -7,12 +7,12 @@ import type { ReactNode } from "react";
 import type { ListedIssue } from "../../main/trackers";
 import type { IconName } from "../design/Icon";
 import { ChatPanel } from "../chat/ChatPanel";
-import { GraphPanel } from "../graph/GraphPanel";
 import { IssuesPanel } from "../issues/IssuesPanel";
 import { MemoryView } from "../memory/MemoryView";
 import { PlanPanel } from "../plan/PlanPanel";
 import { PullPanel } from "../pr/PullPanel";
 import { PreviewPanel } from "../preview/PreviewPanel";
+import { SourcePanel } from "../source/SourcePanel";
 import { TeamPanel } from "../team/TeamPanel";
 import { TerminalPanel } from "../terminal/TerminalPanel";
 import { UsageView } from "../usage/UsageView";
@@ -48,7 +48,7 @@ export interface ViewActions {
 }
 
 export const TOOLS: Record<ToolId, (opened: Opened, actions: ViewActions) => ReactNode> = {
-  source: () => <GraphPanel />,
+  source: () => <SourcePanel />,
   issues: (_opened, { startChat }) => <IssuesPanel onStartChat={startChat} />,
   memory: ({ memory }) => <MemoryView show={memory} />,
   workflows: ({ workflow }) => <WorkflowsPanel show={workflow} />,
