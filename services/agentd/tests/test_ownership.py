@@ -407,6 +407,19 @@ def test_a_spawn_may_narrow_a_roles_owned_paths_but_never_widen_them(
     assert [a.id for a in orch.store.list_agents(claude)] == [narrow.id]
 
 
+def test_the_agents_a_curator_starts_get_its_owned_paths_and_may_only_narrow_them(
+    orch: Orchestrator, claude: str
+) -> None:
+    curator = orch.create_agent(claude, role="curator")
+
+    helper = orch.create_agent(claude, provider="claude", parent_id=curator.id)
+    assert json.loads(orch.agent(helper.id).owned_paths) == [".knowledge/"]
+    with pytest.raises(OrchestratorError, match="the agents it starts may only narrow them"):
+        orch.create_agent(claude, provider="claude", parent_id=curator.id, owned_paths=["src/"])
+    with pytest.raises(OrchestratorError, match="fake cannot enforce owned paths"):
+        orch.create_agent(claude, provider="fake", parent_id=curator.id)
+
+
 def test_a_role_with_owned_paths_never_starts_on_a_provider_that_cannot_enforce_them(
     orch: Orchestrator, claude: str
 ) -> None:

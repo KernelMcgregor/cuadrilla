@@ -54,7 +54,17 @@ from . import (
     workflows,
 )
 from . import skills as skill_registry
-from .core import auto_pick, bus, costs, folders, lifecycle, memories, steps, worktrees
+from .core import (
+    auto_pick,
+    bus,
+    costs,
+    folders,
+    lifecycle,
+    memories,
+    read_only,
+    steps,
+    worktrees,
+)
 from .models import (
     CHECKLIST,
     COMPACT,
@@ -453,6 +463,8 @@ def execute(
     )
     if compact:  # the CLI's own `/compact` is a slash command; the rest of the loadout stays
         resolved = dataclasses.replace(resolved, slash_commands=True)
+    if steps.reads_only(store, agent):  # whatever the role or a loadout file grants
+        resolved = dataclasses.replace(resolved, tools=read_only.tools(resolved.tools))
     # Every kind of turn, compactions too: one is a turn of the same session, and the same
     # tools keep its prompt cache (an "off" wiring must reach it as well).
     granted = capabilities.resolve(store, agent)
