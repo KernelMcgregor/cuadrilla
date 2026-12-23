@@ -1,19 +1,20 @@
 // The Team tab (ADR 0013, ADR 0015), for a chat with more than one agent: on the left the
-// agents, each under the one that started it, with its model, owned files and checklist; on the
-// right every message between them, with the contracts marked, and a box to message one agent.
+// agents, each under the one that started it, with its model, owned files, checklist and actions;
+// on the right every message between them, with the contracts marked, and a box to message one agent.
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { FOLLOW_MS } from "../chat/ChatPanel";
-import { clock, useFold } from "../chat/Lines";
-import { FINISHED, Steps, TONES } from "../chat/Progress";
+import { clock } from "../chat/Lines";
 import { Badge } from "../design/Badge";
 import { Button } from "../design/Button";
 import { useDraft } from "../layout/drafts";
 import { useReveal } from "../layout/reveal";
 import { Composer } from "../session/Composer";
 import { selectAgent, useSelectedAgent } from "../session/selection";
+import type { LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
+import { MemberCard } from "./MemberCard";
 import { readMessages, useTeam, type Member, type TeamMessage } from "./team";
 
 const problem = (failure: unknown) =>
@@ -26,18 +27,20 @@ export function TeamPanel() {
   const found = useTeam(useSelectedAgent(), state, starts);
   if (found === null) return <p className="placeholder">Open a chat to see its team.</p>;
   if (found.team.length === 0) return <p className="placeholder">Reading the team…</p>;
-  return <Team key={found.chatId} {...found} running={running} />;
+  return <Team key={found.chatId} {...found} state={state} running={running} />;
 }
 
 function Team({
   chatId,
   team,
   refresh,
+  state,
   running,
 }: {
   chatId: string;
   team: Member[];
   refresh(): Promise<void>;
+  state: LiveState | null;
   running: boolean;
 }) {
   const reveal = useReveal();
@@ -107,7 +110,12 @@ function Team({
         </h3>
         <ul>
           {team.map((member) => (
-            <MemberCard key={member.id} member={member} onOpen={() => open(member.id)} />
+            <MemberCard
+              key={member.id}
+              member={member}
+              state={state}
+              onOpen={() => open(member.id)}
+            />
           ))}
         </ul>
       </section>
@@ -182,63 +190,6 @@ function Team({
         )}
       </section>
     </div>
-  );
-}
-
-function MemberCard({ member, onOpen }: { member: Member; onOpen(): void }) {
-  const { name, status, depth, agent, checklist } = member;
-  const [open, setOpen] = useFold(!FINISHED.has(status));
-  const total = checklist?.total ?? 0;
-  const done = checklist?.done ?? 0;
-  return (
-    <li
-      className="member"
-      aria-label={name}
-      data-depth={depth}
-      style={{ marginLeft: `calc(${depth} * var(--space-6))` }}
-    >
-      <div className="top">
-        <span className="avatar" aria-hidden="true">
-          {name.slice(0, 1).toUpperCase()}
-        </span>
-        <Button variant="link" title={`Open ${name}'s conversation`} onClick={onOpen}>
-          {name}
-        </Button>
-        {agent?.model && <span className="note">{agent.model}</span>}
-        <Badge tone={TONES[status]}>{status}</Badge>
-        {agent === null && <Badge>archived</Badge>}
-      </div>
-      {agent !== null && <Owned paths={agent.owned_paths} />}
-      {total > 0 && (
-        <>
-          <progress value={done} max={total} aria-label={`${name}: ${done} of ${total} steps done`} />
-          <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
-            <summary className="note">
-              {done} of {total} steps
-            </summary>
-            <Steps steps={checklist?.steps ?? []} />
-          </details>
-        </>
-      )}
-    </li>
-  );
-}
-
-/** The files the agent may edit; nothing for a service that does not say. */
-function Owned({ paths }: { paths: string[] | null | undefined }) {
-  if (paths === undefined) return null;
-  if (paths === null) return <p className="note">May edit any file</p>;
-  if (paths.length === 0) return <p className="note">Owns no files</p>;
-  return (
-    <p className="note">
-      Owns{" "}
-      {paths.map((path, n) => (
-        <span key={path}>
-          {n > 0 && ", "}
-          <code>{path}</code>
-        </span>
-      ))}
-    </p>
   );
 }
 

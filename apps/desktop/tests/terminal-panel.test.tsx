@@ -9,7 +9,6 @@ import type { ServiceStatus } from "../src/main/service";
 import { RevealContext } from "../src/renderer/layout/reveal";
 import { selectAgent } from "../src/renderer/session/selection";
 import type { ServerView } from "../src/renderer/tasks/state";
-import { TasksPanel } from "../src/renderer/tasks/TasksPanel";
 import { selectTerminal, terminalSelection } from "../src/renderer/terminal/selection";
 import { TerminalPanel } from "../src/renderer/terminal/TerminalPanel";
 import { fakeDictation } from "./fixtures/dictation";
@@ -362,63 +361,5 @@ describe("Take-over in the Terminal panel", () => {
       "could not hand back: agentd is not reachable",
     );
     expect(screen.queryByRole("button", { name: "Hand back" })).toBeNull();
-  });
-});
-
-describe("Take-over in the agent tree", () => {
-  it("takes an agent over from its menu and shows the Terminal panel", async () => {
-    bridge(fakeTerminal(), live([agent("fix-login-3f2a", { name: "fix login" })]));
-    const reveal = vi.fn();
-    render(
-      <RevealContext.Provider value={reveal}>
-        <TasksPanel />
-      </RevealContext.Provider>,
-    );
-
-    await userEvent.click(await screen.findByRole("button", { name: "Actions for fix login" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Take over" }));
-
-    await waitFor(() => expect(reveal).toHaveBeenCalledWith("terminal"));
-    expect(terminal.api.takeOver).toHaveBeenCalledWith("fix-login-3f2a");
-  });
-
-  it("marks an agent the user has taken over", async () => {
-    bridge(
-      fakeTerminal(),
-      live([agent("fix-login-3f2a", { name: "fix login", paused_by_user: true })]),
-    );
-    render(<TasksPanel />);
-    const row = await screen.findByRole("listitem", { name: "fix login" });
-    expect(within(row).getByText("Taken over")).toBeTruthy();
-  });
-});
-
-describe("Open terminal in the agent tree", () => {
-  it("opens the agent's terminal and shows the Terminal panel", async () => {
-    bridge(fakeTerminal(), live([agent("fix-login-3f2a", { name: "fix login" })]));
-    const reveal = vi.fn();
-    render(
-      <RevealContext.Provider value={reveal}>
-        <TasksPanel />
-      </RevealContext.Provider>,
-    );
-
-    await userEvent.click(await screen.findByRole("button", { name: "Actions for fix login" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Open terminal" }));
-
-    await waitFor(() => expect(reveal).toHaveBeenCalledWith("terminal"));
-    expect(terminal.api.open).toHaveBeenCalledWith("fix-login-3f2a");
-  });
-
-  it("says why a terminal could not open", async () => {
-    const fake = fakeTerminal();
-    fake.api.open.mockRejectedValueOnce(new Error("/gone is not a directory"));
-    bridge(fake, live([agent("fix-login-3f2a", { name: "fix login" })]));
-    render(<TasksPanel />);
-
-    await userEvent.click(await screen.findByRole("button", { name: "Actions for fix login" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Open terminal" }));
-
-    expect((await screen.findByRole("alert")).textContent).toBe("/gone is not a directory");
   });
 });

@@ -2,11 +2,12 @@
 // dot, when it last changed and one line of what is happening. A chat's menu (its ⋯ button, or
 // a right-click) marks it done, snoozes, renames, archives and deletes it; the snoozed and the
 // archived chats are at the foot. The search above the list finds any chat by its title or its
-// record, archived ones too (ADR 0014); opening one lets you continue it.
+// record, archived ones too (ADR 0014); opening one lets you continue it. Agents outside any chat,
+// when there are some, are listed under the chats.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { asChecklists, chatOf, type Checklist } from "../chat/record";
+import { agentsOf, asChecklists, chatOf, type Checklist } from "../chat/record";
 import { Dot } from "../design/Badge";
 import { Button } from "../design/Button";
 import { List, ListRow } from "../design/List";
@@ -14,14 +15,18 @@ import { Menu, type MenuItem } from "../design/Menu";
 import { useReveal } from "../layout/reveal";
 import { mac, shortcut } from "../palette/keys";
 import { selectAgent, useSelectedAgent } from "../session/selection";
-import type { LiveState } from "../tasks/state";
+import type { AgentView, LiveState } from "../tasks/state";
+import { statusOf, statusTone, waitingOnYou } from "../tasks/tree";
 import { useLiveState } from "../tasks/useLiveState";
+import { chatIdOf } from "../team/team";
 import { chatPath, chatsChanged, problem, readChats, useChatChanges } from "./api";
 import { noteChats } from "./open";
 import { ChatDialog, type Action, type Ask } from "./ChatDialog";
-import { ago, groupChats, stateOf, summary, type ListedChat } from "./list";
+import { ago, groupChats, outsideChats, stateOf, summary, teamOf, type ListedChat } from "./list";
 import { openNewChat, useNewChat } from "./newChatStore";
 import { foundLine, searchChats, SEARCH_MS, type Found } from "./search";
+
+const NONE: ListedChat[] = [];
 
 /** How often a working chat's steps are read: not with each live state, one read a chat. */
 export const STEPS_MS = 10_000;
@@ -66,7 +71,10 @@ function ProjectChats({
   const changes = useChatChanges();
   const [chats, setChats] = useState<ListedChat[] | null>(null);
   const [snoozed, setSnoozed] = useState<ListedChat[]>([]);
-  const [archived, setArchived] = useState<ListedChat[]>([]);
+  const [archive, setArchive] = useState<ListedChat[] | null>(null);
+  const archived = archive ?? NONE;
+  /** The agents there were when the chats were read: a newer one may be in a chat not read yet. */
+  const [known, setKnown] = useState<ReadonlySet<string>>(new Set());
   const [shown, setShown] = useState<"snoozed" | "archived" | null>(null);
   const [unread, setUnread] = useState<string | null>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -90,6 +98,7 @@ function ProjectChats({
         if (!current) return;
         setChats(listed);
         setSnoozed(hidden);
+        setKnown(new Set(agentsOf(state).map((agent) => agent.id)));
         setUnread(null);
       })
       .catch((failure) => current && setUnread(problem(failure)));
@@ -104,16 +113,16 @@ function ProjectChats({
   }, [project, chats, snoozed, archived]);
 
   // The archive can be long and changes seldom: read when it does, not with each live state.
-  const archive = state.archived.join();
+  const archivedIds = state.archived.join();
   useEffect(() => {
     let current = true;
     readChats(project, "archived")
-      .then((hidden) => current && setArchived(hidden))
+      .then((hidden) => current && setArchive(hidden))
       .catch((failure) => current && setUnread(problem(failure)));
     return () => {
       current = false;
     };
-  }, [project, archive, starts, changes]);
+  }, [project, archivedIds, starts, changes]);
 
   const act = useCallback(
     async (chat: ListedChat, action: Action, body: Record<string, unknown> = {}) => {
@@ -142,8 +151,12 @@ function ProjectChats({
     [project],
   );
 
-  const agents = state.projects.flatMap((each) => each.agents);
+  const agents = agentsOf(state);
   const everyChat = [...(chats ?? []), ...snoozed, ...archived];
+  const outside =
+    chats === null || archive === null
+      ? []
+      : outsideChats(agents, everyChat).filter((agent) => known.has(agent.id));
   const open = agentId === null ? null : (chatOf(agentId, agents, everyChat) as ListedChat | null);
 
   // ⌘D marks the open chat done, as its menu says.
@@ -231,6 +244,33 @@ function ProjectChats({
       {!searching && chats?.length === 0 && (
         <p className="placeholder">No chats here. New chat starts one.</p>
       )}
+      {!searching && outside.length > 0 && (
+        <section className="chat-group">
+          <h2>Outside chats</h2>
+          <List label="Outside chats">
+            {outside.map((agent) => (
+              <ListRow
+                key={agent.id}
+                title={agent.name}
+                leading={
+                  <Dot
+                    tone={statusTone(agent)}
+                    title={statusOf(agent)}
+                    data-testid="status"
+                    data-status={statusOf(agent)}
+                  />
+                }
+                detail={outsideLine(agent, state)}
+                selected={agentId !== null && open === null && chatIdOf(agentId, agents) === agent.id}
+                onClick={() => {
+                  selectAgent(agent.id);
+                  reveal("chat");
+                }}
+              />
+            ))}
+          </List>
+        </section>
+      )}
       {!searching && (snoozed.length > 0 || archived.length > 0) && (
         <div className="chat-foot">
           {snoozed.length > 0 && (
@@ -273,6 +313,13 @@ function ProjectChats({
       )}
     </>
   );
+}
+
+/** What a row says of an agent outside any chat, and of the agents below it. */
+function outsideLine(agent: AgentView, state: LiveState): string {
+  const waiting = waitingOnYou(state);
+  if (teamOf(agent.id, agentsOf(state)).some(({ id }) => waiting.has(id))) return "Waiting on you";
+  return agent.paused_by_user ? "Taken over" : statusOf(agent);
 }
 
 /** The chats that hold the search's words, in place of the list while there is a search. */

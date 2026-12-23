@@ -137,9 +137,6 @@ test("every screen passes axe in both themes and shows the focus", async () => {
     await expect(log.locator(".line.commands")).toBeVisible({ timeout: 30_000 });
     await check("Chat");
 
-    await page.getByRole("button", { name: "Agents", exact: true }).click();
-    await check("Chat, with the agent tree");
-
     const sidebar = page.getByRole("region", { name: "Chats", exact: true });
     // A chat that changes state moves to another list, which closes its menu: let it finish, and
     // open the menu again if a late turn moved it all the same.
@@ -171,6 +168,14 @@ test("every screen passes axe in both themes and shows the focus", async () => {
     await tab(/^Team/);
     await expect(panel("Team")).toBeVisible();
     await check("Team");
+    const agentActions = panel("Team").getByRole("button", { name: /^Actions for/ }).first();
+    await agentActions.click();
+    await expect(page.getByRole("menuitem", { name: "Take over" })).toBeVisible();
+    await checkScreen(app, page, "An agent's menu", problems); // no walk: Tab closes it
+    await page.getByRole("menuitem", { name: "Change model" }).click();
+    await expect(panel("Team").getByRole("form", { name: /^Model of/ })).toBeVisible();
+    await check("An agent's model");
+    await panel("Team").getByRole("button", { name: "Cancel" }).click();
 
     await tab(/^Changes/);
     await expect(panel("Changes").getByRole("table")).toBeVisible({ timeout: 30_000 });

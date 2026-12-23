@@ -258,6 +258,42 @@ describe("ChatList", () => {
     expect(current()).toContain("Fix the login");
   });
 
+  it("lists the agents outside any chat under the chats, and opens one", async () => {
+    archived = [chat("lead-9a9a", "An old one", "done", { archived: true })];
+    window.openfleet.agentd.current = async () =>
+      live(
+        [
+          ...AGENTS,
+          agent("builder-6f6f", { name: "builder", paused_by_user: true }),
+          agent("main-7a7a", { name: "main", role: "lead", parent_id: "orchestrator" }),
+          agent("helper-8b8b", { name: "helper", parent_id: "main-7a7a" }),
+          // Still at work under an archived chat's lead: in that chat.
+          agent("late-5c5c", { name: "late", parent_id: "lead-9a9a" }),
+        ],
+        { decisions: [{ id: 9, agent_id: "helper-8b8b", state: "open" }] },
+      );
+    await show();
+    const outside = within(await screen.findByRole("list", { name: "Outside chats" }));
+    expect(outside.getAllByRole("listitem").map((each) => each.textContent)).toEqual([
+      "builderTaken over",
+      "mainWaiting on you",
+    ]);
+    await userEvent.click(outside.getByRole("button", { name: /main/ }));
+    expect(selectedAgent()).toBe("main-7a7a");
+    expect(reveal).toHaveBeenCalledWith("chat");
+    const current = () => document.querySelector('[aria-current="true"]')?.textContent;
+    expect(current()).toContain("main");
+    // One below it marks its row.
+    act(() => selectAgent("helper-8b8b"));
+    expect(current()).toContain("main");
+  });
+
+  it("has no such list when every agent is in a chat", async () => {
+    await show();
+    await waitFor(() => expect(call).toHaveBeenCalledWith("GET", `${CHATS}?archived=1`));
+    expect(screen.queryByRole("list", { name: "Outside chats" })).toBeNull();
+  });
+
   it("renames a chat, and reads the list again", async () => {
     await show();
     await choose("Show the logo", "Rename…");

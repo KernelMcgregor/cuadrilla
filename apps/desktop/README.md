@@ -175,7 +175,7 @@ The window has fixed parts ([ADR 0013](../../docs/adr/0013-folder-window-chat-ta
   against the branch's upstream; a branch without one shows no number.
 - **Left bar:** the views (Chats, Source control, Issues, Memory, Workflows, Usage), and
   Settings at the bottom.
-- **Sidebar and tabs**, in Chats: the [chats](#the-chat-list) and their agents, then the open
+- **Sidebar and tabs**, in Chats: the [chats](#the-chat-list), then the open
   chat's tabs: Chat, Team, Changes, Terminal, Preview, Plan review and Pull request. Each shows that chat
   and nothing of another ([the chat's tabs](#the-chats-tabs)). A file opened from the command
   palette has a tab of its own until you close it.
@@ -334,6 +334,12 @@ on it, has what applies to the chat:
 At the foot, **Snoozed** and **Archive** open the chats that are out of the list, with how many
 they are. An archived chat can be restored, renamed or deleted; it still opens in the Chat tab.
 
+**Outside chats**, under the chats, lists the agents that are in none, when there are some: the
+project's own lead, or an agent started on its own from the command line. Each row says its status,
+"Taken over", or "Waiting on you" when it or an agent below it has a question open. A click shows
+the agent's card in the Chat tab, with those of the agents below it and
+[their actions](#an-agents-actions).
+
 ### History
 
 The field at the top, **Search chats**, finds any chat of the folder by its title or its record,
@@ -390,26 +396,6 @@ programs installed and signed in are offered. A window has only its own folder's
 (`main/folders.ts`), and the app writes only a folder's settings, never yours
 (`main/agentd.ts`).
 
-## The agent tree
-
-**Agents**, folded under the chats until you open it (`src/renderer/tasks/`), shows the folder's
-agents as a tree that follows the live state. An agent sits under the agent that started it; one
-whose parent is elsewhere (the orchestrator, an archived agent) is at the top. Archived agents are
-not shown.
-
-- **Status dot:** running, waiting, done, failed or stopped. An agent shows as idle when its own
-  turn ended well but its agents still work.
-- **Model:** the one its next turn runs with.
-- **Context:** how full its conversation is, or "compacted".
-- **"Waiting on you":** a badge while it has a question open for you.
-
-A click on an agent's name opens its chat in the [Chat tab](#the-chat-tab), as **Open chat** in
-the `⋯` menu does. The menu also stops the agent, compacts its conversation, archives it, changes its
-model and effort, opens its terminal, or takes it over. An empty model or effort goes back to
-the default. To archive an agent with
-unmerged work, you confirm first. While the service is not running, the tree is dimmed: it may
-be out of date.
-
 ## The Chat tab
 
 The Chat tab (`src/renderer/chat/`) shows the chat of the agent picked in the sidebar: the chat
@@ -438,6 +424,9 @@ checklists from the service (`GET /api/projects/<name>/chats/<id>/record` and `�
   progress bar, its status and its checklist. Done steps are struck through; a finished
   agent's card folds.
 - **Stop**, while an agent of the chat works, stops them, the workers before the lead.
+- **One agent:** the header of a chat with a single agent has [its actions](#an-agents-actions),
+  how full its conversation is, and **Taken over** while you drive it. With more agents, they are
+  in the Team tab.
 
 The latest 200 entries show; **Show earlier** reads the ones before. The record is read again
 with each live state and, while an agent of the chat works, every 2.5 seconds. It stays at the
@@ -471,9 +460,12 @@ sent.
 The Team tab (`src/renderer/team/`) shows when the open chat has more than one agent, with how
 many. It is that chat's team only; no screen shows the messages of every chat at once.
 
-- **Agents**, on the left, each under the one that started it: its model, its status, the files
-  it owns and its checklist, folded once it has finished. A click on a name opens that agent's own
-  conversation in the Chat tab. Archived agents are listed too, marked so.
+- **Agents**, on the left, each under the one that started it: its model, its status, how full its
+  conversation is (or "compacted"), the files it owns and its checklist, folded once it has
+  finished. An agent shows as idle when its own turn ended well but its agents still work.
+  **Waiting on you** marks one with a question open for you, **Taken over** one you drive. A click
+  on a name opens that agent's own conversation in the Chat tab. Archived agents are listed too,
+  marked so.
 - **Messages**, on the right: every message between the chat's agents, oldest first
   (`GET /api/teams/<lead>/messages`, [docs/usage.md](../../docs/usage.md)), and what you queued for
   one. A message that fixes an interface others rely on is marked **contract**, one that wakes its
@@ -485,6 +477,17 @@ many. It is that chat's team only; no screen shows the messages of every chat at
 
 The messages are read again when an agent's status changes and, while one works, every 2.5
 seconds.
+
+### An agent's actions
+
+The `⋯` menu of an agent (`src/renderer/team/AgentActions.tsx`) is on its card in the Team tab, in
+the Chat tab's header for a chat with one agent, and on the card of an agent
+[outside any chat](#the-chat-list). An archived agent has none.
+
+- **Stop** its turn, or **Compact** its conversation.
+- **Archive** it. With unmerged work, you confirm first.
+- **Change model:** the model and effort of its next turns. An empty one goes back to the default.
+- **Open terminal** and **Take over** ([the Terminal panel](#the-terminal-panel)).
 
 ## The Changes tab
 
@@ -545,7 +548,7 @@ To check it by hand, in a development run with a temporary home:
 - [ ] Tap, speak, tap: the words appear while you talk, after the text already there.
 - [ ] Hold, speak, release: the same, and it stops on release.
 - [ ] While dictating, ⌘↩ and **Send now** do nothing; after it ends they send the words.
-- [ ] A project or agent name is spelled as in the agent tree.
+- [ ] A project or agent name is spelled as in the app.
 - [ ] A wrong key gives an error with **Dictation settings**; **Forget key** asks for one again.
 - [ ] On macOS, a refused microphone gives an error that says where to allow it.
 - [ ] Right-click the button, choose **On this machine**: without whisper.cpp it says to install
@@ -579,7 +582,7 @@ one. The shell doesn't affect the agent: its turns go on as before.
 **Take over** (in an agent's `⋯` menu, or above its shell) continues the agent's conversation
 interactively in a terminal of its own, for example `claude --resume <session>` in its
 worktree. While you drive it, agentd starts no turn of the agent: messages to it queue, and
-the tree marks it **Taken over** ([ADR 0005](../../docs/adr/0005-take-over.md)).
+its card marks it **Taken over** ([ADR 0005](../../docs/adr/0005-take-over.md)).
 **Hand back** ends the CLI and gives the agent back, and its queued turns run in order.
 Leaving the CLI yourself, closing its tab or quitting the app hands back too, always once the
 CLI has exited, so no turn starts while it still writes the session: a closed one gets SIGHUP,
@@ -756,8 +759,7 @@ holds.
 
 The Pull request panel (`src/renderer/pr/`) shows the pull or merge request of the open chat's
 task: the one from its lead's branch, open first, else the latest merged or closed one. Any agent
-of the chat shows the same one. Open a chat from the chat list, the agent tree or a badge on the
-graph.
+of the chat shows the same one. Open a chat from the chat list or a badge on the graph.
 
 - **Header:** its number, title and state (open, draft, merged, closed), its branches, author
   and count of unresolved review threads.

@@ -9,7 +9,7 @@ import { delimiter, join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { agentTree, fakeClaude, freePort, launch, openFolder, repo, startTask } from "./helpers";
+import { chatList, fakeClaude, freePort, launch, openFolder, repo, startTask } from "./helpers";
 
 test("finds an archived chat by its record, reopens it and continues it", async () => {
   // A cold service start (up to a minute) and two turns of the fake CLI.
@@ -32,11 +32,9 @@ test("finds an archived chat by its record, reopens it and continues it", async 
 
     await openFolder(app, page, path);
 
-    const tasks = await agentTree(page);
-    await expect(tasks.getByRole("region", { name: "my-app" })).toBeVisible({ timeout: 15_000 });
+    const chats = await chatList(page);
     await startTask(page, "build the zebra dashboard");
 
-    const chats = page.getByRole("region", { name: "Chats", exact: true });
     const inReview = chats.getByRole("list", { name: "In review" });
     await expect(inReview.getByRole("listitem")).toContainText("Agent finished", {
       timeout: 60_000,

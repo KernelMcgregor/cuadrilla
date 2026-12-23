@@ -8,7 +8,7 @@ import { delimiter, join } from "node:path";
 
 import { expect, test, type ElectronApplication } from "@playwright/test";
 
-import { agentTree, fakeClaude, freePort, launch, openFolder, repo } from "./helpers";
+import { fakeClaude, freePort, launch, openFolder, outsideRow, repo } from "./helpers";
 
 function serve(port: number): Promise<Server> {
   const server = createServer((_request, response) => {
@@ -136,7 +136,7 @@ test("the drawer shows a page's console.log and its fetch", async () => {
       timeout: 60_000,
     });
     await openFolder(app, page, path);
-    // The Preview tab is a chat's: an agent's, opened from the agent tree.
+    // The Preview tab is a chat's: here an agent's outside any chat.
     const base = `http://127.0.0.1:${port}`;
     const spawned = await fetch(`${base}/api/agents`, {
       method: "POST",
@@ -144,9 +144,7 @@ test("the drawer shows a page's console.log and its fetch", async () => {
       body: JSON.stringify({ project: "my-app", task: "hello", name: "builder" }),
     });
     expect(spawned.status, await spawned.clone().text()).toBe(200);
-    await (await agentTree(page)).getByRole("button", { name: "builder", exact: true }).click({
-      timeout: 15_000,
-    });
+    await outsideRow(page, "builder").getByRole("button").click({ timeout: 15_000 });
     const worktree = await page.evaluate(async () => {
       const state = (await window.openfleet.agentd.current()) as {
         projects: { agents: { name: string; cwd: string }[] }[];
