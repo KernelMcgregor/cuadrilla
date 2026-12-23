@@ -94,6 +94,7 @@ export function GraphPanel() {
 
   return (
     <div className="graph" data-stale={!running}>
+      {!running && <p className="stale">The service is not running; this may be out of date.</p>}
       {projects.length > 1 && (
         <label className="graph-bar">
           Project{" "}

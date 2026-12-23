@@ -2250,6 +2250,11 @@ body {
   margin: var(--space-4);
 }
 
+.graph .stale {
+  margin: 0;
+  color: var(--waiting);
+}
+
 .graph .error {
   margin: 0;
   color: var(--failed);
