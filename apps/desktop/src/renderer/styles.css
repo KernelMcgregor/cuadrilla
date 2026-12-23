@@ -1651,6 +1651,82 @@ body {
   color: var(--passed);
 }
 
+/* A workflow's runs, under its editor. */
+.workflows .runs {
+  margin-top: var(--space-6);
+}
+
+.workflows .runs h4 {
+  margin: 0 0 var(--space-3);
+}
+
+.workflows .runs ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.workflows .runs .run {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-4);
+}
+
+.workflows .runs summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  cursor: pointer;
+}
+
+.workflows .runs .title {
+  font-weight: var(--weight-strong);
+}
+
+.workflows .runs .meta {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.workflows .runs table {
+  width: 100%;
+  margin-top: var(--space-3);
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.workflows .runs th,
+.workflows .runs td {
+  padding: var(--space-1) var(--space-2);
+  border-top: 1px solid var(--line);
+  text-align: left;
+  font-weight: var(--weight-normal);
+}
+
+.workflows .runs thead th {
+  border-top: none;
+  color: var(--text-muted);
+}
+
+.workflows .runs tbody th {
+  font-weight: var(--weight-medium);
+}
+
+.workflows .runs [data-inner] th {
+  padding-left: var(--space-6);
+}
+
+.workflows .runs [data-status="stopped"] td:last-child {
+  color: var(--failed);
+}
+
+.workflows .runs [data-status="waiting"] td:last-child {
+  color: var(--waiting);
+}
+
 .schema-form .section,
 .schema-form .entry {
   border: 1px solid var(--line);
@@ -2005,6 +2081,94 @@ body {
 
 .chat .checklist [data-state="in_progress"] {
   font-weight: var(--weight-medium);
+}
+
+/* The workflow's steps: a strip over the conversation, a list in the Progress panel. */
+.chat .step-strip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-2) 0 var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.chat .step-strip ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.chat .step-strip li {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+}
+
+.chat .step-strip li + li::before {
+  content: "›";
+  margin: 0 var(--space-2) 0 calc(-1 * var(--space-1));
+  color: var(--text-muted);
+}
+
+.chat .step-strip .place {
+  color: var(--text-muted);
+}
+
+.chat .step-strip .hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.chat .step-list ol {
+  margin: 0 0 var(--space-4);
+  padding-left: var(--space-6);
+}
+
+.chat .step-list li {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.chat .step-list .state {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.chat .step-strip .kind,
+.chat .step-list .kind {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.chat [data-state="done"] > .name {
+  color: var(--text-muted);
+}
+
+.chat .step-strip [aria-current="step"] {
+  border-color: var(--accent);
+  color: var(--text);
+  font-weight: var(--weight-medium);
+}
+
+.chat .step-list [aria-current="step"] .name {
+  font-weight: var(--weight-strong);
+}
+
+.chat [data-state="running"][aria-current="step"] .state {
+  color: var(--working);
+}
+
+.chat [data-state="waiting"][aria-current="step"] .state {
+  color: var(--waiting);
 }
 
 @media (prefers-reduced-motion: no-preference) {

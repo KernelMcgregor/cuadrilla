@@ -1,5 +1,6 @@
 // The Workflows panel: the workflows the lookup finds (a project's, the user's and the built-in
-// ones), and an editor with a form generated from the workflow JSON Schema and a raw YAML view.
+// ones), and an editor with a form generated from the workflow JSON Schema and a raw YAML view,
+// with the workflow's runs in the project under it.
 // agentd converts between the two and checks the workflow (`/api/workflows/check`) when the
 // view changes, on Check and before a save; the save goes to the repo's or the user's folder.
 
@@ -9,6 +10,7 @@ import { Badge } from "../design/Badge";
 import { Button } from "../design/Button";
 import { Segmented } from "../design/Segmented";
 import { useLiveState } from "../tasks/useLiveState";
+import { RunHistory } from "./RunHistory";
 import { SchemaForm, type FieldError } from "./SchemaForm";
 import type { Schema } from "./schema";
 import {
@@ -359,6 +361,9 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
               </Button>
               {notice !== null && <span className="notice">{notice}</span>}
             </footer>
+            {draft.original && project !== "" && (
+              <RunHistory project={project} workflow={draft.original.name} state={state} />
+            )}
           </section>
         )}
       </div>
