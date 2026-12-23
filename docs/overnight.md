@@ -25,7 +25,8 @@ or `{"on": false}`), and `/api/state` carries it as `overnight`. The commands ar
 - **Questions.** Leads and their teams are told to decide rather than wait, and to write down
   each assumption. A question an agent asks anyway (`request_decision`) gets the agent's own
   recommendation as its answer, or the first option when it gave none. The agent is told that
-  overnight mode gave the answer.
+  overnight mode gave the answer. Questions that were already waiting when you turned it on are
+  answered the same way at the next tick.
 - **The question before a pull request.** The lead opens the pull request once the work is
   checked, without asking first.
 

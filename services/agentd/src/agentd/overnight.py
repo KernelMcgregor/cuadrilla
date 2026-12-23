@@ -3,7 +3,7 @@ ADR 0018).
 
 While it is on, a workflow's gates pass as approved (core/steps.py), plan reviews are approved
 and questions get the agent's own best guess (core/overnight.py), and the prompts tell leads
-and their teams to assume rather than wait (task_workflow.gates). Every answer it gives is
+and their teams to assume rather than wait (task_workflow.in_effect). Every answer it gives is
 recorded as its own (`decisions.answered_by`), never as the owner's. What it leaves alone: each
 agent's worktree, the project's merge permission and protected branches, the caps of a step
 and the budgets, and the redaction of secrets.
@@ -123,7 +123,11 @@ def active(store: Store) -> bool:
 
 def start(store: Store, until: datetime) -> Window:
     """Turn overnight mode on until `until` (checked by until_of); when it is on already, it
-    stays on until the new time."""
+    stays on until the new time. A window past its time that no tick ended yet is ended first,
+    with its summary."""
+    old = open_window(store)
+    if old is not None and old.until <= stamp(clock()):
+        close(store, old, old.until)
     with store.transaction() as conn:
         row = conn.execute(
             "SELECT id FROM overnight WHERE ended_at IS NULL AND until > ?", (stamp(clock()),)

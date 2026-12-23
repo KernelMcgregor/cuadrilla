@@ -339,16 +339,17 @@ def drive(store: Store, chat_id: str, launch: Launch, sweep: bool = False) -> No
         step = _again(store, step)
     definition = run.definition_of(step)
     if "gate" in definition:
-        if step.status == step_runs.RUNNING and (
-            not sweep or _older(step.started_at, GRACE_SECONDS)
-        ):
-            _open_gate(store, run, step, lead)
-            step = _again(store, step)
         if step.status == step_runs.WAITING:
             if overnight.active(store):
                 _pass_overnight(store, run, step, lead, launch)
             else:
                 _time_out(store, run, step, lead, launch)
+        elif step.status == step_runs.RUNNING and (
+            not sweep or _older(step.started_at, GRACE_SECONDS)
+        ):
+            _open_gate(store, run, step, lead)
+            if overnight.active(store):
+                _pass_overnight(store, run, _again(store, step), lead, launch)
     elif "parallel" in definition:
         _drive_block(store, run, step, lead, launch, sweep)
     elif _drive_step(store, run, step, lead, launch, sweep):

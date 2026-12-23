@@ -119,6 +119,19 @@ def test_turning_it_on_again_moves_its_end_and_off_ends_it_at_once(
     assert orch.stop_overnight()["summary"]["id"] == summary["id"]  # off already: nothing new
 
 
+def test_turning_it_on_after_a_time_no_tick_ended_sums_that_time_up_first(
+    orch: Orchestrator, clock: list[datetime]
+) -> None:
+    first = on(orch, 2)
+    clock[0] = NOW + timedelta(hours=3)  # the service was down at its time
+    second = orch.start_overnight((clock[0] + timedelta(hours=8)).isoformat())
+
+    assert second["on"] is True and second["started_at"] == overnight.stamp(clock[0])
+    ended = second["summary"]
+    assert ended is not None and ended["started_at"] == first["started_at"]
+    assert ended["ended_at"] == first["until"] and ended["summary"] is not None
+
+
 # -- what it skips ------------------------------------------------------------------------------
 
 
