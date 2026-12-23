@@ -1,0 +1,28 @@
+name: tmp-457
+on:
+  push:
+    branches: ["fix/457-*"]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          ps --version
+          cat > /tmp/m.py <<'P'
+          import collections, subprocess, time
+          procs = []
+          for _ in range(40):
+              procs.append(subprocess.Popen(["sleep", "300"])); time.sleep(0.025)
+          seen = collections.defaultdict(collections.Counter)
+          for _ in range(150):
+              for p in procs:
+                  out = subprocess.run(["ps", "-o", "lstart=", "-p", str(p.pid)], capture_output=True, text=True).stdout.strip()
+                  seen[p.pid][out] += 1
+          for pid, c in seen.items():
+              print(pid, dict(c))
+          print("processes with more than one start time:", sum(len(c) > 1 for c in seen.values()), "of", len(procs))
+          for p in procs: p.kill()
+          P
+          python3 /tmp/m.py
