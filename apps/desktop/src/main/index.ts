@@ -51,6 +51,13 @@ import { startBridge } from "./browserBridge";
 import { DictationManager, EngineStore, hintsFrom, KeyStore, type Socket } from "./dictation";
 import { findServer, LocalEngine, serverDeps } from "./whisper";
 import { LayoutStore } from "./layouts";
+import {
+  checkCloneUrl,
+  checkProjectName,
+  cloneRepository,
+  createProject,
+  type NewFolderDeps,
+} from "./newFolder";
 import { PullSync, type SyncStatus } from "./pullSync";
 import {
   type CheckLogResult,
@@ -99,6 +106,7 @@ import {
   cliToolDeps,
   folderSystem,
   homeDigest,
+  newFolderSystem,
   releaseDeps,
   runGit,
   runGitRemote,
@@ -860,10 +868,14 @@ async function main(): Promise<void> {
     trackers.watch(folder.path).catch((error) => console.error("trackers:", error));
     return { state: "opened" };
   };
-  const pickFolder = async (from: BrowserWindow | null): Promise<string | null> => {
+  const pickFolder = async (
+    from: BrowserWindow | null,
+    title = "Open Folder",
+    buttonLabel = "Open",
+  ): Promise<string | null> => {
     const options: OpenDialogOptions = {
-      title: "Open Folder",
-      buttonLabel: "Open",
+      title,
+      buttonLabel,
       properties: ["openDirectory", "createDirectory"],
     };
     const { canceled, filePaths } = from
@@ -886,6 +898,34 @@ async function main(): Promise<void> {
     const from = BrowserWindow.fromWebContents(event.sender);
     return showFolder(from, await opener.open(known.path));
   });
+  // Clone repository… and New project (newFolder.ts). What was typed is checked before the picker.
+  const newFolderDeps: NewFolderDeps = {
+    ...newFolderSystem,
+    git: folderSystem.git,
+    open: (path) => opener.open(path),
+  };
+  ipcMain.handle("folder:clone", async (event, url: unknown): Promise<OpenResult> => {
+    const checked = checkCloneUrl(isText(url) ? url : "");
+    if (!checked.ok) return { state: "refused", error: checked.error };
+    const from = BrowserWindow.fromWebContents(event.sender);
+    const parent = await pickFolder(from, `Clone ${checked.name} into`, "Clone Here");
+    if (parent === null) return { state: "cancelled" };
+    return showFolder(from, await cloneRepository(newFolderDeps, url as string, parent));
+  });
+  ipcMain.handle(
+    "folder:create",
+    async (event, name: unknown, withGit: unknown): Promise<OpenResult> => {
+      const checked = checkProjectName(isText(name) ? name : "");
+      if (!checked.ok) return { state: "refused", error: checked.error };
+      const from = BrowserWindow.fromWebContents(event.sender);
+      const parent = await pickFolder(from, `Create ${checked.name} in`, "Create Here");
+      if (parent === null) return { state: "cancelled" };
+      return showFolder(
+        from,
+        await createProject(newFolderDeps, checked.name, withGit === true, parent),
+      );
+    },
+  );
   // The folder's files, for the command palette (files.ts). A failure comes back as a value, as
   // for agentd's routes.
   const inFolder = async (sender: WebContents, read: (folder: string) => Promise<unknown>) => {

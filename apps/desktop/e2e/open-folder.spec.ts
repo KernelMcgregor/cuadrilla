@@ -1,6 +1,7 @@
 // Open Folder on a fresh home, from the app alone: the welcome screen, a folder without
 // Git, a second folder in a second window, a folder already open, and
-// each window with its own project. The system's picker is stubbed.
+// each window with its own project. Then a cloned repository and a new project, each opened from
+// the welcome screen. The system's picker is stubbed.
 
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -70,3 +71,31 @@ test("opens folders from the app alone, one window each", async () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+for (const { button, label, value, submit } of [
+  { button: "Clone repository…", label: "Repository URL", value: null, submit: "Clone into…" },
+  { button: "New project", label: "Name", value: "my-app", submit: "Create in…" },
+]) {
+  test(`${button} makes a repository and opens it`, async () => {
+    test.setTimeout(120_000);
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), "desktop-e2e-")));
+    const source = repo(dir);
+    const place = join(dir, "place");
+    mkdirSync(place);
+    const app = await launch(join(dir, "home"), await freePort());
+    try {
+      const page = await app.firstWindow();
+      await stubPicker(app, place);
+      await page.getByRole("button", { name: button }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("textbox", { name: label }).fill(value ?? source);
+      await dialog.getByRole("button", { name: submit }).click();
+      await expect(page.getByTestId("shell")).toBeVisible({ timeout: 60_000 });
+      await expect(page).toHaveTitle("my-app · cuadrilla");
+      expect(existsSync(join(place, "my-app", ".git"))).toBe(true);
+    } finally {
+      await app.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
