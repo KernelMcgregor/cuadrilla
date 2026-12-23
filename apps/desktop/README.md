@@ -1033,6 +1033,13 @@ In the editor, **← All workflows** goes back to the library.
 Edits in the form write the file anew, so its comments go; edit in the Visual or YAML view to
 keep them.
 
+Under the editor, with a project picked, **Try on an issue** runs the saved workflow on one of the
+folder's open issues in a `Trial: …` chat. **Open the chat** shows it. The trial stops before an
+end that would merge or open a pull request and says what it would have done; its run shows in
+the run history below, marked `trial`
+([workflows.md](../../docs/workflows.md#trying-a-workflow-on-an-issue)). Try waits for unsaved
+changes to be saved, and is off for a workflow without steps.
+
 ## The preview
 
 The Preview panel (`src/renderer/preview/`) shows the app the open chat builds, in a browser of

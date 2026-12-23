@@ -64,6 +64,10 @@ def carry_out(store: Store, run: WorkflowRun, rules_fail: Check) -> str:
     carry it out: what happened, for the chat. Raises EndError."""
     if why := unready(store, run):
         raise EndError(why)
+    if run.trial and run.end["action"] in DELIVERED:
+        if why := rules_fail():
+            raise EndError(why)
+        return _held_back(store, run)
     if run.end["action"] == MERGE:
         lead, project = _chat(store, run)
         return _merge(run, lead, project, steps.worktree_of(store, run, None), rules_fail)
@@ -107,6 +111,25 @@ def deliver(store: Store, run: WorkflowRun) -> str:
     if action == NONE:
         return f"The workflow `{run.workflow}` is done."
     raise EndError(f"the end `{action}` is not known")
+
+
+def _held_back(store: Store, run: WorkflowRun) -> str:
+    """What a trial's end would have delivered, which it does not: nothing is merged, pushed
+    or opened, so the try stays on this machine until its chat is deleted."""
+    lead, project = _chat(store, run)
+    tree = steps.worktree_of(store, run, None)
+    branch = tree.branch if tree and tree.branch else "the chat's branch"
+    into = lead.base_ref or project.base_branch or "the base branch"
+    would = (
+        f"merged `{branch}` into `{into}`"
+        if run.end["action"] == MERGE
+        else f"opened a pull request of `{branch}` into `{into}`"
+    )
+    return (
+        f"The trial of the workflow `{run.workflow}` is done: its rules pass, and a run that is"
+        f" not a trial would have {would}. Nothing was merged, pushed or opened; delete the chat"
+        " to remove its worktree and branch."
+    )
 
 
 def _pull_request(store: Store, run: WorkflowRun, lead: Agent, project: Project) -> str:

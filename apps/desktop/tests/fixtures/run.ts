@@ -27,6 +27,7 @@ export function workflowRun(fields: Partial<WorkflowRun> = {}): WorkflowRun {
     id: 7,
     workflow: "three",
     status: "running",
+    trial: false,
     task: "Fix the login",
     chat: { id: "lead-1a2b", title: "Fix the login" },
     created_at: "2026-12-20T10:00:00+00:00",

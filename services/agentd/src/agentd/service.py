@@ -801,6 +801,7 @@ class Orchestrator:
     chat_run = run_view.chat_run
     workflow_runs = run_view.workflow_runs
     start_chat = chats.start_chat
+    in_trial = chats.in_trial
     rename_chat = chats.rename_chat
     archive_chat = chats.archive_chat
     mark_chat_done = chats.mark_chat_done

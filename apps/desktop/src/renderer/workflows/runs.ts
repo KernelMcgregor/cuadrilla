@@ -45,6 +45,8 @@ export interface WorkflowRun {
   workflow: string;
   /** running, done or stopped. */
   status: string;
+  /** A try of the workflow on an issue, whose end delivered nothing; older agentd: false. */
+  trial: boolean;
   task: string;
   chat: { id: string; title: string };
   created_at: string;
@@ -63,6 +65,7 @@ function asRun(raw: unknown): WorkflowRun | null {
   if (!isObject(raw) || typeof raw.id !== "number" || !isObject(raw.chat)) return null;
   return {
     ...(raw as unknown as WorkflowRun),
+    trial: raw.trial === true,
     cost_usd: typeof raw.cost_usd === "number" ? raw.cost_usd : 0,
     steps: list(raw.steps).filter((step) => typeof step.id === "string") as unknown as RunStep[],
     rows: list(raw.rows).filter((row) => typeof row.id === "number") as unknown as RunRow[],

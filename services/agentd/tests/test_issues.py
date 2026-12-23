@@ -123,6 +123,17 @@ def test_an_app_that_is_gone_or_answers_nonsense_is_said_so(
         issues.set_status(None, "Done")
 
 
+def test_a_trial_leaves_every_issue_alone(
+    app: App, orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    chat = orch.start_chat(project, "Fix the login", workflow="solo", trial=True)["chat"]
+    monkeypatch.setenv("ORCH_AGENT_ID", chat["id"])
+    for issue in ("", "12"):
+        with pytest.raises(OrchestratorError, match="this chat is a trial of its workflow"):
+            mcp_server.set_issue_status("Done", issue)
+    assert app.asked == []
+
+
 @pytest.mark.parametrize("with_app", [True, False])
 def test_the_tool_is_listed_only_with_the_app(
     orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch, with_app: bool
