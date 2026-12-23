@@ -204,9 +204,10 @@ def create_agent(
                 repo_name = workflow = workflows.repo_default(project.path)
             except workflows.WorkflowError as exc:
                 raise OrchestratorError(str(exc)) from None
+        named = workflow is not None  # else the built-in default, recorded as none
         try:
             chosen = _lead_workflow(
-                workflow or task_workflow.DEFAULT, project, parent, title, inherited
+                workflow or task_workflow.DEFAULT, project, parent, title, inherited, named
             )
             if chosen is None:  # one with steps and no team view, or a chat's, not asked for
                 if asked:
@@ -533,17 +534,23 @@ def _check_notify(notify: str) -> None:
 
 
 def _lead_workflow(
-    name: str, project: Project, parent: Agent | None, title: str | None, inherited: bool
+    name: str,
+    project: Project,
+    parent: Agent | None,
+    title: str | None,
+    inherited: bool,
+    named: bool,
 ) -> workflows.Workflow | None:
     """The workflow `name` for a new lead: one with steps for a new chat's lead (a lead with a
-    title and no parent), and only one the step runner can run (steps.check); for any other
-    lead its team view (workflows.as_team). None for one with steps that has no team view, or
-    that a lead takes from the task it is started in (`inherited`: it runs `default`). Raises
-    WorkflowError."""
+    title and no parent) that names it (`named`: chosen or the repo's, not the built-in default
+    a chat on Auto falls back to), and only one the step runner can run (steps.check); for any
+    other lead its team view (workflows.as_team). None for one with steps that has no team
+    view, or that a lead takes from the task it is started in (`inherited`: it runs
+    `default`). Raises WorkflowError."""
     found = workflows.find(name, project.path)
     if not found.stepped:
         return found
-    if parent is not None or title is None:
+    if parent is not None or title is None or not named:
         return None if inherited else workflows.as_team(found)
     try:
         steps.check(found, project.path, project.git)
