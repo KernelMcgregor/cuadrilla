@@ -9,6 +9,11 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
+- A workflow's end can merge the chat's branch into its base without you, when the project
+  allows it with `allow_merge: true` in `.agents/config.yaml` on its default branch, and never
+  into a branch the project lists in `protected_branches` or the host protects. The end's rules
+  are checked on the exact commit merged ([workflows.md](docs/workflows.md#endings)).
+
 - A workflow's end can write a report of the run or open a pull request: cuadrilla checks the
   end's rules, pushes the chat's branch and opens the pull request into the base branch with
   `gh`, once, and the chat is In review. When a rule or the push fails, the chat waits on you to

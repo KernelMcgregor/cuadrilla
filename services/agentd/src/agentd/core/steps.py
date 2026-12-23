@@ -40,8 +40,8 @@ The end (`_drive_end`), when it does more than finish or has conditions, has a r
 after the last step's. Its results are judged at once; its rules and its action run in the check
 process (core/step_end.py). When either fails, the chat waits on you: Try the end again, or Stop.
 
-What #506 (merging) and #470 (read-only steps, owned paths) bring is refused when a chat starts
-(`unsupported`), never met half-way through a run.
+What #470 (read-only steps, owned paths) brings is refused when a chat starts (`unsupported`),
+never met half-way through a run.
 """
 
 from __future__ import annotations
@@ -131,11 +131,10 @@ def unsupported(workflow: workflows.Workflow, with_git: bool = True) -> str | No
                     f" steps ({where}), whose agents are new in each round: leave fresh_context out"
                 )
     end = workflow.end
-    if end.get("action") == "merge":
-        return _not_yet(workflow, "an end that merges (action: merge)")
     found = [rules.kind(condition) for condition in _all(end.get("when", []))]
-    if (any(found) or end.get("action") == "pull_request") and not shared:
-        what = "it opens a pull request of" if not any(found) else "its rules are checked in"
+    delivers = end.get("action") in ("pull_request", "merge")
+    if (any(found) or delivers) and not shared:
+        what = "it delivers" if not any(found) else "its rules are checked in"
         return (
             f"the workflow '{workflow.name}' needs `team: {{worktrees: shared}}` for its end:"
             f" {what} the chat's one worktree"
@@ -609,10 +608,13 @@ def worktree_of(store: Store, run: WorkflowRun, step: StepRun | None) -> Agent |
 
 class Changes:
     """The chat's changes, which the rules on the diff read, read once: in the step's worktree
-    (`worktree_of`), against the chat's base branch. Before it has one, nothing changed."""
+    (`worktree_of`), against the chat's base branch (`at`: the commit it is at, when that is
+    newer than the repository's branch). Before it has one, nothing changed."""
 
-    def __init__(self, store: Store, run: WorkflowRun, step: StepRun | None = None) -> None:
-        self.store, self.run, self.step = store, run, step
+    def __init__(
+        self, store: Store, run: WorkflowRun, step: StepRun | None = None, at: str | None = None
+    ) -> None:
+        self.store, self.run, self.step, self.at = store, run, step, at
         self._diff: rules.Diff | None = None
 
     def failure(self, condition: Any) -> str | None:
@@ -626,7 +628,7 @@ class Changes:
             branch = (lead.base_ref if lead else None) or (project.base_branch if project else "")
             if not branch:
                 raise rules.RuleError("the chat has no base branch")
-            self._diff = rules.diff(tree.cwd, branch)
+            self._diff = rules.diff(tree.cwd, branch, self.at)
         return rules.failure(condition, self._diff)
 
 

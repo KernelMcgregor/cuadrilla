@@ -346,12 +346,12 @@ and the end's conditions to the YAML view until the visual editor (#418).
 
 ## Workflows with steps
 
-**Agent steps, their sub-agents, gates, loops, parallel steps, branches, rules and every end but
-`merge` run; the rest is still being built.** A
+**Agent steps, their sub-agents, gates, loops, parallel steps, branches, rules and every end
+run; the rest is still being built.** A
 file with `steps` loads, is checked as below and is listed and shown by `cuadrilla workflow`. A
 new chat runs it ([Running](#running)). A chat refuses, when it starts, a workflow with
-sub-agents in a parallel step, a read-only step or owned paths, a command or `checks_pass` in a
-branch, or an end that merges ("which a chat cannot run yet"); the M9 issues build them.
+sub-agents in a parallel step, a read-only step or owned paths, or a command or `checks_pass`
+in a branch ("which a chat cannot run yet"); the M9 issues build them.
 It also refuses one that [could not finish](#what-a-chat-refuses). The rest of this section is the design they build
 ([ADR 0016](adr/0016-workflows-with-steps.md) has the reasons, spec item 24 the short form); the
 field names in it are the schema's.
@@ -497,10 +497,21 @@ rules and its action run in a process of their own, as a loop's do, while the ch
   of the branch first, so an end that runs again pushes to it and opens no second one. A push or
   a `gh` that fails, or no `gh` installed, waits on you with the reason. A branch with no commit
   of its own opens nothing.
+- **`merge`** needs every change committed too, and the project's permission. It first merges the
+  base branch as it is now (fetched from the remote) into the chat's branch, so the rules are
+  checked on the exact commit that the base will become, and counted against the base as it is
+  now. Then it moves the base on to that commit: a push to the remote, or, with none, the branch
+  in the repository, moved on in the checkout that has it if one does. If the base moved on
+  meanwhile, it merges and checks again, up to three times. A base that conflicts with the
+  chat's branch waits on you: merge it by hand, then try the end again. A branch the base has
+  already is not merged twice.
 
-Merging also needs the project's permission, which is off by default, and never goes into a
-protected branch. If either stands in the way, the chat waits on you and says which. With no
-remote, a merge is a local one, and an end that opens a pull request leaves the chat In review
+Merging also needs the project's permission (`allow_merge`), which is off by default, and never
+goes into a protected branch: one the project lists in `protected_branches`, or one the host
+protects, which cuadrilla asks the host with `gh`. A host that cannot be asked (no `gh`, no
+sign-in, a host other than GitHub) counts as protecting it. If either stands in the way, the
+chat waits on you and says which. With no remote, only the project's list counts and a merge is
+a local one, and an end that opens a pull request leaves the chat In review
 with its branch. In a folder without Git both leave it In review with its changes for you to
 apply. The chat says why.
 
@@ -514,14 +525,15 @@ A workflow never names a repository's branch or tools. The project does, in the
 workflow: spec-build-approve
 base: develop                      # else the remote's default branch
 checks: ["pnpm test", "pnpm lint"]
-protected_branches: [main]         # besides those the host protects (#415)
-allow_merge: true                  # off unless set (#415)
+protected_branches: [main, release/*]  # besides those the host protects
+allow_merge: true                  # off unless set
 ```
 
 `base` is a branch's name and `checks` a list of commands; either one malformed fails with the
-file and the field. `checks_pass` reads `checks`; `protected_branches` and `allow_merge` come
-with merging (#415), and their names may still change. A broken `base` or `checks` does not
-stop a lead from taking the file's `workflow`.
+file and the field. `checks_pass` reads `checks`. `protected_branches` is a list of branches,
+names or patterns where `*` matches any characters, and `allow_merge` is `true` or `false`;
+either malformed fails a merge with the file and the field. A broken setting does not stop a
+lead from taking the file's `workflow`.
 
 The base in a workflow is the branch the chat started from: the one you pick, else the project's
 `base`, else the remote's default branch. Runs read `base`, `checks`, `protected_branches` and `allow_merge` as committed on the

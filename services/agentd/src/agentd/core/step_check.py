@@ -54,11 +54,12 @@ def run_command(command: str, cwd: str, log: Path, seconds: float) -> int | None
             proc.wait()
 
 
-def failure(store: Store, run: WorkflowRun, step: StepRun) -> str | None:
-    """Check the step's rules until one fails: which one and why, in words; None: all passed."""
+def failure(store: Store, run: WorkflowRun, step: StepRun, at: str | None = None) -> str | None:
+    """Check the step's rules until one fails: which one and why, in words; None: all passed.
+    `at`: the commit the base branch is at (steps.Changes)."""
     folder = steps.history(store, run, step)
     cwd = steps.checked_in(store, run, step)
-    changes = steps.Changes(store, run, step)
+    changes = steps.Changes(store, run, step, at)
     logs = iter(folder / f"check-{n}.log" for n in range(1, 10_000))
     for condition in rules.all_of(steps.condition_of(run, step)):
         rule = rules.kind(condition)
@@ -81,11 +82,8 @@ def failure(store: Store, run: WorkflowRun, step: StepRun) -> str | None:
 def end(store: Store, run: WorkflowRun, step: StepRun) -> tuple[str | None, str | None]:
     """Check the end's rules, then carry it out: why it failed (None: it did not), and the note,
     which says why or what it did."""
-    why = step_end.unready(store, run) or failure(store, run, step)
-    if why:
-        return why, why
     try:
-        return None, step_end.deliver(store, run)
+        return None, step_end.carry_out(store, run, lambda at=None: failure(store, run, step, at))
     except step_end.EndError as exc:
         return str(exc), str(exc)
 

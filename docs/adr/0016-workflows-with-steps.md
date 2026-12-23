@@ -151,6 +151,17 @@ Settled in #415 (the rules, #504):
   command or `checks_pass` there is refused when a chat starts: a branch has no row of its own to
   hold a process. In a folder without Git, the rules on the diff are refused when it starts.
 
+Settled in #415 (merging, #506):
+
+- The base as it is now is merged into the chat's branch, the end's rules are checked on that
+  commit, and the base is moved on to it: a fast-forward push, or a local move. So the commit
+  checked is the commit merged, and a base that moved meanwhile is merged and checked again (at
+  most three rounds). *Options weighed:* a merge commit made on the base itself, which would be
+  a commit that no rule had checked.
+- The host's protection is asked with `gh api`; a host that cannot be asked counts as protecting
+  the branch. `protected_branches` takes names and patterns (`release/*`).
+- A merge whose base conflicts waits on you; cuadrilla does not resolve it.
+
 Settled in #415 (the endings, #505):
 
 - The end has a row of its own after the last step's. Its results are judged at once; its rules

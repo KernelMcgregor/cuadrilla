@@ -7,8 +7,16 @@ core/steps.py's.
   `gh` (hosts.py). It looks for an open one first, so an end that runs again, after a crash or a
   Try again, opens none twice. With no remote, no Git or nothing changed, it opens none and says
   why.
-- `unready` comes before the rules: a pull request takes the chat's commits, so the rules are
-  checked on what it would deliver only once nothing is left uncommitted.
+- `merge` merges the chat's branch into its base branch, only with the project's permission
+  (`allow_merge`) and never into a protected branch: one the project lists
+  (`protected_branches`, names or patterns), or one the host protects; a host that cannot be
+  asked protects it. Both are read as the default branch has them (rules.settings), never from
+  the chat's worktree. The base as it is now is merged into the chat's branch first, the rules
+  are checked on that commit, and the base then moves on to it: pushed to the remote, or, with
+  none, moved on in the repository. A base that moved meanwhile is merged and checked again, up
+  to MERGE_TRIES times. A branch the base has already is not merged twice.
+- `carry_out` checks first that nothing is left uncommitted (`unready`): a pull request and a
+  merge take the chat's commits, so the rules are checked on what the end would deliver.
 
 What fails raises EndError, and the chat waits on you with the reason. After any end the run is
 done and the chat is In review.
@@ -16,6 +24,8 @@ done and the chat is In review.
 
 from __future__ import annotations
 
+import fnmatch
+from collections.abc import Callable
 from pathlib import Path
 
 from .. import git, hosts, rules, step_runs
@@ -26,9 +36,14 @@ from ..textfmt import fit_line
 from . import steps
 
 REPORT_FILE = "report.md"
-NONE, REPORT, PULL_REQUEST = "none", "report", "pull_request"
+NONE, REPORT, PULL_REQUEST, MERGE = "none", "report", "pull_request", "merge"
+DELIVERED = (PULL_REQUEST, MERGE)  # the ends that take the chat's commits
+MERGE_TRIES = 3  # rounds of merging a base that moved while the rules were checked
 TASK_LINES = 20  # of the chat's task, in the report
 NOTE_CHARS = 300  # of a step's note, in the report
+
+
+Check = Callable[..., str | None]  # the end's rules: why one fails
 
 
 class EndError(RuntimeError):
@@ -43,9 +58,23 @@ def _chat(store: Store, run: WorkflowRun) -> tuple[Agent, Project]:
     return lead, project
 
 
+def carry_out(store: Store, run: WorkflowRun, rules_fail: Check) -> str:
+    """Check the end's rules (`rules_fail`: why one fails, given the commit the base is at or
+    nothing for the chat's base branch; None: none fails) on what the end would deliver, and
+    carry it out: what happened, for the chat. Raises EndError."""
+    if why := unready(store, run):
+        raise EndError(why)
+    if run.end["action"] == MERGE:
+        lead, project = _chat(store, run)
+        return _merge(run, lead, project, steps.worktree_of(store, run, None), rules_fail)
+    if why := rules_fail():
+        raise EndError(why)
+    return deliver(store, run)
+
+
 def unready(store: Store, run: WorkflowRun) -> str | None:
     """Why the end's rules cannot be checked on what it would deliver yet; None: they can."""
-    if run.end["action"] != PULL_REQUEST:
+    if run.end["action"] not in DELIVERED:
         return None
     lead, project = _chat(store, run)
     tree = steps.worktree_of(store, run, None)
@@ -111,6 +140,83 @@ def _pull_request(store: Store, run: WorkflowRun, lead: Agent, project: Project)
     except hosts.HostError as exc:
         raise EndError(str(exc)) from None
     return f"{done}: it opened the pull request {url} of `{branch}` into `{into}`."
+
+
+def _merge(
+    run: WorkflowRun,
+    lead: Agent,
+    project: Project,
+    tree: Agent | None,
+    rules_fail: Check,
+) -> str:
+    done = f"The workflow `{run.workflow}` is done"
+    if not project.git:
+        if why := rules_fail():
+            raise EndError(why)
+        return f"{done}. This folder has no Git, so nothing is merged: review the chat's changes."
+    if tree is None or not tree.branch or not Path(tree.cwd).is_dir():
+        return f"{done}. The chat changed nothing, so there is nothing to merge."
+    branch, base = tree.branch, lead.base_ref or project.base_branch
+    try:
+        settings, where = rules.settings(project.path)
+        remote = git.remote_of(project.path)
+    except (rules.RuleError, git.GitError) as exc:
+        raise EndError(f"whether it may merge cannot be read: {exc}") from None
+    into = base.removeprefix(f"{remote}/") if remote else base
+    if not settings.allow_merge:
+        raise EndError(
+            f"this project does not let a workflow merge without you (`allow_merge` in {where}):"
+            f" merge `{branch}` into `{into}` yourself, or turn it on there"
+        )
+    if any(fnmatch.fnmatchcase(into, each) for each in settings.protected_branches):
+        raise EndError(
+            f"`{into}` is a protected branch of the project (`protected_branches` in {where}):"
+            " merge it yourself"
+        )
+    if remote:
+        try:
+            on_host = hosts.protected(tree.cwd, into)
+        except hosts.HostError as exc:
+            raise EndError(
+                f"the host cannot say whether `{into}` is protected ({exc}), so it counts as"
+                " protected: merge it yourself"
+            ) from None
+        if on_host:
+            raise EndError(f"`{into}` is a protected branch on the host: merge it yourself")
+    for _ in range(MERGE_TRIES):
+        try:
+            tip = _tip(project.path, remote, into)
+            if git.is_ancestor(tree.cwd, "HEAD", tip):
+                return f"{done}: `{into}` has the chat's branch `{branch}` already."
+            if not git.is_ancestor(tree.cwd, tip, "HEAD"):
+                conflicts = git.merge_commit(tree.cwd, tip, f"Merge {into} into {branch}")
+                if conflicts:
+                    raise EndError(
+                        f"`{into}` moved on and conflicts with the chat's branch in"
+                        f" {', '.join(conflicts[:5])}: merge `{into}` into `{branch}` by hand in"
+                        f" {tree.cwd}, then try again"
+                    )
+            if why := rules_fail(tip):
+                raise EndError(why)
+            head = git.git(tree.cwd, "rev-parse", "HEAD", timeout=git.CHECK_TIMEOUT)
+            if remote:
+                moved = git.push_commit(tree.cwd, remote, head, into, hosts.PUSH_SECONDS)
+            else:
+                moved = git.move_branch(project.path, into, tip, head)
+        except git.GitError as exc:
+            raise EndError(f"`{branch}` could not be merged into `{into}`: {exc}") from None
+        if moved:
+            return f"{done}: it merged `{branch}` into `{into}` ({head[:12]})."
+    raise EndError(f"`{into}` kept moving while the rules were checked: try the end again")
+
+
+def _tip(repo: str, remote: str | None, into: str) -> str:
+    """The base branch's commit as it is now: the remote's, fetched, else the repository's.
+    Raises GitError."""
+    if remote:
+        git.git(repo, "fetch", "--quiet", remote, f"refs/heads/{into}", timeout=hosts.PUSH_SECONDS)
+        return git.git(repo, "rev-parse", "FETCH_HEAD^{commit}", timeout=git.CHECK_TIMEOUT)
+    return git.git(repo, "rev-parse", f"refs/heads/{into}^{{commit}}", timeout=git.CHECK_TIMEOUT)
 
 
 def report_text(store: Store, run: WorkflowRun) -> str:

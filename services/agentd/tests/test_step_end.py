@@ -34,7 +34,7 @@ from test_step_runner import (  # noqa: F401  (turns are queued and never run)
     state,
 )
 
-from agentd import hosts, step_runs, task_workflow
+from agentd import hosts, step_runs, task_workflow, workflows
 from agentd.core import step_check, step_end, steps
 from agentd.errors import OrchestratorError
 from agentd.service import Orchestrator
@@ -63,11 +63,14 @@ def gh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     folder.mkdir()
     fake: dict[str, Any] = {"log": tmp_path / "gh.log", "open": tmp_path / "gh-open.json"}
     fake["open"].write_text("[]")
+    fake["protected"] = tmp_path / "gh-protected"  # what `gh api` says; none: it fails
+    fake["protected"].write_text("false\n")
     script = folder / "gh"
     script.write_text(
         "#!/bin/sh\n"
         f'echo "$@" >> {fake["log"]}\n'
         'if [ "$2" = list ]; then cat ' + str(fake["open"]) + "; exit 0; fi\n"
+        f'if [ "$1" = api ]; then cat {fake["protected"]} || exit 1; exit 0; fi\n'
         f"cat > {tmp_path / 'gh-body.md'}\n"
         "echo https://github.com/example/my-app/pull/7\n"
     )
@@ -95,8 +98,8 @@ def remote(repo: Path, tmp_path: Path) -> Path:
 @pytest.mark.parametrize(
     ("data", "why"),
     [
-        (ending("merge"), r"an end that merges \(action: merge\), which a chat cannot run yet"),
-        ({**ending("pull_request"), "team": {}}, "it opens a pull request of the chat's one"),
+        ({**ending("merge"), "team": {}}, "for its end: it delivers the chat's one worktree"),
+        ({**ending("pull_request"), "team": {}}, "for its end: it delivers the chat's one"),
         ({**ending("report", when="checks_pass"), "team": {}}, "its rules are checked in"),
     ],
 )
@@ -298,3 +301,176 @@ def test_without_gh_the_chat_waits_with_how_to_get_it(
 
     question = open_step_decision(orch, lead).question
     assert "the GitHub CLI (`gh`) is not installed" in question
+
+
+# -- merging ----------------------------------------------------------------------------------
+
+
+def allow(repo: Path, settings: str = "allow_merge: true\n") -> None:
+    committed(repo, ".agents/config.yaml", settings)
+
+
+def test_an_allowed_merge_moves_the_base_on_to_the_checked_commit(
+    orch: Orchestrator, project: str, checks: list[int], tree: Path, repo: Path
+) -> None:
+    lead = at_end(orch, project, ending("merge", when={"max_changed_lines": 1}))
+    chat_work(tree)
+    allow(repo)  # the base moved on since the chat's branch left it
+    committed(repo, "upstream.txt", "x\n" * 50)  # not the chat's: no line of it counts
+    run_end(orch, lead)
+
+    assert run_of(orch, lead).status == step_runs.DONE
+    head = git(tree, "rev-parse", "HEAD")
+    assert git(repo, "rev-parse", "main") == head
+    assert (repo / "src/login.py").is_file()  # the checkout of main moved on with it
+    assert git(tree, "log", "-1", "--format=%s") == "Merge main into orch/chat"
+    assert notes(orch, lead)[-1].endswith(f"it merged `orch/chat` into `main` ({head[:12]}).")
+    assert state(orch, project, lead) == "in_review"
+
+
+@pytest.mark.parametrize(
+    ("settings", "why"),
+    [
+        ("checks: [make test]\n", "this project does not let a workflow merge without you"),
+        ("allow_merge: true\nprotected_branches: [main]\n", "`main` is a protected branch of the"),
+        ("allow_merge: true\nprotected_branches: ['ma*']\n", "`main` is a protected branch of the"),
+    ],
+)
+def test_a_merge_without_permission_or_into_a_protected_branch_waits(
+    orch: Orchestrator,
+    project: str,
+    checks: list[int],
+    tree: Path,
+    repo: Path,
+    settings: str,
+    why: str,
+) -> None:
+    lead = at_end(orch, project, ending("merge"))
+    chat_work(tree)
+    allow(repo, settings)
+    before = git(repo, "rev-parse", "main")
+    run_end(orch, lead)
+
+    asked = open_step_decision(orch, lead)
+    assert why in asked.question
+    assert asked.options == [steps.TRY_END, steps.STOP]
+    assert git(repo, "rev-parse", "main") == before
+
+
+def test_the_permission_counts_only_on_the_default_branch(
+    orch: Orchestrator, project: str, checks: list[int], tree: Path, repo: Path
+) -> None:
+    lead = at_end(orch, project, ending("merge"))
+    chat_work(tree)
+    allow(tree)  # the chat's own edit grants nothing
+    run_end(orch, lead)
+    assert "does not let a workflow merge without you" in open_step_decision(orch, lead).question
+
+
+def test_a_rule_that_fails_on_the_merged_commit_merges_nothing(
+    orch: Orchestrator, project: str, checks: list[int], tree: Path, repo: Path
+) -> None:
+    lead = at_end(orch, project, ending("merge", when={"max_changed_lines": 1}))
+    committed(tree, "src/login.py", "a\nb\nc\n")
+    allow(repo)
+    before = git(repo, "rev-parse", "main")
+    run_end(orch, lead)
+
+    assert "3 lines changed against `main`, more than 1" in open_step_decision(orch, lead).question
+    assert git(repo, "rev-parse", "main") == before
+
+
+def test_a_base_that_conflicts_waits_on_you(
+    orch: Orchestrator, project: str, checks: list[int], tree: Path, repo: Path
+) -> None:
+    lead = at_end(orch, project, ending("merge"))
+    committed(tree, "shared.txt", "the chat's\n")
+    allow(repo)
+    committed(repo, "shared.txt", "the base's\n")
+    run_end(orch, lead)
+
+    question = open_step_decision(orch, lead).question
+    assert "`main` moved on and conflicts with the chat's branch in shared.txt" in question
+    assert git(tree, "status", "--porcelain") == ""  # the merge was undone
+
+
+def test_a_branch_merged_already_is_not_merged_twice(
+    orch: Orchestrator, project: str, checks: list[int], tree: Path, repo: Path
+) -> None:
+    lead = at_end(orch, project, ending("merge"))
+    chat_work(tree)
+    allow(repo)
+    git(repo, "merge", "-q", "--no-edit", "orch/chat")  # as a first try that died had
+    before = git(repo, "rev-parse", "main")
+    run_end(orch, lead)
+
+    assert "`main` has the chat's branch `orch/chat` already" in notes(orch, lead)[-1]
+    assert git(repo, "rev-parse", "main") == before
+
+
+def remote_allowed(repo: Path) -> None:
+    allow(repo)
+    git(repo, "push", "-q", "origin", "main")
+
+
+def test_with_a_remote_the_merge_is_pushed_when_the_host_allows_it(
+    orch: Orchestrator,
+    project: str,
+    checks: list[int],
+    tree: Path,
+    repo: Path,
+    remote: Path,
+    gh: dict,
+) -> None:
+    lead = at_end(orch, project, ending("merge"))
+    chat_work(tree)
+    remote_allowed(repo)
+    run_end(orch, lead)
+
+    assert run_of(orch, lead).status == step_runs.DONE
+    assert git(remote, "rev-parse", "main") == git(tree, "rev-parse", "HEAD")
+    assert gh["calls"]() == ["api repos/{owner}/{repo}/branches/main --jq .protected"]
+
+
+@pytest.mark.parametrize(
+    ("host", "why"),
+    [
+        ("true\n", "`main` is a protected branch on the host"),
+        (None, "the host cannot say whether `main` is protected"),
+    ],
+)
+def test_a_branch_the_host_protects_or_cannot_tell_about_is_not_merged(
+    orch: Orchestrator,
+    project: str,
+    checks: list[int],
+    tree: Path,
+    repo: Path,
+    remote: Path,
+    gh: dict,
+    host: str | None,
+    why: str,
+) -> None:
+    if host is None:
+        gh["protected"].unlink()
+    else:
+        gh["protected"].write_text(host)
+    lead = at_end(orch, project, ending("merge"))
+    chat_work(tree)
+    remote_allowed(repo)
+    before = git(remote, "rev-parse", "main")
+    run_end(orch, lead)
+
+    assert why in open_step_decision(orch, lead).question
+    assert git(remote, "rev-parse", "main") == before
+
+
+def test_the_settings_say_what_merging_needs() -> None:
+    found = workflows.parse_repo_settings(
+        "allow_merge: true\nprotected_branches: [main, release/*]\n", "x"
+    )
+    assert found.allow_merge and found.protected_branches == ["main", "release/*"]
+    assert workflows.parse_repo_settings("", "x").allow_merge is False
+    with pytest.raises(workflows.WorkflowError, match="allow_merge: must be true or false"):
+        workflows.parse_repo_settings("allow_merge: yes please\n", "x")
+    with pytest.raises(workflows.WorkflowError, match="protected_branches: must be a list"):
+        workflows.parse_repo_settings("protected_branches: main\n", "x")

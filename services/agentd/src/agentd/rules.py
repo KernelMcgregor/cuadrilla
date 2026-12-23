@@ -134,11 +134,12 @@ class Diff:
         return None if data is None else data.decode("utf-8", "replace")
 
 
-def diff(worktree: str, branch: str) -> Diff:
-    """The worktree's changes against the base branch `branch`. Raises RuleError."""
+def diff(worktree: str, branch: str, at: str | None = None) -> Diff:
+    """The worktree's changes against the base branch `branch`, or against `at`, the commit
+    the base is at now when the repository's branch lags behind it. Raises RuleError."""
     try:
         env = git.view_env(worktree)
-        tip = git.resolve_commit(worktree, branch, env)
+        tip = git.resolve_commit(worktree, at or branch, env)
         if tip is None:
             raise RuleError(f"the base branch `{branch}` is not in the repository")
         base = git.merge_base(worktree, tip, env)

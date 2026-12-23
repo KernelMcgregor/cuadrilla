@@ -66,6 +66,15 @@ def _gh(worktree: str | Path, *args: str, text: str | None = None) -> str:
     return done.stdout
 
 
+def protected(worktree: str | Path, branch: str) -> bool:
+    """Whether the host protects the branch. Raises HostError when it cannot be asked (no `gh`,
+    no sign-in, a host other than GitHub, a branch it does not have)."""
+    out = _gh(worktree, "api", f"repos/{{owner}}/{{repo}}/branches/{branch}", "--jq", ".protected")
+    if out.strip() not in ("true", "false"):
+        raise HostError(f"`gh api` gave no answer about `{branch}`")
+    return out.strip() == "true"
+
+
 def open_pull_request(worktree: str | Path, branch: str) -> str | None:
     """The address of the open pull request of the branch; None: it has none. Raises
     HostError."""
