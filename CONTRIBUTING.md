@@ -89,7 +89,9 @@ real home (`tests/home_guard.py`), so tests must not undo the suite's environmen
 A child process that a test gives an environment of its own gets neither the temporary home
 nor the refusal, so it must be given `ORCH_HOME`.
 A test that runs longer than 300 seconds fails (`pytest-timeout`, set in `pyproject.toml`): its
-worker prints every thread's stack and stops, and the report names the test.
+worker prints every thread's stack after 290 seconds (`faulthandler_timeout`) and stops at 300,
+and the report names the test. The stacks are in the output where the test hung, above the
+report.
 In parallel (`pytest-xdist`) it takes about one minute on a recent Mac without the extras
 (1215 passed, 3 skipped). The skips:
 

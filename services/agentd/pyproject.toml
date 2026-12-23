@@ -90,7 +90,9 @@ ignore = ["E501"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # A hung test fails within minutes and names itself (#491). The thread method, since the
-# runner's step timer and its tests use SIGALRM: it dumps every thread's stack and ends the
-# xdist worker, which reports the test it was running.
+# runner's step timer and its tests use SIGALRM: it ends the xdist worker, and the report names
+# the test it was running. Its own stack dump is lost under xdist (#530), so pytest's
+# faulthandler prints every thread's stack to the worker's stderr shortly before.
 timeout = 300
 timeout_method = "thread"
+faulthandler_timeout = 290
