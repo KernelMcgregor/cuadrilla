@@ -1008,8 +1008,13 @@ could not be read.
 - **The sidebar** filters the cards by where they come from, with the counts, and lists the
   project's chats running a workflow now, with the step each is on.
 - **Duplicate** opens a copy of a workflow under a name no workflow has (`fast-copy`), to save
-  in this repo or your folder. **Import YAML** opens a workflow file you pick in the YAML view,
-  checked, for you to save. **New workflow** starts one with only a lead.
+  in this repo or your folder. **Copy to…** copies a workflow and the roles it names to another
+  project or your folder; one of the same name there is refused. **Import YAML** opens a workflow
+  file you pick in the YAML view, checked, for you to save. An Archon workflow is converted
+  first. After a copy or a conversion, **Check these** lists what did not carry over
+  ([workflows.md](../../docs/workflows.md#copying-and-importing)). The import sees only the file
+  you pick: for an Archon workflow with command files, or a Claude Code subagent, use
+  `cuadrilla workflow import`. **New workflow** starts one with only a lead.
 
 In the editor, **← All workflows** goes back to the library.
 

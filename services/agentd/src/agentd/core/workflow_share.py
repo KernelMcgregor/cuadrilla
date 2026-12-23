@@ -1,6 +1,7 @@
 """Copying a workflow and its roles between repos and the owner's folder, and importing files:
 a workflow of ours, Archon's (archon.py) or a Claude Code subagent. What did not carry over, or
-needs a look, comes back as notes. The facade binds these; the command line calls them.
+needs a look, comes back as notes. The facade binds these; the command line
+and web/workflow_api.py call them.
 
 Nothing there is replaced unasked: a workflow of the same name is refused, and a role that
 differs stays and is noted. A copied or imported role never carries what a repository's own file
@@ -21,7 +22,7 @@ from .. import archon, roles, workflows
 from ..errors import OrchestratorError
 from ..loadout import grant_of
 from ..models import Project
-from . import steps
+from . import steps, workflow_editor
 
 NAME_LINE = re.compile(r"^name:.*$", re.MULTILINE)
 # The frontmatter of a subagent that becomes something else, or that only shows it.
@@ -87,6 +88,33 @@ def workflow_import(
         raise OrchestratorError(str(exc)) from None
 
 
+def workflow_convert(orch: Facade, text: str) -> dict[str, Any]:
+    """A workflow file's text as the editor opens it, unsaved: what `workflow_check` gives, and
+    `notes`. Archon's is converted, without its command files, which only its folder has; any
+    other text stays as it is."""
+    try:
+        data = workflows.parse(text)
+        if not archon.is_archon(data):
+            return {**workflow_editor.workflow_check(orch, text=text), "notes": []}
+        converted, notes = archon.convert(data, lambda name: None)
+    except workflows.WorkflowError as exc:
+        return {
+            "text": text,
+            "data": None,
+            "error": {"field": "", "message": str(exc)},
+            "notes": [],
+        }
+    checked = workflow_editor.workflow_check(orch, data=converted)
+    if checked["error"] is None:
+        notes += _refused(workflows.from_data(converted))
+    return {**checked, "notes": notes}
+
+
+def _refused(workflow: workflows.Workflow) -> list[str]:
+    why = steps.unsupported(workflow) if workflow.stepped else None
+    return [f"a chat cannot run it as it is: {why}"] if why else []
+
+
 def _write(
     data: dict[str, Any],
     text: str | None,
@@ -121,8 +149,7 @@ def _write(
     for path, content in writes.items():
         workflows.write_file(path, content)
     saved = workflows.save(folder, data, text, replace=replace)
-    if workflow.stepped and (why := steps.unsupported(workflow)):
-        notes.append(f"a chat cannot run it as it is: {why}")
+    notes += _refused(workflow)
     return {"name": workflow.name, "files": [str(p) for p in (saved, *writes)], "notes": notes}
 
 
@@ -295,10 +322,10 @@ def _import_role(
     if role.skills:
         notes.append(f"it needs these skills where it runs: {', '.join(role.skills)}")
     writes: dict[Path, str] = {}
-    _add_role(role, dump_role(role), None, target, True, writes, notes)
+    _add_role(role, dump_role(role), None, target, replace, writes, notes)
     for goal, content in writes.items():
         workflows.write_file(goal, content)
-    if not writes:
+    if not writes and there and _same(role, there):
         notes.append(f"the role '{role.name}' is already there, the same")
     return {"name": role.name, "files": [str(goal) for goal in writes], "notes": notes}
 

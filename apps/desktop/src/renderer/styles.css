@@ -1850,6 +1850,22 @@ body {
   margin-left: auto;
 }
 
+.workflow-card-copy {
+  max-width: 120px;
+}
+
+.workflow-notes {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.workflow-notes ul {
+  max-height: 180px;
+  overflow-y: auto;
+  margin: var(--space-2) 0;
+  padding-left: var(--space-6);
+}
+
 @media (max-width: 640px) {
   .workflows-library {
     grid-template-columns: minmax(0, 1fr);

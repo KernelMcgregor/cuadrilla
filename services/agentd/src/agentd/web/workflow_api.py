@@ -1,5 +1,6 @@
 """The IDE's workflow editor's JSON API (core/workflow_editor.py): the workflows with their text
-and fields, the JSON Schema, checking a workflow, and saving one. `ROUTES` is mounted by app.py,
+and fields, the JSON Schema, checking a workflow, saving one, reading one to import and copying one
+with its roles (core/workflow_share.py). `ROUTES` is mounted by app.py,
 behind its LocalOnly middleware like every route; the writes take a JSON body, which the
 middleware already requires of every POST.
 
@@ -67,3 +68,18 @@ def save(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str
         replace=body.get("replace") is True,
     )
     return {"workflow": saved}
+
+
+@route("/api/workflows/convert", post=True)
+def convert(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`text`, a file to import, ours or Archon's: {text, data, error, notes}, nothing saved."""
+    return orch.workflow_convert(str(body.get("text") or ""))
+
+
+@route("/api/workflows/copy", post=True)
+def copy(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`name` as `project` finds it, with its roles, `to` a project (none: the owner's folder):
+    {name, files, notes}. Nothing there is replaced."""
+    return orch.workflow_copy(
+        str(body.get("name") or ""), body.get("project") or None, body.get("to") or None
+    )

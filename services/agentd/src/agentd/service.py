@@ -694,6 +694,7 @@ class Orchestrator:
     # copying and importing workflows and roles (core/workflow_share.py)
     workflow_copy = workflow_share.workflow_copy
     workflow_import = workflow_share.workflow_import
+    workflow_convert = workflow_share.workflow_convert
 
     # -- the skill registry with each skill's usage (core/skill_list.py) --
 
