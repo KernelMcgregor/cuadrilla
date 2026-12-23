@@ -199,7 +199,6 @@ function IssueItem({
   return (
     <ListRow
       title={issue.title}
-      aria-label={`${label} ${issue.title}`}
       selected={selected}
       leading={<Badge data-source={issue.source}>{SOURCE_NAMES[issue.source]}</Badge>}
       detail={[label, issue.status, ...issue.labels].filter(Boolean).join(" · ")}

@@ -125,6 +125,12 @@ describe("GraphPanel", () => {
     expect(screen.getByText("Waiting for the service…")).toBeTruthy();
   });
 
+  it("says that it may be out of date while the service is not running", async () => {
+    window.openfleet.service.status = async () => ({ ...RUNNING, state: "error" });
+    show(live([LEAD]));
+    expect(await screen.findByText(/may be out of date/)).toBeTruthy();
+  });
+
   it("draws the project's commits and lists its branches with ahead and behind", async () => {
     show(live([LEAD]));
     await screen.findByText("c6 work");

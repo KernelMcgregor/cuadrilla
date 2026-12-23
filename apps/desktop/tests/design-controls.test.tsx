@@ -213,6 +213,26 @@ describe("Menu", () => {
   });
 });
 
+describe("Tabs with buttons between them", () => {
+  it("own only the tabs", () => {
+    render(
+      <Tabs label="Terminals">
+        <Tab selected>one</Tab>
+        <button>Close one</button>
+        <Tab selected={false} id="two">
+          two
+        </Tab>
+      </Tabs>,
+    );
+    const list = screen.getByRole("tablist", { name: "Terminals" });
+    const tabs = screen.getAllByRole("tab");
+    expect(list.getAttribute("aria-owns")).toBe(tabs.map((tab) => tab.id).join(" "));
+    expect(tabs[1].id).toBe("two");
+    expect(tabs[0].id).not.toBe("");
+    expect(list.childElementCount).toBe(0);
+  });
+});
+
 describe("Dialog", () => {
   function Example({ field = false }) {
     const [open, setOpen] = useState(false);
@@ -242,6 +262,23 @@ describe("Dialog", () => {
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(focused()?.textContent).toBe("Open");
+  });
+
+  it("keeps Tab inside from its own box, and when a link ends it", async () => {
+    render(
+      <>
+        <button>Behind</button>
+        <Dialog title="About" onClose={() => {}}>
+          <button>Copy</button>
+          <a href="#licences">Licences</a>
+        </Dialog>
+      </>,
+    );
+    expect(focused()).toBe(screen.getByRole("dialog", { name: "About" }));
+    await userEvent.tab({ shift: true });
+    expect(focused()?.textContent).toBe("Licences");
+    await userEvent.tab();
+    expect(focused()).toBe(screen.getByRole("button", { name: "Close" }));
   });
 
   it("leaves the focus on a field that took it", async () => {

@@ -1,7 +1,10 @@
 // The Progress panel beside the conversation: the chat's workflow, then a card per agent with
 // its model, a progress bar, its status and its checklist (`checklists.py` in services/agentd).
-// A finished agent's card folds.
+// A finished agent's card folds. A step that gets done is also read out.
 
+import { useState } from "react";
+
+import { Announce } from "../design/Announce";
 import { Badge, type Tone } from "../design/Badge";
 import type { AgentView } from "../tasks/state";
 import { useFold } from "./Lines";
@@ -19,9 +22,11 @@ export function Progress({
   checklists: Checklist[];
   agents: ReadonlyMap<string, AgentView>;
 }) {
+  const ticked = useTicked(checklists);
   return (
     <aside className="progress" aria-label="Progress">
       <h3>Progress</h3>
+      <Announce label="Steps done" text={ticked} />
       <p className="workflow">
         Workflow <strong>{chat.workflow}</strong>
       </p>
@@ -40,6 +45,32 @@ export function Progress({
       )}
     </aside>
   );
+}
+
+/** The steps that got done with the latest change, in words; what was done before the panel
+ *  showed is no news. */
+function useTicked(checklists: Checklist[]): string {
+  const [seen, setSeen] = useState(checklists);
+  const [text, setText] = useState("");
+  if (seen !== checklists) {
+    setSeen(checklists);
+    const news = ticks(seen, checklists);
+    if (news !== "") setText(news);
+  }
+  return text;
+}
+
+function ticks(before: readonly Checklist[], now: readonly Checklist[]): string {
+  return now
+    .flatMap(({ agent_id, name, steps, done, total }) => {
+      const old = before.find((each) => each.agent_id === agent_id);
+      if (old === undefined) return [];
+      const was = new Set(old.steps.filter((step) => step.state === "done").map((step) => step.text));
+      const fresh = steps.filter((step) => step.state === "done" && !was.has(step.text));
+      if (fresh.length === 0) return [];
+      return [`${name}: ${fresh.map((step) => step.text).join(", ")}, ${done} of ${total} steps done`];
+    })
+    .join(". ");
 }
 
 function Card({ checklist, model }: { checklist: Checklist; model: string | null }) {

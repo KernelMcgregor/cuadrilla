@@ -70,6 +70,16 @@
   outline-offset: -2px;
 }
 
+/* Read out, not shown (Announce). */
+.ui-unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* Icon */
 .ui-icon {
   flex: none;
@@ -416,14 +426,14 @@
   outline: none;
 }
 
-.ui-dialog > header {
+.ui-dialog-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin-bottom: var(--space-5);
 }
 
-.ui-dialog > header h2 {
+.ui-dialog-head h2 {
   margin: 0;
   font-size: var(--text-lg);
 }
@@ -464,7 +474,7 @@
   width: 26px;
   height: 26px;
   padding: 0;
-  border: 0;
+  border: 1px solid var(--text-muted);
   border-radius: var(--radius-full);
   background: var(--swatch);
 }

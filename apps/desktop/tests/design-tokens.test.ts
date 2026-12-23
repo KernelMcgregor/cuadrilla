@@ -66,6 +66,16 @@ describe("the design tokens", () => {
     expect([...unknown]).toEqual([]);
   });
 
+  it("are not thinned out: text that is dimmed as a whole loses its contrast", () => {
+    // Only a disabled control is (WCAG lets it), and what a moving card fades in from.
+    const dimmed = sheets.flatMap((file) =>
+      [...read(file).matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+        .filter(([, , rule]) => /(?:^|[;\s])opacity:\s*0?\.\d/.test(rule))
+        .map(([, selector]) => selector.trim()),
+    );
+    expect(dimmed.filter((selector) => !/:disabled|^from$/.test(selector))).toEqual([]);
+  });
+
   it("catch what is set by hand", () => {
     expect(
       mistakes("a { color: #fff; background: white; font-size: 12px; border-radius: 4px; }"),

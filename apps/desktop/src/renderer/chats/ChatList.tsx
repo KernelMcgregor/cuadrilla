@@ -224,7 +224,7 @@ function ProjectChats({
           ? unread === null && <p className="placeholder">Reading the chats…</p>
           : groupChats(chats).map((group) => (
               <section key={group.state.id} className="chat-group">
-                <h3>{group.state.label}</h3>
+                <h2>{group.state.label}</h2>
                 <List label={group.state.label}>{group.chats.map(row)}</List>
               </section>
             )))}
@@ -324,7 +324,7 @@ function SearchResults({
   }
   return (
     <section className="chat-group">
-      <h3>{found.results.length === 1 ? "1 chat" : `${found.results.length} chats`}</h3>
+      <h2>{found.results.length === 1 ? "1 chat" : `${found.results.length} chats`}</h2>
       <List label="Search results">
         {found.results.map((each) => {
           const { chat } = each;

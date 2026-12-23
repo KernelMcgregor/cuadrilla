@@ -139,7 +139,9 @@ afterEach(() => {
 const titles = (column: string) =>
   within(screen.getByRole("list", { name: `${column} cards` }))
     .queryAllByRole("button")
-    .map((card) => card.getAttribute("aria-label"));
+    .map((card) =>
+      [".number", ".board-card-title"].map((part) => card.querySelector(part)?.textContent).join(" "),
+    );
 
 describe("the board's columns", () => {
   const rows = [
@@ -236,11 +238,11 @@ describe("Board", () => {
     expect(titles("Backlog")).toEqual(["#12 Login fails"]);
     expect(titles("In progress")).toEqual([]);
     expect(titles("Done")).toEqual(["T-1 Write the docs"]);
-    const card = screen.getByRole("button", { name: "#12 Login fails" });
+    const card = screen.getByRole("button", { name: /#12.*Login fails/ });
     expect(card.textContent).toContain("GitHub");
     expect(card.textContent).toContain("1/3");
     expect(await within(card).findByText(/lead · running/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "T-1 Write the docs" }).textContent).toContain(
+    expect(screen.getByRole("button", { name: /T-1.*Write the docs/ }).textContent).toContain(
       "Local",
     );
   });
@@ -256,7 +258,7 @@ describe("Board", () => {
       },
       effectAllowed: "",
     };
-    fireEvent.dragStart(screen.getByRole("button", { name: "#12 Login fails" }), { dataTransfer });
+    fireEvent.dragStart(screen.getByRole("button", { name: /#12.*Login fails/ }), { dataTransfer });
     fireEvent.dragOver(screen.getByRole("region", { name: "Unmapped" }), { dataTransfer });
     fireEvent.drop(screen.getByRole("region", { name: "Unmapped" }), { dataTransfer });
     expect(moveTo).not.toHaveBeenCalled();
@@ -275,7 +277,7 @@ describe("Board", () => {
       getData: (type: string) => data.get(type) ?? "",
       types: [] as string[],
     };
-    fireEvent.dragStart(screen.getByRole("button", { name: "#12 Login fails" }), { dataTransfer });
+    fireEvent.dragStart(screen.getByRole("button", { name: /#12.*Login fails/ }), { dataTransfer });
     await act(async () => {
       fireEvent.drop(screen.getByRole("region", { name: "In progress" }), { dataTransfer });
     });
@@ -290,11 +292,11 @@ describe("Board", () => {
     const moved = rows();
     moved[0] = row({ ...moved[0].issue, column: "In progress" }, ["lead-1a2b"]);
     rerender(<Board rows={moved} columns={COLUMNS} picked={null} onPick={() => {}} />);
-    const card = screen.getByRole("button", { name: "#12 Login fails" });
+    const card = screen.getByRole("button", { name: /#12.*Login fails/ });
     expect(titles("In progress")).toEqual(["#12 Login fails"]);
     expect(card.dataset.moved).toBe("slide");
     expect(animate).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("button", { name: "T-1 Write the docs" }).dataset.moved).toBeUndefined();
+    expect(screen.getByRole("button", { name: /T-1.*Write the docs/ }).dataset.moved).toBeUndefined();
     act(() => vi.advanceTimersByTime(HIGHLIGHT_MS));
     expect(card.dataset.moved).toBeUndefined();
   });
@@ -310,7 +312,7 @@ describe("Board", () => {
       const moved = rows();
       moved[1] = row({ ...moved[1].issue, column: "Backlog" });
       rerender(<Board rows={moved} columns={COLUMNS} picked={null} onPick={() => {}} />);
-      expect(screen.getByRole("button", { name: "T-1 Write the docs" }).dataset.moved).toBe("fade");
+      expect(screen.getByRole("button", { name: /T-1.*Write the docs/ }).dataset.moved).toBe("fade");
       expect(animate).not.toHaveBeenCalled();
     } finally {
       delete (window as { matchMedia?: unknown }).matchMedia;
@@ -404,7 +406,7 @@ describe("the Issues view as a board", () => {
 
   it("moves an issue from its detail, with the keyboard as well", async () => {
     await board();
-    await userEvent.click(screen.getByRole("button", { name: "#12 Login fails" }));
+    await userEvent.click(screen.getByRole("button", { name: /#12.*Login fails/ }));
     await userEvent.selectOptions(screen.getByLabelText("Column"), "Done");
     expect(moveTo).toHaveBeenCalledWith("github", "12", "Done");
   });

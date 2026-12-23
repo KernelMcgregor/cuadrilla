@@ -122,17 +122,17 @@ function show() {
 const listed = () =>
   within(screen.getByRole("list", { name: "Issues" }))
     .getAllByRole("button")
-    .map((row) => row.getAttribute("aria-label"));
+    .map((row) => row.querySelector(".ui-list-title")?.textContent);
 
 describe("IssuesPanel", () => {
   it("lists the open issues of every source, each marked with its source", async () => {
     show();
     await screen.findByRole("list", { name: "Issues" });
-    expect(listed()).toEqual(["#12 Login fails", "T-1 Write the docs"]);
-    const login = screen.getByRole("button", { name: "#12 Login fails" });
+    expect(listed()).toEqual(["Login fails", "Write the docs"]);
+    const login = screen.getByRole("button", { name: /Login fails/ });
     expect(login.textContent).toContain("GitHub");
     expect(login.textContent).toContain("Todo");
-    const docs = screen.getByRole("button", { name: "T-1 Write the docs" });
+    const docs = screen.getByRole("button", { name: /Write the docs/ });
     expect(docs.textContent).toContain("Local");
     expect(docs.textContent).toContain("1/3");
     expect(docs.textContent).toContain("Chat");
@@ -143,12 +143,12 @@ describe("IssuesPanel", () => {
     await screen.findByRole("list", { name: "Issues" });
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Closed" }));
-    expect(listed()).toEqual(["#9 Old crash"]);
+    expect(listed()).toEqual(["Old crash"]);
     await user.click(screen.getByRole("button", { name: "With a chat" }));
-    expect(listed()).toEqual(["T-1 Write the docs"]);
+    expect(listed()).toEqual(["Write the docs"]);
     await user.click(screen.getByRole("button", { name: "Open" }));
     await user.click(screen.getByRole("checkbox", { name: /GitHub/ }));
-    expect(listed()).toEqual(["T-1 Write the docs"]);
+    expect(listed()).toEqual(["Write the docs"]);
     await user.click(screen.getByRole("checkbox", { name: /Local/ }));
     expect(screen.getByText("No issues match the filters.")).toBeTruthy();
   });
@@ -162,7 +162,7 @@ describe("IssuesPanel", () => {
   it("starts a chat from an issue's detail, with Debug for a bug", async () => {
     show();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "#12 Login fails" }));
+    await user.click(await screen.findByRole("button", { name: /Login fails/ }));
     const detail = screen.getByRole("region", { name: "#12 Login fails" });
     // The body is text: its markup is shown, never made.
     expect(within(detail).getByText("Steps: <b>sign in</b>")).toBeTruthy();
@@ -174,7 +174,7 @@ describe("IssuesPanel", () => {
   it("opens the chat an issue already has, and still starts another", async () => {
     show();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "T-1 Write the docs" }));
+    await user.click(await screen.findByRole("button", { name: /Write the docs/ }));
     const detail = screen.getByRole("region", { name: "T-1 Write the docs" });
     await user.click(within(detail).getByRole("button", { name: "Open chat" }));
     expect(selectedAgent()).toBe("lead-1");
@@ -188,7 +188,7 @@ describe("IssuesPanel", () => {
     await screen.findByRole("list", { name: "Issues" });
     tracked = { ...tracked, issues: [...tracked.issues, issue("ENG-4", { source: "linear" })] };
     await act(async () => changed());
-    await waitFor(() => expect(listed()).toContain("ENG-4 Issue ENG-4"));
+    await waitFor(() => expect(listed()).toContain("Issue ENG-4"));
   });
 
   it("connects a Linear team when Linear is off", async () => {

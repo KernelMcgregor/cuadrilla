@@ -174,7 +174,6 @@ function Card({
     <button
       type="button"
       className="board-card"
-      aria-label={`${label} ${issue.title}`}
       aria-pressed={selected}
       data-moved={moved}
       data-pending={issue.pending || undefined}
@@ -186,15 +185,15 @@ function Card({
       onClick={onPick}
     >
       <span className="board-card-head">
-        <Badge data-source={issue.source}>{SOURCE_NAMES[issue.source]}</Badge>
-        <span className="number">{label}</span>
+        <Badge data-source={issue.source}>{SOURCE_NAMES[issue.source]}</Badge>{" "}
+        <span className="number">{label}</span>{" "}
         {issue.subIssues !== null && (
           <span className="progress" title="Sub-issues closed">
             {issue.subIssues.closed}/{issue.subIssues.total}
           </span>
         )}
       </span>
-      <span className="board-card-title">{issue.title}</span>
+      <span className="board-card-title">{issue.title}</span>{" "}
       {agent !== undefined ? (
         <span className="board-card-agent">
           <Dot tone={statusTone(agent)} /> {agent.name} · {statusOf(agent)}

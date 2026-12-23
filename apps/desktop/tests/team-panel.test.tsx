@@ -153,7 +153,7 @@ async function open(id = LEAD) {
   return log;
 }
 
-const roster = () => within(screen.getByRole("region", { name: "Agents" }));
+const roster = () => within(screen.getByRole("region", { name: "Agents of this chat" }));
 const card = (name: string) => roster().getByRole("listitem", { name });
 
 describe("the chat's team", () => {
@@ -186,7 +186,7 @@ describe("TeamPanel", () => {
   it("lists the chat's agents, each under the one that started it", async () => {
     await open(UI);
     await roster().findByRole("listitem", { name: "docs" });
-    const rows = [...screen.getByRole("region", { name: "Agents" }).querySelectorAll(".member")];
+    const rows = [...screen.getByRole("region", { name: "Agents of this chat" }).querySelectorAll(".member")];
     expect(
       rows.map((row) => [row.getAttribute("aria-label"), (row as HTMLElement).dataset.depth]),
     ).toEqual([

@@ -233,7 +233,7 @@ describe("ChatList", () => {
 
   it("lists the chats by state, each with its dot and its line", async () => {
     await show();
-    expect(screen.getAllByRole("heading", { level: 3 }).map((each) => each.textContent)).toEqual([
+    expect(screen.getAllByRole("heading", { level: 2 }).map((each) => each.textContent)).toEqual([
       "Working",
       "Waiting on you",
       "In review",
