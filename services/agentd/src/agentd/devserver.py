@@ -15,7 +15,7 @@ import time
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 
-from . import config
+from . import config, procstart
 
 STOP_GRACE_SECONDS = 5.0
 CONNECT_TIMEOUT = 0.2
@@ -41,7 +41,11 @@ def registry() -> Iterator[list[dict]]:
             entries = json.loads(path.read_text())
         except OSError, ValueError:
             entries = []
-        entries = [entry for entry in entries if alive(entry.get("pid"), entry.get("since"))]
+        entries = [
+            entry
+            for entry in entries
+            if alive(entry.get("pid"), entry.get("since"), entry.get("kernel_start"))
+        ]
         try:
             yield entries
         finally:  # also what a failing block changed: a server it stopped is gone
@@ -119,7 +123,8 @@ def spawn(argv: list[str], cwd: Path, env: dict[str, str], log: Path) -> int:
 
 def started_at(pid: int) -> str:
     """When the process `pid` started, as ps shows it; "" when there is none. With the pid,
-    it tells the server apart from a later process that got the same pid."""
+    it tells the server apart from a later process that got the same pid, where there is no
+    `procstart.kernel_start` (on Linux this time moves with the clock)."""
     try:
         done = subprocess.run(
             ["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True, timeout=5
@@ -129,20 +134,26 @@ def started_at(pid: int) -> str:
     return done.stdout.strip() if done.returncode == 0 else ""
 
 
-def alive(pid: object, since: object) -> bool:
-    """Whether the server's process group still runs: its leader, the process `pid` that
-    started at `since` (when that could be read at the start), or, once the leader is gone,
-    a member of its group (a pid is not given out again while a group of that id exists)."""
+def alive(pid: object, since: object, kernel_start: object = None) -> bool:
+    """Whether the server's process group still runs: its leader, the process `pid` with that
+    `kernel_start`, or else (macOS, an entry of older code) that started at `since` (when that
+    could be read at the start), or, once the leader is gone, a member of its group (a pid is
+    not given out again while a group of that id exists)."""
     if not isinstance(pid, int) or not _group_alive(pid):
         return False
+    same = procstart.same_start(pid, kernel_start)
+    if same is not None:
+        return same
     leader = started_at(pid)
     return not leader or not since or leader == since
 
 
-def stop(pid: int, since: str, grace: float = STOP_GRACE_SECONDS) -> None:
+def stop(
+    pid: int, since: str, kernel_start: str | None = None, *, grace: float = STOP_GRACE_SECONDS
+) -> None:
     """SIGTERM the server's process group, and SIGKILL what is left of it after `grace`;
     nothing when the pid is no longer the server's."""
-    if not alive(pid, since):
+    if not alive(pid, since, kernel_start):
         return
     _signal(pid, signal.SIGTERM)
     deadline = time.monotonic() + grace

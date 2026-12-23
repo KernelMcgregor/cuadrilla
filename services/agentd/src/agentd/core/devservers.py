@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
-from .. import chat_ports, config, devserver, launch
+from .. import chat_ports, config, devserver, launch, procstart
 from ..errors import OrchestratorError
 from ..models import Agent
 from ..store import Store
@@ -75,6 +75,7 @@ def dev_server_start(orch: Facade, agent_id: str, name: str | None = None) -> di
             "name": chosen.name,
             "pid": pid,
             "since": devserver.started_at(pid),
+            "kernel_start": procstart.kernel_start(pid),
             "port": port,
             "url": run.url,
             "cwd": str(run.cwd),
@@ -93,7 +94,7 @@ def dev_server_stop(orch: Facade, agent_id: str, name: str | None = None) -> lis
             if entry["agent"] == agent_id and name in (None, entry["name"])
         ]
         for entry in stopped:
-            devserver.stop(entry["pid"], entry["since"])
+            devserver.stop(entry["pid"], entry["since"], entry.get("kernel_start"))
             entries.remove(entry)
     return stopped
 

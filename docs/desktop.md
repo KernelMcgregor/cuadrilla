@@ -287,11 +287,12 @@ window closed, or the GUI loop ended) when the window goes.
 **How the page and the window are found.** A permitted page polls the server every 4 seconds
 and touches `run/page-notifier`; it counts as present for 15 seconds after its last poll. The
 native window's process (macOS) writes `run/app-notifier` (its pid) and
-`run/app-notifier.json` (its pid, the process's start time and its notification state) every
+`run/app-notifier.json` (its pid, the process's start by `ps` and by the kernel, and its notification state) every
 2 seconds, allowed to post or not, and removes both when it closes. It counts as present
 while that process runs, however late the files are (a window that macOS throttles in the
 background, or a poll that stalls): a pid whose process is gone, or that another process
-started later now has, does not count. A window of older code (no `app-notifier.json`)
+started later now has, does not count (on Linux the kernel's record of the start tells, as the
+time `ps` shows moves when the clock is set). A window of older code (no `app-notifier.json`)
 counts while its marker is under 15 seconds old. Some cases in detail:
 
 - **Hidden tabs.** The poll runs from a small worker, so the throttling of hidden tabs does
