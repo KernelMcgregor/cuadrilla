@@ -113,6 +113,7 @@ function bridge(fake: ReturnType<typeof fakeTerminal>, state: unknown = CHATS) {
       current: async () => state,
       onState: () => () => {},
       watchEvents: () => () => {},
+      watchChat: () => () => {},
     },
     terminal: fake.api,
     git: noGit(),

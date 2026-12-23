@@ -7,6 +7,9 @@ import { useEffect, useState } from "react";
 import type { ListedChat } from "./list";
 import { asChats } from "../chat/record";
 
+/** How often a tab reads again what no stream pushes, while an agent of its chat works. */
+export const FOLLOW_MS = 2500;
+
 export const chatsPath = (project: string) => `/api/projects/${encodeURIComponent(project)}/chats`;
 
 export const chatPath = (project: string, chatId: string) =>

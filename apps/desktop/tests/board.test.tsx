@@ -107,6 +107,7 @@ beforeEach(() => {
     service: { status: async () => RUNNING, onStatus: () => () => {} },
     agentd: {
       watchEvents: () => () => {},
+      watchChat: () => () => {},
       call: vi.fn() as unknown as typeof window.openfleet.agentd.call,
       current: async () =>
         live([

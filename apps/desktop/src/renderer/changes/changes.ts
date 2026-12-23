@@ -6,8 +6,7 @@
 
 import { createContext, useCallback, useEffect, useRef, useState } from "react";
 
-import { FOLLOW_MS } from "../chat/ChatPanel";
-import { problem } from "../chats/api";
+import { FOLLOW_MS, problem } from "../chats/api";
 import type { OpenChat } from "../chats/open";
 import { usePicked } from "./selection";
 

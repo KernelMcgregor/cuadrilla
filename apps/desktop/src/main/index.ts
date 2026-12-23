@@ -23,6 +23,7 @@ import {
 
 import { AgentdClient } from "./agentd";
 import { bundleLayout, setupService } from "./bundle";
+import { serveChatWatches } from "./chatWatches";
 import { describeCliTool, installCliTool } from "./cliTool";
 import { listFiles, readText } from "./files";
 import { cliForge, PullReader, type PullsResult } from "./forge";
@@ -352,6 +353,7 @@ async function main(): Promise<void> {
   ipcMain.on("agentd:unwatch", (event, agentId: unknown) => {
     if (isText(agentId)) unwatch(event.sender.id, agentId);
   });
+  serveChatWatches(ipcMain, (chatId, onPush) => agentd.chat(chatId, onPush));
   // The live state is read while the service runs, and the last one kept for new windows. A
   // window gets its folder's part of it.
   let stopLive: (() => void) | null = null;

@@ -100,6 +100,7 @@ beforeEach(() => {
       call,
       current: async () => state,
       watchEvents: () => () => {},
+      watchChat: () => () => {},
       onState: (callback) => {
         listeners.add(callback);
         return () => void listeners.delete(callback);

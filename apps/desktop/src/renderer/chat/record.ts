@@ -125,13 +125,23 @@ export interface Page {
   more: boolean;
 }
 
-/** The latest page read again, after what was read of the earlier ones: an entry can change
- *  (a command ends, a batch grows), so the page replaces the entries it holds. */
+/** The latest page again, after what was read of the earlier ones: an entry can change
+ *  (a command ends, a batch grows), so the page replaces the entries it holds. A page that
+ *  starts after all that is shown stands alone: entries between them may be missing, and Show
+ *  earlier reads them. */
 export function mergePage(shown: Page | null, page: Page): Page {
   const first = page.entries[0]?.id;
   if (shown === null || !page.more || first === undefined) return page;
+  if ((shown.entries.at(-1)?.id ?? 0) < first) return page;
   const before = shown.entries.filter((entry) => entry.id < first);
   return { entries: before.concat(page.entries), more: before.length > 0 ? shown.more : true };
+}
+
+/** The entries agentd pushed, new or changed, in what is shown. */
+export function mergeEntries(shown: Page, pushed: readonly RecordEntry[]): Page {
+  const byId = new Map(shown.entries.map((entry) => [entry.id, entry]));
+  for (const entry of pushed) byId.set(entry.id, entry);
+  return { ...shown, entries: [...byId.values()].sort((a, b) => a.id - b.id) };
 }
 
 /** An earlier page before what is shown. */

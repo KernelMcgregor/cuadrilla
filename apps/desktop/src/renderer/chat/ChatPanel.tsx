@@ -4,8 +4,9 @@
 // follow-ups to the lead, and Stop stops the chat's agents at work. A chat with one agent has that
 // agent's actions in its header; an agent outside any chat shows as its card, with its actions.
 //
-// The record has no stream of its own: it is read again with each live state and, while an
-// agent of the chat works, every few seconds, for the tool uses that change no state.
+// agentd pushes the record and the checklists (`/api/live?chat=`): the latest page, then what is
+// new or changed. Until the first push, and with an older agentd that has none, they are read
+// with each live state. The workflow's steps are read with each live state and each push.
 
 import {
   useCallback,
@@ -42,6 +43,7 @@ import {
   chatOf,
   lines,
   liveLines,
+  mergeEntries,
   mergePage,
   PICKING,
   prependPage,
@@ -49,9 +51,6 @@ import {
   type Checklist,
   type Page,
 } from "./record";
-
-/** How often the record is read while an agent of the chat works. */
-export const FOLLOW_MS = 2500;
 
 /** The chat of the agent picked in the sidebar, or of `agent` when one is given (a chat opened
  *  beside). */
@@ -228,6 +227,8 @@ function Conversation({
   // Kept apart from `error`, which the next good read clears.
   const [unstopped, setUnstopped] = useState<string | null>(null);
   const latest = useRef(0);
+  // What agentd pushes, which a read must not replace: its answer may be older.
+  const pushed = useRef({ record: false, checklists: false });
   const reveal = useReveal();
   const base = chatPath(project, chat.id);
   const { label, tone } = stateOf(chat);
@@ -237,15 +238,21 @@ function Conversation({
     const ticket = ++latest.current;
     try {
       const [page, lists, steps] = await Promise.all([
-        window.openfleet.agentd.call("GET", `${base}/record`).then(asRecord),
-        window.openfleet.agentd.call("GET", `${base}/checklists`).then(asChecklists),
+        pushed.current.record
+          ? null
+          : window.openfleet.agentd.call("GET", `${base}/record`).then(asRecord),
+        pushed.current.checklists
+          ? null
+          : window.openfleet.agentd.call("GET", `${base}/checklists`).then(asChecklists),
         // An older agentd has no run view: the chat shows without its steps.
         window.openfleet.agentd.call("GET", `${base}/steps`).then(asChatRun, () => null),
       ]);
       if (ticket !== latest.current) return;
-      if (page === null) throw new Error("agentd sent no record");
-      setRecord((shown) => mergePage(shown, page));
-      setChecklists(lists ?? []);
+      if (!pushed.current.record) {
+        if (page === null) throw new Error("agentd sent no record");
+        setRecord((shown) => mergePage(shown, page));
+      }
+      if (!pushed.current.checklists) setChecklists(lists ?? []);
       setRun(steps);
       setError(null);
     } catch (failure) {
@@ -266,6 +273,29 @@ function Conversation({
     }
   }
 
+  // Again when the service comes up, rather than when the old stream next tries to reconnect.
+  useEffect(() => {
+    pushed.current = { record: false, checklists: false };
+    return window.openfleet.agentd.watchChat(chat.id, ({ event, data }) => {
+      if (event === "checklists") {
+        const lists = asChecklists(data);
+        if (lists === null) return;
+        pushed.current.checklists = true;
+        setChecklists(lists);
+      } else {
+        const page = asRecord(data);
+        if (page === null) return;
+        if ("more" in data) {
+          pushed.current.record = true;
+          setRecord((shown) => mergePage(shown, page));
+        } else {
+          setRecord((shown) => shown && mergeEntries(shown, page.entries));
+        }
+      }
+      void read();
+    });
+  }, [chat.id, read, starts]);
+
   useEffect(() => {
     void read();
   }, [read, state, starts]);
@@ -277,11 +307,6 @@ function Conversation({
   const only = alone ? byId.get(chat.id) : undefined;
   const working = team.filter((id) => byId.get(id)?.status === "running");
   const busy = working.length > 0;
-  useEffect(() => {
-    if (!busy) return;
-    const timer = setInterval(() => void read(), FOLLOW_MS);
-    return () => clearInterval(timer);
-  }, [busy, read]);
 
   const names = new Map<string, string>([["user", "you"]]);
   for (const agent of agents) names.set(agent.id, agent.name);

@@ -214,7 +214,8 @@ so a reconnect with that `Last-Event-ID` gets nothing until the next change. Wit
 `?agent=<id>` it also sends `event: events`, that agent's new events after `?after=` (default:
 its latest when the stream opens), after the `retry` and the first state frame. With
 `?chat=<id>` it also sends `event: checklists`, that chat's checklists on each change
-(`checklists.py`). Actions stay on the REST routes.
+(`checklists.py`), and `event: record`, the latest page of its record (`record.py`) and then the
+entries that are new or changed. Actions stay on the REST routes.
 
 ## Extension points for M1
 

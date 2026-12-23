@@ -82,7 +82,7 @@ def _number(request: Request, key: str, default: int | None) -> int | None:
 @route("/api/projects/{name}/chats/{chat_id}/record")
 def record(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
     """The chat's record, the latest entries; `?before=<entry id>` those before it, `?limit=`
-    how many: {entries, more}."""
+    how many: {entries, more}. `/api/live?chat=` pushes the latest ones and what changes."""
     path = request.path_params
     before, limit = _number(request, "before", None), _number(request, "limit", RECORD_PAGE)
     return orch.chat_record(path["name"], path["chat_id"], before, limit)

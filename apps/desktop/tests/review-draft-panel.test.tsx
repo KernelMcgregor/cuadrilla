@@ -77,6 +77,7 @@ beforeEach(() => {
       call: vi.fn(async () => ({})),
       current: async () => state,
       watchEvents: () => () => {},
+      watchChat: () => () => {},
       onState: (callback) => {
         pushState = callback;
         return () => {};

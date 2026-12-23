@@ -83,6 +83,7 @@ function setup(state: LiveState = live([])) {
       current: async () => state,
       onState: () => () => {},
       watchEvents: () => () => {},
+      watchChat: () => () => {},
     },
     git: {
       ...noGit(),

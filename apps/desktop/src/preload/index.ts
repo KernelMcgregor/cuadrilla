@@ -1,6 +1,6 @@
 // What the UI may ask of the main process: the service's status and its changes, a newer release,
 // the window's folder and opening one, the layout saved for a repo, the appearance, agentd's
-// routes, live state and an agent's new events, the agents' terminals, a project's graph and pull
+// routes, live state, an agent's new events and a chat's record, the agents' terminals, a project's graph and pull
 // requests, the folder's issue trackers, a task's pull request, dictation, and the browser
 // preview's tabs.
 
@@ -14,7 +14,7 @@ import type {
   TrackerKind,
 } from "@openfleet/forge";
 
-import type { Method } from "../main/agentd";
+import type { ChatPush, Method } from "../main/agentd";
 import type { DictationSetup, Engine } from "../main/dictation";
 import type { PickedElement } from "../main/elementPick";
 import type { FileList } from "../main/files";
@@ -49,6 +49,8 @@ async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
 }
 
 const issues = <T>(name: string, ...args: unknown[]) => invoke<T>(`issues:${name}`, ...args);
+
+let lastWatch = 0; // numbers the chats this window follows
 
 const api = {
   service: {
@@ -155,6 +157,20 @@ const api = {
       return () => {
         ipcRenderer.removeListener("agentd:events", listener);
         ipcRenderer.send("agentd:unwatch", agentId);
+      };
+    },
+    /** What agentd pushes of a chat, its record and its checklists, until the returned stop. A
+     *  window can watch several chats. */
+    watchChat(chatId: string, callback: (push: ChatPush) => void): () => void {
+      const watch = ++lastWatch;
+      const listener = (_event: IpcRendererEvent, id: unknown, push: ChatPush) => {
+        if (id === watch) callback(push);
+      };
+      ipcRenderer.on("agentd:chat", listener);
+      ipcRenderer.send("agentd:watch-chat", watch, chatId);
+      return () => {
+        ipcRenderer.removeListener("agentd:chat", listener);
+        ipcRenderer.send("agentd:unwatch-chat", watch);
       };
     },
   },

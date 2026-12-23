@@ -91,6 +91,7 @@ beforeEach(() => {
       call,
       current: async () => current,
       watchEvents: () => () => {},
+      watchChat: () => () => {},
       onState: () => () => {},
     },
     terminal: fakeTerminal().api,

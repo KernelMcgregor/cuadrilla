@@ -70,6 +70,7 @@ beforeEach(() => {
     },
     agentd: {
       watchEvents: () => () => {},
+      watchChat: () => () => {},
       call: vi.fn(async () => ({})),
       current: async () => current,
       onState: () => () => {},

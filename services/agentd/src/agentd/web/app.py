@@ -289,14 +289,14 @@ def event_rows(rows: list[Any]) -> list[dict[str, Any]]:
 
 async def live_state(request: Request) -> Response:
     """`/api/live`: the state, with `?agent=` that agent's new events and with `?chat=` that
-    chat's checklists, pushed as server-sent events (live.py). One facade for the whole stream:
+    chat's checklists and record, pushed as server-sent events (live.py). One facade for the whole stream:
     its ticks run one at a time, and each opens its own database connection."""
     orch = Orchestrator()
 
     def snapshot() -> dict[str, Any]:
         return state(orch, request, {})
 
-    checklists = None
+    checklists = record = None
     if chat_id := request.query_params.get("chat"):
         try:
             project = (await anyio.to_thread.run_sync(orch.agent, chat_id)).project or ""
@@ -311,9 +311,16 @@ async def live_state(request: Request) -> Response:
                 now = []
             return {"chat_id": chat_id, "checklists": now}
 
+        def record() -> dict[str, Any]:
+            try:
+                page = orch.chat_record(project, chat_id)
+            except OrchestratorError:  # deleted since
+                page = {"entries": [], "more": False}
+            return {"chat_id": chat_id, **page}
+
     agent_id = request.query_params.get("agent")
     if not agent_id:
-        return live.response(request, snapshot, checklists=checklists)
+        return live.response(request, snapshot, checklists=checklists, record=record)
     after = request.query_params.get("after")
     try:
         if after is not None and not after.isdigit():
@@ -330,7 +337,7 @@ async def live_state(request: Request) -> Response:
     def new_events(cursor: int) -> list[dict[str, Any]]:
         return event_rows(orch.events(agent.id, after=cursor))
 
-    return live.response(request, snapshot, agent.id, new_events, start, checklists)
+    return live.response(request, snapshot, agent.id, new_events, start, checklists, record)
 
 
 def _is_repo(path: Path) -> bool:

@@ -68,6 +68,9 @@ refuses a POST whose `Origin` isn't its own address.
 - For a window that shows an agent's session, it also reads that agent's new events
   (`GET /api/live?agent=<id>&after=<event>`) and sends them to that window only. A window
   watches one agent at a time; a dropped stream resumes after the last event it passed on.
+- For each Chat tab, it also reads that chat's record and checklists (`GET /api/live?chat=<id>`,
+  `src/main/chatWatches.ts`): the latest page, then the entries that are new or changed. A
+  dropped stream starts with the latest page again.
 - After a dropped stream it reconnects with the last state's id. It waits the service's
   `retry` time, doubled for each attempt in a row that brought nothing, up to 30 seconds.
 
@@ -413,8 +416,8 @@ programs installed and signed in are offered. A window has only its own folder's
 ## The Chat tab
 
 The Chat tab (`src/renderer/chat/`) shows the chat of the agent picked in the sidebar: the chat
-whose lead it is, or the one of the lead above it. It reads the chat's record and its agents'
-checklists from the service (`GET /api/projects/<name>/chats/<id>/record` and `…/checklists`,
+whose lead it is, or the one of the lead above it. The service pushes the chat's record
+and its agents' checklists to it as they change (`GET /api/live?chat=<id>`,
 [docs/usage.md](../../docs/usage.md)), whatever program ran each agent.
 
 - **The conversation:** your messages on the right; the agents' replies on the left, with their
