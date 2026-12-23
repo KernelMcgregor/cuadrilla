@@ -84,7 +84,7 @@ version of the product. The detailed plan is the
     write a report, or nothing. Steps hand over through files, each with a fresh context. The
     workflow is a file in the repo, and a visual editor edits that file; it can try the workflow
     on a real issue in a throwaway worktree, stopping before an end that would merge or open a
-    pull request. Its roles are files too,
+    pull request ([ADR 0018](adr/0018-trying-a-workflow.md)). Its roles are files too,
     yours or the repo's, Claude Code's subagents included. cuadrilla checks the
     rules itself (commands pass, size, paths, dependencies), never on an agent's word; loops have
     a cap, and only the end merges (item 23). Runs survive a restart. Nothing in a preset assumes

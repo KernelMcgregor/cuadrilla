@@ -70,11 +70,13 @@ const message = (failure: unknown) =>
  *  file (core/chats.py in services/agentd), and only a workflow with steps. */
 function untried(draft: Draft): string | null {
   if (draft.revision > 0) return "Save your changes to try them.";
-  if (!Array.isArray(draft.original?.data.steps)) return "Only a workflow with steps can be tried.";
+  if (!Array.isArray(draft.original?.data.steps)) {
+    return "Only a workflow with steps can be tried.";
+  }
   return null;
 }
 
-const call =(method: "GET" | "POST", path: string, body?: unknown) =>
+const call = (method: "GET" | "POST", path: string, body?: unknown) =>
   window.openfleet.agentd.call(method, path, body);
 
 /** `show`: the workflow to open; a new object opens it again. */
