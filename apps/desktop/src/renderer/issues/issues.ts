@@ -11,11 +11,13 @@ export interface IssueRow {
   chats: string[];
 }
 
-/** Which issues show: the open ones, the ones with a chat whatever their state, the closed ones. */
-export type Show = "open" | "chat" | "closed";
+/** Which issues show: the open ones, the open ones assigned to you, the ones with a chat whatever
+ *  their state, the closed ones. */
+export type Show = "open" | "mine" | "chat" | "closed";
 
 export const SHOWS: readonly (readonly [Show, string])[] = [
   ["open", "Open"],
+  ["mine", "Assigned to me"],
   ["chat", "With a chat"],
   ["closed", "Closed"],
 ];
@@ -41,16 +43,30 @@ export function rowsOf(issues: ListedIssue[], links: IssueLink[]): IssueRow[] {
     .sort((a, b) => b.issue.updatedAt.localeCompare(a.issue.updatedAt));
 }
 
+/** Who is signed in to each source: you, as its issues' assignees name you. */
+export type Me = Partial<Record<TrackerKind, string | null>>;
+
+/** Whether you are among the issue's assignees in its own source. GitHub's logins have no case. */
+export function isMine(issue: ListedIssue, me: Me): boolean {
+  const you = me[issue.source]?.toLowerCase();
+  return you !== undefined && issue.assignees.some((name) => name.toLowerCase() === you);
+}
+
 /** The rows to show, leaving out the sources whose tick is off. */
 export function filterRows(
   rows: IssueRow[],
   show: Show,
   hidden: readonly TrackerKind[],
+  me: Me = {},
 ): IssueRow[] {
   return rows.filter(
     ({ issue, chats }) =>
       !hidden.includes(issue.source) &&
-      (show === "chat" ? chats.length > 0 : issue.state === show),
+      (show === "chat"
+        ? chats.length > 0
+        : show === "mine"
+          ? issue.state === "open" && isMine(issue, me)
+          : issue.state === show),
   );
 }
 

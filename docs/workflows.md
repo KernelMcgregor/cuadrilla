@@ -1233,7 +1233,7 @@ changes later; the workflow file itself is read again at each turn ([At run time
 
 ### Auto
 
-A new chat that names no workflow (New chat's **Auto**, or an issue's **Assign to agent**), in
+A new chat that names no workflow (New chat's **Auto**, or an issue's **Start a chat**), in
 a project whose `.agents/config.yaml` names none, runs the workflow its lead picks. The owner's
 first message starts a turn that only picks: the lead's brief lists the workflows the chat can
 run, each with its description, and the lead calls the `pick_workflow` tool with one of them and

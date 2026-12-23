@@ -1,7 +1,7 @@
 // What the UI may ask of the main process: the service's status and its changes, a newer release,
 // the window's folder and opening one, the layout saved for a repo, the appearance, agentd's
-// routes, live state and an agent's new events, the agents' terminals, a project's graph, pull
-// requests and issues, the folder's issue trackers, assigning an issue, a task's pull request, dictation, and the browser
+// routes, live state and an agent's new events, the agents' terminals, a project's graph and pull
+// requests, the folder's issue trackers, a task's pull request, dictation, and the browser
 // preview's tabs.
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
@@ -16,7 +16,6 @@ import type {
 
 import type { Method } from "../main/agentd";
 import type { DictationSetup, Engine } from "../main/dictation";
-import type { AssignFields, AssignResult, IssueDetailResult } from "../main/assign";
 import type { PickedElement } from "../main/elementPick";
 import type { FileList } from "../main/files";
 import type { PullsResult } from "../main/forge";
@@ -26,9 +25,6 @@ import type { CheckLogResult, PostResult, PullViewResult } from "../main/pullVie
 import type { Folder, OpenResult } from "../main/folders";
 import type { GitGraph, GitHead } from "../main/git";
 import type { SourceState, SyncAction, SyncResult } from "../main/source";
-import type { IssueKey } from "../main/issueRules";
-import type { IssuesResult } from "../main/issues";
-import type { IssueSource } from "../main/issueSource";
 import type { PreviewLog } from "../main/previewLog";
 import type { PreviewTab, Rect, Size } from "../main/previews";
 import type { ReleaseStatus } from "../main/release";
@@ -179,20 +175,6 @@ const api = {
     sync: (action: SyncAction): Promise<SyncResult> => ipcRenderer.invoke("git:sync", action),
     /** The project's open pull requests, or why they can't be read (no remote, no sign-in). */
     pulls: (project: string): Promise<PullsResult> => ipcRenderer.invoke("git:pulls", project),
-    /** Where the project's issues come from: its repo's host, or a Linear team. */
-    issueSource: (project: string): Promise<IssueSource> =>
-      ipcRenderer.invoke("git:issueSource", project),
-    /** Keep where the project's issues come from. */
-    setIssueSource: (project: string, source: IssueSource): Promise<void> =>
-      ipcRenderer.invoke("git:setIssueSource", project, source),
-    /** The project's open issues, or why they can't be read (no remote, no sign-in). */
-    issues: (project: string): Promise<IssuesResult> => ipcRenderer.invoke("git:issues", project),
-    /** One issue read now, with its text and whether an agent may take it. */
-    issue: (project: string, key: IssueKey): Promise<IssueDetailResult> =>
-      ipcRenderer.invoke("git:issue", project, key),
-    /** Start the issue's task, if the repo's rules allow it, and mark the issue as taken. */
-    assignIssue: (project: string, key: IssueKey, fields: AssignFields): Promise<AssignResult> =>
-      ipcRenderer.invoke("git:assignIssue", project, key, fields),
     /** The project's open pull requests that wait for the user's review, or why not. */
     reviewRequests: (project: string): Promise<ReviewRequestsResult> =>
       ipcRenderer.invoke("git:reviewRequests", project),

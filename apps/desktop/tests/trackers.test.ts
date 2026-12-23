@@ -42,6 +42,13 @@ const STATE = {
   ],
 };
 const LEAD = ["issue-12-1a2b"];
+/** The lead's chat works on GitHub issue #12. */
+const LEAD_ON_12 = {
+  source: "github",
+  key: "12",
+  url: "https://github.com/my-org/my-app/issues/12",
+  chat: LEAD[0],
+} as const;
 
 let root: string;
 let project: string;
@@ -89,6 +96,7 @@ const source: GitHubSource = {
   comments: async () => [],
   comment: () => Promise.reject(new Error("unused")),
   subIssues: async () => [],
+  me: async () => "dev-one",
   quota: () => null,
   projectFields: async () => [],
 };
@@ -120,6 +128,7 @@ const linear: IssueTracker = {
   comments: async () => [],
   comment: () => Promise.reject(new Error("unused")),
   subIssues: async () => [],
+  me: async () => "Dev One",
   quota: () => null,
 };
 
@@ -175,9 +184,9 @@ describe("Trackers", () => {
       ["github", "12", "Open"],
       ["local", "T-1", "Backlog"],
     ]);
-    expect(state.sources.map(({ source, agentsWrite }) => [source, agentsWrite])).toEqual([
-      ["github", false],
-      ["local", true],
+    expect(state.sources.map(({ source, agentsWrite, me }) => [source, agentsWrite, me])).toEqual([
+      ["github", false, "dev-one"],
+      ["local", true, null],
     ]);
     expect(changed).toContain(project);
   });
@@ -254,8 +263,8 @@ describe("Trackers", () => {
   it("keeps a chat's link once, also when its tracker is turned off", async () => {
     const trackers = make();
     await trackers.refresh(project);
-    await trackers.linkHostIssue(project, "12", LEAD[0]);
-    await trackers.linkHostIssue(project, "12", LEAD[0]);
+    await trackers.link(project, LEAD_ON_12);
+    await trackers.link(project, LEAD_ON_12);
     await trackers.saveSettings(project, { github: { on: false } });
     expect((await trackers.state(project)).links).toEqual([
       { source: "github", key: "12", url: issue("12").url, chat: LEAD[0] },
@@ -298,7 +307,13 @@ describe("a Linear team", () => {
     const trackers = make();
     await trackers.saveSettings(project, team);
     await trackers.refresh(project);
-    const { issues } = await trackers.state(project);
+    const { issues, sources } = await trackers.state(project);
+    // Each source says who you are in it: names differ from one to the other.
+    expect(sources.map(({ source, me }) => [source, me])).toEqual([
+      ["github", "dev-one"],
+      ["linear", "Dev One"],
+      ["local", null],
+    ]);
     expect(issues).toEqual([
       expect.objectContaining({
         source: "linear",
@@ -357,7 +372,7 @@ describe("a status set by an agent", () => {
 
   it("changes its chat's issue once the owner allowed it", async () => {
     const trackers = make();
-    await trackers.linkHostIssue(project, "12", LEAD[0]);
+    await trackers.link(project, LEAD_ON_12);
     await expect(trackers.setByAgent(project, LEAD, null, "Closed")).rejects.toThrow(
       "the owner hasn't allowed agents to change statuses in GitHub",
     );
@@ -394,7 +409,7 @@ describe("a status set by an agent", () => {
     const trackers = make();
     await expect(trackers.setByAgent(project, LEAD, null, "Done")).rejects.toThrow("no issue is linked");
     await trackers.link(project, { source: "local", key: "T-1", url: null, chat: LEAD[0] });
-    await trackers.linkHostIssue(project, "12", LEAD[0]);
+    await trackers.link(project, LEAD_ON_12);
     await expect(trackers.setByAgent(project, LEAD, null, "Done")).rejects.toThrow("T-1, #12; name one");
     await expect(trackers.setByAgent(project, LEAD, "../x", "Done")).rejects.toThrow("isn't an issue's key");
   });
@@ -440,7 +455,7 @@ describe("the board", () => {
     const trackers = make();
     await trackers.saveSettings(project, { ...board, github: { agentsWrite: true } });
     await trackers.refresh(project);
-    await trackers.linkHostIssue(project, "12", LEAD[0]);
+    await trackers.link(project, LEAD_ON_12);
     await trackers.setByAgent(project, chatOf(STATE, "worker-3c4d"), null, "Closed");
     await trackers.moveTo(project, "github", "12", "Backlog");
     // The same status again moves nothing.

@@ -537,5 +537,29 @@
       "response": "placeholder outage",
       "contentType": "text/plain"
     }
+  ],
+  "me": [
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "Viewer",
+      "response": { "data": { "viewer": { "id": "user-one", "displayName": "dev-one" } } }
+    }
+  ],
+  "meDown": [
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "Viewer",
+      "status": 503,
+      "response": "placeholder outage",
+      "contentType": "text/plain"
+    },
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "Viewer",
+      "response": { "data": { "viewer": { "id": "user-one", "displayName": "dev-one" } } }
+    }
   ]
 }

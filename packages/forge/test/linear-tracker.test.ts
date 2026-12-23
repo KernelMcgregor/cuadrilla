@@ -180,6 +180,19 @@ describe("LinearIssueTracker", () => {
     expect(children.map((child) => [child.key, child.parent])).toEqual([["ENG-12", "ENG-10"]]);
   });
 
+  it("knows who is signed in, as an assignee is named, asking once", async () => {
+    const linear = tracker("me");
+    expect(await linear.me()).toBe("dev-one");
+    expect(await linear.me()).toBe("dev-one");
+    expect(fake!.requests).toHaveLength(1);
+  });
+
+  it("asks who is signed in again after a failure", async () => {
+    const linear = tracker("meDown");
+    expect(await failure(linear.me())).toBeInstanceOf(TrackerUnreachableError);
+    expect(await linear.me()).toBe("dev-one");
+  });
+
   it("says when the team isn't there", async () => {
     const error = await failure(tracker("noTeam").statuses());
     expect(error).toBeInstanceOf(TrackerError);

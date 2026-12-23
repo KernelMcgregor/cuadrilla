@@ -501,15 +501,6 @@ export class Trackers {
     return linked;
   }
 
-  /** The chat works on an issue of the repo's host; nothing to keep when that isn't GitHub. */
-  async linkHostIssue(path: string, key: string, chat: string): Promise<void> {
-    const { syncs } = await this.project(path);
-    const sync = syncs.get("github");
-    if (!sync) return;
-    const url = sync.list().find((issue) => issue.key === key)?.url ?? null;
-    await this.link(path, { source: "github", key, url, chat });
-  }
-
   /** A lead sets the status of the issue it names, or of the one its chat works on. `chat`: the
    *  agent and those above it. */
   async setByAgent(

@@ -38,6 +38,7 @@ type Source = TrackersState["sources"][number];
 const source = (kind: Source["source"], error: string | null = null): Source => ({
   source: kind,
   statuses: [],
+  me: null,
   syncedAt: 1,
   stale: false,
   delayed: false,
@@ -151,6 +152,17 @@ describe("IssuesPanel", () => {
     expect(listed()).toEqual(["Write the docs"]);
     await user.click(screen.getByRole("checkbox", { name: /Local/ }));
     expect(screen.getByText("No issues match the filters.")).toBeTruthy();
+  });
+
+  it("shows the open issues assigned to you in their own source", async () => {
+    tracked.sources[0] = { ...source("github"), me: "dev-one" };
+    tracked.issues[0] = { ...tracked.issues[0]!, assignees: ["dev-one"] };
+    tracked.issues[1] = { ...tracked.issues[1]!, assignees: ["dev-one"] }; // local: only a name
+    tracked.issues[2] = { ...tracked.issues[2]!, assignees: ["dev-one"] }; // closed
+    show();
+    await screen.findByRole("list", { name: "Issues" });
+    await userEvent.setup().click(screen.getByRole("button", { name: "Assigned to me" }));
+    expect(listed()).toEqual(["Login fails"]);
   });
 
   it("says why a source can't be read", async () => {

@@ -151,6 +151,10 @@ describe("LocalIssueTracker", () => {
     expect((await tracker().subIssues("T-1")).map((issue) => issue.key)).toEqual(["T-2", "T-3"]);
   });
 
+  it("has no signed-in user: an assignee is only a name in a file", async () => {
+    expect(await tracker().me()).toBeNull();
+  });
+
   it("warns of the files it can't use and shows the others", async () => {
     await put("T-1-good.md", "---\ntitle: Good\n---\n");
     await put("T-1-other.md", "---\ntitle: Other\n---\n");

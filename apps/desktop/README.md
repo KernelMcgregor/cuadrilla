@@ -529,7 +529,7 @@ was copied, or last applied to:
 
 ## Dictation
 
-The composer, New chat and the New task dialog have a microphone button
+The composer and New chat have a microphone button
 ([ADR 0009](../../docs/adr/0009-dictation.md)). Tap it to start and again to stop, or hold it
 while you talk. The words go after what the box holds and follow what you say; the box is
 read-only, and can't be sent, until the dictation ends.
@@ -684,7 +684,10 @@ or as a [board](#the-board): **List** or **Board** at the top of its sidebar. Ea
 sub-issues are closed, and **Chat** when a chat works on it. The issue changed last comes first,
 and the list is read again whenever a tracker changes.
 
-- **Show:** **Open**, **With a chat** (open or closed), or **Closed**.
+- **Show:** **Open**, **Assigned to me**, **With a chat** (open or closed), or **Closed**.
+  Assigned to me is the open issues whose assignees include you as each source knows you: your
+  `gh` login on GitHub, the Linear API key's user on Linear. A local issue's assignees are only
+  names in its file, so none is yours.
 - **Sources:** a tick per source shows or hides its issues, with how many it has and why it can't
   be read when it can't. **Read the issues again** asks every source now.
 - **Connect Linear…** (while Linear is off): the team's key (the `ENG` of `ENG-123`) and a

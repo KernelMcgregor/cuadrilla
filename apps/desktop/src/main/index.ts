@@ -22,13 +22,6 @@ import {
 } from "electron";
 
 import { AgentdClient } from "./agentd";
-import {
-  type AssignDeps,
-  assignIssue,
-  type AssignResult,
-  type IssueDetailResult,
-  readIssue,
-} from "./assign";
 import { bundleLayout, setupService } from "./bundle";
 import { describeCliTool, installCliTool } from "./cliTool";
 import { listFiles, readText } from "./files";
@@ -44,9 +37,6 @@ import {
   RecentFolders,
 } from "./folders";
 import { findProject, type GitHead, readGraph, readHead } from "./git";
-import { isIssueKey } from "./issueRules";
-import { IssueReader, type IssuesResult } from "./issues";
-import { envLinear, type IssueSource, IssueSourceStore } from "./issueSource";
 import { startBridge } from "./browserBridge";
 import { DictationManager, EngineStore, hintsFrom, KeyStore, type Socket } from "./dictation";
 import { findServer, LocalEngine, serverDeps } from "./whisper";
@@ -74,7 +64,6 @@ import { localPage, type PreviewManager, type Rect, type Size } from "./previews
 import {
   recordedForge,
   recordedGitHub,
-  recordedLinear,
   recordedLinearTracker,
 } from "./recordedForge";
 import { checksAtLaunch, describeRelease, isReleasePage, ReleaseChecker } from "./release";
@@ -88,6 +77,7 @@ import {
   type SubmitReviewResult,
 } from "./reviewDraft";
 import {
+  type ReviewDeps,
   ReviewRequestReader,
   type ReviewRequestsResult,
   startReview,
@@ -485,84 +475,19 @@ async function main(): Promise<void> {
     if (found === null) return { ok: false, error: `no project ${String(project)}` };
     return pulls.read(found.path);
   });
-  // Its open issues, from the same host or the Linear team the project picked. The pick is kept
-  // per repo by the main process, and read here rather than taken from the renderer.
-  const linear = recordedLinear(process.env) ?? envLinear;
-  const issueSources = new IssueSourceStore(home);
-  const issues = new IssueReader({ run: runGit, forge, linear, now: Date.now });
-  ipcMain.handle("git:issueSource", async (_event, project: unknown): Promise<IssueSource> => {
-    const found = isText(project) ? findProject(liveState, project) : null;
-    if (found === null) throw new Error(`no project ${String(project)}`);
-    return issueSources.load(found.path);
-  });
-  ipcMain.handle("git:setIssueSource", async (_event, project: unknown, source: unknown) => {
-    const found = isText(project) ? findProject(liveState, project) : null;
-    if (found === null) throw new Error(`no project ${String(project)}`);
-    await issueSources.save(found.path, source);
-  });
-  ipcMain.handle("git:issues", async (_event, project: unknown): Promise<IssuesResult> => {
-    const found = isText(project) ? findProject(liveState, project) : null;
-    if (found === null) return { ok: false, error: `no project ${String(project)}` };
-    return issues.read(found.path, await issueSources.load(found.path));
-  });
-  // Assign to agent: one issue read now, then its task started as the repo's rules allow.
-  const assignDeps: AssignDeps = {
+  // Review with agents starts its task through agentd.
+  const reviewDeps: ReviewDeps = {
     run: runGit,
     forge,
-    linear,
     now: Date.now,
     async spawn(body) {
       const reply = (await agentd.call("POST", "/api/agents", body)) as { agent_id?: unknown };
       if (!isText(reply?.agent_id)) throw new Error("agentd gave no agent id");
       return { agent_id: reply.agent_id };
     },
-    // The live state names the new task's branch soon after agentd starts it.
-    async branchOf(agentId) {
-      for (let tries = 0; tries < 20; tries += 1) {
-        const task = taskBranch(liveState, agentId);
-        if (task !== null) return task.branch;
-        await new Promise((resolve) => setTimeout(resolve, 250));
-      }
-      return null;
-    },
   };
   const issueNumber = (value: unknown): value is number =>
     typeof value === "number" && Number.isInteger(value) && value > 0;
-  ipcMain.handle(
-    "git:issue",
-    async (_event, project: unknown, key: unknown): Promise<IssueDetailResult> => {
-      const found = isText(project) ? findProject(liveState, project) : null;
-      if (found === null) return { ok: false, error: `no project ${String(project)}` };
-      if (!isIssueKey(key)) return { ok: false, error: "git:issue needs an issue key" };
-      return readIssue(assignDeps, found.path, key, await issueSources.load(found.path));
-    },
-  );
-  ipcMain.handle(
-    "git:assignIssue",
-    async (_event, project: unknown, key: unknown, fields: unknown): Promise<AssignResult> => {
-      const found = isText(project) ? findProject(liveState, project) : null;
-      if (found === null) return { ok: false, error: `no project ${String(project)}` };
-      const { task, base, workflow } = (fields ?? {}) as Record<string, unknown>;
-      const textOrNull = (value: unknown) =>
-        isText(value) && value.trim() !== "" ? value.trim() : null;
-      if (!isIssueKey(key) || !isText(task) || task.trim() === "") {
-        return { ok: false, error: "git:assignIssue needs an issue key and a task" };
-      }
-      const source = await issueSources.load(found.path);
-      const assigned = await assignIssue(assignDeps, found.path, project as string, key, source, {
-        task,
-        base: textOrNull(base),
-        workflow: textOrNull(workflow),
-      });
-      if (assigned.ok && source.kind === "host") {
-        // The task runs whether or not its link is kept.
-        await trackers
-          .linkHostIssue(found.path, key, assigned.agentId)
-          .catch((error) => console.error("issue link:", error));
-      }
-      return assigned;
-    },
-  );
   // The project's pull requests that wait for the user's review, and Review with agents: the
   // pull request's head fetched and the read-only review team started on it.
   const reviewRequests = new ReviewRequestReader({ run: runGit, forge, now: Date.now });
@@ -580,7 +505,7 @@ async function main(): Promise<void> {
       const found = isText(project) ? findProject(liveState, project) : null;
       if (found === null) return { ok: false, error: `no project ${String(project)}` };
       if (!issueNumber(number)) return { ok: false, error: "git:startReview needs a number" };
-      return startReview(assignDeps, found.path, project as string, number);
+      return startReview(reviewDeps, found.path, project as string, number);
     },
   );
   // Open as chat: a pull request opened outside the app fetched into a local branch, which New

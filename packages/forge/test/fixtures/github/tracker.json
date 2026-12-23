@@ -1640,5 +1640,53 @@
         "message": "Not Found"
       }
     }
+  ],
+  "me": [
+    {
+      "method": "GET",
+      "path": "/user",
+      "headers": {
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4970",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "login": "dev-one",
+        "id": 1001,
+        "node_id": "U_placeholder1001",
+        "type": "User",
+        "html_url": "https://github.com/dev-one",
+        "name": null
+      }
+    }
+  ],
+  "meUnavailable": [
+    {
+      "method": "GET",
+      "path": "/user",
+      "status": 503,
+      "response": {
+        "message": "Service Unavailable"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/user",
+      "headers": {
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4970",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "login": "dev-one",
+        "id": 1001,
+        "node_id": "U_placeholder1001",
+        "type": "User",
+        "html_url": "https://github.com/dev-one",
+        "name": null
+      }
+    }
   ]
 }
