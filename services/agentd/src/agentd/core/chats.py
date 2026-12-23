@@ -9,9 +9,10 @@ hold what an agent changed there, so the lead gets a copy of the folder at once 
 its agents work in that.
 
 A chat's state (ADR 0015) is `waiting` while an agent of it asks the owner something, else
-`working` while a turn of it is queued or running, or its workflow runs a check, else what is set on it (chat_state.py: done,
-or back to working), else `in_review`: its agents have finished and the owner has not. So it
-changes with the events themselves; only the idle rule (auto_done) needs a pass of its own."""
+`working` while a turn of it is queued or running, or its workflow runs a check, else what is set
+on it (chat_state.py: done, or back to working), else `in_review`: its agents have finished and
+the owner has not. So it changes with the events themselves; only the idle rule (auto_done) needs
+a pass of its own."""
 
 from __future__ import annotations
 

@@ -662,6 +662,38 @@ def test_a_loop_runs_a_parallel_block_again_with_new_agents(
     assert current(orch, lead).step == "wrap"
 
 
+def test_two_steps_that_end_at_once_join_once_and_their_loop_is_still_checked(
+    orch: Orchestrator,
+    project: str,
+    checks: list[int],
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    data = fanned()
+    data["steps"][1]["loop"] = {"until": {"command": "true"}, "max_rounds": 2}
+    lead, api, web = fan_out(orch, project, data)
+    work(orch, repo, api, "api.py")
+    work(orch, repo, web, "web.py")
+    web_md(orch, lead)
+    late = current(orch, lead)  # as the other runner read it, before this one joined
+    claims: list[bool] = []
+    finish = step_runs.finish
+
+    def interleaved(store: Any, step: step_runs.StepRun, session: str | None = None) -> bool:
+        if step.step == "both":
+            claims.append(step_runs.claim_work(store, late, 1))
+        done = finish(store, step, session)
+        if step.step == "both":
+            claims.append(step_runs.claim_work(store, late, 1))
+        return done
+
+    monkeypatch.setattr(step_runs, "finish", interleaved)
+    end_turn(orch)
+
+    assert claims == [False, False]
+    assert checks == [late.id]
+
+
 # -- what a chat refuses ----------------------------------------------------------------------
 
 

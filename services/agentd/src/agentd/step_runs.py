@@ -396,7 +396,8 @@ def finish(store: Store, step: StepRun, session: str | None = None) -> bool:
     more (someone else ended it first)."""
     with store.connection() as conn:
         cursor = conn.execute(
-            "UPDATE step_runs SET status = ?, ended_at = ?, session = ? WHERE id = ? AND status = ?",
+            "UPDATE step_runs SET status = ?, ended_at = ?, session = ?, check_pid = NULL"
+            " WHERE id = ? AND status = ?",
             (DONE, now(), session, step.id, RUNNING),
         )
     return cursor.rowcount == 1
@@ -464,11 +465,13 @@ def answered(conn: sqlite3.Connection, step: StepRun, outcome: str, note: str | 
 
 def claim_work(store: Store, step: StepRun, pid: int, dead: int | None = None) -> bool:
     """Claim judging or joining the step for the process `pid`; `dead`: the process that had
-    claimed it and is gone. False when another one has it."""
+    claimed it and is gone. False when another one has it, or the step has moved on since `step`
+    was read: a late claim on a joined block would pass for its loop's check."""
     with store.connection() as conn:
         cursor = conn.execute(
-            "UPDATE step_runs SET check_pid = ? WHERE id = ? AND check_pid IS ?",
-            (pid, step.id, dead),
+            "UPDATE step_runs SET check_pid = ?"
+            " WHERE id = ? AND check_pid IS ? AND status = ? AND outcome IS ?",
+            (pid, step.id, dead, step.status, step.outcome),
         )
     return cursor.rowcount == 1
 

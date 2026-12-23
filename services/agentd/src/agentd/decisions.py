@@ -564,10 +564,10 @@ def answer(
     note: str | None = None,
 ) -> tuple[Decision, int | None]:
     """Answer an open decision: close it as answered, then deliver the answer to its agent
-    with `send(agent_id, text)` (returns the run id; None for an answer that starts no turn). A closed decision is refused; one
-    whose agent no longer exists is closed with a note and refused. `prepare` checks and
-    words the answer to a decision of another kind than a question; `note` ends a question's
-    message. Raises ValueError."""
+    with `send(agent_id, text)` (returns the run id; None for an answer that starts no turn).
+    A closed decision is refused; one whose agent no longer exists is closed with a note and
+    refused. `prepare` checks and words the answer to a decision of another kind than a
+    question; `note` ends a question's message. Raises ValueError."""
     decision = get(store, decision_id)
     if decision is None or decision.state != OPEN:
         raise ValueError(refusal(decision, decision_id))

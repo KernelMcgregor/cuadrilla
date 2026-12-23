@@ -718,19 +718,18 @@ def _join(
         return
     if not step_runs.claim_work(store, block, os.getpid(), block.check_pid):
         return
-    trouble = None
     try:
         step_parallel.join(store, run, block, rows)
+        step_parallel.retire(store, run)  # before it is done: the next step finds one worktree
     except step_parallel.JoinError as exc:
-        trouble = str(exc)
-    finally:
         step_runs.set_work(store, block, None)
-    if trouble:
-        text = f"The work of `{block.step}` did not join: {trouble}"
+        text = f"The work of `{block.step}` did not join: {exc}"
         _wait(store, block, lead, text, [JOIN, STOP], "Join again once that is solved, or stop?")
         return
-    step_parallel.retire(store, run)  # before it is done: the next step finds one worktree
-    if step_runs.finish(store, block):
+    except BaseException:
+        step_runs.set_work(store, block, None)
+        raise
+    if step_runs.finish(store, block):  # which gives the claim back, so nobody joins it again
         _advance(store, run, _again(store, block), lead, launch)
 
 
