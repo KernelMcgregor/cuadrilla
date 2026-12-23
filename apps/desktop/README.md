@@ -518,6 +518,10 @@ against its base branch. The tab says how many lines were added and removed.
   the diff up to it. Both are ordinary messages (`POST /api/agents/<id>/messages`): an agent
   that is working reads them after its turn.
 
+- **Revert file** puts the picked file back as the base branch has it, in the agent's worktree,
+  as a change not yet committed (`POST /api/agents/<id>/code/revert`). What the file held is
+  kept first: **Put it back** undoes the revert.
+
 A chat has no changes to show until one of its agents needs a branch. The changes come from the
 service's code view (`GET /api/agents/<id>/code/changes` and `code/patch`), of the agent whose
 worktree is the chat's (`worktree_agent` in the chat list). They are read again when an agent of
