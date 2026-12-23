@@ -2,10 +2,10 @@
 // picked, then opens it as Open Folder does (folders.ts). Nothing that is already there is
 // written over. The disk, `git` and the opening are injected.
 
-import { basename, isAbsolute, join } from "node:path";
+import { basename, join } from "node:path";
 
 import type { FolderSystem, OpenOutcome } from "./folders";
-import { withoutCredentials } from "./source";
+import { isRepositoryUrl, withoutCredentials } from "./source";
 
 export interface NewFolderDeps {
   /** Answers at once: for `init` and the checks. */
@@ -29,10 +29,7 @@ const isFolderName = (name: string) =>
 /** The folder a repository's URL is cloned into: its last part without `.git`, as git names it. */
 export function checkCloneUrl(text: string): Checked {
   const url = text.trim();
-  const isUrl = /^(https?|ssh|git|file):\/\/[^\s/]*\/\S/i.test(url);
-  // `git@host:owner/my-app.git`; `ext::…` is a command, not a place.
-  const isScp = /^[^\s/:-][^\s/:]*:(?!:)\S+$/.test(url) && !url.includes("://");
-  if (!isUrl && !isScp && !isAbsolute(url)) {
+  if (!isRepositoryUrl(url)) {
     return refuse("Enter the repository's URL, such as https://github.com/owner/my-app.git.");
   }
   const name = (url.replace(/\/+$/, "").split(/[/:]/).at(-1) ?? "").replace(/\.git$/, "");

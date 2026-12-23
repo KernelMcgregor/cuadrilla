@@ -3,7 +3,16 @@
 // Push, and Add remote for a folder without one. Always the window's own folder, never a path from
 // the renderer. `git` is injected, so the tests run it against a local bare remote.
 
+import { isAbsolute } from "node:path";
 import type { GitRunner } from "./git";
+
+/** A place git can clone from or push to: a URL, `git@host:owner/my-app.git` or an absolute
+ * path. Never an option (`--upload-pack=…`), nor `ext::…`, which is a command, not a place. */
+export function isRepositoryUrl(url: string): boolean {
+  const isUrl = /^(https?|ssh|git|file):\/\/[^\s/]*\/\S/i.test(url);
+  const isScp = /^[^\s/:-][^\s/:]*:(?!:)\S+$/.test(url) && !url.includes("://");
+  return isUrl || isScp || isAbsolute(url);
+}
 
 export type ChangeKind =
   "modified" | "added" | "deleted" | "renamed" | "copied" | "untracked" | "conflicted";
@@ -220,8 +229,8 @@ export class SourceControl {
   addRemote(folder: string, url: string): Promise<SyncResult> {
     const trimmed = url.trim();
     if (trimmed === "") return Promise.resolve({ ok: false, error: "Give the remote's URL." });
-    // Not an option for git, and one word.
-    if (trimmed.startsWith("-") || /\s/.test(trimmed))
+    // The same places Clone takes: never an option for git, nor an `ext::` command.
+    if (!isRepositoryUrl(trimmed))
       return Promise.resolve({ ok: false, error: "That isn't a remote URL." });
     return this.alone(folder, async () => {
       const source = await this.read(folder);
