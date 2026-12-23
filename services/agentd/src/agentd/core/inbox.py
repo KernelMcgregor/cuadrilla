@@ -47,4 +47,4 @@ def _assumes(store: Store, agent_id: str) -> bool:
     except workflows.WorkflowError:
         return False
     gates = task_workflow.Gates.of(workflow.gates) if workflow else task_workflow.Gates()
-    return gates.questions == task_workflow.ASSUME
+    return task_workflow.in_effect(store, gates).questions == task_workflow.ASSUME

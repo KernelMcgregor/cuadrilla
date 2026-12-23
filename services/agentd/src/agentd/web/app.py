@@ -215,6 +215,8 @@ def state(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
         ],
         # The open ones, oldest first: the header count and the decisions dialog.
         "decisions": orch.list_decisions(),
+        # Overnight mode: on, until, and the morning summary not put away (core/overnight.py).
+        "overnight": orch.overnight(),
         # The servers that run for the chats (watch_servers), for the Terminal and the Preview.
         "servers": orch.running_servers(),
         # A second `cuadrilla app` asks the window's page (`?app=`) to show a target (app_open.py):
@@ -715,6 +717,32 @@ def set_weekly_limit(orch: Orchestrator, request: Request, body: dict) -> dict[s
     return {"limit_usd": orch.set_weekly_limit(body.get("limit_usd"))}
 
 
+def get_overnight(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """Overnight mode: on, started_at, until, and the morning summary not put away."""
+    return orch.overnight()
+
+
+def set_overnight(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """`on`: true with `until` (HH:MM, local time, or a date and time) turns overnight mode
+    on or moves its end; false turns it off now."""
+    if body.get("on") is False:
+        return orch.stop_overnight()
+    if body.get("on") is not True:
+        raise OrchestratorError("overnight mode takes on: true with until, or on: false")
+    until = body.get("until")
+    if not isinstance(until, str) or not until.strip():
+        raise OrchestratorError("overnight mode needs until: a time such as 07:00")
+    return orch.start_overnight(until)
+
+
+def overnight_seen(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """Put the morning summary `id` away."""
+    window = body.get("id")
+    if not isinstance(window, int) or isinstance(window, bool):
+        raise OrchestratorError("give the summary's id")
+    return orch.overnight_seen(window)
+
+
 def move_board_item(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
     return orch.move_board_item(request.path_params["item_id"], body.get("direction")).to_dict()
 
@@ -739,6 +767,7 @@ def port_holder(orch: Orchestrator, request: Request, body: dict) -> dict[str, A
 
 
 SERVERS_EVERY = 3.0  # seconds between two looks at what listens
+OVERNIGHT_EVERY = 15.0  # seconds between two of overnight mode's ticks
 
 
 async def watch_servers() -> None:
@@ -753,6 +782,18 @@ async def watch_servers() -> None:
             print(f"looking for the chats' servers failed: {exc!r}", file=sys.stderr)
 
 
+async def overnight_ticks() -> None:
+    """Overnight mode's tick while the dashboard's server runs, so that it answers and turns
+    itself off with no page open."""
+    while True:
+        await anyio.sleep(OVERNIGHT_EVERY)
+        try:
+            tick = Orchestrator().overnight_tick
+            await anyio.to_thread.run_sync(tick, abandon_on_cancel=True)
+        except Exception as exc:  # the tick never raises; opening the store may
+            print(f"overnight mode's tick failed: {exc!r}", file=sys.stderr)
+
+
 @contextlib.asynccontextmanager
 async def lifespan(app: Starlette) -> AsyncIterator[None]:
     """Start checking the providers at once, in the background: the first page load then
@@ -760,6 +801,7 @@ async def lifespan(app: Starlette) -> AsyncIterator[None]:
     Orchestrator().provider_list(wait=False)
     async with anyio.create_task_group() as tasks:
         tasks.start_soon(watch_servers)
+        tasks.start_soon(overnight_ticks)
         yield
         tasks.cancel_scope.cancel()
 
@@ -820,6 +862,9 @@ app = Starlette(
         Route("/api/cost", api(cost)),
         Route("/api/ledger", api(get_ledger)),
         Route("/api/ledger/limit", api(set_weekly_limit), methods=["POST"]),
+        Route("/api/overnight", api(get_overnight)),
+        Route("/api/overnight", api(set_overnight), methods=["POST"]),
+        Route("/api/overnight/seen", api(overnight_seen), methods=["POST"]),
         Route("/api/skills", own_site(api(list_skills))),
         Route("/api/board/add", api(add_board_item), methods=["POST"]),
         Route("/api/board/dispatch", api(dispatch_board), methods=["POST"]),

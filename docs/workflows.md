@@ -309,6 +309,10 @@ section that states the questions and pull request gates:
 Outside a chat, the built-in `default` turns every gate on, so a new Claude lead plans first;
 in a chat, its plan is a step and you approve it at a gate.
 
+While [overnight mode](overnight.md) is on, every task acts as if its gates were
+`questions: assume`, `plan: false` and `pr: false`, and a workflow's gates (the steps) pass as
+approved.
+
 ### Finish
 
 The task's `finish` sets how it ends, and the lead's `## Workflow` section states it:

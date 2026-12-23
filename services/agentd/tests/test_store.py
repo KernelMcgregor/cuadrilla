@@ -322,19 +322,21 @@ def test_a_master_era_database_gets_every_new_table_and_column(tmp_path: Path) -
         "chat_record",
         "chat_states",
         "corrections",
+        "overnight",
     } <= tables
     assert store.paused("a-1") is None
     assert {"auto", "stopping"} <= set(columns(path, "run_meta"))
     assert "first_context_tokens" in columns(path, "run_usage")
     assert "provider_sessions" in columns(path, "agents")
     assert columns(path, "agents")[-1] == "title"
-    assert columns(path, "decisions")[-6:] == [
+    assert columns(path, "decisions")[-7:] == [
         "kind",
         "plan_path",
         "questions",
         "answers",
         "for_message",
         "candidate",
+        "answered_by",
     ]
     added = ["exit_code", "duration_ms", "edits", "batch"]
     assert columns(path, "chat_record")[-4:] == added
@@ -424,8 +426,9 @@ def test_a_decisions_table_from_before_plan_review_gets_its_columns(tmp_path: Pa
     Store(path)  # a second open changes nothing
 
     added = ["kind", "plan_path", "questions", "answers", "for_message", "candidate"]
-    assert columns(path, "decisions")[-6:] == added
+    assert columns(path, "decisions")[-7:] == [*added, "answered_by"]
     old = decisions.get(store, 1)
     assert old is not None and old.kind is None and old.plan_path is None
     assert old.questions == [{"question": "q?", "options": [], "recommendation": None}]
     assert old.answers == [] and old.for_message is None and old.candidate is None
+    assert old.answered_by is None

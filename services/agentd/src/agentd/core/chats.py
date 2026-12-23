@@ -224,7 +224,8 @@ class _Reader:
                 gates = task_workflow.of_lead(self.store, lead, self.project.path).gates
             except workflows.WorkflowError:
                 gates = {}
-            self._planned[lead.id] = task_workflow.Gates.of(gates).plan
+            planned = task_workflow.in_effect(self.store, task_workflow.Gates.of(gates))
+            self._planned[lead.id] = planned.plan
         return self._planned[lead.id]
 
 
