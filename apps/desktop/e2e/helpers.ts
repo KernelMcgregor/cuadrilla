@@ -116,15 +116,31 @@ export function repo(dir: string): string {
   return path;
 }
 
-/** The sidebar's agent tree, unfolded. */
-export async function agentTree(page: Page): Promise<Locator> {
-  // In the sidebar: the Team tab has a region of the same name.
-  const agents = page
-    .getByRole("region", { name: "Chats", exact: true })
-    .getByRole("region", { name: "Agents", exact: true });
-  await agents.getByRole("button", { name: "Agents", exact: true }).click({ timeout: 15_000 });
-  return agents;
+/** The sidebar's chats, once the service has the folder. */
+export async function chatList(page: Page): Promise<Locator> {
+  const chats = page.getByRole("region", { name: "Chats", exact: true });
+  await expect(chats.getByRole("button", { name: "New chat" })).toBeEnabled({ timeout: 60_000 });
+  return chats;
 }
+
+/** Opens the folder's only chat, wherever its state lists it. */
+export async function openChat(page: Page): Promise<void> {
+  await page
+    .getByRole("region", { name: "Chats", exact: true })
+    .getByRole("list", { name: /^(Working|Waiting on you|In review)$/ })
+    .getByRole("listitem")
+    .getByRole("button")
+    .first()
+    .click({ timeout: 30_000 });
+}
+
+/** The sidebar's row of an agent outside any chat. */
+export const outsideRow = (page: Page, name: string): Locator =>
+  page
+    .getByRole("region", { name: "Chats", exact: true })
+    .getByRole("list", { name: "Outside chats" })
+    .getByRole("listitem")
+    .filter({ hasText: name });
 
 /** Starts a chat from New chat's composer, which opens it. */
 export async function startChat(page: Page, message: string): Promise<void> {

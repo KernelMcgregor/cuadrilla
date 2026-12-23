@@ -6,9 +6,18 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-import { agentTree, freePort, launch, repo, stubPicker } from "./helpers";
+import { chatList, freePort, launch, repo, stubPicker } from "./helpers";
+
+/** The projects the window's own live state has. */
+const projectsOf = (page: Page) =>
+  page.evaluate(async () => {
+    const state = (await window.openfleet.agentd.current()) as {
+      projects: { name: string }[];
+    } | null;
+    return state?.projects.map((project) => project.name) ?? [];
+  });
 
 test("opens folders from the app alone, one window each", async () => {
   test.setTimeout(180_000);
@@ -28,8 +37,7 @@ test("opens folders from the app alone, one window each", async () => {
     await stubPicker(app, notes);
     await page.getByRole("button", { name: "Open Folder…" }).click();
     await expect(page.getByRole("button", { name: "New chat" })).toBeEnabled({ timeout: 60_000 });
-    const tasks = await agentTree(page);
-    await expect(tasks.getByRole("region", { name: "notes" })).toBeVisible({ timeout: 60_000 });
+    await expect.poll(() => projectsOf(page), { timeout: 60_000 }).toEqual(["notes"]);
     expect(existsSync(join(notes, ".git"))).toBe(false);
     await expect(page.getByRole("tab", { name: "Chat" })).toBeVisible();
     await expect(page.getByRole("tab", { name: "Pull request" })).toHaveCount(0);
@@ -39,10 +47,9 @@ test("opens folders from the app alone, one window each", async () => {
     const opening = app.waitForEvent("window");
     await openFromMenu();
     const second = await opening;
-    const others = await agentTree(second);
-    await expect(others.getByRole("region", { name: "my-app" })).toBeVisible({ timeout: 30_000 });
-    await expect(others.getByRole("region", { name: "notes" })).toHaveCount(0);
-    await expect(tasks.getByRole("region", { name: "my-app" })).toHaveCount(0);
+    await chatList(second);
+    await expect.poll(() => projectsOf(second), { timeout: 30_000 }).toEqual(["my-app"]);
+    expect(await projectsOf(page)).toEqual(["notes"]);
     await expect(second).toHaveTitle("my-app · cuadrilla");
 
     // A folder that is open already gets no second window, and is registered once.

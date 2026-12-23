@@ -1,6 +1,6 @@
 // Which agent the Chat tab opens the chat of. It outlives the panel, which unmounts while another
-// tab or view is shown. The agent tree sets it when an agent's chat is opened, and the
-// Graph panel when an agent's badge is clicked.
+// tab or view is shown. The chat list and the Team tab set it when a chat or an agent is
+// opened, and the Graph panel when an agent's badge is clicked.
 
 import { useSyncExternalStore } from "react";
 

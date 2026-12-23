@@ -1,16 +1,24 @@
 // The Chat tab (ADR 0013, ADR 0015): the conversation of the chat the agent picked in the sidebar
 // is in, from the chat's record, with the Progress panel beside it. Showing picks everyone or
 // one agent; picking a worker in the sidebar opens its chat showing it. The composer sends
-// follow-ups to the lead, and Stop stops the chat's agents at work.
+// follow-ups to the lead, and Stop stops the chat's agents at work. A chat with one agent has that
+// agent's actions in its header; an agent outside any chat shows as its card, with its actions.
 //
 // The record has no stream of its own: it is read again with each live state and, while an
 // agent of the chat works, every few seconds, for the tool uses that change no state.
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { openChange } from "../changes/selection";
 import { chatPath, problem as message, readChats, useChatChanges } from "../chats/api";
-import { stateOf } from "../chats/list";
+import { stateOf, teamOf } from "../chats/list";
 import { Announce, PAUSE_MS } from "../design/Announce";
 import { Badge } from "../design/Badge";
 import { Button } from "../design/Button";
@@ -20,6 +28,9 @@ import { Composer } from "../session/Composer";
 import { onSelectAgent, selectAgent, selectedAgent } from "../session/selection";
 import type { AgentView, LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
+import { AgentMarks, useAgentActions } from "../team/AgentActions";
+import { MemberCard } from "../team/MemberCard";
+import { chatIdOf, members } from "../team/team";
 import { asChatRun, type WorkflowRun } from "../workflows/runs";
 import { LineItem } from "./Lines";
 import { Progress } from "./Progress";
@@ -122,11 +133,8 @@ function FindChat({
         </p>
       );
     }
-    return (
-      <p className="placeholder">
-        {chats === null ? "Reading the chat…" : "This agent is in no chat."}
-      </p>
-    );
+    if (chats === null) return <p className="placeholder">Reading the chat…</p>;
+    return <Outside agentId={agentId} agents={agents} state={state} running={running} />;
   }
   return (
     <Conversation
@@ -139,6 +147,58 @@ function FindChat({
       running={running}
       starts={starts}
     />
+  );
+}
+
+/** An agent outside any chat (the project's lead, or one started on its own), with those below it. */
+function Outside({
+  agentId,
+  agents,
+  state,
+  running,
+}: {
+  agentId: string;
+  agents: AgentView[];
+  state: LiveState | null;
+  running: boolean;
+}) {
+  const team = members(chatIdOf(agentId, agents), agents, []);
+  return (
+    <div className="chat outside" data-stale={!running}>
+      {!running && <p className="stale">The service is not running; this may be out of date.</p>}
+      <p className="placeholder">This agent is in no chat.</p>
+      {team.length > 0 && (
+        <ul aria-label="Agents outside chats">
+          {team.map((member) => (
+            <MemberCard key={member.id} member={member} state={state} />
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** The chat's header with the actions of its only agent, and what they open under it. */
+function WithActions({
+  agent,
+  state,
+  header,
+}: {
+  agent: AgentView;
+  state: LiveState | null;
+  header(actions: ReactNode): ReactNode;
+}) {
+  const { menu, below } = useAgentActions(agent, state);
+  return (
+    <>
+      {header(
+        <>
+          <AgentMarks agent={agent} />
+          {menu}
+        </>,
+      )}
+      {below}
+    </>
   );
 }
 
@@ -212,6 +272,9 @@ function Conversation({
 
   const byId = new Map(agents.map((agent) => [agent.id, agent]));
   const team = checklists.length > 0 ? checklists.map((each) => each.agent_id) : [chat.id];
+  // With more agents, each has its actions on its card in the Team tab.
+  const alone = team.length === 1 && teamOf(chat.id, agents).length === 1;
+  const only = alone ? byId.get(chat.id) : undefined;
   const working = team.filter((id) => byId.get(id)?.status === "running");
   const busy = working.length > 0;
   useEffect(() => {
@@ -271,29 +334,38 @@ function Conversation({
     show("changes");
   }
 
+  const header = (actions: ReactNode) => (
+    <header>
+      <h3>{chat.title}</h3>
+      <Badge tone={tone}>{label}</Badge>
+      {run === null && chat.workflow === null && <Badge>{PICKING}</Badge>}
+      <label className="showing">
+        Showing
+        <select
+          value={showing ?? ""}
+          onChange={(event) => setShowing(event.target.value || null)}
+        >
+          <option value="">Everyone</option>
+          {team.map((id) => (
+            <option key={id} value={id}>
+              {nameOf(id)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {actions}
+    </header>
+  );
+
   return (
     <div className="chat" data-stale={!running}>
       <div className="conversation-column">
         {!running && <p className="stale">The service is not running; this may be out of date.</p>}
-        <header>
-          <h3>{chat.title}</h3>
-          <Badge tone={tone}>{label}</Badge>
-          {run === null && chat.workflow === null && <Badge>{PICKING}</Badge>}
-          <label className="showing">
-            Showing
-            <select
-              value={showing ?? ""}
-              onChange={(event) => setShowing(event.target.value || null)}
-            >
-              <option value="">Everyone</option>
-              {team.map((id) => (
-                <option key={id} value={id}>
-                  {nameOf(id)}
-                </option>
-              ))}
-            </select>
-          </label>
-        </header>
+        {only === undefined ? (
+          header(null)
+        ) : (
+          <WithActions key={only.id} agent={only} state={state} header={header} />
+        )}
         {run && run.steps.length > 0 && <StepStrip run={run} />}
         {error !== null && (
           <p className="error" role="alert">

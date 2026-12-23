@@ -196,18 +196,6 @@ describe("the window", () => {
     act(() => closeNewChat());
   });
 
-  it("folds the agent tree under the chats, and keeps it as you left it", async () => {
-    current = live([agent("lead-1a2b", { name: "fix-login" })]);
-    await renderApp();
-    const fold = () => within(screen.getByRole("region", { name: "Agents" }));
-    expect(fold().queryByRole("list")).toBeNull();
-    await userEvent.click(fold().getByRole("button", { name: "Agents" }));
-    expect(await fold().findByRole("listitem", { name: "fix-login" })).toBeTruthy();
-    await userEvent.click(view("Usage"));
-    await userEvent.click(view("Chats"));
-    expect(await fold().findByRole("listitem", { name: "fix-login" })).toBeTruthy();
-  });
-
   it("resizes the sidebar with the arrow keys on its splitter", async () => {
     await renderApp();
     const splitter = screen.getByRole("separator", { name: "Resize the sidebar" });

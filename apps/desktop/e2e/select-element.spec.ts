@@ -15,7 +15,7 @@ import react from "@vitejs/plugin-react";
 import { createServer as createViteServer } from "vite";
 
 import type { PickedElement } from "../src/main/elementPick";
-import { agentTree, fakeClaude, freePort, launch, openFolder, repo, startTask } from "./helpers";
+import { chatList, fakeClaude, freePort, launch, openChat, openFolder, repo, startTask } from "./helpers";
 
 const PAGE =
   "<!doctype html><title>my-app</title>" +
@@ -232,16 +232,14 @@ test("sends the element selected to the agent whose worktree the tab shows", asy
     });
     await openFolder(app, page, path);
 
-    const tasks = await agentTree(page);
-    await expect(tasks.getByRole("region", { name: "my-app" })).toBeVisible({ timeout: 15_000 });
+    const chats = await chatList(page);
     await startTask(page, "build the save button");
-    const lead = tasks.getByRole("listitem", { name: "lead" });
-    await expect(lead.getByTestId("status")).toHaveAttribute("data-status", "done", {
+    await expect(chats.getByRole("list", { name: "In review" }).getByRole("listitem")).toBeVisible({
       timeout: 60_000,
     });
 
     // You open the chat, then the lead's app in its worktree, then select its Save button.
-    await lead.getByRole("button", { name: "lead", exact: true }).click();
+    await openChat(page);
     const worktree = await page.evaluate(async () => {
       const state = (await window.openfleet.agentd.current()) as {
         projects: { agents: { name: string; cwd: string }[] }[];

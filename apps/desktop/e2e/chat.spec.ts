@@ -10,7 +10,7 @@ import { delimiter, join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { agentTree, fakeClaude, freePort, launch, openFolder, repo, startTask } from "./helpers";
+import { chatList, fakeClaude, freePort, launch, openChat, openFolder, repo, startTask } from "./helpers";
 
 test("follows a chat: its message, edits, commands, progress and reply, then a follow-up", async () => {
   // A cold service start (up to a minute) and two turns of the fake CLI.
@@ -32,8 +32,7 @@ test("follows a chat: its message, edits, commands, progress and reply, then a f
 
     await openFolder(app, page, path);
 
-    const tasks = await agentTree(page);
-    await expect(tasks.getByRole("region", { name: "my-app" })).toBeVisible({ timeout: 15_000 });
+    await chatList(page);
     // The fake CLI writes the file and runs the command, then sleeps before it answers.
     const task = [
       'WRITE src/login.ts "export const login = 1;\\n"',
@@ -42,11 +41,7 @@ test("follows a chat: its message, edits, commands, progress and reply, then a f
     ];
     await startTask(page, task.join("\n"));
 
-    const lead = tasks.getByRole("listitem", { name: "lead" });
-    await expect(lead.getByTestId("status")).toHaveAttribute("data-status", "running", {
-      timeout: 30_000,
-    });
-    await lead.getByRole("button", { name: "lead", exact: true }).click();
+    await openChat(page);
 
     const chat = page.getByRole("tabpanel", { name: "Chat" });
     const log = chat.getByRole("list", { name: "Conversation" });

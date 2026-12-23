@@ -16,9 +16,8 @@ import { ChatList } from "../chats/ChatList";
 import { NewChat } from "../chats/NewChat";
 import { closeNewChat, openNewChat, useNewChat } from "../chats/newChatStore";
 import { OpenChatContext, useSelectedChat, type OpenChat } from "../chats/open";
-import { Button, IconButton } from "../design/Button";
+import { IconButton } from "../design/Button";
 import { Counts } from "../design/Counts";
-import { Icon } from "../design/Icon";
 import { Menu } from "../design/Menu";
 import { Tab, Tabs } from "../design/Tabs";
 import { Beside, targetTitle } from "../palette/Beside";
@@ -32,10 +31,9 @@ import { usePreviewTabs } from "../preview/usePreviewTabs";
 import { selectAgent, useSelectedAgent } from "../session/selection";
 import { SECTION_TITLES, SettingsDialog, type SectionTitle } from "../settings/SettingsDialog";
 import type { LiveState } from "../tasks/state";
-import { TasksPanel } from "../tasks/TasksPanel";
 import { useLiveState } from "../tasks/useLiveState";
 import { useTeam } from "../team/team";
-import { DraftsContext, useDraft } from "./drafts";
+import { DraftsContext } from "./drafts";
 import {
   addTab,
   resize,
@@ -317,7 +315,7 @@ export function tabsThatApply(
 const withoutGit = (state: LiveState | null) =>
   state?.projects.some((project) => project.git === false) ?? false;
 
-/** The Chats view: the chats and their agents in the sidebar, and the tabs. */
+/** The Chats view: the chats in the sidebar, and the tabs. */
 function Chats({
   folder,
   layout,
@@ -355,7 +353,6 @@ function Chats({
     <>
       <section className="sidebar" aria-label="Chats" style={{ width: layout.sidebar }}>
         <ChatList />
-        <Agents />
       </section>
       <Splitter width={layout.sidebar} onResize={onResize} />
       {newChat ? (
@@ -409,22 +406,6 @@ function Chats({
         </main>
       )}
     </>
-  );
-}
-
-/** The agent tree, folded until you open it; it stays as you left it. */
-function Agents() {
-  const [open, setOpen] = useDraft("agents-open", false);
-  return (
-    <section className="sidebar-agents" aria-label="Agents">
-      <h2>
-        <Button variant="ghost" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <Icon name={open ? "expanded" : "collapsed"} size="sm" />
-          Agents
-        </Button>
-      </h2>
-      {open && <TasksPanel />}
-    </section>
   );
 }
 

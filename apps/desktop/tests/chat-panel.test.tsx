@@ -448,12 +448,54 @@ describe("ChatPanel", () => {
     expect(screen.getByRole("heading", { name: "Fix the login" })).toBeTruthy();
   });
 
-  it("says when the agent is in no chat", async () => {
+  it("shows an agent in no chat as its card, with those below it and their actions", async () => {
     window.openfleet.agentd.current = async () =>
-      live([...STATE.projects[0].agents, agent("loose-0e0e")]);
+      live([
+        ...STATE.projects[0].agents,
+        agent("loose-0e0e", { name: "loose" }),
+        agent("helper-1f1f", { name: "helper", parent_id: "loose-0e0e" }),
+      ]);
     selectAgent("loose-0e0e");
     render(<ChatPanel />);
     expect(await screen.findByText("This agent is in no chat.")).toBeTruthy();
+    const cards = within(screen.getByRole("list", { name: "Agents outside chats" }));
+    expect(cards.getAllByRole("listitem").map((each) => each.getAttribute("aria-label"))).toEqual([
+      "loose",
+      "helper",
+    ]);
+    await userEvent.click(cards.getByRole("button", { name: "Actions for helper" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Compact" }));
+    expect(call).toHaveBeenCalledWith("POST", "/api/agents/helper-1f1f/compact", {});
+  });
+
+  it("has the actions of a chat's only agent in its header", async () => {
+    const [lead] = STATE.projects[0].agents;
+    window.openfleet.agentd.current = async () => live([{ ...lead, paused_by_user: true }]);
+    const plain = call.getMockImplementation() as (method: string, path: string) => unknown;
+    call.mockImplementation(async (method: string, path: string) => {
+      if (path === `${CHAT}/checklists`) return { checklists: [structuredClone(CHECKLISTS[0])] };
+      if (path === "/api/agents/lead-1a2b/archive") return { confirm: "2 commits not merged" };
+      return plain(method, path);
+    });
+    await open();
+    expect(screen.getByText("Taken over")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Actions for fix-login" }));
+    const items = screen.getAllByRole("menuitem").map((each) => each.textContent);
+    expect(items).toEqual([
+      "Stop",
+      "Compact",
+      "Archive",
+      "Change model",
+      "Open terminal",
+      "Take over",
+    ]);
+    await userEvent.click(screen.getByRole("menuitem", { name: "Archive" }));
+    expect(await screen.findByRole("alertdialog", { name: "Archive fix-login?" })).toBeTruthy();
+  });
+
+  it("leaves the actions of a chat with more agents to the Team tab", async () => {
+    await open();
+    expect(screen.queryByRole("button", { name: /^Actions for/ })).toBeNull();
   });
 });
 

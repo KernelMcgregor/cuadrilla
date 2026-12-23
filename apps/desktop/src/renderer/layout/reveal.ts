@@ -1,5 +1,5 @@
-// How a screen shows one of the Chats view's tabs (the agent tree opening the Terminal, for
-// one): the Shell provides it over its saved layout.
+// How a screen shows one of the Chats view's tabs (an agent's menu opening the Terminal,
+// for one): the Shell provides it over its saved layout.
 
 import { createContext, useContext } from "react";
 

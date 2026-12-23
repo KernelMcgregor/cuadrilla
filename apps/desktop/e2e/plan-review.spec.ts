@@ -10,7 +10,7 @@ import { delimiter, join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { agentTree, fakeClaude, freePort, launch, openFolder, repo, startTask } from "./helpers";
+import { chatList, fakeClaude, freePort, launch, openChat, openFolder, repo, startTask } from "./helpers";
 
 test("reviews a plan: an inline comment, keep planning, a second version, approve", async () => {
   // A cold service start (up to a minute) and three turns of the fake CLI.
@@ -32,8 +32,7 @@ test("reviews a plan: an inline comment, keep planning, a second version, approv
 
     await openFolder(app, page, path);
 
-    const tasks = await agentTree(page);
-    await expect(tasks.getByRole("region", { name: "my-app" })).toBeVisible({ timeout: 15_000 });
+    await chatList(page);
     await startTask(page, "PLAN fix the login redirect");
 
     // The plan waits in the Inbox, saying who asks and what happens meanwhile.
@@ -76,8 +75,7 @@ test("reviews a plan: an inline comment, keep planning, a second version, approv
     await expect(inbox).toBeHidden();
 
     // Approved: the lead's next turn starts from the plan.
-    const lead = tasks.getByRole("listitem", { name: "lead" });
-    await lead.getByRole("button", { name: "lead", exact: true }).click();
+    await openChat(page);
     const chat = page.getByRole("tabpanel", { name: "Chat" });
     await expect(chat.locator(".line.you").last()).toContainText("Your plan was approved", {
       timeout: 60_000,

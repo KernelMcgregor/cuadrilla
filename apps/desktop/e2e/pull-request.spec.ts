@@ -10,7 +10,7 @@ import { delimiter, join, resolve } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { agentTree, fakeClaude, freePort, launch, openFolder, repo, startTask } from "./helpers";
+import { chatList, fakeClaude, freePort, launch, openChat, openFolder, repo, startTask } from "./helpers";
 
 const RECORDED = resolve(__dirname, "../tests/fixtures/forge/github.json");
 
@@ -61,8 +61,7 @@ test("shows a task's pull request and sends its review threads to its agents", a
     await openFolder(app, page, path);
 
     // The lead's first turn starts a worker that owns src/.
-    const tasks = await agentTree(page);
-    await expect(tasks.getByRole("region", { name: "my-app" })).toBeVisible({ timeout: 15_000 });
+    await chatList(page);
     await startTask(
       page,
       'CALL spawn_agent {"task": "theme work", "name": "theme", "owned_paths": "src/"}\n' +
@@ -83,7 +82,8 @@ test("shows a task's pull request and sends its review threads to its agents", a
       )
       .toEqual(["src/"]);
     // The app's live state follows the service's within a second or so.
-    await expect(tasks.getByRole("listitem", { name: "theme" })).toBeVisible({ timeout: 15_000 });
+    await openChat(page);
+    await expect(page.getByRole("tab", { name: /^Team \d/ })).toBeVisible({ timeout: 15_000 });
     const lead = agents.find((a) => a.role === "lead")!;
     expect(lead.branch).toBeTruthy();
 
@@ -92,8 +92,6 @@ test("shows a task's pull request and sends its review threads to its agents", a
     const scenario = JSON.stringify(recorded.openPull).replaceAll("feat/dark-theme", lead.branch!);
     writeFileSync(recordings, `{"github": ${scenario}}`);
 
-    const leadItem = tasks.getByRole("listitem", { name: "lead" });
-    await leadItem.getByRole("button", { name: "lead", exact: true }).click();
     await page.getByRole("tab", { name: "Pull request", exact: true }).click();
     const panel = page.getByRole("tabpanel", { name: "Pull request" });
     await expect(panel.getByText("feat: dark theme")).toBeVisible({ timeout: 30_000 });

@@ -703,22 +703,6 @@ body {
   color: var(--failed);
 }
 
-/* The agent tree, under the chats. */
-.sidebar-agents {
-  flex: none;
-  border-top: 1px solid var(--line);
-}
-
-.sidebar-agents > h2 {
-  margin: 0;
-  padding: var(--space-2) var(--space-3);
-  font-size: var(--text-sm);
-}
-
-.tasks {
-  margin: var(--space-4);
-}
-
 /* A modal dialog over the whole window, such as New chat. */
 .new-task {
   display: grid;
@@ -733,73 +717,6 @@ body {
 
 .new-task .error {
   margin: 0;
-  color: var(--failed);
-}
-
-.tasks .stale {
-  margin: 0 0 var(--space-4);
-  color: var(--waiting);
-}
-
-.project h3 {
-  margin: 0 0 var(--space-2);
-  font-size: var(--text-sm);
-  color: var(--text-muted);
-}
-
-.agents {
-  list-style: none;
-  margin: 0 0 var(--space-5);
-  padding: 0;
-}
-
-.agent .line {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-height: 24px;
-}
-
-.agent .name {
-  font: inherit;
-  font-weight: var(--weight-strong);
-  color: inherit;
-  background: none;
-  border: none;
-  padding: 0;
-  cursor: pointer;
-}
-
-.agent .name:hover {
-  text-decoration: underline;
-}
-
-.agent .role,
-.agent .model,
-.agent .context {
-  color: var(--text-muted);
-}
-
-.agent .ui-menu {
-  margin-left: auto;
-}
-
-.agent .ask,
-.agent .model-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
-  margin: var(--space-2) 0 var(--space-2) var(--space-5);
-}
-
-.agent .ask p {
-  flex-basis: 100%;
-  margin: 0;
-}
-
-.agent .error {
-  margin: var(--space-1) 0 var(--space-2) var(--space-5);
   color: var(--failed);
 }
 
@@ -2580,6 +2497,39 @@ body {
   }
 }
 
+/* An agent's actions (team/AgentActions.tsx): its menu at the end of the card's first line, and the
+   question or the form it opens. */
+.chat .member .ui-menu {
+  margin-left: auto;
+}
+
+.chat .agent-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-3) 0;
+}
+
+.chat .agent-ask p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* An agent outside any chat: its card, and those of the agents below it. */
+.chat.outside {
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.chat.outside > ul {
+  max-width: 480px;
+}
+
+.chat.outside > p {
+  margin: 0;
+}
+
 /* The Team tab (team/): the chat's agents, and the messages between them. */
 .ui-tab .count {
   color: var(--text-muted);
@@ -2597,7 +2547,8 @@ body {
   font-size: var(--text-md);
 }
 
-.team-view .roster > ul {
+.team-view .roster > ul,
+.chat.outside > ul {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -2605,7 +2556,7 @@ body {
   gap: var(--space-4);
 }
 
-.team-view .member,
+.chat .member,
 .team-view .message {
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
@@ -2617,7 +2568,7 @@ body {
   background: var(--surface-selected);
 }
 
-.team-view .top {
+.chat .top {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2628,19 +2579,19 @@ body {
   margin-left: auto;
 }
 
-.team-view .member p,
+.chat .member p,
 .team-view .message p {
   margin: var(--space-2) 0 0;
   overflow-wrap: anywhere;
 }
 
-.team-view .member progress {
+.chat .member progress {
   width: 100%;
   margin-top: var(--space-2);
   accent-color: var(--accent);
 }
 
-.team-view .member summary {
+.chat .member summary {
   cursor: pointer;
 }
 

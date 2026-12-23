@@ -2,9 +2,10 @@
 // about its chat. The service owns a chat's state (`GET /api/projects/<name>/chats`, core/chats.py
 // in services/agentd); nothing here changes it.
 
-import { short, type Checklist, type ChatSummary } from "../chat/record";
+import { chatOf, short, type Checklist, type ChatSummary } from "../chat/record";
 import type { Dot, Tone } from "../design/Badge";
 import type { AgentView, DecisionView } from "../tasks/state";
+import { chatIdOf } from "../team/team";
 
 export interface ListedChat extends ChatSummary {
   /** Set once you (`manual`) or the idle rule (`auto`) marked it done, also while its agents
@@ -78,6 +79,17 @@ export function teamOf(chatId: string, agents: readonly AgentView[]): AgentView[
     }
   }
   return agents.filter((agent) => ids.has(agent.id));
+}
+
+/** The agents in none of the chats (every one of them, archived and snoozed too) that no other
+ *  agent here started: the project's own lead, or an agent started on its own. */
+export function outsideChats(
+  agents: readonly AgentView[],
+  chats: readonly ChatSummary[],
+): AgentView[] {
+  return agents.filter(
+    (agent) => chatIdOf(agent.id, agents) === agent.id && chatOf(agent.id, agents, chats) === null,
+  );
 }
 
 /** One line of what is happening in the chat. `checklists`: its agents', when they are known. */
