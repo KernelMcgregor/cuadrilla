@@ -75,6 +75,7 @@ module-name = "agentd"
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
+    "pytest-timeout>=2.4.0",
     "pytest-xdist>=3.8.0",
     "ruff>=0.17.4",
 ]
@@ -88,3 +89,8 @@ ignore = ["E501"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# A hung test fails within minutes and names itself (#491). The thread method, since the
+# runner's step timer and its tests use SIGALRM: it dumps every thread's stack and ends the
+# xdist worker, which reports the test it was running.
+timeout = 300
+timeout_method = "thread"
