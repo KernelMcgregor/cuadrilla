@@ -516,7 +516,7 @@ async function main(): Promise<void> {
       const found = isText(project) ? findProject(liveState, project) : null;
       if (found === null) return { ok: false, error: `no project ${String(project)}` };
       if (!issueNumber(number)) return { ok: false, error: "git:openPull needs a number" };
-      return checkoutPull(assignDeps, found.path, number);
+      return checkoutPull(reviewDeps, found.path, number);
     },
   );
   // The draft review of a review task, and posting it once the user has confirmed it. The pull
