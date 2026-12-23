@@ -474,6 +474,8 @@ def test_the_editors_routes(orch: Orchestrator, two: tuple[Path, Path]) -> None:
         assert read["error"]["message"]
     body = {"name": "build-it", "project": "one", "to": "other"}
     assert len(post("/api/workflows/copy", body).json()["files"]) == 3
+    assert post("/api/workflows/copy", {**body, "to": None}).status_code == 200
+    assert (config.agents_home() / "workflows" / "build-it.yaml").is_file()
     again = post("/api/workflows/copy", body)
     assert again.status_code == 400
     assert "already in" in again.json()["error"]

@@ -325,10 +325,11 @@ def _import_role(
     if role.skills:
         notes.append(f"it needs these skills where it runs: {', '.join(role.skills)}")
     writes: dict[Path, str] = {}
-    _add_role(role, dump_role(role), None, target, replace, writes, notes)
+    # A role of another file was refused above.
+    _add_role(role, dump_role(role), None, target, True, writes, notes)
     for goal, content in writes.items():
         workflows.write_file(goal, content)
-    if not writes and there and _same(role, there):
+    if not writes:
         notes.append(f"the role '{role.name}' is already there, the same")
     return {"name": role.name, "files": [str(goal) for goal in writes], "notes": notes}
 
