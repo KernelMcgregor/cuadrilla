@@ -155,12 +155,29 @@ describe("inbox helpers", () => {
 });
 
 describe("InboxPanel", () => {
+  it("shows when a decision was asked in local time, not UTC", async () => {
+    const zone = process.env.TZ;
+    process.env.TZ = "Europe/Berlin"; // UTC+1 in December
+    try {
+      render(<InboxPanel />);
+      const local = new Date("2026-12-20T10:15:00Z").toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+      expect(local).toMatch(/11:15/);
+      expect(within(await card(2)).getByText(`lead · my-app · ${local}`)).toBeTruthy();
+    } finally {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
+  });
+
   it("shows who asked, why, and what happens without an answer", async () => {
     render(<InboxPanel />);
 
     const question = await card(2);
     expect(within(question).getByText("Question")).toBeTruthy();
-    expect(within(question).getByText("lead · my-app · 10:15")).toBeTruthy();
+    expect(within(question).getByText(/^lead · my-app · /)).toBeTruthy();
     expect(within(question).getByText("Which port?")).toBeTruthy();
     expect(within(question).getByText("Recommended: 8790")).toBeTruthy();
     const without = "Without an answer: lead waits for your answer.";

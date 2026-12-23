@@ -8,6 +8,7 @@
 
 import { useState } from "react";
 
+import { clock } from "../chat/Lines";
 import { summary, type ListedChat } from "../chats/list";
 import { Button } from "../design/Button";
 import { Dictation } from "../dictation/Dictation";
@@ -21,8 +22,6 @@ import { answerBody, answerPath, kindOf, openDecisions, questionsOf } from "./in
 
 const message = (failure: unknown) =>
   failure instanceof Error ? failure.message : String(failure);
-
-const clock = (ts: string | undefined) => (ts ? ts.slice(11, 16) : "");
 
 const KINDS = { plan: "Plan review", memory: "Remember this?", question: "Question" };
 
