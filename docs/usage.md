@@ -808,9 +808,9 @@ convenient from scripts:
   leaves out too). A chat is a task: a lead started for it, with its team; the project's
   long-lived lead is not one. Each has its `id` (the lead's), `title`, `state`, `marked_done`,
   `snoozed_until`, `archived`, `lead` (`id`, `provider`, `status`: how its last turn ended),
-  `workflow`, `plans` (its workflow has a plan gate), `branch`, `worktree`, `copy`, `agents`
-  (how many), `ports` (`first` and `last`, `null` until something of the chat needs them),
-  `servers`, `created_at` and `last_activity`.
+  `workflow`, `plans` (its workflow has a plan gate), `branch`, `worktree`,
+  `worktree_agent` (whose worktree that is), `copy`, `agents` (how many), `ports` (`first` and
+  `last`, `null` until something of the chat needs them), `servers`, `created_at` and `last_activity`.
   `servers` are the ones that run for it ([Ports per chat](configuration.md#ports-per-chat)),
   each with its `port`, `url`, `name` (the program's), `pid`, `started_by` (an agent's id,
   `user`, or `null`: not known) and `since`.
@@ -819,8 +819,8 @@ convenient from scripts:
   else `done` once it is marked done, else `in_review`: the agents have finished and you have
   not. `marked_done` is `null` or `{"at", "how"}` (`manual`: you, `auto`:
   [the idle rule](configuration.md#chats-done-by-themselves-done_after_days)), also while its
-  agents still finish. `branch` and `worktree` are `null` until a change needs them, and stay so
-  in a workflow whose workers each have their own. In a folder without Git `branch` stays `null`,
+  agents still finish. `branch`, `worktree` and `worktree_agent` are `null` until a change
+  needs them, and stay so in a workflow whose workers each have their own. In a folder without Git `branch` stays `null`,
   `worktree` is the chat's copy of the folder, and `copy` tells about it (`null` elsewhere):
   `folder`, `made_at` (both `null` until the first turn makes it), `left_out` (at most 200, each
   with its `path`, its `reason`: `ignored`, `large`, `link`, `git` or `unreadable`, and its `size`, set

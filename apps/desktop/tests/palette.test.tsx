@@ -299,6 +299,7 @@ describe("commands", () => {
       "Go to Workflows",
       "Go to Usage",
       "Show Chat",
+      "Show Changes",
       "Show Terminal",
       // No chat is open: no Plan review.
       "Show Pull request",

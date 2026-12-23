@@ -9,12 +9,12 @@ import { asUntrusted } from "@openfleet/forge/untrusted";
 import type { ReviewThread } from "@openfleet/forge";
 
 import type { PullView } from "../../main/pullView";
-import { taskLeadOf } from "../../main/task";
+import { taskOf } from "../../main/task";
 import type { AgentView, ProjectView } from "../tasks/state";
 
 /** The task's lead for an agent, found as the main process finds the task's pull request. */
 export function taskLead(project: ProjectView, agentId: string): AgentView | null {
-  return taskLeadOf(project.agents, agentId);
+  return taskOf(project.agents, agentId)?.lead ?? null;
 }
 
 /** The lead's agents, at any depth. */

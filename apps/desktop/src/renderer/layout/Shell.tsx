@@ -4,17 +4,19 @@
 // things in their view or tab, or in one pane beside the main area; what it opened is not saved.
 // The Chats view's tabs are the open chat's: the Shell works it out and gives it to them.
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useContext, useEffect, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
 import type { Folder } from "../../main/folders";
 import type { PreviewTab } from "../../main/previews";
 import type { ListedIssue } from "../../main/trackers";
+import { ChangesContext, totals, useReadChanges } from "../changes/changes";
 import { ChatList } from "../chats/ChatList";
 import { NewChat } from "../chats/NewChat";
 import { closeNewChat, openNewChat, useNewChat } from "../chats/newChatStore";
 import { OpenChatContext, useSelectedChat, type OpenChat } from "../chats/open";
 import { Button, IconButton } from "../design/Button";
+import { Counts } from "../design/Counts";
 import { Icon } from "../design/Icon";
 import { Menu } from "../design/Menu";
 import { Tab, Tabs } from "../design/Tabs";
@@ -67,6 +69,11 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
     update((current) => showTab(current, tab));
   };
   const chat = useSelectedChat(state);
+  const changes = useReadChanges(
+    chat,
+    starts,
+    layout?.view === "chats" && layout.tab === "changes",
+  );
   const agents = useTeam(useSelectedAgent(), state, starts)?.team.length ?? 0;
   const applies = tabsThatApply(chat, state, previews, file, agents);
   const tabs = TAB_IDS.filter(
@@ -147,18 +154,20 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
                   />
                 </nav>
                 {layout.view === "chats" && (
-                  <Chats
-                    folder={folder.name}
-                    layout={layout}
-                    tabs={tabs}
-                    file={file}
-                    agents={agents}
-                    onCloseFile={() => setFile(null)}
-                    onManageWorkflows={() => update((current) => showView(current, "workflows"))}
-                    onTab={reveal}
-                    onAdd={(tab) => update((current) => addTab(current, tab))}
-                    onResize={(px) => update((current) => resize(current, px))}
-                  />
+                  <ChangesContext.Provider value={changes}>
+                    <Chats
+                      folder={folder.name}
+                      layout={layout}
+                      tabs={tabs}
+                      file={file}
+                      agents={agents}
+                      onCloseFile={() => setFile(null)}
+                      onManageWorkflows={() => update((current) => showView(current, "workflows"))}
+                      onTab={reveal}
+                      onAdd={(tab) => update((current) => addTab(current, tab))}
+                      onResize={(px) => update((current) => resize(current, px))}
+                    />
+                  </ChangesContext.Provider>
                 )}
                 <Tools
                   layout={layout}
@@ -275,8 +284,8 @@ function usePalette(): [boolean, (open: boolean) => void] {
 const tabTitle = (id: TabId, file: string | null) =>
   id === "file" ? (file?.split("/").at(-1) ?? "File") : TABS[id].title;
 
-/** The open chat's tabs that have something to show (ADR 0015): Chat and Terminal always, Team
- *  with more than one agent, Preview while it has a server or a page, Plan when its workflow
+/** The open chat's tabs that have something to show (ADR 0015): Chat, Changes and Terminal always,
+ *  Team with more than one agent, Preview while it has a server or a page, Plan when its workflow
  *  plans or a plan of it waits, Pull request in a folder with Git. */
 export function tabsThatApply(
   chat: OpenChat | null,
@@ -331,6 +340,7 @@ function Chats({
   const active = tabs.includes(layout.tab) ? layout.tab : tabs[0];
   const hidden = (Object.keys(TABS) as (keyof typeof TABS)[]).filter((id) => !tabs.includes(id));
   const newChat = useNewChat() !== null;
+  const changed = totals(useContext(ChangesContext)?.changes ?? null);
 
   return (
     <>
@@ -356,6 +366,12 @@ function Chats({
               >
                 {tabTitle(id, file)}
                 {id === "team" && <span className="count"> {agents}</span>}
+                {id === "changes" && changed !== null && (
+                  <>
+                    {" "}
+                    <Counts {...changed} />
+                  </>
+                )}
               </Tab>
             ))}
             {file !== null && (

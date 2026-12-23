@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 
 import type { ListedIssue } from "../../main/trackers";
 import type { IconName } from "../design/Icon";
+import { ChangesPanel } from "../changes/ChangesPanel";
 import { ChatPanel } from "../chat/ChatPanel";
 import { IssuesPanel } from "../issues/IssuesPanel";
 import { MemoryView } from "../memory/MemoryView";
@@ -58,6 +59,7 @@ export const TOOLS: Record<ToolId, (opened: Opened, actions: ViewActions) => Rea
 export const TABS: Record<Exclude<TabId, "file">, { title: string; body: ReactNode }> = {
   chat: { title: "Chat", body: <ChatPanel /> },
   team: { title: "Team", body: <TeamPanel /> },
+  changes: { title: "Changes", body: <ChangesPanel /> },
   terminal: { title: "Terminal", body: <TerminalPanel /> },
   preview: { title: "Preview", body: <PreviewPanel /> },
   plan: { title: "Plan review", body: <PlanPanel /> },
