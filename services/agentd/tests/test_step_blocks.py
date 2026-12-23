@@ -408,6 +408,88 @@ def test_a_check_that_died_is_started_again_by_the_sweep(
     assert checks == [current(orch, lead).id] * 2
 
 
+def committed(repo: Path, name: str, text: str) -> None:
+    (repo / name).parent.mkdir(parents=True, exist_ok=True)
+    (repo / name).write_text(text)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", name)
+
+
+def test_checks_pass_runs_the_checks_the_default_branch_names(
+    orch: Orchestrator, project: str, checks: list[int], repo: Path
+) -> None:
+    committed(repo, ".agents/config.yaml", "checks: ['true', test -f fixed]\n")
+    lead = at_review(orch, project, looped("checks_pass"))
+    review(orch, lead, "approved")
+    step_check.main(current(orch, lead).id)
+
+    assert current(orch, lead).step == "build"
+    assert "`test -f fixed` failed (exit 1), its output is in" in brief(orch, lead)
+
+    (repo / "fixed").touch()
+    end_turn(orch)
+    review(orch, lead, "approved")
+    step_check.main(checks[-1])
+    assert current(orch, lead).step == "wrap"
+
+
+def test_checks_pass_without_checks_fails(
+    orch: Orchestrator, project: str, checks: list[int]
+) -> None:
+    lead = at_review(orch, project, looped("checks_pass"))
+    review(orch, lead, "approved")
+    step_check.main(current(orch, lead).id)
+
+    assert current(orch, lead).step == "build"
+    assert "`checks_pass` could not be checked: the project names no checks" in brief(orch, lead)
+
+
+@pytest.fixture
+def tree(orch: Orchestrator, repo: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The chat's worktree, on a branch of its own from `main`."""
+    path = repo.parent / "chat-tree"
+    git(repo, "worktree", "add", "-q", "-b", "orch/chat", str(path), "main")
+    host = Agent(
+        id="host", name="host", role="worker", provider="fake", project="demo", cwd=str(path)
+    )
+    monkeypatch.setattr(steps.step_parallel, "chat_tree", lambda store, lead: host)
+    return path
+
+
+def test_a_rule_on_the_diff_judges_a_loop(
+    orch: Orchestrator, project: str, checks: list[int], tree: Path
+) -> None:
+    lead = at_review(orch, project, looped([APPROVED, {"max_changed_lines": 2}]))
+    (tree / "big.txt").write_text("1\n2\n3\n")
+    review(orch, lead, "approved")
+    step_check.main(current(orch, lead).id)
+
+    assert current(orch, lead).step == "build"
+    assert "3 lines changed against `main`, more than 2" in brief(orch, lead)
+
+    (tree / "big.txt").write_text("1\n")
+    end_turn(orch)
+    review(orch, lead, "approved")
+    step_check.main(checks[-1])
+    assert current(orch, lead).step == "wrap"
+
+
+@pytest.mark.parametrize(("where", "then"), [("src/a.py", "end"), ("docs/a.md", "docs")])
+def test_a_branch_takes_a_rule_on_the_diff(
+    orch: Orchestrator, project: str, tree: Path, where: str, then: str
+) -> None:
+    route = {"cases": [{"when": {"allowed_paths": ["src/**"]}, "go_to": "end"}]}
+    data = flow("routed", BUILD, {"id": "route", "branch": route}, agent("docs"), team=SHARED)
+    lead = start(orch, project, data)
+    committed(tree, where, "x\n")
+    end_turn(orch)
+
+    if then == "end":
+        assert run_of(orch, lead).status == step_runs.DONE
+    else:
+        assert current(orch, lead).step == "docs"
+
+
 def test_a_command_past_its_time_is_ended_with_what_it_started(tmp_path: Path) -> None:
     log = tmp_path / "out" / "check.log"
     assert step_check.run_command("sleep 60 & echo $!; wait", str(tmp_path), log, 0.5) is None
@@ -702,8 +784,17 @@ def test_two_steps_that_end_at_once_join_once_and_their_loop_is_still_checked(
     [
         (flow("bad", {"id": "ok", "gate": {"ask": "Go?"}}, BUILD), "starts with 'ok'"),
         ({**fanned(), "team": {}}, r"needs `team: \{worktrees: shared\}`: parallel steps"),
-        ({**looped({"command": "true"}), "team": {}}, "a loop's command runs in the chat's one"),
-        (looped("checks_pass"), "a rule other than a command .* cannot run yet"),
+        ({**looped("checks_pass"), "team": {}}, "its rules are checked in the chat's one"),
+        (
+            flow(
+                "bad",
+                BUILD,
+                {"id": "route", "branch": {"cases": [{"when": "checks_pass", "go_to": "end"}]}},
+                agent("docs"),
+                team=SHARED,
+            ),
+            "a command or checks_pass in a branch .* cannot run yet",
+        ),
         (
             flow(
                 "bad",
@@ -734,3 +825,12 @@ def test_parallel_steps_need_git() -> None:
     workflow = steps.workflows.from_data(fanned())
     assert steps.unsupported(workflow) is None
     assert "this folder has none" in (steps.unsupported(workflow, with_git=False) or "")
+
+
+def test_rules_on_the_diff_need_git() -> None:
+    workflow = steps.workflows.from_data(looped([APPROVED, "no_new_dependencies"]))
+    assert steps.unsupported(workflow) is None
+    why = steps.unsupported(workflow, with_git=False) or ""
+    assert "has rules on the diff (step 'review'), which need Git" in why
+    commands = steps.workflows.from_data(looped([APPROVED, "checks_pass"]))
+    assert steps.unsupported(commands, with_git=False) is None
