@@ -9,6 +9,7 @@ import { flushSync } from "react-dom";
 
 import type { Folder } from "../../main/folders";
 import type { PreviewTab } from "../../main/previews";
+import type { ListedIssue } from "../../main/trackers";
 import { ChatList } from "../chats/ChatList";
 import { NewChat } from "../chats/NewChat";
 import { closeNewChat, openNewChat, useNewChat } from "../chats/newChatStore";
@@ -19,7 +20,7 @@ import { Menu } from "../design/Menu";
 import { Tab, Tabs } from "../design/Tabs";
 import { Beside, targetTitle } from "../palette/Beside";
 import { FileView } from "../palette/FileView";
-import { isNewChatKey, isPaletteKey } from "../palette/keys";
+import { isNewChatKey, isPaletteKey, isSettingsKey } from "../palette/keys";
 import { Palette } from "../palette/Palette";
 import type { Item, Target } from "../palette/search";
 import { chatPlan } from "../plan/selection";
@@ -46,7 +47,7 @@ import { RevealContext } from "./reveal";
 import { Splitter } from "./Splitter";
 import { TopBar } from "./TopBar";
 import { useSavedLayout } from "./useSavedLayout";
-import { TABS, TOOLS, VIEWS, type Opened, type ToolId } from "./views";
+import { TABS, TOOLS, VIEWS, type Opened, type ToolId, type ViewActions } from "./views";
 
 /** Views that stay as they were left, filters and unsaved edits included, once opened. */
 const KEPT: readonly ToolId[] = ["issues", "memory", "workflows", "usage"];
@@ -71,11 +72,12 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
   const tabs = TAB_IDS.filter(
     (id) => applies.includes(id) || (id !== "file" && layout?.added.includes(id)),
   );
-  const newChat = () => {
-    openNewChat();
+  const newChat = (issue: ListedIssue | null = null, workflow: string | null = null) => {
+    openNewChat(issue, workflow);
     update((current) => showView(current, "chats"));
   };
-  useNewChatKey(newChat);
+  useNewChatKey(() => newChat());
+  useSettingsKey(() => setSettings((open) => open ?? SECTION_TITLES[0]));
 
   function openTarget(target: Target) {
     switch (target.kind) {
@@ -102,7 +104,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
     action: { kind: "command", run },
   });
   const commands = (): Item[] => [
-    ...(running && state !== null ? [command("New chat…", "add", newChat)] : []),
+    ...(running && state !== null ? [command("New chat…", "add", () => newChat())] : []),
     ...VIEW_IDS.map((id) =>
       command(`Go to ${VIEWS[id].title}`, VIEWS[id].icon, () =>
         update((current) => showView(current, id)),
@@ -141,7 +143,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
                     className="leftbar-end"
                     icon="settings"
                     label="Settings"
-                    onClick={() => setSettings("Appearance")}
+                    onClick={() => setSettings(SECTION_TITLES[0])}
                   />
                 </nav>
                 {layout.view === "chats" && (
@@ -158,7 +160,12 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
                     onResize={(px) => update((current) => resize(current, px))}
                   />
                 )}
-                <Tools layout={layout} state={state} opened={opened} />
+                <Tools
+                  layout={layout}
+                  state={state}
+                  opened={opened}
+                  actions={{ startChat: newChat, openSettings: setSettings }}
+                />
                 {beside !== null && (
                   <Beside
                     key={`${beside.kind}:${beside.kind === "chat" ? beside.id : targetTitle(beside)}`}
@@ -170,7 +177,16 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
             )}
             {statusBar}
             {settings !== null && (
-              <SettingsDialog section={settings} onClose={() => setSettings(null)} />
+              <SettingsDialog
+                section={settings}
+                actions={{
+                  openWorkflows: () => {
+                    setSettings(null);
+                    update((current) => showView(current, "workflows"));
+                  },
+                }}
+                onClose={() => setSettings(null)}
+              />
             )}
             {palette && layout !== null && (
               <Palette
@@ -204,6 +220,27 @@ function useNewChatKey(open: () => void) {
     };
     window.addEventListener("keydown", fromKey);
     const stopMenu = window.openfleet.folder.onNewChat(open);
+    return () => {
+      window.removeEventListener("keydown", fromKey);
+      stopMenu();
+    };
+  });
+}
+
+/** ⌘, opens Settings, whether the page hears it or the menu does. Not over another dialog,
+ *  which may hold something half written; over Settings, it stays as it is. */
+function useSettingsKey(open: () => void) {
+  useEffect(() => {
+    const openUnlessCovered = () => {
+      if (document.querySelector('[aria-modal="true"]') === null) open();
+    };
+    const fromKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || !isSettingsKey(event)) return;
+      event.preventDefault();
+      openUnlessCovered();
+    };
+    window.addEventListener("keydown", fromKey);
+    const stopMenu = window.openfleet.folder.onSettings(openUnlessCovered);
     return () => {
       window.removeEventListener("keydown", fromKey);
       stopMenu();
@@ -371,10 +408,12 @@ function Tools({
   layout,
   state,
   opened,
+  actions,
 }: {
   layout: Layout;
   state: LiveState | null;
   opened: Opened;
+  actions: ViewActions;
 }) {
   const [kept, setKept] = useState<readonly ToolId[]>([]);
   const view = layout.view === "chats" ? null : layout.view;
@@ -392,7 +431,7 @@ function Tools({
           {id === "source" && withoutGit(state) ? (
             <p className="placeholder">This folder has no Git, so it has no branches to show.</p>
           ) : (
-            TOOLS[id](opened)
+            TOOLS[id](opened, actions)
           )}
         </div>
       </main>

@@ -118,7 +118,7 @@ beforeEach(() => {
   });
   link = vi.fn(async () => null);
   reveal = vi.fn();
-  tracked = { sources: [], issues: [], links: [], problem: null };
+  tracked = { sources: [], issues: [], links: [], problem: null, columns: [], moves: [] };
   openNewChat();
 });
 
@@ -229,6 +229,8 @@ describe("NewChat", () => {
     tracked = {
       sources: [],
       problem: null,
+      columns: [],
+      moves: [],
       issues: [
         issue("3"),
         issue("12", { title: "Team logos in the score row", labels: ["feature"] }),
@@ -270,8 +272,39 @@ describe("NewChat", () => {
     const { user } = setup();
     await user.click(await screen.findByRole("button", { name: /Issue 12/ }));
     await user.click(screen.getByRole("button", { name: "Remove #12" }));
-    expect(newChatShown()).toEqual({ issue: null });
+    expect(newChatShown()).toEqual({ issue: null, workflow: null });
     expect(send().disabled).toBe(true);
+  });
+
+  it("picks the workflow an issue asks for when the folder has it, once", async () => {
+    call.mockImplementation(async (method: string, path: string) => {
+      if (method === "POST" && path === CHATS) return { chat: { id: "fix-login-3f2a" } };
+      if (path.startsWith("/api/workflows")) {
+        return { workflows: [...WORKFLOWS, { ...WORKFLOWS[0], name: "debug" }] };
+      }
+      return null;
+    });
+    openNewChat(issue("12"), "debug");
+    const { user } = setup();
+    expect(await screen.findByRole("button", { name: "Workflow: debug" })).toBeTruthy();
+    await user.click(send());
+    await waitFor(() => expect(posted()).toHaveLength(1));
+    expect(posted()[0][2]).toMatchObject({ workflow: "debug" });
+
+    // Your own pick stays.
+    await user.click(screen.getByRole("button", { name: "Workflow: debug" }));
+    await user.click(screen.getByRole("menuitemcheckbox", { name: /^solo/ }));
+    expect(screen.getByRole("button", { name: "Workflow: solo" })).toBeTruthy();
+  });
+
+  it("stays on Auto when the folder has no such workflow", async () => {
+    openNewChat(issue("12"), "debug");
+    const { user } = setup();
+    expect(await screen.findByRole("list", { name: "Attachments" })).toBeTruthy();
+    await user.click(send());
+    await waitFor(() => expect(posted()).toHaveLength(1));
+    expect(posted()[0][2]).not.toHaveProperty("workflow");
+    expect(screen.getByRole("button", { name: "Workflow: Auto" })).toBeTruthy();
   });
 
   it("keeps the message when the service refuses it, and says why", async () => {

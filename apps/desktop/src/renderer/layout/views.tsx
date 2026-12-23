@@ -4,19 +4,21 @@
 
 import type { ReactNode } from "react";
 
+import type { ListedIssue } from "../../main/trackers";
 import type { IconName } from "../design/Icon";
 import { ChatPanel } from "../chat/ChatPanel";
 import { IssuesPanel } from "../issues/IssuesPanel";
-import { LedgerPanel } from "../ledger/LedgerPanel";
-import { MemoryPanel } from "../memory/MemoryPanel";
+import { MemoryView } from "../memory/MemoryView";
 import { PlanPanel } from "../plan/PlanPanel";
 import { PullPanel } from "../pr/PullPanel";
 import { PreviewPanel } from "../preview/PreviewPanel";
 import { SourcePanel } from "../source/SourcePanel";
 import { TeamPanel } from "../team/TeamPanel";
 import { TerminalPanel } from "../terminal/TerminalPanel";
+import { UsageView } from "../usage/UsageView";
 import { WorkflowsPanel } from "../workflows/WorkflowsPanel";
 import type { Target } from "../palette/search";
+import type { SectionTitle } from "../settings/SettingsDialog";
 import type { TabId, ViewId } from "./model";
 
 /** The views but Chats, which has the sidebar and the tabs instead of a body. */
@@ -37,12 +39,20 @@ export interface Opened {
   memory?: Extract<Target, { kind: "memory" }>;
 }
 
-export const TOOLS: Record<ToolId, (opened: Opened) => ReactNode> = {
+/** What a view may ask of the window. */
+export interface ViewActions {
+  /** Opens New chat in the Chats view, from the issue. */
+  startChat(issue: ListedIssue, workflow: string | null): void;
+  /** Opens Settings at a section. */
+  openSettings(section: SectionTitle): void;
+}
+
+export const TOOLS: Record<ToolId, (opened: Opened, actions: ViewActions) => ReactNode> = {
   source: () => <SourcePanel />,
-  issues: () => <IssuesPanel />,
-  memory: ({ memory }) => <MemoryPanel show={memory} />,
+  issues: (_opened, { startChat }) => <IssuesPanel onStartChat={startChat} />,
+  memory: ({ memory }) => <MemoryView show={memory} />,
   workflows: ({ workflow }) => <WorkflowsPanel show={workflow} />,
-  usage: () => <LedgerPanel />,
+  usage: (_opened, { openSettings }) => <UsageView onOpenSettings={openSettings} />,
 };
 
 export const TABS: Record<Exclude<TabId, "file">, { title: string; body: ReactNode }> = {

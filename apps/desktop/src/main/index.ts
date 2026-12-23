@@ -926,9 +926,9 @@ async function main(): Promise<void> {
     }
   };
 
-  // The page hears ⌘K and ⌘N itself while it has the keyboard; from the menu they also work
-  // while a preview's page has it.
-  const toPage = (channel: "folder:palette" | "folder:newChat") => () => {
+  // The page hears ⌘K, ⌘N and ⌘, itself while it has the keyboard; from the menu they also
+  // work while a preview's page has it.
+  const toPage = (channel: "folder:palette" | "folder:newChat" | "folder:settings") => () => {
     const window = frontWindow();
     if (window === null || window.isDestroyed()) return;
     window.webContents.focus();
@@ -977,10 +977,19 @@ async function main(): Promise<void> {
     await messageBox(frontWindow(), { type: "info", message, buttons: ["OK"] });
   };
   const mac = process.platform === "darwin";
+  // In the app menu on a Mac, in File elsewhere.
+  const settingsItem: MenuItemConstructorOptions = {
+    id: "settings",
+    label: "Settings…",
+    accelerator: "CmdOrCtrl+,",
+    click: toPage("folder:settings"),
+  };
   const appMenu: MenuItemConstructorOptions = {
     role: "appMenu",
     submenu: [
       { role: "about" },
+      { type: "separator" },
+      settingsItem,
       { label: "Check for Updates…", click: () => void checkFromMenu() },
       ...(bundle
         ? [{ label: "Install Command Line Tool…", click: () => void installCli(bundle.cli) }]
@@ -1013,6 +1022,7 @@ async function main(): Promise<void> {
             accelerator: "CmdOrCtrl+O",
             click: () => void openFromMenu(),
           },
+          ...(mac ? [] : [{ type: "separator" as const }, settingsItem]),
           { type: "separator" },
           { role: mac ? "close" : "quit" },
         ],

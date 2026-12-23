@@ -15,13 +15,52 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
   their checks and the comments waiting for you, beside the branch graph. Pull only
   fast-forwards ([apps/desktop](apps/desktop/README.md#source-control)).
 
+- The desktop app's Chats sidebar has **Search chats**: it finds any chat of the folder by its
+  title or its record, archived and snoozed ones too, whatever program ran it. A result opens the
+  chat, and a message continues it, from a summary when the program's session is gone
+  ([apps/desktop](apps/desktop/README.md#history)).
+
+- The desktop app's Usage view shows this week's or this month's spend, with each day's spend
+  stacked by model, the weekly limit and what needs a look, and every chat's and every model's
+  spend. This replaces the Token ledger panel; the limit is set in Settings
+  ([apps/desktop](apps/desktop/README.md#the-usage-view)).
+
+- Settings in the desktop app opens with ⌘, (Ctrl+, elsewhere) and from the app menu, and has
+  the sections of the reviewed design that hold something today: Appearance, Agents and
+  models, Skills, Workflows, and Usage and limits, where the weekly limit is set. Each says
+  whether it holds your settings or the folder's
+  ([apps/desktop](apps/desktop/README.md#settings)).
+
+- The desktop app's Memory view shows the folder's memory only, sorted into kinds with their
+  counts: Learned from you, then the entry types. The entry picked shows beside the list, with
+  why it was saved and whom it applies to, and **Edit**, **Still valid** and **Forget**. Memory
+  cards from your corrections wait under **Waiting for your OK**, to keep for this project or
+  all of them. This replaces the Memory panel's project picker and filters
+  ([apps/desktop](apps/desktop/README.md#the-memory-view)).
+
+- The desktop app's Issues view has a **Board**: your columns side by side, with every source's
+  issues as cards that show their source, key, title, sub-issue progress and the agent working on
+  each. Drag a card, or pick its column, to change its status. A card an agent moves slides to its
+  new column with a short highlight (only a fade with Reduce Motion), and the sidebar's **Live**
+  list says who moved what. **Columns and statuses…** names, orders, adds and removes the columns
+  and places each status of GitHub and Linear in one
+  ([apps/desktop](apps/desktop/README.md#the-board)).
+
+- The desktop app's Issues view lists the folder's issues from GitHub, Linear and its own
+  `.agents/issues/` in one list, each marked with its source: Open, With a chat or Closed, and a
+  tick per source. An issue's detail has **Start a chat for this issue**, which opens New chat
+  with the issue attached (on the Debug workflow for a bug), and **Open chat** once it has one.
+  **Connect Linear…** turns Linear on with a team and an API key. This replaces the Issues
+  panel's single source and its Assign to agent
+  ([apps/desktop](apps/desktop/README.md#the-issues-view)).
+
 - The desktop app's Inbox, in the top bar, opens the chat of each card: **Open chat** goes to
   the chat at its question, and a plan's card to its Plan tab. Chats whose agents finished (In
   review) wait there too, with their result one click away, and the top bar's count adds them.
 
 - New chat in the desktop app picks the program, model and effort the chat runs on. Each
-  starts as the folder's, and only programs installed and signed in are offered. Settings has a
-  **Folder** section for the folder's program, and its chats' model and effort
+  starts as the folder's, and only programs installed and signed in are offered. Settings has an
+  **Agents and models** section for the folder's program, and its chats' model and effort
   ([apps/desktop](apps/desktop/README.md#new-chat)).
 
 - The desktop app's Terminal, Preview, Plan review and Pull request tabs are the open chat's:

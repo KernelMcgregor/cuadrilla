@@ -38,6 +38,9 @@ describe("allowed", () => {
     expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/checklists")).toBe(true);
     expect(allowed("GET", "/api/projects/my-app/chats?archived=1")).toBe(true);
     expect(allowed("GET", "/api/projects/my-app/chats?snoozed=1")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/chats/search?q=login%20token")).toBe(true);
+    const asked = encodeURIComponent("it's (a/b)?");
+    expect(allowed("GET", `/api/projects/my-app/chats/search?q=${asked}`)).toBe(true);
     expect(allowed("POST", "/api/projects/my-app/chats")).toBe(true);
     expect(allowed("POST", "/api/projects/my%20app/provider")).toBe(true);
     expect(allowed("POST", "/api/settings")).toBe(true);
@@ -50,6 +53,9 @@ describe("allowed", () => {
 
   it("refuses every other method, route or shape", () => {
     expect(allowed("POST", "/api/state")).toBe(false);
+    expect(allowed("POST", "/api/projects/my-app/chats/search?q=login")).toBe(false);
+    expect(allowed("GET", "/api/projects/my-app/chats/search")).toBe(false);
+    expect(allowed("GET", "/api/projects/my-app/chats/search?q=a&archived=1")).toBe(false);
     expect(allowed("GET", "/api/agents")).toBe(false);
     expect(allowed("POST", "/api/ledger")).toBe(false);
     expect(allowed("GET", "/api/ledger/limit")).toBe(false);
@@ -79,13 +85,12 @@ describe("allowed", () => {
     expect(allowed("POST", "/api/settings?project=my-app")).toBe(false);
     expect(allowed("POST", "/api/teams/fix-login-3f2a/messages")).toBe(false);
     expect(allowed("GET", "/api/teams/fix-login-3f2a/messages?x=1")).toBe(false);
-    // The chat list's actions and a start only: no undo or apply, and no search of the chats.
+    // The chat list's actions, its search and a start only: no undo or apply.
     expect(allowed("POST", "/api/projects/my-app/chats?x=1")).toBe(false);
     expect(allowed("POST", "/api/projects/my-app/chats/fix-login-3f2a/undo")).toBe(false);
     expect(allowed("POST", "/api/projects/my-app/chats/fix-login-3f2a/apply")).toBe(false);
     expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/delete")).toBe(false);
     expect(allowed("GET", "/api/projects/my-app/chats?archived=1&x=1")).toBe(false);
-    expect(allowed("GET", "/api/projects/my-app/chats/search?q=x")).toBe(false);
     expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/record?limit=1000")).toBe(false);
     expect(allowed("GET", "/api/projects/a/b/chats")).toBe(false);
     expect(allowed("GET", "/api/projects/../chats")).toBe(false);

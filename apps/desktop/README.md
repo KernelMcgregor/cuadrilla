@@ -43,7 +43,7 @@ Electron's main process supervises the service (`src/main/service.ts`):
 | `ORCH_HOME` | `~/.orchestrator` (packaged app only) | The service's home, passed to a service the app starts |
 | `OPENFLEET_SERVICE_PORT` | `8787` (packaged app only) | The service's port on 127.0.0.1 |
 | `OPENFLEET_GITLAB_BOTS` | none | GitLab usernames, comma-separated, whose comments are a bot's ([Pull request panel](#the-pull-request-panel)) |
-| `LINEAR_API_KEY` | none | A Linear personal API key, for a project whose issues come from a Linear team ([Issues from Linear](#issues-from-linear)) |
+| `LINEAR_API_KEY` | none | A Linear personal API key, used when the app keeps none ([Issue trackers](#issue-trackers)) |
 | `OPENFLEET_UPDATE_CHECK` | on (packaged app only) | `off`: no check for a newer release at launch ([Updates](#updates)) |
 
 The UI gets the service's status from the main process over Electron's IPC (`src/preload`).
@@ -59,7 +59,7 @@ refuses a POST whose `Origin` isn't its own address.
   an agent's `stop`, `compact`, `archive`, `model` and a merged task's `cleanup`, its session
   (`GET /api/agents/<id>/events`), a message to it (`messages` and `inbox`), its changed files,
   file list and one file's patch for attachments (`code/changes`, `code/tree`, `code/patch`),
-  the ledger's, the memory's (`GET /api/memory`, `POST /api/memory/edit`, `validate` and `delete`), `GET /api/skills`,
+  the ledger's, the cost report by model (`GET /api/cost`), the memory's (`GET /api/memory`, `POST /api/memory/edit`, `validate` and `delete`), `GET /api/skills`,
   and the workflow editor's (`GET /api/workflows` and `/api/workflows/schema`,
   `POST /api/workflows/check` and `save`). It refuses any other route.
 - While the service runs, the main process reads its live state (`GET /api/live`). It sends
@@ -179,9 +179,9 @@ The window has fixed parts ([ADR 0013](../../docs/adr/0013-folder-window-chat-ta
   the version.
 
 The other views fill the main area with the panel that was built for them: Source control its
-own ([Source control](#source-control)), Usage the Token ledger, and Issues, Memory and
-Workflows theirs. Settings is a window over the app with three sections: Appearance,
-[Folder](#new-chat) and Skills. The later M8 issues give each view its own design.
+own ([Source control](#source-control)), and Issues, Memory, Workflows and [Usage](#the-usage-view)
+theirs. The later M8 issues give each view its own design. [Settings](#settings) is a window over
+the app.
 
 A message you have not sent and an answer half written in the Inbox stay while you look
 elsewhere (`layout/drafts.ts`), until the window closes. Issues, Memory, Workflows and Usage stay
@@ -254,6 +254,22 @@ The colours, fonts, type sizes, spacing, radii and icons live in one folder,
   refuses a colour, font, type size or radius set anywhere else, and checks that the text and
   meaning colours keep a contrast of 4.5:1 on every surface.
 
+### Settings
+
+Settings (`src/renderer/settings/`) opens from the gear at the foot of the left bar, with ⌘,
+(Ctrl+, elsewhere) or **Settings…** in the app menu (the File menu elsewhere), or a "Settings:"
+command of the palette. Its sections are on the left; each says whose settings it holds, yours
+in every window or the folder's, and everything is saved as you go.
+
+- **Appearance:** [below](#appearance).
+- **Agents and models:** the folder's program, model and effort ([New chat](#new-chat)).
+- **Skills:** the [Skills panel](#the-skills-panel).
+- **Workflows:** what a workflow is, and **Open Workflows**, which closes Settings and shows the
+  Workflows view.
+- **Usage and limits:** the weekly limit in USD, with this week's spend against it
+  (`POST /api/ledger/limit`). An empty field or **Remove** takes the limit away; anything but a
+  positive number is refused before it is sent.
+
 ### Appearance
 
 **Appearance**, in Settings, has the theme (light, dark or the system's),
@@ -293,6 +309,22 @@ on it, has what applies to the chat:
 At the foot, **Snoozed** and **Archive** open the chats that are out of the list, with how many
 they are. An archived chat can be restored, renamed or deleted; it still opens in the Chat tab.
 
+### History
+
+The field at the top, **Search chats**, finds any chat of the folder by its title or its record,
+archived and snoozed ones too, whatever program ran it
+([ADR 0014](../../docs/adr/0014-any-agent-one-history.md)). The service keeps every chat's record
+itself (`GET /api/projects/<name>/chats/search?q=`, [docs/usage.md](../../docs/usage.md)), so a
+chat stays searchable after its program's own session files are gone. While the field holds text
+the results take the list's place, the last active first: each with its dot, its title, "Archived"
+when it is, and a line around the words in its newest entry that holds them, with how many
+entries do. Escape clears the field.
+
+A click opens the chat in the Chat tab, archived or not, and the composer continues it. A message
+brings an archived chat back to the list. When its program still has the session, the turn
+resumes it; when it has not (deleted, or another program), the service starts a new session from
+a summary of the record, and the chat shows one line saying so.
+
 ## New chat
 
 **New chat** (`src/renderer/chats/NewChat.tsx`) fills the main area, as a chat app does: "What
@@ -319,14 +351,15 @@ wrote stays until you send it.
 - **Branch from** (in a Git folder): the local branch the chat's worktrees start from, the
   project's base branch first. The agents' own `orch/` branches are not offered.
 - **Issue cards** under the composer: the three open issues changed last that no chat works on
-  yet, from the folder's [issue sources](#the-issues-panel). Pick one to start from it, with or
+  yet, from the folder's [issue sources](#issue-trackers). Pick one to start from it, with or
   without words of your own. Its title and body go into the message as untrusted data, and the
-  chat is linked to the issue. Assign to agent in the Issues panel still opens its own dialog,
-  which checks the issue first.
+  chat is linked to the issue. A bug starts on the **Debug** workflow when the folder has it, as
+  from the [Issues view](#the-issues-view).
 
-**Folder**, in Settings (`settings/FolderSettings.tsx`), sets the folder's defaults: the program
-its chats run on (the project's default provider, `POST /api/projects/<name>/provider`), and
-their model and effort on that program (the project's `lead` settings for it,
+**Agents and models**, in Settings (`settings/FolderSettings.tsx`), sets the folder's
+defaults: the program its chats run on (the project's default provider,
+`POST /api/projects/<name>/provider`), and their model and effort on that program (the
+project's `lead` settings for it,
 `POST /api/settings`; the folder's other settings are kept). **Default** takes yours. Only
 programs installed and signed in are offered. A window has only its own folder's settings
 (`main/folders.ts`), and the app writes only a folder's settings, never yours
@@ -567,85 +600,57 @@ last graph stays, with the error above it. The graph is read again when the proj
 when an agent's branch or status changes, which is when commits land. Its reads take no
 optional locks (`GIT_OPTIONAL_LOCKS=0`), so they never hold up an agent's commit.
 
-## The Issues panel
+## The Issues view
 
-The Issues panel (`src/renderer/issues/`) lists a project's open issues, grouped by milestone or
-by label. An issue with several labels shows under each of them. With more than one project, a
-picker chooses which one.
+The Issues view (`src/renderer/issues/`) shows the folder's issues from every source the app
+keeps ([Issue trackers](#issue-trackers)): GitHub, Linear and the folder's own issues, as a list
+or as a [board](#the-board): **List** or **Board** at the top of its sidebar. Each row is marked
+**GitHub**, **Linear** or **Local**, with its key, status and labels, how many of its
+sub-issues are closed, and **Chat** when a chat works on it. The issue changed last comes first,
+and the list is read again whenever a tracker changes.
 
-- **Filters:**
-  - **Assigned to me:** the issues assigned to the user you are signed in as.
-  - **Agent-ready:** the issues an agent may take. Such an issue has no task yet, no `epic` or
-    `needs owner` label, and no open issue blocking it.
-  - **Not blocked:** the issues no open issue is known to block.
-- **Blockers:** an issue blocked by open issues names them. On GitHub these come from the
-  issue's dependencies. On GitLab they come from its "is blocked by" links.
-- **Task, branch and pull request:** an issue's task is the lead named `issue-<N>`. Its badge
-  shows the task's status, and a click on it shows its chat. The task's branch is
-  shown next to it, with that branch's open pull request and a dot for its checks.
+- **Show:** **Open**, **With a chat** (open or closed), or **Closed**.
+- **Sources:** a tick per source shows or hides its issues, with how many it has and why it can't
+  be read when it can't. **Read the issues again** asks every source now.
+- **Connect Linear…** (while Linear is off): the team's key (the `ENG` of `ENG-123`) and a
+  personal API key turn Linear on for the folder. A key already kept needn't be given again.
 
-The issues come from the host and sign-in that the Graph panel uses (`src/main/issues.ts`), or
-from a Linear team ([Issues from Linear](#issues-from-linear)). Up to 100 open issues are read,
-at most once a minute per project. They are read again when the project or its issue source
-changes, or when an agent's branch or status changes. Listing the issues never reads their
-bodies.
+Picking an issue shows its detail: its source, state, status, milestone and assignees, its labels
+and its description, as text.
 
-### Issues from Linear
+- **Start a chat for this issue** opens [New chat](#new-chat) with the issue attached. A bug (a
+  label `bug`, or `bug` after a prefix such as `type: `) starts on the **Debug** workflow when the folder has it; the program,
+  model and workflow can be changed there before you send. The chat is linked to the issue.
+- **Open chat** opens the chat last linked to it, when it has one.
+- **Column** moves it on the board, as dragging its card does.
 
-A project can take its issues from a Linear team instead of its repo's host. Linear is only
-read: Assign to agent writes nothing there (ADR 0003).
+### The board
 
-1. **Create a personal API key** in Linear's settings, under Security & access.
-2. **Set `LINEAR_API_KEY`** in the environment the app starts from. The app reads it from its
-   own environment, so an app started from the Dock or Finder needs it set for the whole login
-   session (on macOS, `launchctl setenv LINEAR_API_KEY <key>`, then start the app again).
-3. **Pick the team** in the Issues panel: set **Issues from** to **Linear**, enter the team's
-   key (the `ENG` of `ENG-123`) and click **Use team**. The choice is kept per repo, under the
-   service's home in `desktop/issue-sources/`. **Repo host** switches back.
+The board (`BoardView.tsx`) shows your columns side by side, each with the cards whose status is
+placed in it, and **Unmapped** first while a status has no column yet. A card shows its source,
+its key, its title, how many of its sub-issues are closed, and the chat's lead working on it with
+its state. The source ticks apply; Show doesn't, since the columns say where each issue is.
 
-With a Linear team:
-
-- The issues go by their identifiers, such as `ENG-123`. An issue's task is the lead named
-  `issue-ENG-123`, and its pull request is still the one on the repo's host from the task's
-  branch.
-- **Assigned to me** means assigned to the key's user. Milestones are the issues' project
-  milestones, and blockers are the open issues with a "blocks" relation to them.
-- **Assign to agent** checks the same rules. When the task starts, the issue gets no label and
-  no comment, and the lead's task says so.
-
-### Assign to agent
-
-An issue with no task has an **Assign to agent** button.
-
-1. **The issue is read again.** New task then opens in the issue's project with these fields:
-   - **Base branch:** the project's own.
-   - **Workflow:** Project default.
-   - **Task:** names the issue and tells the lead to follow the repo's rules for issues (its
-     `work-an-issue` skill, when it has one). The issue's title and body follow inside an
-     `<untrusted-data source="issue #N">` block (spec principle 11). The body can't close that
-     block early, and an issue URL that could carry Markdown is left out.
-
-   You can edit any of these fields before you start.
-2. **Start reads the issue once more and checks the repo's rules** (`src/main/assign.ts`). It
-   refuses, and says why, if the issue:
-   - is an `epic`;
-   - has `needs owner`;
-   - is blocked by an open issue;
-   - or if its blockers can't be read.
-
-   An issue the dialog already knows is refused can't be started at all.
-3. **Otherwise the task starts.** Its lead is named `issue-<N>`. On the repo's host, the issue
-   gets the label `status: agent working` and a comment that names the task and its branch, and
-   the lead posts its own plan on the issue. If the label or the comment fails, the task keeps
-   running and the panel says what failed. A Linear issue gets neither.
+- **Moving a card:** drag it to a column, or pick the column in the issue's detail. The issue
+  takes the status placed in that column: a local issue's is the column itself, another source's
+  is the first of its statuses there. A column with no status of that source refuses the card
+  and says so. Nothing can be dropped on Unmapped.
+- **Live moves:** a card whose column changed since the last read (a lead's `set_issue_status`,
+  your move, or a change on GitHub or Linear) slides to its place with a short highlight. With
+  Reduce Motion on, it only fades in.
+- **Live**, in the sidebar: the last 30 cards moved in the app, by an agent or by you, the newest
+  first, with who moved which card to which column and when. It lasts while the app runs.
+- **Columns and statuses…:** name, order, add and remove the columns, and place each status of
+  GitHub and Linear in a column, or leave it Unmapped. A renamed column keeps its statuses and
+  takes its local issues along; a removed one's statuses become Unmapped. Nothing is saved
+  until **Save**.
 
 ## Issue trackers
 
-Beside the Issues panel's own reading above, the app keeps every tracker of an open folder in
-step (`src/main/trackers.ts`, ADR 0015), for the coming Issues view
-([#368](https://github.com/KernelMcgregor/cuadrilla/issues/368)) and board
-([#406](https://github.com/KernelMcgregor/cuadrilla/issues/406)). No screen shows them yet: the
-renderer reaches them through `window.openfleet.issues`.
+The app keeps every tracker of an open folder in step (`src/main/trackers.ts`, ADR 0015), for
+the [Issues view](#the-issues-view) and its [board](#the-board), and New chat's issue cards. The
+renderer reaches them
+through `window.openfleet.issues`.
 
 - **GitHub:** the repo's issues when `origin` is on github.com, with your `gh` sign-in. An issue's
   status is open or closed, or its value of a single-select field of a linked GitHub Project. A
@@ -691,7 +696,9 @@ A status with no column is Unmapped: each source's state lists them in `unmapped
 time a source is read with nothing placed for its scope, its statuses go in the columns of the
 same name, whatever their case; the rest, and every status that appears later, stay Unmapped
 until you place them. A local issue's statuses are the columns themselves. A local `T-3` wins
-over a Linear team whose key is `T`.
+over a Linear team whose key is `T`. The state gives each issue its `column` (null: Unmapped),
+the `columns` in their order and the Live list's `moves`; `moveTo` sets the status a column
+holds.
 
 ## The Pull request panel
 
@@ -824,24 +831,28 @@ finds its project and branch in the live state. Host text is shown as text, and 
 error text never reaches the panel. The pull request is read again when the selection changes,
 when an agent of the project changes status, and on **Refresh**.
 
-## The Token ledger panel
+## The Usage view
 
-The Token ledger panel (`src/renderer/ledger/`), in the Usage view, shows the recorded spend, as the service's
-`GET /api/ledger` builds it (`core/ledger.py`). It reads it when the panel opens and again
-after the live state changes, at most every 10 seconds.
+The Usage view (`src/renderer/usage/`) shows the recorded spend: the service's ledger
+(`GET /api/ledger`, `core/ledger.py`) for the week, its limit, the chats and the flags, and its
+cost report by model (`GET /api/cost?by=model`, `core/costs.py`) for the spend per day. It reads
+them when it opens, when the service starts, and after the live state changes, at most every
+10 seconds. Plans that don't bill per token are shown at API prices, as each program reports
+them; Codex reports no cost, so its turns count as turns without one.
 
-- **This week:** what the turns since Monday (local time) reported, against the weekly limit
-  you enter in USD. No provider reports its plan's limit, so you enter it here; it is kept as
-  the global setting `weekly_limit_usd`. Codex reports no cost, so its turns don't count.
-- **Flags:** a lead whose context grew in each of its last three turns and is at half the size
-  where it would be compacted (half its context window when compaction is off).
-- **By task, by agent, by day:** turns, input, output, cache read and cache write tokens, and
-  cost. A task is an agent at the top of its project's tree with every agent under it,
-  archived ones too; deleted agents have one row per project. "n/a" means no turn reported a
-  cost, and `*` marks turns without one. The days are the last 14.
+- **This week** (from Monday, local time) and **This month:** what was spent, the turns and the
+  tokens; the spend of each day as a bar stacked by model, the three models that cost most and
+  Other for the rest, each day's figures in its tooltip; and the same spend by model as a table.
+  This week also has the weekly limit, how much of it is used, **Set a limit** or **Change the
+  limit** (which open [Settings, Usage and limits](#settings)), and the flags: a lead whose
+  context keeps growing towards compaction, a task over its estimate.
+- **By chat:** every chat's recorded spend, the costliest first, with its agents, turns, tokens
+  and cost. A chat is an agent at the top of its project's tree with every agent under it;
+  deleted agents have one row per project.
+- **By model:** every model's recorded spend.
 
-The figures are the recorded usage the cost report counts (`docs/usage.md`, "Cost and
-budgets").
+"n/a" means no turn reported a cost, and `*` marks turns without one. Spend is shown here, not
+in the status bar (ADR 0015).
 
 ## The Inbox
 
@@ -885,24 +896,33 @@ as Markdown, line by line, under its heading.
 A closed review is read only. When the agent has submitted a newer plan, **Open the newer
 plan** shows it.
 
-## The Memory panel
+## The Memory view
 
-The Memory panel (`src/renderer/memory/`) shows what the agents remember, as the service's
-`GET /api/memory` lists it (`core/memories.py`): the user memory, and with a project picked, its
-project and private memory too. Each entry is a card with its type, scope, body, the words it
-came from, and when it was last validated.
+The Memory view (`src/renderer/memory/`) shows what agents remember in the window's folder, as
+the service's `GET /api/memory` lists it for the folder's project (`core/memories.py`): its
+project, learned and private memory, and your user memory, which applies to all your projects.
+The sidebar says whose memory it is, and ends with a line on where it lives.
 
-- **Filters:** project, scope (project and private need a project), type, and text in the
-  title, body or source. **Show inactive** adds superseded and expired entries.
-- **Flags:** *Stale* marks an entry not validated for 90 days; *Conflict* one whose title
-  clashes with another entry's but whose body differs.
-- **Edit** changes the title, type, body, paths and expiry date in the card; an empty paths or
-  expiry clears it. The service refuses what it would refuse from an agent, such as text that
-  looks like a secret, and the card says why. **Still valid** sets its validation date to
-  today. **Delete** asks first, and is for good.
+- **Search memory** keeps the entries with every word in their title, body or source.
+- **Kinds:** **Everything**, **Learned from you** (kept from your corrections, ADR 0017), then the
+  entry types (**Decisions**, **Preferences**, **Feedback**, **Facts**), each with its count.
+- **Waiting for your OK** holds the memory cards of the folder's project: a correction you gave
+  twice, or an answer an agent offers to remember. Each card shows what it would remember and
+  why; **This project**, **All projects** or **Don't remember** answers it, as in the Inbox.
 
-The panel reads the listing when it opens, when a filter changes, after each change, and on
-**Refresh**.
+Picking an entry shows it beside the list: the file it is kept in, its body, **Why it was
+saved** (your own words, one per correction, for a learned entry), where it came from and when,
+and whom it **applies to**. *Stale* marks an entry not validated for 90 days, *Conflict* one whose
+title clashes with another entry's but whose body differs.
+
+- **Edit** changes the title, type, body, paths and expiry date; an empty paths or expiry clears
+  it. The service refuses what it would refuse from an agent, such as text that looks like a
+  secret, and the form says why.
+- **Still valid** (a stale entry) sets its validation date to today.
+- **Forget** asks first, and is for good.
+
+The view reads the listing when it opens, when the service starts, when the cards waiting
+change, and after each change. The command palette opens an entry here, or beside the main area.
 
 ## The Skills panel
 
@@ -1050,6 +1070,10 @@ test suite's fake CLI (`services/agentd/tests/fakecli`), so no real Claude runs.
 registers a temporary repo, starts a task with a worktree of its own, and watches the lead go from
 running to done in the tree. Then it renames the chat, marks it done, archives it and restores it.
 
+`e2e/history.spec.ts` archives a chat of the same fake CLI, finds it with **Search chats** by a
+word of its record, opens it and sends a follow-up. The fake CLI has lost the session
+(`FAKE_LOST_SESSION=1`), so the turn goes on from a summary, and the chat is back in the list.
+
 `e2e/appearance.spec.ts` picks a theme, an accent and a text size, and checks that they are
 still there after a reload.
 
@@ -1069,13 +1093,14 @@ from (`src/main/recordedForge.ts`). The fake CLI's lead spawns a worker that own
 test opens the lead's pull request, sends one review thread and then all unresolved ones, and
 reads in the fake CLI's log that the lead got them with the owner named.
 
-`e2e/issues.spec.ts` uses the same recorded responses (scenario `issues`):
-1. It groups and filters a project's issues.
-2. It checks that an issue needing its owner can't be started.
-3. It assigns another issue to an agent: the label and the comment have recordings, and a
-   failed one would show as a notice.
-4. It reads in the fake CLI's log that the lead got the issue's text inside an untrusted-data
+`e2e/issues.spec.ts` needs no host: it writes one local issue, a bug, in the folder's
+`.agents/issues/`.
+1. It finds the issue in the Issues view, marked Local, and opens its detail.
+2. Start a chat opens New chat with the issue attached and the Debug workflow, and Send starts
+   the chat.
+3. It reads in the fake CLI's log that the lead got the issue's text inside an untrusted-data
    block.
+4. Back in the Issues view, the issue shows under With a chat, and Open chat opens it.
 
 `e2e/preview.spec.ts` serves a page locally and opens it for two temporary worktrees. A cookie and
 `localStorage` set in the first worktree's tab are seen by its second tab, and not by the

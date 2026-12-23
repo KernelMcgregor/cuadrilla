@@ -76,6 +76,24 @@ export interface IssueRef {
  *  Linear issue, with the GitHub one in `also`. */
 export interface ListedIssue extends SyncedIssue {
   also?: IssueRef[];
+  /** The board's column its status is in; null or absent: Unmapped. */
+  column?: string | null;
+}
+
+/** A card moved here, by an agent or by you, for the board's Live list. */
+export interface IssueMove {
+  source: TrackerKind;
+  key: string;
+  title: string;
+  /** The columns it left and went to; null: Unmapped. */
+  from: string | null;
+  to: string | null;
+  status: string;
+  by: "agent" | "you";
+  /** The agent that moved it, when it is known. */
+  agent: string | null;
+  /** In milliseconds since the epoch. */
+  at: number;
 }
 
 export interface TrackersState {
@@ -90,6 +108,10 @@ export interface TrackersState {
   links: IssueLink[];
   /** Why a source that is on isn't there; null when every one is, or can't be. */
   problem: string | null;
+  /** The board's columns, in their order. */
+  columns: string[];
+  /** The last cards moved here since the app started, the newest first. */
+  moves: IssueMove[];
 }
 
 export interface TrackerDeps extends Pick<SyncDeps, "now" | "later"> {
@@ -109,6 +131,8 @@ const COLUMNS = 30;
 /** Teams come and go: the maps of a few dozen are kept. */
 const SCOPES = 50;
 const STATUSES = 200;
+/** The Live list's length. */
+const MOVES = 30;
 
 const isText = (value: unknown): value is string => typeof value === "string" && value !== "";
 const record = (value: unknown) =>
@@ -173,6 +197,19 @@ export function columnOf(
   if (source === "local") return settings.columns.includes(status) ? status : null;
   const map = settings.statusColumns[scopeOf(source, settings)] ?? {};
   return Object.hasOwn(map, status) ? map[status] : null;
+}
+
+/** The status that puts an issue of the source in the column: a local issue's is the column;
+ *  another source's, the first of its `statuses` placed there. Null when none is. */
+export function statusFor(
+  settings: TrackerSettings,
+  source: TrackerKind,
+  column: string,
+  statuses: string[],
+): string | null {
+  if (!settings.columns.includes(column)) return null;
+  if (source === "local") return column;
+  return statuses.find((status) => columnOf(settings, source, status) === column) ?? null;
 }
 
 /** The columns a source's statuses go in when they are first seen: the column of the same
@@ -289,6 +326,8 @@ export class Trackers {
   private readonly current = new Map<string, Project>();
   /** The projects whose window is open: only these are read again and again. */
   private readonly open = new Set<string>();
+  /** Each project's Live list: kept while the app runs, not on disk. */
+  private readonly moves = new Map<string, IssueMove[]>();
   private linking: Promise<unknown> = Promise.resolve();
   /** The settings are written one change at a time: the user's, or statuses placed when first
    *  seen. */
@@ -337,9 +376,14 @@ export class Trackers {
           ),
         };
       }),
-      issues: mergeLinked(all.flatMap((sync) => sync.list())),
+      issues: mergeLinked(all.flatMap((sync) => sync.list())).map((issue) => ({
+        ...issue,
+        column: columnOf(settings, issue.source, issue.status),
+      })),
       links: parseLinks(await this.links.load(path)),
       problem: Object.values(problems).join(" ") || null,
+      columns: settings.columns,
+      moves: this.moves.get(path) ?? [],
     };
   }
 
@@ -364,9 +408,24 @@ export class Trackers {
     return parseSettings(await this.settings.load(path));
   }
 
-  async saveSettings(path: string, value: unknown): Promise<void> {
-    await this.inOrder(() => this.settings.save(path, parseSettings(value)));
+  /** `renamed`: columns renamed, by their old and new names. A local issue's status is its
+   *  column, so the local issues in each go along. */
+  async saveSettings(
+    path: string,
+    value: unknown,
+    renamed: [was: string, now: string][] = [],
+  ): Promise<void> {
+    const settings = parseSettings(value);
+    await this.inOrder(() => this.settings.save(path, settings));
     await this.rebuild(path);
+    const moves = new Map(renamed.filter(([, now]) => settings.columns.includes(now)));
+    if (moves.size === 0) return;
+    const local = await this.sync(path, "local");
+    await local.refresh(); // rebuilt: it may not have read its files yet
+    for (const issue of local.list()) {
+      const now = issue.status === null ? undefined : moves.get(issue.status);
+      if (now !== undefined) await local.setStatus(issue.key, now);
+    }
   }
 
   /** The Project fields GitHub's status can come from. */
@@ -384,7 +443,28 @@ export class Trackers {
     key: string,
     status: string,
   ): Promise<ChangeOutcome> {
-    return (await this.sync(path, source)).setStatus(key, status);
+    return this.change(path, source, key, status, { by: "you", agent: null });
+  }
+
+  /** You moved the card to the column: its issue takes the status placed there. */
+  async moveTo(
+    path: string,
+    source: TrackerKind,
+    key: string,
+    column: string,
+  ): Promise<ChangeOutcome> {
+    const { settings } = await this.project(path);
+    if (!settings.columns.includes(column)) throw new Error(`There's no column ${column}.`);
+    const sync = await this.sync(path, source);
+    const current = sync.list().find((each) => each.key === key)?.status ?? null;
+    if (columnOf(settings, source, current) === column) return "saved";
+    const status = statusFor(settings, source, column, sync.state().statuses);
+    if (status === null) {
+      throw new Error(
+        `No status of ${NAMES[source]} is in ${column}: place one there in Columns and statuses.`,
+      );
+    }
+    return this.setStatus(path, source, key, status);
   }
 
   async create(path: string, source: TrackerKind, issue: NewTrackedIssue): Promise<TrackedIssue> {
@@ -447,7 +527,10 @@ export class Trackers {
         `the owner hasn't allowed agents to change statuses in ${NAMES[source]}; leave it to them`,
       );
     }
-    const outcome = await sync.setStatus(key, status);
+    const outcome = await this.change(path, source, key, status, {
+      by: "agent",
+      agent: chat[0] ?? null,
+    });
     const label = labelOf({ source, key });
     if (outcome === "waiting") {
       const note = `${NAMES[source]} can't be reached now; the change goes out when it can`;
@@ -457,6 +540,37 @@ export class Trackers {
     return outcome === "overtaken"
       ? { issue: label, status: now, note: "someone changed it there meanwhile; that stands" }
       : { issue: label, status: now };
+  }
+
+  /** Sets the status, and puts the move on the Live list unless the source's own change won. */
+  private async change(
+    path: string,
+    source: TrackerKind,
+    key: string,
+    status: string,
+    who: Pick<IssueMove, "by" | "agent">,
+  ): Promise<ChangeOutcome> {
+    const project = await this.project(path);
+    const sync = await this.sync(path, source);
+    const find = () => sync.list().find((each) => each.key === key);
+    const before = find()?.status ?? null;
+    const outcome = await sync.setStatus(key, status);
+    const after = find();
+    if (outcome === "overtaken" || after === undefined || after.status === before) return outcome;
+    const { settings } = project;
+    const move: IssueMove = {
+      source,
+      key,
+      title: after.title,
+      from: columnOf(settings, source, before),
+      to: columnOf(settings, source, after.status),
+      status: after.status ?? status,
+      ...who,
+      at: this.deps.now(),
+    };
+    this.moves.set(path, [move, ...(this.moves.get(path) ?? [])].slice(0, MOVES));
+    this.deps.changed(path);
+    return outcome;
   }
 
   private async linked(path: string, chat: string[]) {

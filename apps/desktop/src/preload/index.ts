@@ -105,6 +105,12 @@ const api = {
       ipcRenderer.on("folder:newChat", listener);
       return () => ipcRenderer.removeListener("folder:newChat", listener);
     },
+    /** Settings… was picked in the menu; returns how to stop listening. */
+    onSettings(callback: () => void): () => void {
+      const listener = () => callback();
+      ipcRenderer.on("folder:settings", listener);
+      return () => ipcRenderer.removeListener("folder:settings", listener);
+    },
   },
   layout: {
     /** The repo's saved layout as stored, unchecked (see `parseLayout`), or null. */
@@ -231,7 +237,9 @@ const api = {
     /** Read every tracker now rather than at its next turn. */
     refresh: () => issues<null>("refresh"),
     settings: () => issues<TrackerSettings>("settings"),
-    saveSettings: (settings: TrackerSettings) => issues<null>("saveSettings", settings),
+    /** `renamed`: columns renamed, [old, new]; their local issues go along. */
+    saveSettings: (settings: TrackerSettings, renamed: [string, string][] = []) =>
+      issues<null>("saveSettings", settings, renamed),
     /** The GitHub Project fields a status can come from. */
     projectFields: () => issues<ProjectField[]>("projectFields"),
     get: (source: TrackerKind, key: string) => issues<TrackedIssue>("get", source, key),
@@ -245,6 +253,9 @@ const api = {
     /** Shows at once; the answer says whether the tracker has it yet. */
     setStatus: (source: TrackerKind, key: string, status: string) =>
       issues<ChangeOutcome>("setStatus", source, key, status),
+    /** The board's card goes to the column: its issue takes the status placed there. */
+    moveTo: (source: TrackerKind, key: string, column: string) =>
+      issues<ChangeOutcome>("moveTo", source, key, column),
     /** The chat, by its lead's id, works on the issue. */
     link: (source: TrackerKind, key: string, chat: string) =>
       issues<null>("link", source, key, chat),
