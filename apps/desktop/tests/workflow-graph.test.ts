@@ -305,6 +305,11 @@ describe("edits", () => {
     });
   });
 
+  it("leaves the end's `otherwise: ask` alone when a step is renamed from ask", () => {
+    const asking = renameStep(data(), "approve", "ask");
+    expect(renameStep(asking, "ask", "check").end).toEqual(data().end);
+  });
+
   it("moves a step earlier or later", () => {
     const moved = moveStep(data(), "build", -1);
     expect((moved.steps as Data[]).map((step) => step.id)).toEqual([

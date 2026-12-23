@@ -509,21 +509,23 @@ export function moveStep(data: Data, id: string, by: -1 | 1): Data {
 /** The data with a step's id changed, and every reference to it. */
 export function renameStep(data: Data, from: string, to: string): Data {
   if (from === to) return data;
-  const walk = (value: unknown, key?: string): unknown => {
-    if (Array.isArray(value)) return value.map((each) => walk(each));
+  // `ids`: whether the keys that name a step (`back_to`, a branch's `otherwise`) are read as
+  // references; in the end, `otherwise: ask` names no step, and only conditions refer to one.
+  const walk = (value: unknown, ids: boolean, key?: string): unknown => {
+    if (Array.isArray(value)) return value.map((each) => walk(each, ids));
     if (isObject(value)) {
       const copy: Data = {};
       for (const [name, child] of Object.entries(value)) {
         copy[name] =
-          name === "step" && "result" in value && child === from ? to : walk(child, name);
+          name === "step" && "result" in value && child === from ? to : walk(child, ids, name);
       }
       return copy;
     }
     const reference = key === "id" || key === "back_to" || key === "go_to" || key === "otherwise";
-    return reference && value === from ? to : value;
+    return ids && reference && value === from ? to : value;
   };
-  const next: Data = { ...data, steps: walk(data.steps) };
-  if (data.end !== undefined) next.end = walk(data.end);
+  const next: Data = { ...data, steps: walk(data.steps, true) };
+  if (data.end !== undefined) next.end = walk(data.end, false);
   return next;
 }
 
