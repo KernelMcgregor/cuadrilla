@@ -54,7 +54,7 @@ from . import (
     workflows,
 )
 from . import skills as skill_registry
-from .core import auto_pick, bus, costs, folders, lifecycle, memories, steps
+from .core import auto_pick, bus, costs, folders, lifecycle, memories, steps, worktrees
 from .models import (
     CHECKLIST,
     COMPACT,
@@ -148,15 +148,12 @@ def prepare_workspace(agent: Agent, project: Project | None) -> list[str]:
     return [] if shared_git.is_relative_to(cwd) else [str(shared_git)]
 
 
-WORKING_DIRS = (config.IDENTITY_DIR, bus.NOTES_DIR)  # the agent's own files, not the project's
-
-
 def keep_out_of_git(cwd: Path) -> None:
-    """Give each of WORKING_DIRS a `.gitignore` of `*`, so `git add -A` leaves the agent's
-    identity file and notes out of its commits; the tracked `.gitignore` and `info/exclude`
+    """Give each of worktrees.WORKING_DIRS a `.gitignore` of `*`, so `git add -A` leaves the
+    agent's identity file and notes out of its commits; the tracked `.gitignore` and `info/exclude`
     (which the user's own checkout shares) stay as they are. One already there is kept, and
     nothing is written through a link, which could point outside the working directory."""
-    for folder in WORKING_DIRS:
+    for folder in worktrees.WORKING_DIRS:
         path = cwd / folder / ".gitignore"
         steps = [cwd / ".agents", cwd / folder, path]
         if path.exists() or any(step.is_symlink() for step in steps):
@@ -397,7 +394,10 @@ def execute(
     # Nor the desktop's secret: kept in memory to sign the turn's browser tools (preview.py).
     preview.take_secret()
     project_path = project.path if project else None
-    # Loaded before anything is made on disk, so a role that is gone fails the turn first; a
+    for note in worktrees.bring_back(store, agent):  # first: a role may be in one
+        store.add_event(run.id, agent.id, "info", note)
+        record.note(store, run, note)
+    # Loaded before anything else is made on disk, so a role that is gone fails the turn first; a
     # task lead's is loaded again once its task's roles are written (task_roles).
     role = task_workflow.role_of(store, agent, project_path)
     provider = providers.get(agent.provider)

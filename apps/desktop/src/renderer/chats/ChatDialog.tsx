@@ -139,5 +139,5 @@ function asking(text: string, kind: "done" | "archive" | "delete"): string {
   const sentence = text.charAt(0).toUpperCase() + text.slice(1);
   return kind === "done"
     ? `${sentence}. Stop them, or let them finish and mark the chat done then?`
-    : `${text}. Archiving keeps the branch, the worktree and the record; it only hides the chat.`;
+    : `${text}. Archiving keeps the branch and the record, and the worktree until its work is merged or pushed.`;
 }

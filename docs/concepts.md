@@ -117,6 +117,10 @@ was registered (`cuadrilla project add`). Agent ids are the given name (or role)
 characters, e.g. `fix-login-3f2a`. An agent can also work in another agent's worktree
 (`--share`, for review, test or fix), or in the main checkout (`--no-worktree`).
 
+The worktrees of a chat that is archived, or done for 30 days, are removed once their work is
+merged or pushed; the branches stay, and a message to the chat checks them out again
+([configuration.md](configuration.md#chats-done-by-themselves-done_after_days)).
+
 Agents do not merge; merging into the base branch is left to you.
 
 ## Turns

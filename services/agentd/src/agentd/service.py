@@ -871,6 +871,8 @@ class Orchestrator:
     apply_chat = folders.apply_chat
     initialize_git = folders.initialize_git
     settle_chats = chats.settle_chats  # auto_done when it is due
+    clear_worktrees = chats.clear_worktrees
+    tidy_worktrees = chats.tidy_worktrees  # clear_worktrees when it is due
 
     # -- state: backup, list, restore (core/state.py) ---------------------
 
