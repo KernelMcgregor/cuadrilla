@@ -359,7 +359,9 @@ proposes nothing.
   paths only, and, while it plans, for its plan file ([plans.md](plans.md#submitting)).
   Limit: commands run through Bash are not checked. A role with `owns` (the packaged
   `curator`) gives its agents owned paths without this option, which may then only narrow
-  them ([configuration.md](configuration.md#owned-paths)).
+  them ([configuration.md](configuration.md#owned-paths)). So does a parent with owned paths,
+  such as the lead of a workflow step with `owns`
+  ([workflows.md](workflows.md#owned-paths-on-a-step)).
 - **`skills`**, **`skill_tags`**: comma-separated skill names (`"renderer-change,check"`) and
   tags (`"ui,tests"`). An agent with owned paths or either of these gets only the skills of
   its slice, at most 8, preloaded into its system prompt; the reply's `skills` lists them

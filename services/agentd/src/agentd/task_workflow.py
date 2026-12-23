@@ -471,19 +471,25 @@ def parallel_brief(
     block = run.steps[step.position]
     beside = [f"`{s['id']}`" for s in block["parallel"]["steps"] if s["id"] != step.step]
     first = block["parallel"].get("wait") == "first"
+    if has_git(store, agent):
+        where, merged = "a worktree", "branches are merged"
+        commits = "commit your work on your branch before you end; leave nothing uncommitted."
+    else:
+        where, merged = "a copy of the folder", "copies are joined"
+        commits = "none, there is no Git: what your copy changed is your work."
+    taken = (
+        "The first step whose work passes is taken, and the others stop."
+        if first
+        else f"The steps' {merged} once all are done, so keep to your part."
+    )
     lines = [
         f"## Workflow `{run.workflow}`: parallel step `{step.step}`",
-        f"You do this step at the same time as {', '.join(beside)}, each in a worktree of its own"
+        f"You do this step at the same time as {', '.join(beside)}, each in {where} of its own"
         " that starts from the chat's work.",
         *_step_lines(store, run, step, str(task_dir(lead))),
         member_questions(store, agent, lead),
         *_parallel_team_lines(store, agent),
-        "- Commits: commit your work on your branch before you end; leave nothing uncommitted. "
-        + (
-            "The first step whose work passes is taken, and the others stop."
-            if first
-            else "The steps' branches are merged once all are done, so keep to your part."
-        ),
+        f"- Commits: {commits} {taken}",
         "- Pull request and merging: none in this step.",
         "- When the step's work is done and handed over, end your turn.",
     ]
@@ -642,12 +648,21 @@ def _parallel_team_lines(store: Store, agent: Agent) -> list[str]:
     team = workflow.team if workflow else {}
     limit = sub.max_at_once if sub.max_at_once is not None else team.get("max_subagents")
     count = f"at most {limit} sub-agents at once" if limit is not None else "no limit on sub-agents"
-    if (sub.worktrees or team.get("worktrees")) == SEPARATE:
+    separate = (sub.worktrees or team.get("worktrees")) == SEPARATE
+    if separate and not has_git(store, agent):
+        where = (
+            "each gets a copy of your copy of the folder; a reviewer or tester checks one with"
+            " share_worktree_with. Bring the changes you keep into your copy before you end: only"
+            " yours joins the chat's work"
+        )
+    elif separate:
         where = (
             "each gets a worktree and branch of its own, from the last commit of yours, so commit"
             " first; a reviewer or tester checks one with share_worktree_with. Merge the branches"
             " you keep into your worktree before you end: only yours joins the chat's work"
         )
+    elif not has_git(store, agent):
+        where = "they share your copy of the folder, so give them slices whose files do not overlap"
     else:
         where = (
             "they share your worktree: spawn_agent starts each one in it, so give them slices"

@@ -514,8 +514,8 @@ has the reasons and spec item 24 the short form; the field names are the schema'
 
 A new chat runs every block and every end ([Running](#running)). A few settings load and are
 checked, but a chat refuses them when it starts, saying "which a chat cannot run yet": a
-read-only step (`read_only`) or owned paths (`owns`) on a step, and a command or `checks_pass` in
-a branch. It also refuses a workflow that [could not finish](#what-a-chat-refuses).
+read-only step (`read_only`), owned paths (`owns`) in a parallel step, and a command or
+`checks_pass` in a branch. It also refuses a workflow that [could not finish](#what-a-chat-refuses).
 
 ### Blocks
 
@@ -565,12 +565,28 @@ gets, never read from its text.
   for one that does not, the turn and time caps are what hold.
 - **Read-only** limits the agent's tools, and cuadrilla also checks after the step that the
   worktree did not change. If it did, the step has failed.
+- **Owned paths** limit what the step's agent and the agents it starts may change
+  ([below](#owned-paths-on-a-step)).
 - **Parallel** steps that write each get a worktree. With the first that passes, the others stop
   and its work becomes the chat's; the rule is checked in each step's own worktree. With `all`,
   their branches are merged ([Parallel steps](#parallel-steps)). Only agent steps go inside, and
   a loop or a branch goes to the whole block, never into it.
 - **The message bus stays on** between the agents of a step and between parallel steps, with the
   file's `messaging` settings.
+
+### Owned paths on a step
+
+`owns` lists the only paths, relative to the worktree, that the step's agent may change, as an
+agent's [owned paths](configuration.md#owned-paths) do. A step without `owns` takes its role's
+`owns`, if the role has one, and a step's `owns` must lie inside its role's. They hold while the
+step runs: the next step sets its own or none, and after the run's end the chat goes on with
+none. The agents the step's agent starts may only narrow them, and take them when neither the
+start nor the role names any.
+
+Owned paths need a program that enforces them, Claude: a step that names another `program`
+is refused when the chat starts, and a step on a chat whose program cannot enforce them waits
+on you with Retry and Stop. As with any owned paths, commands run through Bash are not
+checked. A parallel step cannot have `owns` yet.
 
 ### Rules
 
@@ -819,6 +835,13 @@ output. It runs agents of its own only when it has `sub_agents`
 
 A loop's next round has new agents too, which start from the joined work.
 
+In a folder without Git, each step's agent works on a copy of the chat's copy instead, and there
+is nothing to commit: what its copy changed is its work. Joining brings each copy's changes into
+the chat's copy, in the order of the file, as a merge from what the copy started from. Two steps
+that changed the same lines leave both versions in the chat's copy, between conflict markers, and
+put the chat in Waiting on you with the files: keep what is right in the chat's copy, then choose
+**Join again**. The chat's snapshots hold the copy as it was before each join, so it can be undone.
+
 #### What a chat refuses
 
 When it starts, so that no run stops half-way:
@@ -827,8 +850,7 @@ When it starts, so that no run stops half-way:
 - a role that does not load, or a lead's role among a step's `sub_agents`;
 - parallel steps, or a loop or a branch with a rule, without `team: {worktrees: shared}`: they
   need the chat to have one worktree;
-- parallel steps, or rules on the diff, in a folder without Git, which has nothing to join them
-  with or to compare;
+- rules on the diff in a folder without Git, which has nothing to compare;
 - `fresh_context: false` in a loop with parallel steps, whose agents are new in each round;
 - an end with rules, or one that opens a pull request, without `team: {worktrees: shared}`: it
   delivers the chat's one worktree.

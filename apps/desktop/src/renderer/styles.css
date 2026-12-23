@@ -3532,6 +3532,20 @@ body {
   user-select: none;
 }
 
+.diff-table .pick {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.diff-table .pick:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
 .diff-table .text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -3544,6 +3558,26 @@ body {
 
 .diff-table .line[data-kind="del"] {
   background: var(--diff-del);
+}
+
+.diff-table[data-split] .text {
+  width: 50%;
+}
+
+.diff-table[data-split] .new {
+  border-left: 1px solid var(--line);
+}
+
+.diff-table[data-split] .line td[data-kind="add"] {
+  background: var(--diff-add);
+}
+
+.diff-table[data-split] .line td[data-kind="del"] {
+  background: var(--diff-del);
+}
+
+.diff-table[data-split] .line td[data-kind="empty"] {
+  background: var(--surface-side);
 }
 
 .diff-table .line[data-kind="hunk"] {
@@ -3906,6 +3940,14 @@ body {
   margin-bottom: var(--space-4);
 }
 
+.changes-branch {
+  margin: var(--space-5) 0 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
 .changes-diff {
   flex: 1;
   min-width: 0;
@@ -3927,8 +3969,28 @@ body {
   overflow-wrap: anywhere;
 }
 
-.changes-diff > header button {
+.changes-actions {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
   margin-left: auto;
+}
+
+/* A change asked of a file, or a comment on a line of its diff. */
+.changes-ask {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-3) var(--space-4);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-ui);
+  background: var(--surface);
+}
+
+.changes-ask textarea {
+  resize: vertical;
 }
 
 .changes-diff > p {

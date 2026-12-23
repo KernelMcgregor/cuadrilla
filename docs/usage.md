@@ -976,6 +976,11 @@ convenient from scripts:
   refuse a request whose `Origin` or `Sec-Fetch-Site` names another site, GET included. For a copy
   of a folder without Git the changes are counted from the folder as it was copied; `changes` and
   `patch` take `?since=<snapshot id>` to count them from a snapshot.
+  `…/code/commits` lists the branch's commits since it left its base, newest first, each with
+  the files it changed, and whether the branch is pushed: `upstream` is the remote-tracking
+  branch it is compared with (its upstream, else the remote's branch of the same name) and
+  `unpushed` the commits not there, both `null` when there is none. It asks the remote nothing:
+  it goes by what was last fetched or pushed.
 
 ## Upgrading
 

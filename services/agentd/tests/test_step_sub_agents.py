@@ -30,7 +30,7 @@ from agentd import (
     step_runs,
     task_workflow,
 )
-from agentd.core import archive, steps
+from agentd.core import archive, folders, steps
 from agentd.errors import OrchestratorError
 from agentd.models import Agent, RunStatus
 from agentd.service import Orchestrator
@@ -286,7 +286,10 @@ def fan_out(
     rows = step_runs.inside(orch.store, current(orch, lead))
     found = [orch.agent(row.agent_id or "") for row in rows]
     for agent in found:
-        runner.prepare_workspace(agent, orch.project(project))
+        if orch.project(project).git:
+            runner.prepare_workspace(agent, orch.project(project))
+        else:  # its copy, as its runner makes it
+            folders.make_copy(orch.store, agent, orch.project(project))
         runner.task_roles(orch.store, agent, orch.project(project))
     return lead, found[0], found[1]
 
@@ -351,6 +354,28 @@ def test_two_parallel_steps_each_fan_out_within_their_own_limit_and_join(
     files = set(git(front.cwd, "ls-files").split())
     assert files == {"front.py", "base.py", f"{first.id}.py", f"{second.id}.py"}
     assert {back.id, helper.id, first.id, second.id} <= set(orch.store.archived())
+
+
+def test_without_git_a_parallel_steps_agents_work_in_or_from_its_copy(
+    orch: Orchestrator, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "sales"
+    folder.mkdir()
+    plain = orch.add_project(str(folder), "sales", "fake").name
+    front_sub = {"from": "roles", "roles": ["frontend"]}
+    back_sub = {"from": "roles", "roles": ["backend"], "worktrees": "separate"}
+    lead, front, back = fan_out(orch, plain, monkeypatch, front_sub, back_sub)
+
+    monkeypatch.setenv("ORCH_AGENT_ID", front.id)
+    helper = spawn(orch, role="frontend")
+    monkeypatch.setenv("ORCH_AGENT_ID", back.id)
+    other = spawn(orch, role="backend")
+
+    assert helper.cwd == front.cwd and not helper.owns_copy  # the step's copy
+    assert other.owns_copy and other.base_ref == back.id  # a copy of the step's
+    assert lead not in (helper.cwd, other.base_ref)
+    assert "they share your copy of the folder" in brief(orch, front.id)
+    assert "Bring the changes you keep into your copy" in brief(orch, back.id)
 
 
 def test_a_parallel_step_that_is_not_taken_stops_its_agents(

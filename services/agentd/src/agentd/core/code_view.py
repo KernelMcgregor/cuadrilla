@@ -42,6 +42,7 @@ MAX_PATCH_LINES = 2000  # of one file's patch
 MAX_PATCH_BYTES = 1024 * 1024  # of one file's patch read from git, however long its lines
 LIST_BYTES = 4 * 1024 * 1024  # of one listing read from git (files, changes)
 MAX_CHANGED = 1000  # files in the list of changes
+MAX_COMMITS = 200  # commits in the list of the branch's commits
 MAX_TREE = 5000  # files in the file tree
 BINARY_SNIFF = 8192  # a NUL byte in this many first bytes: a binary file
 MAX_PATH_CHARS = 4096
@@ -313,6 +314,37 @@ def code_changes(orch: Facade, agent_id: str, since: str | None = None) -> dict[
         "total": None if cut else len(paths),
         "truncated": cut or len(paths) > len(shown),
         "max_files": MAX_CHANGED,
+    }
+
+
+@_guarded
+def code_commits(orch: Facade, agent_id: str) -> dict[str, Any]:
+    """The commits of the agent's branch since it left its base (the commit its HEAD shares
+    with it, see _base), newest first, at most MAX_COMMITS, each with the paths it changed
+    (from at most LIST_BYTES of git's listing); and whether the branch is pushed, from what
+    the repository last fetched or pushed (git.push_state). A folder without Git has no
+    commits and nothing pushed. {agent_id, base, merge_base, commits: [{sha, author, date,
+    subject, files}], total, truncated, max_commits, branch, upstream, unpushed}."""
+    tree = _worktree(orch, agent_id)
+    base = _base(tree)
+    answer: dict[str, Any] = {"agent_id": tree.agent.id, "base": base.name}
+    answer.update(merge_base=base.merge_base, max_commits=MAX_COMMITS)
+    if tree.copy:
+        answer.update(commits=[], total=0, truncated=False)
+        return {**answer, "branch": None, "upstream": None, "unpushed": None}
+    total = git.count_commits(tree.root, base.merge_base, tree.env)
+    found, cut = git.branch_commits(tree.root, base.merge_base, tree.env, MAX_COMMITS, LIST_BYTES)
+    commits = [
+        {"sha": c.sha, "author": c.author, "date": c.date, "subject": c.subject, "files": c.paths}
+        for c in found
+    ]
+    pushed = git.push_state(tree.root, tree.env)
+    answer.update(commits=commits, total=total, truncated=cut or total > len(commits))
+    return {
+        **answer,
+        "branch": pushed.branch,
+        "upstream": pushed.upstream,
+        "unpushed": pushed.unpushed,
     }
 
 

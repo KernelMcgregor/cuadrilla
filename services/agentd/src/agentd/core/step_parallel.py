@@ -9,6 +9,9 @@ worktree or on branches from it (task_workflow.team_head). Joining merges the st
 in the workflow's order, into the chat's worktree; when the chat had none, the first of them is
 the chat's from then on. The other agents are archived then, and the agents the steps' agents
 started, so that the chat keeps one worktree; their branches stay until the chat is deleted.
+
+In a folder without Git (core/folders.py) each step's agent has a copy of the chat's copy, the
+lead's, and joining merges each copy into the lead's (copies.join).
 """
 
 from __future__ import annotations
@@ -16,7 +19,7 @@ from __future__ import annotations
 import uuid
 from pathlib import Path
 
-from .. import config, git, step_runs, task_workflow
+from .. import config, copies, git, step_runs, task_workflow
 from ..models import Agent
 from ..step_runs import StepRun, WorkflowRun
 from ..store import ARCHIVE_AUTO, Store
@@ -44,6 +47,8 @@ def agents(
     assert project is not None  # a chat has a project
     host = chat_tree(store, lead)
     base = host.branch if host else lead.base_ref or project.base_branch
+    if not project.git:  # a copy of the lead's copy (dispatch.create_agent)
+        host, base = lead, lead.id
     found = []
     for step in run.definition_of(block)["parallel"]["steps"]:
         agent_id = _free_id(store, step["id"][:32].rstrip("-"))
@@ -58,7 +63,7 @@ def agents(
                     role=task_workflow.step_role(step["id"]),
                     provider=run.provider,
                     cwd=str(config.worktrees_dir(project.name) / agent_id),
-                    branch=f"orch/{agent_id}",
+                    branch=f"orch/{agent_id}" if project.git else "",
                     base_ref=base,
                     permission=lead.permission,
                 ),
@@ -89,6 +94,10 @@ def join(store: Store, run: WorkflowRun, block: StepRun, taken: list[StepRun]) -
     found = [agent for row in taken if (agent := store.get_agent(row.agent_id or ""))]
     into = store.get_agent(block.agent_id) if block.agent_id else None
     into = into or found[0]
+    if into.owns_copy:
+        _join_copies(store, into, found)
+        step_runs.joined(store, block, into.id)
+        return
     for agent in found:
         if agent.id == into.id:
             continue
@@ -99,12 +108,35 @@ def join(store: Store, run: WorkflowRun, block: StepRun, taken: list[StepRun]) -
         except (git.GitError, OSError) as exc:
             raise JoinError(f"`{agent.name}` could not be joined: {exc}") from None
         if files:
-            shown = ", ".join(files[:5]) + (f" and {len(files) - 5} more" if files[5:] else "")
             raise JoinError(
-                f"`{agent.name}` conflicts with the work before it in {shown}: merge"
+                f"`{agent.name}` conflicts with the work before it in {_shown(files)}: merge"
                 f" {agent.branch} by hand in {into.cwd}"
             )
     step_runs.joined(store, block, into.id)
+
+
+def _join_copies(store: Store, lead: Agent, found: list[Agent]) -> None:
+    """Merge the copies of the agents `found` into the lead's. Raises JoinError."""
+    project = store.get_project(lead.project or "")
+    assert project is not None
+    chat = copies.of(project.name, lead.id, lead.cwd)
+    for agent in found:
+        other = copies.of(project.name, agent.id, agent.cwd)
+        try:
+            if not other.made:
+                continue  # it changed nothing
+            files = copies.join(chat, other, agent.name)
+        except (copies.CopyError, git.GitError, OSError) as exc:
+            raise JoinError(f"`{agent.name}` could not be joined: {exc}") from None
+        if files:
+            raise JoinError(
+                f"`{agent.name}` conflicts with the work before it in {_shown(files)}: both"
+                f" sides are marked in the chat's copy, {lead.cwd}; keep what is right there"
+            )
+
+
+def _shown(files: list[str]) -> str:
+    return ", ".join(files[:5]) + (f" and {len(files) - 5} more" if files[5:] else "")
 
 
 def retire(store: Store, run: WorkflowRun) -> None:
