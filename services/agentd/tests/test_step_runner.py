@@ -5,14 +5,25 @@ and resumes after a crash at the right step (docs/workflows.md#running)."""
 from __future__ import annotations
 
 import signal
+import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
 
-from agentd import decisions, mcp_server, providers, record, runner, step_runs, task_workflow
-from agentd.core import launcher, steps
+from agentd import (
+    decisions,
+    git,
+    mcp_server,
+    providers,
+    record,
+    runner,
+    step_runs,
+    task_workflow,
+    workflows,
+)
+from agentd.core import launcher, read_only, steps
 from agentd.errors import OrchestratorError
 from agentd.models import COMPACT, MESSAGE, NOTIFICATION, Run, RunStatus
 from agentd.service import Orchestrator
@@ -565,7 +576,7 @@ def test_the_runner_stops_a_turn_when_the_steps_time_is_up(
 # -- owned paths ------------------------------------------------------------------------------
 
 
-def owning(**spec: Any) -> dict[str, Any]:
+def first_step(**spec: Any) -> dict[str, Any]:
     """THREE with `spec` added to its first step's agent."""
     first = {**THREE["steps"][0], "agent": {**THREE["steps"][0]["agent"], **spec}}
     return {**THREE, "steps": [first, *THREE["steps"][1:]]}
@@ -581,7 +592,7 @@ def enforcing(orch: Orchestrator, monkeypatch: pytest.MonkeyPatch) -> None:
 def test_a_step_owns_its_paths_while_it_runs_and_the_next_one_does_not(
     orch: Orchestrator, project: str
 ) -> None:
-    lead = start(orch, project, owning(owns=["docs/", "README.md"]))
+    lead = start(orch, project, first_step(owns=["docs/", "README.md"]))
     assert orch.agent(lead).owned_paths == '["docs/", "README.md"]'
     worker = orch.create_agent(project, parent_id=lead)
     assert worker.owned_paths == '["docs/", "README.md"]'  # its agents get them too
@@ -601,7 +612,7 @@ def test_a_step_owns_its_paths_while_it_runs_and_the_next_one_does_not(
 def test_the_chat_goes_on_without_the_owned_paths_of_its_last_step(
     orch: Orchestrator, project: str
 ) -> None:
-    lead = start(orch, project, {**THREE, "steps": owning(owns=["docs/"])["steps"][:1]})
+    lead = start(orch, project, {**THREE, "steps": first_step(owns=["docs/"])["steps"][:1]})
     assert orch.agent(lead).owned_paths == '["docs/"]'
     hand_over(orch, lead)
     end_turn(orch)
@@ -613,11 +624,11 @@ def test_owned_paths_on_a_program_that_cannot_enforce_them_are_refused(
     orch: Orchestrator, project: str
 ) -> None:
     with pytest.raises(OrchestratorError, match="codex cannot enforce them"):
-        start(orch, project, owning(owns=["docs/"], program="codex"))
+        start(orch, project, first_step(owns=["docs/"], program="codex"))
     with pytest.raises(OrchestratorError, match="fake cannot enforce them"):
-        start(orch, project, owning(owns=["docs/"]))  # the chat's program, known once seated
+        start(orch, project, first_step(owns=["docs/"]))  # the chat's program, known once seated
     with pytest.raises(OrchestratorError, match="leads out of the working directory"):
-        start(orch, project, owning(owns=["../elsewhere"]))
+        start(orch, project, first_step(owns=["../elsewhere"]))
 
 
 def test_a_later_step_that_owns_paths_on_such_a_program_waits_on_you(
@@ -630,3 +641,109 @@ def test_a_later_step_that_owns_paths_on_such_a_program_waits_on_you(
     step = current(orch, lead)
     assert (step.step, step.status) == ("build", step_runs.WAITING)
     assert "fake cannot enforce them" in open_step_decision(orch, lead).question
+
+
+# -- read-only steps --------------------------------------------------------------------------
+
+
+def worktree_of_worker(orch: Orchestrator, project: str, lead: str) -> Path:
+    """A worker of the chat with its worktree made, as its first turn would make it."""
+    worker = orch.create_agent(project, parent_id=lead)
+    git.add_worktree(orch.project(project).path, worker.cwd, worker.branch, worker.base_ref)
+    return Path(worker.cwd)
+
+
+def commit(cwd: Path) -> None:
+    subprocess.run(["git", "-C", str(cwd), "add", "-A"], check=True)
+    who = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
+    subprocess.run(["git", "-C", str(cwd), *who, "commit", "-qm", "work"], check=True)
+
+
+def test_a_read_only_step_that_changed_nothing_moves_on(orch: Orchestrator, project: str) -> None:
+    lead = start(orch, project, first_step(read_only=True))
+    assert current(orch, lead).tree is not None
+    assert steps.reads_only(orch.store, orch.agent(lead))
+    assert "This step is read-only" in task_workflow.brief(orch.store, orch.agent(lead))
+    worktree_of_worker(orch, project, lead)  # a new worktree, with nothing in it
+
+    hand_over(orch, lead)
+    end_turn(orch)
+
+    assert current(orch, lead).step == "build"
+    assert not steps.reads_only(orch.store, orch.agent(lead))
+
+
+@pytest.mark.parametrize(
+    ("change", "found"),
+    [
+        (lambda cwd: (cwd / "notes.md").write_text("mine\n"), "has uncommitted changes"),
+        (lambda cwd: ((cwd / "notes.md").write_text("mine\n"), commit(cwd)), "has new commits"),
+    ],
+)
+def test_a_read_only_step_that_changed_a_new_worktree_waits_on_you(
+    orch: Orchestrator, project: str, change: Any, found: str
+) -> None:
+    lead = start(orch, project, first_step(read_only=True))
+    change(worktree_of_worker(orch, project, lead))
+
+    hand_over(orch, lead)
+    end_turn(orch)
+
+    step = current(orch, lead)
+    assert (step.step, step.status) == ("spec", step_runs.WAITING)
+    question = open_step_decision(orch, lead).question
+    assert "Step `spec` is read-only, and it changed the work" in question
+    assert found in question
+
+    orch.answer_decision(open_step_decision(orch, lead).id, "1")  # Retry: from the work as it is
+    end_turn(orch)
+    assert current(orch, lead).step == "build"
+
+
+def test_a_read_only_step_that_changed_a_worktree_of_an_earlier_step_waits_on_you(
+    orch: Orchestrator, project: str
+) -> None:
+    second = {**THREE["steps"][1], "agent": {"instructions": "Review it.", "read_only": True}}
+    lead = start(orch, project, {**THREE, "steps": [THREE["steps"][0], second]})
+    cwd = worktree_of_worker(orch, project, lead)
+    (cwd / "app.py").write_text("print('one')\n")
+    hand_over(orch, lead)
+    end_turn(orch)
+    assert current(orch, lead).step == "build"
+
+    (cwd / "app.py").write_text("print('two')\n")  # the same file, uncommitted still
+    end_turn(orch)
+    assert "worktree has changed files" in open_step_decision(orch, lead).question
+
+
+def test_a_read_only_steps_turn_runs_without_file_writing_tools(
+    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = providers.get("fake")
+    invocation = fake.invocation
+    seen: list[Any] = []
+    monkeypatch.setattr(
+        fake, "invocation", lambda ctx: (seen.append(ctx.loadout.tools), invocation(ctx))[1]
+    )
+    lead = start(orch, project, first_step(read_only=True, tools=["Bash", "Read", "Edit"]))
+    hand_over(orch, lead)
+    runner.main(queued(orch).id)
+    assert seen == [("Bash", "Read")]
+
+    assert current(orch, lead).step == "build"
+    runner.main(queued(orch).id)  # the lead role's own, in a step that is not read-only
+    assert seen[-1] == ("Bash", "Read", "Glob", "Grep")
+
+
+def test_a_read_only_step_has_no_file_writing_tools() -> None:
+    assert read_only.tools(("Bash", "Read", "Edit", "Write", "Grep")) == ("Bash", "Read", "Grep")
+    assert "Bash" in read_only.tools(None) and "Edit" not in read_only.tools(None)
+    assert read_only.tools(()) == ()
+
+
+def test_a_read_only_step_needs_git() -> None:
+    workflow = workflows.from_data(first_step(read_only=True))
+    assert steps.unsupported(workflow) is None
+    assert "read-only step ('spec'), which is checked with Git" in (
+        steps.unsupported(workflow, with_git=False) or ""
+    )

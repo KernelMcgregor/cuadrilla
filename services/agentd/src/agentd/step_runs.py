@@ -110,6 +110,7 @@ class StepRun:
     outcome: str | None = None
     note: str | None = None
     check_pid: int | None = None
+    tree: str | None = None
 
     @classmethod
     def of(cls, row: sqlite3.Row) -> StepRun:
@@ -543,6 +544,12 @@ def end_run(store: Store, run: WorkflowRun, status: str) -> bool:
             (status, now(), run.id, RUNNING),
         )
     return cursor.rowcount == 1
+
+
+def set_tree(store: Store, step: StepRun, tree: str) -> None:
+    """Record a read-only step's worktrees as they are when it starts (core/read_only.py)."""
+    with store.connection() as conn:
+        conn.execute("UPDATE step_runs SET tree = ? WHERE id = ?", (tree, step.id))
 
 
 def set_result(store: Store, step: StepRun, result: str) -> None:

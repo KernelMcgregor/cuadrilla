@@ -632,7 +632,8 @@ CHAT_RECORD_ADDED = (
 # row of the parallel block a step runs in (NULL: a step of the workflow itself); back_from: the
 # position of the loop or the gate that sent the run back to this row; session: its lead's when it
 # ended, `<provider>:<id>`; outcome: what its loop, its gate or its block's `until` came to (NULL:
-# not judged yet); note: why, or the owner's comment; check_pid: the process that judges or joins.
+# not judged yet); note: why, or the owner's comment; check_pid: the process that judges or joins;
+# tree: a read-only step's worktrees as they were when it started, JSON (core/read_only.py).
 STEP_RUNS_ADDED = (
     ("agent_id", "TEXT"),
     ("block", "INTEGER"),
@@ -641,6 +642,7 @@ STEP_RUNS_ADDED = (
     ("outcome", "TEXT"),
     ("note", "TEXT"),
     ("check_pid", "INTEGER"),
+    ("tree", "TEXT"),
 )
 # workflow_runs columns added after its first version (step_runs.py). trial: 1 for a run the
 # workflow editor started to try the workflow on an issue, which stops before its end merges or
