@@ -5,7 +5,7 @@ cuadrilla; each piece works on its own.
 
 This page is about the dashboard of the Python service. The Electron app in `apps/desktop` is
 separate: its window shows one folder, with a top bar (folder, branch, commits to push, the ⌘K
-command palette, Inbox), a
+command palette, overnight mode's switch, Inbox), a
 left bar (Chats, Source control, Issues, Memory, Workflows, Usage, and Settings), a sidebar with
 the chats, the tabs, and a status bar. Its
 [README](../apps/desktop/README.md#the-layout) describes the layout.

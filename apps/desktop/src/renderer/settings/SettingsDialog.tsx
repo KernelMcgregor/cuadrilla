@@ -8,6 +8,7 @@ import { AppearanceSettings } from "../design/AppearanceSettings";
 import { Button } from "../design/Button";
 import { Dialog } from "../design/Dialog";
 import { List, ListRow } from "../design/List";
+import { OvernightSettings } from "../overnight/OvernightSettings";
 import { SkillsPanel } from "../skills/SkillsPanel";
 import { FolderSettings } from "./FolderSettings";
 import { LimitSettings } from "./LimitSettings";
@@ -18,6 +19,7 @@ export const SECTION_TITLES = [
   "Skills",
   "Workflows",
   "Usage and limits",
+  "Overnight mode",
 ] as const;
 
 export type SectionTitle = (typeof SECTION_TITLES)[number];
@@ -54,6 +56,7 @@ const SECTIONS: Record<SectionTitle, Section> = {
     ),
   },
   "Usage and limits": { whose: "Yours, for every folder", body: () => <LimitSettings /> },
+  "Overnight mode": { whose: "Yours, for every folder", body: () => <OvernightSettings /> },
 };
 
 export function SettingsDialog({

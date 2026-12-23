@@ -20,6 +20,8 @@ const ROUTES: [Method, RegExp][] = [
   ["GET", /^\/api\/state$/],
   ["GET", /^\/api\/ledger$/],
   ["POST", /^\/api\/ledger\/limit$/],
+  ["GET", /^\/api\/overnight$/],
+  ["POST", /^\/api\/overnight(\/seen)?$/],
   ["GET", /^\/api\/cost\?by=model(&since=\d{4}-\d{2}-\d{2})?$/],
   ["GET", new RegExp(`^/api/memory${QUERY}$`)],
   ["POST", /^\/api\/memory\/(edit|validate|delete)$/],

@@ -208,6 +208,71 @@ body {
   tab-size: 4;
 }
 
+.topbar-end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* Overnight mode: its button in the top bar, the switch under it, and in Settings. */
+.overnight-corner {
+  position: relative;
+  flex: none;
+}
+
+.overnight-button[data-on="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.overnight-popover {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  z-index: 5;
+  box-sizing: border-box;
+  display: grid;
+  gap: var(--space-3);
+  width: min(360px, calc(100vw - 32px));
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-dialog);
+}
+
+.overnight-popover:focus-visible {
+  outline: none;
+}
+
+.overnight-popover p {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.overnight-form,
+.overnight-on {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.overnight-on p {
+  margin: 0;
+}
+
+.overnight-form label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.overnight-form input {
+  width: 5em;
+}
+
 /* The Inbox: its button in the top bar, and the cards under it. */
 .inbox-corner {
   position: relative;
@@ -1101,6 +1166,20 @@ body {
 
 .inbox-card[data-kind="result"] {
   border-left-color: var(--review);
+}
+
+.inbox-card[data-kind="overnight"] {
+  border-left-color: var(--text-muted);
+}
+
+.inbox-card h4 {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.inbox-card section ul {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-5);
 }
 
 .inbox .cards + .cards {

@@ -308,6 +308,7 @@ describe("commands", () => {
       "Settings: Skills",
       "Settings: Workflows",
       "Settings: Usage and limits",
+      "Settings: Overnight mode",
     ]);
   });
 

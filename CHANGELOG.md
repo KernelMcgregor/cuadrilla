@@ -13,7 +13,9 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
   that time. Gates pass, plans are approved and questions get the agent's own best guess, each
   recorded as overnight mode's. Worktrees, the merge permission, protected branches, caps,
   budgets and secrets still hold. It turns itself off and leaves a morning summary
-  (`cuadrilla overnight`). See [docs/overnight.md](docs/overnight.md).
+  (`cuadrilla overnight`). See [docs/overnight.md](docs/overnight.md). In the app, the
+  **Overnight** button in the top bar and Settings turn it on and off, and the summary is the
+  first card of the Inbox.
 - The Workflows panel tries a saved workflow with steps on one of the folder's open issues. Try
   on an issue starts a `Trial: …` chat that works in its own worktree. Its end checks the rules
   and then stops before a merge or a pull request: it says what it would have done, and nothing

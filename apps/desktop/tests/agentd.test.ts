@@ -10,6 +10,10 @@ describe("allowed", () => {
     expect(allowed("POST", "/api/agents")).toBe(true);
     expect(allowed("GET", "/api/ledger")).toBe(true);
     expect(allowed("POST", "/api/ledger/limit")).toBe(true);
+    expect(allowed("GET", "/api/overnight")).toBe(true);
+    expect(allowed("POST", "/api/overnight")).toBe(true);
+    expect(allowed("POST", "/api/overnight/seen")).toBe(true);
+    expect(allowed("POST", "/api/overnight/other")).toBe(false);
     expect(allowed("GET", "/api/skills?project=my-app")).toBe(true);
     expect(allowed("GET", "/api/workflows")).toBe(true);
     expect(allowed("GET", "/api/workflows?project=my-app")).toBe(true);

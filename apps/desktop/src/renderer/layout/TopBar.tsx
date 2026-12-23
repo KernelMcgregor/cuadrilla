@@ -1,5 +1,5 @@
 // The bar along the top: the window's folder, its branch with the commits to push, the field that
-// opens the command palette, and the Inbox.
+// opens the command palette, overnight mode's switch, and the Inbox.
 
 import { useEffect, useState } from "react";
 
@@ -9,6 +9,7 @@ import { Icon } from "../design/Icon";
 import { shortcut } from "../palette/keys";
 import type { LiveState } from "../tasks/state";
 import { InboxButton } from "../inbox/InboxButton";
+import { OvernightButton } from "../overnight/OvernightButton";
 import { useGitChanges } from "../source/changed";
 
 /** You commit and push outside the app too, so the branch is also read on a timer. */
@@ -42,7 +43,10 @@ export function TopBar({
         <span>Search chats, files and commands</span>
         <kbd aria-hidden>{shortcut("K")}</kbd>
       </button>
-      <InboxButton state={state} />
+      <div className="topbar-end">
+        <OvernightButton state={state} />
+        <InboxButton state={state} />
+      </div>
     </header>
   );
 }
