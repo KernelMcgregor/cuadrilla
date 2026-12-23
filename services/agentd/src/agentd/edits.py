@@ -1,10 +1,11 @@
 """What a tool call changed in the files it wrote: the lines added and removed, and the diff.
 
 A CLI that reports a file's text before and after, or its diff, is taken at its word. Others name
-only the path (Codex, Gemini CLI, a write in opencode): the diff is then between the file now and
-what it held before, which is what the turn's last edit of it left, else what it held when the turn
-began (HEAD, or a copy of each file that differed from it). So a change made in between by
-something else, a command or a teammate in the same worktree, shows in the next edit of that file.
+only the path (Codex, Gemini CLI, Antigravity CLI, Grok Build, a write in opencode): the diff is
+then between the file now and what it held before, which is what the turn's last edit of it left,
+else what it held when the turn began (HEAD, or a copy of each file that differed from it). So a
+change made in between by something else, a command or a teammate in the same worktree, shows in the
+next edit of that file.
 """
 
 from __future__ import annotations

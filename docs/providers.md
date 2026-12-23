@@ -365,6 +365,11 @@ What else to know:
   `agy --conversation <id>`. A conversation the CLI no longer has goes on from the chat's
   summary.
 
+- **Commands and edits in the chat's record.** Antigravity CLI reports a shell command as done
+  without its exit code, so the record leaves the outcome open. It reports an edit without its
+  diff, which cuadrilla makes from the file itself. The names and arguments of its tools were
+  read from its documentation and the published 1.6.3.
+
 ### Which Google CLI
 
 Google serves its two coding CLIs to different accounts:
@@ -430,6 +435,10 @@ What else to know:
   `--allow` rules for reads (`Read`, `Grep`), shell commands (`Bash`), edits in the worktree and
   the shared git folder (`Edit(…/**)`, `Write(…/**)`) and the agent's `orch` tools
   (`MCPTool(orch__…)`). Your own deny rules still apply.
+- **Commands and edits in the chat's record.** The exit code of a shell command is read from the
+  call's output; without one, as for a command left running, the record leaves the outcome open.
+  cuadrilla takes from an edit only the path of its file (for a patch, the files the call
+  reports), and makes the diff from the files themselves.
 - **Headless mode turned off.** A team's administrator can turn off headless runs; a turn then
   fails with that reason before the prompt is sent.
 - **Sessions** are kept with your own (`~/.grok/sessions`). A new conversation gets its session
