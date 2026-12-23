@@ -43,13 +43,6 @@ def no_marks(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(launcher, "launch", lambda store, run: None)
 
 
-@pytest.fixture(autouse=True)
-def own_ports(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A part of the ports for each test worker, so that two never take the same."""
-    worker = int(os.environ.get("PYTEST_XDIST_WORKER", "gw0").removeprefix("gw") or 0)
-    monkeypatch.setattr(chat_ports, "FIRST", 21000 + 200 * (worker % 50))
-
-
 @pytest.fixture
 def serve() -> Iterator[Serve]:
     started = []
