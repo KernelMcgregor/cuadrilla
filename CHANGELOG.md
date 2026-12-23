@@ -9,10 +9,6 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
-- A workflow step's `owns` now works: while the step runs, its agent may change only those
-  paths, and the agents it starts may only narrow them. A step without `owns` takes its role's
-  `owns`. Owned paths need Claude, so a step on another program is refused or waits on you
-  ([workflows.md](docs/workflows.md#owned-paths-on-a-step)).
 - Overnight mode: `cuadrilla overnight on --until 07:00` lets agents act without asking until
   that time. Gates pass, plans are approved and questions get the agent's own best guess, each
   recorded as overnight mode's. Worktrees, the merge permission, protected branches, caps,
