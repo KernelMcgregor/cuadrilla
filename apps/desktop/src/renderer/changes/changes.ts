@@ -137,6 +137,26 @@ export function byFolder(files: readonly ChangedFile[]): [folder: string, files:
   return [...folders];
 }
 
+/** The files by the commits that changed them, newest first (a file under each of its commits),
+ *  then those no commit changed: changes not committed yet. Only files the list has. */
+export function byCommit(
+  files: readonly ChangedFile[],
+  commits: CommitList,
+): { commit: BranchCommit | null; files: ChangedFile[] }[] {
+  const found = new Map(files.map((file) => [file.path, file]));
+  const committed = new Set<string>();
+  const groups = commits.commits.map((commit) => {
+    const own = commit.files.flatMap((path) => found.get(path) ?? []);
+    for (const file of own) committed.add(file.path);
+    return { commit, files: own };
+  });
+  const rest = files.filter((file) => !committed.has(file.path));
+  return [
+    ...groups.filter((group) => group.files.length > 0),
+    ...(rest.length > 0 ? [{ commit: null, files: rest }] : []),
+  ];
+}
+
 export interface OpenChanges {
   /** The agent whose worktree they are in; null while the chat has none. */
   owner: string | null;
@@ -217,4 +237,38 @@ export function useReadChanges(
     error: current?.error ?? null,
     refresh,
   };
+}
+
+/** The changes of each agent of the chat with a worktree of its own, read once when `wanted`
+ *  (By agent) and again when the shown agent's are: `shown` (already read) for its own, and
+ *  what was last read of each while it is read again. */
+export function useEveryOwner(
+  chat: OpenChat,
+  owner: string,
+  shown: ChangeList | null,
+  wanted: boolean,
+): Map<string, ChangeList | null> {
+  const [read, setRead] = useState<Map<string, ChangeList | null>>(new Map());
+  const others = chat.owners.filter((id) => id !== owner).join(" ");
+  // The shown agent's list is kept too, so that it stays while another agent is picked.
+  useEffect(() => {
+    if (shown !== null) setRead((last) => new Map(last).set(owner, shown));
+  }, [owner, shown]);
+  useEffect(() => {
+    if (!wanted || others === "") return;
+    let current = true;
+    void Promise.all(
+      others.split(" ").map(async (id) => {
+        const path = `/api/agents/${encodeURIComponent(id)}/code/changes`;
+        const list = await window.openfleet.agentd.call("GET", path).then(asChangeList, () => null);
+        return [id, list] as const;
+      }),
+    ).then((found) => current && setRead((last) => new Map([...last, ...found])));
+    return () => {
+      current = false;
+    };
+  }, [wanted, others, shown]);
+  return new Map(
+    chat.owners.map((id) => [id, (id === owner ? shown : null) ?? read.get(id) ?? null]),
+  );
 }

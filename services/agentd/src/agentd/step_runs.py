@@ -23,7 +23,7 @@ from dataclasses import dataclass, fields
 from typing import Any
 
 from . import workflows
-from .models import COMPACT, MESSAGE, Agent, RunStatus
+from .models import COMPACT, MESSAGE, Agent, Run, RunStatus
 from .store import Store, now
 from .store import chat_of as _chat_of
 
@@ -110,6 +110,7 @@ class StepRun:
     outcome: str | None = None
     note: str | None = None
     check_pid: int | None = None
+    tree: str | None = None
 
     @classmethod
     def of(cls, row: sqlite3.Row) -> StepRun:
@@ -445,6 +446,21 @@ def add_step(
     return True
 
 
+def without_turn(store: Store, chat_id: str, prompt: str) -> Run:
+    """The owner's message to the chat, as a run that ended at once and started no turn: it never
+    started, so it was never launched; its parents have nothing to hear (core/steps.py)."""
+    with store.transaction() as conn:
+        run_id = store.insert_run(conn, chat_id, prompt)
+        conn.execute(
+            "UPDATE runs SET status = ?, ended_at = ? WHERE id = ?",
+            (RunStatus.DONE.value, now(), run_id),
+        )
+        conn.execute("UPDATE run_meta SET checked = 1 WHERE run_id = ?", (run_id,))
+    run = store.get_run(run_id)
+    assert run is not None
+    return run
+
+
 def fan_out(
     store: Store, block: StepRun, agents: list[tuple[str, Agent]], into: str | None
 ) -> bool:
@@ -543,6 +559,12 @@ def end_run(store: Store, run: WorkflowRun, status: str) -> bool:
             (status, now(), run.id, RUNNING),
         )
     return cursor.rowcount == 1
+
+
+def set_tree(store: Store, step: StepRun, tree: str) -> None:
+    """Record a read-only step's worktrees as they are when it starts (core/read_only.py)."""
+    with store.connection() as conn:
+        conn.execute("UPDATE step_runs SET tree = ? WHERE id = ?", (tree, step.id))
 
 
 def set_result(store: Store, step: StepRun, result: str) -> None:

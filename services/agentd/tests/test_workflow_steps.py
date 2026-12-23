@@ -450,11 +450,14 @@ def test_a_chat_refuses_a_workflow_with_a_block_the_runner_does_not_have_yet(
     orch: Orchestrator, project: str
 ) -> None:
     repo = Path(orch.project(project).path)
-    write(repo / ".agents" / "workflows", steps())
+    reading = json.loads(json.dumps(PARALLEL))
+    reading["parallel"]["steps"][0]["agent"]["read_only"] = True
+    write(repo / ".agents" / "workflows", steps(reading))
 
     with pytest.raises(
         OrchestratorError,
-        match=r"'mine' has a read-only step .*, which a chat cannot run yet",
+        match=r"'mine' has a read-only step or owned paths in a parallel step \('one'\), which a"
+        " chat cannot run yet",
     ):
         orch.start_chat(project, "Build it", workflow="mine")
 

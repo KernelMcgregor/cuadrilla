@@ -159,7 +159,9 @@ This already runs. A few things to know about it:
   ([Roles](#roles)).
 - **`output`** is the file the step hands over, in the task folder. The step is not done until
   it has written it.
-- **The first step must be an agent step**: your first message goes to it.
+- **The first step must be an agent step or parallel steps**: your first message goes to
+  it. Parallel steps first take it as the chat's task, which each step's brief holds, and
+  the chat's lead runs no turn for it.
 - **`team: {worktrees: shared}`** gives the chat one worktree. An end that opens a pull request or
   merges delivers that worktree, so without it a chat refuses the workflow when it starts, and so
   it does for parallel steps and rules ([What a chat refuses](#what-a-chat-refuses)).
@@ -514,7 +516,7 @@ has the reasons and spec item 24 the short form; the field names are the schema'
 
 A new chat runs every block and every end ([Running](#running)). A few settings load and are
 checked, but a chat refuses them when it starts, saying "which a chat cannot run yet": sub-agents
-in a parallel step, a read-only step (`read_only`), owned paths (`owns`) in a parallel step,
+in a parallel step, a read-only step (`read_only`) or owned paths (`owns`) in a parallel step,
 and a command or `checks_pass` in a branch. It also refuses a workflow that [could not finish](#what-a-chat-refuses).
 
 ### Blocks
@@ -564,7 +566,7 @@ gets, never read from its text.
   `max_rounds`, or a step reached a cap or failed. A cost cap needs a program that reports cost;
   for one that does not, the turn and time caps are what hold.
 - **Read-only** limits the agent's tools, and cuadrilla also checks after the step that the
-  worktree did not change. If it did, the step has failed.
+  worktree did not change. If it did, the step has failed ([below](#read-only-steps)).
 - **Owned paths** limit what the step's agent and the agents it starts may change
   ([below](#owned-paths-on-a-step)).
 - **Parallel** steps that write each get a worktree. With the first that passes, the others stop
@@ -573,6 +575,24 @@ gets, never read from its text.
   a loop or a branch goes to the whole block, never into it.
 - **The message bus stays on** between the agents of a step and between parallel steps, with the
   file's `messaging` settings.
+
+### Read-only steps
+
+A step with `read_only: true` reads and reports; it changes nothing. Its agent runs without the
+file-writing tools (`Write`, `Edit`, `MultiEdit`, `NotebookEdit`), whatever its role or a
+loadout file grants: on Claude they leave its tools, and on opencode its `edit` permission is
+denied. Codex has no such list, so there only the check below holds. `Bash` stays, for searching
+and running tests, as do the files it hands over in the task folder (`output`).
+
+When the step starts, cuadrilla records every worktree of the chat's team: its commit and what
+is not committed, file by file. When the step is done, it reads them again. The step has failed
+when a worktree is at another commit, when its uncommitted files changed, or when a worktree
+that appeared during the step (a worker's) has commits or uncommitted files of its own. The
+chat then waits on you with what changed: Retry starts the step again from the work as it is
+now, and Stop ends the run. The agents' own files (`.agents/tasks/`, `.agents/notes/`,
+`.agents/identity/`) and files Git ignores are not checked.
+
+A read-only step needs Git, and a parallel step cannot be read-only yet.
 
 ### Owned paths on a step
 
@@ -836,11 +856,12 @@ put the chat in Waiting on you with the files: keep what is right in the chat's 
 
 When it starts, so that no run stops half-way:
 
-- a first step that is no agent step: the chat's first message goes to an agent;
+- a first step that is no agent step and no parallel block: the chat's first message starts
+  its work;
 - a role that does not load, or a lead's role among a step's `sub_agents`;
 - parallel steps, or a loop or a branch with a rule, without `team: {worktrees: shared}`: they
   need the chat to have one worktree;
-- rules on the diff in a folder without Git, which has nothing to compare;
+- rules on the diff or a read-only step in a folder without Git, which has nothing to compare;
 - `fresh_context: false` in a loop with parallel steps, whose agents are new in each round;
 - an end with rules, or one that opens a pull request, without `team: {worktrees: shared}`: it
   delivers the chat's one worktree.

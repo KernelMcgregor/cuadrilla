@@ -509,7 +509,11 @@ The Changes tab (`src/renderer/changes/`) shows what the open chat changed, comm
 against its base branch. The tab says how many lines were added and removed.
 
 - **On the left**, the changed files by folder, with their lines added and removed. Added and
-  deleted files, submodules, and binary or large files are marked.
+  deleted files, submodules, and binary or large files are marked, and in a chat with workers,
+  the agent whose worktree the file is in. **By agent** lists each agent's files instead, every
+  worktree of the chat at once; **By commit** (with Git) lists them under the commits of the
+  branch that changed them (a file under each commit that touched it), then the files not
+  committed yet. A file picked there still shows its whole change against the base.
 - **On the right**, the diff of the file you pick, with the line numbers before and after.
   **Show in Changes** on an edit card in the Chat tab picks its file.
 - **Changes of** picks the agent, in a chat whose workers have a worktree each.

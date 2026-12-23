@@ -1,9 +1,10 @@
 // The open chat's Changes tab (ADR 0015): the files its branch changes against the base branch,
-// by folder, and the diff of the one picked. A change can be asked of the file, or a line of its
-// diff commented on, in a message to the agent whose worktree it is in (ask.ts). In a repository
-// a file can be reverted to its base (`code/revert`, core/code_view.py in services/agentd). In
-// a folder without Git, what the chat changed in its copy, where one file can be undone and the
-// changes applied to the folder (core/folders.py).
+// by folder, by the agent whose worktree they are in, or by the commits that changed them, and
+// the diff of the one picked. A change can be asked of the file, or a line of its diff commented
+// on, in a message to the agent whose worktree it is in (ask.ts). In a repository a file can be
+// reverted to its base (`code/revert`, core/code_view.py in services/agentd). In a folder
+// without Git, what the chat changed in its copy, where one file can be undone and the changes
+// applied to the folder (core/folders.py).
 
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 
@@ -14,17 +15,19 @@ import { Badge } from "../design/Badge";
 import { Button } from "../design/Button";
 import { Counts } from "../design/Counts";
 import { DiffTable } from "../design/DiffTable";
-import { Segmented } from "../design/Segmented";
 import { List, ListRow } from "../design/List";
+import { Segmented } from "../design/Segmented";
 import { askMessage, lineKey, lineMessage, lineNumber } from "./ask";
 import {
   branchLine,
+  byCommit,
   byFolder,
   ChangesContext,
   totals,
   type ChangedFile,
   type ChangeList,
   type OpenChanges,
+  useEveryOwner,
 } from "./changes";
 import { openChange, usePicked } from "./selection";
 
@@ -56,6 +59,23 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
     changes === null && chat.team.some((each) => ["running", "waiting", "new"].includes(each.status));
   const nameOf = (id: string) => chat.team.find((each) => each.id === id)?.name ?? id;
   const send = useSend(owner, nameOf(owner));
+  const [group, setGroup] = useState<Group>("file");
+  const every = useEveryOwner(chat, owner, changes, group === "agent");
+  // Who changed a file, beside it, once the chat has more than one agent.
+  const badge = (id: string) => (chat.team.length > 1 ? nameOf(id) : null);
+  const rows = (label: string, files: readonly ChangedFile[], agent: string) => (
+    <List label={label}>
+      {files.map((each) => (
+        <ListRow
+          key={each.path}
+          title={each.path.split("/").at(-1) ?? each.path}
+          selected={agent === owner && each.path === path}
+          meta={<Meta file={each} agent={badge(agent)} />}
+          onClick={() => openChange(chat.id, each.path, agent)}
+        />
+      ))}
+    </List>
+  );
   // The diff in one column, or the file before and after side by side.
   const [view, setView] = useState<View>("unified");
   // The change being asked of the picked file, while it is written.
@@ -67,7 +87,13 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
   return (
     <div className="changes">
       <section className="changes-files" aria-label="Changed files">
-        {chat.owners.length > 1 && (
+        <Segmented<Group>
+          label="Group the files"
+          options={chat.git ? GROUPS : GROUPS.filter(([value]) => value !== "commit")}
+          value={group}
+          onChange={setGroup}
+        />
+        {chat.owners.length > 1 && group !== "agent" && (
           <label>
             Changes of{" "}
             <select value={owner} onChange={(event) => openChange(chat.id, null, event.target.value)}>
@@ -90,22 +116,46 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
           <>
             <Summary changes={changes} git={chat.git} />
             {inCopy && <Apply copy={copy} none={changes.files.length === 0} />}
-            {folders.map(([folder, files]) => (
-              <section key={folder} aria-label={folder || "Top folder"}>
-                {folder !== "" && <h3>{folder}</h3>}
-                <List label={folder || "Top folder"}>
-                  {files.map((each) => (
-                    <ListRow
-                      key={each.path}
-                      title={each.path.split("/").at(-1) ?? each.path}
-                      selected={each.path === path}
-                      meta={<Meta file={each} />}
-                      onClick={() => openChange(chat.id, each.path, owner)}
-                    />
-                  ))}
-                </List>
-              </section>
-            ))}
+            {group === "file" &&
+              folders.map(([folder, files]) => (
+                <section key={folder} aria-label={folder || "Top folder"}>
+                  {folder !== "" && <h3>{folder}</h3>}
+                  {rows(folder || "Top folder", files, owner)}
+                </section>
+              ))}
+            {group === "agent" &&
+              chat.owners.map((id) => {
+                const list = every.get(id) ?? null;
+                return (
+                  <section key={id} aria-label={nameOf(id)}>
+                    <h3>{nameOf(id)}</h3>
+                    {list === null ? (
+                      <p className="placeholder">Reading its changes…</p>
+                    ) : list.files.length === 0 ? (
+                      <p className="placeholder">No changes.</p>
+                    ) : (
+                      rows(nameOf(id), list.files, id)
+                    )}
+                  </section>
+                );
+              })}
+            {group === "commit" &&
+              (commits === null ? (
+                <p className="placeholder">No commits to show.</p>
+              ) : (
+                byCommit(changes.files, commits).map(({ commit, files }) => {
+                  const label = commit === null ? "Not committed" : commit.subject || "(no message)";
+                  return (
+                    <section key={commit?.sha ?? "none"} aria-label={label}>
+                      <h3>
+                        {label}
+                        {commit && <code className="changes-sha">{commit.sha.slice(0, 7)}</code>}
+                      </h3>
+                      {rows(label, files, owner)}
+                    </section>
+                  );
+                })
+              ))}
             {chat.git && <p className="changes-branch">{branchLine(changes, commits)}</p>}
           </>
         )}
@@ -211,9 +261,18 @@ const VIEWS = [
 
 const STATUS: Record<string, string> = { A: "added", D: "deleted", T: "type changed" };
 
-function Meta({ file }: { file: ChangedFile }) {
+type Group = "file" | "agent" | "commit";
+
+const GROUPS = [
+  ["file", "By file"],
+  ["agent", "By agent"],
+  ["commit", "By commit"],
+] as const;
+
+function Meta({ file, agent = null }: { file: ChangedFile; agent?: string | null }) {
   return (
     <>
+      {agent !== null && <Badge tone="accent">{agent}</Badge>}
       {file.submodule && <Badge>submodule</Badge>}
       {STATUS[file.status] && <Badge>{STATUS[file.status]}</Badge>}
       {file.binary ? (
