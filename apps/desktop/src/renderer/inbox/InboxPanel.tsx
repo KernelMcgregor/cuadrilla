@@ -69,10 +69,10 @@ function Result({ chat, state }: { chat: ListedChat; state: LiveState | null }) 
   const agents = state?.projects.flatMap((project) => project.agents) ?? [];
   return (
     <li className="inbox-card" data-kind="result" aria-label={`Chat ${chat.title}`}>
-      <header>
+      <div className="card-head">
         <span className="kind">Finished</span>
         <span className="who">{summary(chat, agents, state?.decisions ?? [])}</span>
-      </header>
+      </div>
       <p className="body">{chat.title}</p>
       <div className="options">
         <Button variant="primary" onClick={() => openChat(chat.id)}>
@@ -108,7 +108,7 @@ function Card({ decision }: { decision: DecisionView }) {
   const busy = sending || sent;
   return (
     <li className="inbox-card" data-kind={kind} aria-label={`Decision #${decision.id}`}>
-      <header>
+      <div className="card-head">
         <span className="kind">{KINDS[kind]}</span>
         <span className="who">
           {who}
@@ -125,7 +125,7 @@ function Card({ decision }: { decision: DecisionView }) {
             Open chat
           </Button>
         )}
-      </header>
+      </div>
       {kind === "question" && <Questions decision={decision} busy={busy} send={send} />}
       {kind === "memory" && <Memory decision={decision} busy={busy} send={send} />}
       {kind === "plan" && <Plan decision={decision} />}

@@ -254,6 +254,22 @@ The colours, fonts, type sizes, spacing, radii and icons live in one folder,
   refuses a colour, font, type size or radius set anywhere else, and checks that the text and
   meaning colours keep a contrast of 4.5:1 on every surface.
 
+### Accessibility
+
+Every screen works by keyboard and with VoiceOver, in both themes and with any accent.
+`e2e/accessibility.spec.ts` checks it ([Checks](#checks)); a new screen or tab gets a step there.
+
+- **Contrast:** text is at least 4.5:1. It is never dimmed with `opacity`, which loses the
+  contrast, except on a disabled control.
+- **Names:** every control has one, and it holds the text the control shows. A dot has its state
+  in words beside it or as its title.
+- **What changes by itself** is read out politely with `Announce`: what the agents are doing, at
+  most every 10 seconds, and each step of a checklist as it gets done.
+- **Focus** always shows a ring. A field without a border shows it on the box around it. Tab
+  follows the screen, and a dialog keeps it inside.
+- **The branch graph's drawing** is left to the pointer; the rows beside it hold the same commits
+  in words.
+
 ### Settings
 
 Settings (`src/renderer/settings/`) opens from the gear at the foot of the left bar, with ⌘,
@@ -275,7 +291,8 @@ in every window or the folder's, and everything is saved as you go.
 **Appearance**, in Settings, has the theme (light, dark or the system's),
 accent, density (compact, comfortable, roomy) and text size (12 to 15). The accent is graphite, or
 any colour: nine swatches, a hue slider or a hex value. A colour that would not read on the theme
-is shown darker or lighter, with the same hue (`design/accent.ts`).
+is shown darker or lighter, with the same hue (`design/accent.ts`). So is one that looks like a
+meaning colour, such as the green of Working: the meaning colours never move.
 
 A change shows at once in every window. The main process keeps it for all folders under
 `<ORCH_HOME>/desktop/appearance/`, as it keeps the layouts; a missing or damaged file gives the
@@ -1101,6 +1118,12 @@ word of its record, opens it and sends a follow-up. The fake CLI has lost the se
 
 `e2e/appearance.spec.ts` picks a theme, an accent and a text size, and checks that they are
 still there after a reload.
+
+`e2e/accessibility.spec.ts` opens every screen, tab and Settings section, and some dialogs, and
+runs [axe-core](https://github.com/dequelabs/axe-core) on each in light and dark, with the graphite
+accent and one that each theme has to adjust. Then it goes through the screen with Tab: each stop
+must be visible and show the focus. It lists all it found at the end; `A11Y_STOPS=1` prints the
+order of the stops.
 
 `e2e/plan-review.spec.ts` reviews a plan with the same fake CLI. A task's lead
 plans first, and the test comments on a line of its plan and sends it back with Keep planning.

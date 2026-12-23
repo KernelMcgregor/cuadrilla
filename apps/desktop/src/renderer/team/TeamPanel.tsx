@@ -101,7 +101,7 @@ function Team({
 
   return (
     <div className="chat team-view" data-stale={!running}>
-      <section className="roster" aria-label="Agents">
+      <section className="roster" aria-label="Agents of this chat">
         <h3>
           {team.length} {team.length === 1 ? "agent" : "agents"}
         </h3>

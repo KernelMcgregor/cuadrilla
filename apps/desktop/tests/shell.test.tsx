@@ -186,7 +186,7 @@ describe("the window", () => {
     } as unknown as typeof window.openfleet.issues;
     await renderApp();
     await userEvent.click(view("Issues"));
-    await userEvent.click(await screen.findByRole("button", { name: "#12 Login fails" }));
+    await userEvent.click(await screen.findByRole("button", { name: /Login fails/ }));
     await userEvent.click(screen.getByRole("button", { name: "Start a chat for this issue" }));
     expect(view("Chats").getAttribute("aria-current")).toBe("page");
     const main = screen.getByRole("main", { name: "New chat" });

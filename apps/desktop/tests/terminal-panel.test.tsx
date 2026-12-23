@@ -157,13 +157,13 @@ describe("TerminalPanel", () => {
     );
     selectTerminal("t-3");
     render(inChat(<TerminalPanel />));
-    const tabs = await screen.findByRole("tablist", { name: "Terminals" });
-    expect(within(tabs).getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+    await screen.findByRole("tablist", { name: "Terminals" });
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
       "fix login",
       "tests",
     ]);
     // The other chat's terminal was selected: the chat's last one shows instead.
-    expect(within(tabs).getByRole("tab", { name: "tests" }).getAttribute("aria-selected")).toBe(
+    expect(screen.getByRole("tab", { name: "tests" }).getAttribute("aria-selected")).toBe(
       "true",
     );
   });
@@ -207,8 +207,8 @@ describe("TerminalPanel", () => {
     selectTerminal("t-1");
     render(inChat(<TerminalPanel />));
 
-    const tabs = await screen.findByRole("tablist", { name: "Terminals" });
-    expect(within(tabs).getByRole("tab", { name: "fix login" }).getAttribute("aria-selected")).toBe(
+    await screen.findByRole("tablist", { name: "Terminals" });
+    expect(screen.getByRole("tab", { name: "fix login" }).getAttribute("aria-selected")).toBe(
       "true",
     );
     await waitFor(() => expect(xterm.instances[0].written).toEqual(["earlier output\r\n"]));

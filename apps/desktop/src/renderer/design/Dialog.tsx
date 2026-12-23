@@ -6,7 +6,10 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode 
 
 import { IconButton } from "./Button";
 
-const FIELDS = "input, select, textarea, button";
+const FIELDS = "input, select, textarea, button, summary, a[href], [tabindex]";
+
+/** Not in a closed fold or otherwise hidden. jsdom has no `checkVisibility`. */
+const isShown = (field: HTMLElement) => field.checkVisibility?.() ?? true;
 
 export function Dialog({
   title,
@@ -36,15 +39,16 @@ export function Dialog({
     if (event.key === "Escape") return onClose();
     if (event.key !== "Tab") return;
     const fields = [...(dialog.current?.querySelectorAll<HTMLElement>(FIELDS) ?? [])].filter(
-      (field) => !(field as HTMLButtonElement).disabled,
+      (field) => !(field as HTMLButtonElement).disabled && field.tabIndex >= 0 && isShown(field),
     );
     if (fields.length === 0) return;
     const first = fields[0];
     const last = fields[fields.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
+    const at = document.activeElement;
+    if (event.shiftKey && (at === first || at === dialog.current)) {
       event.preventDefault();
       last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
+    } else if (!event.shiftKey && at === last) {
       event.preventDefault();
       first.focus();
     }
@@ -62,10 +66,10 @@ export function Dialog({
         tabIndex={-1}
         onKeyDown={onKeyDown}
       >
-        <header>
+        <div className="ui-dialog-head">
           <h2 id={titleId}>{title}</h2>
           <IconButton icon="close" label="Close" onClick={onClose} />
-        </header>
+        </div>
         {children}
       </div>
     </div>

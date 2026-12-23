@@ -207,8 +207,7 @@ describe("PreviewPanel", () => {
 
     await user.click(screen.getByRole("button", { name: "Close http://localhost:3000/" }));
     expect(preview.calls.at(-1)).toEqual({ name: "close", args: ["p1"] });
-    const tabs = within(screen.getByRole("tablist", { name: "Preview tabs" }));
-    expect(tabs.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+    expect(screen.getAllByRole("tab", { name: /^http/ }).map((tab) => tab.textContent)).toEqual([
       "http://localhost:3001/",
     ]);
   });

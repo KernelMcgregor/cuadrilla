@@ -53,7 +53,7 @@ test("starts a chat from an issue, and lists the chat on it", async () => {
     const view = page.getByRole("main", { name: "Issues" });
 
     // The local issue, marked as one.
-    const row = view.getByRole("button", { name: "T-1 Fix the login" });
+    const row = view.getByRole("button", { name: /Fix the login.*T-1/ });
     await expect(row).toContainText("Local", { timeout: 30_000 });
     await row.click();
     const detail = view.getByRole("region", { name: "T-1 Fix the login" });

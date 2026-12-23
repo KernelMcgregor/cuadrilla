@@ -7,7 +7,7 @@
 // view shows it beside its sidebar (src/renderer/source/SourcePanel.tsx).
 
 import { GitLog, type CustomTableRow } from "@tomplum/react-git-log";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { PullsResult, PullSummary } from "../../main/forge";
 import type { GitGraph } from "../../main/git";
@@ -158,6 +158,8 @@ function Graph({
     reveal("chat");
   };
 
+  const drawing = useDecoration();
+
   const row: CustomTableRow = ({ commit }) => (
     <div className="commit" data-commit={commit.hash}>
       <span className="message">{commit.message}</span>
@@ -209,7 +211,7 @@ function Graph({
           />
         ))}
       </ul>
-      <div className="graph-log">
+      <div className="graph-log" ref={drawing}>
         <GitLog
           entries={entries}
           currentBranch={graph.currentBranch}
@@ -221,6 +223,29 @@ function Graph({
       </div>
     </>
   );
+}
+
+/** The library draws each cell of the graph as a button without a name, with a tab order of its
+ *  own. The rows beside them say the same in words, so the cells are left to the pointer. */
+function useDecoration() {
+  const log = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (log.current === null) return;
+    const hide = () => {
+      const cells = log.current?.querySelectorAll('[id^="graph-column-"], [id^="commit-node-"]');
+      for (const cell of cells ?? []) {
+        // Only what differs, as writing an attribute calls the observer again.
+        if (cell.getAttribute("tabindex") !== "-1") cell.setAttribute("tabindex", "-1");
+        if (!cell.hasAttribute("aria-hidden")) cell.setAttribute("aria-hidden", "true");
+      }
+    };
+    hide();
+    const observer = new MutationObserver(hide);
+    const attributeFilter = ["tabindex"];
+    observer.observe(log.current, { childList: true, subtree: true, attributeFilter });
+    return () => observer.disconnect();
+  }, []);
+  return log;
 }
 
 export const CHECKS: Record<PullSummary["checks"], string> = {

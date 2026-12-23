@@ -114,7 +114,9 @@ export function Palette({
         >
           {groups.map(({ group, items: found }) => (
             <div key={group} role="group" aria-labelledby={`${id}-${group}`}>
-              <h3 id={`${id}-${group}`}>{group}</h3>
+              <div className="palette-group" id={`${id}-${group}`}>
+                {group}
+              </div>
               {found.map((item) => (
                 <div
                   key={item.key}
@@ -138,12 +140,12 @@ export function Palette({
             <p key={note}>{note}</p>
           ))}
         </div>
-        <footer>
+        <div className="palette-keys">
           <span>↑↓ move</span>
           <span>↵ open</span>
           {active && active.action.kind !== "command" && <span>{shortcut("↵")} open beside</span>}
           <span className="palette-hint">Type &gt; for commands</span>
-        </footer>
+        </div>
       </div>
     </div>
   );

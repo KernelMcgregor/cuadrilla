@@ -89,6 +89,13 @@ body {
   color: var(--text-muted);
 }
 
+/* The box shows the focus of its bare field; so does New chat's composer. */
+.palette-box:has(> input:focus-visible),
+.new-chat-composer:has(> textarea:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
 .palette-box input {
   flex: 1;
   min-width: 0;
@@ -105,7 +112,7 @@ body {
   overflow: auto;
 }
 
-.palette-list h3 {
+.palette-group {
   margin: 0;
   padding: var(--space-5) var(--space-4) var(--space-2);
   color: var(--text-muted);
@@ -154,7 +161,7 @@ body {
   color: var(--text-muted);
 }
 
-.palette > footer {
+.palette-keys {
   display: flex;
   gap: var(--space-6);
   margin-top: var(--space-3);
@@ -330,7 +337,6 @@ body {
 .splitter:hover,
 .splitter:focus-visible {
   background: var(--accent);
-  outline: none;
 }
 
 .main {
@@ -561,11 +567,7 @@ body {
   color: var(--failed);
 }
 
-.chats[data-stale="true"] .ui-list {
-  opacity: 0.6;
-}
-
-.chat-group h3 {
+.chat-group h2 {
   margin: 0 0 var(--space-2);
   padding: 0 var(--space-4);
   color: var(--text-muted);
@@ -669,10 +671,6 @@ body {
   color: var(--failed);
 }
 
-.tasks[data-stale="true"] .agents {
-  opacity: 0.6;
-}
-
 .tasks .stale {
   margin: 0 0 var(--space-4);
   color: var(--waiting);
@@ -760,10 +758,6 @@ body {
 
 .usage-side {
   border-right: 1px solid var(--line);
-}
-
-.usage-view[data-stale="true"] .usage-main > :not(.stale) {
-  opacity: 0.6;
 }
 
 .usage-view .stale {
@@ -1074,10 +1068,6 @@ body {
   margin: var(--space-4);
 }
 
-.inbox[data-stale="true"] .cards {
-  opacity: 0.6;
-}
-
 .inbox .stale {
   margin: 0 0 var(--space-4);
   color: var(--waiting);
@@ -1121,7 +1111,7 @@ body {
   margin-left: auto;
 }
 
-.inbox-card header {
+.inbox-card .card-head {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
@@ -1402,10 +1392,6 @@ body {
   font-size: var(--text-lg);
 }
 
-.memory-view[data-stale="true"] .ui-list {
-  opacity: 0.6;
-}
-
 .memory-view .stale {
   margin: 0;
   color: var(--waiting);
@@ -1485,10 +1471,6 @@ body {
 /* The Skills panel: the filters, a table per source, a skill's details, the problems. */
 .skills {
   margin: var(--space-4);
-}
-
-.skills[data-stale="true"] .skill-table {
-  opacity: 0.6;
 }
 
 .skills .stale {
@@ -1770,10 +1752,6 @@ body {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-}
-
-.chat[data-stale="true"] .conversation {
-  opacity: 0.6;
 }
 
 .chat .line {
@@ -2270,10 +2248,6 @@ body {
   flex-direction: column;
   gap: var(--space-3);
   margin: var(--space-4);
-}
-
-.graph[data-stale="true"] .graph-log {
-  opacity: 0.6;
 }
 
 .graph .error {
@@ -2881,10 +2855,6 @@ body {
   margin: var(--space-4);
 }
 
-.pr[aria-busy="true"] .pr-head {
-  opacity: 0.7;
-}
-
 /* Review requests: the pull requests that wait for the user's review, above the task's. */
 .pr-requests {
   margin: var(--space-4);
@@ -3062,7 +3032,7 @@ body {
 }
 
 .pr-thread[data-resolved="true"] {
-  opacity: 0.65;
+  color: var(--text-muted);
 }
 
 .pr-thread-tags {

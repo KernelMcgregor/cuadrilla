@@ -11,6 +11,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { openChange } from "../changes/selection";
 import { chatPath, problem as message, readChats, useChatChanges } from "../chats/api";
 import { stateOf } from "../chats/list";
+import { Announce, PAUSE_MS } from "../design/Announce";
 import { Badge } from "../design/Badge";
 import { Button } from "../design/Button";
 import type { TabId } from "../layout/model";
@@ -322,7 +323,14 @@ function Conversation({
             ))}
           </ol>
         )}
-        <div className="live" role="status" aria-live="polite">
+        <Announce
+          label="What agents are doing"
+          text={live
+            .map(({ agentId, doing }) => `${nameOf(agentId)} ${doing ?? "is working"}`)
+            .join(". ")}
+          pause={PAUSE_MS}
+        />
+        <div className="live">
           {live.map(({ agentId, doing }) => (
             <span key={agentId}>
               <strong>{nameOf(agentId)}</strong> {doing ?? "is working"}

@@ -738,6 +738,12 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Changed
 
+- The desktop app works better by keyboard and with VoiceOver on every screen: the focus always
+  shows, every control has a name, a dialog keeps Tab inside, and what agents are doing and the
+  steps they finish are read out politely. An accent that looks like a colour with a meaning, such
+  as the green of Working, is shown a little darker or lighter
+  ([apps/desktop](apps/desktop/README.md#accessibility)).
+
 - The desktop app's window has fixed parts in place of the panels you moved by hand: a top bar with
   the folder, its branch, the commits to push and the Inbox; a left bar with Chats, Source control,
   Issues, Memory, Workflows, Usage and Settings; the tasks in a sidebar beside the tabs; and a

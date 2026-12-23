@@ -309,14 +309,36 @@ describe("ChatPanel", () => {
 
   it("says what a working agent does now", async () => {
     await open();
-    const live = screen.getByRole("status");
+    const live = document.querySelector(".live")!;
     expect(live.textContent).toBe("core Run the tests");
+    // Read out too, but not each change of it (design/Announce.tsx).
+    const said = screen.getByRole("status", { name: "What agents are doing" });
+    await waitFor(() => expect(said.textContent).toBe("core Run the tests"));
 
     record.entries.push(
       entry(12, "commands", { ...CORE, commands: [ran(12, "npm test", { ok: null, duration_ms: null })] }),
     );
     act(() => pushState(structuredClone(STATE)));
     await waitFor(() => expect(live.textContent).toBe("core running npm test"));
+    expect(said.textContent).toBe("core Run the tests");
+  });
+
+  it("reads out a step when it gets done, and none that was done before", async () => {
+    await open();
+    const said = screen.getByRole("status", { name: "Steps done" });
+    expect(said.textContent).toBe("");
+
+    const plain = call.getMockImplementation() as (method: string, path: string) => unknown;
+    call.mockImplementation(async (method: string, path: string) => {
+      if (path !== `${CHAT}/checklists`) return plain(method, path);
+      const lists = structuredClone(CHECKLISTS);
+      lists[1].steps[1].state = "done";
+      return { checklists: [lists[0], { ...lists[1], done: 2 }] };
+    });
+    act(() => pushState(structuredClone(STATE)));
+    await waitFor(() =>
+      expect(said.textContent).toBe("core: Run the tests, 2 of 2 steps done"),
+    );
   });
 
   it("stops the chat's working agents, the workers before the lead", async () => {
@@ -350,7 +372,7 @@ describe("ChatPanel", () => {
     window.openfleet.agentd.current = async () => idle;
     await open();
     expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
-    expect(screen.getByRole("status").textContent).toBe("");
+    expect(document.querySelector(".live")!.textContent).toBe("");
   });
 
   it("sends a follow-up to the lead and reads the record again", async () => {
