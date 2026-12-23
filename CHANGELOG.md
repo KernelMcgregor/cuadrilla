@@ -846,6 +846,7 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Fixed
 
+- The Inbox shows when a decision was asked in your local time, not in UTC.
 - A lead can start a role that only its workflow names, such as `hard-worker`: `spawn_agent` and
   `send_message` refused it as an unknown role.
 - Panels of the desktop app opened while the service starts no longer stay on "agentd is not
