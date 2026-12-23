@@ -139,6 +139,7 @@ def test_a_workflows_runs_are_the_projects_newest_first(orch: Orchestrator, proj
     runs = orch.workflow_runs(project, "three")
     assert [run["chat"]["id"] for run in runs] == [second, first]
     assert [run["chat"]["id"] for run in orch.workflow_runs(project, "three", limit=1)] == [second]
+    assert len(orch.workflow_runs(project, "three", limit=10**9)) == 2  # capped, not refused
     assert [run["chat"]["id"] for run in orch.workflow_runs(project, "other")] == [other]
     assert orch.workflow_runs(project, "none") == []
     with pytest.raises(OrchestratorError):

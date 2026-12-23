@@ -1,9 +1,10 @@
 """The IDE's chats of a folder, as JSON (core/chats.py): list, search, start, rename, mark done
 or working, snooze, archive, delete, and read a chat's record, its agents' checklists and its
 workflow run; and a workflow's runs in the folder (core/run_view.py). In a folder without Git
-(core/folders.py) also a chat's snapshots, undoing a file and applying its changes; the changes themselves are the code view's, of the chat's lead (code_api.py).
-`ROUTES` is mounted by app.py, behind its LocalOnly middleware like every route. Following up
-in a chat is a message to its lead (`POST /api/agents/{id}/messages`).
+(core/folders.py) also a chat's snapshots, undoing a file and applying its changes; the changes
+themselves are the code view's, of the chat's lead (code_api.py). `ROUTES` is mounted by app.py,
+behind its LocalOnly middleware like every route. Following up in a chat is a message to its lead
+(`POST /api/agents/{id}/messages`).
 
 The listing holds the paths of the owner's worktrees, so, like the code view's reads, these
 refuse a request another site's page makes (code_api.foreign).

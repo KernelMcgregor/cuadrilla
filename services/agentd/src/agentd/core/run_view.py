@@ -24,6 +24,7 @@ from . import access, chats
 
 PENDING = "pending"
 RUNS_PAGE = 20  # a workflow's runs, newest first
+RUNS_PAGE_MAX = 100
 
 
 class Facade(Protocol):
@@ -46,14 +47,14 @@ def chat_run(orch: Facade, project_name: str, chat_id: str) -> dict[str, Any] | 
 def workflow_runs(
     orch: Facade, project_name: str, workflow: str, limit: int = RUNS_PAGE
 ) -> list[dict[str, Any]]:
-    """The project's chats' runs of the workflow, newest first, at most `limit`, each as `view`
-    gives it."""
+    """The project's chats' runs of the workflow, newest first, at most `limit` (up to
+    RUNS_PAGE_MAX), each as `view` gives it."""
     project = orch.project(project_name)
     with orch.store.connection() as conn:
         rows = conn.execute(
             "SELECT w.* FROM workflow_runs w JOIN agents a ON a.id = w.chat_id"
             " WHERE a.project = ? AND w.workflow = ? ORDER BY w.id DESC LIMIT ?",
-            (project.name, workflow, max(1, limit)),
+            (project.name, workflow, max(1, min(limit, RUNS_PAGE_MAX))),
         ).fetchall()
     found = []
     for row in rows:
