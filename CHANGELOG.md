@@ -86,9 +86,6 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
   chat changed in its copy, with **Undo changes** for a file and **Apply to folder**, which asks
   before it overwrites what changed there since
   ([apps/desktop](apps/desktop/README.md#the-changes-tab)).
-- Under the Changes tab's list of files: how many commits the branch has and whether it is
-  pushed. The service's `GET /api/agents/<id>/code/commits` lists the branch's commits with
-  their files.
 
 - The desktop app's Source control view shows the folder's Git as VS Code does: the branch with
   Fetch, Pull and Push (Publish for a branch not on a remote yet), the uncommitted changes, the
