@@ -266,7 +266,7 @@ describe("Add remote", () => {
       ok: false,
       error: "Give the remote's URL.",
     });
-    for (const url of ["--mirror=fetch", "two words", "a\nb"]) {
+    for (const url of ["--mirror=fetch", "two words", "a\nb", "ext::sh -c id", "ext::git-x"]) {
       expect(await source.addRemote(lonely, url)).toEqual({
         ok: false,
         error: "That isn't a remote URL.",
