@@ -463,6 +463,11 @@ def _check_steps(steps: list[dict[str, Any]], end: dict[str, Any]) -> None:
                         " block, not inside it"
                     )
                 _check_agent(sub["agent"], f"{where}.parallel.steps.{n}.agent")
+            if "until" in block and block.get("wait") != "first":
+                raise _Invalid(
+                    f"{where}.parallel.until: only `wait: first` has a condition; a loop on the"
+                    " block judges the work of all"
+                )
             if "until" in block:
                 known.check(block["until"], f"{where}.parallel.until", index, EARLIER)
         elif "branch" in step:

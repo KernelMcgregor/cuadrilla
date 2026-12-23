@@ -22,6 +22,12 @@ DEFAULT = "default"
 BASE_ROLE = "worker"  # what a role only the workflow names (`hard-worker`) is based on
 HARD_WORKER = "hard-worker"  # the stronger worker a lead may add for a hard slice
 SHARED = "shared"  # `team.worktrees`: the task's workers share one worktree
+ANSWER_FILE = "answer.md"  # the last answer of a step that sent the run back, in its history
+
+
+def step_role(step: str) -> str:
+    """The role in the task folder of the agent that runs the parallel step (core/steps.py)."""
+    return f"step-{step}"
 
 
 def is_lead(store: Store, agent: Agent) -> bool:
@@ -179,6 +185,8 @@ def commits_refused(store: Store, agent: Agent) -> bool:
     lead = lead_of(store, agent) if agent.project else None
     if lead is None or lead == agent or not has_git(store, agent):
         return False
+    if step_runs.parallel_step(store, agent.id) is not None:  # its worktree joins by its commits
+        return False
     hosts = {host.cwd for host in task_worktrees(store, lead)}
     if agent.cwd != lead.cwd and agent.cwd not in hosts:
         return False
@@ -248,6 +256,9 @@ def brief(store: Store, agent: Agent) -> str:
     lead = lead_of(store, agent) if agent.project else None
     if lead is None:
         return ""
+    led = step_runs.led_by(store, agent.id)
+    if led is not None and led[1].block is not None:
+        return parallel_brief(store, agent, lead, *led)
     if lead != agent:
         lines = [f"## Workflow `{lead.workflow or DEFAULT}`", member_questions(store, agent, lead)]
         if commits_refused(store, agent):
@@ -342,43 +353,15 @@ def step_brief(
             f"- Its run has ended ({run.status}): do what the owner asks. Open no pull request"
             " and merge nothing unless they ask."
         )
-    definition = run.steps[step.position]
-    agent_step = definition["agent"]
-    folder = f"./.agents/tasks/{lead.id}"
-    agents = [s["id"] for s in run.steps if "agent" in s]
-    task = run.task if len(run.task) <= TASK_CHARS else run.task[:TASK_CHARS] + "\n[cut]"
+    definition = run.definition_of(step)
+    if "agent" not in definition:
+        return pause_brief(run, step)
     lines = [
-        f"## Workflow `{run.workflow}`: step `{step.step}`"
-        f" ({agents.index(step.step) + 1} of {len(agents)})",
+        f"## Workflow `{run.workflow}`: step `{step.step}` ({run.place(step)})",
         "You lead this step in a session of its own: earlier steps hand over through files,"
         " not through this conversation, and the next step starts with a new one.",
-        "- The chat's task, as the owner gave it:",
-        "",
-        *(f"> {line}" for line in task.splitlines()),
-        "",
+        *_step_lines(store, run, step, f"./.agents/tasks/{lead.id}"),
     ]
-    if "instructions" in agent_step:
-        lines.append(f"- Your job in this step: {agent_step['instructions']}")
-    handed: dict[str, step_runs.StepRun] = {}
-    for row in step_runs.steps_of(store, run.id):
-        if row.status == step_runs.DONE and row.id != step.id:
-            handed[row.step] = row
-    for name, row in handed.items():
-        output = run.steps[row.position].get("output")
-        given = f"; its result: `{row.result}`" if row.result else ""
-        if output:
-            lines.append(f"- Step `{name}` handed over `{folder}/{output}`: read it{given}.")
-        elif given:
-            lines.append(f"- Step `{name}` is done{given}.")
-    if output := definition.get("output"):
-        lines.append(
-            f"- Hand over: write `{folder}/{output}` before you end; the next steps read it."
-        )
-    if results := definition.get("results"):
-        lines.append(
-            f"- Result: before you end, give one of {', '.join(f'`{r}`' for r in results)} with"
-            " the step_result tool. It is read as data, never from your text."
-        )
     commits = (
         "none, this folder has no Git: leave the work in your copy of it"
         if not with_git
@@ -395,6 +378,126 @@ def step_brief(
         " by itself.",
     ]
     return "\n".join(lines)
+
+
+def pause_brief(run: step_runs.WorkflowRun, step: step_runs.StepRun) -> str:
+    """The `## Workflow` section of a chat's lead that gets a message while the run is at a gate
+    or at parallel steps: the lead has no step then."""
+    definition = run.definition_of(step)
+    if "gate" in definition:
+        where = f"waits at the gate `{step.step}` for the owner's approval, which they give there"
+    else:
+        names = ", ".join(f"`{inner['id']}`" for inner in definition["parallel"]["steps"])
+        where = f"runs the parallel steps {names}, each with an agent of its own"
+    return (
+        f"## Workflow `{run.workflow}`: `{step.step}`\n"
+        f"- The workflow {where}. You lead no step now: answer what you are asked, change no"
+        " files and start no agents. The next step starts by itself."
+    )
+
+
+def parallel_brief(
+    store: Store,
+    agent: Agent,
+    lead: Agent,
+    run: step_runs.WorkflowRun,
+    step: step_runs.StepRun,
+) -> str:
+    """The `## Workflow` section of the agent of a parallel step."""
+    block = run.steps[step.position]
+    beside = [f"`{s['id']}`" for s in block["parallel"]["steps"] if s["id"] != step.step]
+    first = block["parallel"].get("wait") == "first"
+    lines = [
+        f"## Workflow `{run.workflow}`: parallel step `{step.step}`",
+        f"You do this step at the same time as {', '.join(beside)}, each in a worktree of its own"
+        " that starts from the chat's work.",
+        *_step_lines(store, run, step, str(task_dir(lead))),
+        member_questions(store, agent, lead),
+        "- Commits: commit your work on your branch before you end; leave nothing uncommitted. "
+        + (
+            "The first step whose work passes is taken, and the others stop."
+            if first
+            else "The steps' branches are merged once all are done, so keep to your part."
+        ),
+        "- Pull request and merging: none in this step.",
+        "- When the step's work is done and handed over, end your turn.",
+    ]
+    return "\n".join(lines)
+
+
+def _step_lines(
+    store: Store, run: step_runs.WorkflowRun, step: step_runs.StepRun, folder: str
+) -> list[str]:
+    """What a step's agent is told of the work: the chat's task, its job, why the run came back
+    to it, what the other steps handed over and what it hands over. `folder`: the task folder, as
+    the agent reaches it."""
+    definition = run.definition_of(step)
+    task = run.task if len(run.task) <= TASK_CHARS else run.task[:TASK_CHARS] + "\n[cut]"
+    lines = [
+        "- The chat's task, as the owner gave it:",
+        "",
+        *(f"> {line}" for line in task.splitlines()),
+        "",
+    ]
+    if "instructions" in definition["agent"]:
+        lines.append(f"- Your job in this step: {definition['agent']['instructions']}")
+    rows = step_runs.steps_of(store, run.id)
+    lines += _why_back(run, rows, step, folder)
+    done = {row.step: row for row in rows if row.status == step_runs.DONE and row.id != step.id}
+    for name, row in done.items():
+        handed = run.definition_of(row)
+        output = handed.get("output")
+        given = f"; its result: `{row.result}`" if row.result else ""
+        if "parallel" in handed:
+            taken = f": the work of `{row.result}` was taken" if row.result else ""
+            lines.append(f"- The parallel steps of `{name}` joined in the task's worktree{taken}.")
+        elif output:
+            lines.append(f"- Step `{name}` handed over `{folder}/{output}`: read it{given}.")
+        elif given:
+            lines.append(f"- Step `{name}` is done{given}.")
+    if output := definition.get("output"):
+        lines.append(
+            f"- Hand over: write `{folder}/{output}` before you end; the next steps read it."
+        )
+    if results := definition.get("results"):
+        lines.append(
+            f"- Result: before you end, give one of {', '.join(f'`{r}`' for r in results)} with"
+            " the step_result tool. It is read as data, never from your text."
+        )
+    return lines
+
+
+def _why_back(
+    run: step_runs.WorkflowRun,
+    rows: list[step_runs.StepRun],
+    step: step_runs.StepRun,
+    folder: str,
+) -> list[str]:
+    """In a round after the run went back: what sent it back, and what it found."""
+    back = step_runs.sent_back(rows, step)
+    source = step_runs.sender(rows, back) if back else None
+    if back is None or source is None:
+        return []
+    definition = run.definition_of(source)
+    if "gate" in definition:
+        if source.note is None:
+            return [f"- The owner sent the work back at the gate `{source.step}`: improve it."]
+        said = [f"> {line}" for line in source.note.splitlines()]
+        start = f"- The owner sent the work back at the gate `{source.step}`, saying:"
+        return [start, "", *said, ""]
+    before = [row for row in rows if row.id <= back.id]
+    number = step_runs.rounds(before, source.position)
+    most = definition["loop"]["max_rounds"]
+    lines = [
+        f"- This is round {number} of the loop at step `{source.step}` (at most {max(most, number)}):"
+        f" it goes on because {source.note}."
+    ]
+    if "agent" in definition:
+        lines.append(
+            f"- What step `{source.step}` said last round is in"
+            f" `{folder}/history/{source.id}/{ANSWER_FILE}`: read it."
+        )
+    return lines
 
 
 def lead_commits(store: Store, lead: Agent, workflow: workflows.Workflow) -> str:

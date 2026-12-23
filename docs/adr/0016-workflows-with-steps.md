@@ -67,6 +67,18 @@ A loop names its exit check and its most rounds. An agent step can cap turns, ti
 rounds or a cap run out, the chat waits on you with what happened; it does not go on as if the
 check had passed.
 
+Settled in #413:
+
+- A loop's commands run in a process of their own, not in the turn that ended nor in a request, so
+  a long test suite holds nothing up and survives a restart of the app.
+- With the rounds used up you may add a round, go on anyway or stop. Going on is your decision,
+  never the runner's.
+- Parallel steps join by merging their branches in the order of the file. A conflict is yours to
+  solve. *Options weighed:* an agent that resolves it, which would change work that no step
+  reviewed.
+- A gate's timeout approves or stops, as the file says, and only you answer a gate. An answer that
+  is none of its options sends the work back; it never approves.
+
 ### Merging is an ending, not something an agent does
 
 Agents do not merge. Only the end does, run by cuadrilla, when all of these hold:

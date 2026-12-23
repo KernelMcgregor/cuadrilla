@@ -9,6 +9,12 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
+- Gates, loops and parallel steps run in a workflow with steps. A gate waits for you to approve,
+  send the work back with a comment or stop, with an optional timeout. A loop goes back until a
+  step's result or a command says it is done, and waits on you when its rounds are used up.
+  Parallel steps each work on a branch of their own, which cuadrilla merges once all are done, or
+  it takes the first that passes ([workflows.md](docs/workflows.md#running)).
+
 - The desktop app's chats have a **Changes** tab: the files the chat's branch changes against its
   base branch, by folder, with the lines added and removed, and the diff of the one you pick. An
   edit card in the conversation opens its file there. In a folder without Git it shows what the
@@ -88,8 +94,8 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
   with the `step_result` tool, and a branch on a result skips ahead. The run keeps the workflow
   it started with and goes on at the right step after a crash or a sleep. A turn cut short is
   retried once; a cap on turns, minutes or cost, or a second failure, puts the chat in Waiting
-  on you with Retry and Stop. Gates, loops, parallel steps, sub-agents, rules and endings that
-  merge or open a pull request are refused when the chat starts, until they are built
+  on you with Retry and Stop. Sub-agents, most rules and endings that merge or open a pull
+  request are refused when the chat starts, until they are built
   ([workflows.md](docs/workflows.md#running)).
 
 - The desktop app's sidebar lists the folder's chats: Working, Waiting on you, In review and

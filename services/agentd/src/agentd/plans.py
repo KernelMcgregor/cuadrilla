@@ -293,4 +293,6 @@ def review(store: Store, agent: Agent, given: Any, by: str, send: Callable[[str,
     """A lead's answer to its worker's plan: deliver it with `send(agent_id, text)`; the
     run id. Raises ValueError."""
     _, delivery = prepare(store, agent, given, by)
-    return decisions.deliver(delivery, lambda: send(agent.id, delivery.message))
+    run_id = decisions.deliver(delivery, lambda: send(agent.id, delivery.message or ""))
+    assert run_id is not None  # a plan's answer always has a message
+    return run_id

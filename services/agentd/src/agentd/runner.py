@@ -434,6 +434,8 @@ def execute(
         note = "the repository had no commits: created an empty initial commit to branch from"
         store.add_event(run.id, agent.id, "info", note)
     writable = prepare_workspace(agent, project)
+    if handover := steps.handover_dir(store, agent):
+        writable.append(handover)
     if task_roles(store, agent, project):
         role = task_workflow.role_of(store, agent, project_path)
     scratch = config.run_dir(run.id)

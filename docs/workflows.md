@@ -346,12 +346,12 @@ and the end's conditions to the YAML view until the visual editor (#418).
 
 ## Workflows with steps
 
-**Agent steps run; the other blocks are still being built.** A file with `steps` loads, is
-checked as below and is listed and shown by `cuadrilla workflow`. A new chat runs its agent steps,
-one after the other, and its branches on results ([Running](#running)). A chat refuses, when it
-starts, a workflow with a gate, a loop, parallel steps, sub-agents, a read-only step or owned
-paths, a rule, or an end other than `none` ("which a chat cannot run yet"); the M9 issues build
-them. The rest of this section is the design they build
+**Agent steps, gates, loops, parallel steps and branches run; the rest is still being built.** A
+file with `steps` loads, is checked as below and is listed and shown by `cuadrilla workflow`. A
+new chat runs it ([Running](#running)). A chat refuses, when it starts, a workflow with
+sub-agents, a read-only step or owned paths, a rule other than a loop's or a parallel block's
+`command`, or an end other than `none` ("which a chat cannot run yet"); the M9 issues build them.
+It also refuses one that [could not finish](#what-a-chat-refuses). The rest of this section is the design they build
 ([ADR 0016](adr/0016-workflows-with-steps.md) has the reasons, spec item 24 the short form); the
 field names in it are the schema's.
 
@@ -416,8 +416,8 @@ given as data with the `step_result` tool, which only the lead of a step that de
 gets, never read from its text.
 
 - **A gate** puts the chat in Waiting on you. You approve, or send it back with a comment: the
-  agent step before the gate runs again with your comment, then the gate opens again. Without a
-  timeout it waits as long as it takes.
+  agent step (or the parallel block) before the gate runs again with your comment, then the gate
+  opens again. Without a timeout it waits as long as it takes ([At a gate](#at-a-gate)).
 - **A result** is one of the step's `results`, given as data and not read from the agent's
   text. A step that gives none of them, or one not on the list, is asked once more, then the
   chat waits on you. A condition always names the step: `{step: approve, result: approved}`. It
@@ -431,9 +431,9 @@ gets, never read from its text.
 - **Read-only** limits the agent's tools, and cuadrilla also checks after the step that the
   worktree did not change. If it did, the step has failed.
 - **Parallel** steps that write each get a worktree. With the first that passes, the others stop
-  and its work becomes the chat's; the rule is checked in each step's own worktree. How the
-  worktrees join with `all` is settled in #413. Only agent steps go inside, and a loop or a
-  branch goes to the whole block, never into it.
+  and its work becomes the chat's; the rule is checked in each step's own worktree. With `all`,
+  their branches are merged ([Parallel steps](#parallel-steps)). Only agent steps go inside, and
+  a loop or a branch goes to the whole block, never into it.
 - **The message bus stays on** between the agents of a step and between parallel steps, with the
   file's `messaging` settings.
 
@@ -537,8 +537,74 @@ Files that steps hand over live in the task folder (`.agents/tasks/<task>/`). cu
 folder out of the chat's commits. The turns the runner queues itself (a step's start after the
 first, a retry, a second ask) show in the chat as cuadrilla's, not as yours.
 
-A message you send during a run goes to the current step's lead. The chat's view of its steps
-and the list of a workflow's past runs come with #419.
+A message you send during a run goes to the current step's lead. At a gate or during parallel
+steps the lead has no step: it answers you, and the next step starts once its turn has ended. The
+chat's view of its steps and the list of a workflow's past runs come with #419.
+
+#### At a gate
+
+The question names what to look at: the file's path in the task folder, or the chat's changes for
+`diff`. **Approve** goes on. **Send back** takes a comment on the lines after it, and any answer
+that is not one of the options is a comment too, so nothing you write approves by accident:
+
+```sh
+cuadrilla decide 12 "Send back
+Name the tables, and say who owns them."
+```
+
+**Stop the workflow** ends the run. A gate is yours to answer, and the file cannot name anyone
+else: agents have no tool that answers it, cannot withdraw it, and `cuadrilla decide` refuses it
+in an agent's turn. That keeps an agent from answering by mistake; it is no sandbox, since agents
+run as you on your machine.
+
+A `timeout` counts from when the gate opened, and is noticed the next time the chats are listed,
+which the desktop app does while it is open; an answer that comes before that counts.
+
+#### Loops
+
+A loop is judged when its step (or its parallel block) is done. Results are looked at first; if
+they hold, each `command` runs with `/bin/sh` in the chat's worktree, in a process of its own, for
+at most 30 minutes. The chat stays Working meanwhile, and a check that dies is started again. The commands are the
+workflow file's and run as you, outside any agent's sandbox: read a workflow from a repository you
+do not know before you start a chat on it.
+
+When the check does not pass, the run goes back. The brief of the steps that run again says which
+round it is and why, and names two files in `.agents/tasks/<task>/history/`: the last answer of
+the step that was judged, and the failed command's output. The outputs that the new round replaces
+are kept there too. Each step starts in a new session, or, with `fresh_context: false`, goes on in
+the session of its own last round.
+
+With the rounds used up, the chat waits on you: **Run one more round**, **Go on anyway**, or
+**Stop the workflow**. A gate or an outer loop that sends the run back to before a loop starts
+that loop's rounds again.
+
+#### Parallel steps
+
+Each step has an agent of its own, on a branch and worktree that start from the last commit of the
+chat's worktree (before it has one, from the branch the chat started from). It is told what a
+step's lead is told, writes its `output` in the chat's task folder, gives its own result, and
+commits its work: a step that leaves changes uncommitted is asked once more, as for a missing
+output. It runs no agents of its own. Caps, the retry and Waiting on you apply to each step.
+
+- **`all`**: once every step is done, cuadrilla merges their branches into the chat's worktree, in
+  the order of the file. Before the chat has a worktree, the first step's becomes the chat's. Two
+  steps that changed the same lines put the chat in Waiting on you with the files: merge the
+  branch by hand, then choose **Join again**.
+- **`first`**: each step is judged by `until` when it is done, its commands in its own worktree.
+  The first that passes is taken and joined, and the others stop. If none passes, the chat waits
+  on you, and Retry starts the block again with new agents.
+
+A loop's next round has new agents too, which start from the joined work.
+
+#### What a chat refuses
+
+When it starts, so that no run stops half-way:
+
+- a first step that is no agent step: the chat's first message goes to an agent;
+- parallel steps, or a loop with a `command`, without `team: {worktrees: shared}`: both need the
+  chat to have one worktree;
+- parallel steps in a folder without Git, which has nothing to join them with;
+- `fresh_context: false` in a loop with parallel steps, whose agents are new in each round.
 
 ### Files without steps
 

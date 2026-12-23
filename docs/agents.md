@@ -47,7 +47,7 @@ can act on every project.
 | `propose_memory(title, body, type, source, topic, paths, recommendation, provenance)` | propose a memory entry; the owner picks where it goes (headless lead roles only); see [Writing memory](#writing-memory) |
 | `archive_agent(agent_id, confirm, restore)` | archive (unmerged work only with `confirm`), or restore |
 | `set_task_estimate(usd)` | record the estimated cost of your task in USD; the token ledger flags it once spent past that |
-| `step_result(result)` | give the result of the workflow step you lead, one of those the step declares; read as data, never from your text (only a step's lead, while its step declares results); see [workflows.md](workflows.md#running) |
+| `step_result(result)` | give the result of the workflow step you lead, one of those the step declares; read as data, never from your text (only a step's lead or a parallel step's agent, while the step declares results); see [workflows.md](workflows.md#running) |
 | `request_decision(question, options, recommendation, item, more)` | ask the owner (headless lead roles only); `item`: the board item it blocks; `more`: up to 5 more questions on the same card |
 | `review_plan(agent_id, choice, comments)` | answer the plan of a worker you started with `plan`: `Approve`, `Approve with my edits` or `Keep planning` ([plans.md](plans.md#answering)) |
 | `withdraw_decision(decision_id)` | close an open decision: your own; a lead also its project's, the orchestrator any |

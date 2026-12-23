@@ -193,35 +193,57 @@ def record_card(
     """Record an open decision of the questions (as check_card returns them), and say so on
     the desktop. The first question also goes where older code reads it. `for_message`: the
     team message it forwards (checked by the caller); `candidate`: a memory candidate."""
-    first = questions[0]
     with store.connection() as conn:
-        cursor = conn.execute(
-            "INSERT INTO decisions (agent_id, project, question, options, recommendation,"
-            " state, created_at, kind, plan_path, questions, for_message, candidate)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                agent.id,
-                agent.project,
-                first["question"],
-                json.dumps(first["options"]),
-                first["recommendation"],
-                OPEN,
-                now(),
-                kind,
-                plan_path,
-                json.dumps(questions) if len(questions) > 1 else None,
-                for_message,
-                json.dumps(candidate) if candidate is not None else None,
-            ),
+        decision_id = insert(
+            conn, agent, questions, kind, plan_path, for_message=for_message, candidate=candidate
         )
-        decision_id = cursor.lastrowid
+    return announce(store, decision_id)
+
+
+def insert(
+    conn: sqlite3.Connection,
+    agent: Agent,
+    questions: list[dict[str, Any]],
+    kind: str | None = None,
+    plan_path: str | None = None,
+    for_message: int | None = None,
+    candidate: dict[str, Any] | None = None,
+) -> int:
+    """record_card on `conn`, without saying so: `announce` does, once it is committed."""
+    first = questions[0]
+    cursor = conn.execute(
+        "INSERT INTO decisions (agent_id, project, question, options, recommendation,"
+        " state, created_at, kind, plan_path, questions, for_message, candidate)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            agent.id,
+            agent.project,
+            first["question"],
+            json.dumps(first["options"]),
+            first["recommendation"],
+            OPEN,
+            now(),
+            kind,
+            plan_path,
+            json.dumps(questions) if len(questions) > 1 else None,
+            for_message,
+            json.dumps(candidate) if candidate is not None else None,
+        ),
+    )
+    decision_id = cursor.lastrowid
+    assert decision_id is not None
+    return decision_id
+
+
+def announce(store: Store, decision_id: int) -> Decision:
+    """Say on the desktop that the new decision waits; the decision."""
     decision = get(store, decision_id)
     assert decision is not None
-    where = agent.project or desktop.display_name(store, agent.id)
-    more = f" (and {len(questions) - 1} more)" if len(questions) > 1 else ""
-    desktop.show(
-        store, f"Decision needed ({where}): {first['question']}{more}", agent.id, decision.id
-    )
+    where = decision.project or desktop.display_name(store, decision.agent_id)
+    several = len(decision.questions)
+    more = f" (and {several - 1} more)" if several > 1 else ""
+    text = f"Decision needed ({where}): {decision.question}{more}"
+    desktop.show(store, text, decision.agent_id, decision.id)
     return decision
 
 
@@ -507,10 +529,11 @@ def message(decision: Decision, answers: list[str]) -> str:
 
 @dataclass
 class Delivery:
-    """An answer's message, and the changes to the agent that must hold before its turn is
-    queued (`apply`) and be undone if it could not be (`undo`)."""
+    """An answer's message (None: the answer starts no turn, core/steps.py), and the changes to
+    the agent that must hold before its turn is queued (`apply`) and be undone if it could not
+    be (`undo`)."""
 
-    message: str
+    message: str | None
     apply: Callable[[], None] = lambda: None
     undo: Callable[[], None] = lambda: None
 
@@ -520,9 +543,11 @@ class Delivery:
 type Prepare = Callable[[Decision, Agent, Any], tuple[str, Delivery]]
 
 
-def deliver(delivery: Delivery, send: Callable[[], int]) -> int:
-    """Apply the delivery's changes, then send it; undone if sending fails."""
+def deliver(delivery: Delivery, send: Callable[[], int]) -> int | None:
+    """Apply the delivery's changes, then send its message, if any; undone if sending fails."""
     delivery.apply()
+    if delivery.message is None:
+        return None
     try:
         return send()
     except BaseException:
@@ -537,12 +562,12 @@ def answer(
     send: Callable[[str, str], int],
     prepare: Prepare | None = None,
     note: str | None = None,
-) -> tuple[Decision, int]:
+) -> tuple[Decision, int | None]:
     """Answer an open decision: close it as answered, then deliver the answer to its agent
-    with `send(agent_id, text)` (returns the run id). A closed decision is refused; one
-    whose agent no longer exists is closed with a note and refused. `prepare` checks and
-    words the answer to a decision of another kind than a question; `note` ends a question's
-    message. Raises ValueError."""
+    with `send(agent_id, text)` (returns the run id; None for an answer that starts no turn).
+    A closed decision is refused; one whose agent no longer exists is closed with a note and
+    refused. `prepare` checks and words the answer to a decision of another kind than a
+    question; `note` ends a question's message. Raises ValueError."""
     decision = get(store, decision_id)
     if decision is None or decision.state != OPEN:
         raise ValueError(refusal(decision, decision_id))
@@ -568,7 +593,7 @@ def answer(
     if not _close(store, decision_id, ANSWERED, answer=text, answers=answers):  # someone else
         raise ValueError(refusal(get(store, decision_id), decision_id))  # was quicker
     try:
-        run_id = deliver(delivery, lambda: send(decision.agent_id, delivery.message))
+        run_id = deliver(delivery, lambda: send(decision.agent_id, delivery.message or ""))
     except BaseException:
         with store.connection() as conn:  # not delivered: open again
             conn.execute(

@@ -1,0 +1,117 @@
+"""The parallel steps of a workflow (docs/workflows.md#parallel-steps): their agents and
+worktrees, and how their work joins the chat's. When they start and what follows them is
+core/steps.py's.
+
+Each step of a block has an agent of its own below the chat's lead, on a branch and worktree
+that start from the chat's worktree (task_workflow.shared_worktree), or, before the chat has one,
+from its base branch. It is no lead: it runs no agents. Joining merges the steps' branches, in the
+workflow's order, into the chat's worktree; when the chat had none, the first of them is the
+chat's from then on. The other agents are archived then, so that the chat keeps one worktree;
+their branches stay until the chat is deleted.
+"""
+
+from __future__ import annotations
+
+import uuid
+from pathlib import Path
+
+from .. import config, git, step_runs, task_workflow
+from ..models import Agent
+from ..step_runs import StepRun, WorkflowRun
+from ..store import ARCHIVE_AUTO, Store
+
+ID_DRAWS = 64  # tries at a free `<step>-<4 hex>` agent id
+
+
+class JoinError(Exception):
+    """The steps' work cannot be joined; the message says why."""
+
+
+def chat_tree(store: Store, lead: Agent) -> Agent | None:
+    """The agent whose worktree is the chat's; None: it has none yet."""
+    project = store.get_project(lead.project) if lead.project else None
+    return task_workflow.shared_worktree(store, lead, project.path if project else None)
+
+
+def agents(
+    store: Store, run: WorkflowRun, block: StepRun, lead: Agent
+) -> tuple[list[tuple[str, Agent]], Agent | None]:
+    """The agents of the block's steps, each (step id, agent), not stored yet, and the one whose
+    worktree is the chat's (None: it has none)."""
+    project = store.get_project(lead.project) if lead.project else None
+    assert project is not None  # a chat has a project
+    host = chat_tree(store, lead)
+    base = host.branch if host else lead.base_ref or project.base_branch
+    found = []
+    for step in run.definition_of(block)["parallel"]["steps"]:
+        agent_id = _free_id(store, step["id"][:32].rstrip("-"))
+        found.append(
+            (
+                step["id"],
+                Agent(
+                    id=agent_id,
+                    project=project.name,
+                    parent_id=lead.id,
+                    name=step["id"],
+                    role=task_workflow.step_role(step["id"]),
+                    provider=run.provider,
+                    cwd=str(config.worktrees_dir(project.name) / agent_id),
+                    branch=f"orch/{agent_id}",
+                    base_ref=base,
+                    permission=lead.permission,
+                ),
+            )
+        )
+    return found, host
+
+
+def _free_id(store: Store, name: str) -> str:
+    for _ in range(ID_DRAWS):
+        agent_id = f"{name}-{uuid.uuid4().hex[:4]}"
+        if store.get_agent(agent_id) is None:
+            return agent_id
+    raise JoinError(f"no free agent id for '{name}'")
+
+
+def uncommitted(agent: Agent) -> int:
+    """How many files the agent's worktree has that are not committed; 0 before it exists.
+    Raises git.GitError."""
+    if not Path(agent.cwd).is_dir():
+        return 0
+    return len(git.status_paths(agent.cwd, git.view_env(agent.cwd)))
+
+
+def join(store: Store, run: WorkflowRun, block: StepRun, taken: list[StepRun]) -> None:
+    """Merge the work of the steps `taken` into the chat's worktree and record whose it is.
+    Merging again what is merged already changes nothing. Raises JoinError."""
+    found = [agent for row in taken if (agent := store.get_agent(row.agent_id or ""))]
+    into = store.get_agent(block.agent_id) if block.agent_id else None
+    into = into or found[0]
+    for agent in found:
+        if agent.id == into.id:
+            continue
+        try:
+            files = git.merge(
+                into.cwd, agent.branch or "", f"Merge {agent.name} into {into.branch}"
+            )
+        except (git.GitError, OSError) as exc:
+            raise JoinError(f"`{agent.name}` could not be joined: {exc}") from None
+        if files:
+            shown = ", ".join(files[:5]) + (f" and {len(files) - 5} more" if files[5:] else "")
+            raise JoinError(
+                f"`{agent.name}` conflicts with the work before it in {shown}: merge"
+                f" {agent.branch} by hand in {into.cwd}"
+            )
+    step_runs.joined(store, block, into.id)
+
+
+def retire(store: Store, run: WorkflowRun) -> None:
+    """Archive the idle agents of the run's parallel steps, but those whose worktree the chat
+    works in: it is always the first one that is not archived (task_workflow)."""
+    rows = step_runs.steps_of(store, run.id)
+    kept = {row.agent_id for row in rows if row.block is None}
+    gone = store.archived()
+    parallel = {row.agent_id for row in rows if row.block is not None and row.agent_id}
+    for agent_id in sorted(parallel - kept - set(gone)):
+        if store.get_agent(agent_id) is not None:
+            store.archive(agent_id, ARCHIVE_AUTO)

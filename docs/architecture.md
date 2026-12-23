@@ -161,8 +161,10 @@ services/agentd/src/agentd/
     launcher.py      starting and stopping runner processes
     lifecycle.py     the steps after a turn ends (compaction check, notifications, the
                      next move of a workflow's run)
-    steps.py         the step runner: a chat's workflow with steps, one agent step at a
-                     time; caps, retries, Retry and Stop, resuming after a crash
+    steps.py         the step runner: a chat's workflow with steps, one step at a time;
+                     gates, loops, caps, retries, what waits on you, resuming after a crash
+    step_parallel.py the agents of parallel steps, their worktrees, and joining their work
+    step_check.py    the process that runs the commands a loop or a parallel step is judged by
     compaction.py    compacting a conversation, by hand and automatically
     archive.py       archiving, restoring and deleting agents; the automatic archive check
     setup.py         model and effort: settings, overrides, what the next turn uses; moving
