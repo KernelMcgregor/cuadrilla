@@ -9,7 +9,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from test_step_blocks import notes
+from test_step_blocks import FIRST, notes
 from test_step_runner import current, end_turn, launched, queued, run_of, write  # noqa: F401
 
 from agentd import mcp_server, roles, runner, step_runs, task_workflow, workflow_picks, workflows
@@ -84,6 +84,19 @@ def test_the_picked_workflow_runs_from_its_first_step_with_a_note_of_why(
         mcp_server.pick_workflow("default", WHY)
     chat = next(c for c in orch.chat_list(project) if c["id"] == lead)
     assert chat["workflow"] == "solo"
+
+
+def test_a_picked_workflow_may_start_with_parallel_steps(
+    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(orch, project, FIRST)
+    lead = auto(orch, project, monkeypatch)
+    mcp_server.pick_workflow("first", WHY)
+    end_turn(orch)
+
+    rows = step_runs.inside(orch.store, current(orch, lead))
+    assert [row.step for row in rows] == ["api", "web"]
+    assert {run.agent_id for run in orch.store.active_runs()} == {row.agent_id for row in rows}
 
 
 def test_the_chat_list_names_no_workflow_until_the_picked_one_runs(

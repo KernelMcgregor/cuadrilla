@@ -72,7 +72,7 @@ from .. import (
     task_workflow,
     workflows,
 )
-from ..models import Agent, RunStatus
+from ..models import Agent, Run, RunStatus
 from ..step_runs import StepRun, WorkflowRun
 from ..store import Store, pid_alive
 from ..textfmt import fit_line
@@ -101,10 +101,10 @@ def unsupported(workflow: workflows.Workflow, with_git: bool = True) -> str | No
     Git repository. Checked when the chat starts, so no run stops half-way at a block the runner
     does not have."""
     first = workflow.steps[0]
-    if "agent" not in first:
+    if "agent" not in first and "parallel" not in first:
         return (
-            f"the workflow '{workflow.name}' starts with '{first['id']}', which is no agent step:"
-            " a chat's first message goes to an agent, so put an agent step first"
+            f"the workflow '{workflow.name}' starts with '{first['id']}', which is no agent step"
+            " and no parallel block: a chat's first message starts its work, so put one first"
         )
     shared = workflow.team.get("worktrees") == task_workflow.SHARED
     for index, step in enumerate(workflow.steps):
@@ -177,15 +177,28 @@ def begin(
     store: Store, lead: Agent, workflow: workflows.Workflow, task: str, trial: bool = False
 ) -> StepRun:
     """Record the chat's run of `workflow`, pinned, and seat its lead for the first step; the
-    owner's first message, sent next, starts it (`started`). `trial`: a try of the workflow,
-    whose end delivers nothing (core/step_end.py). Raises StepError."""
+    owner's first message, sent next, starts it (`started`). A first step that is a parallel
+    block has no lead to seat: the message starts no turn (`first_message`), and `drive` starts
+    the block. `trial`: a try of the workflow, whose end delivers nothing (core/step_end.py).
+    Raises StepError."""
     run = step_runs.start(
         store, lead.id, workflow, task, lead.provider, lead.model, lead.effort, trial
     )
     step = step_runs.current(store, run.id)
     assert step is not None
-    seat(store, run, step, lead)
+    if "agent" in run.definition_of(step):
+        seat(store, run, step, lead)
     return step
+
+
+def first_message(store: Store, lead: Agent, task: str, launch: Launch) -> Run:
+    """The owner's first message to a chat whose first step is a parallel block (`begin`): kept
+    as the chat's first message, on a run that ends at once without a turn, and the block
+    starts."""
+    run = step_runs.without_turn(store, lead.id, task)
+    record.run_ended(store, run.id)
+    drive(store, lead.id, launch)
+    return run
 
 
 def started(store: Store, step: StepRun, run_id: int) -> None:
@@ -1090,7 +1103,7 @@ def _claim(store: Store, step: StepRun, column: str) -> bool:
 
 
 def _start_prompt(run: WorkflowRun, step: StepRun) -> str:
-    if step.position == 0 and step.back_from is None:
+    if step.position == 0 and step.back_from is None and step.block is None:
         return run.task  # the owner's first message, which a crash kept from being queued
     place = run.place(step) if step.block is None else f"in parallel, {run.place(step)}"
     how = "starts" if step.back_from is None else "starts again"

@@ -739,6 +739,56 @@ def test_copies_that_conflict_wait_on_you_with_both_sides_marked_in_the_chats(
     assert (root / "a.txt").read_text() == "both\n"
 
 
+FIRST = flow(
+    "first",
+    {"id": "both", "parallel": {"steps": [agent("api"), agent("web")]}},
+    agent("wrap"),
+    team=SHARED,
+)
+
+
+def test_a_workflow_can_start_with_parallel_steps(
+    orch: Orchestrator, project: str, repo: Path
+) -> None:
+    lead = start(orch, project, FIRST)
+
+    api, web = agents(orch, lead)
+    assert {run.agent_id for run in orch.store.active_runs()} == {api.id, web.id}
+    [first] = orch.store.runs_of(lead)  # the first message, which started no turn
+    assert first.status is RunStatus.DONE and first.started_at is None
+    said = [entry.text for entry in record.entries(orch.store, lead)[0]]
+    assert said == ["Build the login page"]
+    [turn] = orch.store.active_runs(api.id)
+    assert turn.prompt.startswith("Step `api` (in parallel")
+    assert "> Build the login page" in brief(orch, api.id)
+
+    work(orch, repo, api, "api.py")
+    work(orch, repo, web, "web.py")
+    end_turn(orch)
+
+    assert current(orch, lead).step == "wrap"
+    assert queued(orch).agent_id == lead
+    files = git(api.cwd, "ls-files").split()  # before the chat had one: the first step's
+    assert sorted(files) == ["api.py", "web.py"]
+
+
+def test_a_workflow_without_git_can_start_with_parallel_steps(
+    orch: Orchestrator, plain: str
+) -> None:
+    lead = start(orch, plain, FIRST)
+
+    root = Path(orch.agent(lead).cwd)
+    assert (root / "a.txt").is_file()  # the chat's copy, made for the steps to start from
+    assert any("Working on a copy" in note for note in notes(orch, lead))
+    api, web = agents(orch, lead)
+    (copied(orch, api) / "api.py").write_text("x\n")
+    assert (Path(api.cwd) / "a.txt").is_file()
+    end_turn(orch)
+
+    assert current(orch, lead).step == "wrap"
+    assert (root / "api.py").is_file()
+
+
 def idle_for_days(orch: Orchestrator) -> None:
     """Every agent idle since long ago, its results received by its parent."""
     with orch.store.connection() as conn:

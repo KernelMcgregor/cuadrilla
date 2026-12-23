@@ -11,7 +11,8 @@ the chat's from then on. The other agents are archived then, and the agents the 
 started, so that the chat keeps one worktree; their branches stay until the chat is deleted.
 
 In a folder without Git (core/folders.py) each step's agent has a copy of the chat's copy, the
-lead's, and joining merges each copy into the lead's (copies.join).
+lead's, made first when the block is the chat's first step, and joining merges each copy into the
+lead's (copies.join).
 """
 
 from __future__ import annotations
@@ -19,11 +20,11 @@ from __future__ import annotations
 import uuid
 from pathlib import Path
 
-from .. import config, copies, git, step_runs, task_workflow
-from ..models import Agent
+from .. import config, copies, git, record, step_runs, task_workflow
+from ..models import Agent, Project
 from ..step_runs import StepRun, WorkflowRun
 from ..store import ARCHIVE_AUTO, Store
-from . import access
+from . import access, folders
 
 ID_DRAWS = 64  # tries at a free `<step>-<4 hex>` agent id
 
@@ -49,6 +50,7 @@ def agents(
     base = host.branch if host else lead.base_ref or project.base_branch
     if not project.git:  # a copy of the lead's copy (dispatch.create_agent)
         host, base = lead, lead.id
+        _copied(store, lead, project)
     found = []
     for step in run.definition_of(block)["parallel"]["steps"]:
         agent_id = _free_id(store, step["id"][:32].rstrip("-"))
@@ -70,6 +72,19 @@ def agents(
             )
         )
     return found, host
+
+
+def _copied(store: Store, lead: Agent, project: Project) -> None:
+    """Make the lead's copy, which its steps start from, before a turn of the lead has (a block
+    that is the first step). Raises JoinError."""
+    if copies.of(project.name, lead.id, lead.cwd).made:
+        return
+    try:
+        folders.make_copy(store, lead, project)
+    except (copies.CopyError, OSError) as exc:
+        raise JoinError(f"the chat's copy could not be made: {exc}") from None
+    with store.connection() as conn:
+        record.chat_note(conn, lead.id, folders.COPIED.format(folder=project.path))
 
 
 def _free_id(store: Store, name: str) -> str:
