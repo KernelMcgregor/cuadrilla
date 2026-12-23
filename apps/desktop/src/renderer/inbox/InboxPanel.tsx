@@ -4,7 +4,7 @@
 // in place, with an option or in your own words (typed or dictated); a memory card with one of
 // its scopes. Open chat goes to the chat at the question, Review plan to its plan, and a
 // finished chat's card to its result. A card leaves the Inbox when the next live state no longer
-// lists it.
+// lists it. Overnight mode's morning summary comes first, until you put it away.
 
 import { useState } from "react";
 
@@ -15,6 +15,7 @@ import { Dictation } from "../dictation/Dictation";
 import { useDraft } from "../layout/drafts";
 import { useReveal } from "../layout/reveal";
 import { selectPlan } from "../plan/selection";
+import { SummaryCard } from "../overnight/SummaryCard";
 import { selectAgent } from "../session/selection";
 import type { DecisionView, LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
@@ -29,11 +30,17 @@ const KINDS = { plan: "Plan review", memory: "Remember this?", question: "Questi
 export function InboxPanel({ finished = [] }: { finished?: readonly ListedChat[] }) {
   const { state, running } = useLiveState();
   const open = openDecisions(state);
+  const morning = state?.overnight?.summary ?? null;
   return (
     <div className="inbox" data-stale={!running}>
       {!running && <p className="stale">The service is not running; this may be out of date.</p>}
-      {open.length === 0 && finished.length === 0 && (
+      {open.length === 0 && finished.length === 0 && morning === null && (
         <p className="placeholder">Nothing is waiting on you.</p>
+      )}
+      {morning !== null && (
+        <ul className="cards" aria-label="Overnight">
+          <SummaryCard key={morning.id} summary={morning} />
+        </ul>
       )}
       {open.length > 0 && (
         <ul className="cards" aria-label="Waiting on you">

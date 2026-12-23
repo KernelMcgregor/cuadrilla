@@ -20,7 +20,8 @@ export function InboxButton({ state }: { state: LiveState | null }) {
   const button = useRef<HTMLButtonElement>(null);
   const popover = useRef<HTMLDivElement>(null);
   const finished = useFinished(state);
-  const waiting = openDecisions(state).length + finished.length;
+  const morning = state?.overnight?.summary ? 1 : 0; // overnight mode's summary
+  const waiting = openDecisions(state).length + finished.length + morning;
 
   useEffect(() => {
     if (!open) return;

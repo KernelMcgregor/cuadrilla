@@ -165,7 +165,11 @@ The window has fixed parts ([ADR 0013](../../docs/adr/0013-folder-window-chat-ta
 [ADR 0015](../../docs/adr/0015-reviewed-design.md)), in `src/renderer/layout/`:
 
 - **Top bar:** the folder, its branch, the commits to push, the field that opens the
-  [command palette](#the-command-palette), and the [Inbox](#the-inbox). The
+  [command palette](#the-command-palette), the switch of
+  [overnight mode](../../docs/overnight.md) (`src/renderer/overnight/`), and the
+  [Inbox](#the-inbox). The overnight switch says until when it is on; under it, a time
+  (`HH:MM`, 07:00 at first) and **Turn on**, or **Turn off**. An older service without overnight
+  mode shows no switch. The
   main process reads the branch (`readHead` in `src/main/git.ts`) when an agent's branch or
   status changes, when the window comes to the front, and every 30 seconds. "To push" counts
   against the branch's upstream; a branch without one shows no number.
@@ -287,6 +291,8 @@ in every window or the folder's, and everything is saved as you go.
 - **Usage and limits:** the weekly limit in USD, with this week's spend against it
   (`POST /api/ledger/limit`). An empty field or **Remove** takes the limit away; anything but a
   positive number is refused before it is sent.
+- **Overnight mode:** the same switch as the top bar's, with what it skips and what still
+  holds (`POST /api/overnight`; [docs/overnight.md](../../docs/overnight.md)).
 
 ### Appearance
 
@@ -912,14 +918,18 @@ project), when, what it asks with the recommendation, and what happens until you
 - **Plan review**: who asks you to review a plan, and that the agent stays in plan mode until
   you answer. **Review plan** opens its chat and the plan in the
   [Plan review](#the-plan-review-tab) tab.
+- **Overnight**, first, once [overnight mode](../../docs/overnight.md) has turned off: its
+  morning summary, with the time it was on, the chats that finished, what it decided without
+  you (each question and its answer) and what still waits for you, five of each with the rest
+  counted. **Put away** removes it.
 - **Finished**, after the decisions: each of the folder's chats whose agents finished (In
   review, neither snoozed nor archived), with its title and how it ended. **Open chat** shows its
   result. The card leaves when you mark the chat done or send it a message.
 
 **Open chat** on a decision's card shows the asking agent's conversation in the Chat tab, which
 opens at its latest turn, where the question was asked; an agent that was removed has none. The
-button's count adds the open decisions and the finished chats. A refused answer stays on the
-card with the service's reason. An answered card leaves the Inbox with the next live state.
+button's count adds the open decisions, the finished chats and a morning summary. A refused
+answer stays on the card with the service's reason. An answered card leaves the Inbox with the next live state.
 
 ## The Plan review tab
 

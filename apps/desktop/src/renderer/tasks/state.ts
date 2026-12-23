@@ -2,6 +2,8 @@
 // (`state()` in services/agentd/src/agentd/web/app.py, an agent's fields from `view()` in
 // core/views.py).
 
+import { asOvernight, type OvernightView } from "../overnight/overnight";
+
 export type AgentStatus = "running" | "waiting" | "new" | "done" | "failed" | "stopped" | "skipped";
 
 export interface ContextView {
@@ -117,6 +119,8 @@ export interface LiveState {
   settings?: SettingsView;
   /** Older agentd: none. */
   servers: ServerView[];
+  /** Overnight mode (overnight/overnight.ts); older agentd: none. */
+  overnight?: OvernightView;
 }
 
 const list = <T,>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : []);
@@ -126,6 +130,7 @@ export function asLiveState(raw: unknown): LiveState | null {
   if (typeof raw !== "object" || raw === null) return null;
   const body = raw as Record<string, unknown>;
   if (!Array.isArray(body.projects)) return null;
+  const overnight = asOvernight(body.overnight);
   return {
     projects: body.projects as ProjectView[],
     archived: list<string>(body.archived),
@@ -136,5 +141,6 @@ export function asLiveState(raw: unknown): LiveState | null {
     servers: list<ServerView>(body.servers).filter(
       (each) => typeof each?.chat === "string" && typeof each.port === "number",
     ),
+    ...(overnight !== null && { overnight }),
   };
 }

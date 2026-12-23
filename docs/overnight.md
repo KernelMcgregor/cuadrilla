@@ -10,9 +10,11 @@ cuadrilla overnight            # on or off, and the morning summary
 cuadrilla overnight off
 ```
 
-The service also offers it at `GET` and `POST /api/overnight` (`{"on": true, "until": "07:00"}`
-or `{"on": false}`), and `/api/state` carries it as `overnight`. The commands are in
-[usage.md](usage.md#overnight-mode).
+In the app, the **Overnight** button in the top bar and **Settings > Overnight mode** turn it on
+until a time, or off; the morning summary is the first card of the Inbox
+([the app's README](../apps/desktop/README.md#the-inbox)). The service offers it at `GET` and
+`POST /api/overnight` (`{"on": true, "until": "07:00"}` or `{"on": false}`), and `/api/state`
+carries it as `overnight`. The commands are in [usage.md](usage.md#overnight-mode).
 
 ## What it skips
 
@@ -66,4 +68,5 @@ The summary covers the time it was on:
   answer;
 - **waiting for you**: the decisions still open when it ended.
 
-`cuadrilla overnight` shows it until you put it away with `cuadrilla overnight seen <number>`.
+The Inbox and `cuadrilla overnight` show it until you put it away: **Put away** on its card, or
+`cuadrilla overnight seen <number>`.

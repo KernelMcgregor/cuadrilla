@@ -239,7 +239,14 @@ describe("the window", () => {
       within(sections)
         .getAllByRole("button")
         .map((button) => button.textContent),
-    ).toEqual(["Appearance", "Agents and models", "Skills", "Workflows", "Usage and limits"]);
+    ).toEqual([
+      "Appearance",
+      "Agents and models",
+      "Skills",
+      "Workflows",
+      "Usage and limits",
+      "Overnight mode",
+    ]);
     expect(within(sections).getByText("Saved as you go.")).toBeTruthy();
     const appearance = screen.getByRole("region", { name: "Appearance" });
     expect(within(appearance).getByText("Yours, in every window")).toBeTruthy();
