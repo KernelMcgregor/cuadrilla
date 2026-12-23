@@ -437,8 +437,8 @@ What else to know:
   (`MCPTool(orch__…)`). Your own deny rules still apply.
 - **Commands and edits in the chat's record.** The exit code of a shell command is read from the
   call's output; without one, as for a command left running, the record leaves the outcome open.
-  cuadrilla takes from an edit only which files it wrote, and makes the diff from the files
-  themselves.
+  cuadrilla takes from an edit only the path of its file (for a patch, the files the call
+  reports), and makes the diff from the files themselves.
 - **Headless mode turned off.** A team's administrator can turn off headless runs; a turn then
   fails with that reason before the prompt is sent.
 - **Sessions** are kept with your own (`~/.grok/sessions`). A new conversation gets its session
