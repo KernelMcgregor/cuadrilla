@@ -3,7 +3,9 @@
 // log of a failed one on demand, then its diff by file with the review threads under the lines
 // they point at, after the comments on the pull request as a whole. Host text is shown as text,
 // never as markup; a bot's comments (CodeRabbit's among them) carry a badge, from the author's
-// account. You can reply, as yourself on the host, and resolve a thread. A comment can be sent to
+// account. You can reply, as yourself on the host, and resolve a thread, and apply a suggested
+// change to the task's worktree, uncommitted (the main process refuses while an agent works there
+// or when the lines changed since the head). A comment can be sent to
 // the agent that owns its file, else to the task's lead, and every unresolved thread at once to
 // the lead (./review.ts); what someone outside the repo's collaborators wrote asks for your OK
 // first. It is read again when another chat opens, when an agent of the project changes
@@ -31,6 +33,7 @@ import type {
   PullView,
   PullViewResult,
 } from "../../main/pullView";
+import { bodyParts } from "../../main/suggestion";
 import { reviewNumber } from "../../main/task";
 import { CHECKS_TONE } from "../graph/GraphPanel";
 import { Badge, Dot, type Tone } from "../design/Badge";
@@ -50,7 +53,6 @@ import {
 } from "./review";
 import { ReviewDraftPanel } from "./ReviewDraft";
 import { ReviewRequests } from "./ReviewRequests";
-import { bodyParts } from "./suggestion";
 
 const STATE_LABEL = { open: "Open", draft: "Draft", merged: "Merged", closed: "Closed" } as const;
 
@@ -221,6 +223,8 @@ interface ThreadActions {
   /** Why it failed, or null once posted. */
   reply(threadId: string, body: string): Promise<string | null>;
   resolve(threadId: string): Promise<string | null>;
+  /** Writes the comment's `index`th suggestion into the worktree; why not, or null. */
+  apply(threadId: string, commentId: string, index: number): Promise<string | null>;
 }
 
 const Actions = createContext<ThreadActions | null>(null);
@@ -315,6 +319,8 @@ function Pull({
     reply: (threadId, body) =>
       post(() => window.openfleet.git.reply(agentId, threadId, body)),
     resolve: (threadId) => post(() => window.openfleet.git.resolve(agentId, threadId)),
+    apply: (threadId, commentId, index) =>
+      post(() => window.openfleet.git.applySuggestion(agentId, threadId, commentId, index)),
   };
 
   return (
@@ -582,12 +588,17 @@ function Thread({ thread, showPath = false }: { thread: ReviewThread; showPath?:
   const [draft, setDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [applied, setApplied] = useState<string | null>(null);
   const asking = people !== null && asked === printOf([thread]);
+  // Only a current thread on lines of the head has lines to replace.
+  const applicable =
+    actions !== null && thread.current && !thread.plain && position?.newLine !== undefined;
 
   const post = async (run: () => Promise<string | null>) => {
     setBusy(true);
     const failed = await run();
     setError(failed);
+    setApplied(null);
     setBusy(false);
     return failed === null;
   };
@@ -627,12 +638,29 @@ function Thread({ thread, showPath = false }: { thread: ReviewThread; showPath?:
             </time>
           </p>
           <div className="pr-comment-body">
-            {bodyParts(comment.body).map((part, index) =>
+            {suggestionsNumbered(comment.body).map(({ part, block }, index) =>
               part.kind === "text" ? (
                 <div key={index}>{part.text}</div>
               ) : (
                 <figure key={index} className="pr-suggestion" aria-label="Suggested change">
-                  <figcaption>Suggested change</figcaption>
+                  <figcaption>
+                    Suggested change
+                    {applicable && actions && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          void post(() => actions.apply(thread.id, comment.id, block)).then(
+                            (done) => {
+                              if (done) setApplied("Applied to the worktree, not committed.");
+                            },
+                          )
+                        }
+                      >
+                        Apply suggestion
+                      </button>
+                    )}
+                  </figcaption>
                   <pre>{part.text === "" ? "(remove these lines)" : part.text}</pre>
                 </figure>
               ),
@@ -709,8 +737,23 @@ function Thread({ thread, showPath = false }: { thread: ReviewThread; showPath?:
           {error}
         </p>
       )}
+      {applied !== null && (
+        <p className="sent" role="status">
+          {applied}
+        </p>
+      )}
     </article>
   );
+}
+
+/** A comment's parts, each suggestion with its place among the comment's suggestions: the
+ *  main process finds the block it applies by it. */
+function suggestionsNumbered(body: string) {
+  let block = -1;
+  return bodyParts(body).map((part) => ({
+    part,
+    block: part.kind === "suggestion" ? ++block : -1,
+  }));
 }
 
 function Author({ login, bot }: { login: string; bot: boolean }) {

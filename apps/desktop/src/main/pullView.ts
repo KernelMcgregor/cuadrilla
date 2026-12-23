@@ -1,8 +1,12 @@
 // The Pull request panel's data: the pull or merge request of a task's branch, its diff split by
 // file with each file's review threads under the lines they point at, its other comments, and its
 // checks, with the log of one read on demand (ADR 0003); and the user's own replies, posted as
-// them. As for the Graph panel's overlay (./forge.ts), neither the token nor a host's own error
-// text reaches the renderer.
+// them, and a reviewer's suggested change written into the task's worktree. As for the Graph
+// panel's overlay (./forge.ts), neither the token nor a host's own error text reaches the
+// renderer.
+
+import { realpath, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 
 import {
   type Check,
@@ -16,6 +20,7 @@ import {
 } from "@openfleet/forge";
 
 import { type DiffFile, splitDiff } from "./diff";
+import { readText } from "./files";
 import {
   type ChecksState,
   hostFailure,
@@ -24,6 +29,7 @@ import {
   type Remote,
   summariseChecks,
 } from "./forge";
+import { suggestionsOf } from "./suggestion";
 import { type TaskAgent, taskOf } from "./task";
 
 export interface PullFile extends DiffFile {
@@ -134,6 +140,48 @@ const NOT_THERE: { ok: false; error: string } = {
   error: "The comment is no longer on this pull request. Refresh and try again.",
 };
 
+/** The lines a thread's suggestion replaces, numbered from 1 in the head's file: GitHub's
+ *  `startLine` to its line, or GitLab's range around its line. Null on removed lines. */
+export function suggestedLines(
+  position: NonNullable<ReviewThread["position"]>,
+  range?: { above: number; below: number },
+): { first: number; last: number } | null {
+  const line = position.newLine;
+  if (line === undefined) return null;
+  if (range !== undefined) return { first: line - range.above, last: line + range.below };
+  return { first: position.startLine ?? line, last: line };
+}
+
+/** The text with its lines `first` to `last` (from 1) replaced, in its own line endings; null
+ *  when they aren't the head's lines there. A suggestion of nothing removes them. */
+export function replaceLines(
+  text: string,
+  head: string,
+  { first, last }: { first: number; last: number },
+  suggestion: string,
+): string | null {
+  const lines = text.split("\n");
+  const headLines = head.split("\n");
+  const bare = (line: string) => line.replace(/\r$/, "");
+  if (first < 1 || last < first || last > lines.length || last > headLines.length) return null;
+  for (let at = first - 1; at < last; at++) {
+    if (bare(lines[at]) !== bare(headLines[at])) return null;
+  }
+  const eol = lines[first - 1].endsWith("\r") ? "\r" : "";
+  // The last line's ending stays as it was: a file without a final newline keeps none.
+  const keep = last === lines.length && !lines[last - 1].endsWith("\r") ? "" : eol;
+  const replacing = suggestion === "" ? [] : suggestion.split(/\r?\n/);
+  const added = replacing.map((line, index) =>
+    index === replacing.length - 1 ? line + keep : line + eol,
+  );
+  // Removing a file's unended last line leaves the line before it as it was, ended.
+  const ended = added.length === 0 && last === lines.length && first > 1 ? [""] : [];
+  lines.splice(first - 1, last - first + 1, ...added, ...ended);
+  return lines.join("\n");
+}
+
+const HEAD_SHA = /^[0-9a-f]{7,64}$/;
+
 /** The newest pull request from the branch, open ones first, or null when it has none. */
 async function pullOf(forge: Forge, { repo }: Remote, branch: string): Promise<PullRequest | null> {
   const listed = await forge.listPullRequests(repo, {
@@ -237,6 +285,73 @@ export class PullViewReader {
     });
   }
 
+  /** Writes the `index`th suggestion of a comment into the task's worktree, in place of the
+   *  lines its thread is on, and leaves it uncommitted. The comment is read again from the
+   *  host, so the renderer names only it. Refused while an agent works in the worktree, and
+   *  when the worktree's lines are no longer the pull request head's (an agent changed or moved
+   *  them since). */
+  async applySuggestion(
+    repoPath: string,
+    task: { branch: string; worktree: string; busy: string[] },
+    threadId: string,
+    commentId: string,
+    index: number,
+  ): Promise<PostResult> {
+    const refused = (error: string) => ({ ok: false as const, error });
+    const failed = (failure: unknown) =>
+      failure instanceof Error ? failure.message : String(failure);
+    if (task.busy.length > 0) {
+      const verb = task.busy.length === 1 ? "is" : "are";
+      return refused(
+        `${task.busy.join(", ")} ${verb} working in the task's worktree. ` +
+          "Apply it once the turn ends.",
+      );
+    }
+    const reading = "read the suggestion from";
+    const read = await this.withForge(repoPath, reading, async (forge, remote) => {
+      const pr = await pullOf(forge, remote, task.branch);
+      if (pr === null) return NOT_THERE;
+      const thread = (await forge.listReviewThreads(remote.repo, pr.number)).find(
+        (t) => t.id === threadId,
+      );
+      const comment = thread?.comments.find((c) => c.id === commentId);
+      const suggestion = comment && suggestionsOf(comment.body)[index];
+      if (!thread?.position || suggestion === undefined) return NOT_THERE;
+      return { ok: true as const, headSha: pr.headSha, thread, suggestion };
+    });
+    if (!read.ok) return read;
+    const { headSha, thread, suggestion } = read;
+    const { path } = thread.position!;
+    if (!thread.current) {
+      return refused("The comment is on an earlier version of the file. Nothing was changed.");
+    }
+    const lines = suggestedLines(thread.position!, suggestion.range);
+    if (lines === null) {
+      return refused("The comment is on removed lines: there is nothing to replace.");
+    }
+    if (!HEAD_SHA.test(headSha)) return NOT_THERE;
+    let head: string;
+    try {
+      head = await this.deps.run(["show", `${headSha}:${path}`], task.worktree);
+    } catch {
+      return refused(
+        "The pull request's head isn't in the task's worktree. Fetch it, then try again.",
+      );
+    }
+    try {
+      const next = replaceLines(await readText(task.worktree, path), head, lines, suggestion.text);
+      if (next === null) {
+        return refused(
+          `Those lines of ${path} changed since the pull request's head. Nothing was changed.`,
+        );
+      }
+      await writeFile(join(await realpath(task.worktree), path), next);
+    } catch (failure) {
+      return refused(`${failed(failure)} Nothing was changed.`);
+    }
+    return { ok: true };
+  }
+
   private async withForge<T extends { ok: boolean }>(
     repoPath: string,
     doing: string,
@@ -271,4 +386,35 @@ export function taskBranch(
     return task === null ? null : { project: name, branch: task.branch };
   }
   return null;
+}
+
+/** The worktree of the agent's task, where Apply suggestion writes: that of the agent whose
+ *  branch the task's is; and the names of the project's agents at work in it (a turn running
+ *  or queued). Null without a task branch, or when the live state doesn't give its worktree. */
+export function taskWorktree(
+  state: unknown,
+  agentId: string,
+): { project: string; branch: string; worktree: string; busy: string[] } | null {
+  const task = taskBranch(state, agentId);
+  if (task === null) return null;
+  const projects = (state as { projects: { name?: unknown; agents?: unknown }[] }).projects;
+  const project = projects.find((p) => p?.name === task.project);
+  const agents = (Array.isArray(project?.agents) ? project.agents : []) as {
+    name?: unknown;
+    branch?: unknown;
+    cwd?: unknown;
+    status?: unknown;
+    queued_runs?: unknown;
+  }[];
+  const owner = agents.find((agent) => agent?.branch === task.branch);
+  const worktree = owner?.cwd;
+  if (typeof worktree !== "string" || worktree === "") return null;
+  const busy = agents
+    .filter(
+      (agent) =>
+        agent?.cwd === worktree &&
+        (agent.status === "running" || Number(agent.queued_runs ?? 0) > 0),
+    )
+    .map((agent) => (typeof agent.name === "string" ? agent.name : "An agent"));
+  return { ...task, worktree, busy };
 }

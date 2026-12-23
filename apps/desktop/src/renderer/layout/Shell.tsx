@@ -81,8 +81,12 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
   const tabs = TAB_IDS.filter(
     (id) => applies.includes(id) || (id !== "file" && layout?.added.includes(id)),
   );
-  const newChat = (issue: ListedIssue | null = null, workflow: string | null = null) => {
-    openNewChat(issue, workflow);
+  const newChat = (
+    issue: ListedIssue | null = null,
+    workflow: string | null = null,
+    branch: string | null = null,
+  ) => {
+    openNewChat(issue, workflow, branch);
     update((current) => showView(current, "chats"));
   };
   useNewChatKey(() => newChat());
@@ -180,7 +184,11 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
                   layout={layout}
                   state={state}
                   opened={opened}
-                  actions={{ startChat: newChat, openSettings: setSettings }}
+                  actions={{
+                    startChat: newChat,
+                    startChatOn: (branch) => newChat(null, null, branch),
+                    openSettings: setSettings,
+                  }}
                 />
                 {beside !== null && (
                   <Beside
