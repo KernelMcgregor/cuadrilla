@@ -87,6 +87,7 @@ version of the product. The detailed plan is the
     rules itself (commands pass, size, paths, dependencies), never on an agent's word; loops have
     a cap, and only the end merges (item 23). Runs survive a restart. Nothing in a preset assumes
     a repository's branches or tools: the project's config names its base branch and checks.
+    Every preset has steps, which a chat runs, and a team, which a lead outside a chat runs.
 
 ## Principles
 

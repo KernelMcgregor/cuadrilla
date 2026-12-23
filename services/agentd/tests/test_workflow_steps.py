@@ -14,7 +14,7 @@ import pytest
 import yaml
 from typer.testing import CliRunner
 
-from agentd import cli, step_runs, workflows
+from agentd import cli, step_runs, task_workflow, workflows
 from agentd.errors import OrchestratorError
 from agentd.service import Orchestrator
 
@@ -380,6 +380,61 @@ def test_a_lead_that_is_no_chat_refuses_a_workflow_with_steps(
         orch.create_agent(project, role="lead", worktree=False, workflow="mine")
 
     assert orch.store.list_agents(project) == []
+
+
+TEAM = {"lead": {"model": "opus"}, "approver": {"model": "sonnet"}}
+
+
+def test_a_lead_that_is_no_chat_runs_a_workflow_with_steps_and_a_lead_as_one_team(
+    orch: Orchestrator, project: str
+) -> None:
+    repo = Path(orch.project(project).path)
+    write(repo / ".agents" / "workflows", steps(roles=TEAM, team={"max_subagents": 3}))
+
+    lead = orch.create_agent(project, role="lead", worktree=False, workflow="mine")
+
+    assert lead.workflow == "mine"
+    team = task_workflow.of_lead(orch.store, lead, str(repo))
+    assert not team.stepped and team.roles == TEAM
+    # A gate follows its first step: the plan gate; its end merges: a pull request, asked for.
+    assert team.gates == {"plan": True, "pr": True}
+    assert team.finish == {"pr": True}
+    assert team.review == {"reviewer": "approver", "target": "diff"}
+    assert team.team == {"max_subagents": 3}
+
+
+def test_the_team_view_follows_the_steps(tmp_path: Path) -> None:
+    plain = steps(roles=TEAM)
+    plain["steps"] = [plain["steps"][0], plain["steps"][2]]  # no gate, no judge
+    plain["end"] = {"action": "report"}
+    team = workflows.as_team(workflows.from_data(plain))
+    assert team is not None
+    assert team.gates == {"plan": False, "pr": False} and team.finish == {"pr": False}
+    assert team.review == {"target": "none"}
+    assert team.end == {"action": "report"}
+
+    apart = steps(PARALLEL, roles={**TEAM, "frontend": {}}, team={"worktrees": "shared"})
+    apart["steps"][2]["agent"]["sub_agents"]["worktrees"] = "separate"
+    apart["steps"][3]["agent"]["role"] = "frontend"  # the judge works in the step apart
+    team = workflows.as_team(workflows.from_data(apart))
+    assert team is not None and team.team == {"worktrees": "separate"}
+    assert team.review == {"reviewer": "frontend", "target": "slices"}
+
+    assert workflows.as_team(workflows.from_data(steps())) is None  # no lead role
+
+
+def test_a_project_lead_takes_the_team_of_a_repo_default_with_steps(
+    orch: Orchestrator, project: str
+) -> None:
+    repo = Path(orch.project(project).path)
+    write(repo / ".agents" / "workflows", steps(roles=TEAM))
+    (repo / ".agents" / "config.yaml").write_text("workflow: mine\n")
+
+    lead = orch.lead(project)
+
+    assert lead.workflow == "mine"
+    sub = orch.create_agent(project, role="lead", parent_id=lead.id, worktree=False)
+    assert sub.workflow == "default"  # a task's workflow with steps is not passed on
 
 
 def test_a_chat_refuses_a_workflow_with_a_block_the_runner_does_not_have_yet(

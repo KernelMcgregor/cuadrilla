@@ -9,6 +9,13 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
+- The built-in workflows have steps, and three are new: `spec-build-approve` (a spec you
+  approve, a build, and a separate approver whose approval, with the checks, lets it merge or
+  ask you), `loop-until-green` (one step run again until the project's checks pass) and
+  `triage` (an issue's labels, size and workflow, written for you). A new chat on `default` now
+  plans in a step that you approve at a gate. A lead outside a chat runs the same files as one
+  team, as before ([workflows.md](docs/workflows.md#built-in-workflows)).
+
 - A workflow's end can merge the chat's branch into its base without you, when the project
   allows it with `allow_merge: true` in `.agents/config.yaml` on its default branch, and never
   into a branch the project lists in `protected_branches` or the host protects. The end's rules
@@ -863,6 +870,8 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Fixed
 
+- A chat with steps on a program other than Claude keeps the model and effort you chose where
+  the workflow's roles name Claude's.
 - The Inbox shows when a decision was asked in your local time, not in UTC.
 - A lead can start a role that only its workflow names, such as `hard-worker`: `spawn_agent` and
   `send_message` refused it as an unknown role.

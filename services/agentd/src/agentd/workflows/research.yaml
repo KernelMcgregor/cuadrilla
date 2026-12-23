@@ -2,8 +2,9 @@ name: research
 description: >-
   Answers a question about the codebase, or runs a spike, without changing the code. Read-only
   Sonnet explorers look into separate parts of the question in parallel, with Haiku to run
-  tests; the Opus lead writes a report from their findings, and the curator keeps what was
-  learned in the knowledge base. Use it for questions about the code and for spikes.
+  tests; the Opus lead writes up their findings, the curator keeps what was learned in the
+  knowledge base, and the run ends with its report. Use it for questions about the code and for
+  spikes.
 roles:
   lead:
     model: opus
@@ -24,11 +25,17 @@ messaging:
   scope: task
 gates:
   questions: wait
-  plan: false
-  pr: false
-review:
-  target: none
 finish:
   commits: lead
-  pr: false
   curator: true
+steps:
+  - id: research
+    agent:
+      role: lead
+      instructions: >-
+        Answer the question without changing the code: give separate parts of it to explorers
+        working side by side, check what they find, and write the answer with the evidence for
+        each claim and what is still open. Then have the curator record what was learned.
+    output: findings.md
+end:
+  action: report

@@ -2,8 +2,8 @@ name: debug
 description: >-
   The Opus lead lists the likely causes of a bug, and Sonnet workers with an Opus advisor each
   test one hypothesis in a worktree of their own, sharing evidence with each other to rule
-  causes out; Haiku maps code and runs tests. The lead picks the fix the evidence supports, and
-  the reviewer checks it. Use it for bugs whose cause is unclear.
+  causes out; Haiku maps code and runs tests. The lead keeps the fix the evidence supports, and
+  the reviewer checks it before the pull request. Use it for bugs whose cause is unclear.
 roles:
   lead:
     model: opus
@@ -24,17 +24,38 @@ roles:
 team:
   max_subagents: 5
   hard_slice_worker: true
-  worktrees: separate
+  worktrees: shared
 messaging:
   scope: task
 gates:
   questions: wait
-  plan: false
-  pr: true
-review:
-  reviewer: reviewer
-  target: diff
 finish:
   commits: lead
-  pr: true
   curator: true
+steps:
+  - id: investigate
+    agent:
+      role: lead
+      instructions: >-
+        List the likely causes of the bug, and give each to a worker of its own to test, with
+        a failing test where it can. When the evidence points to one, keep its fix: merge its
+        branch into the chat's worktree, and write the causes, the evidence and the fix. Before
+        you finish, have the curator record what the task learned.
+      sub_agents:
+        from: roles
+        roles: [worker, hard-worker, explorer, test-runner, curator]
+        max_at_once: 5
+        worktrees: separate
+    output: hypotheses.md
+  - id: review
+    agent:
+      role: reviewer
+      instructions: >-
+        Review the fix, in the worktree your Commits line names: does the evidence support the
+        cause, does a test show the bug and its fix, and does it break anything else. Write
+        your findings, then give approved, or changes_needed with what to fix.
+    output: review.md
+    results: [approved, changes_needed]
+    loop: {back_to: investigate, until: {step: review, result: approved}, max_rounds: 2}
+end:
+  action: pull_request

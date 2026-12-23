@@ -154,6 +154,21 @@ def test_three_steps_run_in_order_each_in_a_new_session_and_hand_over_through_fi
     assert "Its run has ended (done)" in task_workflow.brief(orch.store, orch.agent(lead))
 
 
+def test_a_chat_off_claude_keeps_its_model_where_the_workflow_names_claudes(
+    orch: Orchestrator, project: str
+) -> None:
+    write(orch, project, {**THREE, "roles": {"lead": {"model": "opus", "effort": "high"}}})
+
+    lead = orch.start_chat(
+        project, "Build the login page", workflow="three", model="m-1", effort="low"
+    )["chat"]["id"]
+
+    assert (orch.agent(lead).model, orch.agent(lead).effort) == ("m-1", "low")
+    hand_over(orch, lead)
+    end_turn(orch)
+    assert orch.agent(lead).model == "haiku"  # the step's own model counts on any program
+
+
 def test_each_step_writes_its_role_as_the_leads_when_its_turn_starts(
     orch: Orchestrator, project: str
 ) -> None:

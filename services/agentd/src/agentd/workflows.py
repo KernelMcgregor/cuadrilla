@@ -293,6 +293,52 @@ def from_data(data: dict[str, Any], source: str = "", origin: str = "") -> Workf
     )
 
 
+def as_team(workflow: Workflow) -> Workflow | None:
+    """The workflow as a lead that runs no steps takes it: one lead and its team
+    (docs/workflows.md#outside-a-chat). A file with steps keeps its roles, messaging,
+    questions, commits and curator; its steps and end say the rest: the plan waits for the
+    owner when a gate follows the first step, a pull request is opened (after asking) when the
+    end opens one or merges, the reviewer is the role of the last agent step that gives results,
+    and workers have worktrees of their own when parallel steps or sub-agents do. None for a
+    file with steps and no lead role, which only a chat runs. A file without steps is itself."""
+    if not workflow.stepped:
+        return workflow
+    if LEAD not in workflow.roles:
+        return None
+    steps = workflow.steps
+    agents = [
+        step
+        for top in steps
+        for step in (top["parallel"]["steps"] if "parallel" in top else [top])
+        if "agent" in step
+    ]
+    apart = [
+        step["agent"]["sub_agents"]
+        for step in agents
+        if step["agent"].get("sub_agents", {}).get("worktrees") == "separate"
+    ]
+    team = dict(workflow.team)
+    if apart or any("parallel" in top for top in steps):
+        team["worktrees"] = "separate"
+    delivers = workflow.end.get("action") in ("pull_request", "merge")
+    gates = {**workflow.gates, "plan": len(steps) > 1 and "gate" in steps[1], "pr": delivers}
+    review: dict[str, Any] = {"target": "none"}
+    judges = [
+        role
+        for step in agents
+        if step.get("results")
+        and (role := step["agent"].get("role")) in workflow.roles
+        and role != LEAD
+    ]
+    if judges:
+        # A reviewer among sub-agents in worktrees of their own checks each of them.
+        slices = any(judges[-1] in sub.get("roles", []) for sub in apart)
+        review = {"reviewer": judges[-1], "target": "slices" if slices else "diff"}
+    data = {key: value for key, value in workflow.data.items() if key not in ("steps", "end")}
+    data.update(team=team, gates=gates, review=review, finish={**workflow.finish, "pr": delivers})
+    return from_data(data, workflow.source, workflow.origin)
+
+
 def parse(text: str) -> dict[str, Any]:
     """A workflow's fields from its YAML, unchecked. Raises WorkflowError."""
     try:

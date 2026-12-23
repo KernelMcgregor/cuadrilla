@@ -4,16 +4,17 @@ A workflow sets how a task runs: which roles it uses and on which models, how bi
 get, how agents message each other, where it stops for you, who reviews and how it finishes
 (spec, "What it does" 4). This page covers the file format, where workflows are looked up, how
 they are checked, how a task gets its workflow and what it takes from it. The last section is
-[workflows with steps](#workflows-with-steps): their format, which is built, and the design of
-running them, which is not yet.
+[workflows with steps](#workflows-with-steps): their format, how a chat runs them, and how a
+lead outside a chat runs one as a team.
 
 ## A workflow file
 
 A workflow is a YAML file named after the workflow, `<name>.yaml` (or `.yml`). Its `name` must
-match the file name. This is the built-in `default`:
+match the file name. This one, `careful.yaml`, describes one team without steps; the built-in
+workflows have [steps](#built-in-workflows) as well:
 
 ```yaml
-name: default
+name: careful
 description: >-
   An Opus lead that plans and checks the work, Sonnet workers with an Opus advisor for most of
   the tokens, and Haiku for mapping code and running tests.
@@ -105,20 +106,28 @@ every repo. In each folder, `<name>.yaml` comes before `<name>.yml`.
 cuadrilla ships these, in
 [`services/agentd/src/agentd/workflows/`](../services/agentd/src/agentd/workflows/).
 `cuadrilla workflow show NAME` prints one in full, and its description says when to use it.
+Each has steps, which a new chat runs ([Workflows with steps](#workflows-with-steps)), and a
+team, which a lead outside a chat runs ([Outside a chat](#outside-a-chat)); for the first eight
+that team is the one they had before they had steps.
 
-| Workflow | Team | Use it for |
-| --- | --- | --- |
-| `default` | Opus lead; Sonnet workers with an Opus advisor; Haiku explorer and test runner; Sonnet reviewer and curator. Every gate on. | Most features and fixes. |
-| `solo` | One Sonnet lead with an Opus advisor and at most one Haiku helper. No plan gate, reviewer or curator. | Small issues, where a team would cost more than it saves. |
-| `frontier` | Fable lead at `xhigh` effort; Opus workers and reviewer; Haiku explorer and test runner; Sonnet curator. Every gate on. Needs your consent to spend usage credits on Fable ([below](#fable)). | Hard or high-stakes work. |
-| `budget` | A lead on `opusplan` (plans with Opus, works with Sonnet) with an Opus advisor; Sonnet workers without an advisor; Haiku for the rest, the curator included. No hard-slice worker. | When the weekly limit is tight. |
-| `review-pr` | Opus lead; a read-only team (`Bash`, `Read`, `Glob`, `Grep`): Sonnet reviewers, one per concern, and Haiku helpers. No commits and no pull request: the lead writes the review. | A pull request assigned to you: the desktop app's **Review with agents** starts it at the pull request's head, and its answer opens as a draft review you edit and post ([apps/desktop](../apps/desktop/README.md#review-requests)). |
-| `research` | Opus lead; read-only Sonnet explorers in parallel; the curator records what was found. No pull request: the lead writes a report. | Questions about the codebase, spikes. |
-| `best-of-n` | Opus lead; Sonnet workers with an Opus advisor, each on a different approach in a worktree of its own (`worktrees: separate`); the reviewer checks each slice. | Uncertain designs. |
-| `debug` | Opus lead; Sonnet workers with an Opus advisor, each testing one hypothesis in a worktree of its own, messaging anyone in the task to share evidence (`scope: task`). | Bugs with unclear causes. |
+| Workflow | Steps, and how it ends | Team | Use it for |
+| --- | --- | --- | --- |
+| `default` | Plan; you approve it; build; review, back to build until approved (3 rounds). A pull request. | Opus lead; Sonnet workers with an Opus advisor; Haiku explorer and test runner; Sonnet reviewer and curator. | Most features and fixes. |
+| `solo` | Build. A pull request. | One Sonnet lead with an Opus advisor and at most one helper. No reviewer or curator. | Small issues, where a team would cost more than it saves. |
+| `frontier` | As `default`. | Fable lead at `xhigh` effort; Opus workers and reviewer; Haiku explorer and test runner; Sonnet curator. Needs your consent to spend usage credits on Fable ([below](#fable)). | Hard or high-stakes work. |
+| `budget` | As `default`, with 2 review rounds. | A lead on `opusplan` (plans with Opus, works with Sonnet) with an Opus advisor; Sonnet workers without an advisor; Haiku for the rest, the curator included. No hard-slice worker. | When the weekly limit is tight. |
+| `review-pr` | Review, with a reviewer per concern. No commits and no pull request: the lead writes the review, `review.md`. | Opus lead; a read-only team (`Bash`, `Read`, `Glob`, `Grep`): Sonnet reviewers and Haiku helpers. | A pull request assigned to you: the desktop app's **Review with agents** starts it at the pull request's head, and its answer opens as a draft review you edit and post ([apps/desktop](../apps/desktop/README.md#review-requests)). |
+| `research` | Research, with explorers side by side; the lead writes `findings.md`. A report, no pull request. | Opus lead; read-only Sonnet explorers; the curator records what was found. | Questions about the codebase, spikes. |
+| `best-of-n` | Plan the approaches; you approve them; build each in a worktree of its own (sub-agents, `worktrees: separate`), and keep the best; review it (2 rounds). A pull request. | Opus lead; Sonnet workers with an Opus advisor; the reviewer checks each approach. | Uncertain designs. |
+| `debug` | Investigate: one hypothesis per worker, each in a worktree of its own, messaging anyone in the task to share evidence (`scope: task`); review the fix (2 rounds). A pull request. | Opus lead; Sonnet workers with an Opus advisor and an Opus hard-slice worker; Haiku explorer and test runner. | Bugs with unclear causes. |
+| `spec-build-approve` | Spec; you approve it; build, with saved roles and agents the lead makes; a separate approver, back to build until approved (3 rounds). Merges when the approver approved, `checks_pass` and `no_new_dependencies` hold and the project allows merging; otherwise it asks you. | Opus lead; Sonnet workers with an Opus advisor; Haiku explorer and test runner; Sonnet approver (the `reviewer` role) and curator. | Work you want done hands-off, with you as the escape hatch. |
+| `loop-until-green` | Fix, in a new session each round, until `checks_pass` (5 rounds). A pull request. Needs the project's [`checks`](#the-projects-part). | Sonnet lead with an Opus advisor and one Sonnet worker. | A failing test suite, a migration, an upgrade. |
+| `triage` | Triage: the lead writes `triage.md` with the issue's labels, size, the workflow to run it with and the questions for its author, and changes nothing. | Sonnet lead; a read-only Haiku explorer. | Working through new issues. |
 
 Read-only here means the roles' built-in tools: `Bash` stays, for searching and running
-tests, and each role's prompt tells it not to modify any files.
+tests, and each role's prompt tells it not to modify any files. A chat's lead changes no file
+itself (its role has no `Edit` or `Write`), so every step that changes code does it through
+workers. No preset names a branch or a command: the base and the checks are the project's.
 
 ## Validation
 
@@ -297,7 +306,8 @@ section that states the questions and pull request gates:
 - `pr`: `true` (the default) has the lead ask you with `request_decision` before it opens a
   pull request; `false` lets it open one when the work is checked.
 
-The built-in `default` turns every gate on, so a new Claude lead plans first.
+Outside a chat, the built-in `default` turns every gate on, so a new Claude lead plans first;
+in a chat, its plan is a step and you approve it at a gate.
 
 ### Finish
 
@@ -368,7 +378,9 @@ steps:
     agent: {role: spec-writer}
     output: spec.md
   - id: approve-spec
-    gate: {show: spec.md, ask: Approve the spec?}
+    gate:
+      show: spec.md
+      ask: Approve the spec?  # a `?` before `}` would not parse, so not in braces
   - id: build
     agent:
       role: builder
@@ -556,8 +568,8 @@ have no role file ([Sub-agents](#sub-agents)).
 ### Running
 
 Only a new chat runs a workflow with steps: pick it in New chat, or make it the project's
-`workflow`. A lead that is no chat's, or a lead started inside a chat, runs one without steps (one
-started inside a chat with steps runs `default`).
+`workflow`. A lead that is no chat's, or a lead started inside a chat, runs its team instead
+([Outside a chat](#outside-a-chat)); one started inside a chat with steps runs `default`'s.
 
 The service runs the steps. It writes each step's row before the step starts and when it ends, so
 a run resumes at the right step after a crash or sleep. A run keeps the workflow it started with,
@@ -566,7 +578,8 @@ so an edit applies from the next run.
 - **One lead at a time.** The chat keeps one lead from start to end. At each agent step it takes
   the step's role (a lead's, whatever the role is, so it can still run agents), program, model
   and effort, in a new session. A step that names no program takes its role's, else the chat's,
-  with the model and effort the chat started with unless the workflow or the step set them.
+  with the model and effort the chat started with unless the step sets them, or the workflow's
+  `roles` do on Claude, whose models they name: a chat on another program keeps its own.
 - **What a step's lead is told.** Its brief has the step's job, the chat's task as you gave it,
   what earlier steps handed over and their results, and what this step hands over. So every turn
   of the step has what it needs, in a new session too, and earlier steps' conversations are not
@@ -699,11 +712,30 @@ When it starts, so that no run stops half-way:
 ### Files without steps
 
 A file without `steps` is one agent step that runs as described in the rest of this page: its
-`lead`, ending in a pull request, or in a report with `finish.pr: false`. Every built-in workflow
-is such a file for now; #416 rewrites them with steps. In a
+`lead`, ending in a pull request, or in a report with `finish.pr: false`. In a
 file with `steps`, `messaging`, `team`, `gates.questions`, `finish.commits` and `finish.curator`
 keep their meaning, applied to each step and its lead: `team` is the default that a step's
 `sub_agents` overrides, and `siblings` are the agents of one step, or of the parallel steps
 beside it. `roles` becomes optional, `lead` included: an entry changes a role's model or effort
 for this workflow. `gates.plan`, `gates.pr`, `review` and `finish.pr` are refused there, since the
 steps and the end say the same thing.
+
+### Outside a chat
+
+A lead that is no new chat's, such as the project's lead (`cuadrilla ask`), a lead the
+orchestrator starts, `cuadrilla spawn -r lead --workflow NAME` or the desktop app's **Review
+with agents**, runs no steps. Given a workflow with steps and a `lead` role, it runs the file as
+one team, as a file without steps would be run, with its `roles`, `team`, `messaging`,
+`gates.questions`, `finish.commits` and `finish.curator`, and the rest taken from its steps and
+end:
+
+| Outside a chat | Is on when |
+| --- | --- |
+| `gates.plan`, the plan waits for you | a gate follows the first step |
+| `gates.pr` and `finish.pr`, a pull request after you agree | the end opens a pull request or merges |
+| `review.reviewer` | the last agent step that gives results has a role of `roles` other than `lead`: that role. It checks each slice (`target: slices`) when it also works among sub-agents in worktrees of their own, else the `diff` |
+| `team.worktrees: separate` | the steps have a parallel block, or sub-agents in worktrees of their own |
+
+So each of the eight built-ins written before steps runs outside a chat as it did then. A file
+with steps and no `lead` role is refused there: only a chat runs it. A lead started inside a
+task whose workflow has steps, without a workflow of its own, runs `default`'s team.

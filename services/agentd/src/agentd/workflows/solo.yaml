@@ -1,8 +1,9 @@
 name: solo
 description: >-
-  One Sonnet agent with an Opus advisor does the whole task itself, with at most one Haiku helper
-  to map code or run the tests. No reviewer and no curator. Use it for small issues, such as a
-  bug with a known cause or a contained change, where a team would cost more than it saves.
+  One step: a Sonnet lead with an Opus advisor gets the whole task done with one worker, and at
+  most one Haiku helper to map code or run the tests, then the pull request opens. No plan to
+  approve, no reviewer and no curator. Use it for small issues, such as a bug with a known cause
+  or a contained change, where a team would cost more than it saves.
 roles:
   lead:
     model: sonnet
@@ -18,11 +19,15 @@ team:
   worktrees: shared
 gates:
   questions: wait
-  plan: false
-  pr: true
-review:
-  target: none
 finish:
   commits: lead
-  pr: true
   curator: false
+steps:
+  - id: build
+    agent:
+      role: lead
+      instructions: >-
+        Get the task done with one worker: brief it, check its work with the project's tests,
+        and commit it.
+end:
+  action: pull_request
