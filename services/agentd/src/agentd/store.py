@@ -1295,7 +1295,8 @@ class Store:
             )
 
     def set_owned_paths(self, agent_id: str, owned: list[str] | None) -> None:
-        """The only paths the agent may change from now (None: any)."""
+        """The only paths the agent may change from now (None: any). An empty list is stored as
+        None too: owned paths are never empty (ownership_guard.check_owned, the schema)."""
         with self._conn() as conn:
             conn.execute(
                 "UPDATE agents SET owned_paths = ? WHERE id = ?",
