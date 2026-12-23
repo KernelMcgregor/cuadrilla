@@ -9,6 +9,9 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
+- A guide to writing a workflow, and a section on each built-in workflow with its steps and when to
+  use it. The workflows page now starts from steps, and says how a workflow uses roles
+  ([workflows.md](docs/workflows.md#writing-a-workflow)).
 - Overnight mode: `cuadrilla overnight on --until 07:00` lets agents act without asking until
   that time. Gates pass, plans are approved and questions get the agent's own best guess, each
   recorded as overnight mode's. Worktrees, the merge permission, protected branches, caps,
