@@ -30,6 +30,12 @@ def auto(orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch) -> s
     return lead
 
 
+def listed(orch: Orchestrator, project: str, lead: str) -> tuple[str | None, bool]:
+    """The chat's `workflow` and `plans` in the chat list."""
+    chat = next(c for c in orch.chat_list(project) if c["id"] == lead)
+    return chat["workflow"], chat["plans"]
+
+
 def brief(orch: Orchestrator, lead: str) -> str:
     agent = orch.agent(lead)
     return runner.workflow_brief(orch.store, agent, roles.load(agent.role, None))
@@ -78,6 +84,25 @@ def test_the_picked_workflow_runs_from_its_first_step_with_a_note_of_why(
         mcp_server.pick_workflow("default", WHY)
     chat = next(c for c in orch.chat_list(project) if c["id"] == lead)
     assert chat["workflow"] == "solo"
+
+
+def test_the_chat_list_names_no_workflow_until_the_picked_one_runs(
+    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lead = auto(orch, project, monkeypatch)
+    assert listed(orch, project, lead) == (None, False)
+    mcp_server.pick_workflow("solo", WHY)
+    assert listed(orch, project, lead) == (None, False)  # the pick turn has not ended
+    end_turn(orch)
+    assert listed(orch, project, lead) == ("solo", False)
+
+
+def test_the_chat_list_names_no_workflow_while_the_picked_one_starts(
+    orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lead = auto(orch, project, monkeypatch)
+    claimed(orch, lead, now())
+    assert listed(orch, project, lead) == (None, False)
 
 
 def test_a_later_pick_replaces_an_earlier_one(
@@ -266,6 +291,7 @@ def test_a_run_that_cannot_begin_leaves_a_team_chat_and_asks_again(
 
     assert step_runs.latest(orch.store, lead) is None
     assert orch.agent(lead).workflow is None  # its next message is a turn of default's team
+    assert listed(orch, project, lead) == ("default", True)
     assert workflow_picks.get(orch.store, lead).status == workflow_picks.STARTED
     [note] = notes(orch, lead)
     assert note.startswith(f"Auto picked `solo`: {WHY} Its run could not start: step 'build'")

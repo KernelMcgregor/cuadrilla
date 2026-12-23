@@ -834,7 +834,8 @@ convenient from scripts:
   leaves out too). A chat is a task: a lead started for it, with its team; the project's
   long-lived lead is not one. Each has its `id` (the lead's), `title`, `state`, `marked_done`,
   `snoozed_until`, `archived`, `lead` (`id`, `provider`, `status`: how its last turn ended),
-  `workflow`, `plans` (its workflow has a plan gate), `branch`, `worktree`,
+  `workflow` (`null` while the lead of a chat on [Auto](workflows.md#auto) picks it), `plans`
+  (its workflow has a plan gate; `false` during the pick), `branch`, `worktree`,
   `worktree_agent` (whose worktree that is), `copy`, `agents` (how many), `ports` (`first` and
   `last`, `null` until something of the chat needs them), `servers`, `created_at` and `last_activity`.
   `servers` are the ones that run for it ([Ports per chat](configuration.md#ports-per-chat)),
