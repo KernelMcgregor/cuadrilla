@@ -14,6 +14,7 @@ import { Button } from "../design/Button";
 import { Segmented } from "../design/Segmented";
 import { useLiveState } from "../tasks/useLiveState";
 import { RunHistory } from "./RunHistory";
+import { TryOnIssue } from "./TryOnIssue";
 import { SchemaForm, type FieldError } from "./SchemaForm";
 import type { Schema } from "./schema";
 import { copyName } from "./library";
@@ -64,6 +65,16 @@ interface Draft {
 
 const message = (failure: unknown) =>
   failure instanceof Error ? failure.message : String(failure);
+
+/** Why the draft can't be tried on an issue as it stands, else null: a trial runs the saved
+ *  file (core/chats.py in services/agentd), and only a workflow with steps. */
+function untried(draft: Draft): string | null {
+  if (draft.revision > 0) return "Save your changes to try them.";
+  if (!Array.isArray(draft.original?.data.steps)) {
+    return "Only a workflow with steps can be tried.";
+  }
+  return null;
+}
 
 const call = (method: "GET" | "POST", path: string, body?: unknown) =>
   window.openfleet.agentd.call(method, path, body);
@@ -468,7 +479,14 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
             {notice !== null && <span className="notice">{notice}</span>}
           </footer>
           {draft.original && project !== "" && (
-            <RunHistory project={project} workflow={draft.original.name} state={state} />
+            <>
+              <TryOnIssue
+                project={project}
+                workflow={draft.original.name}
+                unsaved={untried(draft)}
+              />
+              <RunHistory project={project} workflow={draft.original.name} state={state} />
+            </>
           )}
         </section>
       )}

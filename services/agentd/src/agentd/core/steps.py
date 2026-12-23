@@ -173,10 +173,15 @@ def _place_of(steps: list[dict[str, Any]], step_id: str) -> int:
 # -- starting -------------------------------------------------------------------------------
 
 
-def begin(store: Store, lead: Agent, workflow: workflows.Workflow, task: str) -> StepRun:
+def begin(
+    store: Store, lead: Agent, workflow: workflows.Workflow, task: str, trial: bool = False
+) -> StepRun:
     """Record the chat's run of `workflow`, pinned, and seat its lead for the first step; the
-    owner's first message, sent next, starts it (`started`). Raises StepError."""
-    run = step_runs.start(store, lead.id, workflow, task, lead.provider, lead.model, lead.effort)
+    owner's first message, sent next, starts it (`started`). `trial`: a try of the workflow,
+    whose end delivers nothing (core/step_end.py). Raises StepError."""
+    run = step_runs.start(
+        store, lead.id, workflow, task, lead.provider, lead.model, lead.effort, trial
+    )
     step = step_runs.current(store, run.id)
     assert step is not None
     seat(store, run, step, lead)

@@ -491,6 +491,120 @@ describe("a workflow's runs", () => {
   });
 });
 
+describe("trying a workflow on an issue", () => {
+  const ISSUE = {
+    key: "12",
+    title: "Login fails",
+    body: "It says no.",
+    state: "open",
+    status: null,
+    labels: [],
+    assignees: [],
+    milestone: null,
+    parent: null,
+    subIssues: null,
+    createdAt: "2026-12-01T00:00:00Z",
+    updatedAt: "2026-12-12T00:00:00Z",
+    url: "https://github.com/my-org/my-app/issues/12",
+    source: "github",
+    pending: false,
+  };
+  let link: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    link = vi.fn(async () => null);
+    window.openfleet.issues = {
+      state: async () => ({
+        sources: [],
+        issues: [ISSUE, { ...ISSUE, key: "13", title: "Closed one", state: "closed" }],
+        links: [],
+        problem: null,
+        columns: [],
+        moves: [],
+      }),
+      onChange: () => () => {},
+      link,
+    } as unknown as typeof window.openfleet.issues;
+    const replies = call.getMockImplementation() as (...args: unknown[]) => Promise<unknown>;
+    call.mockImplementation(async (method: string, path: string, body?: unknown) =>
+      method === "POST" && path === "/api/projects/my-app/chats"
+        ? { chat: { id: "trial-fix-3f2a" } }
+        : replies(method, path, body),
+    );
+  });
+
+  async function openLoop(user: ReturnType<typeof userEvent.setup>) {
+    render(<WorkflowsPanel />);
+    await user.click(await within(await cards()).findByRole("button", { name: "loop-green" }));
+    return screen.getByRole("region", { name: "Try on an issue" });
+  }
+
+  it("starts a trial chat of the saved workflow on an open issue, and links no issue to it", async () => {
+    const user = userEvent.setup();
+    const trial = await openLoop(user);
+    const pick = within(trial).getByLabelText("Issue") as HTMLSelectElement;
+    await waitFor(() => expect(pick.options.length).toBe(2)); // the closed one is left out
+    expect(pick.options[1].textContent).toBe("#12 Login fails");
+    const go = within(trial).getByRole("button", { name: "Try" }) as HTMLButtonElement;
+    expect(go.disabled).toBe(true);
+
+    await user.selectOptions(pick, "github:12");
+    await user.click(go);
+
+    const [[, , body]] = calls("/api/projects/my-app/chats");
+    const sent = body as { message: string; workflow: string; trial: boolean };
+    expect(sent.workflow).toBe("loop-green");
+    expect(sent.trial).toBe(true);
+    expect(sent.message).toContain("Work on issue #12.");
+    expect(sent.message).toContain("Login fails");
+    expect((await within(trial).findByRole("status")).textContent).toContain("The trial started");
+    expect(within(trial).getByRole("button", { name: "Open the chat" })).toBeTruthy();
+    expect(link).not.toHaveBeenCalled();
+  });
+
+  it("tries only a saved workflow with steps", async () => {
+    const user = userEvent.setup();
+    const editor = await openFast(user);
+    const trial = within(editor).getByRole("region", { name: "Try on an issue" });
+    expect(within(trial).getByText("Only a workflow with steps can be tried.")).toBeTruthy();
+
+    await user.click(within(editor).getByRole("button", { name: "← All workflows" }));
+    await user.click(await within(await cards()).findByRole("button", { name: "loop-green" }));
+    await user.click(screen.getByRole("button", { name: "YAML" }));
+    await user.type(screen.getByLabelText("YAML"), "# more");
+    const region = screen.getByRole("region", { name: "Try on an issue" });
+    expect(within(region).getByText("Save your changes to try them.")).toBeTruthy();
+    const go = within(region).getByRole("button", { name: "Try" }) as HTMLButtonElement;
+    expect(go.disabled).toBe(true);
+  });
+
+  it("marks a trial's run in the history, with what its end would have done", async () => {
+    runsReply = () => ({
+      runs: [
+        workflowRun({
+          trial: true,
+          status: "done",
+          chat: { id: "trial-fix-3f2a", title: "Trial: Work on issue #12." },
+          rows: [
+            runRow({
+              id: 9,
+              step: "end",
+              position: 1,
+              agent: null,
+              note: "a run that is not a trial would have opened a pull request",
+            }),
+          ],
+        }),
+      ],
+    });
+    const user = userEvent.setup();
+    await openLoop(user);
+    const run = await screen.findByRole("listitem", { name: "Trial: Work on issue #12." });
+    expect(run.textContent).toContain("trial");
+    expect(run.textContent).toContain("would have opened a pull request");
+  });
+});
+
 // The Visual view: React Flow measures its nodes with a ResizeObserver, which jsdom has not.
 class NoResize {
   observe() {}

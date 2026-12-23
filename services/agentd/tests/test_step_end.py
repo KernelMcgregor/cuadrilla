@@ -32,6 +32,7 @@ from test_step_runner import (  # noqa: F401  (turns are queued and never run)
     run_of,
     start,
     state,
+    write,
 )
 
 from agentd import hosts, step_runs, task_workflow, workflows
@@ -474,3 +475,73 @@ def test_the_settings_say_what_merging_needs() -> None:
         workflows.parse_repo_settings("allow_merge: yes please\n", "x")
     with pytest.raises(workflows.WorkflowError, match="protected_branches: must be a list"):
         workflows.parse_repo_settings("protected_branches: main\n", "x")
+
+
+# -- a trial ----------------------------------------------------------------------------------
+
+
+def trial(orch: Orchestrator, project: str, data: dict[str, Any]) -> str:
+    """A chat the workflow editor started to try `data`, at its end."""
+    write(orch, project, data)
+    started = orch.start_chat(project, "Fix the login", workflow=data["name"], trial=True)
+    lead = started["chat"]["id"]
+    assert started["chat"]["title"] == "Trial: Fix the login"
+    end_turn(orch)
+    assert current(orch, lead).step == "end"
+    return lead
+
+
+@pytest.mark.parametrize("action", ["merge", "pull_request"])
+def test_a_trial_checks_the_rules_and_delivers_nothing(
+    orch: Orchestrator,
+    project: str,
+    checks: list[int],
+    tree: Path,
+    repo: Path,
+    remote: Path,
+    gh: dict,
+    action: str,
+) -> None:
+    lead = trial(orch, project, ending(action, when={"allowed_paths": ["src/**"]}))
+    chat_work(tree)
+    remote_allowed(repo)
+    before = git(remote, "rev-parse", "main")
+    run_end(orch, lead)
+
+    assert run_of(orch, lead).trial
+    assert run_of(orch, lead).status == step_runs.DONE
+    assert git(remote, "rev-parse", "main") == before
+    assert git(repo, "rev-parse", "main") != git(tree, "rev-parse", "HEAD")
+    assert "orch/chat" not in git(remote, "branch", "--list")
+    assert gh["calls"]() == []  # no pull request, and not even a look at the host
+    would = "merged" if action == "merge" else "opened a pull request of"
+    assert f"would have {would} `orch/chat` into `main`" in notes(orch, lead)[-1]
+    assert "Nothing was merged, pushed or opened" in notes(orch, lead)[-1]
+
+
+def test_a_trial_whose_rules_fail_waits_as_any_run(
+    orch: Orchestrator, project: str, checks: list[int], tree: Path, repo: Path
+) -> None:
+    lead = trial(orch, project, ending("merge", when={"allowed_paths": ["docs/**"]}))
+    chat_work(tree)
+    allow(repo)
+    before = git(repo, "rev-parse", "main")
+    run_end(orch, lead)
+
+    assert "src/login.py" in open_step_decision(orch, lead).question
+    assert git(repo, "rev-parse", "main") == before
+
+
+def test_a_trial_that_ends_in_a_report_writes_it(
+    orch: Orchestrator, project: str, checks: list[int], tree: Path
+) -> None:
+    lead = trial(orch, project, ending("report"))
+    run_end(orch, lead)
+    assert run_of(orch, lead).status == step_runs.DONE
+    assert "its report is in" in notes(orch, lead)[-1]
+
+
+def test_an_ordinary_run_is_no_trial(orch: Orchestrator, project: str, tree: Path) -> None:
+    lead = at_end(orch, project, ending("report"))
+    assert not run_of(orch, lead).trial
+    assert not orch.in_trial(lead)

@@ -14,6 +14,11 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
   recorded as overnight mode's. Worktrees, the merge permission, protected branches, caps,
   budgets and secrets still hold. It turns itself off and leaves a morning summary
   (`cuadrilla overnight`). See [docs/overnight.md](docs/overnight.md).
+- The Workflows panel tries a saved workflow with steps on one of the folder's open issues. Try
+  on an issue starts a `Trial: …` chat that works in its own worktree. Its end checks the rules
+  and then stops before a merge or a pull request: it says what it would have done, and nothing
+  is merged, pushed or opened. The issue is left as it is. The run shows in the run history,
+  marked as a trial ([workflows.md](docs/workflows.md#trying-a-workflow-on-an-issue)).
 - The built-in workflows have steps, and three are new: `spec-build-approve` (a spec you
   approve, a build, and a separate approver whose approval, with the checks, lets it merge or
   ask you), `loop-until-green` (one step run again until the project's checks pass) and

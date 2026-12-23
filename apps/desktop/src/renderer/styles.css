@@ -1815,6 +1815,26 @@ body {
   color: var(--passed);
 }
 
+/* Try on an issue, under the workflow editor. */
+.workflows .try-on-issue {
+  margin-top: var(--space-6);
+}
+
+.workflows .try-on-issue h4 {
+  margin: 0 0 var(--space-3);
+}
+
+.workflows .try-on-issue .try-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3);
+}
+
+.workflows .try-on-issue select {
+  max-width: 100%;
+}
+
 /* A workflow's runs, under its editor. */
 .workflows .runs {
   margin-top: var(--space-6);

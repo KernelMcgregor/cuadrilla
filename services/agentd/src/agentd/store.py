@@ -629,6 +629,10 @@ STEP_RUNS_ADDED = (
     ("note", "TEXT"),
     ("check_pid", "INTEGER"),
 )
+# workflow_runs columns added after its first version (step_runs.py). trial: 1 for a run the
+# workflow editor started to try the workflow on an issue, which stops before its end merges or
+# opens a pull request (core/step_end.py); NULL: an ordinary run.
+WORKFLOW_RUNS_ADDED = (("trial", "INTEGER"),)
 # run_usage columns added after its first version.
 RUN_USAGE_ADDED = (
     ("session_id", "TEXT"),
@@ -683,6 +687,7 @@ def known_schema() -> dict[str, set[str]]:
         added = (("run_meta", RUN_META_ADDED), ("run_usage", RUN_USAGE_ADDED))
         added += (("notices", NOTICES_ADDED), ("agents", AGENTS_ADDED))
         added += (("chat_record", CHAT_RECORD_ADDED), ("step_runs", STEP_RUNS_ADDED))
+        added += (("workflow_runs", WORKFLOW_RUNS_ADDED),)
         for table, columns in (*added, ("decisions", DECISIONS_ADDED)):
             present = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
             for name, ddl in columns:
@@ -888,6 +893,7 @@ class Store:
                 ("decisions", DECISIONS_ADDED),
                 ("chat_record", CHAT_RECORD_ADDED),
                 ("step_runs", STEP_RUNS_ADDED),
+                ("workflow_runs", WORKFLOW_RUNS_ADDED),
             ):
                 present = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
                 for name, ddl in added:
