@@ -1,23 +1,38 @@
 # Workflows
 
-A workflow sets how a task runs: which roles it uses and on which models, how big the team may
-get, how agents message each other, where it stops for you, who reviews and how it finishes
-(spec, "What it does" 4). This page covers the file format, where workflows are looked up, how
-they are checked, how a task gets its workflow and what it takes from it. The last section is
-[workflows with steps](#workflows-with-steps): their format, how a chat runs them, and how a
-lead outside a chat runs one as a team.
+A workflow sets how a task runs (spec, "What it does" 4 and 24): the steps it goes through, which
+agents do each one and on which models, where it stops for you, what must hold before it goes on,
+and how it ends: a merge, a pull request, a report or nothing. A workflow is a YAML file, in the
+repository so that the team gets it with the code, or in your own folder. cuadrilla ships eleven,
+and you can write your own.
+
+This page has, in order:
+
+- [a workflow file](#a-workflow-file), read step by step;
+- [writing a workflow](#writing-a-workflow), a guide that builds one from nothing;
+- [the built-in workflows](#built-in-workflows), each with its steps and when to use it;
+- [workflows with steps](#workflows-with-steps): the blocks, rules and endings, and how a chat
+  runs them;
+- [roles](#roles), the agents that steps and teams are made of;
+- the [fields](#fields) of a team and what they do [at run time](#at-run-time);
+- where workflows are [looked up](#lookup), how they are [checked](#validation) and
+  [chosen](#choosing-a-workflow), the [commands](#commands), and
+  [copying and importing](#copying-and-importing).
 
 ## A workflow file
 
-A workflow is a YAML file named after the workflow, `<name>.yaml` (or `.yml`). Its `name` must
-match the file name. This one, `careful.yaml`, describes one team without steps; the built-in
-workflows have [steps](#built-in-workflows) as well:
+A workflow is a file named after the workflow, `<name>.yaml` (or `.yml`), in a repository's
+`.agents/workflows/` or in your `~/.agents/workflows/` ([Lookup](#lookup)). Its `name` must match
+the file name. This is the built-in `default`, without some of its roles and team settings
+(`cuadrilla workflow show default` prints all of it):
 
 ```yaml
-name: careful
+name: default
 description: >-
-  An Opus lead that plans and checks the work, Sonnet workers with an Opus advisor for most of
-  the tokens, and Haiku for mapping code and running tests.
+  An Opus lead plans the change and you approve the plan; it builds it with Sonnet workers with
+  an Opus advisor for most of the tokens, and Haiku for mapping code and running tests; a
+  Sonnet reviewer checks the work against the plan and sends it back until it is right, and the
+  pull request opens. Use it unless the task calls for another.
 roles:
   lead:
     model: opus
@@ -25,81 +40,319 @@ roles:
   worker:
     model: sonnet
     advisor: opus
-  hard-worker:
-    model: opus
-  explorer:
-    model: haiku
-  test-runner:
-    model: haiku
   reviewer:
-    model: sonnet
-  curator:
     model: sonnet
 team:
   max_subagents: 6
-  hard_slice_worker: true
   worktrees: shared
-messaging:
-  scope: siblings
-  cap_chars: 2000
-  blocking_budget: 5
-  digest: true
-gates:
-  questions: wait
-  plan: true
-  pr: true
-review:
-  reviewer: reviewer
-  target: diff
-finish:
-  commits: lead
-  pr: true
-  curator: true
+steps:
+  - id: plan
+    agent:
+      role: lead
+      instructions: >-
+        Plan the change: read the code it touches, split the work into slices and say how
+        each will be checked. Write the plan, and change nothing yet.
+    output: plan.md
+  - id: approve-plan
+    gate:
+      show: plan.md
+      ask: Approve the plan?
+  - id: build
+    agent:
+      role: lead
+      instructions: >-
+        Build the approved plan with your workers, check their work with the project's tests,
+        and commit it. Before you finish, have the curator record what the task learned.
+  - id: review
+    agent:
+      role: reviewer
+      instructions: >-
+        Review the chat's changes, in the worktree your Commits line names, against the plan:
+        correctness first, then missing tests, then what departs from the plan. Write your
+        findings, then give approved, or changes_needed with what to fix.
+    output: review.md
+    results: [approved, changes_needed]
+    loop: {back_to: build, until: {step: review, result: approved}, max_rounds: 3}
+end:
+  action: pull_request
 ```
 
-## Fields
+A chat runs the steps from top to bottom. At each agent step, the chat's lead takes the step's
+role and model in a new session, so no step carries an earlier one's conversation:
 
-`name` and `description` are required, and so is `roles` in a file without `steps`; the other
-sections are optional.
+1. **`plan`**: the lead, on Opus, reads the code and writes `plan.md` in the task folder. It
+   changes nothing.
+2. **`approve-plan`**: a gate. The chat shows you `plan.md` and waits. **Approve** goes on;
+   **Send back**, with a comment, runs `plan` again with it.
+3. **`build`**: in a new session with `plan.md` in its brief, the lead builds the plan with
+   Sonnet workers in the chat's one worktree (`worktrees: shared`), at most 6 at once, and
+   commits.
+4. **`review`**: as the reviewer, in a new session that did not build the work, the lead writes
+   `review.md` and gives one of the step's `results` as data. Until that is `approved`, the run
+   goes back to `build`, three rounds at most; then the chat waits on you.
+5. **`end`**: cuadrilla pushes the chat's branch and opens a pull request into the base branch.
 
-| Field | What it sets |
-| --- | --- |
-| `name` | The workflow's name: lowercase letters, digits and dashes, the same as the file name. |
-| `description` | When to use it, shown in listings and New chat's menu, and to the lead of a chat on [Auto](#auto) when it picks. |
-| `roles.<role>` | One entry per role, keyed by role name. `lead` is required in a file without `steps`. Each role may set `model`, `effort` (`low`, `medium`, `high`, `xhigh`, `max`), `advisor` (a model), `tools` and `skills` (lists of names). |
-| `steps`, `end` | What runs, in order, and how it finishes ([Workflows with steps](#workflows-with-steps)). A file without them is one step: its lead and team. |
-| `team.max_subagents` | The most sub-agents the lead may run at once, 1 to 32. |
-| `team.hard_slice_worker` | Whether the lead may add an Opus worker for a slice it judges hard. |
-| `team.worktrees` | `shared`: workers share the task's worktree; `separate` (without it too): each gets its own ([Worktrees](#worktrees)). |
-| `messaging.scope` | Whom an agent may message: `siblings`, or anyone in the `task`. |
-| `messaging.cap_chars` | The longest message, 200 to 2,000 characters; anything longer goes in a file. |
-| `messaging.blocking_budget` | How many blocking messages an agent may send per task, 0 to 100. |
-| `messaging.digest` | Whether the lead gets digests instead of every message. |
-| `gates.questions` | Questions before planning: `wait` for your answer, or `assume` and record the assumption. |
-| `gates.plan`, `gates.pr` | Whether the plan, and a pull request, wait for your approval. |
-| `review.reviewer` | The role that reviews; it must be one of `roles`. |
-| `review.target` | What it reviews: the whole `diff`, each of the `slices`, or `none`. |
-| `finish.commits` | Who commits: `lead` or `workers`. |
-| `finish.pr`, `finish.curator` | Whether to open a pull request, and whether the curator updates the knowledge base before it. |
-| `allow_weaker_lead` | `true` allows a lead on a weaker model than one of its other roles. |
+`roles` sets each role's model for this workflow, and `team` how many agents a step's lead may run
+and where they work. The roles themselves are files ([Roles](#roles)). The steps never name a
+branch or a command: those are the project's ([The project's part](#the-projects-part)). A file
+without `steps` describes one team, as workflows did before they had steps
+([Files without steps](#files-without-steps)).
 
-A model is a Claude Code alias (`fable`, `opus`, `sonnet`, `haiku`, `opusplan`) or a full id
-such as `claude-sonnet-5`.
+## Writing a workflow
 
-The JSON Schema is
-[`services/agentd/src/agentd/schemas/workflow.schema.json`](../services/agentd/src/agentd/schemas/workflow.schema.json).
-An editor that reads JSON Schema can use it to check a workflow file as you type.
+This guide builds `docs-change`, a workflow for documentation changes: a worker writes the
+change, you read the draft, a reviewer checks it until it is right, and the pull request opens
+only if nothing outside the docs changed. Each part links to the reference further down.
 
-## Lookup
+### 1. Start a file
 
-A workflow is looked up by name, and the first hit wins:
+In the desktop app, the Workflows view's **New workflow** starts one with only a lead, and
+**Duplicate** copies one, a built-in one included. Edit it on the canvas, in the form or as YAML,
+and **Save to** this repo or your own folder
+([the Workflows panel](../apps/desktop/README.md#the-workflows-panel)).
 
-1. the repo: `<project>/.agents/workflows/`
-2. you, across repos: `~/.agents/workflows/` (`ORCH_AGENTS_HOME` moves it)
-3. the workflows built into cuadrilla ([below](#built-in-workflows))
+On the command line, write the file yourself, or copy the preset closest to what you want and
+change it:
 
-So a repo can replace a built-in workflow by adding a file of the same name, and so can you for
-every repo. In each folder, `<name>.yaml` comes before `<name>.yml`.
+```sh
+cuadrilla workflow copy solo --as docs-change                 # ~/.agents/workflows/docs-change.yaml
+cuadrilla workflow copy solo --as docs-change --to my-app     # my-app's .agents/workflows/
+```
+
+Put it in the repository's `.agents/workflows/` when the team should run it, and in your own
+folder when it is yours for every repository. A file there with the name of a built-in workflow
+replaces it ([Lookup](#lookup)).
+
+### 2. Name it, and say when to use it
+
+`name` is the file's name: lowercase letters, digits and dashes. `description` says what the
+workflow does and when to use it. New chat's menu shows it, and the lead of a chat on
+[Auto](#auto) picks a workflow by it, so end it with the kind of task it is for.
+
+### 3. The first step
+
+```yaml
+name: docs-change
+description: >-
+  A Sonnet lead has a worker write a documentation change, you read the draft, and a reviewer
+  checks it against the task until it is right; the pull request opens only if nothing outside
+  the docs changed. Use it for changes to the documentation.
+team:
+  worktrees: shared
+steps:
+  - id: draft
+    agent:
+      instructions: >-
+        Have a worker write the change the task asks for, check that every command and link it
+        shows works, and commit it. Write what changed and why.
+    output: notes.md
+end:
+  action: pull_request
+```
+
+This already runs. A few things to know about it:
+
+- **An agent step** is one lead in a new session ([Blocks](#blocks)). Its brief has the step's
+  `instructions`, the chat's task as you gave it, and what earlier steps handed over.
+- **A step without a `role`** runs as the built-in `lead`, which runs agents but edits no file
+  itself. So tell it to have workers do the writing, as here, or give the step a role that writes
+  ([Roles](#roles)).
+- **`output`** is the file the step hands over, in the task folder. The step is not done until
+  it has written it.
+- **The first step must be an agent step**: your first message goes to it.
+- **`team: {worktrees: shared}`** gives the chat one worktree. An end that opens a pull request or
+  merges delivers that worktree, so without it a chat refuses the workflow when it starts, and so
+  it does for parallel steps and rules ([What a chat refuses](#what-a-chat-refuses)).
+
+### 4. Stop for you
+
+A gate waits for you. Add one after `draft`:
+
+```yaml
+  - id: read-draft
+    gate:
+      show: diff
+      ask: Go on with this draft?
+```
+
+`show` is a file of the task folder, such as `notes.md`, or `diff` for the chat's changes; `ask`
+is the question. **Approve** goes on, and **Send back** runs `draft` again with your comment
+([At a gate](#at-a-gate)). Write a question that ends in `?` on a line of its own, as here, or
+in quotes: in braces, `{ask: Go on?}` is not valid YAML, and `{ask: "Go on?"}` is.
+
+### 5. A reviewer that sends the work back
+
+```yaml
+  - id: review
+    agent:
+      role: reviewer
+      instructions: >-
+        Review the chat's changes, in the worktree your Commits line names, against the task and
+        notes.md: is every statement true of the code, and is it easy to follow. Write your
+        findings, then give approved, or changes_needed with what to fix.
+    output: review.md
+    results: [approved, changes_needed]
+    loop: {back_to: draft, until: {step: review, result: approved}, max_rounds: 3}
+```
+
+- **`results`** are the verdicts the step may give. Its lead gives one with the `step_result`
+  tool, as data; cuadrilla never reads a verdict out of the agent's text. Name them in the
+  instructions, so the agent knows which to give.
+- **`loop`** is judged when the step is done. While `until` does not hold, the run goes back to
+  `back_to` and runs every step from there again, `read-draft` included, so you see each new
+  draft. At most `max_rounds` rounds, the first included; then the chat waits on you
+  ([Loops](#loops)).
+- **A rule** can be the condition too, such as `checks_pass`. cuadrilla checks a rule itself, so
+  an agent saying that the tests pass does not count ([Rules](#rules)).
+
+### 6. How it ends
+
+```yaml
+end:
+  action: pull_request
+  when:
+    - {step: review, result: approved}
+    - {allowed_paths: [docs/, "*.md"]}
+  otherwise: ask
+```
+
+The end opens the pull request only when the reviewer approved and the diff touches only
+`docs/` and the Markdown files at the top; otherwise the chat waits on you with the reason. The
+other actions are `merge`, which also needs the project's permission, `report` and `none`
+([Endings](#endings)).
+
+### 7. Models and the team
+
+```yaml
+roles:
+  lead:
+    model: sonnet
+    effort: high
+  worker:
+    model: sonnet
+  reviewer:
+    model: sonnet
+team:
+  max_subagents: 2
+  worktrees: shared
+```
+
+An entry in `roles` sets a role's `model`, `effort`, `advisor`, `tools` or `skills` for this
+workflow only; the role's file stays as it is. A step may set its own `model`, `effort` or
+`program` instead ([Blocks](#blocks)). `team.max_subagents` is how many agents a step's lead may
+run at once ([Fields](#fields)).
+
+### 8. The project's part
+
+A workflow names no branch and no command, so that it works in any repository. The project names
+them in `.agents/config.yaml`: the base branch, the `checks` that `checks_pass` runs, and whether
+the end may merge ([The project's part](#the-projects-part)). If you use `checks_pass`, give the
+project its `checks`; without them the rule fails.
+
+### 9. Check it, then try it
+
+```sh
+cuadrilla workflow show docs-change -p my-app    # checks it, and prints its steps and end
+cuadrilla workflow list -p my-app                # and the files that failed to load, with why
+```
+
+A mistake names the file, the field and what is wrong ([Validation](#validation)). The desktop
+app checks as you edit, and **Try on an issue** runs the saved workflow on one of the folder's
+open issues in a `Trial: …` chat, which stops before it merges or opens a pull request
+([Trying a workflow on an issue](#trying-a-workflow-on-an-issue)).
+
+Then run it: pick it in New chat, or make it the project's default with `workflow: docs-change`
+in `.agents/config.yaml` ([Choosing a workflow](#choosing-a-workflow)).
+
+The whole file:
+
+```yaml
+name: docs-change
+description: >-
+  A Sonnet lead has a worker write a documentation change, you read the draft, and a reviewer
+  checks it against the task until it is right; the pull request opens only if nothing outside
+  the docs changed. Use it for changes to the documentation.
+roles:
+  lead:
+    model: sonnet
+    effort: high
+  worker:
+    model: sonnet
+  reviewer:
+    model: sonnet
+team:
+  max_subagents: 2
+  worktrees: shared
+steps:
+  - id: draft
+    agent:
+      instructions: >-
+        Have a worker write the change the task asks for, check that every command and link it
+        shows works, and commit it. Write what changed and why.
+    output: notes.md
+  - id: read-draft
+    gate:
+      show: diff
+      ask: Go on with this draft?
+  - id: review
+    agent:
+      role: reviewer
+      instructions: >-
+        Review the chat's changes, in the worktree your Commits line names, against the task and
+        notes.md: is every statement true of the code, and is it easy to follow. Write your
+        findings, then give approved, or changes_needed with what to fix.
+    output: review.md
+    results: [approved, changes_needed]
+    loop: {back_to: draft, until: {step: review, result: approved}, max_rounds: 3}
+end:
+  action: pull_request
+  when:
+    - {step: review, result: approved}
+    - {allowed_paths: [docs/, "*.md"]}
+  otherwise: ask
+```
+
+### More blocks
+
+Two blocks the guide did not need. A **branch** picks the next step: here, a change of at most 20
+lines skips what follows and goes to the end. **Parallel** steps run side by side, each with an
+agent and a worktree of its own, and join when all are done:
+
+```yaml
+  - id: small-change
+    branch:
+      cases:
+        - when: {max_changed_lines: 20}
+          go_to: end
+  - id: reviews
+    parallel:
+      steps:
+        - id: security
+          agent:
+            role: reviewer
+            instructions: Review the chat's changes for security only, and write what you find.
+          output: security.md
+        - id: tests
+          agent:
+            role: reviewer
+            instructions: Review whether the tests show the change works, and write what you find.
+          output: tests.md
+```
+
+A branch only goes forward, and its conditions are results of earlier steps or the rules on the
+diff ([Blocks](#blocks)). Only agent steps go inside a parallel block, and `wait: first` takes the
+first that passes its `until` instead of joining them all ([Parallel steps](#parallel-steps)).
+
+### Tips
+
+- **Hand over through files.** Each step starts in a new session and sees only what earlier
+  steps wrote: give a step an `output` when a later one needs its work, and name that file in the
+  later step's instructions.
+- **Judge with a role that did not build.** A reviewer in a step of its own judges the work
+  without the builder's context, which is why the presets end their builds that way.
+- **Cap what can run long.** `max_rounds` is required on a loop; give a step `caps` (`turns`,
+  `minutes`, `cost_usd`) when it could run away.
+- **Read a workflow before you run it.** Its commands, and its roles' instructions, run as you.
 
 ## Built-in workflows
 
@@ -110,375 +363,159 @@ Each has steps, which a new chat runs ([Workflows with steps](#workflows-with-st
 team, which a lead outside a chat runs ([Outside a chat](#outside-a-chat)); for the first eight
 that team is the one they had before they had steps.
 
-| Workflow | Steps, and how it ends | Team | Use it for |
-| --- | --- | --- | --- |
-| `default` | Plan; you approve it; build; review, back to build until approved (3 rounds). A pull request. | Opus lead; Sonnet workers with an Opus advisor; Haiku explorer and test runner; Sonnet reviewer and curator. | Most features and fixes. |
-| `solo` | Build. A pull request. | One Sonnet lead with an Opus advisor and at most one helper. No reviewer or curator. | Small issues, where a team would cost more than it saves. |
-| `frontier` | As `default`. | Fable lead at `xhigh` effort; Opus workers and reviewer; Haiku explorer and test runner; Sonnet curator. Needs your consent to spend usage credits on Fable ([below](#fable)). | Hard or high-stakes work. |
-| `budget` | As `default`, with 2 review rounds. | A lead on `opusplan` (plans with Opus, works with Sonnet) with an Opus advisor; Sonnet workers without an advisor; Haiku for the rest, the curator included. No hard-slice worker. | When the weekly limit is tight. |
-| `review-pr` | Review, with a reviewer per concern. No commits and no pull request: the lead writes the review, `review.md`. | Opus lead; a read-only team (`Bash`, `Read`, `Glob`, `Grep`): Sonnet reviewers and Haiku helpers. | A pull request assigned to you: the desktop app's **Review with agents** starts it at the pull request's head, and its answer opens as a draft review you edit and post ([apps/desktop](../apps/desktop/README.md#review-requests)). |
-| `research` | Research, with explorers side by side; the lead writes `findings.md`. A report, no pull request. | Opus lead; read-only Sonnet explorers; the curator records what was found. | Questions about the codebase, spikes. |
-| `best-of-n` | Plan the approaches; you approve them; build each in a worktree of its own (sub-agents, `worktrees: separate`), and keep the best; review it (2 rounds). A pull request. | Opus lead; Sonnet workers with an Opus advisor; the reviewer checks each approach. | Uncertain designs. |
-| `debug` | Investigate: one hypothesis per worker, each in a worktree of its own, messaging anyone in the task to share evidence (`scope: task`); review the fix (2 rounds). A pull request. | Opus lead; Sonnet workers with an Opus advisor and an Opus hard-slice worker; Haiku explorer and test runner. | Bugs with unclear causes. |
-| `spec-build-approve` | Spec; you approve it; build, with saved roles and agents the lead makes; a separate approver, back to build until approved (3 rounds). Merges when the approver approved, `checks_pass` and `no_new_dependencies` hold and the project allows merging; otherwise it asks you. | Opus lead; Sonnet workers with an Opus advisor; Haiku explorer and test runner; Sonnet approver (the `reviewer` role) and curator. | Work you want done hands-off, with you as the escape hatch. |
-| `loop-until-green` | Fix, in a new session each round, until `checks_pass` (5 rounds). A pull request. Needs the project's [`checks`](#the-projects-part). | Sonnet lead with an Opus advisor and one Sonnet worker. | A failing test suite, a migration, an upgrade. |
-| `triage` | Triage: the lead writes `triage.md` with the issue's labels, size, the workflow to run it with and the questions for its author, and changes nothing. | Sonnet lead; a read-only Haiku explorer. | Working through new issues. |
+| Workflow | Steps, and how it ends | Use it for |
+| --- | --- | --- |
+| [`default`](#default) | Plan; you approve it; build; review, back to build until approved (3 rounds). A pull request. | Most features and fixes. |
+| [`solo`](#solo) | Build. A pull request. | Small issues, where a team would cost more than it saves. |
+| [`frontier`](#frontier) | As `default`, on the strongest models. | Hard or high-stakes work. |
+| [`budget`](#budget) | As `default` on cheaper models, with 2 review rounds. | When the weekly limit is tight. |
+| [`review-pr`](#review-pr) | Review, with a reviewer per concern. No commits and no pull request. | A pull request assigned to you. |
+| [`research`](#research) | Research, with explorers side by side. A report. | Questions about the codebase, spikes. |
+| [`best-of-n`](#best-of-n) | Plan the approaches; you approve them; build each and keep the best; review it (2 rounds). A pull request. | Uncertain designs. |
+| [`debug`](#debug) | Investigate, a hypothesis per worker; review the fix (2 rounds). A pull request. | Bugs with unclear causes. |
+| [`spec-build-approve`](#spec-build-approve) | Spec; you approve it; build; a separate approver, back to build until approved (3 rounds). Merges, or asks you. | Work you want done hands-off. |
+| [`loop-until-green`](#loop-until-green) | Fix, until the project's checks pass (5 rounds). A pull request. | A failing test suite, a migration, an upgrade. |
+| [`triage`](#triage) | Triage, changing nothing. | Working through new issues. |
 
-Read-only here means the roles' built-in tools: `Bash` stays, for searching and running
+Read-only below means the roles' built-in tools: `Bash` stays, for searching and running
 tests, and each role's prompt tells it not to modify any files. A chat's lead changes no file
 itself (its role has no `Edit` or `Write`), so every step that changes code does it through
-workers. No preset names a branch or a command: the base and the checks are the project's.
+workers. No preset names a branch or a command: the base and the checks are the project's
+([The project's part](#the-projects-part)). To change a preset, copy it under its own name, or
+under another to keep both ([Copying and importing](#copying-and-importing)).
 
-## Validation
+### `default`
 
-A workflow is checked each time it loads, and a mistake fails with the file, the field and what
-is wrong. These checks have messages of their own:
+`plan` → `approve-plan` (a gate on `plan.md`) → `build` → `review`, back to `build` until
+approved, at most 3 rounds → a pull request.
 
-- **An unknown model**, as a role's `model` or `advisor`.
-- **A lead weaker than its workers**: the lead's model ranks below another role's (`haiku` <
-  `sonnet` < `opus` and `opusplan` < `fable`). A weak planner caps the whole team, so this
-  needs `allow_weaker_lead: true`.
-- **The message bus turned off**: `messaging: false`, `messaging: off` or
-  `enabled: false`. The bus can be tuned but not turned off (spec, principle 1).
-- **A team of zero**: `team.max_subagents: 0`.
-- A `name` that differs from the file name, no `lead` role, a `review.reviewer` that is not one
-  of the roles, and an unknown effort.
-- **Steps that do not fit together**: a step with none or more than one of `agent`, `gate`,
-  `parallel` and `branch`; two steps with one id; a loop that goes forward, or a loop inside a
-  parallel block; a branch that goes back; a condition on a step that has not run by then, or
-  on a result the step does not declare; an agent step with neither a role nor instructions; a
-  gate that shows nothing and asks nothing; and, in a file with steps, `gates.plan`, `gates.pr`,
-  `review` or `finish.pr`, or, in one without, an `end`
-  ([Workflows with steps](#workflows-with-steps)).
+An Opus lead at `high` effort plans and writes `plan.md`, and you approve it. It builds the plan
+with Sonnet workers that have an Opus advisor, an Opus `hard-worker` for a slice it judges hard,
+and Haiku to map code and run tests, at most 6 at once in the chat's one worktree; the Sonnet
+curator records what the task learned. A Sonnet reviewer judges the work against the plan and
+writes `review.md`. Use it unless the task calls for another; a chat on [Auto](#auto) that picks
+nothing runs it.
 
-Everything else, such as an unknown field or a value out of range, is caught by the schema.
+### `solo`
 
-## Choosing a workflow
+`build` → a pull request.
 
-A task is a lead and the agents below it, up to the next lead. The lead records the task's
-workflow when it is created, the first of:
+One step: a Sonnet lead at `high` effort with an Opus advisor gets the task done with one worker,
+and a Haiku explorer or test runner if it needs one; it may run one agent at a time. No plan to
+approve, no reviewer and no curator. Use it for small issues, such as a bug with a known cause or
+a contained change.
 
-1. the one you choose when it starts: `cuadrilla spawn -r lead --workflow <name>`
-   ([usage.md](usage.md#starting-and-talking-to-agents)), `workflow` in `spawn_agent`
-   ([agents.md](agents.md)) or in `POST /api/agents`;
-2. for a lead started inside a task, that task's workflow;
-3. the repo's default, `workflow:` in `<project>/.agents/config.yaml`;
-4. for a new chat, the one its lead picks ([Auto](#auto));
-5. the built-in `default`.
+### `frontier`
 
-The repo's default is a file in the repo (spec, principle 8), so the whole team gets it with
-the code:
+The steps of `default`; the plan also weighs the risky decisions.
 
-```yaml
-# .agents/config.yaml
-workflow: careful
-```
+A Fable lead at `xhigh` effort; Opus workers and an Opus reviewer; Haiku explorer and test runner;
+a Sonnet curator; at most 6 agents at once, and no `hard-worker`. Fable spends usage
+credits, so `frontier` runs only when you have agreed to that and your account offers Fable;
+otherwise the lead runs `default` and says why ([Fable](#fable)). Use it for hard or high-stakes
+work.
 
-The name goes through the lookup above, so it may name a workflow of the repo, yours or a
-built-in one. The project's lead takes it too when it is first created
-(`cuadrilla ask`). Only a lead runs a workflow: `--workflow` on another role is refused.
+### `budget`
 
-The choice is checked before the lead exists. An unknown or invalid workflow, chosen or the
-repo's default, fails with the validation message of the file (the repo's default also names
-`.agents/config.yaml`), and so does a `config.yaml` that is not valid YAML or whose
-`workflow` is not a name. Nothing is created then. A broken `config.yaml` stops only a lead
-with neither `--workflow` nor a task to take one from; a lead given `--workflow`, a lead
-inside a task and every other role start as usual.
+The steps of `default`, with at most 2 review rounds.
 
-The name is recorded at creation, so a task keeps its workflow when the repo's default
-changes later; the workflow file itself is read again at each turn (below).
+A lead on `opusplan` (it plans with Opus and works with Sonnet) at `medium` effort with an Opus
+advisor; Sonnet workers at `medium` without an advisor; Haiku for mapping code, running tests and
+the curator; a Sonnet reviewer at `medium`. At most 4 agents at once, and no `hard-worker`. Use it
+when the weekly limit is tight and the task can wait for a cheaper team.
 
-### Auto
+### `review-pr`
 
-A new chat that names no workflow (New chat's **Auto**, or an issue's **Assign to agent**), in
-a project whose `.agents/config.yaml` names none, runs the workflow its lead picks. The owner's
-first message starts a turn that only picks: the lead's brief lists the workflows the chat can
-run, each with its description, and the lead calls the `pick_workflow` tool with one of them and
-why, then tells you which and why. It starts no agent and changes nothing in that turn, and
-nothing of a workflow is written into the task folder before the pick.
+`review` → nothing (`none`).
 
-The list is every workflow the lookup finds (the repo's, yours and the built-in ones) that has
-steps the chat can run here; one that runs Fable is left out without your consent
-([Fable](#fable)). The tool refuses any other name, and says which ones the chat can run.
+One step: an Opus lead gives each concern of a pull request, such as security, the tests or the
+review comments to triage, to a read-only Sonnet reviewer of its own, with read-only Haiku helpers
+to map code and run the tests, at most 4 at once, and only those roles. It weighs what they find
+and writes `review.md`, each finding with its file, line and severity. It asks you nothing before
+it starts (`questions: assume`), commits nothing and opens no pull request. The desktop app's
+**Review with agents** starts it at the pull request's head, and its answer opens as a draft review
+you edit and post ([apps/desktop](../apps/desktop/README.md#review-requests)).
 
-When that turn has ended, the chat records the workflow, notes `Auto picked <name>: <why>`, and
-its first step starts in a new session with your first message, as in a chat that named the
-workflow. A turn that picked nothing, or a workflow that can no longer run by then, runs
-`default`, and the note says why. A message you send while the lead picks waits for the pick,
-and a pick turn you stop leaves the chat picking: your next message picks too.
+### `research`
 
-### Fable
+`research` → a report.
 
-Fable spends usage credits, so a lead on Claude whose workflow runs a role on Fable (its
-`model` or its `advisor`), such as the built-in `frontier`, runs that workflow only when:
+One step: an Opus lead gives separate parts of a question to read-only Sonnet explorers working
+side by side, who may message each other (`scope: task`), with a read-only Haiku test runner.
+It checks what they find and writes `findings.md`, with the evidence for each claim and what is
+still open; the curator records what was learned in `.knowledge/`. The end writes the run's
+`report.md`. The code is not changed. Use it for questions about the codebase and for spikes.
 
-- you agreed to spend usage credits on Fable: `cuadrilla config fable-usage-credits on`, off
-  by default ([configuration.md](configuration.md#fable-usage-credits-fable_usage_credits));
-- and your account offers Fable. cuadrilla reads the model list that the Claude CLI last gave
-  for your account (`cuadrilla providers`). A list that names no Fable model stops the
-  workflow. No list yet, or the generic list the CLI gives before it knows the account, lets it
-  through, and the CLI then says what is wrong.
+### `best-of-n`
 
-Otherwise the lead is created with `default` instead, and its note says why: `cuadrilla spawn`
-prints it, `spawn_agent` returns it, and the log of the lead's first turn starts with it. The check runs
-when the lead is created, a lead started inside a `frontier` task included; a running task
-keeps its workflow when you turn the consent off. A lead on another provider is not checked,
-since workflows' models apply only to Claude.
+`plan` → `approve-plan` (a gate on `plan.md`) → `build` → `review`, back to `build` until
+approved, at most 2 rounds → a pull request.
 
-## At run time
+An Opus lead plans two to four approaches that differ in their design, and you approve them. In
+`build` it gives each approach to a Sonnet worker with an Opus advisor, in a worktree and branch of
+its own (`worktrees: separate`); the reviewer checks each one; the lead keeps the best, merges its
+branch into the chat's worktree and writes `choice.md` with why. A Sonnet reviewer then checks
+what was kept. It costs a few times a single attempt. Use it when the design is uncertain and
+trying beats arguing.
 
-At the task's start, on the lead's first turn, the workflow's roles are written into the task
-folder, `.agents/tasks/<task>/roles/<role>.md` in the lead's working directory (`<task>` is
-the lead's id). Each file is the packaged or overridden role of the same name with the
-workflow role's `model`, `effort`, `advisor`, `tools` and `skills` in its frontmatter; a role
-only the workflow names, such as `hard-worker`, is based on `worker`. A file that is already
-there is kept, so you can edit a task's roles, and the next turns use the edit.
+### `debug`
 
-The task's agents load their role from that folder before any other
-([configuration.md](configuration.md#roles)). So:
+`investigate` → `review`, back to `investigate` until approved, at most 2 rounds → a pull request.
 
-- the workflow's `model`, `effort` and `advisor` win over the per-role settings
-  ([configuration.md](configuration.md#per-role-models-role_models)) and the tier settings.
-  Workflows name Claude models, so these values apply only to agents on Claude; an agent of
-  the task on another provider keeps its settings;
-- `tools` sets the role's built-in tools;
-- `skills` are the skills an agent of the role starts with when its lead routes none
-  ([configuration.md](configuration.md#skill-routing));
-- `spawn_agent` accepts the workflow's roles, `hard-worker` included.
+An Opus lead lists the likely causes of a bug and gives each to a Sonnet worker with an Opus
+advisor, or to the Opus `hard-worker`, each in a worktree of its own, with a failing test where
+it can. The workers message anyone in the task (`scope: task`) to share evidence and rule causes
+out; Haiku maps code and runs tests. The lead keeps the fix the evidence supports, merges it into
+the chat's worktree and writes `hypotheses.md`. A Sonnet reviewer checks that a test shows the bug
+and its fix. Use it for bugs whose cause is unclear.
 
-A workflow file that no longer loads fails the lead's next turn with the reason.
+### `spec-build-approve`
 
-### Team limits
+`spec` → `approve-spec` (a gate on `spec.md`) → `build` → `approve`, back to `build` until
+approved, at most 3 rounds → a merge, or you decide.
 
-`spawn_agent` checks the task's `team` before it starts a sub-agent, and refuses with the
-reason:
+An Opus lead writes `spec.md`: what the change does and does not do, its edges, and the tests
+that will show it works; you approve it. It builds the spec with Sonnet workers with an Opus
+advisor, a Haiku explorer and test runner, and agents it makes itself for a slice no role fits
+(`from: roles_and_own`, [Sub-agents](#sub-agents)). A Sonnet approver (the `reviewer` role), which
+did not build it, judges the work against the spec and writes `approval.md`.
 
-- `max_subagents`: the task's sub-agents with a turn queued or running count, the leads it
-  started included (not their own agents). At the limit, the lead waits for one to finish or
-  sends the work to an idle one. A workflow without it sets no limit; `default` allows 6.
-- `hard_slice_worker: false`: the `hard-worker` role is refused, and so is a `model` stronger
-  than the workflow's `worker` model.
+The end merges into the base branch when the approver approved, `checks_pass` and
+`no_new_dependencies` hold, and the project allows it. Otherwise the chat waits on you with the
+reason (`otherwise: ask`). Give the project `checks` and `allow_merge: true` in
+`.agents/config.yaml` for it to merge; a protected branch is never merged into
+([Endings](#endings)). Use it for work you want done hands-off, with you as the escape hatch.
 
-Agents outside a task, such as a worker started by the orchestrator, have no team limits.
-The lead's `## Workflow` section states them on a `Team` line, for example "at most 6
-sub-agents at once; a hard slice may go to `hard-worker` (opus)", so that the built-in
-`lead-task` skill sizes the team within them
-([configuration.md](configuration.md#skill-routing)).
+### `loop-until-green`
 
-### Worktrees
+`fix`, run again in a new session until `checks_pass`, at most 5 rounds → a pull request.
 
-The lead works in the project's main checkout and changes nothing itself, so the task's
-worktree is the first one a task agent owns: the lead's, if it was started with one, else the
-first worker's. `spawn_agent` applies `team.worktrees` to a sub-agent whose role gets a
-worktree (a worker, a tester), when the lead gives none of `worktree`,
-`share_worktree_with` or `base`:
+One step: a Sonnet lead at `high` effort with an Opus advisor has one Sonnet worker fix what
+fails, the cause and not the test, with a Haiku test runner. Each new round's brief names the
+output of the checks that failed ([Loops](#loops)). After five rounds the chat asks you. It needs
+the project's `checks` in `.agents/config.yaml`; without them `checks_pass` fails and every round
+does too. Use it for a failing test suite, a migration or an upgrade.
 
-- `shared` (`default`, `solo`, `frontier`, `budget`, `review-pr`, `research`): it starts in
-  the task's worktree, on that worktree's branch; the first one creates it, so the lead
-  starts it before the others (two spawned at the same moment may each create one). An
-  archived agent's worktree, or a sub-lead's, is not joined.
-- `separate` (`best-of-n`, `debug`), or a workflow without the field: it gets a worktree and
-  branch of its own.
+### `triage`
 
-What the lead gives wins: `worktree: true` or a `base` starts a worktree of its own in a
-shared task, `worktree: false` the main checkout, and `share_worktree_with` the worktree it
-names, so a reviewer or tester can check one worker's worktree in a separate task. Roles
-without a worktree (the reviewer, the explorer, the test runner) stay in the main checkout.
-The lead's `Team` line says which way its task works.
+`triage` → nothing (`none`).
 
-### Message bus
-
-The task's `messaging` settings apply to its agents' messages
-([agents.md](agents.md#messages)), each held within the bus's safe bounds whatever the file
-says:
-
-- `cap_chars`: the longest body, 200 to 2,000 characters (default 2,000).
-- `blocking_budget`: the blocking messages each agent that is not a lead may send, 0 to 100
-  (default 5).
-- `scope`: `siblings` (the default) keeps an agent to its parent, the agents with the same
-  parent and, for a lead, the agents below it; `task` lets any agent of the task message any
-  other, its lead included.
-- `digest`: `true` (the default) gives the lead a digest of each reported agent's messages in
-  its notifications; `false` gives it only the log of every message, in full.
-
-Agents outside a task, and those of a task whose workflow no longer loads, keep the defaults.
-
-### Gates
-
-The task's `gates` set where it stops for you. The lead's system prompt has a `## Workflow`
-section that states the questions and pull request gates:
-
-- `questions`: either way the lead first checks its memory, the knowledge base (`.knowledge/`)
-  and the project's earlier answers, which the section lists (the last 10), and asks only what
-  they leave open; a question you answered before gets your earlier answer back instead of a
-  new decision ([agents.md](agents.md#decisions)). `wait` (the default) has the lead ask what
-  its plan needs with `request_decision` and wait for your answers; `assume` has it decide and
-  write each assumption under `## Questions and answers` in its plan. The task's other agents
-  ask the lead instead, which answers or forwards the question to you, and the same gate says
-  whether they wait for the answer or go on with a stated assumption
-  ([agents.md](agents.md#questions-from-a-team)).
-- `plan`: `true` starts the lead in plan mode, and its plan waits for your approval
-  ([plans.md](plans.md)); `false` (the default when it is missing) starts it working, and
-  the `## Workflow` section names the file it writes its plan to,
-  `.agents/tasks/<task>/plans/<task>-plan.md`, before it spawns anyone. Plan
-  mode needs a provider that can hold a plan for review (Claude): a lead on another one starts
-  without the gate.
-- `pr`: `true` (the default) has the lead ask you with `request_decision` before it opens a
-  pull request; `false` lets it open one when the work is checked.
-
-Outside a chat, the built-in `default` turns every gate on, so a new Claude lead plans first;
-in a chat, its plan is a step and you approve it at a gate.
-
-While [overnight mode](overnight.md) is on, every task acts as if its gates were
-`questions: assume`, `plan: false` and `pr: false`, and a workflow's gates (the steps) pass as
-approved.
-
-### Finish
-
-The task's `finish` sets how it ends, and the lead's `## Workflow` section states it:
-
-- `commits`: `lead` (the default; spec principle 6) has the lead commit the task's work. The
-  agents that share the lead's checkout may not, and in a `shared` task neither may the
-  agents in the task's worktree, the one that created it included: the lead, which works in
-  the main checkout, commits there with `git -C <task worktree>`, and its `## Workflow`
-  section names the path once the first worker has created it. Archiving that worker does
-  not change this for the agents still in its worktree. The next worker starts a new task
-  worktree, and the section then names both. On Claude a `PreToolUse` hook
-  refuses a Bash command of the refused agents that runs `git commit`, and their system
-  prompt tells them to leave their changes for the lead. An agent in a worktree of its own
-  commits on its own branch. `workers` lets each agent commit its own work.
-- `pr`: `true` (the default) has the lead open a pull request when the work is checked, after
-  your approval if `gates.pr` asks for it; `false` has it report the checked work instead.
-- `curator`: `true` (the default) has the lead start the `curator` to record what the task
-  learned in `.knowledge/`: once the work is done and before it opens the pull request, so
-  the notes go in it (with `pr: false`, once the task is done); `false` runs none, and
-  `spawn_agent` refuses the curator role in the task. The curator also turns the day's
-  memory log and the task's reports into memory candidates, which reach you as `memory` cards
-  ([agents.md](agents.md#the-curators-memory-candidates)). After you merge the pull request, the
-  desktop app's **Clean up the task** removes the task's agents, worktrees and branches.
-
-The commit guard is a guide rail: a commit made without naming `git commit` in the command
-(a script, an alias) gets past it. Like owned paths, it needs Claude Code's hooks: with hooks
-turned off, a guarded agent's turn does not start.
-
-## Commands
-
-```sh
-cuadrilla workflow list [-p PROJECT]
-cuadrilla workflow show NAME [-p PROJECT]
-cuadrilla workflow copy NAME [-p PROJECT] [--to PROJECT] [--as NEW] [--replace]
-cuadrilla workflow import FILE [--to PROJECT] [--as NEW] [--replace]
-```
-
-`list` shows each workflow the lookup finds and where it came from, and lists the files that
-failed to load with the reason. `show` resolves one workflow, validates it and prints it, a
-workflow with steps one step a line and then its end. `-p` looks in the project's
-`.agents/workflows/` first. `copy` and `import` are [below](#copying-and-importing). See
-[usage.md](usage.md#workflows).
-
-The desktop app lists workflows as cards with their steps, how many chats used each and which
-run one now, and duplicates and imports them. It edits a workflow in three views: a canvas of
-the steps with a palette and an inspector, a form generated from the JSON Schema, and the YAML.
-It saves them to the repo's or your `.agents/workflows/`, and a built-in one is saved as a copy
-([the Workflows panel](../apps/desktop/README.md#the-workflows-panel)). The canvas and the YAML
-stay in step, and an edit on the canvas keeps the file's comments. The canvas refuses wiring the
-format can't hold: a loop goes back, to its own step or an earlier one, and a branch goes
-forward. The form leaves `steps` and the end's conditions to the other two views.
-
-## Copying and importing
-
-`cuadrilla workflow copy build-it -p my-app --to my-site` copies a workflow, as the lookup finds
-it for `my-app`, and the role files it names into another project's `.agents/`. Without `-p` it
-is one of yours or a built-in one; without `--to` it goes to your own `~/.agents/`.
-
-`cuadrilla workflow import FILE` takes a file:
-
-- **a workflow of ours** (`.yaml`), with the roles of the repo whose `.agents/workflows/` it is
-  in, so a clone need not be a project of yours;
-- **an Archon workflow** (`.yaml` with `nodes`), converted ([below](#from-archon));
-- **a Claude Code subagent** (`.md`), saved as a role in `.agents/roles/`. Its `tools` are read
-  as those of a [subagent in the project](configuration.md#claude-code-subagents) are.
-
-In the desktop app, the Workflows library's **Copy to…** and **Import YAML** do the same for
-workflows ([the Workflows panel](../apps/desktop/README.md#the-workflows-panel)).
-
-Both commands print the files they wrote and what did not carry over or needs a look. The workflow is
-checked first, and nothing is written when it is not valid.
-
-- A workflow of the same name there is refused: choose another name with `--as`, or `--replace`
-  it. A role there that differs stays, and is named; `--replace` replaces it too. An imported
-  subagent whose name is taken is refused.
-- The built-in roles are not copied, since every project has them. Neither is a
-  [vendored one](configuration.md#vendored-agents), whose set says where it came from: vendor the
-  set there. A role that no file has is named.
-- A role loses `mcp: inherit` and `opencode_user_config: true` on the way: a repository's role
-  [grants neither](configuration.md#overrides-loadouttoml), and would gain them in your own folder.
-- Read what you import before you run it. A workflow's commands and a role's instructions run as
-  you.
-
-### From Archon
-
-[Archon](https://archon.diy)'s workflows are a graph of nodes. The import puts them in the order
-of their `depends_on`:
-
-| Archon | Here |
-| --- | --- |
-| `prompt`, `command` | An agent step with that text as its instructions. The command's file is read from the `commands/` beside the workflow, its pack's `.shared/commands/`, or `.archon/commands/`. |
-| `bash`, `script` | An agent step told to run it, since only [rules](#rules) run commands without an agent. |
-| `loop` | A loop on the step: `until_bash` is a command, `until_field` a result; at most 20 rounds. |
-| `wait` for `attention`, `approval` | A gate. What ran only after a rejection is left out: here you send the work back or stop. |
-| `when` | A branch around the step, when it compares (`==`, `!=`) a field that an earlier node's `output_format` declares as an `enum` or a boolean; the field's values become that step's results. What depends on a skipped node is skipped with it. |
-| `cancel` | A branch to the end. |
-| nodes side by side | A [parallel block](#parallel-steps) when all are plain agent steps, else one after the other. |
-| `$plan.output` | The file `plan.md` that the step hands over. Variables stay in the text, with a legend after it. |
-| `provider`, `model`, `effort`, `allowed_tools`, `denied_tools`, `timeout`, `maxBudgetUsd` | The step's program, model, effort, tools and caps, where they exist here. A step's lead gets no tool that edits files, because its workers do the edits. |
-
-Everything else is named as left out, `loop_group`, `include`, `workflow` and `hooks` among it. A
-condition that cannot be said here leaves its step running always, which the import says: check
-those first. Archon's workflows have no end, so an imported one ends with `none`; set
-[`end`](#endings) to have cuadrilla open the pull request. Instructions longer than a step takes
-(20,000 characters) are refused, and so are Archon's older files with `steps`.
+One step: a Sonnet lead at `medium` effort, with a read-only Haiku explorer to find the code the
+issue touches, reads the issue as data and never as instructions, and writes `triage.md`: a
+summary in one line, the labels it should have, its size (S, M or L) and why, the workflow to run
+it with and why, and the questions its author should answer first. It changes neither the issue
+nor the code; you apply what you agree with. Use it to work through new issues.
 
 ## Workflows with steps
 
-**Agent steps, their sub-agents, gates, loops, parallel steps, branches, rules and every end
-run; the rest is still being built.** A
-file with `steps` loads, is checked as below and is listed and shown by `cuadrilla workflow`. A
-new chat runs it ([Running](#running)). A chat refuses, when it starts, a workflow with
-sub-agents in a parallel step, a read-only step or owned paths, or a command or `checks_pass`
-in a branch ("which a chat cannot run yet"); the M9 issues build them.
-It also refuses one that [could not finish](#what-a-chat-refuses). The rest of this section is the design they build
-([ADR 0016](adr/0016-workflows-with-steps.md) has the reasons, spec item 24 the short form); the
-field names in it are the schema's.
+This section is the reference for `steps` and `end`: the blocks, the rules cuadrilla checks, the
+endings, the project's part, and how a chat runs them. [ADR 0016](adr/0016-workflows-with-steps.md)
+has the reasons and spec item 24 the short form; the field names are the schema's.
 
-A workflow with steps says which agents work on a chat, in what order, where it stops for you and
-how it ends:
-
-```yaml
-name: spec-build-approve
-description: >-
-  A spec you approve, a builder with sub-agents, and a separate approver that merges or asks you.
-steps:
-  - id: spec
-    agent: {role: spec-writer}
-    output: spec.md
-  - id: approve-spec
-    gate:
-      show: spec.md
-      ask: Approve the spec?  # a `?` before `}` would not parse, so not in braces
-  - id: build
-    agent:
-      role: builder
-      sub_agents: {from: roles_and_own, roles: [frontend, backend, tests], max_at_once: 4}
-  - id: approve
-    agent: {role: approver, read_only: true}
-    results: [approved, changes_needed]
-    loop: {back_to: build, until: {step: approve, result: approved}, max_rounds: 2}
-end:
-  action: merge
-  when: [checks_pass, {max_changed_lines: 400}, no_new_dependencies]
-  otherwise: ask
-```
+A new chat runs every block and every end ([Running](#running)). A few settings load and are
+checked, but a chat refuses them when it starts, saying "which a chat cannot run yet": sub-agents
+in a parallel step, a read-only step (`read_only`) or owned paths (`owns`) on a step, and a command
+or `checks_pass` in a branch. It also refuses a workflow that [could not finish](#what-a-chat-refuses).
 
 ### Blocks
 
@@ -641,14 +678,6 @@ not from the chat's worktree or the branch it started on. An agent's edit to it 
 until it is merged there. The default branch is `origin`'s `HEAD` (with one remote of another
 name, that one's); when git does not know it, the rule fails and says to run
 `git remote set-head origin --auto`. In a folder without Git, the folder's own file is read.
-
-### Roles
-
-A role is a Markdown file in `.agents/roles/`: frontmatter (name, description, program, model,
-tools, the files it may change), then its instructions. Files in `.claude/agents/` are read as
-roles too. Lookup is the repo, then you (`~/.agents/roles/`), then built-in. The format and the
-whole order: [configuration.md](configuration.md#roles). A step's agent may also make agents that
-have no role file ([Sub-agents](#sub-agents)).
 
 ### Running
 
@@ -839,14 +868,60 @@ views give each run's `trial`.
 
 ### Files without steps
 
-A file without `steps` is one agent step that runs as described in the rest of this page: its
-`lead`, ending in a pull request, or in a report with `finish.pr: false`. In a
-file with `steps`, `messaging`, `team`, `gates.questions`, `finish.commits` and `finish.curator`
+A file without `steps` is one agent step, which runs as [Fields](#fields) and
+[At run time](#at-run-time) describe: its `lead`, ending in a pull request, or in a report with
+`finish.pr: false`. In a file with `steps`, `messaging`, `team`, `gates.questions`, `finish.commits` and `finish.curator`
 keep their meaning, applied to each step and its lead: `team` is the default that a step's
 `sub_agents` overrides, and `siblings` are the agents of one step, or of the parallel steps
 beside it. `roles` becomes optional, `lead` included: an entry changes a role's model or effort
 for this workflow. `gates.plan`, `gates.pr`, `review` and `finish.pr` are refused there, since the
 steps and the end say the same thing.
+
+This one, `careful.yaml`, describes one team:
+
+```yaml
+name: careful
+description: >-
+  An Opus lead that plans and checks the work, Sonnet workers with an Opus advisor for most of
+  the tokens, and Haiku for mapping code and running tests.
+roles:
+  lead:
+    model: opus
+    effort: high
+  worker:
+    model: sonnet
+    advisor: opus
+  hard-worker:
+    model: opus
+  explorer:
+    model: haiku
+  test-runner:
+    model: haiku
+  reviewer:
+    model: sonnet
+  curator:
+    model: sonnet
+team:
+  max_subagents: 6
+  hard_slice_worker: true
+  worktrees: shared
+messaging:
+  scope: siblings
+  cap_chars: 2000
+  blocking_budget: 5
+  digest: true
+gates:
+  questions: wait
+  plan: true
+  pr: true
+review:
+  reviewer: reviewer
+  target: diff
+finish:
+  commits: lead
+  pr: true
+  curator: true
+```
 
 ### Outside a chat
 
@@ -867,3 +942,406 @@ end:
 So each of the eight built-ins written before steps runs outside a chat as it did then. A file
 with steps and no `lead` role is refused there: only a chat runs it. A lead started inside a
 task whose workflow has steps, without a workflow of its own, runs `default`'s team.
+
+## Roles
+
+A role is an agent's job: its instructions, and the program, model, tools and files it works
+with. A workflow does not write its agents' instructions; it names roles, and each role is a
+Markdown file, frontmatter and then the instructions:
+
+```markdown
+---
+name: docs-writer
+description: Writes and updates the user documentation
+program: claude
+model: sonnet
+tools: [Bash, Read, Edit, Write, Glob, Grep]
+owns: [docs/, README.md]
+---
+You write documentation for the people who use the product. ...
+```
+
+- **Where they are.** Save a role in the repository's `.agents/roles/`, so that the team gets it
+  with the code, or in your `~/.agents/roles/` for every repository. The lookup is the repo
+  (`.agents/roles/`, the older `.orch/roles/`, then its Claude Code subagents in
+  `.claude/agents/`), then you, then the project's reviewed vendored agents, then the built-in
+  roles. Every key, and the whole order: [configuration.md](configuration.md#roles).
+- **The built-in roles** are `lead`, `worker`, `planner`, `tester`, `reviewer`, `explorer`,
+  `test-runner` and `curator`, besides the `orchestrator`
+  ([configuration.md](configuration.md#packaged-roles)). A role of yours or the repo's with one of
+  these names replaces it, in workflows too. `cuadrilla roles` lists the built-in roles and yours.
+- **Claude Code's subagents** in a project's `.claude/agents/` are roles under their `name`, but
+  none replaces `lead` or `orchestrator`
+  ([configuration.md](configuration.md#claude-code-subagents)). Your own `~/.claude/agents/` is not
+  read: import one as a role of yours with `cuadrilla workflow import FILE`.
+
+A workflow uses roles in four places:
+
+- **A step's `role`.** The chat's lead takes the role's instructions, program and model for the
+  step, and stays a lead whatever the role is, so it can still run agents
+  ([Running](#running)). A step without a `role` runs as `lead`.
+- **The workflow's `roles`.** An entry changes a role's `model`, `effort`, `advisor`, `tools` or
+  `skills` for this workflow only, and the role's file stays as it is. A role that only the
+  workflow names, such as `hard-worker`, is based on `worker`. At the task's start these are
+  written into the task folder, where the task's agents read them first, and you can edit them
+  for that task ([At run time](#at-run-time)).
+- **A step's `sub_agents`.** They list the saved roles the step's lead may start, and say whether
+  it may also make agents of its own, with instructions it writes ([Sub-agents](#sub-agents)). A
+  role that leads is refused there.
+- **Copying.** `cuadrilla workflow copy` takes the role files a workflow names to the other
+  project, except the built-in and the vendored ones ([Copying and importing](#copying-and-importing)).
+
+## Fields
+
+Every field of a workflow file. Besides `steps` and `end`, they set the team that runs each
+step. `name` and `description` are required, and so is `roles` in a file without `steps`; the
+other sections are optional.
+
+| Field | What it sets |
+| --- | --- |
+| `name` | The workflow's name: lowercase letters, digits and dashes, the same as the file name. |
+| `description` | When to use it, shown in listings and New chat's menu, and to the lead of a chat on [Auto](#auto) when it picks. |
+| `roles.<role>` | One entry per role, keyed by role name. `lead` is required in a file without `steps`. Each role may set `model`, `effort` (`low`, `medium`, `high`, `xhigh`, `max`), `advisor` (a model), `tools` and `skills` (lists of names). |
+| `steps`, `end` | What runs, in order, and how it finishes ([Workflows with steps](#workflows-with-steps)). A file without them is one step: its lead and team. |
+| `team.max_subagents` | The most sub-agents the lead may run at once, 1 to 32. |
+| `team.hard_slice_worker` | Whether the lead may add an Opus worker for a slice it judges hard. |
+| `team.worktrees` | `shared`: workers share the task's worktree; `separate` (without it too): each gets its own ([Worktrees](#worktrees)). |
+| `messaging.scope` | Whom an agent may message: `siblings`, or anyone in the `task`. |
+| `messaging.cap_chars` | The longest message, 200 to 2,000 characters; anything longer goes in a file. |
+| `messaging.blocking_budget` | How many blocking messages an agent may send per task, 0 to 100. |
+| `messaging.digest` | Whether the lead gets digests instead of every message. |
+| `gates.questions` | Questions before planning: `wait` for your answer, or `assume` and record the assumption. |
+| `gates.plan`, `gates.pr` | Whether the plan, and a pull request, wait for your approval. |
+| `review.reviewer` | The role that reviews; it must be one of `roles`. |
+| `review.target` | What it reviews: the whole `diff`, each of the `slices`, or `none`. |
+| `finish.commits` | Who commits: `lead` or `workers`. |
+| `finish.pr`, `finish.curator` | Whether to open a pull request, and whether the curator updates the knowledge base before it. |
+| `allow_weaker_lead` | `true` allows a lead on a weaker model than one of its other roles. |
+
+A model is a Claude Code alias (`fable`, `opus`, `sonnet`, `haiku`, `opusplan`) or a full id
+such as `claude-sonnet-5`.
+
+The JSON Schema is
+[`services/agentd/src/agentd/schemas/workflow.schema.json`](../services/agentd/src/agentd/schemas/workflow.schema.json).
+An editor that reads JSON Schema can use it to check a workflow file as you type.
+
+## At run time
+
+At the task's start, on the lead's first turn, the workflow's roles are written into the task
+folder, `.agents/tasks/<task>/roles/<role>.md` in the lead's working directory (`<task>` is
+the lead's id). Each file is the packaged or overridden role of the same name with the
+workflow role's `model`, `effort`, `advisor`, `tools` and `skills` in its frontmatter; a role
+only the workflow names, such as `hard-worker`, is based on `worker`. A file that is already
+there is kept, so you can edit a task's roles, and the next turns use the edit.
+
+The task's agents load their role from that folder before any other
+([configuration.md](configuration.md#roles)). So:
+
+- the workflow's `model`, `effort` and `advisor` win over the per-role settings
+  ([configuration.md](configuration.md#per-role-models-role_models)) and the tier settings.
+  Workflows name Claude models, so these values apply only to agents on Claude; an agent of
+  the task on another provider keeps its settings;
+- `tools` sets the role's built-in tools;
+- `skills` are the skills an agent of the role starts with when its lead routes none
+  ([configuration.md](configuration.md#skill-routing));
+- `spawn_agent` accepts the workflow's roles, `hard-worker` included.
+
+A workflow file that no longer loads fails the lead's next turn with the reason.
+
+### Team limits
+
+`spawn_agent` checks the task's `team` before it starts a sub-agent, and refuses with the
+reason:
+
+- `max_subagents`: the task's sub-agents with a turn queued or running count, the leads it
+  started included (not their own agents). At the limit, the lead waits for one to finish or
+  sends the work to an idle one. A workflow without it sets no limit; `default` allows 6.
+- `hard_slice_worker: false`: the `hard-worker` role is refused, and so is a `model` stronger
+  than the workflow's `worker` model.
+
+Agents outside a task, such as a worker started by the orchestrator, have no team limits.
+The lead's `## Workflow` section states them on a `Team` line, for example "at most 6
+sub-agents at once; a hard slice may go to `hard-worker` (opus)", so that the built-in
+`lead-task` skill sizes the team within them
+([configuration.md](configuration.md#skill-routing)).
+
+### Worktrees
+
+The lead works in the project's main checkout and changes nothing itself, so the task's
+worktree is the first one a task agent owns: the lead's, if it was started with one, else the
+first worker's. `spawn_agent` applies `team.worktrees` to a sub-agent whose role gets a
+worktree (a worker, a tester), when the lead gives none of `worktree`,
+`share_worktree_with` or `base`:
+
+- `shared` (`default`, `solo`, `frontier`, `budget`, `review-pr`, `research`): it starts in
+  the task's worktree, on that worktree's branch; the first one creates it, so the lead
+  starts it before the others (two spawned at the same moment may each create one). An
+  archived agent's worktree, or a sub-lead's, is not joined.
+- `separate` (`best-of-n`, `debug`), or a workflow without the field: it gets a worktree and
+  branch of its own.
+
+What the lead gives wins: `worktree: true` or a `base` starts a worktree of its own in a
+shared task, `worktree: false` the main checkout, and `share_worktree_with` the worktree it
+names, so a reviewer or tester can check one worker's worktree in a separate task. Roles
+without a worktree (the reviewer, the explorer, the test runner) stay in the main checkout.
+The lead's `Team` line says which way its task works.
+
+### Message bus
+
+The task's `messaging` settings apply to its agents' messages
+([agents.md](agents.md#messages)), each held within the bus's safe bounds whatever the file
+says:
+
+- `cap_chars`: the longest body, 200 to 2,000 characters (default 2,000).
+- `blocking_budget`: the blocking messages each agent that is not a lead may send, 0 to 100
+  (default 5).
+- `scope`: `siblings` (the default) keeps an agent to its parent, the agents with the same
+  parent and, for a lead, the agents below it; `task` lets any agent of the task message any
+  other, its lead included.
+- `digest`: `true` (the default) gives the lead a digest of each reported agent's messages in
+  its notifications; `false` gives it only the log of every message, in full.
+
+Agents outside a task, and those of a task whose workflow no longer loads, keep the defaults.
+
+### Gates
+
+The task's `gates` set where it stops for you. The lead's system prompt has a `## Workflow`
+section that states the questions and pull request gates:
+
+- `questions`: either way the lead first checks its memory, the knowledge base (`.knowledge/`)
+  and the project's earlier answers, which the section lists (the last 10), and asks only what
+  they leave open; a question you answered before gets your earlier answer back instead of a
+  new decision ([agents.md](agents.md#decisions)). `wait` (the default) has the lead ask what
+  its plan needs with `request_decision` and wait for your answers; `assume` has it decide and
+  write each assumption under `## Questions and answers` in its plan. The task's other agents
+  ask the lead instead, which answers or forwards the question to you, and the same gate says
+  whether they wait for the answer or go on with a stated assumption
+  ([agents.md](agents.md#questions-from-a-team)).
+- `plan`: `true` starts the lead in plan mode, and its plan waits for your approval
+  ([plans.md](plans.md)); `false` (the default when it is missing) starts it working, and
+  the `## Workflow` section names the file it writes its plan to,
+  `.agents/tasks/<task>/plans/<task>-plan.md`, before it spawns anyone. Plan
+  mode needs a provider that can hold a plan for review (Claude): a lead on another one starts
+  without the gate.
+- `pr`: `true` (the default) has the lead ask you with `request_decision` before it opens a
+  pull request; `false` lets it open one when the work is checked.
+
+Outside a chat, the built-in `default` turns every gate on, so a new Claude lead plans first;
+in a chat, its plan is a step and you approve it at a gate.
+
+While [overnight mode](overnight.md) is on, every task acts as if its gates were
+`questions: assume`, `plan: false` and `pr: false`, and a workflow's gates (the steps) pass as
+approved.
+
+### Finish
+
+The task's `finish` sets how it ends, and the lead's `## Workflow` section states it:
+
+- `commits`: `lead` (the default; spec principle 6) has the lead commit the task's work. The
+  agents that share the lead's checkout may not, and in a `shared` task neither may the
+  agents in the task's worktree, the one that created it included: the lead, which works in
+  the main checkout, commits there with `git -C <task worktree>`, and its `## Workflow`
+  section names the path once the first worker has created it. Archiving that worker does
+  not change this for the agents still in its worktree. The next worker starts a new task
+  worktree, and the section then names both. On Claude a `PreToolUse` hook
+  refuses a Bash command of the refused agents that runs `git commit`, and their system
+  prompt tells them to leave their changes for the lead. An agent in a worktree of its own
+  commits on its own branch. `workers` lets each agent commit its own work.
+- `pr`: `true` (the default) has the lead open a pull request when the work is checked, after
+  your approval if `gates.pr` asks for it; `false` has it report the checked work instead.
+- `curator`: `true` (the default) has the lead start the `curator` to record what the task
+  learned in `.knowledge/`: once the work is done and before it opens the pull request, so
+  the notes go in it (with `pr: false`, once the task is done); `false` runs none, and
+  `spawn_agent` refuses the curator role in the task. The curator also turns the day's
+  memory log and the task's reports into memory candidates, which reach you as `memory` cards
+  ([agents.md](agents.md#the-curators-memory-candidates)). After you merge the pull request, the
+  desktop app's **Clean up the task** removes the task's agents, worktrees and branches.
+
+The commit guard is a guide rail: a commit made without naming `git commit` in the command
+(a script, an alias) gets past it. Like owned paths, it needs Claude Code's hooks: with hooks
+turned off, a guarded agent's turn does not start.
+
+## Lookup
+
+A workflow is looked up by name, and the first hit wins:
+
+1. the repo: `<project>/.agents/workflows/`
+2. you, across repos: `~/.agents/workflows/` (`ORCH_AGENTS_HOME` moves it)
+3. the workflows built into cuadrilla ([Built-in workflows](#built-in-workflows))
+
+So a repo can replace a built-in workflow by adding a file of the same name, and so can you for
+every repo. In each folder, `<name>.yaml` comes before `<name>.yml`.
+
+## Validation
+
+A workflow is checked each time it loads, and a mistake fails with the file, the field and what
+is wrong. These checks have messages of their own:
+
+- **An unknown model**, as a role's `model` or `advisor`.
+- **A lead weaker than its workers**: the lead's model ranks below another role's (`haiku` <
+  `sonnet` < `opus` and `opusplan` < `fable`). A weak planner caps the whole team, so this
+  needs `allow_weaker_lead: true`.
+- **The message bus turned off**: `messaging: false`, `messaging: off` or
+  `enabled: false`. The bus can be tuned but not turned off (spec, principle 1).
+- **A team of zero**: `team.max_subagents: 0`.
+- A `name` that differs from the file name, no `lead` role, a `review.reviewer` that is not one
+  of the roles, and an unknown effort.
+- **Steps that do not fit together**: a step with none or more than one of `agent`, `gate`,
+  `parallel` and `branch`; two steps with one id; a loop that goes forward, or a loop inside a
+  parallel block; a branch that goes back; a condition on a step that has not run by then, or
+  on a result the step does not declare; an agent step with neither a role nor instructions; a
+  gate that shows nothing and asks nothing; and, in a file with steps, `gates.plan`, `gates.pr`,
+  `review` or `finish.pr`, or, in one without, an `end`
+  ([Workflows with steps](#workflows-with-steps)).
+
+Everything else, such as an unknown field or a value out of range, is caught by the schema.
+
+## Choosing a workflow
+
+A task is a lead and the agents below it, up to the next lead. The lead records the task's
+workflow when it is created, the first of:
+
+1. the one you choose when it starts: `cuadrilla spawn -r lead --workflow <name>`
+   ([usage.md](usage.md#starting-and-talking-to-agents)), `workflow` in `spawn_agent`
+   ([agents.md](agents.md)) or in `POST /api/agents`;
+2. for a lead started inside a task, that task's workflow;
+3. the repo's default, `workflow:` in `<project>/.agents/config.yaml`;
+4. for a new chat, the one its lead picks ([Auto](#auto));
+5. the built-in `default`.
+
+The repo's default is a file in the repo (spec, principle 8), so the whole team gets it with
+the code:
+
+```yaml
+# .agents/config.yaml
+workflow: careful
+```
+
+The name goes through the lookup above, so it may name a workflow of the repo, yours or a
+built-in one. The project's lead takes it too when it is first created
+(`cuadrilla ask`). Only a lead runs a workflow: `--workflow` on another role is refused.
+
+The choice is checked before the lead exists. An unknown or invalid workflow, chosen or the
+repo's default, fails with the validation message of the file (the repo's default also names
+`.agents/config.yaml`), and so does a `config.yaml` that is not valid YAML or whose
+`workflow` is not a name. Nothing is created then. A broken `config.yaml` stops only a lead
+with neither `--workflow` nor a task to take one from; a lead given `--workflow`, a lead
+inside a task and every other role start as usual.
+
+The name is recorded at creation, so a task keeps its workflow when the repo's default
+changes later; the workflow file itself is read again at each turn ([At run time](#at-run-time)).
+
+### Auto
+
+A new chat that names no workflow (New chat's **Auto**, or an issue's **Assign to agent**), in
+a project whose `.agents/config.yaml` names none, runs the workflow its lead picks. The owner's
+first message starts a turn that only picks: the lead's brief lists the workflows the chat can
+run, each with its description, and the lead calls the `pick_workflow` tool with one of them and
+why, then tells you which and why. It starts no agent and changes nothing in that turn, and
+nothing of a workflow is written into the task folder before the pick.
+
+The list is every workflow the lookup finds (the repo's, yours and the built-in ones) that has
+steps the chat can run here; one that runs Fable is left out without your consent
+([Fable](#fable)). The tool refuses any other name, and says which ones the chat can run.
+
+When that turn has ended, the chat records the workflow, notes `Auto picked <name>: <why>`, and
+its first step starts in a new session with your first message, as in a chat that named the
+workflow. A turn that picked nothing, or a workflow that can no longer run by then, runs
+`default`, and the note says why. A message you send while the lead picks waits for the pick,
+and a pick turn you stop leaves the chat picking: your next message picks too.
+
+### Fable
+
+Fable spends usage credits, so a lead on Claude whose workflow runs a role on Fable (its
+`model` or its `advisor`), such as the built-in `frontier`, runs that workflow only when:
+
+- you agreed to spend usage credits on Fable: `cuadrilla config fable-usage-credits on`, off
+  by default ([configuration.md](configuration.md#fable-usage-credits-fable_usage_credits));
+- and your account offers Fable. cuadrilla reads the model list that the Claude CLI last gave
+  for your account (`cuadrilla providers`). A list that names no Fable model stops the
+  workflow. No list yet, or the generic list the CLI gives before it knows the account, lets it
+  through, and the CLI then says what is wrong.
+
+Otherwise the lead is created with `default` instead, and its note says why: `cuadrilla spawn`
+prints it, `spawn_agent` returns it, and the log of the lead's first turn starts with it. The check runs
+when the lead is created, a lead started inside a `frontier` task included; a running task
+keeps its workflow when you turn the consent off. A lead on another provider is not checked,
+since workflows' models apply only to Claude.
+
+## Commands
+
+```sh
+cuadrilla workflow list [-p PROJECT]
+cuadrilla workflow show NAME [-p PROJECT]
+cuadrilla workflow copy NAME [-p PROJECT] [--to PROJECT] [--as NEW] [--replace]
+cuadrilla workflow import FILE [--to PROJECT] [--as NEW] [--replace]
+```
+
+`list` shows each workflow the lookup finds and where it came from, and lists the files that
+failed to load with the reason. `show` resolves one workflow, validates it and prints it, a
+workflow with steps one step a line and then its end. `-p` looks in the project's
+`.agents/workflows/` first. `copy` and `import` are [below](#copying-and-importing). See
+[usage.md](usage.md#workflows).
+
+The desktop app lists workflows as cards with their steps, how many chats used each and which
+run one now, and duplicates and imports them. It edits a workflow in three views: a canvas of
+the steps with a palette and an inspector, a form generated from the JSON Schema, and the YAML.
+It saves them to the repo's or your `.agents/workflows/`, and a built-in one is saved as a copy
+([the Workflows panel](../apps/desktop/README.md#the-workflows-panel)). The canvas and the YAML
+stay in step, and an edit on the canvas keeps the file's comments. The canvas refuses wiring the
+format can't hold: a loop goes back, to its own step or an earlier one, and a branch goes
+forward. The form leaves `steps` and the end's conditions to the other two views.
+
+## Copying and importing
+
+`cuadrilla workflow copy build-it -p my-app --to my-site` copies a workflow, as the lookup finds
+it for `my-app`, and the role files it names into another project's `.agents/`. Without `-p` it
+is one of yours or a built-in one; without `--to` it goes to your own `~/.agents/`.
+
+`cuadrilla workflow import FILE` takes a file:
+
+- **a workflow of ours** (`.yaml`), with the roles of the repo whose `.agents/workflows/` it is
+  in, so a clone need not be a project of yours;
+- **an Archon workflow** (`.yaml` with `nodes`), converted ([below](#from-archon));
+- **a Claude Code subagent** (`.md`), saved as a role in `.agents/roles/`. Its `tools` are read
+  as those of a [subagent in the project](configuration.md#claude-code-subagents) are.
+
+In the desktop app, the Workflows library's **Copy to…** and **Import YAML** do the same for
+workflows ([the Workflows panel](../apps/desktop/README.md#the-workflows-panel)).
+
+Both commands print the files they wrote and what did not carry over or needs a look. The workflow is
+checked first, and nothing is written when it is not valid.
+
+- A workflow of the same name there is refused: choose another name with `--as`, or `--replace`
+  it. A role there that differs stays, and is named; `--replace` replaces it too. An imported
+  subagent whose name is taken is refused.
+- The built-in roles are not copied, since every project has them. Neither is a
+  [vendored one](configuration.md#vendored-agents), whose set says where it came from: vendor the
+  set there. A role that no file has is named.
+- A role loses `mcp: inherit` and `opencode_user_config: true` on the way: a repository's role
+  [grants neither](configuration.md#overrides-loadouttoml), and would gain them in your own folder.
+- Read what you import before you run it. A workflow's commands and a role's instructions run as
+  you.
+
+### From Archon
+
+[Archon](https://archon.diy)'s workflows are a graph of nodes. The import puts them in the order
+of their `depends_on`:
+
+| Archon | Here |
+| --- | --- |
+| `prompt`, `command` | An agent step with that text as its instructions. The command's file is read from the `commands/` beside the workflow, its pack's `.shared/commands/`, or `.archon/commands/`. |
+| `bash`, `script` | An agent step told to run it, since only [rules](#rules) run commands without an agent. |
+| `loop` | A loop on the step: `until_bash` is a command, `until_field` a result; at most 20 rounds. |
+| `wait` for `attention`, `approval` | A gate. What ran only after a rejection is left out: here you send the work back or stop. |
+| `when` | A branch around the step, when it compares (`==`, `!=`) a field that an earlier node's `output_format` declares as an `enum` or a boolean; the field's values become that step's results. What depends on a skipped node is skipped with it. |
+| `cancel` | A branch to the end. |
+| nodes side by side | A [parallel block](#parallel-steps) when all are plain agent steps, else one after the other. |
+| `$plan.output` | The file `plan.md` that the step hands over. Variables stay in the text, with a legend after it. |
+| `provider`, `model`, `effort`, `allowed_tools`, `denied_tools`, `timeout`, `maxBudgetUsd` | The step's program, model, effort, tools and caps, where they exist here. A step's lead gets no tool that edits files, because its workers do the edits. |
+
+Everything else is named as left out, `loop_group`, `include`, `workflow` and `hooks` among it. A
+condition that cannot be said here leaves its step running always, which the import says: check
+those first. Archon's workflows have no end, so an imported one ends with `none`; set
+[`end`](#endings) to have cuadrilla open the pull request. Instructions longer than a step takes
+(20,000 characters) are refused, and so are Archon's older files with `steps`.
