@@ -14,6 +14,7 @@ import { Counts } from "../design/Counts";
 import { DiffTable } from "../design/DiffTable";
 import { List, ListRow } from "../design/List";
 import {
+  branchLine,
   byFolder,
   ChangesContext,
   totals,
@@ -38,7 +39,7 @@ export function ChangesPanel() {
 }
 
 function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; owner: string }) {
-  const { changes, error, refresh } = open;
+  const { changes, commits, error, refresh } = open;
   const picked = usePicked(chat.id).path;
   const folders = byFolder(changes?.files ?? []);
   const path = picked ?? folders[0]?.[1][0].path ?? null;
@@ -93,6 +94,7 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
                 </List>
               </section>
             ))}
+            {chat.git && <p className="changes-branch">{branchLine(changes, commits)}</p>}
           </>
         )}
       </section>

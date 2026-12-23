@@ -513,6 +513,9 @@ against its base branch. The tab says how many lines were added and removed.
 - **On the right**, the diff of the file you pick, with the line numbers before and after.
   **Show in Changes** on an edit card in the Chat tab picks its file.
 - **Changes of** picks the agent, in a chat whose workers have a worktree each.
+- **Under the list**, how many files and commits the branch has, and whether it is pushed:
+  "pushed", "2 not pushed" (commits its remote branch lacks) or "not pushed" (no remote branch).
+  It goes by what was last fetched or pushed (`code/commits`).
 
 A chat has no changes to show until one of its agents needs a branch. The changes come from the
 service's code view (`GET /api/agents/<id>/code/changes` and `code/patch`), of the agent whose

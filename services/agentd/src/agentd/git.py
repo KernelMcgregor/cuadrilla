@@ -542,6 +542,91 @@ def summary(
 # would apply): diffs show a submodule as its commit only and never ask whether its work
 # tree is dirty, whatever `diff.submodule`, `diff.ignoreSubmodules` or `submodule.*.ignore`
 # say. No pager, no optional locks (nothing written to the index), paths taken literally.
+def count_commits(worktree: str | Path, since: str, env: dict[str, str]) -> int:
+    """How many commits HEAD has that `since` (a commit id) does not."""
+    if not _COMMIT.fullmatch(since):
+        raise GitError(f"not a commit id: {since!r}")
+    args = ("rev-list", "--count", f"{since}..HEAD", "--")
+    code, out, err = _run(worktree, (*VIEW_FLAGS, *args), CHECK_TIMEOUT, env, lenient=True)
+    if code != 0 or not out.strip().isdigit():
+        raise GitError(f"git rev-list: {err.strip() or out.strip()}")
+    return int(out.strip())
+
+
+@dataclass(frozen=True)
+class Commit:
+    """One commit: its id, author's name, author date (ISO 8601), subject and the paths it
+    changed against its first parent (a merge: none)."""
+
+    sha: str
+    author: str
+    date: str
+    subject: str
+    paths: list[str]
+
+
+def branch_commits(
+    worktree: str | Path, since: str, env: dict[str, str], limit: int, cap: int | None = None
+) -> tuple[list[Commit], bool]:
+    """The commits HEAD has that `since` (a commit id) does not, newest first, at most
+    `limit`, with the paths each changed. With whether git's output was cut at `cap` bytes
+    (None: VIEW_CAP; the last commit read may then miss paths, and is left out)."""
+    if not _COMMIT.fullmatch(since):
+        raise GitError(f"not a commit id: {since!r}")
+    # Each commit is a header entry starting with RS, then its paths, the first after a newline.
+    log = ("log", f"--max-count={limit}", "-z", "--name-only", "--no-renames", "--no-color")
+    head = "--format=%x1e%H%x1f%an%x1f%aI%x1f%s"
+    output = _view(worktree, env, *log, head, f"{since}..HEAD", "--", cap=cap or VIEW_CAP)
+    commits: list[Commit] = []
+    first = False
+    for entry in _entries(output):
+        if entry.startswith("\x1e"):
+            fields = entry[1:].split("\x1f", 3)
+            if len(fields) == 4 and _COMMIT.fullmatch(fields[0]):
+                commits.append(Commit(*fields, paths=[]))
+                first = True
+        elif entry and commits:
+            commits[-1].paths.append(entry[1:] if first and entry.startswith("\n") else entry)
+            first = False
+    if output.cut and commits:
+        commits.pop()
+    return commits, output.cut
+
+
+@dataclass(frozen=True)
+class Pushed:
+    """Where a worktree's branch is pushed: `branch` checked out (None: a detached HEAD),
+    `upstream` the remote-tracking branch it is compared with (its upstream, else its
+    remote's branch of the same name; None: neither), `unpushed` the commits of HEAD that
+    are not there (None without an upstream)."""
+
+    branch: str | None
+    upstream: str | None
+    unpushed: int | None
+
+
+def push_state(worktree: str | Path, env: dict[str, str]) -> Pushed:
+    """Whether the worktree's branch is pushed, from what the repository last fetched or
+    pushed: nothing is asked of the remote. Raises GitError."""
+
+    def ask(*args: str) -> str | None:
+        code, out, _ = _run(worktree, (*VIEW_FLAGS, *args), CHECK_TIMEOUT, env, lenient=True)
+        return (out.strip() or None) if code == 0 else None
+
+    branch = ask("symbolic-ref", "--quiet", "--short", "HEAD")
+    if branch is None or not valid_branch(branch):
+        return Pushed(None, None, None)
+    upstream = ask("rev-parse", "--abbrev-ref", "--symbolic-full-name", "HEAD@{upstream}")
+    tip = upstream and resolve_commit(worktree, f"refs/remotes/{upstream}", env)
+    if not tip:
+        remote = remote_of(worktree, env)
+        upstream = f"{remote}/{branch}" if remote else None
+        tip = upstream and resolve_commit(worktree, f"refs/remotes/{upstream}", env)
+    if not tip:
+        return Pushed(branch, None, None)
+    return Pushed(branch, upstream, count_commits(worktree, tip, env))
+
+
 # Names are listed the same way whatever the repository's own settings: composed (NFC) on
 # macOS, where git converts what the file system gives it (core.precomposeUnicode), so that a
 # name stored decomposed on disk is never listed in the bytes it has there; and ignore
