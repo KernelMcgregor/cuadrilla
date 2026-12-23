@@ -2,7 +2,7 @@
 // Each line takes a comment; Keep planning sends them, each quoting its line. Edit changes the
 // Markdown itself, which Approve with my edits saves before it answers. Earlier versions are
 // one click away, read only. It shows the open chat's plan: the Inbox opens a review here, else
-// the newest of the chat's plans that waits for you (selection.ts).
+// the newest of the chat's plans that waits for you, else the last one you answered (selection.ts).
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -24,7 +24,7 @@ import {
   type PlanLine,
   type PlanView,
 } from "./plan";
-import { chatPlan, onSelectPlan, selectPlan } from "./selection";
+import { answeringPlan, chatPlan, onSelectPlan, selectPlan } from "./selection";
 
 const message = (failure: unknown) =>
   failure instanceof Error ? failure.message : String(failure);
@@ -109,6 +109,7 @@ function Review({ id }: { id: number }) {
   );
 
   async function answer(given: string, save: string | null = null) {
+    if (view !== null) answeringPlan(id, view.agent_id);
     setSending(true);
     setError(null);
     try {

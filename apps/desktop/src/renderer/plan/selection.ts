@@ -1,6 +1,7 @@
 // Which plan decision the open chat's Plan tab shows. The picks outlive the panel, which unmounts
 // while another tab or view is shown. The Inbox picks one when a plan review is opened; a chat
-// shows the last one picked of its agents, else the newest of its plans that waits for you.
+// shows the last one picked of its agents, else the newest of its plans that waits for you, else
+// the last one you answered: an answered plan waits no more, and must not go from under you.
 
 import type { OpenChat } from "../chats/open";
 import type { DecisionView } from "../tasks/state";
@@ -12,6 +13,7 @@ interface Pick {
 }
 
 let picks: Pick[] = [];
+let answered: Pick[] = [];
 const listeners = new Set<(id: number) => void>();
 
 /** The plan picked last, in any chat. */
@@ -22,6 +24,12 @@ export function selectedPlan(): number | null {
 export function selectPlan(id: number, agentId: string): void {
   picks = [...picks.filter((pick) => pick.id !== id), { id, agentId }];
   for (const listener of listeners) listener(id);
+}
+
+/** You are answering the plan. Said before the answer is sent: the live state can drop the plan
+ *  before the answer's response arrives. */
+export function answeringPlan(id: number, agentId: string): void {
+  answered = [...answered.filter((plan) => plan.id !== id), { id, agentId }];
 }
 
 export function onSelectPlan(listener: (id: number) => void): () => void {
@@ -42,5 +50,6 @@ export function chatPlan(chat: OpenChat, decisions: readonly DecisionView[]): nu
         (each.state === undefined || each.state === "open"),
     )
     .map((each) => each.id);
-  return waiting.length > 0 ? Math.max(...waiting) : null;
+  if (waiting.length > 0) return Math.max(...waiting);
+  return answered.findLast((plan) => team.has(plan.agentId))?.id ?? null;
 }

@@ -936,9 +936,9 @@ answer stays on the card with the service's reason. An answered card leaves the 
 ## The Plan review tab
 
 The Plan review tab (`src/renderer/plan/`) shows the open chat's plan: the one opened from the
-Inbox, else the newest of its agents' plans that waits for you. It reads it as the service's
-`GET /api/decisions/<number>/plan` returns it (`docs/plans.md`). The plan is rendered
-as Markdown, line by line, under its heading.
+Inbox, else the newest of its agents' plans that waits for you, else the last one you answered.
+It reads it as the service's `GET /api/decisions/<number>/plan` returns it (`docs/plans.md`).
+The plan is rendered as Markdown, line by line, under its heading.
 
 - **Comment** on any line with the **+** at its end, and dictate into the comment if you like.
   **Keep planning** sends every comment back to the agent, each after the line it is about,
