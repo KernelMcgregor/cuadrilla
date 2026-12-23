@@ -21,6 +21,11 @@ export interface OpenChat {
   worktree: string;
   /** The agent working in that directory, whose shells open there. */
   host: string;
+  /** The agents with a worktree (or a copy) of their own, the chat's first; empty until a change
+   *  needs one. */
+  owners: string[];
+  /** Its folder has Git. */
+  git: boolean;
   /** Its workflow has the lead plan for your review first. */
   plans: boolean;
   /** What runs on its ports. */
@@ -40,6 +45,8 @@ export function openChat(
   if (lead === undefined) return null;
   const team = teamOf(id, agents);
   const row = rows.find((each) => each.id === id);
+  const project = state.projects.find((each) => each.name === lead.project);
+  const git = project?.git !== false;
   const worktree = row?.worktree ?? lead.cwd;
   return {
     id,
@@ -47,9 +54,30 @@ export function openChat(
     team,
     worktree,
     host: (team.find((agent) => agent.cwd === worktree) ?? lead).id,
+    owners: ownersOf(id, team, git, project?.path, row?.worktree_agent),
+    git,
     plans: row?.plans === true,
     servers: state.servers.filter((server) => server.chat === id),
   };
+}
+
+/** One agent per worktree of the team: the one whose branch it is or, without Git, the lead
+ *  before those that share its copy. */
+function ownersOf(
+  chatId: string,
+  team: readonly AgentView[],
+  git: boolean,
+  folder: string | undefined,
+  first: string | null | undefined,
+): string[] {
+  const byPlace = new Map<string, string>();
+  for (const agent of team) {
+    if (git ? agent.branch === null : agent.cwd === folder) continue;
+    if (!byPlace.has(agent.cwd) || agent.id === chatId) byPlace.set(agent.cwd, agent.id);
+  }
+  const owners = [...byPlace.values()];
+  const chats = first ?? (owners.includes(chatId) ? chatId : null);
+  return chats === null ? owners : [chats, ...owners.filter((id) => id !== chats)];
 }
 
 /** The selected agent's chat, from the live state and the chat list's rows. */

@@ -16,7 +16,7 @@ import {
   reviewTaskOf,
   submitDraft,
 } from "../src/main/reviewDraft";
-import { splitDiff } from "../src/main/pullView";
+import { splitDiff } from "../src/main/diff";
 import recordings from "./fixtures/forge/reviews.json";
 
 const SCENARIOS = (recordings as unknown as { github: Record<string, Recording[]> }).github;

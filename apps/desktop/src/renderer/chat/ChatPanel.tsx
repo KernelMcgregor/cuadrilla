@@ -8,10 +8,12 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { openChange } from "../changes/selection";
 import { chatPath, problem as message, readChats, useChatChanges } from "../chats/api";
 import { stateOf } from "../chats/list";
 import { Badge } from "../design/Badge";
 import { Button } from "../design/Button";
+import type { TabId } from "../layout/model";
 import { useReveal } from "../layout/reveal";
 import { Composer } from "../session/Composer";
 import { onSelectAgent, selectAgent, selectedAgent } from "../session/selection";
@@ -249,11 +251,16 @@ function Conversation({
     void read();
   }
 
-  /** The Team tab follows the agent picked in the sidebar, which a chat opened beside may not
+  /** The tabs follow the agent picked in the sidebar, which a chat opened beside may not
    *  have. */
-  function showTeam() {
+  function show(tab: TabId) {
     if (!team.includes(selectedAgent() ?? "")) selectAgent(chat.id);
-    reveal("team");
+    reveal(tab);
+  }
+
+  function showChange(path: string, agentId: string) {
+    openChange(chat.id, path, agentId);
+    show("changes");
   }
 
   return (
@@ -309,7 +316,8 @@ function Conversation({
                 line={line}
                 nameOf={nameOf}
                 fresh={line.key === newestEdit}
-                onTeam={team.length > 1 ? showTeam : undefined}
+                onTeam={team.length > 1 ? () => show("team") : undefined}
+                onChanges={byId.has(chat.id) ? showChange : undefined}
               />
             ))}
           </ol>

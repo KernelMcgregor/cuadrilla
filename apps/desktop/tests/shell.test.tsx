@@ -111,7 +111,7 @@ describe("the window", () => {
     expect(view("Chats").getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("region", { name: "Chats" })).toBeTruthy();
     // No chat is open: no preview, no plan.
-    expect(tabs()).toEqual(["Chat", "Terminal", "Pull request"]);
+    expect(tabs()).toEqual(["Chat", "Changes", "Terminal", "Pull request"]);
     expect(shownTab()).toBe("Chat");
     // The grid's own controls are gone.
     expect(screen.queryByRole("button", { name: /^(Move|Reset layout)/ })).toBeNull();
@@ -442,9 +442,9 @@ describe("the tabs that apply", () => {
     selectAgent("web-1a2b");
     await renderApp();
     await screen.findByRole("tab", { name: "Preview" });
-    expect(tabs()).toEqual(["Chat", "Terminal", "Preview", "Pull request"]);
+    expect(tabs()).toEqual(["Chat", "Changes", "Terminal", "Preview", "Pull request"]);
     act(() => selectAgent("api-3c4d"));
-    expect(tabs()).toEqual(["Chat", "Terminal", "Pull request"]);
+    expect(tabs()).toEqual(["Chat", "Changes", "Terminal", "Pull request"]);
   });
 
   it("shows the Preview tab while a server runs for the chat, and only for it", async () => {
@@ -504,10 +504,10 @@ describe("the tabs that apply", () => {
     stored = { ...DEFAULT_LAYOUT, tab: "team" };
     await renderApp();
     await act(() => new Promise((done) => setTimeout(done, 50)));
-    expect(tabs()).toEqual(["Chat", "Terminal", "Pull request"]);
+    expect(tabs()).toEqual(["Chat", "Changes", "Terminal", "Pull request"]);
     expect(shownTab()).toBe("Chat");
     act(() => selectAgent("core-3f2a"));
-    expect(tabs()).toEqual(["Chat", "Team 2", "Terminal", "Pull request"]);
+    expect(tabs()).toEqual(["Chat", "Team 2", "Changes", "Terminal", "Pull request"]);
     // The saved tab comes back with what it shows.
     expect(shownTab()).toBe("Team");
   });
@@ -516,7 +516,7 @@ describe("the tabs that apply", () => {
     current = live([]);
     Object.assign((current as LiveState).projects[0], { base_branch: "", git: false });
     await renderApp();
-    await waitFor(() => expect(tabs()).toEqual(["Chat", "Terminal"]));
+    await waitFor(() => expect(tabs()).toEqual(["Chat", "Changes", "Terminal"]));
     await userEvent.click(view("Source control"));
     expect(screen.getByText(/This folder has no Git/)).toBeTruthy();
   });
@@ -556,7 +556,7 @@ describe("the tabs that apply", () => {
     const items = screen.getAllByRole("menuitem").map((item) => item.textContent);
     expect(items).toEqual(["Team", "Preview", "Plan review"]);
     await userEvent.click(screen.getByRole("menuitem", { name: "Preview" }));
-    expect(tabs()).toEqual(["Chat", "Terminal", "Preview", "Pull request"]);
+    expect(tabs()).toEqual(["Chat", "Changes", "Terminal", "Preview", "Pull request"]);
     expect(shownTab()).toBe("Preview");
     await waitFor(() =>
       expect(saved.at(-1)?.layout).toEqual({ ...DEFAULT_LAYOUT, tab: "preview", added: ["preview"] }),
@@ -566,6 +566,6 @@ describe("the tabs that apply", () => {
     cleanup();
     stored = saved.at(-1)?.layout;
     await renderApp();
-    expect(tabs()).toEqual(["Chat", "Terminal", "Preview", "Pull request"]);
+    expect(tabs()).toEqual(["Chat", "Changes", "Terminal", "Preview", "Pull request"]);
   });
 });
