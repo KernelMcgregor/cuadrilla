@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import loadout, messages, roles, step_runs, step_team, workflows
+from . import loadout, messages, overnight, roles, step_runs, step_team, workflows
 from .models import Agent
 from .store import Store
 
@@ -147,6 +147,16 @@ class Gates:
         )
 
 
+OVERNIGHT_GATES = Gates(questions=ASSUME, plan=False, pr=False)
+
+
+def in_effect(store: Store, gates: Gates) -> Gates:
+    """The gates a task stops at now: none while overnight mode is on (overnight.py), whose
+    agents assume instead of waiting, plan without a review and open a pull request without
+    asking; else the workflow's."""
+    return OVERNIGHT_GATES if overnight.active(store) else gates
+
+
 LEAD_COMMITS, WORKERS_COMMIT = "lead", "workers"  # finish.commits
 CURATOR = "curator"
 
@@ -273,7 +283,7 @@ def brief(store: Store, agent: Agent) -> str:
     workflow = workflow_of(store, agent)
     if workflow is None:
         return ""
-    gates, finish = Gates.of(workflow.gates), Finish.of(workflow.finish)
+    gates, finish = in_effect(store, Gates.of(workflow.gates)), Finish.of(workflow.finish)
     with_git = has_git(store, agent)
     if not with_git:
         finish = replace(finish, pr=False)
@@ -537,9 +547,9 @@ def member_questions(store: Store, agent: Agent, lead: Agent) -> str:
     whether it waits for the answer. A workflow that does not load: it waits."""
     try:
         workflow = workflow_of(store, agent)
-        gate = Gates.of(workflow.gates).questions if workflow else WAIT
+        gate = in_effect(store, Gates.of(workflow.gates) if workflow else Gates()).questions
     except workflows.WorkflowError:
-        gate = WAIT
+        gate = in_effect(store, Gates()).questions
     parent = agent.parent_id or lead.id
     whom = f"your lead `{parent}`" if parent == lead.id else f"your parent `{parent}`"
     then = (

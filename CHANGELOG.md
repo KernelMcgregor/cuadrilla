@@ -9,6 +9,11 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
+- Overnight mode: `cuadrilla overnight on --until 07:00` lets agents act without asking until
+  that time. Gates pass, plans are approved and questions get the agent's own best guess, each
+  recorded as overnight mode's. Worktrees, the merge permission, protected branches, caps,
+  budgets and secrets still hold. It turns itself off and leaves a morning summary
+  (`cuadrilla overnight`). See [docs/overnight.md](docs/overnight.md).
 - The built-in workflows have steps, and three are new: `spec-build-approve` (a spec you
   approve, a build, and a separate approver whose approval, with the checks, lets it merge or
   ask you), `loop-until-green` (one step run again until the project's checks pass) and

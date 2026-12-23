@@ -530,6 +530,18 @@ CREATE TABLE IF NOT EXISTS step_turns (
     run_id INTEGER PRIMARY KEY,
     step_run INTEGER NOT NULL
 );
+-- Overnight mode (overnight.py): each time it was on. until: when it turns itself off;
+-- ended_at: when it went off (NULL: on, until `until`); summary: the morning summary (JSON),
+-- written once as it went off; seen_at: when the owner put that summary away. A table of its
+-- own, unknown to older code.
+CREATE TABLE IF NOT EXISTS overnight (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    started_at TEXT NOT NULL,
+    until TEXT NOT NULL,
+    ended_at TEXT,
+    summary TEXT,
+    seen_at TEXT
+);
 """
 
 ANYONE = object()  # withdraw_queued/replace_queued: whoever queued the run
@@ -576,6 +588,7 @@ AGENTS_ADDED = (
 # older code shows it. NULL in both for a decision of one question. `for_message`: the team
 # message (messages.id) a lead forwarded to the owner; its sender gets the answer too.
 # `candidate`: a decision of kind 'memory', the memory entry proposed (JSON; core/memories.py).
+# `answered_by`: 'overnight' for an answer overnight mode gave (overnight.py); NULL: the owner.
 DECISIONS_ADDED = (
     ("kind", "TEXT"),
     ("plan_path", "TEXT"),
@@ -583,6 +596,7 @@ DECISIONS_ADDED = (
     ("answers", "TEXT"),
     ("for_message", "INTEGER"),
     ("candidate", "TEXT"),
+    ("answered_by", "TEXT"),
 )
 # notices columns added after its first version (desktop.py). route: whom the notice is left
 # to ('window', 'helper', 'page', 'banner', 'waiting'; 'osascript' or 'linux' when shown at

@@ -217,7 +217,7 @@ def create_agent(
                     )
                 workflow = task_workflow.DEFAULT
                 chosen = task_workflow.find(workflow, project.path)
-            gates = task_workflow.Gates.of(chosen.gates)
+            gates = task_workflow.in_effect(orch.store, task_workflow.Gates.of(chosen.gates))
         except workflows.WorkflowError as exc:
             if repo_name:
                 where = workflows.repo_config_path(project.path)
@@ -251,7 +251,7 @@ def create_agent(
             raise OrchestratorError(f"{refused}; and {exc}") from None
         if fable_refusal(orch.store, fallback):
             raise OrchestratorError(f"{refused}; and '{workflow}' runs Fable too")
-        gates = task_workflow.Gates.of(fallback.gates)
+        gates = task_workflow.in_effect(orch.store, task_workflow.Gates.of(fallback.gates))
         note = "; ".join(filter(None, (note, f"{refused}: this lead runs '{workflow}'")))
     if model:
         try:

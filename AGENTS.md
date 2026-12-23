@@ -130,6 +130,7 @@ Owners working alone may still run `pnpm lint` and `pnpm test` from the root.
 - `docs/desktop.md`: background service, notifications, `cuadrilla app`, launcher, menu bar.
 - `docs/board.md`: the task board.
 - `docs/plans.md`: plan review: plan mode, the required sections, the answers.
+- `docs/overnight.md`: overnight mode: what it skips, what still holds, the morning summary.
 - `docs/workflows.md`: workflow files: format, lookup, validation.
 - `docs/state.md`: backup and restore of the state, moving a home.
 - `docs/releasing.md`: the version, PyPI and the release workflow.

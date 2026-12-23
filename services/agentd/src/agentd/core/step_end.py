@@ -249,7 +249,9 @@ def report_text(store: Store, run: WorkflowRun) -> str:
 def _step_line(run: WorkflowRun, row: StepRun) -> str:
     definition = run.definition_of(row)
     parts = []
-    if "gate" in definition:
+    if "gate" in definition and row.outcome == step_runs.APPROVED and row.note:
+        parts.append(row.note)  # overnight.GATE_NOTE
+    elif "gate" in definition:
         parts.append({"approved": "approved", "sent_back": "sent back"}.get(row.outcome or "", ""))
     if row.result:
         parts.append(f"result `{row.result}`")

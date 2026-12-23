@@ -52,6 +52,7 @@ lists as `#12`. *Project lead* or *lead* is the agent with role `lead` of a proj
 | `cuadrilla upgrade` | prepare an upgrade: backup, the command for this install, what to restart |
 | `cuadrilla roles` | available roles |
 | `cuadrilla workflow list/show` | workflow files: the ones the lookup finds, and one resolved and validated |
+| `cuadrilla overnight …` | overnight mode: on until a time, off, its morning summary |
 
 ## Command reference
 
@@ -514,6 +515,25 @@ cuadrilla workflow show NAME [-p PROJECT]
   or fails with the file, the field and what is wrong.
 - `-p` looks in the project's `.agents/workflows/` first. The format, the lookup and the
   checks: [workflows.md](workflows.md).
+
+### Overnight mode
+
+```sh
+cuadrilla overnight [status]
+cuadrilla overnight on --until TIME
+cuadrilla overnight off
+cuadrilla overnight seen SUMMARY
+```
+
+- `overnight` (or `overnight status`) says whether overnight mode is on and until when, then
+  the morning summary of the last time it was on, until you put it away.
+- `overnight on --until TIME` turns it on, or moves the time it turns itself off. `TIME` is
+  `HH:MM` in local time (the next one to come, such as `07:00`) or a date and time; 24 hours
+  at most.
+- `overnight off` turns it off now and writes its morning summary at once.
+- `overnight seen SUMMARY` puts the summary with that number away.
+
+What it skips, what still holds and the summary: [overnight.md](overnight.md).
 
 ### Cost and budgets
 

@@ -88,6 +88,11 @@ version of the product. The detailed plan is the
     a cap, and only the end merges (item 23). Runs survive a restart. Nothing in a preset assumes
     a repository's branches or tools: the project's config names its base branch and checks.
     Every preset has steps, which a chat runs, and a team, which a lead outside a chat runs.
+25. **Overnight mode** ([ADR 0018](adr/0018-overnight-mode.md)). One switch, off by default:
+    until a time you choose (24 hours at most), gates pass, plans are approved and questions
+    get the agent's own best guess, each recorded as overnight mode's answer. Worktrees, the
+    merge permission and protected branches (item 23), caps, budgets and secrets still hold.
+    It turns itself off at that time and leaves a morning summary.
 
 ## Principles
 
@@ -102,8 +107,8 @@ version of the product. The detailed plan is the
 8. Config lives in the repo and keeps working in plain Claude Code.
 9. Not tied to one Git host or one kind of project.
 10. Local-first: SQLite and repo files, no cloud service required.
-11. Safe by default: no automatic approval of permission prompts unless a workflow turns it on;
-    issue, PR and web content is data, never instructions.
+11. Safe by default: no automatic approval of permission prompts unless a workflow or overnight
+    mode (item 25) turns it on; issue, PR and web content is data, never instructions.
 12. Measured, then built: every milestone ends with a benchmark.
 
 ## Starting point

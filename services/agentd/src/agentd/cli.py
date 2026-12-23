@@ -12,7 +12,7 @@ import time
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import typer
 
@@ -2992,6 +2992,100 @@ def upgrade(
     for item in plan["unseen"]:
         typer.echo(f"  - {item}")
     typer.echo(f"check the new version with `{CLI} version`.")
+
+
+overnight_app = typer.Typer(
+    rich_markup_mode=MARKUP,
+    help="Overnight mode: until a time you choose, agents act without asking; gates pass,"
+    " plans are approved and questions get the agent's best guess. Worktrees, the merge"
+    " permission, protected branches, caps, budgets and secrets still hold.",
+)
+app.add_typer(overnight_app, name="overnight")
+
+
+def local(stamp: str) -> str:
+    """A stored time, in local time to the minute."""
+    return datetime.fromisoformat(stamp).astimezone().strftime("%Y-%m-%d %H:%M")
+
+
+def show_overnight(view: dict[str, Any]) -> None:
+    if view["on"]:
+        typer.echo(f"overnight mode: on until {local(view['until'])}")
+    else:
+        typer.echo(f"overnight mode: off; `{CLI} overnight on --until 07:00` turns it on")
+    window = view["summary"]
+    if not window:
+        return
+    summary = window["summary"] or {}
+    typer.echo(
+        f"\nmorning summary #{window['id']}: {local(window['started_at'])} to"
+        f" {local(window['ended_at'])}"
+    )
+    for title, key in (
+        ("finished", "finished"),
+        ("decided without you", "decided"),
+        ("waiting for you", "waiting"),
+    ):
+        items = summary.get(key) or []
+        typer.echo(f"{title}: {len(items)}")
+        for item in items:
+            if key == "finished":
+                typer.echo(f"  - {item['chat']} ({item['project']}): {item['title']}")
+            elif key == "decided":
+                typer.echo(f"  - #{item['decision']} {item['question']} -> {item['answer']}")
+            else:
+                typer.echo(f"  - #{item['decision']} {item['question']}")
+    typer.echo(f"`{CLI} overnight seen {window['id']}` puts it away")
+
+
+@overnight_app.callback(invoke_without_command=True)
+def overnight_main(ctx: typer.Context) -> None:
+    """Whether overnight mode is on, and the morning summary (`{cli} overnight status`)."""
+    if not ctx.invoked_subcommand:
+        show_overnight(orch().overnight())
+
+
+@overnight_app.command("status")
+def overnight_status() -> None:
+    """Whether overnight mode is on and until when, and the morning summary of the last time
+    it was on, until you put it away."""
+    show_overnight(orch().overnight())
+
+
+@overnight_app.command("on")
+def overnight_on(
+    until: Annotated[
+        str,
+        typer.Option(
+            "--until",
+            "-u",
+            help="When it turns itself off: HH:MM in local time (the next one), or a date and"
+            " time; 24 hours at most.",
+        ),
+    ],
+) -> None:
+    """Turn overnight mode on until a time, or move the time it turns itself off."""
+    try:
+        show_overnight(orch().start_overnight(until))
+    except OrchestratorError as exc:
+        raise fail(exc) from None
+
+
+@overnight_app.command("off")
+def overnight_off() -> None:
+    """Turn overnight mode off now; its morning summary is written at once."""
+    show_overnight(orch().stop_overnight())
+
+
+@overnight_app.command("seen")
+def overnight_seen(
+    summary: Annotated[int, typer.Argument(help="The summary's number.")],
+) -> None:
+    """Put a morning summary away."""
+    try:
+        show_overnight(orch().overnight_seen(summary))
+    except OrchestratorError as exc:
+        raise fail(exc) from None
 
 
 def name_the_command(group: typer.Typer) -> None:
