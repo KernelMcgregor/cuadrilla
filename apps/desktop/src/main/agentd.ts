@@ -44,7 +44,7 @@ const ROUTES: [Method, RegExp][] = [
   // The search's text as encodeURIComponent writes it.
   ["GET", new RegExp(`^/api/projects/${PROJECT}/chats/search\\?q=[A-Za-z0-9%._~!*'()-]+$`)],
   ["POST", new RegExp(`^/api/projects/${PROJECT}/chats$`)],
-  ["POST", new RegExp(`^/api/projects/${PROJECT}/provider$`)],
+  ["POST", new RegExp(`^/api/projects/${PROJECT}/(provider|init-git)$`)],
   ["POST", /^\/api\/settings$/],
   ["GET", new RegExp(`^/api/projects/${PROJECT}/chats/${AGENT}/record(\\?before=\\d+)?$`)],
   ["GET", new RegExp(`^/api/projects/${PROJECT}/chats/${AGENT}/(checklists|steps)$`)],

@@ -243,6 +243,53 @@ describe("Fetch, Pull and Push", () => {
   });
 });
 
+describe("Add remote", () => {
+  it("adds origin to a repository without a remote, and Push then publishes to it", async () => {
+    git(root, "init", "-q", "--bare", "-b", "main", "empty.git");
+    const lonely = join(root, "lonely");
+    git(root, "init", "-q", "-b", "main", lonely);
+    commit(lonely, "a.txt", "1\n", "a");
+
+    expect(await source.addRemote(lonely, ` ${join(root, "empty.git")} `)).toEqual({ ok: true });
+    expect(git(lonely, "remote", "get-url", "origin")).toBe(join(root, "empty.git"));
+    expect((await source.read(lonely))!.remotes).toEqual(["origin"]);
+
+    expect(await source.sync(lonely, "push")).toEqual({ ok: true });
+    expect((await source.read(lonely))!).toMatchObject({ upstream: "origin/main", ahead: 0 });
+    expect(git(join(root, "empty.git"), "log", "-1", "--format=%s", "main")).toBe("a");
+  });
+
+  it("refuses no URL, an option, a folder with a remote and a folder without Git", async () => {
+    const lonely = join(root, "lonely");
+    git(root, "init", "-q", "-b", "main", lonely);
+    expect(await source.addRemote(lonely, "  ")).toEqual({
+      ok: false,
+      error: "Give the remote's URL.",
+    });
+    for (const url of ["--mirror=fetch", "two words", "a\nb"]) {
+      expect(await source.addRemote(lonely, url)).toEqual({
+        ok: false,
+        error: "That isn't a remote URL.",
+      });
+    }
+    expect(git(lonely, "remote")).toBe("");
+
+    expect(await source.addRemote(repo, join(root, "other.git"))).toEqual({
+      ok: false,
+      error: "This folder has a remote already.",
+    });
+    expect(git(repo, "remote", "get-url", "origin")).toBe(join(root, "origin.git"));
+
+    const plain = join(root, "notes");
+    mkdirSync(plain);
+    const none = new SourceControl(async () => Promise.reject(new Error("no git")), runRemote);
+    expect(await none.addRemote(plain, join(root, "origin.git"))).toEqual({
+      ok: false,
+      error: "This folder has no Git.",
+    });
+  });
+});
+
 describe("parseStatus", () => {
   it("reads a conflict, a type change and a copy", () => {
     const text = [
