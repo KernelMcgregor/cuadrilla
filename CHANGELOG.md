@@ -12,9 +12,10 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 - The built-in workflows have steps, and three are new: `spec-build-approve` (a spec you
   approve, a build, and a separate approver whose approval, with the checks, lets it merge or
   ask you), `loop-until-green` (one step run again until the project's checks pass) and
-  `triage` (an issue's labels, size and workflow, written for you). A new chat on `default` now
-  plans in a step that you approve at a gate. A lead outside a chat runs the same files as one
-  team, as before ([workflows.md](docs/workflows.md#built-in-workflows)).
+  `triage` (an issue's labels, size and workflow, written for you). A new chat that picks
+  `default` plans in a step that you approve at a gate. A chat on Auto, and a lead outside a
+  chat, run the same files as one team, as before
+  ([workflows.md](docs/workflows.md#built-in-workflows)).
 
 - The desktop app's Workflows view opens on a library: a card for each workflow with its steps,
   where it comes from (built in, this repo or yours), how many chats used it and how many run it

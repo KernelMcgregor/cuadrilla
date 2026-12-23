@@ -726,7 +726,8 @@ steps and the end say the same thing.
 
 A lead that is no new chat's, such as the project's lead (`cuadrilla ask`), a lead the
 orchestrator starts, `cuadrilla spawn -r lead --workflow NAME` or the desktop app's **Review
-with agents**, runs no steps. Given a workflow with steps and a `lead` role, it runs the file as
+with agents**, runs no steps. Nor does a chat that names no workflow (New chat's **Auto**) in a
+project whose `.agents/config.yaml` names none: it runs the built-in `default`'s team. Given a workflow with steps and a `lead` role, it runs the file as
 one team, as a file without steps would be run, with its `roles`, `team`, `messaging`,
 `gates.questions`, `finish.commits` and `finish.curator`, and the rest taken from its steps and
 end:

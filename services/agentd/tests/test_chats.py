@@ -132,15 +132,22 @@ def team_workflow(orch: Orchestrator, project: str, name: str, **fields: Any) ->
 def test_a_chat_says_whether_its_workflow_plans(
     orch: Orchestrator, project: str, client: TestClient
 ) -> None:
-    # The app shows the chat's Plan tab by it: a plan gate plans; default's plan is a step's.
+    # The app shows the chat's Plan tab by it: a plan gate plans, and so does a chat on Auto,
+    # which runs default's team; a chat on default runs its steps, whose plan is a step's.
     team_workflow(orch, project, "careful", gates={"plan": True})
     planned = post(client, message="One", workflow="careful")["chat"]
-    alone = post(client, message="Two")["chat"]
+    alone = post(client, message="Two", workflow="default")["chat"]
+    auto = post(client, message="Three")["chat"]
 
-    assert (planned["plans"], alone["plans"]) == (True, False)
+    assert (planned["plans"], alone["plans"], auto["plans"]) == (True, False, True)
+    # So does a task's lead started with a worktree outside a chat.
+    task = orch.create_agent(project, role="lead", worktree=True)
+    assert {chat["id"]: chat["plans"] for chat in listed(client)}[task.id] is True
+    orch.store.delete_agent(task.id)
     assert {chat["id"]: chat["plans"] for chat in listed(client)} == {
         planned["id"]: True,
         alone["id"]: False,
+        auto["id"]: True,
     }
 
 
