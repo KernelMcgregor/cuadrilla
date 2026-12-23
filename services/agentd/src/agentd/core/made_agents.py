@@ -80,7 +80,8 @@ def add(store: Store, maker: Agent, agent: Agent, role: roles.Role) -> Agent:
     sqlite3.IntegrityError when its id was taken meanwhile, and ValueError when another agent took
     its place in the step (task_workflow.check_room), with nothing kept."""
     lead = task_workflow.lead_of(store, maker)
-    sub = step_team.current(store, lead.id) if lead else None
+    head = task_workflow.team_head(store, maker)
+    sub = step_team.current(store, head.id) if head else None
     assert lead is not None and sub is not None  # task_workflow.check_team let it through
     agent = replace(agent, role=roles.made_name(sub.step, agent.id))
     folder = task_workflow.task_dir(lead) / "roles"

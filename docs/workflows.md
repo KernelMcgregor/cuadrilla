@@ -515,9 +515,9 @@ endings, the project's part, and how a chat runs them. [ADR 0016](adr/0016-workf
 has the reasons and spec item 24 the short form; the field names are the schema's.
 
 A new chat runs every block and every end ([Running](#running)). A few settings load and are
-checked, but a chat refuses them when it starts, saying "which a chat cannot run yet": sub-agents
-in a parallel step, a read-only step (`read_only`) or owned paths (`owns`) in a parallel step,
-and a command or `checks_pass` in a branch. It also refuses a workflow that [could not finish](#what-a-chat-refuses).
+checked, but a chat refuses them when it starts, saying "which a chat cannot run yet": a
+read-only step (`read_only`) or owned paths (`owns`) in a parallel step, and a command or
+`checks_pass` in a branch. It also refuses a workflow that [could not finish](#what-a-chat-refuses).
 
 ### Blocks
 
@@ -780,6 +780,15 @@ long as it runs:
 - A role in `roles` is a [saved role](#roles) or one of the workflow's `roles`. It may not lead:
   such an agent would start agents that the step does not name.
 
+**In a parallel step**, the step's own agent starts them, and each step of the block keeps to its
+own `sub_agents`: `max_at_once` counts that step's agents only, and `worktrees` is about the step's
+worktree. With `shared`, the default, they work in it; with `separate`, each starts from its last
+commit, and the step's agent merges the branches it keeps into its worktree before it ends, since
+only that one joins the chat's work. The step's agent gets the tools that run agents, not those
+that ask you: it asks the chat's lead, as the other agents of a chat do. When the block joins,
+the agents the steps started are archived with the steps' agents, and a step that `wait: first`
+does not take is stopped with the agents it started.
+
 **An agent the lead makes** gets instructions that the lead writes with the `make_agent` tool,
 which only the lead of such a step has. They are kept in the chat, as a line that names the agent.
 The agent has what the lead has when it makes it, never more: its program, its tools and the rest
@@ -833,7 +842,8 @@ Each step has an agent of its own, on a branch and worktree that start from the 
 chat's worktree (before it has one, from the branch the chat started from). It is told what a
 step's lead is told, writes its `output` in the chat's task folder, gives its own result, and
 commits its work: a step that leaves changes uncommitted is asked once more, as for a missing
-output. It runs no agents of its own, so a chat refuses `sub_agents` there. Caps, the retry and Waiting on you apply to each step.
+output. It runs agents of its own only when it has `sub_agents`
+([Sub-agents](#sub-agents)). Caps, the retry and Waiting on you apply to each step.
 
 - **`all`**: once every step is done, cuadrilla merges their branches into the chat's worktree, in
   the order of the file. Before the chat has a worktree, the first step's becomes the chat's. Two

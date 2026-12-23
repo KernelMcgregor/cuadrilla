@@ -289,8 +289,9 @@ def create_agent(
     if parent and role_def.worktree and worktree is None and not share_with and not base:
         host = task_workflow.worker_host(orch.store, parent, project.path)
         share_with = host.id if host else None
-    # Without Git, a sub-agent never works in the folder itself while its task has a copy.
-    lead = task_workflow.lead_of(orch.store, parent) if parent and not project.git else None
+    # Without Git, a sub-agent never works in the folder itself while its task has a copy: the
+    # lead's, or in a parallel step the step's (task_workflow.team_head).
+    lead = task_workflow.team_head(orch.store, parent) if parent and not project.git else None
     alone = role_def.worktree if worktree is None else worktree
     if lead and lead.owns_copy and not (share_with or base or alone):
         share_with = lead.id

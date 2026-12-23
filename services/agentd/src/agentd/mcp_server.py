@@ -1017,14 +1017,28 @@ ORCHESTRATOR_TOOLS = (
 STEP_TOOL = "step_result"  # only a step's lead, while its step declares results
 MAKE_TOOL = "make_agent"  # only a step's lead, while its step lets it make agents
 PICK_TOOL = "pick_workflow"  # only the lead of a chat on Auto, until it has picked
+# What the agent of a parallel step with `sub_agents` gets besides the messaging tools: what runs
+# its own agents. It asks its lead, as any other agent of a chat does, never the owner.
+STEP_TEAM_TOOLS = (
+    "list_roles",
+    "spawn_agent",
+    "send_message",
+    "withdraw_message",
+    "list_agents",
+    "get_agent",
+    "agent_log",
+    "stop_agent",
+)
 
 
 def removed_tools(caller: str | None) -> list[str]:
     """The tools a caller does not get: the orchestrator's tools for any agent but the
     orchestrator, step_result for any but the lead of a workflow step that declares results,
     make_agent for any but the lead of one whose sub-agents may be its own, pick_workflow for
-    any but the lead of a chat on Auto that has yet to pick, and every tool but the messaging ones (and that one) for an agent that is not a lead (or that cannot be
-    found: fail closed)."""
+    any but the lead of a chat on Auto that has yet to pick, and every tool but the messaging
+    ones (and that one) for an agent that is not a lead (or that cannot be found: fail closed),
+    but those that run agents (STEP_TEAM_TOOLS) for the agent of a parallel step that may start
+    them."""
     if not caller or caller == ORCHESTRATOR_ID:
         return [STEP_TOOL, MAKE_TOOL, PICK_TOOL]
     orch = _orch()
@@ -1041,6 +1055,8 @@ def removed_tools(caller: str | None) -> list[str]:
         ]
     every = [tool.name for tool in server._tool_manager.list_tools()]
     kept = {*MESSAGING_TOOLS, *([STEP_TOOL] if orch.step_results(caller) else [])}
+    if orch.runs_step_team(caller):
+        kept |= {*STEP_TEAM_TOOLS, *([MAKE_TOOL] if orch.makes_agents(caller) else [])}
     return [name for name in every if name not in kept]  # a parallel step's agent gives results
 
 
