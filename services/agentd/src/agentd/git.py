@@ -93,18 +93,26 @@ def current_branch(repo: str | Path) -> str:
     return git(repo, "symbolic-ref", "--short", "HEAD")
 
 
-def default_branch(repo: str | Path, env: dict[str, str] | None = None) -> str:
-    """The repository's default branch: its remote's (`origin`, else its only remote), as
-    `origin/main`; with no remote, the branch checked out in `repo`. Raises GitError."""
+def remote_of(repo: str | Path, env: dict[str, str] | None = None) -> str | None:
+    """The repository's remote: `origin`, else its only one; None without a remote. Raises
+    GitError when it has several and none is `origin`."""
     found = git(repo, "remote", timeout=CHECK_TIMEOUT, env=env).split()
-    if not found:
+    if not found or "origin" in found:
+        return "origin" if found else None
+    if len(found) > 1:
+        raise GitError(f"{repo} has several remotes and none is `origin`")
+    return found[0]
+
+
+def default_branch(repo: str | Path, env: dict[str, str] | None = None) -> str:
+    """The repository's default branch: its remote's (remote_of), as `origin/main`; with no
+    remote, the branch checked out in `repo`. Raises GitError."""
+    remote = remote_of(repo, env)
+    if remote is None:
         try:
             return git(repo, "symbolic-ref", "--short", "HEAD", timeout=CHECK_TIMEOUT, env=env)
         except GitError:
             raise GitError(f"{repo} has no remote and no branch checked out") from None
-    if "origin" not in found and len(found) > 1:
-        raise GitError(f"{repo} has several remotes and none is `origin`")
-    remote = "origin" if "origin" in found else found[0]
     head = f"refs/remotes/{remote}/HEAD"
     code, out, _ = _run(repo, ("symbolic-ref", "--short", head), CHECK_TIMEOUT, env)
     if code != 0 or not out.strip():

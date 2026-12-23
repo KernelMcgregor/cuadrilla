@@ -391,6 +391,9 @@ def pause_brief(run: step_runs.WorkflowRun, step: step_runs.StepRun) -> str:
     definition = run.definition_of(step)
     if "gate" in definition:
         where = f"waits at the gate `{step.step}` for the owner's approval, which they give there"
+    elif "end" in definition:
+        action = definition["end"]["action"].replace("_", " ")
+        where = f"is at its end ({action}), which is checked and carried out without you"
     else:
         names = ", ".join(f"`{inner['id']}`" for inner in definition["parallel"]["steps"])
         where = f"runs the parallel steps {names}, each with an agent of its own"

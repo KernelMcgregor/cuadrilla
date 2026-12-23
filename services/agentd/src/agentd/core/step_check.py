@@ -8,6 +8,9 @@ The rules are checked in their order, until one fails. A command (`{command}`, a
 project's `checks` for `checks_pass`) passes when it exits with 0 within COMMAND_SECONDS; one
 that cannot run has failed. Its output goes to a file of the task folder, which the next round's
 brief names. A rule that cannot be checked has failed.
+
+For the workflow's end, the process also carries the end out once its rules pass
+(core/step_end.py), and what it did is the row's note.
 """
 
 from __future__ import annotations
@@ -23,7 +26,7 @@ from pathlib import Path
 from .. import devserver, preview, rules, step_runs
 from ..step_runs import StepRun, WorkflowRun
 from ..store import Store
-from . import lifecycle, steps
+from . import lifecycle, step_end, steps
 
 COMMAND_SECONDS = 1800.0
 
@@ -75,6 +78,18 @@ def failure(store: Store, run: WorkflowRun, step: StepRun) -> str | None:
     return None
 
 
+def end(store: Store, run: WorkflowRun, step: StepRun) -> tuple[str | None, str | None]:
+    """Check the end's rules, then carry it out: why it failed (None: it did not), and the note,
+    which says why or what it did."""
+    why = step_end.unready(store, run) or failure(store, run, step)
+    if why:
+        return why, why
+    try:
+        return None, step_end.deliver(store, run)
+    except step_end.EndError as exc:
+        return str(exc), str(exc)
+
+
 def _checks(store: Store, run: WorkflowRun) -> list[str]:
     """The project's checks, as its default branch has them. Raises RuleError."""
     lead = store.get_agent(run.chat_id)
@@ -110,8 +125,11 @@ def main(step_run: int) -> None:
     if step.status != step_runs.DONE or step.outcome is not None:
         return
     step_runs.set_work(store, step, os.getpid())
-    why = failure(store, run, step)
-    step_runs.judge(store, step, step_runs.FAILED if why else step_runs.PASSED, why)
+    if run.is_end(step):
+        why, note = end(store, run, step)
+    else:
+        why = note = failure(store, run, step)
+    step_runs.judge(store, step, step_runs.FAILED if why else step_runs.PASSED, note)
     steps.drive(store, run.chat_id, launch)
 
 

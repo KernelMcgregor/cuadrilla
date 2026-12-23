@@ -450,7 +450,13 @@ def tree(orch: Orchestrator, repo: Path, monkeypatch: pytest.MonkeyPatch) -> Pat
     path = repo.parent / "chat-tree"
     git(repo, "worktree", "add", "-q", "-b", "orch/chat", str(path), "main")
     host = Agent(
-        id="host", name="host", role="worker", provider="fake", project="demo", cwd=str(path)
+        id="host",
+        name="host",
+        role="worker",
+        provider="fake",
+        project="demo",
+        cwd=str(path),
+        branch="orch/chat",
     )
     monkeypatch.setattr(steps.step_parallel, "chat_tree", lambda store, lead: host)
     return path

@@ -151,6 +151,19 @@ Settled in #415 (the rules, #504):
   command or `checks_pass` there is refused when a chat starts: a branch has no row of its own to
   hold a process. In a folder without Git, the rules on the diff are refused when it starts.
 
+Settled in #415 (the endings, #505):
+
+- The end has a row of its own after the last step's. Its results are judged at once; its rules
+  and its action run in the process that runs a loop's commands, so a push or a test suite holds
+  nothing up and survives a restart.
+- When the end's rules or its action fail, the chat waits on you with Try the end again or Stop.
+  A host that cannot be reached waits too, so you can try again once it can.
+- `pull_request` opens the pull request with `gh` as you, and looks for an open one first. Its
+  rules wait until nothing is left uncommitted, so they are checked on what it delivers.
+  *Options weighed:* the desktop app's sign-in to the host, which a service running without the
+  app cannot reach; GitLab and other hosts come later.
+- `report` is cuadrilla's own report of the run, not an agent's, in the task folder.
+
 Settled in #414:
 
 - A step's `sub_agents` replace the workflow's `team` while the step runs, for its limit and its
