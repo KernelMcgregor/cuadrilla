@@ -585,7 +585,8 @@ decision).
   confirmation (`--yes`, `confirm`).
 - **Automatic archiving** (`archive_after_hours`, default 24) archives only idle agents whose
   work is safe, whose parent has already received their result, and in whose worktree no other
-  agent is working; never a lead or the orchestrator, and never on a git error or timeout.
+  agent is working; never a lead or the orchestrator, never an agent of a workflow's parallel
+  steps before they have ended, and never on a git error or timeout.
   There is no background process: the listings (the dashboard's polling, `cuadrilla ps`,
   `list_agents`) run the check, at most every 5 minutes across processes and for at most about
   5 seconds per pass.

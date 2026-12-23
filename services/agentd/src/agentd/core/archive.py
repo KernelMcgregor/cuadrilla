@@ -23,6 +23,7 @@ from .. import (
     notify,
     roles,
     settings,
+    step_runs,
     task_workflow,
 )
 from ..errors import ConfirmAgents, NeedsConfirmation, OrchestratorError
@@ -72,14 +73,15 @@ AUTO_ARCHIVE_BUDGET = 5.0
 
 
 def is_lead(orch: Facade, agent: Agent) -> bool:
-    """A project lead (or any role that may run sub-agents); an unreadable role counts."""
+    """A project lead (or any role that may run sub-agents). The role is read from the task's
+    roles first; one that cannot be read counts as a lead's."""
     if agent.role == LEAD_ROLE:
         return True
     if agent.role.startswith(roles.MADE):  # its role is in its task's folder
         return False
     project = orch.store.get_project(agent.project) if agent.project else None
     try:
-        return roles.load(agent.role, project.path if project else None).lead
+        return task_workflow.role_of(orch.store, agent, project.path if project else None).lead
     except Exception:
         return True
 
@@ -125,7 +127,9 @@ def _held(orch: Facade, agent: Agent, undelivered: bool) -> Callable[[Any], str 
     """A check for Store.archive, inside its transaction: why the agent must not be
     archived now, or None. An agent owning a worktree in which another agent works is
     held; with `undelivered`, also one whose parent has not received a result of it
-    yet (notify: deliverable runs; delivered by a notification or wait_for_agents)."""
+    yet (notify: deliverable runs; delivered by a notification or wait_for_agents), and
+    one that a parallel block which has not ended still needs: the chat's worktree is the
+    first one that is not archived (task_workflow.shared_worktree)."""
 
     def held(conn: Any) -> str | None:
         if agent.owns_worktree:
@@ -140,6 +144,8 @@ def _held(orch: Facade, agent: Agent, undelivered: bool) -> Callable[[Any], str 
             for kid in notify.children(conn, agent.parent_id):
                 if kid.id == agent.id and kid.deliverable:
                     return f"{agent.parent_id} has not received its result yet"
+        if undelivered and step_runs.in_open_block(conn, agent.id):
+            return "the parallel steps it belongs to have not ended"
         return None
 
     return held
@@ -190,8 +196,9 @@ def archive_safe(orch: Facade, project_name: str | None = None) -> dict[str, Any
     """Archive by hand every agent (of one project) whose work is safe and which is not
     working: no worktree of its own, or its branch merged and its worktree clean.
     Project leads and the orchestrator are left alone, and so is an agent whose parent
-    has not received its result yet or in whose worktree another agent works. Returns
-    the ids archived and, for the others that are idle, why they were kept."""
+    has not received its result yet, in whose worktree another agent works, or whose
+    parallel steps have not ended. Returns the ids archived and, for the others that are
+    idle, why they were kept."""
     if project_name:
         orch.project(project_name)
     archived, kept = [], {}
@@ -217,10 +224,10 @@ def auto_archive(orch: Facade) -> list[str]:
     """Archive every agent that is idle and safe for long enough (see `tidy`): no turn
     queued or running in it or below it (or in its worktree), last activity older than
     the project's `archive_after_hours`, its work safe (`unsaved`), its results
-    received by its parent, not a lead, not the orchestrator. The whole pass, git
-    included, ends within AUTO_ARCHIVE_BUDGET (plus git.KILL_GRACE when a git call had
-    to be killed); agents not checked by then are checked next time. Returns the ids
-    archived."""
+    received by its parent, its parallel steps ended, not a lead, not the orchestrator. The
+    whole pass, git included, ends within AUTO_ARCHIVE_BUDGET (plus git.KILL_GRACE when a
+    git call had to be killed); agents not checked by then are checked next time. Returns
+    the ids archived."""
     deadline = time.monotonic() + AUTO_ARCHIVE_BUDGET
     marks = orch.store.archived()
     activity = orch.store.last_activity()

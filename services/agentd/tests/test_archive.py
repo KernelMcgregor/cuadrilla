@@ -19,7 +19,7 @@ import pytest
 from starlette.testclient import TestClient
 from typer.testing import CliRunner
 
-from agentd import board, cli, config, git, mcp_server, notify
+from agentd import board, cli, config, git, mcp_server, notify, runner
 from agentd.core import archive as archiving
 from agentd.models import COMPACT, Agent, RunStatus, Usage
 from agentd.service import NeedsConfirmation, Orchestrator, OrchestratorError
@@ -476,6 +476,21 @@ def test_automatic_archiving_case_by_case(
     # A restored agent is not archived again at once: restoring counts as activity.
     orch.restore(no_worktree.id)
     assert orch.auto_archive() == []
+
+
+def test_an_agent_whose_role_only_its_workflow_names_is_archived(
+    orch: Orchestrator, project: str
+) -> None:
+    lead = orch.create_agent(project, role="lead", workflow="default", worktree=False)
+    runner.task_roles(orch.store, lead, orch.project(project))
+    hard = orch.create_agent(project, role="hard-worker", worktree=False, parent_id=lead.id)
+    unknown = orch.create_agent(project, worktree=False, parent_id=lead.id)
+    with orch.store.connection() as conn:  # a role that is nowhere: it may be a lead's
+        conn.execute("UPDATE agents SET role = 'gone' WHERE id = ?", (unknown.id,))
+    for agent in (lead, hard, unknown):
+        age(orch, agent.id, 48)
+
+    assert orch.auto_archive() == [hard.id]
 
 
 def test_a_git_error_means_not_safe(orch: Orchestrator, project: str, repo: Path) -> None:
