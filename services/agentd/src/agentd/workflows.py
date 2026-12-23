@@ -32,7 +32,7 @@ import yaml
 from . import config
 
 SUFFIXES = (".yaml", ".yml")
-NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+NAME = re.compile(r"^[a-z0-9][a-z0-9-]*\Z")
 LEAD = "lead"
 # Claude models from weakest to strongest; `opusplan` plans with Opus (Sonnet afterwards).
 RANKS = {"haiku": 1, "sonnet": 2, "opus": 3, "opusplan": 3, "fable": 4}
@@ -383,23 +383,35 @@ def save(folder: Path, data: dict[str, Any], text: str | None, *, replace: bool 
     if mistake is not None:
         field, message = mistake
         raise WorkflowError(f"{field}: {message}" if field else message)
+    path = place(folder, name, replace=replace)
+    write_file(path, text if text is not None else dump(data))
+    return path
+
+
+def place(folder: Path, name: str, *, replace: bool = False) -> Path:
+    """The file the workflow `name` is saved to in `folder`. Raises WorkflowError when it exists,
+    unless `replace`."""
     existing = [folder / f"{name}{suffix}" for suffix in SUFFIXES]
     path = next((each for each in existing if each.is_file()), existing[0])
     if path.exists() and not replace:
         raise WorkflowError(f"a workflow '{name}' is already in {folder}; choose another name")
-    folder.mkdir(parents=True, exist_ok=True)
-    fd, temp = tempfile.mkstemp(dir=folder, prefix=f".{name}.", suffix=".tmp")
+    return path
+
+
+def write_file(path: Path, text: str) -> None:
+    """Write a file of the repo's or the user's `.agents/`, whole or not at all."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.stem}.", suffix=".tmp")
     try:
         # mkstemp makes the file private; a workflow is a plain file like the repo's others.
         # (Not the umask's mode: reading the umask changes it for every thread meanwhile.)
         os.fchmod(fd, 0o644)
         with os.fdopen(fd, "w", encoding="utf-8") as out:
-            out.write(text if text is not None else dump(data))
+            out.write(text)
         os.replace(temp, path)
     except BaseException:
         Path(temp).unlink(missing_ok=True)
         raise
-    return path
 
 
 class _Invalid(Exception):

@@ -506,6 +506,8 @@ See [configuration.md](configuration.md).
 ```sh
 cuadrilla workflow list [-p PROJECT]
 cuadrilla workflow show NAME [-p PROJECT]
+cuadrilla workflow copy NAME [-p PROJECT] [--to PROJECT] [--as NEW] [--replace]
+cuadrilla workflow import FILE [--to PROJECT] [--as NEW] [--replace]
 ```
 
 - `workflow list` lists the workflows the lookup finds, one line each: name, where it came
@@ -513,6 +515,10 @@ cuadrilla workflow show NAME [-p PROJECT]
   listed below as `broken:` with the reason.
 - `workflow show` resolves one workflow and validates it, then prints its roles and settings,
   or fails with the file, the field and what is wrong.
+- `workflow copy` copies a workflow and the role files it names to the project `--to`, or to
+  your `~/.agents/`; `workflow import` takes a workflow file, an Archon workflow or a Claude Code
+  subagent (`.md`, saved as a role). Both say what did not carry over
+  ([workflows.md](workflows.md#copying-and-importing)).
 - `-p` looks in the project's `.agents/workflows/` first. The format, the lookup and the
   checks: [workflows.md](workflows.md).
 

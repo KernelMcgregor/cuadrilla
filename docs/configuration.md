@@ -648,8 +648,9 @@ out, not widened:
 A subagent named like a packaged role, such as `reviewer`, takes its place in that project,
 workflows included. One named `lead` or `orchestrator` does not: those must be able to run agents,
 which this format cannot say. Your own `~/.claude/agents/` is not read, as agents leave out your
-user-level Claude Code setup by default ([Loadout](#loadout)); copy a file to `~/.agents/roles/`
-to use it everywhere.
+user-level Claude Code setup by default ([Loadout](#loadout)); to use one
+everywhere, import it as a role of yours: `cuadrilla workflow import FILE`
+([workflows.md](workflows.md#copying-and-importing)).
 
 ### Vendored agents
 
