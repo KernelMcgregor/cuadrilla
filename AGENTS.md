@@ -87,8 +87,9 @@ Owners working alone may still run `pnpm lint` and `pnpm test` from the root.
   `store.py`'s `SCHEMA`, and columns through the `*_ADDED` lists that `Store` adds with
   `ALTER TABLE … ADD COLUMN`. Older databases and older code must keep working
   (`tests/test_store.py`).
-- A change users notice adds a line under `## [Unreleased]` in `CHANGELOG.md` (the versioning
-  rule: `docs/releasing.md#the-version`).
+- A change users notice adds a change note, `changes/<issue>-<slug>.md`, and leaves
+  `CHANGELOG.md` alone, so that pull requests never conflict there (`changes/README.md`; the
+  release folds the notes in; the versioning rule: `docs/releasing.md#the-version`).
 - `tests/test_architecture.py` enforces the layer rule. Its list of exceptions may only
   shrink.
 - Texts that tell someone to run the command name it through `config.CLI_NAME`: `CLI` in

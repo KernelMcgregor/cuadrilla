@@ -13,7 +13,7 @@ Check, in order:
 3. Does behaviour match `docs/spec.md`? If the spec should change, is it updated in the same change, with an ADR in `docs/adr/`?
 4. Are there tests for the new behaviour, and do they pass? In `services/agentd/`, run only the test files the diff touches or covers, with two workers (`uv run pytest -n 2 tests/test_<area>.py …`), plus `uv run ruff check`, `uv run ruff format --check` and `node --check` on `src/agentd/web/static/*.js`. Never the whole suite or `-n auto`: several agents share the machine, and CI runs everything on every push.
 5. Is the branch right (`docs/branching.md`): issue branch into `next` (a small fix may go into `main`), `next` into `main`?
-6. Does a change users notice add a line under `## [Unreleased]` in `CHANGELOG.md`?
+6. Does a change users notice add a change note, `changes/<issue>-<slug>.md` (`changes/README.md`), and leave `CHANGELOG.md` alone? A new line in `CHANGELOG.md` itself is a should-fix: move it to a note.
 7. Is the change small and focused?
 
 Report findings as a short list: severity (blocker / should fix / nit), file and line, and the fix. Say "no blockers" explicitly if there are none.

@@ -12,4 +12,4 @@ In `services/agentd/` (AGENTS.md "Checks"):
 - [ ] `uv run pytest -n 2` on the test files of what changed; CI green on the latest commit
 - [ ] `uv run ruff check` and `uv run ruff format --check`
 - [ ] `spec-reviewer` run, blockers fixed
-- [ ] `CHANGELOG.md` updated if users notice the change
+- [ ] A change note in `changes/` if users notice the change (not `CHANGELOG.md`)
