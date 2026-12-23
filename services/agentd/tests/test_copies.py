@@ -433,6 +433,8 @@ def test_a_chat_works_on_a_copy_and_its_changes_are_reviewed_undone_and_applied(
         ("new.txt", "A"),
     ]
     assert "+two" in client.get(f"{code}/patch?path=a.txt").json()["patch"]
+    commits = client.get(f"{code}/commits").json()
+    assert (commits["commits"], commits["branch"], commits["upstream"]) == ([], None, None)
     url = f"/chats/{lead}"
     taken = client.get(f"/api/projects/sales{url}/snapshots").json()["snapshots"]
     edited = next(each for each in taken if each["files"] == ["a.txt"])

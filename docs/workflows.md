@@ -516,8 +516,8 @@ has the reasons and spec item 24 the short form; the field names are the schema'
 
 A new chat runs every block and every end ([Running](#running)). A few settings load and are
 checked, but a chat refuses them when it starts, saying "which a chat cannot run yet": sub-agents
-in a parallel step, a read-only step (`read_only`) or owned paths (`owns`) on a step, and a command
-or `checks_pass` in a branch. It also refuses a workflow that [could not finish](#what-a-chat-refuses).
+in a parallel step, a read-only step (`read_only`), owned paths (`owns`) in a parallel step,
+and a command or `checks_pass` in a branch. It also refuses a workflow that [could not finish](#what-a-chat-refuses).
 
 ### Blocks
 
@@ -567,12 +567,28 @@ gets, never read from its text.
   for one that does not, the turn and time caps are what hold.
 - **Read-only** limits the agent's tools, and cuadrilla also checks after the step that the
   worktree did not change. If it did, the step has failed.
+- **Owned paths** limit what the step's agent and the agents it starts may change
+  ([below](#owned-paths-on-a-step)).
 - **Parallel** steps that write each get a worktree. With the first that passes, the others stop
   and its work becomes the chat's; the rule is checked in each step's own worktree. With `all`,
   their branches are merged ([Parallel steps](#parallel-steps)). Only agent steps go inside, and
   a loop or a branch goes to the whole block, never into it.
 - **The message bus stays on** between the agents of a step and between parallel steps, with the
   file's `messaging` settings.
+
+### Owned paths on a step
+
+`owns` lists the only paths, relative to the worktree, that the step's agent may change, as an
+agent's [owned paths](configuration.md#owned-paths) do. A step without `owns` takes its role's
+`owns`, if the role has one, and a step's `owns` must lie inside its role's. They hold while the
+step runs: the next step sets its own or none, and after the run's end the chat goes on with
+none. The agents the step's agent starts may only narrow them, and take them when neither the
+start nor the role names any.
+
+Owned paths need a program that enforces them, Claude: a step that names another `program`
+is refused when the chat starts, and a step on a chat whose program cannot enforce them waits
+on you with Retry and Stop. As with any owned paths, commands run through Bash are not
+checked. A parallel step cannot have `owns` yet.
 
 ### Rules
 

@@ -789,6 +789,107 @@ def test_a_base_is_never_read_as_an_option(
     )
 
 
+# -- the branch's commits -----------------------------------------------------------------------
+
+
+def test_the_branchs_commits_are_listed_newest_first_with_their_files(
+    orch: Orchestrator, agent_id: str, tree: Path, repo: Path
+) -> None:
+    (repo / "later.txt").write_text("on main\n")
+    commit_all(repo, "later on main")
+    (tree / "a.txt").write_text("a\n")
+    (tree / "with space ü.txt").write_text("b\n")
+    commit_all(tree, "first: two files")
+    run_git(tree, "commit", "-q", "--allow-empty", "-m", "nothing changed")
+    (tree / "a.txt").write_text("a, again\n")
+    commit_all(tree, "second")
+    (tree / "uncommitted.txt").write_text("not a commit\n")
+
+    answer = orch.code_commits(agent_id)
+
+    assert [(c["subject"], c["files"]) for c in answer["commits"]] == [
+        ("second", ["a.txt"]),
+        ("nothing changed", []),
+        ("first: two files", ["a.txt", "with space ü.txt"]),
+    ]
+    first = answer["commits"][0]
+    assert first["sha"] == run_git(tree, "rev-parse", "HEAD").strip()
+    assert first["author"] == ID["name"] and first["date"].startswith("20")
+    assert (answer["total"], answer["truncated"], answer["base"]) == (3, False, "main")
+    # No remote: nothing to push to, so nothing is said to be pushed.
+    branch = orch.agent(agent_id).branch
+    assert (answer["branch"], answer["upstream"], answer["unpushed"]) == (branch, None, None)
+
+
+def test_a_branch_is_pushed_when_its_remote_branch_has_head(
+    orch: Orchestrator, agent_id: str, tree: Path, repo: Path, tmp_path: Path
+) -> None:
+    remote = tmp_path / "remote.git"
+    run_git(tmp_path, "init", "-q", "--bare", str(remote))
+    run_git(repo, "remote", "add", "origin", str(remote))
+    branch = orch.agent(agent_id).branch
+    (tree / "a.txt").write_text("a\n")
+    commit_all(tree)
+    assert orch.code_commits(agent_id)["upstream"] is None
+
+    run_git(tree, "push", "-q", "origin", f"HEAD:refs/heads/{branch}")
+    pushed = orch.code_commits(agent_id)
+    assert (pushed["upstream"], pushed["unpushed"]) == (f"origin/{branch}", 0)
+
+    (tree / "b.txt").write_text("b\n")
+    commit_all(tree)
+    run_git(tree, "commit", "-q", "--allow-empty", "-m", "two ahead")
+    assert orch.code_commits(agent_id)["unpushed"] == 2
+
+
+def test_an_upstream_set_on_the_branch_is_the_one_compared_with(
+    orch: Orchestrator, agent_id: str, tree: Path, repo: Path, tmp_path: Path
+) -> None:
+    remote = tmp_path / "fork.git"
+    run_git(tmp_path, "init", "-q", "--bare", str(remote))
+    run_git(repo, "remote", "add", "fork", str(remote))
+    (tree / "a.txt").write_text("a\n")
+    commit_all(tree)
+    run_git(tree, "push", "-q", "-u", "fork", "HEAD:refs/heads/elsewhere")
+
+    answer = orch.code_commits(agent_id)
+
+    assert (answer["upstream"], answer["unpushed"]) == ("fork/elsewhere", 0)
+
+
+def test_a_long_history_is_cut_and_says_so(
+    orch: Orchestrator, agent_id: str, tree: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(code_view, "MAX_COMMITS", 2)
+    for n in range(3):
+        run_git(tree, "commit", "-q", "--allow-empty", "-m", f"commit {n}")
+
+    answer = orch.code_commits(agent_id)
+
+    assert [c["subject"] for c in answer["commits"]] == ["commit 2", "commit 1"]
+    assert (answer["total"], answer["truncated"], answer["max_commits"]) == (3, True, 2)
+
+
+def test_a_listing_cut_by_bytes_leaves_out_the_commit_it_cut(tree: Path) -> None:
+    for n in range(3):
+        (tree / f"{n}.txt").write_text(f"{n}\n")
+        commit_all(tree, f"commit {n}")
+    env = git.view_env(tree)
+    since = run_git(tree, "rev-parse", "main").strip()
+    whole, cut = git.branch_commits(tree, since, env, 10)
+    assert not cut and len(whole) == 3
+
+    def size(c: git.Commit) -> int:
+        head = f"\x1e{c.sha}\x1f{c.author}\x1f{c.date}\x1f{c.subject}\0\n"
+        return len(head.encode()) + sum(len(p.encode()) + 1 for p in c.paths)
+
+    # Cut inside the third commit's header: the second may miss paths, so only the first.
+    part, cut = git.branch_commits(tree, since, env, 10, cap=size(whole[0]) + size(whole[1]) + 9)
+
+    assert cut and [c.subject for c in part] == ["commit 2"]
+    assert part[0].paths == ["2.txt"]
+
+
 # -- the routes --------------------------------------------------------------------------------
 
 
@@ -838,7 +939,7 @@ def test_unknown_agents_and_missing_worktrees_are_client_errors(
 ) -> None:
     assert client.get("/api/agents/nobody-1234/code/tree").status_code == 400
     shutil.rmtree(tree)
-    for what in ("changes", "tree", "file?path=a", "patch?path=a"):
+    for what in ("changes", "commits", "tree", "file?path=a", "patch?path=a"):
         response = client.get(f"/api/agents/{agent_id}/code/{what}")
         assert response.status_code == 400 and "error" in response.json()
 
@@ -857,7 +958,7 @@ def test_a_file_vanishing_mid_request_is_a_client_error(
     assert response.status_code == 400 and "does not exist" in response.json()["error"]
 
 
-@pytest.mark.parametrize("what", ["changes", "patch", "tree", "file"])
+@pytest.mark.parametrize("what", ["changes", "patch", "commits", "tree", "file"])
 def test_the_routes_take_only_get(client: TestClient, agent_id: str, what: str) -> None:
     url = f"/api/agents/{agent_id}/code/{what}"
     headers = {"origin": "http://localhost"}
@@ -866,7 +967,7 @@ def test_the_routes_take_only_get(client: TestClient, agent_id: str, what: str) 
         assert response.status_code == 405, method
 
 
-@pytest.mark.parametrize("what", ["changes", "tree", "file?path=a.txt"])
+@pytest.mark.parametrize("what", ["changes", "commits", "tree", "file?path=a.txt"])
 def test_other_sites_are_refused(client: TestClient, agent_id: str, tree: Path, what: str) -> None:
     """The dashboard's Host check (DNS rebinding), and for these routes also an Origin or a
     Sec-Fetch-Site of another site, even on GET."""
@@ -889,7 +990,7 @@ def test_the_existing_requests_compute_nothing_of_the_code_view(
     def refuse(*args: object) -> None:
         raise AssertionError("the code view was computed")
 
-    for name in ("code_changes", "code_patch", "code_tree", "code_file"):
+    for name in ("code_changes", "code_patch", "code_commits", "code_tree", "code_file"):
         monkeypatch.setattr(Orchestrator, name, refuse)
     assert client.get("/api/state").status_code == 200
     assert client.get(f"/api/agents/{agent_id}/events").status_code == 200
