@@ -623,13 +623,20 @@ sidebar, with the [Graph panel](#the-graph-panel) beside it.
   and to pull (↓), with **Fetch**, **Pull** and **Push**. A branch that isn't on a remote yet
   has **Publish** in place of Push, which pushes it to `origin` (or the folder's only remote) and
   tracks it. While one runs, all three wait; then the view says it is done, or git's own reason
-  why not.
+  why not. A repository with no remote has a **Remote URL** field: **Add remote** runs
+  `git remote add origin <url>`, and Push then reads Publish.
 - **Changes:** the files not yet committed, each with a letter: M modified, A added, D deleted,
   R renamed, C copied, U untracked, ! in conflict; and whether some of it is staged.
 - **To push** and **To pull:** the commits on each side, the newest first, up to 50 each.
 - **Chats:** each chat's branch with the chat's state; a click opens the chat.
 - **Pull requests:** the open ones with their checks, drafts marked, and the review threads still
   open as comments waiting for you. A chat's pull request opens that chat's Pull request tab.
+
+In a folder without Git the view is one screen with **Initialize Git**
+(`src/renderer/source/NoGit.tsx`). It asks the service (`POST /api/projects/<name>/init-git`)
+to make the folder a repository with its files committed, and each chat's copy a worktree on a
+branch of its own; the service says why not while a chat's turn runs. The project then has Git,
+and the view shows it.
 
 Fetch is `git fetch --prune`. Pull is `git pull --ff-only`: when your branch and the remote's have
 both moved on, it stops and says so, since a merge or a rebase is yours to choose. Push is

@@ -30,6 +30,7 @@ import { previewShown } from "../preview/shown";
 import { usePreviewTabs } from "../preview/usePreviewTabs";
 import { selectAgent, useSelectedAgent } from "../session/selection";
 import { SECTION_TITLES, SettingsDialog, type SectionTitle } from "../settings/SettingsDialog";
+import { NoGit, withoutGit } from "../source/NoGit";
 import type { LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { useTeam } from "../team/team";
@@ -311,10 +312,6 @@ export function tabsThatApply(
   return TAB_IDS.filter((id) => applies[id] ?? true);
 }
 
-/** A folder without Git has no branches and no pull requests (ADR 0015). */
-const withoutGit = (state: LiveState | null) =>
-  state?.projects.some((project) => project.git === false) ?? false;
-
 /** The Chats view: the chats in the sidebar, and the tabs. */
 function Chats({
   folder,
@@ -427,6 +424,7 @@ function Tools({
     setKept([...kept, view]);
   }
   const ids = Object.keys(TOOLS) as ToolId[];
+  const noGit = withoutGit(state);
 
   return ids
     .filter((id) => id === view || kept.includes(id))
@@ -434,8 +432,8 @@ function Tools({
       <main key={id} className="main" aria-labelledby={`view-${id}`} hidden={id !== view}>
         <h2 id={`view-${id}`}>{VIEWS[id].title}</h2>
         <div className="view-body">
-          {id === "source" && withoutGit(state) ? (
-            <p className="placeholder">This folder has no Git, so it has no branches to show.</p>
+          {id === "source" && noGit !== null ? (
+            <NoGit project={noGit.name} />
           ) : (
             TOOLS[id](opened, actions)
           )}

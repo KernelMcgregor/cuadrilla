@@ -1,7 +1,7 @@
 // The Source control view's data and its three actions, as in VS Code (ADR 0013): the window's
 // folder's branch, its uncommitted changes, the commits to push and to pull, and Fetch, Pull and
-// Push. Always the window's own folder, never a path from the renderer. `git` is injected, so the
-// tests run it against a local bare remote.
+// Push, and Add remote for a folder without one. Always the window's own folder, never a path from
+// the renderer. `git` is injected, so the tests run it against a local bare remote.
 
 import type { GitRunner } from "./git";
 
@@ -193,7 +193,7 @@ export function gitReason(stderr: string): string {
   return (telling.length > 0 ? telling : lines.slice(-1)).slice(0, 3).join("\n");
 }
 
-/** Runs Fetch, Pull and Push on a folder, one at a time per folder. */
+/** Runs Fetch, Pull, Push and Add remote on a folder, one at a time per folder. */
 export class SourceControl {
   private readonly busy = new Set<string>();
 
@@ -207,14 +207,38 @@ export class SourceControl {
     return readSource(this.run, folder);
   }
 
-  async sync(folder: string, action: SyncAction): Promise<SyncResult> {
+  sync(folder: string, action: SyncAction): Promise<SyncResult> {
+    return this.alone(folder, async () => {
+      const args = await this.argsFor(folder, action);
+      if (typeof args === "string") return args;
+      await this.remote(args, folder);
+      return null;
+    });
+  }
+
+  /** Makes `url` the origin of a folder that has no remote yet, for its first Push. */
+  addRemote(folder: string, url: string): Promise<SyncResult> {
+    const trimmed = url.trim();
+    if (trimmed === "") return Promise.resolve({ ok: false, error: "Give the remote's URL." });
+    // Not an option for git, and one word.
+    if (trimmed.startsWith("-") || /\s/.test(trimmed))
+      return Promise.resolve({ ok: false, error: "That isn't a remote URL." });
+    return this.alone(folder, async () => {
+      const source = await this.read(folder);
+      if (source === null) return "This folder has no Git.";
+      if (source.remotes.length > 0) return "This folder has a remote already.";
+      await this.run(["remote", "add", "origin", trimmed], folder);
+      return null;
+    });
+  }
+
+  /** Runs `work` unless another runs in the folder: what it refused, or null when it ran. */
+  private async alone(folder: string, work: () => Promise<string | null>): Promise<SyncResult> {
     if (this.busy.has(folder)) return { ok: false, error: "Git is still busy with this folder." };
     this.busy.add(folder);
     try {
-      const args = await this.argsFor(folder, action);
-      if (typeof args === "string") return { ok: false, error: args };
-      await this.remote(args, folder);
-      return { ok: true };
+      const refused = await work();
+      return refused === null ? { ok: true } : { ok: false, error: refused };
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
     } finally {

@@ -172,6 +172,8 @@ const api = {
     source: (): Promise<SourceState | null> => ipcRenderer.invoke("git:source"),
     /** Fetch, Pull or Push the window's folder; a failure says why, in git's words. */
     sync: (action: SyncAction): Promise<SyncResult> => ipcRenderer.invoke("git:sync", action),
+    /** Make `url` the origin of the window's folder, which has no remote yet. */
+    addRemote: (url: string): Promise<SyncResult> => ipcRenderer.invoke("git:addRemote", url),
     /** The project's open pull requests, or why they can't be read (no remote, no sign-in). */
     pulls: (project: string): Promise<PullsResult> => ipcRenderer.invoke("git:pulls", project),
     /** The project's open pull requests that wait for the user's review, or why not. */
