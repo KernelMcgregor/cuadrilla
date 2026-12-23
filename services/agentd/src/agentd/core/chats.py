@@ -238,8 +238,9 @@ def chat_list(
     state, marked_done, snoozed_until, archived, lead: {id, provider, status}, workflow, plans,
     branch, worktree, worktree_agent, copy, agents, ports, servers, created_at, last_activity}.
     `id` is the lead's. `state`: see the module; a plan review counts as a question.
-    `marked_done`: {at, how} once the owner (`manual`) or the idle rule (`auto`) marked it done, also while its
-    agents still finish, else null. `lead.status` tells how the lead's last turn ended.
+    `marked_done`: {at, how} once the owner (`manual`) or the idle rule (`auto`) marked it
+    done, also while its agents still finish, else null. `lead.status` tells how the lead's
+    last turn ended.
     `plans`: its workflow has a plan gate. `branch`, `worktree` and `worktree_agent` (whose it is,
     maybe archived) are null while the chat has none; `copy` (folders.view), in a folder without
     Git, is what `worktree` is then. `ports`
