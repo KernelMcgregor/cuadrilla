@@ -346,13 +346,12 @@ and the end's conditions to the YAML view until the visual editor (#418).
 
 ## Workflows with steps
 
-**Agent steps, their sub-agents, gates, loops, parallel steps, branches and rules run; the rest
-is still being built.** A
+**Agent steps, their sub-agents, gates, loops, parallel steps, branches, rules and every end but
+`merge` run; the rest is still being built.** A
 file with `steps` loads, is checked as below and is listed and shown by `cuadrilla workflow`. A
 new chat runs it ([Running](#running)). A chat refuses, when it starts, a workflow with
 sub-agents in a parallel step, a read-only step or owned paths, a command or `checks_pass` in a
-branch, or an end other than `none` or with conditions ("which a chat cannot run yet"); the M9
-issues build them.
+branch, or an end that merges ("which a chat cannot run yet"); the M9 issues build them.
 It also refuses one that [could not finish](#what-a-chat-refuses). The rest of this section is the design they build
 ([ADR 0016](adr/0016-workflows-with-steps.md) has the reasons, spec item 24 the short form); the
 field names in it are the schema's.
@@ -482,9 +481,22 @@ ask for it, as in `{step: approve, result: approved}`.
 
 ### Endings
 
-After any ending the chat is In review. The end's rules are checked on the commit it would
-deliver, and again if the base branch moves before a merge. If one fails, the chat is Waiting on
-you with the reason (`otherwise: ask`, the only choice for now).
+After any ending the chat is In review, and the chat says what the end did. The end's rules are
+checked on the commit it would deliver, and again if the base branch moves before a merge. If one
+fails, the chat is Waiting on you with the reason (`otherwise: ask`, the only choice for now):
+**Try the end again** once you or the lead have fixed it, or **Stop the workflow**. The end's
+rules and its action run in a process of their own, as a loop's do, while the chat shows Working.
+
+- **`none`** ends the run. Without conditions it ends at once.
+- **`report`** writes the run's report to `report.md` in the task folder: the task, each step
+  that ran and what it gave, the end's conditions, and the lines changed against the base.
+- **`pull_request`** needs every change committed first: a file left uncommitted in the chat's
+  worktree waits on you before the rules run. It then pushes the chat's branch to the remote
+  (`origin`, else the only one) and opens a pull request into the base branch with the GitHub CLI
+  (`gh`), signed in as you, with the report as its description. It looks for an open pull request
+  of the branch first, so an end that runs again pushes to it and opens no second one. A push or
+  a `gh` that fails, or no `gh` installed, waits on you with the reason. A branch with no commit
+  of its own opens nothing.
 
 Merging also needs the project's permission, which is off by default, and never goes into a
 protected branch. If either stands in the way, the chat waits on you and says which. With no
@@ -666,7 +678,9 @@ When it starts, so that no run stops half-way:
   need the chat to have one worktree;
 - parallel steps, or rules on the diff, in a folder without Git, which has nothing to join them
   with or to compare;
-- `fresh_context: false` in a loop with parallel steps, whose agents are new in each round.
+- `fresh_context: false` in a loop with parallel steps, whose agents are new in each round;
+- an end with rules, or one that opens a pull request, without `team: {worktrees: shared}`: it
+  delivers the chat's one worktree.
 
 ### Files without steps
 

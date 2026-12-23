@@ -36,7 +36,11 @@ A rule (rules.py) is checked by cuadrilla: in a loop or a parallel block by the 
 the commands, and the rules on the diff in a branch as the run goes past it (`next_position`).
 They read the chat's worktree; before it has one, nothing has changed.
 
-What #415 (endings) and #470 (read-only steps, owned paths) bring is refused when a chat starts
+The end (`_drive_end`), when it does more than finish or has conditions, has a row of its own
+after the last step's. Its results are judged at once; its rules and its action run in the check
+process (core/step_end.py). When either fails, the chat waits on you: Try the end again, or Stop.
+
+What #506 (merging) and #470 (read-only steps, owned paths) bring is refused when a chat starts
 (`unsupported`), never met half-way through a run.
 """
 
@@ -63,6 +67,7 @@ RETRY, STOP = "Retry the step", "Stop the workflow"
 APPROVE, SEND_BACK = "Approve", "Send back"  # a gate's; a comment follows Send back on a new line
 MORE, GO_ON = "Run one more round", "Go on anyway"  # a loop's, its rounds used up
 JOIN = "Join again"  # a parallel block's, its work not joined
+TRY_END = "Try the end again"  # the end's, when its rules or its action failed
 QUESTION_CHARS = 480  # of what a step asks the owner (decisions.QUESTION_CHARS is the most)
 NOTE_CHARS = 200  # of the owner's comment, in the chat
 
@@ -126,11 +131,20 @@ def unsupported(workflow: workflows.Workflow, with_git: bool = True) -> str | No
                     f" steps ({where}), whose agents are new in each round: leave fresh_context out"
                 )
     end = workflow.end
-    if end.get("action") != "none":
-        what = f"an end that does more than finish (action: {end.get('action')})"
-        return _not_yet(workflow, what)
-    if "when" in end:
-        return _not_yet(workflow, "conditions on its end")
+    if end.get("action") == "merge":
+        return _not_yet(workflow, "an end that merges (action: merge)")
+    found = [rules.kind(condition) for condition in _all(end.get("when", []))]
+    if (any(found) or end.get("action") == "pull_request") and not shared:
+        what = "it opens a pull request of" if not any(found) else "its rules are checked in"
+        return (
+            f"the workflow '{workflow.name}' needs `team: {{worktrees: shared}}` for its end:"
+            f" {what} the chat's one worktree"
+        )
+    if not with_git and any(rule in rules.DIFF for rule in found):
+        return (
+            f"the workflow '{workflow.name}' has rules on the diff on its end, which need Git,"
+            " and this folder has none"
+        )
     return None
 
 
@@ -299,6 +313,12 @@ def drive(store: Store, chat_id: str, launch: Launch, sweep: bool = False) -> No
     step = step_runs.current(store, run.id)
     if step is None:
         return
+    if run.is_end(step):
+        if step.status == step_runs.WAITING and sweep:
+            _take_up(store, run, step, lead, launch)
+            step = _again(store, step)
+        _drive_end(store, run, step, lead, sweep)
+        return
     if step.status == step_runs.DONE:
         if not sweep or _older(step.ended_at, GRACE_SECONDS):
             _advance(store, run, step, lead, launch)
@@ -427,10 +447,43 @@ def _advance(store: Store, run: WorkflowRun, step: StepRun, lead: Agent, launch:
         return
     rows = step_runs.steps_of(store, run.id)
     position = next_position(run, step.position, rows, Changes(store, run))
-    if position is None:
+    if position is not None:
+        _enter(store, run, step, position, lead, launch)
+    elif run.end["action"] == "none" and "when" not in run.end:
         step_runs.end_run(store, run, step_runs.DONE)
+    elif step_runs.add_step(store, run, step, len(run.steps)):
+        following = step_runs.current(store, run.id)
+        assert following is not None
+        _drive_end(store, run, following, lead, False)
+
+
+def _drive_end(store: Store, run: WorkflowRun, row: StepRun, lead: Agent, sweep: bool) -> None:
+    """Move the end on: judge its results, start the process that checks its rules and carries
+    it out, put the chat in Waiting on you when that failed, or end the run with what it did."""
+    if row.status == step_runs.RUNNING:
+        if sweep and not _older(row.started_at, GRACE_SECONDS):
+            return
+        if not step_runs.finish(store, row):
+            return
+        row = _again(store, row)
+    if row.status != step_runs.DONE:
+        return  # it waits on the owner
+    if row.outcome is None:
+        when = run.end.get("when", [])
+        if why := _unmet(when, step_runs.steps_of(store, run.id)):
+            step_runs.judge(store, row, step_runs.FAILED, why)
+        else:
+            if sweep and not _older(row.ended_at, GRACE_SECONDS):
+                return
+            _start_check(store, row)
+            return
+        row = _again(store, row)
+    if row.outcome == step_runs.FAILED:
+        why = f"The end of the workflow `{run.workflow}` did not happen: {row.note}"
+        _wait(store, row, lead, why, [TRY_END, STOP], "Try the end again, or stop the workflow?")
         return
-    _enter(store, run, step, position, lead, launch)
+    if step_runs.end_run(store, run, step_runs.DONE) and row.note:
+        _note(store, run, row.note)
 
 
 def _enter(
@@ -525,6 +578,8 @@ def _last_answer(store: Store, step: StepRun, lead: Agent) -> str | None:
 def condition_of(run: WorkflowRun, step: StepRun) -> Any:
     """What the done step is judged by: its loop's `until`, or, inside a block that takes the
     first to pass, the block's."""
+    if run.is_end(step):
+        return run.end.get("when", [])
     if step.block is not None:
         return run.steps[step.position]["parallel"]["until"]
     return run.definition_of(step)["loop"]["until"]
@@ -1093,6 +1148,7 @@ def prepare(
 
     def move() -> None:
         where = f"Gate `{step.step}`" if "gate" in definition else f"Step `{step.step}`"
+        where = "The end" if run.is_end(step) else where
         said = f": {fit_line(comment, NOTE_CHARS)}" if comment else ""
         if chosen == RETRY:
             for row in step_runs.inside(store, step):
@@ -1103,6 +1159,8 @@ def prepare(
                 step_runs.anew(conn, step)
             elif chosen == JOIN:
                 step_runs.go_on(conn, step)
+            elif chosen == TRY_END:
+                step_runs.recheck(conn, step)
             else:
                 outcome = {
                     APPROVE: step_runs.APPROVED,

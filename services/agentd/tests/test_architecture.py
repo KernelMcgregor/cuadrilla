@@ -62,6 +62,7 @@ LAYERS = {
     "launch": "domain",  # a worktree's .claude/launch.json: its dev servers
     "store": "infra",
     "git": "infra",
+    "hosts": "infra",  # the repository's host: pushes and pull requests through `gh`
     "copies": "infra",  # copies of folders without Git, and their snapshots
     "providers": "infra",
     "keep_awake": "infra",

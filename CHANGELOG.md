@@ -9,6 +9,11 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
+- A workflow's end can write a report of the run or open a pull request: cuadrilla checks the
+  end's rules, pushes the chat's branch and opens the pull request into the base branch with
+  `gh`, once, and the chat is In review. When a rule or the push fails, the chat waits on you to
+  try the end again or stop ([workflows.md](docs/workflows.md#endings)).
+
 - cuadrilla checks a workflow's rules itself: `checks_pass` runs the checks your project's
   `.agents/config.yaml` names on its default branch, `max_changed_lines` counts the lines changed
   against the base branch, `allowed_paths` takes globs such as `src/**`, and

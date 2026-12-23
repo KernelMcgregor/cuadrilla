@@ -10,7 +10,8 @@ KIND, which Retry or Stop answers.
 A gate and a parallel block have a row as a step does, and each step inside a block has one too,
 with the block's id in `block` and the agent that runs it in `agent_id`: "the run's step" below
 means a row without a `block`. A step that runs again (a loop's next round, a gate's Send back)
-gets a new row, whose `back_from` is the place of what sent the run back.
+gets a new row, whose `back_from` is the place of what sent the run back. The end has a row too,
+at the place after the last step, with the id `end` (workflows.END).
 """
 
 from __future__ import annotations
@@ -56,11 +57,16 @@ class WorkflowRun:
         return self.definition["end"]
 
     def definition_of(self, row: StepRun) -> dict[str, Any]:
-        """The step of the workflow the row is a run of."""
+        """The step of the workflow the row is a run of; for the end's row, `{id, end}`."""
+        if self.is_end(row):
+            return {"id": workflows.END, "end": self.end}
         step = self.steps[row.position]
         if row.block is None:
             return step
         return next(inner for inner in step["parallel"]["steps"] if inner["id"] == row.step)
+
+    def is_end(self, row: StepRun) -> bool:
+        return row.position == len(self.steps)
 
     def place(self, row: StepRun) -> str:
         """Where the row's step is among those that do work: `2 of 3`."""
@@ -417,7 +423,8 @@ def add_step(
         ).fetchone()[0]
         if latest_id != after.id:
             return False
-        _add_step(conn, run.id, run.steps[position]["id"], position, back_from)
+        step_id = workflows.END if position == len(run.steps) else run.steps[position]["id"]
+        _add_step(conn, run.id, step_id, position, back_from)
     return True
 
 
@@ -564,6 +571,16 @@ def anew(conn: sqlite3.Connection, block: StepRun) -> None:
     )
     if cursor.rowcount == 1:
         _add_step(conn, block.workflow_run, block.step, block.position)
+
+
+def recheck(conn: sqlite3.Connection, step: StepRun) -> None:
+    """On `conn`: the waiting end is judged again from its start (the owner answered that it may
+    be tried again)."""
+    conn.execute(
+        "UPDATE step_runs SET status = ?, outcome = NULL, note = NULL, decision = NULL,"
+        " why = NULL, check_pid = NULL WHERE id = ? AND status = ?",
+        (DONE, step.id, WAITING),
+    )
 
 
 def go_on(conn: sqlite3.Connection, step: StepRun) -> None:
