@@ -1924,6 +1924,132 @@ body {
   margin-top: var(--space-3);
 }
 
+/* The Visual view (workflows/WorkflowCanvas.tsx): the canvas and its palette, the inspector. */
+.workflow-canvas {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 320px);
+  gap: var(--space-5);
+  margin-top: var(--space-4);
+}
+
+.workflow-canvas .canvas {
+  height: 480px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-side);
+  --xy-background-pattern-color: var(--line-strong);
+  --xy-edge-stroke: var(--line-strong);
+  --xy-edge-stroke-selected: var(--accent);
+  --xy-edge-label-background-color: var(--surface-side);
+  --xy-edge-label-color: var(--text-muted);
+  --xy-connectionline-stroke: var(--accent);
+  --xy-handle-background-color: var(--text-muted);
+  --xy-handle-border-color: var(--surface);
+  --xy-controls-button-background-color: var(--surface-control);
+  --xy-controls-button-background-color-hover: var(--surface-hover);
+  --xy-controls-button-color: var(--text);
+  --xy-controls-button-border-color: var(--line);
+  --xy-attribution-background-color: transparent;
+}
+
+/* React Flow names its handles `source` and `target`, which Source control's `.source` matches. */
+.workflow-canvas .react-flow__handle.source {
+  display: block;
+  height: 8px;
+}
+
+.workflow-canvas .react-flow__handle {
+  width: 8px;
+  height: 8px;
+}
+
+.workflow-canvas .react-flow__node-block {
+  width: 170px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.workflow-canvas .react-flow__node-block.selected {
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+}
+
+.workflow-canvas .block {
+  /* Not a grid: a grid would stretch React Flow's handles, which it places absolutely. */
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-sm);
+}
+
+.workflow-canvas .block-kind,
+.workflow-canvas .block-detail {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.workflow-canvas .block[data-kind="gate"] {
+  color: var(--waiting);
+}
+
+.workflow-canvas .block[data-kind="start"],
+.workflow-canvas .block[data-kind="team"] {
+  color: var(--text-muted);
+}
+
+.workflow-canvas .block[data-invalid="true"] {
+  border-left: 3px solid var(--failed);
+}
+
+.workflow-canvas .edge-loop path,
+.workflow-canvas .edge-child path {
+  stroke-dasharray: 5 4;
+}
+
+.workflow-canvas .canvas-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 1.5em;
+  margin: var(--space-2) 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.workflow-canvas .block-palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.workflow-canvas .inspector {
+  border-left: 1px solid var(--line);
+  padding-left: var(--space-5);
+  max-height: 560px;
+  overflow: auto;
+}
+
+.workflow-canvas .inspector h4 {
+  margin: var(--space-4) 0 var(--space-2);
+}
+
+.workflow-canvas .inspector-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.workflow-canvas .flow-yaml {
+  font-family: var(--font-code);
+}
+
+.workflow-canvas .flow-yaml[aria-invalid="true"] {
+  border-color: var(--failed);
+}
+
 /* The Chat tab (chat/): the conversation and its composer, and the Progress panel beside it. */
 .chat {
   display: flex;

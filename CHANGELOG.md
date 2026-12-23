@@ -9,6 +9,13 @@ in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/d
 
 ### Added
 
+- The desktop app edits a workflow on a canvas. The Workflows panel's new Visual view shows its
+  steps, sub-agents, loops and branches. A palette adds agent steps, gates, loops, parallel
+  steps, branches and the end, and an inspector edits the selected block's fields. Wiring the
+  format can't hold is refused as you draw. Every edit is written into the YAML with the file's
+  comments kept, and the service checks it as you edit
+  ([the Workflows panel](apps/desktop/README.md#the-workflows-panel)).
+
 - The desktop app's Workflows view opens on a library: a card for each workflow with its steps,
   where it comes from (built in, this repo or yours), how many chats used it and how many run it
   now; filters by source, the chats running a workflow now with their step, and Duplicate and

@@ -490,3 +490,201 @@ describe("a workflow's runs", () => {
     expect((await within(runs).findByRole("alert")).textContent).toBe("agentd is gone");
   });
 });
+
+// The Visual view: React Flow measures its nodes with a ResizeObserver, which jsdom has not.
+class NoResize {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+globalThis.ResizeObserver ??= NoResize as unknown as typeof ResizeObserver;
+
+const STEPPED_TEXT = `# Spec, then build.
+name: stepped
+description: A spec, then a builder.
+steps:
+  - id: spec
+    agent: {role: spec-writer} # writes spec.md
+    output: spec.md
+  - id: build
+    agent: {role: builder}
+end:
+  action: pull_request
+`;
+
+const STEPPED = row({
+  name: "stepped",
+  description: "A spec, then a builder.",
+  file: "~/src/my-app/.agents/workflows/stepped.yaml",
+  text: STEPPED_TEXT,
+  data: {
+    name: "stepped",
+    description: "A spec, then a builder.",
+    steps: [
+      { id: "spec", agent: { role: "spec-writer" }, output: "spec.md" },
+      { id: "build", agent: { role: "builder" } },
+    ],
+    end: { action: "pull_request" },
+  },
+});
+
+describe("WorkflowsPanel's Visual view", () => {
+  beforeEach(() => {
+    // The routes of the suite's own fake, with a list that has a workflow with steps.
+    const list = call.getMockImplementation() as ((...args: unknown[]) => unknown) | undefined;
+    call.mockImplementation(
+      async (method: string, path: string, body?: Record<string, unknown>) => {
+        if (path.startsWith("/api/workflows?") || path === "/api/workflows") {
+          return { workflows: [STEPPED, row()], problems: [], targets: ["repo", "user"] };
+        }
+        return list?.(method, path, body);
+      },
+    );
+    checkReply = (body) => ({ text: body.text ?? "", data: STEPPED.data, error: null });
+  });
+
+  async function openStepped(user: ReturnType<typeof userEvent.setup>) {
+    render(<WorkflowsPanel />);
+    await user.click(await within(await cards()).findByRole("button", { name: "stepped" }));
+    const editor = screen.getByRole("region", { name: "Workflow editor" });
+    await within(editor).findByRole("toolbar", { name: "Add a block" });
+    return editor;
+  }
+
+  const yamlOf = async (user: ReturnType<typeof userEvent.setup>, editor: HTMLElement) => {
+    await user.click(within(editor).getByRole("button", { name: "YAML" }));
+    return (within(editor).getByLabelText("YAML") as HTMLTextAreaElement).value;
+  };
+
+  it("opens a workflow with steps on its canvas, and one without in the form", async () => {
+    const user = userEvent.setup();
+    let editor = await openStepped(user);
+    expect(
+      within(editor).getByRole("button", { name: "Visual" }).getAttribute("aria-pressed"),
+    ).toBe("true");
+    const canvas = within(editor).getByLabelText("Workflow canvas");
+    for (const label of ["New chat", "spec-writer", "builder", "Open a pull request"]) {
+      expect(within(canvas).getByText(label)).toBeTruthy();
+    }
+    await user.click(within(editor).getByRole("button", { name: "← All workflows" }));
+    await user.click(within(await cards()).getByRole("button", { name: "fast" }));
+    editor = screen.getByRole("region", { name: "Workflow editor" });
+    expect(within(editor).getByRole("button", { name: "Form" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+  });
+
+  it("adds a block from the palette into the file, keeping its comments", async () => {
+    const user = userEvent.setup();
+    const editor = await openStepped(user);
+    const palette = within(editor).getByRole("toolbar", { name: "Add a block" });
+    await user.click(within(palette).getByRole("button", { name: "+ Gate" }));
+    expect(
+      within(within(editor).getByLabelText("Workflow canvas")).getByText("Go on?"),
+    ).toBeTruthy();
+    const text = await yamlOf(user, editor);
+    expect(text).toBe(
+      STEPPED_TEXT.replace("end:", "  - id: gate\n    gate:\n      ask: Go on?\nend:"),
+    );
+  });
+
+  it("adds sub-agents and a loop to the selected step only", async () => {
+    const user = userEvent.setup();
+    const editor = await openStepped(user);
+    const palette = within(editor).getByRole("toolbar", { name: "Add a block" });
+    expect(
+      (within(palette).getByRole("button", { name: "+ Loop" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    await user.selectOptions(within(editor).getByLabelText("Block"), "step:build");
+    await user.click(within(palette).getByRole("button", { name: "+ Sub-agents" }));
+    await user.click(within(palette).getByRole("button", { name: "+ Loop" }));
+    expect(
+      within(within(editor).getByLabelText("Workflow canvas")).getByText("+ its own"),
+    ).toBeTruthy();
+    const text = await yamlOf(user, editor);
+    expect(text).toContain(
+      "agent: {role: builder, sub_agents: {from: own}}\n    loop:\n      until: checks_pass\n      max_rounds: 2\n",
+    );
+  });
+
+  it("edits the selected step in the inspector, its id and every reference with it", async () => {
+    const user = userEvent.setup();
+    const editor = await openStepped(user);
+    await user.selectOptions(within(editor).getByLabelText("Block"), "step:spec");
+    const inspector = within(editor).getByRole("complementary", { name: "Inspector" });
+    const output = within(inspector).getByLabelText(/^output/) as HTMLInputElement;
+    await user.clear(output);
+    await user.type(output, "plan.md");
+    const id = within(inspector).getByLabelText(/^id/) as HTMLInputElement;
+    await user.type(id, "-1");
+    const text = await yamlOf(user, editor);
+    expect(text).toContain(
+      "  - id: spec-1\n    agent: {role: spec-writer} # writes spec.md\n    output: plan.md\n",
+    );
+  });
+
+  it("removes the selected step", async () => {
+    const user = userEvent.setup();
+    const editor = await openStepped(user);
+    await user.selectOptions(within(editor).getByLabelText("Block"), "step:spec");
+    await user.click(within(editor).getByRole("button", { name: "Remove step" }));
+    const text = await yamlOf(user, editor);
+    expect(text).not.toContain("spec-writer");
+    expect(text).toContain("# Spec, then build.");
+  });
+
+  it("shows a YAML edit on the canvas, and keeps YAML that does not parse in the YAML view", async () => {
+    const user = userEvent.setup();
+    const editor = await openStepped(user);
+    await user.click(within(editor).getByRole("button", { name: "YAML" }));
+    const yaml = within(editor).getByLabelText("YAML") as HTMLTextAreaElement;
+    await user.clear(yaml);
+    await user.click(yaml);
+    await user.paste(STEPPED_TEXT.replace("role: builder", "role: maker"));
+    await user.click(within(editor).getByRole("button", { name: "Visual" }));
+    expect(
+      within(within(editor).getByLabelText("Workflow canvas")).getByText("maker"),
+    ).toBeTruthy();
+
+    await user.click(within(editor).getByRole("button", { name: "YAML" }));
+    await user.click(within(editor).getByLabelText("YAML"));
+    await user.paste("roles: [[");
+    await user.click(within(editor).getByRole("button", { name: "Visual" }));
+    expect(within(editor).getByRole("alert").textContent).toMatch(/not valid YAML/);
+    expect(within(editor).getByLabelText("YAML")).toBeTruthy();
+  });
+
+  it("checks as you edit, and marks the step agentd names", async () => {
+    const user = userEvent.setup();
+    const editor = await openStepped(user);
+    checkReply = (body) => ({
+      text: body.text,
+      data: STEPPED.data,
+      error: { field: "steps.2.gate.ask", message: "must be at most 1000 characters" },
+    });
+    const palette = within(editor).getByRole("toolbar", { name: "Add a block" });
+    await user.click(within(palette).getByRole("button", { name: "+ Gate" }));
+    const [alert, atField] = await within(editor).findAllByRole("alert", {}, { timeout: 2000 });
+    expect(alert.textContent).toBe("steps.2.gate.ask: must be at most 1000 characters");
+    // The new gate is selected, so the inspector shows it at its field too.
+    expect(atField.textContent).toBe("must be at most 1000 characters");
+    expect(calls("/api/workflows/check").at(-1)?.[2]).toEqual({
+      text: expect.stringContaining("- id: gate"),
+    });
+    const gate = within(editor)
+      .getByLabelText("Workflow canvas")
+      .querySelector('[data-kind="gate"]');
+    expect(gate?.getAttribute("data-invalid")).toBe("true");
+  });
+
+  it("saves the canvas's edits as text, comments and all", async () => {
+    const user = userEvent.setup();
+    const editor = await openStepped(user);
+    const palette = within(editor).getByRole("toolbar", { name: "Add a block" });
+    await user.click(within(palette).getByRole("button", { name: "+ Agent" }));
+    await user.click(within(editor).getByRole("button", { name: "Save" }));
+    const saved = calls("/api/workflows/save")[0][2] as { text: string };
+    expect(saved.text).toContain("# writes spec.md");
+    expect(saved.text).toContain("- id: agent\n");
+  });
+});
