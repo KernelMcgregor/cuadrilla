@@ -291,7 +291,11 @@ describe("PullPanel cleans up a merged task", () => {
 describe("PullPanel keeps up with the host", () => {
   it("reads again when its pull request changed there, and not for another's", async () => {
     render(inChat(<PullPanel />));
+    // Until it knows its branch, the panel reads on any change. It listens for its own branch
+    // alone from an effect that can run after the title shows.
+    const listensToAny = pullsChanged;
     await screen.findByText("feat: dark theme");
+    await waitFor(() => expect(pullsChanged).not.toBe(listensToAny));
     act(() => pullsChanged(["feat/other"]));
     expect(readPull).toHaveBeenCalledTimes(1);
     const view = structuredClone(recorded);
