@@ -143,6 +143,8 @@ def test_without_a_range_left_a_chat_still_has_its_mark(
     orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(chat_ports, "LAST", chat_ports.FIRST + chat_ports.SIZE - 1)
+    # Whatever a server of another test just closed: the one range there is must be free.
+    monkeypatch.setattr(devserver, "is_free", lambda port: True)
     port_of(orch, chat(orch, project))
     late = chat(orch, project, "Write the docs")
     assert orch.chat_environment(late) == {"ORCH_CHAT": late}
