@@ -380,6 +380,9 @@ def test_a_cleaned_up_chat_keeps_its_record_and_is_found(
     assert any(e["kind"] == "message" and e["text"] == "Fix the login" for e in entries)
     assert any(e["agent_id"] == worker.id and e["kind"] == "reply" for e in entries)
     assert entries[-1]["text"].startswith("Cleaned up after the merge")
+    again = orch.clean_up_task(chat, run_git(repo, "rev-parse", "main"))
+    assert again == {"removed": [], "archived": chat}
+    assert orch.chat_record(project, chat)["entries"] == entries  # said once
     for words in ("fix login", "TOUCH made.txt"):  # the owner's message, and the worker's task
         (result,) = orch.search_chats(project, words)
         assert result["chat"]["id"] == chat and result["chat"]["archived"]

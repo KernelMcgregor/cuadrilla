@@ -922,14 +922,14 @@ still quote what others wrote, which reaches the agent marked as data like the r
 ### After you merge
 
 Merging stays yours, on the host. Once the panel sees the task's pull request merged, it shows
-**Clean up the task**. After you confirm, the service's `POST /api/agents/<lead>/cleanup`
-removes every agent below the lead, deepest first, and the task's worktrees and local branches,
-and archives the lead. So the chat stays in the Archive with its record: you can search it, and a
-message goes on in it, on a new branch from the base branch. Deleting the chat stays an action of
-its own ([the chat list](#the-chat-list)). The service is given the merged pull request's head
-commit. If any of the task's branches or worktrees has commits that head lacks, or uncommitted
-changes, it refuses, says which, and changes nothing. The curator has run by then: a task's lead starts it before opening the pull
-request, so its `.knowledge/` notes are part of what you merged
+**Clean up the task**. After you confirm, the service's `POST /api/agents/<lead>/cleanup` removes
+every agent below the lead, deepest first, and the task's worktrees and local branches, and archives
+the lead. So the chat stays in the Archive with its record: you can search it, and a message goes on
+in it, on a new branch from the base branch. Deleting the chat stays an action of its own ([the chat
+list](#the-chat-list)). The service is given the merged pull request's head commit. If any of the
+task's branches or worktrees has commits that head lacks, or uncommitted changes, it refuses, says
+which, and changes nothing. The curator has run by then: a task's lead starts it before opening the
+pull request, so its `.knowledge/` notes are part of what you merged
 ([workflows.md](../../docs/workflows.md)).
 
 The host and sign-in are the Graph panel's. The renderer names only the agent: the main process

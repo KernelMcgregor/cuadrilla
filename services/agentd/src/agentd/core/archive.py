@@ -72,6 +72,7 @@ class Facade(Protocol):
 # checking further agents once it has spent AUTO_ARCHIVE_BUDGET seconds (the rest: next time).
 AUTO_ARCHIVE_EVERY = 300.0
 AUTO_ARCHIVE_BUDGET = 5.0
+CLEANED_UP = "the task was cleaned up after its merge"  # on the questions the cleanup closes
 
 
 def is_lead(orch: Facade, agent: Agent) -> bool:
@@ -454,9 +455,6 @@ def delete_task(orch: Facade, lead: Agent, keep_lead: bool = False) -> list[str]
     return removed
 
 
-CLEANED_UP = "the task was cleaned up after its merge"
-
-
 def _retire(orch: Facade, lead: Agent) -> None:
     """Archive the lead of a finished task without its worktree and branch. What could wake it
     ends: its workflow's run and its open questions (a memory card is the owner's to answer
@@ -476,9 +474,9 @@ def _retire(orch: Facade, lead: Agent) -> None:
         decisions.withdraw_all(orch.store, lead.id, CLEANED_UP, keep=memories.KIND)
         if lead.id not in orch.store.archived(lead.project):
             orch.archive(lead.id, confirm=True)
-    note = "Cleaned up after the merge: the team, its worktrees and its branches are removed."
-    with orch.store.transaction() as conn:
-        record.chat_note(conn, lead.id, note)
+            note = "Cleaned up after the merge: the team, worktrees and branches are removed."
+            with orch.store.transaction() as conn:
+                record.chat_note(conn, lead.id, note)
     _tell_askers(orch, asked)
 
 

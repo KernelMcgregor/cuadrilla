@@ -469,8 +469,8 @@ function CleanUp({
       })) as { removed?: string[] };
       const removed = done.removed ?? [];
       const agents = removed.length === 1 ? "1 agent" : `${removed.length} agents`;
-      const what = removed.length === 0 ? "the" : `${agents} and the task's`;
-      onCleaned(`Cleaned up: removed ${what} worktrees and branches. The chat is in the Archive.`);
+      const what = `${removed.length === 0 ? "" : `${agents} and `}the task's worktrees and branches`;
+      onCleaned(`Cleaned up: removed ${what}. The chat is in the Archive.`);
     } catch (failure) {
       setError(message(failure));
     } finally {

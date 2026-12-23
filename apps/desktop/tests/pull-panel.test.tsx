@@ -274,7 +274,8 @@ describe("PullPanel cleans up a merged task", () => {
     expect(call).toHaveBeenCalledWith("POST", `/api/agents/${LEAD.id}/cleanup`, {
       merged_head: recorded.pull.headSha,
     });
-    const done = "Cleaned up: removed 1 agent and the task's worktrees and branches. The chat is in the Archive.";
+    const done =
+      "Cleaned up: removed 1 agent and the task's worktrees and branches. The chat is in the Archive.";
     expect((await screen.findByRole("status")).textContent).toBe(done);
     // The task leaves the live state, and its pull request can't be read any more.
     readPull.mockResolvedValue({ ok: false, error: "This agent's task has no branch." });
