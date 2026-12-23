@@ -413,6 +413,22 @@ describe("taskBranch", () => {
     expect(taskBranch(state, "helper-1")).toEqual(task);
   });
 
+  it("finds the branch the workers of a chat share, not one of a lead below it", () => {
+    const agents = [
+      { id: "chat-1", role: "lead", branch: null, parent_id: null },
+      { id: "sub-1", role: "lead", branch: "orch/sub-1", parent_id: "chat-1" },
+      { id: "worker-1", role: "worker", branch: null, parent_id: "chat-1" },
+      { id: "worker-2", role: "worker", branch: null, parent_id: "chat-1" },
+    ];
+    const chat = { projects: [{ name: "my-app", agents }] };
+    expect(taskBranch(chat, "chat-1")).toBeNull();
+    agents[2].branch = "orch/worker-1";
+    const shared = { project: "my-app", branch: "orch/worker-1" };
+    expect(taskBranch(chat, "chat-1")).toEqual(shared);
+    // It works in the first one's worktree.
+    expect(taskBranch(chat, "worker-2")).toEqual(shared);
+  });
+
   it("gives null for an agent with no task branch, or none at all", () => {
     expect(taskBranch(state, "loose")).toBeNull();
     expect(taskBranch(state, "nobody")).toBeNull();

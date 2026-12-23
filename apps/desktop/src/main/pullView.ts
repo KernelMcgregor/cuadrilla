@@ -24,7 +24,7 @@ import {
   type Remote,
   summariseChecks,
 } from "./forge";
-import { type TaskAgent, taskLeadOf } from "./task";
+import { type TaskAgent, taskOf } from "./task";
 
 export interface PullFile extends DiffFile {
   /** Threads on the file but on no line of its diff: on the whole file, or outdated. */
@@ -267,8 +267,8 @@ export function taskBranch(
       (agent): agent is TaskAgent => typeof (agent as { id?: unknown } | null)?.id === "string",
     );
     if (!listed.some((agent) => agent.id === agentId)) continue;
-    const lead = taskLeadOf(listed, agentId);
-    return lead === null ? null : { project: name, branch: lead.branch as string };
+    const task = taskOf(listed, agentId);
+    return task === null ? null : { project: name, branch: task.branch };
   }
   return null;
 }
