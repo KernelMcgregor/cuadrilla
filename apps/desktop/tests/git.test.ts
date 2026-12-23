@@ -32,23 +32,25 @@ afterAll(() => fixture.remove());
 describe("readHead", () => {
   const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, env: GIT_ENV });
 
-  it("gives the branch, with the commits to push once it has an upstream", async () => {
+  it("gives the branch, whether there is a remote, and the commits to push once it has an upstream", async () => {
     const root = mkdtempSync(join(tmpdir(), "head-"));
     try {
       const repo = join(root, "my-app");
       git(root, "init", "-q", "-b", "main", repo);
       // Before the first commit, and without an upstream.
-      expect(await readHead(runGit, repo)).toEqual({ branch: "main", toPush: null });
+      expect(await readHead(runGit, repo)).toEqual({ branch: "main", toPush: null, remote: false });
       git(repo, "commit", "-q", "--allow-empty", "-m", "c1");
       git(root, "init", "-q", "--bare", "origin.git");
       git(repo, "remote", "add", "origin", join(root, "origin.git"));
+      // A remote, and nothing pushed to it yet.
+      expect(await readHead(runGit, repo)).toEqual({ branch: "main", toPush: null, remote: true });
       git(repo, "push", "-q", "-u", "origin", "main");
-      expect(await readHead(runGit, repo)).toEqual({ branch: "main", toPush: 0 });
+      expect(await readHead(runGit, repo)).toEqual({ branch: "main", toPush: 0, remote: true });
       git(repo, "commit", "-q", "--allow-empty", "-m", "c2");
-      expect(await readHead(runGit, repo)).toEqual({ branch: "main", toPush: 1 });
+      expect(await readHead(runGit, repo)).toEqual({ branch: "main", toPush: 1, remote: true });
       git(repo, "checkout", "-q", "--detach");
       const short = git(repo, "rev-parse", "--short", "HEAD").toString().trim();
-      expect(await readHead(runGit, repo)).toEqual({ branch: short, toPush: null });
+      expect(await readHead(runGit, repo)).toEqual({ branch: short, toPush: null, remote: true });
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

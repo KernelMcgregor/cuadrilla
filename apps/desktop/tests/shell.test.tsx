@@ -75,7 +75,7 @@ beforeEach(() => {
       onState: () => () => {},
     },
     terminal: fakeTerminal().api,
-    git: noGit(),
+    git: { ...noGit(), head: async () => ({ branch: "main", toPush: null, remote: true }) },
     preview: preview.api,
   };
 });
@@ -296,17 +296,18 @@ describe("the window", () => {
 
 describe("the top bar", () => {
   it("shows no branch in a folder without Git", async () => {
+    window.openfleet.git.head = async () => null;
     await renderApp();
     expect(screen.queryByTestId("branch")).toBeNull();
   });
 
   it("shows the branch and the commits to push, read again when the window is in front", async () => {
-    let head = { branch: "main", toPush: 2 as number | null };
+    let head = { branch: "main", toPush: 2 as number | null, remote: true };
     window.openfleet.git.head = async () => head;
     await renderApp();
     expect((await screen.findByTestId("branch")).textContent).toBe("main");
     expect(screen.getByTestId("to-push").textContent).toBe("↑2 to push");
-    head = { branch: "fix/login", toPush: 0 };
+    head = { branch: "fix/login", toPush: 0, remote: true };
     fireEvent.focus(window);
     await waitFor(() => expect(screen.getByTestId("branch").textContent).toBe("fix/login"));
     expect(screen.queryByTestId("to-push")).toBeNull();
@@ -522,10 +523,33 @@ describe("the tabs that apply", () => {
   it("has no Pull request and no graph in a folder without Git", async () => {
     current = live([]);
     Object.assign((current as LiveState).projects[0], { base_branch: "", git: false });
+    window.openfleet.git.head = async () => null;
     await renderApp();
     await waitFor(() => expect(tabs()).toEqual(["Chat", "Changes", "Terminal"]));
     await userEvent.click(view("Source control"));
     expect(screen.getByText(/This folder has no Git/)).toBeTruthy();
+  });
+
+  it("has no Pull request in a repository without a remote, until it gets one or you add it", async () => {
+    let head = { branch: "main", toPush: null, remote: false };
+    window.openfleet.git.head = async () => head;
+    current = live([agent("lead-0000")]);
+    selectAgent("lead-0000");
+    await renderApp();
+    expect((await screen.findByTestId("branch")).textContent).toBe("main");
+    expect(tabs()).toEqual(["Chat", "Changes", "Terminal"]);
+
+    head = { ...head, remote: true };
+    fireEvent.focus(window);
+    expect(await screen.findByRole("tab", { name: "Pull request" })).toBeTruthy();
+
+    head = { ...head, remote: false };
+    fireEvent.focus(window);
+    await waitFor(() => expect(tabs()).toEqual(["Chat", "Changes", "Terminal"]));
+    await userEvent.click(screen.getByRole("button", { name: "Add a tab" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Pull request" }));
+    expect(tabs()).toEqual(["Chat", "Changes", "Terminal", "Pull request"]);
+    expect(shownTab()).toBe("Pull request");
   });
 
   it("shows the Plan tab when the chat's workflow plans, or a plan of it waits", async () => {
