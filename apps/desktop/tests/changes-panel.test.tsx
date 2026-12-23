@@ -4,9 +4,19 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { asChangeList, byFolder, ChangesContext, totals, useReadChanges } from "../src/renderer/changes/changes";
+import {
+  asChangeList,
+  asCommitList,
+  branchLine,
+  byFolder,
+  ChangesContext,
+  totals,
+  useReadChanges,
+} from "../src/renderer/changes/changes";
 import { ChangesPanel } from "../src/renderer/changes/ChangesPanel";
 import { openChange } from "../src/renderer/changes/selection";
+import { splitRows } from "../src/renderer/design/DiffTable";
+import type { DiffLine } from "../src/main/diff";
 import { FOLLOW_MS } from "../src/renderer/chat/ChatPanel";
 import type { ListedChat } from "../src/renderer/chats/list";
 import { openChat, OpenChatContext, type OpenChat } from "../src/renderer/chats/open";
@@ -60,6 +70,7 @@ function withoutGit(): LiveState {
 let files: object[];
 let list: object;
 let patches: Record<string, object>;
+let commits: object | Error;
 let replies: Record<string, object[]>;
 let call: ReturnType<typeof vi.fn>;
 
@@ -68,9 +79,14 @@ beforeEach(() => {
   list = { base: "main", requested_base: "main", base_fallback: false, truncated: false };
   patches = { "README.md": { patch: "" }, "src/login.ts": { patch: PATCH } };
   replies = {};
+  commits = { commits: [], total: 0, truncated: false, upstream: null, unpushed: null };
   call = vi.fn(async (method: string, path: string) => {
     if (method === "POST") return replies[path.split("/").at(-1)!].shift();
     if (path.endsWith("/code/changes")) return { ...list, files, total: files.length };
+    if (path.endsWith("/code/commits")) {
+      if (commits instanceof Error) throw commits;
+      return commits;
+    }
     const asked = new URL(path, "http://x").searchParams.get("path")!;
     return patches[asked];
   });
@@ -131,6 +147,28 @@ describe("the list", () => {
     expect(totals(asChangeList({ files: [] }))).toBeNull();
     expect(asChangeList({})).toBeNull();
   });
+
+  it("says how many commits the branch has, and whether they are pushed", () => {
+    const changes = asChangeList({ files: [file("a.ts")], total: 5 })!;
+    const branch = (fields: object) =>
+      asCommitList({ commits: [{ sha: "c0ffee", files: ["a.ts", 7] }], total: 3, ...fields });
+    expect(branch({})?.commits[0]).toEqual({
+      sha: "c0ffee",
+      author: "",
+      date: "",
+      subject: "",
+      files: ["a.ts"],
+    });
+    expect(branchLine(changes, branch({}))).toBe("5 files · 3 commits · not pushed");
+    expect(branchLine(changes, branch({ upstream: "origin/x", unpushed: 0 }))).toBe(
+      "5 files · 3 commits · pushed",
+    );
+    expect(branchLine(changes, branch({ upstream: "origin/x", unpushed: 1, total: 1 }))).toBe(
+      "5 files · 1 commit · 1 not pushed",
+    );
+    expect(branchLine(changes, null)).toBe("5 files");
+    expect(asCommitList({})).toBeNull();
+  });
 });
 
 describe("ChangesPanel", () => {
@@ -162,6 +200,9 @@ describe("ChangesPanel", () => {
       ["", "5", "+const b = 2;"],
       ["", "6", "+const c = 3;"],
     ]);
+    expect(listed.querySelector(".changes-branch")?.textContent).toBe(
+      "2 files · 0 commits · not pushed",
+    );
     // With Git there is nothing to apply, and a branch to undo with.
     expect(screen.queryByRole("button", { name: /Apply|Undo/ })).toBeNull();
   });
@@ -215,6 +256,21 @@ describe("ChangesPanel", () => {
     expect(lists().length).toBe(hidden);
   });
 
+  it("shows the list when the commits cannot be read, and does not ask without Git", async () => {
+    commits = new Error("git log: failed");
+    const { unmount } = open(inGit());
+    await screen.findByText(/2 files changed/);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(document.querySelector(".changes-branch")?.textContent).toBe("2 files");
+    unmount();
+
+    call.mockClear();
+    open(withoutGit());
+    await screen.findByText(/2 files changed/);
+    expect(call.mock.calls.some(([, path]) => String(path).endsWith("/commits"))).toBe(false);
+    expect(document.querySelector(".changes-branch")).toBeNull();
+  });
+
   it("keeps the list when a later read fails, and says why", async () => {
     const { rerender } = open(inGit("running"));
     await screen.findByText(/2 files changed/);
@@ -222,6 +278,65 @@ describe("ChangesPanel", () => {
     rerender(<Tab chat={chatIn(inGit("done"))} />);
     expect((await screen.findByRole("alert")).textContent).toBe("git diff: failed");
     expect(screen.getByText(/2 files changed/)).toBeTruthy();
+  });
+});
+
+describe("the split view", () => {
+  const line = (kind: DiffLine["kind"], text: string, oldLine?: number, newLine?: number) => ({
+    kind,
+    text,
+    oldLine,
+    newLine,
+  });
+
+  it("pairs each run of removed lines with the added ones after it", () => {
+    const lines = [
+      line("hunk", "@@ -1,4 +1,4 @@"),
+      line("context", "a", 1, 1),
+      line("del", "b", 2),
+      line("del", "c", 3),
+      line("add", "B", undefined, 2),
+      line("add", "x", undefined, 3),
+      line("add", "y", undefined, 4),
+      line("del", "d", 4),
+    ];
+    const shown = splitRows(lines).map((row) =>
+      "hunk" in row ? "hunk" : [row.left?.[0].text ?? null, row.right?.[0].text ?? null],
+    );
+    expect(shown).toEqual([
+      "hunk",
+      ["a", "a"],
+      ["b", "B"],
+      ["c", "x"],
+      [null, "y"],
+      ["d", null],
+    ]);
+  });
+
+  it("shows the file before beside after, and still comments on a line", async () => {
+    replies.messages = [{}];
+    openChange(LEAD, "src/login.ts", CORE);
+    open(inGit());
+    await within(diff()).findByRole("table");
+    await userEvent.click(within(diff()).getByRole("button", { name: "Split" }));
+    const table = within(diff()).getByRole("table", { name: "Changes to src/login.ts" });
+    const rows = [...table.querySelectorAll("tr")].map((row) =>
+      [...row.querySelectorAll("td")].map((cell) => cell.textContent),
+    );
+    expect(rows).toEqual([
+      ["@@ -4,2 +4,3 @@"],
+      ["4", " const a = 1;", "4", " const a = 1;"],
+      ["5", "-const b = 1;", "5", "+const b = 2;"],
+      ["", "", "6", "+const c = 3;"],
+    ]);
+    // A context line is picked once, by its number after the change.
+    expect(within(table).getAllByRole("button", { name: "Comment on line 4" })).toHaveLength(1);
+    await userEvent.click(within(table).getAllByRole("button", { name: "Comment on line 5" })[1]);
+    expect(within(table).getByRole("textbox", { name: "Your comment on line 5" })).toBeTruthy();
+    expect(table.querySelectorAll("tr.threads td")[0].getAttribute("colspan")).toBe("4");
+
+    await userEvent.click(within(diff()).getByRole("button", { name: "Unified" }));
+    expect(within(diff()).getByRole("table").hasAttribute("data-split")).toBe(false);
   });
 });
 

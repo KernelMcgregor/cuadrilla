@@ -139,11 +139,6 @@ def unsupported(workflow: workflows.Workflow, with_git: bool = True) -> str | No
                 f"the workflow '{workflow.name}' has rules on the diff ({where}), which need Git,"
                 " and this folder has none"
             )
-        if block and not with_git:
-            return (
-                f"the workflow '{workflow.name}' has parallel steps ({where}), which join with"
-                " Git, and this folder has none"
-            )
         if loop.get("fresh_context") is False:
             back = _place_of(workflow.steps, loop.get("back_to", step["id"]))
             if any("parallel" in each for each in workflow.steps[back : index + 1]):
@@ -1044,7 +1039,8 @@ def team_ids(store: Store, lead: Agent) -> list[str]:
 
 def _missing(store: Store, run: WorkflowRun, step: StepRun, lead: Agent) -> str | None:
     """What the step declares and has not handed over, in words, and for a parallel step what it
-    has not committed; None: nothing. `lead`: its agent."""
+    has not committed (in a copy, without Git, there is nothing to commit); None: nothing.
+    `lead`: its agent."""
     definition = run.definition_of(step)
     chat = lead if step.block is None else store.get_agent(run.chat_id)
     missing = []
@@ -1053,7 +1049,7 @@ def _missing(store: Store, run: WorkflowRun, step: StepRun, lead: Agent) -> str 
     output = definition.get("output")
     if output and chat and not (task_folder(store, chat) / output).is_file():
         missing.append(f"its output `{output}`")
-    if step.block is not None:
+    if step.block is not None and not lead.owns_copy:
         try:
             files = step_parallel.uncommitted(lead)
         except (git.GitError, OSError) as exc:

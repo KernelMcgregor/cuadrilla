@@ -426,18 +426,24 @@ def parallel_brief(
     block = run.steps[step.position]
     beside = [f"`{s['id']}`" for s in block["parallel"]["steps"] if s["id"] != step.step]
     first = block["parallel"].get("wait") == "first"
+    if has_git(store, agent):
+        where, merged = "a worktree", "branches are merged"
+        commits = "commit your work on your branch before you end; leave nothing uncommitted."
+    else:
+        where, merged = "a copy of the folder", "copies are joined"
+        commits = "none, there is no Git: what your copy changed is your work."
+    taken = (
+        "The first step whose work passes is taken, and the others stop."
+        if first
+        else f"The steps' {merged} once all are done, so keep to your part."
+    )
     lines = [
         f"## Workflow `{run.workflow}`: parallel step `{step.step}`",
-        f"You do this step at the same time as {', '.join(beside)}, each in a worktree of its own"
+        f"You do this step at the same time as {', '.join(beside)}, each in {where} of its own"
         " that starts from the chat's work.",
         *_step_lines(store, run, step, str(task_dir(lead))),
         member_questions(store, agent, lead),
-        "- Commits: commit your work on your branch before you end; leave nothing uncommitted. "
-        + (
-            "The first step whose work passes is taken, and the others stop."
-            if first
-            else "The steps' branches are merged once all are done, so keep to your part."
-        ),
+        f"- Commits: {commits} {taken}",
         "- Pull request and merging: none in this step.",
         "- When the step's work is done and handed over, end your turn.",
     ]
