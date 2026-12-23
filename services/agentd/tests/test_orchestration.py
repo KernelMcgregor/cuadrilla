@@ -84,6 +84,23 @@ def test_creation_gives_up_when_every_drawn_id_is_taken(
         orch.create_agent(project, name="w", worktree=False)
 
 
+@pytest.mark.parametrize("turn", ["one test", "the next test"])
+def test_a_first_run_note_does_not_reach_another_tests_agent(
+    turn: str, orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Both tests make the agent w-aaaa and leave a note for it that no run takes, as a test
+    does whose agent never runs. Whichever goes second must not see the other's (#521)."""
+    _suffixes(monkeypatch, "aaaa")
+    monkeypatch.setattr(Orchestrator, "_launch", lambda self, run: None)
+    agent = orch.create_agent(project, name="w", worktree=False)
+
+    orch.send(agent.id, "first")
+
+    assert agent.id == "w-aaaa"
+    assert [e.text for e in orch.events(agent.id) if e.kind == "info"] == []
+    dispatch._noted(agent, f"left by {turn}")
+
+
 def test_agent_without_worktree_works_in_the_checkout(
     orch: Orchestrator, project: str, repo: Path
 ) -> None:
