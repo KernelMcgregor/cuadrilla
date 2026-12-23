@@ -976,6 +976,12 @@ convenient from scripts:
   refuse a request whose `Origin` or `Sec-Fetch-Site` names another site, GET included. For a copy
   of a folder without Git the changes are counted from the folder as it was copied; `changes` and
   `patch` take `?since=<snapshot id>` to count them from a snapshot.
+  `POST /api/agents/<id>/code/revert` with `{"path": "src/app.ts"}` puts one changed file of a
+  repository's worktree back as its base has it, as an uncommitted change (the index is left
+  alone): `{path, snapshot}`, where `snapshot` names what the file held before, kept in the
+  repository for about two weeks. The same request with `"to": <snapshot>` puts that back. A
+  folder without Git undoes a file of the chat's copy instead
+  (`POST /api/projects/<name>/chats/<id>/undo`).
 
 ## Upgrading
 

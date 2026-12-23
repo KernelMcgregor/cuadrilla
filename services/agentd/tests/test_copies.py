@@ -370,6 +370,10 @@ def test_a_chat_works_on_a_copy_and_its_changes_are_reviewed_undone_and_applied(
         ("new.txt", "A"),
     ]
     assert "+two" in client.get(f"{code}/patch?path=a.txt").json()["patch"]
+    revert = client.post(
+        f"{code}/revert", json={"path": "a.txt"}, headers={"origin": "http://localhost"}
+    )
+    assert "undoes a file of the chat's copy" in revert.json()["error"]
     url = f"/chats/{lead}"
     taken = client.get(f"/api/projects/sales{url}/snapshots").json()["snapshots"]
     edited = next(each for each in taken if each["files"] == ["a.txt"])

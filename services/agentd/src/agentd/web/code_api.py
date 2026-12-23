@@ -2,8 +2,8 @@
 file's patch, the worktree's files and one file's content (core/code_view.py). `ROUTES` is
 mounted by app.py, behind its LocalOnly middleware (the Host check) like every other route.
 
-GET only. File contents are more than the rest of the API shows, so these routes also refuse
-a request another site's page makes: an `Origin` other than this server's, or a
+GET only, but for reverting a file (POST). File contents are more than the rest of the API
+shows, so these routes also refuse a request another site's page makes: an `Origin` other than this server's, or a
 `Sec-Fetch-Site` of `cross-site` or `same-site` (another port of the same host is the same
 site). The page's own requests are same-origin; a typed address is `none`.
 
@@ -35,22 +35,32 @@ def foreign(request: Request) -> bool:
     return request.headers.get("sec-fetch-site", "").lower() in FOREIGN_FETCH
 
 
-def route(path: str) -> Any:
-    """Add the handler below, handler(orch, agent_id, request), to ROUTES at `path` (GET)."""
+def route(path: str, post: bool = False) -> Any:
+    """Add the handler below, handler(orch, agent_id, request), to ROUTES at `path` (GET;
+    `post`: POST, and the handler is given the JSON object sent as a fourth argument)."""
 
     def add(handler: Any) -> Any:
         async def endpoint(request: Request) -> JSONResponse:
             if foreign(request):
                 return JSONResponse({"error": "cross-origin request refused"}, status_code=403)
             agent_id = request.path_params["agent_id"]
+            args: tuple[Any, ...] = (Orchestrator(), agent_id, request)
+            if post:
+                try:
+                    body = await request.json()
+                except ValueError:
+                    body = None
+                if not isinstance(body, dict):
+                    return JSONResponse({"error": "send a JSON object"}, status_code=400)
+                args = (*args, body)
             try:
-                result = await anyio.to_thread.run_sync(handler, Orchestrator(), agent_id, request)
+                result = await anyio.to_thread.run_sync(handler, *args)
             except OrchestratorError as exc:
                 message = exc.args[0] if exc.args else str(exc)
                 return JSONResponse({"error": str(message)}, status_code=400)
             return JSONResponse(result, headers={"Cache-Control": "no-store"})
 
-        ROUTES.append(Route(path, endpoint, methods=["GET"]))
+        ROUTES.append(Route(path, endpoint, methods=["POST" if post else "GET"]))
         return handler
 
     return add
@@ -80,3 +90,12 @@ def tree(orch: Orchestrator, agent_id: str, request: Request) -> dict[str, Any]:
 def file(orch: Orchestrator, agent_id: str, request: Request) -> dict[str, Any]:
     """`?path=` one file's content, or a link's target."""
     return orch.code_file(agent_id, request.query_params.get("path"))
+
+
+@route("/api/agents/{agent_id}/code/revert", post=True)
+def revert(
+    orch: Orchestrator, agent_id: str, request: Request, body: dict[str, Any]
+) -> dict[str, Any]:
+    """`path`, a changed file, back to how the base has it; with `to`, the `snapshot` an
+    earlier revert answered, back to that: {path, snapshot}."""
+    return orch.revert_file(agent_id, body.get("path"), body.get("to"))

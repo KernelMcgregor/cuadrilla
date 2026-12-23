@@ -662,8 +662,9 @@ def _view(worktree: str | Path, env: dict[str, str], *args: str, cap: int = VIEW
 
 def view_env(worktree: str | Path) -> dict[str, str]:
     """The environment of the code view's git calls: this process's without REPOSITORY_ENV,
-    no lazy fetch, and every filter driver the configuration names blanked (no clean
-    command or process, not required), so that reading a worktree file runs nothing."""
+    no lazy fetch, no fsmonitor hook, and every filter driver the configuration names
+    blanked (no clean or smudge command, no process, not required), so that reading a
+    worktree file, or writing one (put_entry), runs nothing."""
     env = own_env()
     env["GIT_NO_LAZY_FETCH"] = "1"
     code, out, _ = _run(
@@ -676,10 +677,10 @@ def view_env(worktree: str | Path) -> dict[str, str]:
     if code not in (0, 1):  # 1: none configured
         raise GitError("git config: the filter drivers could not be read")
     drivers = {name[len("filter.") :].rpartition(".")[0] for name in out.split("\0") if name}
-    blank = [
+    blank = [("core.fsmonitor", "false")] + [
         (f"filter.{driver}.{key}", value)
         for driver in sorted(drivers)
-        for key, value in (("clean", ""), ("process", ""), ("required", "false"))
+        for key, value in (("clean", ""), ("smudge", ""), ("process", ""), ("required", "false"))
     ]
     env["GIT_CONFIG_COUNT"] = str(len(blank))
     for index, (key, value) in enumerate(blank):
@@ -874,3 +875,55 @@ def diff_patch(
     if not _COMMIT.fullmatch(commit):
         raise GitError(f"not a commit id: {commit!r}")
     return _view(worktree, env, "diff", *DIFF_FLAGS, "--patch", commit, "--", path, cap=cap)
+
+
+# -- writing one file of a worktree (code_view.revert_file) ----------------------------------
+
+FILE_MODES = frozenset({"100644", "100755", "120000"})  # a file, an executable, a link
+
+
+def tree_entry(
+    worktree: str | Path, commit: str, path: str, env: dict[str, str]
+) -> tuple[str, str] | None:
+    """How `commit` has `path`: (mode, object id); None when it has no such entry."""
+    if not _COMMIT.fullmatch(commit):
+        raise GitError(f"not a commit id: {commit!r}")
+    output = _view(worktree, env, "ls-tree", "-z", "--full-tree", commit, "--", path)
+    for entry in _entries(output):
+        info, _, name = entry.partition("\t")
+        fields = info.split(" ")
+        if name == path and len(fields) == 3:
+            return fields[0], fields[2]
+    return None
+
+
+def store_blob(worktree: str | Path, data: bytes, env: dict[str, str]) -> str:
+    """Write `data` to the repository's object store as it is (no filter): its object id."""
+    found = feed(worktree, env, "hash-object", "-w", "--no-filters", "--stdin", data=data)
+    oid = found.decode().strip()
+    if not _COMMIT.fullmatch(oid):
+        raise GitError(f"git hash-object: {oid!r}")
+    return oid
+
+
+def is_blob(worktree: str | Path, oid: str, env: dict[str, str]) -> bool:
+    """Whether the repository has the blob `oid`."""
+    if not _COMMIT.fullmatch(oid):
+        return False
+    code, out, _ = _run(worktree, (*VIEW_FLAGS, "cat-file", "-t", oid), CHECK_TIMEOUT, env, True)
+    return code == 0 and out.strip() == "blob"
+
+
+def put_entry(worktree: str | Path, path: str, mode: str, oid: str, env: dict[str, str]) -> None:
+    """Write the worktree's file `path` as the blob `oid` with `mode` (FILE_MODES), by git
+    from an index of its own that is thrown away after: the worktree's index is left as it
+    is. Git writes no file through a link in the path's directories. With `env` from
+    view_env, no filter runs."""
+    if mode not in FILE_MODES or not _COMMIT.fullmatch(oid):
+        raise GitError(f"not a file's entry: {mode} {oid}")
+    with tempfile.TemporaryDirectory(prefix="agentd-index-") as folder:
+        scratch = env | {"GIT_INDEX_FILE": str(Path(folder) / "index")}
+        line = f"{mode} {oid}\t".encode() + os.fsencode(path) + b"\0"
+        feed(worktree, scratch, "update-index", "--add", "-z", "--index-info", data=line)
+        args = ("checkout-index", "--force", "-z", "--stdin")
+        feed(worktree, scratch, *args, data=os.fsencode(path) + b"\0")
