@@ -18,6 +18,7 @@ the chats, the tabs, and a status bar. Its
 - [Own window](#own-window)
 - [Launcher: name and icon](#launcher-name-and-icon)
 - [Menu-bar item](#menu-bar-item)
+- [gh and glab in the app](#gh-and-glab-in-the-app)
 - [Security](#security)
 - [Optional dependencies](#optional-dependencies)
 - [Known limitations](#known-limitations)
@@ -738,6 +739,22 @@ Errors, each with exit code 1:
 error: cuadrilla menubar runs on macOS only
 error: pyobjc-framework-Cocoa is not installed (install the extra agentd[menubar])
 ```
+
+## gh and glab in the app
+
+The packaged Electron app (`cuadrilla.app`) reads issues and pull requests through the GitHub
+CLI (`gh`) and the GitLab CLI (`glab`). It carries both, so it works on a Mac that has neither:
+
+- **Yours first.** A `gh` or `glab` on your login shell's PATH, or in Homebrew's folders, is
+  used. The bundled one, in `cuadrilla.app/Contents/Resources/forge/bin/`, is used only when
+  there is none. The service, the agents and the app's terminals see the same PATH.
+- **Pinned and checked.** The build takes one release of each and refuses an archive whose
+  SHA-256 is not the published one ([Packaging](../apps/desktop/README.md#packaging)).
+- **Licences.** Both are under the MIT License. Their licence texts ship in
+  `Resources/forge/licenses/`; **cuadrilla › About cuadrilla** and the repository's `NOTICE`
+  name them.
+
+The bundled programs keep their own sign-ins, as an installed `gh` or `glab` does.
 
 ## Security
 
