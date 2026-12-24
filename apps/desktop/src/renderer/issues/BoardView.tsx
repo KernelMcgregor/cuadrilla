@@ -27,7 +27,9 @@ import {
   GROUPINGS,
   highlightOf,
   lanesOf,
+  isUnmapped,
   movedCards,
+  type Place,
   placesOf,
   toneOf,
 } from "./board";
@@ -63,18 +65,20 @@ export function Board({
   const { state } = useLiveState();
   const agents = agentsOf(state);
   const waiting = state === null ? NOBODY : chatsWaiting(state);
-  const [moved, setMoved] = useState<ReadonlySet<string>>(new Set());
+  const [moved, setMoved] = useState<ReadonlyMap<string, number>>(new Map());
   const [over, setOver] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const places = useRef<Map<string, string | null> | null>(null);
+  const places = useRef<ReadonlyMap<string, Place> | null>(null);
   const cards = useRef(new Map<string, HTMLElement>());
   const rects = useRef(new Map<string, DOMRect>());
+  /** How many times cards have moved: which move a card's highlight is of. */
+  const moves = useRef(0);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
 
   // Before the browser paints: a moved card starts where it was and slides to its place.
   useLayoutEffect(() => {
     const now = placesOf(all);
-    const changed = places.current === null ? [] : movedCards(places.current, now);
+    const changed = places.current === null ? [] : movedCards(places.current, now, columns);
     places.current = now;
     const highlight = highlightOf(window.matchMedia?.bind(window));
     for (const id of changed) {
@@ -94,13 +98,15 @@ export function Board({
       [...cards.current].map(([id, card]) => [id, card.getBoundingClientRect()]),
     );
     if (changed.length === 0) return;
-    setMoved((before) => new Set([...before, ...changed]));
+    const move = ++moves.current;
+    setMoved((before) => new Map([...before, ...changed.map((id) => [id, move] as const)]));
     const timer = setTimeout(() => {
       timers.current.delete(timer);
-      setMoved((before) => new Set([...before].filter((id) => !changed.includes(id))));
+      // One that moved again since stands out for its own minute.
+      setMoved((before) => new Map([...before].filter(([, its]) => its !== move)));
     }, HIGHLIGHT_MS);
     timers.current.add(timer);
-  }, [all, grouping, subIssues]);
+  }, [all, columns, grouping, subIssues]);
 
   useLayoutEffect(
     () => () => {
@@ -131,10 +137,12 @@ export function Board({
       : `${SOURCE_NAMES[issue.source]} · ${issue.repo}`,
   );
 
+  const unmapped = rows.some((row) => isUnmapped(row, columns));
+
   /** A lane's columns. `lane`: its name, so that a column is told from the same one of others. */
   const columnsIn = (inLane: IssueRow[], lane: string | null) => (
     <div className="board-columns">
-      {columnsOf(inLane, columns).map(({ name, cards: inColumn }) => {
+      {columnsOf(inLane, columns, unmapped).map(({ name, cards: inColumn }) => {
         const place = `${lane ?? ""}\n${name ?? ""}`;
         return (
           <section
@@ -148,7 +156,11 @@ export function Board({
               event.preventDefault();
               setOver(place);
             }}
-            onDragLeave={() => setOver((now) => (now === place ? null : now))}
+            onDragLeave={(event) => {
+              // Over one of its cards, it is still over it.
+              if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+              setOver((now) => (now === place ? null : now));
+            }}
             onDrop={(event) => name !== null && void drop(event, name)}
           >
             <header data-tone={name === null ? undefined : toneOf(name)}>
@@ -253,9 +265,12 @@ export function Board({
 const NOBODY: ReadonlySet<string> = new Set();
 const WORDS: Record<string, string> = { running: "working", idle: "working" };
 
-/** Who is at work in the chat, else its lead, with what it does; null for a chat that has left
- *  the live state. */
-function workerOf(chat: string, agents: AgentView[], waiting: ReadonlySet<string>) {
+/** Who is at work in the issue's chats, else the last one's lead, with how it stands; null once
+ *  that chat has left the live state. */
+function workerOf(chats: string[], agents: AgentView[], waiting: ReadonlySet<string>) {
+  const busy = chats.findLast((id) => atWork(id, teamOf(id, agents)).length > 0);
+  const chat = busy ?? chats.at(-1);
+  if (chat === undefined) return null;
   const team = teamOf(chat, agents);
   const agent = atWork(chat, team)[0] ?? team.find((each) => each.id === chat);
   if (agent === undefined) return null;
@@ -285,8 +300,7 @@ function Card({
 }) {
   const { issue, chats } = row;
   const label = issueLabel(issue.key, issue.repo);
-  const chat = chats.at(-1);
-  const worker = chat === undefined ? null : workerOf(chat, agents, waiting);
+  const worker = workerOf(chats, agents, waiting);
   const done = issue.subIssues === null ? 0 : issue.subIssues.closed / issue.subIssues.total;
   return (
     <button

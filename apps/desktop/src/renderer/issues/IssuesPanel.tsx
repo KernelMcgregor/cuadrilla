@@ -5,7 +5,7 @@
 // or Closed. The list opens on its first issue's detail (IssueDetail.tsx); the board shows a
 // card's once it is picked. Read again whenever the trackers change.
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { sourceId } from "../../main/issueRules";
 import type { TrackersState } from "../../main/trackers";
@@ -95,12 +95,16 @@ export function IssuesPanel({
   const folder = state?.projects[0]?.name;
   const titles = useChatTitles(folder, links);
 
-  const rows = rowsOf(issues, links);
+  const rows = useMemo(() => rowsOf(issues, links), [issues, links]);
   const me = Object.fromEntries(sources.map((source) => [sourceId(source), source.me]));
   const viewed = filterRows(rows, show, hidden, me);
   const listed = matching(viewed, filter);
   const ticked = sources.filter((source) => !hidden.includes(sourceId(source)));
-  const onBoard = rows.filter(({ issue }) => !hidden.includes(sourceId(issue)));
+  // The board measures its cards when they change: not with each live state.
+  const onBoard = useMemo(
+    () => rows.filter(({ issue }) => !hidden.includes(sourceId(issue))),
+    [rows, hidden],
+  );
   const isPicked = ({ issue }: (typeof rows)[number]) => issueId(issue) === picked;
   const awaited = created !== null && !rows.some(({ issue }) => issueId(issue) === created);
   const first = layout === "board" || awaited ? undefined : listed[0];

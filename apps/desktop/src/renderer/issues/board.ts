@@ -20,30 +20,55 @@ export interface BoardColumn {
   cards: IssueRow[];
 }
 
-/** The columns in their order, with Unmapped first while a card is in it. In a column, the
- *  cards keep the rows' order: the newest change first. */
-export function columnsOf(rows: readonly IssueRow[], columns: readonly string[]): BoardColumn[] {
+/** The columns in their order, with Unmapped first while a card is in it, or when `unmapped`
+ *  asks for it (another lane has one). In a column, the cards keep the rows' order: the newest
+ *  change first. */
+export function columnsOf(
+  rows: readonly IssueRow[],
+  columns: readonly string[],
+  unmapped = false,
+): BoardColumn[] {
   const board: BoardColumn[] = columns.map((name) => ({ name, cards: [] }));
-  const unmapped: BoardColumn = { name: null, cards: [] };
+  const rest: BoardColumn = { name: null, cards: [] };
   for (const row of rows) {
-    const column = board.find((each) => each.name === (row.issue.column ?? null)) ?? unmapped;
+    const column = board.find((each) => each.name === (row.issue.column ?? null)) ?? rest;
     column.cards.push(row);
   }
-  return unmapped.cards.length > 0 ? [unmapped, ...board] : board;
+  return unmapped || rest.cards.length > 0 ? [rest, ...board] : board;
 }
 
-/** Where each card is: its column, null for Unmapped. */
-export const placesOf = (rows: readonly IssueRow[]): Map<string, string | null> =>
-  new Map(rows.map((row) => [issueId(row.issue), row.issue.column ?? null]));
+/** Whether a card has no column of the board. */
+export const isUnmapped = ({ issue }: IssueRow, columns: readonly string[]): boolean =>
+  !columns.includes(issue.column ?? "");
 
-/** The cards in another column than before. A card that wasn't there before only came in. */
-export function movedCards(
-  before: ReadonlyMap<string, string | null>,
-  now: ReadonlyMap<string, string | null>,
-): string[] {
-  return [...now].flatMap(([id, column]) =>
-    before.has(id) && before.get(id) !== column ? [id] : [],
+/** Where a card is: its status, and that status's column (null: Unmapped). */
+export interface Place {
+  local: boolean;
+  status: string | null;
+  column: string | null;
+}
+
+export const placesOf = (rows: readonly IssueRow[]): Map<string, Place> =>
+  new Map(
+    rows.map(({ issue }) => [
+      issueId(issue),
+      { local: issue.source === "local", status: issue.status, column: issue.column ?? null },
+    ]),
   );
+
+/** The cards whose status took them to another column. One that wasn't there before only came
+ *  in, and one whose column was renamed, removed or given other statuses hasn't moved: a local
+ *  issue's status is then a column the board no longer has. */
+export function movedCards(
+  before: ReadonlyMap<string, Place>,
+  now: ReadonlyMap<string, Place>,
+  columns: readonly string[],
+): string[] {
+  return [...now].flatMap(([id, place]) => {
+    const was = before.get(id);
+    if (was === undefined || was.column === place.column || was.status === place.status) return [];
+    return was.local && !columns.includes(was.status ?? "") ? [] : [id];
+  });
 }
 
 /** How a moved card is shown: sliding, or only fading in when the system asks for less motion. */

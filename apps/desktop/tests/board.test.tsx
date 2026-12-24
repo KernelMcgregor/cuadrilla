@@ -176,12 +176,33 @@ describe("the board's columns", () => {
   it("finds the cards that moved since the last read, not the ones that came in", () => {
     const before = placesOf(rows);
     const now = placesOf([
-      row(issue("1", { column: "Backlog" })),
-      row(issue("2", { column: "Done" })),
+      row(issue("1", { status: "Open", column: "Backlog" })),
+      row(issue("2", { status: "Closed", column: "Done" })),
       row(issue("3", { column: "Backlog" })),
-      row(issue("5", { column: "Done" })),
+      row(issue("5", { status: "Closed", column: "Done" })),
     ]);
-    expect(movedCards(before, now)).toEqual(["github:1", "github:2"]);
+    expect(movedCards(before, now, COLUMNS)).toEqual(["github:1", "github:2"]);
+  });
+
+  it("takes no card for moved when its column is renamed or gets other statuses", () => {
+    const at = (status: string, column: string | null) =>
+      placesOf([
+        row(issue("1", { status: "Open", column })),
+        row(issue("T-2", { source: "local", status, column })),
+      ]);
+    const columns = ["Ideas", "Done"];
+    const was = at("Backlog", "Backlog");
+    // The local issue's status follows its column a little later.
+    expect(movedCards(was, at("Backlog", null), columns)).toEqual([]);
+    expect(movedCards(at("Backlog", null), at("Ideas", "Ideas"), columns)).toEqual([]);
+    expect(movedCards(at("Ideas", "Ideas"), at("Done", "Done"), columns)).toEqual(["local:T-2"]);
+  });
+
+  it("shows Unmapped in every lane when one has it", () => {
+    expect(columnsOf(rows.slice(0, 1), COLUMNS, true).map(({ name }) => name)).toEqual([
+      null,
+      ...COLUMNS,
+    ]);
   });
 
   it("slides a moved card, or only fades it in with Reduce Motion", () => {
@@ -279,7 +300,7 @@ describe("Board", () => {
     row(issue("12", { title: "Login fails", column: "Backlog", subIssues: { total: 3, closed: 1 } }), [
       "lead-1a2b",
     ]),
-    row(issue("T-1", { source: "local", title: "Write the docs", column: "Done" })),
+    row(issue("T-1", { source: "local", title: "Write the docs", status: "Done", column: "Done" })),
     row(issue("13", { title: "Odd status", status: "Triage" })),
   ];
 
@@ -375,7 +396,7 @@ describe("Board", () => {
     HTMLElement.prototype.animate = animate as unknown as HTMLElement["animate"];
     const { rerender } = show();
     const moved = rows();
-    moved[0] = row({ ...moved[0].issue, column: "In progress" }, ["lead-1a2b"]);
+    moved[0] = row({ ...moved[0].issue, status: "Doing", column: "In progress" }, ["lead-1a2b"]);
     rerender(element(moved));
     const card = screen.getByRole("button", { name: /#12.*Login fails/ });
     expect(titles("In progress")).toEqual(["#12 Login fails"]);
@@ -396,7 +417,7 @@ describe("Board", () => {
     try {
       const { rerender } = show();
       const moved = rows();
-      moved[1] = row({ ...moved[1].issue, column: "Backlog" });
+      moved[1] = row({ ...moved[1].issue, status: "Backlog", column: "Backlog" });
       rerender(element(moved));
       expect(screen.getByRole("button", { name: /T-1.*Write the docs/ }).dataset.moved).toBe("fade");
       expect(animate).not.toHaveBeenCalled();
@@ -584,6 +605,35 @@ describe("the Issues view as a board", () => {
     await userEvent.click(panel.getByRole("button", { name: "Remove" }));
     expect((await panel.findByRole("alert")).textContent).toBe("The disk is full.");
     expect(await panel.findByRole("button", { name: /^Done/ })).toBeTruthy();
+  });
+
+  it("takes a name as you leave its field, for a button or for the board", async () => {
+    const panel = await columnsPanel();
+    const user = userEvent.setup();
+    await user.click(panel.getByRole("button", { name: /^Backlog/ }));
+    await user.type(panel.getByRole("textbox"), "s");
+    await user.click(panel.getByRole("button", { name: "Move Backlog right" }));
+    await waitFor(() => expect(saveSettings).toHaveBeenCalledTimes(2));
+    expect(saved()![0].columns).toEqual(["In progress", "Backlogs", "Done"]);
+    await user.type(panel.getByRole("textbox"), "!");
+    await user.click(screen.getByRole("heading", { name: "Board" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(saveSettings).toHaveBeenCalledTimes(3));
+    expect(saved()![0].columns).toEqual(["In progress", "Backlogs!", "Done"]);
+  });
+
+  it("drops the changes made on top of one that failed", async () => {
+    let fail = (_: Error) => {};
+    saveSettings.mockImplementationOnce(() => new Promise((_, no) => (fail = no)));
+    const panel = await columnsPanel();
+    const user = userEvent.setup();
+    await user.click(panel.getByRole("button", { name: /^Backlog/ }));
+    await user.click(panel.getByRole("button", { name: "Triage" }));
+    await user.click(panel.getByRole("button", { name: "Move Backlog right" }));
+    await act(async () => fail(new Error("The disk is full.")));
+    expect((await panel.findByRole("alert")).textContent).toBe("The disk is full.");
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+    expect(panel.getAllByRole("listitem")[0]!.textContent).toBe("BacklogGitHub: Open");
   });
 
   it("closes on Escape and on a click elsewhere", async () => {

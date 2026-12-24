@@ -30,24 +30,35 @@ export function BoardColumns({
   onClose(): void;
 }) {
   const [settings, setSettings] = useState<TrackerSettings | null>(null);
-  /** The column opened, by name. */
-  const [open, setOpen] = useState<string | null>(null);
+  /** One per column, in their order: a column keeps its line, open or not, through a rename. */
+  const [ids, setIds] = useState<number[]>([]);
+  const nextId = useRef(0);
+  /** The column opened, by its id. */
+  const [open, setOpen] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   /** One save at a time, in the order made. */
   const saving = useRef<Promise<unknown>>(Promise.resolve());
+  /** How many saves failed: those made on top of a failed one are dropped with it. */
+  const failures = useRef(0);
   const scopes = scopesOf(sources);
   // The hosts others see: their agents write only when you let them.
   const hosts = (["github", "linear"] as const).filter((kind) =>
     sources.some((source) => source.source === kind),
   );
 
+  function show(read: TrackerSettings) {
+    setSettings(read);
+    setIds(read.columns.map(() => nextId.current++));
+    setOpen(null);
+  }
+
   useEffect(() => {
     let current = true;
     window.openfleet.issues
       .settings()
-      .then((read) => current && setSettings(read))
+      .then((read) => current && show(read))
       .catch((failure: unknown) => current && setError(problem(failure)));
     const opener = document.activeElement;
     panel.current?.focus();
@@ -57,12 +68,19 @@ export function BoardColumns({
     };
   }, []);
 
+  /** Closes it, and keeps a name being typed, as leaving its field does. Escape drops it. */
+  function close() {
+    const { activeElement } = document;
+    if (activeElement instanceof HTMLInputElement) activeElement.blur();
+    onClose();
+  }
+
   // A click elsewhere closes it, as a menu.
   useEffect(() => {
     const away = (event: PointerEvent) => {
       const at = event.target as Element;
       if (panel.current?.contains(at) || at.closest("[data-opens-columns]")) return;
-      onClose();
+      close();
     };
     document.addEventListener("pointerdown", away);
     return () => document.removeEventListener("pointerdown", away);
@@ -71,13 +89,16 @@ export function BoardColumns({
   function save(next: TrackerSettings, renamed: [was: string, now: string][] = []) {
     setSettings(next);
     setError(null);
+    const before = failures.current;
     const work = async () => {
+      if (failures.current !== before) return;
       try {
         await window.openfleet.issues.saveSettings(next, renamed);
       } catch (failure) {
+        failures.current += 1;
         setError(problem(failure));
         // As they still are.
-        await window.openfleet.issues.settings().then(setSettings, () => {});
+        await window.openfleet.issues.settings().then(show, () => {});
       }
     };
     saving.current = saving.current.then(work);
@@ -91,7 +112,6 @@ export function BoardColumns({
     setError(wrong);
     if (wrong !== null) return false;
     save(withRenamed(settings, was, now), [[was, now]]);
-    setOpen((column) => (column === was ? now : column));
     return true;
   }
 
@@ -101,9 +121,19 @@ export function BoardColumns({
     setError(wrong);
     if (wrong !== null) return false;
     save({ ...settings, columns: [...settings.columns, name.trim()] });
+    const id = nextId.current++;
+    setIds([...ids, id]);
     setAdding(false);
-    setOpen(name.trim());
+    setOpen(id);
     return true;
+  }
+
+  function shift(column: string, at: number, by: -1 | 1) {
+    if (settings === null) return;
+    const moved = [...ids];
+    [moved[at], moved[at + by]] = [moved[at + by]!, moved[at]!];
+    setIds(moved);
+    save(withShifted(settings, column, by));
   }
 
   const writes = settings !== null && hosts.every((kind) => settings[kind].agentsWrite);
@@ -124,7 +154,7 @@ export function BoardColumns({
     >
       <header>
         <h3>Columns and statuses</h3>
-        <IconButton icon="close" label="Close" onClick={onClose} />
+        <IconButton icon="close" label="Close" onClick={close} />
       </header>
       {settings === null ? (
         error === null && <p className="placeholder">Reading the columns…</p>
@@ -132,20 +162,20 @@ export function BoardColumns({
         <>
           <ul aria-label="Columns">
             {settings.columns.map((column, at) => (
-              <li key={column}>
+              <li key={ids[at]}>
                 <button
                   type="button"
                   className="board-settings-column"
-                  aria-expanded={open === column}
+                  aria-expanded={open === ids[at]}
                   onClick={() => {
                     setError(null);
-                    setOpen(open === column ? null : column);
+                    setOpen(open === ids[at] ? null : ids[at]!);
                   }}
                 >
                   <span className="name">{column}</span>
                   <span className="placed">{placedIn(settings, scopes, column)}</span>
                 </button>
-                {open === column && (
+                {open === ids[at] && (
                   <div className="board-settings-edit">
                     <div className="named">
                       <NameField
@@ -157,19 +187,20 @@ export function BoardColumns({
                         icon="back"
                         label={`Move ${column} left`}
                         disabled={at === 0}
-                        onClick={() => save(withShifted(settings, column, -1))}
+                        onClick={() => shift(column, at, -1)}
                       />
                       <IconButton
                         icon="forward"
                         label={`Move ${column} right`}
                         disabled={at === settings.columns.length - 1}
-                        onClick={() => save(withShifted(settings, column, 1))}
+                        onClick={() => shift(column, at, 1)}
                       />
                       {settings.columns.length > 1 && (
                         <Button
                           variant="ghost"
                           onClick={() => {
                             save(withoutColumn(settings, column));
+                            setIds(ids.filter((id) => id !== ids[at]));
                             setOpen(null);
                           }}
                         >
