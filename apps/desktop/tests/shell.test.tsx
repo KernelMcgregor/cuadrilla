@@ -110,6 +110,29 @@ describe("the window", () => {
     expect(screen.queryByRole("tab", { name: "Terminal" })).toBeNull();
   });
 
+  it("leaves New chat, a Terminal saved in front and a dialog well with ⌃`", async () => {
+    stored = { ...DEFAULT_LAYOUT, tab: "terminal" };
+    current = live([agent("lead-1a2b", { role: "lead" })]);
+    render(<App />);
+    const press = () => fireEvent.keyDown(window, { key: "`", code: "Backquote", ctrlKey: true });
+    const selected = async (name: string) =>
+      expect((await screen.findByRole("tab", { name })).getAttribute("aria-selected")).toBe("true");
+    await selected("Terminal");
+    press();
+    await selected("Chat");
+
+    await userEvent.click(await screen.findByRole("button", { name: "New chat" }));
+    await screen.findByRole("main", { name: "New chat" });
+    press();
+    await selected("Terminal");
+
+    await userEvent.click(screen.getByRole("button", { name: "Settings" }));
+    await screen.findByRole("dialog", { name: "Settings" });
+    press();
+    expect(screen.getByRole("dialog", { name: "Settings" })).toBeTruthy();
+    await selected("Terminal");
+  });
+
   it("has the folder on top, the views on the left, the chats and the tabs", async () => {
     await renderApp();
     expect(window.openfleet.layout.load).toHaveBeenCalledWith(MY_APP.path);

@@ -630,7 +630,7 @@ doesn't affect the agent: its turns go on as before.
 - **Names:** each terminal is named by the program in its foreground (`pnpm dev`), with a green dot
   while one runs, else by its shell. A shell in another worktree of the chat also names its agent.
   The main process asks `ps` shortly after output, and only when a command was entered or the
-  program changed.
+  program changed. The name stops at the first option or address, which can hold a password.
 - **Tabs:** one per open terminal. An amber dot marks a terminal that asked for your attention with
   an OSC 9 or OSC 777 notification (its text is the tab's tooltip) until you show it. A tab whose
   shell ended says "exited"; `×` closes a terminal and ends its shell.
@@ -638,7 +638,7 @@ doesn't affect the agent: its turns go on as before.
   keeps the latest 256 KiB of each one's output. A reload of the window, or another tab or view
   shown meanwhile, loses nothing. Quitting the app ends them.
 
-**Take over** (in an agent's `⋯` menu, or in the one at the end of the terminals) continues the
+**Take over** (in an agent's `⋯` menu, or in **Terminal actions**, the `⋯` at the end of the terminals) continues the
 agent's conversation interactively in a terminal of its own, for example `claude --resume <session>` in its
 worktree. While you drive it, agentd starts no turn of the agent: messages to it queue, and
 its card marks it **Taken over** ([ADR 0005](../../docs/adr/0005-take-over.md)).

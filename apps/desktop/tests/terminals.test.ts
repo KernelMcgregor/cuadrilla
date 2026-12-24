@@ -75,7 +75,7 @@ function setup(env: Record<string, string> = { SHELL: "/bin/zsh", HOME: "/home/d
   // Timers that run only when the test lets the time pass.
   const timers: { ms: number; done: () => void }[] = [];
   // What runs in the foreground of the shell; null at its prompt.
-  const program: { command: string | null; asked: number } = { command: null, asked: 0 };
+  const program = { command: null as string | null, asked: 0, fails: false };
   // Worktrees agentd has not made yet.
   const missing = new Set<string>();
   const deps: TerminalDeps = {
@@ -87,6 +87,7 @@ function setup(env: Record<string, string> = { SHELL: "/bin/zsh", HOME: "/home/d
     isDirectory: (path) => path !== "/nowhere" && !missing.has(path),
     foreground: async () => {
       program.asked++;
+      if (program.fails) throw new Error("spawn ps ENOENT");
       return program.command;
     },
     wait: (ms) => new Promise<void>((done) => timers.push({ ms, done })),
@@ -199,11 +200,31 @@ describe("TerminalManager", () => {
     expect(manager.list()[0]).toMatchObject({ title: "zsh", busy: false });
   });
 
+  it("keeps a shell's name when its program can't be read, and names one by its short name", async () => {
+    const { manager, ptys, elapse, program } = setup();
+    const { id } = await manager.open("fix-login-3f2a");
+    program.fails = true;
+    manager.write(id, "x\r");
+    ptys[0].emit("x\r\n");
+    await elapse();
+    expect(manager.list()[0]).toMatchObject({ title: "zsh", busy: false });
+
+    // The first program of a pipeline has ended: its command is gone, the pipeline is not.
+    program.fails = false;
+    program.command = "";
+    ptys[0].process = "less";
+    ptys[0].emit(":");
+    await elapse();
+    expect(manager.list()[0]).toMatchObject({ title: "less", busy: true });
+  });
+
   it("names a command as its user typed it", () => {
     expect(programName("node /opt/homebrew/bin/pnpm dev")).toBe("pnpm dev");
     expect(programName("/bin/sh /usr/local/bin/pnpm dev")).toBe("pnpm dev");
     expect(programName("/usr/bin/python3")).toBe("python3");
-    expect(programName("node server.js --port 3000")).toBe("node server.js --port 3000");
+    expect(programName("node server.js --port 3000")).toBe("node server.js");
+    expect(programName("psql postgres://me:pass@db/app")).toBe("psql");
+    expect(programName("npm run test unit slow")).toBe("npm run test");
     expect(programName("-zsh")).toBe("zsh");
   });
 

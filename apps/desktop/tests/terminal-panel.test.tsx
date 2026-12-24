@@ -181,11 +181,11 @@ describe("TerminalPanel", () => {
     render(inChat(<TerminalPanel />));
     await screen.findByRole("tablist", { name: "Terminals" });
     expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
-      "zsh ",
-      "zsh tests",
+      "zsh",
+      "zsh 2 tests",
     ]);
     // The other chat's terminal was selected: the chat's last one shows instead.
-    expect(screen.getByRole("tab", { name: "zsh tests" }).getAttribute("aria-selected")).toBe(
+    expect(screen.getByRole("tab", { name: "zsh 2 tests" }).getAttribute("aria-selected")).toBe(
       "true",
     );
   });

@@ -1213,7 +1213,6 @@ body {
 .terminal-pills > .ui-button {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
   box-sizing: border-box;
   height: 28px;
   padding: 0 10px;
@@ -1233,6 +1232,10 @@ body {
   font-weight: var(--weight-normal);
 }
 
+.terminal-pill .ui-dot {
+  margin-right: var(--space-3);
+}
+
 .terminal-name {
   max-width: 200px;
   overflow: hidden;
@@ -1240,6 +1243,7 @@ body {
 }
 
 .terminal-owner {
+  margin-left: var(--space-2);
   color: var(--text-muted);
 }
 

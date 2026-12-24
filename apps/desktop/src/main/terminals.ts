@@ -30,7 +30,7 @@ export interface TerminalDeps {
   spawn(file: string, args: string[], options: SpawnOptions): Pty;
   isDirectory(path: string): boolean;
   /** The command line of the program in the foreground of the shell with this pid; null while
-   *  the shell itself waits at its prompt, or when it can't be told. */
+   *  the shell itself waits at its prompt, and "" for a program whose command can't be read. */
   foreground(pid: number): Promise<string | null>;
   wait(ms: number): Promise<void>;
   env: NodeJS.ProcessEnv;
@@ -171,12 +171,15 @@ const base = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 /** Programs that run a script: the script is what the user typed (`node …/bin/pnpm dev`). */
 const INTERPRETER = /^(?:node|bun|deno|ruby|perl|python[\d.]*|(?:ba|z|da|k)?sh)$/i;
 
-/** A command line as its user would name it: without directories, nor the interpreter of a
- *  script. */
+/** A command line as its user would name it, in three words at most: without directories, nor the
+ *  interpreter of a script. It ends at the first option, address or assignment, as those can
+ *  hold a password. */
 export function programName(command: string): string {
   const words = command.trim().split(/\s+/);
   if (words.length > 1 && INTERPRETER.test(base(words[0])) && words[1].includes("/")) words.shift();
-  return [base(words[0]).replace(/^-/, ""), ...words.slice(1)].join(" ");
+  const rest = words.slice(1, 3);
+  const end = rest.findIndex((word) => /^-|[:=@]/.test(word));
+  return [base(words[0]).replace(/^-/, ""), ...(end < 0 ? rest : rest.slice(0, end))].join(" ");
 }
 
 /** The path with the home directory as `~`. */
@@ -476,7 +479,7 @@ export class TerminalManager {
     terminal.program = program;
     const command = await this.deps.foreground(terminal.pty.pid).catch(() => null);
     if (terminal.ended || this.terminals.get(terminal.info.id) !== terminal) return;
-    const title = command === null ? base(this.shell()) : programName(command);
+    const title = command === null ? base(this.shell()) : programName(command || program);
     const busy = command !== null;
     if (title === terminal.info.title && busy === terminal.info.busy) return;
     Object.assign(terminal.info, { title, busy });

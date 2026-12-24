@@ -113,9 +113,10 @@ function ChatTerminals({
         <>
           <div className="terminal-bar">
             <Tabs label="Terminals" className="terminal-pills">
-              {terminals.map((terminal) => (
+              {terminals.map((terminal, at) => (
                 <Pill
                   key={terminal.id}
+                  name={named(terminals, at)}
                   terminal={terminal}
                   selected={terminal === shown}
                   // The chat's own need no name; those in another agent's worktree do.
@@ -157,37 +158,54 @@ function ChatTerminals({
   );
 }
 
+/** The terminal's title, numbered from the second of the same one on: `zsh`, `zsh 2`. */
+function named(terminals: readonly TerminalInfo[], at: number): string {
+  const { title } = terminals[at];
+  const before = terminals.slice(0, at).filter((other) => other.title === title).length;
+  return before === 0 ? title : `${title} ${before + 1}`;
+}
+
 function Pill({
   terminal,
+  name,
   selected,
   owner,
 }: {
   terminal: TerminalInfo;
+  name: string;
   selected: boolean;
   owner: string | null;
 }) {
-  const { id, title, attention, busy, exited, agentName } = terminal;
+  const { id, attention, busy, exited, agentName } = terminal;
   return (
     <div className="terminal-pill">
       <Tab
         selected={selected}
         onClick={() => selectTerminal(id)}
-        title={attention ?? `${title}, in ${agentName}'s worktree`}
+        title={attention ?? `${name}, in ${agentName}'s worktree`}
       >
         {attention !== null ? (
           <Dot tone="waiting" role="img" aria-label="Needs attention" />
         ) : (
           busy && <Dot tone="working" role="img" aria-label="Running" />
         )}
-        <span className="terminal-name">{title}</span>{" "}
+        <span className="terminal-name">{name}</span>
         {owner !== null && terminal.kind === "shell" && (
-          <span className="terminal-owner">{owner}</span>
+          <>
+            {" "}
+            <span className="terminal-owner">{owner}</span>
+          </>
         )}
-        {exited && <span className="terminal-owner">(exited)</span>}
+        {exited && (
+          <>
+            {" "}
+            <span className="terminal-owner">(exited)</span>
+          </>
+        )}
       </Tab>
       <IconButton
         icon="close"
-        label={`Close ${title}`}
+        label={`Close ${name}`}
         onClick={() => void window.openfleet.terminal.close(id)}
       />
     </div>

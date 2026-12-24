@@ -48,7 +48,8 @@ const ps = async (field: string, pid: number) =>
 async function foreground(pid: number): Promise<string | null> {
   const group = Number(await ps("tpgid", pid));
   if (!Number.isInteger(group) || group <= 0 || group === pid) return null;
-  return (await ps("args", group)) || null;
+  // The leader may have ended while the rest of its pipeline runs.
+  return ps("args", group).catch(() => "");
 }
 
 export const terminalDeps: TerminalDeps = {
