@@ -348,8 +348,8 @@ def brief(store: Store, agent: Agent) -> str:
     else:
         pr = "open it when the work is checked, without asking"
     commits = (
-        "none, this folder has no Git: leave the task's work in your copy of it, and the user"
-        " applies it to the folder"
+        "none, this folder is not a Git repository: leave the task's work in your copy of it,"
+        " and the user applies it to the folder"
         if not with_git
         else lead_commits(store, agent, workflow)
         if finish.commits == LEAD_COMMITS
@@ -422,7 +422,7 @@ def step_brief(
     ]
     sub = step_team.current(store, lead.id)
     commits = (
-        "none, this folder has no Git: leave the work in your copy of it"
+        "none, this folder is not a Git repository: leave the work in your copy of it"
         if not with_git
         else lead_commits(store, lead, workflow)
         if Finish.of(workflow.finish).commits == LEAD_COMMITS

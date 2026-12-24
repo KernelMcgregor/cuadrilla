@@ -88,6 +88,37 @@ def repository_of(folder: str | Path) -> Path | None:
     raise GitError(err.strip() or "git rev-parse failed")
 
 
+def repositories_in(folder: str | Path) -> list[Path]:
+    """The repositories one level down in a folder that is in none itself, by name, as VS Code
+    finds them (ADR 0019): its directories with a `.git`, a directory or, for a worktree or a
+    submodule, a file. Reads the disk only; none in a folder that is gone or can't be read."""
+    try:
+        with os.scandir(folder) as entries:
+            names = [entry.name for entry in entries if entry.is_dir()]
+    except OSError:
+        return []
+    return [
+        Path(folder, name)
+        for name in sorted(names)
+        if name not in (".git", "node_modules") and os.path.exists(Path(folder, name, ".git"))
+    ]
+
+
+def head_branch(repo: str | Path) -> str | None:
+    """The branch checked out in `repo`, read from its files, without running git: for what is
+    read again and again. None: a detached head, or one that can't be read."""
+    dot = Path(repo, ".git")
+    try:
+        if dot.is_file():
+            dot = Path(repo, dot.read_text(encoding="utf-8").strip().removeprefix("gitdir: "))
+        head = (dot / "HEAD").read_text(encoding="utf-8").strip()
+    except OSError, UnicodeDecodeError:
+        return None
+    name = head.removeprefix("ref: refs/heads/")
+    # `.invalid`: a repository whose references are in another format (reftable).
+    return None if name in (head, ".invalid") else name
+
+
 def current_branch(repo: str | Path) -> str:
     # symbolic-ref also answers in a repository that has no commit yet.
     return git(repo, "symbolic-ref", "--short", "HEAD")

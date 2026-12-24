@@ -178,6 +178,8 @@ def state(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
             {
                 **asdict(project),
                 "git": project.git,
+                # Its repositories, found on the disk: {name, path, branch} (ADR 0019).
+                "repos": orch.project_repositories(project),
                 "agents": [a for a in agents if a["project"] == project.name],
             }
             for project in orch.projects()
