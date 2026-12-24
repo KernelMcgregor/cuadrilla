@@ -21,7 +21,8 @@ branch others use and is hard to take back.
 
 Option 3, chosen by the owner.
 
-- The button asks once more before it merges.
+- The button asks once more before it merges. The window asks, as it does for a reply or a review;
+  the main process takes an agent and a commit from it, and finds the pull request itself.
 - The merge names the head commit shown. If the branch has moved on since, it is refused, by the
   app or by the host, and the new commits show first.
 - It goes to the host's API with the user's own sign-in. The host's rules hold: protected branches,

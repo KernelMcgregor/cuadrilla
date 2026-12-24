@@ -168,7 +168,6 @@ export class GitLabForge implements Forge {
     return map.mergeRequest(raw, this.isBot);
   }
 
-  /** Adds reviewers; GitLab's update replaces the list, so the current reviewers are kept. */
   async mergePullRequest(repo: RepoRef, number: number, headSha: string): Promise<void> {
     // The project's own way of merging is GitLab's default.
     try {
@@ -180,6 +179,7 @@ export class GitLabForge implements Forge {
     }
   }
 
+  /** Adds reviewers; GitLab's update replaces the list, so the current reviewers are kept. */
   async requestReview(repo: RepoRef, number: number, logins: string[]): Promise<void> {
     const [mr, ids] = await Promise.all([this.rawMergeRequest(repo, number), this.userIds(logins)]);
     const current = (mr.reviewers ?? []).map((r) => r.id);

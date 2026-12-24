@@ -68,12 +68,14 @@ export interface Forge {
 }
 
 const REFUSED = {
+  forbidden: "Your sign-in may not merge pull requests here.",
   moved: "The branch has commits you haven't seen. Look at them, then merge.",
   refused:
     "The host refused the merge: there may be a conflict, a protected branch, or a check or review still needed.",
 } as const;
 
-/** The host did not merge the pull request: its head `moved` on, or its rules `refused` it. */
+/** The host did not merge the pull request: its head `moved` on, its rules `refused` it, or
+ *  the user is `forbidden` to. */
 export class ForgeMergeError extends Error {
   override readonly name = "ForgeMergeError";
 
@@ -84,7 +86,8 @@ export class ForgeMergeError extends Error {
   /** The error a host's status means, or null when it is about something else. */
   static of(status: unknown): ForgeMergeError | null {
     if (status === 409) return new ForgeMergeError("moved");
-    return status === 403 || status === 405 || status === 406 || status === 422
+    if (status === 403) return new ForgeMergeError("forbidden");
+    return status === 405 || status === 406 || status === 422
       ? new ForgeMergeError("refused")
       : null;
   }

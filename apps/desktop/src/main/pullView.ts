@@ -294,7 +294,7 @@ export class PullViewReader {
   /** Merges the branch's open pull request as the user, at the head they saw (`headSha`): a
    *  newer push is refused, by us or by the host. */
   async merge(repoPath: string, branch: string, headSha: string): Promise<PostResult> {
-    if (!HEAD_SHA.test(headSha)) return NOT_OPEN;
+    if (!HEAD_SHA.test(headSha)) return { ok: false, error: "Not a commit to merge." };
     return this.withForge(repoPath, "merge the pull request on", async (forge, remote) => {
       const pr = await pullOf(forge, remote, branch);
       if (pr === null || pr.state !== "open") return NOT_OPEN;

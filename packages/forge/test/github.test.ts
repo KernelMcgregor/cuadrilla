@@ -193,6 +193,7 @@ describe("GitHubForge pull requests", () => {
       merging({}, { status, response: { message: "no" } }).mergePullRequest(REPO, 7, HEAD);
     await expect(failing(409)).rejects.toMatchObject({ name: "ForgeMergeError", reason: "moved" });
     await expect(failing(405)).rejects.toMatchObject({ name: "ForgeMergeError", reason: "refused" });
+    await expect(failing(403)).rejects.toMatchObject({ name: "ForgeMergeError", reason: "forbidden" });
     await expect(failing(404)).rejects.not.toBeInstanceOf(ForgeMergeError);
   });
 });
