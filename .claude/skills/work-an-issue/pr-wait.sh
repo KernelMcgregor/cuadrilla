@@ -15,7 +15,8 @@
 #   exit 20  WAITING            nothing yet after about 9 minutes: run the same command again
 #
 # A new push cancels the CI run and the review of the commit before it, so fixing a requested
-# change at once wastes nothing. REPO overrides the repository (owner/name).
+# change at once wastes nothing. The macOS job is left out: it never fails the run (ci.yml),
+# and hosted macOS runners often never start it. REPO overrides the repository (owner/name).
 set -uo pipefail
 
 PR=${1:?usage: pr-wait.sh <PR number>}
@@ -44,7 +45,7 @@ inline_comments() {
     --jq ".[] | select(.user.type==\"Bot\" and .commit_id==\"$SHA\") | \"\\(.id) \\(.path):\\(.line // .original_line) \\(.body)\""
 }
 failed_checks() {
-  gh api "$R/commits/$SHA/check-runs?per_page=100" --jq '.check_runs[]
+  gh api "$R/commits/$SHA/check-runs?per_page=100" --jq '.check_runs[] | select(.name | test("macos") | not)
     | select(.status=="completed" and (.conclusion|IN("failure","timed_out","cancelled","startup_failure","action_required")))
     | "\(.name): \(.conclusion)  run \(.details_url | capture("runs/(?<id>[0-9]+)").id // "?")"'
 }
@@ -70,7 +71,7 @@ while :; do
   fi
 
   checks=$(gh api "$R/commits/$SHA/check-runs?per_page=100" \
-    --jq '.check_runs[] | "\(.status) \(.conclusion // "-")"' | sort | uniq -c | tr -s ' ' | paste -sd, -)
+    --jq '.check_runs[] | select(.name | test("macos") | not) | "\(.status) \(.conclusion // "-")"' | sort | uniq -c | tr -s ' ' | paste -sd, -)
   failed=$(failed_checks)
   if [ -n "$failed" ]; then
     echo "CI FAILED on ${SHA:0:7}:"; echo "$failed"
@@ -79,8 +80,8 @@ while :; do
     exit 12
   fi
 
-  total=$(gh api "$R/commits/$SHA/check-runs?per_page=100" --jq '.check_runs | length')
-  pending=$(gh api "$R/commits/$SHA/check-runs?per_page=100" --jq '[.check_runs[] | select(.status!="completed")] | length')
+  total=$(gh api "$R/commits/$SHA/check-runs?per_page=100" --jq '[.check_runs[] | select(.name | test("macos") | not)] | length')
+  pending=$(gh api "$R/commits/$SHA/check-runs?per_page=100" --jq '[.check_runs[] | select(.name | test("macos") | not) | select(.status!="completed")] | length')
   if [ "$total" -gt 0 ] && [ "$pending" -eq 0 ]; then
     if [ "$result" = "REVIEW RESULT: no blockers" ]; then
       echo "READY: review says no blockers and every check passed on ${SHA:0:7}."

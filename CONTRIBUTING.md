@@ -72,7 +72,9 @@ pnpm --filter @openfleet/desktop test:e2e
 ```
 
 GitHub Actions runs them on every push to `master` and every pull request
-(`.github/workflows/ci.yml`): the suite on Linux and on macOS (there with the extras), and the
+(`.github/workflows/ci.yml`): the suite on Linux, and on macOS (there with the extras) for code
+that reaches `main`, as a job that never fails the run, since hosted macOS runners often never
+start it (the release runs the suite on a Mac instead: [releasing.md](docs/releasing.md)); and the
 linters, the scripts and the link and command-name tests once on Linux, and the desktop app's
 checks on Linux (the end-to-end test under `xvfb-run`).
 
