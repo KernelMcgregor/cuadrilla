@@ -120,7 +120,14 @@ test("keeps the open view, the tab and the sidebar across restarts", async () =>
     await page.getByRole("tab", { name: "Terminal", exact: true }).click();
     await page.getByRole("button", { name: "Usage", exact: true }).click();
     // Saved once the change settles.
-    const layout = { version: 2, view: "usage", tab: "terminal", added: [], sidebar: before + 32 };
+    const layout = {
+      version: 2,
+      view: "usage",
+      tab: "terminal",
+      added: [],
+      sidebar: before + 32,
+      issues: "list",
+    };
     await expect
       .poll(() =>
         page.evaluate(async () => {
