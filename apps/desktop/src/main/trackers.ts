@@ -1,9 +1,9 @@
 // The trackers of each project (ADR 0015): the GitHub issues of each of its repositories whose
 // `origin` is on GitHub (ADR 0019), a Linear team's, and cuadrilla's own issues in
-// `.agents/issues/`, each kept in step by an IssueSync. Which are on, where GitHub's status comes from, which Linear team, the column each
-// source's statuses go in and what agents may write are the user's choices, saved per repo under
-// the service's home. Not in the repo: an agent can edit that, and a clone comes with whatever
-// its authors wrote.
+// `.agents/issues/`, each kept in step by an IssueSync. Which are on, where GitHub's status comes
+// from, which Linear team, the column each source's statuses go in and what agents may write are
+// the user's choices, saved per repo under the service's home. Not in the repo: an agent can edit
+// that, and a clone comes with whatever its authors wrote.
 
 import { statSync } from "node:fs";
 import { basename, join } from "node:path";
@@ -668,7 +668,8 @@ export class Trackers {
   }
 
   private async linked(path: string, chat: string[]): Promise<IssueId> {
-    const links = parseLinks(await this.links.load(path)).filter((link) => chat.includes(link.chat));
+    const all = parseLinks(await this.links.load(path));
+    const links = all.filter((link) => chat.includes(link.chat));
     if (links.length === 1) return present(await this.project(path), links[0]);
     throw new Error(
       links.length === 0
