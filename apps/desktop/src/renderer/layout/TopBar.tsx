@@ -8,6 +8,7 @@ import { Icon } from "../design/Icon";
 import { InboxButton } from "../inbox/InboxButton";
 import { OvernightButton } from "../overnight/OvernightButton";
 import { shortcut } from "../palette/keys";
+import { withoutGit } from "../source/NoGit";
 import type { LiveState } from "../tasks/state";
 
 export function TopBar({
@@ -32,6 +33,7 @@ export function TopBar({
           <h1 title={folder.path}>{state?.projects[0]?.name ?? folder.name}</h1>
         )}
         {repos > 1 && <span data-testid="repos">{repos} repositories</span>}
+        {head === null && withoutGit(state) !== null && <span>not a Git repository</span>}
         {head !== null && (
           <span className="branch" data-testid="branch" title={head.branch}>
             {head.branch}

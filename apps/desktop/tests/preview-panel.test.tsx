@@ -466,7 +466,9 @@ describe("selecting an element", () => {
     await user.click(within(ask).getByRole("button"));
     expect((await within(ask).findByRole("alert")).textContent).toBe("the service is not running");
     expect(within(ask).getByRole<HTMLTextAreaElement>("textbox").value).toBe("Bigger");
-    within(ask).getByRole("textbox").focus();
+    // A click beside it doesn't lose them.
+    await user.click(ask.parentElement!);
+    expect(screen.getByRole("dialog")).toBe(ask);
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
 
