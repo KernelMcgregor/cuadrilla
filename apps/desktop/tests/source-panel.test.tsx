@@ -160,10 +160,13 @@ describe("SourcePanel", () => {
   it("shows the branch, its upstream and nothing to do", async () => {
     show();
     expect((await screen.findByTestId("source-branch")).textContent).toBe("main");
-    expect(screen.getByText("origin/main · ↑0 ↓0")).toBeTruthy();
-    expect(screen.getByText("No uncommitted changes.")).toBeTruthy();
-    expect(screen.getByText("Nothing to push.")).toBeTruthy();
-    expect(screen.getByText("Nothing to pull.")).toBeTruthy();
+    expect(screen.getByText("origin/main")).toBeTruthy();
+    expect(screen.getByText("Up to date")).toBeTruthy();
+    expect(screen.getByText("No uncommitted changes")).toBeTruthy();
+    for (const name of ["To push", "To pull", "Staged"])
+      expect(screen.queryByRole("region", { name })).toBeNull();
+    // Nothing to commit, so no message to write.
+    expect(screen.queryByRole("textbox", { name: "Commit message" })).toBeNull();
     // The graph is beside it.
     expect(await screen.findByText("c6 work")).toBeTruthy();
   });
@@ -174,22 +177,30 @@ describe("SourcePanel", () => {
       ahead: 2,
       behind: 1,
       changes: [
-        { path: "src/app.ts", from: null, kind: "modified", staged: true, unstaged: false },
-        { path: "notes.md", from: null, kind: "untracked", staged: false, unstaged: true },
+        { path: "src/app.ts", from: null, staged: "modified", unstaged: "deleted" },
+        { path: "notes.md", from: null, staged: null, unstaged: "untracked" },
       ],
       toPush: [commit("a".repeat(40), "mine two"), commit("b".repeat(40), "mine one")],
       toPull: [commit("c".repeat(40), "theirs")],
     });
     show();
-    const changes = await screen.findByRole("region", { name: "Changes" });
-    const rows = within(changes).getAllByRole("listitem");
-    expect(rows.map((row) => row.textContent)).toEqual(["Msrc/app.tsstaged", "Unotes.md"]);
-    expect(within(rows[0]).getByLabelText("Modified")).toBeTruthy();
+    // A file staged and changed again since is in both groups.
+    const texts = (name: string) =>
+      within(screen.getByRole("region", { name }))
+        .getAllByRole("listitem")
+        .map((row) => row.textContent);
+    await screen.findByRole("region", { name: "Staged" });
+    expect(texts("Staged")).toEqual(["app.tssrcM"]);
+    expect(texts("Changes")).toEqual(["app.tssrcD", "notes.mdU"]);
+    expect(screen.getByRole("img", { name: "Untracked" })).toBeTruthy();
+    expect(screen.getByText("2 commits to push, 1 to pull")).toBeTruthy();
+    expect(button("Push 2")).toBeTruthy();
+    expect(button("Pull 1")).toBeTruthy();
 
     const toPush = screen.getByRole("region", { name: "To push" });
     expect(within(toPush).getAllByRole("listitem").map((row) => row.textContent)).toEqual([
-      "mine two",
-      "mine one",
+      "aaaaaaamine two",
+      "bbbbbbbmine one",
     ]);
     const toPull = screen.getByRole("region", { name: "To pull" });
     expect(within(toPull).getByText("theirs")).toBeTruthy();
@@ -211,7 +222,7 @@ describe("SourcePanel", () => {
       </RevealContext.Provider>,
     );
     const push = await within(await screen.findByRole("region", { name: "Source control" }))
-      .findByRole("button", { name: "Push" });
+      .findByRole("button", { name: "Push 1" });
     await waitFor(() => expect(readHead).toHaveBeenCalled());
     const [sources, heads] = [readSource.mock.calls.length, readHead.mock.calls.length];
     readSource.mockResolvedValue(CLEAN);
@@ -220,7 +231,7 @@ describe("SourcePanel", () => {
     expect(sync).toHaveBeenCalledWith("push", undefined);
     await waitFor(() => expect(readSource.mock.calls.length).toBeGreaterThan(sources));
     await waitFor(() => expect(readHead.mock.calls.length).toBeGreaterThan(heads));
-    expect(await screen.findByText("Nothing to push.")).toBeTruthy();
+    expect(await screen.findByText("Up to date")).toBeTruthy();
   });
 
   it("disables the buttons while one runs", async () => {
@@ -362,27 +373,26 @@ describe("SourcePanel", () => {
     show();
     const list = await screen.findByRole("region", { name: "Pull requests" });
     const mine = await within(list).findByRole("listitem", { name: "#7 Fix the login" });
-    expect(within(mine).getByText("Checks failed")).toBeTruthy();
-    expect(within(mine).getByText("2 comments wait for you")).toBeTruthy();
+    // A comment for you says more than the checks.
+    expect(within(mine).getByText("2 comments for you")).toBeTruthy();
     const theirs = within(list).getByRole("listitem", { name: "#9 Opened elsewhere" });
     expect(within(theirs).getByText("draft")).toBeTruthy();
-    expect(within(theirs).queryByText(/wait/)).toBeNull();
+    expect(within(theirs).queryByText(/comment/)).toBeNull();
     // A chat's pull request opens in that chat's Pull request tab; any other, as a new chat.
-    expect(within(mine).queryByRole("button", { name: "Open as chat" })).toBeNull();
-    expect(within(theirs).getAllByRole("button")).toHaveLength(1);
+    expect(within(theirs).getByRole("button").title).toBe("Open #9 as a chat");
     await userEvent.click(within(mine).getByRole("button"));
     expect(reveal).toHaveBeenCalledWith("pr");
 
     // The chat's row shows its pull request too.
     const chats = screen.getByRole("region", { name: "Chats' branches" });
-    expect(within(chats).getByText("#7")).toBeTruthy();
+    expect(within(chats).getByText("PR #7")).toBeTruthy();
   });
 
   it("opens a pull request from outside the app as a new chat on its fetched branch", async () => {
     readPulls.mockResolvedValue({ ok: true, host: "github.com", pulls: [OUTSIDE] });
     show();
     const row = await screen.findByRole("listitem", { name: "#9 Opened elsewhere" });
-    await userEvent.click(within(row).getByRole("button", { name: "Open as chat" }));
+    await userEvent.click(within(row).getByRole("button"));
     expect(openPull).toHaveBeenCalledWith("my-app", 9);
     expect(startChat).toHaveBeenCalledWith("pr-9");
   });
@@ -392,10 +402,10 @@ describe("SourcePanel", () => {
     readPulls.mockResolvedValue({ ok: true, host: "github.com", pulls: [OUTSIDE] });
     show();
     const row = await screen.findByRole("listitem", { name: "#9 Opened elsewhere" });
-    await userEvent.click(within(row).getByRole("button", { name: "Open as chat" }));
+    await userEvent.click(within(row).getByRole("button"));
     expect(await within(row).findByText("Couldn't fetch the head of #9 from origin.")).toBeTruthy();
     expect(startChat).not.toHaveBeenCalled();
-    const again = within(row).getByRole("button", { name: "Open as chat" }) as HTMLButtonElement;
+    const again = within(row).getByRole("button") as HTMLButtonElement;
     expect(again.disabled).toBe(false);
   });
 
@@ -404,6 +414,87 @@ describe("SourcePanel", () => {
     show();
     const list = await screen.findByRole("region", { name: "Pull requests" });
     expect(await within(list).findByText("Sign in to GitHub with gh auth login.")).toBeTruthy();
+    // Once: in its own section, not over the graph too.
+    expect(screen.getAllByText("Sign in to GitHub with gh auth login.")).toHaveLength(1);
+  });
+
+  it("offers to sign in where the pull requests would be", async () => {
+    const error = "GitHub needs a sign-in: run `gh auth login`.";
+    readPulls.mockResolvedValue({ ok: false, error });
+    show();
+    const list = await screen.findByRole("region", { name: "Pull requests" });
+    expect(await within(list).findByRole("button", { name: "Sign in to GitHub" })).toBeTruthy();
+    expect(screen.getAllByText(error)).toHaveLength(1);
+  });
+});
+
+describe("Stage, discard and commit", () => {
+  const ok: SyncResult = { ok: true };
+  const stage = vi.fn(async (_paths: string[], _repo?: string): Promise<SyncResult> => ok);
+  const unstage = vi.fn(async (_paths: string[], _repo?: string): Promise<SyncResult> => ok);
+  const discard = vi.fn(async (_path: string, _repo?: string): Promise<SyncResult> => ok);
+  const commitStaged = vi.fn(async (_message: string, _repo?: string): Promise<SyncResult> => ok);
+  const box = () =>
+    screen.findByRole("textbox", { name: "Commit message" }) as Promise<HTMLTextAreaElement>;
+
+  beforeEach(() => {
+    for (const each of [stage, unstage, discard, commitStaged]) {
+      each.mockReset();
+      each.mockResolvedValue(ok);
+    }
+    Object.assign(window.openfleet.git, { stage, unstage, discard, commit: commitStaged });
+    readSource.mockResolvedValue({
+      ...CLEAN,
+      changes: [
+        { path: "src/a.ts", from: null, staged: "modified", unstaged: null },
+        { path: "src/b.ts", from: null, staged: null, unstaged: "modified" },
+        { path: "new.ts", from: null, staged: null, unstaged: "untracked" },
+      ],
+    });
+  });
+
+  it("stages and unstages a file, or all of them", async () => {
+    show();
+    await box();
+    const reads = readSource.mock.calls.length;
+    await userEvent.click(button("Stage src/b.ts"));
+    expect(stage).toHaveBeenLastCalledWith(["src/b.ts"], undefined);
+    await waitFor(() => expect(readSource.mock.calls.length).toBeGreaterThan(reads));
+    await userEvent.click(button("Stage all"));
+    expect(stage).toHaveBeenLastCalledWith(["src/b.ts", "new.ts"], undefined);
+    await userEvent.click(button("Unstage src/a.ts"));
+    expect(unstage).toHaveBeenLastCalledWith(["src/a.ts"], undefined);
+  });
+
+  it("discards only once you say so", async () => {
+    show();
+    await box();
+    await userEvent.click(button("Discard changes to src/b.ts"));
+    let dialog = screen.getByRole("dialog", { name: "Discard changes to b.ts?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(discard).not.toHaveBeenCalled();
+    await userEvent.click(button("Discard changes to new.ts"));
+    dialog = screen.getByRole("dialog", { name: "Delete new.ts?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Move to Trash" }));
+    expect(discard).toHaveBeenCalledWith("new.ts", undefined);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("commits with Ctrl+Enter, and empties the box", async () => {
+    show();
+    await userEvent.type(await box(), "Fix the login{Enter}for real");
+    expect(commitStaged).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Control>}{Enter}{/Control}");
+    expect(commitStaged).toHaveBeenCalledWith("Fix the login\nfor real", undefined);
+    await waitFor(async () => expect((await box()).value).toBe(""));
+  });
+
+  it("keeps the message and says why when the commit fails", async () => {
+    commitStaged.mockResolvedValue({ ok: false, error: "lint failed" });
+    show();
+    await userEvent.type(await box(), "Fix{Control>}{Enter}{/Control}");
+    expect((await screen.findByRole("alert")).textContent).toBe("lint failed");
+    expect((await box()).value).toBe("Fix");
   });
 });
 
@@ -418,7 +509,7 @@ describe("SourcePanel with several repositories", () => {
     ...fields,
   });
   const change = (path: string) =>
-    ({ path, from: null, kind: "modified", staged: false, unstaged: true }) as const;
+    ({ path, from: null, staged: null, unstaged: "modified" }) as const;
   const FRONT = repo("frontend", { ahead: 1, changes: 3 });
   const BACK = repo("backend", { branch: "feat/auth" });
   let sources: ReturnType<typeof vi.fn<(repo?: string) => Promise<SourceState | null>>>;
@@ -469,16 +560,18 @@ describe("SourcePanel with several repositories", () => {
   it("shows the picked one alone: its branch, changes, graph and pull requests", async () => {
     show(folder());
     await screen.findByText("frontend.ts");
+    expect(screen.getByRole("textbox", { name: "Commit message" })).toBeTruthy();
     await userEvent.click(within(await list()).getByRole("button", { name: /backend/ }));
     expect(await screen.findByText("backend.ts")).toBeTruthy();
     expect(screen.queryByText("frontend.ts")).toBeNull();
     expect(screen.getByTestId("source-branch").textContent).toBe("feat/auth");
-    expect(await screen.findByText("Of backend")).toBeTruthy();
+    expect(await screen.findByText("#9 Of backend")).toBeTruthy();
     expect(graphs).toHaveBeenLastCalledWith("my-app", "backend");
     await userEvent.click(button("Fetch"));
     expect(sync).toHaveBeenCalledWith("fetch", "backend");
     // A chat has no branch in one of them yet (#585).
-    expect(screen.queryByRole("button", { name: "Open as chat" })).toBeNull();
+    const pull = screen.getByRole("listitem", { name: "#9 Of backend" });
+    expect(within(pull).queryByRole("button")).toBeNull();
     expect(screen.queryByRole("region", { name: "Chats' branches" })).toBeNull();
   });
 
@@ -497,7 +590,7 @@ describe("SourcePanel with several repositories", () => {
     for (const name of ["frontend", "backend"]) {
       const section = screen.getByRole("region", { name });
       expect(await within(section).findByText(`${name}.ts`)).toBeTruthy();
-      expect(await within(section).findByText(`Of ${name}`)).toBeTruthy();
+      expect(await within(section).findByText(`#9 Of ${name}`)).toBeTruthy();
     }
     expect(screen.queryByRole("button", { name: "Fetch" })).toBeNull();
   });

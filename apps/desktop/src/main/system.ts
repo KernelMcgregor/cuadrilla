@@ -15,7 +15,7 @@ import type { FolderSystem } from "./folders";
 import type { GitRunner } from "./git";
 import type { NewFolderDeps } from "./newFolder";
 import { READ_LIMIT, type ReleaseDeps } from "./release";
-import { gitReason } from "./source";
+import { gitReason, reasonLines } from "./source";
 import type { Child, Deps, SpawnSpec } from "./service";
 
 /** The service's home: ORCH_HOME, else ~/.orchestrator (as `config.home()` in agentd). */
@@ -237,10 +237,10 @@ export const runGit: GitRunner = (args, cwd) =>
     );
   });
 
-/** How long Fetch, Pull or Push may take: a slow remote, a large repo. */
+/** How long Fetch, Pull, Push or Commit may take: a slow remote, a large repo, its hooks. */
 export const REMOTE_GIT_MS = 120_000;
 
-/** `git` for Fetch, Pull and Push, which you started and wait for. It never asks for a password
+/** `git` for Source control's actions, which you started and wait for. It never asks for a password
  *  (there is no terminal to type it in), and its error is git's own reason, in English and
  *  without credentials, for the Source control view to show. */
 export const runGitRemote: GitRunner = (args, cwd) =>
@@ -257,8 +257,9 @@ export const runGitRemote: GitRunner = (args, cwd) =>
       },
       (error, stdout, stderr) => {
         if (!error) return resolve(stdout);
-        if (error.killed) return reject(new Error(`git ${args[0]} took too long and was stopped.`));
-        reject(new Error(gitReason(stderr) || `git ${args[0]} failed.`));
+        const name = `git ${args.find((arg) => !arg.startsWith("-"))}`;
+        if (error.killed) return reject(new Error(`${name} took too long and was stopped.`));
+        reject(new Error(gitReason(stderr, reasonLines(args)) || `${name} failed.`));
       },
     );
   });

@@ -41,7 +41,7 @@ export interface Opened {
 }
 
 /** The views that draw their own heading, with the id `view-<id>`: no bar over them. */
-export const HEADED: readonly ToolId[] = ["issues"];
+export const HEADED: readonly ToolId[] = ["source", "issues"];
 
 /** What a view may ask of the window. */
 export interface ViewActions {

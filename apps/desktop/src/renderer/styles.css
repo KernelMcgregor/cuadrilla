@@ -5850,7 +5850,7 @@ button.member-name:focus-visible {
   background: var(--surface-side);
 }
 
-/* Source control: the folder's Git beside its branch graph. */
+/* Source control: the folder's Git beside its branch graph (docs/design/16 and 29). */
 .source {
   display: flex;
   height: 100%;
@@ -5859,27 +5859,75 @@ button.member-name:focus-visible {
 
 .source-side {
   display: flex;
+  box-sizing: border-box;
   flex: none;
   flex-direction: column;
-  gap: var(--space-5);
-  width: 320px;
-  padding: var(--space-4);
+  width: 301px;
+  padding: 0 10px var(--space-7);
   overflow: auto;
   border-right: 1px solid var(--line);
   background: var(--surface-side);
 }
 
-/* The repositories of a folder that holds several (docs/design/29-source-two-repos.png). */
-.source-side .repos h3 {
-  margin: 0 0 var(--space-3);
-  padding: 0 var(--space-2);
-  color: var(--text-muted);
+.source-side[data-several="true"] {
+  width: 321px;
+}
+
+.source-side > * {
+  flex: none;
+}
+
+:is(.source-side, .source-overview) :is(h2, h3, p) {
+  margin: 0;
+}
+
+.source-side > h2 {
+  padding: 12px 4px 0;
+  font-size: var(--text-field);
+  font-weight: var(--weight-strong);
+  line-height: 18px;
+}
+
+:is(.source-side, .source-overview) h3 {
+  padding: 0 8px;
+  color: var(--text-faint);
   font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
   letter-spacing: 0.06em;
+  line-height: 14px;
   text-transform: uppercase;
 }
 
-.repos ul {
+/* A line of text in a section, where its rows would be. */
+.source-line {
+  padding: 0 8px;
+  font-size: var(--text-small);
+  line-height: 30px;
+}
+
+:is(.source-side, .source-overview) .placeholder {
+  color: var(--text-muted);
+}
+
+.source .source-error,
+.source-none .source-error {
+  padding: var(--space-2) 8px;
+  color: var(--failed);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* The repositories of a folder that holds several (docs/design/29-source-two-repos.png). */
+.repos {
+  padding-top: 14px;
+}
+
+.source-side .repos h3 {
+  margin-bottom: 8px;
+}
+
+.repos ul,
+.source-list ul {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -5916,7 +5964,7 @@ button.member-name:focus-visible {
 .repos .branch {
   overflow: hidden;
   max-width: 160px;
-  color: var(--text-muted);
+  color: var(--text-faint);
   font-family: var(--font-code);
   font-size: var(--text-sm);
   text-overflow: ellipsis;
@@ -5929,118 +5977,56 @@ button.member-name:focus-visible {
   font-size: var(--text-sm);
 }
 
-.source-main {
+/* The branch checked out, and Fetch, Pull and Push. */
+.source-branch {
+  padding: 13px 4px 12px;
+}
+
+.source-head {
   display: flex;
-  flex: 1;
-  flex-direction: column;
+  align-items: baseline;
+  gap: 8px;
   min-width: 0;
+  line-height: 20px;
 }
 
-.source-bar {
-  display: flex;
-  align-items: center;
-  min-height: 52px;
-  padding: 0 28px;
-  border-bottom: 1px solid var(--line);
+.source-head .branch {
+  overflow: hidden;
+  font-family: var(--font-code);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.source-bar [aria-haspopup="menu"] {
-  border-color: var(--accent);
-  font-weight: var(--weight-strong);
-}
-
-.source-bar .caret {
-  color: var(--text-muted);
-  font-weight: var(--weight-normal);
-}
-
-.source-bar .ui-menu-items {
-  right: auto;
-  left: 0;
-}
-
-.source-overview {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
-  padding: var(--space-6) 28px;
-  border-bottom: 1px solid var(--line);
-}
-
-.source-overview h2,
-.source-overview h3,
-.source-overview p {
-  margin: 0;
-}
-
-.source-overview h2 {
-  font-size: var(--text-lg);
-}
-
-.source-overview h3 {
-  margin-bottom: var(--space-2);
-  font-size: var(--text-sm);
-}
-
-.source-overview .error {
-  color: var(--failed);
-}
-
-.source-overview .count,
-.source-overview .placeholder {
-  color: var(--text-muted);
-}
-
-.source-graph {
-  flex: 1;
+.source-head .upstream {
+  flex: 1 2 auto;
   min-width: 0;
-  overflow: auto;
-}
-
-.source-side h3 {
-  margin: 0 0 var(--space-2);
+  overflow: hidden;
+  color: var(--text-faint);
   font-size: var(--text-sm);
-  font-weight: var(--weight-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.source-side h3 .count {
+.source-sync {
+  padding-top: 8px;
   color: var(--text-muted);
-  font-weight: var(--weight-normal);
-}
-
-.source-side p {
-  margin: 0;
-}
-
-.source-branch .upstream,
-.source-side .placeholder {
-  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 16px;
 }
 
 .source-actions {
   display: flex;
-  gap: var(--space-2);
-  margin-top: var(--space-3);
+  gap: 6px;
+  margin-top: 8px;
 }
 
-.source-none {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  max-width: 480px;
-  padding: var(--space-4);
-}
-
-.source-none p {
-  margin: 0;
-}
-
-.source-none .source-actions {
-  margin-top: 0;
-}
-
-.source-side .source-none {
-  padding: 0;
+.source-branch .source-actions > button {
+  flex: 1 1 0;
+  height: 28px;
+  padding: 0 var(--space-2);
+  font-size: var(--text-control);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
 }
 
 .source-remote {
@@ -6048,7 +6034,7 @@ button.member-name:focus-visible {
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-2);
-  margin-top: var(--space-3);
+  margin-top: 12px;
 }
 
 .source-remote .ui-field,
@@ -6056,64 +6042,171 @@ button.member-name:focus-visible {
   width: 100%;
 }
 
-.source .source-error,
-.source-none .source-error {
-  color: var(--failed);
-  white-space: pre-wrap;
+/* The commit's message: one line, taller as you write. */
+.source-message {
+  width: 100%;
+  min-height: 36px;
+  max-height: 200px;
+  padding: 8px 10px;
+  border-radius: var(--radius-row);
+  field-sizing: content;
+  font-size: var(--text-small);
+  line-height: 18px;
+  resize: none;
 }
 
-.source-list ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.source-message::placeholder {
+  color: var(--text-faint);
 }
 
-.source-list li {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: 24px;
+/* A section of the sidebar: a heading and its rows. */
+.source-list {
+  padding-top: 12px;
+}
+
+:is(.source-side, .source-overview) .source-list > h3 {
+  margin-bottom: 8px;
+}
+
+.source-branch + .source-list {
+  padding-top: 0;
 }
 
 .source-list .row {
   display: flex;
-  flex: 1;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  padding: var(--space-1) var(--space-2);
+  justify-content: flex-start;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 30px;
+  padding: 0 8px;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: none;
   color: inherit;
   font: inherit;
   text-align: left;
 }
 
-.source-list button.row:hover {
+.source-list button.row:hover:enabled {
   background: var(--surface-hover);
 }
 
-.source-list .path,
-.source-list .title,
-.source-commit {
+.source-list .row code,
+.source-list .branch {
+  flex: none;
+  font-family: var(--font-code);
+  font-size: var(--text-fine);
+}
+
+.source-list .row > .branch,
+.source-list .title {
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.source-list .path {
-  flex: 1;
-  font-family: var(--font-code);
-  font-size: var(--text-xs);
+.source-list .fact {
+  flex: none;
+  max-width: 60%;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: var(--text-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.source-list .row code + .fact {
+  flex: 0 1 auto;
+  max-width: none;
+}
+
+.source-list .forge-sign-in {
+  padding: 0 8px;
+}
+
+.source-list .forge-sign-in .source-line {
+  padding: 4px 0;
+  line-height: 18px;
+}
+
+/* The changed files: staged, then the rest. */
+.source-files > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 14px;
+  margin-bottom: 8px;
+}
+
+.change {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--radius-md);
+}
+
+.change:hover,
+.change:focus-within {
+  background: var(--surface-hover);
+}
+
+.change > .ui-icon {
+  width: 13px;
+  height: 13px;
+  color: var(--text-faint);
+}
+
+.change .name {
+  flex: 0 1 auto;
+  min-width: 40px;
+  overflow: hidden;
+  font-size: var(--text-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.change .folder {
+  flex: 1 2 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: var(--text-fine);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .change .kind {
-  width: 1.5em;
-  font-family: var(--font-code);
+  flex: none;
+  font-size: var(--text-xs);
   font-weight: var(--weight-strong);
-  text-align: center;
+}
+
+/* Over the row's end, with the pointer or the focus on it. */
+.change-actions {
+  position: absolute;
+  right: 24px;
+  display: flex;
+  background: var(--surface-hover);
+  opacity: 0;
+}
+
+.source-files > header > button {
+  opacity: 0;
+}
+
+.source-files:hover > header > button,
+.source-files > header > button:focus-visible,
+.change:hover .change-actions,
+.change:focus-within .change-actions {
+  opacity: 1;
 }
 
 .change[data-kind="added"] .kind,
@@ -6132,33 +6225,90 @@ button.member-name:focus-visible {
   color: var(--waiting);
 }
 
-.source-list .staged,
-.source-list .branch,
-.source-list .number,
-.source-list .checks,
-.source-list .draft {
-  color: var(--text-muted);
-  font-size: var(--text-xs);
+.source-discard {
+  display: grid;
+  gap: var(--space-6);
 }
 
-.source-list .branch {
-  font-family: var(--font-code);
-}
-
-.source-list .unresolved {
-  color: var(--waiting);
-  font-size: var(--text-xs);
-}
-
-/* A pull request opened outside the app: Open as chat beside it, and why it failed below. */
-.source-pull {
-  flex-wrap: wrap;
-}
-
-.source-pull .error {
-  flex-basis: 100%;
+.source-discard p {
   margin: 0;
-  color: var(--failed);
+}
+
+.source-discard-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-4);
+}
+
+/* Beside the sidebar: the switcher's bar, and the graph or every repository in turn. */
+.source-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.source-bar {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 53px;
+  padding: 0 28px;
+  border-bottom: 1px solid var(--line);
+}
+
+.source-bar [aria-haspopup="menu"] {
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-color: var(--accent);
+  font-weight: var(--weight-strong);
+}
+
+.source-bar .caret {
+  color: var(--text-muted);
+  font-size: var(--text-lg);
+  line-height: 1;
+  font-weight: var(--weight-normal);
+}
+
+.source-bar .ui-menu-items {
+  right: auto;
+  left: 0;
+}
+
+.source-graph {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+}
+
+.source-overview {
+  max-width: 640px;
+  padding: var(--space-6) 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.source-overview h2 {
+  padding: 0 8px;
+  font-size: var(--text-lg);
+}
+
+/* A folder without Git. */
+.source-none {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 480px;
+  padding: var(--space-4);
+}
+
+.source-none p {
+  margin: 0;
+}
+
+.source-none .source-actions {
+  margin-top: 0;
 }
 
 /* The Changes tab (changes/): the changed files by folder, and the diff of the one picked. */
