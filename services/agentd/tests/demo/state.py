@@ -321,8 +321,10 @@ class Seed:
         minutes: float,
         steps: list[tuple[str, str, float]],
         running: bool,
+        verdict: tuple[str, str, str] | None = None,
     ) -> None:
-        """The chat's workflow run: each step that started, (id, status, minutes ago)."""
+        """The chat's workflow run: each step that started, (id, status, minutes ago). `verdict`:
+        a step, the result its agent gave, and why the end then waits for you."""
         definition = workflows.find(name, self.project.path).data
         positions = {step["id"]: i for i, step in enumerate(definition["steps"])}
         with self.store.transaction() as conn:
@@ -354,6 +356,17 @@ class Seed:
                         since,
                         "approved" if "gate" in definition["steps"][positions[step]] else None,
                     ),
+                )
+            if verdict:
+                step, result, why = verdict
+                conn.execute(
+                    "UPDATE step_runs SET result = ? WHERE workflow_run = ? AND step = ?",
+                    (result, run_id, step),
+                )
+                conn.execute(
+                    "INSERT INTO step_runs (workflow_run, step, position, status, why, started_at, since_run)"
+                    " VALUES (?, 'end', ?, 'waiting', ?, ?, ?)",
+                    (run_id, len(definition["steps"]), why, self.at(1), since),
                 )
 
 

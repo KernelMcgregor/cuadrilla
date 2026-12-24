@@ -1,4 +1,4 @@
-// Review requests, at the top of the Pull request panel: a project's open pull requests that wait
+// Review requests, at the foot of the Pull request tab: a project's open pull requests that wait
 // for the user's review (src/main/reviews.ts). Review with agents starts the read-only review
 // team on one and opens its session; a request that already has one opens it instead. Nothing
 // here posts to the host. Read when the project changes and on Refresh.
@@ -62,7 +62,7 @@ export function ReviewRequests({
   archived: string[];
   /** The selected agent's project, the one shown first. */
   current: string | null;
-  /** Unfolded at first: no agent's pull request to show below. */
+  /** Unfolded, and there whatever it has: no chat's pull request shows over it. */
   open: boolean;
 }) {
   const [chosen, setChosen] = useState<string | null>(null);
@@ -125,6 +125,8 @@ export function ReviewRequests({
   };
 
   const requests = result?.ok ? result.requests : [];
+  // Under a chat's own pull request, only when some wait.
+  if (!open && requests.length === 0) return null;
   return (
     <details className="pr-requests" open={open} aria-busy={reading}>
       <summary>

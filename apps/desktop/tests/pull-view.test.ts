@@ -21,6 +21,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { gitlabBots, type PullDeps } from "../src/main/forge";
 import { splitDiff } from "../src/main/diff";
 import {
+  closedBy,
   logTail,
   placeThreads,
   PullViewReader,
@@ -370,6 +371,19 @@ describe("PullViewReader's replies", () => {
       ok: false,
       error: "GitHub's rate limit is reached until 1970-01-01 00:00 UTC.",
     });
+  });
+});
+
+describe("closedBy", () => {
+  it("finds the issues a text closes, by the hosts' words and Linear's", () => {
+    expect(closedBy("Closes #64, OT-42.\nfixes: #7 and resolved ot-9")).toEqual([
+      "#64",
+      "OT-42",
+      "#7",
+      "OT-9",
+    ]);
+    expect(closedBy("Closes #64. Closes #64")).toEqual(["#64"]);
+    expect(closedBy("See #12, UTF-8 and disclose #3")).toEqual([]);
   });
 });
 

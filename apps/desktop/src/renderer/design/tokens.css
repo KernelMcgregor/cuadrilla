@@ -88,6 +88,11 @@
   --dot-working: #16a34a;
   --dot-waiting: #d97706;
   --dot-review: #2563eb;
+  /* The square before who wrote a comment: a person, a bot, one of your agents. */
+  --face-person: #475569;
+  --face-bot: #c2410c;
+  --face-agent: #1d4ed8;
+  --on-face: #ffffff;
   --on-meaning: light-dark(#ffffff, #18181b);
   /* Lines added and removed, in numbers. */
   --added: light-dark(#13763a, #4ade80);
@@ -123,8 +128,9 @@
   --text-md: 1rem;
   --text-lg: 1.154rem;
   --text-xl: 1.308rem;
-  /* A plan's or a pull request's title. */
+  /* A plan's title, and a pull request's. */
   --text-heading: 1.538rem;
+  --text-pull: 1.462rem;
   --text-2xl: 1.692rem;
   --text-display: 2rem;
   /* A chat's title, and the text of its composer. */

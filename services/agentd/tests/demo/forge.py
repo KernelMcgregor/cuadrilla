@@ -104,7 +104,7 @@ def pull(
         "id": 4_000_000_000 + number,
         "number": number,
         "title": title,
-        "body": f"Closes #{64 if number == 68 else 62}.",
+        "body": "Closes #64, OT-42." if number == 68 else "Closes #62.",
         "state": "open",
         "draft": False,
         "merged": False,
@@ -147,10 +147,26 @@ def checks(sha: str, when: datetime) -> dict[str, Any]:
             "html_url": f"{WEB}/actions/runs/700/job/60000009",
             "started_at": None,
             "completed_at": None,
+            "output": {"title": "only for main"},
             "app": {"slug": "github-actions"},
         }
     )
     return {"total_count": len(check_runs), "check_runs": check_runs}
+
+
+def statuses(sha: str, when: datetime, suggestions: int) -> dict[str, Any]:
+    """CodeRabbit's own word on the commit, where it made any suggestion."""
+    said = {
+        "id": 80_000_001,
+        "context": "CodeRabbit",
+        "state": "success",
+        "description": f"{suggestions} suggestion",
+        "target_url": None,
+        "created_at": stamp(when),
+        "updated_at": stamp(when),
+    }
+    found = [said] if suggestions else []
+    return {"state": "success", "sha": sha, "total_count": len(found), "statuses": found}
 
 
 def threads(number: int, sha: str, base: str, when: datetime) -> dict[str, Any]:
@@ -162,8 +178,8 @@ def threads(number: int, sha: str, base: str, when: datetime) -> dict[str, Any]:
                 "isResolved": False,
                 "isOutdated": False,
                 "path": "packages/core/src/NumberRoll.ts",
-                "line": 18,
-                "originalLine": 18,
+                "line": 16,
+                "originalLine": 16,
                 "diffSide": "RIGHT",
                 "comments": {
                     "nodes": [
@@ -252,7 +268,7 @@ def pull_recordings(
             "method": "GET",
             "path": f"{REPO}/commits/{sha}/status",
             "query": PAGE,
-            "response": {"state": "success", "sha": sha, "total_count": 0, "statuses": []},
+            "response": statuses(sha, when, 1 if number == 68 else 0),
         },
         {
             "method": "GET",
