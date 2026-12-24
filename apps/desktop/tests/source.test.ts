@@ -348,6 +348,15 @@ describe("Stage, unstage, discard and commit", () => {
     ]);
   });
 
+  it("takes a file deleted in the index and there again as one change", async () => {
+    git(repo, "rm", "-q", "--cached", "README.md");
+    expect(await changes()).toEqual([
+      { path: "README.md", from: null, staged: "deleted", unstaged: "untracked" },
+    ]);
+    expect(await source.unstage(repo, ["README.md"])).toEqual(ok);
+    expect(await changes()).toEqual([]);
+  });
+
   it("unstages both ends of a rename", async () => {
     git(repo, "mv", "README.md", "READ.md");
     expect(await source.unstage(repo, ["READ.md"])).toEqual(ok);

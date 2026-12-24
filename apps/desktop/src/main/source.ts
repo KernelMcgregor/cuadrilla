@@ -130,7 +130,10 @@ export function parseStatus(text: string): Status {
       status.changes.push({ path, from: null, staged: null, unstaged: "conflicted" });
     } else if (entry.startsWith("? ")) {
       const path = entry.slice(2);
-      status.changes.push({ path, from: null, staged: null, unstaged: "untracked" });
+      // Deleted in the index and there again on disk: git gives it twice, tracked entries first.
+      const deleted = status.changes.find((change) => change.staged === "deleted" && change.path === path);
+      if (deleted) deleted.unstaged = "untracked";
+      else status.changes.push({ path, from: null, staged: null, unstaged: "untracked" });
     }
   }
   return status;
