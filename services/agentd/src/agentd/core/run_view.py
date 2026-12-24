@@ -121,7 +121,7 @@ def view(store: Store, run: WorkflowRun, lead: Agent) -> dict[str, Any]:
             }
             for position, step in enumerate(run.steps)
         ],
-        "end": run.definition["end"].get("action"),
+        "end": run.definition.get("end", {}).get("action"),
         "rows": [_row(store, run, row, lead, costs[row.id]) for row in rows],
     }
 

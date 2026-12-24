@@ -299,7 +299,9 @@ export function AgentPanel({
         {talks.length > 0 && (
           <Section title="Messages">
             <p>
-              {talks
+              {/* The other workers first: the lead's are in the conversation, as its briefs. */}
+              {[...talks]
+                .sort((a, b) => Number(a.with === lead) - Number(b.with === lead))
                 .map(
                   (each) =>
                     `${each.count}${more ? "+" : ""} ${each.only ? "from" : "with"} ${the(who.name(each.with))}`,
