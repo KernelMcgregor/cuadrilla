@@ -48,12 +48,9 @@ const ICONS = {
   mic: Mic,
   more: Ellipsis,
   overnight: Moon,
-<<<<<<< HEAD
   page: File,
   prompt: Terminal,
-=======
   pick: MousePointer2,
->>>>>>> origin/next
   reload: RotateCw,
   search: Search,
   send: ArrowUp,

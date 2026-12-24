@@ -182,3 +182,12 @@ def test_a_gate_gives_the_file_it_shows(orch: Orchestrator, project: str) -> Non
     (folder / "spec.md").unlink()
     (folder / "spec.md").symlink_to(Path(orch.project(project).path) / "README.md")
     assert client.get(f"{base}/approve/file").status_code == 400
+    # Nor is a path out of it, in a run whose stored workflow has one.
+    with orch.store.transaction() as conn:
+        conn.execute(
+            "UPDATE workflow_runs SET definition = replace(definition, 'spec.md', '../../../README.md')"
+        )
+    (Path(orch.agent(lead).cwd) / "README.md").write_text("not the chat's\n")
+    escaped = client.get(f"{base}/approve/file")
+    assert escaped.status_code == 400
+    assert "not in the chat's folder" in escaped.json()["error"]
