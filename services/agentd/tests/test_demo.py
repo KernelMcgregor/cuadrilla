@@ -183,3 +183,38 @@ def test_the_folder_without_git_has_its_chats(
     demo(tmp_path, monkeypatch, "no-git")
     states = {title: chat["state"] for title, chat in chats("sales-forecast").items()}
     assert states == {"Retrain with December data": "working", "Clean the store CSVs": "done"}
+
+
+def test_empty_openticker_has_nothing_learned_spent_or_tracked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made = demo(tmp_path, monkeypatch, "empty")
+    assert get("/api/cost?by=model")["report"]["rows"] == []
+    folder = Path(made["folder"])
+    assert not (folder / ".agents" / "memory").exists()
+    assert not (folder / ".knowledge").exists()
+    assert not (folder / ".agents" / "issues").exists()
+    assert repo.git(folder, "remote") == ""
+    assert chats()["Number roll for scores"]["state"] == "working"
+
+
+def test_alphalox_holds_two_repos_and_their_chats(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made = demo(tmp_path, monkeypatch, "two-repos")
+    front = Path(made["folder"]) / "frontend"
+    assert repo.git(front, "status", "--short").splitlines() == [
+        "M  src/api/client.ts",
+        " M src/pages/Login.tsx",
+        "?? src/hooks/",
+    ]
+    states = {title: chat["state"] for title, chat in chats("AlphaLox").items()}
+    assert states == {
+        "Sign in with passkeys": "working",
+        "Rate limit the login route": "working",
+        "Pick a toast library": "waiting",
+        "Dark mode for settings": "in_review",
+        "Move to pnpm": "in_review",
+        "Fix CORS on staging": "done",
+        "Where is the session cookie set?": "done",
+    }

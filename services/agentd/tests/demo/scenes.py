@@ -16,6 +16,7 @@ chat is in review (screen 9).
 from __future__ import annotations
 
 import shutil
+from datetime import timedelta
 from pathlib import Path
 
 from . import repo
@@ -627,3 +628,138 @@ def no_git(seed: Seed, folder: Path) -> None:
     )
     seed.record(old, old, done, 60 * 24 * 3, "message", "user", "Clean the store CSVs.")
     seed.done(old, 60 * 24 * 3 - 20)
+
+
+def empty(seed: Seed, root: Path) -> None:
+    """OpenTicker before anything was learned or spent, with no tracker (screens 26 to 28): its
+    chats stay, as the images show them, but no turn reported a cost, its memory is gone, and
+    without a remote nor Linear only its own issues could show, of which it has none."""
+    with seed.store.transaction() as conn:
+        conn.execute("DELETE FROM run_usage")
+        conn.execute("UPDATE runs SET cost_usd = NULL")
+    for folder in (".agents/memory", ".knowledge", ".agents/issues"):
+        shutil.rmtree(root / folder)
+    repo.git(root, "add", "-A")
+    repo.git(root, "commit", "-q", "-m", "Start afresh", when=seed.now - timedelta(hours=1))
+    repo.git(root, "remote", "remove", "origin")
+
+
+def two_repos(seed: Seed, folder: Path) -> None:
+    """AlphaLox's chats (screen 30): Sign in with passkeys at work in both repos, and the rest
+    of its list."""
+    front = folder / "frontend"
+    chat = seed.agent(
+        "passkeys", "lead", "lead", "claude", "opus", folder, 20, title="Sign in with passkeys"
+    )
+    api = seed.agent(
+        "passkeys-api", "api", "worker", "claude", "sonnet", folder / "backend", 18, parent=chat
+    )
+    web = seed.agent("passkeys-web", "web", "worker", "claude", "sonnet", front, 18, parent=chat)
+    ask = 'Add sign-in with passkeys. The login page needs a "Use a passkey" button.'
+    first = seed.run(chat, ask, 20, 18, cost=0.8, model=OPUS, tokens=18000)
+    seed.record(chat, chat, first, 20, "message", "user", ask)
+    seed.record(
+        chat,
+        chat,
+        first,
+        19,
+        "reply",
+        chat,
+        "This needs both repos. **api** adds the WebAuthn endpoints in **backend**; **web** adds the "
+        "button and the browser calls in **frontend**. Each repo gets its own branch, "
+        "`chat/passkeys`.",
+    )
+    seed.run(chat, "Wait for both workers.", 18, None, cost=0.3, model=OPUS, tokens=6000)
+    api_run = seed.run(
+        api, "WebAuthn endpoints.", 18, 3, cost=0.9, model=SONNET, tokens=30000, sender=chat
+    )
+    web_run = seed.run(
+        web, "The passkey button.", 18, None, cost=0.6, model=SONNET, tokens=20000, sender=chat
+    )
+    seed.commands(
+        chat,
+        api,
+        api_run,
+        4,
+        [("test", "cargo test", "test result: ok. 64 passed"), ("command", "cargo clippy", "")],
+    )
+    seed.record(
+        chat, web, web_run, 0.5, "reply", web, "The button is on the login page; the hook is next."
+    )
+    seed.checklist(
+        chat,
+        0,
+        [
+            ("Split by repo", "done"),
+            ("Wait for both workers", "in_progress"),
+            ("Review", "pending"),
+        ],
+    )
+    seed.checklist(
+        api, 3, [("Passkey start", "done"), ("Passkey finish", "done"), ("cargo test", "done")]
+    )
+    seed.checklist(
+        web,
+        0,
+        [
+            ('"Use a passkey" button on Login', "done"),
+            ("usePasskey hook", "in_progress"),
+            ("Error states", "pending"),
+        ],
+    )
+    for id_, title, ask, minutes, state in [
+        ("rate-limit", "Rate limit the login route", "Rate limit the login route.", 60, "working"),
+        (
+            "toasts",
+            "Pick a toast library",
+            "Pick a toast library for the frontend.",
+            120,
+            "waiting",
+        ),
+        (
+            "dark-settings",
+            "Dark mode for settings",
+            "Dark mode for the settings page.",
+            60 * 24,
+            "review",
+        ),
+        ("pnpm", "Move to pnpm", "Move both repos to pnpm.", 60 * 48, "review"),
+        ("cors", "Fix CORS on staging", "Fix CORS on staging.", 60 * 72, "done"),
+        (
+            "cookie",
+            "Where is the session cookie set?",
+            "Where is the session cookie set?",
+            60 * 24 * 5,
+            "done",
+        ),
+    ]:
+        lead = seed.agent(
+            id_, "lead", "lead", "claude", "sonnet", folder, minutes + 10, title=title
+        )
+        run = seed.run(
+            lead,
+            ask,
+            minutes + 10,
+            None if state == "working" else minutes,
+            cost=0.2,
+            model=SONNET,
+            tokens=6000,
+        )
+        seed.record(lead, lead, run, minutes + 10, "message", "user", ask)
+        if state == "waiting":
+            with seed.store.transaction() as conn:
+                conn.execute(
+                    "INSERT INTO decisions (agent_id, project, question, options, recommendation,"
+                    " state, created_at, run_id) VALUES (?, ?, ?, ?, ?, 'open', ?, ?)",
+                    (
+                        lead,
+                        seed.project.name,
+                        "Which toast library should the frontend use?",
+                        '["sonner", "react-hot-toast"]',
+                        "sonner",
+                        seed.at(minutes),
+                        run,
+                    ),
+                )
+        if state == "done":
+            seed.done(lead, minutes)

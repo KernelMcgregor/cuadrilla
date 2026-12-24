@@ -1,12 +1,13 @@
-// The 24 screens of docs/design/, how a shot reaches each one in the demo project, and the
+// The screens of docs/design/, how a shot reaches each one in the demo project, and the
 // renderer folders each one draws on, so CI shoots only the screens a pull request changes.
 
 import { expect, type Page } from "@playwright/test";
 
 /** Which window a screen is shot in: the demo's OpenTicker at the moment of most screens
  *  (`main`), the same project later, when Number roll has opened its pull request (`later`),
- *  the folder without Git (`no-git`), or no folder at all (`welcome`). */
-export type Scene = "main" | "later" | "no-git" | "welcome";
+ *  the same with nothing learned, spent or tracked (`empty`), the folder without Git
+ *  (`no-git`), the folder of two repos (`two-repos`), or no folder at all (`welcome`). */
+export type Scene = "main" | "later" | "empty" | "no-git" | "two-repos" | "welcome";
 
 export interface Screen {
   /** The design image's name without `.png`, as in docs/design/. */
@@ -279,6 +280,61 @@ export const SCREENS: Screen[] = [
     },
   },
 ];
+
+async function newChat(page: Page): Promise<void> {
+  await chats(page).getByRole("button", { name: "New chat" }).click();
+  await page
+    .getByRole("form", { name: "New chat" })
+    .getByRole("textbox", { name: "Message" })
+    .fill("Prices flash white for a frame when the socket reconnects");
+}
+
+SCREENS.push(
+  {
+    name: "25-new-chat-settings",
+    scene: "main",
+    uses: ["chats"],
+    show: async (page) => {
+      await newChat(page);
+      // The one settings button of the design; until there is one, the composer as it is.
+      const settings = page.getByRole("form", { name: "New chat" }).getByRole("button", { name: /settings/i });
+      if ((await settings.count()) > 0) await settings.first().click();
+    },
+    missing: "The composer has no settings button yet (#581); the shot shows the composer.",
+  },
+  {
+    name: "26-empty-memory",
+    scene: "empty",
+    uses: ["memory"],
+    show: (page) => view(page, "Memory"),
+  },
+  {
+    name: "27-empty-issues",
+    scene: "empty",
+    uses: ["issues"],
+    show: (page) => view(page, "Issues"),
+  },
+  {
+    name: "28-empty-usage",
+    scene: "empty",
+    uses: ["usage", "ledger"],
+    show: (page) => view(page, "Usage"),
+  },
+  {
+    name: "29-source-two-repos",
+    scene: "two-repos",
+    uses: ["source", "graph"],
+    show: (page) => view(page, "Source control"),
+    missing: "The app does not find the repos inside a folder yet (#580).",
+  },
+  {
+    name: "30-chat-two-repos",
+    scene: "two-repos",
+    uses: ["chat", "chats"],
+    show: (page) => tab(page, "Sign in with passkeys", /^Chat$/),
+    missing: "A chat does not work in several repos yet (#585).",
+  },
+);
 
 /** The screens a change to these files (paths from the repo's root) can alter: every screen
  *  for a shared renderer file, none for a change outside the renderer. */

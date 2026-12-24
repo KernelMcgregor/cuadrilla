@@ -42,13 +42,17 @@ def store(home: Path, folder: str, key: str, value: object) -> None:
     target.write_text(json.dumps(value))
 
 
-def files(home: Path, theme: str, recent: list[Path], openticker: Path) -> None:
+def files(home: Path, theme: str, recent: list[Path], openticker: Path, *, linear: bool) -> None:
     store(home, "appearance", "user", {"theme": theme})
     store(
         home,
         "issue-trackers",
         str(openticker),
-        {"linear": {"on": True, "team": "OT"}, "columns": COLUMNS, "statusColumns": STATUS_COLUMNS},
+        {
+            "linear": {"on": linear, "team": "OT"},
+            "columns": COLUMNS,
+            "statusColumns": STATUS_COLUMNS,
+        },
     )
     (home / "desktop" / "recent-folders.json").write_text(json.dumps([str(p) for p in recent]))
 

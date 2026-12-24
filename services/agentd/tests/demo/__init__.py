@@ -17,8 +17,10 @@ fix the app's clock to it, so "now", "12m" and "14:02" read as in the images; it
 week of the real clock, which the service's own idle rules read.
 
 The scenes (apps/desktop/shots/screens.ts): `main`, OpenTicker as most screens show it; `later`,
-the same once Number roll has finished and opened #68 (screen 9); `no-git`, the sales-forecast
-folder (screen 10); `welcome`, no folder open (screen 21).
+the same once Number roll has finished and opened #68 (screen 9); `empty`, the same with nothing
+learned, spent or tracked (screens 26 to 28); `no-git`, the sales-forecast folder (screen 10);
+`two-repos`, AlphaLox, a folder of two repos (screens 29 and 30); `welcome`, no folder open
+(screen 21).
 """
 
 from __future__ import annotations
@@ -42,7 +44,7 @@ def moment(real: datetime | None = None) -> datetime:
     return day if day <= real else day - timedelta(days=7)
 
 
-SCENES = ("main", "later", "no-git", "welcome")
+SCENES = ("main", "later", "empty", "no-git", "two-repos", "welcome")
 
 
 def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> dict[str, Any]:
@@ -56,6 +58,7 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
         src / "openticker", now, agents.project(now), later=scene == "later"
     )
     sales = repo.sales_forecast(src / "sales-forecast", now)
+    alphalox = repo.alphalox(src / "alphalox", now)
     for other in ("my-app", "openfleet"):
         (src / other).mkdir(parents=True)
     agents.user(user / ".agents")
@@ -72,15 +75,24 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
         store.add_project(project)
         scenes.no_git(Seed(store, project, now), sales)
         folder = sales
+    elif scene == "two-repos":
+        project = Project("AlphaLox", str(alphalox), "", "claude", ts_ago(now, 60 * 24 * 12))
+        store.add_project(project)
+        scenes.two_repos(Seed(store, project, now), alphalox)
+        folder = alphalox
     else:
         project = Project(
             "OpenTicker", str(openticker), "main", "claude", ts_ago(now, 60 * 24 * 30)
         )
         store.add_project(project)
-        pulls = scenes.openticker(Seed(store, project, now), openticker, later=scene == "later")
+        seed = Seed(store, project, now)
+        pulls = scenes.openticker(seed, openticker, later=scene == "later")
+        if scene == "empty":
+            scenes.empty(seed, openticker)
+            pulls = {}
         folder = None if scene == "welcome" else openticker
     recent = [openticker, src / "my-app", src / "openfleet"]
-    desktop.files(home, theme, recent, openticker)
+    desktop.files(home, theme, recent, openticker, linear=scene != "empty")
     recordings = dir_ / "recordings.json"
     recordings.write_text(
         json.dumps({"github": forge.github(now, pulls), "gitlab": [], "linear": forge.linear(now)})

@@ -127,3 +127,32 @@ def sales_forecast(root: Path, now: datetime) -> Path:
     for path in root.rglob("*"):
         os.utime(path, (stamp, stamp))
     return root
+
+
+def alphalox(root: Path, now: datetime) -> Path:
+    """AlphaLox, a folder that is no repo itself, holding two, as screen 29 shows them:
+    `frontend` on main, one commit to push, a staged change, a changed file and a new one;
+    `backend` on feat/auth, up to date."""
+    front, back = root / "frontend", root / "backend"
+    for each in (front, back):
+        each.mkdir(parents=True)
+        git(each, "init", "-q", "-b", "main")
+    commit(front, "Start", files.FRONTEND, now - timedelta(days=12))
+    git(front, "remote", "add", "origin", "git@github.com:alphalox/frontend.git")
+    git(front, "update-ref", "refs/remotes/origin/main", "HEAD")
+    commit(front, "Login page copy", {"README.md": "# frontend\n"}, now - timedelta(hours=3))
+    write(front, {"src/api/client.ts": files.CLIENT_TS_STAGED})
+    git(front, "add", "src/api/client.ts")
+    write(
+        front,
+        {
+            "src/pages/Login.tsx": files.LOGIN_TSX_CHANGED,
+            "src/hooks/usePasskey.ts": files.USE_PASSKEY_TS,
+        },
+    )
+    commit(back, "Start", files.BACKEND, now - timedelta(days=12))
+    git(back, "remote", "add", "origin", "git@github.com:alphalox/backend.git")
+    git(back, "switch", "-q", "-c", "feat/auth")
+    commit(back, "auth: module", files.BACKEND_AUTH, now - timedelta(days=1))
+    git(back, "update-ref", "refs/remotes/origin/feat/auth", "HEAD")
+    return root

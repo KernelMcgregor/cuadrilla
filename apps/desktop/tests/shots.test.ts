@@ -31,8 +31,8 @@ describe("changedScreens", () => {
   });
 
   it("is the screens of the folders changed", () => {
-    expect(names(["apps/desktop/src/renderer/usage/UsageView.tsx"])).toEqual(["20"]);
-    expect(names(["apps/desktop/src/renderer/issues/IssuesPanel.tsx"])).toEqual(["17", "18"]);
+    expect(names(["apps/desktop/src/renderer/usage/UsageView.tsx"])).toEqual(["20", "28"]);
+    expect(names(["apps/desktop/src/renderer/issues/IssuesPanel.tsx"])).toEqual(["17", "18", "27"]);
   });
 
   it("is none for a change outside the renderer", () => {

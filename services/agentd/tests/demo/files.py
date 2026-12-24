@@ -413,3 +413,40 @@ SALES_FORECAST = {
     "data/november.csv": lines("date,store,sales", "2026-11-01,1,1204"),
     "data/december.csv": lines("date,store,sales", "2026-12-01,1,1311"),
 }
+
+# AlphaLox, a folder of two repos (screens 29 and 30).
+CLIENT_TS = lines(
+    *(f"// {n}" for n in range(1, 14)),
+    "export async function request(path: string, init?: RequestInit) {",
+    "  const res = await fetch(BASE + path, init);",
+    "  if (!res.ok) throw new ApiError(res.status);",
+    "  return res.json();",
+    "}",
+)
+CLIENT_TS_STAGED = CLIENT_TS.replace(
+    "  const res = await fetch(BASE + path, init);\n",
+    '  const res = await fetch(BASE + path, {\n    ...init, credentials: "include",\n  });\n',
+)
+FRONTEND = {
+    "package.json": lines("{", '  "name": "frontend",', '  "private": true', "}"),
+    "src/api/client.ts": CLIENT_TS,
+    "src/pages/Login.tsx": lines(
+        "export function Login() {", "  return <form>{/* email and password */}</form>;", "}"
+    ),
+}
+LOGIN_TSX_CHANGED = lines(
+    "export function Login() {",
+    "  return <form>{/* email and password */}<PasskeyButton /></form>;",
+    "}",
+)
+USE_PASSKEY_TS = lines("export function usePasskey() {", "  return null;", "}")
+BACKEND = {
+    "Cargo.toml": lines("[package]", 'name = "backend"', 'version = "0.1.0"'),
+    "src/routes.rs": lines(
+        "pub fn routes() -> Router {",
+        "    Router::new()",
+        '        .route("/auth/login", post(login))',
+        "}",
+    ),
+}
+BACKEND_AUTH = {"src/auth/mod.rs": lines("pub mod login;")}

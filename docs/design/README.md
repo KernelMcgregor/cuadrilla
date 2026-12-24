@@ -90,15 +90,16 @@ uses a temporary home; it fails when it cannot reach a screen, after shooting th
 (`services/agentd/tests/demo/`): OpenTicker with the images' chats, agents, checklists, edits,
 messages, plan, workflows, roles, memory, local issues and spend, GitHub and Linear answers
 recorded in place of the real ones, a terminal and a running page for the Preview tab. Its
-clock is fixed at the demo's moment, the latest Monday at 14:24 UTC. Four scenes cover the
+clock is fixed at the demo's moment, the latest Monday at 14:24 UTC. Six scenes cover the
 screens: OpenTicker (most of them), OpenTicker once Number roll has opened its pull request
-(9), a folder without Git (10) and no folder at all (21). What the demo can't give is said in
-the report:
+(9), OpenTicker with nothing learned, spent or tracked (26 to 28), a folder without Git (10),
+AlphaLox, a folder of two repos (29, 30), and no folder at all (21). What the demo can't give
+is said in the report:
 
 - The service reads its own clock, so the Usage view's week runs from the demo's Monday to the
   day the shots run.
-- A screen the app has nowhere to show yet (Roles, 14) is shot as the nearest screen, marked
-  `missing`.
+- A screen the app has nowhere to show yet (Roles, 14; the composer's settings, 25; a folder's
+  repos, 29 and 30) is shot as the nearest screen, marked `missing`.
 
 **The score ranks; the review decides.** Fonts differ (the images use the system's monospace)
 and a dialog's dimmed backdrop counts as a change of every pixel behind it, so a score is no
