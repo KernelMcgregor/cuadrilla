@@ -19,6 +19,7 @@ import { inChat } from "./fixtures/openChat";
 import { fakePreview, type FakePreview } from "./fixtures/preview";
 import { fakeTerminal, terminalInfo } from "./fixtures/terminal";
 import { noRelease } from "./fixtures/release";
+import { noForge } from "./fixtures/signIn";
 
 // xterm.js needs a canvas and real layout: a stand-in records what it is given.
 const xterm = vi.hoisted(() => ({
@@ -103,6 +104,7 @@ function bridge(fake: ReturnType<typeof fakeTerminal>, state: unknown = CHATS) {
   window.openfleet = {
     folder: fakeFolder(),
     release: noRelease(),
+    forge: noForge(),
     dictation: fakeDictation().api,
     issues: noIssues(),
     service: { status: async () => RUNNING, onStatus: () => () => {} },

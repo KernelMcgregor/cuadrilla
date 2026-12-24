@@ -18,6 +18,7 @@ import { fakeFolder, MY_APP } from "./fixtures/folder";
 import { noGit, noIssues } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
+import { noForge } from "./fixtures/signIn";
 import { fakeTerminal } from "./fixtures/terminal";
 
 const RUNNING: ServiceStatus = {
@@ -46,6 +47,7 @@ beforeEach(() => {
   window.openfleet = {
     dictation: fakeDictation().api,
     issues: noIssues(),
+    forge: noForge(),
     folder: fakeFolder(),
     service: {
       status: async () => RUNNING,

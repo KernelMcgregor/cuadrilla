@@ -64,6 +64,13 @@ describe("mergedPath", () => {
     ]);
   });
 
+  it("puts the bundled programs last, so the user's own gh and glab win", () => {
+    const path = mergedPath(["/opt/homebrew/bin"], "/usr/bin", "darwin", ["/App/Resources/forge/bin"]);
+
+    expect(path.split(":")[0]).toBe("/opt/homebrew/bin");
+    expect(path.split(":").at(-1)).toBe("/App/Resources/forge/bin");
+  });
+
   it("leaves Windows' PATH as it is", () => {
     expect(mergedPath(["x"], "C:\\Windows", "win32")).toBe("C:\\Windows");
   });

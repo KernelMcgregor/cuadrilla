@@ -15,6 +15,7 @@ import { noGit, noIssues } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
 import { noRelease } from "./fixtures/release";
+import { noForge } from "./fixtures/signIn";
 import { fakeTerminal } from "./fixtures/terminal";
 
 const CHATS = [
@@ -90,6 +91,7 @@ beforeEach(() => {
       onStatus: () => () => {},
     },
     release: noRelease(),
+    forge: noForge(),
     appearance: { load: async () => null, save: async () => {}, onChanged: () => () => {} },
     layout: { load: async () => DEFAULT_LAYOUT, save: async () => {} },
     agentd: {

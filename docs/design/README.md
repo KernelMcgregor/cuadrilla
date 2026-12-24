@@ -37,6 +37,21 @@ assumes no branch names, and its real files are where `docs/configuration.md` sa
 | 23 | Command palette | [23-app-command-palette.png](23-app-command-palette.png) |
 | 24 | Dark theme, with the Inbox open | [24-app-dark-inbox.png](24-app-dark-inbox.png) |
 
+## Added for the rebuild (M10)
+
+Approved by the owner on 2026-12-24 for M10 (Match the design). Where screen 25 and screen 2
+differ, screen 25 wins: the composer has one settings button, with no workflow descriptions and
+no line under it.
+
+| # | Screen | Image |
+| --- | --- | --- |
+| 25 | New chat: one settings button for model, effort, workflow and branch | [25-new-chat-settings.png](25-new-chat-settings.png) |
+| 26 | Empty state: Memory | [26-empty-memory.png](26-empty-memory.png) |
+| 27 | Empty state: Issues with no tracker connected | [27-empty-issues.png](27-empty-issues.png) |
+| 28 | Empty state: Usage before any spend | [28-empty-usage.png](28-empty-usage.png) |
+| 29 | A folder with two repos: the repo switcher and a side-by-side diff | [29-source-two-repos.png](29-source-two-repos.png) |
+| 30 | A chat that works in two repos at once | [30-chat-two-repos.png](30-chat-two-repos.png) |
+
 ## What they settle
 
 - **Chats.** A window is a folder and a chat is a task. A chat is Working, Waiting on you, In

@@ -20,6 +20,7 @@ import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
 import { entry, ran, said } from "./fixtures/record";
 import { noRelease } from "./fixtures/release";
+import { noForge } from "./fixtures/signIn";
 import { workflowRun } from "./fixtures/run";
 import { fakeTerminal } from "./fixtures/terminal";
 
@@ -137,6 +138,7 @@ beforeEach(() => {
   window.openfleet = {
     folder: fakeFolder(),
     release: noRelease(),
+    forge: noForge(),
     dictation: fakeDictation().api,
     issues: noIssues(),
     service: { status: async () => RUNNING, onStatus: () => () => {} },

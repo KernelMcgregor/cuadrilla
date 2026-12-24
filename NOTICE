@@ -13,6 +13,17 @@ The desktop app ships JetBrains Mono (https://github.com/JetBrains/JetBrainsMono
 License 1.1. Its license text is kept in
 apps/desktop/src/renderer/public/licenses/JetBrainsMono-OFL.txt and ships with the app.
 
+Bundled programs
+
+The packaged desktop app (cuadrilla.app) ships two programs, for a computer without them:
+
+- GitHub CLI, gh (https://github.com/cli/cli), MIT License, Copyright (c) 2019 GitHub Inc.
+- GitLab CLI, glab (https://gitlab.com/gitlab-org/cli), MIT License,
+  Copyright (c) 2022-present GitLab Inc.
+
+apps/desktop/scripts/fetch-forge-clis.mjs pins their releases. Their license texts ship with
+the app, in Resources/forge/licenses/.
+
 Vendored skill sets
 
 Some skills are copied, unchanged unless their vendor.toml says otherwise, from other projects

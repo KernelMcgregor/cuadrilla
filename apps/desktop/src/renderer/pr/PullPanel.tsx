@@ -38,6 +38,7 @@ import { reviewNumber } from "../../main/task";
 import { CHECKS_TONE } from "../graph/GraphPanel";
 import { Badge, Dot, type Tone } from "../design/Badge";
 import { DiffTable } from "../design/DiffTable";
+import { ForgeProblem } from "../forge/SignIn";
 import { useOpenChat } from "../chats/open";
 import { useSelectedAgent } from "../session/selection";
 import type { AgentView, LiveState } from "../tasks/state";
@@ -188,7 +189,7 @@ function TaskPull({ agentId, state }: { agentId: string; state: LiveState | null
       ) : result === null ? (
         <p className="placeholder">Reading the pull request…</p>
       ) : !result.ok ? (
-        <p className="error">{result.error}</p>
+        <ForgeProblem className="error" message={result.error} onSignedIn={() => void read()} />
       ) : result.view === null ? (
         <p className="placeholder">
           No pull request from <code>{result.branch}</code> yet.

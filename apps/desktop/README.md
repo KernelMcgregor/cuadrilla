@@ -140,17 +140,25 @@ build ([#68](https://github.com/KernelMcgregor/cuadrilla/issues/68)).
 
 `pnpm package`, from the repository's root, builds `cuadrilla.app` and
 `cuadrilla-<version>-<arch>.dmg` in `apps/desktop/dist/` for this Mac's architecture
-(`electron-builder.yml`). It needs network access the first time, for Electron and uv, and opens
-nothing. The build is not signed
+(`electron-builder.yml`). It needs network access the first time, for Electron, uv, gh and
+glab, and opens nothing. The build is not signed
 ([#68](https://github.com/KernelMcgregor/cuadrilla/issues/68)): the first open is right-click ›
 **Open**.
 
 1. `scripts/fetch-uv.mjs` downloads the pinned uv release for the architecture into `build/uv/`
    and refuses an archive whose SHA-256 is not the pinned one.
-2. `electron-vite build`, as for the end-to-end tests.
-3. electron-builder makes the app. Its `Resources/` holds `agentd/` (the service's
-   `pyproject.toml`, `uv.lock`, `src/`, `README.md` and `LICENSE`) and `bin/uv`. node-pty is
-   unpacked from the archive, and `scripts/after-pack.mjs` makes its `spawn-helper` executable.
+2. `scripts/fetch-forge-clis.mjs` does the same for the pinned GitHub CLI (`gh`) and GitLab CLI
+   (`glab`), into `build/forge/bin/`, with their licences in `build/forge/licenses/`.
+3. `electron-vite build`, as for the end-to-end tests.
+4. electron-builder makes the app. Its `Resources/` holds `agentd/` (the service's
+   `pyproject.toml`, `uv.lock`, `src/`, `README.md` and `LICENSE`), `bin/uv` and `forge/`
+   (`bin/gh`, `bin/glab`, `licenses/`). node-pty is unpacked from the archive, and
+   `scripts/after-pack.mjs` makes its `spawn-helper` executable.
+
+**gh and glab** (`src/main/shellPath.ts`). The packaged app puts `Resources/forge/bin` last on
+its PATH, after the login shell's folders and Homebrew's, so a `gh` or `glab` you installed
+yourself is used, and the bundled one only when there is none. The service, the agents and the
+terminals the app starts get the same PATH. The About panel names both, with their licence.
 
 **The first launch** (`src/main/bundle.ts`). Before it starts a service, the packaged app runs
 the bundled `uv sync --frozen --no-dev --no-editable` on `Resources/agentd`. uv's environment,
@@ -693,6 +701,17 @@ are read at most once a minute per project, again when one changes on the host
 ([Keeping up with the host](#keeping-up-with-the-host)), and only the first 100 open ones. A pull request
 from a fork isn't shown, since its branch isn't one of the repo's, even when the names match.
 Without a remote, a sign-in or a supported host, the panel says so and still draws the graph.
+
+**Sign in to GitHub** (`src/main/forgeSignIn.ts`, `src/renderer/forge/SignIn.tsx`). When `gh`
+or `glab` is there but not signed in to the host, or the host refused its token, Source control,
+the Pull request tab, Review requests and Issues show **Sign in to GitHub** (or **GitLab**)
+under the problem. It runs `gh auth login --web --hostname <host>` (or `glab auth login --device
+--hostname <host> --git-protocol https`) without a terminal, and shows the one-time code the CLI
+prints. **Open GitHub** opens the page the CLI named, on that host only; you type the code there.
+The CLI keeps the token in its own store, as from a terminal, and the panel reads again once it
+has finished. **Cancel**, closing the panel, or 15 minutes without an answer stops the CLI. Only
+the code and the page reach the window, never the rest of what the CLI prints. One sign-in runs
+at a time, for the whole app.
 
 The main process reads the graph with `git` (`src/main/git.ts`) in the project's repo, which it
 finds by name in the live state. The renderer never names a path. It reads the latest 500

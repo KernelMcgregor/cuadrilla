@@ -22,11 +22,12 @@ import {
 } from "electron";
 
 import { AgentdClient } from "./agentd";
-import { bundleLayout, setupService } from "./bundle";
+import { ABOUT_CREDITS, bundleLayout, forgeBinDir, setupService } from "./bundle";
 import { serveChatWatches } from "./chatWatches";
 import { describeCliTool, installCliTool } from "./cliTool";
 import { listFiles, readText } from "./files";
 import { cliForge, PullReader, type PullsResult } from "./forge";
+import { isSignInTarget, type SignInResult, SignIns } from "./forgeSignIn";
 import {
   type Folder,
   FolderOpener,
@@ -196,10 +197,13 @@ async function main(): Promise<void> {
   // Before the window: a development run without a temporary home and port stops here.
   const { home, port } = serviceSettings(process.env, app.isPackaged);
   // Started from the Dock or Finder, the app has launchd's short PATH: take the login shell's
-  // before anything starts a program (shellPath.ts).
-  const pathReady = app.isPackaged ? useLoginShellPath() : Promise.resolve();
+  // before anything starts a program (shellPath.ts), with the bundled gh and glab last.
+  const pathReady = app.isPackaged
+    ? useLoginShellPath([forgeBinDir(process.resourcesPath)])
+    : Promise.resolve();
   await app.whenReady();
   await pathReady;
+  if (app.isPackaged) app.setAboutPanelOptions({ credits: ABOUT_CREDITS });
   // The windows may use the microphone, for dictation, but not the camera or the screen; any
   // other request is granted, as Electron does with no handler. The preview's tabs have
   // sessions of their own, which grant nothing (previewViews.ts).
@@ -257,6 +261,22 @@ async function main(): Promise<void> {
   });
   serveTrackers(ipcMain, trackers, (sender) => folderOf(sender)?.path ?? null);
   serveLinearKey(ipcMain, linearKey, () => trackers.linearKeyChanged());
+  // Signing in to GitHub or GitLab with the CLI's device code, shown in the window that asked
+  // (forgeSignIn.ts). The browser opens only the page the CLI named, on the host signed in to.
+  const signIns = new SignIns();
+  ipcMain.handle("forge:signIn", async (event, target: unknown): Promise<SignInResult> => {
+    if (!isSignInTarget(target)) return { ok: false, error: "Not a host to sign in to." };
+    const result = await signIns.signIn(target, (code) => {
+      if (!event.sender.isDestroyed()) event.sender.send("forge:signInCode", code);
+    });
+    if (result.ok && target.forge === "github") void trackers.githubSignedIn().catch(() => {});
+    return result;
+  });
+  ipcMain.handle("forge:signInOpen", async () => {
+    const page = signIns.page();
+    if (page !== null) await shell.openExternal(page);
+  });
+  ipcMain.handle("forge:signInCancel", () => signIns.cancel());
   // A new agent may open a tab before the live state names it: it goes to the folder used last.
   const bridge = await startBridge(
     previews.agentHost(({ agent }) => {

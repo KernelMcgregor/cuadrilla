@@ -7,7 +7,7 @@
 // fetched into a local branch (src/main/pullChat.ts), and New chat opens on that branch.
 // Everything comes from the window's folder (src/main/source.ts, src/main/forge.ts).
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import type { PullSummary, PullsResult } from "../../main/forge";
 import type { Change, ChangeKind, SourceCommit, SourceState, SyncAction } from "../../main/source";
@@ -16,6 +16,7 @@ import { useChatRows } from "../chats/open";
 import { Button } from "../design/Button";
 import { Dot } from "../design/Badge";
 import { Field } from "../design/Field";
+import { ForgeProblem } from "../forge/SignIn";
 import { CHECKS, CHECKS_TONE, GraphPanel } from "../graph/GraphPanel";
 import { useReveal } from "../layout/reveal";
 import { HEAD_MS } from "../layout/useHead";
@@ -355,7 +356,7 @@ function ChatsAndPulls({
   onStartChat(branch: string): void;
 }) {
   const project = state?.projects[0] ?? null;
-  const pulls = usePulls(project?.name ?? null);
+  const [pulls, readPulls] = usePulls(project?.name ?? null);
   const rows = useChatRows();
   const reveal = useReveal();
   if (project === null) return null;
@@ -410,7 +411,7 @@ function ChatsAndPulls({
         {pulls === null ? (
           <p className="placeholder">Reading the pull requests…</p>
         ) : !pulls.ok ? (
-          <p className="notice">{pulls.error}</p>
+          <ForgeProblem className="notice" message={pulls.error} onSignedIn={readPulls} />
         ) : list.length === 0 ? (
           <p className="placeholder">No open pull requests.</p>
         ) : (
@@ -493,9 +494,11 @@ function PullRow({
   );
 }
 
-/** The project's open pull requests, read again when one changes on the host. */
-function usePulls(project: string | null): PullsResult | null {
+/** The project's open pull requests, read again when one changes on the host, and a way to
+ *  read them again (after a sign-in). */
+function usePulls(project: string | null): [PullsResult | null, () => void] {
   const [pulls, setPulls] = useState<PullsResult | null>(null);
+  const [asked, setAsked] = useState(0);
   const changes = useGitChanges();
   useEffect(() => {
     if (project === null) return;
@@ -512,6 +515,6 @@ function usePulls(project: string | null): PullsResult | null {
       gone = true;
       stop();
     };
-  }, [project, changes]);
-  return pulls;
+  }, [project, changes, asked]);
+  return [pulls, useCallback(() => setAsked((n) => n + 1), [])];
 }
