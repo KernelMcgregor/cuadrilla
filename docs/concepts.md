@@ -65,7 +65,13 @@ below are kept with it, out of sight.
   chat found it and ends with the folder as it is, and each copy becomes a worktree on a branch of
   its own, with its changes uncommitted, so a merge keeps both your changes and the chat's. `.env`
   files are not committed: they, and what copies leave out by name, are ignored through the
-  repository's own `.git/info/exclude`, which you can edit. A folder that holds Git repositories is refused: open one of those.
+  repository's own `.git/info/exclude`, which you can edit. A folder that holds Git repositories, at any depth, is refused.
+
+A folder that is in no repository but holds some one level down (`my-app/frontend`,
+`my-app/backend`) is a project of those repositories
+([ADR 0019](adr/0019-folder-with-several-repos.md)). They are found whenever the project is read,
+so one you clone into it later is there too. Its chats work on a copy of the folder, as above; the
+agents are told which repositories it holds, and leave their commits and branches to you.
 
 The project lead (`cuadrilla ask`), and an agent you start yourself without a worktree, work in the
 folder itself, as they do in a repository's main checkout: there nothing is copied or kept.

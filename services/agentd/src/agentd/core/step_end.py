@@ -136,7 +136,10 @@ def _pull_request(store: Store, run: WorkflowRun, lead: Agent, project: Project)
     done = f"The workflow `{run.workflow}` is done"
     tree = steps.worktree_of(store, run, None)
     if not project.git:
-        return f"{done}. This folder has no Git, so no pull request: review the chat's changes."
+        return (
+            f"{done}. This folder is not a Git repository, so no pull request:"
+            " review the chat's changes."
+        )
     if tree is None or not tree.branch or not Path(tree.cwd).is_dir():
         return f"{done}. The chat changed nothing, so there is no pull request to open."
     branch, base = tree.branch, lead.base_ref or project.base_branch
@@ -176,7 +179,10 @@ def _merge(
     if not project.git:
         if why := rules_fail():
             raise EndError(why)
-        return f"{done}. This folder has no Git, so nothing is merged: review the chat's changes."
+        return (
+            f"{done}. This folder is not a Git repository, so nothing is merged:"
+            " review the chat's changes."
+        )
     if tree is None or not tree.branch or not Path(tree.cwd).is_dir():
         return f"{done}. The chat changed nothing, so there is nothing to merge."
     branch, base = tree.branch, lead.base_ref or project.base_branch

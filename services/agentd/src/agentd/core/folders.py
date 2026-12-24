@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import contextlib
 import fcntl
+import time
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Protocol
@@ -16,17 +17,52 @@ from ..models import Agent, Project
 from ..store import Store
 
 COPIED = (
-    "Working on a copy of {folder}, which has no Git; the folder changes when you apply the"
-    " chat's changes to it."
+    "Working on a copy of {folder}, which is not a Git repository; the folder changes when"
+    " you apply the chat's changes to it."
 )
 
 
+REPOS_KEPT = 2.0  # seconds the repositories found in a folder are kept: the state is read often
+_found: dict[tuple[str, bool], tuple[float, list[dict[str, str | None]]]] = {}
+
+
+def repositories(project: Project) -> list[dict[str, str | None]]:
+    """The project's repositories (ADR 0019), as they are on the disk now: the folder's own or,
+    when it is in none, those one level down. [{name, path, branch}], `branch` None for a
+    detached head. Found each time and never stored, so one cloned in later is there too."""
+    key = (project.path, project.git)
+    kept = _found.get(key)
+    now = time.monotonic()
+    if kept and now - kept[0] < REPOS_KEPT:
+        return kept[1]
+    own = project.git or Path(project.path, ".git").exists()  # or made one by other means
+    paths = [Path(project.path)] if own else git.repositories_in(project.path)
+    found = [
+        {"name": path.name, "path": str(path), "branch": git.head_branch(path)} for path in paths
+    ]
+    _found[key] = (now, found)
+    return found
+
+
+def project_repositories(orch: Facade, project: Project) -> list[dict[str, str | None]]:
+    return repositories(project)
+
+
 def context(agent: Agent, project: Project) -> str:
-    """What an agent of a folder without Git is told about where it works."""
-    text = (
-        "This folder has no Git: no commits, branches or pull requests, whatever your role or"
-        " a skill says, and do not run `git init`."
-    )
+    """What an agent of a folder that is no repository is told about where it works."""
+    names = [path.name for path in git.repositories_in(project.path)]
+    if names:
+        listed = ", ".join(f"`{name}`" for name in names)
+        text = (
+            f"This folder is not a Git repository; it holds {len(names)}: {listed}. This task has"
+            " no commits, branches or pull requests, whatever your role or a skill says: change"
+            " files only, leave the repositories' Git to the user, and do not run `git init`."
+        )
+    else:
+        text = (
+            "This folder has no Git: no commits, branches or pull requests, whatever your role or"
+            " a skill says, and do not run `git init`."
+        )
     if agent.cwd == project.path:
         return text
     text += (
@@ -187,6 +223,9 @@ def _initialize(orch: Facade, project: Project) -> dict[str, Any]:
             )
         if found:
             branch = git.current_branch(folder)
+        elif nested := git.repositories_in(folder):
+            named = ", ".join(path.name for path in nested)
+            raise OrchestratorError(f"{project.name} holds Git repositories already: {named}")
         else:
             branch, left = copies.initialize(folder, owned)
     if not orch.store.set_git(project.name, branch, branches):

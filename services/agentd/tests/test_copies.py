@@ -475,14 +475,14 @@ def test_sub_agents_share_the_chats_copy_or_get_a_copy_of_it(
     assert (worker.cwd, reviewer.cwd) == (str(root), str(root))
     assert {"made.txt", "alone.txt"} <= files(Path(alone.cwd))
     assert not (root / "alone.txt").exists() and "made.txt" not in files(folder)
-    with pytest.raises(OrchestratorError, match="no Git"):
+    with pytest.raises(OrchestratorError, match="not a Git repository"):
         orch.create_agent("sales", parent_id=lead, base="main")
 
 
 def test_a_chat_of_a_folder_without_git_has_no_branch_to_start_from(
     orch: Orchestrator, plain: str
 ) -> None:
-    with pytest.raises(OrchestratorError, match="no Git"):
+    with pytest.raises(OrchestratorError, match="not a Git repository"):
         orch.start_chat("sales", "hello", branch="main")
     assert orch.store.list_agents("sales") == []
 
@@ -588,7 +588,7 @@ def test_initialize_git_is_refused_where_it_cannot_be_right(
 ) -> None:
     write(folder, {"lib/l.txt": "l"})
     subprocess.run(["git", "init", "-q", str(folder / "lib")], check=True)
-    with pytest.raises(OrchestratorError, match=r"holds Git repositories \(lib\)"):
+    with pytest.raises(OrchestratorError, match="holds Git repositories already: lib"):
         orch.initialize_git("sales")
     assert not (folder / ".git").exists()
 

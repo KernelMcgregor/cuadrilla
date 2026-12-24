@@ -311,7 +311,7 @@ def create_agent(
             base_agent and base_agent.owns_copy and base_agent.project == project.name
         ):
             raise OrchestratorError(
-                f"{project.name} has no Git, so no branch '{base}': name an agent of it that has a"
+                f"{project.name} is not a Git repository, so it has no branch '{base}': name an agent of it that has a"
                 " copy of its own"
             )
         else:  # the copy it starts from; none: the folder

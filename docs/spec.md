@@ -39,7 +39,10 @@ version of the product. The detailed plan is the
     ([ADR 0008](adr/0008-task-estimate.md)). The ledger keeps you in control of spend; it is not
     a target to beat. In the window it lives in the Usage view (item 22).
 13. **A window is a folder; a chat is a task** ([ADR 0013](adr/0013-folder-window-chat-task.md)).
-    You open a folder, as in VS Code, and cuadrilla reads its git repository if it has one. A
+    You open a folder, as in VS Code, and cuadrilla reads its git repository, or, when the folder
+    is in none, the repositories one level down in it ([ADR 0019](adr/0019-folder-with-several-repos.md)):
+    a project is a folder with zero, one or more repositories. Source control shows one of them at
+    a time or all, and Issues and pull requests take in every one. A
     message in the folder's message bar starts a chat: a lead and its team in their own worktree.
     A chat holds its conversation, its team's messages, its terminal, changes, preview, plan and
     pull request; the folder holds source control, issues, memory, workflows, the inbox and usage.
@@ -63,7 +66,9 @@ version of the product. The detailed plan is the
     repository with a remote. `+` adds any tab. One agent's conversation is a filter of the Chat
     tab. The Terminal is yours: your shells in the chat's worktree, never typed in by agents.
 17. **Folders without Git work.** Each chat works on a copy of the folder, with a snapshot before
-    each change; you review, undo per file, apply the result, or initialize Git. A repository
+    each change; you review, undo per file, apply the result, or initialize Git. A folder that
+    holds repositories has nothing to initialize; until a chat can have a worktree in each of them
+    (#585), its chats work on a copy too. A repository
     with no remote has everything but pull requests.
 18. **Issues from any source, on one board.** GitHub issues and Projects, Linear, and
     cuadrilla's own issues in `.agents/issues/`, one at a time or together. The board's columns
