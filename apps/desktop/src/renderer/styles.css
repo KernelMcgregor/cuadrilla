@@ -187,7 +187,7 @@ body {
   font-size: var(--text-sm);
 }
 
-.palette-hint {
+.palette-prefix {
   margin-left: auto;
 }
 
@@ -260,11 +260,6 @@ body {
 
 .overnight-popover:focus-visible {
   outline: none;
-}
-
-.overnight-popover p {
-  margin: 0;
-  color: var(--text-muted);
 }
 
 .overnight-form,
@@ -490,7 +485,7 @@ body {
   overflow: auto;
 }
 
-.settings-saved {
+.settings-foot {
   margin: auto 0 0;
   color: var(--text-muted);
   font-size: var(--text-xs);
@@ -500,15 +495,8 @@ body {
   margin-bottom: var(--space-4);
 }
 
-.settings-header h2,
-.settings-header p,
-.settings-workflows p {
+.settings-header h2 {
   margin: 0;
-}
-
-.settings-header p {
-  color: var(--text-muted);
-  font-size: var(--text-sm);
 }
 
 .settings-workflows {
@@ -655,13 +643,6 @@ body {
   font-weight: var(--weight-strong);
 }
 
-.new-chat-note {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  text-align: center;
-}
-
 .chats .placeholder,
 .chats .stale,
 .chats .error {
@@ -783,10 +764,6 @@ body {
   margin: 0;
   color: var(--text-muted);
   font-size: var(--text-xs);
-}
-
-.usage-side .usage-note {
-  margin-top: auto;
 }
 
 .usage-header {
@@ -1209,10 +1186,6 @@ body {
   color: var(--failed);
 }
 
-.inbox-card .sent {
-  color: var(--passed);
-}
-
 /* The Plan review tab: the plan's lines, each with its comment, then the answers. */
 .plan {
   display: grid;
@@ -1241,11 +1214,6 @@ body {
 .plan .note {
   margin: 0;
   color: var(--text-muted);
-}
-
-.plan .sent {
-  margin: 0;
-  color: var(--passed);
 }
 
 .plan-lines {
@@ -1826,9 +1794,7 @@ body {
   font-size: var(--text-lg);
 }
 
-.workflows .origin,
-.workflows .hint,
-.schema-form .hint {
+.workflows .origin {
   color: var(--text-muted);
   font-size: var(--text-sm);
   margin: var(--space-1) 0;
@@ -1846,10 +1812,6 @@ body {
   align-items: end;
   gap: var(--space-3);
   margin-top: var(--space-4);
-}
-
-.workflows .notice {
-  color: var(--passed);
 }
 
 /* Try on an issue, under the workflow editor. */
@@ -2628,15 +2590,6 @@ body {
   overflow-wrap: anywhere;
 }
 
-.team-view .sent {
-  margin: var(--space-3) 0 0;
-  color: var(--text-muted);
-}
-
-.team-view .sent:empty {
-  margin: 0;
-}
-
 .team-view .to {
   display: flex;
   align-items: center;
@@ -2863,7 +2816,7 @@ body {
   font-size: var(--text-xs);
 }
 
-.graph .notice {
+.graph > .placeholder {
   margin: 0;
   color: var(--text-muted);
 }
@@ -2928,10 +2881,14 @@ body {
 }
 
 .issues .source-error,
-.issues .notice {
+.issues .error {
   margin: 0;
   color: var(--text-muted);
   font-size: var(--text-xs);
+}
+
+.issues .error {
+  color: var(--failed);
 }
 
 .connect-linear {
@@ -2994,7 +2951,7 @@ body {
   min-height: 0;
 }
 
-.board .notice {
+.board .error {
   padding: var(--space-3) var(--space-4) 0;
 }
 
@@ -3204,12 +3161,6 @@ body {
 
 .board-settings-statuses dd {
   margin: 0;
-}
-
-.board-settings .hint {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
 }
 
 /* The Preview panel: tabs, a bar, and the viewport the main process draws the page over. */
@@ -3651,11 +3602,6 @@ body {
   gap: var(--space-4);
 }
 
-.pr-send .sent {
-  margin: 0;
-  color: var(--passed);
-}
-
 .pr-suggestion {
   margin: var(--space-2) 0;
   border: 1px solid var(--line);
@@ -3712,10 +3658,6 @@ body {
   margin: 0 0 var(--space-2);
 }
 
-.pr-cleanup .sent {
-  color: var(--passed);
-}
-
 /* Source control: the folder's Git beside its branch graph. */
 .source {
   display: flex;
@@ -3757,8 +3699,7 @@ body {
 }
 
 .source-branch .upstream,
-.source-side .placeholder,
-.source-side .notice {
+.source-side .placeholder {
   color: var(--text-muted);
 }
 
@@ -3778,10 +3719,6 @@ body {
 
 .source-none p {
   margin: 0;
-}
-
-.source-none .placeholder {
-  color: var(--text-muted);
 }
 
 .source-none .source-actions {
@@ -3805,7 +3742,8 @@ body {
   width: 100%;
 }
 
-.source-said.error {
+.source .source-error,
+.source-none .source-error {
   color: var(--failed);
   white-space: pre-wrap;
 }
@@ -3903,9 +3841,10 @@ body {
   flex-wrap: wrap;
 }
 
-.source-pull .notice {
+.source-pull .error {
   flex-basis: 100%;
   margin: 0;
+  color: var(--failed);
 }
 
 /* The Changes tab (changes/): the changed files by folder, and the diff of the one picked. */

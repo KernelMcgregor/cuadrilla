@@ -31,7 +31,7 @@ export function ReviewRequests({
   const [result, setResult] = useState<ReviewRequestsResult | null>(null);
   const [reading, setReading] = useState(false);
   const [starting, setStarting] = useState<number | null>(null);
-  const [notice, setNotice] = useState<{ error: boolean; text: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const latest = useRef(0);
 
   const project =
@@ -57,7 +57,7 @@ export function ReviewRequests({
 
   useEffect(() => {
     setResult(null);
-    setNotice(null);
+    setError(null);
     void read();
   }, [read]);
 
@@ -71,17 +71,13 @@ export function ReviewRequests({
 
   const start = async (number: number) => {
     setStarting(number);
-    setNotice(null);
+    setError(null);
     try {
       const started = await window.openfleet.git.startReview(project.name, number);
-      if (started.ok) {
-        setNotice({ error: false, text: `Started ${started.agentId} on #${number}.` });
-        selectAgent(started.agentId);
-      } else {
-        setNotice({ error: true, text: started.error });
-      }
+      if (started.ok) selectAgent(started.agentId);
+      else setError(started.error);
     } catch (failure) {
-      setNotice({ error: true, text: message(failure) });
+      setError(message(failure));
     } finally {
       setStarting(null);
     }
@@ -116,9 +112,9 @@ export function ReviewRequests({
           Refresh
         </button>
       </div>
-      {notice !== null && (
-        <p className={notice.error ? "error" : "sent"} role="status">
-          {notice.text}
+      {error !== null && (
+        <p className="error" role="alert">
+          {error}
         </p>
       )}
       {result === null ? (

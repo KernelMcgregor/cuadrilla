@@ -122,7 +122,7 @@ export function GraphPanel() {
           {read.error}
         </p>
       )}
-      {pulls !== null && !pulls.ok && <p className="notice">{pulls.error}</p>}
+      {pulls !== null && !pulls.ok && <p className="placeholder">{pulls.error}</p>}
       {read.graph !== null && (
         <Graph
           project={project.name}

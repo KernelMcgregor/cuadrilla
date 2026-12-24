@@ -246,7 +246,7 @@ describe("TeamPanel", () => {
     expect(reveal).toHaveBeenCalledWith("chat");
   });
 
-  it("messages one agent, a worker first, and says where it went", async () => {
+  it("messages one agent, a worker first, and clears the box", async () => {
     await open();
     const to = screen.getByRole("combobox", { name: "To" }) as HTMLSelectElement;
     expect(to.value).toBe(CORE);
@@ -258,9 +258,10 @@ describe("TeamPanel", () => {
     expect(call).toHaveBeenCalledWith("POST", `/api/agents/${UI}/messages`, {
       message: "use the tokens",
     });
-    const sent = await screen.findByText(/Sent to ui\./);
-    await userEvent.click(within(sent).getByRole("button", { name: "Open its conversation" }));
-    expect(selectedAgent()).toBe(UI);
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "Message to ui" })).toHaveProperty("value", ""),
+    );
+    expect(screen.queryByText(/Sent to/)).toBeNull();
   });
 
   it("leaves what the Preview offered to the Chat tab's composer", async () => {

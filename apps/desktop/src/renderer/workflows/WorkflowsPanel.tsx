@@ -82,6 +82,13 @@ function untried(draft: Draft): string | null {
 const call = (method: "GET" | "POST", path: string, body?: unknown) =>
   window.openfleet.agentd.call(method, path, body);
 
+/** Which draft this is and which edit of it. */
+const versionOf = (draft: Draft) => `${draft.key}:${draft.revision}`;
+
+/** Whether `target` already holds the draft as it is. */
+const isSaved = (draft: Draft, target: Target) =>
+  draft.original !== null && draft.original.origin === target && draft.revision === 0;
+
 /** `show`: the workflow to open; a new object opens it again. */
 export function WorkflowsPanel({ show }: { show?: { project: string; name: string } }) {
   const { state, running, starts } = useLiveState();
@@ -98,14 +105,17 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
   const [view, setView] = useState<View>("form");
   const [error, setError] = useState<FieldError | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [target, setTarget] = useState<Target>("user");
   const [busy, setBusy] = useState(false);
-  /** What the last copy to another place did. */
-  const [copied, setCopied] = useState<{ text: string; notes: string[] } | null>(null);
+  /** The draft Check last found no mistake in, until it is edited. */
+  const [passed, setPassed] = useState<string | null>(null);
+  /** What the last copy to another place left to check. */
+  const [copyNotes, setCopyNotes] = useState<string[]>([]);
   const [copying, setCopying] = useState(false);
-  /** The last copy: only it may say what it did, and only in the library it was made from. */
+  /** The last copy: only it may show its notes, and only in the library it was made from. */
   const copies = useRef(0);
+  /** The project a copy just went to, until the view shows it. */
+  const copiedTo = useRef<string | null>(null);
   /** The draft on screen, for a reply that comes after it changed. */
   const shown = useRef(draft);
   shown.current = draft;
@@ -132,10 +142,12 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
     }
   }, [project]);
 
-  // Another project closes the draft; a restarted service does not.
+  // Another project closes the draft; a restarted service does not. The notes of a copy that
+  // brought you to its project stay.
   useEffect(() => {
     setDraft(null);
-    forgetCopy();
+    if (copiedTo.current !== project) forgetCopy();
+    copiedTo.current = null;
   }, [project]);
 
   useEffect(() => {
@@ -164,7 +176,6 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
     setDraft(next);
     setError(null);
     setFailure(null);
-    setNotice(null);
     forgetCopy();
     const own = row && (targets as string[]).includes(row.origin) ? (row.origin as Target) : null;
     setTarget(own ?? targets[0] ?? "user");
@@ -187,7 +198,7 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
 
   function forgetCopy() {
     copies.current += 1;
-    setCopied(null);
+    setCopyNotes([]);
     setCopying(false);
   }
 
@@ -201,8 +212,12 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
       const body = { name: row.name, project: project || null, to };
       const notes = asNotes(await call("POST", "/api/workflows/copy", body));
       if (ticket !== copies.current) return;
-      setCopied({ text: `Copied ${row.name} to ${to ?? ORIGIN_LABEL.user}.`, notes });
+      setCopyNotes(notes);
       if (to === null) void read();
+      else {
+        copiedTo.current = to;
+        setPicked(to); // the copy shows in its own project
+      }
     } catch (failed) {
       if (ticket === copies.current) setLoadError(message(failed));
     } finally {
@@ -311,7 +326,6 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
 
   async function switchTo(next: View) {
     if (draft === null || next === view) return;
-    setNotice(null);
     dropPendingCheck();
     if (next === "visual" && view === "yaml") {
       // The canvas reads the text itself, so the file's comments stay with it.
@@ -349,13 +363,12 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
     const checked = await check(view, draft);
     if (checked === null) return;
     setError(checked.error);
-    setNotice(checked.error === null ? "No problems found." : null);
+    setPassed(checked.error === null ? versionOf(draft) : null);
   }
 
   async function save() {
     if (draft === null || list === null) return;
     setBusy(true);
-    setNotice(null);
     dropPendingCheck();
     try {
       const checked = await check(view, draft);
@@ -377,7 +390,6 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
       const fresh = await read();
       const row = fresh?.workflows.find((each) => each.name === saved?.name) ?? saved ?? null;
       if (row) open(row, fresh?.targets ?? list.targets);
-      setNotice(`Saved to ${saved?.file ?? "the file"}.`);
     } catch (failed) {
       setFailure(message(failed));
     } finally {
@@ -408,16 +420,7 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
           {loadError}
         </p>
       )}
-      {draft === null && (
-        <div role="status">
-          {copied !== null && (
-            <>
-              <p className="notice">{copied.text}</p>
-              <Notes notes={copied.notes} />
-            </>
-          )}
-        </div>
-      )}
+      {draft === null && <Notes notes={copyNotes} />}
       {draft === null ? (
         list === null ? (
           loadError === null && <p className="placeholder">Reading the workflows…</p>
@@ -449,11 +452,7 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
             <h3>{draft.original ? draft.original.name : "New workflow"}</h3>
             {draft.from && <span className="origin">{draft.from}</span>}
             {draft.original && (
-              <span className="origin">
-                {ORIGIN_LABEL[draft.original.origin]}
-                {draft.original.origin === "built-in" &&
-                  ": saving writes a copy, which then comes first"}
-              </span>
+              <span className="origin">{ORIGIN_LABEL[draft.original.origin]}</span>
             )}
             <Segmented
               label="View"
@@ -497,19 +496,21 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
             schema === null ? (
               <p className="placeholder">Reading the schema…</p>
             ) : (
-              <>
-                <p className="hint">
-                  A save after edits in the form writes the file anew, without its comments;
-                  edit in the Visual or YAML view to keep them.
-                </p>
-                <SchemaForm
-                  key={draft.key}
-                  schema={schema}
-                  value={draft.data}
-                  error={error}
-                  onChange={(data) => setDraft(edited(draft, { data, textFresh: false }))}
-                />
-              </>
+              <SchemaForm
+                key={draft.key}
+                schema={schema}
+                value={draft.data}
+                error={error}
+                onChange={(data) =>
+                  setDraft(
+                    // Written into the file's own text, when there is one, so its comments stay.
+                    edited(
+                      draft,
+                      draft.textFresh ? { data, text: patch(draft.text, data) } : { data },
+                    ),
+                  )
+                }
+              />
             )
           ) : (
             <textarea
@@ -536,13 +537,12 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
                 ))}
               </select>
             </label>
-            <button type="button" onClick={() => void checkNow()}>
-              Check
-            </button>
-            <Button variant="primary" disabled={busy} onClick={() => void save()}>
-              Save
+            <Button disabled={passed === versionOf(draft)} onClick={() => void checkNow()}>
+              {passed === versionOf(draft) ? "Checked" : "Check"}
             </Button>
-            {notice !== null && <span className="notice">{notice}</span>}
+            <Button variant="primary" disabled={busy || isSaved(draft, target)} onClick={() => void save()}>
+              {busy ? "Saving…" : "Save"}
+            </Button>
           </footer>
           {draft.original && project !== "" && (
             <>

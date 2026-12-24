@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { ReviewEvent } from "@openfleet/forge";
 
+import { Badge } from "../design/Badge";
 import type { DraftComment, ReviewDraft, ReviewDraftResult } from "../../main/reviewDraft";
 
 const VERDICTS: { value: ReviewEvent; label: string }[] = [
@@ -135,13 +136,10 @@ export function ReviewDraftPanel({ agentId, readKey }: { agentId: string; readKe
           Draft review of <span className="number">#{draft.number}</span> {draft.title}
         </h3>
         <p className="pr-url">{draft.url}</p>
-        <p className="pr-meta">
-          Written by the review team. Nothing is posted to {draft.host} until you submit it.
-        </p>
       </div>
       {draft.moved !== null && <p className="error">{draft.moved}</p>}
       {newer !== null && !same(newer, draft) && posted === null && (
-        <section className="notice" aria-label="Newer draft">
+        <section aria-label="Newer draft">
           <p>
             {newer.headSha !== draft.headSha || newer.moved !== draft.moved
               ? "The pull request or the review has changed since this draft was read."
@@ -214,10 +212,14 @@ export function ReviewDraftPanel({ agentId, readKey }: { agentId: string; readKe
           );
         })}
       </section>
-      {error !== null && <p className="error">{error}</p>}
+      {error !== null && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
       {posted !== null ? (
-        <p className="sent" role="status">
-          Posted the review to {where}: {posted}
+        <p className="pr-meta">
+          <Badge tone="passed">Posted</Badge> <span className="pr-url">{posted}</span>
         </p>
       ) : confirming ? (
         <section className="confirm" aria-label="Confirm">

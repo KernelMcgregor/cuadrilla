@@ -205,8 +205,9 @@ describe("InboxPanel", () => {
     await user.click(within(question).getByRole("button", { name: "Send" }));
 
     expect(call).toHaveBeenCalledWith("POST", "/api/decisions/2/answer", { answer: "8791" });
-    expect(await within(question).findByText("Answered.")).toBeTruthy();
+    // Sent: the card can't be answered twice, until it leaves the list.
     expect(within(question).getByRole("button", { name: "Send" })).toHaveProperty("disabled", true);
+    expect(within(question).queryByText("Answered.")).toBeNull();
   });
 
   it("answers every question of a card at once, in your own words too", async () => {

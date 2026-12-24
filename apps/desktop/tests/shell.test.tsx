@@ -239,8 +239,7 @@ describe("the window", () => {
       "Overnight mode",
     ]);
     expect(within(sections).getByText("Saved as you go.")).toBeTruthy();
-    const appearance = screen.getByRole("region", { name: "Appearance" });
-    expect(within(appearance).getByText("Yours, in every window")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Appearance" })).toBeTruthy();
     for (const name of ["Agents and models", "Skills", "Usage and limits"]) {
       await userEvent.click(within(sections).getByRole("button", { name }));
       expect(screen.getByRole("region", { name })).toBeTruthy();

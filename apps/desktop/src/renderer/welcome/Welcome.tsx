@@ -64,7 +64,7 @@ export function Welcome({ statusBar }: { statusBar: ReactNode }) {
           </Button>
         </div>
         {opening && (
-          <p role="status">Opening… This waits for the service when it is still starting.</p>
+          <p role="status">Opening…</p>
         )}
         {refusal && (
           <div className="refusal" role="alert">

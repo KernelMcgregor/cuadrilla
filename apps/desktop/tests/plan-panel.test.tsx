@@ -225,7 +225,6 @@ describe("PlanPanel", () => {
     expect(screen.getAllByRole("button", { name: /^Comment on line/ }).length).toBeGreaterThan(0);
     await user.click(screen.getByRole("button", { name: "Plan 1" }));
 
-    expect(screen.getByText("An earlier version, read only.")).toBeTruthy();
     expect(within(lines()).getByText("Fix the redirect.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Comment on line/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
@@ -255,7 +254,7 @@ describe("PlanPanel", () => {
         { answer: "Keep planning\n> - Sessions stay as they are.\nName the cookie change." },
       ],
     ]);
-    expect(await screen.findByText("Sent: Keep planning.")).toBeTruthy();
+    expect(await screen.findByText("Closed")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Keep planning" })).toBeNull();
   });
 
@@ -287,7 +286,7 @@ describe("PlanPanel", () => {
     await user.click(screen.getByRole("button", { name: "Approve" }));
 
     expect(posts()).toEqual([["/api/decisions/4/answer", { answer: "Approve" }]]);
-    expect(await screen.findByText("Sent: Approve.")).toBeTruthy();
+    expect(await screen.findByText("Closed")).toBeTruthy();
   });
 
   it("keeps agentd's refusal, and the review open", async () => {
@@ -309,7 +308,7 @@ describe("PlanPanel", () => {
     decisions = [{ id: 7, agent_id: "lead-1a2b", kind: "plan", state: "open" }];
     await open();
 
-    expect(screen.getByText("This review is closed.")).toBeTruthy();
+    expect(screen.getByText("Closed")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
     await user.click(await screen.findByRole("button", { name: "Open the newer plan" }));
 
@@ -349,12 +348,12 @@ describe("PlanPanel", () => {
     act(() => push({ ...first, decisions: [] }));
     expect(screen.getByRole("heading", { level: 2, name: "Plan: fix the login" })).toBeTruthy();
     await act(async () => respond());
-    expect(await screen.findByText("Sent: Approve.")).toBeTruthy();
+    expect(await screen.findByText("Closed")).toBeTruthy();
 
     shown = view({ decision_id: 14, agent_id: "w-5e6f" });
     act(() => push({ ...first, decisions: waiting(14) }));
     expect(await screen.findByRole("button", { name: "Approve" })).toBeTruthy();
-    expect(screen.queryByText("Sent: Approve.")).toBeNull();
+    expect(screen.queryByText("Closed")).toBeNull();
     expect(call).toHaveBeenLastCalledWith("GET", "/api/decisions/14/plan");
   });
 });

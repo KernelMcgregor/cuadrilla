@@ -62,14 +62,14 @@ export function LimitSettings() {
 
   const spent =
     week === null
-      ? "Spend is read from the service."
+      ? ""
       : week.limit_usd === null
         ? `${money(week.spent_usd)} this week, with no limit.`
         : `${money(week.spent_usd)} of ${money(week.limit_usd)} this week (${week.percent} %).`;
 
   return (
     <div>
-      <Setting title="Weekly limit" about={`In USD, from Monday. ${spent}`}>
+      <Setting title="Weekly limit" about={`In USD, from Monday. ${spent}`.trim()}>
         <form className="limit-form" onSubmit={submit}>
           <input
             aria-label="Weekly limit (USD)"

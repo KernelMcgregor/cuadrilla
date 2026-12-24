@@ -36,18 +36,14 @@ export function NoGit({ project }: { project: string | null }) {
 
   return (
     <div className="source-none">
-      <p>This folder has no Git, so it has no branches, commits or pull requests to show.</p>
-      <p className="placeholder">
-        Initialize Git makes it a repository and commits its files. Each chat's copy becomes a
-        worktree on a branch of its own.
-      </p>
+      <p>This folder has no Git.</p>
       <div className="source-actions">
         <Button variant="primary" disabled={busy || project === null} onClick={initialize}>
           {busy ? "Initializing…" : "Initialize Git"}
         </Button>
       </div>
       {error !== null && (
-        <p className="source-said error" role="alert">
+        <p className="source-error" role="alert">
           {error}
         </p>
       )}
