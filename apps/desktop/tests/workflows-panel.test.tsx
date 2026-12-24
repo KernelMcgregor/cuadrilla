@@ -325,6 +325,8 @@ describe("WorkflowsPanel", () => {
 describe("the library", () => {
   it("shows each workflow's steps, its use, the default and what runs it now", async () => {
     render(<WorkflowsPanel />);
+    // The list with no project comes first and runs nothing: wait for the project's.
+    await screen.findByRole("list", { name: "Running now" });
     const loop = await card("loop-green");
     const steps = within(loop).getByRole("list", { name: "Steps" });
     expect(within(steps).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
