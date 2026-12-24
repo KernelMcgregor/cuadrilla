@@ -33,6 +33,9 @@ describe("allowed", () => {
     expect(allowed("GET", "/api/agents/fix-login-3f2a/events")).toBe(true);
     expect(allowed("GET", "/api/agents/fix-login-3f2a/events?after=42")).toBe(true);
     expect(allowed("GET", "/api/agents/fix-login-3f2a/code/changes")).toBe(true);
+    expect(allowed("GET", "/api/agents/fix-login-3f2a/code/commits")).toBe(true);
+    expect(allowed("POST", "/api/agents/fix-login-3f2a/code/revert")).toBe(true);
+    expect(allowed("GET", "/api/agents/fix-login-3f2a/code/revert")).toBe(false);
     expect(allowed("GET", "/api/agents/fix-login-3f2a/code/tree")).toBe(true);
     expect(allowed("GET", "/api/agents/fix-login-3f2a/code/patch?path=src%2Flogin.ts")).toBe(true);
     expect(allowed("POST", "/api/decisions/12/answer")).toBe(true);

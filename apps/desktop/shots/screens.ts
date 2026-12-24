@@ -103,6 +103,13 @@ export const SCREENS: Screen[] = [
     show: async (page) => {
       await tab(page, NUMBER_ROLL, /^Changes/);
       await page.getByRole("button", { name: /NumberRoll\.ts/ }).first().click();
+      await page.getByRole("button", { name: "Comment on line 12" }).click();
+      await page
+        .getByRole("textbox", { name: "Your comment on line 12" })
+        .fill("Make the price roll 9 wide; we show cents.");
+      // Neither the pointer nor the focus is on the design's window.
+      await page.getByRole("textbox", { name: "Your comment on line 12" }).blur();
+      await page.mouse.move(0, 0);
     },
   },
   {
