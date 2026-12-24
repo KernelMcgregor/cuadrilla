@@ -7,6 +7,7 @@ import {
   type Check,
   type Forge,
   ForgeAuthError,
+  ForgeMergeError,
   type ForgeKind,
   ForgeRateLimitError,
   ForgeUnsupportedError,
@@ -102,6 +103,7 @@ export async function originOf(
 export function hostFailure(error: unknown, fallback: string): string {
   return error instanceof ForgeAuthError ||
     error instanceof ForgeRateLimitError ||
+    error instanceof ForgeMergeError ||
     error instanceof ForgeUnsupportedError
     ? error.message
     : fallback;

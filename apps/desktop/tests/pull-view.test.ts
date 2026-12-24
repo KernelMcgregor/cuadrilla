@@ -1,6 +1,7 @@
 import {
   type Forge,
   ForgeAuthError,
+  ForgeMergeError,
   ForgeRateLimitError,
   type ReviewThread,
 } from "@openfleet/forge";
@@ -368,6 +369,49 @@ describe("PullViewReader's replies", () => {
     expect(await on(forge).reply("/r", "feat/a", "T1", "Done.")).toEqual({
       ok: false,
       error: "GitHub's rate limit is reached until 1970-01-01 00:00 UTC.",
+    });
+  });
+});
+
+describe("PullViewReader's merge", () => {
+  const SEEN = "a".repeat(40);
+  const pr = { number: 7, state: "open", fromFork: false, sourceBranch: "feat/a", headSha: SEEN };
+  const merging = (pulls: unknown[], merge = vi.fn(async () => {})) => {
+    const forge = { listPullRequests: async () => pulls, mergePullRequest: merge };
+    const reader = new PullViewReader({
+      run: async () => "git@github.com:my-org/my-app.git",
+      forge: async () => forge as unknown as Forge,
+      now: () => 0,
+    });
+    return { merge, run: (sha = SEEN) => reader.merge("/r", "feat/a", sha) };
+  };
+
+  it("merges the branch's open pull request at the head you saw", async () => {
+    const { merge, run } = merging([pr]);
+    expect(await run()).toEqual({ ok: true });
+    expect(merge).toHaveBeenCalledWith({ owner: "my-org", name: "my-app" }, 7, SEEN);
+  });
+
+  it("refuses commits you have not seen, and one that is closed or a fork's", async () => {
+    const moved = merging([{ ...pr, headSha: "b".repeat(40) }]);
+    expect(await moved.run()).toMatchObject({ ok: false, error: expect.stringMatching(/haven't seen/) });
+    const closed = merging([{ ...pr, state: "closed" }]);
+    expect(await closed.run()).toMatchObject({ ok: false, error: expect.stringMatching(/not open/) });
+    const fork = merging([{ ...pr, fromFork: true }]);
+    expect((await fork.run()).ok).toBe(false);
+    expect((await merging([pr]).run("--force")).ok).toBe(false);
+    for (const { merge } of [moved, closed, fork]) expect(merge).not.toHaveBeenCalled();
+  });
+
+  it("passes on why the host refused, and none of its own words", async () => {
+    const refused = vi.fn().mockRejectedValue(new ForgeMergeError("refused"));
+    expect(await merging([pr], refused).run()).toMatchObject({
+      error: expect.stringMatching(/^The host refused the merge/),
+    });
+    const broken = vi.fn().mockRejectedValue(new Error("500 token=secret"));
+    expect(await merging([pr], broken).run()).toEqual({
+      ok: false,
+      error: "Couldn't merge the pull request on github.com.",
     });
   });
 });

@@ -248,6 +248,9 @@ const api = {
     /** Post the user's answer to a thread or comment of that pull request, as them. */
     reply: (agentId: string, threadId: string, body: string): Promise<PostResult> =>
       ipcRenderer.invoke("git:reply", agentId, threadId, body),
+    /** Merge it on its host, as the user, at the head they saw; a refusal says why. */
+    merge: (agentId: string, headSha: string): Promise<PostResult> =>
+      ipcRenderer.invoke("git:merge", agentId, headSha),
     /** Resolve one of its review threads. */
     resolve: (agentId: string, threadId: string): Promise<PostResult> =>
       ipcRenderer.invoke("git:resolve", agentId, threadId),

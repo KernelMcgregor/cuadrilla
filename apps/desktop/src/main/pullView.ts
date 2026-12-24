@@ -12,6 +12,7 @@ import {
   type Check,
   type Forge,
   type ForgeKind,
+  ForgeMergeError,
   type PullRequest,
   type PullRequestState,
   type RepoRef,
@@ -138,6 +139,11 @@ const CHECK_ID = /^(?:run|status|job):\d+$/;
 const NOT_THERE: { ok: false; error: string } = {
   ok: false,
   error: "The comment is no longer on this pull request. Refresh and try again.",
+};
+
+const NOT_OPEN: { ok: false; error: string } = {
+  ok: false,
+  error: "This pull request is not open any more. Refresh to see it.",
 };
 
 /** The lines a thread's suggestion replaces, numbered from 1 in the head's file: GitHub's
@@ -281,6 +287,19 @@ export class PullViewReader {
       const threads = pr === null ? [] : await forge.listReviewThreads(remote.repo, pr.number);
       if (pr === null || !threads.some((thread) => thread.id === threadId)) return NOT_THERE;
       await forge.resolveThread(remote.repo, pr.number, threadId);
+      return { ok: true };
+    });
+  }
+
+  /** Merges the branch's open pull request as the user, at the head they saw (`headSha`): a
+   *  newer push is refused, by us or by the host. */
+  async merge(repoPath: string, branch: string, headSha: string): Promise<PostResult> {
+    if (!HEAD_SHA.test(headSha)) return NOT_OPEN;
+    return this.withForge(repoPath, "merge the pull request on", async (forge, remote) => {
+      const pr = await pullOf(forge, remote, branch);
+      if (pr === null || pr.state !== "open") return NOT_OPEN;
+      if (pr.headSha !== headSha) throw new ForgeMergeError("moved");
+      await forge.mergePullRequest(remote.repo, pr.number, headSha);
       return { ok: true };
     });
   }
