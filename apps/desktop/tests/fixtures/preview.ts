@@ -111,6 +111,7 @@ export function fakePreview(): FakePreview {
         };
       });
     }),
+    still: vi.fn(async () => null),
     cancelPick: vi.fn(async () => {
       record("cancelPick", []);
       fake.choose(null);

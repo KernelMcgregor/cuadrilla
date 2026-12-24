@@ -4568,31 +4568,28 @@ button.member-name:focus-visible {
   margin: 0;
 }
 
-/* The Preview panel: tabs, a bar, and the viewport the main process draws the page over. */
+/* The Preview tab: a bar, the place the main process draws the page over, and the foot. */
 .preview {
   display: flex;
   flex-direction: column;
   height: 100%;
 }
 
+/* Only with several pages. */
 .preview-tabs {
-  display: flex;
+  flex: none;
   align-items: center;
   gap: var(--space-1);
-  /* Room for the panel's Move menu, at the top right. */
-  padding: var(--space-2) 36px 0 var(--space-2);
+  padding: 0 var(--space-5);
 }
 
 .preview-tab {
   display: flex;
   align-items: center;
   max-width: 220px;
-  border: 1px solid transparent;
-  border-bottom: 0;
-  border-radius: var(--radius-md) var(--radius-md) 0 0;
 }
 
-/* The agent that opened a tab, after its name. */
+/* The agent that opened a page, after its name. */
 .preview-owner {
   margin-left: var(--space-3);
   padding: 0 var(--space-2);
@@ -4602,60 +4599,172 @@ button.member-name:focus-visible {
   font-size: var(--text-xs);
 }
 
-.preview-tab[data-active="true"] {
-  background: var(--surface);
-  border-color: var(--line);
-}
-
 .preview-bar {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2);
+  gap: var(--space-4);
+  box-sizing: border-box;
+  height: 45px;
+  padding: 0 var(--space-7);
   border-bottom: 1px solid var(--line);
+}
+
+.preview-bar .ui-button,
+.preview-bar select {
+  flex: none;
+  box-sizing: border-box;
+  height: 26px;
+  padding: 0 11px;
+  font-size: var(--text-sm);
+}
+
+.preview-bar .preview-reload {
+  width: 36px;
+  padding: 0;
 }
 
 .preview-bar input {
   flex: 1;
+  height: 28px;
   min-width: 0;
-  padding: var(--space-2) var(--space-4);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  font: inherit;
+  padding: 0 10px;
+  font-family: var(--font-code);
+  font-size: var(--text-sm);
+  font-variant-ligatures: none;
+  color: var(--text-muted);
+}
+
+.preview-bar .ui-icon {
+  width: 12px;
+  height: 12px;
 }
 
 .preview-bar select {
   max-width: 220px;
-  font: inherit;
+}
+
+.preview-bar .preview-picker {
+  gap: var(--space-3);
+}
+
+.preview-bar .preview-picker[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--surface-control);
+  font-weight: var(--weight-normal);
 }
 
 .preview > .error {
-  margin: var(--space-2) var(--space-4);
+  margin: var(--space-4) var(--space-7);
   color: var(--failed);
 }
 
 .preview-viewport {
+  position: relative;
   flex: 1;
   min-height: 0;
+  overflow: hidden;
+  background: var(--surface-bar);
 }
 
-/* The console and network drawer, under the page: its bar alone until a view is open. */
+.preview-none {
+  display: grid;
+  height: 100%;
+  place-content: center;
+  gap: var(--space-4);
+  color: var(--text-muted);
+}
+
+.preview-none p {
+  margin: 0;
+}
+
+/* The picked element on a still of its page, and what to change about it. */
+.preview-pick {
+  position: absolute;
+  inset: 0;
+}
+
+.preview-pick canvas {
+  position: absolute;
+}
+
+.preview-picked {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid var(--dot-review);
+  border-radius: var(--radius-md);
+  pointer-events: none;
+}
+
+.preview-ask {
+  position: absolute;
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  width: 322px;
+  max-width: calc(100% - 24px);
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-row);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.preview-ask p {
+  max-width: 100%;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preview-ask p.error {
+  color: var(--failed);
+  white-space: normal;
+}
+
+.preview-ask textarea {
+  width: 100%;
+  max-height: 160px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  line-height: 22px;
+  resize: none;
+  field-sizing: content;
+}
+
+.preview-ask .ui-button {
+  height: 24px;
+  padding: 0 11px;
+  font-size: var(--text-sm);
+}
+
+/* The console and network drawer, over the foot. */
 .preview-drawer {
   display: flex;
+  flex: none;
   flex-direction: column;
-  border-top: 1px solid var(--line);
-}
-
-.preview-drawer[data-open="true"] {
   height: 35%;
   min-height: 120px;
+  border-top: 1px solid var(--line);
 }
 
 .preview-drawer-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: var(--space-1) var(--space-2);
+  padding: 0 var(--space-5);
+}
+
+.preview-drawer-bar .ui-tabs {
+  border: 0;
 }
 
 .preview-drawer-body {

@@ -6,7 +6,6 @@
 
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -32,20 +31,7 @@ interface Demo {
   folder: string | null;
   now: string;
   bin: string;
-  site: string;
   env: Record<string, string>;
-}
-
-/** The demo's page, as its dev server would serve it, for the Preview tab. */
-async function serve(site: string): Promise<{ server: Server; address: string }> {
-  const page = readFileSync(join(site, "index.html"));
-  const server = createServer((_request, response) => {
-    response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-    response.end(page);
-  });
-  const port = await freePort();
-  await new Promise<void>((done) => server.listen(port, "127.0.0.1", done));
-  return { server, address: `localhost:${port}` };
 }
 
 function wanted(): Screen[] {
@@ -129,9 +115,8 @@ for (const scene of scenes) {
       test.setTimeout(10 * 60_000);
       const dir = mkdtempSync(join(tmpdir(), "desktop-shots-"));
       const demo = seed(dir, scene, theme);
-      const { server, address } = await serve(demo.site);
-      const context: Context = { preview: address };
       const { app, page } = await open(demo);
+      const context: Context = { app };
       const failed: string[] = [];
       try {
         const own = screens.filter((s) => s.scene === scene);
@@ -168,7 +153,6 @@ for (const scene of scenes) {
         }
       } finally {
         await app.close();
-        server.close();
         rmSync(dir, { recursive: true, force: true });
       }
       expect(failed, "screens the shots could not reach").toEqual([]);

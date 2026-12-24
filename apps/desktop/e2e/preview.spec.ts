@@ -158,7 +158,7 @@ test("the drawer shows a page's console.log and its fetch", async () => {
     ] as const);
     await page.getByRole("tab", { name: "Preview", exact: true }).click();
 
-    await page.getByRole("tab", { name: /^Console/ }).click();
+    await page.getByRole("button", { name: /^Console/ }).click();
     const console = page.getByRole("tabpanel", { name: "Console" });
     await expect(console.getByText("hello from my-app")).toBeVisible({ timeout: 30_000 });
 

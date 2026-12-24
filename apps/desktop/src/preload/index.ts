@@ -27,7 +27,7 @@ import type { Folder, OpenResult, ShownFolder } from "../main/folders";
 import type { GitGraph, GitHead } from "../main/git";
 import type { SourceState, SyncAction, SyncResult } from "../main/source";
 import type { PreviewLog } from "../main/previewLog";
-import type { PreviewTab, Rect, Size } from "../main/previews";
+import type { PreviewTab, Rect, Size, Still } from "../main/previews";
 import type { ReleaseStatus } from "../main/release";
 import type { RepoSummary } from "../main/repos";
 import type {
@@ -410,6 +410,8 @@ const api = {
     /** Lets you point at an element of the tab in front: the one you click, described, or null
      *  when you stop first. What it says of the element comes from the page: show it as text. */
     pick: (id: string): Promise<PickedElement | null> => invoke("preview:pick", id),
+    /** What the tab in front shows now, to draw while the window covers its page. */
+    still: (id: string): Promise<Still | null> => invoke("preview:still", id),
     cancelPick: (): Promise<void> => invoke("preview:cancelPick"),
     /** What the tab's page has logged and fetched: text, to be shown as text. */
     log: (id: string): Promise<PreviewLog> => invoke("preview:log", id),

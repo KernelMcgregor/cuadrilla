@@ -100,30 +100,45 @@ VITE = """\
 # up on its first start.
 BASHRC = "PS1='\\[\\e[90m\\]\\w \\[\\e[35m\\](chat/number-roll)\\[\\e[0m\\] $ '\n"
 
-# The page the Preview tab shows (screen 7), served by the shots.
-TICKER_PAGE = """\
+# The page the Preview tab shows (screen 7), served by the demo's `pnpm dev`. Its prices name the
+# component and the line that made them, as a React app with packages/source-tags does.
+ROWS = (("BOS", "104–99", "NYK"), ("LAL", "88–91", "DEN"), ("AAPL", "231.08", "+1.2%"),
+        ("BTC", "98,412.50", "−0.4%"))  # fmt: skip
+TICKER_PAGE = (
+    """\
 <!doctype html>
 <html><head><meta charset="utf-8"><title>OpenTicker</title>
+<link rel="icon" href="data:,">
 <style>
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f4f4f5;
-         font: 15px system-ui, sans-serif; }
-  .ticker { width: 560px; background: #18181b; color: #fafafa; border-radius: 10px;
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f1f1f3;
+         font: 13px Inter, system-ui, sans-serif; }
+  .ticker { width: 560px; background: #131315; color: #fafafa; border-radius: 10px;
             box-shadow: 0 12px 32px rgba(0, 0, 0, .25); overflow: hidden; }
-  header { padding: 12px 18px; color: #a1a1aa; font-size: 13px; border-bottom: 1px solid #27272a; }
-  .row { display: flex; align-items: baseline; gap: 18px; padding: 14px 18px;
-         border-bottom: 1px solid #27272a; }
-  .row:last-child { border: 0; }
-  .id { width: 56px; font-weight: 600; font-size: 13px; }
-  .value { font: 600 22px ui-monospace, monospace; }
-  .note { color: #a1a1aa; font-size: 13px; }
+  header { height: 38px; line-height: 38px; padding: 0 18px; color: #a1a1aa; font-size: 12px; }
+  .row { display: flex; align-items: center; height: 56px; padding: 0 18px;
+         border-top: 1px solid #25252a; }
+  .id { width: 74px; font-weight: 600; }
+  .value { margin-right: 14px; font: 600 22px ui-monospace, monospace; }
+  .note { color: #a1a1aa; }
 </style></head>
 <body><div class="ticker"><header>OpenTicker · Live</header>
-<div class="row"><span class="id">BOS</span><span class="value">104–99</span><span class="note">NYK</span></div>
-<div class="row"><span class="id">LAL</span><span class="value">88–91</span><span class="note">DEN</span></div>
-<div class="row"><span class="id">AAPL</span><span class="value">231.08</span><span class="note">+1.2%</span></div>
-<div class="row"><span class="id">BTC</span><span class="value">98,412.50</span><span class="note">−0.4%</span></div>
-</div></body></html>
 """
+    + "".join(
+        f'<div class="row"><span class="id">{name}</span><span class="value"'
+        f' data-source="packages/core/src/Ticker.ts:92">{value}</span>'
+        f'<span class="note">{note}</span></div>\n'
+        for name, value, note in ROWS
+    )
+    + """\
+</div>
+<script>
+  function NumberRoll() {}
+  for (const each of document.querySelectorAll(".value")) {
+    each.__reactFiber$demo = { type: NumberRoll, return: null };
+  }
+</script></body></html>
+"""
+)
 
 
 def shell(user: Path) -> None:

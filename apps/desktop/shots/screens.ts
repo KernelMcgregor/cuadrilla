@@ -1,7 +1,7 @@
 // The screens of docs/design/, how a shot reaches each one in the demo project, and the
 // renderer folders each one draws on, so CI shoots only the screens a pull request changes.
 
-import { expect, type Page } from "@playwright/test";
+import { expect, type ElectronApplication, type Locator, type Page } from "@playwright/test";
 
 /** Which window a screen is shot in: the demo's OpenTicker at the moment of most screens
  *  (`main`), the same project later, when Number roll has opened its pull request (`later`),
@@ -24,9 +24,9 @@ export interface Screen {
   overlays?: true;
 }
 
-/** What a scene's shots have besides the window: the address of the demo's running page. */
+/** What a scene's shots have besides the window: the app, for the preview's own page. */
 export interface Context {
-  preview: string;
+  app: ElectronApplication;
 }
 
 /** Renderer files every screen draws on: a change here changes every screen. */
@@ -57,6 +57,25 @@ async function tab(page: Page, chatTitle: string, title: RegExp): Promise<void> 
   }
   await wanted.click();
   await expect(wanted).toHaveAttribute("aria-selected", "true");
+}
+
+/** Number roll's Terminal tab with `pnpm dev` in it, once the service has found its server. */
+async function devServer(page: Page): Promise<Locator> {
+  await tab(page, NUMBER_ROLL, /^Terminal$/);
+  const terminal = page.locator(".xterm").first();
+  const open = page.getByRole("button", { name: "Open a terminal" });
+  await expect(terminal.or(open)).toBeVisible();
+  if (await open.isVisible()) {
+    await open.click();
+    await expect(terminal).toContainText("(chat/number-roll) $");
+    await terminal.click();
+    await page.keyboard.type("pnpm dev");
+    await page.keyboard.press("Enter");
+    await expect(terminal).toContainText("hmr update /src/Ticker.ts");
+  }
+  // The service looks for servers every few seconds.
+  await expect(page.getByRole("article", { name: /^Port \d+$/ })).toBeVisible({ timeout: 30_000 });
+  return terminal;
 }
 
 const NUMBER_ROLL = "Number roll for scores";
@@ -141,15 +160,7 @@ export const SCREENS: Screen[] = [
     scene: "main",
     uses: ["terminal", "chats"],
     show: async (page) => {
-      await tab(page, NUMBER_ROLL, /^Terminal$/);
-      await page.getByRole("button", { name: "Open a terminal" }).click();
-      const terminal = page.locator(".xterm").first();
-      await expect(terminal).toBeVisible();
-      await expect(terminal).toContainText("(chat/number-roll) $");
-      await terminal.click();
-      await page.keyboard.type("pnpm dev");
-      await page.keyboard.press("Enter");
-      await expect(terminal).toContainText("hmr update /src/Ticker.ts");
+      const terminal = await devServer(page);
       const pills = page.getByRole("tablist", { name: "Terminals" }).locator("..");
       const another = pills.getByRole("button", { name: "+ New terminal" });
       await another.click();
@@ -163,8 +174,6 @@ export const SCREENS: Screen[] = [
       await expect(pills.getByRole("tab", { name: "python" })).toBeVisible();
       await pills.getByRole("tab", { name: "pnpm dev" }).click();
       await expect(terminal).toContainText("hmr update /src/Ticker.ts");
-      // The service looks for servers every few seconds.
-      await expect(page.getByRole("article", { name: /^Port \d+$/ })).toBeVisible({ timeout: 30_000 });
       await page.mouse.move(700, 700);
     },
   },
@@ -172,13 +181,29 @@ export const SCREENS: Screen[] = [
     name: "07-tab-preview",
     scene: "main",
     uses: ["preview", "chats"],
-    show: async (page, { preview }) => {
+    show: async (page, { app }) => {
+      await devServer(page);
       await tab(page, NUMBER_ROLL, /^Preview$/);
-      const address = page.getByRole("textbox", { name: "URL" });
-      await address.fill(preview);
-      await address.press("Enter");
-      // The page is a view of its own over the window; the shot lays its capture in.
-      await page.waitForTimeout(2_000);
+      await page.getByRole("button", { name: /^Open localhost:/ }).click();
+      const picker = page.getByRole("button", { name: "Pick an element" });
+      const ask = page.getByRole("dialog", { name: "Change this element" });
+      await expect(picker).toBeEnabled();
+      await picker.click();
+      // Clicked, as a mouse would, until the inspector is on and takes it.
+      await expect(async () => {
+        await app.evaluate(async ({ webContents }) => {
+          const site = webContents.getAllWebContents().find((c) => /^http:\/\/localhost:/.test(c.getURL()));
+          if (!site) return;
+          const at = (await site.executeJavaScript(
+            "(({ x, y }) => ({ x: Math.round(x + 20), y: Math.round(y + 10) }))" +
+              "(document.querySelector('.value').getBoundingClientRect())",
+          )) as { x: number; y: number };
+          site.sendInputEvent({ type: "mouseMove", ...at });
+          site.sendInputEvent({ type: "mouseDown", ...at, button: "left", clickCount: 1 });
+          site.sendInputEvent({ type: "mouseUp", ...at, button: "left", clickCount: 1 });
+        });
+        await expect(ask).toBeVisible({ timeout: 1_000 });
+      }).toPass({ timeout: 20_000 });
     },
     overlays: true,
   },
