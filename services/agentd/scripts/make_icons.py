@@ -10,7 +10,6 @@ The macOS app icon is the project's logo on a white rounded square, not the draw
 PNGs, one per size, are committed in scripts/app-icon/<pixels>.png (drawn once from the logo
 at 1024 pixels), and this script packs them into the ICNS as they are:
 
-
     uv run python scripts/make_icons.py [OUT_DIR]
 
 OUT_DIR defaults to src/agentd/web/static for the web icons and src/agentd/gui
