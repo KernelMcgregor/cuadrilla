@@ -107,7 +107,7 @@ test("goes from a folder to a pull request, and works without Git", async () => 
       await page.getByRole("tab", { name: "Pull request", exact: true }).click();
       const pull = page.getByRole("tabpanel", { name: "Pull request" });
       await expect(pull.getByText("feat: dark theme")).toBeVisible({ timeout: 30_000 });
-      await expect(pull.getByRole("button", { name: /^Send all unresolved/ })).toBeEnabled();
+      await expect(pull.getByRole("button", { name: "Ask for changes" })).toBeEnabled();
     });
 
     await test.step("work in a folder without Git", async () => {
