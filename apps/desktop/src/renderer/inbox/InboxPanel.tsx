@@ -8,7 +8,7 @@
 
 import { useState } from "react";
 
-import { clock } from "../chat/Lines";
+import { clock } from "../chat/words";
 import { summary, type ListedChat } from "../chats/list";
 import { Button } from "../design/Button";
 import { Dictation } from "../dictation/Dictation";

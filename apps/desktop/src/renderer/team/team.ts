@@ -9,6 +9,7 @@ import {
   agentsOf,
   asChecklists,
   asRecord,
+  doingText,
   liveLines,
   type Checklist,
   type RecordEntry,
@@ -276,7 +277,12 @@ export function usesNow(
   team: readonly Member[],
 ): Map<string, string | null> {
   const working = team.filter((each) => each.status === "running").map((each) => each.id);
-  return new Map(liveLines(record, [], working).map(({ agentId, doing }) => [agentId, doing]));
+  return new Map(
+    liveLines(record, [], working).map((each) => [
+      each.agentId,
+      each.verb === null ? null : doingText(each),
+    ]),
+  );
 }
 
 /** The team of the agent's chat, its checklists read again with each live state and on

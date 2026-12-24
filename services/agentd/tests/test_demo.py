@@ -130,7 +130,8 @@ def test_the_number_roll_has_its_checklists_record_and_changes(
     batches = [entry for entry in entries if entry["kind"] == "commands"]
     assert [len(batch["commands"]) for batch in batches] == [3]
     team = [entry for entry in entries if entry["kind"] == "team"]
-    assert len(team) == 6  # the lead's first went to both workers
+    # The lead's first went to both workers, and the renderer was briefed besides.
+    assert len(team) == 7
 
 
 def test_the_worktree_has_the_designs_changes(

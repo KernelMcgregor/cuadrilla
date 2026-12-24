@@ -344,8 +344,8 @@ class Seed:
             since = min(self.runs[chat])
             for step, status, ago in steps:
                 conn.execute(
-                    "INSERT INTO step_runs (workflow_run, step, position, status, started_at, ended_at, since_run)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO step_runs (workflow_run, step, position, status, started_at, ended_at,"
+                    " since_run, outcome) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         run_id,
                         step,
@@ -354,6 +354,7 @@ class Seed:
                         self.at(ago),
                         None if status == "running" else self.at(ago - 1),
                         since,
+                        "approved" if "gate" in definition["steps"][positions[step]] else None,
                     ),
                 )
             if verdict:

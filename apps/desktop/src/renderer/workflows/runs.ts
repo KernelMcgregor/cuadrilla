@@ -53,6 +53,8 @@ export interface WorkflowRun {
   ended_at: string | null;
   cost_usd: number;
   steps: RunStep[];
+  /** What the workflow's end does: pull_request, merge or none; older agentd: absent. */
+  end?: string | null;
   rows: RunRow[];
 }
 

@@ -4,7 +4,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { clock } from "../chat/Lines";
+import { clock } from "../chat/words";
 import type { RecordEntry } from "../chat/record";
 import { FOLLOW_MS, problem } from "../chats/api";
 import { Avatar } from "../design/Avatar";

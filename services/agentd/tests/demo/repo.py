@@ -122,7 +122,8 @@ def openticker(root: Path, now: datetime, agents: dict[str, str], *, later: bool
             )
         else:
             write(tree, working)
-    (root / ".git" / "info" / "exclude").write_text(".worktrees/\n")
+    # Number roll's plan is handed over, not one of the files the design counts.
+    (root / ".git" / "info" / "exclude").write_text(".worktrees/\n.agents/tasks/number-roll/\n")
     return root
 
 

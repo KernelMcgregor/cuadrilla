@@ -1,6 +1,6 @@
 // A chat in the Chat tab, followed while its lead's turn runs against the test suite's fake
 // Claude CLI (services/agentd/tests/fakecli): your message shows at once; the file the lead
-// writes as an edit card, the command it runs folded to one line, its checklist in Progress and
+// writes as an edit card, the command it runs folded to one line, what it does now and
 // its reply when the turn ends. Then follow-ups: a queued message waits for the next turn, and
 // Send now runs one that reads it.
 
@@ -48,21 +48,21 @@ test("follows a chat: its message, edits, commands, progress and reply, then a f
     await expect(log.locator(".line.you").first()).toContainText("build the login form", {
       timeout: 15_000,
     });
-    await expect(log.locator(".line.edit")).toContainText("lead edited login.ts", {
+    await expect(log.locator(".line.edit")).toContainText("Lead edited", {
       timeout: 30_000,
     });
     const commands = log.locator(".line.commands");
-    await expect(commands).toContainText("lead ran 1 command");
+    await expect(commands).toContainText("Ran 1 command");
     await expect(commands).toContainText("echo checked");
-    // The lead's card in Progress, open while it works.
-    const progress = chat.getByRole("complementary", { name: "Progress" });
-    await expect(progress.getByRole("listitem", { name: "lead" })).toBeVisible();
+    // What it does now, while it works; alone and with no checklist, it has no Progress panel.
+    await expect(log.locator(".line.live")).toContainText("Lead is working");
     // The fake CLI answers `done: <prompt>` when the turn ends.
     await expect(log.locator(".line.agent")).toContainText("done:", { timeout: 60_000 });
 
     const box = chat.getByRole("textbox", { name: "Message to lead" });
     await box.fill("use the v2 API");
-    await chat.getByRole("button", { name: "Queue" }).click();
+    await chat.getByRole("button", { name: "Attach" }).click();
+    await page.getByRole("menuitem", { name: "Queue for its next turn" }).click();
     await expect(log.locator(".line.you", { hasText: "use the v2 API" })).toBeVisible({
       timeout: 15_000,
     });

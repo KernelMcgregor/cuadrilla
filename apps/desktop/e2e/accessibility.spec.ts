@@ -133,7 +133,7 @@ test("every screen passes axe in both themes and shows the focus", async () => {
       .getByRole("textbox", { name: /^Message to/ })
       .fill(`CALL spawn_agent ${JSON.stringify(spawn)}`);
     await chat.getByRole("button", { name: "Send now" }).click();
-    await expect(log.locator(".line.edit")).toContainText("edited login.ts", { timeout: 60_000 });
+    await expect(log.locator(".line.edit")).toContainText("src/login.ts", { timeout: 60_000 });
     await expect(log.locator(".line.commands")).toBeVisible({ timeout: 30_000 });
     await check("Chat");
 
@@ -144,7 +144,7 @@ test("every screen passes axe in both themes and shows the focus", async () => {
       sidebar.getByRole("list", { name: "In review" }).getByRole("listitem").first(),
     ).toBeVisible({ timeout: 60_000 });
     const actions = sidebar.getByRole("button", { name: /^Actions for/ }).first();
-    const rename = page.getByRole("menuitem", { name: "Rename…" });
+    const rename = page.getByRole("menuitem", { name: "Rename" });
     const openMenu = async () => {
       if (!(await rename.isVisible())) await actions.click({ timeout: 5_000 });
       await expect(rename).toBeVisible({ timeout: 5_000 });
@@ -158,12 +158,13 @@ test("every screen passes axe in both themes and shows the focus", async () => {
     await expect(page.getByRole("dialog")).toBeVisible();
     await check("Rename a chat");
     await page.keyboard.press("Escape");
+    await sidebar.getByRole("button", { name: /^Archive/ }).click();
     await sidebar.getByRole("searchbox", { name: "Search chats" }).fill("login");
     await expect(sidebar.getByRole("list", { name: "Search results" })).toBeVisible({
       timeout: 15_000,
     });
     await check("Search chats");
-    await sidebar.getByRole("searchbox", { name: "Search chats" }).fill("");
+    await sidebar.getByRole("button", { name: /^Archive/ }).click();
 
     await tab(/^Team/);
     await expect(panel("Team")).toBeVisible();

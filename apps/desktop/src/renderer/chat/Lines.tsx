@@ -1,98 +1,150 @@
 // The lines of a conversation (record.ts `lines`): your messages on the right, agents' replies on
-// the left with their name, an edit as a card with its changed lines, a batch of commands folded
-// to one line, and quiet lines for team messages and other tool uses.
+// the left, an edit as a card with its changed lines, a batch of commands folded to one line, what
+// an agent does right now, and quiet lines for team messages and other tool uses.
 
 import { useState, type ReactNode } from "react";
 
-import { Badge } from "../design/Badge";
+import { splitDiff, type DiffLine } from "../../main/diff";
+import { Avatar } from "../design/Avatar";
 import { Button } from "../design/Button";
 import { Counts } from "../design/Counts";
+import { Icon } from "../design/Icon";
+import { Markdown } from "../design/Markdown";
 import {
   base,
   counts,
   isOpen,
   outcome,
+  passedTests,
   short,
+  type Doing,
   type EditFile,
   type Line,
   type RecordEntry,
 } from "./record";
+import { clock } from "./words";
 
-/** The time of day here of the service's timestamp, which is in UTC. */
-export function clock(ts: string): string {
-  const at = new Date(ts);
-  return Number.isNaN(at.getTime())
-    ? ""
-    : at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+/** The chat's agents, as its lines show them. */
+export interface Who {
+  name(id: string): string;
+  /** Its colour (team.ts, `looks`). */
+  look(id: string): number;
+}
+
+export function Face({ who, id, size }: { who: Who; id: string; size: "line" | "head" | "md" | "lg" }) {
+  return <Avatar name={who.name(id)} look={who.look(id)} size={size} />;
 }
 
 export function LineItem({
   line,
-  nameOf,
-  fresh,
+  who,
+  live,
+  unfolded = false,
   onTeam,
   onChanges,
+  children,
 }: {
   line: Line;
-  nameOf: (id: string) => string;
-  /** The newest edit card opens: you see what changed, then it folds once you've read it. */
-  fresh: boolean;
+  who: Who;
+  /** What the working agents do right now, for the live lines. */
+  live: readonly Doing[];
+  /** Edits show their changed lines at once: one agent's conversation is about them. */
+  unfolded?: boolean;
   /** Shows the Team tab, for a chat that has one. */
   onTeam?(): void;
   /** Shows a file the agent edited in the Changes tab. */
   onChanges?(path: string, agentId: string): void;
+  /** Under a reply. */
+  children?: ReactNode;
 }) {
   switch (line.type) {
     case "message":
       return (
-        <li className="line you" aria-label="You">
-          <span className="when">You · {clock(line.entry.ts)}</span>
+        <li className="line you" aria-label="You" title={clock(line.entry.ts)}>
           <div className="body">{line.entry.text}</div>
         </li>
       );
-    case "reply":
+    case "reply": {
+      const id = line.entry.agent_id;
       return (
-        <li className="line agent" aria-label={nameOf(line.entry.agent_id)}>
-          <span className="who">
-            <span className="avatar" aria-hidden="true">
-              {nameOf(line.entry.agent_id).slice(0, 1).toUpperCase()}
-            </span>
-            {nameOf(line.entry.agent_id)} · {clock(line.entry.ts)}
-          </span>
-          <div className="body">{line.entry.text}</div>
+        <li className="line agent" aria-label={who.name(id)}>
+          <Face who={who} id={id} size="lg" />
+          <div className="reply">
+            <p className="who">
+              <strong>{who.name(id)}</strong> <time>{clock(line.entry.ts)}</time>
+            </p>
+            <Markdown text={line.entry.text} />
+            {children}
+          </div>
+        </li>
+      );
+    }
+    case "brief":
+      return (
+        <li className="line brief">
+          <p className="when">
+            Brief from {the(who.name(line.entry.author))} · {clock(line.entry.ts)}
+          </p>
+          <Markdown text={line.entry.text} />
         </li>
       );
     case "edit":
-      return (
-        <EditCard entry={line.entry} nameOf={nameOf} fresh={fresh} onChanges={onChanges} />
-      );
+      return <EditCard entry={line.entry} who={who} open={unfolded} onChanges={onChanges} />;
     case "commands":
-      return <Commands entry={line.entry} nameOf={nameOf} />;
+      return <Commands entry={line.entry} who={who} />;
     case "team":
-      return <Team entries={line.entries} nameOf={nameOf} onTeam={onTeam} />;
+      return <Team entries={line.entries} who={who} onTeam={onTeam} />;
     case "tools":
-      return <Tools entries={line.entries} nameOf={nameOf} />;
+      return <Tools entries={line.entries} who={who} />;
+    case "live": {
+      const doing = live.find((each) => each.agentId === line.agentId);
+      return doing ? <LiveLine doing={doing} who={who} /> : null;
+    }
     case "note":
       return (
         <li className={`line note ${line.entry.kind}`}>
-          <span className="when">
-            {NOTES[line.entry.kind] ?? "Note"}
-            {line.entry.agent_id && ` · ${nameOf(line.entry.agent_id)}`} · {clock(line.entry.ts)}
-          </span>
-          <div className="body">{line.entry.text}</div>
+          {line.entry.agent_id && <Face who={who} id={line.entry.agent_id} size="line" />}
+          <div className="body">
+            {line.entry.kind === "error" && "Failed: "}
+            {line.entry.text}
+          </div>
+          <time>{clock(line.entry.ts)}</time>
         </li>
       );
   }
 }
 
-const NOTES: Record<string, string> = {
-  notification: "Notification",
-  error: "Failed",
-  note: "Note",
-};
+/** "the lead" in a sentence; any other agent by its name. */
+export const the = (name: string) => (name === "Lead" ? "the lead" : name);
 
-/** Whether a fold is open: as `open` says when it shows and when that changes (a batch fails, a
- *  newer edit comes, an agent finishes); in between, as you leave it. */
+/** What an agent does right now, and which step of its checklist that is. */
+export function LiveLine({ doing, who }: { doing: Doing; who: Who }) {
+  const { agentId, verb, what, step } = doing;
+  return (
+    <li className="line live">
+      <Face who={who} id={agentId} size="line" />
+      <span className="ui-dot" data-tone="working" />
+      <span className="body">
+        {who.name(agentId)}
+        {what === null ? (
+          " is working"
+        ) : verb === null ? (
+          `: ${what}`
+        ) : (
+          <>
+            {" "}
+            is {verb} <code>{what}</code>
+          </>
+        )}
+        {step !== null && ` · step ${step.at} of ${step.of}`}
+      </span>
+      <span className="when">live</span>
+    </li>
+  );
+}
+
+/** Whether a fold is open: as `open` says when it shows and when that changes (a batch fails, an
+ *  agent finishes); in between, as you leave it. */
 export function useFold(open: boolean): [boolean, (shown: boolean) => void] {
   const [shown, setShown] = useState(open);
   const [was, setWas] = useState(open);
@@ -103,132 +155,180 @@ export function useFold(open: boolean): [boolean, (shown: boolean) => void] {
   return [shown, setShown];
 }
 
+/** A line whose head folds what is under it. The whole head folds it, but a button in the head
+ *  stays its own. */
 function Folded({
   className,
+  label,
+  named,
   open,
-  summary,
-  after,
+  head,
+  end,
   children,
 }: {
   className: string;
+  /** The line's name, for a screen reader. */
+  label: string;
+  /** What the fold holds. */
+  named: string;
   open: boolean;
-  summary: ReactNode;
-  /** Beside the summary, also while folded: a control can't be inside it. */
-  after?: ReactNode;
+  head: ReactNode;
+  /** At the end of the head, before the arrow. */
+  end?: ReactNode;
   children: ReactNode;
 }) {
   const [shown, setShown] = useFold(open);
   return (
-    <li className={`line ${className}`}>
-      <details open={shown} onToggle={(event) => setShown(event.currentTarget.open)}>
-        <summary>{summary}</summary>
-        {children}
-      </details>
-      {after}
+    <li className={`line fold ${className}`} aria-label={label}>
+      <div className="fold-head">
+        {head}
+        <span className="fold-end">{end}</span>
+        <button
+          type="button"
+          className="fold-toggle"
+          aria-expanded={shown}
+          aria-label={named}
+          onClick={() => setShown(!shown)}
+        >
+          <Icon name={shown ? "expanded" : "collapsed"} size="sm" />
+        </button>
+      </div>
+      {shown && <div className="fold-body">{children}</div>}
     </li>
   );
 }
 
 function EditCard({
   entry,
-  nameOf,
-  fresh,
+  who,
+  open,
   onChanges,
 }: {
   entry: RecordEntry;
-  nameOf: (id: string) => string;
-  fresh: boolean;
+  who: Who;
+  open: boolean;
   onChanges?(path: string, agentId: string): void;
 }) {
   const files = entry.edits ?? [];
-  // A path outside the agent's worktree is absolute: no change of the chat's.
-  const inside = files.filter((file) => !file.path.startsWith("/"));
   const total = counts(files);
-  const what = files.length === 1 ? base(files[0].path) : `${files.length} files`;
+  const only = files.length === 1 ? files[0] : null;
+  const what = only ? base(only.path) : `${files.length} files`;
+  const name = who.name(entry.agent_id);
+  // A path outside the agent's worktree is absolute: no change of the chat's.
+  const path = (file: EditFile) =>
+    onChanges && !file.path.startsWith("/") ? (
+      <button
+        type="button"
+        className="path"
+        title="Show in Changes"
+        onClick={() => onChanges(file.path, entry.agent_id)}
+      >
+        {file.path}
+      </button>
+    ) : (
+      <span className="path">{file.path}</span>
+    );
   return (
     <Folded
       className="edit"
-      open={fresh}
-      after={
-        onChanges &&
-        inside.length > 0 && (
-          <span className="to-changes">
-            {inside.map((file) => (
-              <Button
-                key={file.path}
-                variant="link"
-                onClick={() => onChanges(file.path, entry.agent_id)}
-              >
-                Show {inside.length > 1 && `${base(file.path)} `}in Changes
-              </Button>
-            ))}
-          </span>
-        )
-      }
-      summary={
+      label={`${name} edited ${what}`}
+      named={`Changed lines of ${what}`}
+      open={open}
+      head={
         <>
-          <span>
-            {nameOf(entry.agent_id)} edited <code>{what}</code>
-          </span>
+          <Face who={who} id={entry.agent_id} size="head" />
+          <span className="did">{name} edited</span>
+          <Icon name="page" size="sm" />
+          {only ? path(only) : <span>{what}</span>}
           {total !== null && <Counts {...total} />}
-          {entry.ok === false && <Badge tone="failed">Failed</Badge>}
+        </>
+      }
+      end={
+        <>
+          {entry.ok === false && <span className="failed">failed</span>}
+          <time>{isOpen(entry) ? "in progress" : clock(entry.ts)}</time>
         </>
       }
     >
       {files.map((file) => (
-        <FileDiff key={`${file.old_path ?? ""}>${file.path}`} file={file} />
+        <FileDiff
+          key={`${file.old_path ?? ""}>${file.path}`}
+          file={file}
+          name={only ? null : path(file)}
+        />
       ))}
     </Folded>
   );
 }
 
-const CHANGES: Record<string, string> = { add: "added", delete: "deleted", update: "" };
+const changes = ({ kind }: DiffLine) => kind === "add" || kind === "del";
 
-function FileDiff({ file }: { file: EditFile }) {
+const CHANGES: Record<string, string> = { add: "added", delete: "deleted", update: "" };
+const SIGNS = { add: "+", del: "-", context: "", hunk: "" } as const;
+
+function FileDiff({ file, name }: { file: EditFile; name: ReactNode }) {
   const change = file.old_path ? `moved from ${file.old_path}` : (CHANGES[file.change] ?? "");
+  // The service's diff starts at its first hunk; the reader wants a file around it.
+  const all =
+    file.diff === null ? null : (splitDiff(`diff --git a/x b/x\n${file.diff}`)[0]?.lines ?? []);
+  // From the line before the first change, which the few lines in view should be about.
+  const lines = all?.slice(Math.max(1, all.findIndex(changes) - 1)) ?? null;
   return (
     <div className="file">
-      <div className="path">
-        <code>{file.path}</code>
-        {change && <span className="note">{change}</span>}
-      </div>
-      {file.diff === null ? (
-        <p className="note">No changed lines to show: a binary file, a large one, or not known.</p>
+      {(name !== null || change) && (
+        <p className="file-name">
+          {name} {change && <span className="when">{change}</span>}
+        </p>
+      )}
+      {lines === null ? (
+        <p className="when">No changed lines to show: a binary file, a large one, or not known.</p>
       ) : (
-        <pre className="diff" aria-label={`Changes to ${file.path}`}>
-          {file.diff.split("\n").map((text, n) => (
-            <span key={n} data-line={KINDS[text[0]] ?? "context"}>
-              {text}
-              {"\n"}
+        <pre className="diff" aria-label={`Changes to ${file.path}`} tabIndex={0}>
+          {lines.map((line, n) => (
+            <span key={n} data-line={line.kind}>
+              <span className="number">{line.newLine ?? line.oldLine}</span>
+              <span className="sign">{SIGNS[line.kind]}</span>
+              <span className="text">
+                {line.kind === "hunk" ? "" : line.text}
+                {"\n"}
+              </span>
             </span>
           ))}
         </pre>
       )}
-      {file.truncated && <p className="note">The diff is cut short here.</p>}
+      {file.truncated && <p className="when">The diff is cut short here.</p>}
     </div>
   );
 }
 
-const KINDS: Record<string, string> = { "+": "added", "-": "removed", "@": "hunk" };
-
-function Commands({ entry, nameOf }: { entry: RecordEntry; nameOf: (id: string) => string }) {
+function Commands({ entry, who }: { entry: RecordEntry; who: Who }) {
   const commands = entry.commands ?? [];
   const result = outcome(entry);
-  const tests = commands.filter((each) => each.kind === "test").length;
+  const ran = `${commands.length} ${commands.length === 1 ? "command" : "commands"}`;
+  const said = commands.map((each) => {
+    const passed = passedTests(each);
+    return passed === null ? short(each.text, 30) : `${short(each.text, 30)} (${passed} passed)`;
+  });
   return (
     <Folded
       className="commands"
+      label={`${who.name(entry.agent_id)} ran ${ran}`}
+      named={`Output of ${ran}`}
       open={entry.ok === false}
-      summary={
+      head={
         <>
-          <span>
-            {nameOf(entry.agent_id)} ran {commands.length}{" "}
-            {commands.length === 1 ? "command" : "commands"}
-            {tests > 0 && ` (${tests} ${tests === 1 ? "test run" : "test runs"})`}
-          </span>
-          <span className="last">{commands.map((each) => short(each.text, 30)).join(", ")}</span>
-          {result && <Badge tone={TONES[result]}>{result}</Badge>}
+          <Icon name="prompt" size="sm" />
+          <span>Ran {ran}</span>
+          <span aria-hidden="true">·</span>
+          <span className="last">{said.join(", ")}</span>
         </>
+      }
+      end={
+        result && (
+          <span className="outcome" data-outcome={result}>
+            {result}
+          </span>
+        )
       }
     >
       <ol className="runs">
@@ -236,10 +336,14 @@ function Commands({ entry, nameOf }: { entry: RecordEntry; nameOf: (id: string) 
           <li key={command.id} data-ok={String(command.ok)}>
             <code className="command">$ {command.text}</code>
             {command.exit_code !== null && command.exit_code !== 0 && (
-              <span className="note">exit {command.exit_code}</span>
+              <span className="when">exit {command.exit_code}</span>
             )}
-            {isOpen(command) && <span className="note">running</span>}
-            {command.output && <pre className="output">{command.output}</pre>}
+            {isOpen(command) && <span className="when">running</span>}
+            {command.output && (
+              <pre className="output" tabIndex={0}>
+                {command.output}
+              </pre>
+            )}
           </li>
         ))}
       </ol>
@@ -247,64 +351,57 @@ function Commands({ entry, nameOf }: { entry: RecordEntry; nameOf: (id: string) 
   );
 }
 
-const TONES = { failed: "failed", passed: "passed", running: "working" } as const;
-
 function Team({
   entries,
-  nameOf,
+  who,
   onTeam,
 }: {
   entries: RecordEntry[];
-  nameOf: (id: string) => string;
+  who: Who;
   onTeam?(): void;
 }) {
-  const who = [...new Set(entries.flatMap((each) => [each.author, each.recipient ?? ""]))]
-    .filter(Boolean)
-    .map(nameOf);
-  const people = who.length > 1 ? `${who.slice(0, -1).join(", ")} and ${who.at(-1)}` : who[0];
+  const ids = [
+    ...new Set(entries.flatMap((each) => [each.author, each.recipient ?? ""])),
+  ].filter(Boolean);
   return (
-    <Folded
-      className="quiet team"
-      open={false}
-      after={
-        onTeam && (
-          <Button variant="link" onClick={onTeam}>
-            Show in Team
-          </Button>
-        )
-      }
-      summary={
-        <>
-          <span>
-            {people} · {entries.length} {entries.length === 1 ? "message" : "messages"}
+    <li className="line quiet team">
+      {ids[0] !== undefined && <Face who={who} id={ids[0]} size="line" />}
+      <span className="body">
+        {ids.map((id, n) => (
+          <span key={id}>
+            {n > 0 && (n === ids.length - 1 ? " and " : ", ")}
+            <strong>{who.name(id)}</strong>
           </span>
-          <span className="last">{short(entries.at(-1)?.text ?? "", 80)}</span>
-        </>
-      }
-    >
-      {entries.map((each) => (
-        <div key={each.id} className="said">
-          <span className="when">
-            {nameOf(each.author)} to {nameOf(each.recipient ?? "")} · {clock(each.ts)}
-          </span>
-          <div className="body">{each.text}</div>
-        </div>
-      ))}
-    </Folded>
+        ))}
+        {` talked · ${entries.length} ${entries.length === 1 ? "message" : "messages"}`}
+      </span>
+      {onTeam && (
+        <button type="button" className="to-team" onClick={onTeam}>
+          Team <span aria-hidden="true">›</span>
+        </button>
+      )}
+    </li>
   );
 }
 
-function Tools({ entries, nameOf }: { entries: RecordEntry[]; nameOf: (id: string) => string }) {
+function Tools({ entries, who }: { entries: RecordEntry[]; who: Who }) {
   const names = [...new Set(entries.map((each) => each.tool ?? each.kind))];
+  const id = entries[0].agent_id;
+  const said = `${who.name(id)} used ${names.join(", ")}`;
   return (
     <Folded
       className="quiet tools"
+      label={said}
+      named="What it used them on"
       open={false}
-      summary={
-        <span>
-          {nameOf(entries[0].agent_id)} used {names.join(", ")}
-          {entries.length > 1 && ` · ${entries.length} times`}
-        </span>
+      head={
+        <>
+          <Face who={who} id={id} size="line" />
+          <span className="last">
+            {said}
+            {entries.length > 1 && ` · ${entries.length} times`}
+          </span>
+        </>
       }
     >
       {entries.map((each) => (
@@ -312,9 +409,64 @@ function Tools({ entries, nameOf }: { entries: RecordEntry[]; nameOf: (id: strin
           <code>
             {each.tool ?? each.kind} {short(each.text, 200)}
           </code>
-          {each.output && <pre className="output">{each.output}</pre>}
+          {each.output && (
+            <pre className="output" tabIndex={0}>
+              {each.output}
+            </pre>
+          )}
         </div>
       ))}
     </Folded>
+  );
+}
+
+/** The plan you approved, under the reply that came before: what it holds, and its text. */
+export function PlanCard({
+  steps,
+  workers,
+  approved,
+  read,
+}: {
+  steps: number;
+  workers: number;
+  /** Who approved it, in words. */
+  approved: string;
+  read(): Promise<string>;
+}) {
+  const [shown, setShown] = useState<{ text: string } | { error: string } | null>(null);
+  const parts = [
+    steps > 0 && `${steps} ${steps === 1 ? "step" : "steps"}`,
+    workers > 0 && `${workers} ${workers === 1 ? "worker" : "workers"}`,
+  ].filter(Boolean);
+  const toggle = () => {
+    if (shown !== null) return setShown(null);
+    read().then(
+      (text) => setShown({ text }),
+      (failure: unknown) =>
+        setShown({ error: failure instanceof Error ? failure.message : String(failure) }),
+    );
+  };
+  return (
+    <div className="plan-card">
+      <div className="plan-card-head">
+        <Icon name="check" size="sm" />
+        <strong>Plan</strong>
+        <span>{parts.map((part) => `· ${part}`).join(" ")}</span>
+        <span className="when">{approved}</span>
+        <Button variant="link" aria-expanded={shown !== null} onClick={toggle}>
+          {shown === null ? "Open" : "Close"}
+        </Button>
+      </div>
+      {shown !== null &&
+        ("error" in shown ? (
+          <p className="error" role="alert">
+            {shown.error}
+          </p>
+        ) : (
+          <div className="plan-card-text">
+            <Markdown text={shown.text} />
+          </div>
+        ))}
+    </div>
   );
 }

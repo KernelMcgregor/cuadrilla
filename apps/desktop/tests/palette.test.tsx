@@ -354,10 +354,8 @@ describe("open beside", () => {
     await waitFor(() => expect(options()).toContain("Fix the loginDone"));
     await userEvent.type(box(), "number scores{Control>}{Enter}{/Control}");
     const chat = beside("Number roll for scores")!;
-    expect(
-      await within(chat).findByRole("heading", { level: 3, name: "Number roll for scores" }),
-    ).toBeTruthy();
-    expect(within(screen.getByRole("tabpanel")).getByText("Fix the login")).toBeTruthy();
+    expect(await within(chat).findByRole("form", { name: "Composer" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Fix the login" })).toBeTruthy();
 
     await userEvent.keyboard("{Control>}k{/Control}");
     await waitFor(() => expect(options()).toContain("Fix the loginDone"));

@@ -1,11 +1,11 @@
 // The Chats sidebar (ADR 0013, ADR 0015): New chat, then the folder's chats by state, each with a
-// dot, when it last changed and one line of what is happening. A chat's menu (its ⋯ button, or
-// a right-click) marks it done, snoozes, renames, archives and deletes it; the snoozed and the
-// archived chats are at the foot. The search above the list finds any chat by its title or its
-// record, archived ones too (ADR 0014); opening one lets you continue it. Agents outside any chat,
+// dot, when it last changed and one line of what is happening. A chat's menu (a right-click, or
+// its ⋯ button) marks it done, snoozes, renames, archives and deletes it. The foot opens the
+// snoozed chats and the archive in place of the list; the archive's search finds any chat by its
+// title or its record, archived or not (ADR 0014), and opening one lets you continue it. Agents outside any chat,
 // when there are some, are listed under the chats.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { agentsOf, asChecklists, chatOf, type Checklist } from "../chat/record";
 import { Dot } from "../design/Badge";
@@ -19,11 +19,13 @@ import type { AgentView, LiveState } from "../tasks/state";
 import { statusOf, statusTone, waitingOnYou } from "../tasks/tree";
 import { useLiveState } from "../tasks/useLiveState";
 import { chatIdOf } from "../team/team";
-import { chatPath, chatsChanged, problem, readChats, useChatChanges } from "./api";
+import { useChatActions } from "./actions";
+import { chatPath, problem, readChats, useChatChanges } from "./api";
+import type { Action } from "./ChatDialog";
 import { noteChats } from "./open";
-import { ChatDialog, type Action, type Ask } from "./ChatDialog";
 import { ago, groupChats, outsideChats, stateOf, summary, teamOf, type ListedChat } from "./list";
 import { openNewChat, useNewChat } from "./newChatStore";
+import { useBranchPulls } from "./pulls";
 import { foundLine, searchChats, SEARCH_MS, type Found } from "./search";
 
 const NONE: ListedChat[] = [];
@@ -77,8 +79,7 @@ function ProjectChats({
   const [known, setKnown] = useState<ReadonlySet<string>>(new Set());
   const [shown, setShown] = useState<"snoozed" | "archived" | null>(null);
   const [unread, setUnread] = useState<string | null>(null);
-  const [ask, setAsk] = useState<Ask | null>(null);
-  const [failed, setFailed] = useState<{ id: string; text: string } | null>(null);
+  const { act, rename, failed, dialog } = useChatActions(project);
   const [query, setQuery] = useState("");
   const agentId = useSelectedAgent();
   const reveal = useReveal();
@@ -124,32 +125,8 @@ function ProjectChats({
     };
   }, [project, archivedIds, starts, changes]);
 
-  const act = useCallback(
-    async (chat: ListedChat, action: Action, body: Record<string, unknown> = {}) => {
-      setFailed(null);
-      const path =
-        action === "restore"
-          ? `/api/agents/${encodeURIComponent(chat.id)}/restore`
-          : `${chatPath(project, chat.id)}/${action}`;
-      try {
-        const reply = (await window.openfleet.agentd.call("POST", path, body)) as {
-          confirm?: unknown;
-        } | null;
-        if (
-          typeof reply?.confirm === "string" &&
-          (action === "done" || action === "archive" || action === "delete")
-        ) {
-          setAsk({ kind: action, chat, text: reply.confirm });
-          return;
-        }
-        setAsk(null);
-        chatsChanged();
-      } catch (failure) {
-        setFailed({ id: chat.id, text: problem(failure) });
-      }
-    },
-    [project],
-  );
+  const branches = (chats ?? []).map((chat) => `${chat.branch}:${chat.state}`).join(" ");
+  const pulls = useBranchPulls(project, branches);
 
   const agents = agentsOf(state);
   const everyChat = [...(chats ?? []), ...snoozed, ...archived];
@@ -188,129 +165,133 @@ function ProjectChats({
       state={state}
       starts={starts}
       selected={chat.id === open?.id}
-      error={ask === null && failed?.id === chat.id ? failed.text : null}
+      pull={pulls.get(chat.branch ?? "") ?? null}
+      error={failed?.id === chat.id ? failed.text : null}
       onOpen={() => openChat(chat)}
       onAct={(action, body) => void act(chat, action, body)}
-      onAsk={(kind) => {
-        setFailed(null);
-        setAsk({ kind, chat });
-      }}
+      onRename={() => rename(chat)}
     />
   );
-  const toggle = (which: "snoozed" | "archived") =>
+  const toggle = (which: "snoozed" | "archived") => {
+    setQuery("");
     setShown((current) => (current === which ? null : which));
-
-  const searching = query.trim() !== "";
+  };
+  // Emptied by its last chat's leaving, a list of the foot gives way to the chats.
+  const listing = shown === "snoozed" && snoozed.length === 0 ? null : shown;
+  const searching = listing === "archived" && query.trim() !== "";
 
   return (
     <>
-      <input
-        type="search"
-        className="chat-search"
-        aria-label="Search chats"
-        placeholder="Search chats"
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Escape" && query !== "") {
-            event.preventDefault();
-            setQuery("");
-          }
-        }}
-      />
-      {searching && (
-        <SearchResults
-          project={project}
-          query={query.trim()}
-          changes={changes}
-          openId={open?.id ?? null}
-          onOpen={openChat}
-        />
-      )}
-      {!searching && unread !== null && (
-        <p className="error" role="alert">
-          {unread}
-        </p>
-      )}
-      {!searching &&
-        (chats === null
-          ? unread === null && <p className="placeholder">Reading the chats…</p>
-          : groupChats(chats).map((group) => (
-              <section key={group.state.id} className="chat-group">
-                <h2>{group.state.label}</h2>
-                <List label={group.state.label}>{group.chats.map(row)}</List>
-              </section>
-            )))}
-      {!searching && chats?.length === 0 && (
-        <p className="placeholder">No chats here. New chat starts one.</p>
-      )}
-      {!searching && outside.length > 0 && (
-        <section className="chat-group">
-          <h2>Outside chats</h2>
-          <List label="Outside chats">
-            {outside.map((agent) => (
-              <ListRow
-                key={agent.id}
-                title={agent.name}
-                leading={
-                  <Dot
-                    tone={statusTone(agent)}
-                    title={statusOf(agent)}
-                    data-testid="status"
-                    data-status={statusOf(agent)}
-                  />
-                }
-                detail={outsideLine(agent, state)}
-                selected={agentId !== null && open === null && chatIdOf(agentId, agents) === agent.id}
-                onClick={() => {
-                  selectAgent(agent.id);
-                  reveal("chat");
-                }}
-              />
-            ))}
-          </List>
-        </section>
-      )}
-      {!searching && (snoozed.length > 0 || archived.length > 0) && (
+      <div className="chat-scroll">
+        {listing === "archived" && (
+          <input
+            type="search"
+            className="chat-search"
+            aria-label="Search chats"
+            placeholder="Search every chat"
+            autoFocus
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Escape") return;
+              event.preventDefault();
+              if (query !== "") setQuery("");
+              else setShown(null);
+            }}
+          />
+        )}
+        {searching && (
+          <SearchResults
+            project={project}
+            query={query.trim()}
+            changes={changes}
+            openId={open?.id ?? null}
+            onOpen={openChat}
+          />
+        )}
+        {!searching && unread !== null && (
+          <p className="error" role="alert">
+            {unread}
+          </p>
+        )}
+        {listing === "snoozed" && (
+          <section className="chat-group">
+            <h2>Snoozed</h2>
+            <List label="Snoozed">{snoozed.map(row)}</List>
+          </section>
+        )}
+        {listing === "archived" && !searching && archived.length > 0 && (
+          <section className="chat-group">
+            <h2>Archive</h2>
+            <List label="Archive">{archived.map(row)}</List>
+          </section>
+        )}
+        {listing === "archived" && !searching && archive !== null && archived.length === 0 && (
+          <p className="placeholder">No archived chats.</p>
+        )}
+        {listing === null &&
+          (chats === null
+            ? unread === null && <p className="placeholder">Reading the chats…</p>
+            : groupChats(chats).map((group) => (
+                <section key={group.state.id} className="chat-group">
+                  <h2>{group.state.label}</h2>
+                  <List label={group.state.label}>{group.chats.map(row)}</List>
+                </section>
+              )))}
+        {listing === null && chats?.length === 0 && (
+          <p className="placeholder">No chats here. New chat starts one.</p>
+        )}
+        {listing === null && outside.length > 0 && (
+          <section className="chat-group">
+            <h2>Outside chats</h2>
+            <List label="Outside chats">
+              {outside.map((agent) => (
+                <ListRow
+                  key={agent.id}
+                  title={agent.name}
+                  leading={
+                    <Dot
+                      tone={statusTone(agent)}
+                      title={statusOf(agent)}
+                      data-testid="status"
+                      data-status={statusOf(agent)}
+                    />
+                  }
+                  detail={outsideLine(agent, state)}
+                  selected={
+                    agentId !== null && open === null && chatIdOf(agentId, agents) === agent.id
+                  }
+                  onClick={() => {
+                    selectAgent(agent.id);
+                    reveal("chat");
+                  }}
+                />
+              ))}
+            </List>
+          </section>
+        )}
+      </div>
+      {chats !== null && (
         <div className="chat-foot">
           {snoozed.length > 0 && (
             <Button
               variant="ghost"
-              aria-expanded={shown === "snoozed"}
+              aria-expanded={listing === "snoozed"}
               onClick={() => toggle("snoozed")}
             >
               Snoozed {snoozed.length}
             </Button>
           )}
-          {archived.length > 0 && (
-            <Button
-              variant="ghost"
-              aria-expanded={shown === "archived"}
-              onClick={() => toggle("archived")}
-            >
-              Archive {archived.length}
-            </Button>
-          )}
+          <Button
+            variant="ghost"
+            aria-expanded={listing === "archived"}
+            onClick={() => toggle("archived")}
+          >
+            {archived.length > 0 ? `Archive ${archived.length}` : "Archive"}
+          </Button>
         </div>
       )}
-      {!searching && shown === "snoozed" && snoozed.length > 0 && (
-        <List label="Snoozed">{snoozed.map(row)}</List>
-      )}
-      {!searching && shown === "archived" && archived.length > 0 && (
-        <List label="Archive">{archived.map(row)}</List>
-      )}
-      {ask !== null && (
-        <ChatDialog
-          key={`${ask.kind}:${ask.chat.id}`}
-          ask={ask}
-          error={failed?.id === ask.chat.id ? failed.text : null}
-          onAct={act}
-          onClose={() => {
-            setAsk(null);
-            setFailed(null);
-          }}
-        />
-      )}
+      {dialog}
     </>
   );
 }
@@ -408,27 +389,31 @@ function ChatRow({
   state,
   starts,
   selected,
+  pull,
   error,
   onOpen,
   onAct,
-  onAsk,
+  onRename,
 }: {
   chat: ListedChat;
   project: string;
   state: LiveState;
   starts: number;
   selected: boolean;
+  /** The number of its open pull request; null: none. */
+  pull: number | null;
   error: string | null;
   onOpen(): void;
   onAct(action: Action, body?: Record<string, unknown>): void;
-  onAsk(kind: "rename" | "snooze"): void;
+  onRename(): void;
 }) {
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   const agents = state.projects.flatMap((each) => each.agents);
   const checklists = useChecklists(project, chat, starts);
   const { id, label, dot } = stateOf(chat);
   const line = chat.snoozed_until
     ? `${label} · until ${new Date(chat.snoozed_until).toLocaleDateString()}`
-    : summary(chat, agents, state.decisions, checklists);
+    : summary(chat, agents, state.decisions, checklists, pull);
 
   const items: MenuItem[] = [];
   if (chat.archived) items.push(["Restore", () => onAct("restore")]);
@@ -440,14 +425,11 @@ function ChatRow({
       items.push(["Back to working", () => onAct("working")]);
     }
     if (chat.snoozed_until) items.push(["End snooze", () => onAct("snooze", { until: null })]);
-    else {
-      items.push(["Snooze for a week", () => onAct("snooze")]);
-      items.push(["Snooze until…", () => onAsk("snooze")]);
-    }
+    else items.push(["Snooze for a week", () => onAct("snooze")]);
   }
-  items.push(["Rename…", () => onAsk("rename")]);
+  items.push(["Rename", onRename]);
   if (!chat.archived) items.push(["Archive", () => onAct("archive")]);
-  items.push(["Delete…", () => onAct("delete"), undefined, { danger: true }]);
+  items.push(["Delete chat…", () => onAct("delete"), undefined, { danger: true }]);
 
   return (
     <ListRow
@@ -463,10 +445,9 @@ function ChatRow({
       onClick={onOpen}
       onContextMenu={(event) => {
         event.preventDefault();
-        const row = event.currentTarget.closest("li");
-        row?.querySelector<HTMLElement>('[aria-haspopup="menu"][aria-expanded="false"]')?.click();
+        setMenuAt({ x: event.clientX, y: event.clientY });
       }}
-      actions={<Menu label={`Actions for ${chat.title}`} items={items} />}
+      actions={<Menu label={`Actions for ${chat.title}`} items={items} at={menuAt} />}
       below={
         error !== null && (
           <p className="error" role="alert">

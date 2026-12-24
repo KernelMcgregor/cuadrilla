@@ -12,10 +12,17 @@ import type { GitHead } from "../../main/git";
 import type { PreviewTab } from "../../main/previews";
 import type { ListedIssue } from "../../main/trackers";
 import { ChangesContext, totals, useReadChanges } from "../changes/changes";
+import { ChatHeader } from "../chats/ChatHeader";
 import { ChatList } from "../chats/ChatList";
 import { NewChat } from "../chats/NewChat";
 import { closeNewChat, openNewChat, useNewChat } from "../chats/newChatStore";
-import { OpenChatContext, useOpenChat, useSelectedChat, type OpenChat } from "../chats/open";
+import {
+  OpenChatContext,
+  useChatRows,
+  useOpenChat,
+  useSelectedChat,
+  type OpenChat,
+} from "../chats/open";
 import { IconButton } from "../design/Button";
 import { Counts } from "../design/Counts";
 import { Menu } from "../design/Menu";
@@ -190,6 +197,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
                       tabs={tabs}
                       file={file}
                       agents={agents}
+                      state={state}
                       noGit={withoutGit(state) !== null}
                       onCloseFile={() => setFile(null)}
                       onManageWorkflows={() => update((current) => showView(current, "workflows"))}
@@ -340,6 +348,7 @@ function Chats({
   tabs,
   file,
   agents,
+  state,
   noGit,
   onCloseFile,
   onManageWorkflows,
@@ -355,6 +364,7 @@ function Chats({
   file: string | null;
   /** How many the open chat has. */
   agents: number;
+  state: LiveState | null;
   /** The folder has no Git. */
   noGit: boolean;
   onCloseFile(): void;
@@ -368,7 +378,12 @@ function Chats({
   const active = tabs.includes(layout.tab) ? layout.tab : tabs[0];
   const hidden = (Object.keys(TABS) as (keyof typeof TABS)[]).filter((id) => !tabs.includes(id));
   const newChat = useNewChat() !== null;
+  // An archived chat has left the live state: its row is found by the agent picked.
+  const picked = useSelectedAgent();
   const chat = useOpenChat();
+  const chatId = chat?.id ?? picked;
+  const row = useChatRows().find((each) => each.id === chatId);
+  const project = state?.projects[0]?.name;
   const changed = totals(useContext(ChangesContext)?.changes ?? null);
 
   return (
@@ -383,7 +398,10 @@ function Chats({
         </main>
       ) : (
         <main className="main">
-          <Tabs label="Chat tabs">
+          {row !== undefined && project !== undefined && (
+            <ChatHeader key={row.id} chat={row} project={project} state={state} />
+          )}
+          <Tabs label="Chat tabs" className="chat-tabs">
             {tabs.map((id) => (
               <Tab
                 key={id}

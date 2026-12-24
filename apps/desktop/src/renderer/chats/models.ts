@@ -3,7 +3,7 @@
 // takes the folder's `default_provider` and its `lead` settings for that program (the service's
 // `settings.resolve`), unless the composer names others.
 
-import type { LiveState, ProjectView, ProviderView } from "../tasks/state";
+import type { AgentView, LiveState, ProjectView, ProviderView } from "../tasks/state";
 
 /** A model and an effort; "" for either: the one the settings give, or the program's own. */
 export interface Setup {
@@ -100,4 +100,16 @@ export function modelName(provider: ProviderView | undefined, value: string): st
 /** A model's label, or its value for one the program does not list (yet). */
 export function modelLabel(provider: ProviderView | undefined, value: string): string {
   return provider?.models.find((model) => model.value === value)?.label ?? value;
+}
+
+/** What an agent runs on: "Claude Code · Opus 5.5"; only the model for one on the same
+ *  program as `beside`. */
+export function runsOn(state: LiveState | null, agent: AgentView, beside?: AgentView): string {
+  const provider = state?.providers.find((each) => each.name === agent.provider);
+  return [
+    agent.provider === beside?.provider ? "" : programLabel(provider, agent.provider),
+    agent.model === null ? "" : modelName(provider, agent.model),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }

@@ -205,7 +205,7 @@ The window has fixed parts ([ADR 0013](../../docs/adr/0013-folder-window-chat-ta
 - **Left bar:** the views (Chats, Source control, Issues, Memory, Workflows, Usage), and
   Settings at the bottom. The number on Chats is how many chats wait on you.
 - **Sidebar and tabs**, in Chats: the [chats](#the-chat-list), then the open
-  chat's tabs: Chat, Team, Changes, Terminal, Preview, Plan and Pull request. Each shows that chat
+  chat's header and its tabs: Chat, Team, Changes, Terminal, Preview, Plan and Pull request. Each shows that chat
   and nothing of another ([the chat's tabs](#the-chats-tabs)). A file opened from the command
   palette has a tab of its own until you close it.
 - **Status bar:** the service (its address on hover), how many agents are working, the
@@ -219,6 +219,18 @@ the app.
 A message you have not sent and an answer half written in the Inbox stay while you look
 elsewhere (`layout/drafts.ts`), until the window closes. Issues, Memory, Workflows and Usage stay
 as you left them.
+
+### The chat's header
+
+Over the tabs (`src/renderer/chats/ChatHeader.tsx`): the chat's title and branch, what its lead runs
+on, and how many workers it has, that it waits on you, or that it finished. **Auto (picking)** shows there and in
+Progress while the lead of a chat on Auto has yet to pick its workflow
+([workflows.md](../../docs/workflows.md#auto)).
+
+- **Stop**, while an agent of the chat works, stops them, the workers before the lead.
+- **Mark done**, once the chat is in review.
+- A chat with a single agent has [its actions](#an-agents-actions) here, how full its conversation
+  is, and **Taken over** while you drive it. With more agents, they are in the Team tab.
 
 ### The chat's tabs
 
@@ -351,24 +363,24 @@ shows them, and is read again with each live state, after each change made here 
 window comes to the front. A row has:
 
 - a dot in its state's colour (hollow for Done), the title, and when the chat last changed;
-- one line of what is happening: who works and how many steps of their checklists are done ("core
-  working · 3 of 5 steps"), the question or plan that waits on you, or how the chat got to In
-  review or Done.
+- one line of what is happening: the worker at work and the step it is on ("core working · 3 of 5
+  steps"), or with several at work the steps all of them have done; the question or plan that waits
+  on you; the open pull request of a chat in review; or how the chat got to Done.
 
-A click opens the chat in the [Chat tab](#the-chat-tab). The `⋯` button of a row, or a right-click
-on it, has what applies to the chat:
+A click opens the chat in the [Chat tab](#the-chat-tab). A right-click on a row, or its `⋯` button,
+has what applies to the chat:
 
 - **Mark done** (⌘D for the open chat): while its agents work, you pick between stopping them
   and letting them finish first. A chat that waits for your answer needs the answer first.
 - **Back to working:** for a chat in review or done.
-- **Snooze for a week**, **Snooze until…** a day, and **End snooze**.
-- **Rename…**
+- **Snooze for a week**, and **End snooze**.
+- **Rename**
 - **Archive:** hides the chat and keeps everything. It asks first when work is not merged.
-- **Delete…:** says what goes (the record, the worktrees and local branches) and asks first.
+- **Delete chat…:** says what goes (the record, the worktrees and local branches) and asks first.
   Nothing on a remote is touched.
 
-At the foot, **Snoozed** and **Archive** open the chats that are out of the list, with how many
-they are. An archived chat can be restored, renamed or deleted; it still opens in the Chat tab.
+At the foot, **Snoozed** and **Archive** show the chats that are out of the list in its place, with
+how many they are. A second click brings the list back. An archived chat can be restored, renamed or deleted; it still opens in the Chat tab.
 
 **Outside chats**, under the chats, lists the agents that are in none, when there are some: the
 project's own lead, or an agent started on its own from the command line. Each row says its status,
@@ -378,14 +390,14 @@ the agent's card in the Chat tab, with those of the agents below it and
 
 ### History
 
-The field at the top, **Search chats**, finds any chat of the folder by its title or its record,
+**Archive** has a search over it, which finds any chat of the folder by its title or its record,
 archived and snoozed ones too, whatever program ran it
 ([ADR 0014](../../docs/adr/0014-any-agent-one-history.md)). The service keeps every chat's record
 itself (`GET /api/projects/<name>/chats/search?q=`, [docs/usage.md](../../docs/usage.md)), so a
 chat stays searchable after its program's own session files are gone. While the field holds text
 the results take the list's place, the last active first: each with its dot, its title, "Archived"
 when it is, and a line around the words in its newest entry that holds them, with how many
-entries do. Escape clears the field.
+entries do. Escape clears the field, then closes the archive.
 
 A click opens the chat in the Chat tab, archived or not, and the composer continues it. A message
 brings an archived chat back to the list. When its program still has the session, the turn
@@ -439,53 +451,60 @@ whose lead it is, or the one of the lead above it. The service pushes the chat's
 and its agents' checklists to it as they change (`GET /api/live?chat=<id>`,
 [docs/usage.md](../../docs/usage.md)), whatever program ran each agent.
 
-- **The conversation:** your messages on the right; the agents' replies on the left, with their
-  name.
-- **Edit cards:** "core edited `events.ts` +22 −3", open to show the changed lines while it is
-  the newest edit, folded to one line once a newer one comes. A file with no lines to show (a
-  binary file, a large one) says so. **Show in Changes** opens the file in the
-  [Changes tab](#the-changes-tab).
-- **Folded commands:** "core ran 3 commands", with the commands and passed or failed. A batch
-  that failed opens by itself, with each command's output and exit code.
-- **Quiet lines** for the messages between agents ("lead and core · 2 messages"), with **Show in
-  Team** to read them in the [Team tab](#the-team-tab), and for other tool uses ("core used Read, Grep"), folded until you open them. Notifications, notes and failed
-  turns are lines of their own.
-- **The live line** under the conversation: what each working agent does right now, its command
-  or edit that has not ended, else the step of its checklist in progress.
-- **Showing:** Everyone, or one agent's own conversation: its turns and the messages it sent and
-  got. Picking a worker in the sidebar opens its chat showing it.
-- **Auto (picking)**, in the header and in Progress, while the lead of a chat on Auto has yet to
-  pick its workflow ([workflows.md](../../docs/workflows.md#auto)).
-- **Progress**, on the right: the chat's workflow, then a card per agent with its model, a
-  progress bar, its status and its checklist. Done steps are struck through; a finished
-  agent's card folds.
-- **Stop**, while an agent of the chat works, stops them, the workers before the lead.
-- **One agent:** the header of a chat with a single agent has [its actions](#an-agents-actions),
-  how full its conversation is, and **Taken over** while you drive it. With more agents, they are
-  in the Team tab.
+- **The conversation:** your messages on the right; the agents' replies on the left, each with its
+  name, its colour and the time, and their Markdown drawn (`design/Markdown.tsx`).
+- **The plan** you approved, under the reply before it: its steps, the workers, and **Open** for its
+  text (`GET /api/projects/<name>/chats/<id>/steps/<step>/file`).
+- **Edit cards:** "core edited `src/events.ts` +22 −3", folded. The card opens to the changed
+  lines, from the first change on. A file with no lines to show (a binary file, a large one) says
+  so. The path opens the file in the [Changes tab](#the-changes-tab).
+- **Folded commands:** "Ran 3 commands", with the commands, the tests that passed, and passed or
+  failed. A batch that failed opens by itself, with each command's output and exit code.
+- **Quiet lines** for the messages between workers ("core and renderer talked · 2 messages"), with
+  **Team** to read them in the [Team tab](#the-team-tab), and for other tool uses ("core used Read,
+  Grep"), folded until you open them. What the lead and a worker tell each other is in that worker's
+  conversation and in the Team tab. Notifications, notes and failed turns are lines of their own.
+- **Live lines:** what each working agent does right now, its command or edit that has not ended,
+  else the step of its checklist in progress. A lead that waits for its workers has none.
+- **Progress**, on the right while the chat works or waits on you: the workflow's steps with the
+  current one marked, how long the run took so far and what it changed, then a card per agent with
+  its model, a progress bar, what it does and its checklist. A finished agent's card has no
+  checklist. A chat of one agent with no steps to follow has no panel.
+- **One agent's conversation:** click its name in Progress or in the Team tab. It holds the agent's
+  turns, its brief from the lead and the messages it sent and got, with its edits unfolded. The
+  **Showing** bar over it goes to another agent, or back to **Everyone**. Beside it are its card, the
+  files it changed, the paths it owns and whom it talked with. The composer is the lead's, so a
+  worker's conversation has none: message a worker in the Team tab.
+- **In review:** a bar says how the agents ended and the pull request that is open, with **Ask for
+  changes** (to the composer) and **Mark done**. Under the lead's last reply, **Open pull request**,
+  **Show changes** and **Open preview** go to the tabs that have something of it.
 
 The latest 200 entries show; **Show earlier** reads the ones before. The record is read again
-with each live state and, while an agent of the chat works, every 2.5 seconds. It stays at the
-bottom while you have not scrolled up.
+with each live state, and pushed while an agent of the chat works. It stays at the bottom while you
+have not scrolled up.
 
-The composer under the conversation sends the chat's lead a message:
+The composer under the conversation sends the chat's lead a message. **Send now**, or Enter
+(Shift+Enter starts a new line), is a turn of its own (`POST /api/agents/<id>/messages`), after the
+one that runs. That turn also reads the queued messages. A refused message stays in the box, with
+the reason.
 
-- **Queue:** into its inbox (`POST /api/agents/<id>/inbox`), from `user`, for its next turn. It
-  starts none, and shows in the conversation at once.
-- **Send now** (or ⌘↩, Ctrl+Enter): a turn of its own (`POST /api/agents/<id>/messages`), after
-  the one that runs. That turn also reads the queued messages.
+Beside it are the microphone ([Dictation](#dictation)) and what the lead runs on: its menu sets the
+model of the lead's next turns.
 
-Enter alone starts a new line. A refused message stays in the box, with the reason.
-
-**Attach** adds to the message, as chips you can remove before it goes:
+**+** has what goes with the message, and another way to send it. What it attaches shows as chips
+you can remove:
 
 - **File…:** a file of the agent's worktree (as git lists it), by its path; the agent reads it
   in its own worktree.
 - **Terminal selection:** the text last selected in one of the agent's terminals. The Terminal
   panel keeps a terminal's selection after you switch to the Chat tab.
 - **Change hunk…:** one hunk of a file the agent changed against its base branch.
-- **An element of the preview,** which the Preview panel's **Select** adds
-  ([Selecting an element](#selecting-an-element)).
+- **Queue for its next turn**, once there is something to send: into the lead's inbox
+  (`POST /api/agents/<id>/inbox`), from `user`. It starts no turn, and shows in the conversation at
+  once.
+
+The Preview panel's **Select** adds an element of the preview
+([Selecting an element](#selecting-an-element)).
 
 The attachments are written into the message after your text, the selection and the hunk as
 fenced blocks, so a queued message and one sent now carry them alike. Attachments alone can be
@@ -518,8 +537,8 @@ seconds.
 ### An agent's actions
 
 The `⋯` menu of an agent (`src/renderer/team/AgentActions.tsx`) shows on its card in the Team tab
-when the pointer or the focus is there. It is also in the Chat tab's header for a chat with one
-agent, and on the card of an agent [outside any chat](#the-chat-list). An archived agent has none.
+when the pointer or the focus is there. It is also in the chat's header for a chat with one agent,
+and on the card of an agent [outside any chat](#the-chat-list). An archived agent has none.
 
 - **Stop** its turn, or **Compact** its conversation.
 - **Archive** it. With unmerged work, you confirm first.
@@ -1296,7 +1315,7 @@ test suite's fake CLI (`services/agentd/tests/fakecli`), so no real Claude runs.
 registers a temporary repo, starts a task with a worktree of its own, and watches the lead go from
 running to done in the tree. Then it renames the chat, marks it done, archives it and restores it.
 
-`e2e/history.spec.ts` archives a chat of the same fake CLI, finds it with **Search chats** by a
+`e2e/history.spec.ts` archives a chat of the same fake CLI, finds it with the archive's search by a
 word of its record, opens it and sends a follow-up. The fake CLI has lost the session
 (`FAKE_LOST_SESSION=1`), so the turn goes on from a summary, and the chat is back in the list.
 

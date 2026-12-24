@@ -102,6 +102,13 @@ def steps(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[st
     return {"run": orch.chat_run(path["name"], path["chat_id"])}
 
 
+@route("/api/projects/{name}/chats/{chat_id}/steps/{step}/file")
+def gate_file(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """{name, text}: the file the gate `step` of that run shows for its approval."""
+    path = request.path_params
+    return orch.gate_file(path["name"], path["chat_id"], path["step"])
+
+
 @route("/api/projects/{name}/workflows/{workflow}/runs")
 def workflow_runs(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
     """{runs}: the project's runs of the workflow, newest first; `?limit=` how many."""
