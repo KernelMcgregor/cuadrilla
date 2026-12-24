@@ -815,22 +815,28 @@ like, a description. The list then opens on it. On GitHub and Linear others see 
 
 The board (`BoardView.tsx`) shows your columns side by side, each with the cards whose status is
 placed in it, and **Unmapped** first while a status has no column yet. A card shows its source,
-its key, its title, how many of its sub-issues are closed, and the chat's lead working on it with
-its state. The source ticks apply; the views and the filter don't, since the columns say where each issue is.
+its key, its title, how many of its sub-issues are closed, and the agent at work on it, or its
+chat's lead. The source ticks apply; the views and the filter don't, since the columns say where
+each issue is. A column's dot takes its colour from what its name says: ready, in progress, in
+review or blocked. Clicking a card shows its detail beside the board.
 
+- **Group** puts the cards in one lane per source, or per first assignee. **Show sub-issues**
+  shows or hides the issues that are part of another.
 - **Moving a card:** drag it to a column, or pick a status in the issue's detail. The issue
   takes the status placed in that column: a local issue's is the column itself, another source's
   is the first of its statuses there. A column with no status of that source refuses the card
   and says so. Nothing can be dropped on Unmapped.
 - **Live moves:** a card whose column changed since the last read (a lead's `set_issue_status`,
-  your move, or a change on GitHub or Linear) slides to its place with a short highlight. With
-  Reduce Motion on, it only fades in.
+  your move, or a change on GitHub or Linear) slides to its place, and stays outlined with
+  **moved just now** for a minute. With Reduce Motion on, it only fades in.
 - **Live**, in the sidebar: the last 30 cards moved in the app, by an agent or by you, the newest
-  first, with who moved which card to which column and when. It lasts while the app runs.
-- **Columns and statuses…:** name, order, add and remove the columns, and place each status of
-  GitHub and Linear in a column, or leave it Unmapped. A renamed column keeps its statuses and
-  takes its local issues along; a removed one's statuses become Unmapped. Nothing is saved
-  until **Save**.
+  first, with who moved which card to which column and how long ago. It lasts while the app runs.
+- **Columns and statuses** lists the columns with the statuses placed in each, and those that are
+  Unmapped. Click a column to rename it, move it, remove it, or pick its statuses; **+ Column**
+  adds one. A renamed column keeps its statuses and takes its local issues along; a removed one's
+  statuses become Unmapped. Each change is saved at once.
+- **Write status back to GitHub and Linear** lets agents change the status of their issues there,
+  where others see it. It is off until you turn it on. Your own moves always go to the source.
 
 ## Issue trackers
 

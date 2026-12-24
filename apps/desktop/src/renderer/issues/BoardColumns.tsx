@@ -1,35 +1,26 @@
-// Columns and statuses (ADR 0015): the board's columns, which you name, order, add and remove,
-// and the column of each status of each source. A local issue's statuses are the columns
-// themselves, so a renamed column takes its local issues along. Nothing is saved until Save.
+// Columns and statuses (ADR 0015): a line per column of the board with the statuses placed in it.
+// Clicking one opens it, to rename, move or remove the column and to pick its statuses. A local
+// issue's statuses are the columns themselves, so a renamed column takes its local issues along.
+// Each change is saved at once. The same panel lets agents write statuses to GitHub and Linear.
 
-import { type FormEvent, useEffect, useState } from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 
 import type { TrackersState, TrackerSettings } from "../../main/trackers";
 import { problem } from "../chats/api";
 import { Button, IconButton } from "../design/Button";
-import { Dialog } from "../design/Dialog";
+import { Icon } from "../design/Icon";
 import {
-  type ColumnDraft,
-  columnsProblem,
-  draftsOf,
-  type Placed,
-  renamedColumns,
-  statusRows,
-  withColumns,
+  nameProblem,
+  placedIn,
+  placeOf,
+  scopesOf,
+  type StatusScope,
+  withoutColumn,
+  withPlace,
+  withRenamed,
+  withShifted,
 } from "./board";
 import { SOURCE_NAMES } from "./issues";
-
-/** The sources whose statuses are placed: a folder's GitHub repositories share theirs. */
-function scopesOf(sources: TrackersState["sources"]) {
-  type Scope = Pick<(typeof sources)[number], "source" | "scope" | "statuses">;
-  const scopes = new Map<string, Scope>();
-  for (const { source, scope, statuses, unmapped } of sources) {
-    if (source === "local") continue;
-    const before = scopes.get(scope)?.statuses ?? [];
-    scopes.set(scope, { source, scope, statuses: [...before, ...statuses, ...unmapped] });
-  }
-  return [...scopes.values()];
-}
 
 export function BoardColumns({
   sources,
@@ -39,188 +30,272 @@ export function BoardColumns({
   onClose(): void;
 }) {
   const [settings, setSettings] = useState<TrackerSettings | null>(null);
-  const [drafts, setDrafts] = useState<ColumnDraft[]>([]);
-  const [placed, setPlaced] = useState<Placed>({});
-  const [added, setAdded] = useState(0);
-  const [busy, setBusy] = useState(false);
+  /** The column opened, by name. */
+  const [open, setOpen] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const mapped = scopesOf(sources);
+  const panel = useRef<HTMLDivElement>(null);
+  /** One save at a time, in the order made. */
+  const saving = useRef<Promise<unknown>>(Promise.resolve());
+  const scopes = scopesOf(sources);
+  // The hosts others see: their agents write only when you let them.
+  const hosts = (["github", "linear"] as const).filter((kind) =>
+    sources.some((source) => source.source === kind),
+  );
 
   useEffect(() => {
     let current = true;
     window.openfleet.issues
       .settings()
-      .then((read) => {
-        if (!current) return;
-        const columns = draftsOf(read.columns);
-        const idOf = (name: string | null) => columns.find((draft) => draft.was === name)?.id;
-        setSettings(read);
-        setDrafts(columns);
-        setPlaced(
-          Object.fromEntries(
-            mapped.map((source) => [
-              source.scope,
-              Object.fromEntries(
-                statusRows(read, source.scope, source.statuses).map(([status, column]) => [
-                  status,
-                  idOf(column) ?? null,
-                ]),
-              ),
-            ]),
-          ),
-        );
-      })
+      .then((read) => current && setSettings(read))
       .catch((failure: unknown) => current && setError(problem(failure)));
+    const opener = document.activeElement;
+    panel.current?.focus();
     return () => {
       current = false;
+      if (opener instanceof HTMLElement) opener.focus();
     };
-    // Read once, when it opens: what the sources say later doesn't undo what you drafted.
   }, []);
 
-  const change = (id: string, name: string) =>
-    setDrafts((now) => now.map((draft) => (draft.id === id ? { ...draft, name } : draft)));
-
-  const shift = (index: number, by: -1 | 1) =>
-    setDrafts((now) => {
-      const next = [...now];
-      [next[index], next[index + by]] = [next[index + by], next[index]];
-      return next;
-    });
-
-  function remove(id: string) {
-    setDrafts((now) => now.filter((draft) => draft.id !== id));
-    setPlaced((now) =>
-      Object.fromEntries(
-        Object.entries(now).map(([scope, map]) => [
-          scope,
-          Object.fromEntries(
-            Object.entries(map).map(([status, column]) => [status, column === id ? null : column]),
-          ),
-        ]),
-      ),
-    );
-  }
-
-  function add() {
-    setDrafts((now) => [...now, { id: `new-${added}`, name: "", was: null }]);
-    setAdded((count) => count + 1);
-  }
-
-  async function save(event: FormEvent) {
-    event.preventDefault();
-    if (settings === null) return;
-    const wrong = columnsProblem(drafts);
-    if (wrong !== null) return setError(wrong);
-    setBusy(true);
-    setError(null);
-    try {
-      await window.openfleet.issues.saveSettings(
-        withColumns(settings, drafts, placed),
-        renamedColumns(drafts),
-      );
+  // A click elsewhere closes it, as a menu.
+  useEffect(() => {
+    const away = (event: PointerEvent) => {
+      const at = event.target as Element;
+      if (panel.current?.contains(at) || at.closest("[data-opens-columns]")) return;
       onClose();
-    } catch (failure) {
-      setError(problem(failure));
-      setBusy(false);
-    }
+    };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  });
+
+  function save(next: TrackerSettings, renamed: [was: string, now: string][] = []) {
+    setSettings(next);
+    setError(null);
+    const work = async () => {
+      try {
+        await window.openfleet.issues.saveSettings(next, renamed);
+      } catch (failure) {
+        setError(problem(failure));
+        // As they still are.
+        await window.openfleet.issues.settings().then(setSettings, () => {});
+      }
+    };
+    saving.current = saving.current.then(work);
   }
+
+  function rename(was: string, name: string): boolean {
+    if (settings === null) return false;
+    const now = name.trim();
+    if (now === was) return true;
+    const wrong = nameProblem(settings, now, was);
+    setError(wrong);
+    if (wrong !== null) return false;
+    save(withRenamed(settings, was, now), [[was, now]]);
+    setOpen((column) => (column === was ? now : column));
+    return true;
+  }
+
+  function add(name: string): boolean {
+    if (settings === null) return false;
+    const wrong = nameProblem(settings, name);
+    setError(wrong);
+    if (wrong !== null) return false;
+    save({ ...settings, columns: [...settings.columns, name.trim()] });
+    setAdding(false);
+    setOpen(name.trim());
+    return true;
+  }
+
+  const writes = settings !== null && hosts.every((kind) => settings[kind].agentsWrite);
+  const unmapped = settings === null ? "" : placedIn(settings, scopes, null);
 
   return (
-    <Dialog title="Columns and statuses" size="wide" onClose={onClose}>
+    <div
+      className="board-settings"
+      role="dialog"
+      aria-label="Columns and statuses"
+      tabIndex={-1}
+      ref={panel}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.stopPropagation();
+        onClose();
+      }}
+    >
+      <header>
+        <h3>Columns and statuses</h3>
+        <IconButton icon="close" label="Close" onClick={onClose} />
+      </header>
       {settings === null ? (
-        <p className="placeholder" role={error === null ? undefined : "alert"}>
-          {error ?? "Reading the columns…"}
-        </p>
+        error === null && <p className="placeholder">Reading the columns…</p>
       ) : (
-        <form className="board-settings" aria-label="Columns and statuses" onSubmit={save}>
-          <section aria-label="Columns">
-            <h3>Columns</h3>
-            <ol className="board-settings-columns">
-              {drafts.map((draft, index) => (
-                <li key={draft.id}>
-                  <input
-                    aria-label={`Column ${index + 1}`}
-                    value={draft.name}
-                    placeholder="Blocked on design"
-                    onChange={(event) => change(draft.id, event.target.value)}
-                  />
-                  <IconButton
-                    icon="back"
-                    label={`Move ${draft.name || "the column"} left`}
-                    disabled={index === 0}
-                    onClick={() => shift(index, -1)}
-                  />
-                  <IconButton
-                    icon="forward"
-                    label={`Move ${draft.name || "the column"} right`}
-                    disabled={index === drafts.length - 1}
-                    onClick={() => shift(index, 1)}
-                  />
-                  <IconButton
-                    icon="close"
-                    label={`Remove ${draft.name || "the column"}`}
-                    onClick={() => remove(draft.id)}
-                  />
-                </li>
-              ))}
-            </ol>
-            <Button variant="ghost" onClick={add}>
-              Add a column
-            </Button>
-          </section>
-          {mapped.map((source) => (
-            <section key={source.scope} aria-label={`${SOURCE_NAMES[source.source]} statuses`}>
-              <h3>{SOURCE_NAMES[source.source]}</h3>
-              {Object.keys(placed[source.scope] ?? {}).length === 0 ? (
-                <p className="placeholder">No statuses read yet.</p>
-              ) : (
-                <dl className="board-settings-statuses">
-                  {Object.entries(placed[source.scope] ?? {}).map(([status, column]) => (
-                    <div key={status}>
-                      <dt>{status}</dt>
-                      <dd>
-                        <select
-                          aria-label={`Column of ${status}`}
-                          value={column ?? ""}
-                          onChange={(event) =>
-                            setPlaced((now) => ({
-                              ...now,
-                              [source.scope]: {
-                                ...now[source.scope],
-                                [status]: event.target.value || null,
-                              },
-                            }))
-                          }
+        <>
+          <ul aria-label="Columns">
+            {settings.columns.map((column, at) => (
+              <li key={column}>
+                <button
+                  type="button"
+                  className="board-settings-column"
+                  aria-expanded={open === column}
+                  onClick={() => {
+                    setError(null);
+                    setOpen(open === column ? null : column);
+                  }}
+                >
+                  <span className="name">{column}</span>
+                  <span className="placed">{placedIn(settings, scopes, column)}</span>
+                </button>
+                {open === column && (
+                  <div className="board-settings-edit">
+                    <div className="named">
+                      <NameField
+                        label={`Name of ${column}`}
+                        name={column}
+                        onName={(name) => rename(column, name)}
+                      />
+                      <IconButton
+                        icon="back"
+                        label={`Move ${column} left`}
+                        disabled={at === 0}
+                        onClick={() => save(withShifted(settings, column, -1))}
+                      />
+                      <IconButton
+                        icon="forward"
+                        label={`Move ${column} right`}
+                        disabled={at === settings.columns.length - 1}
+                        onClick={() => save(withShifted(settings, column, 1))}
+                      />
+                      {settings.columns.length > 1 && (
+                        <Button
+                          variant="ghost"
+                          onClick={() => {
+                            save(withoutColumn(settings, column));
+                            setOpen(null);
+                          }}
                         >
-                          <option value="">Unmapped</option>
-                          {drafts.map((draft) => (
-                            <option key={draft.id} value={draft.id}>
-                              {draft.name || "(no name yet)"}
-                            </option>
-                          ))}
-                        </select>
-                      </dd>
+                          Remove
+                        </Button>
+                      )}
                     </div>
-                  ))}
-                </dl>
-              )}
-            </section>
-          ))}
-          {error !== null && (
-            <p className="source-error" role="alert">
-              {error}
-            </p>
+                    <Statuses
+                      settings={settings}
+                      scopes={scopes}
+                      column={column}
+                      onPlace={(scope, status, placed) =>
+                        save(withPlace(settings, scope, status, placed ? column : null))
+                      }
+                    />
+                  </div>
+                )}
+              </li>
+            ))}
+            {unmapped !== "" && (
+              <li className="board-settings-column">
+                <span className="name">Unmapped</span>
+                <span className="placed">{unmapped}</span>
+              </li>
+            )}
+          </ul>
+          {adding && (
+            <div className="board-settings-edit">
+              <NameField label="Name of the new column" name="" onName={add} />
+            </div>
           )}
-          <div className="issue-actions">
-            <Button variant="primary" type="submit" disabled={busy}>
-              Save
-            </Button>
-            <Button variant="ghost" onClick={onClose}>
-              Cancel
-            </Button>
-          </div>
-        </form>
+        </>
       )}
-    </Dialog>
+      {error !== null && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      {settings !== null && (
+        <footer>
+          <Button onClick={() => setAdding(true)}>+ Column</Button>
+          {hosts.length > 0 && (
+            <button
+              type="button"
+              className="board-settings-write"
+              aria-pressed={writes}
+              onClick={() =>
+                save(
+                  hosts.reduce(
+                    (now, kind) => ({ ...now, [kind]: { ...now[kind], agentsWrite: !writes } }),
+                    settings,
+                  ),
+                )
+              }
+            >
+              Write status back to {hosts.map((kind) => SOURCE_NAMES[kind]).join(" and ")}
+              {writes && <Icon name="check" size="sm" />}
+            </button>
+          )}
+        </footer>
+      )}
+    </div>
   );
+}
+
+/** Takes the name on Enter, or when you leave it; one that can't be stays to be mended. */
+function NameField({
+  label,
+  name,
+  onName,
+}: {
+  label: string;
+  name: string;
+  onName(name: string): boolean;
+}) {
+  const [text, setText] = useState(name);
+  function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Enter" && !event.nativeEvent.isComposing) onName(text);
+  }
+  return (
+    <input
+      aria-label={label}
+      value={text}
+      placeholder="Blocked on design"
+      autoFocus
+      onChange={(event) => setText(event.target.value)}
+      onKeyDown={onKeyDown}
+      onBlur={() => text.trim() !== name && text.trim() !== "" && onName(text)}
+    />
+  );
+}
+
+/** Every status of every source; those in the column are pressed. */
+function Statuses({
+  settings,
+  scopes,
+  column,
+  onPlace,
+}: {
+  settings: TrackerSettings;
+  scopes: StatusScope[];
+  column: string;
+  onPlace(scope: string, status: string, placed: boolean): void;
+}) {
+  return scopes.map(({ source, scope, statuses }) => (
+    <div
+      key={scope}
+      className="statuses"
+      role="group"
+      aria-label={`${SOURCE_NAMES[source]} statuses`}
+    >
+      <span>{SOURCE_NAMES[source]}</span>
+      {statuses.map((status) => {
+        const here = placeOf(settings, scope, status) === column;
+        return (
+          <button
+            key={status}
+            type="button"
+            className="issue-chip"
+            aria-pressed={here}
+            onClick={() => onPlace(scope, status, !here)}
+          >
+            {status}
+          </button>
+        );
+      })}
+    </div>
+  ));
 }

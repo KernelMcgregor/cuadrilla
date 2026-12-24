@@ -25,6 +25,7 @@ import {
   matching,
   rowsOf,
   type Show,
+  SOURCE_NAMES,
 } from "./issues";
 import { IssuesSide } from "./IssuesSide";
 import { NewIssue, NewIssueButton } from "./NewIssue";
@@ -128,7 +129,6 @@ export function IssuesPanel({
         filter={filter}
         onFilter={setFilter}
         moves={moves}
-        onColumns={() => setEditing(true)}
       />
       <section className="issues-main" aria-label={layout === "board" ? "Board" : "Issues"}>
         {layout === "list" && (
@@ -148,7 +148,20 @@ export function IssuesPanel({
           </p>
         )}
         {layout === "board" && tracked !== null ? (
-          <Board rows={onBoard} columns={columns} picked={picked} onPick={setPicked} />
+          <Board
+            rows={onBoard}
+            reads={[...new Set(ticked.map(({ source }) => source))].map((source) =>
+              source === "local" ? "this project" : SOURCE_NAMES[source],
+            )}
+            columns={columns}
+            picked={picked}
+            onPick={setPicked}
+            onColumns={() => setEditing(!editing)}
+          >
+            {editing ? (
+              <BoardColumns sources={sources} onClose={() => setEditing(false)} />
+            ) : undefined}
+          </Board>
         ) : listed.length > 0 ? (
           <IssueList
             rows={listed}
@@ -197,7 +210,6 @@ export function IssuesPanel({
           onClose={layout === "board" ? () => setPicked(null) : undefined}
         />
       )}
-      {editing && <BoardColumns sources={sources} onClose={() => setEditing(false)} />}
     </div>
   );
 }

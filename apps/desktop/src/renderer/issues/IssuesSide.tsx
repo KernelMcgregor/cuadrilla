@@ -35,7 +35,6 @@ export function IssuesSide({
   filter,
   onFilter,
   moves,
-  onColumns,
 }: {
   layout: IssuesLayout;
   onLayout(layout: IssuesLayout): void;
@@ -56,7 +55,6 @@ export function IssuesSide({
   filter: string;
   onFilter(filter: string): void;
   moves: IssueMove[];
-  onColumns(): void;
 }) {
   const open = (id: string) =>
     rows.filter(({ issue }) => issue.state === "open" && sourceId(issue) === id).length;
@@ -134,12 +132,7 @@ export function IssuesSide({
           </div>
         </>
       ) : (
-        <>
-          <Button variant="ghost" onClick={onColumns}>
-            Columns and statuses…
-          </Button>
-          <LiveList moves={moves} />
-        </>
+        <LiveList moves={moves} />
       )}
     </aside>
   );

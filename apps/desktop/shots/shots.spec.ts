@@ -87,6 +87,9 @@ async function reset(page: Page, demo: Demo): Promise<void> {
   await expect(ready).toBeVisible({ timeout: 60_000 });
 }
 
+/** The screens that leave something behind come last. */
+const turn = (screen: Screen): number => (screen.overlays ? 2 : screen.changes ? 1 : 0);
+
 /** The theme scored against the design: its images are light, except the one dark screen. */
 const scored = (screen: Screen): Theme => (screen.name.startsWith("24-") ? "dark" : "light");
 
@@ -120,7 +123,7 @@ for (const scene of scenes) {
       const failed: string[] = [];
       try {
         const own = screens.filter((s) => s.scene === scene);
-        for (const screen of [...own.filter((s) => !s.overlays), ...own.filter((s) => s.overlays)]) {
+        for (const screen of own.sort((a, b) => turn(a) - turn(b))) {
           await reset(page, demo);
           // A screen the app can't reach is still shot as it stands, and fails the run after
           // the others are shot.

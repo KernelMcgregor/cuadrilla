@@ -72,8 +72,11 @@ def files(
         "issue-trackers",
         str(openticker),
         {
-            "github": {"status": {"projectId": forge.PROJECT, "fieldId": forge.STATUS}},
-            "linear": {"on": linear, "team": "OT"},
+            "github": {
+                "status": {"projectId": forge.PROJECT, "fieldId": forge.STATUS},
+                "agentsWrite": True,
+            },
+            "linear": {"on": linear, "team": "OT", "agentsWrite": True},
             "columns": COLUMNS,
             "statusColumns": STATUS_COLUMNS,
         },
