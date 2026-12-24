@@ -1,9 +1,9 @@
-// The open chat's Terminal tab: yours, not the agents' (ADR 0015). A tab per terminal of the
-// chat's agents (a shell in an agent's worktree, with the chat's ports, or its conversation taken
-// over; both kept in the main process) and the selected one in xterm.js. A shell's agent can be
-// taken over from here, and a take-over handed back. A terminal that asked for attention (OSC 9
-// or 777) is marked until it is shown. Above them, the servers that run on the chat's ports, to
-// open in the browser or in the Preview tab.
+// The open chat's Terminal tab: yours, not the agents' (ADR 0015). A pill per terminal of the
+// chat's agents, named by what runs in it (a shell in an agent's worktree, with the chat's ports,
+// or the agent's conversation taken over; both kept in the main process), and the selected one in
+// xterm.js. A shell's agent can be taken over from here, and a take-over handed back. A terminal
+// that asked for attention (OSC 9 or 777) is marked until it is shown. Over it, a card per server
+// that runs on the chat's ports, to open in the browser or in the Preview tab.
 
 import "@xterm/xterm/css/xterm.css";
 
@@ -15,16 +15,20 @@ import type { TerminalInfo } from "../../main/terminals";
 import { useOpenChat, type OpenChat } from "../chats/open";
 import { DEFAULT_APPEARANCE, tokenColour, useAppearance, useDark } from "../design/appearance";
 import { Dot } from "../design/Badge";
-import { IconButton } from "../design/Button";
+import { Button, IconButton } from "../design/Button";
+import { Menu } from "../design/Menu";
 import { Tab, Tabs } from "../design/Tabs";
 import { useReveal } from "../layout/reveal";
+import type { ServerView } from "../tasks/state";
 import {
+  closeServerCard,
   noteSelection,
   onSelectTerminal,
   openTerminal,
   selectedTerminal,
   selectTerminal,
   takeOverAgent,
+  useServerCards,
 } from "./selection";
 
 const message = (failure: unknown) =>
@@ -59,183 +63,230 @@ export function TerminalPanel() {
 
   if (chat === null) return <p className="placeholder">Open a chat to use its terminal.</p>;
   if (terminals === null) return null;
-  if (shown === null) {
-    return (
-      <div className="terminals">
-        <Servers chat={chat} />
-        <OpenShell chat={chat} />
-      </div>
-    );
-  }
-  return (
-    <div className="terminals">
-      <Servers chat={chat} />
-      <Tabs label="Terminals">
-        {terminals.map((terminal) => (
-          <div key={terminal.id} className="terminal-tab">
-            <Tab
-              selected={terminal === shown}
-              onClick={() => selectTerminal(terminal.id)}
-              title={terminal.attention ?? undefined}
-            >
-              {terminal.title}
-              {terminal.attention !== null && (
-                <Dot tone="waiting" role="img" aria-label="Needs attention" />
-              )}
-              {terminal.exited && <span className="exited"> (exited)</span>}
-            </Tab>
-            <IconButton
-              icon="close"
-              label={`Close the terminal of ${terminal.title}`}
-              onClick={() => void window.openfleet.terminal.close(terminal.id)}
-            />
-          </div>
-        ))}
-      </Tabs>
-      <Toolbar key={`bar-${shown.id}`} terminal={shown} />
-      <TerminalView key={shown.id} id={shown.id} />
-    </div>
-  );
+  // Its opening and what went wrong with it are the chat's: they don't carry to another.
+  return <ChatTerminals key={chat.id} chat={chat} terminals={terminals} shown={shown} />;
 }
 
-/** A shell in the chat's worktree, for a chat without a terminal open. */
-function OpenShell({ chat }: { chat: OpenChat }) {
-  const [error, setError] = useState<string | null>(null);
-  const [opening, setOpening] = useState(false);
+function ChatTerminals({
+  chat,
+  terminals,
+  shown,
+}: {
+  chat: OpenChat;
+  terminals: TerminalInfo[];
+  shown: TerminalInfo | null;
+}) {
+  // What failed, and the terminal in front then: it goes with it.
+  const [error, setError] = useState<{ on: string | null; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const front = shown?.id ?? null;
 
-  async function open() {
+  async function run(call: () => Promise<void>) {
     setError(null);
-    setOpening(true);
+    setBusy(true);
     try {
-      await openTerminal(chat.host, () => {});
+      await call();
     } catch (failure) {
-      setError(message(failure));
+      setError({ on: front, text: message(failure) });
     } finally {
-      setOpening(false);
+      setBusy(false);
     }
   }
+  const open = () => void run(() => openTerminal(chat.host, () => {}, terminals.length > 0));
 
+  const problem = (error?.on === front ? error.text : null) ?? shown?.problem ?? null;
+  const failed = problem !== null && (
+    <p className="terminal-error" role="alert">
+      {problem}
+    </p>
+  );
   return (
-    <div className="placeholder">
-      <p>No terminal open in this chat. Its shells start in {chat.worktree}.</p>
-      <button type="button" disabled={opening} onClick={() => void open()}>
-        Open a terminal
-      </button>
-      {error !== null && (
-        <p className="error" role="alert">
-          {error}
-        </p>
+    <div className="terminals">
+      {shown === null ? (
+        <div className="terminal-none">
+          <Button variant="primary" disabled={busy} onClick={open}>
+            Open a terminal
+          </Button>
+          {failed}
+        </div>
+      ) : (
+        <>
+          <div className="terminal-bar">
+            <Tabs label="Terminals" className="terminal-pills">
+              {terminals.map((terminal) => (
+                <Pill
+                  key={terminal.id}
+                  terminal={terminal}
+                  selected={terminal === shown}
+                  // The chat's own need no name; those in another agent's worktree do.
+                  owner={terminal.agentId === chat.host ? null : terminal.agentName}
+                />
+              ))}
+              <Button variant="ghost" disabled={busy} onClick={open}>
+                + New terminal
+              </Button>
+            </Tabs>
+            {shown.kind === "takeover"
+              ? !shown.exited && (
+                  <Button onClick={() => void window.openfleet.terminal.handBack(shown.id)}>
+                    Hand back
+                  </Button>
+                )
+              : !busy && (
+                  <Menu
+                    label="Terminal actions"
+                    items={[
+                      [
+                        `Take over ${shown.agentName}`,
+                        () => void run(() => takeOverAgent(shown.agentId, () => {})),
+                      ],
+                    ]}
+                  />
+                )}
+          </div>
+          {failed}
+          <TerminalView key={shown.id} id={shown.id} />
+        </>
       )}
+      <Servers chat={chat} />
+      <footer className="tab-foot">
+        <span>Opens in the worktree: {shown?.where ?? chat.worktree}</span>
+        <span className="tab-foot-end">⌃` toggles a terminal from any tab</span>
+      </footer>
     </div>
   );
 }
 
-/** The servers that run on the chat's ports: each opens in your browser or a Preview tab. */
+function Pill({
+  terminal,
+  selected,
+  owner,
+}: {
+  terminal: TerminalInfo;
+  selected: boolean;
+  owner: string | null;
+}) {
+  const { id, title, attention, busy, exited, agentName } = terminal;
+  return (
+    <div className="terminal-pill">
+      <Tab
+        selected={selected}
+        onClick={() => selectTerminal(id)}
+        title={attention ?? `${title}, in ${agentName}'s worktree`}
+      >
+        {attention !== null ? (
+          <Dot tone="waiting" role="img" aria-label="Needs attention" />
+        ) : (
+          busy && <Dot tone="working" role="img" aria-label="Running" />
+        )}
+        <span className="terminal-name">{title}</span>{" "}
+        {owner !== null && terminal.kind === "shell" && (
+          <span className="terminal-owner">{owner}</span>
+        )}
+        {exited && <span className="terminal-owner">(exited)</span>}
+      </Tab>
+      <IconButton
+        icon="close"
+        label={`Close ${title}`}
+        onClick={() => void window.openfleet.terminal.close(id)}
+      />
+    </div>
+  );
+}
+
+/** A card per server that runs on the chat's ports, to open in your browser or a Preview tab. */
 function Servers({ chat }: { chat: OpenChat }) {
+  const servers = useServerCards(chat.servers);
+  if (servers.length === 0) return null;
+  return (
+    <ul className="terminal-servers" aria-label="Servers">
+      {servers.map((server) => (
+        <li key={server.port}>
+          <Server chat={chat} server={server} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Server({ chat, server }: { chat: OpenChat; server: ServerView }) {
   const reveal = useReveal();
   const [error, setError] = useState<string | null>(null);
-  if (chat.servers.length === 0) return null;
 
   function run(call: Promise<unknown>, then?: () => void) {
     setError(null);
     call.then(then, (failure) => setError(message(failure)));
   }
 
+  const starter = chat.team.find((agent) => agent.id === server.started_by)?.name;
+  const whose = starter ? `${starter}'s` : server.started_by === "user" ? "Your" : "A";
   return (
-    <section className="terminal-servers" aria-label="Servers">
-      <ul>
-        {chat.servers.map((server) => (
-          <li key={server.port}>
-            <span>
-              {server.name ?? "A server"} on <code>{server.url}</code>
-            </span>
-            <button
-              type="button"
-              onClick={() => run(window.openfleet.preview.external(server.url))}
-            >
-              Open in browser
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                run(window.openfleet.preview.open(chat.worktree, server.url), () =>
-                  reveal("preview"),
-                )
-              }
-            >
-              Show in Preview
-            </button>
-          </li>
-        ))}
-      </ul>
+    <article className="terminal-server" aria-label={`Port ${server.port}`}>
+      <header>
+        <Dot tone="working" />
+        <strong>Port {server.port} is open</strong>
+        <IconButton icon="close" label="Close this card" onClick={() => closeServerCard(server)} />
+      </header>
+      <p title={server.name ?? undefined}>{whose} dev server for this chat's worktree.</p>
+      <div className="terminal-server-actions">
+        <Button
+          variant="primary"
+          onClick={() => run(window.openfleet.preview.external(server.url))}
+        >
+          Open in browser
+        </Button>
+        <Button
+          onClick={() =>
+            run(window.openfleet.preview.open(chat.worktree, server.url), () => reveal("preview"))
+          }
+        >
+          Show in a Preview tab
+        </Button>
+      </div>
       {error !== null && (
-        <p className="error" role="alert">
+        <p className="terminal-error" role="alert">
           {error}
         </p>
       )}
-    </section>
+    </article>
   );
 }
 
-/** Take the shown shell's agent over, or hand a take-over back; and what went wrong. */
-function Toolbar({ terminal }: { terminal: TerminalInfo }) {
-  const [error, setError] = useState<string | null>(null);
-  const [asking, setAsking] = useState(false);
-  const api = window.openfleet.terminal;
-
-  async function takeOver() {
-    setError(null);
-    setAsking(true);
-    try {
-      await takeOverAgent(terminal.agentId, () => {});
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
-    } finally {
-      setAsking(false);
-    }
-  }
-
-  const problem = error ?? terminal.problem;
-  return (
-    <div className="terminal-bar">
-      {terminal.kind === "shell" ? (
-        <button
-          type="button"
-          disabled={asking}
-          onClick={() => void takeOver()}
-          title="Continue the agent's conversation here; its turns wait until you hand back"
-        >
-          Take over
-        </button>
-      ) : (
-        !terminal.exited && (
-          <button type="button" onClick={() => void api.handBack(terminal.id)}>
-            Hand back
-          </button>
-        )
-      )}
-      {problem !== null && (
-        <p className="error" role="alert">
-          {problem}
-        </p>
-      )}
-    </div>
-  );
-}
+/** The terminal's text beside the window's, as designed: 12.5 px at 13. */
+const TEXT = 12.5 / 13;
 
 /** xterm.js draws outside CSS: it is given the tokens' values. */
 function look() {
   const root = getComputedStyle(document.documentElement);
+  const size = parseFloat(root.fontSize) || DEFAULT_APPEARANCE.textSize;
   const text = tokenColour("--text");
+  const surface = tokenColour("--surface-side");
+  const red = tokenColour("--failed");
+  const green = tokenColour("--passed");
+  const yellow = tokenColour("--waiting");
+  const blue = tokenColour("--review");
+  const magenta = tokenColour("--merged");
   return {
     fontFamily: root.getPropertyValue("--font-code").trim() || "monospace",
-    fontSize: parseFloat(root.fontSize) || DEFAULT_APPEARANCE.textSize,
+    fontSize: Math.round(size * TEXT * 10) / 10,
+    lineHeight: 1.25,
     theme: {
-      background: tokenColour("--surface"),
+      background: surface,
       foreground: text,
       cursor: text,
-      cursorAccent: tokenColour("--surface"),
+      cursorAccent: surface,
       selectionBackground: tokenColour("--surface-selected"),
+      red,
+      green,
+      yellow,
+      blue,
+      magenta,
+      brightBlack: tokenColour("--text-muted"),
+      brightRed: red,
+      brightGreen: green,
+      brightYellow: yellow,
+      brightBlue: blue,
+      brightMagenta: magenta,
     },
   };
 }

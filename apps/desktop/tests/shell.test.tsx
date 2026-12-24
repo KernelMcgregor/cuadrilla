@@ -96,6 +96,20 @@ const shownTab = () => screen.getByRole("tabpanel").getAttribute("aria-label");
 const view = (name: string) => screen.getByRole("button", { name });
 
 describe("the window", () => {
+  it("shows the Terminal with ⌃`, and goes back to where you were", async () => {
+    stored = { ...DEFAULT_LAYOUT, view: "usage", tab: "changes" };
+    render(<App />);
+    const press = () => fireEvent.keyDown(window, { key: "`", code: "Backquote", ctrlKey: true });
+    await screen.findByRole("heading", { name: "Usage", level: 2 });
+
+    press();
+    const terminal = await screen.findByRole("tab", { name: "Terminal" });
+    expect(terminal.getAttribute("aria-selected")).toBe("true");
+    press();
+    expect(await screen.findByRole("heading", { name: "Usage", level: 2 })).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: "Terminal" })).toBeNull();
+  });
+
   it("has the folder on top, the views on the left, the chats and the tabs", async () => {
     await renderApp();
     expect(window.openfleet.layout.load).toHaveBeenCalledWith(MY_APP.path);

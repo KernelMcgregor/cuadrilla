@@ -119,6 +119,22 @@ export const SCREENS: Screen[] = [
       await page.keyboard.type("pnpm dev");
       await page.keyboard.press("Enter");
       await expect(terminal).toContainText("hmr update /src/Ticker.ts");
+      const pills = page.getByRole("tablist", { name: "Terminals" }).locator("..");
+      const another = pills.getByRole("button", { name: "+ New terminal" });
+      await another.click();
+      await expect(pills.getByRole("tab")).toHaveCount(2);
+      await another.click();
+      await expect(pills.getByRole("tab")).toHaveCount(3);
+      await expect(terminal).toContainText("(chat/number-roll) $");
+      await terminal.click();
+      await page.keyboard.type("python");
+      await page.keyboard.press("Enter");
+      await expect(pills.getByRole("tab", { name: "python" })).toBeVisible();
+      await pills.getByRole("tab", { name: "pnpm dev" }).click();
+      await expect(terminal).toContainText("hmr update /src/Ticker.ts");
+      // The service looks for servers every few seconds.
+      await expect(page.getByRole("article", { name: /^Port \d+$/ })).toBeVisible({ timeout: 30_000 });
+      await page.mouse.move(700, 700);
     },
   },
   {

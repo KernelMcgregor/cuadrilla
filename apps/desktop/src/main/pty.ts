@@ -1,7 +1,9 @@
 // The real dependencies of the terminals: node-pty and the file system.
 
+import { execFile } from "node:child_process";
 import { accessSync, chmodSync, constants, existsSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { promisify } from "node:util";
 
 import * as nodePty from "node-pty";
 
@@ -37,9 +39,22 @@ function isDirectory(path: string): boolean {
   }
 }
 
+const run = promisify(execFile);
+const ps = async (field: string, pid: number) =>
+  (await run("ps", ["-ww", "-o", `${field}=`, "-p", String(pid)], { timeout: 2000 })).stdout.trim();
+
+/** The terminal's foreground process group is led by the program the shell started, or by the
+ *  shell itself at its prompt. */
+async function foreground(pid: number): Promise<string | null> {
+  const group = Number(await ps("tpgid", pid));
+  if (!Number.isInteger(group) || group <= 0 || group === pid) return null;
+  return (await ps("args", group)) || null;
+}
+
 export const terminalDeps: TerminalDeps = {
   spawn: (file, args, options) => nodePty.spawn(file, args, options),
   isDirectory,
+  foreground,
   wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   env: process.env,
   platform: process.platform,
