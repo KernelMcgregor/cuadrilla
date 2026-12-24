@@ -5,7 +5,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { agentsOf, asChecklists, asRecord, liveLines, type Checklist, type RecordEntry } from "../chat/record";
+import {
+  agentsOf,
+  asChecklists,
+  asRecord,
+  liveLines,
+  type Checklist,
+  type RecordEntry,
+} from "../chat/record";
 import { chatPath } from "../chats/api";
 import type { AgentView, LiveState } from "../tasks/state";
 import { LOOKS } from "../design/Avatar";

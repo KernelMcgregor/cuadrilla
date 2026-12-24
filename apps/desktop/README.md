@@ -518,8 +518,8 @@ seconds.
 ### An agent's actions
 
 The `⋯` menu of an agent (`src/renderer/team/AgentActions.tsx`) shows on its card in the Team tab
-when the pointer or the focus is there. It is also in the Chat tab's header for a chat with one agent, and on the card of an agent
-[outside any chat](#the-chat-list). An archived agent has none.
+when the pointer or the focus is there. It is also in the Chat tab's header for a chat with one
+agent, and on the card of an agent [outside any chat](#the-chat-list). An archived agent has none.
 
 - **Stop** its turn, or **Compact** its conversation.
 - **Archive** it. With unmerged work, you confirm first.
@@ -544,9 +544,8 @@ against its base branch. The tab says how many lines were added and removed.
 - **Changes of** picks the agent, in a chat whose workers have a worktree each.
 - **Split ▾** shows the diff in one column (**Unified**), or the file before the change beside it
   after (**Split**), each removed line next to the line added in its place.
-- **Ask for a change** sends the file's agent what you want changed in
-  it. A line's number opens a comment on that line, sent to the same agent with the lines of
-  the diff up to it. Both are ordinary messages (`POST /api/agents/<id>/messages`): an agent
+- **Ask for a change** sends the file's agent what you want changed in it. A line's number
+  opens a comment on that line, sent to the same agent with the lines of the diff up to it. Both are ordinary messages (`POST /api/agents/<id>/messages`): an agent
   that is working reads them after its turn.
 - **Under the list**, how many files and commits the branch has, and whether it is pushed:
   "pushed", "2 not pushed" (commits its remote branch lacks) or "not pushed" (no remote branch).

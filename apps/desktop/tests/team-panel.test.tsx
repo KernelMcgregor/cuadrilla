@@ -238,6 +238,15 @@ describe("the roster's looks", () => {
     ]);
   });
 
+  it("gives a live agent the same colour with and without the archived ones", () => {
+    const agents = STATE.projects[0].agents;
+    const archived = list("docs-7a7a", "docs", "done");
+    // The Team tab has the archived agents, the Changes tab only the live ones.
+    const team = looks(members(LEAD, agents, [archived, ...checklists]), LEAD);
+    const changes = looks(members(LEAD, agents, []), LEAD);
+    expect([...changes]).toEqual([...team].slice(0, changes.size));
+  });
+
   it("joins each agent to the one that started it, past the agents between", () => {
     const lines = treeLines([0, 1, 2, 1].map((depth) => ({ depth })));
     expect(lines).toEqual([
