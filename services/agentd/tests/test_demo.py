@@ -11,8 +11,9 @@ import pytest
 from demo import SCENES, build, moment, repo
 from starlette.testclient import TestClient
 
-from agentd import workflows
+from agentd import settings, workflows
 from agentd.core import launcher
+from agentd.store import Store
 from agentd.web.app import app
 
 NOW = datetime(2026, 12, 21, 14, 24, tzinfo=UTC)
@@ -56,6 +57,8 @@ def test_every_scene_builds(tmp_path: Path, scene: str) -> None:
     made = build(tmp_path / scene, scene, "dark", NOW)
     assert Path(made["home"], "orch.db").exists()
     assert (made["folder"] is None) == (scene == "welcome")
+    # No notice of its chats reaches the desktop, whatever the environment the service gets.
+    assert settings.desktop_notifications(Store(Path(made["home"], "orch.db"))) is False
 
 
 def test_the_chats_are_in_the_states_of_the_design(

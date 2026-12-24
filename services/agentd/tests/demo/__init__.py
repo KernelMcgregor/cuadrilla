@@ -67,7 +67,9 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
     page = desktop.site(dir_ / "site")
 
     store = database(home)
-    store.set_settings("", {"archive_after_hours": 24 * 365})
+    # Finished workers stay, whatever the real clock says; and no notice reaches the desktop,
+    # besides the ORCH_DESKTOP_NOTIFICATIONS=off that the shots launch the app with.
+    store.set_settings("", {"archive_after_hours": 24 * 365, "desktop_notifications": False})
     folder: Path | None
     pulls: dict[str, tuple[str, str, str]] = {}
     if scene == "no-git":
