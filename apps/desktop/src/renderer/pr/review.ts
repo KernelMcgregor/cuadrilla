@@ -11,6 +11,7 @@ import type { ReviewThread } from "@openfleet/forge";
 import type { PullView } from "../../main/pullView";
 import { taskOf } from "../../main/task";
 import type { AgentView, ProjectView } from "../tasks/state";
+import { covers } from "../team/team";
 
 /** The task's lead for an agent, found as the main process finds the task's pull request. */
 export function taskLead(project: ProjectView, agentId: string): AgentView | null {
@@ -33,20 +34,17 @@ export function members(project: ProjectView, lead: AgentView): AgentView[] {
   return project.agents.filter((agent) => agent.id !== lead.id && below.has(agent.id));
 }
 
-const normal = (path: string) => path.replace(/^\.\//, "").replace(/\/+$/, "");
-
 /** The member whose owned paths hold the file, the narrowest when several do; null when
  *  none does (the lead owns it). */
 export function ownerOf(path: string, team: AgentView[]): AgentView | null {
-  const file = normal(path);
+  const file = path.replace(/^\.\//, "");
   let best: { agent: AgentView; length: number } | null = null;
   for (const agent of team) {
-    for (const owned of agent.owned_paths ?? []) {
-      const root = normal(owned);
-      const holds = root === "" || file === root || file.startsWith(`${root}/`);
-      if (holds && (best === null || root.length > best.length)) {
-        best = { agent, length: root.length };
-      }
+    const owned = agent.owned_paths ?? [];
+    if (owned.some((each) => each.startsWith("!") && covers(each.slice(1), file))) continue;
+    for (const each of owned) {
+      if (each.startsWith("!") || !covers(each, file)) continue;
+      if (best === null || each.length > best.length) best = { agent, length: each.length };
     }
   }
   return best?.agent ?? null;

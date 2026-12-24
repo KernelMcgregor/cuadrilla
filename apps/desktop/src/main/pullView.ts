@@ -30,7 +30,7 @@ import {
   type Remote,
   summariseChecks,
 } from "./forge";
-import { suggestionsOf } from "./suggestion";
+import { suggestedLines, suggestionsOf } from "./suggestion";
 import { type TaskAgent, taskOf } from "./task";
 
 export interface PullFile extends DiffFile {
@@ -49,6 +49,10 @@ export interface PullInfo {
   targetBranch: string;
   /** The commit its checks ran on. */
   headSha: string;
+  /** How many it has; null when the repository here doesn't have them. */
+  commits: number | null;
+  /** The issues its text says it closes: `#64`, or an identifier such as `OT-42`. */
+  closes: string[];
 }
 
 export interface PullView {
@@ -146,18 +150,6 @@ const NOT_OPEN: { ok: false; error: string } = {
   error: "This pull request is not open any more. Refresh to see it.",
 };
 
-/** The lines a thread's suggestion replaces, numbered from 1 in the head's file: GitHub's
- *  `startLine` to its line, or GitLab's range around its line. Null on removed lines. */
-export function suggestedLines(
-  position: NonNullable<ReviewThread["position"]>,
-  range?: { above: number; below: number },
-): { first: number; last: number } | null {
-  const line = position.newLine;
-  if (line === undefined) return null;
-  if (range !== undefined) return { first: line - range.above, last: line + range.below };
-  return { first: position.startLine ?? line, last: line };
-}
-
 /** The text with its lines `first` to `last` (from 1) replaced, in its own line endings; null
  *  when they aren't the head's lines there. A suggestion of nothing removes them. */
 export function replaceLines(
@@ -188,6 +180,16 @@ export function replaceLines(
 
 const HEAD_SHA = /^[0-9a-f]{7,64}$/;
 
+const CLOSES =
+  /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?\s+((?:#\d+|[A-Z][A-Z0-9]{0,9}-\d+)(?:\s*,\s*(?:#\d+|[A-Z][A-Z0-9]{0,9}-\d+))*)/gi;
+
+/** The issues a pull request's text closes when it merges, by the words GitHub, GitLab and Linear
+ *  read, each once. */
+export function closedBy(text: string): string[] {
+  const found = [...text.matchAll(CLOSES)].flatMap(([, named]) => named.split(/\s*,\s*/));
+  return [...new Set(found.map((name) => name.toUpperCase()))];
+}
+
 /** The newest pull request from the branch, open ones first, or null when it has none. */
 async function pullOf(forge: Forge, { repo }: Remote, branch: string): Promise<PullRequest | null> {
   const listed = await forge.listPullRequests(repo, {
@@ -215,6 +217,9 @@ export class PullViewReader {
         forge.listPlainComments(repo, pr.number).catch(() => null),
         forge.listChecks(repo, pr.headSha).catch(() => null),
       ]);
+      const commits = await this.deps
+        .run(["rev-list", "--count", `${pr.baseSha}..${pr.headSha}`], repoPath)
+        .then(Number, () => NaN);
       const placed = placeThreads(splitDiff(diff), threads ?? []);
       return {
         ok: true,
@@ -233,6 +238,8 @@ export class PullViewReader {
             sourceBranch: pr.sourceBranch,
             targetBranch: pr.targetBranch,
             headSha: pr.headSha,
+            commits: Number.isInteger(commits) ? commits : null,
+            closes: closedBy(`${pr.title}\n${pr.body}`),
           },
           ...placed,
           general: [...(plain ?? []), ...placed.general],
