@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sys
+from datetime import datetime
 from pathlib import Path
 
 FAKECLI = Path(__file__).resolve().parents[1] / "fakecli" / "engine.py"
@@ -42,7 +43,9 @@ def store(home: Path, folder: str, key: str, value: object) -> None:
     target.write_text(json.dumps(value))
 
 
-def files(home: Path, theme: str, recent: list[Path], openticker: Path, *, linear: bool) -> None:
+def files(
+    home: Path, theme: str, recent: dict[Path, datetime], openticker: Path, *, linear: bool
+) -> None:
     store(home, "appearance", "user", {"theme": theme})
     store(
         home,
@@ -54,10 +57,11 @@ def files(home: Path, theme: str, recent: list[Path], openticker: Path, *, linea
             "statusColumns": STATUS_COLUMNS,
         },
     )
-    (home / "desktop" / "recent-folders.json").write_text(json.dumps([str(p) for p in recent]))
+    opened = [{"path": str(p), "at": int(at.timestamp() * 1000)} for p, at in recent.items()]
+    (home / "desktop" / "recent-folders.json").write_text(json.dumps(opened))
 
 
-VERSIONS = {"claude": "2.1.0 (Claude Code)", "codex": "codex-cli 0.80.0", "opencode": "1.2.0"}
+VERSIONS = {"claude": "2.1.0 (Claude Code)", "codex": "codex-cli 0.80.0", "opencode": "2.2.3"}
 
 VITE = """\
 > openticker@0.3.0 dev

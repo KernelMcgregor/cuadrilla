@@ -84,7 +84,8 @@ and dark, into `shots/` beside these images (it is git-ignored):
   the design shows it (`missing`, `error`).
 
 `SCREENS=02,17 pnpm shots` shoots only those screens. The run shows nothing on the desktop and
-uses a temporary home; it fails when it cannot reach a screen, after shooting the rest.
+uses a temporary home; its window is laid out as on a Mac, whatever it runs on, but without the
+window's own buttons. It fails when it cannot reach a screen, after shooting the rest.
 
 **On a pull request.** CI's Screenshots job shoots the screens the pull request's files can
 change: those whose renderer folders it touches (`apps/desktop/shots/screens.ts`), every screen

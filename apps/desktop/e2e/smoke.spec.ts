@@ -36,7 +36,9 @@ test("shows the service's health and restarts the service when it dies", async (
 
     const state = page.getByTestId("service-state");
     await expect(state).toHaveAttribute("data-state", "running", { timeout: 60_000 });
-    await expect(page.getByTestId("service-version")).not.toBeEmpty();
+    expect(await page.evaluate(() => window.openfleet.service.status())).toMatchObject({
+      version: expect.stringMatching(/^\d/),
+    });
     await expect(page.getByTitle(/started by this app$/)).toBeVisible();
 
     const first = await page.evaluate(() => window.openfleet.service.status());

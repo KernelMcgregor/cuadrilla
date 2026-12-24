@@ -23,7 +23,7 @@ import type { DeviceCode, SignInResult, SignInTarget } from "../main/forgeSignIn
 import type { PullChatResult } from "../main/pullChat";
 import type { SyncStatus } from "../main/pullSync";
 import type { CheckLogResult, PostResult, PullViewResult } from "../main/pullView";
-import type { Folder, OpenResult } from "../main/folders";
+import type { Folder, OpenResult, ShownFolder } from "../main/folders";
 import type { GitGraph, GitHead } from "../main/git";
 import type { SourceState, SyncAction, SyncResult } from "../main/source";
 import type { PreviewLog } from "../main/previewLog";
@@ -85,7 +85,7 @@ const api = {
       return () => ipcRenderer.removeListener("folder:changed", listener);
     },
     /** The folders opened last, the latest first. */
-    recent: (): Promise<Folder[]> => ipcRenderer.invoke("folder:recent"),
+    recent: (): Promise<ShownFolder[]> => ipcRenderer.invoke("folder:recent"),
     /** Choose a folder in the system's picker and open it. */
     pick: (): Promise<OpenResult> => ipcRenderer.invoke("folder:pick"),
     openRecent: (path: string): Promise<OpenResult> =>
@@ -110,6 +110,14 @@ const api = {
       const listener = () => callback();
       ipcRenderer.on("folder:newChat", listener);
       return () => ipcRenderer.removeListener("folder:newChat", listener);
+    },
+    /** Whether its window is in full screen. */
+    isFullScreen: (): Promise<boolean> => ipcRenderer.invoke("folder:isFullScreen"),
+    /** Its window went into full screen, or left it; returns how to stop listening. */
+    onFullScreen(callback: (full: boolean) => void): () => void {
+      const listener = (_event: IpcRendererEvent, full: boolean) => callback(full);
+      ipcRenderer.on("folder:fullScreen", listener);
+      return () => ipcRenderer.removeListener("folder:fullScreen", listener);
     },
     /** Settings… was picked in the menu; returns how to stop listening. */
     onSettings(callback: () => void): () => void {

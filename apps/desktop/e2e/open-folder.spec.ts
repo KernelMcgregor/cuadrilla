@@ -32,11 +32,11 @@ test("opens folders from the app alone, one window each", async () => {
   try {
     const page = await app.firstWindow();
     await expect(page.getByRole("heading", { name: "cuadrilla" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Recent folders" })).toBeHidden();
+    await expect(page.getByRole("heading", { name: "Recent" })).toBeHidden();
 
     // Without Git it opens as it is, here, with nothing of Git to see.
     await stubPicker(app, notes);
-    await page.getByRole("button", { name: "Open Folder…" }).click();
+    await page.getByRole("button", { name: "Open folder…" }).click();
     await expect(page.getByRole("button", { name: "New chat" })).toBeEnabled({ timeout: 60_000 });
     await expect.poll(() => projectsOf(page), { timeout: 60_000 }).toEqual(["notes"]);
     expect(existsSync(join(notes, ".git"))).toBe(false);
@@ -60,7 +60,7 @@ test("opens folders from the app alone, one window each", async () => {
     // It is the latest recent folder again once it has opened.
     await expect
       .poll(() => second.evaluate(() => window.openfleet.folder.recent()))
-      .toEqual([
+      .toMatchObject([
         { path: notes, name: "notes" },
         { path, name: "my-app" },
       ]);
