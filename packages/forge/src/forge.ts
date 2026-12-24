@@ -45,6 +45,10 @@ export interface Forge {
   /** The pull request's changes as a unified diff. */
   getPullRequestDiff(repo: RepoRef, number: number): Promise<string>;
   createPullRequest(repo: RepoRef, pr: NewPullRequest): Promise<PullRequest>;
+  /** Merges the pull request into its target branch as the signed-in user, in the way the
+   *  repository allows (a merge commit first). `headSha`: the head the user saw; the host refuses
+   *  any other. Throws `ForgeMergeError` when it refuses. */
+  mergePullRequest(repo: RepoRef, number: number, headSha: string): Promise<void>;
   requestReview(repo: RepoRef, number: number, logins: string[]): Promise<void>;
   /** Posts a review with its line comments, as the signed-in user. */
   submitReview(repo: RepoRef, number: number, review: NewReview): Promise<SubmittedReview>;
@@ -61,6 +65,32 @@ export interface Forge {
 
   /** The host's rate limit closest to its end, as of the last answers; null when unknown. */
   rateLimit(): RateLimit | null;
+}
+
+const REFUSED = {
+  forbidden: "Your sign-in may not merge pull requests here.",
+  moved: "The branch has commits you haven't seen. Look at them, then merge.",
+  refused:
+    "The host refused the merge: there may be a conflict, a protected branch, or a check or review still needed.",
+} as const;
+
+/** The host did not merge the pull request: its head `moved` on, its rules `refused` it, or
+ *  the user is `forbidden` to. */
+export class ForgeMergeError extends Error {
+  override readonly name = "ForgeMergeError";
+
+  constructor(readonly reason: keyof typeof REFUSED) {
+    super(REFUSED[reason]);
+  }
+
+  /** The error a host's status means, or null when it is about something else. */
+  static of(status: unknown): ForgeMergeError | null {
+    if (status === 409) return new ForgeMergeError("moved");
+    if (status === 403) return new ForgeMergeError("forbidden");
+    return status === 405 || status === 406 || status === 422
+      ? new ForgeMergeError("refused")
+      : null;
+  }
 }
 
 /** Thrown by an adapter for a feature its host does not have. */

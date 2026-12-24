@@ -220,7 +220,17 @@ export function checkRun(raw: RawCheckRun): Check {
     ...(raw.html_url && { url: raw.html_url }),
     ...(raw.started_at && { startedAt: raw.started_at }),
     ...(raw.completed_at && { completedAt: raw.completed_at }),
+    ...summary(raw.output?.title),
   };
+}
+
+const SUMMARY_LIMIT = 80;
+
+/** What a check says of itself, as one short line. */
+function summary(text: string | null | undefined): { summary?: string } {
+  const line = (text ?? "").replace(/\s+/g, " ").trim();
+  if (line === "") return {};
+  return { summary: line.length > SUMMARY_LIMIT ? `${line.slice(0, SUMMARY_LIMIT)}…` : line };
 }
 
 export function commitStatus(raw: RawStatus): Check {
@@ -233,5 +243,6 @@ export function commitStatus(raw: RawStatus): Check {
     ...(raw.target_url && { url: raw.target_url }),
     startedAt: raw.created_at,
     ...(!pending && { completedAt: raw.updated_at }),
+    ...summary(raw.description),
   };
 }
