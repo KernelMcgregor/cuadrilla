@@ -474,7 +474,8 @@ function Tools({
     .filter((id) => id === view || kept.includes(id))
     .map((id) => (
       <main key={id} className="main" aria-labelledby={`view-${id}`} hidden={id !== view}>
-        <h2 id={`view-${id}`}>{VIEWS[id].title}</h2>
+        {/* Source control has its name in its own sidebar. */}
+        {(id !== "source" || noGit !== null) && <h2 id={`view-${id}`}>{VIEWS[id].title}</h2>}
         <div className="view-body">
           {id === "source" && noGit !== null ? (
             <NoGit project={noGit.name} />

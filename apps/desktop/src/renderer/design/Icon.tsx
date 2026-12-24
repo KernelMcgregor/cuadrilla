@@ -16,6 +16,7 @@ import {
   type LucideIcon,
   MessageSquare,
   Mic,
+  Minus,
   Moon,
   MousePointer2,
   Plus,
@@ -24,6 +25,7 @@ import {
   Settings,
   SquareTerminal,
   Terminal,
+  Undo2,
   X,
 } from "lucide-react";
 
@@ -52,10 +54,12 @@ const ICONS = {
   prompt: Terminal,
   pick: MousePointer2,
   reload: RotateCw,
+  remove: Minus,
   search: Search,
   send: ArrowUp,
   settings: Settings,
   source: Branches,
+  undo: Undo2,
   usage: Bars,
   workflows: Steps,
 } satisfies Record<string, LucideIcon>;

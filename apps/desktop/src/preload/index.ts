@@ -222,6 +222,17 @@ const api = {
     /** Make `url` the origin of the window's folder, which has no remote yet. */
     addRemote: (url: string, repo?: string): Promise<SyncResult> =>
       ipcRenderer.invoke("git:addRemote", url, repo),
+    /** Puts changes in the next commit, or takes them out; paths as `source` lists them. */
+    stage: (paths: string[], repo?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:stage", paths, repo),
+    unstage: (paths: string[], repo?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:unstage", paths, repo),
+    /** Undoes what isn't staged of a file; a new file goes to the Trash. */
+    discard: (path: string, repo?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:discard", path, repo),
+    /** Commits what is staged. */
+    commit: (message: string, repo?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:commit", message, repo),
     /** The project's open pull requests, or why they can't be read (no remote, no sign-in). */
     pulls: (project: string, repo?: string): Promise<PullsResult> =>
       ipcRenderer.invoke("git:pulls", project, repo),
