@@ -511,8 +511,8 @@ async function main(): Promise<void> {
     const path = await windowRepo(event.sender, null);
     return path === null ? null : readHead(runGit, path);
   });
-  // Its Source control view: what it has to commit, push and pull, and Fetch, Pull and Push.
-  const source = new SourceControl(runGit, runGitRemote);
+  // Its Source control view: what it has to commit, push and pull, and the view's actions.
+  const source = new SourceControl(runGit, runGitRemote, (path) => shell.trashItem(path));
   ipcMain.handle("git:source", async (event, repo: unknown): Promise<SourceState | null> => {
     const path = await windowRepo(event.sender, repo);
     return path === null ? null : source.read(path);
@@ -529,6 +529,27 @@ async function main(): Promise<void> {
     if (path === null) return { ok: false, error: "This window has no such repository." };
     if (!isText(url)) return { ok: false, error: "Give the remote's URL." };
     return source.addRemote(path, url);
+  });
+  const isPaths = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText);
+  for (const action of ["stage", "unstage"] as const) {
+    ipcMain.handle(`git:${action}`, async (event, paths: unknown, repo: unknown): Promise<SyncResult> => {
+      const path = await windowRepo(event.sender, repo);
+      if (path === null) return { ok: false, error: "This window has no such repository." };
+      if (!isPaths(paths)) return { ok: false, error: `git:${action} needs the files` };
+      return source[action](path, paths);
+    });
+  }
+  ipcMain.handle("git:discard", async (event, file: unknown, repo: unknown): Promise<SyncResult> => {
+    const path = await windowRepo(event.sender, repo);
+    if (path === null) return { ok: false, error: "This window has no such repository." };
+    if (!isText(file)) return { ok: false, error: "git:discard needs a file" };
+    return source.discard(path, file);
+  });
+  ipcMain.handle("git:commit", async (event, message: unknown, repo: unknown): Promise<SyncResult> => {
+    const path = await windowRepo(event.sender, repo);
+    if (path === null) return { ok: false, error: "This window has no such repository." };
+    if (typeof message !== "string") return { ok: false, error: "git:commit needs a message" };
+    return source.commit(path, message);
   });
   // Its open pull requests, from the host of its origin remote; a failure is part of the answer.
   // The host: the user's sign-in, or recorded responses in an end-to-end run.

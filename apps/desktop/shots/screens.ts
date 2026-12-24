@@ -291,7 +291,7 @@ export const SCREENS: Screen[] = [
     scene: "main",
     uses: ["source", "graph"],
     show: (page) => view(page, "Source control"),
-    missing: "The branch, the changes and the branches' table are laid out as designed in #586.",
+    missing: "The commit graph, with its heading and its table, is laid out as designed in #587.",
   },
   {
     name: "17-view-issues",
@@ -413,7 +413,7 @@ SCREENS.push(
     uses: ["source", "graph"],
     show: (page) => view(page, "Source control"),
     missing:
-      "The branch's own look, the staging list and the side-by-side diff, with the file's name and Split beside the switcher, come with #586; the shot shows the graph.",
+      "The side-by-side diff, with the file's name and Split beside the switcher, comes with #586's second pull request; the shot shows the graph.",
   },
   {
     name: "30-chat-two-repos",

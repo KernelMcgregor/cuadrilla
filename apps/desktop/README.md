@@ -682,24 +682,37 @@ it before the first shell (`src/main/pty.ts`).
 The Source control view (`src/renderer/source/`) shows the folder's Git as VS Code does: a
 sidebar, with the [Graph panel](#the-graph-panel) beside it.
 
-- **Branch:** the branch checked out, its upstream (`origin/main`) and the commits to push (↑)
-  and to pull (↓), with **Fetch**, **Pull** and **Push**. A branch that isn't on a remote yet
+- **Branch:** the branch checked out, its upstream (`origin/main`) and how many commits there are
+  to push and to pull, with **Fetch**, **Pull** and **Push**. A branch that isn't on a remote yet
   has **Publish** in place of Push, which pushes it to `origin` (or the folder's only remote) and
-  tracks it. While one runs, its button says so and all three wait; if it fails, the view shows
-  git's own reason. A repository with no remote has a **Remote URL** field: **Add remote** runs
+  tracks it. While one runs, its button says so and all three wait; if it fails, git's own reason
+  shows under them. A repository with no remote has a **Remote URL** field: **Add remote** runs
   `git remote add origin <url>`, and Push then reads Publish.
-- **Changes:** the files not yet committed, each with a letter: M modified, A added, D deleted,
-  R renamed, C copied, U untracked, ! in conflict; and whether some of it is staged.
+- **Staged** and **Changes:** the files not yet committed, new ones among the changes, each with its
+  folder and a letter: M modified, A added, D deleted, R renamed, C copied, U untracked, ! in
+  conflict. A file staged and changed again since is in both. With the pointer or the focus on a
+  row, **Stage** (+), **Unstage** (−) and **Discard** (↶) show; the headings stage or unstage all.
+  Discard asks first: it puts a file back to what is staged of it, else to the last commit, and
+  moves a new file to the Trash. Staging a file in conflict marks it resolved. A repository inside
+  this one, such as a worktree, is listed and left alone.
+- **Message:** ⌘Enter (Ctrl+Enter elsewhere than on a Mac) commits what is staged, with the
+  repository's hooks. With nothing staged it says so, and commits nothing. A message not sent stays
+  while you look elsewhere.
 - **To push** and **To pull:** the commits on each side, the newest first, up to 50 each.
-- **Chats:** each chat's branch with the chat's state; a click opens the chat.
-- **Pull requests:** the open ones with their checks, drafts marked, and the review threads still
-  open as comments waiting for you. A chat's pull request opens that chat's Pull request tab.
-  Any other has **Open as chat**: its head is fetched from `origin` (a fork's too) into a local
+- **Chats' branches:** each chat's branch with where the chat is (working, plan, in review, or its
+  pull request); a click opens the chat.
+- **Pull requests:** the open ones, the newest first, each with the comments that wait for you, else
+  its checks. A chat's pull request opens that chat's Pull request tab. Any other opens as a new
+  chat: its head is fetched from `origin` (a fork's too) into a local
   branch, and New chat opens with that branch picked, so the chat's worktrees start at the pull
   request's head. The branch has the pull request's name when it is in this repo, else
   `pr-<N>` (`src/main/pullChat.ts`). A local branch of that name is kept when it already has the
   head and moved forward when it is behind; one with commits of its own is never rewritten, and
-  the row says why it can't open.
+  the row says why it can't open. When the pull requests can't be read, this section says why, with
+  **Sign in** when that is what is missing.
+
+The page names a file by its path, and the main process acts only on a path that is one of the
+repository's changes at that moment (`SourceControl` in `src/main/source.ts`).
 
 **A folder with several repositories** ([ADR 0019](../../docs/adr/0019-folder-with-several-repos.md)):
 opened on `my-app/`, which is no repository but holds `frontend/` and `backend/`, the sidebar
@@ -710,7 +723,7 @@ under its name. The repositories are found one level down each time they are rea
 (`src/main/repos.ts`), so one you clone into the folder shows up by itself. The top bar says how
 many there are in place of a branch, and pull requests of all of them are kept in sync. Their chats
 work on a copy of the folder until a chat can have a branch in each repository (#585), so
-Open as chat and Review with agents are not offered there.
+a pull request can't be opened as a chat or reviewed with agents there.
 
 In a folder without Git the view is one screen with **Initialize Git**
 (`src/renderer/source/NoGit.tsx`). It asks the service (`POST /api/projects/<name>/init-git`)
@@ -752,7 +765,8 @@ GitLab (`gitlab.com`, or a host with `gitlab` as one of its labels, such as
 are read at most once a minute per project, again when one changes on the host
 ([Keeping up with the host](#keeping-up-with-the-host)), and only the first 100 open ones. A pull request
 from a fork isn't shown, since its branch isn't one of the repo's, even when the names match.
-Without a remote, a sign-in or a supported host, the panel says so and still draws the graph.
+Without a remote, a sign-in or a supported host, the graph is still drawn, and the sidebar's Pull
+requests section says why there are none.
 
 **Sign in to GitHub** (`src/main/forgeSignIn.ts`, `src/renderer/forge/SignIn.tsx`). When `gh`
 or `glab` is there but not signed in to the host, or the host refused its token, Source control,
