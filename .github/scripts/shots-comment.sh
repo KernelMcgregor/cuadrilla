@@ -7,22 +7,40 @@
 # which holds only the latest commit's; the comment links them by that branch's commit, so an
 # older comment's images never change under it. The one comment is edited on each push.
 #
-# The artifact comes from a pull request's code, a fork's too: only PNGs with a screen's name are
-# copied, and only numbers and those names are read from its report.
+# The artifact comes from a pull request's code, a fork's too, so nothing in it says where the
+# comment goes: the pull request is the run's own (HEAD_SHA, HEAD_REPO, HEAD_BRANCH and PR_NUMBER
+# from the workflow_run event; for a fork's run, whose event lists none, the open pull request
+# of its head branch at that commit), and the artifact must be of that commit. Only PNGs with a
+# screen's name are copied, and only numbers and those names are read from its report.
 #
-# Needs GH_TOKEN (contents: write, pull-requests: write) and REPO (owner/name). DRY_RUN=1 prints
-# the comment and pushes nothing.
+# Needs GH_TOKEN (contents: write, pull-requests: write), REPO (owner/name) and the run's HEAD_*
+# and PR_NUMBER (may be empty). DRY_RUN=1 prints the comment and pushes nothing.
 set -euo pipefail
 
 SHOTS=${SHOTS:-shots}
 MARK="<!-- shots-comment -->"
 
-pr=$(tr -dc '0-9' < "$SHOTS/pr.txt")
 sha=$(tr -dc '0-9a-f' < "$SHOTS/sha.txt")
-[ -n "$pr" ] && [ -n "$sha" ] || { echo "no pull request in the artifact"; exit 1; }
+if [ "$sha" != "$HEAD_SHA" ]; then
+  echo "the artifact is of ${sha:-no commit}, the run of $HEAD_SHA"
+  exit 1
+fi
+pr=$(printf '%s' "${PR_NUMBER:-}" | tr -dc '0-9')
+if [ -z "$pr" ] && [ "${DRY_RUN:-}" != 1 ]; then
+  pr=$(gh api "repos/$REPO/pulls?state=open&head=${HEAD_REPO%%/*}:$HEAD_BRANCH" \
+    --jq ".[] | select(.head.sha == \"$HEAD_SHA\") | .number" | head -1)
+fi
+if [ -z "$pr" ]; then
+  echo "no open pull request at $HEAD_SHA"
+  exit 0
+fi
 
 # The screens shot: names as docs/design/ has them, nothing else.
 names=$(jq -r '.[].name' "$SHOTS/report.json" 2>/dev/null | grep -E '^[0-9]{2}-[a-z0-9-]+$' | sort -u || true)
+
+png() {
+  [ -f "$1" ] && [ "$(file --brief --mime-type "$1")" = image/png ]
+}
 
 body() {
   local base=$1
@@ -46,8 +64,8 @@ body() {
     if [ -n "$error" ]; then echo "Could not be reached: \`$(printf '%s' "$error" | tr -d '<>[]()|`' | cut -c1-300)\`"; fi
     side="$base/$name.side.png"
     dark="$base/$name.dark.png"
-    if [ -f "$SHOTS/$name.side.png" ]; then echo "![$name, design and build]($side)"; fi
-    if [ -f "$SHOTS/$name.dark.png" ]; then echo "[Dark]($dark)"; fi
+    if png "$SHOTS/$name.side.png"; then echo "![$name, design and build]($side)"; fi
+    if png "$SHOTS/$name.dark.png"; then echo "[Dark]($dark)"; fi
     echo
   done
 }
@@ -70,7 +88,7 @@ rm -rf "${work:?}/pr-$pr"
 mkdir -p "$work/pr-$pr"
 for name in $names; do
   for kind in side dark; do
-    if [ -f "$SHOTS/$name.$kind.png" ]; then cp "$SHOTS/$name.$kind.png" "$work/pr-$pr/"; fi
+    if png "$SHOTS/$name.$kind.png"; then cp "$SHOTS/$name.$kind.png" "$work/pr-$pr/"; fi
   done
 done
 git -C "$work" add -A
