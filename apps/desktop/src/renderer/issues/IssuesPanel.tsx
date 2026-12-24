@@ -16,6 +16,7 @@ import { Button, IconButton } from "../design/Button";
 import { Field } from "../design/Field";
 import { List, ListRow } from "../design/List";
 import { Segmented } from "../design/Segmented";
+import { ForgeProblem } from "../forge/SignIn";
 import { useReveal } from "../layout/reveal";
 import { selectAgent } from "../session/selection";
 import { type View, VIEWS } from "./board";
@@ -38,6 +39,7 @@ export function IssuesPanel({
   onStartChat(issue: ListedIssue, workflow: string | null): void;
 }) {
   const [tracked, setTracked] = useState<TrackersState | null>(null);
+  const readAgain = () => void window.openfleet.issues.refresh().catch(() => {});
   const [error, setError] = useState<string | null>(null);
   const [show, setShow] = useState<Show>("open");
   const [hidden, setHidden] = useState<TrackerKind[]>([]);
@@ -126,16 +128,24 @@ export function IssuesPanel({
                 {SOURCE_NAMES[source.source]}
                 <span className="count">{counts.get(source.source) ?? 0}</span>
               </label>
-              {source.error !== null && <p className="source-error">{source.error}</p>}
+              {source.error !== null && (
+                <ForgeProblem
+                  className="source-error"
+                  message={source.error}
+                  onSignedIn={readAgain}
+                />
+              )}
             </li>
           ))}
         </ul>
-        {tracked.problem !== null && <p className="source-error">{tracked.problem}</p>}
+        {tracked.problem !== null && (
+          <ForgeProblem className="source-error" message={tracked.problem} onSignedIn={readAgain} />
+        )}
         {!tracked.sources.some((source) => source.source === "linear") && <ConnectLinear />}
         <IconButton
           icon="reload"
           label="Read the issues again"
-          onClick={() => void window.openfleet.issues.refresh().catch(() => {})}
+          onClick={readAgain}
         />
         {view === "board" && (
           <>

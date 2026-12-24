@@ -1,7 +1,7 @@
 // What the UI may ask of the main process: the service's status and its changes, a newer release,
 // the window's folder and opening one, the layout saved for a repo, the appearance, agentd's
 // routes, live state, an agent's new events and a chat's record, the agents' terminals, a project's graph and pull
-// requests, the folder's issue trackers, a task's pull request, dictation, and the browser
+// requests, signing in to their host, the folder's issue trackers, a task's pull request, dictation, and the browser
 // preview's tabs.
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
@@ -19,6 +19,7 @@ import type { DictationSetup, Engine } from "../main/dictation";
 import type { PickedElement } from "../main/elementPick";
 import type { FileList } from "../main/files";
 import type { PullsResult } from "../main/forge";
+import type { DeviceCode, SignInResult, SignInTarget } from "../main/forgeSignIn";
 import type { PullChatResult } from "../main/pullChat";
 import type { SyncStatus } from "../main/pullSync";
 import type { CheckLogResult, PostResult, PullViewResult } from "../main/pullView";
@@ -173,6 +174,20 @@ const api = {
         ipcRenderer.send("agentd:unwatch-chat", watch);
       };
     },
+  },
+  /** Signing in to GitHub or GitLab with the CLI's device code (src/main/forgeSignIn.ts). */
+  forge: {
+    /** Runs the sign-in to its end: `onCode` hears the one-time code and its page first. */
+    signIn(target: SignInTarget, onCode: (code: DeviceCode) => void): Promise<SignInResult> {
+      const listener = (_event: IpcRendererEvent, code: DeviceCode) => onCode(code);
+      ipcRenderer.on("forge:signInCode", listener);
+      return ipcRenderer
+        .invoke("forge:signIn", target)
+        .finally(() => ipcRenderer.removeListener("forge:signInCode", listener));
+    },
+    /** Open the sign-in's page, the one the CLI named, in the user's browser. */
+    openPage: (): Promise<void> => ipcRenderer.invoke("forge:signInOpen"),
+    cancel: (): Promise<void> => ipcRenderer.invoke("forge:signInCancel"),
   },
   git: {
     /** The commits, branches and worktrees of the live state's project, by name; a thrown error

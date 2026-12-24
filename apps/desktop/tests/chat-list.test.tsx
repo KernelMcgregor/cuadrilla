@@ -25,6 +25,7 @@ import { noGit, noIssues } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
 import { noRelease } from "./fixtures/release";
+import { noForge } from "./fixtures/signIn";
 import { fakeTerminal } from "./fixtures/terminal";
 
 const RUNNING: ServiceStatus = {
@@ -184,6 +185,7 @@ describe("ChatList", () => {
     window.openfleet = {
       folder: fakeFolder(),
       release: noRelease(),
+      forge: noForge(),
       dictation: fakeDictation().api,
       issues: noIssues(),
       service: {

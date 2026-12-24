@@ -13,7 +13,7 @@ import {
   TrackerUnreachableError,
 } from "@openfleet/forge";
 import type { WebContents } from "electron";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createIssueHandler, ISSUE_STATUS_PATH, issueToken } from "../src/main/issueBridge";
 import {
@@ -301,6 +301,25 @@ describe("a Linear team", () => {
     linearKey = false;
     await trackers.linearKeyChanged();
     expect((await trackers.state(project)).problem).toBe("No Linear API key.");
+  });
+
+  it("takes a new GitHub sign-in in each project with GitHub on, even one already signed in", async () => {
+    const trackers = make();
+    await trackers.saveSettings(project, {});
+    await trackers.state(project);
+    const github = vi.spyOn(deps, "github");
+    try {
+      await trackers.githubSignedIn();
+      await trackers.state(project);
+      expect(github).toHaveBeenCalledTimes(1);
+      await trackers.saveSettings(project, { github: { on: false } });
+      await trackers.state(project);
+      await trackers.githubSignedIn();
+      await trackers.state(project);
+      expect(github).toHaveBeenCalledTimes(1);
+    } finally {
+      github.mockRestore();
+    }
   });
 
   it("lists an issue linked in both GitHub and Linear once, with both", async () => {

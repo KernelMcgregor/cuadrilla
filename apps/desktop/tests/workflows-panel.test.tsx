@@ -15,6 +15,7 @@ import { fakePreview } from "./fixtures/preview";
 import { fakeTerminal } from "./fixtures/terminal";
 import { WORKFLOW_SCHEMA } from "./fixtures/workflow-schema";
 import { noRelease } from "./fixtures/release";
+import { noForge } from "./fixtures/signIn";
 import { runRow, workflowRun } from "./fixtures/run";
 
 const RUNNING: ServiceStatus = {
@@ -131,6 +132,7 @@ beforeEach(() => {
   window.openfleet = {
     folder: fakeFolder(),
     release: noRelease(),
+    forge: noForge(),
     dictation: fakeDictation().api,
     issues: noIssues(),
     service: { status: async () => RUNNING, onStatus: () => () => {} },

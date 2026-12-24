@@ -27,6 +27,7 @@ import { serveChatWatches } from "./chatWatches";
 import { describeCliTool, installCliTool } from "./cliTool";
 import { listFiles, readText } from "./files";
 import { cliForge, PullReader, type PullsResult } from "./forge";
+import { isSignInTarget, type SignInResult, SignIns } from "./forgeSignIn";
 import {
   type Folder,
   FolderOpener,
@@ -260,6 +261,22 @@ async function main(): Promise<void> {
   });
   serveTrackers(ipcMain, trackers, (sender) => folderOf(sender)?.path ?? null);
   serveLinearKey(ipcMain, linearKey, () => trackers.linearKeyChanged());
+  // Signing in to GitHub or GitLab with the CLI's device code, shown in the window that asked
+  // (forgeSignIn.ts). The browser opens only the page the CLI named, on the host signed in to.
+  const signIns = new SignIns();
+  ipcMain.handle("forge:signIn", async (event, target: unknown): Promise<SignInResult> => {
+    if (!isSignInTarget(target)) return { ok: false, error: "Not a host to sign in to." };
+    const result = await signIns.signIn(target, (code) => {
+      if (!event.sender.isDestroyed()) event.sender.send("forge:signInCode", code);
+    });
+    if (result.ok && target.forge === "github") void trackers.githubSignedIn().catch(() => {});
+    return result;
+  });
+  ipcMain.handle("forge:signInOpen", async () => {
+    const page = signIns.page();
+    if (page !== null) await shell.openExternal(page);
+  });
+  ipcMain.handle("forge:signInCancel", () => signIns.cancel());
   // A new agent may open a tab before the live state names it: it goes to the folder used last.
   const bridge = await startBridge(
     previews.agentHost(({ agent }) => {
