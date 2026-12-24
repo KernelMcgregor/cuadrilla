@@ -68,8 +68,8 @@ def workflow_runs(
 
 
 def gate_file(orch: Facade, project_name: str, chat_id: str, step_id: str) -> dict[str, Any]:
-    """What the gate `step_id` of the chat's latest run shows for its approval: {path, text},
-    the path relative to the chat's worktree; at most SHOWN_MAX characters."""
+    """What the gate `step_id` of the chat's latest run shows for its approval: {name, text},
+    at most SHOWN_MAX characters."""
     lead = chats.chat_lead(orch, project_name, chat_id)
     run = step_runs.latest(orch.store, lead.id)
     steps = run.steps if run else []
@@ -85,7 +85,7 @@ def gate_file(orch: Facade, project_name: str, chat_id: str, step_id: str) -> di
             text = file.read(SHOWN_MAX)
     except OSError:
         raise OrchestratorError(f"{name} is not in the chat's folder any more") from None
-    return {"path": str(path.relative_to(lead.cwd)), "text": text}
+    return {"name": name, "text": text}
 
 
 def view(store: Store, run: WorkflowRun, lead: Agent) -> dict[str, Any]:

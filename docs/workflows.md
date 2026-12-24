@@ -897,7 +897,7 @@ step is the one the workflow or the chat set; one that only its role file sets i
 
 The service gives the same as JSON: `GET /api/projects/<project>/chats/<chat>/steps` for a chat's
 latest run (`{run}`, `null` without one), the same path with `/<step>/file` for the file a gate shows
-(`{path, text}`), and `GET /api/projects/<project>/workflows/<name>/runs`
+(`{name, text}`), and `GET /api/projects/<project>/workflows/<name>/runs`
 for a workflow's runs (`{runs}`, the latest 20, or `?limit=` up to 100).
 
 #### Trying a workflow on an issue

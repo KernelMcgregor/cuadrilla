@@ -145,7 +145,7 @@ beforeEach(() => {
     if (path === `${CHAT}/record`) return structuredClone(record);
     if (path === `${CHAT}/checklists`) return { checklists: structuredClone(CHECKLISTS) };
     if (path === `${CHAT}/steps` && steps !== undefined) return structuredClone(steps);
-    if (path === `${CHAT}/steps/approve-plan/file`) return { path: "plan.md", text: "1. Fix the token" };
+    if (path === `${CHAT}/steps/approve-plan/file`) return { name: "plan.md", text: "1. Fix the token" };
     throw new Error(`no reply for ${path}`);
   });
   window.openfleet = {

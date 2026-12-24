@@ -104,7 +104,7 @@ def steps(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[st
 
 @route("/api/projects/{name}/chats/{chat_id}/steps/{step}/file")
 def gate_file(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
-    """{path, text}: the file the gate `step` of that run shows for its approval."""
+    """{name, text}: the file the gate `step` of that run shows for its approval."""
     path = request.path_params
     return orch.gate_file(path["name"], path["chat_id"], path["step"])
 

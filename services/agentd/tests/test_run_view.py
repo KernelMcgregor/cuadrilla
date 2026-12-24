@@ -175,7 +175,7 @@ def test_a_gate_gives_the_file_it_shows(orch: Orchestrator, project: str) -> Non
 
     hand_over(orch, lead)
     shown = client.get(f"{base}/approve/file").json()
-    assert shown == {"path": f".agents/tasks/{lead}/spec.md", "text": "# The spec\n"}
+    assert shown == {"name": "spec.md", "text": "# The spec\n"}
     # A step that is no gate shows none, and a link out of the chat's folder is not followed.
     assert "is no gate" in client.get(f"{base}/spec/file").json()["error"]
     folder = task_workflow.task_dir(orch.agent(lead))
