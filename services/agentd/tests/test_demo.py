@@ -211,6 +211,10 @@ def test_alphalox_holds_two_repos_and_their_chats(
         " M src/pages/Login.tsx",
         "?? src/hooks/",
     ]
+    # As the design's list says: one to push, and up to date.
+    behind_ahead = ("rev-list", "--left-right", "--count", "@{upstream}...HEAD")
+    assert repo.git(front, *behind_ahead) == "0\t1"
+    assert repo.git(front.parent / "backend", *behind_ahead) == "0\t0"
     states = {title: chat["state"] for title, chat in chats("AlphaLox").items()}
     assert states == {
         "Sign in with passkeys": "working",
