@@ -21,7 +21,8 @@ import { SOURCE_NAMES } from "./issues";
 
 /** The sources whose statuses are placed: a folder's GitHub repositories share theirs. */
 function scopesOf(sources: TrackersState["sources"]) {
-  const scopes = new Map<string, Pick<(typeof sources)[number], "source" | "scope"> & { statuses: string[] }>();
+  type Scope = Pick<(typeof sources)[number], "source" | "scope" | "statuses">;
+  const scopes = new Map<string, Scope>();
   for (const { source, scope, statuses, unmapped } of sources) {
     if (source === "local") continue;
     const before = scopes.get(scope)?.statuses ?? [];

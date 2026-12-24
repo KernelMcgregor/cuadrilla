@@ -251,8 +251,10 @@ export class IssueSync {
         if (current.status !== change.from && current.status !== change.status) {
           this.settle(change, current);
           const kept = current.status ?? "no status";
+          const label =
+            this.repo === undefined ? change.key : issueLabel(change.key, this.repo);
           this.notice(
-            `${this.repo === undefined ? change.key : issueLabel(change.key, this.repo)} was moved to ${change.status} here while its source couldn't be reached,` +
+            `${label} was moved to ${change.status} here while its source couldn't be reached,` +
               ` and changed there too: it stays at ${kept}.`,
           );
           return "overtaken";

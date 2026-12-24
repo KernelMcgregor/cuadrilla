@@ -821,7 +821,8 @@ How they are kept in step (`src/main/issueSync.ts`):
   is full again. Linear has no such free asking again: a read costs a few of its 2,500 requests
   an hour, about 100 an hour in all.
 - **Your changes and the agents'** show at once and go out right after. While GitHub can't be
-  reached a changed status waits, also through a restart, and goes out before the next read. If
+  reached a changed status waits, also through a restart, and goes out before the next read. It
+  waits for its GitHub repository, not for the directory: another one cloned there never gets it. If
   the status changed on GitHub meanwhile, GitHub's stays and yours is dropped, with a notice.
   A new issue or a comment doesn't wait: it fails, so that it is never posted twice.
 

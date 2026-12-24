@@ -226,7 +226,8 @@ export function LiveList({ moves }: { moves: IssueMove[] }) {
           {moves.map((move) => (
             <li key={`${move.at}:${issueId(move)}:${move.status}:${move.agent}`}>
               <span>
-                {who(move)} moved <span className="number">{issueLabel(move.key, move.repo)}</span> to{" "}
+                {who(move)} moved{" "}
+                <span className="number">{issueLabel(move.key, move.repo)}</span> to{" "}
                 {move.to ?? "Unmapped"}
               </span>
               <time dateTime={new Date(move.at).toISOString()}>{clock(move.at)}</time>
