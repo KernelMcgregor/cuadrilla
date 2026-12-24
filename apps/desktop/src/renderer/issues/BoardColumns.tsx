@@ -19,6 +19,17 @@ import {
 } from "./board";
 import { SOURCE_NAMES } from "./issues";
 
+/** The sources whose statuses are placed: a folder's GitHub repositories share theirs. */
+function scopesOf(sources: TrackersState["sources"]) {
+  const scopes = new Map<string, Pick<(typeof sources)[number], "source" | "scope"> & { statuses: string[] }>();
+  for (const { source, scope, statuses, unmapped } of sources) {
+    if (source === "local") continue;
+    const before = scopes.get(scope)?.statuses ?? [];
+    scopes.set(scope, { source, scope, statuses: [...before, ...statuses, ...unmapped] });
+  }
+  return [...scopes.values()];
+}
+
 export function BoardColumns({
   sources,
   onClose,
@@ -32,7 +43,7 @@ export function BoardColumns({
   const [added, setAdded] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const mapped = sources.filter((source) => source.source !== "local");
+  const mapped = scopesOf(sources);
 
   useEffect(() => {
     let current = true;
@@ -49,9 +60,10 @@ export function BoardColumns({
             mapped.map((source) => [
               source.scope,
               Object.fromEntries(
-                statusRows(read, source.scope, [...source.statuses, ...source.unmapped]).map(
-                  ([status, column]) => [status, idOf(column) ?? null],
-                ),
+                statusRows(read, source.scope, source.statuses).map(([status, column]) => [
+                  status,
+                  idOf(column) ?? null,
+                ]),
               ),
             ]),
           ),

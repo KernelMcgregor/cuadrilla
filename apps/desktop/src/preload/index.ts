@@ -284,23 +284,26 @@ const api = {
       issues<null>("saveSettings", settings, renamed),
     /** The GitHub Project fields a status can come from. */
     projectFields: () => issues<ProjectField[]>("projectFields"),
-    get: (source: TrackerKind, key: string) => issues<TrackedIssue>("get", source, key),
-    comments: (source: TrackerKind, key: string) => issues<Comment[]>("comments", source, key),
-    subIssues: (source: TrackerKind, key: string) =>
-      issues<TrackedIssue[]>("subIssues", source, key),
-    create: (source: TrackerKind, issue: NewTrackedIssue) =>
-      issues<TrackedIssue>("create", source, issue),
-    comment: (source: TrackerKind, key: string, body: string) =>
-      issues<Comment>("comment", source, key, body),
+    /** `repo`, here and below: the issue's `repo`, in a folder that holds repositories. */
+    get: (source: TrackerKind, key: string, repo?: string) =>
+      issues<TrackedIssue>("get", source, key, repo),
+    comments: (source: TrackerKind, key: string, repo?: string) =>
+      issues<Comment[]>("comments", source, key, repo),
+    subIssues: (source: TrackerKind, key: string, repo?: string) =>
+      issues<TrackedIssue[]>("subIssues", source, key, repo),
+    create: (source: TrackerKind, issue: NewTrackedIssue, repo?: string) =>
+      issues<TrackedIssue>("create", source, issue, repo),
+    comment: (source: TrackerKind, key: string, body: string, repo?: string) =>
+      issues<Comment>("comment", source, key, body, repo),
     /** Shows at once; the answer says whether the tracker has it yet. */
-    setStatus: (source: TrackerKind, key: string, status: string) =>
-      issues<ChangeOutcome>("setStatus", source, key, status),
+    setStatus: (source: TrackerKind, key: string, status: string, repo?: string) =>
+      issues<ChangeOutcome>("setStatus", source, key, status, repo),
     /** The board's card goes to the column: its issue takes the status placed there. */
-    moveTo: (source: TrackerKind, key: string, column: string) =>
-      issues<ChangeOutcome>("moveTo", source, key, column),
+    moveTo: (source: TrackerKind, key: string, column: string, repo?: string) =>
+      issues<ChangeOutcome>("moveTo", source, key, column, repo),
     /** The chat, by its lead's id, works on the issue. */
-    link: (source: TrackerKind, key: string, chat: string) =>
-      issues<null>("link", source, key, chat),
+    link: (source: TrackerKind, key: string, chat: string, repo?: string) =>
+      issues<null>("link", source, key, chat, repo),
     /** The Linear API key, kept encrypted for every folder: it can be saved or forgotten, never
      *  read back. Either signs Linear in again everywhere it is on. */
     hasLinearKey: () => issues<boolean>("hasLinearKey"),

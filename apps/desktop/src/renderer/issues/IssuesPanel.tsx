@@ -5,10 +5,9 @@
 // chat opens New chat with the issue attached (and Debug for a bug), Open chat the chat already
 // working on it, and Column moves it on the board. Read again whenever the trackers change.
 
-import type { TrackerKind } from "@openfleet/forge";
 import { type FormEvent, useEffect, useState } from "react";
 
-import { isTeamKey, issueLabel } from "../../main/issueRules";
+import { isTeamKey, issueLabel, sourceId } from "../../main/issueRules";
 import type { ListedIssue, TrackersState, TrackerSettings } from "../../main/trackers";
 import { problem } from "../chats/api";
 import { Badge } from "../design/Badge";
@@ -30,6 +29,7 @@ import {
   type Show,
   SHOWS,
   SOURCE_NAMES,
+  sourceName,
   workflowFor,
 } from "./issues";
 
@@ -42,7 +42,7 @@ export function IssuesPanel({
   const readAgain = () => void window.openfleet.issues.refresh().catch(() => {});
   const [error, setError] = useState<string | null>(null);
   const [show, setShow] = useState<Show>("open");
-  const [hidden, setHidden] = useState<TrackerKind[]>([]);
+  const [hidden, setHidden] = useState<string[]>([]);
   const [picked, setPicked] = useState<string | null>(null);
   const [view, setView] = useState<View>("list");
   const [editing, setEditing] = useState(false);
@@ -82,16 +82,18 @@ export function IssuesPanel({
   const rows = rowsOf(tracked.issues, tracked.links);
   const shown =
     view === "board"
-      ? rows.filter(({ issue }) => !hidden.includes(issue.source))
+      ? rows.filter(({ issue }) => !hidden.includes(sourceId(issue)))
       : filterRows(
           rows,
           show,
           hidden,
-          Object.fromEntries(tracked.sources.map((source) => [source.source, source.me])),
+          Object.fromEntries(tracked.sources.map((source) => [sourceId(source), source.me])),
         );
   const chosen = rows.find((row) => issueId(row.issue) === picked) ?? null;
-  const counts = new Map<TrackerKind, number>();
-  for (const { issue } of rows) counts.set(issue.source, (counts.get(issue.source) ?? 0) + 1);
+  const counts = new Map<string, number>();
+  for (const { issue } of rows) {
+    counts.set(sourceId(issue), (counts.get(sourceId(issue)) ?? 0) + 1);
+  }
 
   return (
     <div className="issues" data-view={view}>
@@ -112,21 +114,21 @@ export function IssuesPanel({
         )}
         <ul className="issue-sources" aria-label="Sources">
           {tracked.sources.map((source) => (
-            <li key={source.source}>
+            <li key={sourceId(source)}>
               <label>
                 <input
                   type="checkbox"
-                  checked={!hidden.includes(source.source)}
+                  checked={!hidden.includes(sourceId(source))}
                   onChange={(event) =>
                     setHidden((now) =>
                       event.target.checked
-                        ? now.filter((each) => each !== source.source)
-                        : [...now, source.source],
+                        ? now.filter((each) => each !== sourceId(source))
+                        : [...now, sourceId(source)],
                     )
                   }
                 />{" "}
-                {SOURCE_NAMES[source.source]}
-                <span className="count">{counts.get(source.source) ?? 0}</span>
+                {sourceName(source)}
+                <span className="count">{counts.get(sourceId(source)) ?? 0}</span>
               </label>
               {source.error !== null && (
                 <ForgeProblem
@@ -210,7 +212,7 @@ function IssueItem({
   onPick(): void;
 }) {
   const { issue, chats } = row;
-  const label = issueLabel(issue.key);
+  const label = issueLabel(issue.key, issue.repo);
   return (
     <ListRow
       title={issue.title}
@@ -246,7 +248,7 @@ function IssueDetail({
   const reveal = useReveal();
   const [moveError, setMoveError] = useState<string | null>(null);
   const { issue, chats } = row;
-  const label = issueLabel(issue.key);
+  const label = issueLabel(issue.key, issue.repo);
   const chat = chats.at(-1);
   const facts = [
     SOURCE_NAMES[issue.source],
@@ -255,7 +257,7 @@ function IssueDetail({
     issue.milestone,
     issue.assignees.length > 0 ? `Assigned to ${issue.assignees.join(", ")}` : null,
     ...(issue.also ?? []).map(
-      (twin) => `Also ${SOURCE_NAMES[twin.source]} ${issueLabel(twin.key)}`,
+      (twin) => `Also ${SOURCE_NAMES[twin.source]} ${issueLabel(twin.key, twin.repo)}`,
     ),
   ].filter(Boolean);
   return (
@@ -282,7 +284,7 @@ function IssueDetail({
               const column = event.target.value;
               setMoveError(null);
               window.openfleet.issues
-                .moveTo(issue.source, issue.key, column)
+                .moveTo(issue.source, issue.key, column, issue.repo)
                 .catch((failure: unknown) => setMoveError(problem(failure)));
             }}
           >

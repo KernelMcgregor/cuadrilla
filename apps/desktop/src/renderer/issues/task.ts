@@ -12,7 +12,7 @@ import { SAFE_URL } from "../pr/review";
  *  a line naming the issue, then its title and body as untrusted data. Nothing was checked or
  *  written on the issue. */
 export function withIssue(message: string, issue: ListedIssue): string {
-  const label = issueLabel(issue.key);
+  const label = issueLabel(issue.key, issue.repo);
   const url = issue.url !== null && SAFE_URL.test(issue.url) ? ` (${issue.url})` : "";
   return [
     message.trim() || `Work on issue ${label}.`,

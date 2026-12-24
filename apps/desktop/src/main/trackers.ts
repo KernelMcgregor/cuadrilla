@@ -1,5 +1,5 @@
-// The trackers of each project (ADR 0015): its repo's GitHub issues when `origin` is on GitHub,
-// a Linear team's, and cuadrilla's own issues in `.agents/issues/`, each kept in step by an
+// The trackers of each project (ADR 0015): the GitHub issues of each of its repositories whose
+// `origin` is on GitHub (ADR 0019), a Linear team's, and cuadrilla's own issues in `.agents/issues/`, each kept in step by an
 // IssueSync. Which are on, where GitHub's status comes from, which Linear team, the column each
 // source's statuses go in and what agents may write are the user's choices, saved per repo under
 // the service's home. Not in the repo: an agent can edit that, and a clone comes with whatever
@@ -24,17 +24,19 @@ import {
 
 import { originOf } from "./forge";
 import type { GitRunner } from "./git";
-import { isTeamKey } from "./issueRules";
+import { isTeamKey, issueLabel, sourceId } from "./issueRules";
 import {
   type ChangeOutcome,
   IssueSync,
   messageOf,
+  POLL_MS,
   type PendingStatus,
   type SourceState,
   type SyncDeps,
   type SyncedIssue,
 } from "./issueSync";
 import { LayoutStore } from "./layouts";
+import { findRepos } from "./repos";
 import type { TaskAgent } from "./task";
 
 export interface TrackerSettings {
@@ -42,7 +44,8 @@ export interface TrackerSettings {
     on: boolean;
     /** Leads may change its issues' status. Off until the user allows it: others see it. */
     agentsWrite: boolean;
-    /** The Project field an issue's status is; null: open or closed. */
+    /** The Project field an issue's status is; null: open or closed, as it is in a folder with
+     *  several GitHub repositories. */
     status: { projectId: string; fieldId: string } | null;
   };
   /** Off until the user picks a team; its key is in the keychain, not here. */
@@ -56,19 +59,23 @@ export interface TrackerSettings {
   statusColumns: Record<string, Record<string, string>>;
 }
 
-/** A chat that works on an issue. The URL is kept so that the link outlives its tracker. */
-export interface IssueLink {
+/** An issue of a folder: `frontend` #12 and `backend` #12 are two. `repo`: its repository's
+ *  directory, in a folder that holds repositories (ADR 0019). */
+export interface IssueId {
   source: TrackerKind;
   key: string;
+  repo?: string;
+}
+
+/** A chat that works on an issue. The URL is kept so that the link outlives its tracker. */
+export interface IssueLink extends IssueId {
   url: string | null;
   /** The chat's lead. */
   chat: string;
 }
 
 /** Another tracker's issue that is the same issue. */
-export interface IssueRef {
-  source: TrackerKind;
-  key: string;
+export interface IssueRef extends IssueId {
   url: string | null;
 }
 
@@ -81,9 +88,7 @@ export interface ListedIssue extends SyncedIssue {
 }
 
 /** A card moved here, by an agent or by you, for the board's Live list. */
-export interface IssueMove {
-  source: TrackerKind;
-  key: string;
+export interface IssueMove extends IssueId {
   title: string;
   /** The columns it left and went to; null: Unmapped. */
   from: string | null;
@@ -239,20 +244,28 @@ export function mergeLinked(issues: SyncedIssue[]): ListedIssue[] {
     const twin =
       issue.source === "github" && issue.url ? twins.get(issue.url.toLowerCase()) : undefined;
     if (twin === undefined) return true;
-    twin.also = [...(twin.also ?? []), { source: issue.source, key: issue.key, url: issue.url }];
+    twin.also = [...(twin.also ?? []), { ...idOf(issue), url: issue.url }];
     return false;
   });
 }
+
+/** Only what identifies the issue; no `repo` where there is none. */
+function idOf({ source, key, repo }: IssueId): IssueId {
+  return { source, key, ...(repo !== undefined && { repo }) };
+}
+
+const sameIssue = (a: IssueId, b: IssueId) =>
+  a.source === b.source && a.key === b.key && a.repo === b.repo;
 
 const SOURCES: TrackerKind[] = ["github", "linear", "local"];
 
 function parseLinks(value: unknown): IssueLink[] {
   if (!Array.isArray(value)) return [];
-  return value.map(record).flatMap(({ source, key, url, chat }) =>
-    SOURCES.includes(source as TrackerKind) && isText(key) && isText(chat)
-      ? [{ source: source as TrackerKind, key, url: isText(url) ? url : null, chat }]
-      : [],
-  );
+  return value.map(record).flatMap(({ source, key, repo, url, chat }) => {
+    if (!SOURCES.includes(source as TrackerKind) || !isText(key) || !isText(chat)) return [];
+    const id = idOf({ source: source as TrackerKind, key, ...(isText(repo) && { repo }) });
+    return [{ ...id, url: isText(url) ? url : null, chat }];
+  });
 }
 
 function parsePending(value: unknown): PendingStatus[] {
@@ -265,13 +278,16 @@ function parsePending(value: unknown): PendingStatus[] {
 }
 
 /** The tracker an issue is in, by how its key is written, and the key as the tracker has it.
+ *  `frontend#12`, or `frontend #12` as the app shows it, names a repository of the folder.
  *  `team`: the Linear team's key. A local `T-3` wins over a team whose key is `T`. */
 export function parseKey(
   text: string,
   team: string | null = null,
-): { source: TrackerKind; key: string } | null {
+): IssueId | null {
   const number = /^#?([1-9]\d{0,8})$/.exec(text.trim());
   if (number) return { source: "github", key: number[1] };
+  const inRepo = /^(.*\S)\s*#([1-9]\d{0,8})$/.exec(text.trim());
+  if (inRepo) return { source: "github", key: inRepo[2], repo: inRepo[1] };
   const local = /^T-[1-9]\d{0,8}$/i.exec(text.trim());
   if (local) return { source: "local", key: local[0].toUpperCase() };
   const linear = /^([A-Z][A-Z0-9]{0,9})-[1-9]\d{0,8}$/i.exec(text.trim());
@@ -280,8 +296,7 @@ export function parseKey(
     : null;
 }
 
-const labelOf = ({ source, key }: { source: TrackerKind; key: string }) =>
-  source === "github" ? `#${key}` : key;
+const labelOf = ({ key, repo }: IssueId) => issueLabel(key, repo);
 
 const NAMES: Record<TrackerKind, string> = {
   github: "GitHub",
@@ -289,7 +304,7 @@ const NAMES: Record<TrackerKind, string> = {
   local: "this project's own issues",
 };
 
-const KEYS_HINT = "12 or #12 on GitHub, ENG-12 on Linear, T-12 for a local issue";
+const KEYS_HINT = "12 or #12 on GitHub (frontend#12 in a folder of several repositories), ENG-12 on Linear, T-12 for a local issue";
 
 /** The agent and those above it in the live state: its chat's lead is the last. */
 export function chatOf(state: unknown, agentId: string): string[] {
@@ -311,11 +326,22 @@ export function chatOf(state: unknown, agentId: string): string[] {
 
 interface Project {
   settings: TrackerSettings;
-  syncs: Map<TrackerKind, IssueSync>;
+  /** By `sourceId`. */
+  syncs: Map<string, IssueSync>;
+  /** The only GitHub repository, whose Project fields can be read; null with none or several. */
   github: GitHubSource | null;
-  /** Why a source that is on isn't there. */
-  problems: Partial<Record<TrackerKind, string>>;
+  /** Why a source that is on isn't there, by `sourceId`. */
+  problems: Map<string, string>;
 }
+
+/** One of a folder's repositories on GitHub; `name` as `IssueId.repo`. */
+interface GitHubRepo {
+  name?: string;
+  repo: RepoRef;
+}
+
+const gitHubSyncs = (project: Project) =>
+  [...project.syncs.values()].filter((sync) => sync.tracker.kind === "github");
 
 export class Trackers {
   private readonly settings: LayoutStore;
@@ -326,6 +352,8 @@ export class Trackers {
   private readonly current = new Map<string, Project>();
   /** The projects whose window is open: only these are read again and again. */
   private readonly open = new Set<string>();
+  /** How to call off the next look for repositories cloned into an open folder. */
+  private readonly looks = new Map<string, () => void>();
   /** Each project's Live list: kept while the app runs, not on disk. */
   private readonly moves = new Map<string, IssueMove[]>();
   private linking: Promise<unknown> = Promise.resolve();
@@ -346,12 +374,16 @@ export class Trackers {
   async watch(path: string): Promise<void> {
     this.open.add(path);
     const { syncs } = await this.project(path);
-    if (this.open.has(path)) for (const sync of syncs.values()) sync.start();
+    if (!this.open.has(path)) return;
+    for (const sync of syncs.values()) sync.start();
+    this.lookLater(path);
   }
 
   /** Its window closed. */
   async unwatch(path: string): Promise<void> {
     this.open.delete(path);
+    this.looks.get(path)?.();
+    this.looks.delete(path);
     const { syncs } = await this.project(path);
     if (!this.open.has(path)) for (const sync of syncs.values()) sync.stop();
   }
@@ -381,19 +413,18 @@ export class Trackers {
         column: columnOf(settings, issue.source, issue.status),
       })),
       links: parseLinks(await this.links.load(path)),
-      problem: Object.values(problems).join(" ") || null,
+      // Said once, when every repository's is the same: no sign-in.
+      problem: [...new Set(problems.values())].join(" ") || null,
       columns: settings.columns,
       moves: this.moves.get(path) ?? [],
     };
   }
 
   async refresh(path: string): Promise<void> {
-    const { settings, syncs: before } = await this.project(path);
-    // A sign-in, a Linear key or an `origin` remote made since is found.
-    const missing = (["github", "linear"] as const).some(
-      (kind) => settings[kind].on && !before.has(kind),
-    );
-    if (missing) await this.rebuild(path);
+    const { settings, syncs: before, problems } = await this.project(path);
+    // A sign-in, a Linear key, an `origin` remote or a repository made since is found.
+    const missing = problems.size > 0 || (settings.linear.on && !before.has("linear"));
+    if (missing || (await this.reposChanged(path))) await this.rebuild(path);
     const { syncs } = await this.project(path);
     await Promise.all([...syncs.values()].map((sync) => sync.refresh()));
   }
@@ -437,9 +468,15 @@ export class Trackers {
 
   /** The Project fields GitHub's status can come from. */
   async projectFields(path: string): Promise<ProjectField[]> {
-    const { github, problems } = await this.project(path);
+    const project = await this.project(path);
+    const { github, problems } = project;
     if (github === null) {
-      throw new Error(problems.github ?? "GitHub's issues are off, or not this project's.");
+      throw new Error(
+        gitHubSyncs(project).length > 1
+          ? "This folder has several GitHub repositories: their issues are open or closed."
+          : ([...problems].find(([id]) => id.startsWith("github"))?.[1] ??
+            "GitHub's issues are off, or not this project's."),
+      );
     }
     return github.projectFields();
   }
@@ -449,8 +486,9 @@ export class Trackers {
     source: TrackerKind,
     key: string,
     status: string,
+    repo?: string,
   ): Promise<ChangeOutcome> {
-    return this.change(path, source, key, status, { by: "you", agent: null });
+    return this.change(path, { source, key, repo }, status, { by: "you", agent: null });
   }
 
   /** You moved the card to the column: its issue takes the status placed there. */
@@ -459,10 +497,11 @@ export class Trackers {
     source: TrackerKind,
     key: string,
     column: string,
+    repo?: string,
   ): Promise<ChangeOutcome> {
     const { settings } = await this.project(path);
     if (!settings.columns.includes(column)) throw new Error(`There's no column ${column}.`);
-    const sync = await this.sync(path, source);
+    const sync = await this.sync(path, source, repo);
     const current = sync.list().find((each) => each.key === key)?.status ?? null;
     if (columnOf(settings, source, current) === column) return "saved";
     const status = statusFor(settings, source, column, sync.state().statuses);
@@ -471,35 +510,60 @@ export class Trackers {
         `No status of ${NAMES[source]} is in ${column}: place one there in Columns and statuses.`,
       );
     }
-    return this.setStatus(path, source, key, status);
+    return this.setStatus(path, source, key, status, repo);
   }
 
-  async create(path: string, source: TrackerKind, issue: NewTrackedIssue): Promise<TrackedIssue> {
-    return (await this.sync(path, source)).create(issue);
+  async create(
+    path: string,
+    source: TrackerKind,
+    issue: NewTrackedIssue,
+    repo?: string,
+  ): Promise<TrackedIssue> {
+    return (await this.sync(path, source, repo)).create(issue);
   }
 
-  async get(path: string, source: TrackerKind, key: string): Promise<TrackedIssue> {
-    return (await this.sync(path, source)).tracker.get(key);
+  async get(
+    path: string,
+    source: TrackerKind,
+    key: string,
+    repo?: string,
+  ): Promise<TrackedIssue> {
+    return (await this.sync(path, source, repo)).tracker.get(key);
   }
 
-  async comments(path: string, source: TrackerKind, key: string): Promise<Comment[]> {
-    return (await this.sync(path, source)).tracker.comments(key);
+  async comments(
+    path: string,
+    source: TrackerKind,
+    key: string,
+    repo?: string,
+  ): Promise<Comment[]> {
+    return (await this.sync(path, source, repo)).tracker.comments(key);
   }
 
-  async comment(path: string, source: TrackerKind, key: string, body: string): Promise<Comment> {
-    return (await this.sync(path, source)).tracker.comment(key, body);
+  async comment(
+    path: string,
+    source: TrackerKind,
+    key: string,
+    body: string,
+    repo?: string,
+  ): Promise<Comment> {
+    return (await this.sync(path, source, repo)).tracker.comment(key, body);
   }
 
-  async subIssues(path: string, source: TrackerKind, key: string): Promise<TrackedIssue[]> {
-    return (await this.sync(path, source)).tracker.subIssues(key);
+  async subIssues(
+    path: string,
+    source: TrackerKind,
+    key: string,
+    repo?: string,
+  ): Promise<TrackedIssue[]> {
+    return (await this.sync(path, source, repo)).tracker.subIssues(key);
   }
 
   /** The chat works on the issue. */
   link(path: string, link: IssueLink): Promise<void> {
     const change = async () => {
       const links = parseLinks(await this.links.load(path));
-      const same = (each: IssueLink) =>
-        each.source === link.source && each.key === link.key && each.chat === link.chat;
+      const same = (each: IssueLink) => sameIssue(each, link) && each.chat === link.chat;
       await this.links.save(path, [...links.filter((each) => !same(each)), link]);
       this.deps.changed(path);
     };
@@ -517,19 +581,22 @@ export class Trackers {
     status: string,
   ): Promise<{ issue: string; status: string; note?: string }> {
     const { settings } = await this.project(path);
-    const { source, key } =
-      issue === null ? await this.linked(path, chat) : named(issue, settings.linear.team);
-    const sync = await this.sync(path, source);
+    const id =
+      issue === null
+        ? await this.linked(path, chat)
+        : await this.inOneRepo(path, chat, named(issue, settings.linear.team));
+    const { source, key } = id;
+    const sync = await this.sync(path, source, id.repo);
     if (!settings[source].agentsWrite) {
       throw new Error(
         `the owner hasn't allowed agents to change statuses in ${NAMES[source]}; leave it to them`,
       );
     }
-    const outcome = await this.change(path, source, key, status, {
+    const outcome = await this.change(path, id, status, {
       by: "agent",
       agent: chat[0] ?? null,
     });
-    const label = labelOf({ source, key });
+    const label = labelOf(id);
     if (outcome === "waiting") {
       const note = `${NAMES[source]} can't be reached now; the change goes out when it can`;
       return { issue: label, status, note };
@@ -543,13 +610,13 @@ export class Trackers {
   /** Sets the status, and puts the move on the Live list unless the source's own change won. */
   private async change(
     path: string,
-    source: TrackerKind,
-    key: string,
+    id: IssueId,
     status: string,
     who: Pick<IssueMove, "by" | "agent">,
   ): Promise<ChangeOutcome> {
     const project = await this.project(path);
-    const sync = await this.sync(path, source);
+    const { source, key } = id;
+    const sync = await this.sync(path, source, id.repo);
     const find = () => sync.list().find((each) => each.key === key);
     const before = find()?.status ?? null;
     const outcome = await sync.setStatus(key, status);
@@ -557,8 +624,7 @@ export class Trackers {
     if (outcome === "overtaken" || after === undefined || after.status === before) return outcome;
     const { settings } = project;
     const move: IssueMove = {
-      source,
-      key,
+      ...idOf({ source, key, repo: sync.repo }),
       title: after.title,
       from: columnOf(settings, source, before),
       to: columnOf(settings, source, after.status),
@@ -581,15 +647,43 @@ export class Trackers {
     );
   }
 
-  private async sync(path: string, source: TrackerKind): Promise<IssueSync> {
-    const { syncs, problems } = await this.project(path);
-    const sync = syncs.get(source);
-    if (!sync) {
-      throw new Error(
-        problems[source] ?? `${NAMES[source]} isn't a source of this project's issues`,
-      );
+  /** The issue an agent named, with its repository. A bare number in a folder with several is the
+   *  one its chat works on, or else refused: the same number may be an issue in each. */
+  private async inOneRepo(path: string, chat: string[], id: IssueId): Promise<IssueId> {
+    const repos = gitHubSyncs(await this.project(path)).flatMap((sync) => sync.repo ?? []);
+    if (id.source !== "github" || id.repo !== undefined || repos.length < 2) return id;
+    const linked = parseLinks(await this.links.load(path)).filter(
+      (link) => chat.includes(link.chat) && link.source === "github" && link.key === id.key,
+    );
+    const theirs = [...new Set(linked.flatMap((link) => link.repo ?? []))];
+    if (theirs.length === 1) return { ...id, repo: theirs[0] };
+    throw new Error(
+      `#${id.key} may be an issue of ${repos.join(" or ")}; name its repository, as in ` +
+        `${repos[0]}#${id.key}`,
+    );
+  }
+
+  private async sync(path: string, source: TrackerKind, repo?: string): Promise<IssueSync> {
+    const project = await this.project(path);
+    const { syncs, problems } = project;
+    const id = sourceId({ source, repo });
+    const sync = syncs.get(id);
+    if (sync) return sync;
+    if (source === "github") {
+      const all = gitHubSyncs(project);
+      // Unnamed, it is the only one.
+      if (repo === undefined && all.length === 1) return all[0];
+      const names = all.flatMap((each) => each.repo ?? []).join(", ");
+      if (names !== "" && !problems.has(id)) {
+        throw new Error(
+          repo === undefined
+            ? `say which repository's: ${names}`
+            : `${repo} isn't a repository of this folder with GitHub issues; it has ${names}`,
+        );
+      }
     }
-    return sync;
+    const why = problems.get(id) ?? [...problems].find(([each]) => each.startsWith(`${source}:`))?.[1];
+    throw new Error(why ?? `${NAMES[source]} isn't a source of this project's issues`);
   }
 
   private inOrder<T>(work: () => Promise<T>): Promise<T> {
@@ -600,10 +694,11 @@ export class Trackers {
 
   /** Places a source's statuses the first time it is read with none placed for its scope. Later
    *  ones stay Unmapped until the user places them. */
-  private seed(path: string, project: Project, kind: TrackerKind): void {
+  private seed(path: string, project: Project, sync: IssueSync): void {
+    const { kind } = sync.tracker;
     if (kind === "local" || this.current.get(path) !== project) return;
     const scope = scopeOf(kind, project.settings);
-    const statuses = project.syncs.get(kind)?.state().statuses ?? [];
+    const statuses = sync.state().statuses;
     if (statuses.length === 0 || Object.hasOwn(project.settings.statusColumns, scope)) return;
     const placed = placeByName(statuses, project.settings.columns);
     project.settings.statusColumns = { ...project.settings.statusColumns, [scope]: placed };
@@ -634,14 +729,62 @@ export class Trackers {
     return project;
   }
 
+  /** The folder's repositories on GitHub. One in the folder itself, or above it, has no name.
+   *  Two of the same `origin`, such as a worktree beside its repository, are one source. */
+  private async gitHubRepos(path: string): Promise<GitHubRepo[]> {
+    const found = await findRepos(path);
+    const places: { name?: string; path: string }[] =
+      found.length === 0 || found[0].path === path ? [{ path }] : found;
+    const remotes = await Promise.all(
+      places.map(async (place) => ({
+        place,
+        remote: await originOf(this.deps.run, place.path, "issues"),
+      })),
+    );
+    const repos = new Map<string, GitHubRepo>();
+    for (const { place, remote } of remotes) {
+      // No remote, or another host: it has no GitHub issues, which is no problem.
+      if (typeof remote === "string" || remote.kind !== "github") continue;
+      const id = `${remote.repo.owner}/${remote.repo.name}`.toLowerCase();
+      if (!repos.has(id)) repos.set(id, { ...(place.name && { name: place.name }), repo: remote.repo });
+    }
+    return [...repos.values()];
+  }
+
+  /** A repository on GitHub came to the folder, or left it, since its trackers were made. */
+  private async reposChanged(path: string): Promise<boolean> {
+    const project = await this.project(path);
+    if (!project.settings.github.on) return false;
+    const now = (await this.gitHubRepos(path)).map(({ name }) =>
+      sourceId({ source: "github", repo: name }),
+    );
+    const had = [...project.syncs.keys(), ...project.problems.keys()].filter(
+      (id) => id === "github" || id.startsWith("github:"),
+    );
+    return now.length !== had.length || now.some((id) => !had.includes(id));
+  }
+
+  /** Looks for repositories cloned in or removed as often as the issues are read. */
+  private lookLater(path: string): void {
+    this.looks.get(path)?.();
+    const look = async () => {
+      if (!this.open.has(path)) return;
+      const changed = await this.reposChanged(path).catch(() => false);
+      if (!this.open.has(path)) return;
+      if (changed) await this.rebuild(path); // which looks again later
+      else this.lookLater(path);
+    };
+    this.looks.set(path, this.deps.later(POLL_MS, () => void look().catch(() => {})));
+  }
+
   /** With the settings as they are now. */
   private async rebuild(path: string): Promise<void> {
     const before = await this.projects.get(path);
     // What waits goes along: its last save may still be on its way to the disk.
     const waiting: Record<string, PendingStatus[]> = {};
-    for (const [kind, sync] of before?.syncs ?? []) {
+    for (const [id, sync] of before?.syncs ?? []) {
       sync.stop();
-      waiting[kind] = sync.waiting();
+      waiting[id] = sync.waiting();
     }
     this.start(path, waiting);
     if (this.open.has(path)) await this.watch(path);
@@ -651,46 +794,49 @@ export class Trackers {
   private async build(path: string, carried: Record<string, PendingStatus[]>): Promise<Project> {
     const settings = await this.loadSettings(path);
     const waiting = { ...record(await this.pending.load(path)), ...carried };
-    const project: Project = { settings, syncs: new Map(), github: null, problems: {} };
+    const project: Project = { settings, syncs: new Map(), github: null, problems: new Map() };
     const kept: Record<string, unknown> = { ...waiting };
-    const add = (tracker: IssueTracker) => {
-      const { kind } = tracker;
+    const add = (tracker: IssueTracker, repo?: string) => {
+      const id = sourceId({ source: tracker.kind, repo });
       const deps: SyncDeps = {
         now: this.deps.now,
         later: this.deps.later,
         changed: () => {
-          this.seed(path, project, kind);
+          this.seed(path, project, sync);
           this.deps.changed(path);
         },
         keep: (pending) => {
           // One that was replaced, ending its last request: the new one holds the changes.
           if (this.current.get(path) !== project) return;
-          kept[kind] = pending;
+          kept[id] = pending;
           this.pending.save(path, kept).catch(() => {}); // it still waits here, until the app quits
         },
       };
-      project.syncs.set(kind, new IssueSync(tracker, deps, parsePending(waiting[kind])));
+      const sync = new IssueSync(tracker, deps, parsePending(waiting[id]), repo);
+      project.syncs.set(id, sync);
     };
     if (settings.github.on) {
-      const remote = await originOf(this.deps.run, path, "issues");
-      // No remote, or another host: the project has no GitHub issues, which is no problem.
-      if (typeof remote !== "string" && remote.kind === "github") {
+      const repos = await this.gitHubRepos(path);
+      const only = repos.length === 1;
+      for (const { name, repo } of repos) {
         try {
-          project.github = await this.deps.github(remote.repo, settings.github.status);
-          add(project.github);
+          // A Project's field is one repository's choice: with several, a status is open or closed.
+          const tracker = await this.deps.github(repo, only ? settings.github.status : null);
+          if (only) project.github = tracker;
+          add(tracker, name);
         } catch (error) {
-          project.problems.github = messageOf(error);
+          project.problems.set(sourceId({ source: "github", repo: name }), messageOf(error));
         }
       }
     }
     if (settings.linear.on) {
       if (settings.linear.team === null) {
-        project.problems.linear = "Choose the Linear team whose issues to show.";
+        project.problems.set("linear", "Choose the Linear team whose issues to show.");
       } else {
         try {
           add(await this.deps.linear(settings.linear.team));
         } catch (error) {
-          project.problems.linear = messageOf(error);
+          project.problems.set("linear", messageOf(error));
         }
       }
     }
@@ -699,7 +845,7 @@ export class Trackers {
   }
 }
 
-function named(issue: string, team: string | null): { source: TrackerKind; key: string } {
+function named(issue: string, team: string | null): IssueId {
   const found = parseKey(issue, team);
   if (found === null) throw new Error(`${issue} isn't an issue's key: ${KEYS_HINT}`);
   return found;

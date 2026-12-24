@@ -10,11 +10,10 @@ import type { ListedIssue } from "../../main/trackers";
 import { issueLabel } from "../../main/issueRules";
 import { chatsPath, chatsChanged, problem } from "../chats/api";
 import { Button } from "../design/Button";
+import { issueId } from "../issues/issues";
 import { withIssue } from "../issues/task";
 import { useReveal } from "../layout/reveal";
 import { selectAgent } from "../session/selection";
-
-const keyOf = (issue: ListedIssue) => `${issue.source}:${issue.key}`;
 
 /** `unsaved`: why the workflow can't be tried as it stands, else null. */
 export function TryOnIssue({
@@ -62,7 +61,7 @@ export function TryOnIssue({
 
   useEffect(() => setStarted(null), [workflow, project]);
 
-  const issue = issues?.find((each) => keyOf(each) === picked) ?? null;
+  const issue = issues?.find((each) => issueId(each) === picked) ?? null;
 
   async function start() {
     if (issue === null || unsaved !== null) return;
@@ -107,8 +106,8 @@ export function TryOnIssue({
             >
               <option value="">{issues === null ? "Reading the issues…" : "Choose an issue"}</option>
               {(issues ?? []).map((each) => (
-                <option key={keyOf(each)} value={keyOf(each)}>
-                  {issueLabel(each.key)} {each.title}
+                <option key={issueId(each)} value={issueId(each)}>
+                  {issueLabel(each.key, each.repo)} {each.title}
                 </option>
               ))}
             </select>

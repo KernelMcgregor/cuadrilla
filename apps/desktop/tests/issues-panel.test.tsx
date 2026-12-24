@@ -235,3 +235,42 @@ describe("IssuesPanel", () => {
     expect(screen.queryByRole("button", { name: "Connect Linear…" })).toBeNull();
   });
 });
+
+describe("the Issues view of a folder with several repositories", () => {
+  it("names each issue's repository, with a tick and an error for each", async () => {
+    tracked = {
+      ...tracked,
+      sources: [
+        { ...source("github"), repo: "backend" },
+        { ...source("github", "frontend can't be reached."), repo: "frontend" },
+        source("local"),
+      ],
+      issues: [
+        issue("12", { repo: "frontend", title: "Dark theme" }),
+        issue("12", { repo: "backend", title: "Rate limit" }),
+      ],
+      links: [],
+    };
+    const moveTo = vi.fn(async () => "saved");
+    Object.assign(window.openfleet.issues, { moveTo });
+    render(
+      <RevealContext.Provider value={reveal}>
+        <IssuesPanel onStartChat={startChat} />
+      </RevealContext.Provider>,
+    );
+    const list = await screen.findByRole("list", { name: "Issues" });
+    expect(within(list).getByText(/^frontend #12/)).toBeTruthy();
+    const sources = within(screen.getByRole("list", { name: "Sources" }));
+    expect(sources.getAllByRole("listitem").map((item) => item.textContent?.trim())).toEqual([
+      "GitHub · backend1",
+      "GitHub · frontend1frontend can't be reached.",
+      "Local0",
+    ]);
+    await userEvent.click(sources.getByLabelText(/backend/));
+    expect(within(list).queryByText("Rate limit")).toBeNull();
+    await userEvent.click(within(list).getByText("Dark theme"));
+    expect(screen.getByRole("region", { name: "frontend #12 Dark theme" })).toBeTruthy();
+    await userEvent.selectOptions(screen.getByLabelText("Column"), "Done");
+    expect(moveTo).toHaveBeenCalledWith("github", "12", "Done", "frontend");
+  });
+});

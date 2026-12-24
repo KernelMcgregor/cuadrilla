@@ -798,8 +798,8 @@ def delete_board_item(item_id: int) -> dict[str, Any]:
 
 @server.tool(structured_output=False)
 def set_issue_status(status: str, issue: str = "") -> dict[str, Any]:
-    """Move an issue on the owner's board as your work moves. `issue`: 12, ENG-12 or T-12;
-    default: this chat's. An unknown status is refused with the list."""
+    """Move an issue on the owner's board as your work moves. `issue`: 12, web#12 (its repo), ENG-12
+    or T-12; default: this chat's. An unknown status is refused with the list."""
     orch = _orch()
     caller = Caller.from_env(orch).id
     if caller and orch.in_trial(caller):

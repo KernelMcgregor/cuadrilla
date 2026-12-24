@@ -277,7 +277,33 @@ describe("NewChat", () => {
     expect(message).toContain(
       'source="issue #12">\nTeam logos in the score row\n\nThe body of 12\n',
     );
-    await waitFor(() => expect(link).toHaveBeenCalledWith("github", "12", "fix-login-3f2a"));
+    await waitFor(() => expect(link).toHaveBeenCalledWith("github", "12", "fix-login-3f2a", undefined));
+  });
+
+  it("tells the same number of two repositories apart", async () => {
+    tracked.issues = [
+      issue("12", { repo: "frontend", title: "Dark theme" }),
+      issue("12", { repo: "backend", title: "Rate limit" }),
+      issue("9", { repo: "backend", title: "Has a chat" }),
+    ];
+    tracked.links = [
+      { source: "github", key: "9", repo: "backend", url: null, chat: "lead-1a2b" },
+      { source: "github", key: "12", repo: "other", url: null, chat: "lead-1a2b" },
+    ];
+    const { user } = setup();
+    const cards = within(await screen.findByRole("region", { name: "Start from an issue" }));
+    expect(cards.getAllByRole("button")).toHaveLength(2);
+    const back = cards.getByRole("button", { name: /^backend #12/ });
+    await user.click(back);
+    expect(back.getAttribute("aria-pressed")).toBe("true");
+    const front = cards.getByRole("button", { name: /^frontend #12/ });
+    expect(front.getAttribute("aria-pressed")).toBe("false");
+    await user.click(send());
+    await waitFor(() =>
+      expect(link).toHaveBeenCalledWith("github", "12", "fix-login-3f2a", "backend"),
+    );
+    const message = (posted()[0][2] as { message: string }).message;
+    expect(message.split("\n")[0]).toBe("Work on issue backend #12.");
   });
 
   it("lets an issue go again", async () => {

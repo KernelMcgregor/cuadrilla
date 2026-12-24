@@ -16,6 +16,8 @@ import {
   TrackerUnreachableError,
 } from "@openfleet/forge";
 
+import { issueLabel } from "./issueRules";
+
 export const POLL_MS = 120_000;
 /** Below this share of the rate limit, the tracker is read less often; below the next, not at
  *  all until the limit is full again. What is left is for the changes made here. */
@@ -39,12 +41,16 @@ export interface PendingStatus {
 
 export interface SyncedIssue extends TrackedIssue {
   source: TrackerKind;
+  /** Its repository's directory, in a folder that holds repositories (ADR 0019). */
+  repo?: string;
   /** Its status was changed here and isn't in the tracker yet. */
   pending: boolean;
 }
 
 export interface SourceState {
   source: TrackerKind;
+  /** The repository whose issues they are, as in `SyncedIssue`. */
+  repo?: string;
   statuses: string[];
   /** Who is signed in to it, as its issues' assignees name them; null when unknown, or it has
    *  no users. */
@@ -97,6 +103,7 @@ export class IssueSync {
     readonly tracker: IssueTracker,
     private readonly deps: SyncDeps,
     waiting: PendingStatus[] = [],
+    readonly repo?: string,
   ) {
     for (const change of waiting) this.pending.set(change.key, { ...change, waited: true });
   }
@@ -117,6 +124,7 @@ export class IssueSync {
   state(): SourceState {
     return {
       source: this.tracker.kind,
+      ...this.named(),
       statuses: this.statuses,
       me: this.me,
       syncedAt: this.syncedAt,
@@ -134,10 +142,15 @@ export class IssueSync {
       return {
         ...issue,
         source: this.tracker.kind,
+        ...this.named(),
         status: change ? change.status : issue.status,
         pending: change !== undefined,
       };
     });
+  }
+
+  private named(): { repo?: string } {
+    return this.repo === undefined ? {} : { repo: this.repo };
   }
 
   /** The changes the tracker doesn't have yet. */
@@ -239,7 +252,7 @@ export class IssueSync {
           this.settle(change, current);
           const kept = current.status ?? "no status";
           this.notice(
-            `${change.key} was moved to ${change.status} here while its source couldn't be reached,` +
+            `${this.repo === undefined ? change.key : issueLabel(change.key, this.repo)} was moved to ${change.status} here while its source couldn't be reached,` +
               ` and changed there too: it stays at ${kept}.`,
           );
           return "overtaken";

@@ -267,7 +267,7 @@ describe("Board", () => {
     await act(async () => {
       fireEvent.drop(screen.getByRole("region", { name: "In progress" }), { dataTransfer });
     });
-    expect(moveTo).toHaveBeenCalledWith("github", "12", "In progress");
+    expect(moveTo).toHaveBeenCalledWith("github", "12", "In progress", undefined);
   });
 
   it("says why a card can't go to a column", async () => {
@@ -410,7 +410,7 @@ describe("the Issues view as a board", () => {
     await board();
     await userEvent.click(screen.getByRole("button", { name: /#12.*Login fails/ }));
     await userEvent.selectOptions(screen.getByLabelText("Column"), "Done");
-    expect(moveTo).toHaveBeenCalledWith("github", "12", "Done");
+    expect(moveTo).toHaveBeenCalledWith("github", "12", "Done", undefined);
   });
 
   it("renames, adds and orders columns and places statuses in Columns and statuses", async () => {
@@ -448,5 +448,22 @@ describe("the Issues view as a board", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(within(dialog).getByRole("alert").textContent).toBe("Every column needs a name.");
     expect(saveSettings).not.toHaveBeenCalled();
+  });
+
+  it("places the statuses of a folder's GitHub repositories once for them all", async () => {
+    const [github] = tracked.sources;
+    tracked = {
+      ...tracked,
+      sources: [
+        { ...github, repo: "backend" },
+        { ...github, repo: "frontend", unmapped: ["Blocked"] },
+      ],
+    };
+    await board();
+    await userEvent.click(screen.getByRole("button", { name: "Columns and statuses…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Columns and statuses" });
+    await within(dialog).findByLabelText("Column of Open");
+    expect(within(dialog).getAllByRole("region", { name: "GitHub statuses" })).toHaveLength(1);
+    expect(within(dialog).getAllByLabelText(/^Column of /)).toHaveLength(4);
   });
 });
