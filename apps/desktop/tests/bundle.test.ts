@@ -4,7 +4,17 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { bundleLayout, digest, type RunSpec, setupService, uvEnv } from "../src/main/bundle";
+import {
+  ABOUT_CREDITS,
+  bundleLayout,
+  digest,
+  forgeBinDir,
+  type RunSpec,
+  setupService,
+  uvEnv,
+} from "../src/main/bundle";
+// @ts-expect-error: a plain .mjs script, without types
+import { FORGE_CLIS, forgeCliUrl, verifyForgeCli } from "../scripts/fetch-forge-clis.mjs";
 // @ts-expect-error: a plain .mjs script, without types
 import { UV_SHA256, UV_VERSION, uvUrl, verify } from "../scripts/fetch-uv.mjs";
 
@@ -174,5 +184,44 @@ describe("the bundled uv", () => {
     expect(() => verify("arm64", Buffer.from("not uv"))).toThrow(
       `SHA-256 ${createHash("sha256").update("not uv").digest("hex")}, expected ${UV_SHA256.arm64}`,
     );
+  });
+});
+
+describe("the bundled gh and glab", () => {
+  it("are pinned releases for each architecture, checked against their digests", () => {
+    const { gh, glab } = FORGE_CLIS;
+    expect(forgeCliUrl("gh", "arm64")).toBe(
+      `https://github.com/cli/cli/releases/download/v${gh.version}/gh_${gh.version}_macOS_arm64.zip`,
+    );
+    expect(forgeCliUrl("gh", "x64")).toContain("_macOS_amd64.zip");
+    expect(forgeCliUrl("glab", "arm64")).toBe(
+      `https://gitlab.com/gitlab-org/cli/-/releases/v${glab.version}/downloads/glab_${glab.version}_darwin_arm64.tar.gz`,
+    );
+    expect(forgeCliUrl("glab", "x64")).toContain("_darwin_amd64.tar.gz");
+    expect(() => forgeCliUrl("gh", "ia32")).toThrow("no gh for the architecture ia32");
+    for (const cli of [gh, glab]) {
+      expect(cli.version).toMatch(/^\d+\.\d+\.\d+$/);
+      expect(Object.keys(cli.sha256).sort()).toEqual(["arm64", "x64"]);
+      for (const sha of Object.values(cli.sha256)) expect(sha).toMatch(/^[0-9a-f]{64}$/);
+    }
+  });
+
+  it("refuses an archive whose digest is not the pinned one", () => {
+    expect(() => verifyForgeCli("glab", "x64", Buffer.from("not glab"))).toThrow(
+      `SHA-256 ${createHash("sha256").update("not glab").digest("hex")}, expected ${FORGE_CLIS.glab.sha256.x64}`,
+    );
+  });
+
+  it("go into Resources/forge, a folder apart from uv's", () => {
+    const config = readFileSync(join(__dirname, "../electron-builder.yml"), "utf8");
+    expect(config).toMatch(/from: build\/forge\n\s+to: forge\n/);
+    expect(forgeBinDir(RESOURCES)).toBe(`${RESOURCES}/forge/bin`);
+  });
+
+  it("are named, with their licence, in the About panel", () => {
+    expect(ABOUT_CREDITS).toContain("GitHub CLI (gh)");
+    expect(ABOUT_CREDITS).toContain("GitLab CLI (glab)");
+    expect(ABOUT_CREDITS).toContain("MIT License");
+    expect(ABOUT_CREDITS).toContain("Resources/forge/licenses");
   });
 });

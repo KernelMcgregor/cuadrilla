@@ -1,6 +1,7 @@
 # cuadrilla.app and its .dmg (`pnpm package`, apps/desktop/README.md#packaging). Unsigned until
 # #68: the first open is right-click > Open. The bundle carries the agentd service's source and
-# a pinned uv (scripts/fetch-uv.mjs); src/main/bundle.ts sets the service up on launch.
+# a pinned uv (scripts/fetch-uv.mjs); src/main/bundle.ts sets the service up on launch. It
+# also carries gh and glab (scripts/fetch-forge-clis.mjs), which a user's own install overrides.
 appId: io.github.kernelmcgregor.cuadrilla
 productName: cuadrilla
 copyright: Copyright (c) the cuadrilla contributors
@@ -31,6 +32,12 @@ extraResources:
     to: agentd/LICENSE
   - from: build/uv/uv
     to: bin/uv
+  # gh and glab with their licences (scripts/fetch-forge-clis.mjs), for a Mac without them.
+  - from: build/forge
+    to: forge
+    filter:
+      - bin/**
+      - licenses/**
 mac:
   category: public.app-category.developer-tools
   target:

@@ -10,7 +10,7 @@
     "lint": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "test:e2e": "electron-vite build && playwright test",
-    "package": "node scripts/fetch-uv.mjs && electron-vite build && electron-builder --mac --config electron-builder.yml"
+    "package": "node scripts/fetch-uv.mjs && node scripts/fetch-forge-clis.mjs && electron-vite build && electron-builder --mac --config electron-builder.yml"
   },
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "^5.3.1",

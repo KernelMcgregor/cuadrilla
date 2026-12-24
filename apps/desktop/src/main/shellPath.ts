@@ -43,15 +43,22 @@ export async function loginShellPath(
   }
 }
 
-/** The shell's folders, then the app's own PATH, then EXTRA_DIRS, each once. */
-export function mergedPath(shellDirs: string[], current: string, platform: string): string {
+/** The shell's folders, then the app's own PATH, then EXTRA_DIRS, then the app's bundled
+ *  programs (`bundled`), each once: a program the user installed wins over the bundled one. */
+export function mergedPath(
+  shellDirs: string[],
+  current: string,
+  platform: string,
+  bundled: string[] = [],
+): string {
   if (platform === "win32") return current;
   const own = current.split(":").filter((dir) => dir !== "");
-  return [...new Set([...shellDirs, ...own, ...EXTRA_DIRS])].join(":");
+  return [...new Set([...shellDirs, ...own, ...EXTRA_DIRS, ...bundled])].join(":");
 }
 
-/** Sets process.env.PATH so that what the app starts finds the user's programs. */
-export async function useLoginShellPath(): Promise<void> {
+/** Sets process.env.PATH so that what the app starts finds the user's programs, and else the
+ *  ones in `bundled`. */
+export async function useLoginShellPath(bundled: string[] = []): Promise<void> {
   const dirs = await loginShellPath(process.env, process.platform);
-  process.env.PATH = mergedPath(dirs, process.env.PATH ?? "", process.platform);
+  process.env.PATH = mergedPath(dirs, process.env.PATH ?? "", process.platform, bundled);
 }
