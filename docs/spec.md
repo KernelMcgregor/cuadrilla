@@ -33,7 +33,8 @@ version of the product. The detailed plan is the
    GitHub first, GitLab next.
 9. **A terminal for every agent**, opened in its worktree, with a take-over mode.
 10. **A built-in browser preview**, which agents can drive, and select-an-element-to-chat: what
-    you want changed is asked beside the element and goes to the agent that owns its file.
+    you want changed is asked beside the element and goes to the agent that owns its file
+    ([ADR 0021](adr/0021-ask-beside-the-element.md)).
 11. **Dictation** in every chat and comment box.
 12. **Token spend you can see**, in a token ledger. Each task carries a cost estimate its lead
     records after sizing it; the ledger flags a task that spends past it
