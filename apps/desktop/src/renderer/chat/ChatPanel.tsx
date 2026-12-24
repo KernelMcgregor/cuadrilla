@@ -15,7 +15,7 @@ import { ChangesContext, totals } from "../changes/changes";
 import { openChange } from "../changes/selection";
 import { chatPath, problem as message, readChats, useChatChanges } from "../chats/api";
 import { ChatHeader } from "../chats/ChatHeader";
-import { leadName, type ListedChat } from "../chats/list";
+import type { ListedChat } from "../chats/list";
 import { runsOn } from "../chats/models";
 import { useBranchPulls } from "../chats/pulls";
 import { Announce, PAUSE_MS } from "../design/Announce";
@@ -28,7 +28,7 @@ import { onSelectAgent, selectAgent, selectedAgent } from "../session/selection"
 import type { AgentView, LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { MemberCard } from "../team/MemberCard";
-import { chatIdOf, members } from "../team/team";
+import { chatIdOf, looks, members, shownName } from "../team/team";
 import { asChatRun, type RunRow, type WorkflowRun } from "../workflows/runs";
 import { LineItem, LiveLine, PlanCard, type Who } from "./Lines";
 import { AgentPanel, Progress, StepsDone, type Changed, type Worker } from "./Progress";
@@ -287,14 +287,13 @@ function Conversation({
   const working = team.filter((id) => byId.get(id)?.status === "running");
 
   const names = new Map<string, string>([["user", "you"]]);
-  for (const agent of agents) names.set(agent.id, leadName(agent, chat.id));
-  for (const each of checklists) {
-    names.set(each.agent_id, leadName({ id: each.agent_id, name: each.name }, chat.id));
-  }
+  for (const agent of agents) names.set(agent.id, shownName(agent.name));
+  for (const each of checklists) names.set(each.agent_id, shownName(each.name));
   const workersOnly = team.filter((id) => id !== chat.id);
+  const colours = looks(members(chat.id, agents, checklists), chat.id);
   const who: Who = {
     name: (id) => names.get(id) ?? id,
-    seat: (id) => workersOnly.indexOf(id) + 1,
+    look: (id) => colours.get(id) ?? 0,
   };
 
   const entries = record?.entries ?? [];

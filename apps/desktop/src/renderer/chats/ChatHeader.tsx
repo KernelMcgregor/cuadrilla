@@ -8,9 +8,10 @@ import { agentsOf, PICKING } from "../chat/record";
 import { Button } from "../design/Button";
 import type { AgentView, LiveState } from "../tasks/state";
 import { AgentMarks, useAgentActions } from "../team/AgentActions";
+import { shownName } from "../team/team";
 import { useChatActions } from "./actions";
 import { problem } from "./api";
-import { leadName, teamOf, type ListedChat } from "./list";
+import { teamOf, type ListedChat } from "./list";
 import { runsOn } from "./models";
 
 export function ChatHeader({
@@ -31,7 +32,7 @@ export function ChatHeader({
   const stop = useStop(chat.id, team);
   const workers = Math.max(team.length, chat.agents ?? 1) - 1;
   const about = [
-    lead && leadName(lead, chat.id),
+    lead && shownName(lead.name),
     lead && runsOn(state, lead),
     chat.workflow === null && PICKING,
     chat.state === "in_review" || chat.state === "done"

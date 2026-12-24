@@ -33,7 +33,7 @@ export function Showing({
           aria-pressed={worker.id === shown}
           onClick={() => onShow(worker.id)}
         >
-          <Face who={who} id={worker.id} size="xs" />
+          <Face who={who} id={worker.id} size="line" />
           {who.name(worker.id)}
           <span className="where">{where(worker)}</span>
         </button>

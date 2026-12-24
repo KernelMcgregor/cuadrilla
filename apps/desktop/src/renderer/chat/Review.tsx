@@ -95,7 +95,7 @@ export function Finished({
   const agents = chat.agents ?? 1;
   return (
     <li className="line quiet finished">
-      <Face who={who} id={chat.id} size="xs" />
+      <Face who={who} id={chat.id} size="line" />
       <span className="body">
         {who.name(chat.id)} finished
         {agents > 1 && ` · ${agents} agents finished`}

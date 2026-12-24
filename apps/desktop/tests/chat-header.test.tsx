@@ -93,7 +93,7 @@ describe("ChatHeader", () => {
 describe("modelName", () => {
   it("uses the program's label, else reads the id", () => {
     const names = ["opus", "claude-opus-5-5", "claude-haiku-5-5-20261001", "gpt-5.2", "some/model:x"];
-    expect(names.map((name) => modelName(live([]), "claude", name))).toEqual([
+    expect(names.map((name) => modelName(live([]).providers[0], name))).toEqual([
       "Opus",
       "Opus 5.5",
       "Haiku 5.5",

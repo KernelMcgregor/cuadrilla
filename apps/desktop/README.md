@@ -515,29 +515,30 @@ sent.
 The Team tab (`src/renderer/team/`) shows when the open chat has more than one agent, with how
 many. It is that chat's team only; no screen shows the messages of every chat at once.
 
-- **Agents**, on the left, each under the one that started it: its model, its status, how full its
-  conversation is (or "compacted"), the files it owns and its checklist, folded once it has
-  finished. An agent shows as idle when its own turn ended well but its agents still work.
-  **Waiting on you** marks one with a question open for you, **Taken over** one you drive. A click
-  on a name opens that agent's own conversation in the Chat tab. Archived agents are listed too,
-  marked so.
+- **Agents**, on the left, a card each, under the one that started it: its square, in a colour the
+  Changes tab gives it too, its model (after its program, when that is not the lead's), how many of
+  its steps are done, and one line with what it is at and the files it owns. That is its open tool
+  use ("Editing Ticker.ts"), whom it waits for, its current step, or how it ended; **Waiting on you**
+  marks one with a question open for you, **Taken over** one you drive, **Archived** one you
+  archived. The model's tooltip says how full its conversation is. A click on a card opens that
+  agent's own conversation in the Chat tab.
 - **Messages**, on the right: every message between the chat's agents, oldest first
-  (`GET /api/teams/<lead>/messages`, [docs/usage.md](../../docs/usage.md)), and what you queued for
-  one. A message that fixes an interface others rely on is marked **contract**, one that wakes its
-  reader **blocking**, and one its reader has not had yet "not read yet". One taken back is not
-  shown.
-- **To** picks one agent for the composer, a worker at first. It works as in the Chat tab: Send
-  now, or Queue from its + menu. A message sent now starts a turn, so it is in that agent's conversation, not in this
-  list; the line above the composer opens it.
+  (`GET /api/teams/<lead>/messages`, [docs/usage.md](../../docs/usage.md)). The same words sent to
+  several agents show once. A message that fixes an interface others rely on is marked
+  **contract**, one that wakes its reader **blocking**, and one its reader has not had yet "not
+  read yet". One taken back is not shown.
+- **To** picks one agent for the box under them, at first a worker that is at work. Enter sends,
+  Shift+Enter starts a new line. The message starts a turn, so it is in that agent's
+  conversation, not in this list.
 
 The messages are read again when an agent's status changes and, while one works, every 2.5
 seconds.
 
 ### An agent's actions
 
-The `⋯` menu of an agent (`src/renderer/team/AgentActions.tsx`) is on its card in the Team tab, in
-the chat's header for a chat with one agent, and on the card of an agent
-[outside any chat](#the-chat-list). An archived agent has none.
+The `⋯` menu of an agent (`src/renderer/team/AgentActions.tsx`) shows on its card in the Team tab
+when the pointer or the focus is there. It is also in the chat's header for a chat with one agent,
+and on the card of an agent [outside any chat](#the-chat-list). An archived agent has none.
 
 - **Stop** its turn, or **Compact** its conversation.
 - **Archive** it. With unmerged work, you confirm first.
@@ -549,20 +550,21 @@ the chat's header for a chat with one agent, and on the card of an agent
 The Changes tab (`src/renderer/changes/`) shows what the open chat changed, committed or not,
 against its base branch. The tab says how many lines were added and removed.
 
-- **On the left**, the changed files by folder, with their lines added and removed. Added and
-  deleted files, submodules, and binary or large files are marked, and in a chat with workers,
-  the agent whose worktree the file is in. **By agent** lists each agent's files instead, every
-  worktree of the chat at once; **By commit** (with Git) lists them under the commits of the
-  branch that changed them (a file under each commit that touched it), then the files not
-  committed yet. A file picked there still shows its whole change against the base.
-- **On the right**, the diff of the file you pick, with the line numbers before and after.
-  **Show in Changes** on an edit card in the Chat tab picks its file.
+- **On the left**, the changed files by folder, with their lines added and removed. Deleted files,
+  submodules, and binary or large files are marked, and in a chat with workers, each file has the
+  square of its agent: the one whose worktree it is in or, where several share a worktree, the one
+  whose owned paths cover it (the worktree's own agent when none do). **By agent** lists each
+  agent's files instead, every worktree of the chat at once; **By commit** (with Git) lists them
+  under the commits of the branch that changed them (a file under each commit that touched it),
+  then the files not committed yet. A file picked there still shows its whole change against the
+  base.
+- **On the right**, the diff of the file you pick. Each line has one number: after the change, or
+  before it for a removed line. **Show in Changes** on an edit card in the Chat tab picks its file.
 - **Changes of** picks the agent, in a chat whose workers have a worktree each.
-- **Unified** and **Split** show the diff in one column, or the file before the change beside
-  it after, each removed line next to the line added in its place.
-- **Ask for a change** sends the agent whose worktree the file is in what you want changed in
-  it. A line's number opens a comment on that line, sent to the same agent with the lines of
-  the diff up to it. Both are ordinary messages (`POST /api/agents/<id>/messages`): an agent
+- **Split ▾** shows the diff in one column (**Unified**), or the file before the change beside it
+  after (**Split**), each removed line next to the line added in its place.
+- **Ask for a change** sends the file's agent what you want changed in it. A line's number
+  opens a comment on that line, sent to the same agent with the lines of the diff up to it. Both are ordinary messages (`POST /api/agents/<id>/messages`): an agent
   that is working reads them after its turn.
 - **Under the list**, how many files and commits the branch has, and whether it is pushed:
   "pushed", "2 not pushed" (commits its remote branch lacks) or "not pushed" (no remote branch).

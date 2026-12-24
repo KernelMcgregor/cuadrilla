@@ -83,10 +83,6 @@ export function teamOf(chatId: string, agents: readonly AgentView[]): AgentView[
   return agents.filter((agent) => ids.has(agent.id));
 }
 
-/** The lead's name in its chat: "Lead", unless it was given one of its own. */
-export const leadName = (agent: { id: string; name: string }, chatId: string): string =>
-  agent.id === chatId && agent.name === "lead" ? "Lead" : agent.name;
-
 /** The agents in none of the chats (every one of them, archived and snoozed too) that no other
  *  agent here started: the project's own lead, or an agent started on its own. */
 export function outsideChats(

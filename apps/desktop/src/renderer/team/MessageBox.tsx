@@ -1,0 +1,101 @@
+// The Team tab's composer: one box with the agent it goes to, the message and Send. Enter sends
+// it, as a turn of the agent's own, after any that runs; Shift+Enter starts a new line.
+
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+
+import { problem } from "../chats/api";
+import { IconButton } from "../design/Button";
+import { Menu } from "../design/Menu";
+import { useDraft } from "../layout/drafts";
+
+export interface Taker {
+  id: string;
+  name: string;
+}
+
+export function MessageBox({
+  to,
+  takers,
+  onTo,
+  onSent,
+}: {
+  to: Taker;
+  /** The agents that take a message. */
+  takers: readonly Taker[];
+  onTo(id: string): void;
+  onSent(): void;
+}) {
+  const [text, setText] = useDraft(`message:${to.id}`, "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => setError(null), [to.id]);
+
+  async function send() {
+    if (busy) return;
+    if (text.trim() === "") return box.current?.focus();
+    setBusy(true);
+    setError(null);
+    try {
+      const path = `/api/agents/${encodeURIComponent(to.id)}/messages`;
+      await window.openfleet.agentd.call("POST", path, { message: text.trim() });
+      setText("");
+      onSent();
+    } catch (failure) {
+      setError(problem(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    // Not the Enter that ends a word in an input method.
+    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    void send();
+  }
+
+  return (
+    <div className="message-box">
+      {error !== null && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      <form
+        aria-label="Message one agent"
+        onSubmit={(event: FormEvent) => {
+          event.preventDefault();
+          void send();
+        }}
+      >
+        <Menu
+          label="Send to"
+          text={
+            <>
+              To: {to.name} <span className="opens" aria-hidden>▾</span>
+            </>
+          }
+          items={takers.map((each) => [each.name, () => onTo(each.id), each.id === to.id])}
+        />
+        <textarea
+          ref={box}
+          aria-label={`Message to ${to.name}`}
+          placeholder="Message one agent directly…"
+          rows={1}
+          value={text}
+          readOnly={busy}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={onKeyDown}
+        />
+        <IconButton
+          icon="send"
+          label={`Send to ${to.name}`}
+          variant="primary"
+          type="submit"
+          disabled={busy}
+        />
+      </form>
+    </div>
+  );
+}

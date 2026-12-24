@@ -84,22 +84,22 @@ export function withFolderSetup(
 export const programLabel = (provider: ProviderView | undefined, name: string) =>
   provider?.label ?? name;
 
+/** A model's name for a small space: its label, or for one named only by its id ("opus",
+ *  "claude-opus-5-5", "gpt-5.2") that id as people write it ("Opus", "Opus 5.5", "GPT-5.2"). */
+export function modelName(provider: ProviderView | undefined, value: string): string {
+  const label = modelLabel(provider, value);
+  if (label !== label.toLowerCase() || /[\s/]/.test(label)) return label;
+  if (label.startsWith("gpt-")) return `GPT-${label.slice(4)}`;
+  const claude = /^(?:claude-)?([a-z]+)(?:-(\d+)(?:-(\d{1,2}))?)?(?:-\d{8})?$/.exec(label);
+  if (claude === null) return label;
+  const [, family, major, minor] = claude;
+  const version = [major, minor].filter(Boolean).join(".");
+  return `${family[0].toUpperCase()}${family.slice(1)}${version && ` ${version}`}`;
+}
+
 /** A model's label, or its value for one the program does not list (yet). */
 export function modelLabel(provider: ProviderView | undefined, value: string): string {
   return provider?.models.find((model) => model.value === value)?.label ?? value;
-}
-
-/** A model's name as people say it. One the program does not list is read from its id:
- *  `claude-opus-5-5` is Opus 5.5, `gpt-5.2` GPT-5.2. */
-export function modelName(state: LiveState | null, program: string, value: string): string {
-  const provider = state?.providers.find((each) => each.name === program);
-  const label = modelLabel(provider, value);
-  if (label !== value) return label;
-  const id = value.replace(/^claude-/, "").replace(/-\d{8}$/, "");
-  if (/^gpt/i.test(id)) return id.replace(/^gpt/i, "GPT");
-  const [name, ...version] = id.split("-");
-  if (!/^[a-z]+$/.test(name) || !version.every((part) => /^\d+$/.test(part))) return value;
-  return [name.charAt(0).toUpperCase() + name.slice(1), version.join(".")].filter(Boolean).join(" ");
 }
 
 /** What an agent runs on: "Claude Code · Opus 5.5"; only the model for one on the same
@@ -108,7 +108,7 @@ export function runsOn(state: LiveState | null, agent: AgentView, beside?: Agent
   const provider = state?.providers.find((each) => each.name === agent.provider);
   return [
     agent.provider === beside?.provider ? "" : programLabel(provider, agent.provider),
-    agent.model === null ? "" : modelName(state, agent.provider, agent.model),
+    agent.model === null ? "" : modelName(provider, agent.model),
   ]
     .filter(Boolean)
     .join(" · ");

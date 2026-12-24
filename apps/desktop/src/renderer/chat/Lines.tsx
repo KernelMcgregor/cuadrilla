@@ -27,12 +27,12 @@ import { clock } from "./words";
 /** The chat's agents, as its lines show them. */
 export interface Who {
   name(id: string): string;
-  /** Its place in the team, which gives its colour. */
-  seat(id: string): number;
+  /** Its colour (team.ts, `looks`). */
+  look(id: string): number;
 }
 
-export function Face({ who, id, size }: { who: Who; id: string; size: "xs" | "sm" | "md" | "lg" }) {
-  return <Avatar name={who.name(id)} seat={who.seat(id)} size={size} />;
+export function Face({ who, id, size }: { who: Who; id: string; size: "line" | "head" | "md" | "lg" }) {
+  return <Avatar name={who.name(id)} look={who.look(id)} size={size} />;
 }
 
 export function LineItem({
@@ -103,7 +103,7 @@ export function LineItem({
     case "note":
       return (
         <li className={`line note ${line.entry.kind}`}>
-          {line.entry.agent_id && <Face who={who} id={line.entry.agent_id} size="xs" />}
+          {line.entry.agent_id && <Face who={who} id={line.entry.agent_id} size="line" />}
           <div className="body">
             {line.entry.kind === "error" && "Failed: "}
             {line.entry.text}
@@ -122,7 +122,7 @@ export function LiveLine({ doing, who }: { doing: Doing; who: Who }) {
   const { agentId, verb, what, step } = doing;
   return (
     <li className="line live">
-      <Face who={who} id={agentId} size="xs" />
+      <Face who={who} id={agentId} size="line" />
       <span className="ui-dot" data-tone="working" />
       <span className="body">
         {who.name(agentId)}
@@ -236,7 +236,7 @@ function EditCard({
       open={open}
       head={
         <>
-          <Face who={who} id={entry.agent_id} size="sm" />
+          <Face who={who} id={entry.agent_id} size="head" />
           <span className="did">{name} edited</span>
           <Icon name="page" size="sm" />
           {only ? path(only) : <span>{what}</span>}
@@ -365,7 +365,7 @@ function Team({
   ].filter(Boolean);
   return (
     <li className="line quiet team">
-      {ids[0] !== undefined && <Face who={who} id={ids[0]} size="xs" />}
+      {ids[0] !== undefined && <Face who={who} id={ids[0]} size="line" />}
       <span className="body">
         {ids.map((id, n) => (
           <span key={id}>
@@ -396,7 +396,7 @@ function Tools({ entries, who }: { entries: RecordEntry[]; who: Who }) {
       open={false}
       head={
         <>
-          <Face who={who} id={id} size="xs" />
+          <Face who={who} id={id} size="line" />
           <span className="last">
             {said}
             {entries.length > 1 && ` · ${entries.length} times`}

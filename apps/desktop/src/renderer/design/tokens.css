@@ -51,11 +51,14 @@
   --surface-live: light-dark(#f6f6f7, #1f1f24);
   --surface-review: light-dark(#eff6ff, #172136);
   --line: light-dark(#e7e7eb, #2a2a30);
+  /* A card on the content's own surface. */
+  --line-soft: light-dark(#efeff2, #26262b);
+  /* What is left of a progress bar. */
+  --track: light-dark(#e9e9ec, #2f2f36);
   --line-strong: light-dark(#e1e1e6, #34343b);
   --line-waiting: light-dark(#f4dfb8, #4a3818);
   --line-review: light-dark(#bfdbfe, #28406b);
-  /* The rest of a progress bar, and the mark of a step to come. */
-  --track: light-dark(#e9e9ec, #2e2e35);
+  /* The mark of a step to come. */
   --mark: light-dark(#c4c4cc, #4a4a53);
   --scrim: rgb(0 0 0 / 0.35);
 
@@ -92,14 +95,16 @@
   --diff-add: light-dark(#ecfdf3, #14251a);
   --diff-del: light-dark(#fef2f2, #2c1719);
 
-  /* An agent's place in its team: the lead's first, then its workers' in turn. The same in both
-     themes, with the light initial on each. */
-  --seat-0: #3f3f47;
-  --seat-1: #0f766e;
-  --seat-2: #b45309;
-  --seat-3: #6d28d9;
-  --seat-4: #1d4ed8;
-  --on-seat: #ffffff;
+  /* An agent's square (design/Avatar.tsx): the lead's, then its workers' in turn. White reads on
+     each in both themes. */
+  --agent-0: light-dark(#3f3f47, #5b5b66);
+  --agent-1: #0f766e;
+  --agent-2: #b45309;
+  --agent-3: #6d28d9;
+  --agent-4: #be185d;
+  --agent-5: #1d4ed8;
+  --agent-6: #4d7c0f;
+  --on-agent: #ffffff;
 
   /* A chart's series, in this order, never cycled: checked for colour blindness on both
      themes' surfaces. Labels name them too, as two of them read faintly on the light one. */
@@ -126,6 +131,11 @@
   --text-count: 0.769rem;
   /* The status bar, and a path beside a name. */
   --text-fine: 0.885rem;
+  /* A small button's text, and that of a box to write in. */
+  --text-control: 0.962rem;
+  --text-field: 1.038rem;
+  /* The letter in the smallest square. */
+  --text-letter: 0.692rem;
   --weight-normal: 400;
   --weight-medium: 500;
   --weight-strong: 600;
@@ -148,8 +158,8 @@
   --radius-dot: 1px;
   --radius-check: 4px;
   --radius-avatar: 6px;
-  --radius-bubble: 12px;
   --radius-composer: 14px;
+  --radius-box: 12px;
   --radius-full: 999px;
 
   /* The window's frame: what the bars leave at the window's edges, and the room of macOS's
@@ -158,6 +168,10 @@
   --window-buttons: 0px;
   /* How far the top bar's search shrinks before the branch does. */
   --search-least: 140px;
+
+  /* The Team tab's cards: how far one is in from the agent that started it, and the room between. */
+  --member-step: 27px;
+  --member-gap: 10px;
 
   --icon-sm: 1.077rem;
   --icon-md: 1.231rem;

@@ -52,7 +52,7 @@ def number_roll(seed: Seed, tree: Path, *, later: bool) -> None:
         "lead",
         "lead",
         "claude",
-        "opus",
+        OPUS,
         tree,
         23,
         branch="chat/number-roll",
@@ -64,7 +64,7 @@ def number_roll(seed: Seed, tree: Path, *, later: bool) -> None:
         "core",
         "worker",
         "claude",
-        "sonnet",
+        SONNET,
         tree,
         21,
         parent=chat,
@@ -79,7 +79,7 @@ def number_roll(seed: Seed, tree: Path, *, later: bool) -> None:
         tree,
         21,
         parent=chat,
-        owned=["packages/core/src/**", "!packages/core/src/generated/**"],
+        owned=["packages/core/src/**"],
     )
     ask = "Add a number roll to scores and prices on the ticker. It should respect Reduce Motion."
     first = seed.run(
@@ -126,15 +126,16 @@ def number_roll(seed: Seed, tree: Path, *, later: bool) -> None:
         tokens=30000,
         sender=chat,
     )
-    seed.message(
-        chat,
-        chat,
-        core,
-        lead,
-        21,
-        "Plan approved. core: add ScoreChanged with old and new values. renderer: animate it. "
-        "Agree the event shape before you build.",
-    )
+    for worker in (core, renderer):
+        seed.message(
+            chat,
+            chat,
+            worker,
+            lead,
+            21,
+            "Plan approved. core: add ScoreChanged with old and new values. renderer: animate it. "
+            "Agree the event shape before you build.",
+        )
     # What a worker's first turn is told: in its conversation, and no message of the team's.
     seed.record(
         chat,

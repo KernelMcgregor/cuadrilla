@@ -87,7 +87,8 @@ test("goes from a folder to a pull request, and works without Git", async () => 
     await test.step("see its changes", async () => {
       await log.getByRole("button", { name: "src/login.ts" }).click();
       const changes = page.getByRole("tabpanel", { name: "Changes" });
-      await expect(changes.getByText(/^1 file changed against main/)).toBeVisible({
+      // With the branch's commits, which come from a route of their own.
+      await expect(changes.getByText(/^1 file · \d+ commits? · not pushed$/)).toBeVisible({
         timeout: 15_000,
       });
       const diff = changes.getByRole("table", { name: "Changes to src/login.ts" });

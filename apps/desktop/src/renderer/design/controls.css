@@ -92,54 +92,6 @@
   height: var(--icon-sm);
 }
 
-/* Avatar: an agent's initial on the colour of its place in the team. */
-.ui-avatar {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border-radius: var(--radius-sm);
-  background: var(--seat-0);
-  color: var(--on-seat);
-  font-size: var(--text-count);
-  font-weight: var(--weight-strong);
-  line-height: 1;
-}
-
-.ui-avatar[data-size="lg"] {
-  width: 24px;
-  height: 24px;
-  border-radius: var(--radius-avatar);
-  font-size: var(--text-xs);
-}
-
-.ui-avatar[data-size="sm"] {
-  width: 18px;
-  height: 18px;
-}
-
-.ui-avatar[data-size="xs"] {
-  width: 16px;
-  height: 16px;
-}
-
-.ui-avatar[data-seat="1"] {
-  background: var(--seat-1);
-}
-
-.ui-avatar[data-seat="2"] {
-  background: var(--seat-2);
-}
-
-.ui-avatar[data-seat="3"] {
-  background: var(--seat-3);
-}
-
-.ui-avatar[data-seat="4"] {
-  background: var(--seat-4);
-}
-
 /* What an agent wrote (Markdown.tsx). */
 .ui-markdown {
   display: grid;
@@ -306,6 +258,80 @@
   border-color: var(--accent);
   background: var(--accent);
   color: var(--on-accent);
+}
+
+/* Avatar: an agent's square. */
+.ui-avatar {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-family: var(--font-ui);
+  font-size: var(--text-count);
+  font-weight: var(--weight-strong);
+  line-height: 1;
+}
+
+.ui-avatar[data-size="sm"] {
+  width: 14px;
+  height: 14px;
+  font-size: var(--text-letter);
+}
+
+.ui-avatar[data-size="line"] {
+  width: 16px;
+  height: 16px;
+}
+
+.ui-avatar[data-size="head"] {
+  width: 18px;
+  height: 18px;
+}
+
+.ui-avatar[data-size="lg"] {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-avatar);
+  font-size: var(--text-xs);
+}
+
+.ui-avatar[data-look="0"] {
+  background: var(--agent-0);
+  color: var(--on-agent);
+}
+
+.ui-avatar[data-look="1"] {
+  background: var(--agent-1);
+  color: var(--on-agent);
+}
+
+.ui-avatar[data-look="2"] {
+  background: var(--agent-2);
+  color: var(--on-agent);
+}
+
+.ui-avatar[data-look="3"] {
+  background: var(--agent-3);
+  color: var(--on-agent);
+}
+
+.ui-avatar[data-look="4"] {
+  background: var(--agent-4);
+  color: var(--on-agent);
+}
+
+.ui-avatar[data-look="5"] {
+  background: var(--agent-5);
+  color: var(--on-agent);
+}
+
+.ui-avatar[data-look="6"] {
+  background: var(--agent-6);
+  color: var(--on-agent);
 }
 
 /* Dot: hollow means finished, so nothing to look at. */

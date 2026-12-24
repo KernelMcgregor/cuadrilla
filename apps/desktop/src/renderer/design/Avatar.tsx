@@ -1,19 +1,25 @@
-// An agent at a glance: its initial on its colour. The colour is its place in the chat's team:
-// the lead's is graphite, and its workers take the others in turn.
+// An agent's square: the first letter of its name on its own colour (tokens.css, --agent-N).
+
+/** The colours besides the lead's. */
+export const LOOKS = 6;
 
 export function Avatar({
   name,
-  seat = 0,
+  look,
   size = "md",
+  named = false,
 }: {
   name: string;
-  /** Its place in the team, the lead's 0. */
-  seat?: number;
-  size?: "xs" | "sm" | "md" | "lg";
+  /** 0 for the lead, then 1 to LOOKS. Null for you, in the accent. */
+  look: number | null;
+  /** 14, 16 (a quiet line), 18 (a card's head), 20 or 24 pixels (a reply). */
+  size?: "sm" | "line" | "head" | "md" | "lg";
+  /** Nothing beside it says the name, so it says it itself. */
+  named?: boolean;
 }) {
-  const colour = seat === 0 ? 0 : ((seat - 1) % 4) + 1;
+  const says = named ? { role: "img", "aria-label": name, title: name } : { "aria-hidden": true };
   return (
-    <span className="ui-avatar" data-seat={colour} data-size={size} aria-hidden="true">
+    <span {...says} className="ui-avatar" data-look={look ?? "you"} data-size={size}>
       {/^w(?:orker)?[ -]?(\d)$/i.exec(name)?.[1] ?? name.slice(0, 1).toUpperCase()}
     </span>
   );

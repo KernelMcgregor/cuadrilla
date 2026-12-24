@@ -150,9 +150,12 @@ body {
   color: var(--text-muted);
 }
 
-/* The box shows the focus of its bare field; so do the composers. */
+/* The box shows the focus of its bare field; so do the composers, the Team tab's box and a
+   comment's card. */
 .palette-box:has(> input:focus-visible),
 .chat .composer:has(> textarea:focus-visible),
+.message-box form:has(> textarea:focus-visible),
+.changes-ask:has(> textarea:focus-visible),
 .new-chat-composer:has(> textarea:focus-visible) {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
@@ -2428,7 +2431,7 @@ body {
 .chat .line.you .body {
   max-width: 520px;
   padding: 8px 13px;
-  border-radius: var(--radius-bubble);
+  border-radius: var(--radius-box);
   background: var(--surface-said);
   white-space: pre-wrap;
 }
@@ -2466,18 +2469,6 @@ body {
 .chat .line.brief .when {
   margin: 0 0 5px;
   font-size: var(--text-fine);
-}
-
-/* The Team tab's (team/MemberCard.tsx). */
-.chat .avatar {
-  display: inline-grid;
-  place-items: center;
-  width: var(--icon-md);
-  height: var(--icon-md);
-  border-radius: var(--radius-full);
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: var(--text-xs);
 }
 
 /* A quiet line: a talk between agents, a note, who finished. */
@@ -3344,18 +3335,19 @@ body {
   padding: var(--space-1);
 }
 
-/* An agent's actions (team/AgentActions.tsx): its menu at the end of the card's first line, and the
-   question or the form it opens. */
-.chat .member .ui-menu {
-  margin-left: auto;
-}
-
+/* An agent's actions (team/AgentActions.tsx): the question or the form its menu opens. */
 .chat .agent-ask {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
   margin: var(--space-3) 0;
+}
+
+.chat .agent-ask label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
 }
 
 .chat .agent-ask p {
@@ -3382,77 +3374,343 @@ body {
   color: var(--text-muted);
 }
 
+.team-view {
+  gap: 0;
+  padding: 0;
+}
+
 .team-view .roster {
-  flex: 0 0 320px;
+  box-sizing: border-box;
+  flex: none;
+  width: min(393px, 45%);
+  padding: var(--space-6);
   overflow-y: auto;
   border-right: 1px solid var(--line);
-  padding-right: var(--space-5);
+  background: var(--surface-side);
 }
 
 .team-view .roster h3 {
-  margin: 0 0 var(--space-3);
-  font-size: var(--text-md);
+  margin: 0 0 var(--space-5);
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  letter-spacing: 0.05em;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+  text-transform: uppercase;
+}
+
+.team-view .roster-branch {
+  text-transform: none;
 }
 
 .team-view .roster > ul,
 .chat.outside > ul {
-  list-style: none;
+  display: grid;
+  gap: var(--member-gap);
   margin: 0;
   padding: 0;
-  display: grid;
-  gap: var(--space-4);
+  list-style: none;
 }
 
-.chat .member,
-.team-view .message {
+/* An agent's card (team/MemberCard.tsx). A click anywhere on it opens the agent's conversation:
+   its name's button covers it, under its menu and what the menu opens. */
+.chat .member {
+  position: relative;
+  padding: 10px var(--space-5) 9px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
   background: var(--surface);
 }
 
-.team-view .message[data-contract="true"] {
-  background: var(--surface-selected);
+.member-line {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  width: 1px;
+  background: var(--line-strong);
 }
 
-.chat .top {
+.member-line[data-on="true"] {
+  bottom: calc(-1 * var(--member-gap) - 1px);
+}
+
+.member-top {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2) var(--space-3);
+  gap: var(--space-4);
+  height: 20px;
 }
 
-.team-view .top .when {
+.member-name {
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  font-size: var(--text-md);
+  font-weight: var(--weight-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.member-name:hover:enabled {
+  background: none;
+}
+
+button.member-name::after {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-lg);
+  content: "";
+}
+
+button.member-name:focus-visible {
+  overflow: visible;
+  outline-offset: 2px;
+}
+
+.member-model {
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The steps done, and in their place the menu's button with the pointer or the focus. */
+.member-end {
+  display: grid;
+  flex: none;
+  align-items: center;
+  justify-items: end;
   margin-left: auto;
 }
 
-.chat .member p,
-.team-view .message p {
-  margin: var(--space-2) 0 0;
-  overflow-wrap: anywhere;
+.member-end > * {
+  grid-area: 1 / 1;
+}
+
+.member-count {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.member-end .ui-menu {
+  z-index: 1;
+  margin: -4px -6px -4px 0;
+  opacity: 0;
+}
+
+.member:is(:hover, :focus-within) .member-end .ui-menu {
+  opacity: 1;
+}
+
+.member:is(:hover, :focus-within) .member-end:has(.ui-menu) .member-count {
+  visibility: hidden;
 }
 
 .chat .member progress {
+  display: block;
   width: 100%;
-  margin-top: var(--space-2);
-  accent-color: var(--accent);
+  height: 4px;
+  margin-top: var(--space-3);
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-full);
+  appearance: none;
 }
 
-.chat .member summary {
-  cursor: pointer;
+.member progress::-webkit-progress-bar {
+  background: var(--track);
+}
+
+.member progress::-webkit-progress-value {
+  background: var(--accent);
+}
+
+.chat .member .member-now {
+  margin: 5px 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 19px;
+  overflow-wrap: anywhere;
+}
+
+.member-now [data-tone="waiting"] {
+  color: var(--waiting);
+}
+
+.member-now [data-tone="failed"] {
+  color: var(--failed);
+}
+
+.member .agent-ask,
+.member > .error {
+  position: relative;
+}
+
+.team-view .conversation-column {
+  padding: var(--space-6) var(--space-7) 18px;
+}
+
+.team-view .conversation {
+  gap: var(--space-4);
+}
+
+.team-view .message {
+  display: flex;
+  gap: 10px;
+  padding: 10px var(--space-5);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-lg);
+}
+
+.team-view .message[data-contract="true"] {
+  padding: 11px var(--space-5);
+  border: 0;
+  background: var(--surface-bar);
+}
+
+.message-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.message-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+  font-size: var(--text-sm);
+  line-height: 18.5px;
+}
+
+.message-top strong {
+  font-weight: var(--weight-strong);
+}
+
+.message-to,
+.team-view .message-top .when {
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+}
+
+.team-view .message-top .when {
+  margin-left: auto;
+}
+
+.team-view .ui-badge,
+.changes-diff > header .ui-badge {
+  border: 0;
+  background: var(--surface-selected);
+  color: var(--text);
+  line-height: 18px;
 }
 
 .team-view .message .body {
-  margin-top: var(--space-2);
+  line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-.team-view .to {
+.team-view .message-file {
+  margin: var(--space-1) 0 0;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+/* The box to message one agent (team/MessageBox.tsx). */
+.message-box {
+  flex: none;
+  margin-top: var(--space-6);
+}
+
+.message-box form {
   display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  margin-top: var(--space-4);
+  align-items: flex-end;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-box);
+  background: var(--surface-control);
+}
+
+.message-box .ui-menu {
+  flex: none;
+  margin-bottom: 1px;
+}
+
+.message-box .ui-menu > button {
+  box-sizing: border-box;
+  height: 26px;
+  padding: 0 10px;
+  font-size: var(--text-control);
+}
+
+.message-box .ui-menu-items {
+  right: auto;
+  bottom: 100%;
+  left: 0;
+  margin: 0 0 var(--space-2);
+}
+
+.message-box textarea {
+  flex: 1;
+  min-width: 0;
+  max-height: 180px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  font-size: var(--text-field);
+  line-height: 20px;
+  field-sizing: content;
+  resize: none;
+}
+
+.message-box textarea::placeholder {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The box around it shows the focus. */
+.message-box textarea:focus-visible {
+  outline: none;
+}
+
+.message-box .ui-icon-button {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+
+/* The triangle of a button that opens a menu. */
+.opens {
+  font-size: var(--text-lg);
+  line-height: 1;
+}
+
+/* A panel, or a part of one, with nothing to draw: it loads, is empty, or could not be read. */
+.pane-state {
+  display: grid;
+  box-sizing: border-box;
+  height: 100%;
+  place-content: center;
+  margin: 0;
+  padding: var(--space-7);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.pane-state[data-failed="true"] {
+  color: var(--failed);
+}
+
+.conversation-column > .pane-state {
+  flex: 1;
 }
 
 .chat .composer {
@@ -4426,15 +4684,34 @@ body {
   border-collapse: collapse;
   font-family: var(--font-code);
   font-size: var(--text-sm);
+  font-variant-ligatures: none;
+  line-height: 1.53;
+  table-layout: fixed;
+}
+
+.diff-table td {
+  padding: 0;
+  vertical-align: top;
 }
 
 .diff-table .old,
 .diff-table .new {
-  width: 1%;
-  padding: 0 var(--space-3);
-  color: var(--text-muted);
+  width: 34px;
+  color: var(--text-faint);
   text-align: right;
   user-select: none;
+}
+
+.diff-table .sign {
+  width: 22px;
+  color: var(--passed);
+  text-align: center;
+  user-select: none;
+}
+
+.diff-table [data-kind="del"] > .sign,
+.diff-table .sign[data-kind="del"] {
+  color: var(--failed);
 }
 
 .diff-table .pick {
@@ -4465,10 +4742,6 @@ body {
   background: var(--diff-del);
 }
 
-.diff-table[data-split] .text {
-  width: 50%;
-}
-
 .diff-table[data-split] .new {
   border-left: 1px solid var(--line);
 }
@@ -4483,6 +4756,10 @@ body {
 
 .diff-table[data-split] .line td[data-kind="empty"] {
   background: var(--surface-side);
+}
+
+.diff-table .line[data-kind="hunk"] .text {
+  padding: var(--space-1) 56px;
 }
 
 .diff-table .line[data-kind="hunk"] {
@@ -4916,60 +5193,141 @@ body {
 
 .changes-files {
   box-sizing: border-box;
+  display: flex;
   flex: none;
-  width: 320px;
-  padding: var(--space-4);
-  overflow: auto;
+  flex-direction: column;
+  width: min(341px, 40%);
   border-right: 1px solid var(--line);
   background: var(--surface-side);
 }
 
-.changes-files h3 {
-  margin: var(--space-5) 0 var(--space-2);
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-strong);
-  overflow-wrap: anywhere;
-}
-
+/* Three buttons apart, not one control. */
 .changes-files > .ui-segmented {
-  margin-bottom: var(--space-3);
+  flex: none;
+  flex-wrap: wrap;
+  align-self: flex-start;
+  gap: var(--space-3);
+  margin: var(--space-5) 14px 0;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
 }
 
-.changes-sha {
-  margin-left: var(--space-2);
+.changes-files > .ui-segmented > button {
+  box-sizing: border-box;
+  height: 26px;
+  padding: 0 10px;
+  font-size: var(--text-control);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  color: var(--text);
+}
+
+.changes-files > .ui-segmented > button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--surface-control);
   font-weight: var(--weight-normal);
 }
 
-.changes-files .ui-list-title {
-  font-family: var(--font-code);
+.changes-owner,
+.changes-limits,
+.changes-files > .error {
+  margin: var(--space-4) 18px 0;
+  color: var(--text-muted);
   font-size: var(--text-sm);
+  overflow-wrap: anywhere;
 }
 
-.changes-files .ui-list-meta {
+.changes-files > .error,
+.changes-diff > .error {
+  color: var(--failed);
+}
+
+.changes-list {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 10px 0;
+  overflow: auto;
+}
+
+.changes-list h3 {
+  margin: 0;
+  padding: 7px var(--space-4) 10px;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  letter-spacing: 0.05em;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+  text-transform: uppercase;
+}
+
+/* A commit's subject is written as its author did. */
+.changes-list .changes-commit {
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.changes-sha {
+  margin-left: var(--space-3);
+  font-weight: var(--weight-normal);
+}
+
+.changes-list .placeholder {
+  margin: 0;
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+.changes-list .ui-list {
+  gap: 4px;
+  padding-bottom: 4px;
+}
+
+.changes-list .ui-list-row {
+  align-items: center;
+  height: 29px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-row);
+}
+
+.changes-list .ui-list-row > .ui-icon {
+  color: var(--text-faint);
+}
+
+.changes-list .ui-list-title {
+  font-family: var(--font-code);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-normal);
+}
+
+.changes-list .ui-list-meta {
   display: flex;
-  gap: var(--space-2);
+  gap: var(--space-4);
   align-items: center;
 }
 
-.changes-summary,
-.changes-apply p {
-  margin: 0 0 var(--space-3);
-  color: var(--text-muted);
+.changes .counts {
+  display: inline-flex;
+  gap: var(--space-4);
   font-size: var(--text-sm);
+}
+
+.changes-files > footer {
+  flex: none;
+  padding: var(--space-4) 18px 19px;
+}
+
+.changes-branch,
+.changes-apply p {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+  line-height: 18px;
   overflow-wrap: anywhere;
 }
 
 .changes-apply {
-  margin-bottom: var(--space-4);
-}
-
-.changes-branch {
-  margin: var(--space-5) 0 0;
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--line);
-  color: var(--text-muted);
-  font-size: var(--text-sm);
+  margin-top: var(--space-4);
 }
 
 .changes-diff {
@@ -4981,45 +5339,97 @@ body {
 .changes-diff > header {
   position: sticky;
   top: 0;
+  z-index: 1;
+  box-sizing: border-box;
   display: flex;
-  gap: var(--space-3);
+  flex-wrap: wrap;
+  gap: var(--space-3) 10px;
   align-items: center;
-  padding: var(--space-3) var(--space-4);
+  min-height: 47px;
+  padding: var(--space-4) 20px;
   border-bottom: 1px solid var(--line);
   background: var(--surface);
 }
 
 .changes-diff > header .path {
+  font-size: var(--text-sm);
   overflow-wrap: anywhere;
 }
 
 .changes-actions {
   display: flex;
   flex: none;
-  gap: var(--space-2);
+  gap: var(--space-3);
   margin-left: auto;
+}
+
+.changes-actions .ui-button {
+  box-sizing: border-box;
+  height: 26px;
+  padding: 0 10px;
+  font-size: var(--text-control);
+}
+
+.changes-actions .ui-menu-item {
+  font-size: inherit;
+}
+
+.changes .diff-table {
+  margin: 10px 0;
 }
 
 /* A change asked of a file, or a comment on a line of its diff. */
 .changes-ask {
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  margin: var(--space-3) var(--space-4);
-  padding: var(--space-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  font-family: var(--font-ui);
+  max-width: 542px;
+  margin: 8px 20px 8px 48px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
   background: var(--surface);
+  font-family: var(--font-ui);
+  font-size: var(--text-md);
+}
+
+.changes-about {
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+  line-height: 18px;
 }
 
 .changes-ask textarea {
-  resize: vertical;
+  max-height: 240px;
+  padding: 0;
+  border: 0;
+  background: none;
+  line-height: 19px;
+  field-sizing: content;
+  resize: none;
 }
 
-.changes-diff > p {
+/* The card around it shows the focus. */
+.changes-ask textarea:focus-visible {
+  outline: none;
+}
+
+.changes-send {
+  display: flex;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.changes-send .ui-button {
+  box-sizing: border-box;
+  height: 24px;
+  padding: 0 10px;
+  font-size: var(--text-control);
+}
+
+.changes-diff > p:not(.pane-state) {
   margin: 0;
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-3) 20px;
 }
 
 /* A host's problem with Sign in to GitHub or GitLab (forge/SignIn.tsx). */

@@ -36,6 +36,7 @@ const ICONS = {
   close: X,
   collapsed: ChevronRight,
   command: SquareTerminal,
+  document: File,
   expanded: ChevronDown,
   file: FileText,
   folder: Folder,
