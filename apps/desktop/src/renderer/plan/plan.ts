@@ -96,6 +96,61 @@ export function planLines(text: string): PlanLine[] {
   });
 }
 
+/** What the review draws as one: a paragraph's lines together, any other line on its own. */
+export interface PlanBlock extends PlanLine {
+  /** A step of a numbered list; null for anything else. */
+  step: PlanStep | null;
+}
+
+export interface PlanStep {
+  number: string;
+  text: string;
+  /** Who does it, as the plan names them; null when it doesn't. */
+  who: string | null;
+  /** How long it says it takes: `10 min`. */
+  time: string | null;
+}
+
+const TIME = /\s*\((~?\d+(?:[.,]\d+)?(?:-\d+)? ?(?:m|min|mins|minutes?|h|hours?))\)\.?$/i;
+const WHO = /^([a-z][\w-]{0,30}):\s+(?=\S)/;
+
+/** `1. core: Add a MoveDetector (10 min)`, taken apart. A word before a colon is an agent's name
+ *  when the plan times the step or `team` has it: otherwise it may be any word. */
+export function planStep(content: string, team: ReadonlySet<string>): PlanStep {
+  const [, number, rest] = /^(\d+)[.)]\s+(.*)$/.exec(content) ?? ["", "", content];
+  const time = TIME.exec(rest)?.[1] ?? null;
+  const timed = rest.replace(TIME, "");
+  const who = WHO.exec(timed)?.[1] ?? null;
+  const named = who !== null && (time !== null || team.has(who));
+  return { number, time, who: named ? who : null, text: named ? timed.replace(WHO, "") : timed };
+}
+
+/** The plan's lines as blocks. A comment on a paragraph quotes its first line. */
+export function planBlocks(lines: readonly PlanLine[], team: ReadonlySet<string>): PlanBlock[] {
+  const blocks: PlanBlock[] = [];
+  lines.forEach((line, index) => {
+    const last = blocks.at(-1);
+    // A line that goes on: hard-wrapped text, also of a list's item, which it is indented under.
+    const goesOn =
+      line.kind === "text" &&
+      last !== undefined &&
+      lines[index - 1]?.kind !== "blank" &&
+      (last.kind === "text" ||
+        ((last.kind === "bullet" || last.kind === "numbered") && /^\s/.test(line.raw)));
+    if (goesOn) {
+      last.content += ` ${line.content}`;
+      if (last.kind === "numbered") last.step = planStep(last.content, team);
+      return;
+    }
+    if (line.kind === "blank") return;
+    blocks.push({
+      ...line,
+      step: line.kind === "numbered" ? planStep(line.content, team) : null,
+    });
+  });
+  return blocks;
+}
+
 /** Whether a line takes a comment: agentd matches a comment's quote to a non-blank line. */
 export function commentable(line: PlanLine): boolean {
   return line.raw.trim() !== "";

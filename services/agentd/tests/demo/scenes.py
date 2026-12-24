@@ -415,10 +415,9 @@ PLAN = """\
 When a score or price moves a lot, show it once, prominently, without flooding the screen.
 
 ## Approach
-Detect big moves in core, queue them, and let the renderer show one banner at a time. No new
-dependencies.
+Detect big moves in core, queue them, and let the renderer show one banner at a time. No new dependencies.
 
-## Team
+## Steps
 1. core: Add a MoveDetector that flags a change above 5% in one tick (10 min)
 2. core: Queue flagged moves; show at most one banner at a time (15 min)
 3. renderer: Banner component with dismiss and "show all" (15 min)
@@ -427,7 +426,7 @@ dependencies.
 ## Risks
 Thresholds need tuning per market; they live in config so you can change them.
 
-## Tests
+## How we will know it works
 Unit tests for the detector and queue; a Preview check of the banner with Reduce Motion on.
 """
 

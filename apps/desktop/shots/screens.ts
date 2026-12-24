@@ -187,7 +187,14 @@ export const SCREENS: Screen[] = [
     name: "08-tab-plan",
     scene: "main",
     uses: ["plan", "chats"],
-    show: (page) => tab(page, "Interruption queue", /^Plan/),
+    show: async (page) => {
+      await tab(page, "Interruption queue", /^Plan/);
+      const step = page.getByRole("list", { name: "Plan lines" }).getByRole("listitem").filter({ hasText: "Queue flagged" });
+      await step.hover();
+      await step.getByRole("button", { name: "Comment on step 2" }).click();
+      await page.getByRole("textbox", { name: /^Comment on step 2/ }).fill("One banner is right, but keep the last 20 in a drawer.");
+      await page.mouse.move(700, 800);
+    },
   },
   {
     name: "09-tab-pull-request",

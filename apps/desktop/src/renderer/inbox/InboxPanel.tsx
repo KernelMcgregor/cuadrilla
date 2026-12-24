@@ -270,7 +270,7 @@ function Memory({ decision, busy, send }: Answering) {
   );
 }
 
-/** A plan review: who asks, and the way to the Plan review tab. */
+/** A plan review: who asks, and the way to the Plan tab. */
 function Plan({ decision }: { decision: DecisionView }) {
   const reveal = useReveal();
   return (

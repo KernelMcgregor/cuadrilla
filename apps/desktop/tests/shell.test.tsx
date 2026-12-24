@@ -384,7 +384,7 @@ describe("the top bar", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Inbox 2" }));
     await userEvent.click(await screen.findByRole("button", { name: "Review plan" }));
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(shownTab()).toBe("Plan review");
+    expect(shownTab()).toBe("Plan");
   });
 });
 
@@ -710,16 +710,16 @@ describe("the tabs that apply", () => {
     );
     selectAgent("lead-1a2b");
     await renderApp();
-    expect(await screen.findByRole("tab", { name: "Plan review" })).toBeTruthy();
+    expect(await screen.findByRole("tab", { name: "Plan" })).toBeTruthy();
     act(() => selectAgent("lead-5e6f"));
-    expect(tabs()).toContain("Plan review");
+    expect(tabs()).toContain("Plan");
 
     cleanup();
     current = live([agent("lead-0000")]);
     selectAgent("lead-0000");
     await renderApp();
     await act(() => new Promise((done) => setTimeout(done, 50)));
-    expect(tabs()).not.toContain("Plan review");
+    expect(tabs()).not.toContain("Plan");
   });
 
   it("adds a tab that doesn't show with +, and keeps it", async () => {
@@ -728,7 +728,7 @@ describe("the tabs that apply", () => {
     await renderApp();
     await userEvent.click(screen.getByRole("button", { name: "Add a tab" }));
     const items = screen.getAllByRole("menuitem").map((item) => item.textContent);
-    expect(items).toEqual(["Team", "Preview", "Plan review"]);
+    expect(items).toEqual(["Team", "Preview", "Plan"]);
     await userEvent.click(screen.getByRole("menuitem", { name: "Preview" }));
     expect(tabs()).toEqual(["Chat", "Changes", "Terminal", "Preview", "Pull request"]);
     expect(shownTab()).toBe("Preview");

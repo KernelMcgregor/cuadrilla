@@ -205,7 +205,7 @@ The window has fixed parts ([ADR 0013](../../docs/adr/0013-folder-window-chat-ta
 - **Left bar:** the views (Chats, Source control, Issues, Memory, Workflows, Usage), and
   Settings at the bottom. The number on Chats is how many chats wait on you.
 - **Sidebar and tabs**, in Chats: the [chats](#the-chat-list), then the open
-  chat's tabs: Chat, Team, Changes, Terminal, Preview, Plan review and Pull request. Each shows that chat
+  chat's tabs: Chat, Team, Changes, Terminal, Preview, Plan and Pull request. Each shows that chat
   and nothing of another ([the chat's tabs](#the-chats-tabs)). A file opened from the command
   palette has a tab of its own until you close it.
 - **Status bar:** the service (its address on hover), how many agents are working, the
@@ -229,7 +229,7 @@ A tab shows only when it has something to show (`tabsThatApply` in `src/renderer
 | Chat, Changes, Terminal | Always |
 | Team | The open chat has more than one agent |
 | Preview | A server runs on the chat's ports, one of its worktrees has a `.claude/launch.json`, or a page of its worktrees is open |
-| Plan review | The chat's workflow plans (it has a plan gate), or a plan of its agents waits for you or was just answered |
+| Plan | The chat's workflow plans (it has a plan gate), or a plan of its agents waits for you or was just answered |
 | Pull request | The folder is a Git repository with a remote (`readHead` in `src/main/git.ts`) |
 
 **`+`** at the end of the tabs adds any tab that doesn't show. A tab you added stays, in every
@@ -1034,7 +1034,7 @@ project), when, what it asks with the recommendation, and what happens until you
   projects**, **Private** or **Don't remember** answers it at once.
 - **Plan review**: who asks you to review a plan, and that the agent stays in plan mode until
   you answer. **Review plan** opens its chat and the plan in the
-  [Plan review](#the-plan-review-tab) tab.
+  [Plan](#the-plan-tab) tab.
 - **Overnight**, first, once [overnight mode](../../docs/overnight.md) has turned off: its
   morning summary, with the time it was on, the chats that finished, what it decided without
   you (each question and its answer) and what still waits for you, five of each with the rest
@@ -1048,21 +1048,25 @@ opens at its latest turn, where the question was asked; an agent that was remove
 button's count adds the open decisions, the finished chats and a morning summary. A refused
 answer stays on the card with the service's reason. An answered card leaves the Inbox with the next live state.
 
-## The Plan review tab
+## The Plan tab
 
-The Plan review tab (`src/renderer/plan/`) shows the open chat's plan: the one opened from the
-Inbox, else the newest of its agents' plans that waits for you, else the last one you answered.
-It reads it as the service's `GET /api/decisions/<number>/plan` returns it (`docs/plans.md`).
-The plan is rendered as Markdown, line by line, under its heading.
+The Plan tab (`src/renderer/plan/`) shows the open chat's plan: the one opened from the Inbox, else
+the newest of its agents' plans that waits for you, else the last one you answered. It reads it as
+the service's `GET /api/decisions/<number>/plan` returns it (`docs/plans.md`). The plan is rendered
+as Markdown under its heading. A numbered step written as `1. core: Add a detector (10 min)` shows
+who does it and how long it takes in columns of their own.
 
-- **Comment** on any line with the **+** at its end, and dictate into the comment if you like.
-  **Keep planning** sends every comment back to the agent, each after the line it is about,
-  quoted as `> line`.
-- **Edit** changes the Markdown itself. **Approve with my edits** saves your text to the plan
-  file, then answers, so the agent gets your changes as a diff. **Undo my edits** goes back to
-  the plan as it was.
-- **Approve** answers with the plan as it is. It takes no comments or edits.
-- **Plan 1**, **Plan 2** and so on show the agent's versions. An earlier one is read only.
+- **Comment** on anything with the **+** beside it: a card in the margin, which takes dictation too
+  (under the line in a narrow tab). **Add to my answer** puts it by; **Ask for changes**, in the
+  chat's header, sends every comment back to the agent, each after the line it is about, quoted as
+  `> line`. With none written, it opens one.
+- **Edit the plan**, in the menu beside the title, changes the Markdown itself. **Approve with my
+  edits** saves your text to the plan file, then answers, so the agent gets your changes as a
+  diff. **Undo my edits** goes back to the plan as it was.
+- **Approve plan** answers with the plan as it is. With comments
+  written, which it would drop, it asks first.
+- **Plan 1**, **Plan 2** and so on, in the same menu, show the agent's versions. An earlier one is
+  read only.
 
 A closed review is read only and marked Closed. When the agent has submitted a newer plan,
 **Open the newer plan** shows it.

@@ -5,9 +5,11 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ServiceStatus } from "../src/main/service";
+import { HEADER_ACTIONS } from "../src/renderer/chats/HeaderActions";
 import {
   asPlanView,
   keepPlanningAnswer,
+  planBlocks,
   planLines,
   planPath,
   titleOf,
@@ -123,6 +125,12 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const posts = () => call.mock.calls.filter(([method]) => method === "POST").map((c) => c.slice(1));
+const pick = async (name: string, role: string) => {
+  await userEvent.click(screen.getByRole("button", { name: "Plan actions" }));
+  await userEvent.click(screen.getByRole(role, { name }));
+};
+const version = (name: string) => pick(name, "menuitemcheckbox");
+const action = (name: string) => pick(name, "menuitem");
 const lines = () => screen.getByRole("list", { name: "Plan lines" });
 const row = (text: string) => within(lines()).getByText(text).closest("li") as HTMLElement;
 
@@ -151,6 +159,44 @@ describe("plan helpers", () => {
       ["fence", "```"],
     ]);
     expect(planLines("## A ##")[0]).toMatchObject({ kind: "heading", level: 2, content: "A" });
+  });
+
+  it("joins a paragraph's lines, and leaves code as it is", () => {
+    const blocks = planBlocks(planLines("One\ntwo\n\nThree\n- a\n  more\n```\nx\ny\n```"), new Set());
+    expect(blocks.map(({ at, kind, content }) => [at, kind, content])).toEqual([
+      [0, "text", "One two"],
+      [3, "text", "Three"],
+      [4, "bullet", "a more"],
+      [6, "fence", "```"],
+      [7, "code", "x"],
+      [8, "code", "y"],
+      [9, "fence", "```"],
+    ]);
+  });
+
+  it("takes a step apart: its number, who does it and how long", () => {
+    const step = (text: string, team: string[] = []) =>
+      planBlocks(planLines(text), new Set(team))[0].step;
+    expect(step("1. core: Add a MoveDetector (10 min)")).toEqual({
+      number: "1",
+      who: "core",
+      text: "Add a MoveDetector",
+      time: "10 min",
+    });
+    expect(step("4. both: Tests: queue order (~2 hours)")).toMatchObject({
+      who: "both",
+      text: "Tests: queue order",
+      time: "~2 hours",
+    });
+    // A word before a colon is a name only in a timed step, or when an agent has it.
+    expect(step("2) note: read this")).toMatchObject({ number: "2", who: null, text: "note: read this" });
+    expect(step("2. core: read this", ["core"])).toMatchObject({ who: "core", text: "read this" });
+    expect(step("3. Ship it (see #12)")).toEqual({
+      number: "3",
+      who: null,
+      text: "Ship it (see #12)",
+      time: null,
+    });
   });
 
   it("quotes each commented line for Keep planning", () => {
@@ -204,7 +250,7 @@ describe("PlanPanel", () => {
     call.mockClear();
     act(() => selectAgent("lead-0000"));
     render(inChat(<PlanPanel />));
-    expect(await screen.findByText("This chat has no plan to review.")).toBeTruthy();
+    expect(await screen.findByText("This chat has no plan.")).toBeTruthy();
     expect(call).not.toHaveBeenCalledWith("GET", expect.stringContaining("/plan"));
 
     // Back in the first chat, its plan shows again.
@@ -216,36 +262,38 @@ describe("PlanPanel", () => {
   });
 
   it("shows the plan titled with its heading, and its earlier versions one click away", async () => {
-    const user = userEvent.setup();
     await open();
 
     expect(call).toHaveBeenCalledWith("GET", "/api/decisions/4/plan");
     expect(within(lines()).getByRole("heading", { name: "Goal and issue" })).toBeTruthy();
     expect(within(lines()).getByText("npm test")).toBeTruthy();
     expect(screen.getAllByRole("button", { name: /^Comment on line/ }).length).toBeGreaterThan(0);
-    await user.click(screen.getByRole("button", { name: "Plan 1" }));
+    await version("Plan 1");
 
     expect(within(lines()).getByText("Fix the redirect.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Comment on line/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Plan 2 (under review)" }));
+    expect(screen.queryByRole("button", { name: "Approve plan" })).toBeNull();
+    await version("Plan 2 (under review)");
     expect(within(lines()).getByText("Fix the login redirect (#12).")).toBeTruthy();
   });
 
   it("sends your inline comments with Keep planning", async () => {
     const user = userEvent.setup();
     await open();
-    const keep = screen.getByRole("button", { name: "Keep planning" });
-    expect(keep).toHaveProperty("disabled", true);
+    const keep = screen.getByRole("button", { name: "Ask for changes" });
 
     await user.click(within(row("Sessions stay as they are.")).getByRole("button"));
     await user.type(
       screen.getByRole("textbox", { name: /Sessions stay as they are/ }),
       "Name the cookie change.",
     );
-    await user.click(screen.getByRole("button", { name: "Done" }));
+    // Approving would drop it: asked first, also while it is being written.
+    await user.click(screen.getByRole("button", { name: "Approve plan" }));
+    expect(screen.getByRole("alert").textContent).toContain("Approve without your comment?");
+    expect(posts()).toEqual([]);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Add to my answer" }));
     expect(row("Sessions stay as they are.").textContent).toContain("Name the cookie change.");
-    expect(screen.getByRole("button", { name: "Approve" })).toHaveProperty("disabled", true);
     await user.click(keep);
 
     expect(posts()).toEqual([
@@ -255,22 +303,57 @@ describe("PlanPanel", () => {
       ],
     ]);
     expect(await screen.findByText("Closed")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Keep planning" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ask for changes" })).toBeNull();
+  });
+
+  it("approves without your comments once you say so", async () => {
+    const user = userEvent.setup();
+    await open();
+    await user.click(within(row("Sessions stay as they are.")).getByRole("button"));
+    await user.keyboard("Why?");
+    await user.click(screen.getByRole("button", { name: "Approve plan" }));
+    await user.click(screen.getByRole("button", { name: "Approve anyway" }));
+    expect(posts()).toEqual([["/api/decisions/4/answer", { answer: "Approve" }]]);
+  });
+
+  it("opens a comment to write when you ask for changes without one", async () => {
+    const user = userEvent.setup();
+    await open();
+    await user.click(screen.getByRole("button", { name: "Ask for changes" }));
+    expect(posts()).toEqual([]);
+    const box = screen.getByRole("textbox", { name: /^Comment on line 3: ## Goal/ });
+    expect(document.activeElement).toBe(box);
+    // Added empty, it is no comment.
+    await user.click(screen.getByRole("button", { name: "Add to my answer" }));
+    expect(screen.queryByText(/^You · /)).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Ask for changes" }));
+    await user.keyboard("Say why.");
+    await user.click(screen.getByRole("button", { name: "Ask for changes" }));
+    expect(posts()).toEqual([
+      ["/api/decisions/4/answer", { answer: "Keep planning\n> ## Goal and issue\nSay why." }],
+    ]);
+  });
+
+  it("puts its buttons in the chat's header when there is one", async () => {
+    const header = document.createElement("span");
+    header.id = HEADER_ACTIONS;
+    document.body.append(header);
+    await open();
+    expect(within(header).getByRole("button", { name: "Approve plan" })).toBeTruthy();
+    cleanup();
+    expect(header.childElementCount).toBe(0);
+    header.remove();
   });
 
   it("saves your edits before Approve with my edits", async () => {
     const user = userEvent.setup();
     await open();
-    expect(screen.getByRole("button", { name: "Approve with my edits" })).toHaveProperty(
-      "disabled",
-      true,
-    );
-
-    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await action("Edit the plan");
     const box = screen.getByRole("textbox", { name: "Plan text" });
     await user.clear(box);
     await user.type(box, "# Plan: fix the login{Enter}Cookies stay.");
-    expect(screen.getByRole("button", { name: "Approve" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Ask for changes" })).toHaveProperty("disabled", true);
     await user.click(screen.getByRole("button", { name: "Approve with my edits" }));
 
     expect(posts()).toEqual([
@@ -283,7 +366,7 @@ describe("PlanPanel", () => {
     const user = userEvent.setup();
     await open();
 
-    await user.click(screen.getByRole("button", { name: "Approve" }));
+    await user.click(screen.getByRole("button", { name: "Approve plan" }));
 
     expect(posts()).toEqual([["/api/decisions/4/answer", { answer: "Approve" }]]);
     expect(await screen.findByText("Closed")).toBeTruthy();
@@ -294,12 +377,12 @@ describe("PlanPanel", () => {
     await open();
     failNext = "lead-1a2b has no plan waiting for review";
 
-    await user.click(screen.getByRole("button", { name: "Approve" }));
+    await user.click(screen.getByRole("button", { name: "Approve plan" }));
 
     expect((await screen.findByRole("alert")).textContent).toBe(
       "lead-1a2b has no plan waiting for review",
     );
-    expect(screen.getByRole("button", { name: "Approve" })).toHaveProperty("disabled", false);
+    expect(screen.getByRole("button", { name: "Approve plan" })).toHaveProperty("disabled", false);
   });
 
   it("shows a closed review read only, and the way to a newer plan", async () => {
@@ -309,7 +392,7 @@ describe("PlanPanel", () => {
     await open();
 
     expect(screen.getByText("Closed")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Approve plan" })).toBeNull();
     await user.click(await screen.findByRole("button", { name: "Open the newer plan" }));
 
     expect(selectedPlan()).toBe(7);
@@ -344,7 +427,7 @@ describe("PlanPanel", () => {
     act(() => selectAgent("lead-5e6f"));
     render(inChat(<PlanPanel />));
 
-    await user.click(await screen.findByRole("button", { name: "Approve" }));
+    await user.click(await screen.findByRole("button", { name: "Approve plan" }));
     act(() => push({ ...first, decisions: [] }));
     expect(screen.getByRole("heading", { level: 2, name: "Plan: fix the login" })).toBeTruthy();
     await act(async () => respond());
@@ -352,7 +435,7 @@ describe("PlanPanel", () => {
 
     shown = view({ decision_id: 14, agent_id: "w-5e6f" });
     act(() => push({ ...first, decisions: waiting(14) }));
-    expect(await screen.findByRole("button", { name: "Approve" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Approve plan" })).toBeTruthy();
     expect(screen.queryByText("Closed")).toBeNull();
     expect(call).toHaveBeenLastCalledWith("GET", "/api/decisions/14/plan");
   });
