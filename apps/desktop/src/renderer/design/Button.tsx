@@ -22,13 +22,22 @@ export function Button({ variant = "secondary", className = "", ...rest }: Butto
   );
 }
 
-/** A button that is only an icon, so its name is required. */
+/** A button that is only an icon, so its name is required. A `count` over 0 shows on its corner,
+ *  read out with what it counts. */
 export function IconButton({
   icon,
   label,
+  count = 0,
+  counted = "",
   className = "",
   ...rest
-}: Omit<ButtonProps, "children" | "aria-label"> & { icon: IconName; label: string }) {
+}: Omit<ButtonProps, "children" | "aria-label"> & {
+  icon: IconName;
+  label: string;
+  count?: number;
+  /** What the count is of, after the number: `chats wait on you`. */
+  counted?: string;
+}) {
   return (
     <Button
       variant="ghost"
@@ -36,8 +45,14 @@ export function IconButton({
       {...rest}
       className={`ui-icon-button ${className}`.trim()}
       aria-label={label}
+      aria-description={count > 0 ? `${count} ${counted}` : undefined}
     >
       <Icon name={icon} />
+      {count > 0 && (
+        <span className="ui-count" aria-hidden>
+          {count > 99 ? "99+" : count}
+        </span>
+      )}
     </Button>
   );
 }

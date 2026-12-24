@@ -22,9 +22,10 @@ import { Menu } from "../design/Menu";
 import { Tab, Tabs } from "../design/Tabs";
 import { Beside, targetTitle } from "../palette/Beside";
 import { FileView } from "../palette/FileView";
-import { isNewChatKey, isPaletteKey, isSettingsKey } from "../palette/keys";
+import { isNewChatKey, isSettingsKey } from "../palette/keys";
 import { Palette } from "../palette/Palette";
 import type { Item, Target } from "../palette/search";
+import { usePalette } from "../palette/usePalette";
 import { chatPlan } from "../plan/selection";
 import { previewShown } from "../preview/shown";
 import { usePreviewTabs } from "../preview/usePreviewTabs";
@@ -33,7 +34,7 @@ import { SECTION_TITLES, SettingsDialog, type SectionTitle } from "../settings/S
 import { NoGit, withoutGit } from "../source/NoGit";
 import type { LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
-import { useTeam } from "../team/team";
+import { chatsWaiting, useTeam } from "../team/team";
 import { DraftsContext } from "./drafts";
 import {
   addTab,
@@ -81,6 +82,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
   const tabs = TAB_IDS.filter(
     (id) => applies.includes(id) || (id !== "file" && layout?.added.includes(id)),
   );
+  const waiting = state === null ? 0 : chatsWaiting(state).size;
   const newChat = (
     issue: ListedIssue | null = null,
     workflow: string | null = null,
@@ -153,6 +155,8 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
                       key={id}
                       icon={VIEWS[id].icon}
                       label={VIEWS[id].title}
+                      count={id === "chats" ? waiting : 0}
+                      counted={waiting === 1 ? "chat waits on you" : "chats wait on you"}
                       aria-current={id === layout.view ? "page" : undefined}
                       onClick={() => update((current) => showView(current, id))}
                     />
@@ -270,30 +274,6 @@ function useSettingsKey(open: () => void) {
       stopMenu();
     };
   });
-}
-
-/** Whether the palette is open: ⌘K opens and closes it, whether the page hears it or the menu
- *  does. Not over a dialog, which may hold something half written. */
-function usePalette(): [boolean, (open: boolean) => void] {
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    const toggle = () => {
-      if (open) setOpen(false);
-      else if (document.querySelector('[aria-modal="true"]') === null) setOpen(true);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || !isPaletteKey(event)) return;
-      event.preventDefault();
-      toggle();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    const stopMenu = window.openfleet.folder.onPalette(toggle);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      stopMenu();
-    };
-  }, [open]);
-  return [open, setOpen];
 }
 
 const tabTitle = (id: TabId, file: string | null) =>

@@ -87,12 +87,18 @@ describe("the design tokens", () => {
 });
 
 describe("text and meaning colours", () => {
-  const READ = ["--text", "--text-muted", "--working", "--waiting", "--review", "--failed"];
+  const READ = ["--text", "--text-muted", "--text-faint", "--working", "--waiting", "--review", "--failed"];
   const MORE = ["--passed", "--merged"];
 
   it.each(["light", "dark"] as const)("read on the %s surfaces", (theme) => {
     for (const name of [...READ, ...MORE]) {
       for (const surface of ["--surface", "--surface-side", "--surface-hover", "--surface-selected"]) {
+        expect(contrast(tokens[theme][name], tokens[theme][surface]), `${name} on ${surface}`)
+          .toBeGreaterThanOrEqual(CONTRAST);
+      }
+    }
+    for (const surface of ["--surface-bar", "--surface-waiting"]) {
+      for (const name of ["--text", "--text-muted", "--text-faint", "--waiting"]) {
         expect(contrast(tokens[theme][name], tokens[theme][surface]), `${name} on ${surface}`)
           .toBeGreaterThanOrEqual(CONTRAST);
       }

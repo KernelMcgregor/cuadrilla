@@ -101,6 +101,7 @@ def openticker(root: Path, now: datetime, agents: dict[str, str], *, later: bool
     commit(root, "Docs typo in README", files.README_FIX, now - timedelta(hours=2))
     git(root, "remote", "add", "origin", "git@github.com:openticker/openticker.git")
     git(root, "update-ref", "refs/remotes/origin/main", pushed)
+    git(root, "branch", "-q", "--set-upstream-to=origin/main", "main")
     for branch, name, commits, working in BRANCHES:
         tree = root / ".worktrees" / name
         git(root, "worktree", "add", "-q", "-b", branch, str(tree), pushed)

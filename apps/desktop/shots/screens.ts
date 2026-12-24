@@ -242,7 +242,7 @@ export const SCREENS: Screen[] = [
     scene: "welcome",
     uses: ["welcome"],
     show: async (page) => {
-      await expect(page.getByRole("button", { name: "Open Folder…" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Open folder…" })).toBeVisible();
     },
   },
   {
@@ -262,7 +262,7 @@ export const SCREENS: Screen[] = [
     uses: ["palette", "chat", "chats"],
     show: async (page) => {
       await tab(page, NUMBER_ROLL, /^Chat$/);
-      await page.keyboard.press("ControlOrMeta+k");
+      await page.keyboard.press("Meta+k");
       await page
         .getByRole("dialog", { name: "Command palette" })
         .getByRole("combobox")

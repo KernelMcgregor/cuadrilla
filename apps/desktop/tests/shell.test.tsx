@@ -354,6 +354,39 @@ describe("the top bar", () => {
   });
 });
 
+describe("the left bar", () => {
+  it("counts the chats that wait on you, each once", async () => {
+    const question = { question: "Which?", options: [], recommendation: null };
+    current = live(
+      [
+        agent("lead-1a2b"),
+        agent("web-3c4d", { parent_id: "lead-1a2b" }),
+        agent("lead-5e6f"),
+        agent("lead-7a8b"),
+      ],
+      {
+        decisions: [
+          { id: 1, agent_id: "lead-1a2b", ...question },
+          { id: 2, agent_id: "web-3c4d", ...question },
+          { id: 3, agent_id: "lead-5e6f", ...question },
+        ],
+      },
+    );
+    await renderApp();
+    await waitFor(() => expect(view("Chats").textContent).toBe("2"));
+    expect(view("Chats").getAttribute("aria-description")).toBe("2 chats wait on you");
+    expect(view("Issues").textContent).toBe("");
+  });
+
+  it("has no count while none does", async () => {
+    current = live([agent("lead-1a2b")]);
+    await renderApp();
+    await screen.findByTestId("programs");
+    expect(view("Chats").textContent).toBe("");
+    expect(view("Chats").hasAttribute("aria-description")).toBe(false);
+  });
+});
+
 describe("the status bar", () => {
   it("shows the service and its version", async () => {
     await renderApp();
@@ -373,6 +406,24 @@ describe("the status bar", () => {
     ]);
     await renderApp();
     expect((await screen.findByTestId("agents-working")).textContent).toBe("2 agents working");
+  });
+
+  it("names the programs that are ready, while the service runs", async () => {
+    const program = { models: [], efforts: [] };
+    current = live([], {
+      providers: [
+        { ...program, name: "claude", label: "Claude Code", usable: true },
+        { ...program, name: "codex", label: "Codex", usable: false },
+        { ...program, name: "opencode", label: "OpenCode" },
+      ],
+    });
+    await renderApp();
+    expect((await screen.findByTestId("programs")).textContent).toBe("Claude Code, OpenCode ready");
+    cleanup();
+    window.openfleet.service.status = async () => ({ ...RUNNING, state: "restarting" });
+    await renderApp();
+    await screen.findByText("Service restarting");
+    expect(screen.queryByTestId("programs")).toBeNull();
   });
 
   it("says when the host's rate limit delays the pull requests, and only then", async () => {

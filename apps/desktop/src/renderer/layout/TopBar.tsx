@@ -1,37 +1,44 @@
-// The bar along the top: the window's folder, its branch with the commits to push, the field that
-// opens the command palette, overnight mode's switch, and the Inbox.
+// The bar along the top: the window's project, its branch with the commits to push, the field that
+// opens the command palette, overnight mode's switch, and the Inbox. Without a folder (the welcome
+// screen), the app's name in place of the project's, and no overnight switch.
 
 import type { Folder } from "../../main/folders";
 import type { GitHead } from "../../main/git";
 import { Icon } from "../design/Icon";
-import { shortcut } from "../palette/keys";
-import type { LiveState } from "../tasks/state";
 import { InboxButton } from "../inbox/InboxButton";
 import { OvernightButton } from "../overnight/OvernightButton";
+import { shortcut } from "../palette/keys";
+import type { LiveState } from "../tasks/state";
 
 export function TopBar({
   folder,
-  head,
+  head = null,
   state,
   onSearch,
 }: {
-  folder: Folder;
+  folder: Folder | null;
   /** What is checked out in it (`useHead`); null without Git, or before it is read. */
-  head: GitHead | null;
+  head?: GitHead | null;
   state: LiveState | null;
   onSearch(): void;
 }) {
   return (
     <header className="topbar">
       <div className="topbar-folder">
-        <h1 title={folder.path}>{folder.name}</h1>
+        {folder === null ? (
+          <strong>cuadrilla</strong>
+        ) : (
+          <h1 title={folder.path}>{state?.projects[0]?.name ?? folder.name}</h1>
+        )}
         {head !== null && (
-          <span className="branch" data-testid="branch">
+          <span className="branch" data-testid="branch" title={head.branch}>
             {head.branch}
           </span>
         )}
         {head !== null && head.toPush !== null && head.toPush > 0 && (
-          <span data-testid="to-push">↑{head.toPush} to push</span>
+          <span className="to-push" data-testid="to-push">
+            ↑{head.toPush} to push
+          </span>
         )}
       </div>
       <button type="button" className="topbar-search" aria-haspopup="dialog" onClick={onSearch}>
@@ -40,7 +47,7 @@ export function TopBar({
         <kbd aria-hidden>{shortcut("K")}</kbd>
       </button>
       <div className="topbar-end">
-        <OvernightButton state={state} />
+        {folder !== null && <OvernightButton state={state} />}
         <InboxButton state={state} />
       </div>
     </header>

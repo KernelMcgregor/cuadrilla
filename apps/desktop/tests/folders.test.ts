@@ -24,6 +24,7 @@ import {
   FolderWindows,
   folderState,
   RecentFolders,
+  shownFolders,
 } from "../src/main/folders";
 import { folderSystem } from "../src/main/system";
 import { GIT_ENV } from "./fixtures/repo";
@@ -184,7 +185,7 @@ describe("RecentFolders", () => {
     const recent = new RecentFolders(dir);
     await Promise.all([recent.add("/src/a"), recent.add("/src/b")]);
     await recent.remove("/src/b");
-    expect(await recent.list()).toEqual([{ path: "/src/a", name: "a" }]);
+    expect(await recent.list()).toMatchObject([{ path: "/src/a", name: "a" }]);
   });
 
   it("starts again from a damaged file, and skips what isn't an absolute path", async () => {
@@ -192,7 +193,42 @@ describe("RecentFolders", () => {
     writeFileSync(file, "{not json");
     expect(await new RecentFolders(dir).list()).toEqual([]);
     writeFileSync(file, JSON.stringify(["/src/a", 7, "b"]));
-    expect(await new RecentFolders(dir).list()).toEqual([{ path: "/src/a", name: "a" }]);
+    expect(await new RecentFolders(dir).list()).toEqual([
+      { path: "/src/a", name: "a", openedAt: null },
+    ]);
+  });
+
+  it("knows when each was opened, and keeps the ones saved before it did", async () => {
+    writeFileSync(join(folder("desktop"), "recent-folders.json"), JSON.stringify(["/src/old"]));
+    await new RecentFolders(dir).add("/src/new", 1_000);
+    expect(await new RecentFolders(dir).list()).toEqual([
+      { path: "/src/new", name: "new", openedAt: 1_000 },
+      { path: "/src/old", name: "old", openedAt: null },
+    ]);
+  });
+});
+
+describe("shownFolders", () => {
+  const recent = (path: string) => ({ path, name: "my-app", openedAt: null });
+
+  it("shortens the home, and only the home", () => {
+    const shown = (path: string) => shownFolders([recent(path)], null, "/home/me")[0].shown;
+    expect(shown("/home/me/src/my-app")).toBe("~/src/my-app");
+    expect(shown("/home/mel/my-app")).toBe("/home/mel/my-app");
+  });
+
+  it("takes the project's name, and counts its chats at work", () => {
+    const agents = [
+      { id: "lead-1", parent_id: null, status: "waiting" },
+      { id: "core-1", parent_id: "lead-1", status: "running" },
+      { id: "ui-1", parent_id: "lead-1", status: "running" },
+      { id: "lead-2", parent_id: null, status: "running" },
+      { id: "lead-3", parent_id: null, status: "done" },
+    ];
+    const state = { projects: [{ name: "My App", path: "/src/my-app", agents }] };
+    const [known, unknown] = shownFolders([recent("/src/my-app"), recent("/src/b")], state, "/me");
+    expect(known).toMatchObject({ name: "My App", working: 2 });
+    expect(unknown).toMatchObject({ name: "my-app", working: 0 });
   });
 });
 

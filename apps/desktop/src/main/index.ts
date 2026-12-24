@@ -2,6 +2,7 @@
 // renderer's way to it, the browser preview's tabs, and the browser tools agents drive them
 // with (ADR 0005), and dictation (ADR 0009).
 
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
 import {
@@ -37,6 +38,8 @@ import {
   type OpenOutcome,
   type OpenResult,
   RecentFolders,
+  type ShownFolder,
+  shownFolders,
 } from "./folders";
 import { findProject, type GitHead, readGraph, readHead } from "./git";
 import { startBridge } from "./browserBridge";
@@ -796,6 +799,9 @@ async function main(): Promise<void> {
     const opened = createWindow();
     windows.add(opened);
     opened.on("focus", () => windows.used(opened));
+    // In full screen macOS hides the window's buttons, so the top bar needs no room for them.
+    opened.on("enter-full-screen", () => tell(opened, "folder:fullScreen", true));
+    opened.on("leave-full-screen", () => tell(opened, "folder:fullScreen", false));
     opened.on("closed", () => {
       // The folder's tabs go with its window, and so does the hidden window they wait in. With
       // the last window go all of them: a hidden window would keep the app from quitting.
@@ -878,8 +884,15 @@ async function main(): Promise<void> {
       : await dialog.showOpenDialog(options);
     return canceled ? null : (filePaths[0] ?? null);
   };
+  ipcMain.handle(
+    "folder:isFullScreen",
+    (event) => BrowserWindow.fromWebContents(event.sender)?.isFullScreen() ?? false,
+  );
   ipcMain.handle("folder:current", (event) => folderOf(event.sender));
-  ipcMain.handle("folder:recent", () => recents.list());
+  ipcMain.handle(
+    "folder:recent",
+    async (): Promise<ShownFolder[]> => shownFolders(await recents.list(), liveState, homedir()),
+  );
   ipcMain.handle("folder:pick", async (event): Promise<OpenResult> => {
     const from = BrowserWindow.fromWebContents(event.sender);
     const path = await pickFolder(from);
@@ -1057,6 +1070,12 @@ async function main(): Promise<void> {
             label: "Open Folder…",
             accelerator: "CmdOrCtrl+O",
             click: () => void openFromMenu(),
+          },
+          {
+            id: "new-window",
+            label: "New Window",
+            accelerator: "CmdOrCtrl+Shift+N",
+            click: () => void openWindow(),
           },
           ...(mac ? [] : [{ type: "separator" as const }, settingsItem]),
           { type: "separator" },

@@ -12,18 +12,21 @@ import { useItems } from "./useItems";
 
 export function Palette({
   project,
+  folder = true,
   commands,
   onOpen,
   onClose,
 }: {
   /** The folder's project in agentd; null until the service has said. */
   project: string | null;
+  /** False in a window without a folder: only the commands are there. */
+  folder?: boolean;
   commands: readonly Item[];
   /** Called after the palette has closed. `beside` is never set for a command. */
   onOpen(item: Item, beside: boolean): void;
   onClose(): void;
 }) {
-  const { items, notes, reading } = useItems(project);
+  const { items, notes, reading } = useItems(project, folder);
   const [query, setQuery] = useState("");
   // By key, so what is picked stays picked while more is read; null: the first.
   const [picked, setPicked] = useState<string | null>(null);

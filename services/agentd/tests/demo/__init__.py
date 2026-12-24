@@ -93,7 +93,11 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
             scenes.empty(seed, openticker)
             pulls = {}
         folder = None if scene == "welcome" else openticker
-    recent = [openticker, src / "my-app", src / "openfleet"]
+    recent = {
+        openticker: now,
+        src / "my-app": now - timedelta(days=1),
+        src / "openfleet": now - timedelta(days=3),
+    }
     desktop.files(home, theme, recent, openticker, linear=scene != "empty")
     recordings = dir_ / "recordings.json"
     recordings.write_text(

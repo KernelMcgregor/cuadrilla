@@ -4,33 +4,44 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Folder, OpenResult } from "../src/main/folders";
+import type { OpenResult, ShownFolder } from "../src/main/folders";
 import { App } from "../src/renderer/App";
 import { fakeFolder } from "./fixtures/folder";
 import { noRelease } from "./fixtures/release";
 
-let recent: Folder[];
+let recent: ShownFolder[];
+let current: unknown;
+
+const MY_APP: ShownFolder = {
+  path: "/home/me/src/my-app",
+  name: "my-app",
+  shown: "~/src/my-app",
+  working: 0,
+  openedAt: null,
+};
 let folder: ReturnType<typeof fakeFolder>;
 
 beforeEach(() => {
   recent = [];
+  current = null;
   folder = { ...fakeFolder(null), recent: async () => recent };
   window.openfleet = {
     folder,
     release: noRelease(),
     service: { status: () => new Promise(() => {}), onStatus: () => () => {} },
+    agentd: { current: async () => current, onState: () => () => {}, call: async () => ({}) },
   } as unknown as typeof window.openfleet;
 });
 
 afterEach(cleanup);
 
-const openButton = () => screen.findByRole<HTMLButtonElement>("button", { name: "Open Folder…" });
+const openButton = () => screen.findByRole<HTMLButtonElement>("button", { name: "Open folder…" });
 
 describe("the welcome screen", () => {
   it("shows in a window without a folder, with no recent folders on a fresh home", async () => {
     render(<App />);
     expect(await openButton()).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Recent folders" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Recent" })).toBeNull();
     expect(document.title).toBe("cuadrilla");
   });
 
@@ -57,16 +68,81 @@ describe("the welcome screen", () => {
   });
 
   it("opens a recent folder, and drops one that is gone", async () => {
-    recent = [{ path: "/src/my-app", name: "my-app" }];
+    recent = [MY_APP];
     folder.openRecent = vi.fn(async () => {
       recent = [];
       return { state: "refused", error: "my-app is no longer there." } as const;
     });
     render(<App />);
     await userEvent.click(await screen.findByRole("button", { name: /my-app/ }));
-    expect(folder.openRecent).toHaveBeenCalledWith("/src/my-app");
+    expect(folder.openRecent).toHaveBeenCalledWith(MY_APP.path);
     expect((await screen.findByRole("alert")).textContent).toContain("no longer there");
     await waitFor(() => expect(screen.queryByRole("button", { name: /my-app/ })).toBeNull());
+  });
+
+  it("says of a recent folder where it is, and its chats at work or when it was opened", async () => {
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    recent = [
+      { ...MY_APP, working: 3 },
+      { ...MY_APP, path: "/src/one", name: "one", shown: "/src/one", working: 1 },
+      { ...MY_APP, path: "/src/two", name: "two", shown: "/src/two", openedAt: yesterday.getTime() },
+    ];
+    render(<App />);
+    await screen.findByRole("button", { name: /my-app/ });
+    const rows = screen.getAllByRole("listitem").map((row) => row.textContent);
+    expect(rows).toEqual([
+      "my-app~/src/my-app3 chats working",
+      "one/src/one1 chat working",
+      "two/src/twoyesterday",
+    ]);
+  });
+
+  it("has the service and the programs found, and the Inbox", async () => {
+    current = {
+      projects: [],
+      decisions: [],
+      providers: [
+        { name: "claude", label: "Claude Code", models: [], efforts: [] },
+        { name: "codex", label: "Codex", models: [], efforts: [], usable: false },
+        { name: "opencode", label: "OpenCode", models: [], efforts: [], usable: true },
+      ],
+    };
+    window.openfleet.service.status = async () => ({
+      state: "running",
+      port: 8790,
+      version: "0.1.0",
+      owned: true,
+      pid: 42,
+      error: null,
+    });
+    render(<App />);
+    expect((await screen.findByTestId("programs")).textContent).toBe(
+      "Claude Code and OpenCode found",
+    );
+    expect(screen.getByTestId("service-state").textContent).toBe("Service running");
+    expect(screen.getByRole("button", { name: "Inbox" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Overnight/ })).toBeNull();
+  });
+
+  it("searches its own commands, without a folder's files", async () => {
+    recent = [MY_APP];
+    folder.files = vi.fn(folder.files);
+    folder.openRecent = vi.fn(async () => ({ state: "cancelled" }) as const);
+    render(<App />);
+    await screen.findByRole("button", { name: /my-app/ });
+    await userEvent.click(screen.getByRole("button", { name: /^Search chats/ }));
+    const options = screen.getAllByRole("option").map((option) => option.textContent);
+    expect(options).toEqual([
+      "Open folder…",
+      "Clone repository…",
+      "New project",
+      "Open my-app~/src/my-app",
+    ]);
+    expect(folder.files).not.toHaveBeenCalled();
+    await userEvent.keyboard("my-app{Enter}");
+    expect(folder.openRecent).toHaveBeenCalledWith(MY_APP.path);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("clones a URL, and keeps it beside the reason when that fails", async () => {

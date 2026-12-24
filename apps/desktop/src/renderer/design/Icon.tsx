@@ -5,29 +5,26 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
-  ChartColumn,
   Check,
   ChevronDown,
   ChevronRight,
-  CircleDot,
   Ellipsis,
   FileText,
   Folder,
-  GitBranch,
   Inbox,
   type LucideIcon,
   MessageSquare,
   Mic,
   Moon,
-  NotebookText,
   Plus,
   RotateCw,
   Search,
   Settings,
   SquareTerminal,
-  Workflow,
   X,
 } from "lucide-react";
+
+import { Bars, Branches, Note, Steps, Target } from "./drawings";
 
 const ICONS = {
   add: Plus,
@@ -42,8 +39,8 @@ const ICONS = {
   folder: Folder,
   forward: ArrowRight,
   inbox: Inbox,
-  issues: CircleDot,
-  memory: NotebookText,
+  issues: Target,
+  memory: Note,
   mic: Mic,
   more: Ellipsis,
   overnight: Moon,
@@ -51,9 +48,9 @@ const ICONS = {
   search: Search,
   send: ArrowUp,
   settings: Settings,
-  source: GitBranch,
-  usage: ChartColumn,
-  workflows: Workflow,
+  source: Branches,
+  usage: Bars,
+  workflows: Steps,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

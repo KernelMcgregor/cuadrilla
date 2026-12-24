@@ -43,7 +43,7 @@ export function stubPicker(app: ElectronApplication, path: string): Promise<void
 /** Opens `path` from the welcome screen, once the service runs: the page then shows it. */
 export async function openFolder(app: ElectronApplication, page: Page, path: string) {
   await stubPicker(app, path);
-  await page.getByRole("button", { name: "Open Folder…" }).click();
+  await page.getByRole("button", { name: "Open folder…" }).click();
   await expect(page.getByTestId("shell")).toBeVisible({ timeout: 60_000 });
 }
 

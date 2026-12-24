@@ -77,8 +77,10 @@ refuses a POST whose `Origin` isn't its own address.
 ## Opening a folder
 
 A window is a folder ([ADR 0013](../../docs/adr/0013-folder-window-chat-task.md)). The app
-starts on a welcome screen with **Open Folder…**, **Clone repository…**, **New project** and the
-ten folders opened last;
+starts on a welcome screen with **Open folder…**, **Clone repository…**, **New project** and the
+ten folders opened last, each with its path and how many of its chats are at work, or when it was
+opened. Its foot says how the service is and which programs were found, and ⌘K finds the same
+commands. **File › New Window** (Cmd+Shift+N, or Ctrl+Shift+N) opens another one, and
 **File › Open Folder…** (Cmd+O, or Ctrl+O) does the same from any window
 (`src/main/folders.ts`):
 
@@ -189,7 +191,7 @@ wait for it. Remove the command with `sudo rm /usr/local/bin/cuadrilla`.
 The window has fixed parts ([ADR 0013](../../docs/adr/0013-folder-window-chat-task.md),
 [ADR 0015](../../docs/adr/0015-reviewed-design.md)), in `src/renderer/layout/`:
 
-- **Top bar:** the folder, its branch, the commits to push, the field that opens the
+- **Top bar:** the project, its branch, the commits to push, the field that opens the
   [command palette](#the-command-palette), the switch of
   [overnight mode](../../docs/overnight.md) (`src/renderer/overnight/`), and the
   [Inbox](#the-inbox). The overnight switch says until when it is on; under it, a time
@@ -197,15 +199,17 @@ The window has fixed parts ([ADR 0013](../../docs/adr/0013-folder-window-chat-ta
   mode shows no switch. The
   main process reads the branch (`readHead` in `src/main/git.ts`) when an agent's branch or
   status changes, when the window comes to the front, and every 30 seconds. "To push" counts
-  against the branch's upstream; a branch without one shows no number.
+  against the branch's upstream; a branch without one shows no number. In a narrow window the
+  search field shrinks first, then the branch is cut short. On macOS the window's buttons sit at
+  the bar's left, except in full screen, where macOS hides them (`layout/platform.ts`).
 - **Left bar:** the views (Chats, Source control, Issues, Memory, Workflows, Usage), and
-  Settings at the bottom.
+  Settings at the bottom. The number on Chats is how many chats wait on you.
 - **Sidebar and tabs**, in Chats: the [chats](#the-chat-list), then the open
   chat's tabs: Chat, Team, Changes, Terminal, Preview, Plan review and Pull request. Each shows that chat
   and nothing of another ([the chat's tabs](#the-chats-tabs)). A file opened from the command
   palette has a tab of its own until you close it.
-- **Status bar:** the service (its address on hover), how many agents are working, notices, and
-  the version.
+- **Status bar:** the service (its address on hover), how many agents are working, the
+  programs that can run a chat, notices, and the version.
 
 The other views fill the main area with the panel that was built for them: Source control its
 own ([Source control](#source-control)), and Issues, Memory, Workflows and [Usage](#the-usage-view)
@@ -275,7 +279,8 @@ The colours, fonts, type sizes, spacing, radii and icons live in one folder,
 
 - `tokens.css` sets every value, light and dark side by side (`light-dark()`). Colours are named
   for their use (`--surface-side`, `--text-muted`) or their meaning (`--working`, `--waiting`,
-  `--review`, `--failed`), and the meanings stay the same whatever the accent.
+  `--review`, `--failed`), and the meanings stay the same whatever the accent. Text is Inter and
+  code JetBrains Mono; both ship with the app.
 - `controls.css` and the components beside it are the controls: `Button`, `IconButton`, `Field`,
   `Segmented`, `Badge`, `Dot`, `List`, `Tabs`, `Menu`, `Dialog` and `Icon`. A plain `<button>`,
   `<input>`, `<select>` or `<textarea>` already has the control's look.

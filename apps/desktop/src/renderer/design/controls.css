@@ -132,6 +132,21 @@
   padding: var(--space-2);
 }
 
+/* A count on an icon button's corner. */
+.ui-count {
+  box-sizing: border-box;
+  min-width: 20px;
+  height: 15px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--text-count);
+  font-weight: var(--weight-strong);
+  line-height: 15px;
+  text-align: center;
+}
+
 /* Field: a label over its input, then a hint or what is wrong. */
 .ui-field {
   display: grid;
@@ -209,15 +224,15 @@
 }
 
 .ui-dot[data-tone="working"] {
-  background: var(--working);
+  background: var(--dot-working);
 }
 
 .ui-dot[data-tone="waiting"] {
-  background: var(--waiting);
+  background: var(--dot-waiting);
 }
 
 .ui-dot[data-tone="review"] {
-  background: var(--review);
+  background: var(--dot-review);
 }
 
 .ui-dot[data-tone="failed"] {
