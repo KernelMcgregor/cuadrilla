@@ -13,7 +13,11 @@ import { Menu, type MenuItem } from "../design/Menu";
 import { useReveal } from "../layout/reveal";
 import { selectAgent } from "../session/selection";
 import { useLiveState } from "../tasks/useLiveState";
-import { workflowFor } from "./issues";
+import { issueId, workflowFor } from "./issues";
+
+/** The issues whose chat is starting: picking another issue meanwhile, and this one again, must
+ *  not start two. */
+const starting = new Set<string>();
 
 /** `spec-build-approve` as people read it. */
 const readable = (name: string) =>
@@ -50,8 +54,13 @@ export function StartChat({ issue, chat }: { issue: ListedIssue; chat: string | 
     if (name === undefined) return;
     let current = true;
     readWorkflows(name)
-      .then((rows) => current && setWorkflows(rows))
-      .catch(() => current && setWorkflows([]));
+      .then((rows) => {
+        if (!current) return;
+        setWorkflows(rows);
+        setError(null);
+      })
+      // A bug must not start without its Debug: read again when the service is back.
+      .catch((failure: unknown) => current && setError(problem(failure)));
     return () => {
       current = false;
     };
@@ -89,7 +98,9 @@ export function StartChat({ issue, chat }: { issue: ListedIssue; chat: string | 
   }
 
   async function start() {
-    if (name === undefined || busy) return;
+    const id = issueId(issue);
+    if (name === undefined || starting.has(id)) return;
+    starting.add(id);
     setBusy(true);
     setError(null);
     try {
@@ -97,6 +108,7 @@ export function StartChat({ issue, chat }: { issue: ListedIssue; chat: string | 
     } catch (failure) {
       setError(problem(failure));
     } finally {
+      starting.delete(id);
       setBusy(false);
     }
   }

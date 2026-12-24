@@ -87,6 +87,8 @@ export function IssuesPanel({
   const [picked, setPicked] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   /** The source (`sourceId`) a new issue is being written for. */
+  /** The issue just written, until the list has it. */
+  const [created, setCreated] = useState<string | null>(null);
   const [writing, setWriting] = useState<string | null>(null);
   const { sources, issues, links, columns, moves, problems } = tracked ?? NONE;
   const folder = state?.projects[0]?.name;
@@ -99,8 +101,9 @@ export function IssuesPanel({
   const ticked = sources.filter((source) => !hidden.includes(sourceId(source)));
   const onBoard = rows.filter(({ issue }) => !hidden.includes(sourceId(issue)));
   const isPicked = ({ issue }: (typeof rows)[number]) => issueId(issue) === picked;
-  const chosen =
-    layout === "board" ? onBoard.find(isPicked) : (listed.find(isPicked) ?? listed[0]);
+  const awaited = created !== null && !rows.some(({ issue }) => issueId(issue) === created);
+  const first = layout === "board" || awaited ? undefined : listed[0];
+  const chosen = (layout === "board" ? onBoard : listed).find(isPicked) ?? first;
   const target =
     layout === "list" ? sources.find((source) => sourceId(source) === writing) : undefined;
   // A source that hasn't answered yet may still have some.
@@ -153,6 +156,7 @@ export function IssuesPanel({
             chosen={chosen}
             onPick={({ issue }) => {
               setPicked(issueId(issue));
+              setCreated(null);
               setWriting(null);
             }}
           />
@@ -176,6 +180,7 @@ export function IssuesPanel({
           onCreated={(id) => {
             setWriting(null);
             setPicked(id);
+            setCreated(id);
             // Wherever it was written, it shows.
             setShow("open");
             setFilter("");

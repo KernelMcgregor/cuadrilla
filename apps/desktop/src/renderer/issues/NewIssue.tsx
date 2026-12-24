@@ -11,6 +11,7 @@ import { Button } from "../design/Button";
 import { Field } from "../design/Field";
 import { Icon } from "../design/Icon";
 import { Menu } from "../design/Menu";
+import { useDraft } from "../layout/drafts";
 import { issueId, SOURCE_NAMES, sourceTitle } from "./issues";
 
 type Source = TrackersState["sources"][number];
@@ -61,10 +62,16 @@ export function NewIssue({
   /** `issueId` of the new one. */
   onCreated(id: string): void;
 }) {
-  const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
+  // What you wrote stays while you look at another issue, or pick another source.
+  const [title, setTitle] = useDraft("new-issue:title", "");
+  const [body, setBody] = useDraft("new-issue:body", "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  function clear() {
+    setTitle("");
+    setBody("");
+  }
 
   async function create(event: FormEvent) {
     event.preventDefault();
@@ -78,6 +85,7 @@ export function NewIssue({
         { title: title.trim(), ...(body.trim() !== "" && { body: body.trim() }) },
         source.repo,
       );
+      clear();
       onCreated(issueId({ source: source.source, key, repo: source.repo }));
     } catch (failure) {
       setError(problem(failure));
@@ -113,7 +121,13 @@ export function NewIssue({
           <Button variant="primary" type="submit" disabled={busy}>
             Create issue
           </Button>
-          <Button variant="ghost" onClick={onClose}>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              clear();
+              onClose();
+            }}
+          >
             Cancel
           </Button>
         </div>

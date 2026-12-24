@@ -82,7 +82,8 @@ let saveLinearKey: ReturnType<typeof vi.fn>;
 let setStatus: ReturnType<typeof vi.fn>;
 let refresh: ReturnType<typeof vi.fn>;
 let reveal: ReturnType<typeof vi.fn<(id: TabId) => void>>;
-let call: ReturnType<typeof vi.fn>;
+type Call = (method: string, path: string, body?: unknown) => Promise<unknown>;
+let call: ReturnType<typeof vi.fn<Call>>;
 let link: ReturnType<typeof vi.fn>;
 let create: ReturnType<typeof vi.fn>;
 
@@ -123,7 +124,7 @@ beforeEach(() => {
     changed();
     return { key: "T-2" };
   });
-  call = vi.fn(async (method: string, path: string) => {
+  call = vi.fn<Call>(async (method, path) => {
     if (method === "POST") return { chat: { id: "fix-login-3f2a" } };
     if (path.startsWith("/api/workflows")) {
       return { workflows: ["debug", "spec-build-approve"].map(workflow) };
@@ -341,7 +342,7 @@ describe("Start a chat for this issue", () => {
     await userEvent.click(card().getByRole("button", { name: "Start chat" }));
     await waitFor(() => expect(reveal).toHaveBeenCalledWith("chat"));
     expect(selectedAgent()).toBe("fix-login-3f2a");
-    const [[, path, body]] = posted() as [[string, string, Record<string, string>]];
+    const [[, path, body]] = posted() as unknown as [[string, string, Record<string, string>]];
     expect(path).toBe("/api/projects/my-app/chats");
     expect(Object.keys(body).sort()).toEqual(["message", "workflow"]);
     expect(body.workflow).toBe("debug");
@@ -391,7 +392,58 @@ describe("Start a chat for this issue", () => {
   });
 });
 
+describe("starting a chat when things go wrong", () => {
+  const start = () => screen.getByRole("button", { name: "Start chat" }) as HTMLButtonElement;
+
+  it("starts one, however often you come back to the issue meanwhile", async () => {
+    let answer = (_: unknown) => {};
+    show();
+    await ready();
+    await screen.findByRole("button", { name: "Workflow: Debug" });
+    const read = call.getMockImplementation()!;
+    call.mockImplementation((method, path) =>
+      method === "POST" ? new Promise((done) => (answer = done)) : read(method, path),
+    );
+    const user = userEvent.setup();
+    await user.click(start());
+    await user.click(rows()[1]!);
+    await user.click(rows()[0]!);
+    await screen.findByRole("button", { name: "Workflow: Debug" });
+    await user.click(start());
+    expect(call.mock.calls.filter(([method]) => method === "POST")).toHaveLength(1);
+    await act(async () => answer({ chat: { id: "fix-login-3f2a" } }));
+    expect(selectedAgent()).toBe("fix-login-3f2a");
+  });
+
+  it("waits for the workflows, and says why they can't be read", async () => {
+    call.mockRejectedValue(new Error("The service is restarting."));
+    show();
+    await ready();
+    expect((await screen.findByRole("alert")).textContent).toBe("The service is restarting.");
+    expect(start().disabled).toBe(true);
+  });
+});
+
 describe("New issue", () => {
+  it("shows no other issue until the list has the new one", async () => {
+    create.mockImplementation(async () => ({ key: "T-2" }));
+    show();
+    await ready();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "New issue" }));
+    await user.click(screen.getByRole("menuitem", { name: "This project" }));
+    await user.type(form().getByLabelText("Title"), "Add a tour");
+    await user.click(form().getByRole("button", { name: "Create issue" }));
+    await waitFor(() => expect(screen.queryByRole("form", { name: "New issue" })).toBeNull());
+    expect(screen.queryByRole("button", { name: "Start chat" })).toBeNull();
+    tracked = {
+      ...tracked,
+      issues: [...tracked.issues, issue("T-2", { source: "local", title: "Add a tour" })],
+    };
+    await act(async () => changed());
+    expect(screen.getByRole("region", { name: "T-2 Add a tour" })).toBeTruthy();
+  });
+
   const form = () => within(screen.getByRole("form", { name: "New issue" }));
 
   it("writes one in the source you pick, and opens it", async () => {
