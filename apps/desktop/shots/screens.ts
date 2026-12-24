@@ -242,7 +242,11 @@ export const SCREENS: Screen[] = [
     name: "12-workflows-library",
     scene: "main",
     uses: ["workflows"],
-    show: (page) => view(page, "Workflows"),
+    show: async (page) => {
+      await view(page, "Workflows");
+      // The design has the pointer on this card.
+      await page.getByRole("article", { name: "spec-build-approve" }).hover();
+    },
   },
   {
     name: "13-workflow-editor",
@@ -253,7 +257,7 @@ export const SCREENS: Screen[] = [
       await page
         .getByRole("region", { name: "Workflow library" })
         .getByRole("article", { name: "spec-build-approve" })
-        .getByRole("button", { name: "spec-build-approve", exact: true })
+        .getByRole("button", { name: "Spec, build, approve", exact: true })
         .click();
       await expect(page.getByRole("region", { name: "Workflow editor" })).toBeVisible();
     },
@@ -264,10 +268,11 @@ export const SCREENS: Screen[] = [
     uses: ["workflows"],
     show: async (page) => {
       await view(page, "Workflows");
-      const roles = page.getByRole("button", { name: "Roles", exact: true });
-      if ((await roles.count()) > 0) await roles.first().click();
+      await page.getByRole("button", { name: "Roles", exact: true }).click();
+      await page.getByRole("list", { name: "Roles" }).getByRole("button", { name: /^frontend/ }).click();
+      await expect(page.getByRole("form", { name: "frontend" })).toBeVisible();
+      await page.mouse.move(0, 0);
     },
-    missing: "The app has no Roles page yet; the shot shows the Workflows view.",
   },
   {
     name: "15-chat-in-review",

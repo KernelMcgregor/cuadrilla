@@ -161,7 +161,8 @@ def _value(key: str, value: Any) -> Any:
     raise LoadoutError(f"unknown loadout key `{key}` (use: {', '.join(KEYS)})")
 
 
-def _check(table: dict[str, Any], where: str) -> dict[str, Any]:
+def check(table: dict[str, Any], where: str) -> dict[str, Any]:
+    """The table, once every value in it is one its key takes. Raises LoadoutError."""
     for key, value in table.items():
         try:
             _value(key, value)
@@ -187,7 +188,7 @@ def load_file(path: Path) -> dict[str, dict[str, Any]]:
             raise LoadoutError(
                 f"{path}: `{name}` must be a table ([default] or [<role>]), not a plain value"
             )
-        _check(table, f"{path} [{name}]")
+        check(table, f"{path} [{name}]")
     return data
 
 

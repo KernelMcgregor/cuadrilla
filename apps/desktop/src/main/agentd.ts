@@ -36,6 +36,8 @@ const ROUTES: [Method, RegExp][] = [
   ["GET", new RegExp(`^/api/workflows${QUERY}$`)],
   ["GET", /^\/api\/workflows\/schema$/],
   ["POST", /^\/api\/workflows\/(check|save|convert|copy)$/],
+  ["GET", new RegExp(`^/api/roles${QUERY}$`)],
+  ["POST", /^\/api\/roles\/save$/],
   ["POST", /^\/api\/decisions\/\d+\/(answer|plan)$/],
   ["GET", /^\/api\/decisions\/\d+\/plan$/],
   ["POST", /^\/api\/agents$/],

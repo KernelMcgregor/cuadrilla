@@ -242,8 +242,15 @@ test("every screen passes axe in both themes and shows the focus", async () => {
     await check("Memory");
 
     const workflows = await view("Workflows");
-    await workflows.getByRole("button", { name: /default/ }).first().click({ timeout: 15_000 });
+    const standard = workflows.getByRole("button", { name: "Default", exact: true });
+    await expect(standard).toBeVisible({ timeout: 15_000 });
     await check("Workflows");
+    await workflows.getByRole("button", { name: "Roles", exact: true }).click();
+    await expect(workflows.getByRole("form", { name: "lead" })).toBeVisible();
+    await check("Roles");
+    await workflows.getByRole("button", { name: "Workflows", exact: true }).click();
+    await standard.click();
+    await check("Workflow editor");
     await workflows.getByRole("button", { name: "Visual", exact: true }).click();
     await workflows.getByRole("button", { name: "+ Agent", exact: true }).click();
     await expect(workflows.getByRole("complementary", { name: "Inspector" })).toBeVisible();
