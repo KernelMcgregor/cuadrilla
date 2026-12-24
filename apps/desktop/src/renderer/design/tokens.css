@@ -102,8 +102,8 @@
   /* Where one side of a diff has no line for the other's. */
   --hatch: repeating-linear-gradient(
     45deg,
-    var(--surface-hover) 0 4.243px,
-    var(--surface-side) 4.243px 8.485px
+    light-dark(#f3f3f5, #232328) 0 4.243px,
+    light-dark(#fafafb, #18181b) 4.243px 8.485px
   );
 
   /* An agent's square (design/Avatar.tsx): the lead's, then its workers' in turn. White reads on
