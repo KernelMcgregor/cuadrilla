@@ -3544,7 +3544,13 @@ body {
   padding: 0 10px;
   font-family: var(--font-code);
   font-size: var(--text-sm);
+  font-variant-ligatures: none;
   color: var(--text-muted);
+}
+
+.preview-bar .ui-icon {
+  width: 12px;
+  height: 12px;
 }
 
 .preview-bar select {
@@ -3625,6 +3631,7 @@ body {
   overflow: hidden;
   color: var(--text-faint);
   font-size: var(--text-xs);
+  line-height: 16px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -3641,6 +3648,7 @@ body {
   border: 0;
   outline: none;
   background: none;
+  line-height: 22px;
   resize: none;
   field-sizing: content;
 }

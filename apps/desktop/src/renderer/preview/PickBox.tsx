@@ -20,8 +20,10 @@ export interface Pick {
 const WIDTH = 322;
 const HEIGHT = 88;
 /** Between the element and the box, and between the box and the page's edge. */
-const GAP = 64;
+const GAP = 69;
 const EDGE = 12;
+/** How far the box starts above the element beside it. */
+const LIFT = 6;
 
 const between = (least: number, value: number, most: number) =>
   Math.max(least, Math.min(value, most));
@@ -36,7 +38,7 @@ export function boxPlace(
   if (right + EDGE <= most) {
     return {
       left: Math.min(right + GAP, most),
-      top: between(EDGE, box.y, Math.max(EDGE, area.height - HEIGHT - EDGE)),
+      top: between(EDGE, box.y - LIFT, Math.max(EDGE, area.height - HEIGHT - EDGE)),
     };
   }
   const under = box.y + box.height + EDGE;

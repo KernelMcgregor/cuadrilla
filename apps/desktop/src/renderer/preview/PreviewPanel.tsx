@@ -353,10 +353,17 @@ function ChatPreview({ chat }: { chat: OpenChat }) {
         )}
       </div>
       {active !== null && drawer && <PreviewDrawer key={active.id} tab={active.id} log={log} />}
-      {server !== null && (
+      {active !== null && (server !== null || active.owner !== null) && (
         <footer className="tab-foot">
-          <span>{serverName(chat, server)}</span>
-          <span className="tab-foot-end">Port {server.port}</span>
+          <span>
+            {[
+              server && serverName(chat, server),
+              active.owner && `Page opened by ${agentName(active.owner)}`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+          {server !== null && <span className="tab-foot-end">Port {server.port}</span>}
         </footer>
       )}
     </div>

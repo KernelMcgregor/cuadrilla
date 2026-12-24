@@ -109,7 +109,6 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
         "folder": None if folder is None else str(folder),
         "now": now.isoformat(),
         "bin": str(bin_),
-        "site": str(page),
         "env": {
             "ORCH_AGENTS_HOME": str(user / ".agents"),
             "OPENFLEET_FORGE_RECORDINGS": str(recordings),

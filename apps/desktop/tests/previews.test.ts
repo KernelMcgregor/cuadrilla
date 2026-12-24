@@ -543,6 +543,17 @@ describe("selecting an element", () => {
     expect(manager.list()[0].picking).toBe(false);
   });
 
+  it("gives a still of the page in front where it is drawn, and none of one that is not", async () => {
+    const { manager, views } = setup();
+    const id = manager.open("/wt/a", "localhost:3000");
+    expect(await manager.still(id)).toBeNull();
+    manager.place({ x: 354, y: 116, width: 1086, height: 700 }, { width: 390, height: 844 });
+    expect(await manager.still(id)).toMatchObject({ at: { x: 348, y: 0, width: 390, height: 700 } });
+    expect(views[0].captured).toEqual([{ x: 0, y: 0, width: 390, height: 700 }]);
+    manager.hide();
+    expect(await manager.still(id)).toBeNull();
+  });
+
   it("gives no screenshot of an element out of sight, or when the capture fails", async () => {
     const home = mkdtempSync(join(tmpdir(), "orch-home-"));
     const { manager, views } = setup((view) => (view.screenshot = null), home);

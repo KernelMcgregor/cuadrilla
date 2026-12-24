@@ -1171,10 +1171,13 @@ changes to be saved, and is off for a workflow without steps.
 
 The Preview panel (`src/renderer/preview/`) shows the app the open chat builds, in a browser of
 its worktree's own. It lists the chat's pages only, and never draws another chat's. Pick the
-worktree (the chat's, then its agents' own), type the app's address
-(`localhost:3000` gets `http://`) and press Enter. `+` opens a blank tab; each tab has back,
-forward and reload. The device menu shows the page at a phone's, a tablet's or a laptop's size
-(390 × 844, 820 × 1180, 1280 × 800), never larger than the panel, or filling it (Responsive).
+worktree (the chat's, then its agents' own; the picker shows only when there are several), type
+the app's address (`localhost:3000` gets `http://`) and press Enter, or open the chat's server in
+one click. The bar reloads the page; the menu after **Pick an element** shows it at a phone's, a
+tablet's or a laptop's size (390 × 844, 820 × 1180, 1280 × 800), never larger than the panel, or
+filling it (Desktop), and has Back, Forward, sharing with an agent, **New page** and **Close this
+page**. Several pages get a tab each. The foot says whose server the page is of and its port, and
+which agent opened the page.
 
 The browser is an add-on: the Preview tab shows only while a server runs on the chat's ports,
 when one of its worktrees has a `.claude/launch.json` (its dev servers,
@@ -1197,20 +1200,21 @@ drawn over the panel, so a tab keeps its page while another tab or view is in fr
   worktree.
 - The page is drawn above the window's own content, so while a menu or a dialog is
   open, the preview steps aside.
-- **The drawer** under the page shows the active tab's **Console** (each message's level,
+- **The drawer** under the page, opened by **Console** in the bar, which counts its messages, shows the active tab's **Console** (each message's level,
   source and line, from the page's `console-message`) and **Network** (each request's method,
-  URL, status, type and time, from its session's `webRequest`). Click a view to open it and
-  again to close it; **Clear** empties the tab's log. Each tab keeps its newest 500 messages
+  URL, status, type and time, from its session's `webRequest`). **Clear** empties the tab's log. Each tab keeps its newest 500 messages
   and 500 requests, across navigations (`src/main/previewLog.ts`). What a page logs is shown
   as text, never as markup.
 
 ### Selecting an element
 
-**Select** in the bar lets you point at the active tab's page: the element under the mouse is
-highlighted, and a click selects it. **Select** again, another tab, a navigation or Escape in
-the page stops without one. The element goes to the composer of the agent that opened the tab,
-else of the agent at the top of the tab's worktree (a lead rather than its workers), whose
-chat opens with it attached to the composer, which writes to the chat's lead. The attachment is written into the message as:
+**Pick an element** in the bar lets you point at the active tab's page: the element under the mouse
+is highlighted, and a click selects it. The button again, another tab, a navigation or Escape in
+the page stops without one. A box beside the element then asks what to change
+(`src/renderer/preview/PickBox.tsx`), and sends it to the agent of the tab's worktree that owns the
+element's file, else the one that opened the tab, else the one at the top of the worktree (a lead
+rather than its workers). As the page is drawn above the window's own content, a still of it
+stands in while the box is open. The element is written into the message as:
 
 - **Source:** the `file:line:col` that made it, made relative to the worktree. The first that
   tells wins:
