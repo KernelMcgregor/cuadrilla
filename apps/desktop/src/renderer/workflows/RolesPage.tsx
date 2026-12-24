@@ -178,7 +178,7 @@ export function RolesPage({
         ) : list === null ? (
           <div className="roles-body" aria-busy="true">
             <div className="roles-list">
-              <p className="ui-unseen" role="status">
+              <p className="ui-unseen">
                 Reading the roles…
               </p>
               {[0, 1, 2].map((n) => (

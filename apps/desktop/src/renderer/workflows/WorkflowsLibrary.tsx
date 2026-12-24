@@ -108,7 +108,7 @@ export function WorkflowsLibrary({
         </Empty>
       ) : list === null ? (
         <div className="workflows-body" aria-busy="true">
-          <p className="ui-unseen" role="status">
+          <p className="ui-unseen">
             Reading the workflows…
           </p>
           <ul className="workflow-cards" aria-hidden="true">
