@@ -38,6 +38,11 @@ fi
 # The screens shot: names as docs/design/ has them, nothing else.
 names=$(jq -r '.[].name' "$SHOTS/report.json" 2>/dev/null | grep -E '^[0-9]{2}-[a-z0-9-]+$' | sort -u || true)
 
+# A text from the artifact, as one plain line: no markdown, no mention, no line of its own.
+plain() {
+  tr '\n\r\t' '   ' | tr -d '<>[]()|`@#*_~\\' | cut -c1-300
+}
+
 png() {
   [ -f "$1" ] && [ "$(file --brief --mime-type "$1")" = image/png ]
 }
@@ -60,8 +65,8 @@ body() {
     error=$(jq -r --arg n "$name" '[.[] | select(.name == $n) | .error // empty][0] // empty' "$SHOTS/report.json")
     echo "### $name"
     if [ -n "$differs" ]; then printf '%s%% of the pixels differ.\n' "$(awk -v d="$differs" 'BEGIN { printf "%.1f", d * 100 }')"; fi
-    if [ -n "$missing" ]; then echo "Not built yet: $(printf '%s' "$missing" | tr -d '<>[]()|`' | cut -c1-300)"; fi
-    if [ -n "$error" ]; then echo "Could not be reached: \`$(printf '%s' "$error" | tr -d '<>[]()|`' | cut -c1-300)\`"; fi
+    if [ -n "$missing" ]; then echo "Not built yet: \`$(printf '%s' "$missing" | plain)\`"; fi
+    if [ -n "$error" ]; then echo "Could not be reached: \`$(printf '%s' "$error" | plain)\`"; fi
     side="$base/$name.side.png"
     dark="$base/$name.dark.png"
     if png "$SHOTS/$name.side.png"; then echo "![$name, design and build]($side)"; fi
@@ -75,27 +80,30 @@ if [ "${DRY_RUN:-}" = 1 ]; then
   exit 0
 fi
 
-# The images, on the shots branch.
-work=$(mktemp -d)
-git -C "$work" init -q
-git -C "$work" remote add origin "https://x-access-token:$GH_TOKEN@github.com/$REPO.git"
-if git -C "$work" fetch -q --depth 1 origin shots; then
-  git -C "$work" checkout -q -B shots FETCH_HEAD
-else
-  git -C "$work" checkout -q --orphan shots
-fi
-rm -rf "${work:?}/pr-$pr"
-mkdir -p "$work/pr-$pr"
-for name in $names; do
-  for kind in side dark; do
-    if png "$SHOTS/$name.$kind.png"; then cp "$SHOTS/$name.$kind.png" "$work/pr-$pr/"; fi
+# The images, on the shots branch; none when no screen was shot.
+commit=none
+if [ -n "$names" ]; then
+  work=$(mktemp -d)
+  git -C "$work" init -q
+  git -C "$work" remote add origin "https://x-access-token:$GH_TOKEN@github.com/$REPO.git"
+  if git -C "$work" fetch -q --depth 1 origin shots; then
+    git -C "$work" checkout -q -B shots FETCH_HEAD
+  else
+    git -C "$work" checkout -q --orphan shots
+  fi
+  rm -rf "${work:?}/pr-$pr"
+  mkdir -p "$work/pr-$pr"
+  for name in $names; do
+    for kind in side dark; do
+      if png "$SHOTS/$name.$kind.png"; then cp "$SHOTS/$name.$kind.png" "$work/pr-$pr/"; fi
+    done
   done
-done
-git -C "$work" add -A
-git -C "$work" -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-  commit -q -m "Screenshots of #$pr at ${sha:0:7}" || true
-git -C "$work" push -q origin shots
-commit=$(git -C "$work" rev-parse HEAD)
+  git -C "$work" add -A
+  git -C "$work" -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+    commit -q -m "Screenshots of #$pr at ${sha:0:7}" || true
+  git -C "$work" push -q origin shots
+  commit=$(git -C "$work" rev-parse HEAD)
+fi
 
 text=$(body "https://raw.githubusercontent.com/$REPO/$commit/pr-$pr")
 existing=$(gh api --paginate "repos/$REPO/issues/$pr/comments" --jq ".[] | select(.body | startswith(\"$MARK\")) | .id" | head -1)

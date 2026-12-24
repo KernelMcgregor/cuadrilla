@@ -91,7 +91,9 @@ change: those whose renderer folders it touches (`apps/desktop/shots/screens.ts`
 for a file all of them draw on (`design/`, `layout/`, `styles.css`), none for a change outside
 the renderer. A comment on the pull request then shows each one, design beside build, light and
 dark, with its score (`.github/workflows/shots-comment.yml`; the images live on the `shots`
-branch, the latest push's only). The visual review reads both images of each changed screen.
+branch, the latest push's only). A later push that changes no renderer file leaves that comment
+as it was: it names the commit its shots are of. The visual review reads both images of each
+changed screen.
 
 **The content.** The shots open the app on a demo project made for each run
 (`services/agentd/tests/demo/`): OpenTicker with the images' chats, agents, checklists, edits,
