@@ -2,7 +2,8 @@
 // The pages are views the main process keeps (src/main/previews.ts) and draws over this panel's
 // viewport, so they outlive the panel when another tab or view is in front. A view is drawn above
 // the page: while a menu, a dialog or the Inbox is open, the panel takes it off so it covers neither.
-// Select points at an element of the page, which goes to the owning agent's composer (#56).
+// Pick an element points at one of the page; what you want changed about it is written beside it and
+// sent to the agent that owns its file (./PickBox.tsx, #56).
 // It is the open chat's tab: its worktrees, its pages and its agents only; another chat's page is
 // never drawn here.
 
@@ -10,16 +11,17 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import type { PreviewTab } from "../../main/previews";
 import { useOpenChat, type OpenChat } from "../chats/open";
-import { useReveal } from "../layout/reveal";
-import { IconButton } from "../design/Button";
+import { serverName, serverOf } from "../chats/servers";
+import { Button, IconButton } from "../design/Button";
+import { Icon } from "../design/Icon";
 import { Menu, type MenuItem } from "../design/Menu";
 import { Tab, Tabs } from "../design/Tabs";
-import { offerAttachment } from "../session/offered";
-import { selectAgent } from "../session/selection";
+import { ownerOf } from "../pr/review";
 import type { LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { DEVICES } from "./devices";
-import { PreviewDrawer } from "./PreviewDrawer";
+import { PickBox, type Pick } from "./PickBox";
+import { PreviewDrawer, usePreviewLog } from "./PreviewDrawer";
 import { chatTabs } from "./shown";
 import { usePreviewTabs } from "./usePreviewTabs";
 
@@ -44,8 +46,6 @@ function worktreesOf(chat: OpenChat | null): Worktree[] {
 interface AgentName {
   id: string;
   name: string;
-  /** `project / name`, for the Share menu. */
-  label: string;
 }
 
 /** Every agent of the chat. */
@@ -53,18 +53,21 @@ function agentsOf(chat: OpenChat | null): AgentName[] {
   return (chat?.team ?? []).map((agent) => ({
     id: agent.id,
     name: agent.name,
-    label: `${agent.project} / ${agent.name}`,
   }));
 }
 
-/** The agent an element selected in the tab goes to: the one that opened it, else the one at
- *  the top of its worktree (a lead rather than a worker in the lead's worktree). */
-function owningAgent(tab: PreviewTab, state: LiveState | null): string | null {
-  if (tab.owner !== null) return tab.owner;
+/** The agent an element picked in the tab goes to: the one of its worktree that owns the
+ *  element's file, else the one that opened the tab, else the one at the top of the worktree (a
+ *  lead rather than a worker in the lead's worktree). */
+function owningAgent(tab: PreviewTab, source: string | null, state: LiveState | null): string | null {
   const archived = new Set(state?.archived ?? []);
   const inTree = (state?.projects ?? [])
     .flatMap((project) => project.agents)
     .filter((agent) => agent.cwd === tab.worktree && !archived.has(agent.id));
+  const file = source?.replace(/(:\d+){1,2}$/, "");
+  const owner = file === undefined ? null : ownerOf(file, inTree);
+  if (owner !== null) return owner.id;
+  if (tab.owner !== null) return tab.owner;
   const top = inTree.find((agent) => !inTree.some((other) => other.id === agent.parent_id));
   return (top ?? inTree[0])?.id ?? null;
 }
@@ -94,12 +97,13 @@ function ChatPreview({ chat }: { chat: OpenChat }) {
   const agents = useMemo(() => agentsOf(chat), [chat]);
   // An agent the live state no longer has (archived, say) is shown by its id.
   const agentName = (id: string) => agents.find((agent) => agent.id === id)?.name ?? id;
-  const reveal = useReveal();
   const tabs = chatTabs(chat, usePreviewTabs());
   const [chosen, setChosen] = useState<string | null>(null);
   const [address, setAddress] = useState("");
   const [deviceId, setDeviceId] = useState(DEVICES[0].id);
   const [error, setError] = useState<string | null>(null);
+  const [drawer, setDrawer] = useState(false);
+  const [pick, setPick] = useState<{ tab: string; url: string; of: Pick } | null>(null);
   const viewport = useRef<HTMLDivElement>(null);
 
   const active = tabs.find((tab) => tab.active) ?? null;
@@ -109,9 +113,12 @@ function ChatPreview({ chat }: { chat: OpenChat }) {
   // is still shared with that the live state no longer has (archived, say), so it can stop.
   const gone = (active?.sharedWith ?? [])
     .filter((id) => !agents.some((agent) => agent.id === id))
-    .map((id) => ({ id, name: id, label: id }));
+    .map((id) => ({ id, name: id }));
   const shareable = [...agents, ...gone].filter((agent) => agent.id !== active?.owner);
-  const sharedCount = active?.sharedWith.length ?? 0;
+  const log = usePreviewLog(active?.id ?? null);
+  const server = active === null ? null : serverOf(chat, active.url);
+  // A box about a page that is gone, or behind another, goes with it.
+  const asking = pick !== null && pick.tab === active?.id && pick.url === active.url ? pick.of : null;
 
   // The URL bar and the worktree picker follow the active tab: when it changes, or navigates.
   const activeUrl = active?.url ?? null;
@@ -181,28 +188,51 @@ function ChatPreview({ chat }: { chat: OpenChat }) {
     );
   }
 
-  // Select an element of the active tab: it goes to the owning agent's composer, whose session
-  // opens. A second click stops pointing.
+  // Pick an element of the active tab: what to change about it is asked beside it. A second click
+  // stops pointing.
   const picking = active?.picking ?? false;
-  async function selectElement() {
+  async function pickElement() {
     if (active === null) return;
+    if (asking !== null) return setPick(null);
     if (picking) return run(preview.cancelPick());
-    const agent = owningAgent(active, state);
-    if (agent === null) {
-      setError(`No agent works in ${active.worktree} to send it to.`);
-      return;
-    }
     setError(null);
     try {
       const element = await preview.pick(active.id);
       if (element === null) return;
-      offerAttachment(agent, { kind: "element", ...element });
-      selectAgent(agent);
-      reveal("chat");
+      const to = owningAgent(active, element.source, state);
+      if (to === null) throw new Error(`No agent works in ${active.worktree} to send it to.`);
+      const still = await preview.still(active.id);
+      setPick({ tab: active.id, url: element.url, of: { element, still, to: { id: to, name: agentName(to) } } });
     } catch (failure) {
       setError(message(failure));
     }
   }
+
+  // What the design keeps out of the bar: the page's size, its history, its sharing.
+  const more: MenuItem[] = [
+    ...DEVICES.map(({ id, label, size }): MenuItem => [
+      label,
+      () => setDeviceId(id),
+      id === device.id,
+      size === null ? undefined : { note: `${size.width} × ${size.height}` },
+    ]),
+    ...(active === null
+      ? []
+      : ([
+          ...(active.canGoBack ? [["Back", () => run(preview.back(active.id))]] : []),
+          ...(active.canGoForward ? [["Forward", () => run(preview.forward(active.id))]] : []),
+          ...shareable.map(({ id, name }) => {
+            const shared = active.sharedWith.includes(id);
+            return [
+              `Share with ${name}`,
+              () => run(shared ? preview.unshare(active.id, id) : preview.share(active.id, id)),
+              shared,
+            ];
+          }),
+          ["Close this page", () => run(preview.close(active.id))],
+        ] as MenuItem[])),
+    ["New page", () => worktree !== null && run(preview.open(worktree))],
+  ];
 
   function go(event: FormEvent) {
     event.preventDefault();
@@ -212,54 +242,41 @@ function ChatPreview({ chat }: { chat: OpenChat }) {
 
   return (
     <div className="preview">
-      <Tabs className="preview-tabs" label="Preview tabs">
-        {tabs.map((tab) => (
-          <span key={tab.id} className="preview-tab" data-active={tab.active}>
-            <Tab
-              selected={tab.active}
-              title={
-                tab.owner === null ? tab.url : `${tab.url}, opened by ${agentName(tab.owner)}`
-              }
-              onClick={() => run(preview.select(tab.id))}
-            >
-              {tabName(tab)}
-              {tab.owner !== null && (
-                <span className="preview-owner">{agentName(tab.owner)}</span>
-              )}
-            </Tab>
-            <IconButton
-              icon="close"
-              label={`Close ${tabName(tab)}`}
-              onClick={() => run(preview.close(tab.id))}
-            />
-          </span>
-        ))}
-        <IconButton
-          icon="add"
-          label="New preview tab"
-          disabled={worktree === null}
-          onClick={() => worktree !== null && run(preview.open(worktree))}
-        />
-      </Tabs>
+      {tabs.length > 1 && (
+        <Tabs className="preview-tabs" label="Preview tabs">
+          {tabs.map((tab) => (
+            <span key={tab.id} className="preview-tab" data-active={tab.active}>
+              <Tab
+                selected={tab.active}
+                title={
+                  tab.owner === null ? tab.url : `${tab.url}, opened by ${agentName(tab.owner)}`
+                }
+                onClick={() => run(preview.select(tab.id))}
+              >
+                {tabName(tab)}
+                {tab.owner !== null && (
+                  <span className="preview-owner">{agentName(tab.owner)}</span>
+                )}
+              </Tab>
+              <IconButton
+                icon="close"
+                label={`Close ${tabName(tab)}`}
+                onClick={() => run(preview.close(tab.id))}
+              />
+            </span>
+          ))}
+        </Tabs>
+      )}
       <form className="preview-bar" onSubmit={go}>
-        <IconButton
-          icon="back"
-          label="Back"
-          disabled={!active?.canGoBack}
-          onClick={() => active && run(preview.back(active.id))}
-        />
-        <IconButton
-          icon="forward"
-          label="Forward"
-          disabled={!active?.canGoForward}
-          onClick={() => active && run(preview.forward(active.id))}
-        />
-        <IconButton
-          icon="reload"
-          label="Reload"
+        <Button
+          className="preview-reload"
+          aria-label="Reload"
+          title="Reload"
           disabled={active === null}
           onClick={() => active && run(preview.reload(active.id))}
-        />
+        >
+          <Icon name="reload" size="sm" />
+        </Button>
         <input
           type="text"
           aria-label="URL"
@@ -269,56 +286,36 @@ function ChatPreview({ chat }: { chat: OpenChat }) {
           disabled={worktree === null}
           onChange={(event) => setAddress(event.target.value)}
         />
-        <select
-          aria-label="Worktree"
-          value={worktree ?? ""}
-          disabled={worktrees.length === 0}
-          onChange={(event) => setChosen(event.target.value)}
-        >
-          {worktrees.map((tree) => (
-            <option key={tree.path} value={tree.path}>
-              {tree.label}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Device size"
-          value={device.id}
-          onChange={(event) => setDeviceId(event.target.value)}
-        >
-          {DEVICES.map((device) => (
-            <option
-              key={device.id}
-              value={device.id}
-              title={device.size ? `${device.size.width} × ${device.size.height}` : undefined}
-            >
-              {device.label}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          aria-label="Select an element"
-          aria-pressed={picking}
-          title={picking ? "Stop selecting" : "Point at an element to chat about it"}
+        {worktrees.length > 1 && (
+          <select
+            aria-label="Worktree"
+            value={worktree ?? ""}
+            onChange={(event) => setChosen(event.target.value)}
+          >
+            {worktrees.map((tree) => (
+              <option key={tree.path} value={tree.path}>
+                {tree.label}
+              </option>
+            ))}
+          </select>
+        )}
+        <Button
+          className="preview-picker"
+          aria-pressed={picking || asking !== null}
           disabled={active === null}
-          onClick={() => void selectElement()}
+          onClick={() => void pickElement()}
         >
-          {picking ? "Selecting…" : "Select"}
-        </button>
-        <Menu
-          label="Share with an agent"
-          text={sharedCount > 0 ? `Shared (${sharedCount})` : "Share"}
-          disabled={active === null || shareable.length === 0}
-          items={shareable.map(({ id, label }): MenuItem => {
-            const shared = active?.sharedWith.includes(id) ?? false;
-            const toggle = () => {
-              if (active === null) return;
-              run(shared ? preview.unshare(active.id, id) : preview.share(active.id, id));
-            };
-            return [label, toggle, shared];
-          })}
-        />
+          <Icon name="pick" size="sm" />
+          Pick an element
+        </Button>
+        <Menu label="Page" text={`${device.label} ▾`} items={more} />
+        <Button
+          aria-expanded={drawer}
+          disabled={active === null}
+          onClick={() => setDrawer(!drawer)}
+        >
+          Console {log.console.length}
+        </Button>
       </form>
       {error !== null && (
         <p className="error" role="alert">
@@ -326,14 +323,49 @@ function ChatPreview({ chat }: { chat: OpenChat }) {
         </p>
       )}
       <div className="preview-viewport" ref={viewport} data-testid="preview-viewport">
-        {tabs.length === 0 && (
-          <p className="placeholder">
-            Type the address of the chat's app, as{" "}
-            {chat.servers[0]?.url.replace("http://", "") ?? "localhost:3000"}.
-          </p>
+        {tabs.length === 0 && worktree !== null && (
+          <div className="preview-none">
+            {chat.servers.length === 0 ? (
+              <p>No dev server runs for this chat.</p>
+            ) : (
+              chat.servers.map((each) => (
+                <Button
+                  key={each.port}
+                  variant="primary"
+                  onClick={() => run(preview.open(chat.worktree, each.url))}
+                >
+                  Open {each.url.replace("http://", "")}
+                </Button>
+              ))
+            )}
+          </div>
+        )}
+        {asking !== null && (
+          <PickBox
+            key={asking.element.screenshot ?? asking.element.selector}
+            pick={asking}
+            area={{
+              width: viewport.current?.clientWidth ?? 0,
+              height: viewport.current?.clientHeight ?? 0,
+            }}
+            onClose={() => setPick(null)}
+          />
         )}
       </div>
-      {active !== null && <PreviewDrawer tab={active.id} />}
+      {active !== null && drawer && <PreviewDrawer key={active.id} tab={active.id} log={log} />}
+      {active !== null && (server !== null || active.owner !== null) && (
+        <footer className="tab-foot">
+          <span>
+            {[
+              server && serverName(chat, server),
+              active.owner && `Page opened by ${agentName(active.owner)}`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+          {server !== null && <span className="tab-foot-end">Port {server.port}</span>}
+        </footer>
+      )}
     </div>
   );
 }

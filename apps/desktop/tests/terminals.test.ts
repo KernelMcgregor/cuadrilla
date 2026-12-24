@@ -162,6 +162,11 @@ describe("TerminalManager", () => {
     expect(manager.list().map(({ id }) => id)).toEqual([first.id, second.id]);
     expect((await manager.open("fix-login-3f2a")).id).toBe(second.id);
     expect(ptys).toHaveLength(2);
+
+    // One that ended stays beside a new one, with its output, until it is closed or opened again.
+    ptys[0].end(0);
+    const third = await manager.open("fix-login-3f2a", true);
+    expect(manager.list().map(({ id }) => id)).toEqual([first.id, second.id, third.id]);
   });
 
   it("names a shell by the program that runs in it, and by itself at its prompt", async () => {

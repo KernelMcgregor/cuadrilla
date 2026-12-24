@@ -816,6 +816,7 @@ async function main(): Promise<void> {
   preview("select", (tabs, id) => tabs.select(tabId(id)));
   preview("close", (tabs, id) => tabs.close(tabId(id)));
   preview("pick", (tabs, id) => tabs.pick(tabId(id)));
+  preview("still", (tabs, id) => tabs.still(tabId(id)));
   preview("cancelPick", (tabs) => tabs.cancelPick());
   preview("log", (tabs, id) => tabs.log(tabId(id)));
   preview("clearLog", (tabs, id) => tabs.clearLog(tabId(id)));

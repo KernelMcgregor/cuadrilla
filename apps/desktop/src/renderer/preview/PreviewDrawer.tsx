@@ -12,24 +12,22 @@ type View = "console" | "network";
 
 const EMPTY: PreviewLog = { console: [], network: [] };
 
-/** The drawer for the tab `tab`, the active one. */
-export function PreviewDrawer({ tab }: { tab: string }) {
+/** The tab's log: at once, then again each time the main process says it changed. */
+export function usePreviewLog(tab: string | null): PreviewLog {
   const preview = window.openfleet.preview;
   const [log, setLog] = useState<PreviewLog>(EMPTY);
-  const [open, setOpen] = useState<View | null>(null);
-
-  // The tab's log at once, then again each time the main process says it changed.
   useEffect(() => {
+    setLog(EMPTY);
+    if (tab === null) return;
     let current = true;
     const fetch = () =>
       preview.log(tab).then(
         (next) => {
           if (current) setLog(next);
         },
-        // The tab closed in the meantime: the drawer goes with it.
+        // The tab closed in the meantime.
         () => {},
       );
-    setLog(EMPTY);
     fetch();
     const stop = preview.onLogged((ids) => {
       if (ids.includes(tab)) fetch();
@@ -39,49 +37,41 @@ export function PreviewDrawer({ tab }: { tab: string }) {
       stop();
     };
   }, [preview, tab]);
+  return log;
+}
 
-  const toggle = (view: View) => setOpen(open === view ? null : view);
+/** The drawer of the tab `tab`, the active one, while it is open. */
+export function PreviewDrawer({ tab, log }: { tab: string; log: PreviewLog }) {
+  const [view, setView] = useState<View>("console");
   const views: [View, string, number][] = [
     ["console", "Console", log.console.length],
     ["network", "Network", log.network.length],
   ];
-
   return (
-    <section className="preview-drawer" data-open={open !== null} aria-label="Console and network">
+    <section className="preview-drawer" aria-label="Console and network">
       <div className="preview-drawer-bar">
         <Tabs label="Drawer">
-          {views.map(([view, name, count]) => (
-            <Tab
-              key={view}
-              id={`preview-drawer-${view}`}
-              selected={open === view}
-              // With no view open none is selected, and each is reached by Tab.
-              tabIndex={open === null || open === view ? 0 : -1}
-              onClick={() => toggle(view)}
-            >
-              {`${name} (${count})`}
+          {views.map(([id, name, count]) => (
+            <Tab key={id} selected={view === id} onClick={() => setView(id)}>
+              {`${name} ${count}`}
             </Tab>
           ))}
         </Tabs>
-        {open !== null && (
-          <Button
-            variant="ghost"
-            aria-label="Clear the log"
-            onClick={() => preview.clearLog(tab).catch(() => {})}
-          >
-            Clear
-          </Button>
-        )}
-      </div>
-      {open !== null && (
-        <div
-          className="preview-drawer-body"
-          role="tabpanel"
-          aria-label={open === "console" ? "Console" : "Network"}
+        <Button
+          variant="ghost"
+          aria-label="Clear the log"
+          onClick={() => window.openfleet.preview.clearLog(tab).catch(() => {})}
         >
-          {open === "console" ? <Console log={log} /> : <Network log={log} />}
-        </div>
-      )}
+          Clear
+        </Button>
+      </div>
+      <div
+        className="preview-drawer-body"
+        role="tabpanel"
+        aria-label={view === "console" ? "Console" : "Network"}
+      >
+        {view === "console" ? <Console log={log} /> : <Network log={log} />}
+      </div>
     </section>
   );
 }
