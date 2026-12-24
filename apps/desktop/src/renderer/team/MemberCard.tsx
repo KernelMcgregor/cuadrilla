@@ -5,7 +5,8 @@
 import type { ReactNode } from "react";
 
 import { useFold } from "../chat/Lines";
-import { FINISHED, Steps, TONES } from "../chat/Progress";
+import { Steps, TONES } from "../chat/Progress";
+import { FINISHED } from "../chat/record";
 import { Badge } from "../design/Badge";
 import { Button } from "../design/Button";
 import type { AgentView, LiveState } from "../tasks/state";

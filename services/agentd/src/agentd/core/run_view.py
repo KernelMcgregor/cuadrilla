@@ -17,6 +17,7 @@ from __future__ import annotations
 from typing import Any, Protocol
 
 from .. import step_runs, task_workflow, workflows
+from ..errors import OrchestratorError
 from ..models import Agent, Project
 from ..step_runs import StepRun, WorkflowRun
 from ..store import Store
@@ -25,6 +26,7 @@ from . import access, chats
 PENDING = "pending"
 RUNS_PAGE = 20  # a workflow's runs, newest first
 RUNS_PAGE_MAX = 100
+SHOWN_MAX = 200_000  # characters of a gate's file
 
 
 class Facade(Protocol):
@@ -65,12 +67,34 @@ def workflow_runs(
     return found
 
 
+def gate_file(orch: Facade, project_name: str, chat_id: str, step_id: str) -> dict[str, Any]:
+    """What the gate `step_id` of the chat's latest run shows for its approval: {path, text},
+    the path relative to the chat's worktree; at most SHOWN_MAX characters."""
+    lead = chats.chat_lead(orch, project_name, chat_id)
+    run = step_runs.latest(orch.store, lead.id)
+    steps = run.steps if run else []
+    gate = next((step["gate"] for step in steps if step["id"] == step_id and "gate" in step), {})
+    if not (name := gate.get("show")):
+        raise OrchestratorError(f"'{step_id}' is no gate of this chat that shows a file")
+    folder = task_workflow.task_dir(lead)
+    path = folder / name
+    try:
+        if not path.resolve().is_relative_to(folder.resolve()) or not path.is_file():
+            raise FileNotFoundError(name)
+        with path.open(errors="replace") as file:
+            text = file.read(SHOWN_MAX)
+    except OSError:
+        raise OrchestratorError(f"{name} is not in the chat's folder any more") from None
+    return {"path": str(path.relative_to(lead.cwd)), "text": text}
+
+
 def view(store: Store, run: WorkflowRun, lead: Agent) -> dict[str, Any]:
     """{id, workflow, status, trial, task, chat: {id, title}, created_at, ended_at, cost_usd,
-    steps: [{id, kind, state, current}], rows: [{id, step, position, block, status, outcome,
+    steps: [{id, kind, state, current}], end, rows: [{id, step, position, block, status, outcome,
     result, note, why, started_at, ended_at, cost_usd, agent}]}. `trial`: a try of the workflow
     on an issue, whose end delivers nothing (core/step_end.py); `kind`: agent, gate, parallel or
     branch;
+    `end`: what the workflow's end does (pull_request, merge, none);
     `current`: the run's step now (the end's row is none of `steps`); a row's `agent`: {role,
     program, model}, null for a gate, a block or the end."""
     rows = step_runs.steps_of(store, run.id)
@@ -97,6 +121,7 @@ def view(store: Store, run: WorkflowRun, lead: Agent) -> dict[str, Any]:
             }
             for position, step in enumerate(run.steps)
         ],
+        "end": run.definition["end"].get("action"),
         "rows": [_row(store, run, row, lead, costs[row.id]) for row in rows],
     }
 

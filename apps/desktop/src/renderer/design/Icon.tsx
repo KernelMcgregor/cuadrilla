@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ChevronRight,
   Ellipsis,
+  File,
   FileText,
   Folder,
   Inbox,
@@ -21,6 +22,7 @@ import {
   Search,
   Settings,
   SquareTerminal,
+  Terminal,
   X,
 } from "lucide-react";
 
@@ -44,6 +46,8 @@ const ICONS = {
   mic: Mic,
   more: Ellipsis,
   overnight: Moon,
+  page: File,
+  prompt: Terminal,
   reload: RotateCw,
   search: Search,
   send: ArrowUp,

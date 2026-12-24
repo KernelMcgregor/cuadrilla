@@ -158,7 +158,6 @@ describe("a panel opened before the service is up", () => {
     render(<ChatPanel />);
     expect((await screen.findByRole("alert")).textContent).toMatch(/not reachable/);
     await turn("running");
-    expect(await screen.findByRole("heading", { name: "fix login" })).toBeTruthy();
     expect(await screen.findByText("Nothing yet.")).toBeTruthy();
   });
 
@@ -167,7 +166,7 @@ describe("a panel opened before the service is up", () => {
     ["Usage", "/api/ledger", () => <UsageView onOpenSettings={() => {}} />],
     ["Skills", "/api/skills", () => <SkillsPanel />],
     [
-      "Plan review",
+      "Plan",
       "/api/decisions/4/plan",
       () => {
         selectAgent("lead-1a2b");

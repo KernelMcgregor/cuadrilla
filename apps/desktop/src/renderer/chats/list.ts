@@ -17,6 +17,8 @@ export interface ListedChat extends ChatSummary {
   lead?: { status?: string };
   /** How many, the lead included. */
   agents?: number;
+  /** Its branch; null while it has none, and without Git. */
+  branch?: string | null;
   /** Where its work is; null while it has no worktree of its own. */
   worktree?: string | null;
   /** Whose that worktree is, maybe an archived agent's; older agentd: none. */
@@ -81,6 +83,10 @@ export function teamOf(chatId: string, agents: readonly AgentView[]): AgentView[
   return agents.filter((agent) => ids.has(agent.id));
 }
 
+/** The lead's name in its chat: "Lead", unless it was given one of its own. */
+export const leadName = (agent: { id: string; name: string }, chatId: string): string =>
+  agent.id === chatId && agent.name === "lead" ? "Lead" : agent.name;
+
 /** The agents in none of the chats (every one of them, archived and snoozed too) that no other
  *  agent here started: the project's own lead, or an agent started on its own. */
 export function outsideChats(
@@ -92,19 +98,27 @@ export function outsideChats(
   );
 }
 
-/** One line of what is happening in the chat. `checklists`: its agents', when they are known. */
+/** One line of what is happening in the chat. `checklists`: its agents', when they are known;
+ *  `pull`: the number of its open pull request. */
 export function summary(
   chat: ListedChat,
   agents: readonly AgentView[],
   decisions: readonly DecisionView[],
   checklists: readonly Checklist[] = [],
+  pull: number | null = null,
 ): string {
   const team = teamOf(chat.id, agents);
   switch (chat.state) {
-    case "working":
-      return [working(team), steps(checklists), chat.marked_done ? "done once finished" : ""]
+    case "working": {
+      const busy = atWork(chat.id, team);
+      return [
+        working(busy, team),
+        steps(busy, checklists),
+        chat.marked_done ? "done once finished" : "",
+      ]
         .filter(Boolean)
         .join(" · ");
+    }
     case "waiting":
       return asked(
         decisions.find((each) => isOpen(each) && team.some(({ id }) => id === each.agent_id)),
@@ -112,6 +126,9 @@ export function summary(
     case "in_review":
       if (chat.lead?.status === "failed") return "The lead's last turn failed";
       if (chat.lead?.status === "stopped") return "The lead was stopped";
+      if (pull !== null) {
+        return `PR #${pull} · ${(chat.agents ?? 1) > 1 ? "agents" : "agent"} finished`;
+      }
       return (chat.agents ?? 1) > 1 ? `${chat.agents} agents finished` : "Agent finished";
     case "done":
       return chat.marked_done?.how === "auto"
@@ -124,15 +141,29 @@ export function summary(
 
 const isOpen = ({ state }: DecisionView) => state === undefined || state === "open";
 
-function working(team: readonly AgentView[]): string {
-  const names = team.filter((agent) => agent.status === "running").map((agent) => agent.name);
+/** The agents at work: the lead only while no worker is, as it waits for them. */
+function atWork(chatId: string, team: readonly AgentView[]): AgentView[] {
+  const running = team.filter((agent) => agent.status === "running");
+  const workers = running.filter((agent) => agent.id !== chatId);
+  return workers.length > 0 ? workers : running;
+}
+
+function working(busy: readonly AgentView[], team: readonly AgentView[]): string {
+  const names = busy.map((agent) => agent.name);
   if (names.length > 2) return `${names.length} agents working`;
   if (names.length > 0) return `${names.join(" and ")} working`;
   // Nobody runs: a turn is about to start, or you moved the chat back to working.
   return team.some((agent) => agent.queued_runs > 0) ? "Starting" : "Back to working";
 }
 
-function steps(checklists: readonly Checklist[]): string {
+/** The step the one agent at work is on; with more at work, the steps done by all. */
+function steps(busy: readonly AgentView[], checklists: readonly Checklist[]): string {
+  if (busy.length === 1) {
+    const own = checklists.find((each) => each.agent_id === busy[0].id);
+    const at = own?.steps.findIndex((step) => step.state === "in_progress") ?? -1;
+    if (own && at >= 0) return `${at + 1} of ${own.total} steps`;
+    if (own && own.total > 0) return `${own.done} of ${own.total} steps`;
+  }
   const total = checklists.reduce((sum, each) => sum + each.total, 0);
   const done = checklists.reduce((sum, each) => sum + each.done, 0);
   return total > 0 ? `${done} of ${total} steps` : "";
@@ -160,11 +191,4 @@ export function ago(iso: string | null | undefined, now = Date.now()): string {
   return past < 6 * DAY
     ? day.toLocaleDateString(undefined, { weekday: "short" })
     : day.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-}
-
-/** The first day a snooze can end on, tomorrow, as a date input writes it. */
-export function tomorrow(now = new Date()): string {
-  const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-  const two = (part: number) => String(part).padStart(2, "0");
-  return `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`;
 }

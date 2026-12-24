@@ -92,6 +92,104 @@
   height: var(--icon-sm);
 }
 
+/* Avatar: an agent's initial on the colour of its place in the team. */
+.ui-avatar {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-sm);
+  background: var(--seat-0);
+  color: var(--on-seat);
+  font-size: var(--text-count);
+  font-weight: var(--weight-strong);
+  line-height: 1;
+}
+
+.ui-avatar[data-size="lg"] {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-avatar);
+  font-size: var(--text-xs);
+}
+
+.ui-avatar[data-size="sm"] {
+  width: 18px;
+  height: 18px;
+}
+
+.ui-avatar[data-size="xs"] {
+  width: 16px;
+  height: 16px;
+}
+
+.ui-avatar[data-seat="1"] {
+  background: var(--seat-1);
+}
+
+.ui-avatar[data-seat="2"] {
+  background: var(--seat-2);
+}
+
+.ui-avatar[data-seat="3"] {
+  background: var(--seat-3);
+}
+
+.ui-avatar[data-seat="4"] {
+  background: var(--seat-4);
+}
+
+/* What an agent wrote (Markdown.tsx). */
+.ui-markdown {
+  display: grid;
+  gap: 8px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.ui-markdown > * {
+  min-width: 0;
+  margin: 0;
+}
+
+.ui-markdown p {
+  white-space: pre-wrap;
+}
+
+.ui-markdown :is(strong, .md-title) {
+  font-weight: var(--weight-strong);
+}
+
+.ui-markdown :is(ul, ol) {
+  display: grid;
+  gap: 3px;
+  padding-left: 20px;
+}
+
+.ui-markdown > pre {
+  padding: 8px 10px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-row);
+  background: var(--surface-bar);
+}
+
+.ui-markdown > table {
+  justify-self: start;
+  border: 1px solid var(--line);
+  border-collapse: collapse;
+  font-family: var(--font-code);
+  font-size: var(--text-fine);
+}
+
+.ui-markdown :is(th, td) {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  font-weight: var(--weight-normal);
+  text-align: left;
+}
+
 /* Button */
 .ui-button[data-variant="primary"] {
   border-color: var(--accent);
@@ -365,25 +463,38 @@
   z-index: 1;
   display: flex;
   flex-direction: column;
-  min-width: 160px;
+  box-sizing: border-box;
+  min-width: 232px;
   margin: var(--space-1) 0 0;
-  padding: var(--space-2);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
+  padding: 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-row);
   background: var(--surface);
   box-shadow: var(--shadow-menu);
 }
 
+/* Opened by a right-click: at the pointer, over everything. */
+.ui-menu-items[data-at-point="true"] {
+  position: fixed;
+  right: auto;
+  z-index: 5;
+  margin: 0;
+}
+
 .ui-menu-item {
+  flex: none;
   justify-content: flex-start;
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: var(--text-small);
   border: 0;
   background: none;
   text-align: left;
 }
 
 .ui-menu-item:hover:enabled,
-.ui-menu-item:focus-visible {
-  background: var(--surface-hover);
+.ui-menu-item:focus {
+  background: var(--surface-selected);
 }
 
 .ui-menu-item[data-danger="true"] {
@@ -393,7 +504,8 @@
 .ui-menu-keys {
   margin-left: auto;
   padding-left: var(--space-5);
-  color: var(--text-muted);
+  color: var(--text-faint);
+  font-size: var(--text-fine);
   white-space: nowrap;
 }
 

@@ -866,6 +866,7 @@ class Orchestrator:
     chat_record = chats.chat_record
     chat_checklists = chats.chat_checklists
     chat_run = run_view.chat_run
+    gate_file = run_view.gate_file
     workflow_runs = run_view.workflow_runs
     start_chat = chats.start_chat
     in_trial = chats.in_trial

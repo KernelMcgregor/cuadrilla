@@ -64,6 +64,6 @@ export const TABS: Record<Exclude<TabId, "file">, { title: string; body: ReactNo
   changes: { title: "Changes", body: <ChangesPanel /> },
   terminal: { title: "Terminal", body: <TerminalPanel /> },
   preview: { title: "Preview", body: <PreviewPanel /> },
-  plan: { title: "Plan review", body: <PlanPanel /> },
+  plan: { title: "Plan", body: <PlanPanel /> },
   pr: { title: "Pull request", body: <PullPanel /> },
 };

@@ -74,6 +74,7 @@ def test_a_chats_run_shows_each_step_with_its_agent_time_cost_and_state(
     )
     assert run["chat"] == {"id": lead, "title": "Build the login page"}
     assert run["trial"] is False
+    assert run["end"] == "none"
     assert states(run) == [
         ("spec", "running", True),
         ("build", "pending", False),
@@ -160,3 +161,24 @@ def test_the_routes_give_a_chats_run_and_a_workflows_runs(orch: Orchestrator, pr
     assert reply.status_code == 200
     assert [run["chat"]["id"] for run in reply.json()["runs"]] == [lead]
     assert client.get(f"/api/projects/{project}/workflows/three/runs?limit=x").status_code == 400
+
+
+def test_a_gate_gives_the_file_it_shows(orch: Orchestrator, project: str) -> None:
+    gate = {"id": "approve", "gate": {"show": "spec.md", "ask": "Approve the spec?"}}
+    steps = [THREE["steps"][0], gate, THREE["steps"][1]]
+    lead = start(orch, project, {**THREE, "name": "gated", "steps": steps})
+    client = TestClient(app, base_url="http://localhost")
+    base = f"/api/projects/{project}/chats/{lead}/steps"
+    missing = client.get(f"{base}/approve/file")
+    assert missing.status_code == 400
+    assert "not in the chat's folder" in missing.json()["error"]
+
+    hand_over(orch, lead)
+    shown = client.get(f"{base}/approve/file").json()
+    assert shown == {"path": f".agents/tasks/{lead}/spec.md", "text": "# The spec\n"}
+    # A step that is no gate shows none, and a link out of the chat's folder is not followed.
+    assert "is no gate" in client.get(f"{base}/spec/file").json()["error"]
+    folder = task_workflow.task_dir(orch.agent(lead))
+    (folder / "spec.md").unlink()
+    (folder / "spec.md").symlink_to(Path(orch.project(project).path) / "README.md")
+    assert client.get(f"{base}/approve/file").status_code == 400

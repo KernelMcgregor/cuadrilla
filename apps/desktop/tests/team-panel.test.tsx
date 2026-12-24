@@ -209,7 +209,7 @@ describe("TeamPanel", () => {
     expect(core.textContent).toContain("sonnet");
     expect(core.textContent).toContain("Owns src/api/**, src/db.ts");
     expect(core.querySelector("details")?.open).toBe(true);
-    expect(within(core).getByText("Run the tests").dataset.state).toBe("in_progress");
+    expect(within(core).getByText("Run the tests").closest("li")?.dataset.state).toBe("in_progress");
     expect(card("lead").textContent).toContain("May edit any file");
     expect(card("ui").textContent).toContain("Owns no files");
     expect(card("ui").querySelector("details")?.open).toBe(false);
@@ -235,6 +235,7 @@ describe("TeamPanel", () => {
     const local = new Date("2026-12-22T14:01:00Z").toLocaleTimeString([], {
       hour: "2-digit",
       minute: "2-digit",
+      hourCycle: "h23",
     });
     expect(rows[0].textContent).toContain(local);
   });

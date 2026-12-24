@@ -7,7 +7,7 @@ OpenTicker's chats, newest first in the list:
 - Waiting on you: Interruption queue, its plan ready for review.
 - In review: Team logos in the score row (PR #66), Settings: choose followed teams.
 - Done: Docs typo in README, How does the renderer pick a font?
-- And older chats of the week, done, for the Usage view's spend.
+- And older chats of the week, archived, for the Usage view's spend.
 
 In the `later` scene Number roll has finished and opened #68: its turns have ended and the
 chat is in review (screen 9).
@@ -135,6 +135,20 @@ def number_roll(seed: Seed, tree: Path, *, later: bool) -> None:
         "Plan approved. core: add ScoreChanged with old and new values. renderer: animate it. "
         "Agree the event shape before you build.",
     )
+    # What a worker's first turn is told: in its conversation, and no message of the team's.
+    seed.record(
+        chat,
+        renderer,
+        first_renderer,
+        18,
+        "team",
+        chat,
+        "Animate score and price changes in the ticker with a NumberRoll. Listen for ScoreChanged "
+        "(contract in .agents/contracts/score.md). Respect Reduce Motion. You own "
+        "packages/core/src/** except generated/.",
+        recipient=renderer,
+        provider="codex",
+    )
     seed.message(
         chat,
         core,
@@ -216,6 +230,16 @@ def number_roll(seed: Seed, tree: Path, *, later: bool) -> None:
             provider="codex",
         )
         seed.record(chat, chat, lead, 0, "reply", chat, "Done. PR #68 is open; checks pass.")
+    else:
+        seed.record(
+            chat,
+            chat,
+            lead,
+            0,
+            "reply",
+            chat,
+            "core is done and its tests pass. I review the whole diff once renderer has wired the roll in.",
+        )
     seed.checklist(
         chat,
         0,
@@ -253,13 +277,28 @@ def number_roll(seed: Seed, tree: Path, *, later: bool) -> None:
         ask,
         23,
         [
-            ("plan", "done", 23),
-            ("approve-plan", "done", 22),
+            ("plan", "done", 24),
+            ("approve-plan", "done", 23),
             ("build", "done" if later else "running", 21),
         ]
         + ([("review", "done", 1)] if later else []),
         running=not later,
     )
+
+    folder = tree / ".agents" / "tasks" / chat
+    folder.mkdir(parents=True)
+    (folder / "plan.md").write_text(NUMBER_ROLL_PLAN)
+
+
+NUMBER_ROLL_PLAN = """\
+# Plan: number roll for scores and prices
+
+1. core: a ScoreChanged event with the old and new values
+2. core: send it from the ticker
+3. renderer: a NumberRoll component
+4. renderer: wire it into Ticker.ts, with a fade for Reduce Motion
+5. Both: tests
+"""
 
 
 def espn(seed: Seed, tree: Path) -> None:
@@ -516,7 +555,7 @@ def finished(seed: Seed, root: Path) -> None:
         seed.done(chat, ago)
 
 
-# Earlier chats of the week, done: (title, workflow, days ago, cost on Claude, tokens on Codex).
+# Earlier chats of the week, done and archived: (title, workflow, days ago, cost on Claude, tokens on Codex).
 WEEK = [
     ("Review PR #59", "review-pr", 3, 0.9, 0),
     ("Bump tauri to 2.4", "solo", 1, 0.4, 0),
@@ -554,6 +593,7 @@ def week(seed: Seed, root: Path) -> None:
             )
             seed.run(worker, title, ago + 25, ago + 5, model=GPT, tokens=codex, sender=chat)
         seed.done(chat, ago)
+        seed.store.archive(chat)
 
 
 def no_git(seed: Seed, folder: Path) -> None:

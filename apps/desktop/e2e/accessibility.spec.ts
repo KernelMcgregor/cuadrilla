@@ -105,12 +105,12 @@ test("every screen passes axe in both themes and shows the focus", async () => {
     await check("New chat");
 
     await startChat(page, "PLAN fix the login redirect");
-    await page.getByRole("tab", { name: "Plan review" }).click({ timeout: 30_000 });
-    await expect(panel("Plan review").getByRole("heading", { level: 2 })).toHaveText(
+    await page.getByRole("tab", { name: "Plan" }).click({ timeout: 30_000 });
+    await expect(panel("Plan").getByRole("heading", { level: 2 })).toHaveText(
       "Plan: fix the login",
       { timeout: 60_000 },
     );
-    await check("Plan review");
+    await check("Plan");
 
     await page.getByRole("button", { name: /^Inbox/ }).click();
     const inbox = page.getByRole("dialog", { name: "Inbox" });
@@ -120,7 +120,7 @@ test("every screen passes axe in both themes and shows the focus", async () => {
     await page.keyboard.press("Escape");
     await expect(inbox).toBeHidden();
 
-    await panel("Plan review").getByRole("button", { name: "Approve", exact: true }).click();
+    await panel("Plan").getByRole("button", { name: "Approve", exact: true }).click();
     await tab("Chat");
     const chat = panel("Chat");
     const log = chat.getByRole("list", { name: "Conversation" });
@@ -144,7 +144,7 @@ test("every screen passes axe in both themes and shows the focus", async () => {
       sidebar.getByRole("list", { name: "In review" }).getByRole("listitem").first(),
     ).toBeVisible({ timeout: 60_000 });
     const actions = sidebar.getByRole("button", { name: /^Actions for/ }).first();
-    const rename = page.getByRole("menuitem", { name: "Rename…" });
+    const rename = page.getByRole("menuitem", { name: "Rename" });
     const openMenu = async () => {
       if (!(await rename.isVisible())) await actions.click({ timeout: 5_000 });
       await expect(rename).toBeVisible({ timeout: 5_000 });
@@ -158,12 +158,13 @@ test("every screen passes axe in both themes and shows the focus", async () => {
     await expect(page.getByRole("dialog")).toBeVisible();
     await check("Rename a chat");
     await page.keyboard.press("Escape");
+    await sidebar.getByRole("button", { name: /^Archive/ }).click();
     await sidebar.getByRole("searchbox", { name: "Search chats" }).fill("login");
     await expect(sidebar.getByRole("list", { name: "Search results" })).toBeVisible({
       timeout: 15_000,
     });
     await check("Search chats");
-    await sidebar.getByRole("searchbox", { name: "Search chats" }).fill("");
+    await sidebar.getByRole("button", { name: /^Archive/ }).click();
 
     await tab(/^Team/);
     await expect(panel("Team")).toBeVisible();

@@ -49,6 +49,7 @@ test("finds an archived chat by its record, reopens it and continues it", async 
     await expect(inReview).toBeHidden();
 
     // The search finds it by a word of its record, archived as it is.
+    await chats.getByRole("button", { name: "Archive 1" }).click();
     const search = chats.getByRole("searchbox", { name: "Search chats" });
     await search.fill("zebra");
     const results = chats.getByRole("list", { name: "Search results" });
@@ -73,7 +74,7 @@ test("finds an archived chat by its record, reopens it and continues it", async 
     });
 
     // The message brought it back from the archive.
-    await search.fill("");
+    await chats.getByRole("button", { name: /^Archive/ }).click();
     await expect(chats.getByRole("list", { name: /^(Working|In review)$/ })).toContainText(
       "build the zebra dashboard",
       { timeout: 15_000 },

@@ -51,7 +51,7 @@ test("creates a task against the fake CLI and watches it run", async () => {
         .click();
       await page.getByRole("menuitem", { name: item }).click();
     };
-    await choose("Rename…");
+    await choose("Rename");
     const rename = page.getByRole("dialog", { name: "Rename chat" });
     await rename.getByLabel("Title").fill("The login form");
     await rename.getByRole("button", { name: "Rename" }).click();

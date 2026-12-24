@@ -63,6 +63,23 @@ def files(
 
 VERSIONS = {"claude": "2.1.0 (Claude Code)", "codex": "codex-cli 0.80.0", "opencode": "2.2.3"}
 
+# What the demo's Claude Code answers to the service's question for its models (providers/claude.py).
+MODELS = {
+    "type": "control_response",
+    "response": {
+        "subtype": "success",
+        "request_id": "orch-models",
+        "response": {
+            "models": [
+                {"value": "opus", "displayName": "Opus 5.5"},
+                {"value": "claude-opus-5-5", "displayName": "Opus 5.5"},
+                {"value": "sonnet", "displayName": "Sonnet 5.5"},
+                {"value": "haiku", "displayName": "Haiku 5.5"},
+            ]
+        },
+    },
+}
+
 VITE = """\
 > openticker@0.3.0 dev
 > vite
@@ -120,10 +137,15 @@ def site(root: Path) -> Path:
 
 def programs(bin_: Path) -> None:
     bin_.mkdir(parents=True)
+    models = (
+        'case "$*" in *--no-session-persistence*) cat >/dev/null\n'
+        f"cat <<'OUT'\n{json.dumps(MODELS)}\nOUT\n  exit 0;; esac\n"
+    )
     for name, version in VERSIONS.items():
         script = (
             "#!/bin/sh\n"
             f'if [ "$1" = "--version" ] || [ "$1" = "-v" ]; then echo "{version}"; exit 0; fi\n'
+            f"{models if name == 'claude' else ''}"
             f'exec "{sys.executable}" "{FAKECLI}" {name} "$@"\n'
         )
         (bin_ / name).write_text(script)

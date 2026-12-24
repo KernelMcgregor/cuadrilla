@@ -61,12 +61,32 @@ async function tab(page: Page, chatTitle: string, title: RegExp): Promise<void> 
 
 const NUMBER_ROLL = "Number roll for scores";
 
+/** The chat with every tab of the design, those that don't apply to the demo's chat too. */
+async function everyTab(page: Page, chatTitle: string): Promise<void> {
+  await tab(page, chatTitle, /^Preview$/);
+  await tab(page, chatTitle, /^Plan$/);
+  await tab(page, chatTitle, /^Chat$/);
+}
+
+const conversation = (page: Page) => page.getByRole("list", { name: "Conversation" });
+
+/** The conversation from its start, as the design shows it; it opens at its end. */
+async function fromTheTop(page: Page): Promise<void> {
+  await expect(conversation(page).getByRole("listitem").first()).toBeVisible();
+  await page.mouse.move(700, 20); // off it: its scrollbar shows under the pointer
+  await conversation(page).evaluate((log) => log.scrollTo({ top: 0 }));
+}
+
 export const SCREENS: Screen[] = [
   {
     name: "01-chat-busy",
     scene: "main",
     uses: ["chat", "chats"],
-    show: (page) => tab(page, NUMBER_ROLL, /^Chat$/),
+    show: async (page) => {
+      await everyTab(page, NUMBER_ROLL);
+      await page.getByRole("button", { name: "Changed lines of events.rs" }).click();
+      await fromTheTop(page);
+    },
   },
   {
     name: "02-chat-new",
@@ -86,8 +106,12 @@ export const SCREENS: Screen[] = [
     scene: "main",
     uses: ["chat", "chats"],
     show: async (page) => {
-      await tab(page, NUMBER_ROLL, /^Chat$/);
-      await page.getByRole("combobox", { name: "Showing" }).selectOption({ label: "renderer" });
+      await everyTab(page, NUMBER_ROLL);
+      await page
+        .getByRole("complementary", { name: "Progress" })
+        .getByRole("button", { name: "renderer" })
+        .click();
+      await fromTheTop(page);
     },
   },
   {
@@ -195,10 +219,11 @@ export const SCREENS: Screen[] = [
     scene: "main",
     uses: ["chat", "chats"],
     show: async (page) => {
-      await tab(page, "Team logos in the score row", /^Chat$/);
+      await everyTab(page, "Team logos in the score row");
       await chats(page)
-        .getByRole("button", { name: "Actions for Team logos in the score row" })
-        .click();
+        .getByRole("button", { name: /^(In review )?Team logos in the score row/ })
+        .first()
+        .click({ button: "right", position: { x: 180, y: 36 } });
     },
   },
   {

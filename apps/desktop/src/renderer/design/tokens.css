@@ -46,15 +46,25 @@
   --surface-hover: light-dark(#f4f4f6, #232328);
   --surface-selected: light-dark(#ededf0, #2b2b31);
   --surface-waiting: light-dark(#fff8eb, #2e2416);
+  /* What you said, and what an agent does right now. */
+  --surface-said: light-dark(#f4f4f5, #232328);
+  --surface-live: light-dark(#f6f6f7, #1f1f24);
+  --surface-review: light-dark(#eff6ff, #172136);
   --line: light-dark(#e7e7eb, #2a2a30);
   --line-strong: light-dark(#e1e1e6, #34343b);
   --line-waiting: light-dark(#f4dfb8, #4a3818);
+  --line-review: light-dark(#bfdbfe, #28406b);
+  /* The rest of a progress bar, and the mark of a step to come. */
+  --track: light-dark(#e9e9ec, #2e2e35);
+  --mark: light-dark(#c4c4cc, #4a4a53);
   --scrim: rgb(0 0 0 / 0.35);
 
   --text: light-dark(#18181b, #ededf0);
   --text-muted: light-dark(#55555f, #a6a6b0);
   /* The quietest: icons, times, headings of a group. */
   --text-faint: light-dark(#6a6a75, #92929c);
+  --text-done: light-dark(#3f3f46, #c4c4cc);
+  --on-review: light-dark(#1e3a8a, #bfd6fd);
 
   /* The accent, already made readable on each theme's surfaces (accent.ts); graphite by default. */
   --accent-light: #18181b;
@@ -76,8 +86,20 @@
   --dot-waiting: #d97706;
   --dot-review: #2563eb;
   --on-meaning: light-dark(#ffffff, #18181b);
+  /* Lines added and removed, in numbers. */
+  --added: light-dark(#13763a, #4ade80);
+  --removed: light-dark(#b91c1c, #f87171);
   --diff-add: light-dark(#ecfdf3, #14251a);
   --diff-del: light-dark(#fef2f2, #2c1719);
+
+  /* An agent's place in its team: the lead's first, then its workers' in turn. The same in both
+     themes, with the light initial on each. */
+  --seat-0: #3f3f47;
+  --seat-1: #0f766e;
+  --seat-2: #b45309;
+  --seat-3: #6d28d9;
+  --seat-4: #1d4ed8;
+  --on-seat: #ffffff;
 
   /* A chart's series, in this order, never cycled: checked for colour blindness on both
      themes' surfaces. Labels name them too, as two of them read faintly on the light one. */
@@ -92,11 +114,15 @@
   --font-code: "JetBrains Mono", ui-monospace, Menlo, monospace;
   --text-xs: 0.846rem;
   --text-sm: 0.923rem;
+  --text-small: 0.962rem;
   --text-md: 1rem;
   --text-lg: 1.154rem;
   --text-xl: 1.308rem;
   --text-2xl: 1.692rem;
   --text-display: 2rem;
+  /* A chat's title, and the text of its composer. */
+  --text-title: 1.231rem;
+  --text-box: 1.077rem;
   --text-count: 0.769rem;
   /* The status bar, and a path beside a name. */
   --text-fine: 0.885rem;
@@ -119,6 +145,11 @@
   --radius-md: 7px;
   --radius-row: 8px;
   --radius-lg: 10px;
+  --radius-dot: 1px;
+  --radius-check: 4px;
+  --radius-avatar: 6px;
+  --radius-bubble: 12px;
+  --radius-composer: 14px;
   --radius-full: 999px;
 
   /* The window's frame: what the bars leave at the window's edges, and the room of macOS's
@@ -131,7 +162,8 @@
   --icon-sm: 1.077rem;
   --icon-md: 1.231rem;
 
-  --shadow-menu: 0 4px 16px rgb(0 0 0 / 0.15);
+  --shadow-menu: 0 12px 32px rgb(0 0 0 / 0.16);
+  --shadow-composer: 0 1px 3px rgb(0 0 0 / 0.05);
   --shadow-dialog: 0 8px 32px rgb(0 0 0 / 0.25);
 
   font-family: var(--font-ui);

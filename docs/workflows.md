@@ -878,11 +878,11 @@ When it starts, so that no run stops half-way:
 
 #### Watching a run
 
-In the app, a chat that runs a workflow with steps shows them in a strip over the conversation,
-the current one marked, with where the run is (`2 of 4`) or how it ended. The Progress panel lists
-the same steps with each one's state (done, running, waiting on you, stopped, to come), above the
-agents' cards. A step the run went back before, after a loop's round or a gate's Send back, is
-"to come" again.
+In the app, the Progress panel of a chat that runs a workflow with steps shows them in a row, the
+current one marked, and then what the workflow's end does (a pull request or a merge). A gate shows
+while it waits on you; once passed, it is part of the step before it. A step the run went back
+before, after a loop's round or a gate's Send back, is to come again. The plan you approved at a gate
+stays in the conversation, under the reply before it, with its text one click away.
 
 The Workflows view lists, under the editor, the project's runs of the open workflow, newest first.
 Each run shows its chat, its status, when it started, how long it took and what it cost. It also
@@ -896,7 +896,8 @@ run's cost adds up its steps', without counting those of a block twice. The mode
 step is the one the workflow or the chat set; one that only its role file sets is not shown.
 
 The service gives the same as JSON: `GET /api/projects/<project>/chats/<chat>/steps` for a chat's
-latest run (`{run}`, `null` without one), and `GET /api/projects/<project>/workflows/<name>/runs`
+latest run (`{run}`, `null` without one), the same path with `/<step>/file` for the file a gate shows
+(`{path, text}`), and `GET /api/projects/<project>/workflows/<name>/runs`
 for a workflow's runs (`{runs}`, the latest 20, or `?limit=` up to 100).
 
 #### Trying a workflow on an issue

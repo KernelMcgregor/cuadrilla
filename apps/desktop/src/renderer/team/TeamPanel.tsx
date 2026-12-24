@@ -4,7 +4,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { clock } from "../chat/Lines";
+import { clock } from "../chat/words";
 import { FOLLOW_MS } from "../chats/api";
 import { Badge } from "../design/Badge";
 import { useDraft } from "../layout/drafts";

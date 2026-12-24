@@ -1,6 +1,6 @@
 // A full plan review, against the test suite's fake Claude CLI (services/agentd/tests/fakecli):
 // a task's lead plans first (the default workflow's plan gate), its plan waits
-// in the Inbox, and the Plan review tab sends it back with an inline comment. The lead plans
+// in the Inbox, and the Plan tab sends it back with an inline comment. The lead plans
 // again (the comment holds the fake's PLAN word), the earlier version is one click away, and
 // Approve starts the lead on the plan.
 
@@ -43,7 +43,7 @@ test("reviews a plan: an inline comment, keep planning, a second version, approv
     await expect(asked).toContainText("stays in plan mode");
     await asked.getByRole("button", { name: "Review plan" }).click();
 
-    const review = page.getByRole("tabpanel", { name: "Plan review" });
+    const review = page.getByRole("tabpanel", { name: "Plan" });
     await expect(review.getByRole("heading", { level: 2 })).toHaveText("Plan: fix the login");
     const line = review.getByRole("listitem").filter({ hasText: "Sessions stay as they are." });
     await line.hover();

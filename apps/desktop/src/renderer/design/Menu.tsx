@@ -1,8 +1,16 @@
 // A "More" button (or one with an icon or text of its own) with a menu of actions. Opening it
 // focuses the first item; Escape closes it, and the up and down arrows move between its items,
-// wrapping around. A click outside it closes it too. An item with a `checked` state is a checkbox item.
+// wrapping around. A click outside it closes it too. A right-click elsewhere can open it where the
+// pointer is (`at`). An item with a `checked` state is a checkbox item.
 
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 
 import { Button, IconButton } from "./Button";
 import { Icon, type IconName } from "./Icon";
@@ -22,6 +30,7 @@ export function Menu({
   text,
   icon = "more",
   disabled = false,
+  at = null,
 }: {
   label: string;
   items: MenuItem[];
@@ -29,13 +38,29 @@ export function Menu({
   text?: ReactNode;
   icon?: IconName;
   disabled?: boolean;
+  /** Where a right-click asked for the menu: a new point opens it there. */
+  at?: { x: number; y: number } | null;
 }) {
   const [open, setOpen] = useState(false);
+  const [point, setPoint] = useState(at);
+  const [asked, setAsked] = useState(at);
+  if (at !== asked) {
+    setAsked(at);
+    setPoint(at);
+    setOpen(at !== null);
+  }
   const root = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (open) menu.current?.querySelector("button")?.focus();
   }, [open]);
+  // At the pointer, but inside the window.
+  useLayoutEffect(() => {
+    const box = menu.current;
+    if (!open || box === null) return;
+    box.style.left = point ? `${Math.max(0, Math.min(point.x, window.innerWidth - box.offsetWidth - 8))}px` : "";
+    box.style.top = point ? `${Math.max(0, Math.min(point.y, window.innerHeight - box.offsetHeight - 8))}px` : "";
+  }, [open, point]);
   /** The focus goes back to the opener, so a dialog an item opens can return it there. */
   function close() {
     root.current?.querySelector<HTMLElement>('[aria-haspopup="menu"]')?.focus();
@@ -54,7 +79,10 @@ export function Menu({
     "aria-haspopup": "menu",
     "aria-expanded": open,
     disabled,
-    onClick: () => setOpen(!open),
+    onClick: () => {
+      setPoint(null);
+      setOpen(!open);
+    },
   } as const;
   return (
     <div
@@ -71,7 +99,7 @@ export function Menu({
         <Button {...opener}>{text}</Button>
       )}
       {open && (
-        <div className="ui-menu-items" role="menu" aria-label={label} ref={menu}>
+        <div className="ui-menu-items" data-at-point={point !== null} role="menu" aria-label={label} ref={menu}>
           {items.map(([itemText, action, checked, look]) => (
             <button
               key={itemText}
