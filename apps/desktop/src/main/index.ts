@@ -735,10 +735,10 @@ async function main(): Promise<void> {
   });
   // A new agent's worktree may not be there yet: it waits a little for it. The answer is a
   // value, as an error thrown in a handler reaches the renderer wrapped in Electron's words.
-  ipcMain.handle("terminal:open", async (_event, agentId: unknown) => {
+  ipcMain.handle("terminal:open", async (_event, agentId: unknown, another: unknown) => {
     try {
       if (!isText(agentId)) throw new Error("terminal:open needs an agent");
-      return { ok: true, data: await terminals.open(agentId) };
+      return { ok: true, data: await terminals.open(agentId, another === true) };
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }

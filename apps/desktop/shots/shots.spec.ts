@@ -75,6 +75,8 @@ async function open(demo: Demo): Promise<{ app: ElectronApplication; page: Page 
     BASH_SILENCE_DEPRECATION_WARNING: "1",
   });
   const page = await app.firstWindow();
+  // The window may be there before its page: `size` finds it by the page's address.
+  await page.waitForURL(/^file:/);
   await size(app, 1440, 900);
   // The design's window is a Mac's: its shortcuts, and the room its top bar leaves the buttons.
   await app.context().addInitScript(() => {

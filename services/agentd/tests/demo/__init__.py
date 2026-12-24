@@ -63,8 +63,8 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
         (src / other).mkdir(parents=True)
     agents.user(user / ".agents")
     desktop.shell(user)
-    desktop.programs(bin_)
     page = desktop.site(dir_ / "site")
+    desktop.programs(bin_, page)
 
     store = database(home)
     # Finished workers stay, whatever the real clock says; and no notice reaches the desktop,
