@@ -23,22 +23,24 @@ COPIED = (
 
 
 REPOS_KEPT = 2.0  # seconds the repositories found in a folder are kept: the state is read often
-_found: dict[str, tuple[float, list[dict[str, str | None]]]] = {}
+_found: dict[tuple[str, bool], tuple[float, list[dict[str, str | None]]]] = {}
 
 
 def repositories(project: Project) -> list[dict[str, str | None]]:
     """The project's repositories (ADR 0019), as they are on the disk now: the folder's own or,
     when it is in none, those one level down. [{name, path, branch}], `branch` None for a
     detached head. Found each time and never stored, so one cloned in later is there too."""
-    kept = _found.get(project.path)
+    key = (project.path, project.git)
+    kept = _found.get(key)
     now = time.monotonic()
     if kept and now - kept[0] < REPOS_KEPT:
         return kept[1]
-    paths = [Path(project.path)] if project.git else git.repositories_in(project.path)
+    own = project.git or Path(project.path, ".git").exists()  # or made one by other means
+    paths = [Path(project.path)] if own else git.repositories_in(project.path)
     found = [
         {"name": path.name, "path": str(path), "branch": git.head_branch(path)} for path in paths
     ]
-    _found[project.path] = (now, found)
+    _found[key] = (now, found)
     return found
 
 

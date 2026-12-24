@@ -476,7 +476,7 @@ def parallel_brief(
         commits = "commit your work on your branch before you end; leave nothing uncommitted."
     else:
         where, merged = "a copy of the folder", "copies are joined"
-        commits = "none, there is no Git: what your copy changed is your work."
+        commits = "none, this folder is not a Git repository: what your copy changed is your work."
     taken = (
         "The first step whose work passes is taken, and the others stop."
         if first

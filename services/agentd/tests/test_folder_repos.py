@@ -4,6 +4,7 @@ branch, as VS Code finds them."""
 from __future__ import annotations
 
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -41,6 +42,26 @@ def test_only_the_repositories_one_level_down_are_found(folder: Path) -> None:
 
     assert [path.name for path in git.repositories_in(folder)] == ["backend", "frontend"]
     assert git.repositories_in(folder / "gone") == []
+
+
+def test_a_broken_entry_hides_no_repository(folder: Path) -> None:
+    (folder / "loop").symlink_to("loop")
+    (folder / "broken").mkdir()
+    (folder / "broken" / ".git").write_bytes(bytes(8))
+
+    names = [path.name for path in git.repositories_in(folder)]
+    assert names == ["backend", "broken", "frontend"]
+    assert git.head_branch(folder / "broken") is None
+
+
+def test_a_reftables_branch_is_read(tmp_path: Path) -> None:
+    made = subprocess.run(
+        ["git", "init", "-q", "--ref-format=reftable", "-b", "trunk", str(tmp_path / "new")],
+        capture_output=True,
+    )
+    if made.returncode:
+        pytest.skip("this git has no reftable")
+    assert git.head_branch(tmp_path / "new") == "trunk"
 
 
 def test_the_branch_is_read_as_git_says_it(folder: Path, tmp_path: Path) -> None:
@@ -82,6 +103,19 @@ def test_a_folder_in_a_repository_is_that_repository_alone(
 
     (repo,) = orch.project_repositories(project)
     assert (repo["name"], repo["branch"]) == ("my-app", "trunk")
+
+
+def test_what_was_found_is_kept_for_a_moment(
+    orch: Orchestrator, folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(folders, "REPOS_KEPT", 60.0)
+    project = orch.add_project(str(folder))
+    assert len(orch.project_repositories(project)) == 2
+    init(folder / "app")
+    assert len(orch.project_repositories(project)) == 2
+    # Not across Initialize Git: the folder is then one repository.
+    (repo,) = orch.project_repositories(replace(project, base_branch="main"))
+    assert repo["name"] == "my-app"
 
 
 def test_a_plain_folder_has_none(orch: Orchestrator, tmp_path: Path) -> None:

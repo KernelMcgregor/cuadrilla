@@ -699,7 +699,7 @@ def test_parallel_steps_without_git_start_from_and_join_the_chats_copy(
     api, web = agents(orch, lead)
     assert api.owns_copy and web.owns_copy and api.base_ref == web.base_ref == lead
     text = brief(orch, web.id)
-    assert "each in a copy of the folder of its own" in text and "no Git" in text
+    assert "each in a copy of the folder of its own" in text and "not a Git repository" in text
 
     (copied(orch, api) / "api.py").write_text("x\n")
     (copied(orch, web) / "web.py").write_text("x\n")

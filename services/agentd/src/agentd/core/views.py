@@ -316,6 +316,6 @@ def changes(
     if (copy := folders.copy_of(orch.store, agent)) is not None:
         return copies.summary(copy, max_status)
     if not orch.project(agent.project).git:
-        return "no Git here"
+        return "not a Git repository"
     base = agent.base_ref or orch.project(agent.project).base_branch
     return git.summary(agent.cwd, base, max_commits, max_status)

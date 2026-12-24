@@ -65,7 +65,7 @@ below are kept with it, out of sight.
   chat found it and ends with the folder as it is, and each copy becomes a worktree on a branch of
   its own, with its changes uncommitted, so a merge keeps both your changes and the chat's. `.env`
   files are not committed: they, and what copies leave out by name, are ignored through the
-  repository's own `.git/info/exclude`, which you can edit. A folder that holds Git repositories is refused: it has them already.
+  repository's own `.git/info/exclude`, which you can edit. A folder that holds Git repositories, at any depth, is refused.
 
 A folder that is in no repository but holds some one level down (`my-app/frontend`,
 `my-app/backend`) is a project of those repositories
