@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { ReviewRequestsResult } from "../../main/reviews";
 import { reviewName } from "../../main/task";
+import { ForgeProblem } from "../forge/SignIn";
 import { selectAgent } from "../session/selection";
 import type { ProjectView } from "../tasks/state";
 
@@ -123,7 +124,7 @@ export function ReviewRequests({
       {result === null ? (
         <p className="placeholder">Reading the review requests…</p>
       ) : !result.ok ? (
-        <p className="error">{result.error}</p>
+        <ForgeProblem className="error" message={result.error} onSignedIn={() => void read()} />
       ) : requests.length === 0 ? (
         <p className="placeholder">No pull requests on {result.host} wait for your review.</p>
       ) : (

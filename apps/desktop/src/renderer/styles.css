@@ -4028,3 +4028,28 @@ body {
   flex-wrap: wrap;
   gap: var(--space-3);
 }
+
+/* A host's problem with Sign in to GitHub or GitLab (forge/SignIn.tsx). */
+.forge-sign-in,
+.forge-sign-in-step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.forge-sign-in {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.forge-sign-in-step p {
+  margin: 0;
+}
+
+.forge-sign-in-code {
+  font-family: var(--font-code);
+  font-size: var(--text-md);
+  letter-spacing: 0.08em;
+  user-select: all;
+}

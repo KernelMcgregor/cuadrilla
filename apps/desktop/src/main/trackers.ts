@@ -404,6 +404,13 @@ export class Trackers {
     await Promise.all(using.map(([path]) => this.rebuild(path)));
   }
 
+  /** A new GitHub sign-in (forgeSignIn.ts): every project with GitHub on takes the new token,
+   *  also one whose old token GitHub stopped accepting. */
+  async githubSignedIn(): Promise<void> {
+    const using = [...this.current].filter(([, project]) => project.settings.github.on);
+    await Promise.all(using.map(([path]) => this.rebuild(path)));
+  }
+
   async loadSettings(path: string): Promise<TrackerSettings> {
     return parseSettings(await this.settings.load(path));
   }

@@ -754,7 +754,11 @@ CLI (`gh`) and the GitLab CLI (`glab`). It carries both, so it works on a Mac th
   `Resources/forge/licenses/`; **cuadrilla › About cuadrilla** and the repository's `NOTICE`
   name them.
 
-The bundled programs keep their own sign-ins, as an installed `gh` or `glab` does.
+**Signing in.** No Terminal is needed. When `gh` or `glab` isn't signed in, Issues, Source control
+and the Pull request tab show **Sign in to GitHub** (or **GitLab**). The app then shows the
+one-time code, and **Open GitHub** opens the page to type it into. The token stays in the CLI's
+own store, as after `gh auth login` in a terminal
+([Source control](../apps/desktop/README.md#source-control)).
 
 ## Security
 

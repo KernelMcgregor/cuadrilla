@@ -702,6 +702,17 @@ are read at most once a minute per project, again when one changes on the host
 from a fork isn't shown, since its branch isn't one of the repo's, even when the names match.
 Without a remote, a sign-in or a supported host, the panel says so and still draws the graph.
 
+**Sign in to GitHub** (`src/main/forgeSignIn.ts`, `src/renderer/forge/SignIn.tsx`). When `gh`
+or `glab` is there but not signed in to the host, or the host refused its token, Source control,
+the Pull request tab, Review requests and Issues show **Sign in to GitHub** (or **GitLab**)
+under the problem. It runs `gh auth login --web --hostname <host>` (or `glab auth login --device
+--hostname <host> --git-protocol https`) without a terminal, and shows the one-time code the CLI
+prints. **Open GitHub** opens the page the CLI named, on that host only; you type the code there.
+The CLI keeps the token in its own store, as from a terminal, and the panel reads again once it
+has finished. **Cancel**, closing the panel, or 15 minutes without an answer stops the CLI. Only
+the code and the page reach the window, never the rest of what the CLI prints. One sign-in runs
+at a time, for the whole app.
+
 The main process reads the graph with `git` (`src/main/git.ts`) in the project's repo, which it
 finds by name in the live state. The renderer never names a path. It reads the latest 500
 commits, and says so when there are more. A branch whose head is older than that still shows in
