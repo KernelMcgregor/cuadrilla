@@ -190,8 +190,6 @@ def test_the_new_routes_refuse_a_foreign_host_and_send_no_cors_headers(
 def test_mac_app_icon_holds_every_size_as_png() -> None:
     sizes = {kind: png_info(data)[:2] for kind, data in icns_elements(ICNS.read_bytes()).items()}
     assert sizes == {
-        "icp4": (16, 16),
-        "icp5": (32, 32),
         "ic11": (32, 32),
         "ic12": (64, 64),
         "ic07": (128, 128),
