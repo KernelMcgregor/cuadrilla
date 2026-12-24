@@ -251,7 +251,8 @@ chat, and is saved with the layout. The Shell works out the open chat once
 the servers that run for it (the live state's `servers`).
 
 Drag the line beside the sidebar, or focus it and press the left and right arrow keys, to resize
-it. The open view, the tab in front, the tabs you added and the sidebar's width are saved per folder, 300 ms after a
+it. The open view, the tab in front, the tabs you added, the sidebar's width and whether Issues is a list or a
+board are saved per folder, 300 ms after a
 change, by the main process (`src/main/layouts.ts`): `<ORCH_HOME>/desktop/layouts/<digest>.json`,
 where the digest is the first 16 hex characters of the SHA-256 of the folder's path. The file is
 in the home, so a development run with a temporary home leaves your real layout alone. A missing
@@ -776,39 +777,44 @@ optional locks (`GIT_OPTIONAL_LOCKS=0`), so they never hold up an agent's commit
 
 The Issues view (`src/renderer/issues/`) shows the folder's issues from every source the app
 keeps ([Issue trackers](#issue-trackers)): GitHub, Linear and the folder's own issues, as a list
-or as a [board](#the-board): **List** or **Board** at the top of its sidebar. Each row is marked
-**GitHub**, **Linear** or **Local**, with its key, status and labels, how many of its
-sub-issues are closed, and **Chat** when a chat works on it. The issue changed last comes first,
-and the list is read again whenever a tracker changes.
+or as a [board](#the-board): **List** or **Board** in its sidebar. It opens in the one you used
+last in that folder. Each row is marked **GitHub**, **Linear** or **Local**, with its key, title,
+how many of its sub-issues are closed, its status, and the title of the chat that works on it. The
+issue changed last comes first, and the list is read again whenever a tracker changes.
 
-- **Show:** **Open**, **Assigned to me**, **With a chat** (open or closed), or **Closed**.
-  Assigned to me is the open issues whose assignees include you as each source knows you: your
-  `gh` login on GitHub, the Linear API key's user on Linear. A local issue's assignees are only
-  names in its file, so none is yours.
-- **Sources:** a tick per source shows or hides its issues, with how many it has and why it can't
-  be read when it can't. **Read the issues again** asks every source now. In a folder with several
-  repositories each has a tick of its own (**GitHub · frontend**), and its issues are named with it
-  (`frontend #12`).
-- **Connect Linear…** (while Linear is off): the team's key (the `ENG` of `ENG-123`) and a
-  personal API key turn Linear on for the folder. A key already kept needn't be given again.
+- **Filter issues** keeps the issues with every word you type in their title, key, labels or
+  repository.
+- **Sources:** a tick per source (**GitHub · my-app**, **Linear · team ENG**, **This project**)
+  shows or hides its issues, with how many are open. A source that can't be read says why under
+  its tick, with **Try again** or the sign-in. In a folder with several repositories each has a
+  tick of its own (**GitHub · frontend**), and its issues are named with it (`frontend #12`).
+- **Connect**, beside a source that isn't there: Linear asks for the team's key (the `ENG` of
+  `ENG-123`) and a personal API key, and a key already kept needn't be given again. GitHub is
+  looked for again, and comes with a repository whose `origin` is on GitHub.
+- **Views:** **Open**, **Assigned to me**, **With a chat** (open or closed), or **Closed**, each
+  with how many it has. Assigned to me is the open issues whose assignees include you as each
+  source knows you: your `gh` login on GitHub, the Linear API key's user on Linear. A local
+  issue's assignees are only names in its file, so none is yours. Closed has the closed issues the
+  app reads: on GitHub, the last 100 to change.
 
-Picking an issue shows its detail: its source, state, status, milestone and assignees, its labels
-and its description, as text.
+The list shows the detail of its first issue until you pick another: its source, key and age, its
+title and description, as text, and its labels, status, milestone and assignees.
 
+- **Status** is a menu of its source's statuses. Picking one writes it to the source, and moves
+  the issue's card on the board.
 - **Start a chat for this issue** opens [New chat](#new-chat) with the issue attached. A bug (a
   label `bug`, or `bug` after a prefix such as `type: `) starts on the **Debug** workflow when the folder has it; the program,
   model and workflow can be changed there before you send. The chat is linked to the issue.
 - **Open chat** opens the chat last linked to it, when it has one.
-- **Column** moves it on the board, as dragging its card does.
 
 ### The board
 
 The board (`BoardView.tsx`) shows your columns side by side, each with the cards whose status is
 placed in it, and **Unmapped** first while a status has no column yet. A card shows its source,
 its key, its title, how many of its sub-issues are closed, and the chat's lead working on it with
-its state. The source ticks apply; Show doesn't, since the columns say where each issue is.
+its state. The source ticks apply; the views and the filter don't, since the columns say where each issue is.
 
-- **Moving a card:** drag it to a column, or pick the column in the issue's detail. The issue
+- **Moving a card:** drag it to a column, or pick a status in the issue's detail. The issue
   takes the status placed in that column: a local issue's is the column itself, another source's
   is the first of its statuses there. A column with no status of that source refuses the card
   and says so. Nothing can be dropped on Unmapped.

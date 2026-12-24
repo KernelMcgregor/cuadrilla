@@ -20,7 +20,7 @@ import { UsageView } from "../usage/UsageView";
 import { WorkflowsPanel } from "../workflows/WorkflowsPanel";
 import type { Target } from "../palette/search";
 import type { SectionTitle } from "../settings/SettingsDialog";
-import type { TabId, ViewId } from "./model";
+import type { IssuesLayout, TabId, ViewId } from "./model";
 
 /** The views but Chats, which has the sidebar and the tabs instead of a body. */
 export type ToolId = Exclude<ViewId, "chats">;
@@ -40,19 +40,27 @@ export interface Opened {
   memory?: Extract<Target, { kind: "memory" }>;
 }
 
+/** The views that draw their own heading, with the id `view-<id>`: no bar over them. */
+export const HEADED: readonly ToolId[] = ["issues"];
+
 /** What a view may ask of the window. */
 export interface ViewActions {
   /** Opens New chat in the Chats view, from the issue. */
   startChat(issue: ListedIssue, workflow: string | null): void;
   /** Opens New chat in the Chats view, starting from the branch. */
   startChatOn(branch: string): void;
+  /** The Issues view as a list or a board, and the way to change it: the layout keeps it. */
+  issuesLayout: IssuesLayout;
+  showIssues(layout: IssuesLayout): void;
   /** Opens Settings at a section. */
   openSettings(section: SectionTitle): void;
 }
 
 export const TOOLS: Record<ToolId, (opened: Opened, actions: ViewActions) => ReactNode> = {
   source: (_opened, { startChatOn }) => <SourcePanel onStartChat={startChatOn} />,
-  issues: (_opened, { startChat }) => <IssuesPanel onStartChat={startChat} />,
+  issues: (_opened, { startChat, issuesLayout, showIssues }) => (
+    <IssuesPanel layout={issuesLayout} onLayout={showIssues} onStartChat={startChat} />
+  ),
   memory: ({ memory }) => <MemoryView show={memory} />,
   workflows: ({ workflow }) => <WorkflowsPanel show={workflow} />,
   usage: (_opened, { openSettings }) => <UsageView onOpenSettings={openSettings} />,

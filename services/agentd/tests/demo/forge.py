@@ -59,6 +59,15 @@ ISSUES = [
 ]
 
 
+# The Project whose Status field is the issues' status: its options, and each issue's.
+PROJECT, STATUS = "PVT_demo", "PVTSSF_demo"
+OPTIONS = ("Triage", "Ready", "In progress", "In review", "Done")
+STATUSES = {62: "Ready", 73: "Ready", 64: "In review", 57: "Done", 61: "Done"}
+# The issues the design's list starts with were the last to change, in its order: hours ago.
+CHANGED: dict[int | str, int] = {70: 1, "OT-42": 2, 62: 3, "OT-47": 5, 73: 6}
+MINE: tuple[int | str, ...] = (62, 58, 65, "OT-42", "OT-47")
+
+
 def issue(number: int, title: str, labels: list[str], when: datetime, body: str) -> dict[str, Any]:
     return {
         "id": 3_000_000_000 + number,
@@ -69,8 +78,9 @@ def issue(number: int, title: str, labels: list[str], when: datetime, body: str)
         "state": "open",
         "user": user("sam", id_=1002),
         "labels": [{"id": i, "name": name, "color": "ededed"} for i, name in enumerate(labels, 1)],
-        "assignees": [user("you")] if number in (62, 70) else [],
+        "assignees": [user("you")] if number in MINE else [],
         "milestone": None,
+        "sub_issues_summary": {"total": 4, "completed": 1} if number == 62 else None,
         "created_at": stamp(when),
         "updated_at": stamp(when),
         "html_url": f"{WEB}/issues/{number}",
@@ -280,11 +290,43 @@ def pull_recordings(
     ]
 
 
+def project() -> list[dict[str, Any]]:
+    """The Project's Status field, asked for with the statuses and again with the issues, and its
+    items."""
+    field = {
+        "id": STATUS,
+        "name": "Status",
+        "options": [{"id": f"option-{i}", "name": name} for i, name in enumerate(OPTIONS)],
+    }
+    numbers = [number for number, *_ in ISSUES] + [number for number, *_ in CLOSED]
+    items = [
+        {
+            "content": {"number": number, "repository": {"nameWithOwner": f"{OWNER}/{NAME}"}},
+            "fieldValueByName": {"name": STATUSES.get(number, "Triage")},
+        }
+        for number in numbers
+    ]
+    page = {"hasNextPage": False, "endCursor": None}
+    ask = {"method": "POST", "path": "/graphql"}
+    return [
+        *({**ask, "operation": "StatusField", "response": {"data": {"node": field}}},) * 2,
+        {
+            **ask,
+            "operation": "ProjectItems",
+            "response": {"data": {"node": {"items": {"pageInfo": page, "nodes": items}}}},
+        },
+    ]
+
+
 def github(now: datetime, pulls: dict[str, tuple[str, str, str]]) -> list[dict[str, Any]]:
     """GitHub's recordings; `pulls` maps a chat's key in PULLS to its head and base commits and
     its diff, for the pull requests open at the scene's moment."""
     issues = [
-        issue(n, t, labels, now - timedelta(days=ago), body) for n, t, labels, ago, body in ISSUES
+        {
+            **issue(n, t, labels, now - timedelta(days=ago), body),
+            "updated_at": stamp(now - timedelta(hours=CHANGED.get(n, ago * 24))),
+        }
+        for n, t, labels, ago, body in ISSUES
     ]
     out: list[dict[str, Any]] = [
         # The tracker's pages (packages/forge/src/issues/github.ts): the open issues by creation,
@@ -304,6 +346,7 @@ def github(now: datetime, pulls: dict[str, tuple[str, str, str]]) -> list[dict[s
             ],
         },
         {"method": "GET", "path": "/user", "response": {**user("you"), "name": "You"}},
+        *project(),
         *(
             {
                 "method": "GET",
@@ -384,10 +427,12 @@ def linear(now: datetime) -> list[dict[str, Any]]:
             "description": title + ".",
             "url": f"https://linear.app/openticker/issue/{key}",
             "createdAt": (now - timedelta(days=ago)).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
-            "updatedAt": (now - timedelta(days=ago)).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+            "updatedAt": (now - timedelta(hours=CHANGED.get(key, ago * 24))).strftime(
+                "%Y-%m-%dT%H:%M:%S.000Z"
+            ),
             "team": {"key": "OT"},
             "state": {"name": state, "type": kinds[state]},
-            "assignee": {"displayName": "you"} if key == "OT-42" else None,
+            "assignee": {"displayName": "you"} if key in MINE else None,
             "labels": {"nodes": []},
             "projectMilestone": None,
             "parent": None,

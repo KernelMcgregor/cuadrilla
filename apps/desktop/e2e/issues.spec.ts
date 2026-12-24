@@ -53,7 +53,7 @@ test("starts a chat from an issue, and lists the chat on it", async () => {
     const view = page.getByRole("main", { name: "Issues" });
 
     // The local issue, marked as one.
-    const row = view.getByRole("button", { name: /Fix the login.*T-1/ });
+    const row = view.getByRole("button", { name: /T-1.*Fix the login/ });
     await expect(row).toContainText("Local", { timeout: 30_000 });
     await row.click();
     const detail = view.getByRole("region", { name: "T-1 Fix the login" });
@@ -79,11 +79,20 @@ test("starts a chat from an issue, and lists the chat on it", async () => {
 
     // Back in Issues, the issue has its chat.
     await page.getByRole("button", { name: "Issues", exact: true }).click();
-    await view.getByRole("button", { name: "With a chat" }).click();
-    await expect(row).toContainText("Chat");
+    await view.getByRole("button", { name: /^With a chat/ }).click();
+    await expect(row).toContainText("chat: ");
     await row.click();
     await detail.getByRole("button", { name: "Open chat" }).click();
     await expect(page.getByRole("tabpanel", { name: "Chat" })).toBeVisible();
+
+    // The view opens in the layout used last, also in a new window.
+    await page.getByRole("button", { name: "Issues", exact: true }).click();
+    const board = view.getByRole("button", { name: "Board", exact: true });
+    await board.click();
+    await expect(view.getByRole("region", { name: "Ready", exact: true })).toBeVisible();
+    await page.waitForTimeout(500); // the layout is saved 300 ms after a change
+    await page.reload();
+    await expect(board).toHaveAttribute("aria-pressed", "true", { timeout: 30_000 });
   } finally {
     await app.close();
     rmSync(dir, { recursive: true, force: true });

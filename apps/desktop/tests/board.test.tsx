@@ -5,6 +5,7 @@
 
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ServiceStatus } from "../src/main/service";
@@ -23,6 +24,7 @@ import {
 import { Board, HIGHLIGHT_MS, LiveList } from "../src/renderer/issues/BoardView";
 import { IssuesPanel } from "../src/renderer/issues/IssuesPanel";
 import type { IssueRow } from "../src/renderer/issues/issues";
+import type { IssuesLayout } from "../src/renderer/layout/model";
 import { RevealContext } from "../src/renderer/layout/reveal";
 import { agent, live } from "./fixtures/live";
 
@@ -70,12 +72,14 @@ const RUNNING: ServiceStatus = {
 };
 
 let moveTo: ReturnType<typeof vi.fn>;
+let setStatus: ReturnType<typeof vi.fn>;
 let saveSettings: ReturnType<typeof vi.fn>;
 let tracked: TrackersState;
 let changed: () => void;
 
 beforeEach(() => {
   moveTo = vi.fn(async () => "saved");
+  setStatus = vi.fn(async () => "saved");
   saveSettings = vi.fn(async () => null);
   tracked = {
     sources: [
@@ -126,6 +130,7 @@ beforeEach(() => {
       settings: async () => SETTINGS,
       saveSettings,
       moveTo,
+      setStatus,
       hasLinearKey: async () => false,
     } as unknown as typeof window.openfleet.issues,
   };
@@ -364,10 +369,15 @@ describe("the Live list", () => {
 });
 
 describe("the Issues view as a board", () => {
+  function Panel() {
+    const [layout, setLayout] = useState<IssuesLayout>("list");
+    return <IssuesPanel layout={layout} onLayout={setLayout} onStartChat={() => {}} />;
+  }
+
   function showPanel() {
     return render(
       <RevealContext.Provider value={() => {}}>
-        <IssuesPanel onStartChat={() => {}} />
+        <Panel />
       </RevealContext.Provider>,
     );
   }
@@ -408,9 +418,13 @@ describe("the Issues view as a board", () => {
 
   it("moves an issue from its detail, with the keyboard as well", async () => {
     await board();
+    expect(screen.queryByRole("region", { name: "#12 Login fails" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: /#12.*Login fails/ }));
-    await userEvent.selectOptions(screen.getByLabelText("Column"), "Done");
-    expect(moveTo).toHaveBeenCalledWith("github", "12", "Done", undefined);
+    screen.getByRole("button", { name: "Status: Open" }).focus();
+    await userEvent.keyboard("{Enter}{ArrowDown}{Enter}");
+    expect(setStatus).toHaveBeenCalledWith("github", "12", "Closed", undefined);
+    await userEvent.click(screen.getByRole("button", { name: "Close the issue" }));
+    expect(screen.queryByRole("region", { name: "#12 Login fails" })).toBeNull();
   });
 
   it("renames, adds and orders columns and places statuses in Columns and statuses", async () => {

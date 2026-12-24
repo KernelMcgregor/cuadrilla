@@ -7,6 +7,7 @@ import {
   MIN_WIDTH,
   parseLayout,
   resize,
+  showIssues,
   showTab,
   showView,
 } from "../src/renderer/layout/model";
@@ -22,6 +23,13 @@ describe("the layout", () => {
     const added = addTab(addTab(showView(DEFAULT_LAYOUT, "usage"), "preview"), "plan");
     expect(added).toEqual({ ...DEFAULT_LAYOUT, tab: "plan", added: ["preview", "plan"] });
     expect(addTab(added, "preview")).toEqual({ ...added, tab: "preview" });
+  });
+
+  it("keeps whether the Issues view is a list or a board", () => {
+    expect(DEFAULT_LAYOUT.issues).toBe("list");
+    const board = showIssues(showView(DEFAULT_LAYOUT, "issues"), "board");
+    expect(board).toEqual({ ...DEFAULT_LAYOUT, view: "issues", issues: "board" });
+    expect(parseLayout(JSON.parse(JSON.stringify(board)))).toEqual(board);
   });
 
   it("keeps the sidebar's width within its limits", () => {
@@ -62,6 +70,12 @@ describe("parseLayout", () => {
   it("reads a layout saved before tabs could be added as one with none", () => {
     const { added: _, ...before } = showTab(DEFAULT_LAYOUT, "plan");
     expect(parseLayout(before)).toEqual({ ...DEFAULT_LAYOUT, tab: "plan" });
+  });
+
+  it("opens Issues as a list for a layout saved before it was kept, or a damaged one", () => {
+    const { issues: _, ...before } = showView(DEFAULT_LAYOUT, "issues");
+    expect(parseLayout(before)).toEqual({ ...DEFAULT_LAYOUT, view: "issues" });
+    expect(parseLayout({ ...before, issues: "grid" }).issues).toBe("list");
   });
 
   it("keeps only the added tabs that can be added", () => {

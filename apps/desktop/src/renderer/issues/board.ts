@@ -4,11 +4,10 @@
 // highlighted: it slides to its place, or only fades in with Reduce Motion on.
 
 import type { TrackerSettings } from "../../main/trackers";
+import type { IssuesLayout } from "../layout/model";
 import { issueId, type IssueRow } from "./issues";
 
-export type View = "list" | "board";
-
-export const VIEWS: readonly (readonly [View, string])[] = [
+export const LAYOUTS: readonly (readonly [IssuesLayout, string])[] = [
   ["list", "List"],
   ["board", "Board"],
 ];

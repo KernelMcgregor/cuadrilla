@@ -227,7 +227,7 @@ test("every screen passes axe in both themes and shows the focus", async () => {
     await check("Source control");
 
     const issues = await view("Issues");
-    await issues.getByRole("button", { name: /Fix the login.*T-1/ }).click({ timeout: 30_000 });
+    await issues.getByRole("button", { name: /T-1.*Fix the login/ }).click({ timeout: 30_000 });
     await expect(issues.getByRole("region", { name: "T-1 Fix the login" })).toBeVisible();
     await check("Issues");
     await issues.getByRole("button", { name: "Board", exact: true }).click();

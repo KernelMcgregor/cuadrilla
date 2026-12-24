@@ -47,6 +47,7 @@ import {
   addTab,
   DEFAULT_LAYOUT,
   resize,
+  showIssues,
   showTab,
   showView,
   TAB_IDS,
@@ -59,7 +60,7 @@ import { Splitter } from "./Splitter";
 import { TopBar } from "./TopBar";
 import { useHead } from "./useHead";
 import { useSavedLayout } from "./useSavedLayout";
-import { TABS, TOOLS, VIEWS, type Opened, type ToolId, type ViewActions } from "./views";
+import { HEADED, TABS, TOOLS, VIEWS, type Opened, type ToolId, type ViewActions } from "./views";
 
 /** Views that stay as they were left, filters and unsaved edits included, once opened. */
 const KEPT: readonly ToolId[] = ["issues", "memory", "workflows", "usage"];
@@ -214,6 +215,8 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
                   actions={{
                     startChat: newChat,
                     startChatOn: (branch) => newChat(null, null, branch),
+                    issuesLayout: layout.issues,
+                    showIssues: (issues) => update((current) => showIssues(current, issues)),
                     openSettings: setSettings,
                   }}
                 />
@@ -474,7 +477,7 @@ function Tools({
     .filter((id) => id === view || kept.includes(id))
     .map((id) => (
       <main key={id} className="main" aria-labelledby={`view-${id}`} hidden={id !== view}>
-        <h2 id={`view-${id}`}>{VIEWS[id].title}</h2>
+        {!HEADED.includes(id) && <h2 id={`view-${id}`}>{VIEWS[id].title}</h2>}
         <div className="view-body">
           {id === "source" && noGit !== null ? (
             <NoGit project={noGit.name} />
