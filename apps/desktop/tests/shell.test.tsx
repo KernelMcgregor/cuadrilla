@@ -580,6 +580,33 @@ describe("the tabs that apply", () => {
     );
   });
 
+  it("offers Initialize Git for a repository made in the folder outside the app", async () => {
+    current = live([]);
+    Object.assign((current as LiveState).projects[0], {
+      base_branch: "",
+      git: false,
+      repos: [{ name: "my-app", path: "~/src/my-app", branch: "main" }],
+    });
+    await renderApp();
+    await userEvent.click(view("Source control"));
+    // The service then takes the repository over as it is.
+    expect(await screen.findByRole("button", { name: "Initialize Git" })).toBeTruthy();
+  });
+
+  it("shows Source control, not Initialize Git, in a folder that holds repositories", async () => {
+    current = live([]);
+    Object.assign((current as LiveState).projects[0], {
+      base_branch: "",
+      git: false,
+      repos: [{ name: "frontend", path: "~/src/my-app/frontend", branch: "main" }],
+    });
+    await renderApp();
+    // Its chats have no branch in the repository yet, so no pull request.
+    await waitFor(() => expect(tabs()).toEqual(["Chat", "Changes", "Terminal"]));
+    await userEvent.click(view("Source control"));
+    expect(screen.queryByText(/This folder has no Git/)).toBeNull();
+  });
+
   it("has no Pull request in a repository without a remote, until it gets one or you add it", async () => {
     let head = { branch: "main", toPush: null, remote: false };
     window.openfleet.git.head = async () => head;

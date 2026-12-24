@@ -58,7 +58,7 @@ def build(dir_: Path, scene: str, theme: str, now: datetime | None = None) -> di
         src / "openticker", now, agents.project(now), later=scene == "later"
     )
     sales = repo.sales_forecast(src / "sales-forecast", now)
-    alphalox = repo.alphalox(src / "alphalox", now)
+    alphalox = repo.alphalox(src / "AlphaLox", now)
     for other in ("my-app", "openfleet"):
         (src / other).mkdir(parents=True)
     agents.user(user / ".agents")

@@ -29,7 +29,8 @@ interface Read {
 
 const UNREAD: Read = { graph: null, error: null };
 
-export function GraphPanel() {
+/** `repo`: the folder's repository to draw, when it holds several; the panel is keyed by it. */
+export function GraphPanel({ repo }: { repo?: string }) {
   const { state, running } = useLiveState();
   const [chosen, setChosen] = useState<string | null>(null);
   const [read, setRead] = useState<Read>(UNREAD);
@@ -53,7 +54,7 @@ export function GraphPanel() {
     if (projectName === null) return;
     let cancelled = false;
     window.openfleet.git
-      .graph(projectName)
+      .graph(projectName, repo)
       .then((graph) => !cancelled && setRead({ graph, error: null }))
       .catch(
         (error: unknown) =>
@@ -65,20 +66,20 @@ export function GraphPanel() {
       );
     // The pull requests come on their own: a host that is slow or out of reach holds up nothing.
     window.openfleet.git
-      .pulls(projectName)
+      .pulls(projectName, repo)
       .then((result) => !cancelled && setPulls(result))
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [key, projectName, changes]);
+  }, [key, projectName, repo, changes]);
 
   useEffect(() => {
     if (projectName === null) return;
     let cancelled = false;
     const stop = window.openfleet.git.onPullsChanged(() => {
       window.openfleet.git
-        .pulls(projectName)
+        .pulls(projectName, repo)
         // What is shown stays when nobody asked and it can't be read.
         .then((result) => !cancelled && result.ok && setPulls(result))
         .catch(() => {});
@@ -87,7 +88,7 @@ export function GraphPanel() {
       cancelled = true;
       stop();
     };
-  }, [projectName]);
+  }, [projectName, repo]);
 
   if (state === null) return <p className="placeholder">Waiting for the service…</p>;
   if (project === null) return <p className="placeholder">No projects yet.</p>;

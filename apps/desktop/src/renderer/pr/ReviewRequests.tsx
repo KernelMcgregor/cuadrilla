@@ -9,7 +9,45 @@ import type { ReviewRequestsResult } from "../../main/reviews";
 import { reviewName } from "../../main/task";
 import { ForgeProblem } from "../forge/SignIn";
 import { selectAgent } from "../session/selection";
-import type { ProjectView } from "../tasks/state";
+import { childRepos, type ProjectView } from "../tasks/state";
+
+type Request = Extract<ReviewRequestsResult, { ok: true }>["requests"][number];
+/** The requests, each with its repository when the folder holds them (ADR 0019). `failed`: the
+ *  repositories whose requests couldn't be read, and why. */
+type Requests =
+  | {
+      ok: true;
+      host: string;
+      requests: (Request & { repo?: string })[];
+      failed?: { repo: string; error: string }[];
+    }
+  | Extract<ReviewRequestsResult, { ok: false }>;
+
+/** Those of every repository the folder holds. One that can't be read hides none of the others. */
+async function requestsOf(project: ProjectView): Promise<Requests> {
+  const { git } = window.openfleet;
+  const repos = childRepos(project);
+  if (repos.length === 0) return git.reviewRequests(project.name);
+  const results = await Promise.all(
+    repos.map(async ({ name }) => ({
+      name,
+      result: await git
+        .reviewRequests(project.name, name)
+        .catch((failure: unknown) => ({ ok: false as const, error: message(failure) })),
+    })),
+  );
+  const read = results.flatMap(({ name, result }) => (result.ok ? [{ name, result }] : []));
+  return {
+    ok: true,
+    host: [...new Set(read.map(({ result }) => result.host))].join(" and "),
+    requests: read.flatMap(({ name, result }) =>
+      result.requests.map((request) => ({ ...request, repo: name })),
+    ),
+    failed: results.flatMap(({ name, result }) =>
+      result.ok ? [] : [{ repo: name, error: result.error }],
+    ),
+  };
+}
 
 const message = (failure: unknown) =>
   failure instanceof Error ? failure.message : String(failure);
@@ -28,7 +66,7 @@ export function ReviewRequests({
   open: boolean;
 }) {
   const [chosen, setChosen] = useState<string | null>(null);
-  const [result, setResult] = useState<ReviewRequestsResult | null>(null);
+  const [result, setResult] = useState<Requests | null>(null);
   const [reading, setReading] = useState(false);
   const [starting, setStarting] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -40,20 +78,23 @@ export function ReviewRequests({
     projects[0] ??
     null;
   const name = project?.name ?? null;
+  const shown = useRef(project);
+  shown.current = project;
+  const repos = project?.repos?.map((repo) => repo.name).join("\n");
 
   const read = useCallback(async () => {
-    if (name === null) return;
+    if (name === null || shown.current === null) return;
     const ticket = ++latest.current;
     setReading(true);
     try {
-      const next = await window.openfleet.git.reviewRequests(name);
+      const next = await requestsOf(shown.current);
       if (ticket === latest.current) setResult(next);
     } catch (failure) {
       if (ticket === latest.current) setResult({ ok: false, error: message(failure) });
     } finally {
       if (ticket === latest.current) setReading(false);
     }
-  }, [name]);
+  }, [name, repos]);
 
   useEffect(() => {
     setResult(null);
@@ -87,7 +128,7 @@ export function ReviewRequests({
   return (
     <details className="pr-requests" open={open} aria-busy={reading}>
       <summary>
-        Review requests{result?.ok ? ` (${requests.length})` : ""}
+        Review requests{result?.ok && result.host !== "" ? ` (${requests.length})` : ""}
       </summary>
       <div className="pr-bar">
         {projects.length > 1 && (
@@ -117,24 +158,37 @@ export function ReviewRequests({
           {error}
         </p>
       )}
+      {result?.ok &&
+        result.failed?.map(({ repo, error }) => (
+          <ForgeProblem
+            key={repo}
+            className="error"
+            message={`${repo}: ${error}`}
+            onSignedIn={() => void read()}
+          />
+        ))}
       {result === null ? (
         <p className="placeholder">Reading the review requests…</p>
       ) : !result.ok ? (
         <ForgeProblem className="error" message={result.error} onSignedIn={() => void read()} />
       ) : requests.length === 0 ? (
-        <p className="placeholder">No pull requests on {result.host} wait for your review.</p>
+        // No host: none of the folder's repositories could be read, as said above.
+        result.host !== "" && <p className="placeholder">No pull requests on {result.host} wait for your review.</p>
       ) : (
         <ul className="pr-request-list">
           {requests.map((request) => {
             const review = reviewOf(request.number);
             return (
-              <li key={request.number}>
-                <span className="number">#{request.number}</span> {request.title}{" "}
+              <li key={`${request.repo ?? ""}#${request.number}`}>
+                <span className="number">
+                  {request.repo !== undefined && `${request.repo} `}#{request.number}
+                </span> {request.title}{" "}
                 <span className="pr-meta">
                   by {request.author}
                   {request.draft ? " · draft" : ""}
                 </span>{" "}
-                {review !== null ? (
+                {/* A review is a chat on the repository's branch: in one of several, #585. */}
+                {request.repo !== undefined ? null : review !== null ? (
                   <button type="button" onClick={() => selectAgent(review.id)}>
                     Open review
                   </button>

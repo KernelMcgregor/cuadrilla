@@ -673,6 +673,17 @@ sidebar, with the [Graph panel](#the-graph-panel) beside it.
   head and moved forward when it is behind; one with commits of its own is never rewritten, and
   the row says why it can't open.
 
+**A folder with several repositories** ([ADR 0019](../../docs/adr/0019-folder-with-several-repos.md)):
+opened on `my-app/`, which is no repository but holds `frontend/` and `backend/`, the sidebar
+starts with **Repositories**: each with its branch and what it has to push, pull and commit, those
+with something to do first. A click, or the switcher above the graph, picks the one the rest of the
+view is about; **All repositories** in the switcher shows the changes and pull requests of each
+under its name. The repositories are found one level down each time they are read
+(`src/main/repos.ts`), so one you clone into the folder shows up by itself. The top bar says how
+many there are in place of a branch, and pull requests of all of them are kept in sync. Their chats
+work on a copy of the folder until a chat can have a branch in each repository (#585), so
+Open as chat and Review with agents are not offered there.
+
 In a folder without Git the view is one screen with **Initialize Git**
 (`src/renderer/source/NoGit.tsx`). It asks the service (`POST /api/projects/<name>/init-git`)
 to make the folder a repository with its files committed, and each chat's copy a worktree on a
@@ -883,7 +894,8 @@ nothing. A failed read leaves what is shown, and a reply you are writing stays.
 
 **Review requests**, at the top of the panel, lists a project's open pull or merge requests
 that wait for your review: those on which you are still a requested reviewer. It is open when
-no agent is selected, and folded otherwise. With several projects, a menu picks the project.
+no agent is selected, and folded otherwise. With several projects, a menu picks the project;
+in a folder with several repositories, each request names its own.
 
 **Review with agents** gives one of them a first pass by the read-only `review-pr` team
 ([workflows.md](../../docs/workflows.md#built-in-workflows)):

@@ -1,0 +1,47 @@
+// A read of the folder's Git for a view: made at first, when an agent's branch or status changes
+// or the folder's repositories do, after a Fetch, Pull or Push, when the window comes to the front, and every HEAD_MS. What is
+// shown stays when a later read fails.
+
+import { useEffect, useRef, useState } from "react";
+
+import { HEAD_MS } from "../layout/useHead";
+import type { LiveState } from "../tasks/state";
+import { useGitChanges } from "./changed";
+
+/** The last answer; undefined until the first. The hook's user must be keyed by what it reads. */
+export function usePolled<T>(state: LiveState | null, read: () => Promise<T>): T | undefined {
+  const [answer, setAnswer] = useState<{ value: T }>();
+  const reader = useRef(read);
+  reader.current = read;
+  const agents = state?.projects.flatMap((project) => project.agents) ?? [];
+  const repos = state?.projects.flatMap((project) => project.repos ?? []) ?? [];
+  const key = [
+    ...agents.map((agent) => `${agent.id}:${agent.branch}:${agent.status}`),
+    ...repos.map((repo) => `${repo.path}:${repo.branch}`),
+  ].join("\n");
+  const changes = useGitChanges();
+
+  useEffect(() => {
+    let latest = 0;
+    let gone = false;
+    const load = () => {
+      const ticket = ++latest;
+      reader.current().then(
+        (value) => {
+          if (!gone && ticket === latest) setAnswer({ value });
+        },
+        () => {},
+      );
+    };
+    load();
+    const timer = setInterval(load, HEAD_MS);
+    window.addEventListener("focus", load);
+    return () => {
+      gone = true;
+      clearInterval(timer);
+      window.removeEventListener("focus", load);
+    };
+  }, [key, changes]);
+
+  return answer?.value;
+}

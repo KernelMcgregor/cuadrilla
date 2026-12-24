@@ -3,11 +3,12 @@
 // committed, the commits to push and to pull, each chat's branch with its state, and the open
 // pull requests with their checks and the comments waiting for you; beside it, the branch graph
 // with each chat's agents marked on its branch. A folder without Git gets Initialize Git
-// (NoGit.tsx). A pull request opened outside the app can be opened as a chat: its head is
-// fetched into a local branch (src/main/pullChat.ts), and New chat opens on that branch.
-// Everything comes from the window's folder (src/main/source.ts, src/main/forge.ts).
+// (NoGit.tsx), and one that holds several repositories a list of them and a switcher (Repos.tsx),
+// for one of them at a time or all. A pull request opened outside the app can be opened as a
+// chat: its head is fetched into a local branch (src/main/pullChat.ts), and New chat opens on that
+// branch. Everything comes from the window's folder (src/main/source.ts, src/main/forge.ts).
 
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 
 import type { PullSummary, PullsResult } from "../../main/forge";
 import type { Change, ChangeKind, SourceCommit, SourceState, SyncAction } from "../../main/source";
@@ -19,22 +20,94 @@ import { Field } from "../design/Field";
 import { ForgeProblem } from "../forge/SignIn";
 import { CHECKS, CHECKS_TONE, GraphPanel } from "../graph/GraphPanel";
 import { useReveal } from "../layout/reveal";
-import { HEAD_MS } from "../layout/useHead";
 import { selectAgent } from "../session/selection";
-import type { AgentView, LiveState } from "../tasks/state";
+import { type AgentView, childRepos, type LiveState } from "../tasks/state";
 import { statusOf, statusTone } from "../tasks/tree";
 import { useLiveState } from "../tasks/useLiveState";
 import { gitChanged, useGitChanges } from "./changed";
 import { NoGit, withoutGit } from "./NoGit";
+import { usePolled } from "./polled";
+import { RepoList, RepoSwitcher, UNREADABLE, useRepos } from "./Repos";
 
 export function SourcePanel({ onStartChat }: { onStartChat(branch: string): void }) {
+  const { state } = useLiveState();
+  const repos = useRepos(state);
+  const [picked, setPicked] = useState<{ repo: string | null } | null>(null);
+  const [runs, run] = useRuns();
+  // Until they are read, the live state says whether there are several to list.
+  if (repos === undefined && (state === null || childRepos(state.projects[0]).length > 1)) {
+    return (
+      <div className="source">
+        <section className="source-side" aria-label="Source control">
+          <p className="placeholder">Reading Git…</p>
+        </section>
+      </div>
+    );
+  }
+  if (repos === undefined || repos.length < 2) {
+    return (
+      <div className="source">
+        <section className="source-side" aria-label="Source control">
+          <SourceSide ran={runs[""]} onRun={run} onStartChat={onStartChat} />
+        </section>
+        <div className="source-graph">
+          <GraphPanel />
+        </div>
+      </div>
+    );
+  }
+  // Null: all of them. One that is gone from the folder gives way to the first.
+  const all = picked !== null && picked.repo === null;
+  const current = all
+    ? null
+    : (repos.find((repo) => repo.name === picked?.repo) ?? repos[0]).name;
+  const project = state?.projects[0]?.name ?? null;
   return (
     <div className="source">
-      <SourceSide onStartChat={onStartChat} />
-      <div className="source-graph">
-        <GraphPanel />
+      <section className="source-side" aria-label="Source control">
+        <RepoList repos={repos} current={current} onPick={(repo) => setPicked({ repo })} />
+        {current !== null && (
+          <SourceSide
+            key={current}
+            repo={current}
+            ran={runs[current]}
+            onRun={run}
+            onStartChat={onStartChat}
+          />
+        )}
+      </section>
+      <div className="source-main">
+        <header className="source-bar">
+          <RepoSwitcher repos={repos} current={current} onPick={(repo) => setPicked({ repo })} />
+        </header>
+        <div className="source-graph">
+          {current !== null ? (
+            <GraphPanel key={current} repo={current} />
+          ) : (
+            repos.map(({ name }) => <RepoOverview key={name} repo={name} project={project} />)
+          )}
+        </div>
       </div>
     </div>
+  );
+}
+
+/** One of all the repositories: its changes and its open pull requests. */
+function RepoOverview({ repo, project }: { repo: string; project: string | null }) {
+  const { state } = useLiveState();
+  const read = useSource(state, repo);
+  return (
+    <section className="source-overview" aria-label={repo}>
+      <h2>{repo}</h2>
+      {read.kind === "reading" && <p className="placeholder">Reading Git…</p>}
+      {read.kind === "none" && (
+        <p className="error" role="alert">
+          {UNREADABLE}.
+        </p>
+      )}
+      {read.kind === "read" && <Changes changes={read.source.changes} />}
+      {project !== null && <Pulls project={project} repo={repo} />}
+    </section>
   );
 }
 
@@ -51,42 +124,72 @@ const DOING: Record<Doing, string> = {
   remote: "Adding the remote…",
 };
 
-function SourceSide({ onStartChat }: { onStartChat(branch: string): void }) {
-  const { state } = useLiveState();
-  const read = useSource(state);
-  const [busy, setBusy] = useState<Doing | null>(null);
-  const [error, setError] = useState<string | null>(null);
+/** What runs in a repository, and how the last one failed. */
+interface Run {
+  busy: Doing | null;
+  /** Why the last one failed. */
+  error: string | null;
+}
 
-  const run = async (action: Doing, url = "") => {
-    setBusy(action);
-    setError(null);
+type RunIn = (repo: string | undefined, action: Doing, url?: string) => Promise<void>;
+
+/** The runs by repository ("": the folder's own). They are the view's, so that one goes on
+ *  after you pick another repository, and its error waits for you there. */
+function useRuns(): [Partial<Record<string, Run>>, RunIn] {
+  const [runs, setRuns] = useState<Partial<Record<string, Run>>>({});
+  const run: RunIn = async (repo, action, url = "") => {
+    const set = (now: Run) => setRuns((all) => ({ ...all, [repo ?? ""]: now }));
+    set({ busy: action, error: null });
     try {
       const result =
         action === "remote"
-          ? await window.openfleet.git.addRemote(url)
-          : await window.openfleet.git.sync(action);
-      if (!result.ok) setError(result.error);
+          ? await window.openfleet.git.addRemote(url, repo)
+          : await window.openfleet.git.sync(action, repo);
+      set({ busy: null, error: result.ok ? null : result.error });
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
+      const error = failure instanceof Error ? failure.message : String(failure);
+      set({ busy: null, error });
     } finally {
-      setBusy(null);
       gitChanged();
     }
   };
+  return [runs, run];
+}
+
+/** The sidebar of the folder, or of one of the several repositories it holds. */
+function SourceSide({
+  repo,
+  ran,
+  onRun,
+  onStartChat,
+}: {
+  repo?: string;
+  ran: Run | undefined;
+  onRun: RunIn;
+  onStartChat(branch: string): void;
+}) {
+  const { state } = useLiveState();
+  const read = useSource(state, repo);
+  const { busy, error } = ran ?? { busy: null, error: null };
 
   return (
-    <section className="source-side" aria-label="Source control">
+    <>
       {read.kind === "reading" && <p className="placeholder">Reading Git…</p>}
-      {read.kind === "none" && (
-        <NoGit project={(withoutGit(state) ?? state?.projects[0])?.name ?? null} />
-      )}
+      {read.kind === "none" &&
+        (state?.projects[0]?.repos?.length && withoutGit(state) === null ? (
+          <p className="source-error" role="alert">
+            {UNREADABLE}.
+          </p>
+        ) : (
+          <NoGit project={(withoutGit(state) ?? state?.projects[0])?.name ?? null} />
+        ))}
       {read.kind === "read" && (
         <>
           <Branch
             source={read.source}
             busy={busy}
-            onRun={(action) => void run(action)}
-            onAddRemote={(url) => void run("remote", url)}
+            onRun={(action) => void onRun(repo, action)}
+            onAddRemote={(url) => void onRun(repo, "remote", url)}
           />
           {error !== null && (
             <p className="source-error" role="alert">
@@ -108,44 +211,16 @@ function SourceSide({ onStartChat }: { onStartChat(branch: string): void }) {
           />
         </>
       )}
-      <ChatsAndPulls state={state} onStartChat={onStartChat} />
-    </section>
+      <ChatsAndPulls state={state} repo={repo} onStartChat={onStartChat} />
+    </>
   );
 }
 
-/** The folder's state: read at first, when an agent's branch or status changes, after a Fetch,
- *  Pull or Push, when the window comes to the front, and every HEAD_MS. What is shown stays
- *  when a later read fails. */
-function useSource(state: LiveState | null): Read {
-  const [read, setRead] = useState<Read>({ kind: "reading" });
-  const agents = state?.projects.flatMap((project) => project.agents) ?? [];
-  const key = agents.map((agent) => `${agent.id}:${agent.branch}:${agent.status}`).join("\n");
-  const changes = useGitChanges();
-
-  useEffect(() => {
-    let latest = 0;
-    let gone = false;
-    const load = () => {
-      const ticket = ++latest;
-      window.openfleet.git.source().then(
-        (source) => {
-          if (gone || ticket !== latest) return;
-          setRead(source === null ? { kind: "none" } : { kind: "read", source });
-        },
-        () => {},
-      );
-    };
-    load();
-    const timer = setInterval(load, HEAD_MS);
-    window.addEventListener("focus", load);
-    return () => {
-      gone = true;
-      clearInterval(timer);
-      window.removeEventListener("focus", load);
-    };
-  }, [key, changes]);
-
-  return read;
+/** The state of the folder, or of the repository of that name in it. */
+function useSource(state: LiveState | null, repo?: string): Read {
+  const source = usePolled(state, () => window.openfleet.git.source(repo));
+  if (source === undefined) return { kind: "reading" };
+  return source === null ? { kind: "none" } : { kind: "read", source };
 }
 
 function Branch({
@@ -332,16 +407,23 @@ function Commits({
  *  branch opens that chat's Pull request tab; any other can be opened as a new chat. */
 function ChatsAndPulls({
   state,
+  repo,
   onStartChat,
 }: {
   state: LiveState | null;
+  repo?: string;
   onStartChat(branch: string): void;
 }) {
   const project = state?.projects[0] ?? null;
-  const [pulls, readPulls] = usePulls(project?.name ?? null);
+  const [pulls, readPulls] = usePulls(project?.name ?? null, repo);
   const rows = useChatRows();
   const reveal = useReveal();
   if (project === null) return null;
+  // A folder that only holds repositories: its chats have no branch in them yet (#585).
+  if (project.git === false) {
+    const holds = childRepos(project).length > 0;
+    return holds ? <PullList pulls={pulls} onRead={readPulls} /> : null;
+  }
 
   const archived = new Set(state?.archived ?? []);
   const leads = project.agents.filter(
@@ -386,31 +468,88 @@ function ChatsAndPulls({
           </ul>
         )}
       </section>
-      <section className="source-list" aria-label="Pull requests">
-        <h3>
-          Pull requests <span className="count">{list.length}</span>
-        </h3>
-        {pulls === null ? (
-          <p className="placeholder">Reading the pull requests…</p>
-        ) : !pulls.ok ? (
-          <ForgeProblem className="placeholder" message={pulls.error} onSignedIn={readPulls} />
-        ) : list.length === 0 ? (
-          <p className="placeholder">No open pull requests.</p>
-        ) : (
-          <ul>
-            {list.map((pull) => (
-              <PullRow
-                key={pull.number}
-                pull={pull}
-                project={project.name}
-                lead={leadOf(pull.branch)}
-                onOpen={open}
-                onStartChat={onStartChat}
-              />
-            ))}
-          </ul>
+      <PullList
+        pulls={pulls}
+        onRead={readPulls}
+        row={(pull) => (
+          <PullRow
+            key={pull.number}
+            pull={pull}
+            project={project.name}
+            lead={leadOf(pull.branch)}
+            onOpen={open}
+            onStartChat={onStartChat}
+          />
         )}
-      </section>
+      />
+    </>
+  );
+}
+
+/** The open pull requests of one of all the repositories. */
+function Pulls({ project, repo }: { project: string; repo: string }) {
+  const [pulls, readPulls] = usePulls(project, repo);
+  return <PullList pulls={pulls} onRead={readPulls} />;
+}
+
+function PullList({
+  pulls,
+  onRead,
+  row,
+}: {
+  pulls: PullsResult | null;
+  /** Reads them again, after a sign-in. */
+  onRead(): void;
+  /** A row that opens a chat; without it, the pull request is only shown. */
+  row?(pull: PullSummary): ReactNode;
+}) {
+  const list = pulls?.ok ? pulls.pulls : [];
+  return (
+    <section className="source-list" aria-label="Pull requests">
+      <h3>
+        Pull requests <span className="count">{list.length}</span>
+      </h3>
+      {pulls === null ? (
+        <p className="placeholder">Reading the pull requests…</p>
+      ) : !pulls.ok ? (
+        <ForgeProblem className="placeholder" message={pulls.error} onSignedIn={onRead} />
+      ) : list.length === 0 ? (
+        <p className="placeholder">No open pull requests.</p>
+      ) : (
+        <ul>
+          {list.map(
+            row ??
+              ((pull) => (
+                <li
+                  key={pull.number}
+                  className="source-pull"
+                  aria-label={`#${pull.number} ${pull.title}`}
+                >
+                  <div className="row">
+                    <PullFacts pull={pull} />
+                  </div>
+                </li>
+              )),
+          )}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function PullFacts({ pull }: { pull: PullSummary }) {
+  return (
+    <>
+      <Dot tone={CHECKS_TONE[pull.checks]} title={CHECKS[pull.checks]} />
+      <span className="number">#{pull.number}</span>
+      <span className="title">{pull.title}</span>
+      {pull.draft && <span className="draft">draft</span>}
+      <span className="checks">{CHECKS[pull.checks]}</span>
+      {pull.unresolved !== null && pull.unresolved > 0 && (
+        <span className="unresolved">
+          {pull.unresolved} {pull.unresolved === 1 ? "comment waits" : "comments wait"} for you
+        </span>
+      )}
     </>
   );
 }
@@ -443,20 +582,7 @@ function PullRow({
       setOpening(false);
     }
   };
-  const body = (
-    <>
-      <Dot tone={CHECKS_TONE[pull.checks]} title={CHECKS[pull.checks]} />
-      <span className="number">#{pull.number}</span>
-      <span className="title">{pull.title}</span>
-      {pull.draft && <span className="draft">draft</span>}
-      <span className="checks">{CHECKS[pull.checks]}</span>
-      {pull.unresolved !== null && pull.unresolved > 0 && (
-        <span className="unresolved">
-          {pull.unresolved} {pull.unresolved === 1 ? "comment waits" : "comments wait"} for you
-        </span>
-      )}
-    </>
-  );
+  const body = <PullFacts pull={pull} />;
   return (
     <li className="source-pull" aria-label={`#${pull.number} ${pull.title}`}>
       {lead === undefined ? (
@@ -482,7 +608,7 @@ function PullRow({
 
 /** The project's open pull requests, read again when one changes on the host, and a way to
  *  read them again (after a sign-in). */
-function usePulls(project: string | null): [PullsResult | null, () => void] {
+function usePulls(project: string | null, repo?: string): [PullsResult | null, () => void] {
   const [pulls, setPulls] = useState<PullsResult | null>(null);
   const [asked, setAsked] = useState(0);
   const changes = useGitChanges();
@@ -491,7 +617,7 @@ function usePulls(project: string | null): [PullsResult | null, () => void] {
     let gone = false;
     const load = (quiet: boolean) =>
       window.openfleet.git
-        .pulls(project)
+        .pulls(project, repo)
         // A later failure nobody asked for leaves what is shown.
         .then((result) => !gone && (result.ok || !quiet) && setPulls(result))
         .catch(() => {});
@@ -501,6 +627,6 @@ function usePulls(project: string | null): [PullsResult | null, () => void] {
       gone = true;
       stop();
     };
-  }, [project, changes, asked]);
+  }, [project, repo, changes, asked]);
   return [pulls, useCallback(() => setAsked((n) => n + 1), [])];
 }

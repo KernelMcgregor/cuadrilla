@@ -206,6 +206,7 @@ export const SCREENS: Screen[] = [
     scene: "main",
     uses: ["source", "graph"],
     show: (page) => view(page, "Source control"),
+    missing: "The branch, the changes and the branches' table are laid out as designed in #586.",
   },
   {
     name: "17-view-issues",
@@ -326,7 +327,8 @@ SCREENS.push(
     scene: "two-repos",
     uses: ["source", "graph"],
     show: (page) => view(page, "Source control"),
-    missing: "The app does not find the repos inside a folder yet (#580).",
+    missing:
+      "The branch's own look, the staging list and the side-by-side diff, with the file's name and Split beside the switcher, come with #586; the shot shows the graph.",
   },
   {
     name: "30-chat-two-repos",

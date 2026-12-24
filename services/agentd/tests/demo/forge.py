@@ -14,6 +14,8 @@ OWNER, NAME = "openticker", "openticker"
 REPO = f"/repos/{OWNER}/{NAME}"
 WEB = f"https://github.com/{OWNER}/{NAME}"
 PAGE = {"per_page": "100"}
+# AlphaLox's two, on GitHub without issues or pull requests (screens 29 and 30).
+EMPTY_REPOS = ("alphalox/frontend", "alphalox/backend")
 
 
 def user(login: str, kind: str = "User", id_: int = 1001) -> dict[str, Any]:
@@ -311,6 +313,20 @@ def github(now: datetime, pulls: dict[str, tuple[str, str, str]]) -> list[dict[s
                 for key, (sha, base, _) in pulls.items()
             ],
         },
+    ]
+    out += [
+        {
+            "method": "GET",
+            "path": f"/repos/{name}/{what}",
+            "query": {"state": state, **query, **PAGE},
+            "response": [],
+        }
+        for name in EMPTY_REPOS
+        for what, state, query in (
+            ("pulls", "open", {}),
+            ("issues", "open", {"sort": "created", "page": "1"}),
+            ("issues", "closed", {"sort": "updated", "page": "1"}),
+        )
     ]
     for key, (sha, base, diff) in pulls.items():
         out += pull_recordings(key, sha, base, diff, now)

@@ -52,6 +52,12 @@ def commit(
     return git(root, "rev-parse", "HEAD")
 
 
+def track(root: Path, branch: str, at: str = "HEAD") -> None:
+    """The branch is on origin, there at commit `at`, and tracks it."""
+    git(root, "update-ref", f"refs/remotes/origin/{branch}", at)
+    git(root, "branch", "-q", f"--set-upstream-to=origin/{branch}", branch)
+
+
 # The chats' branches: the branch, the worktree's name, and its commits (message, agent,
 # minutes before now, the files they write), oldest first; then what is not committed yet.
 BRANCHES: list[tuple[str, str, list[tuple[str, str, int, dict[str, str]]], dict[str, str]]] = [
@@ -100,8 +106,7 @@ def openticker(root: Path, now: datetime, agents: dict[str, str], *, later: bool
     commit(root, "Bump tauri to 2.4", files.TAURI_BUMP, now - timedelta(hours=5))
     commit(root, "Docs typo in README", files.README_FIX, now - timedelta(hours=2))
     git(root, "remote", "add", "origin", "git@github.com:openticker/openticker.git")
-    git(root, "update-ref", "refs/remotes/origin/main", pushed)
-    git(root, "branch", "-q", "--set-upstream-to=origin/main", "main")
+    track(root, "main", pushed)
     for branch, name, commits, working in BRANCHES:
         tree = root / ".worktrees" / name
         git(root, "worktree", "add", "-q", "-b", branch, str(tree), pushed)
@@ -140,7 +145,7 @@ def alphalox(root: Path, now: datetime) -> Path:
         git(each, "init", "-q", "-b", "main")
     commit(front, "Start", files.FRONTEND, now - timedelta(days=12))
     git(front, "remote", "add", "origin", "git@github.com:alphalox/frontend.git")
-    git(front, "update-ref", "refs/remotes/origin/main", "HEAD")
+    track(front, "main")
     commit(front, "Login page copy", {"README.md": "# frontend\n"}, now - timedelta(hours=3))
     write(front, {"src/api/client.ts": files.CLIENT_TS_STAGED})
     git(front, "add", "src/api/client.ts")
@@ -155,5 +160,5 @@ def alphalox(root: Path, now: datetime) -> Path:
     git(back, "remote", "add", "origin", "git@github.com:alphalox/backend.git")
     git(back, "switch", "-q", "-c", "feat/auth")
     commit(back, "auth: module", files.BACKEND_AUTH, now - timedelta(days=1))
-    git(back, "update-ref", "refs/remotes/origin/feat/auth", "HEAD")
+    track(back, "feat/auth")
     return root

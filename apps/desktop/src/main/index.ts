@@ -54,7 +54,8 @@ import {
   type NewFolderDeps,
 } from "./newFolder";
 import { checkoutPull, type PullChatResult } from "./pullChat";
-import { PullSync, type SyncStatus } from "./pullSync";
+import { FolderSync, type SyncStatus } from "./pullSync";
+import { baseOf, findRepos, readRepos, repoPath, type RepoSummary } from "./repos";
 import {
   type CheckLogResult,
   type PostResult,
@@ -472,51 +473,75 @@ async function main(): Promise<void> {
   );
   ipcMain.on("dictation:stop", (event, id: unknown) => dictations.stop(event.sender.id, id));
 
-  // The graph of a project's repo, found by name in the live state: never a path from the
-  // renderer.
-  ipcMain.handle("git:graph", async (_event, project: unknown) => {
+  // A project's repo, found by names, the project's in the live state and the repo's among those
+  // of its folder (repos.ts): never by a path from the renderer.
+  const projectRepo = async (
+    project: unknown,
+    repo: unknown,
+  ): Promise<{ path: string; base: string } | null> => {
+    const found = isText(project) ? findProject(liveState, project) : null;
+    const path = found && (await repoPath(found.path, repo));
+    if (!found || !path) return null;
+    return path === found.path ? found : { path, base: await baseOf(runGit, path) };
+  };
+  const noRepo = (project: unknown, repo: unknown) =>
+    isText(repo) ? `no repository ${repo} in ${String(project)}` : `no project ${String(project)}`;
+  ipcMain.handle("git:graph", async (_event, project: unknown, repo: unknown) => {
     try {
       if (!isText(project)) throw new Error("git:graph needs a project");
-      const found = findProject(liveState, project);
-      if (found === null) throw new Error(`no project ${project}`);
+      const found = await projectRepo(project, repo);
+      if (found === null) throw new Error(noRepo(project, repo));
       return { ok: true, data: await readGraph(runGit, found.path, found.base) };
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
   });
-  // The branch checked out in the window's folder, for its top bar.
-  ipcMain.handle("git:head", (event): Promise<GitHead | null> | null => {
+  /** The repo of that name in the window's folder; its only one, or the folder, without a name. */
+  const windowRepo = async (sender: WebContents, repo: unknown): Promise<string | null> => {
+    const folder = folderOf(sender);
+    return folder && repoPath(folder.path, repo);
+  };
+  // The repos of the window's folder, each with its branch and what it has to push and commit.
+  ipcMain.handle("git:repos", (event): Promise<RepoSummary[]> | [] => {
     const folder = folderOf(event.sender);
-    return folder && readHead(runGit, folder.path);
+    return folder === null ? [] : readRepos(runGit, folder.path);
+  });
+  // The branch checked out in the window's folder, for its top bar.
+  ipcMain.handle("git:head", async (event): Promise<GitHead | null> => {
+    const path = await windowRepo(event.sender, null);
+    return path === null ? null : readHead(runGit, path);
   });
   // Its Source control view: what it has to commit, push and pull, and Fetch, Pull and Push.
   const source = new SourceControl(runGit, runGitRemote);
-  ipcMain.handle("git:source", (event): Promise<SourceState | null> | null => {
-    const folder = folderOf(event.sender);
-    return folder && source.read(folder.path);
+  ipcMain.handle("git:source", async (event, repo: unknown): Promise<SourceState | null> => {
+    const path = await windowRepo(event.sender, repo);
+    return path === null ? null : source.read(path);
   });
-  ipcMain.handle("git:sync", async (event, action: unknown): Promise<SyncResult> => {
-    const folder = folderOf(event.sender);
-    if (folder === null) return { ok: false, error: "This window has no folder." };
+  ipcMain.handle("git:sync", async (event, action: unknown, repo: unknown): Promise<SyncResult> => {
+    const path = await windowRepo(event.sender, repo);
+    if (path === null) return { ok: false, error: "This window has no such repository." };
     if (!SYNC_ACTIONS.includes(action as SyncAction))
       return { ok: false, error: "git:sync needs fetch, pull or push" };
-    return source.sync(folder.path, action as SyncAction);
+    return source.sync(path, action as SyncAction);
   });
-  ipcMain.handle("git:addRemote", async (event, url: unknown): Promise<SyncResult> => {
-    const folder = folderOf(event.sender);
-    if (folder === null) return { ok: false, error: "This window has no folder." };
+  ipcMain.handle("git:addRemote", async (event, url: unknown, repo: unknown): Promise<SyncResult> => {
+    const path = await windowRepo(event.sender, repo);
+    if (path === null) return { ok: false, error: "This window has no such repository." };
     if (!isText(url)) return { ok: false, error: "Give the remote's URL." };
-    return source.addRemote(folder.path, url);
+    return source.addRemote(path, url);
   });
   // Its open pull requests, from the host of its origin remote; a failure is part of the answer.
   // The host: the user's sign-in, or recorded responses in an end-to-end run.
   const forge = recordedForge(process.env) ?? cliForge;
   const pulls = new PullReader({ run: runGit, forge, now: Date.now });
-  ipcMain.handle("git:pulls", async (_event, project: unknown): Promise<PullsResult> => {
-    const found = isText(project) ? findProject(liveState, project) : null;
-    if (found === null) return { ok: false, error: `no project ${String(project)}` };
-    return pulls.read(found.path);
-  });
+  ipcMain.handle(
+    "git:pulls",
+    async (_event, project: unknown, repo: unknown): Promise<PullsResult> => {
+      const found = await projectRepo(project, repo);
+      if (found === null) return { ok: false, error: noRepo(project, repo) };
+      return pulls.read(found.path);
+    },
+  );
   // Review with agents starts its task through agentd.
   const reviewDeps: ReviewDeps = {
     run: runGit,
@@ -535,9 +560,9 @@ async function main(): Promise<void> {
   const reviewRequests = new ReviewRequestReader({ run: runGit, forge, now: Date.now });
   ipcMain.handle(
     "git:reviewRequests",
-    async (_event, project: unknown): Promise<ReviewRequestsResult> => {
-      const found = isText(project) ? findProject(liveState, project) : null;
-      if (found === null) return { ok: false, error: `no project ${String(project)}` };
+    async (_event, project: unknown, repo: unknown): Promise<ReviewRequestsResult> => {
+      const found = await projectRepo(project, repo);
+      if (found === null) return { ok: false, error: noRepo(project, repo) };
       return reviewRequests.read(found.path);
     },
   );
@@ -667,26 +692,24 @@ async function main(): Promise<void> {
       return pullView.applySuggestion(found.path, task, threadId, commentId, index as number);
     },
   );
-  // The open folders' pull requests, looked at about once a minute: a window hears which of its
-  // branches' changed, and when the host's rate limit delays that.
-  const sync = new PullSync({
+  // The pull requests of the open folders' repos, looked at about once a minute: a window hears
+  // which of its branches' changed, and when the host's rate limit delays that.
+  const sync = new FolderSync({
     run: runGit,
     forge,
     now: Date.now,
-    folders: () =>
-      windows.all().flatMap((window) => {
-        const folder = windows.folderOf(window);
-        return folder ? [folder.path] : [];
-      }),
-    changed(path, branches) {
+    open: () => windows.all().flatMap((window) => windows.folderOf(window)?.path ?? []),
+    repos: async (folder) => (await findRepos(folder)).map((repo) => repo.path),
+    changed(folders, path, branches) {
       pulls.forget(path);
-      tell(windows.windowOf(path), "git:pullsChanged", branches);
+      for (const folder of folders)
+        tell(windows.windowOf(folder), "git:pullsChanged", branches);
     },
-    status: (path, status) => tell(windows.windowOf(path), "git:syncStatus", status),
+    status: (folder, status) => tell(windows.windowOf(folder), "git:syncStatus", status),
   });
   ipcMain.handle(
     "git:syncStatus",
-    (event): SyncStatus => sync.status(folderOf(event.sender)?.path ?? null),
+    (event): SyncStatus => sync.status(folderOf(event.sender)?.path ?? ""),
   );
   const syncTimer = setInterval(() => void sync.poll(), SYNC_TICK_MS);
 

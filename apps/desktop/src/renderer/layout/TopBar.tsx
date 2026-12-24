@@ -22,6 +22,7 @@ export function TopBar({
   state: LiveState | null;
   onSearch(): void;
 }) {
+  const repos = state?.projects[0]?.repos?.length ?? 0;
   return (
     <header className="topbar">
       <div className="topbar-folder">
@@ -30,6 +31,7 @@ export function TopBar({
         ) : (
           <h1 title={folder.path}>{state?.projects[0]?.name ?? folder.name}</h1>
         )}
+        {repos > 1 && <span data-testid="repos">{repos} repositories</span>}
         {head !== null && (
           <span className="branch" data-testid="branch" title={head.branch}>
             {head.branch}
