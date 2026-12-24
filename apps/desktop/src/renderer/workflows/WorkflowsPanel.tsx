@@ -82,6 +82,13 @@ function untried(draft: Draft): string | null {
 const call = (method: "GET" | "POST", path: string, body?: unknown) =>
   window.openfleet.agentd.call(method, path, body);
 
+/** Which draft this is and which edit of it. */
+const versionOf = (draft: Draft) => `${draft.key}:${draft.revision}`;
+
+/** Whether `target` already holds the draft as it is. */
+const isSaved = (draft: Draft, target: Target) =>
+  draft.original !== null && draft.original.origin === target && draft.revision === 0;
+
 /** `show`: the workflow to open; a new object opens it again. */
 export function WorkflowsPanel({ show }: { show?: { project: string; name: string } }) {
   const { state, running, starts } = useLiveState();
@@ -100,11 +107,15 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
   const [failure, setFailure] = useState<string | null>(null);
   const [target, setTarget] = useState<Target>("user");
   const [busy, setBusy] = useState(false);
+  /** The draft Check last found no mistake in, until it is edited. */
+  const [passed, setPassed] = useState<string | null>(null);
   /** What the last copy to another place left to check. */
   const [copyNotes, setCopyNotes] = useState<string[]>([]);
   const [copying, setCopying] = useState(false);
   /** The last copy: only it may show its notes, and only in the library it was made from. */
   const copies = useRef(0);
+  /** The project a copy just went to, until the view shows it. */
+  const copiedTo = useRef<string | null>(null);
   /** The draft on screen, for a reply that comes after it changed. */
   const shown = useRef(draft);
   shown.current = draft;
@@ -131,10 +142,12 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
     }
   }, [project]);
 
-  // Another project closes the draft; a restarted service does not.
+  // Another project closes the draft; a restarted service does not. The notes of a copy that
+  // brought you to its project stay.
   useEffect(() => {
     setDraft(null);
-    forgetCopy();
+    if (copiedTo.current !== project) forgetCopy();
+    copiedTo.current = null;
   }, [project]);
 
   useEffect(() => {
@@ -201,6 +214,10 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
       if (ticket !== copies.current) return;
       setCopyNotes(notes);
       if (to === null) void read();
+      else {
+        copiedTo.current = to;
+        setPicked(to); // the copy shows in its own project
+      }
     } catch (failed) {
       if (ticket === copies.current) setLoadError(message(failed));
     } finally {
@@ -346,6 +363,7 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
     const checked = await check(view, draft);
     if (checked === null) return;
     setError(checked.error);
+    setPassed(checked.error === null ? versionOf(draft) : null);
   }
 
   async function save() {
@@ -519,10 +537,10 @@ export function WorkflowsPanel({ show }: { show?: { project: string; name: strin
                 ))}
               </select>
             </label>
-            <button type="button" onClick={() => void checkNow()}>
-              Check
-            </button>
-            <Button variant="primary" disabled={busy} onClick={() => void save()}>
+            <Button disabled={passed === versionOf(draft)} onClick={() => void checkNow()}>
+              {passed === versionOf(draft) ? "Checked" : "Check"}
+            </Button>
+            <Button variant="primary" disabled={busy || isSaved(draft, target)} onClick={() => void save()}>
               {busy ? "Saving…" : "Save"}
             </Button>
           </footer>

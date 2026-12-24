@@ -220,8 +220,8 @@ describe("ChangesPanel", () => {
     open(inGit());
     expect(await screen.findByText("A binary file.")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: /^lib/ }));
-    expect(await screen.findByText("A submodule.")).toBeTruthy();
-    expect(screen.getByText("The diff is cut short here.")).toBeTruthy();
+    expect(await screen.findByText("The diff is cut short here.")).toBeTruthy();
+    expect(screen.getAllByText("submodule").length).toBeGreaterThan(0);
   });
 
   it("shows the file an edit card opened, also once it has no changes", async () => {
@@ -529,6 +529,17 @@ describe("a repository", () => {
 });
 
 describe("a folder without Git", () => {
+  it("still offers to put a file back when that fails", async () => {
+    replies.undo = [{ path: "README.md", snapshot: "abc123" }];
+    open(withoutGit());
+    await userEvent.click(await screen.findByRole("button", { name: "Undo changes" }));
+    const back = await screen.findByRole("button", { name: "Put README.md back" });
+    call.mockRejectedValueOnce(new Error("the service is down"));
+    await userEvent.click(back);
+    expect((await screen.findByRole("alert")).textContent).toBe("the service is down");
+    expect(screen.getByRole("button", { name: "Put README.md back" })).toBeTruthy();
+  });
+
   it("undoes a file, and puts it back", async () => {
     replies.undo = [
       { path: "README.md", snapshot: "abc123" },

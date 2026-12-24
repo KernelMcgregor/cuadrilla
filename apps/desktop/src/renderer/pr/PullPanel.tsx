@@ -587,6 +587,9 @@ function FileDiff({ file }: { file: PullFile }) {
   );
 }
 
+const suggestionKey = (comment: ReviewThread["comments"][number], block: number) =>
+  JSON.stringify([comment.id, block, comment.body]);
+
 function Thread({ thread, showPath = false }: { thread: ReviewThread; showPath?: boolean }) {
   const position = thread.position;
   const line = position?.newLine ?? position?.oldLine;
@@ -596,7 +599,7 @@ function Thread({ thread, showPath = false }: { thread: ReviewThread; showPath?:
   const [draft, setDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // The suggestions applied from here, as `<comment id>:<block>`.
+  // The suggestions applied from here, by `suggestionKey`: an edited comment is a new one.
   const [applied, setApplied] = useState<ReadonlySet<string>>(new Set());
   const asking = people !== null && asked === printOf([thread]);
   // Only a current thread on lines of the head has lines to replace.
@@ -657,17 +660,17 @@ function Thread({ thread, showPath = false }: { thread: ReviewThread; showPath?:
                     {applicable && actions && (
                       <button
                         type="button"
-                        disabled={busy || applied.has(`${comment.id}:${block}`)}
+                        disabled={busy || applied.has(suggestionKey(comment, block))}
                         onClick={() =>
                           void post(() => actions.apply(thread.id, comment.id, block)).then(
                             (done) => {
                               if (!done) return;
-                              setApplied((last) => new Set([...last, `${comment.id}:${block}`]));
+                              setApplied((last) => new Set([...last, suggestionKey(comment, block)]));
                             },
                           )
                         }
                       >
-                        {applied.has(`${comment.id}:${block}`) ? "Applied" : "Apply suggestion"}
+                        {applied.has(suggestionKey(comment, block)) ? "Applied" : "Apply suggestion"}
                       </button>
                     )}
                   </figcaption>

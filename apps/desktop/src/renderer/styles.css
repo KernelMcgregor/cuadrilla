@@ -3742,7 +3742,8 @@ body {
   width: 100%;
 }
 
-.source .source-error {
+.source .source-error,
+.source-none .source-error {
   color: var(--failed);
   white-space: pre-wrap;
 }

@@ -465,7 +465,11 @@ function PullRow({
           <Button disabled={opening} onClick={() => void openAsChat()}>
             {opening ? "Opening…" : "Open as chat"}
           </Button>
-          {error !== null && <p className="error" role="alert">{error}</p>}
+          {error !== null && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
         </>
       ) : (
         <button type="button" className="row" onClick={() => onOpen(lead, "pr")}>

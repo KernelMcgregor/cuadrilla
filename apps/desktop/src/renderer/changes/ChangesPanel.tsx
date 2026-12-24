@@ -353,9 +353,6 @@ function Diff({
   const lines = patch.file?.lines ?? [];
   return (
     <>
-      {file.submodule && (
-        <p className="placeholder">A submodule.</p>
-      )}
       {lines.length === 0 ? (
         <p className="placeholder">No changes to its lines.</p>
       ) : (
@@ -503,7 +500,6 @@ function useCopy(chat: OpenChat, owner: string, refresh: () => Promise<void>): C
     working.current = true;
     setBusy(true);
     setError(null);
-    setBack(null);
     setAsking(null);
     try {
       const path =
@@ -522,9 +518,8 @@ function useCopy(chat: OpenChat, owner: string, refresh: () => Promise<void>): C
 
   const undo = (path: string, to?: string) =>
     void act("undo", { path, ...(to !== undefined && { to }) }, ({ snapshot }) => {
-      if (to === undefined && snapshot !== undefined) {
-        setBack({ path, undo: () => undo(path, snapshot) });
-      }
+      const undone = to === undefined && snapshot !== undefined;
+      setBack(undone ? { path, undo: () => undo(path, snapshot) } : null);
     });
 
   return {
@@ -536,6 +531,7 @@ function useCopy(chat: OpenChat, owner: string, refresh: () => Promise<void>): C
     apply: (confirm) =>
       void act("apply", { confirm }, ({ confirm: question, too_large = [] }) => {
         if (question !== undefined) return setAsking(question);
+        setBack(null);
         if (too_large.length > 0) setError(`Too large to apply: ${too_large.join(", ")}.`);
       }),
     cancel: () => setAsking(null),

@@ -1091,7 +1091,8 @@ could not be read.
   project's chats running a workflow now, with the step each is on.
 - **Duplicate** opens a copy of a workflow under a name no workflow has (`fast-copy`), to save
   in this repo or your folder. **Copy to…** copies a workflow and the roles it names to another
-  project or your folder; one of the same name there is refused. **Import YAML** opens a workflow
+  project or your folder; one of the same name there is refused. A copy to a project opens that
+  project's library. **Import YAML** opens a workflow
   file you pick in the YAML view, checked, for you to save. An Archon workflow is converted
   first. After a copy or a conversion, **Check these** lists what did not carry over
   ([workflows.md](../../docs/workflows.md#copying-and-importing)). The import sees only the file
@@ -1121,7 +1122,8 @@ In the editor, **← All workflows** goes back to the library.
 - **YAML:** the file's own text. Switching to the Visual view reads it in the app; switching to
   the form converts through the service. YAML that doesn't parse stays in its view.
 - The service checks the workflow as it does when a task loads it. It checks half a second after
-  each edit, and again on **Check** and **Save**. The first mistake shows at its field, above the
+  each edit, and again on **Check** and **Save**. Check reads Checked when it finds no mistake,
+  and Save is off while the file holds the draft as it is. The first mistake shows at its field, above the
   canvas or the YAML, and on the block it is in. **Save to** picks this repo's
   `.agents/workflows/` or your `~/.agents/workflows/`; a workflow saves over its own file there,
   and a new one or a copy is refused when its name is taken. A built-in workflow is never

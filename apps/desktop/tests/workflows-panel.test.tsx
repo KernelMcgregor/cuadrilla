@@ -276,10 +276,25 @@ describe("WorkflowsPanel", () => {
   it("saves an untouched workflow's own text, so its comments stay", async () => {
     const user = userEvent.setup();
     const editor = await openFast(user);
+    // Its own file holds it already; another place doesn't.
+    expect(within(editor).getByRole("button", { name: "Save" })).toHaveProperty("disabled", true);
+    await user.selectOptions(within(editor).getByLabelText("Save to"), "user");
     await user.click(within(editor).getByRole("button", { name: "Save" }));
     expect(calls("/api/workflows/save")[0][2]).toMatchObject({
       text: "# quick tasks\nname: fast\n",
     });
+  });
+
+  it("marks a draft without mistakes as checked, until it is edited", async () => {
+    const user = userEvent.setup();
+    const editor = await openFast(user);
+    await user.click(within(editor).getByRole("button", { name: "Check" }));
+    expect(await within(editor).findByRole("button", { name: "Checked" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    await user.type(within(editor).getByLabelText(/^description/), " Fast.");
+    expect(within(editor).getByRole("button", { name: "Check" })).toHaveProperty("disabled", false);
   });
 
   it("saves the YAML view's text, comments and all", async () => {
@@ -311,6 +326,7 @@ describe("WorkflowsPanel", () => {
       data: body.data,
       error: { field: "", message: "unknown field 'extra'" },
     });
+    await user.type(within(editor).getByLabelText(/^description/), " Fast.");
     await user.click(within(editor).getByRole("button", { name: "Save" }));
     expect((await within(editor).findByRole("alert")).textContent).toMatch(/unknown field/);
     expect(calls("/api/workflows/save")).toHaveLength(0);
@@ -470,6 +486,24 @@ describe("the library", () => {
     // A built-in workflow is everywhere already, and there is no other project for yours.
     expect(within(await card("default")).queryByLabelText("Copy default to")).toBeNull();
     expect(within(await card("loop-green")).queryByLabelText("Copy loop-green to")).toBeNull();
+  });
+
+  it("shows a copy in the project it went to, with what to check", async () => {
+    const user = userEvent.setup();
+    const state = live([agent("lead-1a2b")]);
+    const other = { ...state.projects[0], name: "my-api", path: "~/src/my-api" };
+    window.openfleet.agentd.current = async () => ({
+      ...state,
+      projects: [...state.projects, other],
+    });
+    render(<WorkflowsPanel />);
+    await user.selectOptions(within(await card("fast")).getByLabelText("Copy fast to"), "my-api");
+    await user.click(screen.getByRole("button", { name: "Copy fast" }));
+    await waitFor(() => expect(screen.getByLabelText("Project")).toHaveProperty("value", "my-api"));
+    expect(screen.getByText("role 'a': kept")).toBeTruthy();
+    // Back in the first project, the notes are gone.
+    await user.selectOptions(screen.getByLabelText("Project"), "my-app");
+    expect(screen.queryByText("role 'a': kept")).toBeNull();
   });
 
   it("shows the check's mistake in an imported file", async () => {
