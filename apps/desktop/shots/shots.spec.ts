@@ -113,7 +113,7 @@ for (const scene of scenes) {
       test.setTimeout(10 * 60_000);
       const dir = mkdtempSync(join(tmpdir(), "desktop-shots-"));
       const demo = seed(dir, scene, theme);
-          const { app, page } = await open(demo);
+      const { app, page } = await open(demo);
       const context: Context = { app };
       const failed: string[] = [];
       try {

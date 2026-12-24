@@ -1200,11 +1200,12 @@ drawn over the panel, so a tab keeps its page while another tab or view is in fr
   worktree.
 - The page is drawn above the window's own content, so while a menu or a dialog is
   open, the preview steps aside.
-- **The drawer** under the page, opened by **Console** in the bar, which counts its messages, shows the active tab's **Console** (each message's level,
-  source and line, from the page's `console-message`) and **Network** (each request's method,
-  URL, status, type and time, from its session's `webRequest`). **Clear** empties the tab's log. Each tab keeps its newest 500 messages
-  and 500 requests, across navigations (`src/main/previewLog.ts`). What a page logs is shown
-  as text, never as markup.
+- **The drawer** under the page, opened by **Console** in the bar, which counts its messages,
+  shows the active tab's **Console** (each message's level, source and line, from the page's
+  `console-message`) and **Network** (each request's method, URL, status, type and time, from its
+  session's `webRequest`). **Clear** empties the tab's log. Each tab keeps its newest 500 messages
+  and 500 requests, across navigations (`src/main/previewLog.ts`). What a page logs is shown as
+  text, never as markup.
 
 ### Selecting an element
 

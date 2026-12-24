@@ -17,6 +17,7 @@ export interface Pick {
   to: { id: string; name: string };
 }
 
+// The design's sizes (screen 7); the width and height are the box's in styles.css.
 const WIDTH = 322;
 const HEIGHT = 88;
 /** Between the element and the box, and between the box and the page's edge. */
