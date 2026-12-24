@@ -67,6 +67,8 @@ test("creates a task against the fake CLI and watches it run", async () => {
     await chats.getByRole("button", { name: "Archive 1" }).click();
     await expect(chats.getByRole("list", { name: "Archive" })).toContainText("The login form");
     await choose("Restore");
+    await expect(chats.getByText("No archived chats.")).toBeVisible();
+    await chats.getByRole("button", { name: "Archive" }).click();
     await expect(chats.getByRole("list", { name: "Done" })).toContainText("The login form");
 
     // The fake CLI ran the task's turn.

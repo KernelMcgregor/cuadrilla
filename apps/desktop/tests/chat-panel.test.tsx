@@ -338,6 +338,16 @@ describe("ChatPanel", () => {
     expect(within(log).queryByText("fix the login")).toBeNull();
   });
 
+  it("shows everyone while the agent picked is not among the chat's", async () => {
+    const plain = call.getMockImplementation() as (method: string, path: string) => unknown;
+    call.mockImplementation(async (method: string, path: string) =>
+      path === `${CHAT}/checklists` ? { checklists: [] } : plain(method, path),
+    );
+    const log = await open("core-3f2a");
+    expect(within(log).getByText("fix the login")).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Showing" })).toBeNull();
+  });
+
   it("shows each agent's progress, a finished one's without its steps", async () => {
     await open();
     expect(progress().textContent).toContain("Workflow Default");

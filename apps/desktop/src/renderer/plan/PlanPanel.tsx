@@ -1,4 +1,4 @@
-// The Plan review tab: the plan a plan decision is about, as Markdown titled with its heading.
+// The Plan tab: the plan a plan decision is about, as Markdown titled with its heading.
 // Each line takes a comment; Keep planning sends them, each quoting its line. Edit changes the
 // Markdown itself, which Approve with my edits saves before it answers. Earlier versions are
 // one click away, read only. It shows the open chat's plan: the Inbox opens a review here, else

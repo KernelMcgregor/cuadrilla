@@ -343,7 +343,7 @@ describe("ChatList", () => {
     };
     await choose("Show the logo", "Restore");
     // The archive stays open, for its search, until it is closed.
-    await waitFor(() => expect(screen.queryByRole("list", { name: "Archive" })).toBeNull());
+    expect(await screen.findByText("No archived chats.")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Archive" }));
     expect(list("In review").getByText("Show the logo")).toBeTruthy();
     expect(posts()).toEqual([

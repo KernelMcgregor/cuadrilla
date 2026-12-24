@@ -133,7 +133,7 @@ test("every screen passes axe in both themes and shows the focus", async () => {
       .getByRole("textbox", { name: /^Message to/ })
       .fill(`CALL spawn_agent ${JSON.stringify(spawn)}`);
     await chat.getByRole("button", { name: "Send now" }).click();
-    await expect(log.locator(".line.edit")).toContainText("edited login.ts", { timeout: 60_000 });
+    await expect(log.locator(".line.edit")).toContainText("src/login.ts", { timeout: 60_000 });
     await expect(log.locator(".line.commands")).toBeVisible({ timeout: 30_000 });
     await check("Chat");
 

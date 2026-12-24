@@ -150,8 +150,9 @@ body {
   color: var(--text-muted);
 }
 
-/* The box shows the focus of its bare field; so does New chat's composer. */
+/* The box shows the focus of its bare field; so do the composers. */
 .palette-box:has(> input:focus-visible),
+.chat .composer:has(> textarea:focus-visible),
 .new-chat-composer:has(> textarea:focus-visible) {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
@@ -1426,7 +1427,7 @@ body {
   color: var(--failed);
 }
 
-/* The Plan review tab: the plan's lines, each with its comment, then the answers. */
+/* The Plan tab: the plan's lines, each with its comment, then the answers. */
 .plan {
   display: grid;
   gap: var(--space-4);
@@ -2389,6 +2390,11 @@ body {
   border-radius: var(--radius-full);
 }
 
+/* The surface it is on already: a change of its own style is what repaints the scrollbar. */
+.conversation-view .conversation:hover {
+  background: var(--surface);
+}
+
 .conversation-view .conversation:hover::-webkit-scrollbar-thumb {
   background: var(--mark);
 }
@@ -2641,13 +2647,7 @@ body {
 }
 
 .chat .fold-toggle:focus-visible {
-  outline: none;
-}
-
-.chat .fold-toggle:focus-visible::after {
-  border-radius: var(--radius-row);
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
+  outline-offset: 1px;
 }
 
 .chat .commands > .fold-head :not(.outcome) {
@@ -3306,6 +3306,15 @@ body {
   margin-left: auto;
 }
 
+.chat-header #chat-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.chat-header #chat-actions:empty {
+  display: none;
+}
+
 .chat-header .error {
   margin: var(--space-3) 0 0;
   color: var(--failed);
@@ -3464,11 +3473,6 @@ body {
   width: calc(100% - 48px);
   max-width: 790px;
   margin: 0 24px 18px;
-}
-
-/* The box is the composer: it shows the focus of its bare field. */
-.chat .composer:has(> textarea:focus-visible) {
-  border-color: var(--accent);
 }
 
 .chat .composer > textarea {

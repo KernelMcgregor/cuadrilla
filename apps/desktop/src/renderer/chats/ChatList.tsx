@@ -226,6 +226,9 @@ function ProjectChats({
             <List label="Archive">{archived.map(row)}</List>
           </section>
         )}
+        {listing === "archived" && !searching && archive !== null && archived.length === 0 && (
+          <p className="placeholder">No archived chats.</p>
+        )}
         {listing === null &&
           (chats === null
             ? unread === null && <p className="placeholder">Reading the chats…</p>

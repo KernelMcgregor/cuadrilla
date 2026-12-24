@@ -205,7 +205,7 @@ function Conversation({
   const [checklists, setChecklists] = useState<Checklist[]>([]);
   const [run, setRun] = useState<WorkflowRun | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [showing, setShowing] = useState<string | null>(showingFirst);
+  const [picked, setShowing] = useState<string | null>(showingFirst);
   const latest = useRef(0);
   // What agentd pushes, which a read must not replace: its answer may be older.
   const pushed = useRef({ record: false, checklists: false });
@@ -281,6 +281,9 @@ function Conversation({
 
   const byId = new Map(agents.map((agent) => [agent.id, agent]));
   const team = checklists.length > 0 ? checklists.map((each) => each.agent_id) : [chat.id];
+  // An agent that is not among them (not read yet, or gone since) would leave an empty conversation
+  // with no way out of it.
+  const showing = picked !== null && team.includes(picked) ? picked : null;
   const working = team.filter((id) => byId.get(id)?.status === "running");
 
   const names = new Map<string, string>([["user", "you"]]);
@@ -337,17 +340,17 @@ function Conversation({
   const pulls = useBranchPulls(reviewing && chat.branch ? project : null, chat.id);
   const pull = pulls.get(chat.branch ?? "") ?? null;
   const planned = approvedPlan(run);
-  const planAfter =
-    planned &&
-    shown.findLast(
-      (line) =>
-        line.type === "reply" &&
-        line.entry.agent_id === chat.id &&
-        Date.parse(line.entry.ts) <= Date.parse(planned.ended_at ?? ""),
-    );
-  const lastReply = shown.findLast(
+  const replies = shown.filter(
     (line) => line.type === "reply" && line.entry.agent_id === chat.id,
   );
+  const lastReply = replies.at(-1);
+  // Under the reply that brought the plan; a lead that wrote none before it: under its first.
+  const planAfter =
+    replies.findLast(
+      (line) =>
+        line.type === "reply" &&
+        Date.parse(line.entry.ts) <= Date.parse(planned?.ended_at ?? ""),
+    ) ?? replies[0];
 
   const box = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLOListElement>(null);
@@ -379,7 +382,10 @@ function Conversation({
   const following =
     (chat.state === "working" || chat.state === "waiting") &&
     !chat.archived &&
-    (team.length > 1 || chat.workflow === null || run !== null || checklists.some(({ total }) => total > 0));
+    (team.length > 1 ||
+      chat.workflow === null ||
+      run !== null ||
+      checklists.some(({ total }) => total > 0));
 
   return (
     <div className="chat conversation-view" data-stale={!running}>
@@ -502,7 +508,7 @@ function Conversation({
         </div>
         {one ? (
           <AgentPanel
-            worker={{ ...one, runsOn: oneAgent ? runsOn(state, oneAgent, one.id === chat.id ? undefined : lead) : "" }}
+            worker={one}
             lead={chat.id}
             who={who}
             files={filesOf(entries, one.id)}

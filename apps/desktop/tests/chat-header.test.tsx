@@ -46,6 +46,7 @@ describe("ChatHeader", () => {
     show(CHAT, [LEAD, CORE]);
     expect(screen.getByRole("heading", { name: "Fix the login" })).toBeTruthy();
     expect(screen.getByText("chat/login")).toBeTruthy();
+    expect(document.getElementById("chat-actions")).toBeTruthy(); // for the open tab's actions
     expect(screen.getByText("Lead · claude · Opus · 1 worker")).toBeTruthy();
     // With more agents, each has its actions on its card in the Team tab.
     expect(screen.queryByRole("button", { name: /^Actions for/ })).toBeNull();

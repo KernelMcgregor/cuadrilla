@@ -80,12 +80,12 @@ test("goes from a folder to a pull request, and works without Git", async () => 
         .getByRole("textbox", { name: /^Message to/ })
         .fill(`CALL spawn_agent ${JSON.stringify(spawn)}`);
       await chat.getByRole("button", { name: "Send now" }).click();
-      await expect(log.locator(".line.edit")).toContainText("edited login.ts", { timeout: 60_000 });
+      await expect(log.locator(".line.edit")).toContainText("src/login.ts", { timeout: 60_000 });
       await expect(page.getByRole("tab", { name: "Team 2" })).toBeVisible();
     });
 
     await test.step("see its changes", async () => {
-      await log.getByRole("button", { name: "Show in Changes" }).click();
+      await log.getByRole("button", { name: "src/login.ts" }).click();
       const changes = page.getByRole("tabpanel", { name: "Changes" });
       await expect(changes.getByText(/^1 file changed against main/)).toBeVisible({
         timeout: 15_000,

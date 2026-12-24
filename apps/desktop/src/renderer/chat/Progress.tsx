@@ -144,7 +144,8 @@ function Stepper({ run }: { run: WorkflowRun }) {
 /** What the agent does, or how it ended and when. */
 function standing({ status, doing, waits, last }: Worker, who: Who): string {
   if (waits.length > 0) return `Waiting for ${waits.map(who.name).join(" and ")}`;
-  if (doing !== null) return capital(doingText(doing));
+  // A step is said as the agent wrote it: it may start with a name.
+  if (doing !== null) return doing.verb === null && doing.what ? doing.what : capital(doingText(doing));
   const at = last === null ? "" : ` · ${clock(last)}`;
   if (status === "waiting") return "Waiting on you";
   return FINISHED.has(status) ? `${capital(status)}${at}` : "Not started";

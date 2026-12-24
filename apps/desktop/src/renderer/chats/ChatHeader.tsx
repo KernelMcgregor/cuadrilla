@@ -48,6 +48,8 @@ export function ChatHeader({
         <span className="about">{about.join(" · ")}</span>
         <span className="chat-header-end">
           {team.length === 1 && workers === 0 && lead && <Alone agent={lead} state={state} />}
+          {/* The open tab's own actions, which it draws here (the Plan tab's: #584). */}
+          {titled && <div id="chat-actions" />}
           {stop.working ? (
             <Button onClick={() => void stop.run()} disabled={stop.stopping}>
               {stop.stopping ? "Stopping…" : "Stop"}
