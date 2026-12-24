@@ -166,6 +166,7 @@ describe("InboxPanel", () => {
       const local = new Date("2026-12-20T10:15:00Z").toLocaleTimeString([], {
         hour: "2-digit",
         minute: "2-digit",
+        hourCycle: "h23",
       });
       expect(local).toMatch(/11:15/);
       expect(within(await card(2)).getByText(`lead · my-app · ${local}`)).toBeTruthy();

@@ -175,6 +175,7 @@ const INTERPRETER = /^(?:node|bun|deno|ruby|perl|python[\d.]*|(?:ba|z|da|k)?sh)$
  *  interpreter of a script. It ends at the first option, address or assignment, as those can
  *  hold a password. */
 export function programName(command: string): string {
+  if (command.trim() === "") return "";
   const words = command.trim().split(/\s+/);
   if (words.length > 1 && INTERPRETER.test(base(words[0])) && words[1].includes("/")) words.shift();
   const rest = words.slice(1, 3);
@@ -238,7 +239,7 @@ export class TerminalManager {
       const where = agent.cwd ?? "its directory";
       throw new Error(`${where} is not a directory yet: its worktree may still be being created`);
     }
-    return this.start(agent, "shell", this.shell(), [], agent.cwd!, chat);
+    return this.start(agent, "shell", this.shell(), [], agent.cwd!, chat, another);
   }
 
   /** The agent's live take-over, or a new one: agentd pauses its turns and gives the command
@@ -354,6 +355,7 @@ export class TerminalManager {
     args: string[],
     cwd: string,
     chat: Record<string, string>,
+    beside = false,
   ): TerminalInfo {
     const pty = this.deps.spawn(file, args, {
       name: "xterm-256color",
@@ -362,10 +364,11 @@ export class TerminalManager {
       cols: 80,
       rows: 24,
     });
-    // The exited ones of the agent and kind give way to the new one.
+    // The exited ones of the agent and kind give way to the new one, unless it is another beside
+    // them, whose output you may still want.
     for (const terminal of this.terminals.values()) {
       const { agentId, exited } = terminal.info;
-      if (agentId === agent.id && terminal.info.kind === kind && exited) {
+      if (agentId === agent.id && terminal.info.kind === kind && exited && !beside) {
         this.terminals.delete(terminal.info.id);
       }
     }
@@ -479,7 +482,7 @@ export class TerminalManager {
     terminal.program = program;
     const command = await this.deps.foreground(terminal.pty.pid).catch(() => null);
     if (terminal.ended || this.terminals.get(terminal.info.id) !== terminal) return;
-    const title = command === null ? base(this.shell()) : programName(command || program);
+    const title = (command !== null && programName(command || program)) || base(this.shell());
     const busy = command !== null;
     if (title === terminal.info.title && busy === terminal.info.busy) return;
     Object.assign(terminal.info, { title, busy });

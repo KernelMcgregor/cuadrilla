@@ -1,21 +1,27 @@
-// An agent's card: its model, status, context, owned files and checklist, whether it waits on
-// you, and its actions. The Team tab has one per agent of the chat; the Chat tab shows them for
-// an agent outside any chat.
+// An agent's card: its square, name and model, how many of its steps are done, and one line with
+// what it is at and the files it owns. Its actions show with the pointer or the focus. The Team
+// tab has one per agent of the chat; the Chat tab shows them for an agent outside any chat.
 
 import type { ReactNode } from "react";
 
-import { useFold } from "../chat/Lines";
-import { FINISHED, Steps, TONES } from "../chat/Progress";
-import { Badge } from "../design/Badge";
-import { Button } from "../design/Button";
+import { modelName, programLabel } from "../chats/models";
+import { Avatar } from "../design/Avatar";
 import type { AgentView, LiveState } from "../tasks/state";
-import { statusOf, waitingOnYou } from "../tasks/tree";
-import { AgentMarks, useAgentActions } from "./AgentActions";
-import type { Member } from "./team";
+import { contextLabel } from "../tasks/tree";
+import { useAgentActions } from "./AgentActions";
+import { activity, ownsLabel, shownName, type Member } from "./team";
 
 interface CardProps {
   member: Member;
   state: LiveState | null;
+  /** The chat's agents, for whom it waits on. */
+  team?: readonly Member[];
+  /** Its square's colour (team.ts, `looks`). */
+  look?: number;
+  /** Its open tool use, when known. */
+  using?: string | null;
+  /** The lines that join it to the agents above (team.ts, `treeLines`). */
+  lines?: { depth: number; on: boolean }[];
   /** Opens the agent's conversation; none for an agent that has none to show. */
   onOpen?(): void;
 }
@@ -37,71 +43,80 @@ function LiveCard({ agent, ...rest }: CardProps & { agent: AgentView }) {
 function Card({
   member,
   state,
+  team = [member],
+  look = member.depth,
+  using = null,
+  lines = [],
   onOpen,
   menu,
   below,
 }: CardProps & { menu?: ReactNode; below?: ReactNode }) {
-  const { name, depth, agent, checklist } = member;
-  const [open, setOpen] = useFold(!FINISHED.has(member.status));
-  const status = agent === null ? member.status : statusOf(agent);
-  const waiting = agent !== null && state !== null && waitingOnYou(state).has(agent.id);
+  const { depth, agent, checklist } = member;
+  const name = shownName(member.name);
   const total = checklist?.total ?? 0;
   const done = checklist?.done ?? 0;
+  const now = activity(member, team, state, using);
+  const owns = agent === null ? null : ownsLabel(agent.owned_paths, agent.role === "lead");
   return (
     <li
       className="member"
-      aria-label={name}
+      aria-label={member.name}
       data-depth={depth}
-      style={{ marginLeft: `calc(${depth} * var(--space-6))` }}
+      style={{ marginLeft: `calc(${depth} * var(--member-step))` }}
     >
-      <div className="top">
-        <span className="avatar" aria-hidden="true">
-          {name.slice(0, 1).toUpperCase()}
-        </span>
+      {lines.map((line) => (
+        <span
+          key={line.depth}
+          className="member-line"
+          data-on={line.on}
+          style={{ left: `calc(${line.depth - depth} * var(--member-step) - 14px)` }}
+          aria-hidden
+        />
+      ))}
+      <div className="member-top">
+        <Avatar name={name} look={look} />
         {onOpen === undefined ? (
-          <strong>{name}</strong>
+          <strong className="member-name">{name}</strong>
         ) : (
-          <Button variant="link" title={`Open ${name}'s conversation`} onClick={onOpen}>
+          <button
+            type="button"
+            className="member-name"
+            title={`Open ${member.name}'s conversation`}
+            onClick={onOpen}
+          >
             {name}
-          </Button>
+          </button>
         )}
-        {agent?.model && <span className="note">{agent.model}</span>}
-        <Badge tone={TONES[status]}>{status}</Badge>
-        {waiting && <Badge tone="waiting">Waiting on you</Badge>}
-        {agent === null ? <Badge>archived</Badge> : <AgentMarks agent={agent} />}
-        {menu}
+        {agent?.model && (
+          <span className="member-model" title={contextLabel(agent.context) ?? undefined}>
+            {modelOf(agent, state, team)}
+          </span>
+        )}
+        <span className="member-end">
+          {total > 0 && (
+            <span className="member-count">
+              {done}/{total}
+            </span>
+          )}
+          {menu}
+        </span>
       </div>
-      {below}
-      {agent !== null && <Owned paths={agent.owned_paths} />}
       {total > 0 && (
-        <>
-          <progress value={done} max={total} aria-label={`${name}: ${done} of ${total} steps done`} />
-          <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
-            <summary className="note">
-              {done} of {total} steps
-            </summary>
-            <Steps steps={checklist?.steps ?? []} />
-          </details>
-        </>
+        <progress value={done} max={total} aria-label={`${name}: ${done} of ${total} steps done`} />
       )}
+      <p className="member-now">
+        <span data-tone={now.tone}>{now.text}</span>
+        {owns !== null && ` · ${owns}`}
+      </p>
+      {below}
     </li>
   );
 }
 
-/** The files the agent may edit; nothing for a service that does not say. */
-function Owned({ paths }: { paths: string[] | null | undefined }) {
-  if (paths === undefined) return null;
-  if (paths === null) return <p className="note">May edit any file</p>;
-  if (paths.length === 0) return <p className="note">Owns no files</p>;
-  return (
-    <p className="note">
-      Owns{" "}
-      {paths.map((path, n) => (
-        <span key={path}>
-          {n > 0 && ", "}
-          <code>{path}</code>
-        </span>
-      ))}
-    </p>
-  );
+/** Its model, after its program when that is not the lead's: "Codex · GPT-5.2". */
+function modelOf(agent: AgentView, state: LiveState | null, team: readonly Member[]): string {
+  const provider = state?.providers.find((each) => each.name === agent.provider);
+  const model = modelName(provider, agent.model ?? "");
+  const lead = team[0]?.agent?.provider ?? agent.provider;
+  return agent.provider === lead ? model : `${programLabel(provider, agent.provider)} · ${model}`;
 }
