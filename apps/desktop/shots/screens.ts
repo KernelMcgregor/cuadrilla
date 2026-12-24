@@ -167,12 +167,16 @@ export const SCREENS: Screen[] = [
       await picker.click();
       // Clicked, as a mouse would, until the inspector is on and takes it.
       await expect(async () => {
-        await app.evaluate(({ webContents }) => {
+        await app.evaluate(async ({ webContents }) => {
           const site = webContents.getAllWebContents().find((c) => /^http:\/\/localhost:/.test(c.getURL()));
-          const at = { x: 395, y: 296 };
-          site?.sendInputEvent({ type: "mouseMove", ...at });
-          site?.sendInputEvent({ type: "mouseDown", ...at, button: "left", clickCount: 1 });
-          site?.sendInputEvent({ type: "mouseUp", ...at, button: "left", clickCount: 1 });
+          if (!site) return;
+          const at = (await site.executeJavaScript(
+            "(({ x, y }) => ({ x: Math.round(x + 20), y: Math.round(y + 10) }))" +
+              "(document.querySelector('.value').getBoundingClientRect())",
+          )) as { x: number; y: number };
+          site.sendInputEvent({ type: "mouseMove", ...at });
+          site.sendInputEvent({ type: "mouseDown", ...at, button: "left", clickCount: 1 });
+          site.sendInputEvent({ type: "mouseUp", ...at, button: "left", clickCount: 1 });
         });
         await expect(ask).toBeVisible({ timeout: 1_000 });
       }).toPass({ timeout: 20_000 });
