@@ -123,6 +123,8 @@
   --text-md: 1rem;
   --text-lg: 1.154rem;
   --text-xl: 1.308rem;
+  /* A plan's or a pull request's title. */
+  --text-heading: 1.538rem;
   --text-2xl: 1.692rem;
   --text-display: 2rem;
   /* A chat's title, and the text of its composer. */

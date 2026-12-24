@@ -57,12 +57,12 @@ test("goes from a folder to a pull request, and works without Git", async () => 
     });
 
     await test.step("review its plan", async () => {
-      await page.getByRole("tab", { name: "Plan" }).click({ timeout: 15_000 });
-      const review = page.getByRole("tabpanel", { name: "Plan" });
+      await page.getByRole("tab", { name: "Plan", exact: true }).click({ timeout: 15_000 });
+      const review = page.getByRole("tabpanel", { name: "Plan", exact: true });
       await expect(review.getByRole("heading", { level: 2 })).toHaveText("Plan: fix the login", {
         timeout: 60_000,
       });
-      await review.getByRole("button", { name: "Approve", exact: true }).click();
+      await page.getByRole("button", { name: "Approve plan" }).click();
       await expect(review.getByText("Closed", { exact: true })).toBeVisible({ timeout: 60_000 });
     });
 

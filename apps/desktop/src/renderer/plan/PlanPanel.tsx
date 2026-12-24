@@ -1,15 +1,26 @@
-// The Plan tab: the plan a plan decision is about, as Markdown titled with its heading.
-// Each line takes a comment; Keep planning sends them, each quoting its line. Edit changes the
-// Markdown itself, which Approve with my edits saves before it answers. Earlier versions are
-// one click away, read only. It shows the open chat's plan: the Inbox opens a review here, else
-// the newest of the chat's plans that waits for you, else the last one you answered (selection.ts).
+// The Plan tab: the plan a plan decision is about, as Markdown titled with its heading, its numbered
+// steps as a table. Anything in it takes a comment, a card beside it; Ask for changes sends them,
+// each quoting its line. Edit, in the menu beside the title, changes the Markdown itself, which
+// Approve plan then saves before it answers. Earlier versions are in that menu, read only. It
+// shows the open chat's plan: the Inbox opens a review here, else the newest of the chat's plans
+// that waits for you, else the last one you answered (selection.ts).
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { Badge } from "../design/Badge";
 import { Button, IconButton } from "../design/Button";
-import { Segmented } from "../design/Segmented";
-import { useOpenChat } from "../chats/open";
+import { Icon } from "../design/Icon";
+import { Menu, type MenuItem } from "../design/Menu";
+import { HeaderActions } from "../chats/HeaderActions";
+import { useOpenChat, type OpenChat } from "../chats/open";
 import { Dictation } from "../dictation/Dictation";
 import { answerPath } from "../inbox/inbox";
 import { useLiveState } from "../tasks/useLiveState";
@@ -19,10 +30,11 @@ import {
   asPlanView,
   commentable,
   keepPlanningAnswer,
+  planBlocks,
   planLines,
   planPath,
   titleOf,
-  type PlanLine,
+  type PlanBlock,
   type PlanView,
 } from "./plan";
 import { answeringPlan, chatPlan, onSelectPlan, selectPlan } from "./selection";
@@ -39,30 +51,31 @@ export function PlanPanel() {
   const id = chatPlan(chat, state?.decisions ?? []);
   if (id === null) {
     return (
-      <p className="placeholder">
-        {chat.plans
-          ? "The lead writes a plan for your review before it changes anything. It shows here."
-          : "This chat has no plan to review."}
-      </p>
+      <p className="tab-empty">{chat.plans ? "No plan yet." : "This chat has no plan."}</p>
     );
   }
   // A review of its own per decision: comments and edits never carry to another plan.
-  return <Review key={id} id={id} />;
+  return <Review key={id} id={id} chat={chat} />;
 }
 
-function Review({ id }: { id: number }) {
+function Review({ id, chat }: { id: number; chat: OpenChat }) {
   const { state, starts } = useLiveState();
   const [view, setView] = useState<PlanView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [shown, setShown] = useState<number | null>(null);
   const [comments, setComments] = useState<Map<number, string>>(new Map());
-  const [open, setOpen] = useState<number | null>(null);
+  // Those being written.
+  const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<string | null>(null);
   const [dictating, setDictating] = useState(false);
   const [sending, setSending] = useState(false);
+  // Approving drops what you wrote: asked first.
+  const [dropping, setDropping] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
   const latest = useRef(0);
+  const list = useRef<HTMLOListElement>(null);
+  useSpread(list);
 
   const read = useCallback(async () => {
     const ticket = ++latest.current;
@@ -83,23 +96,35 @@ function Review({ id }: { id: number }) {
     void read();
   }, [read, starts]);
 
+  const version =
+    view === null || shown === null || shown === view.n
+      ? null
+      : view.versions.find((each) => each.n === shown);
+  const text = version?.text ?? view?.text ?? "";
+  const lines = useMemo(() => planLines(text), [text]);
+  const blocks = useMemo(
+    () => planBlocks(lines, new Set(chat.team.map((agent) => agent.name))),
+    [lines, chat.team],
+  );
+
   if (view === null) {
     return error === null ? (
-      <p className="placeholder">Reading the plan…</p>
+      <p className="tab-empty">Reading the plan…</p>
     ) : (
-      <p className="plan-error" role="alert">
+      <p className="tab-empty error" role="alert">
         {error}
+        <Button onClick={() => void read()}>Try again</Button>
       </p>
     );
   }
 
-  const current = shown === null || shown === view.n;
-  const version = current ? null : view.versions.find((each) => each.n === shown);
-  const text = version ? version.text : view.text;
-  const lines = planLines(text);
+  const current = version === null;
   const edited = draft !== null && draft !== view.text;
-  const commented = [...comments.values()].some((comment) => comment.trim() !== "");
   const live = view.editable && sent === null;
+  const written = [...comments.values()].filter((comment) => comment.trim() !== "").length;
+  const title = titleOf(version ? version.heading : view.heading, version ? version.n : view.n);
+  // The plan's own title is the tab's.
+  const body = blocks[0]?.level === 1 && blocks[0].content === title ? blocks.slice(1) : blocks;
   // A newer plan of the same agent, waiting in the Inbox: this review has been replaced.
   const newer = state?.decisions.find(
     (each) =>
@@ -108,9 +133,12 @@ function Review({ id }: { id: number }) {
       each.id > id &&
       (each.state === undefined || each.state === "open"),
   );
+  const writer = chat.team.find((agent) => agent.id === view.agent_id);
+  const who = view.agent_id === chat.id || !writer ? "The lead" : writer.name;
 
   async function answer(given: string, save: string | null = null) {
     if (view !== null) answeringPlan(id, view.agent_id);
+    setDropping(false);
     setSending(true);
     setError(null);
     try {
@@ -118,24 +146,13 @@ function Review({ id }: { id: number }) {
       await window.openfleet.agentd.call("POST", answerPath(id), { answer: given });
       setSent(given.split("\n")[0]);
       setEditing(false);
-      setOpen(null);
+      setOpen(new Set());
       await read();
     } catch (failure) {
       setError(message(failure));
     } finally {
       setSending(false);
     }
-  }
-
-  function keepPlanning() {
-    let given: string;
-    try {
-      given = keepPlanningAnswer(lines, comments);
-    } catch (failure) {
-      setError(message(failure));
-      return;
-    }
-    void answer(given);
   }
 
   const setComment = (at: number, value: string) =>
@@ -146,33 +163,114 @@ function Review({ id }: { id: number }) {
       next.delete(at);
       return next;
     });
+  const write = (at: number, writing: boolean) =>
+    setOpen((now) => {
+      const next = new Set(now);
+      if (writing) next.add(at);
+      else next.delete(at);
+      return next;
+    });
+
+  function comment(at: number) {
+    if (!comments.has(at)) setComment(at, "");
+    write(at, true);
+  }
+
+  const approve = () => void (edited ? answer(APPROVE_EDITED, draft) : answer(APPROVE));
+
+  /** Sends every comment, added or not; with none, opens one to write. */
+  function askForChanges() {
+    setDropping(false);
+    if (written > 0) {
+      return void answer(keepPlanningAnswer(lines, comments));
+    }
+    setEditing(false);
+    const first = [...comments.keys()][0] ?? body.find(commentable)?.at;
+    if (first !== undefined) comment(first);
+  }
+
+  const items: MenuItem[] = [
+    ...(current && live
+      ? ([[editing ? "Show the plan" : "Edit the plan", () => setEditing(!editing)]] as MenuItem[])
+      : []),
+    ...(live && edited ? ([["Undo my edits", () => setDraft(view.text)]] as MenuItem[]) : []),
+    ...(view.versions.length > 1
+      ? view.versions.map(({ n }): MenuItem => [
+          n === view.n ? `Plan ${n} (under review)` : `Plan ${n}`,
+          () => {
+            setShown(n);
+            setEditing(false);
+          },
+          n === (shown ?? view.n),
+        ])
+      : []),
+  ];
 
   return (
     <article className="plan" aria-label="Plan">
-      <header>
-        <h2>{titleOf(version ? version.heading : view.heading, version ? version.n : view.n)}</h2>
-        {view.versions.length > 1 && (
-          <Segmented
-            label="Versions"
-            options={view.versions.map(
-              ({ n }) => [n, n === view.n ? `Plan ${n} (under review)` : `Plan ${n}`] as const,
-            )}
-            value={shown ?? view.n}
-            onChange={(n) => {
-              setShown(n);
-              setEditing(false);
-            }}
-          />
-        )}
-        {current && !live && <Badge>Closed</Badge>}
-      </header>
-      {newer !== undefined && (
-        <p className="note">
-          <button type="button" onClick={() => selectPlan(newer.id, newer.agent_id)}>
-            Open the newer plan
-          </button>
+      {live && current && (
+        <HeaderActions>
+          <Button
+            onClick={askForChanges}
+            disabled={sending || edited || dictating}
+            title={edited ? "Undo your edits first" : undefined}
+            aria-description={edited ? "Undo your edits first" : undefined}
+          >
+            Ask for changes
+          </Button>
+          <Button
+            variant="primary"
+            onClick={() => (written > 0 ? setDropping(true) : approve())}
+            disabled={sending || dictating}
+          >
+            {edited ? "Approve with my edits" : "Approve plan"}
+          </Button>
+        </HeaderActions>
+      )}
+      {dropping && live && current && written > 0 ? (
+        <div className="plan-banner" role="alert">
+          <Icon name="inbox" size="sm" />
+          <p>
+            <strong>
+              Approve without your {written === 1 ? "comment" : `${written} comments`}?
+            </strong>{" "}
+            {who} won't get {written === 1 ? "it" : "them"}.
+          </p>
+          <Button onClick={() => setDropping(false)}>Cancel</Button>
+          <Button variant="primary" disabled={sending} onClick={approve}>
+            Approve anyway
+          </Button>
+        </div>
+      ) : newer !== undefined ? (
+        <div className="plan-banner">
+          <Icon name="inbox" size="sm" />
+          <p>
+            <strong>{who} wrote a newer plan.</strong>
+          </p>
+          <Button onClick={() => selectPlan(newer.id, newer.agent_id)}>Open the newer plan</Button>
+        </div>
+      ) : (
+        live &&
+        current && (
+          <div className="plan-banner">
+            <Icon name="inbox" size="sm" />
+            <p>
+              <strong>{who} is waiting for you.</strong> Approve the plan, or ask for changes and it
+              will revise.
+            </p>
+          </div>
+        )
+      )}
+      {error !== null && (
+        <p className="error" role="alert">
+          {error}
         </p>
       )}
+      <header>
+        <h2>{title}</h2>
+        {current && !live && <Badge>Closed</Badge>}
+        {items.length > 0 && <Menu label="Plan actions" items={items} />}
+      </header>
 
       {current && editing ? (
         <textarea
@@ -183,128 +281,165 @@ function Review({ id }: { id: number }) {
           onChange={(event) => setDraft(event.target.value)}
         />
       ) : (
-        <ol className="plan-lines" aria-label="Plan lines">
-          {lines.map((line) => {
-            const comment = comments.get(line.at);
-            const canComment = current && live && commentable(line);
+        <ol className="plan-lines" aria-label="Plan lines" ref={list}>
+          {body.map((block) => {
+            const text = comments.get(block.at);
             return (
-              <li key={line.at} data-kind={line.kind} data-commented={comment !== undefined}>
-                <div className="plan-line">
-                  <Line line={line} />
-                  {canComment && (
-                    <IconButton
-                      icon="add"
-                      className="comment-button"
-                      label={`Comment on line ${line.at + 1}`}
-                      title="Comment on this line"
-                      onClick={() => {
-                        if (!comments.has(line.at)) setComment(line.at, "");
-                        setOpen(line.at);
-                      }}
-                    />
-                  )}
-                </div>
-                {comment !== undefined && (
-                  <div className="plan-comment">
-                    {open === line.at && live ? (
-                      <>
-                        <textarea
-                          aria-label={`Comment on line ${line.at + 1}: ${line.raw.trim()}`}
-                          rows={2}
-                          autoFocus
-                          value={comment}
-                          readOnly={dictating}
-                          onChange={(event) => setComment(line.at, event.target.value)}
-                        />
-                        <Dictation
-                          value={comment}
-                          onChange={(value) => setComment(line.at, value)}
-                          onActive={setDictating}
-                        />
-                        <button type="button" onClick={() => setOpen(null)} disabled={dictating}>
-                          Done
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <p className="body">{comment || "(empty)"}</p>
-                        {live && (
-                          <button type="button" onClick={() => setOpen(line.at)}>
-                            Change
-                          </button>
-                        )}
-                      </>
-                    )}
-                    {live && (
-                      <button type="button" onClick={() => dropComment(line.at)}>
-                        Delete comment
-                      </button>
-                    )}
-                  </div>
+              <li key={block.at} data-kind={block.kind} data-commented={text !== undefined}>
+                <Block block={block} />
+                {current && live && commentable(block) && text === undefined && (
+                  <IconButton
+                    icon="add"
+                    className="comment-button"
+                    label={`Comment on ${placeOf(block)}`}
+                    onClick={() => comment(block.at)}
+                  />
+                )}
+                {current && text !== undefined && (
+                  <Comment
+                    block={block}
+                    text={text}
+                    writing={live && open.has(block.at)}
+                    live={live}
+                    dictating={dictating}
+                    onChange={(value) => setComment(block.at, value)}
+                    onDictating={setDictating}
+                    onWrite={(writing) => {
+                      if (!writing && text.trim() === "") dropComment(block.at);
+                      write(block.at, writing);
+                    }}
+                    onDelete={() => {
+                      dropComment(block.at);
+                      write(block.at, false);
+                    }}
+                  />
                 )}
               </li>
             );
           })}
         </ol>
       )}
-
-      {current && live && (
-        <div className="plan-actions">
-          <button type="button" onClick={() => setEditing((now) => !now)} disabled={sending}>
-            {editing ? "Show the plan" : "Edit"}
-          </button>
-          {edited && (
-            <button type="button" onClick={() => setDraft(view.text)} disabled={sending}>
-              Undo my edits
-            </button>
-          )}
-          <span className="spacer" />
-          <Button
-            variant="primary"
-            onClick={() => void answer(APPROVE)}
-            disabled={sending || edited || commented}
-            title={commented || edited ? "Approve takes no comments or edits" : undefined}
-          >
-            {APPROVE}
-          </Button>
-          <button
-            type="button"
-            onClick={() => void answer(APPROVE_EDITED, draft)}
-            disabled={sending || !edited || commented}
-            title={edited ? undefined : "Edit the plan first"}
-          >
-            {APPROVE_EDITED}
-          </button>
-          <button
-            type="button"
-            onClick={keepPlanning}
-            disabled={sending || !commented || edited || dictating}
-            title={commented ? undefined : "Comment on a line first"}
-          >
-            Keep planning
-          </button>
-        </div>
-      )}
-      {error !== null && (
-        <p className="plan-error" role="alert">
-          {error}
-        </p>
-      )}
     </article>
   );
 }
 
-function Line({ line }: { line: PlanLine }) {
-  const content = inline(line.content);
-  switch (line.kind) {
+/** Where a comment is: its step, else its line. */
+const placeOf = ({ step, at }: PlanBlock) => (step === null ? `line ${at + 1}` : `step ${step.number}`);
+
+function Comment({
+  block,
+  text,
+  writing,
+  live,
+  dictating,
+  onChange,
+  onDictating,
+  onWrite,
+  onDelete,
+}: {
+  block: PlanBlock;
+  text: string;
+  writing: boolean;
+  live: boolean;
+  dictating: boolean;
+  onChange(value: string): void;
+  onDictating(active: boolean): void;
+  onWrite(writing: boolean): void;
+  onDelete(): void;
+}) {
+  return (
+    <div className="plan-comment">
+      <p className="plan-comment-head">
+        You · {placeOf(block)}
+        {live && (
+          <IconButton icon="close" label={`Delete the comment on ${placeOf(block)}`} disabled={dictating} onClick={onDelete} />
+        )}
+      </p>
+      {writing ? (
+        <>
+          <textarea
+            aria-label={`Comment on ${placeOf(block)}: ${block.raw.trim()}`}
+            rows={1}
+            autoFocus
+            value={text}
+            readOnly={dictating}
+            onChange={(event) => onChange(event.target.value)}
+          />
+          <div className="plan-comment-actions">
+            <Button onClick={() => onWrite(false)} disabled={dictating}>
+              Add to my answer
+            </Button>
+            <Dictation value={text} onChange={onChange} onActive={onDictating} />
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="body">{text}</p>
+          {live && (
+            <div className="plan-comment-actions">
+              <Button aria-label={`Change the comment on ${placeOf(block)}`} onClick={() => onWrite(true)}>
+                Change
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Between two comments in the margin. */
+const APART = 8;
+
+/** Keeps the margin's cards off each other: each is beside its line, or under the card before
+ *  it. In a narrow tab the cards are in the text (styles.css), and nothing moves. */
+function useSpread(list: { readonly current: HTMLElement | null }) {
+  useLayoutEffect(() => {
+    const element = list.current;
+    if (element === null) return;
+    const spread = () => {
+      let free = -Infinity;
+      for (const card of element.querySelectorAll<HTMLElement>(".plan-comment")) {
+        card.style.translate = "";
+        if (getComputedStyle(card).position !== "absolute") continue;
+        const { top, height } = card.getBoundingClientRect();
+        const down = Math.max(0, free - top);
+        if (down > 0) card.style.translate = `0 ${down}px`;
+        free = top + down + height + APART;
+      }
+    };
+    spread();
+    if (typeof ResizeObserver === "undefined") return;
+    // A card grows as you write in it, and the tab's width moves the lines.
+    const sizes = new ResizeObserver(spread);
+    sizes.observe(element);
+    for (const card of element.querySelectorAll(".plan-comment")) sizes.observe(card);
+    return () => sizes.disconnect();
+  });
+}
+
+function Block({ block }: { block: PlanBlock }) {
+  const { step } = block;
+  if (step !== null) {
+    return (
+      <div className="plan-step">
+        <span className="plan-step-number">{step.number}</span>
+        <span className="plan-step-text">{inline(step.text)}</span>
+        {step.who !== null && <span className="plan-step-who">{step.who}</span>}
+        {step.time !== null && <span className="plan-step-time">{step.time}</span>}
+      </div>
+    );
+  }
+  const content = inline(block.content);
+  switch (block.kind) {
     case "heading":
       return (
         // Below the tab's title (h2), whatever the plan's own levels.
         <span
           className="md-heading"
-          data-level={line.level}
+          data-level={block.level}
           role="heading"
-          aria-level={line.level + 2}
+          aria-level={Math.max(3, block.level + 1)}
         >
           {content}
         </span>
@@ -312,10 +447,9 @@ function Line({ line }: { line: PlanLine }) {
     case "bullet":
       return <span className="md-bullet">{content}</span>;
     case "code":
+      return <code className="md-code">{block.raw}</code>;
     case "fence":
-      return <code className="md-code">{line.kind === "code" ? line.raw : line.content}</code>;
-    case "blank":
-      return <span className="md-blank" />;
+      return <code className="md-code">{block.content}</code>;
     default:
       return <span className="md-text">{content}</span>;
   }

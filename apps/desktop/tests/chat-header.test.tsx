@@ -52,6 +52,11 @@ describe("ChatHeader", () => {
     expect(screen.queryByRole("button", { name: /^Actions for/ })).toBeNull();
   });
 
+  it("says that the chat waits on you", () => {
+    show({ ...CHAT, state: "waiting" }, [{ ...LEAD, status: "done" }]);
+    expect(screen.getByText("Lead · claude · Opus · waiting on you")).toBeTruthy();
+  });
+
   it("stops the working agents, the workers before the lead", async () => {
     show(CHAT, [LEAD, CORE]);
     await userEvent.click(screen.getByRole("button", { name: "Stop" }));

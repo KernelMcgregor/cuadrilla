@@ -223,7 +223,7 @@ as you left them.
 ### The chat's header
 
 Over the tabs (`src/renderer/chats/ChatHeader.tsx`): the chat's title and branch, what its lead runs
-on, and how many workers it has, or that it finished. **Auto (picking)** shows there and in
+on, and how many workers it has, that it waits on you, or that it finished. **Auto (picking)** shows there and in
 Progress while the lead of a chat on Auto has yet to pick its workflow
 ([workflows.md](../../docs/workflows.md#auto)).
 
@@ -1069,19 +1069,23 @@ answer stays on the card with the service's reason. An answered card leaves the 
 
 ## The Plan tab
 
-The Plan tab (`src/renderer/plan/`) shows the open chat's plan: the one opened from the
-Inbox, else the newest of its agents' plans that waits for you, else the last one you answered.
-It reads it as the service's `GET /api/decisions/<number>/plan` returns it (`docs/plans.md`).
-The plan is rendered as Markdown, line by line, under its heading.
+The Plan tab (`src/renderer/plan/`) shows the open chat's plan: the one opened from the Inbox, else
+the newest of its agents' plans that waits for you, else the last one you answered. It reads it as
+the service's `GET /api/decisions/<number>/plan` returns it (`docs/plans.md`). The plan is rendered
+as Markdown under its heading. A numbered step written as `1. core: Add a detector (10 min)` shows
+who does it and how long it takes in columns of their own.
 
-- **Comment** on any line with the **+** at its end, and dictate into the comment if you like.
-  **Keep planning** sends every comment back to the agent, each after the line it is about,
-  quoted as `> line`.
-- **Edit** changes the Markdown itself. **Approve with my edits** saves your text to the plan
-  file, then answers, so the agent gets your changes as a diff. **Undo my edits** goes back to
-  the plan as it was.
-- **Approve** answers with the plan as it is. It takes no comments or edits.
-- **Plan 1**, **Plan 2** and so on show the agent's versions. An earlier one is read only.
+- **Comment** on anything with the **+** beside it: a card in the margin, which takes dictation too
+  (under the line in a narrow tab). **Add to my answer** puts it by; **Ask for changes**, in the
+  chat's header, sends every comment back to the agent, each after the line it is about, quoted as
+  `> line`. With none written, it opens one.
+- **Edit the plan**, in the menu beside the title, changes the Markdown itself. **Approve with my
+  edits** saves your text to the plan file, then answers, so the agent gets your changes as a
+  diff. **Undo my edits** goes back to the plan as it was.
+- **Approve plan** answers with the plan as it is. With comments
+  written, which it would drop, it asks first.
+- **Plan 1**, **Plan 2** and so on, in the same menu, show the agent's versions. An earlier one is
+  read only.
 
 A closed review is read only and marked Closed. When the agent has submitted a newer plan,
 **Open the newer plan** shows it.

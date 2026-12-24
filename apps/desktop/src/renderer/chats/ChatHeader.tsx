@@ -37,7 +37,9 @@ export function ChatHeader({
     chat.workflow === null && PICKING,
     chat.state === "in_review" || chat.state === "done"
       ? "finished"
-      : workers > 0 && `${workers} ${workers === 1 ? "worker" : "workers"}`,
+      : chat.state === "waiting"
+        ? "waiting on you"
+        : workers > 0 && `${workers} ${workers === 1 ? "worker" : "workers"}`,
   ].filter(Boolean);
   const error = stop.error ?? failed?.text ?? null;
 

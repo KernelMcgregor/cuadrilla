@@ -105,7 +105,7 @@ test("every screen passes axe in both themes and shows the focus", async () => {
     await check("New chat");
 
     await startChat(page, "PLAN fix the login redirect");
-    await page.getByRole("tab", { name: "Plan" }).click({ timeout: 30_000 });
+    await page.getByRole("tab", { name: "Plan", exact: true }).click({ timeout: 30_000 });
     await expect(panel("Plan").getByRole("heading", { level: 2 })).toHaveText(
       "Plan: fix the login",
       { timeout: 60_000 },
@@ -120,7 +120,7 @@ test("every screen passes axe in both themes and shows the focus", async () => {
     await page.keyboard.press("Escape");
     await expect(inbox).toBeHidden();
 
-    await panel("Plan").getByRole("button", { name: "Approve", exact: true }).click();
+    await page.getByRole("button", { name: "Approve plan" }).click();
     await tab("Chat");
     const chat = panel("Chat");
     const log = chat.getByRole("list", { name: "Conversation" });

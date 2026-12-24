@@ -304,7 +304,7 @@ describe("commands", () => {
       "Show Chat",
       "Show Changes",
       "Show Terminal",
-      // No chat is open: no Plan review.
+      // No chat is open: no Plan.
       "Show Pull request",
       "Settings: Appearance",
       "Settings: Agents and models",
