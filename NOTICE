@@ -13,6 +13,9 @@ The desktop app ships JetBrains Mono (https://github.com/JetBrains/JetBrainsMono
 License 1.1. Its license text is kept in
 apps/desktop/src/renderer/public/licenses/JetBrainsMono-OFL.txt and ships with the app.
 
+It ships Inter (https://github.com/rsms/inter) too, SIL Open Font License 1.1. Its license text is
+kept in apps/desktop/src/renderer/public/licenses/Inter-OFL.txt and ships with the app.
+
 Bundled programs
 
 The packaged desktop app (cuadrilla.app) ships two programs, for a computer without them:

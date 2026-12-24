@@ -76,13 +76,17 @@ async function open(demo: Demo): Promise<{ app: ElectronApplication; page: Page 
   });
   const page = await app.firstWindow();
   await size(app, 1440, 900);
+  // The design's window is a Mac's: its shortcuts, and the room its top bar leaves the buttons.
+  await app.context().addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, "platform", { get: () => "MacIntel" });
+  });
   await app.context().clock.setFixedTime(new Date(demo.now));
   await expect(page.getByTestId("service-state")).toHaveAttribute("data-state", "running", {
     timeout: 60_000,
   });
   if (demo.folder !== null) {
     await stubPicker(app, demo.folder);
-    await page.getByRole("button", { name: "Open Folder…" }).click();
+    await page.getByRole("button", { name: "Open folder…" }).click();
     await expect(page.getByTestId("shell")).toBeVisible({ timeout: 60_000 });
   }
   return { app, page };
@@ -91,7 +95,7 @@ async function open(demo: Demo): Promise<{ app: ElectronApplication; page: Page 
 /** Back to the scene as it opened: no menu, dialog or view left over from the last screen. */
 async function reset(page: Page, demo: Demo): Promise<void> {
   await page.reload();
-  const ready = demo.folder === null ? page.getByRole("button", { name: "Open Folder…" }) : page.getByTestId("shell");
+  const ready = demo.folder === null ? page.getByRole("button", { name: "Open folder…" }) : page.getByTestId("shell");
   await expect(ready).toBeVisible({ timeout: 60_000 });
 }
 

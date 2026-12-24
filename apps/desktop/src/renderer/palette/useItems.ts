@@ -78,8 +78,12 @@ async function memory(project: string): Promise<Read> {
 const FROM_AGENTD = { Chats: chats, Workflows: workflows, Memory: memory };
 
 /** The items read so far; what to tell the user about them; and whether some are still read.
- *  Without a project (the service has not answered yet) only the files are there. */
-export function useItems(project: string | null): {
+ *  Without a project (the service has not answered yet) only the files are there; without a
+ *  folder, nothing is. */
+export function useItems(
+  project: string | null,
+  folder: boolean,
+): {
   items: Item[];
   notes: string[];
   reading: boolean;
@@ -99,11 +103,11 @@ export function useItems(project: string | null): {
 
   useEffect(() => {
     closed.current = false;
-    add("Files", files());
+    if (folder) add("Files", files());
     return () => {
       closed.current = true;
     };
-  }, []);
+  }, [folder]);
 
   useEffect(() => {
     if (project === null) return;
@@ -112,10 +116,10 @@ export function useItems(project: string | null): {
 
   const done = Object.values(reads);
   const waiting =
-    project === null ? ["Waiting for the service: only files and commands are searched."] : [];
+    folder && project === null ? ["Waiting for the service: only files and commands are searched."] : [];
   return {
     items: done.flatMap((read) => read.items),
     notes: [...waiting, ...done.flatMap((read) => read.note ?? [])],
-    reading: done.length < (project === null ? 1 : 4),
+    reading: folder && done.length < (project === null ? 1 : 4),
   };
 }

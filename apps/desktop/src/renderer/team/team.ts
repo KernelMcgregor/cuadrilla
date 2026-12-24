@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { agentsOf, asChecklists, type Checklist } from "../chat/record";
 import type { AgentView, LiveState } from "../tasks/state";
+import { waitingOnYou } from "../tasks/tree";
 
 export interface Member {
   id: string;
@@ -47,6 +48,15 @@ export function chatIdOf(agentId: string, agents: readonly AgentView[]): string 
     id = parent;
   }
   return id;
+}
+
+/** The chats with a question open for you, by their ids. */
+export function chatsWaiting(state: LiveState): Set<string> {
+  const agents = agentsOf(state);
+  const waiting = waitingOnYou(state);
+  return new Set(
+    agents.filter(({ id }) => waiting.has(id)).map(({ id }) => chatIdOf(id, agents)),
+  );
 }
 
 /** The chat's agents as a tree, depth first: each under the one that started it. */

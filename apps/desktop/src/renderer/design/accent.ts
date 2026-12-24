@@ -18,17 +18,20 @@ export const SWATCHES = [
 
 export const GRAPHITE: string = SWATCHES[0][1];
 
+/** Graphite in dark: the text's own near-white, as the design has it. */
+const GRAPHITE_DARK = "#ededf0";
+
 const WHITE = "#ffffff";
 const INK = "#18181b";
 
 /** The surface of each theme that leaves the accent least contrast: the selected one. */
-const HARDEST = { light: "#ebebed", dark: "#2e2e33" } as const;
+const HARDEST = { light: "#ededf0", dark: "#2b2b31" } as const;
 
 /** The colours that mean something (tokens.css): working and passed, waiting, in review, failed.
  *  They stay fixed, so an accent that looks like one is the one to move (ADR 0015). */
 export const MEANINGS = {
-  light: ["#13763a", "#a94c08", "#1d5bdc", "#c81e1e"],
-  dark: ["#4ade80", "#fbbf24", "#7db0fb", "#f87171"],
+  light: ["#13763a", "#8a4b00", "#1d5bdc", "#c81e1e"],
+  dark: ["#4ade80", "#f5b85c", "#7db0fb", "#f87171"],
 } as const;
 
 /** How far an accent stays from them, in OKLab: more than twice the least difference one sees (0.02). */
@@ -112,6 +115,7 @@ export function contrast(a: string, b: string): number {
  *  dark); a colour keeps its hue and only gets as much darker or lighter as it needs, to read and
  *  to look like none of the colours that mean something. */
 export function accentFor(hex: string, theme: "light" | "dark"): string {
+  if (hex === GRAPHITE && theme === "dark") return GRAPHITE_DARK;
   const surface = HARDEST[theme];
   let [hue, saturation, lightness] = toHsl(hex);
   const fits = (colour: string) =>
