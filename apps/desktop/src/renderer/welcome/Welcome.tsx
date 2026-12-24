@@ -89,9 +89,7 @@ export function Welcome() {
               New project
             </Button>
           </div>
-          {opening && (
-            <p role="status">Opening… This waits for the service when it is still starting.</p>
-          )}
+          {opening && <p role="status">Opening…</p>}
           {refusal && (
             <p className="refusal" role="alert">
               {refusal}

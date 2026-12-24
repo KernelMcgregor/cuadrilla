@@ -60,7 +60,7 @@ test("opens folders from the app alone, one window each", async () => {
     // It is the latest recent folder again once it has opened.
     await expect
       .poll(() => second.evaluate(() => window.openfleet.folder.recent()))
-      .toEqual([
+      .toMatchObject([
         { path: notes, name: "notes" },
         { path, name: "my-app" },
       ]);

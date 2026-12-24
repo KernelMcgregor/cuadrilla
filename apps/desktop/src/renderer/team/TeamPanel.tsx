@@ -7,7 +7,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { clock } from "../chat/Lines";
 import { FOLLOW_MS } from "../chats/api";
 import { Badge } from "../design/Badge";
-import { Button } from "../design/Button";
 import { useDraft } from "../layout/drafts";
 import { useReveal } from "../layout/reveal";
 import { Composer } from "../session/Composer";
@@ -47,8 +46,6 @@ function Team({
   const [messages, setMessages] = useState<TeamMessage[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [picked, setPicked] = useDraft<string | null>(`team-to:${chatId}`, null);
-  /** Whom the last message went to. */
-  const [sent, setSent] = useState<string | null>(null);
 
   // The effects below read the team as it is when they run.
   const now = useRef(team);
@@ -146,26 +143,13 @@ function Team({
             ))}
           </ol>
         )}
-        <p className="sent" role="status">
-          {sent !== null && (
-            <>
-              Sent to {nameOf(sent)}.{" "}
-              <Button variant="link" onClick={() => open(sent)}>
-                Open its conversation
-              </Button>
-            </>
-          )}
-        </p>
         {to !== undefined && (
           <>
             <label className="to">
               To
               <select
                 value={to.id}
-                onChange={(event) => {
-                  setPicked(event.target.value);
-                  setSent(null);
-                }}
+                onChange={(event) => setPicked(event.target.value)}
               >
                 {takers.map((each) => (
                   <option key={each.id} value={each.id}>
@@ -181,7 +165,6 @@ function Team({
               // What the Preview offers goes to the Chat tab's composer.
               takesFor={NOBODY}
               onSent={() => {
-                setSent(to.id);
                 pinned.current = true;
                 void read();
               }}

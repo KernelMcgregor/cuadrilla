@@ -240,7 +240,7 @@ describe("Dictation", () => {
     const deepgram = await screen.findByRole("radio", { name: "Deepgram" });
     expect((screen.getByRole("radio", { name: "On this machine" }) as HTMLInputElement).checked).toBe(true);
     await user.click(deepgram);
-    expect(screen.getByText(/A key is kept/)).toBeTruthy();
+    expect(screen.getByPlaceholderText("Saved key")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Save and dictate" }));
     expect(dictation.engine).toBe("deepgram");
     expect(dictation.key).toBe("dg-secret-123");

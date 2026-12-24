@@ -45,11 +45,6 @@ export function StartDialog({ kind, onClose }: { kind: Start; onClose(): void })
       <form className="start-dialog" onSubmit={(event) => void submit(event)}>
         <Field
           label={kind === "clone" ? "Repository URL" : "Name"}
-          hint={
-            kind === "clone"
-              ? "Next, pick the folder to clone it into."
-              : "Next, pick where to put it. The project's folder gets this name."
-          }
           error={error}
         >
           <input
@@ -74,9 +69,7 @@ export function StartDialog({ kind, onClose }: { kind: Start; onClose(): void })
           </label>
         )}
         {working && (
-          <p role="status">
-            {kind === "clone" ? "Cloning… A large repository takes a while." : "Creating…"}
-          </p>
+          <p role="status">{kind === "clone" ? "Cloning…" : "Creating…"}</p>
         )}
         <div className="buttons">
           <Button onClick={close} disabled={working}>

@@ -132,7 +132,11 @@
   padding: var(--space-2);
 }
 
-/* A count on an icon button's corner. */
+/* A count on an icon button's corner: drawn, as the button's description says it. */
+.ui-count::after {
+  content: attr(data-count);
+}
+
 .ui-count {
   box-sizing: border-box;
   min-width: 20px;
@@ -147,14 +151,13 @@
   text-align: center;
 }
 
-/* Field: a label over its input, then a hint or what is wrong. */
+/* Field: a label over its input, then what is wrong. */
 .ui-field {
   display: grid;
   gap: var(--space-2);
   color: var(--text-muted);
 }
 
-.ui-field-hint,
 .ui-field-error {
   margin: 0;
   font-size: var(--text-sm);

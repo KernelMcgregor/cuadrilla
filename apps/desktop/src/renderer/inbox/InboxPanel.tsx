@@ -122,7 +122,7 @@ function Card({ decision }: { decision: DecisionView }) {
           {decision.created_at ? ` · ${clock(decision.created_at)}` : ""}
         </span>
         {decision.agent_state === "archived" && (
-          <span className="note">archived: an answer restores it</span>
+          <span className="note">archived</span>
         )}
         {decision.agent_state === "gone" ? (
           <span className="note">removed</span>
@@ -138,7 +138,6 @@ function Card({ decision }: { decision: DecisionView }) {
       {decision.without_answer && (
         <p className="without">Without an answer: {decision.without_answer}</p>
       )}
-      {sent && <p className="sent">Answered.</p>}
       {error !== null && (
         <p className="error" role="alert">
           {error}

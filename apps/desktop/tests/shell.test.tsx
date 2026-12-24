@@ -239,8 +239,7 @@ describe("the window", () => {
       "Overnight mode",
     ]);
     expect(within(sections).getByText("Saved as you go.")).toBeTruthy();
-    const appearance = screen.getByRole("region", { name: "Appearance" });
-    expect(within(appearance).getByText("Yours, in every window")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Appearance" })).toBeTruthy();
     for (const name of ["Agents and models", "Skills", "Usage and limits"]) {
       await userEvent.click(within(sections).getByRole("button", { name }));
       expect(screen.getByRole("region", { name })).toBeTruthy();
@@ -355,6 +354,9 @@ describe("the top bar", () => {
 });
 
 describe("the left bar", () => {
+  const count = (name: string) =>
+    view(name).querySelector<HTMLElement>("[data-count]")?.dataset.count;
+
   it("counts the chats that wait on you, each once", async () => {
     const question = { question: "Which?", options: [], recommendation: null };
     current = live(
@@ -373,16 +375,16 @@ describe("the left bar", () => {
       },
     );
     await renderApp();
-    await waitFor(() => expect(view("Chats").textContent).toBe("2"));
+    await waitFor(() => expect(count("Chats")).toBe("2"));
     expect(view("Chats").getAttribute("aria-description")).toBe("2 chats wait on you");
-    expect(view("Issues").textContent).toBe("");
+    expect(count("Issues")).toBeUndefined();
   });
 
   it("has no count while none does", async () => {
     current = live([agent("lead-1a2b")]);
     await renderApp();
     await screen.findByTestId("programs");
-    expect(view("Chats").textContent).toBe("");
+    expect(count("Chats")).toBeUndefined();
     expect(view("Chats").hasAttribute("aria-description")).toBe(false);
   });
 });

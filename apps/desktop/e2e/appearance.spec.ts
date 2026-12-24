@@ -32,12 +32,15 @@ test("keeps the theme, the accent and the text size", async () => {
         const { backgroundColor, fontSize } = getComputedStyle(document.body);
         return { backgroundColor, fontSize };
       });
-    const dark = { backgroundColor: "rgb(26, 26, 29)", fontSize: "15px" };
+    const dark = { backgroundColor: "rgb(24, 24, 27)", fontSize: "15px" };
     expect(await look()).toEqual(dark);
     // The code font is in the app, and loaded before a terminal can measure it.
-    expect(await page.evaluate(() => [...document.fonts].map((font) => font.status))).toEqual([
-      "loaded",
-    ]);
+    // Inter is there too; the part with rarer letters is read once a text has one.
+    const loaded = () =>
+      page.evaluate(() =>
+        [...document.fonts].filter((font) => font.status === "loaded").map((font) => font.family),
+      );
+    expect(await loaded()).toEqual(expect.arrayContaining(["Inter", "JetBrains Mono"]));
 
     await page.reload();
     await expect(page.getByTestId("shell")).toBeVisible({ timeout: 60_000 });

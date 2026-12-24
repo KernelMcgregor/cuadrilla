@@ -147,7 +147,7 @@ export function Palette({
           <span>↑↓ move</span>
           <span>↵ open</span>
           {active && active.action.kind !== "command" && <span>{shortcut("↵")} open beside</span>}
-          <span className="palette-hint">Type &gt; for commands</span>
+          <span className="palette-prefix">Type &gt; for commands</span>
         </div>
       </div>
     </div>

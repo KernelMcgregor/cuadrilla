@@ -127,15 +127,13 @@ function Field(props: FieldProps) {
   const id = useId();
   const { other } = useContext(Extras);
   const kind = kindOf(schema);
-  const hint = schema.description;
   const mistake = errorAt(error?.field, path, kind === "object" || kind === "map") ? error : null;
   const shown = mistake && <FieldMessage>{mistake.message}</FieldMessage>;
 
   if (kind === "object" || kind === "map") {
     return (
       <fieldset className="section" data-field={dotted(path)} aria-invalid={mistake !== null}>
-        <legend>{name}</legend>
-        {hint && <p className="hint">{hint}</p>}
+        <legend title={schema.description}>{name}</legend>
         {shown}
         {kind === "object" ? (
           <Properties {...props} />
@@ -218,22 +216,17 @@ function Field(props: FieldProps) {
     );
   } else if (other) {
     control = other({ id, value, onChange });
-  } else {
-    control = (
-      <code id={id} className="unsupported">
-        {JSON.stringify(value ?? null)} (edit it in the Visual or YAML view)
-      </code>
-    );
+  } else if (mistake === null) {
+    return null; // edited in the Visual and YAML views
   }
 
   return (
     <div className="field" data-field={dotted(path)} aria-invalid={mistake !== null}>
-      <label htmlFor={id}>
+      <label htmlFor={id} title={schema.description}>
         {name}
         {required && <span className="required" title="Required"> *</span>}
       </label>
       {control}
-      {hint && <p className="hint">{hint}</p>}
       {shown}
     </div>
   );
