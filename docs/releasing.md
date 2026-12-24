@@ -43,7 +43,17 @@ the notes under `## [Unreleased]`, and then moves those lines under its own vers
 
 ## Cutting a release
 
-1. **The release pull request**, on a branch from `main`:
+1. **The suite on a Mac.** CI's macOS job is optional, since hosted macOS runners often never
+   start it, so run the suite once on your own Mac, from `services/agentd/` in a checkout of
+   `main` (the suite uses a temporary home, never your own):
+
+   ```sh
+   uv sync --locked --extra app --extra menubar
+   uv run pytest -n 4
+   ```
+
+   Then `uv sync` puts the checkout back without the extras, if you want.
+2. **The release pull request**, on a branch from `main`:
    - fold the change notes into `## [Unreleased]`: from the repository's root,
      `python3 services/agentd/scripts/changelog_fold.py`, which also deletes them;
    - in [CHANGELOG.md](../CHANGELOG.md), move the lines under `## [Unreleased]` under a new
@@ -62,7 +72,7 @@ the notes under `## [Unreleased]`, and then moves those lines under its own vers
    without one fails there. If the tag is not pushed on the date written in the changelog,
    correct the date in the release pull request before it is merged, or in a follow-up pull
    request before tagging.
-2. **Tag** the merged commit of `main` and push the tag. The tag is `v` plus the version:
+3. **Tag** the merged commit of `main` and push the tag. The tag is `v` plus the version:
 
    ```sh
    git fetch origin
@@ -71,7 +81,7 @@ the notes under `## [Unreleased]`, and then moves those lines under its own vers
    git push origin v0.2.0
    ```
 
-3. **The app.** In a clean checkout of the tag, build it for each architecture you release,
+4. **The app.** In a clean checkout of the tag, build it for each architecture you release,
    on a Mac of that architecture ([apps/desktop](../apps/desktop/README.md#packaging)):
 
    ```sh
@@ -80,7 +90,7 @@ the notes under `## [Unreleased]`, and then moves those lines under its own vers
    pnpm package                    # apps/desktop/dist/cuadrilla-0.2.0-arm64.dmg
    ```
 
-4. **The GitHub Release**, titled `cuadrilla <version>`, with the changelog's section as its
+5. **The GitHub Release**, titled `cuadrilla <version>`, with the changelog's section as its
    notes (`services/agentd/scripts/changelog_section.py` prints it, and fails when the
    section is missing or empty), and the `.dmg` files attached:
 
@@ -92,7 +102,7 @@ the notes under `## [Unreleased]`, and then moves those lines under its own vers
 
    Publish it as a full release, not a draft or a pre-release: the release check only sees
    the latest full release.
-5. **Verify** on the repository's Releases page. In a checkout of the tag, with a temporary
+6. **Verify** on the repository's Releases page. In a checkout of the tag, with a temporary
    `ORCH_HOME`, `uv run cuadrilla --version` prints the new version and
    `uv run cuadrilla version --check` says it is up to date.
 

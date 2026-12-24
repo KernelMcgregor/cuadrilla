@@ -170,7 +170,7 @@ commit before it, so fixing at once wastes nothing.
    | `NOT PUSHED` | 14 | Push, then run it again. |
    | `WAITING` | 20 | Run the same command again. |
 
-   PRs into `next` run the tests on Ubuntu only; macOS joins on PRs into `main`. If a macOS job sits queued with no runner until it is cancelled, re-run it once; if that happens again, stop (step 7): it is GitHub's capacity, not your change.
+   PRs into `next` run the tests on Ubuntu only; macOS joins on PRs into `main`. The macOS job never fails the run (hosted macOS runners often never start it), so don't wait on it or re-run it.
 
    The review is a comment that contains `Reviewed commit: <your SHA>`; its last line is `REVIEW RESULT: no blockers` or `REVIEW RESULT: changes requested`. **A green `review` check is not a review.** On `NO REVIEW`, read the review job's log (`gh run view <run-id> --log | grep -i "workflow validation"`). A skip for workflow validation means your base is behind `main`: bring `main` into `next` (step 1b), merge `next` into your branch, push, and go back to 1. Any other missing review: run the script once more, then stop (step 7).
 2. **If changes are requested:** fix every blocker and should-fix item on the same branch. Reply on each inline thread with what you changed: `gh api repos/KernelMcgregor/cuadrilla/pulls/<P>/comments/<id>/replies -f body='Fixed in <sha>: <what>.'`. If you disagree with a finding, reply with why instead of changing the code. Fix the quick nits in the same push, since you are pushing anyway. Run the checks for what you changed (AGENTS.md "Checks": two workers, only the affected test files; CI runs the rest), step 0, commit, push. Go back to 1.
