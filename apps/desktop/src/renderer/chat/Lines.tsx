@@ -23,7 +23,7 @@ export function clock(ts: string): string {
   const at = new Date(ts);
   return Number.isNaN(at.getTime())
     ? ""
-    : at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    : at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 }
 
 export function LineItem({
