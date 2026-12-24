@@ -11,10 +11,10 @@ import {
 
 // What the CLIs print when run without a terminal, as gh 2.108.0 and glab 1.141.0 do.
 const GH_OUTPUT =
-  "! One-time code (7F41-8E01) copied to clipboard\n" +
+  "! One-time code (ABCD-1234) copied to clipboard\n" +
   "Open this URL to continue in your web browser: https://github.com/login/device\n";
 const GLAB_OUTPUT =
-  "- Signing into gitlab.com\n\nFirst copy your one-time code: 12FKCH7V\n" +
+  "- Signing into gitlab.com\n\nFirst copy your one-time code: WXYZ5678\n" +
   "Then open this URL on any device to authorize: https://gitlab.com/oauth/device\n\n" +
   "Waiting for authorization...\n";
 
@@ -83,11 +83,11 @@ describe("the sign-in command", () => {
 describe("the device code", () => {
   it("is read from what gh and glab print", () => {
     expect(deviceCode(GH_OUTPUT, "github.com")).toEqual({
-      code: "7F41-8E01",
+      code: "ABCD-1234",
       url: "https://github.com/login/device",
     });
     expect(deviceCode(GLAB_OUTPUT, "gitlab.com")).toEqual({
-      code: "12FKCH7V",
+      code: "WXYZ5678",
       url: "https://gitlab.com/oauth/device",
     });
     expect(deviceCode("! First copy your one-time code: AB12-CD34\nhttps://github.com/login/device", "github.com"))
@@ -95,7 +95,7 @@ describe("the device code", () => {
   });
 
   it("waits for both, and takes no page on another host", () => {
-    expect(deviceCode("! One-time code (7F41-8E01) copied to clipboard\n", "github.com")).toBeNull();
+    expect(deviceCode("! One-time code (ABCD-1234) copied to clipboard\n", "github.com")).toBeNull();
     expect(deviceCode(GH_OUTPUT, "github.example.com")).toBeNull();
   });
 });
@@ -106,10 +106,10 @@ describe("signing in", () => {
     const codes: unknown[] = [];
 
     const done = cli.signIns.signIn({ forge: "github", host: "github.com" }, (c) => codes.push(c));
-    cli.print("! One-time code (7F41-8E01) copied ");
+    cli.print("! One-time code (ABCD-1234) copied ");
     expect(codes).toEqual([]);
     cli.print("to clipboard\nOpen this URL to continue in your web browser: https://github.com/login/device\n");
-    expect(codes).toEqual([{ code: "7F41-8E01", url: "https://github.com/login/device" }]);
+    expect(codes).toEqual([{ code: "ABCD-1234", url: "https://github.com/login/device" }]);
     expect(cli.signIns.page()).toBe("https://github.com/login/device");
     cli.print("✓ Logged in as someone\n");
     cli.exit(0);

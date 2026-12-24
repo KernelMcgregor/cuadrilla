@@ -73,8 +73,8 @@ describe("Sign in to GitHub", () => {
     expect(forge.signIn).toHaveBeenCalledWith({ forge: "github", host: "github.com" }, expect.any(Function));
     expect(screen.getByRole("status").textContent).toContain("Starting the sign-in…");
 
-    act(() => tellCode({ code: "7F41-8E01", url: "https://github.com/login/device" }));
-    expect(screen.getByText("7F41-8E01")).toBeTruthy();
+    act(() => tellCode({ code: "ABCD-1234", url: "https://github.com/login/device" }));
+    expect(screen.getByText("ABCD-1234")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Open GitHub" }));
     expect(forge.openPage).toHaveBeenCalled();
 
