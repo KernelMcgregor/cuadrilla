@@ -319,9 +319,10 @@ const api = {
     forgetLinearKey: () => issues<null>("forgetLinearKey"),
   },
   terminal: {
-    /** The agent's live terminal, or a new shell in its worktree; a thrown error says why not. */
-    async open(agentId: string): Promise<TerminalInfo> {
-      const result: CallResult = await ipcRenderer.invoke("terminal:open", agentId);
+    /** The agent's live terminal, or a new shell in its worktree (always a new one with
+     *  `another`); a thrown error says why not. */
+    async open(agentId: string, another = false): Promise<TerminalInfo> {
+      const result: CallResult = await ipcRenderer.invoke("terminal:open", agentId, another);
       if (!result.ok) throw new Error(result.error);
       return result.data as TerminalInfo;
     },

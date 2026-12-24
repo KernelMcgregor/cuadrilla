@@ -4,7 +4,7 @@
 // things in their view or tab, or in one pane beside the main area; what it opened is not saved.
 // The Chats view's tabs are the open chat's: the Shell works it out and gives it to them.
 
-import { useContext, useEffect, useState, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
 import type { Folder } from "../../main/folders";
@@ -22,7 +22,7 @@ import { Menu } from "../design/Menu";
 import { Tab, Tabs } from "../design/Tabs";
 import { Beside, targetTitle } from "../palette/Beside";
 import { FileView } from "../palette/FileView";
-import { isNewChatKey, isSettingsKey } from "../palette/keys";
+import { isNewChatKey, isSettingsKey, isTerminalKey } from "../palette/keys";
 import { Palette } from "../palette/Palette";
 import type { Item, Target } from "../palette/search";
 import { usePalette } from "../palette/usePalette";
@@ -38,6 +38,7 @@ import { chatsWaiting, useTeam } from "../team/team";
 import { DraftsContext } from "./drafts";
 import {
   addTab,
+  DEFAULT_LAYOUT,
   resize,
   showTab,
   showView,
@@ -93,6 +94,19 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
   };
   useNewChatKey(() => newChat());
   useSettingsKey(() => setSettings((open) => open ?? SECTION_TITLES[0]));
+  // Back from the Terminal, to the tab or the view it was opened over.
+  const before = useRef<Layout | null>(null);
+  const choosing = useNewChat() !== null;
+  useTerminalKey(() => {
+    if (layout === null) return;
+    if (layout.view !== "chats" || layout.tab !== "terminal" || choosing) {
+      before.current = layout;
+      return reveal("terminal");
+    }
+    const { view, tab } = before.current ?? DEFAULT_LAYOUT;
+    before.current = null;
+    update((current) => ({ ...current, view, tab: tab === "terminal" ? "chat" : tab }));
+  });
 
   function openTarget(target: Target) {
     switch (target.kind) {
@@ -274,6 +288,22 @@ function useSettingsKey(open: () => void) {
       window.removeEventListener("keydown", fromKey);
       stopMenu();
     };
+  });
+}
+
+/** ⌃` shows the Terminal tab, or goes back from it. Heard before the terminal in front, which
+ *  would send it to its shell. Not over a dialog. */
+function useTerminalKey(toggle: () => void) {
+  useEffect(() => {
+    const fromKey = (event: KeyboardEvent) => {
+      if (!isTerminalKey(event)) return;
+      if (document.querySelector('[aria-modal="true"]') !== null) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) toggle();
+    };
+    window.addEventListener("keydown", fromKey, true);
+    return () => window.removeEventListener("keydown", fromKey, true);
   });
 }
 

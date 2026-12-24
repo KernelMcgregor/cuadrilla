@@ -2,7 +2,8 @@
 trackers.ts): the theme of the shot, the recent folders of the welcome screen, and OpenTicker's
 issue trackers, with Linear's team OT on and the design's board columns. And the programs on
 the demo's PATH: the agents' CLIs, which answer the availability check and run any turn
-through the fake CLI, and a `pnpm` whose `dev` prints a dev server's start (screen 6).
+through the fake CLI, a `pnpm` whose `dev`
+serves the demo's page on the chat's port (screens 6 and 7), and a `python` that waits.
 """
 
 from __future__ import annotations
@@ -63,23 +64,24 @@ def files(
 
 VERSIONS = {"claude": "2.1.0 (Claude Code)", "codex": "codex-cli 0.80.0", "opencode": "2.2.3"}
 
+# What `pnpm dev` prints (screen 6), on the chat's own port, in the design's colours.
 VITE = """\
-> openticker@0.3.0 dev
-> vite
+\\033[90m> openticker@0.3.0 dev
+> vite\\033[0m
 
-  VITE v7.1.2  ready in 412 ms
+\\033[32mVITE v7.1.2\\033[0m ready in 412 ms
 
-  ➜  Local:   http://localhost:5174/
-  ➜  Network: use --host to expose
+➜ Local: \\033[4mhttp://localhost:%s/\\033[0m
+\\033[90m➜ Network: use --host to expose
 
 14:31:02 [vite] hmr update /src/NumberRoll.ts
-14:31:40 [vite] hmr update /src/Ticker.ts
+14:31:40 [vite] hmr update /src/Ticker.ts\\033[0m
 """
 
 
 # The shell of the Terminal tab (screen 6): bash, with the design's prompt and nothing to set
 # up on its first start.
-BASHRC = "PS1='\\w \\[\\e[35m\\](chat/number-roll)\\[\\e[0m\\] $ '\n"
+BASHRC = "PS1='\\[\\e[90m\\]\\w \\[\\e[35m\\](chat/number-roll)\\[\\e[0m\\] $ '\n"
 
 # The page the Preview tab shows (screen 7), served by the shots.
 TICKER_PAGE = """\
@@ -118,7 +120,7 @@ def site(root: Path) -> Path:
     return root
 
 
-def programs(bin_: Path) -> None:
+def programs(bin_: Path, page: Path) -> None:
     bin_.mkdir(parents=True)
     for name, version in VERSIONS.items():
         script = (
@@ -128,10 +130,16 @@ def programs(bin_: Path) -> None:
         )
         (bin_ / name).write_text(script)
         (bin_ / name).chmod(0o755)
-    pnpm = (
-        "#!/bin/sh\n"
-        'if [ "$1" = "dev" ]; then cat <<\'OUT\'\n' + VITE + "OUT\n  exec sleep 86400\nfi\n"
-        'echo "pnpm: only dev in the demo"\n'
-    )
-    (bin_ / "pnpm").write_text(pnpm)
-    (bin_ / "pnpm").chmod(0o755)
+    # The dev server is a real one on the chat's port, so that the app finds it.
+    pnpm = f"""\
+#!/bin/sh
+if [ "$1" != "dev" ]; then echo "pnpm: only dev in the demo"; exit 1; fi
+"{sys.executable}" -m http.server "$PORT" --bind 127.0.0.1 --directory "{page}" >/dev/null 2>&1 &
+printf '{VITE}' "$PORT"
+wait
+"""
+    # What the design's third terminal runs.
+    python = "#!/bin/sh\nprintf '>>> '\nsleep 86400\n"
+    for name, script in (("pnpm", pnpm), ("python", python)):
+        (bin_ / name).write_text(script)
+        (bin_ / name).chmod(0o755)
