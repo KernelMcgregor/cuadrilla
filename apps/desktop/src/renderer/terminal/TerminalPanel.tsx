@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from "react";
 
 import type { TerminalInfo } from "../../main/terminals";
 import { useOpenChat, type OpenChat } from "../chats/open";
+import { serverName } from "../chats/servers";
 import { DEFAULT_APPEARANCE, tokenColour, useAppearance, useDark } from "../design/appearance";
 import { Dot } from "../design/Badge";
 import { Button, IconButton } from "../design/Button";
@@ -236,8 +237,6 @@ function Server({ chat, server }: { chat: OpenChat; server: ServerView }) {
     call.then(then, (failure) => setError(message(failure)));
   }
 
-  const starter = chat.team.find((agent) => agent.id === server.started_by)?.name;
-  const whose = starter ? `${starter}'s` : server.started_by === "user" ? "Your" : "A";
   return (
     <article className="terminal-server" aria-label={`Port ${server.port}`}>
       <header>
@@ -245,7 +244,7 @@ function Server({ chat, server }: { chat: OpenChat; server: ServerView }) {
         <strong>Port {server.port} is open</strong>
         <IconButton icon="close" label="Close this card" onClick={() => closeServerCard(server)} />
       </header>
-      <p title={server.name ?? undefined}>{whose} dev server for this chat's worktree.</p>
+      <p title={server.name ?? undefined}>{serverName(chat, server)} for this chat's worktree.</p>
       <div className="terminal-server-actions">
         <Button
           variant="primary"
