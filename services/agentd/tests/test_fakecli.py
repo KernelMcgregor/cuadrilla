@@ -22,7 +22,7 @@ def test_every_builtin_provider_has_a_fake_cli(fake_provider_clis: Path) -> None
     for cls in providers.BUILTIN:
         assert cls.executable in PROVIDER_CLIS
         assert Path(shutil.which(cls.executable)).parent == fake_provider_clis
-        assert cls.executable in fakecli.DIALECTS, f"no dialect in tests/fakecli for {cls.name}"
+        assert cls.name in fakecli.DIALECTS, f"no dialect in tests/fakecli for {cls.name}"
 
 
 @pytest.fixture
@@ -86,6 +86,24 @@ def claude_turns(orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPat
     )
     monkeypatch.setitem(providers.PROVIDERS, "claude", FakeClaude())
     return project
+
+
+def test_a_chat_started_with_another_program_runs_on_it(
+    orch: Orchestrator, codex_turns: str
+) -> None:
+    # The project's default is `fake`; the composer's choice wins (the model picker, #366).
+    reply = orch.start_chat(
+        codex_turns, "hello", provider="codex", model="fake-codex-model", effort="high"
+    )
+    lead = orch.store.get_agent(reply["chat"]["lead"]["id"])
+    assert lead.provider == "codex" and reply["chat"]["lead"]["provider"] == "codex"
+    finished(orch, lead.id)
+
+    (seen,) = codex_runs(config.run_dir(reply["run_id"]))
+    assert seen["argv"][:2] == ["exec", "--json"]
+    assert "-m" in seen["argv"] and "fake-codex-model" in seen["argv"]
+    assert 'model_reasoning_effort="high"' in seen["argv"]
+    assert orch.store.get_run(reply["run_id"]).status is RunStatus.DONE
 
 
 def test_the_fake_claude_calls_tools_and_edits_through_its_hooks(

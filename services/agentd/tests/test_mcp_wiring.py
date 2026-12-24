@@ -1,4 +1,4 @@
-"""MCP servers added in openfleet, wired into Claude's turns: one private MCP configuration
+"""MCP servers added in cuadrilla, wired into Claude's turns: one private MCP configuration
 file per turn with servers (providers/claude.py, Invocation.private_files), written and
 removed by the runner; the pre-turn check of their `${NAME}` references; the statuses the
 CLI reports, recorded with the turn (runner.py). Fake CLIs only (fakeprovider.FakeClaude)."""
@@ -94,7 +94,7 @@ def test_a_worker_with_a_stdio_and_an_http_server(tmp_path: Path) -> None:
         "claude", "-p", "--output-format", "stream-json", "--verbose",
         "--resume", "sid", "--permission-mode", "auto",
         "--settings", RULES_SETTINGS,
-        "--tools", "Bash,Read,Edit,Write,Glob,Grep,ToolSearch",
+        "--tools", "Bash,Read,Edit,Write,Glob,Grep,ToolSearch,TaskCreate,TaskUpdate,TaskList",
         "--strict-mcp-config", "--setting-sources", "project,local",
         "--disable-slash-commands", "--append-system-prompt", "ROLE",
         "--mcp-config", str(path),
@@ -114,7 +114,7 @@ def test_a_lead_gets_its_own_server_in_the_same_file(tmp_path: Path) -> None:
         "claude", "-p", "--output-format", "stream-json", "--verbose",
         "--resume", "sid", "--permission-mode", "auto",
         "--settings", RULES_SETTINGS,
-        "--tools", "Bash,Read,Glob,Grep,ToolSearch",
+        "--tools", "Bash,Read,Glob,Grep,ToolSearch,TaskCreate,TaskUpdate,TaskList",
         "--strict-mcp-config", "--setting-sources", "project,local",
         "--disable-slash-commands", "--append-system-prompt", "ROLE",
         "--mcp-config", str(path), "--allowedTools", "mcp__orch",
@@ -132,9 +132,9 @@ def test_a_lead_gets_its_own_server_in_the_same_file(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("mode", "worker_tools", "lead_tools", "always_load"),
     [
-        ("auto", "Bash,Read,Edit,Write,Glob,Grep,ToolSearch", "Bash,Read,Glob,Grep,ToolSearch", True),
-        ("always", "Bash,Read,Edit,Write,Glob,Grep,ToolSearch", "Bash,Read,Glob,Grep,ToolSearch", False),
-        ("never", "Bash,Read,Edit,Write,Glob,Grep", "Bash,Read,Glob,Grep", False),
+        ("auto", "Bash,Read,Edit,Write,Glob,Grep,ToolSearch,TaskCreate,TaskUpdate,TaskList", "Bash,Read,Glob,Grep,ToolSearch,TaskCreate,TaskUpdate,TaskList", True),
+        ("always", "Bash,Read,Edit,Write,Glob,Grep,ToolSearch,TaskCreate,TaskUpdate,TaskList", "Bash,Read,Glob,Grep,ToolSearch,TaskCreate,TaskUpdate,TaskList", False),
+        ("never", "Bash,Read,Edit,Write,Glob,Grep,TaskCreate,TaskUpdate,TaskList", "Bash,Read,Glob,Grep,TaskCreate,TaskUpdate,TaskList", False),
     ],
 )  # fmt: skip
 def test_servers_bring_tool_search_by_the_loadout(
@@ -393,13 +393,13 @@ WORKER_ALLOWED = (
 
 
 def brought(config_: dict) -> dict:
-    """A turn's MCP configuration without openfleet's own server, which every turn has."""
+    """A turn's MCP configuration without cuadrilla's own server, which every turn has."""
     assert "orch" in config_["mcpServers"]
     return {"mcpServers": {k: v for k, v in config_["mcpServers"].items() if k != "orch"}}
 
 
 def own_only(seen: dict) -> bool:
-    """The turn had openfleet's own server only, on the command line (no file)."""
+    """The turn had cuadrilla's own server only, on the command line (no file)."""
     inline = json.loads(option(seen["argv"], "--mcp-config"))
     return list(inline["mcpServers"]) == ["orch"] and "config_path" not in seen
 
@@ -549,7 +549,10 @@ def test_all_servers_skipped_runs_the_turn_without_them(
     assert orch.store.get_run(run.id).status is RunStatus.DONE
     (seen,) = claude_runs(config.run_dir(run.id))
     assert own_only(seen)
-    assert option(seen["argv"], "--tools") == "Bash,Read,Edit,Write,Glob,Grep"  # no ToolSearch
+    assert (
+        option(seen["argv"], "--tools")
+        == "Bash,Read,Edit,Write,Glob,Grep,TaskCreate,TaskUpdate,TaskList"
+    )  # no ToolSearch
     assert record(orch, run.id)["mcp"] == {
         "docs-db": "skipped: DOCS_DB_URL is not set",
         "remote-docs": "skipped: DOCS_TOKEN is not set",

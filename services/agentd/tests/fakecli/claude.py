@@ -29,6 +29,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 from fakecli import mcpclient, private_file
@@ -63,6 +64,17 @@ class Dialect:
         self.argv = argv
         self.servers: dict = {}
         self.started: dict[str, mcpclient.Server] = {}  # by name, for the turn
+
+    def command(self) -> int | None:
+        """FAKE_LOST_SESSION=1: `--resume` finds no session (as Claude Code 2.1.330 answers)."""
+        session = self.option("--resume")
+        if session is None or os.environ.get("FAKE_LOST_SESSION") != "1":
+            return None
+        error = f"No conversation found with session ID: {session}"
+        line = {"type": "result", "subtype": "error_during_execution", "is_error": True}
+        print(json.dumps({**line, "session_id": session, "errors": [error]}), flush=True)
+        print(error, file=sys.stderr)
+        return 1
 
     def option(self, name: str) -> str | None:
         return self.argv[self.argv.index(name) + 1] if name in self.argv else None
@@ -193,6 +205,31 @@ class Dialect:
     def compaction(trigger: str, pre: int, post: int) -> list[dict]:
         meta = {"trigger": trigger, "pre_tokens": pre, "post_tokens": post}
         return [{"type": "system", "subtype": "compact_boundary", "compact_metadata": meta}]
+
+    @staticmethod
+    def call(call_id: str, name: str, given: dict, content: str, output, failed: bool = False):
+        use = {"type": "tool_use", "id": call_id, "name": name, "input": given}
+        done = {"type": "tool_result", "tool_use_id": call_id, "content": content}
+        done["is_error"] = failed
+        ended = {"type": "user", "message": {"content": [done]}, "tool_use_result": output}
+        return [{"type": "assistant", "message": {"content": [use]}}], [ended]
+
+    def wrote(self, call_id: str, path: str, before: str | None, after: str | None):
+        """Write for a new file, else Edit, with the tool's structured output of 2.1.330."""
+        output = {"filePath": path, "originalFile": before, "structuredPatch": []}
+        if before is None:
+            output.update(type="create", content=after)
+            return self.call(call_id, "Write", {"file_path": path, "content": after}, "ok", output)
+        given = {"file_path": path, "old_string": before, "new_string": after}
+        output.update(oldString=before, newString=after, replaceAll=False)
+        return self.call(call_id, "Edit", given, "ok", output)
+
+    def ran(self, call_id: str, command: str, code: int, output: str):
+        if code:
+            text = f"Exit code {code}\n{output}"
+            return self.call(call_id, "Bash", {"command": command}, text, f"Error: {text}", True)
+        done = {"stdout": output, "stderr": "", "interrupted": False, "isImage": False}
+        return self.call(call_id, "Bash", {"command": command}, output, done)
 
     @staticmethod
     def result(text: str, error: bool, usage: dict | None) -> list[dict]:

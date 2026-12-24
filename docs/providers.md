@@ -1,13 +1,19 @@
 # Providers
 
-A *provider* is the coding-agent CLI (the harness) that runs an agent's turns. openfleet
-supports three: Claude Code, Codex and OpenCode. It checks which of them this machine can
+A *provider* is the coding-agent CLI (the harness) that runs an agent's turns. cuadrilla
+supports seven: Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI and Grok Build. It checks which of them this machine can
 start, and new agents and projects get one of those.
 
 - [Supported harnesses](#supported-harnesses)
   - [Claude Code (`claude`)](#claude-code-claude)
   - [Codex (`codex`)](#codex-codex)
   - [OpenCode (`opencode`)](#opencode-opencode)
+    - [Connecting DeepSeek, Grok or a local model](#connecting-deepseek-grok-or-a-local-model)
+  - [Cursor (`cursor`)](#cursor-cursor)
+  - [Gemini CLI (`gemini`)](#gemini-cli-gemini)
+  - [Antigravity CLI (`agy`)](#antigravity-cli-agy)
+  - [Which Google CLI](#which-google-cli)
+  - [Grok Build (`grok`)](#grok-build-grok)
 - [Availability](#availability)
   - [Where the CLI is looked for](#where-the-cli-is-looked-for)
   - [When no provider is available](#when-no-provider-is-available)
@@ -24,8 +30,12 @@ start, and new agents and projects get one of those.
 | Claude Code | `claude` | `claude` |
 | Codex | `codex` | `codex` |
 | OpenCode | `opencode` | `opencode` |
+| Cursor | `cursor` | `cursor-agent` |
+| Gemini CLI | `gemini` | `gemini` |
+| Antigravity CLI | `agy` | `agy` |
+| Grok Build | `grok` | `grok` |
 
-The registry order (`claude`, `codex`, `opencode`, then [other providers](#other-providers)) is the
+The registry order (`claude`, `codex`, `opencode`, `cursor`, `gemini`, `agy`, `grok`, then [other providers](#other-providers)) is the
 order in which "the first available one" is chosen. Model and effort are set per provider
 ([configuration.md](configuration.md#model-and-effort)).
 
@@ -43,7 +53,7 @@ Anthropic's coding agent CLI, run as `claude -p --output-format stream-json`.
 | attribution | the Claude Code line ([concepts.md](concepts.md#agents-and-roles)) |
 | permissions | `--permission-mode auto` by default |
 
-Limits: none listed. `openfleet chat` runs only Claude Code.
+Limits: none listed. `cuadrilla chat` runs only Claude Code.
 
 ### Codex (`codex`)
 
@@ -66,10 +76,14 @@ Limits:
 - compacts without instructions, once its context size is known
 - of the loadout only `codex_user_config` applies: `tools` and `memory` do not restrict it
 
+Codex names the files it edits without their diffs. cuadrilla makes them for the chat's record
+from what each file held when the turn began, or after the turn's last edit of it, so a change a
+command made in between shows in the next edit.
+
 ### OpenCode (`opencode`)
 
 The open source coding agent CLI, run as `opencode run --format json`, each turn with a
-private server of its own (`--standalone`). openfleet supports opencode 2.2.3 or later (the
+private server of its own (`--standalone`). cuadrilla supports opencode 2.2.3 or later (the
 2.x line); it was tested with 2.3.2. An older version, such as a 1.x release, is
 `not_installed`.
 
@@ -78,7 +92,7 @@ private server of its own (`--standalone`). openfleet supports opencode 2.2.3 or
 | efforts | `low`, `medium`, `high`, `max` |
 | cost | reported |
 | role prompt | every turn |
-| compaction | none: the Compact button and `openfleet compact` refuse an opencode agent |
+| compaction | none: the Compact button and `cuadrilla compact` refuse an opencode agent |
 | loadout | `tools`, `mcp`, `setting_sources`, `slash_commands` and `opencode_user_config` ([configuration.md](configuration.md#loadout)) |
 | attribution | the OpenCode line, every turn |
 | permissions | `default`: no `--auto`, so every request that would ask is rejected and the turn goes on; `auto`: `--auto` |
@@ -88,18 +102,17 @@ Limits:
 - asks for an answer schema in the prompt without enforcing it
 - cannot compact: opencode compacts on its own, and that is not reported
 - reports the context size without a window
-- takes no MCP servers added in openfleet (`mcp:<name>`) yet, as Codex; a lead's `orch` server it does
+- takes no MCP servers added in cuadrilla (`mcp:<name>`) yet, as Codex; a lead's `orch` server it does
 - of the loadout `memory`, `tool_search` and `codex_user_config` have no effect
 - has no sandbox: only opencode's own tools are held back
 - loads the user's global opencode config (providers, plugins, skills, global AGENTS.md); with `opencode_user_config = false` and no `user` in `setting_sources` it is left out, and a provider keyed only there is not available to agents
 - with the user's global opencode config left out, runs the agent's commands in bash, not the user's shell
 - may report no cost for subscription sign-ins, and misses opencode's title and compaction calls
-- starts a lost session anew instead of failing
 
 What else to know:
 
 - **Model and effort.** A model is `provider/model`, as `opencode models` lists it. The list
-  is asked outside any project (in a private directory of openfleet's), so it shows the models of the user's own logins and global
+  is asked outside any project (in a private directory of cuadrilla's), so it shows the models of the user's own logins and global
   config, the same in every process; a model that is not listed, such as one of a provider
   keyed in a project's `opencode.json`, can still be given. The effort becomes the model's
   variant (`provider/model#high`); a model that names a variant keeps its own, and an effort
@@ -140,7 +153,7 @@ What else to know:
   provider's environment variable, still are, and the agent's commands run in bash, not the
   user's shell. A project's own files can only turn the key off
   ([configuration.md](configuration.md#opencode)).
-- **MCP servers** added in openfleet (`mcp:<name>`) are not carried to opencode agents yet, as
+- **MCP servers** added in cuadrilla (`mcp:<name>`) are not carried to opencode agents yet, as
   for Codex; the `orch` MCP server of leads is.
 - **The context gauge** shows the size of the conversation without a window. opencode
   compacts on its own when the conversation grows; that is not reported, and the gauge may
@@ -149,17 +162,320 @@ What else to know:
   subscription sign-in it may show `$0.00`; opencode's calls that name a session or compact
   it are not counted, and a stopped turn reports none.
 - **Sessions** are kept in the user's own opencode database: marked archived, but listed by
-  `opencode session list` and visible in opencode's own UI. `openfleet attach` opens one with
+  `opencode session list` and visible in opencode's own UI. `cuadrilla attach` opens one with
   `opencode --session <id>`.
 - **Claude in Chrome** is not available; the capability is skipped with a note.
 
+#### Connecting DeepSeek, Grok or a local model
+
+Models of other vendors run through OpenCode: connect the vendor there once, and cuadrilla
+offers its models for OpenCode agents.
+
+1. Run `opencode` in a terminal, enter `/connect`, choose the provider and paste its API key.
+   DeepSeek's id in OpenCode is `deepseek`. Grok's is `xai`; OpenCode takes its display names
+   from [models.dev](https://models.dev), which may list xAI under a newer company name.
+   Instead of `/connect`, the key can be in the environment of the process that runs cuadrilla:
+   `DEEPSEEK_API_KEY` or `XAI_API_KEY`. A background service does not see a variable that is set
+   only in your shell, so prefer `/connect` there.
+2. Check with `opencode models`: it lists `deepseek/…` or `xai/…`.
+3. If cuadrilla's service is already running, make it ask again: `GET /api/models?refresh=1`, or
+   restart it. It keeps the model list it has until then. (`cuadrilla providers --json` always
+   shows the current list, but does not refresh the service's.)
+4. Give an agent the model, as `opencode models` writes it:
+
+   ```sh
+   cuadrilla spawn --project my-app --provider opencode --model deepseek/deepseek-v4-pro "Fix the login"
+   ```
+
+OpenCode finds a local Ollama (`http://127.0.0.1:11434`) or LM Studio
+(`http://127.0.0.1:1234/v1`) by itself. For one at another address, set its `baseURL` in your
+global `opencode.json`, as [OpenCode's documentation](https://opencode.ai/docs/providers/)
+describes. The vendor bills its own models, and your prompts and code go to it.
+
+### Cursor (`cursor`)
+
+Cursor's coding agent CLI, run as `cursor-agent -p --output-format stream-json`. Its installer
+links it as `agent` and as `cursor-agent`; cuadrilla runs the second name, because the Grok
+Build CLI installs an `agent` too. The turn, its flags and its events were read from the
+published package 2026.12.15 and Cursor's archived documentation; they have not been tried with
+a signed-in CLI yet.
+
+| | |
+|---|---|
+| efforts | `low`, `medium`, `high`, `xhigh`, `max` |
+| cost | not reported |
+| role prompt | first turn of a conversation |
+| compaction | none: the Compact button and `cuadrilla compact` refuse a Cursor agent |
+| loadout | none |
+| attribution | the Cursor line, in the first turn |
+| permissions | `default`: Cursor's sandbox (`--sandbox enabled`), and a request that would ask for approval is rejected; `force`: `--force`, no sandbox |
+
+Limits:
+
+- reports no cost: budgets do not count its turns
+- gets its role prompt and attribution only in the first turn
+- cannot compact: Cursor compacts on its own, and that is not reported
+- does not report the context size
+- asks for an answer schema in the prompt without enforcing it
+- takes no MCP servers added in cuadrilla (`mcp:<name>`) yet, as Codex; the `orch` server it does
+- of the loadout nothing applies: the user's Cursor rules, MCP servers, plugins and hooks load as in the user's own sessions
+- does not run while a team's administrator has headless mode turned off
+- shows the prompt in the process list, where other users of the machine may read it
+
+What else to know:
+
+- **Cursor and Grok Build.** Cursor was renamed Grok Build at the end of November 2026, and its
+  site now documents another CLI, `grok`, which cuadrilla runs as the [`grok` provider](#grok-build-grok),
+  Cursor's successor. This provider is for Cursor's own CLI, whose versions are dates
+  (`2026.12.15-…`), and stays while Cursor still ships it. `cursor-agent update --channel grok`
+  replaces it with `grok` 2.x: the `cursor` provider is then `not_installed`, its version too old,
+  and the `grok` provider runs the new CLI.
+- **Headless mode turned off.** A team's administrator can turn off `cursor-agent -p`. A turn
+  then fails at once with that reason, before the prompt is sent, and `cuadrilla providers`
+  shows Cursor as `unknown` with the same reason. It can still be chosen, because only a turn
+  can tell that the mode is on again; the next turn that starts clears the reason.
+- **Login.** `cursor-agent login`, or `CURSOR_API_KEY` in the environment. The check does not
+  see a key: without a login it shows `unknown`, and `not_logged_in` when there is no key either.
+- **Model and effort.** The models are the ones `cursor-agent models` lists for the account. The
+  effort becomes a parameter of the model (`gpt-5[effort=high]`); a model that names an effort
+  keeps its own, and an effort without a model is ignored, with a line in the agent's log.
+- **Configuration.** Each agent has a configuration folder of its own (`CURSOR_CONFIG_DIR`),
+  with your `cli-config.json` copied in for each turn. In the `default` mode your own approval
+  mode is left out of the copy, so that it cannot lift the sandbox. Your files are not changed.
+  `--trust` marks the agent's worktree as trusted in Cursor.
+- **The `orch` MCP server** comes as a local plugin, with only the agent's own tools allowed.
+  `--approve-mcps` is not used: it would approve a project's MCP servers as well.
+- **Sessions** are kept with your own Cursor chats. `cuadrilla attach` opens one with
+  `cursor-agent --resume <id>`.
+- **The prompt** goes on the command line, as the CLI takes it. One of more than 100,000 bytes,
+  or of a single word, goes to its standard input instead.
+
+### Gemini CLI (`gemini`)
+
+Google's coding agent CLI, run as `gemini --output-format stream-json` with the prompt on its
+standard input. The turn, its flags and its events were read from the published package 0.74.1
+(its documentation and source); they have not been tried with a signed-in CLI yet.
+
+| | |
+|---|---|
+| efforts | none |
+| cost | not reported |
+| role prompt | first turn of a conversation |
+| compaction | none: the Compact button and `cuadrilla compact` refuse a Gemini CLI agent |
+| loadout | none |
+| attribution | the Gemini CLI line, in the first turn |
+| permissions | `default`: edits in the worktree and shell commands are allowed, any other request that would ask for approval is rejected; `yolo`: every request is approved. Neither has a sandbox |
+
+Limits:
+
+- works only with a Gemini Code Assist licence or a paid Gemini API or Vertex AI key
+- reports no cost: budgets do not count its turns
+- takes no effort
+- gets its role prompt and attribution only in the first turn
+- cannot compact: Gemini CLI compresses on its own, and that is not reported
+- does not report the context size
+- asks for an answer schema in the prompt without enforcing it
+- takes no MCP servers added in cuadrilla (`mcp:<name>`) yet, as Codex; the `orch` server it does
+- of the loadout nothing applies: the user's Gemini settings, GEMINI.md files, MCP servers, extensions and hooks load as in the user's own sessions
+- has no sandbox unless the user's settings turn one on
+- attaches the file that an `@name` in a prompt matches in the worktree
+- does not tell a shell command that failed from one that succeeded
+
+What else to know:
+
+- **Who can use it.** Since 18 June 2026 Google serves this CLI only to Gemini Code Assist
+  Standard and Enterprise licences and to paid Gemini API and Vertex AI keys. Free, Google AI Pro
+  and Google AI Ultra accounts were moved to another CLI, Antigravity CLI
+  ([`agy`](#antigravity-cli-agy)). Google also says that Gemini CLI is not tuned for Gemini 4 and later models.
+- **Login.** Run `gemini` once and choose one, or set `GEMINI_API_KEY`. The check reads which
+  login your Gemini settings or the environment name, and no secret: a key in the environment is
+  `available`; a key that may be in the keychain or a `.env` file is `available` with
+  `login not checked`; sign-in with Google is `unknown`, because only a turn can tell whether the
+  account has a licence; none at all is `not_logged_in`.
+- **Model.** The models are the ones `gemini models` lists. Without a login, that is the CLI's
+  own list.
+- **Configuration.** Your `~/.gemini` is used as it is and not changed. What a turn adds is in a
+  private file that is the lowest layer of Gemini CLI's settings
+  (`GEMINI_CLI_SYSTEM_DEFAULTS_PATH`) and is removed with the turn; this machine's own system
+  defaults are copied into it. `--skip-trust` trusts the agent's worktree for the turn, so the
+  project's `.gemini` settings, hooks and MCP servers load.
+- **Shell commands** are allowed by a policy of the lowest priority among your own: a rule in
+  your `~/.gemini/policies` wins over it.
+- **The `orch` MCP server** is in that file too, with only the agent's own tools. If your Gemini
+  settings turn on its sandbox, the server runs inside it and may not reach cuadrilla's files.
+- **Commands and edits in the chat's record.** Gemini CLI reports a shell command as done
+  whatever its exit code, so the record leaves the outcome open unless the output says that it
+  failed. It reports an edit without its diff, which cuadrilla makes from the file itself.
+- **Sessions** are kept with your own, per folder. `cuadrilla attach` opens one with
+  `gemini --resume <id>`.
+
+### Antigravity CLI (`agy`)
+
+Google's coding agent CLI for personal Google accounts, run as
+`agy --input-format stream-json --output-format stream-json` with the prompt on its standard
+input. The turn, its flags and its events were read from its documentation for version 1.6;
+they have not been tried with a signed-in CLI yet.
+
+| | |
+|---|---|
+| efforts | `low`, `medium`, `high`, `xhigh`, `max` |
+| cost | not reported |
+| role prompt | first turn of a conversation |
+| compaction | none: the Compact button and `cuadrilla compact` refuse an Antigravity CLI agent |
+| loadout | none |
+| attribution | the Antigravity CLI line, in the first turn |
+| permissions | `default`: edits in the worktree, shell commands, web requests and MCP tools run without asking, and any other action that would ask is skipped; `yolo`: every action is approved. Neither has a sandbox |
+
+Limits:
+
+- cannot reach the `orch` tools: no messages to other agents and no sub-agents, so it is no use as a lead; Antigravity CLI takes MCP servers only from the user's or the worktree's files, which cuadrilla does not change
+- reports no cost: budgets do not count its turns
+- gets its role prompt and attribution only in the first turn
+- cannot compact: Antigravity CLI compacts on its own, and that is not reported
+- does not report the context size
+- takes no MCP servers added in cuadrilla (`mcp:<name>`)
+- of the loadout nothing applies: the user's Antigravity settings, rules, GEMINI.md and AGENTS.md files, MCP servers, plugins and hooks load as in the user's own sessions
+- has no sandbox unless the user's settings turn one on
+- skips an action its permissions would ask about, and the turn goes on
+- does not tell a shell command that failed from one that succeeded
+
+What else to know:
+
+- **Install.** `brew install --cask antigravity-cli`, or Google's install script
+  ([antigravity.google/docs/cli](https://antigravity.google/docs/cli/)). Version 1.6 or later.
+- **Login.** Run `agy login` once. The check runs `agy login --status`, which tells whether
+  you are signed in without starting a turn. Signing in stores the login in the system's
+  keychain; a turn of a service running without access to it fails with the CLI's words.
+- **Model and effort.** The models are the ones `agy models` lists for your account. Effort is
+  passed as `--effort`; a model that takes fewer levels may refuse one.
+- **Permissions.** A turn runs in the CLI's `accept-edits` mode with its `toolPermission`
+  setting at `always-proceed` for that turn only (`--settings`, never saved): your own
+  `permissions` rules in `~/.gemini/antigravity-cli/settings.json` still win, so an action you
+  deny stays denied. A headless turn skips an action that would ask, says so on its error
+  output and goes on.
+- **Answer schemas** are given to the CLI (`--json-schema`), which enforces them.
+- **Configuration.** Your `~/.gemini` is used as it is and not changed. Every turn sets
+  `AGY_CLI_DISABLE_AUTO_UPDATE`, so the CLI does not update itself while agents run.
+- **No `orch` server.** Antigravity CLI reads MCP servers only from
+  `~/.gemini/config/mcp_config.json` and the worktree's `.agents/mcp_config.json`, and a turn
+  cannot add one any other way. An Antigravity CLI agent therefore works alone: it answers its
+  task, and its answer reaches the lead or chat as every agent's does, but it cannot message
+  another agent or start one.
+- **Conversations** are kept with your own. `cuadrilla attach` opens one with
+  `agy --conversation <id>`. A conversation the CLI no longer has goes on from the chat's
+  summary.
+
+- **Commands and edits in the chat's record.** Antigravity CLI reports a shell command as done
+  without its exit code, so the record leaves the outcome open. It reports an edit without its
+  diff, which cuadrilla makes from the file itself. The names and arguments of its tools were
+  read from its documentation and the published 1.6.3.
+
+### Which Google CLI
+
+Google serves its two coding CLIs to different accounts:
+
+| your Google account | CLI | provider |
+|---|---|---|
+| a personal account: free, Google AI Pro or Google AI Ultra | Antigravity CLI | `agy` |
+| a Gemini Code Assist Standard or Enterprise licence | Gemini CLI | `gemini` |
+| a paid Gemini API key or a Vertex AI project | Gemini CLI | `gemini` |
+
+Antigravity CLI can also use a Gemini API key (its `modelProvider` setting with
+`GEMINI_API_KEY`); with a key, either works. `cuadrilla providers` shows which of the two this
+machine can run.
+
+### Grok Build (`grok`)
+
+Grok Build's coding agent CLI, run as `grok --prompt-file <file> --output-format
+streaming-json`. Cursor became Grok Build at the end of November 2026, and `grok` (2.x) runs
+Cursor's agent harness: it is the successor of [Cursor's own CLI](#cursor-cursor). The turn,
+its flags and its events were read from Grok Build's documentation and from the reference the
+published binary 2.0.25 carries; they have not been tried with a signed-in CLI yet.
+
+| | |
+|---|---|
+| efforts | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` |
+| cost | reported |
+| role prompt | first turn of a conversation |
+| compaction | none: the Compact button and `cuadrilla compact` refuse a Grok Build agent |
+| loadout | none |
+| attribution | the Grok Build line, in the first turn |
+| permissions | `default`: reads, shell commands, edits in the worktree and the `orch` tools are allowed, any other request is refused without asking (`--permission-mode dontAsk`); `always-approve`: every request is approved (`--always-approve`). Neither has a sandbox |
+
+Limits:
+
+- reports a cost only when xAI reports a complete one (an API key's turns): budgets do not count the others
+- gets its role prompt and attribution only in the first turn
+- cannot compact: Grok Build compacts on its own, and that is not reported
+- does not report the context size
+- asks for an answer schema in the prompt without enforcing it
+- takes no MCP servers added in cuadrilla (`mcp:<name>`) yet, as Codex; the `orch` server it does
+- of the loadout nothing applies: the user's Grok settings, rules, AGENTS.md files, MCP servers, plugins and hooks load as in the user's own sessions
+- has no sandbox unless the user's settings turn one on
+- does not run while a team's administrator has headless mode turned off
+
+What else to know:
+
+- **Login.** `grok login` (in a browser, or `grok login --device-auth`), or `XAI_API_KEY` in the
+  environment. There is no command that tells: the check looks whether `auth.json` is in your
+  Grok home (`~/.grok`, or `GROK_HOME`) or the key is set, and reads neither. A login that a
+  team's administrator or an expired sign-in refuses shows only in a turn.
+- **Cost.** A turn's last line carries the cost when xAI reported all of it, which it does for
+  API-key turns today; a signed-in account's turns often have none.
+- **Model and effort.** The models are the ones `grok models` lists; its lines are not
+  documented, so a model the list misses can still be named. The effort is `--effort`; a model
+  takes only the levels its own menu offers.
+- **Configuration.** Each agent has a Grok home of its own (`GROK_HOME`), because Grok Build takes
+  MCP servers from its `config.toml` only. For each turn it holds your `config.toml` with the
+  `orch` server added; everything else in it is a link to your own Grok home, so your login,
+  settings and sessions are used as they are. Your files are not changed. Whether Grok Build
+  keeps the linked `auth.json` a link when it renews a sign-in has not been seen yet.
+  `--trust` trusts the agent's worktree, so the project's Grok settings and AGENTS.md files load.
+- **Permissions.** In the `default` mode the turn runs in Grok Build's `dontAsk` mode with
+  `--allow` rules for reads (`Read`, `Grep`), shell commands (`Bash`), edits in the worktree and
+  the shared git folder (`Edit(…/**)`, `Write(…/**)`) and the agent's `orch` tools
+  (`MCPTool(orch__…)`). Your own deny rules still apply.
+- **Commands and edits in the chat's record.** The exit code of a shell command is read from the
+  call's output; without one, as for a command left running, the record leaves the outcome open.
+  cuadrilla takes from an edit only the path of its file (for a patch, the files the call
+  reports), and makes the diff from the files themselves.
+- **Headless mode turned off.** A team's administrator can turn off headless runs; a turn then
+  fails with that reason before the prompt is sent.
+- **Sessions** are kept with your own (`~/.grok/sessions`). A new conversation gets its session
+  id up front (`--session-id`), so a turn that failed can still be resumed. `cuadrilla attach`
+  opens one with `grok --resume <id>`.
+- **The prompt** is in a private file (`--prompt-file`, with `--verbatim`), removed with the
+  turn: it is not in the process list, and it has no size limit.
+
 More on these: [agents.md](agents.md#context-and-compaction),
 [architecture.md](architecture.md#platform-support-and-limitations).
-`openfleet providers --json` lists the same limits for each provider.
+`cuadrilla providers --json` lists the same limits for each provider.
+
+### Checklists
+
+An agent's checklist is the task list, todos or plan its own program keeps
+([the API](usage.md#dashboard)):
+
+| provider | the checklist comes from |
+|---|---|
+| Claude Code | its task tools (`TaskCreate`, `TaskUpdate`), or `TodoWrite` |
+| Codex | its plan. Codex does not report which step it is on: the first one that is not completed is shown as in progress while the turn runs |
+| OpenCode | `todowrite`, which 2.3.2 has behind its `todo` flag |
+| Cursor | its todos |
+| Gemini CLI | `write_todos`, which 0.74.1 offers to Gemini 2 models only |
+| Grok Build | its plan |
+| Antigravity CLI | none is reported |
+
+An agent that keeps no list, by its program or by its own choice, is shown its lead's plan
+instead: the entries under the plan's `## Team`. Claude Code offers its task tools to current
+models only when asked to, so cuadrilla adds `TaskCreate`, `TaskUpdate` and `TaskList` to the
+`tools` of every agent (not to `none`). The formats of Claude Code's tools were read from
+2.1.330 and those of the other programs from their published packages or source; no signed-in
+run was tried.
 
 ## Availability
 
-`openfleet providers` checks every provider now and prints one line each. `*` marks the
+`cuadrilla providers` checks every provider now and prints one line each. `*` marks the
 default: the first available one, which a new project gets. For example:
 
 ```
@@ -167,35 +483,46 @@ default: the first available one, which a new project gets. For example:
 * claude  available      2.4.1       chrome        found on PATH; login not checked
   codex   not_installed  -           -             `codex` was not found on PATH or in the usual install locations
 
-A background service or launcher keeps the PATH of its install: after installing a CLI, run `openfleet service install` or `openfleet app install` again.
+A background service or launcher keeps the PATH of its install: after installing a CLI, run `cuadrilla service install` or `cuadrilla app install` again.
 ```
 
 The line below the table appears only when a provider is `not_installed`, and not with
 `--json`. `CAPABILITIES` lists the [capabilities](capabilities.md) the provider supports (`-`:
 none); an agent on a provider that does not support one skips it.
 
-`openfleet providers --json` adds each provider's label, description, efforts, features,
-limits and models, and `capabilities`, the names of the capabilities it supports. The dashboard shows the same in every provider choice: one that is not
+`cuadrilla providers --json` adds each provider's label, description, efforts, features,
+limits and models (each with its `vendor`, such as `deepseek`; `null` when the CLI does not
+say), and `capabilities`, the names of the capabilities it supports. The dashboard shows the same in every provider choice: one that is not
 available is disabled, with the reason as its tooltip, and when the provider that would apply
-is not available a hint says so, with a **Check again** button that checks once more. The JSON API: `GET /api/providers` (`?refresh=1` checks again).
+is not available a hint says so, with a **Check again** button that checks once more. The JSON API: `GET /api/providers` (`?refresh=1` checks again), and `GET /api/models` for the models of every provider that can be
+chosen as one list ([usage.md](usage.md)).
 
 | status | meaning | can be chosen |
 |---|---|---|
 | `available` | the CLI was found and answered `--version` | yes |
-| `not_installed` | the CLI was not found, its `#!` interpreter (such as `node`) is missing, it could not be started, or its version is older than the provider's `min_version` (opencode: 2.2.3) | no |
-| `not_logged_in` | the provider's own login check failed; only opencode has one, and only a failing `opencode auth list` counts | no |
-| `unknown` | the CLI was found but `--version` failed or did not answer within 5 seconds, the provider names no CLI, opencode's `opencode auth list` lists no login, or the check has not run yet | yes |
+| `not_installed` | the CLI was not found, its `#!` interpreter (such as `node`) is missing, it could not be started, or its version is older than the provider's `min_version` (opencode: 2.2.3, Cursor: 2026.1, Gemini CLI: 0.74, Grok Build: 2.0) | no |
+| `not_logged_in` | the provider's own login check failed; opencode has one, where only a failing `opencode auth list` counts, and Cursor, where `cursor-agent status` shows no login and no key is set, and Gemini CLI, where neither its settings nor the environment name a login, and Grok Build, where neither its `auth.json` nor `XAI_API_KEY` is there | no |
+| `unknown` | the CLI was found but `--version` failed or did not answer within 5 seconds, the provider names no CLI, opencode's `opencode auth list` lists no login, Cursor has a key but no login or had its headless mode turned off, Gemini CLI is set to sign in with Google, or the check has not run yet | yes |
 
 `unknown` can be chosen: the check could not tell, and the turn shows whether the CLI works.
 
 The check runs only `<cli> --version`, with a 5-second timeout; for opencode also
 `opencode auth list --standalone --format json`, which lists the connected providers by name
-and never a secret. It makes no network request, runs no agent turn and reads no credentials.
+and never a secret, and for Cursor `cursor-agent status --format json`. It runs no agent turn
+and reads no credentials, and it makes no network request but for Cursor's: when logged in,
+`cursor-agent status` asks Cursor for the account's name, which cuadrilla does not keep. Gemini
+CLI has no command for it: the check reads which login its `settings.json` names and which of its
+variables are set. Grok Build has none either: the check looks whether its `auth.json` is
+there or `XAI_API_KEY` is set, and reads neither.
 With `--json` (and in the dashboard) an available CLI is also asked for its models: Claude Code
 reads them without a model request, Codex with `codex debug models`, opencode with
 `opencode models` (without fetching its catalogue, and outside any project): the models of
-the providers it has credentials for, plus its free ones. Each process keeps the result for 5 minutes, and `openfleet providers`
-always checks again. Each process checks with its own `PATH`: what `openfleet providers` finds
+the providers it has credentials for, plus its free ones; Cursor with `cursor-agent models`,
+which asks Cursor's service; Gemini CLI with `gemini models`, which may refresh its login; Grok Build with `grok
+models`, which asks xAI's service. Each process keeps the availability for 5 minutes, and `cuadrilla providers`
+always checks again. It keeps a complete model list until it is asked to check again
+(**Check again**, `?refresh=1`) or ends; an empty or stand-in list is asked for again after
+10 minutes. Each process checks with its own `PATH`: what `cuadrilla providers` finds
 in a terminal can differ from what the background service sees, and the dashboard shows the
 service's view.
 
@@ -213,32 +540,32 @@ First on `PATH`, then in these directories, in this order, where they exist:
 ```
 
 The reason says which: `found on PATH`, or `found in ~/.npm-global/bin, not on PATH`. Every
-CLI openfleet starts (turns, `openfleet attach`, `openfleet chat`, the model lists) gets these
+CLI cuadrilla starts (turns, `cuadrilla attach`, `cuadrilla chat`, the model lists) gets these
 directories appended to its `PATH`, so that a `#!/usr/bin/env node` script finds `node` next to
 it.
 
 A background service or launcher keeps the `PATH` of the shell it was installed from
 ([desktop.md](desktop.md#background-service)). A CLI installed in one of the directories above
-is found anyway. After installing a CLI anywhere else, run `openfleet service install` or
-`openfleet app install` again, then check with `openfleet providers`.
+is found anyway. After installing a CLI anywhere else, run `cuadrilla service install` or
+`cuadrilla app install` again, then check with `cuadrilla providers`.
 
-A turn whose CLI is missing fails with that reason, and `openfleet attach` and `openfleet chat`
+A turn whose CLI is missing fails with that reason, and `cuadrilla attach` and `cuadrilla chat`
 refuse with it; these errors, like the refusal of a provider that is not available, end with
-"`openfleet providers` says more".
+"`cuadrilla providers` says more".
 
 ### When no provider is available
 
 An error that says no provider is available, or that a provider is not, gives each one's
 status and reason. What to do:
 
-1. Install a CLI (Claude Code, Codex or OpenCode, as its own documentation describes) and log
+1. Install a CLI (Claude Code, Codex, OpenCode, Cursor, Gemini CLI or Grok Build, as its own documentation describes) and log
    in with it in a terminal.
-2. Run `openfleet providers`. It should show the CLI as `available`. If it shows
+2. Run `cuadrilla providers`. It should show the CLI as `available`. If it shows
    `not_installed`, put the CLI's directory on `PATH` or install it into one of the
    [usual directories](#where-the-cli-is-looked-for); a `#!` interpreter it names (such as
    `node`) must be found too.
 3. If the dashboard runs as a background service or from the launcher, run
-   `openfleet service install` or `openfleet app install` again, so that it picks up the new
+   `cuadrilla service install` or `cuadrilla app install` again, so that it picks up the new
    `PATH`. Then use the dashboard's **Check again** button, or wait up to 5 minutes for the
    next check.
 
@@ -256,27 +583,27 @@ CLI itself, in a terminal.
 
 For a new agent, the first that applies:
 
-1. **Explicit**: `openfleet spawn --provider`, `openfleet ask --provider` (a new lead), the
+1. **Explicit**: `cuadrilla spawn --provider`, `cuadrilla ask --provider` (a new lead), the
    `provider` of the MCP tools, or the dashboard's choice. It must be available, or the request
    is refused with the reason and the available alternatives:
-   ``codex is not available: not installed (…). Available: claude. `openfleet providers` says more``.
+   ``codex is not available: not installed (…). Available: claude. `cuadrilla providers` says more``.
 2. **The role's** `provider` (role frontmatter, [configuration.md](configuration.md#roles)).
 3. **The project's default** ([below](#a-projects-default-provider)).
 
 When the provider from 2 or 3 is not available, the agent runs on the first available one in
 registry order. So does the Maestro when nothing names its provider and `claude` is not
 available (the note then calls `claude` "the first supported provider"). Such a fallback is
-reported in the reply: a `note: …` line on the command line (`openfleet spawn`, `openfleet ask`,
-`openfleet model`, `openfleet board dispatch`) and a `note` in the MCP and JSON replies. The
+reported in the reply: a `note: …` line on the command line (`cuadrilla spawn`, `cuadrilla ask`,
+`cuadrilla model`, `cuadrilla board dispatch`) and a `note` in the MCP and JSON replies. The
 dashboard shows it as a message after a message to an agent (which may create a lead or the
 Maestro), after adding a project and after starting an agent. When the dashboard creates the
 Maestro by setting its model or effort, or a lead by a dispatch from its board, it shows no
 message.
 
 The agent's log has the note when the process that created the agent also sends its first
-message, as for `openfleet spawn`, `openfleet ask`, the MCP tools, board dispatch and any
+message, as for `cuadrilla spawn`, `cuadrilla ask`, the MCP tools, board dispatch and any
 message from the dashboard. A Maestro created by a setting in one process
-(`openfleet model orchestrator --effort high`) whose first message comes from another (the
+(`cuadrilla model orchestrator --effort high`) whose first message comes from another (the
 dashboard) has no such log entry: only that command's `note: …` line reported the fallback.
 
 When no provider is available, the agent is not created, and the error lists each provider's
@@ -284,13 +611,13 @@ reason ([below](#when-no-provider-is-available)).
 
 **The orchestrator (Maestro)** is created by its first message, or by setting its model,
 effort or provider. Its provider is the one chosen before that
-(`openfleet model orchestrator --provider codex`, or the dashboard's setup panel), else the
+(`cuadrilla model orchestrator --provider codex`, or the dashboard's setup panel), else the
 `provider` of the `orchestrator` role (an override in `~/.orchestrator/roles/orchestrator.md`),
 else the first available one. With none available it is created anyway, and its first turn
 fails with the reason. After that it keeps its provider until it is
 [moved](#moving-an-agent-to-another-provider).
 
-**A project lead** is created by its first message too, on `openfleet ask --provider` or
+**A project lead** is created by its first message too, on `cuadrilla ask --provider` or
 `ask_project_lead`'s `provider`, else as any agent (2 and 3); the dashboard's lead
 conversation and board dispatch name none. An existing lead keeps its provider until it is
 moved; a request that names another one gets a note that says so.
@@ -300,12 +627,12 @@ every agent when the role names no provider): a Claude model name means nothing 
 
 ## A project's default provider
 
-`openfleet project add --provider` sets it; without it the project gets the first available
+`cuadrilla project add --provider` sets it; without it the project gets the first available
 provider, and the output names it (`provider: claude`). An explicit `--provider` must be
 available. When none is, the project is still registered, on `claude`, with a note.
 
 ```sh
-openfleet project provider my-app codex
+cuadrilla project provider my-app codex
 # my-app: new agents run on codex
 # note: 2 existing agent(s) keep their provider (lead-1c2d, fix-login-3f2a); new agents run on codex
 ```
@@ -320,14 +647,14 @@ first available provider, with a note, until it is back.
 ## Moving an agent to another provider
 
 ```sh
-openfleet model fix-login-3f2a --provider codex
-openfleet model orchestrator --provider codex --yes
+cuadrilla model fix-login-3f2a --provider codex
+cuadrilla model orchestrator --provider codex --yes
 ```
 
 In the dashboard: the `provider` select next to the agent's model and effort drop-downs, the
 Maestro's included.
 
-A conversation does not move from one CLI to another, but openfleet remembers an agent's last
+A conversation does not move from one CLI to another, but cuadrilla remembers an agent's last
 conversation on each provider. The first move to a provider starts a new conversation there,
 which knows nothing of the agent's conversations elsewhere: give it what it needs in the next
 message. The conversation on the provider it left is kept, and moving back continues it; a
@@ -341,19 +668,35 @@ the same way. Nothing is carried over from one provider's conversation to anothe
 - **Logged:** the agent's log notes the move, and whether the next message continues the
   earlier conversation on the new provider or starts a new one.
 
-If the CLI can no longer resume a remembered conversation (its session files were deleted or
-belong to another machine), the agent's next turn fails with the CLI's error. There is no way
-yet to forget such a conversation: keep the agent on the other provider, or start a new agent.
-
 It is refused while the agent has a running or queued turn (stop it or wait), and when the new
 provider is not available. Moving to the same provider changes nothing. An agent with a
 conversation is moved only after a confirmation, which says whether the next message
-continues an earlier conversation on the new provider or starts a new one: `openfleet model`
+continues an earlier conversation on the new provider or starts a new one: `cuadrilla model`
 asks (refusing exits with code 1, `--yes` skips the question), the dashboard asks, and the
 JSON API answers `{"confirm": "…"}` until the request is repeated with `"confirm": true`. The Maestro before
 its first message has no conversation: choosing its provider creates it on that one.
 
 There is no MCP tool to move an agent.
+
+### When a conversation's session is gone
+
+The CLIs keep their session files themselves, and not for ever: Claude Code deletes them after
+30 days by default. cuadrilla keeps its own record of every chat. When the CLI no longer has
+the session of an agent, the agent's next turn starts a new one from a summary of that record
+(the first message and the latest turns, about 6,000 tokens at most; no model is asked for it),
+and a line in the chat says so. The agent's log and record go on as before.
+
+- **Claude Code** answers that it has no such session; the turn then runs again in a new one.
+- **Codex**, **Cursor** and **Grok Build**: cuadrilla looks for the session's file before the turn, and for Codex
+  reads the CLI's error too.
+- **Gemini CLI**, which also deletes sessions after 30 days by default, stops with an error; the
+  turn then runs again in a new one.
+- **OpenCode** starts a missing session anew, empty and without a word, so cuadrilla looks for it
+  in OpenCode's database before the turn.
+
+Where cuadrilla cannot tell (the files are not where it looks), it resumes as usual, and the
+CLI decides what happens. A compaction of a conversation that is gone fails with the CLI's
+error; the next message goes on from the summary.
 
 ## Other providers
 
@@ -368,16 +711,23 @@ protocol in `src/agentd/providers/base.py`. Its self-description is optional:
 | `executable` | the CLI's command name, for the availability check | not checked: `unknown`, which can be chosen |
 | `version_args` | what the check runs | `--version` |
 | `login_args` | a command that exits non-zero when not logged in; offline, never prompting | the login is not checked |
-| `logged_in` | reads the output of `login_args`: `True` logged in, `False` not, a text: none listed but a login it does not list may work (`unknown`, the text its reason), `None` cannot tell | the exit code alone decides |
+| `logged_in` | reads the output of `login_args`: `True` logged in, `False` not, a text: none listed but a login it does not list may work (`unknown`, the text its reason), `None` cannot tell. Without `login_args` it gets an empty text and reads the CLI's settings itself | the exit code alone decides |
+| `failure` | why a turn that ended without a result failed, read from the CLI's stderr | the end of the stderr |
 | `reports_cost` | whether its turns report a cost | not said |
 | `role_prompt` | `every_turn` or `first_turn` | not said |
 | `limits` | what it does not support, one phrase each | none listed |
+| `model_vendor` | who its models come from, for those that `models()` lists without a vendor of their own | not said |
 | `min_version` | the oldest CLI version it supports, such as `(2, 2, 3)`; an older one is `not_installed` | any version |
 | `reports_context` | whether it reports the context size | not said |
 | `cache_effect` | what a model or effort switch does to the prompt cache: `{"model": …, "effort": …}`, each `restarts`, `may restart` or `keeps` | `may restart` |
 | `config_env` | the variables that point its CLI at its configuration, carried into the background service | none |
-| `carries_mcp_servers` | whether its turns get the [MCP servers](mcp.md) added in openfleet | no |
-| `credit` | its agents' attribution section: `link`, the CLI credited after openfleet in a pull request description, and `trailer_rule`, how a commit's trailer names openfleet (`providers/kit.py`, `Credit`) | no attribution section |
+| `carries_mcp_servers` | whether its turns get the [MCP servers](mcp.md) added in cuadrilla | no |
+| `credit` | its agents' attribution section: `link`, the CLI credited after cuadrilla in a pull request description, and `trailer_rule`, how a commit's trailer names cuadrilla (`providers/kit.py`, `Credit`) | no attribution section |
+
+A session that no longer exists ([above](#when-a-conversations-session-is-gone)) is told by
+`session_gone(agent)`, before a turn, or `lost_session(error)`, from a failed one. A provider with
+`resumes = False` cannot continue a session at all: every turn after an agent's first starts from
+the summary.
 
 Compaction (`compact_prompt`) and the context size (`context_after`) are optional too: a
 provider without `compact_prompt` cannot compact.

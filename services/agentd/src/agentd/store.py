@@ -83,7 +83,10 @@ CREATE TABLE IF NOT EXISTS agents (
     workflow TEXT,
     -- The task's estimate in USD, on the agent at the root of a task (core/ledger.py); NULL:
     -- none (and in rows of older code).
-    estimate_usd REAL
+    estimate_usd REAL,
+    -- A chat's title, on its lead (core/chats.py); NULL: not started as a chat, nor renamed
+    -- (and in rows of older code).
+    title TEXT
 );
 CREATE TABLE IF NOT EXISTS settings (
     scope TEXT PRIMARY KEY,  -- '' is global, otherwise a project name
@@ -128,7 +131,7 @@ CREATE TABLE IF NOT EXISTS run_usage (
     created_at TEXT NOT NULL,
     session_id TEXT
 );
--- Which run results wait_for_agents already returned to which caller ('' is `openfleet chat`),
+-- Which run results wait_for_agents already returned to which caller ('' is `cuadrilla chat`),
 -- so a later wait does not repeat them. Its own table for the same reasons as run_usage.
 CREATE TABLE IF NOT EXISTS deliveries (
     caller TEXT NOT NULL,
@@ -151,7 +154,8 @@ CREATE TABLE IF NOT EXISTS deliveries (
 -- stopping: 1 once a stop signalled the run's runner (launcher.stop_runs), so that whoever
 -- finds the runner dead treats the run as stopped, not as crashed (older code ignores it);
 -- ending: 1 once a lead's runner has its answer and is ending the turn, so that a stop waits
--- for it to store the answer (launcher.stop_runs; older code ignores it).
+-- for it to store the answer (launcher.stop_runs; older code ignores it);
+-- typed: 1 for a message the owner typed in the app or the dashboard (corrections.py).
 CREATE TABLE IF NOT EXISTS run_meta (
     run_id INTEGER PRIMARY KEY,
     agent_id TEXT NOT NULL,
@@ -166,7 +170,8 @@ CREATE TABLE IF NOT EXISTS run_meta (
     stopping INTEGER NOT NULL DEFAULT 0,
     capabilities TEXT,
     memory TEXT,
-    ending INTEGER NOT NULL DEFAULT 0
+    ending INTEGER NOT NULL DEFAULT 0,
+    typed INTEGER NOT NULL DEFAULT 0
 );
 -- Archived agents: hidden from the default listings, everything else kept. Its own table
 -- for the same reasons as run_usage. A row whose restored_at is set is no longer archived
@@ -391,6 +396,165 @@ CREATE TABLE IF NOT EXISTS agent_pauses (
     paused_at TEXT NOT NULL,
     by TEXT NOT NULL
 );
+-- The full record of every chat (record.py), in one shape for every provider and kept until
+-- the chat is deleted; a table of its own, unknown to older code (whose turns are not in it).
+-- chat_id: the agent at the top of the task's tree when the row was written; agent_id: whose
+-- conversation it is (a team message: its sender's); kind: 'message' | 'reply' | 'tool' |
+-- 'command' | 'test' | 'edit' | 'team' | 'notification' | 'error' | 'note'; author: 'user', 'system' or an agent id;
+-- recipient, message_id: of a team message (messages.id); text: what was said, or a tool's
+-- input; tool, call_id, ok (NULL: not known), output: of a tool use or a test run.
+CREATE TABLE IF NOT EXISTS chat_record (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project TEXT,
+    chat_id TEXT NOT NULL,
+    agent_id TEXT NOT NULL,
+    run_id INTEGER,
+    ts TEXT NOT NULL,
+    provider TEXT,
+    kind TEXT NOT NULL,
+    author TEXT NOT NULL,
+    recipient TEXT,
+    message_id INTEGER,
+    text TEXT NOT NULL,
+    tool TEXT,
+    call_id TEXT,
+    ok INTEGER,
+    output TEXT
+);
+CREATE INDEX IF NOT EXISTS chat_record_chat ON chat_record(chat_id, id);
+CREATE INDEX IF NOT EXISTS chat_record_run ON chat_record(run_id);
+CREATE INDEX IF NOT EXISTS chat_record_agent ON chat_record(agent_id, id);
+CREATE INDEX IF NOT EXISTS chat_record_message ON chat_record(message_id);
+-- What the owner (or the idle rule) set on a chat (chat_state.py); the rest of its state is
+-- read from its turns and decisions. chat_id: its lead; mark: 'done' | 'working' (back to
+-- working) | NULL; how: 'manual' | 'auto'; snoozed_until: hidden from the list until then. A
+-- message from outside the chat deletes the row (Store.wake_chat). A table of its own, unknown
+-- to older code.
+CREATE TABLE IF NOT EXISTS chat_states (
+    chat_id TEXT PRIMARY KEY,
+    mark TEXT,
+    marked_at TEXT,
+    how TEXT,
+    snoozed_until TEXT
+);
+-- Each agent's checklist as its CLI last reported it (checklists.py): steps: JSON list of
+-- {"key", "text", "state"}, state 'pending' | 'in_progress' | 'done', key the CLI's own id of
+-- the step (null: it has none); run_id, session_id: the turn that reported it and that turn's
+-- session. A table of its own, unknown to older code.
+CREATE TABLE IF NOT EXISTS checklists (
+    agent_id TEXT PRIMARY KEY,
+    run_id INTEGER,
+    session_id TEXT,
+    updated_at TEXT NOT NULL,
+    steps TEXT NOT NULL
+);
+-- The first port of each chat's range (chat_ports.py), until the chat is archived or deleted.
+CREATE TABLE IF NOT EXISTS chat_ports (
+    chat_id TEXT PRIMARY KEY,
+    first INTEGER NOT NULL UNIQUE
+);
+-- The servers that run for each chat, as the service last saw them (chat_ports.sync).
+-- started_by: an agent's id | 'user' | NULL (not known); name: the program's.
+CREATE TABLE IF NOT EXISTS chat_servers (
+    chat_id TEXT NOT NULL,
+    port INTEGER NOT NULL,
+    pid INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    started_by TEXT,
+    since TEXT NOT NULL,
+    PRIMARY KEY (chat_id, port)
+);
+-- The owner's corrections of agents (corrections.py), until their chat is deleted. words: the
+-- owner's; rule: what they state; terms: JSON [[1 | -1, word]], compared to find the same
+-- correction again; entry_id, action_id: the message and the agent's action it answered, in
+-- chat_record; suggested_at: when a memory was suggested for it (NULL: not yet).
+CREATE TABLE IF NOT EXISTS corrections (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project TEXT NOT NULL,
+    chat_id TEXT NOT NULL,
+    agent_id TEXT NOT NULL,
+    entry_id INTEGER NOT NULL,
+    ts TEXT NOT NULL,
+    words TEXT NOT NULL,
+    rule TEXT NOT NULL,
+    terms TEXT NOT NULL,
+    action_id INTEGER NOT NULL,
+    action TEXT NOT NULL,
+    suggested_at TEXT
+);
+CREATE INDEX IF NOT EXISTS corrections_project ON corrections(project);
+-- A chat's runs of a workflow with steps (step_runs.py), until the chat is deleted. workflow:
+-- the workflow's name; definition: its data as the file said when the run started (JSON; a run
+-- keeps it); task: the owner's first message; provider, model, effort: the chat's when it
+-- started, for the steps that name none; status: 'running' | 'done' | 'stopped'.
+CREATE TABLE IF NOT EXISTS workflow_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    chat_id TEXT NOT NULL,
+    workflow TEXT NOT NULL,
+    definition TEXT NOT NULL,
+    task TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    model TEXT,
+    effort TEXT,
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    ended_at TEXT
+);
+CREATE INDEX IF NOT EXISTS workflow_runs_chat ON workflow_runs(chat_id, id);
+-- Each step a workflow run started, written before it starts and when it ends. step: its id;
+-- position: its place in the steps; status: 'running' | 'waiting' (on the owner, `decision`)
+-- | 'done' | 'stopped'; since_run: the last run id when it started (its turns come after);
+-- start_run: the run that started it (NULL: not queued yet, or the owner's message started it);
+-- result: the one it gave (step_result); retried, nudged: 1 once its failed turn was retried,
+-- once it was asked again for its result or output; why: what it waits on.
+CREATE TABLE IF NOT EXISTS step_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    workflow_run INTEGER NOT NULL,
+    step TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    started_at TEXT NOT NULL,
+    ended_at TEXT,
+    since_run INTEGER NOT NULL,
+    start_run INTEGER,
+    result TEXT,
+    retried INTEGER NOT NULL DEFAULT 0,
+    nudged INTEGER NOT NULL DEFAULT 0,
+    decision INTEGER,
+    why TEXT
+);
+CREATE INDEX IF NOT EXISTS step_runs_run ON step_runs(workflow_run, id);
+-- The turns the step runner queued itself (a step's start after the first, a retry, a nudge):
+-- the chat shows them as cuadrilla's, not as the owner's (record.py).
+CREATE TABLE IF NOT EXISTS step_turns (
+    run_id INTEGER PRIMARY KEY,
+    step_run INTEGER NOT NULL
+);
+-- Overnight mode (overnight.py): each time it was on. until: when it turns itself off;
+-- ended_at: when it went off (NULL: on, until `until`); summary: the morning summary (JSON),
+-- written once as it went off; seen_at: when the owner put that summary away. A table of its
+-- own, unknown to older code.
+CREATE TABLE IF NOT EXISTS overnight (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    started_at TEXT NOT NULL,
+    until TEXT NOT NULL,
+    ended_at TEXT,
+    summary TEXT,
+    seen_at TEXT
+);
+-- A new chat on Auto, whose lead picks its workflow on its first turn (workflow_picks.py,
+-- core/auto_pick.py). workflow, why: the lead's pick (NULL until it picks); status: 'picking'
+-- | 'starting' (since claimed_at: one process begins its run) | 'started' (its run has begun,
+-- or could not).
+CREATE TABLE IF NOT EXISTS workflow_picks (
+    chat_id TEXT PRIMARY KEY,
+    workflow TEXT,
+    why TEXT,
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    picked_at TEXT,
+    claimed_at TEXT
+);
 """
 
 ANYONE = object()  # withdraw_queued/replace_queued: whoever queued the run
@@ -410,12 +574,16 @@ RUN_META_ADDED = (
     # "title"}], written when it starts (runner.memory_section); NULL: not recorded.
     ("memory", "TEXT"),
     ("ending", "INTEGER NOT NULL DEFAULT 0"),
+    # 1: a message the owner typed in the app or the dashboard. 0: anything else without a
+    # sender too (the command line and `cuadrilla chat`, which agents use; a decision's answer).
+    ("typed", "INTEGER NOT NULL DEFAULT 0"),
 )
 # agents columns added after its first version, in the order of SCHEMA's CREATE TABLE (a
 # rebuild copies the rows with SELECT *): effort, provider_sessions (Store.move_provider),
 # capabilities (Store.set_agent_capabilities), owned_paths and skills (set at creation),
-# plan_state (Store.set_plan_state), workflow (set at creation, on a task lead) and
-# estimate_usd (Store.set_estimate, on a task's root).
+# plan_state (Store.set_plan_state), workflow (set at creation, on a task lead),
+# estimate_usd (Store.set_estimate, on a task's root) and title (Store.set_title, on a
+# chat's lead).
 AGENTS_ADDED = (
     ("effort", "TEXT"),
     ("provider_sessions", "TEXT"),
@@ -425,6 +593,7 @@ AGENTS_ADDED = (
     ("plan_state", "TEXT"),
     ("workflow", "TEXT"),
     ("estimate_usd", "REAL"),
+    ("title", "TEXT"),
 )
 # decisions columns added after its first version (decisions.py, plans.py). A question card
 # (several questions in one decision) keeps all of them in `questions` and their answers in
@@ -432,6 +601,7 @@ AGENTS_ADDED = (
 # older code shows it. NULL in both for a decision of one question. `for_message`: the team
 # message (messages.id) a lead forwarded to the owner; its sender gets the answer too.
 # `candidate`: a decision of kind 'memory', the memory entry proposed (JSON; core/memories.py).
+# `answered_by`: 'overnight' for an answer overnight mode gave (overnight.py); NULL: the owner.
 DECISIONS_ADDED = (
     ("kind", "TEXT"),
     ("plan_path", "TEXT"),
@@ -439,6 +609,7 @@ DECISIONS_ADDED = (
     ("answers", "TEXT"),
     ("for_message", "INTEGER"),
     ("candidate", "TEXT"),
+    ("answered_by", "TEXT"),
 )
 # notices columns added after its first version (desktop.py). route: whom the notice is left
 # to ('window', 'helper', 'page', 'banner', 'waiting'; 'osascript' or 'linux' when shown at
@@ -446,6 +617,37 @@ DECISIONS_ADDED = (
 # recorded by older code, anyone may take it); claimed_by: '<role>:<pid>' of the
 # claimer (NULL: older code). Older code inserts and claims with named columns, unaffected.
 NOTICES_ADDED = (("route", "TEXT"), ("claimed_by", "TEXT"))
+# chat_record columns added after its first version. exit_code, duration_ms: of a tool use, when
+# known. edits: the files an 'edit' wrote, JSON [{"path", "change", "old_path", "added",
+# "removed", "diff", "truncated"}]. batch: the id of the first of the consecutive commands an
+# entry belongs to, its own for the first (NULL: no command, or written by older code).
+CHAT_RECORD_ADDED = (
+    ("exit_code", "INTEGER"),
+    ("duration_ms", "INTEGER"),
+    ("edits", "TEXT"),
+    ("batch", "INTEGER"),
+)
+# step_runs columns added after its first version (step_runs.py). agent_id: the agent that runs a
+# parallel step, and for a parallel block the one whose worktree its steps joined in; block: the
+# row of the parallel block a step runs in (NULL: a step of the workflow itself); back_from: the
+# position of the loop or the gate that sent the run back to this row; session: its lead's when it
+# ended, `<provider>:<id>`; outcome: what its loop, its gate or its block's `until` came to (NULL:
+# not judged yet); note: why, or the owner's comment; check_pid: the process that judges or joins;
+# tree: a read-only step's worktrees as they were when it started, JSON (core/read_only.py).
+STEP_RUNS_ADDED = (
+    ("agent_id", "TEXT"),
+    ("block", "INTEGER"),
+    ("back_from", "INTEGER"),
+    ("session", "TEXT"),
+    ("outcome", "TEXT"),
+    ("note", "TEXT"),
+    ("check_pid", "INTEGER"),
+    ("tree", "TEXT"),
+)
+# workflow_runs columns added after its first version (step_runs.py). trial: 1 for a run the
+# workflow editor started to try the workflow on an issue, which stops before its end merges or
+# opens a pull request (core/step_end.py); NULL: an ordinary run.
+WORKFLOW_RUNS_ADDED = (("trial", "INTEGER"),)
 # run_usage columns added after its first version.
 RUN_USAGE_ADDED = (
     ("session_id", "TEXT"),
@@ -499,6 +701,8 @@ def known_schema() -> dict[str, set[str]]:
         conn.executescript(SCHEMA)
         added = (("run_meta", RUN_META_ADDED), ("run_usage", RUN_USAGE_ADDED))
         added += (("notices", NOTICES_ADDED), ("agents", AGENTS_ADDED))
+        added += (("chat_record", CHAT_RECORD_ADDED), ("step_runs", STEP_RUNS_ADDED))
+        added += (("workflow_runs", WORKFLOW_RUNS_ADDED),)
         for table, columns in (*added, ("decisions", DECISIONS_ADDED)):
             present = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
             for name, ddl in columns:
@@ -642,6 +846,7 @@ class RunMeta:
     capabilities: str | None = None  # JSON: what the turn had (runner.note_capabilities)
     memory: str | None = None  # JSON: the memory entries it was given (runner.memory_section)
     ending: int = 0  # 1: a lead's runner has its answer and is ending the turn
+    typed: int = 0  # the owner typed it in the app or the dashboard
     known: bool = True  # False: queued by code from before run metadata
 
     @classmethod
@@ -658,6 +863,20 @@ def _sessions(stored: str | None) -> dict[str, str]:
     if not isinstance(found, dict):
         return {}
     return {k: v for k, v in found.items() if isinstance(k, str) and isinstance(v, str) and v}
+
+
+def chat_of(conn: sqlite3.Connection, agent_id: str) -> sqlite3.Row | None:
+    """The agent's `project` and `provider`, and its `chat`: the agent at the top of its tree
+    within the project (core/chats.py). None: there is no such agent."""
+    return conn.execute(
+        "WITH RECURSIVE up(id, parent_id, project, depth) AS ("
+        " SELECT id, parent_id, project, 0 FROM agents WHERE id = ?"
+        " UNION SELECT a.id, a.parent_id, a.project, up.depth + 1 FROM agents a"
+        " JOIN up ON a.id = up.parent_id AND a.project IS up.project WHERE up.depth < 100)"
+        " SELECT a.project, a.provider, (SELECT id FROM up ORDER BY depth DESC LIMIT 1) AS chat"
+        " FROM agents a WHERE a.id = ?",
+        (agent_id, agent_id),
+    ).fetchone()
 
 
 def subtree_sql(column: str = "?") -> str:
@@ -687,6 +906,9 @@ class Store:
                 ("run_usage", RUN_USAGE_ADDED),
                 ("notices", NOTICES_ADDED),
                 ("decisions", DECISIONS_ADDED),
+                ("chat_record", CHAT_RECORD_ADDED),
+                ("step_runs", STEP_RUNS_ADDED),
+                ("workflow_runs", WORKFLOW_RUNS_ADDED),
             ):
                 present = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
                 for name, ddl in added:
@@ -700,6 +922,7 @@ class Store:
         self._complete_run_meta()
         with self._conn() as conn:
             conn.execute("CREATE INDEX IF NOT EXISTS run_meta_unchecked ON run_meta(checked)")
+            conn.execute("CREATE INDEX IF NOT EXISTS chat_record_batch ON chat_record(batch)")
         if any(column["name"] == "project" and column["notnull"] for column in columns):
             self._make_agent_project_nullable()
 
@@ -891,6 +1114,26 @@ class Store:
                 "UPDATE projects SET default_provider = ? WHERE name = ?", (provider, name)
             )
 
+    def set_git(self, name: str, base_branch: str, branches: dict[str, str]) -> bool:
+        """The project's folder has Git now: its base branch, and the branch of each agent that
+        had a copy. False, with nothing changed, while a turn is queued or running in it, or
+        when other agents have copies by now."""
+        with self.transaction() as conn:
+            busy = conn.execute(
+                "SELECT 1 FROM runs r JOIN agents a ON a.id = r.agent_id"
+                " WHERE a.project = ? AND r.status IN (?, ?) LIMIT 1",
+                (name, RunStatus.WAITING.value, RunStatus.RUNNING.value),
+            ).fetchone()
+            rows = conn.execute("SELECT id FROM agents WHERE project = ? AND branch = ''", (name,))
+            if busy or {row["id"] for row in rows} != branches.keys():
+                return False
+            conn.execute("UPDATE projects SET base_branch = ? WHERE name = ?", (base_branch, name))
+            conn.executemany(
+                "UPDATE agents SET branch = ?, base_ref = ? WHERE id = ?",
+                [(branch, base_branch, agent_id) for agent_id, branch in branches.items()],
+            )
+        return True
+
     def get_project(self, name: str) -> Project | None:
         with self._conn() as conn:
             row = conn.execute("SELECT * FROM projects WHERE name = ?", (name,)).fetchone()
@@ -902,8 +1145,11 @@ class Store:
         return [from_row(Project, row) for row in rows]
 
     def delete_project(self, name: str) -> None:
-        """The registration with its settings and its budget."""
+        """The registration with its settings, its budget and what is left of its chats'
+        record."""
         with self._conn() as conn:
+            conn.execute("DELETE FROM chat_record WHERE project = ?", (name,))
+            conn.execute("DELETE FROM corrections WHERE project = ?", (name,))
             conn.execute("DELETE FROM settings WHERE scope = ?", (name,))
             conn.execute("DELETE FROM budgets WHERE scope = ?", (name,))
             conn.execute("DELETE FROM projects WHERE name = ?", (name,))
@@ -926,35 +1172,41 @@ class Store:
     # -- agents -----------------------------------------------------------
 
     def add_agent(self, agent: Agent) -> Agent:
-        agent.created_at = now()
         with self._conn() as conn:
-            conn.execute(
-                "INSERT INTO agents (id, project, parent_id, name, role, provider, model, cwd,"
-                " branch, base_ref, session_id, permission, created_at, effort, capabilities,"
-                " owned_paths, skills, plan_state, workflow)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    agent.id,
-                    agent.project,
-                    agent.parent_id,
-                    agent.name,
-                    agent.role,
-                    agent.provider,
-                    agent.model,
-                    agent.cwd,
-                    agent.branch,
-                    agent.base_ref,
-                    agent.session_id,
-                    agent.permission,
-                    agent.created_at,
-                    agent.effort,
-                    agent.capabilities,
-                    agent.owned_paths,
-                    agent.skills,
-                    agent.plan_state,
-                    agent.workflow,
-                ),
-            )
+            return self.insert_agent(conn, agent)
+
+    @staticmethod
+    def insert_agent(conn: sqlite3.Connection, agent: Agent) -> Agent:
+        """add_agent on `conn`."""
+        agent.created_at = now()
+        conn.execute(
+            "INSERT INTO agents (id, project, parent_id, name, role, provider, model, cwd,"
+            " branch, base_ref, session_id, permission, created_at, effort, capabilities,"
+            " owned_paths, skills, plan_state, workflow, title)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                agent.id,
+                agent.project,
+                agent.parent_id,
+                agent.name,
+                agent.role,
+                agent.provider,
+                agent.model,
+                agent.cwd,
+                agent.branch,
+                agent.base_ref,
+                agent.session_id,
+                agent.permission,
+                agent.created_at,
+                agent.effort,
+                agent.capabilities,
+                agent.owned_paths,
+                agent.skills,
+                agent.plan_state,
+                agent.workflow,
+                agent.title,
+            ),
+        )
         return agent
 
     def get_agent(self, agent_id: str) -> Agent | None:
@@ -987,6 +1239,16 @@ class Store:
         with self._conn() as conn:
             conn.execute("UPDATE agents SET estimate_usd = ? WHERE id = ?", (usd, agent_id))
 
+    def set_title(self, agent_id: str, title: str) -> None:
+        """The title of the chat `agent_id` leads (core/chats.py)."""
+        with self._conn() as conn:
+            conn.execute("UPDATE agents SET title = ? WHERE id = ?", (title, agent_id))
+
+    def set_workflow(self, agent_id: str, workflow: str) -> None:
+        """The workflow of the chat `agent_id` leads, picked on Auto (core/auto_pick.py)."""
+        with self._conn() as conn:
+            conn.execute("UPDATE agents SET workflow = ? WHERE id = ?", (workflow, agent_id))
+
     def move_provider(self, agent_id: str, provider: str) -> tuple[bool, str | None]:
         """Move the agent to `provider`, unless it has a queued or running turn: (False,
         None), nothing changed. Its session is remembered under the provider it leaves; the
@@ -1013,6 +1275,33 @@ class Store:
                 (provider, resumed, json.dumps(sessions) if sessions else None, agent_id),
             )
         return True, resumed
+
+    def reseat(
+        self,
+        agent_id: str,
+        provider: str,
+        model: str | None,
+        effort: str | None,
+        owned: list[str] | None = None,
+    ) -> None:
+        """The agent goes on as a new step's lead (core/steps.py): on `provider`, with its own
+        `model` and `effort` (None: its role's), the step's `owned` paths (None: no
+        restriction), in a new session."""
+        with self._conn() as conn:
+            conn.execute(
+                "UPDATE agents SET provider = ?, model = ?, effort = ?, owned_paths = ?,"
+                " session_id = NULL WHERE id = ?",
+                (provider, model, effort, json.dumps(owned) if owned else None, agent_id),
+            )
+
+    def set_owned_paths(self, agent_id: str, owned: list[str] | None) -> None:
+        """The only paths the agent may change from now (None: any). An empty list is stored as
+        None too: owned paths are never empty (ownership_guard.check_owned, the schema)."""
+        with self._conn() as conn:
+            conn.execute(
+                "UPDATE agents SET owned_paths = ? WHERE id = ?",
+                (json.dumps(owned) if owned else None, agent_id),
+            )
 
     def provider_sessions(self, agent_id: str) -> dict[str, str]:
         """The agent's last session on each provider it has left: {provider: session id}."""
@@ -1043,10 +1332,27 @@ class Store:
             conn.execute("UPDATE agents SET capabilities = ? WHERE id = ?", (stored, agent_id))
 
     def delete_agent(self, agent_id: str) -> None:
-        """Delete the agent with its runs; what they spent stays in spent_removed (one
-        transaction: all of it or nothing)."""
+        """Delete the agent with its runs, and the record of the chat it leads (a worker's
+        part stays with its chat); what they spent stays in spent_removed (one transaction:
+        all of it or nothing)."""
         with self.transaction() as conn:
             self._keep_spent(conn, agent_id)
+            conn.execute("DELETE FROM chat_record WHERE chat_id = ?", (agent_id,))
+            conn.execute("DELETE FROM corrections WHERE chat_id = ?", (agent_id,))
+            conn.execute("DELETE FROM chat_states WHERE chat_id = ?", (agent_id,))
+            conn.execute("DELETE FROM chat_ports WHERE chat_id = ?", (agent_id,))
+            conn.execute("DELETE FROM chat_servers WHERE chat_id = ?", (agent_id,))
+            conn.execute(
+                "DELETE FROM step_turns WHERE run_id IN (SELECT id FROM runs WHERE agent_id = ?)",
+                (agent_id,),
+            )
+            conn.execute(
+                "DELETE FROM step_runs WHERE workflow_run IN"
+                " (SELECT id FROM workflow_runs WHERE chat_id = ?)",
+                (agent_id,),
+            )
+            conn.execute("DELETE FROM workflow_runs WHERE chat_id = ?", (agent_id,))
+            conn.execute("DELETE FROM workflow_picks WHERE chat_id = ?", (agent_id,))
             conn.execute("DELETE FROM events WHERE agent_id = ?", (agent_id,))
             for table in ("run_usage", "run_meta"):
                 conn.execute(
@@ -1061,6 +1367,7 @@ class Store:
             conn.execute("DELETE FROM runs WHERE agent_id = ?", (agent_id,))
             conn.execute("DELETE FROM archived_agents WHERE agent_id = ?", (agent_id,))
             conn.execute("DELETE FROM agent_pauses WHERE agent_id = ?", (agent_id,))
+            conn.execute("DELETE FROM checklists WHERE agent_id = ?", (agent_id,))
             conn.execute("UPDATE agents SET parent_id = NULL WHERE parent_id = ?", (agent_id,))
             conn.execute("DELETE FROM agents WHERE id = ?", (agent_id,))
 
@@ -1125,7 +1432,7 @@ class Store:
             ).fetchone()
             if busy:
                 return True
-            if idle_since and (self._last_activity(conn, agent_id) or "") > idle_since:
+            if idle_since and (self.activity_of(conn, agent_id) or "") > idle_since:
                 return True
             if held and (reason := held(conn)):
                 return reason
@@ -1135,6 +1442,7 @@ class Store:
                 " archived_at = excluded.archived_at, how = excluded.how, restored_at = NULL",
                 (agent_id, now(), how),
             )
+            conn.execute("DELETE FROM chat_ports WHERE chat_id = ?", (agent_id,))
         return None
 
     def restore(self, agent_id: str) -> bool:
@@ -1155,7 +1463,7 @@ class Store:
         return {row["id"]: row["latest"] for row in rows}
 
     @staticmethod
-    def _last_activity(conn: sqlite3.Connection, agent_id: str) -> str | None:
+    def activity_of(conn: sqlite3.Connection, agent_id: str) -> str | None:
         row = conn.execute(
             "SELECT MAX(t) AS latest FROM (SELECT created_at AS t FROM agents WHERE id = ?"
             " UNION ALL SELECT MAX(created_at) FROM runs WHERE agent_id = ?"
@@ -1187,11 +1495,19 @@ class Store:
         sender: str | None = None,
         notify: str = "each",
         cause_run: int | None = None,
+        typed: bool = False,
+        check: Callable[[], None] | None = None,
     ) -> Run:
-        with self._conn() as conn:
+        """Queue a run. `check`: called with the write lock held, so that what it reads still
+        holds when the run is written; it refuses the run by raising."""
+        with self.transaction() if check else self._conn() as conn:
+            if check:
+                check()
             run_id = self.insert_run(
                 conn, agent_id, prompt, depends_on, output_schema, kind, sender, notify, cause_run
             )
+            if typed:
+                conn.execute("UPDATE run_meta SET typed = 1 WHERE run_id = ?", (run_id,))
         run = self.get_run(run_id)
         assert run is not None
         return run
@@ -1243,7 +1559,30 @@ class Store:
         )
         if kind == MESSAGE:  # a message to an archived agent restores it
             conn.execute(RESTORE_SQL, (now(), agent_id))
+        if kind != COMPACT:
+            Store.wake_chat(conn, agent_id, sender, message=kind == MESSAGE)
         return run_id
+
+    @staticmethod
+    def wake_chat(
+        conn: sqlite3.Connection, agent_id: str, sender: str | None, message: bool = True
+    ) -> None:
+        """What a turn or a message does to the state the owner set on its chat (chat_states).
+        A message from outside the chat (`sender` None: the owner) ends all of it: done,
+        snoozed, back to working. The team's own turns (its messages, notifications) end only
+        `working`: a chat marked done stays so once they are over."""
+        found = chat_of(conn, agent_id)
+        if found is None:
+            return
+        chat = found["chat"]
+        other = chat_of(conn, sender) if sender else None
+        if message and (other is None or other["chat"] != chat):
+            conn.execute("DELETE FROM chat_states WHERE chat_id = ?", (chat,))
+        else:
+            conn.execute(
+                "UPDATE chat_states SET mark = NULL WHERE chat_id = ? AND mark = 'working'",
+                (chat,),
+            )
 
     def delete_run(self, run_id: int, conn: sqlite3.Connection | None = None) -> None:
         """Remove a run that never had a turn (a notification with nothing to say)."""
@@ -1267,10 +1606,12 @@ class Store:
 
     def replace_queued(self, run_id: int, prompt: str, sender: Any = ANYONE) -> Run:
         """Replace the text of a queued message run that has not started (see
-        `withdraw_queued`); its runner reads the text when it takes the turn."""
+        `withdraw_queued`); its runner reads the text when it takes the turn. It no longer
+        counts as typed: an agent may have replaced it."""
         with self.transaction() as conn:
             self._queued_message(conn, run_id, sender)
             conn.execute("UPDATE runs SET prompt = ? WHERE id = ?", (prompt, run_id))
+            conn.execute("UPDATE run_meta SET typed = 0 WHERE run_id = ?", (run_id,))
         run = self.get_run(run_id)
         assert run is not None
         return run

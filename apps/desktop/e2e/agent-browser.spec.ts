@@ -9,7 +9,7 @@ import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { freePort, launch } from "./helpers";
+import { freePort, launch, openFolder, repo } from "./helpers";
 
 const PAGE = `<!doctype html><title>my-app</title>
 <h1>my-app</h1><button>Sign in</button>
@@ -39,6 +39,7 @@ test("an agent opens its preview, screenshots it, and can't read an unshared tab
   const app = await launch(home, await freePort());
   try {
     const page = await app.firstWindow();
+    await openFolder(app, page, repo(home));
     // What the service is given; the app keeps it out of its own environment.
     const [url, secret, inherited] = await app.evaluate(() => {
       const bridge = (globalThis as { openfleetBrowserBridge?: Record<string, string> })

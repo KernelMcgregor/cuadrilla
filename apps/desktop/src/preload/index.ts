@@ -1,21 +1,30 @@
-// What the UI may ask of the main process: the service's status and its changes, a newer
-// release, the layout
-// saved for a repo, agentd's routes, live state and an agent's new events, the agents'
-// terminals, a project's graph, pull requests and issues, assigning an issue, a task's pull
-// request, dictation, and the browser preview's tabs.
+// What the UI may ask of the main process: the service's status and its changes, a newer release,
+// the window's folder and opening one, the layout saved for a repo, the appearance, agentd's
+// routes, live state, an agent's new events and a chat's record, the agents' terminals, a project's graph and pull
+// requests, the folder's issue trackers, a task's pull request, dictation, and the browser
+// preview's tabs.
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 
-import type { Method } from "../main/agentd";
+import type {
+  Comment,
+  NewTrackedIssue,
+  ProjectField,
+  TrackedIssue,
+  TrackerKind,
+} from "@openfleet/forge";
+
+import type { ChatPush, Method } from "../main/agentd";
 import type { DictationSetup, Engine } from "../main/dictation";
-import type { AssignFields, AssignResult, IssueDetailResult } from "../main/assign";
 import type { PickedElement } from "../main/elementPick";
+import type { FileList } from "../main/files";
 import type { PullsResult } from "../main/forge";
-import type { CheckLogResult, PullViewResult } from "../main/pullView";
-import type { GitGraph } from "../main/git";
-import type { IssueKey } from "../main/issueRules";
-import type { IssuesResult } from "../main/issues";
-import type { IssueSource } from "../main/issueSource";
+import type { PullChatResult } from "../main/pullChat";
+import type { SyncStatus } from "../main/pullSync";
+import type { CheckLogResult, PostResult, PullViewResult } from "../main/pullView";
+import type { Folder, OpenResult } from "../main/folders";
+import type { GitGraph, GitHead } from "../main/git";
+import type { SourceState, SyncAction, SyncResult } from "../main/source";
 import type { PreviewLog } from "../main/previewLog";
 import type { PreviewTab, Rect, Size } from "../main/previews";
 import type { ReleaseStatus } from "../main/release";
@@ -26,7 +35,9 @@ import type {
 } from "../main/reviewDraft";
 import type { ReviewRequestsResult, StartReviewResult } from "../main/reviews";
 import type { ServiceStatus } from "../main/service";
+import type { ChangeOutcome } from "../main/issueSync";
 import type { TerminalInfo } from "../main/terminals";
+import type { TrackerSettings, TrackersState } from "../main/trackers";
 
 type CallResult = { ok: true; data: unknown } | { ok: false; error: string };
 
@@ -36,6 +47,10 @@ async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
   if (!result.ok) throw new Error(result.error);
   return result.data as T;
 }
+
+const issues = <T>(name: string, ...args: unknown[]) => invoke<T>(`issues:${name}`, ...args);
+
+let lastWatch = 0; // numbers the chats this window follows
 
 const api = {
   service: {
@@ -57,11 +72,67 @@ const api = {
     /** Open a page of the project's Releases in the user's browser (others are ignored). */
     open: (url: string): Promise<void> => ipcRenderer.invoke("release:open", url),
   },
+  /** The window's folder (src/main/folders.ts). The main process holds every path: the page
+   *  never names one but a recent folder's, a file's within the folder, or what to clone. */
+  folder: {
+    /** The folder of this window, or null while it has none. */
+    current: (): Promise<Folder | null> => ipcRenderer.invoke("folder:current"),
+    onChanged(callback: (folder: Folder) => void): () => void {
+      const listener = (_event: IpcRendererEvent, folder: Folder) => callback(folder);
+      ipcRenderer.on("folder:changed", listener);
+      return () => ipcRenderer.removeListener("folder:changed", listener);
+    },
+    /** The folders opened last, the latest first. */
+    recent: (): Promise<Folder[]> => ipcRenderer.invoke("folder:recent"),
+    /** Choose a folder in the system's picker and open it. */
+    pick: (): Promise<OpenResult> => ipcRenderer.invoke("folder:pick"),
+    openRecent: (path: string): Promise<OpenResult> =>
+      ipcRenderer.invoke("folder:openRecent", path),
+    /** Clone a repository into a folder chosen in the system's picker, and open it. */
+    clone: (url: string): Promise<OpenResult> => ipcRenderer.invoke("folder:clone", url),
+    /** Make a folder of this name in one chosen in the system's picker, and open it. */
+    create: (name: string, withGit: boolean): Promise<OpenResult> =>
+      ipcRenderer.invoke("folder:create", name, withGit),
+    /** The folder's files, by their paths in it (src/main/files.ts). */
+    files: (): Promise<FileList> => invoke("folder:files"),
+    /** The text of one of them; a thrown error says why it can't be shown. */
+    readFile: (path: string): Promise<string> => invoke("folder:readFile", path),
+    /** Command Palette… was picked in the menu; returns how to stop listening. */
+    onPalette(callback: () => void): () => void {
+      const listener = () => callback();
+      ipcRenderer.on("folder:palette", listener);
+      return () => ipcRenderer.removeListener("folder:palette", listener);
+    },
+    /** New Chat was picked in the menu; returns how to stop listening. */
+    onNewChat(callback: () => void): () => void {
+      const listener = () => callback();
+      ipcRenderer.on("folder:newChat", listener);
+      return () => ipcRenderer.removeListener("folder:newChat", listener);
+    },
+    /** Settings… was picked in the menu; returns how to stop listening. */
+    onSettings(callback: () => void): () => void {
+      const listener = () => callback();
+      ipcRenderer.on("folder:settings", listener);
+      return () => ipcRenderer.removeListener("folder:settings", listener);
+    },
+  },
   layout: {
     /** The repo's saved layout as stored, unchecked (see `parseLayout`), or null. */
     load: (repo: string): Promise<unknown> => ipcRenderer.invoke("layout:load", repo),
     save: (repo: string, layout: unknown): Promise<void> =>
       ipcRenderer.invoke("layout:save", repo, layout),
+  },
+  appearance: {
+    /** The saved appearance as stored, unchecked (see `parseAppearance`), or null. */
+    load: (): Promise<unknown> => ipcRenderer.invoke("appearance:load"),
+    /** Saves it, and shows it in the app's other windows. */
+    save: (appearance: unknown): Promise<void> => ipcRenderer.invoke("appearance:save", appearance),
+    /** A change made in another window, unchecked; returns how to stop listening. */
+    onChanged(callback: (appearance: unknown) => void): () => void {
+      const listener = (_event: IpcRendererEvent, appearance: unknown) => callback(appearance);
+      ipcRenderer.on("appearance:changed", listener);
+      return () => ipcRenderer.removeListener("appearance:changed", listener);
+    },
   },
   agentd: {
     /** One of the IDE's agentd routes (see `allowed`): its JSON reply, or a thrown error
@@ -88,6 +159,20 @@ const api = {
         ipcRenderer.send("agentd:unwatch", agentId);
       };
     },
+    /** What agentd pushes of a chat, its record and its checklists, until the returned stop. A
+     *  window can watch several chats. */
+    watchChat(chatId: string, callback: (push: ChatPush) => void): () => void {
+      const watch = ++lastWatch;
+      const listener = (_event: IpcRendererEvent, id: unknown, push: ChatPush) => {
+        if (id === watch) callback(push);
+      };
+      ipcRenderer.on("agentd:chat", listener);
+      ipcRenderer.send("agentd:watch-chat", watch, chatId);
+      return () => {
+        ipcRenderer.removeListener("agentd:chat", listener);
+        ipcRenderer.send("agentd:unwatch-chat", watch);
+      };
+    },
   },
   git: {
     /** The commits, branches and worktrees of the live state's project, by name; a thrown error
@@ -97,28 +182,26 @@ const api = {
       if (!result.ok) throw new Error(result.error);
       return result.data as GitGraph;
     },
+    /** The branch of the window's folder and its commits to push; null without Git. */
+    head: (): Promise<GitHead | null> => ipcRenderer.invoke("git:head"),
+    /** The window's folder for Source control: its branch, changes and commits to push and pull;
+     *  null without Git. */
+    source: (): Promise<SourceState | null> => ipcRenderer.invoke("git:source"),
+    /** Fetch, Pull or Push the window's folder; a failure says why, in git's words. */
+    sync: (action: SyncAction): Promise<SyncResult> => ipcRenderer.invoke("git:sync", action),
+    /** Make `url` the origin of the window's folder, which has no remote yet. */
+    addRemote: (url: string): Promise<SyncResult> => ipcRenderer.invoke("git:addRemote", url),
     /** The project's open pull requests, or why they can't be read (no remote, no sign-in). */
     pulls: (project: string): Promise<PullsResult> => ipcRenderer.invoke("git:pulls", project),
-    /** Where the project's issues come from: its repo's host, or a Linear team. */
-    issueSource: (project: string): Promise<IssueSource> =>
-      ipcRenderer.invoke("git:issueSource", project),
-    /** Keep where the project's issues come from. */
-    setIssueSource: (project: string, source: IssueSource): Promise<void> =>
-      ipcRenderer.invoke("git:setIssueSource", project, source),
-    /** The project's open issues, or why they can't be read (no remote, no sign-in). */
-    issues: (project: string): Promise<IssuesResult> => ipcRenderer.invoke("git:issues", project),
-    /** One issue read now, with its text and whether an agent may take it. */
-    issue: (project: string, key: IssueKey): Promise<IssueDetailResult> =>
-      ipcRenderer.invoke("git:issue", project, key),
-    /** Start the issue's task, if the repo's rules allow it, and mark the issue as taken. */
-    assignIssue: (project: string, key: IssueKey, fields: AssignFields): Promise<AssignResult> =>
-      ipcRenderer.invoke("git:assignIssue", project, key, fields),
     /** The project's open pull requests that wait for the user's review, or why not. */
     reviewRequests: (project: string): Promise<ReviewRequestsResult> =>
       ipcRenderer.invoke("git:reviewRequests", project),
     /** Fetch the pull request's head and start the read-only review team on it. */
     startReview: (project: string, number: number): Promise<StartReviewResult> =>
       ipcRenderer.invoke("git:startReview", project, number),
+    /** Fetch the pull request's head into a local branch, for a chat to start from. */
+    openPull: (project: string, number: number): Promise<PullChatResult> =>
+      ipcRenderer.invoke("git:openPull", project, number),
     /** The draft review of the agent's review task, once its lead has answered. */
     reviewDraft: (agentId: string): Promise<ReviewDraftResult> =>
       ipcRenderer.invoke("git:reviewDraft", agentId),
@@ -130,6 +213,75 @@ const api = {
     /** The end of the log of one of that pull request's checks. */
     checkLog: (agentId: string, checkId: string): Promise<CheckLogResult> =>
       ipcRenderer.invoke("git:checkLog", agentId, checkId),
+    /** Post the user's answer to a thread or comment of that pull request, as them. */
+    reply: (agentId: string, threadId: string, body: string): Promise<PostResult> =>
+      ipcRenderer.invoke("git:reply", agentId, threadId, body),
+    /** Resolve one of its review threads. */
+    resolve: (agentId: string, threadId: string): Promise<PostResult> =>
+      ipcRenderer.invoke("git:resolve", agentId, threadId),
+    /** Write the `index`th suggestion of a comment of that pull request into the task's
+     *  worktree, uncommitted; a refusal says why. */
+    applySuggestion: (
+      agentId: string,
+      threadId: string,
+      commentId: string,
+      index: number,
+    ): Promise<PostResult> =>
+      ipcRenderer.invoke("git:applySuggestion", agentId, threadId, commentId, index),
+    /** The branches of the window's folder whose pull requests changed on the host. */
+    onPullsChanged(callback: (branches: string[]) => void): () => void {
+      const listener = (_event: IpcRendererEvent, branches: string[]) => callback(branches);
+      ipcRenderer.on("git:pullsChanged", listener);
+      return () => ipcRenderer.removeListener("git:pullsChanged", listener);
+    },
+    /** Whether the host's rate limit delays those changes (src/main/pullSync.ts). */
+    syncStatus: (): Promise<SyncStatus> => ipcRenderer.invoke("git:syncStatus"),
+    onSyncStatus(callback: (status: SyncStatus) => void): () => void {
+      const listener = (_event: IpcRendererEvent, status: SyncStatus) => callback(status);
+      ipcRenderer.on("git:syncStatus", listener);
+      return () => ipcRenderer.removeListener("git:syncStatus", listener);
+    },
+  },
+  /** The issues of the window's folder, from every tracker that is on (src/main/trackers.ts). A
+   *  thrown error says why not, in words for the user. */
+  issues: {
+    state: () => issues<TrackersState>("state"),
+    /** The issues or their trackers' state changed: read `state` again. */
+    onChange(callback: () => void): () => void {
+      const listener = () => callback();
+      ipcRenderer.on("issues:changed", listener);
+      return () => ipcRenderer.removeListener("issues:changed", listener);
+    },
+    /** Read every tracker now rather than at its next turn. */
+    refresh: () => issues<null>("refresh"),
+    settings: () => issues<TrackerSettings>("settings"),
+    /** `renamed`: columns renamed, [old, new]; their local issues go along. */
+    saveSettings: (settings: TrackerSettings, renamed: [string, string][] = []) =>
+      issues<null>("saveSettings", settings, renamed),
+    /** The GitHub Project fields a status can come from. */
+    projectFields: () => issues<ProjectField[]>("projectFields"),
+    get: (source: TrackerKind, key: string) => issues<TrackedIssue>("get", source, key),
+    comments: (source: TrackerKind, key: string) => issues<Comment[]>("comments", source, key),
+    subIssues: (source: TrackerKind, key: string) =>
+      issues<TrackedIssue[]>("subIssues", source, key),
+    create: (source: TrackerKind, issue: NewTrackedIssue) =>
+      issues<TrackedIssue>("create", source, issue),
+    comment: (source: TrackerKind, key: string, body: string) =>
+      issues<Comment>("comment", source, key, body),
+    /** Shows at once; the answer says whether the tracker has it yet. */
+    setStatus: (source: TrackerKind, key: string, status: string) =>
+      issues<ChangeOutcome>("setStatus", source, key, status),
+    /** The board's card goes to the column: its issue takes the status placed there. */
+    moveTo: (source: TrackerKind, key: string, column: string) =>
+      issues<ChangeOutcome>("moveTo", source, key, column),
+    /** The chat, by its lead's id, works on the issue. */
+    link: (source: TrackerKind, key: string, chat: string) =>
+      issues<null>("link", source, key, chat),
+    /** The Linear API key, kept encrypted for every folder: it can be saved or forgotten, never
+     *  read back. Either signs Linear in again everywhere it is on. */
+    hasLinearKey: () => issues<boolean>("hasLinearKey"),
+    saveLinearKey: (key: string) => issues<null>("saveLinearKey", key),
+    forgetLinearKey: () => issues<null>("forgetLinearKey"),
   },
   terminal: {
     /** The agent's live terminal, or a new shell in its worktree; a thrown error says why not. */
@@ -231,6 +383,8 @@ const api = {
       invoke("preview:place", area, device),
     /** Takes the preview off the window until the next `place`. */
     hide: (): Promise<void> => invoke("preview:hide"),
+    /** Opens a page of this machine's (a chat's server) in your browser; any other is refused. */
+    external: (url: string): Promise<void> => invoke("preview:external", url),
     onTabs(callback: (tabs: PreviewTab[]) => void): () => void {
       const listener = (_event: IpcRendererEvent, tabs: PreviewTab[]) => callback(tabs);
       ipcRenderer.on("preview:tabs", listener);

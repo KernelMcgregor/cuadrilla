@@ -19,11 +19,11 @@ from agentd.runner import system_prompt
 from agentd.service import Orchestrator, OrchestratorError
 
 CLAUDE_LINE = (
-    "🤖 Generated with [openfleet](https://github.com/KernelMcgregor/openfleet)"
+    "🤖 Generated with [cuadrilla](https://github.com/KernelMcgregor/cuadrilla)"
     " + [Claude Code](https://claude.com/claude-code)"
 )
 CODEX_LINE = (
-    "🤖 Generated with [openfleet](https://github.com/KernelMcgregor/openfleet)"
+    "🤖 Generated with [cuadrilla](https://github.com/KernelMcgregor/cuadrilla)"
     " + [Codex](https://github.com/openai/codex)"
 )
 
@@ -39,13 +39,13 @@ def agent(provider: str) -> Agent:
 
 CLAUDE_TRAILER = (
     "- In commit messages, take the Co-Authored-By trailer your CLI asks for, keep its email"
-    " exactly, and add ` via openfleet` right after the name:"
-    " `Co-Authored-By: <name> via openfleet <email>`; if your CLI asks for no trailer, add none,"
+    " exactly, and add ` via cuadrilla` right after the name:"
+    " `Co-Authored-By: <name> via cuadrilla <email>`; if your CLI asks for no trailer, add none,"
     " and do not invent a trailer or an email."
 )
 CODEX_TRAILER = (
     "- In commit messages, when you add a Co-Authored-By trailer, keep its email exactly and"
-    " add ` via openfleet` right after the name: `Co-Authored-By: <name> via openfleet <email>`;"
+    " add ` via cuadrilla` right after the name: `Co-Authored-By: <name> via cuadrilla <email>`;"
     " do not invent a trailer or an email."
 )
 OVERRIDE = (
@@ -56,7 +56,7 @@ OVERRIDE = (
 MANAGED = (
     "The one exception: if your CLI says its attribution lines are set by an organization's"
     " managed settings or apply even if the user's instructions say otherwise, use exactly"
-    " those lines instead: add neither the pull request line below nor ` via openfleet`."
+    " those lines instead: add neither the pull request line below nor ` via cuadrilla`."
 )
 MANAGED_WITH_BOT = MANAGED.removesuffix(".") + ", and not the `my-app[bot]` trailer below either."
 BOT_NAME = "my-app[bot]"
@@ -64,7 +64,7 @@ BOT_EMAIL = "1+my-app[bot]@users.noreply.github.com"
 BOT_TRAILER = f"Co-Authored-By: {BOT_NAME} <{BOT_EMAIL}>"
 BOT_RULE = (
     "- In every commit message you write, add this trailer as an additional line, exactly as"
-    " written (no ` via openfleet`): besides your CLI's trailer, and also when you add none of"
+    " written (no ` via cuadrilla`): besides your CLI's trailer, and also when you add none of"
     " your own. It is the one line given here, so it is not an invented trailer or email:"
 )
 
@@ -95,7 +95,7 @@ def lines(text: str) -> list[str]:
     [("claude", CLAUDE_LINE, CLAUDE_TRAILER), ("codex", CODEX_LINE, CODEX_TRAILER)],
 )
 @pytest.mark.usefixtures("bot")
-def test_every_agent_credits_openfleet_and_its_cli(provider: str, line: str, trailer: str) -> None:
+def test_every_agent_credits_cuadrilla_and_its_cli(provider: str, line: str, trailer: str) -> None:
     packaged = system_prompt(agent(provider), None, roles.load("worker"), bot_coauthor=True)
     custom_file = config.home() / "roles" / "worker.md"
     custom_file.parent.mkdir(parents=True)
@@ -195,7 +195,7 @@ def test_the_bot_trailer_comes_from_config() -> None:
 
 
 def test_the_project_url_is_openfleets_and_the_homepage() -> None:
-    assert config.PROJECT_URL == "https://github.com/KernelMcgregor/openfleet"
+    assert config.PROJECT_URL == "https://github.com/KernelMcgregor/cuadrilla"
     pyproject = Path(__file__).resolve().parent.parent / "pyproject.toml"
     urls = tomllib.loads(pyproject.read_text())["project"]["urls"]
     assert urls["Homepage"] == config.PROJECT_URL

@@ -15,7 +15,7 @@ import react from "@vitejs/plugin-react";
 import { createServer as createViteServer } from "vite";
 
 import type { PickedElement } from "../src/main/elementPick";
-import { fakeClaude, freePort, launch, repo } from "./helpers";
+import { chatList, fakeClaude, freePort, launch, openChat, openFolder, repo, startTask } from "./helpers";
 
 const PAGE =
   "<!doctype html><title>my-app</title>" +
@@ -63,6 +63,14 @@ async function loaded(app: ElectronApplication, url: string) {
     .toBe(true);
 }
 
+/** Draws the tab in front on the window, as an open chat's Preview tab would: these tests open
+ *  pages on worktrees of no chat, so no Preview tab shows them. */
+async function draw(page: Page) {
+  await page.evaluate(() =>
+    window.openfleet.preview.place({ x: 0, y: 0, width: 1024, height: 700 }, null),
+  );
+}
+
 /** Picks in tab `id` and clicks the page at `url` at (x, y): the element picked. */
 async function pickAt(
   app: ElectronApplication,
@@ -95,11 +103,12 @@ test("picks the element clicked in the preview, mapped to its source", async () 
   const app = await launch(home, await freePort());
   try {
     const page = await app.firstWindow();
+    await openFolder(app, page, repo(home));
     const id = await page.evaluate(([worktree, url]) => window.openfleet.preview.open(worktree, url), [
       worktree,
       origin,
     ] as const);
-    await page.getByRole("tab", { name: "Preview", exact: true }).click();
+    await draw(page);
     await loaded(app, origin);
 
     const picking = () =>
@@ -168,11 +177,12 @@ async function pickInFixture(tagged: boolean): Promise<{ root: string; element: 
   const app = await launch(home, await freePort());
   try {
     const page = await app.firstWindow();
+    await openFolder(app, page, repo(home));
     const id = await page.evaluate(([worktree, url]) => window.openfleet.preview.open(worktree, url), [
       root,
       origin,
     ] as const);
-    await page.getByRole("tab", { name: "Preview", exact: true }).click();
+    await draw(page);
     await loaded(app, origin);
     return { root, element: await pickAt(app, page, id, origin, 100, 140) };
   } finally {
@@ -220,27 +230,16 @@ test("sends the element selected to the agent whose worktree the tab shows", asy
     await expect(page.getByTestId("service-state")).toHaveAttribute("data-state", "running", {
       timeout: 60_000,
     });
-    const base = `http://127.0.0.1:${port}`;
-    const added = await fetch(`${base}/api/projects`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Origin: base },
-      body: JSON.stringify({ path, name: "my-app", provider: "claude" }),
-    });
-    expect(added.status, await added.clone().text()).toBe(200);
+    await openFolder(app, page, path);
 
-    const tasks = page.getByRole("region", { name: "Tasks" });
-    await expect(tasks.getByRole("region", { name: "my-app" })).toBeVisible({ timeout: 15_000 });
-    await tasks.getByRole("button", { name: "New task" }).click();
-    const dialog = page.getByRole("dialog", { name: "New task" });
-    await dialog.getByLabel("Task").fill("build the save button");
-    await dialog.getByRole("button", { name: "Start task" }).click();
-    await expect(dialog).toBeHidden();
-    const lead = tasks.getByRole("listitem", { name: "lead" });
-    await expect(lead.getByTestId("status")).toHaveAttribute("data-status", "done", {
+    const chats = await chatList(page);
+    await startTask(page, "build the save button");
+    await expect(chats.getByRole("list", { name: "In review" }).getByRole("listitem")).toBeVisible({
       timeout: 60_000,
     });
 
-    // You open the lead's app in its worktree, then select its Save button.
+    // You open the chat, then the lead's app in its worktree, then select its Save button.
+    await openChat(page);
     const worktree = await page.evaluate(async () => {
       const state = (await window.openfleet.agentd.current()) as {
         projects: { agents: { name: string; cwd: string }[] }[];
@@ -257,8 +256,8 @@ test("sends the element selected to the agent whose worktree the tab shows", asy
     await select.click();
     await expect(select).toHaveAttribute("aria-pressed", "true");
 
-    const session = page.getByRole("tabpanel", { name: "Session" });
-    const chip = session.getByRole("list", { name: "Attachments" }).getByText(
+    const chat = page.getByRole("tabpanel", { name: "Chat" });
+    const chip = chat.getByRole("list", { name: "Attachments" }).getByText(
       "<button> src/Save.tsx:4:7",
     );
     await expect(async () => {
@@ -266,10 +265,10 @@ test("sends the element selected to the agent whose worktree the tab shows", asy
       await expect(chip).toBeVisible({ timeout: 1_000 });
     }).toPass({ timeout: 20_000 });
 
-    await session.getByRole("textbox", { name: "Message to lead" }).fill("make this bigger");
-    await session.getByRole("button", { name: "Send now" }).click();
-    const log = session.getByRole("list", { name: "Session of lead" });
-    await expect(log.locator(".turn.you").last()).toContainText(/Source: `?src\/Save\.tsx:4:7/, {
+    await chat.getByRole("textbox", { name: "Message to lead" }).fill("make this bigger");
+    await chat.getByRole("button", { name: "Send now" }).click();
+    const log = chat.getByRole("list", { name: "Conversation" });
+    await expect(log.locator(".line.you").last()).toContainText(/Source: `?src\/Save\.tsx:4:7/, {
       timeout: 30_000,
     });
   } finally {

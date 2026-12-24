@@ -1,20 +1,26 @@
 // The Preview panel: the app an agent builds, in a browser of its worktree's own (spec item 10).
 // The pages are views the main process keeps (src/main/previews.ts) and draws over this panel's
-// viewport, so they outlive the panel when another centre tab is in front. A view is drawn above
-// the page: while a menu or a modal dialog is open, the panel takes it off so it covers neither.
+// viewport, so they outlive the panel when another tab or view is in front. A view is drawn above
+// the page: while a menu, a dialog or the Inbox is open, the panel takes it off so it covers neither.
 // Select points at an element of the page, which goes to the owning agent's composer (#56).
+// It is the open chat's tab: its worktrees, its pages and its agents only; another chat's page is
+// never drawn here.
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import type { PreviewTab } from "../../main/previews";
+import { useOpenChat, type OpenChat } from "../chats/open";
 import { useReveal } from "../layout/reveal";
-import { Menu, type MenuItem } from "../Menu";
+import { IconButton } from "../design/Button";
+import { Menu, type MenuItem } from "../design/Menu";
+import { Tab, Tabs } from "../design/Tabs";
 import { offerAttachment } from "../session/offered";
 import { selectAgent } from "../session/selection";
 import type { LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { DEVICES } from "./devices";
 import { PreviewDrawer } from "./PreviewDrawer";
+import { chatTabs } from "./shown";
 import { usePreviewTabs } from "./usePreviewTabs";
 
 interface Worktree {
@@ -22,15 +28,15 @@ interface Worktree {
   label: string;
 }
 
-/** Each worktree of the live state once, named after the first agent in it. */
-function worktreesOf(state: LiveState | null): Worktree[] {
+/** Each worktree of the chat once, its own first, named after the first agent in it. */
+function worktreesOf(chat: OpenChat | null): Worktree[] {
+  if (chat === null) return [];
   const seen = new Map<string, Worktree>();
-  for (const project of state?.projects ?? []) {
-    for (const agent of project.agents) {
-      if (!agent.cwd || seen.has(agent.cwd)) continue;
-      const branch = agent.branch ? ` (${agent.branch})` : "";
-      seen.set(agent.cwd, { path: agent.cwd, label: `${project.name} / ${agent.name}${branch}` });
-    }
+  const host = chat.team.find((agent) => agent.id === chat.host);
+  for (const agent of [...(host ? [host] : []), ...chat.team]) {
+    if (!agent.cwd || seen.has(agent.cwd)) continue;
+    const branch = agent.branch ? ` (${agent.branch})` : "";
+    seen.set(agent.cwd, { path: agent.cwd, label: `${agent.name}${branch}` });
   }
   return [...seen.values()];
 }
@@ -42,15 +48,13 @@ interface AgentName {
   label: string;
 }
 
-/** Every agent of the live state. */
-function agentsOf(state: LiveState | null): AgentName[] {
-  return (state?.projects ?? []).flatMap((project) =>
-    project.agents.map((agent) => ({
-      id: agent.id,
-      name: agent.name,
-      label: `${project.name} / ${agent.name}`,
-    })),
-  );
+/** Every agent of the chat. */
+function agentsOf(chat: OpenChat | null): AgentName[] {
+  return (chat?.team ?? []).map((agent) => ({
+    id: agent.id,
+    name: agent.name,
+    label: `${agent.project} / ${agent.name}`,
+  }));
 }
 
 /** The agent an element selected in the tab goes to: the one that opened it, else the one at
@@ -70,21 +74,28 @@ function tabName(tab: PreviewTab): string {
   return tab.url === "" || tab.url === "about:blank" ? "New tab" : tab.url;
 }
 
-const OVERLAY = '[role="menu"], [aria-modal="true"]';
+const OVERLAY = '[role="menu"], [role="dialog"], [aria-modal="true"]';
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
 export function PreviewPanel() {
+  const chat = useOpenChat();
+  if (chat === null) return <p className="placeholder">Open a chat to preview its app.</p>;
+  // A chat's own panel: what is typed in it stays with that chat.
+  return <ChatPreview key={chat.id} chat={chat} />;
+}
+
+function ChatPreview({ chat }: { chat: OpenChat }) {
   const preview = window.openfleet.preview;
   const { state } = useLiveState();
-  const worktrees = useMemo(() => worktreesOf(state), [state]);
-  const agents = useMemo(() => agentsOf(state), [state]);
+  const worktrees = useMemo(() => worktreesOf(chat), [chat]);
+  const agents = useMemo(() => agentsOf(chat), [chat]);
   // An agent the live state no longer has (archived, say) is shown by its id.
   const agentName = (id: string) => agents.find((agent) => agent.id === id)?.name ?? id;
   const reveal = useReveal();
-  const tabs = usePreviewTabs();
+  const tabs = chatTabs(chat, usePreviewTabs());
   const [chosen, setChosen] = useState<string | null>(null);
   const [address, setAddress] = useState("");
   const [deviceId, setDeviceId] = useState(DEVICES[0].id);
@@ -111,11 +122,24 @@ export function PreviewPanel() {
     setChosen(activeWorktree);
   }, [active?.id, activeUrl, activeWorktree]);
 
+  // The tab in front is another chat's: the chat's last one comes in front instead, if it has
+  // one; until then nothing is drawn.
+  const front = tabs.at(-1)?.id ?? null;
+  useEffect(() => {
+    if (active === null && front !== null) preview.select(front).catch(() => {});
+  }, [preview, active, front]);
+
   // Where the view is drawn: this panel's viewport, at the device's size. Placed again when it
-  // resizes or the window does; taken off while an overlay is open, and when the panel goes.
+  // resizes or the window does; taken off while an overlay is open, while the tab in front is
+  // another chat's, and when the panel goes.
+  const ours = active !== null;
   useEffect(() => {
     const element = viewport.current;
     if (element === null) return;
+    if (!ours) {
+      preview.hide().catch(() => {});
+      return;
+    }
     let covered: boolean | null = null;
     const place = () => {
       const { x, y, width, height } = element.getBoundingClientRect();
@@ -148,7 +172,7 @@ export function PreviewPanel() {
       window.removeEventListener("resize", resized);
       preview.hide().catch(() => {});
     };
-  }, [preview, device]);
+  }, [preview, device, ours]);
 
   function run(call: Promise<unknown>) {
     call.then(
@@ -174,7 +198,7 @@ export function PreviewPanel() {
       if (element === null) return;
       offerAttachment(agent, { kind: "element", ...element });
       selectAgent(agent);
-      reveal("session");
+      reveal("chat");
     } catch (failure) {
       setError(message(failure));
     }
@@ -188,13 +212,11 @@ export function PreviewPanel() {
 
   return (
     <div className="preview">
-      <div className="preview-tabs" role="tablist" aria-label="Preview tabs">
+      <Tabs className="preview-tabs" label="Preview tabs">
         {tabs.map((tab) => (
           <span key={tab.id} className="preview-tab" data-active={tab.active}>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab.active}
+            <Tab
+              selected={tab.active}
               title={
                 tab.owner === null ? tab.url : `${tab.url}, opened by ${agentName(tab.owner)}`
               }
@@ -204,55 +226,40 @@ export function PreviewPanel() {
               {tab.owner !== null && (
                 <span className="preview-owner">{agentName(tab.owner)}</span>
               )}
-            </button>
-            <button
-              type="button"
-              className="icon"
-              aria-label={`Close ${tabName(tab)}`}
+            </Tab>
+            <IconButton
+              icon="close"
+              label={`Close ${tabName(tab)}`}
               onClick={() => run(preview.close(tab.id))}
-            >
-              ×
-            </button>
+            />
           </span>
         ))}
-        <button
-          type="button"
-          className="icon"
-          aria-label="New preview tab"
+        <IconButton
+          icon="add"
+          label="New preview tab"
           disabled={worktree === null}
           onClick={() => worktree !== null && run(preview.open(worktree))}
-        >
-          +
-        </button>
-      </div>
+        />
+      </Tabs>
       <form className="preview-bar" onSubmit={go}>
-        <button
-          type="button"
-          className="icon"
-          aria-label="Back"
+        <IconButton
+          icon="back"
+          label="Back"
           disabled={!active?.canGoBack}
           onClick={() => active && run(preview.back(active.id))}
-        >
-          ‹
-        </button>
-        <button
-          type="button"
-          className="icon"
-          aria-label="Forward"
+        />
+        <IconButton
+          icon="forward"
+          label="Forward"
           disabled={!active?.canGoForward}
           onClick={() => active && run(preview.forward(active.id))}
-        >
-          ›
-        </button>
-        <button
-          type="button"
-          className="icon"
-          aria-label="Reload"
+        />
+        <IconButton
+          icon="reload"
+          label="Reload"
           disabled={active === null}
           onClick={() => active && run(preview.reload(active.id))}
-        >
-          ↻
-        </button>
+        />
         <input
           type="text"
           aria-label="URL"
@@ -319,14 +326,11 @@ export function PreviewPanel() {
         </p>
       )}
       <div className="preview-viewport" ref={viewport} data-testid="preview-viewport">
-        {worktrees.length === 0 && tabs.length === 0 ? (
+        {tabs.length === 0 && (
           <p className="placeholder">
-            No agent has a worktree yet. Start a task, then open its app here.
+            Type the address of the chat's app, as{" "}
+            {chat.servers[0]?.url.replace("http://", "") ?? "localhost:3000"}.
           </p>
-        ) : (
-          tabs.length === 0 && (
-            <p className="placeholder">Type the address of the worktree's app, as localhost:3000.</p>
-          )
         )}
       </div>
       {active !== null && <PreviewDrawer tab={active.id} />}

@@ -10,12 +10,18 @@ describe("allowed", () => {
     expect(allowed("POST", "/api/agents")).toBe(true);
     expect(allowed("GET", "/api/ledger")).toBe(true);
     expect(allowed("POST", "/api/ledger/limit")).toBe(true);
+    expect(allowed("GET", "/api/overnight")).toBe(true);
+    expect(allowed("POST", "/api/overnight")).toBe(true);
+    expect(allowed("POST", "/api/overnight/seen")).toBe(true);
+    expect(allowed("POST", "/api/overnight/other")).toBe(false);
     expect(allowed("GET", "/api/skills?project=my-app")).toBe(true);
     expect(allowed("GET", "/api/workflows")).toBe(true);
     expect(allowed("GET", "/api/workflows?project=my-app")).toBe(true);
     expect(allowed("GET", "/api/workflows/schema")).toBe(true);
     expect(allowed("POST", "/api/workflows/check")).toBe(true);
     expect(allowed("POST", "/api/workflows/save")).toBe(true);
+    expect(allowed("POST", "/api/workflows/convert")).toBe(true);
+    expect(allowed("POST", "/api/workflows/copy")).toBe(true);
     expect(allowed("GET", "/api/memory")).toBe(true);
     expect(allowed("GET", "/api/memory?project=my-app&scope=private&q=a+b%26c&all=1")).toBe(true);
     for (const action of ["edit", "validate", "delete"]) {
@@ -32,10 +38,36 @@ describe("allowed", () => {
     expect(allowed("POST", "/api/decisions/12/answer")).toBe(true);
     expect(allowed("GET", "/api/decisions/12/plan")).toBe(true);
     expect(allowed("POST", "/api/decisions/12/plan")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/chats")).toBe(true);
+    expect(allowed("GET", "/api/projects/my%20app/chats/fix-login-3f2a/record")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/record?before=40")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/checklists")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/steps")).toBe(true);
+    expect(allowed("GET", "/api/projects/my%20app/workflows/spec-first/runs")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/chats?archived=1")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/chats?snoozed=1")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/chats/search?q=login%20token")).toBe(true);
+    const asked = encodeURIComponent("it's (a/b)?");
+    expect(allowed("GET", `/api/projects/my-app/chats/search?q=${asked}`)).toBe(true);
+    expect(allowed("POST", "/api/projects/my-app/chats")).toBe(true);
+    expect(allowed("POST", "/api/projects/my%20app/provider")).toBe(true);
+    expect(allowed("POST", "/api/projects/my%20app/init-git")).toBe(true);
+    expect(allowed("GET", "/api/projects/my-app/init-git")).toBe(false);
+    expect(allowed("POST", "/api/settings")).toBe(true);
+    for (const action of ["rename", "done", "working", "snooze", "archive", "delete", "undo", "apply"]) {
+      expect(allowed("POST", `/api/projects/my-app/chats/fix-login-3f2a/${action}`)).toBe(true);
+    }
+    expect(allowed("POST", "/api/agents/fix-login-3f2a/restore")).toBe(true);
+    expect(allowed("GET", "/api/teams/fix-login-3f2a/messages")).toBe(true);
   });
 
   it("refuses every other method, route or shape", () => {
     expect(allowed("POST", "/api/state")).toBe(false);
+    expect(allowed("GET", "/api/projects/my-app/workflows/Spec_First/runs")).toBe(false);
+    expect(allowed("GET", "/api/projects/my-app/workflows/../runs")).toBe(false);
+    expect(allowed("POST", "/api/projects/my-app/chats/search?q=login")).toBe(false);
+    expect(allowed("GET", "/api/projects/my-app/chats/search")).toBe(false);
+    expect(allowed("GET", "/api/projects/my-app/chats/search?q=a&archived=1")).toBe(false);
     expect(allowed("GET", "/api/agents")).toBe(false);
     expect(allowed("POST", "/api/ledger")).toBe(false);
     expect(allowed("GET", "/api/ledger/limit")).toBe(false);
@@ -60,6 +92,20 @@ describe("allowed", () => {
     expect(allowed("GET", "/api/agents/fix-login-3f2a/code/patch?path=..%2Fx")).toBe(false);
     expect(allowed("GET", "/api/agents/fix-login-3f2a/events?tail=1")).toBe(false);
     expect(allowed("POST", "/api/projects")).toBe(false);
+    expect(allowed("GET", "/api/projects/my-app/provider")).toBe(false);
+    expect(allowed("GET", "/api/settings")).toBe(false);
+    expect(allowed("POST", "/api/settings?project=my-app")).toBe(false);
+    expect(allowed("POST", "/api/teams/fix-login-3f2a/messages")).toBe(false);
+    expect(allowed("GET", "/api/teams/fix-login-3f2a/messages?x=1")).toBe(false);
+    // The chat's actions, the list's search and a start only.
+    expect(allowed("POST", "/api/projects/my-app/chats?x=1")).toBe(false);
+    expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/snapshots")).toBe(false);
+    expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/apply")).toBe(false);
+    expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/delete")).toBe(false);
+    expect(allowed("GET", "/api/projects/my-app/chats?archived=1&x=1")).toBe(false);
+    expect(allowed("GET", "/api/projects/my-app/chats/fix-login-3f2a/record?limit=1000")).toBe(false);
+    expect(allowed("GET", "/api/projects/a/b/chats")).toBe(false);
+    expect(allowed("GET", "/api/projects/../chats")).toBe(false);
     expect(allowed("GET", "/api/decisions/12/answer")).toBe(false);
     expect(allowed("POST", "/api/decisions/x/answer")).toBe(false);
     expect(allowed("POST", "/api/decisions/12/withdraw")).toBe(false);
@@ -131,6 +177,24 @@ function fakeDeps(answer: (sent: Sent) => Response | Promise<Response>) {
   return { deps, sent, sleeps };
 }
 
+describe("AgentdClient.addProject", () => {
+  it("registers a repository, with a name only when one is given, and passes on a refusal", async () => {
+    const { deps, sent } = fakeDeps(() => reply(200, { name: "my-app" }));
+    const client = new AgentdClient(deps, BASE);
+    await client.addProject("/src/my-app");
+    await client.addProject("/src/my-app", "my-app-2");
+    expect(sent.map((entry) => entry.url)).toEqual(Array(2).fill(`${BASE}/api/projects`));
+    expect(sent.map((entry) => JSON.parse(String(entry.init.body)))).toEqual([
+      { path: "/src/my-app" },
+      { path: "/src/my-app", name: "my-app-2" },
+    ]);
+    const refused = fakeDeps(() => reply(400, { error: "project 'my-app' already exists" }));
+    await expect(new AgentdClient(refused.deps, BASE).addProject("/src/my-app")).rejects.toThrow(
+      "project 'my-app' already exists",
+    );
+  });
+});
+
 describe("AgentdClient take-over", () => {
   it("takes over and hands back through agentd's routes", async () => {
     const { deps, sent } = fakeDeps((entry) =>
@@ -151,6 +215,14 @@ describe("AgentdClient take-over", () => {
       `${BASE}/api/agents/fix-login-3f2a/handback`,
     ]);
     expect(sent[0].init.headers).toMatchObject({ Origin: BASE });
+  });
+
+  it("asks for the variables of the agent's chat", async () => {
+    const { deps, sent } = fakeDeps(() => reply(200, { env: { PORT: "20000", odd: 1 } }));
+    const env = await new AgentdClient(deps, BASE).environment("fix-login-3f2a");
+    expect(env).toEqual({ PORT: "20000" });
+    expect(sent[0].url).toBe(`${BASE}/api/agents/fix-login-3f2a/environment`);
+    expect(allowed("POST", "/api/agents/fix-login-3f2a/environment")).toBe(false);
   });
 
   it("passes on a refusal and checks what comes back", async () => {
@@ -217,10 +289,23 @@ describe("AgentdClient.call", () => {
 
   it("refuses a route outside the allowlist without sending it", async () => {
     const { deps, sent } = fakeDeps(() => reply(200, {}));
-    await expect(new AgentdClient(deps, BASE).call("POST", "/api/settings", {})).rejects.toThrow(
-      "not allowed: POST /api/settings",
+    await expect(new AgentdClient(deps, BASE).call("POST", "/api/projects", {})).rejects.toThrow(
+      "not allowed: POST /api/projects",
     );
     expect(sent).toEqual([]);
+  });
+
+  it("writes a folder's settings, never yours", async () => {
+    const { deps, sent } = fakeDeps(() => reply(200, {}));
+    const client = new AgentdClient(deps, BASE);
+    for (const body of [{ data: {} }, { project: "", data: {} }, { project: null }, null]) {
+      await expect(client.call("POST", "/api/settings", body)).rejects.toThrow(
+        "not allowed: POST /api/settings",
+      );
+    }
+    expect(sent).toEqual([]);
+    await client.call("POST", "/api/settings", { project: "my-app", data: {} });
+    expect(sent).toHaveLength(1);
   });
 
   it("says when agentd does not answer", async () => {
@@ -340,6 +425,52 @@ describe("AgentdClient.agentEvents", () => {
     expect(() => client.agentEvents("../state", 0, () => {})).toThrow("not an agent id");
     expect(() => client.agentEvents("fix-login-3f2a", -1, () => {})).toThrow("not an event id");
     expect(() => client.agentEvents("fix-login-3f2a", 1.5, () => {})).toThrow("not an event id");
+    expect(sent).toEqual([]);
+  });
+});
+
+describe("AgentdClient.chat", () => {
+  const frame = (event: string, data: unknown) =>
+    `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+
+  it("passes on the chat's record and checklists, and opens a dropped stream again", async () => {
+    const chat_id = "fix-login-3f2a";
+    const first = { chat_id, entries: [{ id: 7 }], more: false };
+    const changed = { chat_id, entries: [{ id: 7, ok: true }] };
+    const lists = { chat_id, checklists: [] };
+    const answers = [
+      () =>
+        stream([
+          'id: d1\nevent: state\ndata: {"n":1}\n\n',
+          frame("record", { ...first, chat_id: "other-0000" }),
+          "event: record\ndata: {bad\n\n",
+          "event: record\ndata: null\n\n",
+          frame("checklists", lists),
+          frame("record", first),
+          frame("record", changed),
+        ]),
+      () => stream([frame("record", first)], true),
+    ];
+    const { deps, sent, sleeps } = fakeDeps(() => answers[sent.length - 1]());
+    const pushes: unknown[] = [];
+    const stop = new AgentdClient(deps, BASE).chat(chat_id, (push) => pushes.push(push));
+    await expect.poll(() => pushes.length).toBe(4);
+    stop();
+
+    expect(pushes).toEqual([
+      { event: "checklists", data: lists },
+      { event: "record", data: first },
+      { event: "record", data: changed },
+      { event: "record", data: first },
+    ]);
+    const url = `${BASE}/api/live?chat=fix-login-3f2a`;
+    expect(sent.map((s) => s.url)).toEqual([url, url]);
+    expect(sleeps).toEqual([2000]);
+  });
+
+  it("refuses an id that is not a chat's", () => {
+    const { deps, sent } = fakeDeps(() => stream([], true));
+    expect(() => new AgentdClient(deps, BASE).chat("../state", () => {})).toThrow("not a chat id");
     expect(sent).toEqual([]);
   });
 });

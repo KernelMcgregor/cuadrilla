@@ -1,27 +1,27 @@
-"""`openfleet app install` / `openfleet app uninstall`: a launcher that starts `openfleet app` like an
+"""`cuadrilla app install` / `cuadrilla app uninstall`: a launcher that starts `cuadrilla app` like an
 application, with the tool's name and icon.
 
-- macOS: a minimal bundle `~/Applications/openfleet.app`: `Contents/Info.plist`,
-  `Contents/Resources/openfleet.icns` and `Contents/MacOS/openfleet`, a shell script that sets
-  the environment and starts `openfleet app`. With it, a copy of the Python interpreter,
-  `Contents/MacOS/openfleet-python`, signed ad hoc with the bundle's identifier: the script
+- macOS: a minimal bundle `~/Applications/cuadrilla.app`: `Contents/Info.plist`,
+  `Contents/Resources/cuadrilla.icns` and `Contents/MacOS/cuadrilla`, a shell script that sets
+  the environment and starts `cuadrilla app`. With it, a copy of the Python interpreter,
+  `Contents/MacOS/cuadrilla-python`, signed ad hoc with the bundle's identifier: the script
   runs that copy with `__PYVENV_LAUNCHER__` naming the environment's interpreter (so
   `sys.prefix` and the packages are the environment's), and the process is this bundle's
   executable: main bundle, name, icon, and an identity the notification centre accepts
   (gui/notifier.py). `Contents/Resources/interpreter.json` records what was copied; the copy
-  is stale after a Python upgrade (desktop.interpreter_problem), and `openfleet app install` again
+  is stale after a Python upgrade (desktop.interpreter_problem), and `cuadrilla app install` again
   replaces it. When no working copy can be made, the script exports `CFProcessPath` instead
   (CoreFoundation takes it for the process's executable): name, icon and identifier, but no
   notifications of its own. The bundle is an agent app (LSUIElement), so a process that only
   posts notifications shows no Dock icon; the window turns itself into a regular app.
-- Linux: `$XDG_DATA_HOME/applications/openfleet.desktop` (default `~/.local/share`), whose
+- Linux: `$XDG_DATA_HOME/applications/cuadrilla.desktop` (default `~/.local/share`), whose
   `Exec=` runs the same command through `env` (a desktop entry has no environment of its
   own), and the icon in the hicolor theme of the same data home.
 
-The bundle identifier, `local.openfleet.app` for the default home and `local.openfleet-<8 hex>.app`
-for another ORCH_HOME (the label rule of `openfleet service`), is written into the launcher, so a
+The bundle identifier, `local.cuadrilla.app` for the default home and `local.cuadrilla-<8 hex>.app`
+for another ORCH_HOME (the label rule of `cuadrilla service`), is written into the launcher, so a
 launcher is known as this home's, another home's or none of this tool's. The environment is
-the one `openfleet service` captures (autostart.captured_env).
+the one `cuadrilla service` captures (autostart.captured_env).
 """
 
 from __future__ import annotations

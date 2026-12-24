@@ -15,7 +15,8 @@ import { PullPanel } from "../src/renderer/pr/PullPanel";
 import { selectAgent } from "../src/renderer/session/selection";
 import type { LiveState } from "../src/renderer/tasks/state";
 import { fakeDictation } from "./fixtures/dictation";
-import { noGit } from "./fixtures/git";
+import { fakeFolder } from "./fixtures/folder";
+import { noGit, noIssues } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
 import { fakeTerminal } from "./fixtures/terminal";
@@ -65,14 +66,18 @@ beforeEach(() => {
   }));
   const state: LiveState = live([LEAD, REVIEWER]);
   window.openfleet = {
+    folder: fakeFolder(),
     release: noRelease(),
     dictation: fakeDictation().api,
+    issues: noIssues(),
     service: { status: async () => RUNNING, onStatus: () => () => {} },
+    appearance: { load: async () => null, save: async () => {}, onChanged: () => () => {} },
     layout: { load: async () => null, save: async () => {} },
     agentd: {
       call: vi.fn(async () => ({})),
       current: async () => state,
       watchEvents: () => () => {},
+      watchChat: () => () => {},
       onState: (callback) => {
         pushState = callback;
         return () => {};

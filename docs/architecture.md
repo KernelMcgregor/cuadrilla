@@ -1,6 +1,6 @@
 # Architecture
 
-How openfleet works at run time, its platform support and limitations, and how the code is
+How cuadrilla works at run time, its platform support and limitations, and how the code is
 laid out.
 The functions behind each part, with lines: [codebase-map.md](codebase-map.md).
 
@@ -18,11 +18,12 @@ The functions behind each part, with lines: [codebase-map.md](codebase-map.md).
 
 ### Processes
 
-There is no daemon. `openfleet`, the dashboard and the MCP server write to a SQLite database and
+There is no daemon. `cuadrilla`, the dashboard and the MCP server write to a SQLite database and
 start one detached runner process (`python -m agentd.runner <run-id>`) per turn. The
 runner waits for dependencies, creates the worktree if needed, runs `claude -p
---output-format stream-json`, `codex exec --json` or `opencode run --format json`, and turns
-the output into uniform events. Every turn is its own process, and the command line, the
+--output-format stream-json`, `codex exec --json`, `opencode run --format json`, `cursor-agent -p
+--output-format stream-json`, `gemini --output-format stream-json`, `agy --output-format
+stream-json` or `grok --prompt-file <file> --output-format streaming-json`, and turns the output into uniform events. Every turn is its own process, and the command line, the
 dashboard and the MCP server read the same database, so they can be used side by side.
 
 The CLI runs in the runner's process group, but what it starts need not stay there. An
@@ -41,7 +42,7 @@ State lives under `~/.orchestrator/` (or `$ORCH_HOME`):
 - `worktrees/<project>/<agent-id>/`: the agents' worktrees;
 - `workspace/`: the orchestrator's working directory;
 - `run/`: files about live processes: the running dashboard server's `web.json`, locks and
-  markers, the browser profile of `openfleet app`;
+  markers, the browser profile of `cuadrilla app`;
 - `backups/`: backups of the state ([state.md](state.md)).
 
 The full list of files: [configuration.md](configuration.md#files).
@@ -50,14 +51,16 @@ The full list of files: [configuration.md](configuration.md#files).
 
 Per turn in `logs/run-<id>/`: the CLI's raw output stream, stderr, `result.md` (the full
 final answer, or the error of a failed turn) and `result.json` for a structured answer. On
-macOS the background service writes to `logs/web.log`; the window of `openfleet app` writes to
+macOS the background service writes to `logs/web.log`; the window of `cuadrilla app` writes to
 `logs/app.log`.
 
 ### Permissions and providers
 
 Claude agents run with `--permission-mode auto`, Codex agents in the `workspace-write`
 sandbox, opencode agents in its `default` mode (a request that would ask for approval is
-rejected and the turn goes on); `openfleet spawn --permission` overrides this per agent.
+rejected and the turn goes on), Cursor agents in Cursor's sandbox, Gemini CLI and Antigravity CLI agents with
+edits and shell commands allowed and no sandbox, Grok Build agents in its `dontAsk` mode with reads, shell
+commands and edits in the worktree allowed and no sandbox; `cuadrilla spawn --permission` overrides this per agent.
 
 Providers implement a small protocol (`providers/base.py`); further providers can be
 registered with `ORCH_PROVIDERS="name=package.module:Class"`. Details:
@@ -65,7 +68,8 @@ registered with `ORCH_PROVIDERS="name=package.module:Class"`. Details:
 
 Which providers can run is checked per process (`core/availability.py`): each CLI is looked
 for on `PATH` and in the usual install directories and asked `--version`, opencode also
-`auth list` (`providers/locate.py`), and the result is kept for 5 minutes, not in the database, because
+`auth list`, Cursor `status` and Antigravity CLI `login --status` (`providers/locate.py`),
+Gemini CLI's login is read from its settings, Grok Build's from whether its login file or key is there, and the result is kept for 5 minutes, not in the database, because
 the command line, the service and the MCP servers can each see another `PATH`. New agents and
 projects get an available provider. Details: [providers.md](providers.md).
 
@@ -77,7 +81,7 @@ projects get an available provider. Details: [providers.md](providers.md).
   supported: process handling relies on POSIX process groups and sessions. The desktop
   features per platform: [desktop.md](desktop.md#platform-support).
 - **Codex.** Its limits are listed in its `limits` attribute (`providers/codex.py`), shown by
-  `openfleet providers --json` and in [providers.md](providers.md#codex-codex). Codex reports
+  `cuadrilla providers --json` and in [providers.md](providers.md#codex-codex). Codex reports
   no cost. The context size is known only from the session's rollout
   file under `$CODEX_HOME/sessions/`. `/compact` does not work in `codex exec resume`, so a
   compaction is a turn with a lowered `model_auto_compact_token_limit`; it takes no
@@ -86,19 +90,37 @@ projects get an available provider. Details: [providers.md](providers.md).
   without a result are counted in the agent's next turn (the agent's total is correct).
   Details: [agents.md](agents.md#context-and-compaction).
 - **OpenCode.** Its limits are listed in its `limits` attribute (`providers/opencode.py`),
-  shown by `openfleet providers --json` and in [providers.md](providers.md#opencode-opencode).
+  shown by `cuadrilla providers --json` and in [providers.md](providers.md#opencode-opencode).
   It has no sandbox: only opencode's own tools are held back by permission rules and
   policies. It cannot be compacted, and it compacts on its own without reporting it, so the
   context gauge may drop without a line in the log. Its answer schema is asked for in the
   prompt, not enforced. By default its agents keep the user's global opencode config
-  (`opencode_user_config`); without it, their commands run in bash. MCP servers added in openfleet are not carried to it yet.
+  (`opencode_user_config`); without it, their commands run in bash. MCP servers added in cuadrilla are not carried to it yet.
+- **Cursor.** Its limits are listed in its `limits` attribute (`providers/cursor.py`) and in
+  [providers.md](providers.md#cursor-cursor). The provider was written from the published CLI
+  package and has not run with a signed-in CLI yet. It reports neither cost nor context size,
+  cannot be compacted, and no loadout key applies to it.
+- **Gemini CLI.** Its limits are listed in its `limits` attribute (`providers/gemini.py`) and in
+  [providers.md](providers.md#gemini-cli-gemini). The provider was written from the published CLI
+  package and has not run with a signed-in CLI yet. It reports neither cost nor context size,
+  takes no effort, cannot be compacted, and no loadout key applies to it. It has no sandbox.
+- **Antigravity CLI.** Its limits are listed in its `limits` attribute (`providers/agy.py`) and
+  in [providers.md](providers.md#antigravity-cli-agy). The provider was written from the CLI's
+  documentation and has not run with a signed-in CLI yet. It carries no `orch` MCP server, so its
+  agents cannot message others or start sub-agents; it reports neither cost nor context size,
+  cannot be compacted, and no loadout key applies to it. It has no sandbox.
 - **Notifications.** A lead's answer reaches its parent only once the lead and all of its
   agents are idle.
-- **Role prompts.** A Codex agent receives its role prompt in the first turn of its session
-  and keeps that version; a running `openfleet chat` session keeps the prompt it started with.
+- **Grok Build.** Its limits are listed in its `limits` attribute (`providers/grok.py`) and in
+  [providers.md](providers.md#grok-build-grok). The provider was written from Grok Build's
+  documentation and the published binary and has not run with a signed-in CLI yet. It
+  reports a cost only when xAI reports a complete one, and no context size, cannot be
+  compacted, and no loadout key applies to it. It has no sandbox.
+- **Role prompts.** A Codex, Cursor, Gemini CLI, Antigravity CLI or Grok Build agent receives its role prompt in the first turn of its session
+  and keeps that version; a running `cuadrilla chat` session keeps the prompt it started with.
   Headless Claude and OpenCode agents receive the current role prompt with every turn.
-- **Upgrades.** A running `openfleet web` keeps the code it was started with; restart it after an
-  upgrade (for the background service: `openfleet service install` again). New turns start new
+- **Upgrades.** A running `cuadrilla web` keeps the code it was started with; restart it after an
+  upgrade (for the background service: `cuadrilla service install` again). New turns start new
   runner processes and use the new code.
 - **Automatic compaction** pauses for an agent when a compaction did not bring its context
   below the threshold ([agents.md](agents.md#automatic-compaction)).
@@ -114,27 +136,36 @@ Limitations of single features: [desktop.md](desktop.md#known-limitations),
 
 ```
 services/agentd/src/agentd/
-  cli.py           the `openfleet` command
+  cli.py           the `cuadrilla` command
   __main__.py      `python -m agentd`: the same command line (what the background service runs)
   mcp_server.py    the MCP tools of the orchestrator and the leads
   web/             dashboard: one page and a JSON API
     app.py           the page and the JSON API, with the guards against other origins
     board_api.py     the JSON API of the board view across projects
+    chat_api.py      the JSON API of a folder's chats: list, search, start, rename, mark done, snooze,
+                     archive, delete, the record, the checklists
     code_api.py      the JSON API of the code view of an agent's worktree (read-only)
-    live.py          `/api/live`: the state and an agent's new events, pushed as server-sent events
+    live.py          `/api/live`: the state, an agent's new events, a chat's checklists and record,
+                     pushed as server-sent events
     memory_api.py    the JSON API of the memory window: list, edit, validate, delete
     workflow_api.py  the JSON API of the IDE's workflow editor: list, schema, check, save
-    serve.py         running the dashboard server, shared by `openfleet web` and `openfleet app`
-  gui/             `openfleet app`: the window (window.py), finding a running server (locate.py),
-                   the launcher (launcher.py), notifications posted by openfleet itself
-                   (notifier.py); `openfleet menubar` (menubar.py)
-  app_open.py      deep-link requests to the open window of `openfleet app`
-  autostart.py     `openfleet service`: the launchd agent or systemd user unit
+    serve.py         running the dashboard server, shared by `cuadrilla web` and `cuadrilla app`
+  gui/             `cuadrilla app`: the window (window.py), finding a running server (locate.py),
+                   the launcher (launcher.py), notifications posted by cuadrilla itself
+                   (notifier.py); `cuadrilla menubar` (menubar.py)
+  app_open.py      deep-link requests to the open window of `cuadrilla app`
+  autostart.py     `cuadrilla service`: the launchd agent or systemd user unit
   service.py       the facade `Orchestrator`, used by the CLI, the MCP server and the dashboard
   core/            the operations behind the facade, one module per area:
     dispatch.py      creating agents, queueing turns with dependencies, withdrawing a message
     launcher.py      starting and stopping runner processes
-    lifecycle.py     the steps after a turn ends (compaction check, notifications)
+    lifecycle.py     the steps after a turn ends (compaction check, notifications, the
+                     next move of a workflow's run)
+    steps.py         the step runner: a chat's workflow with steps, one step at a time;
+                     gates, loops, caps, retries, what waits on you, resuming after a crash
+    step_parallel.py the agents of parallel steps, their worktrees, and joining their work
+    made_agents.py   the agents a step's lead makes itself: their role and what they may do
+    step_check.py    the process that runs the commands a loop or a parallel step is judged by
     compaction.py    compacting a conversation, by hand and automatically
     archive.py       archiving, restoring and deleting agents; the automatic archive check
     setup.py         model and effort: settings, overrides, what the next turn uses; moving
@@ -148,16 +179,24 @@ services/agentd/src/agentd/
     bus.py           the message bus as agents use it: posting within the team, the limits,
                      reading the inbox
     reads.py         plain store reads the interfaces show
-    notices.py       notices for whoever shows desktop notifications (page, openfleet)
+    notices.py       notices for whoever shows desktop notifications (page, cuadrilla)
     inbox.py         the owner's inbox: what happens while each decision waits for an answer
     boards.py        the task board across projects: the joined view, placing, dispatching
                      named items, an item's history
     board_git.py     the cached git state of the board items' branches
     code_view.py     an agent's worktree, read-only: changed files, patches, files, contents
     memories.py      memory as the owner sees it: entries with their flags, edit, delete
+    corrections.py   a memory card for a correction the owner gave twice
     skill_list.py    a project's skill registry with each skill's usage, for the IDE
+    chats.py         a project's chats (its tasks) for the IDE: listing, searching, starting, renaming, archiving,
+                     deleting; their states and the idle rule
+    worktrees.py     finished chats' worktrees: removing them, checking them out again
+    worktree_sweep.py  the process that removes them
+    folders.py       folders without Git: a chat's copy, snapshots, undo, apply, Initialize Git
     workflow_editor.py  workflow files for the IDE's editor: listing, checking, saving
+    workflow_share.py  copying a workflow with its roles, and importing one or a subagent
     devservers.py    dev servers per worktree: started on demand, stopped with the agent
+    ports.py         the servers that run for each chat, and who holds a port
     state.py         backups of the state: making, listing and restoring them
     costs.py         cost reports from the recorded usage; budgets, their warnings and
                      the opt-in hard stop
@@ -168,9 +207,10 @@ services/agentd/src/agentd/
   runner.py        one turn in its own detached process
   store.py         SQLite (WAL): the only shared state
   providers/       __init__.py (the registry, `BUILTIN`), base.py (protocol), claude.py,
-                   codex.py, opencode.py, locate.py (finding a CLI, the `--version`
+                   codex.py, opencode.py, cursor.py, gemini.py, agy.py, grok.py, locate.py (finding a CLI, the `--version`
                    and login checks),
                    kit.py (building blocks the providers share)
+  copies.py        copies of folders without Git and their snapshots, in a private repository
   notify.py        notification turns to parents
   replies.py       results cut to a size budget for agents
   models.py        Project, Agent, Run (one turn), Event
@@ -179,21 +219,34 @@ services/agentd/src/agentd/
   errors.py        the exceptions the interfaces catch from the core
   roles.py         role loading; roles/*.md are the packaged roles
   loadout.py       what an agent loads (tools, MCP servers, setting sources)
-  memory.py        memory files: user, project and private; index caps, supersede, refusals
+  memory.py        memory files: user, project, learned and private; index caps, supersede, refusals
+  corrections.py   the owner's corrections of agents: found, compared and kept
   memory_guard.py  hook that confines the `memory` key's file writes to the memory directory
   ownership_guard.py  hook that confines a worker's file writes to its owned paths
   plan_guard.py    hook that holds ExitPlanMode and hands the plan over for review
   launch.py        a worktree's `.claude/launch.json`: its dev servers
   devserver.py     dev server processes: a free port, a process group, `run/devservers.json`
+  procstart.py     a process's start by the kernel (Linux), against a reused pid
+  chat_ports.py    each chat's port range, its variables, and the record of its running servers
+  listeners.py     which processes listen on a port, and where they come from (`lsof`, `/proc`)
   settings.py      tiers and settings, global and per project
   board.py         task board: one item's rules
   decisions.py     decisions
   plans.py         plan review: the reviewer, the answers, the task folder
+  record.py        the full record of every chat, in one shape for every provider: writing, search,
+                   and the summary a new session starts from
+  edits.py         what a tool call changed in the files it wrote: the lines and the diff
+  chat_state.py    what is set on a chat: marked done, back to working, snoozed
+  step_team.py     the agents a workflow's step may start (`sub_agents`)
+  step_runs.py     the record of a chat's runs of a workflow with steps: pinned, a row per step
+  checklists.py    each agent's checklist: its CLI's own todo or plan, else its lead's plan
+  archon.py        Archon's workflow files, converted to ours
   messages.py      messages between agents: the message bus's inbox
   skills.py        the skill registry: every skill an agent could be given
   skill_routing.py the skills of a sub-agent's slice, preloaded; the rest hidden
+  redact.py        tokens of well-known formats, left out of tool input and output
   keep_awake.py    sleep inhibitor
-  desktop.py       desktop notifications: the one route of a notice (openfleet's window, its
+  desktop.py       desktop notifications: the one route of a notice (cuadrilla's window, its
                    launcher's app, a page, notify-send, `osascript`), its helper and trace
   git.py           worktree handling
   config.py        paths under `~/.orchestrator/` (or `$ORCH_HOME`)

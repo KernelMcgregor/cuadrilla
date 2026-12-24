@@ -97,6 +97,38 @@ def test_each_workflow_role_is_written_with_its_fields(tmp_path: Path) -> None:
     assert (reviewer.skills, reviewer.provider) == (["check"], "claude")
 
 
+def test_a_saved_role_keeps_its_limits_in_a_task(tmp_path: Path) -> None:
+    project, folder = tmp_path / "my-app", tmp_path / "roles"
+    saved = project / ".agents" / "roles" / "frontend.md"
+    saved.parent.mkdir(parents=True)
+    saved.write_text(
+        "---\ndescription: |\n  UI ---\n  lead: true\n"
+        "tools: [Read, Edit]\nowns: [packages/ui]\nmcp: inherit\n"
+        "setting_sources: [user, project]\ncodex_user_config: true\n---\nBuild the UI.\n"
+    )
+    workflow = workflows.Workflow("w", "d", roles={"frontend": {"model": "sonnet"}})
+
+    task_workflow.generate(workflow, folder, str(project))
+
+    role = roles.load("frontend", str(project), folder)
+    assert (role.model, role.prompt, role.lead) == ("sonnet", "Build the UI.", False)
+    assert role.owns == ["packages/ui"]
+    # What a repository cannot grant is not granted through the task's copy either.
+    assert role.loadout == {"tools": "Read, Edit"}
+
+
+def test_an_owners_role_keeps_its_grants_in_a_task(tmp_path: Path) -> None:
+    saved = config.agents_home() / "roles" / "mine.md"
+    saved.parent.mkdir(parents=True)
+    saved.write_text("---\nmcp: inherit\nsetting_sources: user\n---\nMine.\n")
+    workflow = workflows.Workflow("w", "d", roles={"mine": {}})
+
+    task_workflow.generate(workflow, tmp_path / "roles", None)
+
+    kept = roles.load("mine", None, tmp_path / "roles").loadout
+    assert kept == {"mcp": "inherit", "setting_sources": "user"}
+
+
 def test_a_role_file_already_there_is_kept(tmp_path: Path) -> None:
     folder = tmp_path / "roles"
     workflow = workflows.Workflow(**{k: CAREFUL[k] for k in ("name", "description", "roles")})
@@ -143,7 +175,7 @@ def test_the_tasks_workers_run_with_the_workflows_values(orch: Orchestrator, cla
 
     assert orch.agent(lead.id).workflow == "careful"
     assert (option(argv, "--model"), option(argv, "--effort")) == ("opus", "low")
-    assert option(argv, "--tools") == "Read,Grep"
+    assert option(argv, "--tools") == "Read,Grep,TaskCreate,TaskUpdate,TaskList"
     assert (option(hard_argv, "--model"), option(hard_argv, "--advisor")) == ("fable", "fable")
     assert orch.effective(orch.agent(worker.id))["model"] == "opus"
 

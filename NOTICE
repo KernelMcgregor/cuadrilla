@@ -1,4 +1,4 @@
-openfleet (working name)
+cuadrilla (working name)
 
 This project started from the source code of Spartito (https://github.com/foszto/spartito),
 copied with its full history at commit 0668265c9a1474d311ae40882103977199cbd9a9 (2026-11-19).
@@ -6,6 +6,12 @@ It is a standalone project, not a fork, and does not track Spartito.
 
 Spartito is released under the MIT License, Copyright (c) 2026 Spartito contributors.
 Its license text is kept in LICENSE, as the MIT License requires.
+
+Fonts
+
+The desktop app ships JetBrains Mono (https://github.com/JetBrains/JetBrainsMono), SIL Open Font
+License 1.1. Its license text is kept in
+apps/desktop/src/renderer/public/licenses/JetBrainsMono-OFL.txt and ships with the app.
 
 Vendored skill sets
 

@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   BACKGROUND_SIZE,
+  localPage,
   normaliseUrl,
   PreviewManager,
   type PreviewDeps,
@@ -113,6 +114,28 @@ function setup(prepare: (view: FakeView) => void = () => {}, home = HOME) {
 }
 
 const AREA: Rect = { x: 300, y: 80, width: 900, height: 600 };
+
+describe("localPage", () => {
+  it("takes a page of this machine's", () => {
+    expect(localPage("http://localhost:20000")).toBe("http://localhost:20000/");
+    expect(localPage("127.0.0.1:5173/login")).toBe("http://127.0.0.1:5173/login");
+    expect(localPage("http://[::1]:8080")).toBe("http://[::1]:8080/");
+  });
+
+  it("refuses any other page, and anything but a URL", () => {
+    for (const url of [
+      "https://example.com",
+      "http://localhost.example.com:3000",
+      "file:///etc/hosts",
+      "about:blank",
+      "",
+      7,
+      null,
+    ]) {
+      expect(() => localPage(url)).toThrow();
+    }
+  });
+});
 
 describe("normaliseUrl", () => {
   it("gives a bare host, with or without a port, http://", () => {

@@ -6,7 +6,8 @@
 // app.js opens it through window.MemoryDialog.open(project); it uses only these helpers of
 // app.js, at call time: $, el, button, call, toast, confirmDialog, openDialog, options.
 (() => {
-  const SCOPES = [['', 'Every scope'], ['user', 'User'], ['project', 'Project'], ['private', 'Private']];
+  const SCOPES = [['', 'Every scope'], ['user', 'User'], ['project', 'Project'], ['learned', 'Learned from you'],
+    ['private', 'Private']];
   const TYPES = [['', 'Every type'], ['preference', 'Preference'], ['feedback', 'Feedback'],
     ['decision', 'Decision'], ['fact', 'Fact']];
   const FLAGS = {

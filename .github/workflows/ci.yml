@@ -85,9 +85,13 @@ jobs:
         # macOS with the extras (pyobjc and pywebview install without a display); Linux
         # without: there `app` is PyQt6 and Qt WebEngine, which no test needs.
         # macOS runs only where code reaches main (pushes to main, PRs into main; not next): macOS
-        # runners are scarce, and a queued job must not hold up issue PRs into next.
-        include: ${{ fromJSON((github.ref == 'refs/heads/main' || github.base_ref == 'main') && '[{"os":"ubuntu-latest","sync":"uv sync --locked"},{"os":"macos-latest","sync":"uv sync --locked --extra app --extra menubar"}]' || '[{"os":"ubuntu-latest","sync":"uv sync --locked"}]') }}
+        # runners are scarce, and a queued job must not hold up issue PRs into next. Hosted
+        # arm64 macOS runners often never pick the job up ("not acquired by Runner of type
+        # hosted"), so macOS uses the Intel image and never fails the run: the owner runs the
+        # suite on their own Mac before a release (docs/releasing.md).
+        include: ${{ fromJSON((github.ref == 'refs/heads/main' || github.base_ref == 'main') && '[{"os":"ubuntu-latest","sync":"uv sync --locked","optional":false},{"os":"macos-15-intel","sync":"uv sync --locked --extra app --extra menubar","optional":true}]' || '[{"os":"ubuntu-latest","sync":"uv sync --locked","optional":false}]') }}
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.optional }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -98,7 +102,11 @@ jobs:
           python-version: "3.14"
 
       - run: ${{ matrix.sync }}
+      # The suite takes about 7 minutes on Linux and about 20 on the Intel macOS image; a hung
+      # test fails after 300 seconds (pyproject.toml's `timeout`), and this caps the step in
+      # case the timeout itself cannot fire.
       - run: uv run pytest -n auto
+        timeout-minutes: ${{ matrix.optional && 45 || 20 }}
 
   typescript:
     name: TypeScript packages

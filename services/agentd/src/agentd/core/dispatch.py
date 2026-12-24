@@ -19,7 +19,9 @@ from .. import (
     roles,
     settings,
     skill_routing,
+    step_team,
     task_workflow,
+    workflow_picks,
     workflows,
 )
 from .. import skills as skill_registry
@@ -27,7 +29,7 @@ from ..errors import OrchestratorError
 from ..models import COMPACT, MESSAGE, NOTIFICATION, NOTIFY_MODES, Agent, Project, Run, RunStatus
 from ..store import ANYONE, Store
 from ..timeline import AgentRuns
-from . import availability, grants
+from . import availability, grants, made_agents, steps
 
 
 class Facade(Protocol):
@@ -60,6 +62,8 @@ class Facade(Protocol):
         skill_tags: list[str] | None = None,
         plan: bool = False,
         workflow: str | None = None,
+        title: str | None = None,
+        instructions: str | None = None,
     ) -> Agent: ...
 
     def send(
@@ -73,6 +77,7 @@ class Facade(Protocol):
         notify: str = "each",
         capabilities: dict[str, bool | None] | None = None,
         granter: Agent | None = None,
+        typed: bool = False,
     ) -> Run: ...
 
     def _cause(self, sender: str | None) -> int | None: ...
@@ -81,7 +86,9 @@ class Facade(Protocol):
     def _check_notify(notify: str) -> None: ...
 
     @staticmethod
-    def role_schema(role: str, project_path: str | None) -> dict[str, Any] | None: ...
+    def role_schema(
+        role: str, project_path: str | None, task_roles: Path | None = None
+    ) -> dict[str, Any] | None: ...
 
     @staticmethod
     def _orchestrator_draft(provider: str | None = None, wait: bool = True) -> Agent: ...
@@ -128,6 +135,8 @@ def create_agent(
     skill_tags: list[str] | None = None,
     plan: bool = False,
     workflow: str | None = None,
+    title: str | None = None,
+    instructions: str | None = None,
 ) -> Agent:
     """Register an agent. Its worktree is created lazily, when its first run starts.
 
@@ -136,8 +145,8 @@ def create_agent(
     not support is kept, and `provider_note` says so.
     `owned_paths`: the only paths, relative to its working directory, that the agent's
     file-writing tools may change (ownership_guard.py); None: the role's `owns`, or no
-    restriction. With a role that owns paths it may only narrow them. Refused on a provider
-    that cannot enforce them.
+    restriction. With a role that owns paths it may only narrow them, as it may a parent's
+    (the parent's when neither names any). Refused on a provider that cannot enforce them.
     `skills`, `skill_tags`: the skills the lead chose for the agent, by name and by tag. An
     agent with owned paths or either of them gets only the skills of its slice
     (skill_routing.py); any other agent gets every skill.
@@ -149,34 +158,77 @@ def create_agent(
     default leaves the task as it is. A workflow with `gates.plan`
     starts its lead in plan mode, on a provider that can hold a plan for review. Its role
     comes from the task's roles, generated from the workflow (task_workflow.py), when it has
-    them."""
+    them.
+    `title`: a chat's, on its lead (core/chats.py).
+    `instructions`: written by the parent, the lead of a workflow's step that may make agents of
+    its own (step_team.py), in place of a saved role (core/made_agents.py)."""
     project = orch.project(project_name)
     parent = orch.agent(parent_id) if parent_id else None
     task_roles = task_workflow.roles_dir(orch.store, parent) if parent else None
+    if parent and workflow_picks.picking(orch.store, parent.id):
+        raise OrchestratorError(
+            "pick the chat's workflow first (pick_workflow): its steps start the team"
+        )
     if parent:
         try:
-            task_workflow.check_team(orch.store, parent, role, model, project.path)
+            task_workflow.check_team(
+                orch.store, parent, role, model, project.path, made=instructions is not None
+            )
         except (ValueError, workflows.WorkflowError) as exc:
             raise OrchestratorError(str(exc)) from None
+    elif instructions is not None:
+        raise OrchestratorError("only the lead of a workflow's step makes agents of its own")
+    if role.startswith(roles.MADE):
+        raise OrchestratorError(f"the role '{role}' is one agent's own: no other can have it")
     try:
-        role_def = roles.load(role, project.path, task_roles)
-    except KeyError as exc:
+        if parent and instructions is not None:
+            role_def = made_agents.role_for(
+                orch.store, parent, project, role, provider, instructions
+            )
+            provider = parent.provider
+            permission = parent.permission
+        else:
+            role_def = roles.load(role, project.path, task_roles)
+    except (KeyError, roles.RoleFileError) as exc:
         raise OrchestratorError(str(exc.args[0])) from None
     if workflow and not role_def.lead:
         raise OrchestratorError(f"only a lead runs a workflow, and '{role}' is not a lead role")
+    if parent and role_def.lead and (sub := step_team.current(orch.store, parent.id)):
+        raise OrchestratorError(
+            f"the step '{sub.step}' starts no lead: '{role}' would start agents of its own"
+        )
     gates = task_workflow.Gates()
     chosen: workflows.Workflow | None = None
     if role_def.lead:
+        asked = workflow
         workflow = workflow or (task_workflow.workflow_name(orch.store, parent) if parent else None)
+        inherited = workflow is not None and not asked  # from the task of the lead's parent
         repo_name = None
         if not workflow:
             try:
                 repo_name = workflow = workflows.repo_default(project.path)
             except workflows.WorkflowError as exc:
                 raise OrchestratorError(str(exc)) from None
+        named = workflow is not None  # else the built-in default, recorded as none
+        # A new chat on Auto picks its workflow on its lead's first turn (core/auto_pick.py):
+        # until then it has none, and no plan gate. The same as workflow_picks.on_auto of the
+        # agent this creates, whose pick is opened below.
+        on_auto = not named and parent is None and title is not None
         try:
-            chosen = workflows.find(workflow or task_workflow.DEFAULT, project.path)
-            gates = task_workflow.Gates.of(chosen.gates)
+            if not on_auto:
+                chosen = _lead_workflow(
+                    workflow or task_workflow.DEFAULT, project, parent, title, inherited, named
+                )
+            if not on_auto and chosen is None:  # steps and no team view, or a chat's, not asked
+                if asked:
+                    raise workflows.WorkflowError(
+                        f"the workflow '{asked}' has steps, which only a new chat runs, and no"
+                        " lead role to run as one team"
+                    )
+                workflow = task_workflow.DEFAULT
+                chosen = task_workflow.find(workflow, project.path)
+            if chosen is not None:
+                gates = task_workflow.in_effect(orch.store, task_workflow.Gates.of(chosen.gates))
         except workflows.WorkflowError as exc:
             if repo_name:
                 where = workflows.repo_config_path(project.path)
@@ -205,12 +257,12 @@ def create_agent(
     ):
         workflow = task_workflow.DEFAULT
         try:
-            fallback = workflows.find(workflow, project.path)
+            fallback = task_workflow.find(workflow, project.path)
         except workflows.WorkflowError as exc:
             raise OrchestratorError(f"{refused}; and {exc}") from None
         if fable_refusal(orch.store, fallback):
             raise OrchestratorError(f"{refused}; and '{workflow}' runs Fable too")
-        gates = task_workflow.Gates.of(fallback.gates)
+        gates = task_workflow.in_effect(orch.store, task_workflow.Gates.of(fallback.gates))
         note = "; ".join(filter(None, (note, f"{refused}: this lead runs '{workflow}'")))
     if model:
         try:
@@ -218,9 +270,8 @@ def create_agent(
         except ValueError as exc:
             raise OrchestratorError(str(exc)) from None
     if effort and effort not in providers.get(provider_name).efforts:
-        allowed = ", ".join(providers.get(provider_name).efforts)
-        raise OrchestratorError(f"{provider_name} has no effort '{effort}' (use: {allowed})")
-    owned = _owned(owned_paths, role_def, provider_name)
+        raise OrchestratorError(providers.no_effort(provider_name, effort))
+    owned = _owned(owned_paths, role_def, provider_name, parent)
     routing = _routing(project.path, owned, skills, skill_tags)
     # The workflow's plan gate: the lead plans first, for the owner's approval, on a provider
     # that can hold a plan for review (on another one it starts without the gate).
@@ -230,17 +281,43 @@ def create_agent(
         check_reviews_plans(provider_name)
     draft = Agent(id="", project=project.name, name="", role=role, provider=provider_name, cwd="")
     own = grants.granted(orch, draft, capabilities or {}, granter)
+    if parent and instructions is not None:
+        own = {**made_agents.lacking(orch.store, parent), **own}
 
     # A shared task's worktree, for a sub-agent its role would give a new one and the lead
     # gave no worktree, share or base of its own.
     if parent and role_def.worktree and worktree is None and not share_with and not base:
-        host = task_workflow.shared_worktree(orch.store, parent, project.path)
+        host = task_workflow.worker_host(orch.store, parent, project.path)
         share_with = host.id if host else None
+    # Without Git, a sub-agent never works in the folder itself while its task has a copy: the
+    # lead's, or in a parallel step the step's (task_workflow.team_head).
+    lead = task_workflow.team_head(orch.store, parent) if parent and not project.git else None
+    alone = role_def.worktree if worktree is None else worktree
+    if lead and lead.owns_copy and not (share_with or base or alone):
+        share_with = lead.id
     own_tree = not share_with and (role_def.worktree if worktree is None else worktree)
     base_ref = None
     if own_tree:
         base_agent = orch.store.get_agent(base) if base else None
-        base_ref = (base_agent.branch if base_agent else base) or project.base_branch
+        if project.git:
+            task = task_workflow.lead_of(orch.store, parent) if parent and not base else None
+            # A chat's lead has no tree: the branch it was started from is its task's base.
+            task_base = task.base_ref if task and not task.branch else None
+            if parent and not base:
+                task_base = task_workflow.worker_base(orch.store, parent, project.path) or task_base
+            base_ref = (base_agent.branch if base_agent else base) or task_base
+            base_ref = base_ref or project.base_branch
+        elif base and not (
+            base_agent and base_agent.owns_copy and base_agent.project == project.name
+        ):
+            raise OrchestratorError(
+                f"{project.name} has no Git, so no branch '{base}': name an agent of it that has a"
+                " copy of its own"
+            )
+        else:  # the copy it starts from; none: the folder
+            base_ref = (base_agent or lead).id if base_agent or lead else None
+    elif base and project.git and role_def.lead and not share_with:
+        base_ref = base  # the branch its task's worktrees start from (above)
     for _ in range(ID_DRAWS):  # four hex digits per name: a drawn id may be taken
         agent_id = f"{slug(name or role)}-{uuid.uuid4().hex[:4]}"
         if orch.store.get_agent(agent_id):  # archived agents keep their ids too
@@ -252,27 +329,36 @@ def create_agent(
         else:
             cwd = project.path
         try:
-            agent = orch.store.add_agent(
-                Agent(
-                    id=agent_id,
-                    project=project.name,
-                    name=name or role,
-                    role=role,
-                    provider=provider_name,
-                    cwd=cwd,
-                    parent_id=parent_id,
-                    model=model or None,
-                    effort=effort,
-                    branch=f"orch/{agent_id}" if own_tree else None,
-                    base_ref=base_ref,
-                    permission=permission,
-                    capabilities=json.dumps(own) if own else None,
-                    owned_paths=json.dumps(owned) if owned is not None else None,
-                    skills=json.dumps(routing.chosen) if routing is not None else None,
-                    plan_state=plans.PLANNING if plan else None,
-                    workflow=workflow if role_def.lead else None,
-                )
+            new = Agent(
+                id=agent_id,
+                project=project.name,
+                name=name or role,
+                role=role,
+                provider=provider_name,
+                cwd=cwd,
+                parent_id=parent_id,
+                model=model or None,
+                effort=effort,
+                branch=(f"orch/{agent_id}" if project.git else "") if own_tree else None,
+                base_ref=base_ref,
+                permission=permission,
+                capabilities=json.dumps(own) if own else None,
+                owned_paths=json.dumps(owned) if owned is not None else None,
+                skills=json.dumps(routing.chosen) if routing is not None else None,
+                plan_state=plans.PLANNING if plan else None,
+                workflow=workflow if role_def.lead else None,
+                title=title,
             )
+            if parent and instructions is not None:
+                agent = made_agents.add(orch.store, parent, new, role_def)
+            elif parent:  # checked again where nothing can come between it and the new agent
+                with orch.store.transaction() as conn:
+                    task_workflow.check_room(orch.store, parent)
+                    agent = orch.store.insert_agent(conn, new)
+            else:
+                agent = orch.store.add_agent(new)
+        except ValueError as exc:
+            raise OrchestratorError(str(exc)) from None
         except sqlite3.IntegrityError as exc:
             if "agents.id" not in str(exc):
                 raise
@@ -280,6 +366,8 @@ def create_agent(
         break
     else:
         raise OrchestratorError(f"no free agent id for '{slug(name or role)}': use another name")
+    if role_def.lead and workflow_picks.on_auto(agent):  # created without a workflow (above)
+        workflow_picks.open_pick(orch.store, agent.id)
     agent = _noted(agent, note)
     if unsupported := grants.unsupported_note(provider_name, own, orch.store):  # the runner too
         agent.provider_note = "; ".join(filter(None, (agent.provider_note, unsupported)))
@@ -307,9 +395,13 @@ def _routing(
         raise OrchestratorError(str(exc)) from None
 
 
-def _owned(paths: list[str] | None, role_def: roles.Role, provider_name: str) -> list[str] | None:
+def _owned(
+    paths: list[str] | None, role_def: roles.Role, provider_name: str, parent: Agent | None
+) -> list[str] | None:
     """The owned paths to store, checked; None for no restriction. The role's `owns` when
-    the spawn names none; named ones must lie inside the role's."""
+    the spawn names none; named ones must lie inside the role's. Under a parent with owned
+    paths (a workflow step's agent: core/steps.py), the parent's when neither names any, and
+    they must lie inside the parent's."""
     role_owns = None
     if role_def.owns is not None:
         try:
@@ -327,6 +419,15 @@ def _owned(paths: list[str] | None, role_def: roles.Role, provider_name: str) ->
             raise OrchestratorError(
                 f"owned paths {', '.join(wider)}: the {role_def.name} role owns only "
                 f"{', '.join(role_owns)}; a spawn may only narrow them"
+            )
+    if parent is not None and parent.owned_paths:
+        within = json.loads(parent.owned_paths)
+        if owned is None:
+            owned = within
+        elif wider := ownership_guard.outside(owned, within):
+            raise OrchestratorError(
+                f"owned paths {', '.join(wider)}: {parent.id} owns only {', '.join(within)};"
+                " the agents it starts may only narrow them"
             )
     if owned is not None:
         check_enforces(provider_name)
@@ -395,6 +496,7 @@ def send(
     notify: str = "each",
     capabilities: dict[str, bool | None] | None = None,
     granter: Agent | None = None,
+    typed: bool = False,
 ) -> Run:
     """Queue a turn for an agent and start its runner. Returns immediately.
 
@@ -405,12 +507,28 @@ def send(
     `capabilities`: changes to the agent's own setting ({name: True|False|None}) made by
     `granter` (None: the owner) before the message is queued, so they hold from this turn
     on (grants.set_agent_capabilities); a refused change queues nothing.
+    `typed`: the owner typed the message in the app or the dashboard (corrections.py reads only
+    those).
     """
     agent = orch.agent(agent_id)
     orch._check_notify(notify)
+    by = orch.store.get_agent(sender) if sender else None
+
+    def check() -> None:
+        if by is not None:
+            try:
+                task_workflow.check_message(orch.store, by, agent)
+            except ValueError as exc:
+                raise OrchestratorError(str(exc)) from None
+
+    check()  # before anything changes, and again as the run is written
     if output_schema is None and role_schema:
         project = orch.store.get_project(agent.project) if agent.project else None
-        output_schema = orch.role_schema(agent.role, project.path if project else None)
+        output_schema = orch.role_schema(
+            agent.role,
+            project.path if project else None,
+            task_workflow.roles_dir(orch.store, agent),
+        )
     depends_on = orch._resolve_after(after)
     if capabilities:
         grants.set_agent_capabilities(orch, agent.id, capabilities, granter)
@@ -423,6 +541,8 @@ def send(
         sender=sender,
         notify=notify,
         cause_run=orch._cause(sender),
+        typed=typed,
+        check=check if by else None,
     )
     if note := _first_run_notes.pop(agent.id, None):
         orch.store.add_event(run.id, agent.id, "info", note)
@@ -440,25 +560,89 @@ def _check_notify(notify: str) -> None:
         raise OrchestratorError(f"notify must be one of: {', '.join(NOTIFY_MODES)}")
 
 
+def _lead_workflow(
+    name: str,
+    project: Project,
+    parent: Agent | None,
+    title: str | None,
+    inherited: bool,
+    named: bool,
+) -> workflows.Workflow | None:
+    """The workflow `name` for a new lead: one with steps for a new chat's lead (a lead with a
+    title and no parent) that names it (`named`: chosen or the repo's, not the built-in default
+    a chat on Auto falls back to), and only one the step runner can run (steps.check); for any
+    other lead its team view (workflows.as_team). None for one with steps that has no team
+    view, or that a lead takes from the task it is started in (`inherited`: it runs
+    `default`). Raises WorkflowError."""
+    found = workflows.find(name, project.path)
+    if not found.stepped:
+        return found
+    if parent is not None or title is None or not named:
+        return None if inherited else workflows.as_team(found)
+    try:
+        steps.check(found, project.path, project.git)
+    except steps.StepError as exc:
+        raise workflows.WorkflowError(str(exc)) from None
+    return found
+
+
+def stepped(orch: Facade, agent: Agent) -> workflows.Workflow | None:
+    """The workflow with steps a new chat's lead runs, or None."""
+    if agent.workflow is None or agent.parent_id or agent.title is None or not agent.project:
+        return None
+    try:
+        found = workflows.find(agent.workflow, orch.project(agent.project).path)
+    except workflows.WorkflowError:
+        return None
+    return found if found.stepped else None
+
+
 def spawn(orch: Facade, project_name: str, task: str, **options: Any) -> tuple[Agent, Run]:
     after = options.pop("after", None)
     output_schema = options.pop("output_schema", None)
     sender = options.pop("sender", None)
     notify_mode = options.pop("notify", "each")
+    trial = options.pop("trial", False)
     orch._check_notify(notify_mode)
     if options.pop("role_schema", False) and output_schema is None:
         # Resolved before the agent exists, so a broken schema leaves no agent behind.
         path = orch.project(project_name).path
-        output_schema = orch.role_schema(options.get("role") or "worker", path)
+        parent = orch.agent(options["parent_id"]) if options.get("parent_id") else None
+        task_roles = task_workflow.roles_dir(orch.store, parent) if parent else None
+        output_schema = orch.role_schema(options.get("role") or "worker", path, task_roles)
     agent = orch.create_agent(project_name, **options)
-    return agent, orch.send(agent.id, task, after, output_schema, sender=sender, notify=notify_mode)
+    step = None
+    workflow = stepped(orch, agent)
+    if trial and workflow is None:  # its end is what a trial holds back (core/step_end.py)
+        orch.store.delete_agent(agent.id)
+        raise OrchestratorError(
+            f"only a workflow with steps can be tried, and '{agent.workflow or 'Auto'}' has none"
+        )
+    if workflow is not None:
+        # The run is recorded and the lead seated for the first step before the owner's first
+        # message is queued: that message starts it (core/steps.py).
+        try:
+            step = steps.begin(orch.store, agent, workflow, task, trial)
+        except steps.StepError as exc:
+            orch.store.delete_agent(agent.id)
+            raise OrchestratorError(str(exc)) from None
+        agent = orch.agent(agent.id)
+        if "parallel" in workflow.steps[0]:  # no lead takes the first message: the block does
+            return agent, steps.first_message(orch.store, agent, task, orch._launch)
+    run = orch.send(agent.id, task, after, output_schema, sender=sender, notify=notify_mode)
+    if step is not None:
+        steps.started(orch.store, step, run.id)
+    return agent, run
 
 
-def role_schema(role: str, project_path: str | None) -> dict[str, Any] | None:
-    """The role's default output schema for agent-to-agent handoff (None: free text)."""
+def role_schema(
+    role: str, project_path: str | None, task_roles: Path | None = None
+) -> dict[str, Any] | None:
+    """The role's default output schema for agent-to-agent handoff (None: free text).
+    `task_roles`: the roles of the task the agent is in, which come first."""
     try:
-        return roles.output_schema(roles.load(role, project_path), project_path)
-    except KeyError as exc:
+        return roles.output_schema(roles.load(role, project_path, task_roles), project_path)
+    except (KeyError, roles.RoleFileError) as exc:
         raise OrchestratorError(str(exc.args[0])) from None
     except roles.SchemaError as exc:
         raise OrchestratorError(str(exc)) from None
@@ -472,10 +656,15 @@ def lead(
     `adopt`: the headless orchestrator asking; a lead created before it existed (no
     parent) becomes its child, so that the orchestrator is notified about it. `provider`:
     the lead's provider when it is created now (default: the project's); a lead that
-    exists on another one keeps it, and its `provider_note` says so.
+    exists on another one keeps it, and its `provider_note` says so. A chat's lead is
+    never the project's (task_workflow.leads_task).
     """
     for agent in orch.store.list_agents(orch.project(project_name).name):
-        if agent.role == LEAD_ROLE and agent.parent_id in (None, ORCHESTRATOR_ID):
+        if (
+            agent.role == LEAD_ROLE
+            and agent.parent_id in (None, ORCHESTRATOR_ID)
+            and not task_workflow.leads_task(agent)
+        ):
             if adopt == ORCHESTRATOR_ID and agent.parent_id is None:
                 orch.store.set_parent(agent.id, ORCHESTRATOR_ID)
                 agent.parent_id = ORCHESTRATOR_ID
@@ -495,7 +684,7 @@ def orchestrator(orch: Facade, provider: str | None = None) -> Agent:
     """The headless top-level orchestrator agent (the one the dashboard talks to).
 
     It belongs to no project, works in the orchestrator workspace and reaches every
-    project through the MCP tools. `openfleet chat` is a separate, interactive session.
+    project through the MCP tools. `cuadrilla chat` is a separate, interactive session.
     `provider`: the one it is created on, when it is created now (see _orchestrator_draft).
     """
     existing = orch.store.get_agent(ORCHESTRATOR_ID)

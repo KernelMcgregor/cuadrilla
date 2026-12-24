@@ -14,7 +14,22 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from ..loadout import Loadout
-from ..models import Agent, Event, Usage  # noqa: F401 (Usage: for the providers)
+from ..models import (  # noqa: F401 (for the providers)
+    CHECKLIST,
+    DONE,
+    IN_PROGRESS,
+    PENDING,
+    REMOVED,
+    TOOL_DONE,
+    Agent,
+    Checklist,
+    Event,
+    FileEdit,
+    Step,
+    ToolCall,
+    Usage,
+)
+from ..redact import redact
 
 # Event kind of a result the CLI produced on its own rather than in answer to the prompt:
 # a background command it had started ended (or, on resume, was found stopped) and it took
@@ -187,8 +202,9 @@ class Provider(Protocol):
     name: str
     efforts: tuple[str, ...]  # reasoning-effort levels the CLI accepts
 
-    def models(self) -> Sequence[str | tuple[str, str]]:
-        """Models worth offering in a picker: names, or (value for the CLI, label) pairs.
+    def models(self) -> Sequence[str | tuple[str, str] | tuple[str, str, str | None]]:
+        """Models worth offering in a picker: names, (value for the CLI, label) pairs, or
+        (value, label, vendor), the vendor being who the model comes from (`deepseek`).
 
         Any other name is still accepted. A provider whose list is a stand-in may say so in
         an optional `models_note` attribute (read after this call).
@@ -221,11 +237,15 @@ class Provider(Protocol):
     #                                   reads the output of `login_args` too: False: not
     #                                   logged in; a text: none listed, but a login it does
     #                                   not list may work (`unknown`, the text the reason);
-    #                                   None: it cannot tell (login not checked)
+    #                                   None: it cannot tell (login not checked). Without
+    #                                   `login_args` it gets "" and reads the CLI's settings
+    #                                   itself, never a secret
     #   reports_cost: bool | None       whether its turns report a cost; None: not said
     #   role_prompt: str | None         "every_turn" or "first_turn": when it gets the role
     #                                   prompt; None: not said
     #   limits: tuple[str, ...]         what it does not support, one phrase each
+    #   model_vendor: str | None        the vendor of the models that name none in `models()`;
+    #                                   None (default): not said
     #
     # Optional behaviour, looked up with getattr:
     #   compact_prompt(instructions: str | None) -> str
@@ -238,6 +258,19 @@ class Provider(Protocol):
     #       The conversation's size (Usage.context_*) and a compaction since `since` (an
     #       ISO time; Usage.compact_*) when the output stream does not report them; read
     #       after the turn, best effort.
+    #   resumes: bool
+    #       False: it cannot continue a session. Every turn after an agent's first then starts
+    #       from a summary of the chat's record (record.summary). Default True.
+    #   session_gone(agent: Agent) -> bool
+    #       Whether the session the agent would resume is known not to exist any more, read
+    #       before a turn: for a CLI that starts a new one without a word. False when it
+    #       cannot tell. The turn then starts a new session from the summary.
+    #   lost_session(error: str) -> bool
+    #       Whether a turn that failed with `error` did so because its session no longer
+    #       exists: it then runs again in a new one, from the summary.
+    #   failure(stderr: str) -> str | None
+    #       Why a turn that ended without a result or an error event failed, read from the
+    #       CLI's stderr; None: nothing to say. Default: the end of the stderr as it is.
     #   stream() -> TurnStream
     #       A new reader for one turn's output (kit.JsonLines is one). Default: each line
     #       through `parse`, nothing at the end of the stream (turn_stream).
@@ -285,15 +318,29 @@ def turn_stream(provider: Provider) -> TurnStream:
 
 
 def model_choices(provider: Provider) -> dict[str, Any]:
-    """A provider's picker list as {"models": [{"value", "label"}], "models_note"}."""
-    models = [
-        {"value": m, "label": m} if isinstance(m, str) else {"value": m[0], "label": m[1]}
-        for m in provider.models()
-    ]
+    """A provider's picker list as {"models": [{"value", "label", "vendor"}], "models_note"}:
+    the same shape for every provider."""
+    vendor = getattr(provider, "model_vendor", None)
+    models = []
+    for model in provider.models():
+        value, label, *own = (model, model) if isinstance(model, str) else model
+        models.append({"value": value, "label": label, "vendor": own[0] if own else vendor})
     return {"models": models, "models_note": getattr(provider, "models_note", None)}
 
 
+def tool_output(content: Any) -> str | None:
+    """A tool's result as text: a string, the texts of a list of content blocks, else JSON."""
+    if content is None or isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        texts = [b.get("text") for b in content if isinstance(b, dict)]
+        if texts and all(isinstance(text, str) for text in texts):
+            return "\n".join(texts)
+    return json.dumps(content, ensure_ascii=False, default=str)
+
+
 def brief(value: Any, limit: int = 300) -> str:
+    value = redact(value)  # before the cut: half a token matches no format
     text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)
     text = " ".join(text.split())
     return text if len(text) <= limit else text[:limit] + "…"

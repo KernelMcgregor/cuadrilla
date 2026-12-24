@@ -1,6 +1,7 @@
 """Archiving agents: by hand (one, or all whose work is safe), restoring, deleting an
 archived one, the automatic archive check of idle agents (budget and stamp), cleaning up a
-task whose pull request was merged, and removing a project whose agents are all archived."""
+task whose pull request was merged (its chat stays, archived), and removing a project whose
+agents are all archived."""
 
 from __future__ import annotations
 
@@ -13,11 +14,24 @@ from collections.abc import Callable, Collection
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
-from .. import board, config, decisions, git, messages, notify, roles, settings
+from .. import (
+    board,
+    config,
+    copies,
+    decisions,
+    git,
+    messages,
+    notify,
+    record,
+    roles,
+    settings,
+    step_runs,
+    task_workflow,
+)
 from ..errors import ConfirmAgents, NeedsConfirmation, OrchestratorError
 from ..models import Agent, Project, Run, RunStatus
 from ..store import ARCHIVE_AUTO, ARCHIVE_MANUAL, Store
-from . import bus
+from . import bus, memories, steps, worktrees
 from .dispatch import LEAD_ROLE
 
 
@@ -53,20 +67,24 @@ class Facade(Protocol):
     def dev_server_stop(self, agent_id: str, name: str | None = None) -> list[dict]: ...
 
 
-# The automatic archive check runs from the listings (dashboard poll, `openfleet ps`,
+# The automatic archive check runs from the listings (dashboard poll, `cuadrilla ps`,
 # list_agents), at most once per AUTO_ARCHIVE_EVERY seconds across all processes, and stops
 # checking further agents once it has spent AUTO_ARCHIVE_BUDGET seconds (the rest: next time).
 AUTO_ARCHIVE_EVERY = 300.0
 AUTO_ARCHIVE_BUDGET = 5.0
+CLEANED_UP = "the task was cleaned up after its merge"  # on the questions the cleanup closes
 
 
 def is_lead(orch: Facade, agent: Agent) -> bool:
-    """A project lead (or any role that may run sub-agents); an unreadable role counts."""
+    """A project lead (or any role that may run sub-agents). The role is read from the task's
+    roles first; one that cannot be read counts as a lead's."""
     if agent.role == LEAD_ROLE:
         return True
+    if agent.role.startswith(roles.MADE):  # its role is in its task's folder
+        return False
     project = orch.store.get_project(agent.project) if agent.project else None
     try:
-        return roles.load(agent.role, project.path if project else None).lead
+        return task_workflow.role_of(orch.store, agent, project.path if project else None).lead
     except Exception:
         return True
 
@@ -82,6 +100,13 @@ def unsaved(orch: Facade, agent: Agent, deadline: float | None = None) -> str | 
     project = orch.store.get_project(agent.project)
     if project is None:
         return "its project is no longer registered"
+    if agent.owns_copy:
+        try:
+            count = copies.changed(copies.of(project.name, agent.id, agent.cwd))
+        except (copies.CopyError, git.GitError, OSError) as exc:
+            return f"its work could not be checked ({exc})"
+        files = "file" if count == 1 else "files"
+        return f"{count} changed {files} not applied to {project.path}" if count else None
     try:
         commits, changes = git.unsaved_work(
             project.path, agent.cwd, agent.branch, project.base_branch, deadline
@@ -105,7 +130,9 @@ def _held(orch: Facade, agent: Agent, undelivered: bool) -> Callable[[Any], str 
     """A check for Store.archive, inside its transaction: why the agent must not be
     archived now, or None. An agent owning a worktree in which another agent works is
     held; with `undelivered`, also one whose parent has not received a result of it
-    yet (notify: deliverable runs; delivered by a notification or wait_for_agents)."""
+    yet (notify: deliverable runs; delivered by a notification or wait_for_agents), and
+    one that a parallel block which has not ended still needs: the chat's worktree is the
+    first one that is not archived (task_workflow.shared_worktree)."""
 
     def held(conn: Any) -> str | None:
         if agent.owns_worktree:
@@ -120,6 +147,8 @@ def _held(orch: Facade, agent: Agent, undelivered: bool) -> Callable[[Any], str 
             for kid in notify.children(conn, agent.parent_id):
                 if kid.id == agent.id and kid.deliverable:
                     return f"{agent.parent_id} has not received its result yet"
+        if undelivered and step_runs.in_open_block(conn, agent.id):
+            return "the parallel steps it belongs to have not ended"
         return None
 
     return held
@@ -170,8 +199,9 @@ def archive_safe(orch: Facade, project_name: str | None = None) -> dict[str, Any
     """Archive by hand every agent (of one project) whose work is safe and which is not
     working: no worktree of its own, or its branch merged and its worktree clean.
     Project leads and the orchestrator are left alone, and so is an agent whose parent
-    has not received its result yet or in whose worktree another agent works. Returns
-    the ids archived and, for the others that are idle, why they were kept."""
+    has not received its result yet, in whose worktree another agent works, or whose
+    parallel steps have not ended. Returns the ids archived and, for the others that are
+    idle, why they were kept."""
     if project_name:
         orch.project(project_name)
     archived, kept = [], {}
@@ -197,10 +227,10 @@ def auto_archive(orch: Facade) -> list[str]:
     """Archive every agent that is idle and safe for long enough (see `tidy`): no turn
     queued or running in it or below it (or in its worktree), last activity older than
     the project's `archive_after_hours`, its work safe (`unsaved`), its results
-    received by its parent, not a lead, not the orchestrator. The whole pass, git
-    included, ends within AUTO_ARCHIVE_BUDGET (plus git.KILL_GRACE when a git call had
-    to be killed); agents not checked by then are checked next time. Returns the ids
-    archived."""
+    received by its parent, its parallel steps ended, not a lead, not the orchestrator. The
+    whole pass, git included, ends within AUTO_ARCHIVE_BUDGET (plus git.KILL_GRACE when a
+    git call had to be killed); agents not checked by then are checked next time. Returns
+    the ids archived."""
     deadline = time.monotonic() + AUTO_ARCHIVE_BUDGET
     marks = orch.store.archived()
     activity = orch.store.last_activity()
@@ -299,50 +329,54 @@ def remove(orch: Facade, agent_id: str, delete_branch: bool = False) -> None:
                 f"worktree is shared with {', '.join(sharing)}; remove those agents first"
             )
         try:
-            git.remove_worktree(project.path, agent.cwd, agent.branch if delete_branch else None)
-        except git.GitError as exc:
+            if agent.owns_copy:
+                copies.remove(copies.of(project.name, agent.id, agent.cwd))
+            else:
+                git.remove_worktree(
+                    project.path, agent.cwd, agent.branch if delete_branch else None
+                )
+        except (git.GitError, OSError) as exc:
             raise OrchestratorError(str(exc)) from None
-    forwarded = [
-        (decision.id, message)
-        for decision in decisions.asked_by(orch.store, agent.id)
-        if decision.state == decisions.OPEN
-        and decision.for_message
-        and (message := messages.get(orch.store, decision.for_message)) is not None
-    ]
+    asked = _open_decisions(orch, agent)
     decisions.withdraw_all(orch.store, agent.id, decisions.REMOVED)
     messages.withdraw_all(orch.store, agent.id)
     orch.store.delete_agent(agent.id)
     shutil.rmtree(config.agent_files_dir(agent.id), ignore_errors=True)  # a provider's files
-    for decision_id, message in forwarded:  # its askers wait for no answer
-        with contextlib.suppress(OrchestratorError):
-            bus.withdrawn(orch, message, decision_id)
+    _tell_askers(orch, asked)
+
+
+def _open_decisions(orch: Facade, agent: Agent) -> list[decisions.Decision]:
+    asked = decisions.asked_by(orch.store, agent.id)
+    return [decision for decision in asked if decision.state == decisions.OPEN]
+
+
+def _tell_askers(orch: Facade, withdrawn: list[decisions.Decision]) -> None:
+    """Tell those whose messages were forwarded as these decisions to wait for no answer."""
+    for decision in withdrawn:
+        if not decision.for_message:
+            continue
+        if (message := messages.get(orch.store, decision.for_message)) is not None:
+            with contextlib.suppress(OrchestratorError):
+                bus.withdrawn(orch, message, decision.id)
 
 
 def clean_up_task(orch: Facade, lead_id: str, merged_head: str) -> dict[str, Any]:
-    """Delete a task whose pull request was merged: its lead and every agent below it, with
-    their worktrees and branches, deepest first. `merged_head` is the merged pull request's
+    """Clean up a task whose pull request was merged: delete every agent below its lead, the
+    deepest first, and the worktrees and branches of all of them, and archive the lead, which
+    keeps the chat with its record (ADR 0014). `merged_head` is the merged pull request's
     head commit: work in a branch or worktree of the task that it lacks (commits not in it,
     uncommitted changes) refuses the whole cleanup, as does a queued or running turn, and
-    nothing changes then. Returns the ids deleted, in order."""
+    nothing changes then. Returns {removed, archived}: the ids deleted, in order, and the
+    lead's."""
     if not isinstance(merged_head, str) or not git.is_commit(merged_head):
         raise OrchestratorError("merged_head is not a full commit id")
     lead = orch.agent(lead_id)
-    if not orch.is_lead(lead) or not lead.owns_worktree or lead.project is None:
+    if not orch.is_lead(lead) or not task_workflow.leads_task(lead) or lead.project is None:
         raise OrchestratorError(f"{lead.id} is not a task: only a task's lead is cleaned up")
     if orch.store.active_runs(lead.id) or orch.store.active_descendants(lead.id):
         raise OrchestratorError(f"{lead.id} or one of its agents has a queued or running turn")
     project = orch.project(lead.project)
-    agents = orch.store.list_agents(lead.project)
-    depth = {lead.id: 0}
-    grew = True
-    while grew:  # the agents below the lead, at any depth
-        grew = False
-        for agent in agents:
-            if agent.id not in depth and agent.parent_id in depth:
-                depth[agent.id] = depth[agent.parent_id] + 1
-                grew = True
-    # The deepest first: an agent in another's worktree goes before the worktree does.
-    order = sorted((a for a in agents if a.id in depth), key=lambda a: -depth[a.id])
+    order = task_order(orch, lead)
     problems = []
     for agent in order:
         if not agent.owns_worktree:
@@ -360,10 +394,55 @@ def clean_up_task(orch: Facade, lead_id: str, merged_head: str) -> dict[str, Any
             problems.append(f"{agent.id} has {changes} uncommitted {plural} in {agent.cwd}")
     if problems:
         raise OrchestratorError(f"the task was not cleaned up: {'; '.join(problems)}")
+    return {"removed": delete_task(orch, lead, keep_lead=True), "archived": lead.id}
+
+
+def task_order(orch: Facade, lead: Agent) -> list[Agent]:
+    """The lead and every agent below it, in the order to delete them: the deepest first, and
+    the owner of a worktree after the agents that work in it."""
+    agents = orch.store.list_agents(lead.project)
+    depth = {lead.id: 0}
+    grew = True
+    while grew:  # the agents below the lead, at any depth
+        grew = False
+        for agent in agents:
+            if agent.id not in depth and agent.parent_id in depth:
+                depth[agent.id] = depth[agent.parent_id] + 1
+                grew = True
+    task = [agent for agent in agents if agent.id in depth]
+
+    def place(agent: Agent) -> tuple[int, bool]:
+        if not agent.owns_worktree:
+            return -depth[agent.id], False
+        return -min(depth[other.id] for other in task if other.cwd == agent.cwd), True
+
+    return sorted(task, key=place)
+
+
+def delete_task(orch: Facade, lead: Agent, keep_lead: bool = False) -> list[str]:
+    """Delete the lead and every agent below it, with their worktrees and local branches,
+    merged or not: the caller has checked them. With `keep_lead` the lead is archived instead,
+    without its worktree and branch. Returns the ids deleted, in order. Refused, with nothing
+    changed, while an agent of another task shares one of the worktrees."""
+    order = task_order(orch, lead)
+    ids = {agent.id for agent in order}
+    owned = {agent.cwd for agent in order if agent.owns_worktree}
+    sharing = [
+        other.id
+        for other in orch.store.list_agents(lead.project)
+        if other.id not in ids and other.cwd in owned
+    ]
+    if sharing:
+        raise OrchestratorError(
+            f"a worktree of {lead.id} is shared with {', '.join(sharing)}; remove those agents first"
+        )
     archived = orch.store.archived(lead.project)
     removed: list[str] = []
     for agent in order:
         try:
+            if keep_lead and agent.id == lead.id:
+                _retire(orch, lead)
+                continue
             if agent.id not in archived:
                 orch.archive(agent.id, confirm=True)
             orch.remove(agent.id, delete_branch=agent.owns_worktree)
@@ -373,7 +452,32 @@ def clean_up_task(orch: Facade, lead_id: str, merged_head: str) -> dict[str, Any
                 f"the cleanup stopped at {agent.id}{done}: {exc}. Running it again completes it"
             ) from None
         removed.append(agent.id)
-    return {"removed": removed}
+    return removed
+
+
+def _retire(orch: Facade, lead: Agent) -> None:
+    """Archive the lead of a finished task without its worktree and branch. What could wake it
+    ends: its workflow's run and its open questions (a memory card is the owner's to answer
+    whenever). A message still brings the chat back, on a new branch from the base."""
+    project = orch.project(lead.project)
+    with worktrees.lock():  # a turn that starts now waits, and then makes a worktree anew
+        if orch.store.active_runs(lead.id):
+            raise OrchestratorError(f"{lead.id} has a queued or running turn")
+        _stop_dev_servers(orch, lead.id)
+        if lead.owns_worktree:
+            try:
+                worktrees.delete(project, lead)
+            except (git.GitError, OSError) as exc:
+                raise OrchestratorError(str(exc)) from None
+        steps.stop_run(orch.store, lead.id)
+        asked = [each for each in _open_decisions(orch, lead) if each.kind != memories.KIND]
+        decisions.withdraw_all(orch.store, lead.id, CLEANED_UP, keep=memories.KIND)
+        if lead.id not in orch.store.archived(lead.project):
+            orch.archive(lead.id, confirm=True)
+            note = "Cleaned up after the merge: the team, worktrees and branches are removed."
+            with orch.store.transaction() as conn:
+                record.chat_note(conn, lead.id, note)
+    _tell_askers(orch, asked)
 
 
 UNSAVED_BUDGET = 10.0  # seconds for the git checks of one archived agent
@@ -459,6 +563,8 @@ def remove_project(
         ) from exc
     with contextlib.suppress(OSError):  # the folder of its worktrees, if nothing is left in it
         config.worktrees_dir(project.name).rmdir()
+    with contextlib.suppress(OSError):
+        config.snapshots_dir(project.name).rmdir()
     return {
         "removed": project.name,
         "agents": removed,

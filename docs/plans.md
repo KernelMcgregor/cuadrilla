@@ -11,7 +11,7 @@ or moved to one.
 ## Starting an agent in plan mode
 
 ```sh
-openfleet spawn "Fix the login redirect, issue #12" -p my-app -r lead --plan
+cuadrilla spawn "Fix the login redirect, issue #12" -p my-app -r lead --plan
 ```
 
 A lead starts a worker the same way, with `spawn_agent(..., plan: true)`. A lead whose
@@ -61,7 +61,7 @@ turn. The agent then waits for review:
 
 - **A lead, or any agent you started**: a decision waits for you, with the options `Approve`,
   `Approve with my edits` and `Keep planning`, and a desktop notification. List it with
-  `openfleet decisions`. A newer plan from the same agent withdraws the older decision.
+  `cuadrilla decisions`. A newer plan from the same agent withdraws the older decision.
 - **A worker its lead started with `plan`**: the worker's result tells its lead where the plan
   is. The lead answers with the `review_plan` MCP tool.
 
@@ -70,13 +70,13 @@ allows only managed hooks), the planning turn does not start, so no plan bypasse
 
 ## Answering
 
-Answer with `openfleet decide <number> <answer>`. The first line of the answer names the
+Answer with `cuadrilla decide <number> <answer>`. The first line of the answer names the
 choice, by number or by name:
 
 ```sh
-openfleet decide 12 1                         # Approve
-openfleet decide 12 "Approve with my edits"   # after editing the plan file
-openfleet decide 12 $'3\n> None.\nName the API change.'
+cuadrilla decide 12 1                         # Approve
+cuadrilla decide 12 "Approve with my edits"   # after editing the plan file
+cuadrilla decide 12 $'3\n> None.\nName the API change.'
 ```
 
 - **Approve**: the agent leaves plan mode. Its next turn starts a new session, in its own

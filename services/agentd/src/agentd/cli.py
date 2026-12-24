@@ -12,7 +12,7 @@ import time
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import typer
 
@@ -38,6 +38,8 @@ from .settings import (
     COMPACT_AT,
     COMPACT_AT_DEFAULT,
     DESKTOP_NOTIFICATIONS,
+    DONE_AFTER,
+    DONE_AFTER_DEFAULT,
     FABLE_CREDITS,
     KEEP_AWAKE,
     ROLE_MODELS,
@@ -248,7 +250,7 @@ def state_label(view: dict) -> tuple[str, str | None]:
 
 
 # Set in the environment of `chat`'s Claude Code, so the commands its model runs through Bash
-# (pre-approved: `Bash(openfleet *)`, and without ORCH_AGENT_ID, so they count as the owner's)
+# (pre-approved: `Bash(cuadrilla *)`, and without ORCH_AGENT_ID, so they count as the owner's)
 # can be told apart where only the owner in their own shell may act.
 CHAT_ENV = "ORCH_CHAT_SESSION"
 
@@ -303,7 +305,10 @@ def chat(
         allowed = ", ".join(providers.get("claude").efforts)
         raise fail(f"claude has no effort '{effort}' (use: {allowed})")
     credit = getattr(providers.get("claude"), "credit", None)
-    role = roles.load("orchestrator")
+    try:
+        role = roles.load("orchestrator")
+    except roles.RoleFileError as exc:
+        raise fail(exc) from None
     try:
         # No project: only $ORCH_HOME/loadout.toml applies.
         chosen = loadout.resolve(
@@ -312,7 +317,7 @@ def chat(
     except loadout.LoadoutError as exc:
         raise fail(str(exc)) from None
     if chosen.tools is not None and "Bash" not in chosen.tools:
-        chosen = replace(chosen, tools=(*chosen.tools, "Bash"))  # for `openfleet wait` and co.
+        chosen = replace(chosen, tools=(*chosen.tools, "Bash"))  # for `cuadrilla wait` and co.
     # A person works in this session: --disable-slash-commands would also take away the
     # built-in /compact, /clear, /model and /context. Headless agents keep the setting.
     chosen = replace(chosen, slash_commands=True)
@@ -594,10 +599,10 @@ def service_logs(
 
 @project_app.command("add")
 def project_add(
-    path: Annotated[str, typer.Argument(help="A directory inside the git repository.")] = ".",
-    name: Annotated[
-        str | None, typer.Option(help="Defaults to the repository directory name.")
-    ] = None,
+    path: Annotated[
+        str, typer.Argument(help="A directory inside the git repository, or a folder without Git.")
+    ] = ".",
+    name: Annotated[str | None, typer.Option(help="Defaults to the directory name.")] = None,
     provider: Annotated[
         str | None,
         typer.Option(
@@ -612,9 +617,9 @@ def project_add(
         project = o.add_project(path, name, provider)
     except (OrchestratorError, KeyError) as exc:
         raise fail(exc) from None
+    base = f"base branch: {project.base_branch}" if project.git else "no Git"
     typer.echo(
-        f"added {project.name}  {project.path}  (base branch: {project.base_branch},"
-        f" provider: {project.default_provider})"
+        f"added {project.name}  {project.path}  ({base}, provider: {project.default_provider})"
     )
     if note := o.project_note(project):
         typer.secho(f"note: {note}", fg=typer.colors.YELLOW)
@@ -717,6 +722,10 @@ def config_show(project: Annotated[str | None, typer.Option("--project", "-p")] 
         typer.echo(f"  archive after {hours_text(data[ARCHIVE_AFTER])}")
     elif not project:
         typer.echo(f"  archive after {hours_text(ARCHIVE_AFTER_DEFAULT)} (default)")
+    if DONE_AFTER in data:
+        typer.echo(f"  chats in review done after {days_text(data[DONE_AFTER])}")
+    elif not project:
+        typer.echo(f"  chats in review done after {days_text(DONE_AFTER_DEFAULT)} (default)")
     if not project:
         on = data.get(KEEP_AWAKE, True) is not False
         default = "" if KEEP_AWAKE in data else " (default)"
@@ -741,6 +750,10 @@ def config_show(project: Annotated[str | None, typer.Option("--project", "-p")] 
 
 def compact_text(tokens: int) -> str:
     return "off (never)" if not tokens else f"above {tokens:,} tokens of context"
+
+
+def days_text(days: float) -> str:
+    return "off (never by themselves)" if not days else f"{days:g} idle days"
 
 
 def hours_text(hours: float) -> str:
@@ -814,6 +827,29 @@ def config_archive_after(
     try:
         data = o.settings(project)
         data[ARCHIVE_AFTER] = hours
+        o.update_settings(data, project)
+    except OrchestratorError as exc:
+        raise fail(exc) from None
+    config_show(project)
+
+
+@config_app.command("done-after")
+def config_done_after(
+    days: Annotated[str, typer.Argument(help='Idle days; 0 or "off": never; "" clears (inherit).')],
+    project: Annotated[
+        str | None,
+        typer.Option("--project", "-p", help="For one project instead of the global default."),
+    ] = None,
+) -> None:
+    """Move a chat in review to done after this many idle days (default 14).
+
+    Idle: no message, no turn and no commit in it. The chat says so, and a message brings it
+    back to working.
+    """
+    o = orch()
+    try:
+        data = o.settings(project)
+        data[DONE_AFTER] = days
         o.update_settings(data, project)
     except OrchestratorError as exc:
         raise fail(exc) from None
@@ -1018,7 +1054,8 @@ def decide(
     except OrchestratorError as exc:
         raise fail(exc) from None
     chosen = "; ".join(result["decision"]["answers"])
-    typer.echo(f"#{decision_id} answered: {chosen} -> {result['agent_id']}  run {result['run_id']}")
+    run = f"  run {result['run_id']}" if result["run_id"] is not None else ""
+    typer.echo(f"#{decision_id} answered: {chosen} -> {result['agent_id']}{run}")
 
 
 # -- task board -------------------------------------------------------------
@@ -1262,15 +1299,17 @@ def board_dispatch_items(ids: list[int], project: str | None) -> None:
 memory_app = typer.Typer(
     rich_markup_mode=MARKUP,
     help=(
-        "What agents remember: user memory, and with --project the project's project and "
-        "private memory. Alone, it lists the entries by scope, marked [stale] (not validated "
+        "What agents remember: user memory, and with --project the project's project, "
+        "learned (from your corrections) and private memory. Alone, it lists the entries by scope, marked [stale] (not validated "
         "for 90 days), [conflict] (the same title with different text) or [global] (a user "
         "entry that wins over the project's and the private ones)."
     ),
 )
 app.add_typer(memory_app, name="memory")
-ScopeOption = Annotated[str | None, typer.Option("--scope", "-s", help="user|project|private")]
-NeedScope = Annotated[str, typer.Option("--scope", "-s", help="user|project|private")]
+ScopeOption = Annotated[
+    str | None, typer.Option("--scope", "-s", help="user|project|learned|private")
+]
+NeedScope = Annotated[str, typer.Option("--scope", "-s", help="user|project|learned|private")]
 TypeOption = Annotated[
     str | None, typer.Option("--type", "-t", help="preference|feedback|decision|fact")
 ]
@@ -1454,7 +1493,9 @@ def spawn(
     permission: Annotated[
         str | None,
         typer.Option(
-            help="Claude permission mode / Codex sandbox mode / opencode: default or auto."
+            help="Claude permission mode / Codex sandbox mode / opencode: default or auto /"
+            " Cursor: default or force / Gemini CLI, Antigravity CLI: default or yolo /"
+            " Grok Build: default or always-approve."
         ),
     ] = None,
     granted: Annotated[
@@ -1944,6 +1985,7 @@ def attach(agent_id: str) -> None:
     try:
         # PWD too: a CLI may take its directory from it rather than the cwd (opencode does).
         env = {**os.environ, "PATH": locate.search_path(), "PWD": taken.cwd}
+        env.update(o.chat_environment(agent_id))
         if not shutil.which(taken.argv[0], path=env["PATH"]):
             raise fail(
                 f"the `{taken.argv[0]}` CLI is not available: {locate.not_found(taken.argv[0])};"
@@ -1995,9 +2037,11 @@ def list_providers(
 
     Each one is looked for on PATH and in the usual install locations, and asked its
     version (with `--json` also its models, as the dashboard lists them), and the login of
-    a provider with an offline check (opencode): no agent turn is run. `*` marks the provider a new project gets: the first
-    available one. CAPABILITIES: the ones it carries (`{cli} capabilities`). When one is not installed, a line below the table says what to do after
-    installing it (not with `--json`)."""
+    a provider with a check for it (opencode, Cursor, Gemini CLI, Antigravity CLI, Grok
+    Build): no agent turn is run.
+    `*` marks the provider a new project gets: the first available one. CAPABILITIES: the
+    ones it carries (`{cli} capabilities`). When one is not installed, a line below the
+    table says what to do after installing it (not with `--json`)."""
     found = orch().provider_list(refresh=True, models=as_json)
     if as_json:
         typer.echo(json.dumps(found, indent=2))
@@ -2058,6 +2102,45 @@ def yaml_value(value: object) -> str:
     return str(value).lower() if isinstance(value, bool) else str(value)
 
 
+def step_line(step: dict) -> str:
+    """One step of a workflow, as `workflow show` lists it."""
+    if "gate" in step:
+        gate = step["gate"]
+        parts = [
+            f"show {gate['show']}" if "show" in gate else "",
+            f'ask "{gate.get("ask")}"' if "ask" in gate else "",
+        ]
+        return "gate " + ", ".join(filter(None, parts))
+    if "parallel" in step:
+        block = step["parallel"]
+        line = f"parallel {', '.join(sub['id'] for sub in block['steps'])} ({block.get('wait', 'all')})"
+    elif "branch" in step:
+        branch = step["branch"]
+        targets = ", ".join(case["go_to"] for case in branch["cases"])
+        line = f"branch to {targets}, otherwise {branch.get('otherwise', 'the next step')}"
+    else:
+        agent = step["agent"]
+        line = f"agent {agent.get('role', 'own instructions')}"
+        line += f" -> {step['output']}" if "output" in step else ""
+        line += f", results {'|'.join(step['results'])}" if "results" in step else ""
+    if "loop" in step:
+        line += f", loop to {step['loop'].get('back_to', step['id'])}"
+    return line
+
+
+def conditions_line(conditions: object) -> str:
+    """A step's or the end's conditions, as `workflow show` lists them."""
+    out = []
+    for condition in conditions if isinstance(conditions, list) else [conditions]:
+        if isinstance(condition, dict) and "step" in condition:
+            out.append(f"{condition['step']}={condition['result']}")
+        elif isinstance(condition, dict):
+            out.extend(f"{key}={value}" for key, value in condition.items())
+        else:
+            out.append(str(condition))
+    return ", ".join(out)
+
+
 @workflow_app.command("show")
 def workflow_show(name: str, project: WorkflowProject = None) -> None:
     """Show a workflow as the lookup resolves it, after validation."""
@@ -2067,7 +2150,16 @@ def workflow_show(name: str, project: WorkflowProject = None) -> None:
         raise fail(exc) from None
     typer.secho(f"{workflow.name} ({workflow.origin}: {workflow.source})", bold=True)
     typer.echo(workflow.description)
-    typer.echo("roles:")
+    if workflow.stepped:
+        typer.echo("steps:")
+        for step in workflow.steps:
+            typer.echo(f"  {step['id']:<14} {step_line(step)}")
+        when = workflow.end.get("when")
+        typer.echo(
+            f"end: {workflow.end['action']}" + (f" when {conditions_line(when)}" if when else "")
+        )
+    if workflow.roles:
+        typer.echo("roles:")
     for role, values in workflow.roles.items():
         setup = " ".join(
             f"{key}={values[key]}" for key in ("model", "effort", "advisor") if key in values
@@ -2083,6 +2175,63 @@ def workflow_show(name: str, project: WorkflowProject = None) -> None:
             typer.echo(f"{section}: {pairs}")
     if workflow.allow_weaker_lead:
         typer.echo("allow_weaker_lead: true")
+
+
+ShareTo = Annotated[
+    str | None,
+    typer.Option("--to", help="The project to write to. Default: your ~/.agents/."),
+]
+ShareAs = Annotated[
+    str | None, typer.Option("--as", help="Its name there. Default: the name it has.")
+]
+ShareReplace = Annotated[
+    bool, typer.Option("--replace", help="Replace the files of the same names there.")
+]
+
+
+def print_shared(shared: dict) -> None:
+    """What a copy or an import wrote, and what did not carry over."""
+    for path in shared["files"]:
+        typer.echo(f"wrote {path}")
+    if shared["notes"]:
+        typer.echo("Check these:")
+    for note in shared["notes"]:
+        typer.echo(f"  - {note}")
+
+
+@workflow_app.command("copy")
+def workflow_copy(
+    name: str,
+    project: WorkflowProject = None,
+    to: ShareTo = None,
+    new_name: ShareAs = None,
+    replace: ShareReplace = False,
+) -> None:
+    """Copy a workflow, and the role files it names, to a project or to your own folder."""
+    try:
+        print_shared(orch().workflow_copy(name, project, to, new_name, replace))
+    except OrchestratorError as exc:
+        raise fail(exc) from None
+
+
+@workflow_app.command("import")
+def workflow_import(
+    file: Annotated[
+        Path,
+        typer.Argument(
+            help="A workflow file (.yaml), an Archon workflow's or a Claude Code subagent's (.md)."
+        ),
+    ],
+    to: ShareTo = None,
+    new_name: ShareAs = None,
+    replace: ShareReplace = False,
+) -> None:
+    """Import a workflow with its repo's roles, an Archon workflow, or a Claude Code subagent
+    as a role, and say what did not carry over."""
+    try:
+        print_shared(orch().workflow_import(file, to, new_name, replace))
+    except OrchestratorError as exc:
+        raise fail(exc) from None
 
 
 # -- capabilities ---------------------------------------------------------------
@@ -2902,6 +3051,100 @@ def upgrade(
     typer.echo(f"check the new version with `{CLI} version`.")
 
 
+overnight_app = typer.Typer(
+    rich_markup_mode=MARKUP,
+    help="Overnight mode: until a time you choose, agents act without asking; gates pass,"
+    " plans are approved and questions get the agent's best guess. Worktrees, the merge"
+    " permission, protected branches, caps, budgets and secrets still hold.",
+)
+app.add_typer(overnight_app, name="overnight")
+
+
+def local_time(stamp: str) -> str:
+    """A stored time, in local time to the minute."""
+    return datetime.fromisoformat(stamp).astimezone().strftime("%Y-%m-%d %H:%M")
+
+
+def show_overnight(view: dict[str, Any]) -> None:
+    if view["on"]:
+        typer.echo(f"overnight mode: on until {local_time(view['until'])}")
+    else:
+        typer.echo(f"overnight mode: off; `{CLI} overnight on --until 07:00` turns it on")
+    window = view["summary"]
+    if not window:
+        return
+    summary = window["summary"] or {}
+    typer.echo(
+        f"\nmorning summary #{window['id']}: {local_time(window['started_at'])} to"
+        f" {local_time(window['ended_at'])}"
+    )
+    for title, key in (
+        ("finished", "finished"),
+        ("decided without you", "decided"),
+        ("waiting for you", "waiting"),
+    ):
+        items = summary.get(key) or []
+        typer.echo(f"{title}: {len(items)}")
+        for item in items:
+            if key == "finished":
+                typer.echo(f"  - {item['chat']} ({item['project']}): {item['title']}")
+            elif key == "decided":
+                typer.echo(f"  - #{item['decision']} {item['question']} -> {item['answer']}")
+            else:
+                typer.echo(f"  - #{item['decision']} {item['question']}")
+    typer.echo(f"`{CLI} overnight seen {window['id']}` puts it away")
+
+
+@overnight_app.callback(invoke_without_command=True)
+def overnight_main(ctx: typer.Context) -> None:
+    """Whether overnight mode is on, and the morning summary (`{cli} overnight status`)."""
+    if not ctx.invoked_subcommand:
+        show_overnight(orch().overnight())
+
+
+@overnight_app.command("status")
+def overnight_status() -> None:
+    """Whether overnight mode is on and until when, and the morning summary of the last time
+    it was on, until you put it away."""
+    show_overnight(orch().overnight())
+
+
+@overnight_app.command("on")
+def overnight_on(
+    until: Annotated[
+        str,
+        typer.Option(
+            "--until",
+            "-u",
+            help="When it turns itself off: HH:MM in local time (the next one), or a date and"
+            " time; 24 hours at most.",
+        ),
+    ],
+) -> None:
+    """Turn overnight mode on until a time, or move the time it turns itself off."""
+    try:
+        show_overnight(orch().start_overnight(until))
+    except OrchestratorError as exc:
+        raise fail(exc) from None
+
+
+@overnight_app.command("off")
+def overnight_off() -> None:
+    """Turn overnight mode off now; its morning summary is written at once."""
+    show_overnight(orch().stop_overnight())
+
+
+@overnight_app.command("seen")
+def overnight_seen(
+    summary: Annotated[int, typer.Argument(help="The summary's number.")],
+) -> None:
+    """Put a morning summary away."""
+    try:
+        show_overnight(orch().overnight_seen(summary))
+    except OrchestratorError as exc:
+        raise fail(exc) from None
+
+
 def name_the_command(group: typer.Typer) -> None:
     """Put CLI where the docstrings of `group`'s commands and callbacks say `{cli}`, and
     config.PROJECT_NAME where they say `{project}`."""
@@ -2919,13 +3162,25 @@ def name_the_command(group: typer.Typer) -> None:
 name_the_command(app)
 
 OLD_NAME = "orch"  # the command's name before CLI_NAME; an older install's script keeps it
+# The command's former name: pyproject installs it next to CLI_NAME for one release, running the
+# same code with a notice (docs/usage.md#upgrading-from-openfleet). Remove both after it.
+ALIAS = "openfleet"
 
 
 def main() -> None:
     """The command line under CLI_NAME, whatever the script that started it is called. An
     editable install from before the rename still has its `orch` script, running this code
-    until that install is replaced (docs/usage.md): it works, and says so on every call."""
-    if os.path.basename(sys.argv[0]) == OLD_NAME:
+    until that install is replaced (docs/usage.md): it works, and says so on every call. The
+    alias ALIAS works the same way for one release."""
+    script = os.path.basename(sys.argv[0])
+    if script == ALIAS:
+        typer.secho(
+            f"notice: `{ALIAS}` is now `{config.CLI_NAME}`; the `{ALIAS}` alias goes away in the"
+            " next release",
+            fg=typer.colors.YELLOW,
+            err=True,
+        )
+    if script == OLD_NAME:
         typer.secho(
             f"warning: `{OLD_NAME}` is now `{config.CLI_NAME}`; this script is left from an"
             " older install and goes away when that install is replaced"

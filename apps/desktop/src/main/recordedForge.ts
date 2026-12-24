@@ -11,11 +11,11 @@ import {
   type ForgeKind,
   GitHubForge,
   GitLabForge,
-  LinearIssueSource,
+  TrackerError,
 } from "@openfleet/forge";
 
 import type { PullDeps } from "./forge";
-import type { LinearSource } from "./issueSource";
+import { cliGitHub, keyedLinear, type TrackerDeps } from "./trackers";
 
 const API = {
   github: "https://api.github.com",
@@ -47,12 +47,33 @@ export function recordedForge(env: Record<string, string | undefined>): PullDeps
   };
 }
 
-/** The recorded Linear for an end-to-end run, or null outside one. */
-export function recordedLinear(
+/** The recorded GitHub tracker for an end-to-end run, or null outside one. A run without
+ *  recordings has none: a tracker is read as soon as a folder opens, and must not reach a host. */
+export function recordedGitHub(
   env: Record<string, string | undefined>,
-): (() => Promise<LinearSource>) | null {
+): TrackerDeps["github"] | null {
+  if (env.OPENFLEET_E2E !== "1") return null;
   const file = recordingsFile(env);
-  if (file === null) return null;
-  return async () =>
-    new LinearIssueSource({ token: "placeholder-token", fetch: await recordedFetch(file, "linear") });
+  return async (repo, status) => {
+    if (file === null) throw new TrackerError("No recorded GitHub in this run.");
+    return cliGitHub(repo, status, {
+      token: "placeholder-token",
+      fetch: await recordedFetch(file, "github"),
+    });
+  };
+}
+
+/** The recorded Linear tracker for an end-to-end run, or null outside one; none without
+ *  recordings, as for GitHub. */
+export function recordedLinearTracker(
+  env: Record<string, string | undefined>,
+): TrackerDeps["linear"] | null {
+  if (env.OPENFLEET_E2E !== "1") return null;
+  const file = recordingsFile(env);
+  return async (team) => {
+    if (file === null) throw new TrackerError("No recorded Linear in this run.");
+    return keyedLinear(team, async () => "placeholder-token", {
+      fetch: await recordedFetch(file, "linear"),
+    });
+  };
 }

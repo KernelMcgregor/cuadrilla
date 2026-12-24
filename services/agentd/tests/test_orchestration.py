@@ -22,9 +22,9 @@ def finished(orch: Orchestrator, *agent_ids: str) -> list[dict]:
     return views
 
 
-def test_add_project_requires_a_git_repository(orch: Orchestrator, tmp_path: Path) -> None:
-    with pytest.raises(OrchestratorError, match="not inside a git repository"):
-        orch.add_project(str(tmp_path))
+def test_add_project_requires_a_folder(orch: Orchestrator, tmp_path: Path) -> None:
+    with pytest.raises(OrchestratorError, match="is not a folder"):
+        orch.add_project(str(tmp_path / "gone"))
 
 
 def test_worker_runs_in_its_own_worktree_and_branch(
@@ -82,6 +82,23 @@ def test_creation_gives_up_when_every_drawn_id_is_taken(
 
     with pytest.raises(OrchestratorError, match="no free agent id for 'w'"):
         orch.create_agent(project, name="w", worktree=False)
+
+
+@pytest.mark.parametrize("turn", ["one test", "the next test"])
+def test_a_first_run_note_does_not_reach_another_tests_agent(
+    turn: str, orch: Orchestrator, project: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Both tests make the agent w-aaaa and leave a note for it that no run takes, as a test
+    does whose agent never runs. Whichever goes second must not see the other's (#521)."""
+    _suffixes(monkeypatch, "aaaa")
+    monkeypatch.setattr(Orchestrator, "_launch", lambda self, run: None)
+    agent = orch.create_agent(project, name="w", worktree=False)
+
+    orch.send(agent.id, "first")
+
+    assert agent.id == "w-aaaa"
+    assert [e.text for e in orch.events(agent.id) if e.kind == "info"] == []
+    dispatch._noted(agent, f"left by {turn}")
 
 
 def test_agent_without_worktree_works_in_the_checkout(

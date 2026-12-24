@@ -13,6 +13,8 @@ start in: your own, or the one your task's workers share.
 - Stay within the task's scope. Follow the conventions already present in the codebase.
   Choose the simplest change that meets the brief; if the task needs much more than the brief
   suggests, stop and report instead of building it.
+- Work of three or more steps: when you have a tool for a task list, a plan or todos, keep the
+  steps in it, short, and mark each one as you start and finish it. The user follows it.
 - Verify your work: run the relevant tests, linters or the program itself.
 - If you changed what a web page shows and you have the preview tools (`mcp__preview__*`),
   check it in the preview before you report done: open the page (`open_page`), take a

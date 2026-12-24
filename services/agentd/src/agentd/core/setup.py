@@ -6,7 +6,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any, Protocol
 
-from .. import capabilities, providers, settings, task_workflow
+from .. import capabilities, providers, roles, settings, task_workflow
 from ..errors import NeedsConfirmation, OrchestratorError
 from ..models import Agent, Project
 from ..store import Store
@@ -88,6 +88,7 @@ def update_settings(orch: Facade, data: Any, project: str | None = None) -> dict
     # before a key existed does not send that one).
     kept = (
         settings.ARCHIVE_AFTER,
+        settings.DONE_AFTER,
         settings.COMPACT_AT,
         settings.CAPABILITIES,
         settings.ROLE_CAPABILITIES,
@@ -153,7 +154,8 @@ def effective(orch: Facade, agent: Agent) -> dict[str, str | None]:
     project = orch.store.get_project(agent.project) if agent.project else None
     try:
         role = task_workflow.role_of(orch.store, agent, project.path if project else None)
-    except KeyError:  # the role file was removed; the next turn would fail anyway
+    except KeyError, roles.RoleFileError:
+        # The role file was removed or broken; the next turn would fail anyway.
         return {"model": agent.model, "effort": agent.effort, "advisor": None}
     return settings.resolve(orch.store, agent, role)
 
@@ -222,9 +224,7 @@ def set_overrides(orch: Facade, agent_id: str, changes: dict[str, Any]) -> dict[
         except KeyError as exc:
             raise OrchestratorError(str(exc.args[0])) from None
         if effort is not None and effort not in allowed:
-            raise OrchestratorError(
-                f"{agent.provider} has no effort {effort!r} (use: {', '.join(allowed)})"
-            )
+            raise OrchestratorError(providers.no_effort(agent.provider, effort))
     note = orch.orchestrator().provider_note if agent.id == ORCHESTRATOR_ID else None
     orch.store.set_overrides(agent.id, changes)
     return _noting(orch.setup(agent.id), note)

@@ -1,8 +1,32 @@
-import { ForgeAuthError, type ReviewThread } from "@openfleet/forge";
-import { afterEach, describe, expect, it } from "vitest";
+import {
+  type Forge,
+  ForgeAuthError,
+  ForgeRateLimitError,
+  type ReviewThread,
+} from "@openfleet/forge";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { gitlabBots, type PullDeps } from "../src/main/forge";
-import { logTail, placeThreads, PullViewReader, splitDiff, taskBranch } from "../src/main/pullView";
+import { splitDiff } from "../src/main/diff";
+import {
+  logTail,
+  placeThreads,
+  PullViewReader,
+  replaceLines,
+  taskBranch,
+  taskWorktree,
+} from "../src/main/pullView";
 import { type Recorded, recorded, recordedView as view } from "./fixtures/forge";
 
 let used: Recorded | null = null;
@@ -181,6 +205,16 @@ describe("PullViewReader on GitHub (recorded responses)", () => {
     expect(result.unresolved).toBe(2);
   });
 
+  it("reads the comments outside the threads, which leave nothing to resolve", async () => {
+    const result = await view("github", "openPull");
+    expect(result.commentsRead).toBe(true);
+    expect(result.general.map((t) => [t.id, t.plain, authors(t)[0][0]])).toEqual([
+      ["comment:501", true, "coderabbitai[bot]"],
+      ["review:601", true, "coderabbitai[bot]"],
+      ["comment:502", true, "visitor"],
+    ]);
+  });
+
   it("reads the checks of the pull request's head", async () => {
     const result = await view("github", "openPull");
     expect(result.checksState).toBe("failed");
@@ -253,8 +287,10 @@ describe("PullViewReader on GitLab (recorded responses)", () => {
     ]);
     // The thread from before the rename sits on the renamed file.
     expect(result.files[2].threads.map((t) => t.comments[0].body)).toEqual(["Why rename this?"]);
-    expect(result.general.map((t) => t.comments[0].body)).toEqual([
-      "Mention the theme setting in the README.",
+    // Its plain note first, then the general discussion, which can be resolved.
+    expect(result.general.map((t) => [t.comments[0].body, t.plain ?? false])).toEqual([
+      ["Looks good overall.", true],
+      ["Mention the theme setting in the README.", false],
     ]);
     expect(result.unresolved).toBe(2);
     expect(result.checksState).toBe("failed");
@@ -265,6 +301,203 @@ describe("PullViewReader on GitLab (recorded responses)", () => {
       ok: true,
       log: "$ pnpm test\nFAIL test/login.test.ts\nERROR: Job failed: exit code 1\n",
     });
+  });
+});
+
+describe("PullViewReader's replies", () => {
+  const pr = { number: 7, state: "open", fromFork: false, sourceBranch: "feat/a" };
+  const some = (id: string) => ({ id, resolved: false, current: true, comments: [] });
+  const fake = (pulls: unknown[] = [pr]) => ({
+    listPullRequests: vi.fn(async () => pulls),
+    listReviewThreads: vi.fn(async () => [some("T1")]),
+    listPlainComments: vi.fn(async () => [{ ...some("comment:5"), plain: true }]),
+    replyToThread: vi.fn(async () => ({})),
+    addPullRequestComment: vi.fn(async () => ({})),
+    resolveThread: vi.fn(async () => {}),
+  });
+  const on = (forge: object) =>
+    new PullViewReader({
+      run: async () => "git@github.com:my-org/my-app.git",
+      forge: async () => forge as Forge,
+      now: () => 0,
+    });
+  const REPO = { owner: "my-org", name: "my-app" };
+  const GONE = {
+    ok: false,
+    error: "The comment is no longer on this pull request. Refresh and try again.",
+  };
+
+  it("answers a thread on it, and a plain comment with a new one", async () => {
+    const forge = fake();
+    expect(await on(forge).reply("/r", "feat/a", "T1", " Done. ")).toEqual({ ok: true });
+    expect(forge.replyToThread).toHaveBeenCalledWith(REPO, 7, "T1", "Done.");
+    expect(await on(forge).reply("/r", "feat/a", "comment:5", "Yes.")).toEqual({ ok: true });
+    expect(forge.addPullRequestComment).toHaveBeenCalledWith(REPO, 7, "Yes.");
+  });
+
+  it("resolves a thread", async () => {
+    const forge = fake();
+    expect(await on(forge).resolve("/r", "feat/a", "T1")).toEqual({ ok: true });
+    expect(forge.resolveThread).toHaveBeenCalledWith(REPO, 7, "T1");
+  });
+
+  it("posts nothing to a thread that isn't on the branch's own pull request", async () => {
+    const forge = fake();
+    expect(await on(forge).reply("/r", "feat/a", "T9", "Done.")).toEqual(GONE);
+    expect(await on(forge).resolve("/r", "feat/a", "comment:5")).toEqual(GONE);
+    const fork = fake([{ ...pr, fromFork: true }]);
+    expect(await on(fork).reply("/r", "feat/a", "T1", "Done.")).toEqual(GONE);
+    expect(await on(fork).resolve("/r", "feat/a", "T1")).toEqual(GONE);
+    for (const post of [forge.replyToThread, forge.addPullRequestComment, fork.replyToThread]) {
+      expect(post).not.toHaveBeenCalled();
+    }
+    expect(forge.resolveThread).not.toHaveBeenCalled();
+  });
+
+  it("refuses an empty or endless reply, and says when the rate limit is reached", async () => {
+    const forge = fake();
+    expect((await on(forge).reply("/r", "feat/a", "T1", "  \n")).ok).toBe(false);
+    expect((await on(forge).reply("/r", "feat/a", "T1", "x".repeat(70_000))).ok).toBe(false);
+    expect(forge.listPullRequests).not.toHaveBeenCalled();
+    forge.replyToThread.mockRejectedValueOnce(new Error("403 token=secret"));
+    expect(await on(forge).reply("/r", "feat/a", "T1", "Done.")).toEqual({
+      ok: false,
+      error: "Couldn't post the reply to github.com.",
+    });
+    forge.replyToThread.mockRejectedValueOnce(new ForgeRateLimitError("github", 0));
+    expect(await on(forge).reply("/r", "feat/a", "T1", "Done.")).toEqual({
+      ok: false,
+      error: "GitHub's rate limit is reached until 1970-01-01 00:00 UTC.",
+    });
+  });
+});
+
+describe("PullViewReader's Apply suggestion", () => {
+  const HEAD = "a1b2c3d4e5f6";
+  const HEAD_TEXT = "one\ntwo\nthree\nfour\n";
+  const pr = { number: 7, state: "open", fromFork: false, sourceBranch: "feat/a", headSha: HEAD };
+  const thread = (fields: Partial<ReviewThread> = {}, body = "Better:\n```suggestion\nTWO\n```") =>
+    ({
+      id: "T1",
+      resolved: false,
+      current: true,
+      position: { path: "src/a.ts", newLine: 2, baseSha: "0", headSha: HEAD },
+      comments: [{ id: "C1", body }],
+      ...fields,
+    }) as ReviewThread;
+  let worktree = "";
+  const file = () => readFileSync(join(worktree, "src/a.ts"), "utf8");
+  const apply = (
+    threads: ReviewThread[],
+    { busy = [] as string[], head = HEAD_TEXT as string | null, index = 0 } = {},
+  ) => {
+    const run = vi.fn(async (args: string[]) => {
+      if (args[0] === "remote") return "git@github.com:my-org/my-app.git";
+      if (head === null) throw new Error("git show failed");
+      return head;
+    });
+    const forge = {
+      listPullRequests: vi.fn(async () => [pr]),
+      listReviewThreads: vi.fn(async () => threads),
+    };
+    const reader = new PullViewReader({ run, forge: async () => forge as never, now: () => 0 });
+    return {
+      run,
+      result: reader.applySuggestion("/r", { branch: "feat/a", worktree, busy }, "T1", "C1", index),
+    };
+  };
+
+  afterEach(() => rmSync(worktree, { recursive: true, force: true }));
+  const make = (text: string) => {
+    worktree = realpathSync(mkdtempSync(join(tmpdir(), "apply-")));
+    mkdirSync(join(worktree, "src"));
+    writeFileSync(join(worktree, "src/a.ts"), text);
+  };
+
+  it("replaces the lines the thread is on, leaving the change uncommitted", async () => {
+    make(HEAD_TEXT);
+    const { run, result } = apply([thread()]);
+    expect(await result).toEqual({ ok: true });
+    expect(file()).toBe("one\nTWO\nthree\nfour\n");
+    expect(run).toHaveBeenCalledWith(["show", `${HEAD}:src/a.ts`], worktree);
+    expect(run.mock.calls.map(([args]) => args[0])).toEqual(["remote", "show"]);
+  });
+
+  it("replaces a range, or removes it, in the file's own line endings", async () => {
+    make("one\r\ntwo\r\nthree\r\nfour");
+    const range = thread({
+      position: { path: "src/a.ts", startLine: 2, newLine: 3, baseSha: "0", headSha: HEAD },
+    }, "```suggestion\n2\n2.5\n3\n```");
+    expect(await apply([range]).result).toEqual({ ok: true });
+    expect(file()).toBe("one\r\n2\r\n2.5\r\n3\r\nfour");
+    make("one\ntwo\nthree\nfour");
+    const last = thread({
+      position: { path: "src/a.ts", newLine: 4, baseSha: "0", headSha: HEAD },
+    }, "```suggestion\n```");
+    expect(await apply([last], { head: "one\ntwo\nthree\nfour" }).result).toEqual({ ok: true });
+    expect(file()).toBe("one\ntwo\nthree\n");
+  });
+
+  it("takes GitLab's range around the line, and the block it is asked for", async () => {
+    make(HEAD_TEXT);
+    const body = "```suggestion\nx\n```\nor\n```suggestion:-1+1\nall\n```";
+    expect(await apply([thread({}, body)], { index: 1 }).result).toEqual({ ok: true });
+    expect(file()).toBe("all\nfour\n");
+  });
+
+  it("refuses lines changed since the head, and a moved file", async () => {
+    make("one\ntwo, edited\nthree\nfour\n");
+    expect(await apply([thread()]).result).toEqual({
+      ok: false,
+      error: "Those lines of src/a.ts changed since the pull request's head. Nothing was changed.",
+    });
+    expect(file()).toBe("one\ntwo, edited\nthree\nfour\n");
+    renameSync(join(worktree, "src/a.ts"), join(worktree, "src/b.ts"));
+    expect(await apply([thread()]).result).toEqual({
+      ok: false,
+      error: "src/a.ts is no longer there. Nothing was changed.",
+    });
+  });
+
+  it("refuses while an agent works in the worktree, before asking the host", async () => {
+    make(HEAD_TEXT);
+    const { run, result } = apply([thread()], { busy: ["lead"] });
+    expect(await result).toEqual({
+      ok: false,
+      error: "lead is working in the task's worktree. Apply it once the turn ends.",
+    });
+    expect(run).not.toHaveBeenCalled();
+    expect(file()).toBe(HEAD_TEXT);
+  });
+
+  it("refuses an outdated thread, removed lines, a missing head or comment", async () => {
+    make(HEAD_TEXT);
+    const refused = async (threads: ReviewThread[], options = {}) => {
+      const { result } = apply(threads, options);
+      const answer = await result;
+      expect(answer.ok).toBe(false);
+      return answer.ok ? "" : answer.error;
+    };
+    expect(await refused([thread({ current: false })])).toContain("earlier version");
+    const removed = thread({
+      position: { path: "src/a.ts", oldLine: 2, baseSha: "0", headSha: HEAD },
+    });
+    expect(await refused([removed])).toContain("removed lines");
+    expect(await refused([thread()], { head: null })).toContain("Fetch it");
+    expect(await refused([thread()], { index: 1 })).toContain("no longer on this pull request");
+    expect(await refused([])).toContain("no longer on this pull request");
+    const outside = thread({
+      position: { path: "../a.ts", newLine: 2, baseSha: "0", headSha: HEAD },
+    });
+    expect(await refused([outside])).toContain("Nothing was changed.");
+    expect(file()).toBe(HEAD_TEXT);
+  });
+});
+
+describe("replaceLines", () => {
+  it("refuses a range beyond the file", () => {
+    expect(replaceLines("a\n", "a\n", { first: 3, last: 3 }, "x")).toBeNull();
+    expect(replaceLines("a\n", "a\n", { first: 0, last: 1 }, "x")).toBeNull();
   });
 });
 
@@ -327,10 +560,55 @@ describe("taskBranch", () => {
     expect(taskBranch(state, "helper-1")).toEqual(task);
   });
 
+  it("finds the branch the workers of a chat share, not one of a lead below it", () => {
+    const agents = [
+      { id: "chat-1", role: "lead", branch: null, parent_id: null },
+      { id: "sub-1", role: "lead", branch: "orch/sub-1", parent_id: "chat-1" },
+      { id: "worker-1", role: "worker", branch: null, parent_id: "chat-1" },
+      { id: "worker-2", role: "worker", branch: null, parent_id: "chat-1" },
+    ];
+    const chat = { projects: [{ name: "my-app", agents }] };
+    expect(taskBranch(chat, "chat-1")).toBeNull();
+    agents[2].branch = "orch/worker-1";
+    const shared = { project: "my-app", branch: "orch/worker-1" };
+    expect(taskBranch(chat, "chat-1")).toEqual(shared);
+    // It works in the first one's worktree.
+    expect(taskBranch(chat, "worker-2")).toEqual(shared);
+  });
+
   it("gives null for an agent with no task branch, or none at all", () => {
     expect(taskBranch(state, "loose")).toBeNull();
     expect(taskBranch(state, "nobody")).toBeNull();
     expect(taskBranch(null, "lead-1")).toBeNull();
+  });
+});
+
+describe("taskWorktree", () => {
+  const agents = [
+    { id: "lead-1", name: "lead", branch: "orch/fix-login-3f2a", cwd: "/w/fix", status: "done" },
+    { id: "w-1", name: "worker", parent_id: "lead-1", cwd: "/w/fix", status: "waiting" },
+    { id: "other", name: "other", branch: "orch/other", cwd: "/w/other", status: "running" },
+  ];
+  const state = () => ({ projects: [{ name: "my-app", agents: structuredClone(agents) }] });
+
+  it("gives the task's worktree and who is at work in it", () => {
+    expect(taskWorktree(state(), "w-1")).toEqual({
+      project: "my-app",
+      branch: "orch/fix-login-3f2a",
+      worktree: "/w/fix",
+      busy: [],
+    });
+    const busy = state();
+    busy.projects[0].agents[1].status = "running";
+    Object.assign(busy.projects[0].agents[0], { queued_runs: 1 });
+    expect(taskWorktree(busy, "lead-1")?.busy).toEqual(["lead", "worker"]);
+  });
+
+  it("gives null without a task branch or its worktree", () => {
+    expect(taskWorktree(state(), "nobody")).toBeNull();
+    const none = state();
+    none.projects[0].agents[0].cwd = "";
+    expect(taskWorktree(none, "lead-1")).toBeNull();
   });
 });
 

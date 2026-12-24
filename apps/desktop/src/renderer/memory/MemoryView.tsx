@@ -1,0 +1,474 @@
+// The Memory view (ADR 0015, ADR 0017): the window's project's memory only, the user memory with
+// it. The sidebar holds the search, the kinds with their counts and the memory cards waiting for
+// your OK; the list the entries of the kind picked, and beside it the entry picked: where it came
+// from, why it was saved, whom it applies to, Edit, Still valid and Forget. A card is kept or
+// dropped in place, as in the Inbox. Every write reads the listing again.
+
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+
+import { problem } from "../chats/api";
+import { answerPath } from "../inbox/inbox";
+import { Badge } from "../design/Badge";
+import { Button, IconButton } from "../design/Button";
+import { Field } from "../design/Field";
+import { Icon } from "../design/Icon";
+import { List, ListRow } from "../design/List";
+import type { DecisionView } from "../tasks/state";
+import { useLiveState } from "../tasks/useLiveState";
+import {
+  appliesTo,
+  asEntries,
+  countKinds,
+  entriesOf,
+  KINDS,
+  kindOf,
+  kindTitle,
+  memoryPath,
+  reasons,
+  TYPES,
+  waitingCards,
+  whereKept,
+  type Kind,
+  type MemoryEntry,
+} from "./memory";
+
+const FLAGS: Record<string, [string, string]> = {
+  stale: ["Stale", "Not validated for more than 90 days"],
+  conflict: ["Conflict", "Another entry has the same title but a different body"],
+};
+
+/** What the sidebar picked: a kind of entries, or the cards waiting for your OK. */
+type Picked = Kind | "waiting";
+
+const keyOf = (entry: MemoryEntry) => `${entry.scope}:${entry.id}`;
+
+/** `show`: the entry to show, by its title; a new object shows it again. */
+export function MemoryView({ show }: { show?: { project: string; title: string } }) {
+  const { state, running, starts } = useLiveState();
+  const project = state?.projects[0]?.name ?? null;
+  const [entries, setEntries] = useState<MemoryEntry[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Picked>("all");
+  const [q, setQ] = useState("");
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [shown, setShown] = useState(show);
+  const [wanted, setWanted] = useState(show?.title ?? null);
+  if (show !== shown) {
+    setShown(show);
+    setWanted(show?.title ?? null);
+    setPicked("all");
+    setQ("");
+  }
+  const latest = useRef(0);
+  const cards = project === null ? [] : waitingCards(state, project);
+
+  const read = useCallback(async () => {
+    if (project === null) return;
+    // Only the last read counts: an earlier one may answer after it.
+    const ticket = ++latest.current;
+    try {
+      const next = asEntries(await window.openfleet.agentd.call("GET", memoryPath(project)));
+      if (ticket !== latest.current) return;
+      setEntries(next ?? []);
+      setError(null);
+    } catch (failure) {
+      if (ticket === latest.current) setError(problem(failure));
+    }
+  }, [project]);
+
+  // A card kept adds an entry: read again when the cards change.
+  const waiting = cards.map((card) => card.id).join(",");
+  useEffect(() => {
+    void read();
+  }, [read, starts, waiting]);
+
+  // The entry the palette opened, once the listing has it.
+  const found =
+    wanted === null ? undefined : entries?.find((entry) => entry.title === wanted);
+  useEffect(() => {
+    if (found === undefined) return;
+    setChosen(keyOf(found));
+    setWanted(null);
+  }, [found]);
+
+  if (state === null) return null;
+  if (project === null) {
+    return <p className="placeholder">Open a folder to see what agents learned in it.</p>;
+  }
+
+  const listed = entries ?? [];
+  const counts = countKinds(listed);
+  const rows = picked === "waiting" ? [] : entriesOf(listed, picked, q);
+  // The entry picked shows while the kind and search keep it in the list.
+  const entry = rows.find((each) => keyOf(each) === chosen) ?? null;
+
+  return (
+    <div className="memory-view" data-stale={!running}>
+      <aside className="memory-side" aria-label="Memory kinds">
+        <p className="memory-scope">
+          <Icon name="folder" size="sm" /> {project} only
+        </p>
+        <Field label="Search memory">
+          <input
+            type="search"
+            value={q}
+            onChange={(event) => {
+              setQ(event.target.value);
+              if (picked === "waiting") setPicked("all");
+            }}
+          />
+        </Field>
+        <List label="Kinds">
+          {KINDS.map(([kind, title]) => (
+            <ListRow
+              key={kind}
+              title={title}
+              meta={counts[kind]}
+              selected={picked === kind}
+              onClick={() => setPicked(kind)}
+            />
+          ))}
+        </List>
+        <h3 className="memory-heading">Waiting for your OK</h3>
+        {cards.length === 0 ? (
+          <p className="memory-note">Nothing waits for you.</p>
+        ) : (
+          <List label="Waiting for your OK">
+            <ListRow
+              title={cards.length === 1 ? "1 suggestion" : `${cards.length} suggestions`}
+              detail="Keep or drop each"
+              meta={<Badge tone="waiting">{cards.length}</Badge>}
+              selected={picked === "waiting"}
+              onClick={() => setPicked("waiting")}
+            />
+          </List>
+        )}
+        <p className="memory-about">
+          This project's memory lives in its .agents/memory/ and .knowledge/learned/ folders,
+          and what holds for all your projects in your home folder. When you correct an agent the
+          same way twice, it's suggested here.
+        </p>
+      </aside>
+      <section className="memory-list" aria-labelledby="memory-list-title">
+        <header>
+          <h3 id="memory-list-title">
+            {picked === "waiting" ? "Waiting for your OK" : kindTitle(picked)}
+          </h3>
+          <p>What agents learned in {project}, mostly from you</p>
+        </header>
+        {!running && <p className="stale">The service is not running; this may be out of date.</p>}
+        {error !== null && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        {picked === "waiting" ? (
+          cards.length === 0 ? (
+            <p className="placeholder">Nothing waits for your OK.</p>
+          ) : (
+            <ul className="memory-cards" aria-label="Suggestions">
+              {cards.map((card) => (
+                <li key={card.id}>
+                  <WaitingCard card={card} />
+                </li>
+              ))}
+            </ul>
+          )
+        ) : entries === null ? (
+          error === null && <p className="placeholder">Reading memory…</p>
+        ) : rows.length === 0 ? (
+          <p className="placeholder">
+            {listed.length === 0 ? "No memory yet." : "No memory matches."}
+          </p>
+        ) : (
+          <List label="Memory entries">
+            {rows.map((each) => (
+              <EntryRow
+                key={keyOf(each)}
+                entry={each}
+                selected={keyOf(each) === chosen}
+                onPick={() => setChosen(keyOf(each))}
+              />
+            ))}
+          </List>
+        )}
+      </section>
+      {entry !== null && picked !== "waiting" && (
+        <EntryDetail
+          key={keyOf(entry)}
+          entry={entry}
+          project={project}
+          onClose={() => setChosen(null)}
+          onChanged={read}
+        />
+      )}
+    </div>
+  );
+}
+
+function EntryRow({
+  entry,
+  selected,
+  onPick,
+}: {
+  entry: MemoryEntry;
+  selected: boolean;
+  onPick(): void;
+}) {
+  const kind = kindOf(entry);
+  return (
+    <ListRow
+      title={entry.title}
+      selected={selected}
+      detail={entry.body}
+      meta={
+        <>
+          {kind !== null && <Badge>{kindTitle(kind)}</Badge>}
+          {entry.scope === "user" && <Badge>All projects</Badge>}
+          {entry.flags.map((flag) => (
+            <Badge key={flag} tone={flag === "conflict" ? "failed" : "waiting"}>
+              {FLAGS[flag]?.[0] ?? flag}
+            </Badge>
+          ))}
+        </>
+      }
+      onClick={onPick}
+    />
+  );
+}
+
+/** A memory card: what it would remember and why; an answer keeps it for this project or all of
+ *  them, or drops it. */
+function WaitingCard({ card }: { card: DecisionView }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const entry = card.candidate ?? {};
+
+  async function answer(option: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      await window.openfleet.agentd.call("POST", answerPath(card.id), { answer: option });
+    } catch (failure) {
+      setError(problem(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <article className="memory-card" aria-label={entry.title ?? card.question}>
+      <h4>{entry.title ?? "Remember this?"}</h4>
+      {entry.body && <p>{entry.body}</p>}
+      <p className="memory-note">{card.question}</p>
+      <div className="memory-actions" role="group" aria-label="Remember where">
+        {(card.options ?? []).map((option) => (
+          <Button
+            key={option}
+            variant={option === card.recommendation ? "primary" : undefined}
+            disabled={busy}
+            onClick={() => void answer(option)}
+          >
+            {option}
+          </Button>
+        ))}
+      </div>
+      {error !== null && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </article>
+  );
+}
+
+function EntryDetail({
+  entry,
+  project,
+  onClose,
+  onChanged,
+}: {
+  entry: MemoryEntry;
+  project: string;
+  onClose(): void;
+  onChanged(): Promise<void>;
+}) {
+  const [mode, setMode] = useState<"show" | "edit" | "forget">("show");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const kind = kindOf(entry);
+  // The user memory is named without a project.
+  const named = { project: entry.scope === "user" ? null : project, scope: entry.scope, id: entry.id };
+
+  async function write(action: "edit" | "validate" | "delete", extra = {}): Promise<boolean> {
+    setBusy(true);
+    setError(null);
+    try {
+      await window.openfleet.agentd.call("POST", `/api/memory/${action}`, { ...named, ...extra });
+      await onChanged();
+      return true;
+    } catch (failure) {
+      setError(problem(failure));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="memory-detail" aria-label={entry.title}>
+      <header>
+        {kind !== null && <Badge>{kindTitle(kind)}</Badge>}
+        <code className="memory-file">{whereKept(entry)}</code>
+        <IconButton icon="close" label="Close the entry" onClick={onClose} />
+      </header>
+      {mode === "edit" ? (
+        <EditForm
+          entry={entry}
+          busy={busy}
+          onCancel={() => {
+            setMode("show");
+            setError(null);
+          }}
+          onSave={async (changes) => {
+            if (await write("edit", { changes })) setMode("show");
+          }}
+        />
+      ) : (
+        <>
+          <h3>{entry.title}</h3>
+          {entry.flags.map((flag) => {
+            const [label, title] = FLAGS[flag] ?? [flag, flag];
+            return (
+              <p key={flag} className="memory-flag" data-flag={flag}>
+                <Badge tone={flag === "conflict" ? "failed" : "waiting"}>{label}</Badge> {title}
+              </p>
+            );
+          })}
+          {!entry.active && <p className="memory-note">{inactive(entry)}</p>}
+          <p className="memory-body">{entry.body}</p>
+          <h4>Why it was saved</h4>
+          <ul className="memory-reasons">
+            {reasons(entry).map((words, at) => (
+              <li key={at}>
+                <q>{words}</q>
+              </li>
+            ))}
+          </ul>
+          <p className="memory-note">
+            {entry.origin} · {entry.created}
+          </p>
+          <h4>Applies to</h4>
+          <p>{appliesTo(entry)}</p>
+          {entry.paths && (
+            <p className="memory-note">
+              Files: <code>{entry.paths}</code>
+            </p>
+          )}
+          {entry.expires && <p className="memory-note">Until {entry.expires}</p>}
+          {mode === "forget" ? (
+            <div className="memory-actions" role="group" aria-label="Confirm forgetting">
+              <span>Forget this? Agents stop getting it, and it can't be undone.</span>
+              <Button variant="primary" disabled={busy} onClick={() => void write("delete")}>
+                Forget for good
+              </Button>
+              <Button onClick={() => setMode("show")}>Keep</Button>
+            </div>
+          ) : (
+            <div className="memory-actions">
+              <Button onClick={() => setMode("edit")}>Edit</Button>
+              {entry.active && entry.flags.includes("stale") && (
+                <Button disabled={busy} onClick={() => void write("validate")}>
+                  Still valid
+                </Button>
+              )}
+              <Button onClick={() => setMode("forget")}>Forget</Button>
+            </div>
+          )}
+        </>
+      )}
+      {error !== null && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function inactive(entry: MemoryEntry): string {
+  if (entry.superseded_by) return `Superseded by ${entry.superseded_by}`;
+  if (entry.expires) return `Expired on ${entry.expires}`;
+  return "Inactive";
+}
+
+interface Changes {
+  title: string;
+  type: string;
+  body: string;
+  paths: string;
+  expires: string;
+}
+
+function EditForm({
+  entry,
+  busy,
+  onCancel,
+  onSave,
+}: {
+  entry: MemoryEntry;
+  busy: boolean;
+  onCancel(): void;
+  onSave(changes: Changes): Promise<void>;
+}) {
+  const [changes, setChanges] = useState<Changes>({
+    title: entry.title,
+    type: entry.type,
+    body: entry.body,
+    // "" clears these two (memory_edit).
+    paths: entry.paths ?? "",
+    expires: entry.expires ?? "",
+  });
+  const field = (name: keyof Changes) => ({
+    value: changes[name],
+    onChange: (event: { target: { value: string } }) =>
+      setChanges((now) => ({ ...now, [name]: event.target.value })),
+  });
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    void onSave(changes);
+  }
+
+  return (
+    <form className="memory-edit" onSubmit={submit}>
+      <Field label="Title">
+        <input {...field("title")} required />
+      </Field>
+      <Field label="Type">
+        <select {...field("type")}>
+          {TYPES.map((type) => (
+            <option key={type} value={type}>
+              {type}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label="Body">
+        <textarea {...field("body")} rows={4} required />
+      </Field>
+      <Field label="Paths" hint="The files it is about, as a glob">
+        <input {...field("paths")} placeholder="apps/web/**" />
+      </Field>
+      <Field label="Expires">
+        <input {...field("expires")} placeholder="YYYY-MM-DD" pattern="\d{4}-\d{2}-\d{2}" />
+      </Field>
+      <div className="memory-actions">
+        <Button variant="primary" type="submit" disabled={busy}>
+          Save
+        </Button>
+        <Button onClick={onCancel}>Cancel</Button>
+      </div>
+    </form>
+  );
+}

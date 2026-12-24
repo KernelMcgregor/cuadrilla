@@ -1,6 +1,6 @@
-"""The code view of an agent's worktree, read-only: the files changed against the base branch
+"""The code view of an agent's worktree: the files changed against the base branch
 (committed and uncommitted together) with each file's patch, and the worktree's files with
-their content.
+their content. Read-only, but for reverting one changed file (revert_file).
 
 Only an agent of a registered project that owns a worktree is shown, once git verifies the
 worktree to be one of the project's repository. A path is accepted only when it is a plain
@@ -16,12 +16,16 @@ The changes are counted from the commit the worktree's HEAD shares with the agen
 revision: a branch, a remote-tracking branch, a tag, a commit), or, when that names no commit
 any more, with the project's base branch; the answer names the base used.
 
+In a folder without Git an agent has a copy (folders.py): the same reads, against its snapshots.
+Its changes are counted from the folder as it was copied, or from one of them (`since`).
+
 A failure (unknown agent, no worktree, a path refused, a file gone meanwhile, a git error) is
 an OrchestratorError with a short message.
 """
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import os
 import stat
@@ -30,18 +34,22 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
-from .. import git
+from .. import copies, git
 from ..errors import OrchestratorError
 from ..models import Agent, Project
+from . import worktrees
 
 MAX_FILE_BYTES = 512 * 1024  # of a file's content served (and of an untracked file counted)
 MAX_PATCH_LINES = 2000  # of one file's patch
 MAX_PATCH_BYTES = 1024 * 1024  # of one file's patch read from git, however long its lines
 LIST_BYTES = 4 * 1024 * 1024  # of one listing read from git (files, changes)
 MAX_CHANGED = 1000  # files in the list of changes
+MAX_COMMITS = 200  # commits in the list of the branch's commits
 MAX_TREE = 5000  # files in the file tree
 BINARY_SNIFF = 8192  # a NUL byte in this many first bytes: a binary file
 MAX_PATH_CHARS = 4096
+MAX_KEPT_BYTES = 64 * 1024 * 1024  # of a file kept before it is reverted
+NOTHING = "none"  # the state of a file that is not there, as revert_file names it
 
 
 class Facade(Protocol):
@@ -61,6 +69,7 @@ class Worktree:
     project: Project
     root: Path
     env: dict[str, str]
+    copy: copies.Copy | None = None  # in place of a worktree
 
 
 @dataclass(frozen=True)
@@ -82,15 +91,31 @@ def _worktree(orch: Facade, agent_id: str) -> Worktree:
     if agent.project is None or not agent.owns_worktree:
         raise OrchestratorError(f"{agent.id} has no worktree of its own")
     project = orch.project(agent.project)
+    if worktrees.removed(agent):
+        raise OrchestratorError(
+            f"the worktree of {agent.id} was removed after its work was merged or pushed: it is"
+            f" on the branch {agent.branch}, and a message to the chat checks it out again"
+        )
     if not Path(agent.cwd).exists():
         raise OrchestratorError(f"the worktree of {agent.id} does not exist (yet)")
+    if agent.owns_copy:
+        copy = copies.of(project.name, agent.id, agent.cwd)
+        copies.refresh(copy)
+        return Worktree(agent, project, Path(agent.cwd).resolve(), copy.env, copy)
     root = git.verified_worktree(project.path, agent.cwd)
     return Worktree(agent, project, root, git.view_env(root))
 
 
-def _base(tree: Worktree) -> Base:
+def _base(tree: Worktree, since: str | None = None) -> Base:
     """The agent's base, or the project's base branch when the agent's names no commit
-    (or none sharing history with HEAD) any more."""
+    (or none sharing history with HEAD) any more. Of a copy: the folder as it was copied, or
+    the snapshot `since`."""
+    if tree.copy:
+        name = "snapshot" if since else tree.project.name
+        found = copies.snapshot(tree.copy, since) if since else copies.base(tree.copy)
+        return Base(name, name, found)
+    if since:
+        raise OrchestratorError("only a folder without Git has snapshots")
     project = tree.project.base_branch
     requested = tree.agent.base_ref or project
     candidates = [(requested, requested)]
@@ -115,7 +140,7 @@ def _guarded(read: Callable[..., dict[str, Any]]) -> Callable[..., dict[str, Any
     def guarded(*args: Any) -> dict[str, Any]:
         try:
             return read(*args)
-        except (git.GitError, OSError, ValueError) as exc:
+        except (git.GitError, copies.CopyError, OSError, ValueError) as exc:
             raise OrchestratorError(str(exc) or type(exc).__name__) from None
 
     return guarded
@@ -141,12 +166,14 @@ def checked_path(path: Any) -> str:
 @dataclass(frozen=True)
 class Entry:
     """What `read_entry` found: a file (`data`: at most `limit` bytes of it; `size`: its
-    whole size) or a symbolic link (`target`)."""
+    whole size; `executable`) or a symbolic link (`target`, as it is in `raw_target`)."""
 
     kind: str
     size: int = 0
     data: bytes = b""
     target: str | None = None
+    executable: bool = False
+    raw_target: bytes = b""
 
 
 _DIRS = os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY | getattr(os, "O_CLOEXEC", 0)
@@ -219,7 +246,7 @@ def read_entry(root: Path, path: str, limit: int) -> Entry:
         info = os.stat(parts[-1], dir_fd=fd, follow_symlinks=False)
         if stat.S_ISLNK(info.st_mode):
             target = os.fsencode(os.readlink(parts[-1], dir_fd=fd))
-            return Entry("symlink", target=target.decode("utf-8", "replace"))
+            return Entry("symlink", target=target.decode("utf-8", "replace"), raw_target=target)
         if not stat.S_ISREG(info.st_mode):
             raise OrchestratorError(f"{path} is not a regular file")
         handle = os.open(parts[-1], flags | os.O_NONBLOCK, dir_fd=fd)
@@ -229,7 +256,8 @@ def read_entry(root: Path, path: str, limit: int) -> Entry:
         info = os.fstat(file.fileno())
         if not stat.S_ISREG(info.st_mode):
             raise OrchestratorError(f"{path} is not a regular file")
-        return Entry("file", size=info.st_size, data=file.read(limit))
+        executable = bool(info.st_mode & stat.S_IXUSR)
+        return Entry("file", size=info.st_size, data=file.read(limit), executable=executable)
 
 
 def is_binary(data: bytes) -> bool:
@@ -265,7 +293,7 @@ def _untracked_stat(tree: Worktree, path: str) -> dict[str, Any]:
 
 
 @_guarded
-def code_changes(orch: Facade, agent_id: str) -> dict[str, Any]:
+def code_changes(orch: Facade, agent_id: str, since: str | None = None) -> dict[str, Any]:
     """The files the agent's worktree changed against its base (from the commit its HEAD
     shares with it, see _base): committed, staged and unstaged changes of tracked files and
     the untracked files that are not ignored (as new files), sorted by path, at most
@@ -275,7 +303,7 @@ def code_changes(orch: Facade, agent_id: str) -> dict[str, Any]:
     {agent_id, base, requested_base, base_fallback, merge_base, files, total (null when a
     listing was cut), truncated, max_files}."""
     tree = _worktree(orch, agent_id)
-    base = _base(tree)
+    base = _base(tree, since)
     changes, cut = git.diff_stat(tree.root, base.merge_base, tree.env, cap=LIST_BYTES)
     rows: dict[str, dict[str, Any]] = {}
     for change in changes:
@@ -298,6 +326,37 @@ def code_changes(orch: Facade, agent_id: str) -> dict[str, Any]:
         "total": None if cut else len(paths),
         "truncated": cut or len(paths) > len(shown),
         "max_files": MAX_CHANGED,
+    }
+
+
+@_guarded
+def code_commits(orch: Facade, agent_id: str) -> dict[str, Any]:
+    """The commits of the agent's branch since it left its base (the commit its HEAD shares
+    with it, see _base), newest first, at most MAX_COMMITS, each with the paths it changed
+    (from at most LIST_BYTES of git's listing); and whether the branch is pushed, from what
+    the repository last fetched or pushed (git.push_state). A folder without Git has no
+    commits and nothing pushed. {agent_id, base, merge_base, commits: [{sha, author, date,
+    subject, files}], total, truncated, max_commits, branch, upstream, unpushed}."""
+    tree = _worktree(orch, agent_id)
+    base = _base(tree)
+    answer: dict[str, Any] = {"agent_id": tree.agent.id, "base": base.name}
+    answer.update(merge_base=base.merge_base, max_commits=MAX_COMMITS)
+    if tree.copy:
+        answer.update(commits=[], total=0, truncated=False)
+        return {**answer, "branch": None, "upstream": None, "unpushed": None}
+    total = git.count_commits(tree.root, base.merge_base, tree.env)
+    found, cut = git.branch_commits(tree.root, base.merge_base, tree.env, MAX_COMMITS, LIST_BYTES)
+    commits = [
+        {"sha": c.sha, "author": c.author, "date": c.date, "subject": c.subject, "files": c.paths}
+        for c in found
+    ]
+    pushed = git.push_state(tree.root, tree.env)
+    answer.update(commits=commits, total=total, truncated=cut or total > len(commits))
+    return {
+        **answer,
+        "branch": pushed.branch,
+        "upstream": pushed.upstream,
+        "unpushed": pushed.unpushed,
     }
 
 
@@ -324,14 +383,14 @@ def _new_file_patch(path: str, entry: Entry) -> str:
 
 
 @_guarded
-def code_patch(orch: Facade, agent_id: str, path: Any) -> dict[str, Any]:
+def code_patch(orch: Facade, agent_id: str, path: Any, since: str | None = None) -> dict[str, Any]:
     """The patch of one changed file of `code_changes`, at most MAX_PATCH_BYTES read from
     git and cut at MAX_PATCH_LINES lines; a binary or too large file has none, a submodule
     only its commit change. {path, base, patch, binary, too_large, submodule, lines (null
     when cut by bytes), truncated, max_lines, max_bytes}."""
     path = checked_path(path)
     tree = _worktree(orch, agent_id)
-    base = _base(tree)
+    base = _base(tree, since)
     answer: dict[str, Any] = {"path": path, "base": base.name, "patch": None, "binary": False}
     answer.update(too_large=False, submodule=False, lines=0, truncated=False)
     answer.update(max_lines=MAX_PATCH_LINES, max_bytes=MAX_PATCH_BYTES)
@@ -403,3 +462,100 @@ def code_file(orch: Facade, agent_id: str, path: Any) -> dict[str, Any]:
         return {**answer, "binary": True}
     text = entry.data.decode("utf-8", "replace")
     return {**answer, "content": text, "truncated": entry.size > MAX_FILE_BYTES}
+
+
+# -- reverting a file ------------------------------------------------------------------------
+
+
+def _kept(tree: Worktree, path: str) -> str:
+    """The worktree's `path` as it is now, kept in the repository's object store: "<mode>:<id>",
+    or NOTHING when there is no file. Read as read_entry reads, never through a link."""
+    try:
+        entry = read_entry(tree.root, path, MAX_KEPT_BYTES + 1)
+    except FileNotFoundError:
+        return NOTHING
+    if entry.kind == "symlink":
+        return f"120000:{git.store_blob(tree.root, entry.raw_target, tree.env)}"
+    if entry.size > MAX_KEPT_BYTES:
+        raise OrchestratorError(f"{path} is too large to keep before reverting it")
+    mode = "100755" if entry.executable else "100644"
+    return f"{mode}:{git.store_blob(tree.root, entry.data, tree.env)}"
+
+
+def _remove(root: Path, path: str) -> None:
+    """Delete the worktree's file `path`, reaching it one directory at a time without
+    following a link; nothing to delete is fine."""
+    parts = path.split("/")
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY | getattr(os, "O_CLOEXEC", 0)
+    try:
+        fd = os.open(root, flags)
+    except FileNotFoundError:
+        return
+    try:
+        for part in parts[:-1]:
+            inner = os.open(part, flags, dir_fd=fd)
+            os.close(fd)
+            fd = inner
+        os.unlink(parts[-1], dir_fd=fd)
+    except FileNotFoundError:
+        return
+    finally:
+        os.close(fd)
+
+
+def _put(tree: Worktree, path: str, state: tuple[str, str] | None) -> None:
+    """Make the worktree's `path` (mode, blob id), or remove it (None)."""
+    if state is None:
+        _remove(tree.root, path)
+        return
+    # A link where a file goes (or the other way round) is replaced, never written through.
+    with contextlib.suppress(OSError, OrchestratorError):
+        if read_entry(tree.root, path, 0).kind == "symlink":
+            _remove(tree.root, path)
+    git.put_entry(tree.root, path, *state, tree.env)
+
+
+def _state(tree: Worktree, to: str) -> tuple[str, str] | None:
+    """A state revert_file named, checked: (mode, blob id), or None for NOTHING."""
+    if to == NOTHING:
+        return None
+    mode, _, oid = to.partition(":")
+    if mode not in git.FILE_MODES or not git.is_blob(tree.root, oid, tree.env):
+        raise OrchestratorError("'to' is not a state this file was kept in")
+    return mode, oid
+
+
+@_guarded
+def revert_file(orch: Facade, agent_id: str, path: Any, to: Any = None) -> dict[str, Any]:
+    """Revert one changed file of the agent's worktree in a Git repository to how its base has
+    it (from the commit HEAD shares with it, see _base), or to the state `to` an earlier
+    revert answered. The result is a change not committed; the worktree's index is left as
+    it is. What the file held before is kept first as an object of the repository's (git's
+    gc drops it once its prune expiry passes, two weeks by default): {path, snapshot}, the
+    state to put back with `to`. A file the code view does not list as changed is refused
+    (but with `to`), and a submodule always. A folder without Git: folders.undo_file."""
+    path = checked_path(path)
+    if to is not None and not isinstance(to, str):
+        raise OrchestratorError("'to' must be a state an earlier revert answered")
+    tree = _worktree(orch, agent_id)
+    if tree.copy:
+        raise OrchestratorError("a folder without Git undoes a file of the chat's copy instead")
+    base = _base(tree)
+    changes = git.diff_stat(tree.root, base.merge_base, tree.env, path, LIST_BYTES)[0]
+    tracked = next((change for change in changes if change.path == path), None)
+    if tracked is not None and tracked.submodule:
+        raise OrchestratorError(f"{path} is a submodule: move it with git")
+    if tracked is None and to is None and not _known(tree, path, untracked=True):
+        raise OrchestratorError(f"{path} has no changes against {base.name}")
+    if to is not None:
+        # Putting a kept state back: the file need not be changed (a revert left it as the base
+        # has it). `to` is only a blob of this repository and the path a checked one inside the
+        # worktree, written by git, so this writes nothing the caller could not write itself.
+        goal = _state(tree, to)
+    else:
+        goal = git.tree_entry(tree.root, base.merge_base, path, tree.env)
+        if goal is not None and goal[0] not in git.FILE_MODES:
+            raise OrchestratorError(f"{base.name} has {path} as something other than a file")
+    before = _kept(tree, path)
+    _put(tree, path, goal)
+    return {"path": path, "snapshot": before}

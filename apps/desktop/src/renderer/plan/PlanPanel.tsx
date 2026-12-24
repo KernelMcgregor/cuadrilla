@@ -1,10 +1,14 @@
 // The Plan review tab: the plan a plan decision is about, as Markdown titled with its heading.
 // Each line takes a comment; Keep planning sends them, each quoting its line. Edit changes the
 // Markdown itself, which Approve with my edits saves before it answers. Earlier versions are
-// one click away, read only. The Inbox opens a review here (selection.ts).
+// one click away, read only. It shows the open chat's plan: the Inbox opens a review here, else
+// the newest of the chat's plans that waits for you, else the last one you answered (selection.ts).
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { Button, IconButton } from "../design/Button";
+import { Segmented } from "../design/Segmented";
+import { useOpenChat } from "../chats/open";
 import { Dictation } from "../dictation/Dictation";
 import { answerPath } from "../inbox/inbox";
 import { useLiveState } from "../tasks/useLiveState";
@@ -20,23 +24,33 @@ import {
   type PlanLine,
   type PlanView,
 } from "./plan";
-import { onSelectPlan, selectedPlan, selectPlan } from "./selection";
+import { answeringPlan, chatPlan, onSelectPlan, selectPlan } from "./selection";
 
 const message = (failure: unknown) =>
   failure instanceof Error ? failure.message : String(failure);
 
 export function PlanPanel() {
-  const [id, setId] = useState<number | null>(selectedPlan);
-  useEffect(() => onSelectPlan(setId), []);
+  const chat = useOpenChat();
+  const { state } = useLiveState();
+  const [, setPicks] = useState(0);
+  useEffect(() => onSelectPlan(() => setPicks((count) => count + 1)), []);
+  if (chat === null) return <p className="placeholder">Open a chat to read its plan.</p>;
+  const id = chatPlan(chat, state?.decisions ?? []);
   if (id === null) {
-    return <p className="placeholder">Open a plan review from the Inbox to read it here.</p>;
+    return (
+      <p className="placeholder">
+        {chat.plans
+          ? "The lead writes a plan for your review before it changes anything. It shows here."
+          : "This chat has no plan to review."}
+      </p>
+    );
   }
   // A review of its own per decision: comments and edits never carry to another plan.
   return <Review key={id} id={id} />;
 }
 
 function Review({ id }: { id: number }) {
-  const { state } = useLiveState();
+  const { state, starts } = useLiveState();
   const [view, setView] = useState<PlanView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [shown, setShown] = useState<number | null>(null);
@@ -66,7 +80,7 @@ function Review({ id }: { id: number }) {
 
   useEffect(() => {
     void read();
-  }, [read]);
+  }, [read, starts]);
 
   if (view === null) {
     return error === null ? (
@@ -95,6 +109,7 @@ function Review({ id }: { id: number }) {
   );
 
   async function answer(given: string, save: string | null = null) {
+    if (view !== null) answeringPlan(id, view.agent_id);
     setSending(true);
     setError(null);
     try {
@@ -136,21 +151,17 @@ function Review({ id }: { id: number }) {
       <header>
         <h2>{titleOf(version ? version.heading : view.heading, version ? version.n : view.n)}</h2>
         {view.versions.length > 1 && (
-          <div className="versions" role="group" aria-label="Versions">
-            {view.versions.map((each) => (
-              <button
-                key={each.n}
-                type="button"
-                aria-pressed={each.n === (shown ?? view.n)}
-                onClick={() => {
-                  setShown(each.n);
-                  setEditing(false);
-                }}
-              >
-                {each.n === view.n ? `Plan ${each.n} (under review)` : `Plan ${each.n}`}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            label="Versions"
+            options={view.versions.map(
+              ({ n }) => [n, n === view.n ? `Plan ${n} (under review)` : `Plan ${n}`] as const,
+            )}
+            value={shown ?? view.n}
+            onChange={(n) => {
+              setShown(n);
+              setEditing(false);
+            }}
+          />
         )}
       </header>
       {!current && <p className="note">An earlier version, read only.</p>}
@@ -161,7 +172,7 @@ function Review({ id }: { id: number }) {
       {newer !== undefined && (
         <p className="note">
           A newer plan waits for your review.{" "}
-          <button type="button" onClick={() => selectPlan(newer.id)}>
+          <button type="button" onClick={() => selectPlan(newer.id, newer.agent_id)}>
             Open the newer plan
           </button>
         </p>
@@ -185,18 +196,16 @@ function Review({ id }: { id: number }) {
                 <div className="plan-line">
                   <Line line={line} />
                   {canComment && (
-                    <button
-                      type="button"
+                    <IconButton
+                      icon="add"
                       className="comment-button"
-                      aria-label={`Comment on line ${line.at + 1}`}
+                      label={`Comment on line ${line.at + 1}`}
                       title="Comment on this line"
                       onClick={() => {
                         if (!comments.has(line.at)) setComment(line.at, "");
                         setOpen(line.at);
                       }}
-                    >
-                      +
-                    </button>
+                    />
                   )}
                 </div>
                 {comment !== undefined && (
@@ -254,14 +263,14 @@ function Review({ id }: { id: number }) {
             </button>
           )}
           <span className="spacer" />
-          <button
-            type="button"
+          <Button
+            variant="primary"
             onClick={() => void answer(APPROVE)}
             disabled={sending || edited || commented}
             title={commented || edited ? "Approve takes no comments or edits" : undefined}
           >
             {APPROVE}
-          </button>
+          </Button>
           <button
             type="button"
             onClick={() => void answer(APPROVE_EDITED, draft)}

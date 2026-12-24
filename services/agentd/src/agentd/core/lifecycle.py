@@ -13,15 +13,23 @@ others after it:
   got here) and the facade (a stop, a withdrawal). In order:
   1. only from the runner of a compaction (`compaction`): the note that its outcome pauses
      automatic compaction (compaction.compaction_ended);
-  2. a line in the project's daily memory log for a run that ended done (memories.log_run,
+  2. the rest of the chat's record: a message whose turn never began, an answer that was not
+     recorded, why the run failed (record.run_ended; doing it twice changes nothing);
+  3. a line in the project's daily memory log for a run that ended done (memories.log_run,
      once per run);
-  3. for a curator's run that ended done, a memory card for each candidate of its report,
+  4. for a curator's run that ended done, a memory card for each candidate of its report,
      for the agent that started it (memories.propose_curated, once per run), before that
      agent hears the run ended;
-  4. the notifications (notify.run_ended): give back what a notification turn that did not
+  5. the owner's corrections in the messages the run took, kept, and a memory card for one
+     that came a second time (corrections.suggest, once per message);
+  6. the notifications (notify.run_ended): give back what a notification turn that did not
      succeed claimed, check the agent itself when due, then its parents and further up, and
      mark the run checked;
-  5. the desktop notification (desktop.turn_ended).
+  7. in a chat on Auto whose lead's pick turn is over, the start of the picked workflow's run
+     (auto_pick.run_ended);
+  8. in a chat that runs a workflow with steps, the next move of its run (steps.run_ended):
+     after the notifications, so that a sub-agent's result has reached the lead first;
+  9. the desktop notification (desktop.turn_ended).
   A step that fails is printed and the next still runs: run_ended never raises.
 
 A runner that is killed outright runs neither; the reconcile of some later process finds the
@@ -33,10 +41,10 @@ from __future__ import annotations
 
 import sys
 
-from .. import desktop, notify
+from .. import desktop, notify, record
 from ..models import Run
 from ..store import Store
-from . import compaction, launcher, memories
+from . import auto_pick, compaction, corrections, launcher, memories, steps
 from .compaction import Launch
 
 
@@ -63,6 +71,10 @@ def run_ended(
         except Exception as exc:
             print(f"checking the compaction's outcome failed: {exc!r}", file=sys.stderr)
     try:
+        record.run_ended(store, run_id)
+    except Exception as exc:
+        print(f"completing the chat's record failed: {exc!r}", file=sys.stderr)
+    try:
         memories.log_run(store, run_id, agent_id)
     except Exception as exc:
         print(f"writing the memory log failed: {exc!r}", file=sys.stderr)
@@ -71,9 +83,21 @@ def run_ended(
     except Exception as exc:
         print(f"proposing the curator's memory failed: {exc!r}", file=sys.stderr)
     try:
+        corrections.suggest(store, run_id)
+    except Exception as exc:
+        print(f"keeping the owner's corrections failed: {exc!r}", file=sys.stderr)
+    try:
         notify.run_ended(store, run_id, agent_id, launch, recheck)
     except Exception as exc:
         print(f"notifying the parents of {agent_id} failed: {exc!r}", file=sys.stderr)
+    try:
+        auto_pick.run_ended(store, agent_id, launch)
+    except Exception as exc:
+        print(f"starting the workflow {agent_id} picked failed: {exc!r}", file=sys.stderr)
+    try:
+        steps.run_ended(store, agent_id, launch)
+    except Exception as exc:
+        print(f"moving the workflow of {agent_id} on failed: {exc!r}", file=sys.stderr)
     desktop.turn_ended(store, run_id, agent_id)  # never raises
 
 

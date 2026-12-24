@@ -8,11 +8,11 @@ from pathlib import Path
 
 # The product's name: the one place a rename changes (docs/adr/0004-working-name.md lists the
 # rest). Display names only: ids, and the role keep "orchestrator"; the package is `agentd`.
-PROJECT_NAME = "openfleet"  # a working name
+PROJECT_NAME = "cuadrilla"  # a working name
 # The name as an identifier: the command, launchd labels, bundle ids, the desktop entry.
 SLUG = re.sub(r"[^a-z0-9]+", "-", PROJECT_NAME.lower()).strip("-")
 ORCHESTRATOR_NAME = "Maestro"  # the top-level orchestrator agent
-PROJECT_URL = "https://github.com/KernelMcgregor/openfleet"  # pyproject's [project.urls] Homepage
+PROJECT_URL = "https://github.com/KernelMcgregor/cuadrilla"  # pyproject's [project.urls] Homepage
 # The project's GitHub App bot. A commit's Co-Authored-By trailer with this address lists the
 # project under a repository's Contributors (roles.attribution; the setting `bot_coauthor`).
 # None: the project has no GitHub App of its own yet, so no trailer is added even with the
@@ -127,8 +127,9 @@ AGENT_FILES_DIR = "agents"
 
 def agent_files_dir(agent_id: str) -> Path:
     """Files a provider keeps for one agent from turn to turn, at paths that do not change
-    (opencode: the role prompt and its moved configuration home). Removed when the agent is
-    deleted. The path only: nothing is created here."""
+    (opencode: the role prompt and its moved configuration home; Cursor: its configuration
+    folder; Gemini CLI: its turn's settings; Grok Build: its Grok home and the turn's
+    prompt). Removed when the agent is deleted. The path only: nothing is created here."""
     return runtime_dir() / PRIVATE_DIR / AGENT_FILES_DIR / agent_id
 
 
@@ -154,6 +155,11 @@ def result_file(run_id: int) -> Path:
 
 def worktrees_dir(project: str) -> Path:
     return home() / "worktrees" / project
+
+
+def snapshots_dir(project: str) -> Path:
+    """Where the snapshots of the copies of a folder without Git are (copies.py)."""
+    return home() / "snapshots" / project
 
 
 def workspace_dir() -> Path:

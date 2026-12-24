@@ -2,7 +2,7 @@
 conversations.
 
 The orchestrator and the leads record one with the MCP tool `request_decision` (table
-`decisions`); it stays `open` until the owner answers it (dashboard, `openfleet decide`), or the
+`decisions`); it stays `open` until the owner answers it (dashboard, `cuadrilla decide`), or the
 agent, the top-level orchestrator or the project's lead withdraws it (`withdraw_decision`),
 or the agent is removed. Removing a project deletes its decisions, open and closed. The
 answer reaches the agent as an ordinary user message (Orchestrator.send, sender None):
@@ -72,6 +72,7 @@ class Decision:
     answers: list[str] = field(default_factory=list)
     for_message: int | None = None  # the team message a lead forwarded (its sender is told)
     candidate: dict[str, Any] | None = None  # kind 'memory': the entry proposed (memories)
+    answered_by: str | None = None  # 'overnight': overnight mode answered (overnight.py)
 
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> Decision:
@@ -193,35 +194,57 @@ def record_card(
     """Record an open decision of the questions (as check_card returns them), and say so on
     the desktop. The first question also goes where older code reads it. `for_message`: the
     team message it forwards (checked by the caller); `candidate`: a memory candidate."""
-    first = questions[0]
     with store.connection() as conn:
-        cursor = conn.execute(
-            "INSERT INTO decisions (agent_id, project, question, options, recommendation,"
-            " state, created_at, kind, plan_path, questions, for_message, candidate)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                agent.id,
-                agent.project,
-                first["question"],
-                json.dumps(first["options"]),
-                first["recommendation"],
-                OPEN,
-                now(),
-                kind,
-                plan_path,
-                json.dumps(questions) if len(questions) > 1 else None,
-                for_message,
-                json.dumps(candidate) if candidate is not None else None,
-            ),
+        decision_id = insert(
+            conn, agent, questions, kind, plan_path, for_message=for_message, candidate=candidate
         )
-        decision_id = cursor.lastrowid
+    return announce(store, decision_id)
+
+
+def insert(
+    conn: sqlite3.Connection,
+    agent: Agent,
+    questions: list[dict[str, Any]],
+    kind: str | None = None,
+    plan_path: str | None = None,
+    for_message: int | None = None,
+    candidate: dict[str, Any] | None = None,
+) -> int:
+    """record_card on `conn`, without saying so: `announce` does, once it is committed."""
+    first = questions[0]
+    cursor = conn.execute(
+        "INSERT INTO decisions (agent_id, project, question, options, recommendation,"
+        " state, created_at, kind, plan_path, questions, for_message, candidate)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            agent.id,
+            agent.project,
+            first["question"],
+            json.dumps(first["options"]),
+            first["recommendation"],
+            OPEN,
+            now(),
+            kind,
+            plan_path,
+            json.dumps(questions) if len(questions) > 1 else None,
+            for_message,
+            json.dumps(candidate) if candidate is not None else None,
+        ),
+    )
+    decision_id = cursor.lastrowid
+    assert decision_id is not None
+    return decision_id
+
+
+def announce(store: Store, decision_id: int) -> Decision:
+    """Say on the desktop that the new decision waits; the decision."""
     decision = get(store, decision_id)
     assert decision is not None
-    where = agent.project or desktop.display_name(store, agent.id)
-    more = f" (and {len(questions) - 1} more)" if len(questions) > 1 else ""
-    desktop.show(
-        store, f"Decision needed ({where}): {first['question']}{more}", agent.id, decision.id
-    )
+    where = decision.project or desktop.display_name(store, decision.agent_id)
+    several = len(decision.questions)
+    more = f" (and {several - 1} more)" if several > 1 else ""
+    text = f"Decision needed ({where}): {decision.question}{more}"
+    desktop.show(store, text, decision.agent_id, decision.id)
     return decision
 
 
@@ -267,12 +290,12 @@ class Earlier:
 
 
 def answered_questions(store: Store, project: str) -> list[Earlier]:
-    """The project's answered questions (not plan reviews), newest decision first, a card's
-    in its order."""
+    """The project's questions the owner answered (not plan reviews, nor overnight mode's
+    guesses), newest decision first, a card's in its order."""
     with store.connection() as conn:
         rows = conn.execute(
             "SELECT * FROM decisions WHERE project = ? AND state = ? AND kind IS NULL"
-            " ORDER BY id DESC",
+            " AND answered_by IS NULL ORDER BY id DESC",
             (project, ANSWERED),
         ).fetchall()
     return [
@@ -372,15 +395,17 @@ def _close(
     note: str | None = None,
     agent_id: str | None = None,
     answers: list[str] | None = None,
+    by: str | None = None,
 ) -> bool:
     """Close an open decision (of `agent_id` only, when given); False if it was not open.
-    `answers`: a card's, one per question (None for a decision of one question)."""
+    `answers`: a card's, one per question (None for a decision of one question); `by`: who
+    answered, when not the owner (answered_by)."""
     query = (
-        "UPDATE decisions SET state = ?, answer = ?, note = ?, closed_at = ?, answers = ?"
-        " WHERE id = ? AND state = ?"
+        "UPDATE decisions SET state = ?, answer = ?, note = ?, closed_at = ?, answers = ?,"
+        " answered_by = ? WHERE id = ? AND state = ?"
     )
     stored = json.dumps(answers) if answers is not None else None
-    args: tuple[Any, ...] = (state, answer, note, now(), stored, decision_id, OPEN)
+    args: tuple[Any, ...] = (state, answer, note, now(), stored, by, decision_id, OPEN)
     if agent_id is not None:
         query, args = query + " AND agent_id = ?", (*args, agent_id)
     with store.connection() as conn:
@@ -431,23 +456,25 @@ def withdrawn_message(decision: Decision, agent_id: str) -> str:
     )
 
 
-def withdraw_all(store: Store, agent_id: str, note: str) -> None:
-    """Close the agent's open decisions without an answer (it is being removed)."""
+def withdraw_all(store: Store, agent_id: str, note: str, keep: str | None = None) -> None:
+    """Close the agent's open decisions without an answer (it is being removed, or its task is
+    over), but for those of the kind `keep`."""
     with store.connection() as conn:
         conn.execute(
             "UPDATE decisions SET state = ?, note = ?, closed_at = ?"
-            " WHERE agent_id = ? AND state = ?",
-            (WITHDRAWN, note, now(), agent_id, OPEN),
+            " WHERE agent_id = ? AND state = ? AND (? IS NULL OR kind IS NOT ?)",
+            (WITHDRAWN, note, now(), agent_id, OPEN, keep, keep),
         )
 
 
-def withdraw_kind(store: Store, agent_id: str, kind: str, note: str) -> int:
-    """Close the agent's open decisions of `kind` without an answer; how many."""
+def withdraw_kind(store: Store, agent_id: str, kind: str, note: str, by: str | None = None) -> int:
+    """Close the agent's open decisions of `kind` without an answer; how many. `by`: who
+    closed them, when not the owner or cuadrilla's rules (answered_by)."""
     with store.connection() as conn:
         return conn.execute(
-            "UPDATE decisions SET state = ?, note = ?, closed_at = ?"
+            "UPDATE decisions SET state = ?, note = ?, closed_at = ?, answered_by = ?"
             " WHERE agent_id = ? AND state = ? AND kind = ?",
-            (WITHDRAWN, note, now(), agent_id, OPEN, kind),
+            (WITHDRAWN, note, now(), by, agent_id, OPEN, kind),
         ).rowcount
 
 
@@ -507,10 +534,11 @@ def message(decision: Decision, answers: list[str]) -> str:
 
 @dataclass
 class Delivery:
-    """An answer's message, and the changes to the agent that must hold before its turn is
-    queued (`apply`) and be undone if it could not be (`undo`)."""
+    """An answer's message (None: the answer starts no turn, core/steps.py), and the changes to
+    the agent that must hold before its turn is queued (`apply`) and be undone if it could not
+    be (`undo`)."""
 
-    message: str
+    message: str | None
     apply: Callable[[], None] = lambda: None
     undo: Callable[[], None] = lambda: None
 
@@ -520,9 +548,11 @@ class Delivery:
 type Prepare = Callable[[Decision, Agent, Any], tuple[str, Delivery]]
 
 
-def deliver(delivery: Delivery, send: Callable[[], int]) -> int:
-    """Apply the delivery's changes, then send it; undone if sending fails."""
+def deliver(delivery: Delivery, send: Callable[[], int]) -> int | None:
+    """Apply the delivery's changes, then send its message, if any; undone if sending fails."""
     delivery.apply()
+    if delivery.message is None:
+        return None
     try:
         return send()
     except BaseException:
@@ -537,12 +567,14 @@ def answer(
     send: Callable[[str, str], int],
     prepare: Prepare | None = None,
     note: str | None = None,
-) -> tuple[Decision, int]:
+    by: str | None = None,
+) -> tuple[Decision, int | None]:
     """Answer an open decision: close it as answered, then deliver the answer to its agent
-    with `send(agent_id, text)` (returns the run id). A closed decision is refused; one
-    whose agent no longer exists is closed with a note and refused. `prepare` checks and
-    words the answer to a decision of another kind than a question; `note` ends a question's
-    message. Raises ValueError."""
+    with `send(agent_id, text)` (returns the run id; None for an answer that starts no turn).
+    A closed decision is refused; one whose agent no longer exists is closed with a note and
+    refused. `prepare` checks and words the answer to a decision of another kind than a
+    question; `note` ends a question's message; `by`: who answered, when not the owner
+    (answered_by). Raises ValueError."""
     decision = get(store, decision_id)
     if decision is None or decision.state != OPEN:
         raise ValueError(refusal(decision, decision_id))
@@ -565,15 +597,15 @@ def answer(
         delivery = Delivery(message(decision, chosen) + (f"\n{note}" if note else ""))
     else:
         text, delivery = prepare(decision, agent, given)
-    if not _close(store, decision_id, ANSWERED, answer=text, answers=answers):  # someone else
-        raise ValueError(refusal(get(store, decision_id), decision_id))  # was quicker
+    if not _close(store, decision_id, ANSWERED, answer=text, answers=answers, by=by):  # someone
+        raise ValueError(refusal(get(store, decision_id), decision_id))  # else was quicker
     try:
-        run_id = deliver(delivery, lambda: send(decision.agent_id, delivery.message))
+        run_id = deliver(delivery, lambda: send(decision.agent_id, delivery.message or ""))
     except BaseException:
         with store.connection() as conn:  # not delivered: open again
             conn.execute(
-                "UPDATE decisions SET state = ?, answer = NULL, answers = NULL, closed_at = NULL"
-                " WHERE id = ?",
+                "UPDATE decisions SET state = ?, answer = NULL, answers = NULL, closed_at = NULL,"
+                " answered_by = NULL WHERE id = ?",
                 (OPEN, decision_id),
             )
         raise

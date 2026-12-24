@@ -9,11 +9,11 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol
 
-from .. import capabilities, config, git, launch, notify, settings
+from .. import capabilities, config, copies, git, launch, notify, settings
 from ..models import MESSAGE, Agent, Project, RunStatus, Usage
 from ..store import Store
 from ..timeline import AgentRuns
-from . import compaction, memories
+from . import compaction, folders, memories
 
 
 class Facade(Protocol):
@@ -45,6 +45,10 @@ class Facade(Protocol):
     def compact_refusal(self, agent: Agent) -> str | None: ...
 
     def tidy(self) -> list[str]: ...
+
+    def settle_chats(self) -> list[str]: ...
+
+    def overnight_tick(self) -> Any: ...
 
     def board_sync(self) -> dict[str, Any]: ...
 
@@ -97,6 +101,7 @@ def view(
     skills routed to it; null: no routing, it sees every skill).
     `owned_paths`: the only paths it may edit (null: no restriction); in the summary too,
     since the IDE sends a review thread to the agent that owns its file.
+    `title`: a chat's, on its lead (null: none; core/chats.py).
     `children_running` is how many descendants have a queued or running turn.
     `paused_by_user`: the user has the agent taken over (core/takeover.py), since
     `paused_at` (null otherwise); no turn of it starts until it is handed back.
@@ -128,13 +133,15 @@ def view(
         "id": agent.id,
         "project": agent.project,
         "name": agent.name,
+        "title": agent.title,
         "role": agent.role,
         "provider": agent.provider,
         "model": effective["model"],
         "effort": effective["effort"],
         "parent_id": agent.parent_id,
         "status": status,
-        "branch": agent.branch,
+        "branch": agent.branch or None,
+        "copy": agent.owns_copy,  # of a folder without Git, in place of a worktree
         "owned_paths": json.loads(agent.owned_paths) if agent.owned_paths else None,
         "cwd": agent.cwd,
         "launch_config": launch.present(agent.cwd),
@@ -241,10 +248,15 @@ def overview(
 ) -> list[dict[str, Any]]:
     """The agents (of one project) as listings show them: the ones not archived, or
     with `archived` only the archived ones (with `archived_at` and `archived_how`).
-    The default listing first runs the automatic archive check when it is due."""
+    The default listing first runs the automatic archive check and the chats' idle rule
+    (chats.auto_done) and the removal of finished
+    chats' worktrees (chats.clear_worktrees) when they are due, and overnight mode's tick (core/overnight.py)."""
     orch.store.reconcile()
     if not archived:
         orch.tidy()
+        orch.settle_chats()
+        orch.tidy_worktrees()
+        orch.overnight_tick()  # never raises
         orch.board_sync()  # throttled, never raises
     marks = orch.store.archived(project)
     views = []
@@ -301,5 +313,9 @@ def changes(
         return ""
     if not Path(agent.cwd).exists():
         return "workspace not created yet"
+    if (copy := folders.copy_of(orch.store, agent)) is not None:
+        return copies.summary(copy, max_status)
+    if not orch.project(agent.project).git:
+        return "no Git here"
     base = agent.base_ref or orch.project(agent.project).base_branch
     return git.summary(agent.cwd, base, max_commits, max_status)

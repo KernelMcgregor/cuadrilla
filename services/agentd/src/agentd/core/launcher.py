@@ -11,7 +11,7 @@ import threading
 import time
 from typing import Protocol
 
-from .. import config
+from .. import config, devserver
 from ..models import NOTIFICATION, Agent, Run, RunStatus
 from ..store import Store, pid_alive
 
@@ -56,6 +56,46 @@ def launch(store: Store, run: Run) -> None:
     # Reap the runner if this process outlives it, so a dead runner is not a zombie
     # that still looks alive to Store.reconcile().
     threading.Thread(target=proc.wait, daemon=True).start()
+
+
+def launch_check(step_run: int) -> int:
+    """Start the process that runs the commands a done workflow step is judged by
+    (core/step_check.py), which outlives this one; its pid."""
+    return _detached(["agentd.core.step_check", str(step_run)], f"step-{step_run}.check.log")
+
+
+def launch_sweep() -> int:
+    """Start the process that removes finished chats' worktrees (core/worktree_sweep.py), which
+    outlives this one; its pid."""
+    return _detached(["agentd.core.worktree_sweep"], "worktree-sweep.log")
+
+
+def _detached(module: list[str], log_name: str) -> int:
+    """Run a module of ours in a process that is no part of the turn this one may belong to."""
+    env = {key: value for key, value in os.environ.items() if key != devserver.TURN_ENV}
+    with open(config.logs_dir() / log_name, "w") as log:
+        proc = subprocess.Popen(
+            [sys.executable, "-m", *module],
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=log,
+            env={**env, "ORCH_HOME": str(config.home())},
+            start_new_session=True,
+        )
+    threading.Thread(target=proc.wait, daemon=True).start()
+    return proc.pid
+
+
+def stop_soon(store: Store, agent_id: str) -> None:
+    """Tell every queued and running turn of the agent to stop, without waiting: each runner ends
+    its own turn as stopped (as after `stop_runs`), and reconcile those that die first."""
+    active = sorted(store.active_runs(agent_id), key=lambda run: -run.id)
+    store.mark_stopping([run.id for run in active])
+    for run in active:
+        if run.pid is None:  # no runner yet: one that starts now finds it ended
+            store.finish_run(run.id, RunStatus.STOPPED, error="stopped")
+        else:
+            _kill(run, signal.SIGTERM)
 
 
 def stop(orch: Facade, agent_id: str) -> int:

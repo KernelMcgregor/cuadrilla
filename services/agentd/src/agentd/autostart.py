@@ -1,4 +1,4 @@
-"""`openfleet web` as a background service that starts at login and restarts when it dies.
+"""`cuadrilla web` as a background service that starts at login and restarts when it dies.
 
 - macOS: a launchd agent, `~/Library/LaunchAgents/<label>.plist`, in the `gui/<uid>` domain;
   stdout and stderr go to `$ORCH_HOME/logs/web.log` (cut when above LOG_LIMIT at install).
@@ -37,9 +37,16 @@ DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8787
 ENV_NAMES = ("PATH", "LANG")  # and each provider's config_env (env_names())
 ENV_PREFIXES = ("ORCH_", "LC_")
-# Markers of the calling process (an agent, a turn), not settings, and the switch for one
+# Markers of the calling process (an agent, a turn, a chat), not settings, and the switch for one
 # shell's runs (the instance's own is the desktop_notifications setting): never carried over.
-ENV_EXCLUDED = ("ORCH_AGENT_ID", "ORCH_TURN", config.TURN_HOME_ENV, config.NOTIFICATIONS_ENV)
+ENV_EXCLUDED = (
+    "ORCH_AGENT_ID",
+    "ORCH_TURN",
+    "ORCH_CHAT",
+    "ORCH_PORTS",
+    config.TURN_HOME_ENV,
+    config.NOTIFICATIONS_ENV,
+)
 LOG_LIMIT = 5 * 1024 * 1024  # bytes; launchd does not rotate the log
 PING_TIMEOUT = 2.0  # seconds
 LABEL_RULE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,99}")  # it names the unit file

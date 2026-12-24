@@ -22,15 +22,20 @@ import sys
 import threading
 import time
 import uuid
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
 from . import (
     capabilities,
+    chat_ports,
+    checklists,
     config,
+    copies,
     decisions,
+    edits,
     git,
+    issues,
     keep_awake,
     loadout,
     mcp,
@@ -40,24 +45,39 @@ from . import (
     plans,
     preview,
     providers,
+    record,
     roles,
     settings,
     skill_routing,
     task_workflow,
+    workflow_picks,
     workflows,
 )
 from . import skills as skill_registry
-from .core import bus, costs, lifecycle, memories
+from .core import (
+    auto_pick,
+    bus,
+    costs,
+    folders,
+    lifecycle,
+    memories,
+    read_only,
+    steps,
+    worktrees,
+)
 from .models import (
+    CHECKLIST,
     COMPACT,
     CONTEXT_FIELDS,
     MESSAGE,
     NOTIFICATION,
+    TOOL_DONE,
     Agent,
     Event,
     Project,
     Run,
     RunStatus,
+    ToolCall,
     Usage,
 )
 from .providers import McpServer, RunContext, locate
@@ -121,6 +141,10 @@ def wait_for_turn(store: Store, run: Run) -> str | None:
 def prepare_workspace(agent: Agent, project: Project | None) -> list[str]:
     """Create the agent's worktree on first use; return extra dirs it must be able to write."""
     cwd = Path(agent.cwd)
+    if project is not None and not project.git:
+        if not cwd.exists():
+            raise RuntimeError(f"workspace {cwd} does not exist (is its owner agent done yet?)")
+        return []
     if not cwd.exists():
         if not agent.owns_worktree or project is None:
             raise RuntimeError(f"workspace {cwd} does not exist (is its owner agent done yet?)")
@@ -134,15 +158,12 @@ def prepare_workspace(agent: Agent, project: Project | None) -> list[str]:
     return [] if shared_git.is_relative_to(cwd) else [str(shared_git)]
 
 
-WORKING_DIRS = (config.IDENTITY_DIR, bus.NOTES_DIR)  # the agent's own files, not the project's
-
-
 def keep_out_of_git(cwd: Path) -> None:
-    """Give each of WORKING_DIRS a `.gitignore` of `*`, so `git add -A` leaves the agent's
-    identity file and notes out of its commits; the tracked `.gitignore` and `info/exclude`
+    """Give each of worktrees.WORKING_DIRS a `.gitignore` of `*`, so `git add -A` leaves the
+    agent's identity file and notes out of its commits; the tracked `.gitignore` and `info/exclude`
     (which the user's own checkout shares) stay as they are. One already there is kept, and
     nothing is written through a link, which could point outside the working directory."""
-    for folder in WORKING_DIRS:
+    for folder in worktrees.WORKING_DIRS:
         path = cwd / folder / ".gitignore"
         steps = [cwd / ".agents", cwd / folder, path]
         if path.exists() or any(step.is_symlink() for step in steps):
@@ -154,17 +175,19 @@ def keep_out_of_git(cwd: Path) -> None:
 
 def task_roles(store: Store, agent: Agent, project: Project | None) -> bool:
     """On a task lead's turn, write the roles of the task's workflow that its task folder
-    does not have yet (task_workflow.py); whether any was written. Raises TurnRefused for a
-    workflow that does not load."""
+    does not have yet (task_workflow.py), and in a chat's step the step's role as its lead's
+    (steps.write_role); whether any was written, none before a chat on Auto has picked its
+    workflow (core/auto_pick.py). Raises TurnRefused for a workflow that does not load."""
     if project is None or task_workflow.lead_of(store, agent) != agent:
         return False
-    name = task_workflow.workflow_name(store, agent) or task_workflow.DEFAULT
+    if workflow_picks.picking(store, agent.id):
+        return False
     folder = task_workflow.roles_dir(store, agent)
     try:
-        return bool(
-            task_workflow.generate(workflows.find(name, project.path), folder, project.path)
-        )
-    except (workflows.WorkflowError, KeyError) as exc:
+        seated = steps.write_role(store, agent)
+        workflow = task_workflow.of_lead(store, agent, project.path)
+        return bool(task_workflow.generate(workflow, folder, project.path)) or seated
+    except (workflows.WorkflowError, KeyError, roles.RoleFileError, steps.StepError) as exc:
         raise TurnRefused(f"the task's workflow cannot be used: {exc}") from None
 
 
@@ -197,7 +220,10 @@ def render_prompt(store: Store, prompt: str) -> str:
 
 def workflow_brief(store: Store, agent: Agent, role: roles.Role) -> str:
     """The `## Workflow` section (task_workflow.brief); a lead's ends with its project's
-    earlier answers, which its questions line tells it to check before it asks."""
+    earlier answers, which its questions line tells it to check before it asks. A chat on Auto's
+    lead, before its pick, gets the pick's (core/auto_pick.py)."""
+    if role.lead and workflow_picks.picking(store, agent.id):
+        return auto_pick.brief(store, agent)
     brief = task_workflow.brief(store, agent)
     if brief and role.lead:
         brief += decisions.earlier_answers(store, agent.project)
@@ -248,11 +274,15 @@ def system_prompt(
         + (f" in project `{project.name}`." if project else "."),
         f"Working directory: {agent.cwd}",
     ]
+    if project and not project.git:
+        context.append(folders.context(agent, project))
     if agent.branch:
         context.append(
             f"You work on branch `{agent.branch}` in your own git worktree, "
             f"based on `{agent.base_ref}`. Never switch branches."
         )
+    elif agent.base_ref and project and project.git:
+        context.append(f"Your task's worktrees start from branch `{agent.base_ref}`.")
     credit = roles.attribution(
         getattr(providers.PROVIDERS.get(agent.provider), "credit", None), bot_coauthor=bot_coauthor
     )
@@ -349,13 +379,24 @@ def mcp_server(agent: Agent) -> McpServer:
             "PATH": locate.search_path(),
             **passed,
             **browser,
+            **issues.passed_env(agent),
             **config.turn_env(),
         },
         private=bool(browser),
     )
 
 
-def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> None:
+def session_gone(provider: providers.Provider, agent: Agent) -> bool:
+    """Whether the agent's session is known not to exist any more (Provider.session_gone)."""
+    check = getattr(provider, "session_gone", None)
+    return bool(agent.session_id and check and check(agent))
+
+
+def execute(
+    store: Store, run: Run, agent: Agent, project: Project | None, retold: bool = False
+) -> None:
+    """Run the turn. `retold`: a second try in a new session, after the CLI answered that it
+    no longer has the agent's (it had done nothing yet)."""
     # A sub-agent's runner inherits the mark of the lead's turn (through the lead's MCP
     # server); nothing this runner starts (git, hooks) may carry it. The turn's home
     # (config.TURN_HOME_ENV) stays: it says which instance this one runs under.
@@ -363,7 +404,10 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
     # Nor the desktop's secret: kept in memory to sign the turn's browser tools (preview.py).
     preview.take_secret()
     project_path = project.path if project else None
-    # Loaded before anything is made on disk, so a role that is gone fails the turn first; a
+    for note in worktrees.bring_back(store, agent):  # first: a role may be in one
+        store.add_event(run.id, agent.id, "info", note)
+        record.note(store, run, note)
+    # Loaded before anything else is made on disk, so a role that is gone fails the turn first; a
     # task lead's is loaded again once its task's roles are written (task_roles).
     role = task_workflow.role_of(store, agent, project_path)
     provider = providers.get(agent.provider)
@@ -373,6 +417,15 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
         raise TurnRefused(PLAN_UNSUPPORTED.format(provider=agent.provider))
     kind = store.meta(run.id).kind
     compact = kind == COMPACT
+    # An agent whose session is gone goes on in a new one, from a summary of its record. Not
+    # a compaction: there is nothing left to compact, and the CLI's error says so.
+    lost = retold or (not compact and session_gone(provider, agent))
+    if lost:
+        store.set_session(agent.id, None)
+        agent = dataclasses.replace(agent, session_id=None)
+        text = SESSION_LOST.format(provider=getattr(provider, "label", None) or agent.provider)
+        store.add_event(run.id, agent.id, "info", text)
+        record.note(store, run, text)
     began = now()
     timeline = AgentRuns.read(store, agent.id)
     recorded = timeline.usage
@@ -382,10 +435,23 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
         store.add_event(run.id, agent.id, "error", SIZE_UNKNOWN)
         store.finish_run(run.id, RunStatus.FAILED, error=SIZE_UNKNOWN)
         return
-    if project and agent.owns_worktree and git.ensure_initial_commit(project.path):
+    if project and agent.owns_copy and not Path(agent.cwd).exists():
+        note = folders.COPIED.format(folder=project.path)
+        if left_out := copies.described(folders.make_copy(store, agent, project)):
+            note += f" Left out: {left_out}."
+        store.add_event(run.id, agent.id, "info", note)
+        record.note(store, run, note)
+    elif (
+        project
+        and agent.owns_worktree
+        and not agent.owns_copy
+        and git.ensure_initial_commit(project.path)
+    ):
         note = "the repository had no commits: created an empty initial commit to branch from"
         store.add_event(run.id, agent.id, "info", note)
     writable = prepare_workspace(agent, project)
+    if handover := steps.handover_dir(store, agent):
+        writable.append(handover)
     if task_roles(store, agent, project):
         role = task_workflow.role_of(store, agent, project_path)
     scratch = config.run_dir(run.id)
@@ -397,6 +463,8 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
     )
     if compact:  # the CLI's own `/compact` is a slash command; the rest of the loadout stays
         resolved = dataclasses.replace(resolved, slash_commands=True)
+    if steps.reads_only(store, agent):  # whatever the role or a loadout file grants
+        resolved = dataclasses.replace(resolved, tools=read_only.tools(resolved.tools))
     # Every kind of turn, compactions too: one is a turn of the same session, and the same
     # tools keep its prompt cache (an "off" wiring must reach it as well).
     granted = capabilities.resolve(store, agent)
@@ -412,9 +480,12 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
     if inbox:
         prompt = messages.with_messages(inbox, prompt)
         senders = ", ".join(dict.fromkeys(m.sender_id for m in inbox))
-        store.add_event(
-            run.id, agent.id, "info", f"delivered {len(inbox)} message(s) from {senders}"
-        )
+        if not retold:
+            store.add_event(
+                run.id, agent.id, "info", f"delivered {len(inbox)} message(s) from {senders}"
+            )
+    if lost or not (compact or getattr(provider, "resumes", True)):
+        prompt = record.with_summary(record.summary(store, agent, run.id), prompt)
     identity = identity_section(agent)
     ctx = RunContext(
         agent=agent,
@@ -433,7 +504,7 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
         scratch=scratch,
         identity=identity,
         mcp=mcp_server(agent),  # every agent; one that is not a lead gets the messaging tools
-        lead=role.lead,
+        lead=role.lead or task_workflow.step_starts_agents(store, agent),
         output_schema=None if compact else run.output_schema,
         writable_dirs=writable,
         loadout=resolved,
@@ -449,12 +520,13 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
         **settings.resolve(store, agent, role),
     )
     invocation = provider.invocation(ctx)
+    ports = chat_ports.environment(store, agent.id)
     # Fail closed: a server whose variables the CLI would not get is left out of the turn.
-    granted, unset = without_unset_servers(granted, _child_env(invocation, agent, token))
+    granted, unset = without_unset_servers(granted, _child_env(invocation, agent, token, ports))
     if unset:
         ctx = dataclasses.replace(ctx, wirings=granted.wirings)
         invocation = provider.invocation(ctx)
-    record = note_capabilities(store, run.id, agent.id, granted, timeline, unset)
+    noted_capabilities = note_capabilities(store, run.id, agent.id, granted, timeline, unset)
     given = set(wired_servers(granted.wirings))  # the servers the turn has from capabilities
     plain_ctx = dataclasses.replace(ctx, loadout=dataclasses.replace(ctx.loadout, memory=False))
     # Owned paths and plan review have no fallback: their canary is tried on every turn.
@@ -471,18 +543,28 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
     first_context: Usage | None = None  # the run's first model request
     compaction: Usage | None = None
     windows: dict[str, int] = {}
+    acted = False  # it said something or used a tool
     answered = False  # a result answering the prompt (not a background-task notification)
+    called: dict[str, float] = {}  # when each tool call began, by its id
+    copy = None if compact else folders.copy_of(store, agent)
+    taking = copies.Turn(
+        copy, agent.id, run.id, lambda text: store.add_event(run.id, agent.id, "info", text)
+    )
+    files = None if compact else edits.Files(agent.cwd, copy, taking.start)
+    commands: set[str] = set()  # the calls that run one, by id: any of them may change files
 
     def handle(event: Event) -> None:
-        nonlocal session_id, reported_model, record, context, first_context, compaction
-        nonlocal answered, last_text
+        nonlocal session_id, reported_model, noted_capabilities, context, first_context
+        nonlocal compaction, answered, last_text, acted
         if event.session_id:
             store.set_session(agent.id, event.session_id)
             session_id = event.session_id
         if event.kind == "session":
             reported_model = event.model or reported_model
             if given and event.mcp is not None:
-                record = note_server_statuses(store, run.id, record, given, event.mcp)
+                noted_capabilities = note_server_statuses(
+                    store, run.id, noted_capabilities, given, event.mcp
+                )
             return
         if event.kind == "context":
             context = event.usage
@@ -492,18 +574,35 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
             compaction, context = event.usage, None
             store.add_event(run.id, agent.id, "info", event.text)
             return
+        if event.kind == CHECKLIST:
+            if event.checklist and not compact:
+                checklists.update(store, run, event.checklist, session_id or agent.session_id)
+            return
         if event.kind in ("result", NOTIFICATION_RESULT):
             windows.update(event.windows or {})
             results.append(event)
             answered = answered or event.kind == "result"
             return
         if event.kind == "text":
-            last_text = event.text
+            last_text, acted = event.text, True
+            if not compact:
+                record.reply(store, run, event.text)
+        if event.kind == "tool" or event.call:
+            acted = True
+            if files:
+                call = event.call or tool_of(event.text)
+                complete_call(call, files, called)
+                record.tool(store, run, call)
+                if copy and wrote(call, commands):
+                    taking.changed(edited_files(call))
+        if event.kind == TOOL_DONE:
+            return
         if event.kind == "error":
             errors.append(event.text)
         store.add_event(run.id, agent.id, event.kind, event.text)
 
     with (
+        taking,  # the last snapshot, once the turn's processes are gone
         # Removed when the block ends, however it ends: by then the turn's processes are.
         PrivateFiles(store, run.id, invocation.private_files) as private,
         open(scratch / "stream.jsonl", "w", encoding="utf-8") as raw,
@@ -511,7 +610,7 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
     ):
         if inbox:  # given to the CLI now: a turn that ended before this gave them back
             messages.mark_handed(store, run.id)
-        child = _start(invocation, agent, token, stderr)
+        child = _start(invocation, agent, token, stderr, ports)
         if invocation.canary is not None:
             try:
                 outcome = wait_for_canary(child, invocation.canary)
@@ -543,7 +642,7 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
                 noted, invocation = invocation, _plain(provider, plain_ctx)
                 note_invocation(store, run.id, agent.id, invocation, noted)
                 private.write(invocation.private_files)
-                child = _start(invocation, agent, token, stderr)
+                child = _start(invocation, agent, token, stderr, ports)
         assert child.stdin and child.stdout
         lines: queue.Queue[str | None] = queue.Queue()
         reader = threading.Thread(target=_pump, args=(child.stdout, lines), daemon=True)
@@ -610,6 +709,12 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
                 child.stdout.close()
 
     result = combine_results(results)
+    if agent.session_id and not (acted or compact) and (code or (result and result.is_error)):
+        said = [result.text if result else "", *errors, stderr_reason(provider, stderr_path)]
+        lost_session = getattr(provider, "lost_session", None)
+        if lost_session and lost_session("\n".join(said)):
+            execute(store, run, agent, project, retold=True)
+            return
     # A run without a result (the CLI died) reports no window: the model's known one.
     known = {u.model: u.context_window for u in recorded.values() if u.model and u.context_window}
     measured = measured_context(context, compaction, {**known, **windows}, first_context)
@@ -648,16 +753,17 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
                 structured = None
         if text != last_text:  # otherwise the activity log already ends with it
             store.add_event(run.id, agent.id, "result", text)
+            if text and not compact:
+                record.reply(store, run, text)
         write_result(store, run, scratch, text, structured)
         if not compact:  # queued while this turn still holds the agent: nothing comes first
             queue_auto_compaction(store, run.id)
         store.finish_run(run.id, RunStatus.DONE, result=text, structured=structured, cost_usd=cost)
         return
-    stderr_tail = stderr_path.read_text(encoding="utf-8", errors="replace").strip()[-1500:]
     error = (
         (result.text if result else "")
         or "; ".join(errors)
-        or stderr_tail
+        or stderr_reason(provider, stderr_path)
         or f"{invocation.argv[0]} exited with code {code} without a result"
     )
     if submitted:  # a failed turn still reaches a lead through its error
@@ -665,6 +771,50 @@ def execute(store: Store, run: Run, agent: Agent, project: Project | None) -> No
     store.add_event(run.id, agent.id, "error", error)
     write_result(store, run, scratch, last_text or error, None)
     store.finish_run(run.id, RunStatus.FAILED, error=error, result=last_text or None, cost_usd=cost)
+
+
+SESSION_LOST = (
+    "The {provider} session of this chat no longer exists: a new one started from a summary of"
+    " the chat's record"
+)
+
+
+def complete_call(call: ToolCall, files: edits.Files, called: dict[str, float]) -> None:
+    """Add what the CLI did not report: how long a call took whose outcome comes apart from it
+    (`called`: when each began, by id), and what an edit changed in its files."""
+    if call.name is not None:
+        if call.id:
+            called[call.id] = time.monotonic()
+    elif call.duration_ms is None and call.id in called:
+        call.duration_ms = round((time.monotonic() - called.pop(call.id)) * 1000)
+    call.edits = [files.edited(edit) for edit in call.edits]
+
+
+def wrote(call: ToolCall, commands: set[str]) -> bool:
+    """Whether the call has ended and may have changed files: an edit, or a command, whose
+    outcome can come apart from it (`commands`: the ids of those seen)."""
+    if isinstance(call.input, dict) and "command" in call.input and call.id:
+        commands.add(call.id)
+    return bool(call.edits) or (call.ok is not None and call.id in commands)
+
+
+def edited_files(call: ToolCall) -> str:
+    """What a snapshot taken after the call says it holds."""
+    return f"Edited {', '.join(e.path for e in call.edits)}" if call.edits else "After a command"
+
+
+def tool_of(text: str) -> ToolCall:
+    """The tool call of a provider that reports only a line: `<name> <input>`."""
+    name, _, given = text.partition(" ")
+    return ToolCall(name, given)
+
+
+def stderr_reason(provider: providers.Provider, path: Path) -> str:
+    """Why a turn failed, from its CLI's stderr: as the provider reads it (`failure`), else
+    the end of it."""
+    text = path.read_text(encoding="utf-8", errors="replace")
+    read = getattr(provider, "failure", None)
+    return (read(text) or "") if read else text.strip()[-1500:]
 
 
 def note_invocation(
@@ -946,8 +1096,10 @@ class CliNotFound(TurnRefused):
     """The provider's CLI is not there."""
 
 
-def _child_env(invocation: Invocation, agent: Agent, token: str) -> dict[str, str]:
-    """The environment of the turn's CLI."""
+def _child_env(
+    invocation: Invocation, agent: Agent, token: str, ports: Mapping[str, str] | None = None
+) -> dict[str, str]:
+    """The environment of the turn's CLI; `ports`: its chat's (chat_ports.environment)."""
     env = {k: v for k, v in os.environ.items() if k not in invocation.unset_env}
     env.update(invocation.env)
     # The desktop's secret signs for agents (preview.py); what an agent runs never sees it.
@@ -955,6 +1107,7 @@ def _child_env(invocation: Invocation, agent: Agent, token: str) -> dict[str, st
     # Who runs the commands of this turn, for the command (grants: what it may give); a
     # sub-agent's runner inherits its lead's id from the lead's MCP server.
     env["ORCH_AGENT_ID"] = agent.id
+    env.update(ports or {})
     # A runner started by a service or launcher may have a thin PATH: the usual install
     # directories after it, where the CLI (and the `node` of its `#!/usr/bin/env node`) is.
     env["PATH"] = locate.search_path(env.get("PATH"))
@@ -963,9 +1116,11 @@ def _child_env(invocation: Invocation, agent: Agent, token: str) -> dict[str, st
     return env
 
 
-def _start(invocation: Invocation, agent: Agent, token: str, stderr: Any) -> subprocess.Popen[str]:
+def _start(
+    invocation: Invocation, agent: Agent, token: str, stderr: Any, ports: Mapping[str, str]
+) -> subprocess.Popen[str]:
     cwd = agent.cwd
-    env = _child_env(invocation, agent, token)
+    env = _child_env(invocation, agent, token, ports)
     if invocation.canary is not None:
         invocation.canary.unlink(missing_ok=True)
     # In the runner's process group (the runner leads its own session and group, see
@@ -1366,6 +1521,7 @@ def main(run_id: int) -> None:
         take_turn(store, run, kind)
     finally:
         # Whatever happened, the run is over: maybe a parent is now due a notification.
+        signal.setitimer(signal.ITIMER_REAL, 0)  # a step's time cap (step_timer)
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
         signal.signal(signal.SIGINT, signal.SIG_IGN)
         lifecycle.run_ended(store, run_id, run.agent_id, launch, compacted=kind == COMPACT)
@@ -1403,7 +1559,9 @@ def take_turn(store: Store, run: Run, kind: str) -> None:
         store.add_event(
             run_id, agent.id, "notification" if kind == NOTIFICATION else "prompt", run.prompt
         )
+        record.message(store, run)
         refused = budget_refusal(store, agent) if kind == MESSAGE else None
+        refused = refused or step_timer(store, agent, kind)
         if refused:
             store.add_event(run_id, agent.id, "error", refused)
             store.finish_run(run_id, RunStatus.FAILED, error=refused)
@@ -1415,8 +1573,9 @@ def take_turn(store: Store, run: Run, kind: str) -> None:
     except Stopped:
         withdraw_auto_queued(store)
         if not _drop_unstarted(store, run_id, kind):
-            store.add_event(run_id, run.agent_id, "error", "stopped")
-            store.finish_run(run_id, RunStatus.STOPPED, error="stopped")
+            why = f"stopped: {capped[0]}" if capped else "stopped"
+            store.add_event(run_id, run.agent_id, "error", why)
+            store.finish_run(run_id, RunStatus.STOPPED, error=why)
     except Exception as exc:  # the run must never stay 'running' after its runner is gone
         if not _drop_unstarted(store, run_id, kind):
             message = str(exc) if isinstance(exc, TurnRefused) else f"{type(exc).__name__}: {exc}"
@@ -1475,6 +1634,39 @@ def budget_refusal(store: Store, agent: Agent) -> str | None:
     except Exception as exc:
         print(f"checking the budgets' hard stop failed: {exc!r}", file=sys.stderr)
         return None
+
+
+capped: list[str] = []  # the time cap of a step that stopped this runner's turn
+
+
+def step_timer(store: Store, agent: Agent, kind: str) -> str | None:
+    """For a turn in a chat's step with a time cap (steps.deadline), not a compaction: stop
+    the turn when the step's time is up, as a stop does (a SIGTERM to this runner, so the windows that hold a
+    stop off hold this one off too). Why a message turn is refused when the time is up
+    already; None otherwise. A check that fails lets the turn run; only a stop goes
+    through."""
+    try:
+        found = steps.deadline(store, agent)
+    except Stopped:
+        raise
+    except Exception as exc:
+        print(f"checking the step's time cap failed: {exc!r}", file=sys.stderr)
+        return None
+    if found is None:
+        return None
+    seconds, why = found
+    if seconds <= 0:
+        return why if kind == MESSAGE else None
+    if kind == COMPACT:  # tidying up a session is no part of the step's work
+        return None
+
+    def time_up(signum: int, frame: object) -> None:
+        capped.append(why)
+        os.kill(os.getpid(), signal.SIGTERM)
+
+    signal.signal(signal.SIGALRM, time_up)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    return None
 
 
 def hold_awake(store: Store, run_id: int, agent_id: str) -> Any:

@@ -24,7 +24,7 @@ ORCH_CAPABILITIES="package.module:attribute,..." registers more entries after th
 ones; the attribute is a Capability or a sequence of them. Their capabilities are off until
 turned on.
 
-The MCP servers added in openfleet (mcp.py, the store's `mcp_servers`) join them as
+The MCP servers added in cuadrilla (mcp.py, the store's `mcp_servers`) join them as
 `mcp:<server name>`, one entry per server, built each time the registry is read with a store
 (`registry`). An `mcp:` name whose server does not exist (never added, or removed) is
 unknown: off, and not listed, whatever a level says.
@@ -151,7 +151,7 @@ PREVIEW = Capability(
     providers={"claude": Support(on=Wiring(mcp_tools=True))},
     requires=(
         "the desktop app, which starts this service and serves the tools",
-        f"a Claude agent: Codex and OpenCode don't carry {config.PROJECT_NAME}'s MCP servers yet",
+        f"a Claude agent: Codex, OpenCode, Cursor, Gemini CLI, Antigravity CLI and Grok Build don't carry {config.PROJECT_NAME}'s MCP servers yet",
     ),
     check=preview_check,
     docs="docs/capabilities.md#preview-preview-browser-tools",

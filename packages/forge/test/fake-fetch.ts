@@ -13,6 +13,8 @@ export interface Recording {
   body?: unknown;
   /** For GraphQL: the operation name the query must declare. */
   operation?: string;
+  /** Request headers the request must carry, such as `if-none-match`. */
+  requestHeaders?: Record<string, string>;
   /** The media type the request must ask for; JSON when absent. */
   accept?: string;
   status?: number;
@@ -62,6 +64,7 @@ export function fakeFetch(baseUrl: string, recordings: Recording[]): FakeFetch {
         r.path === path &&
         (r.accept === undefined ? accept.includes("json") : accept === r.accept) &&
         sameQuery(r.query ?? {}, query) &&
+        Object.entries(r.requestHeaders ?? {}).every(([name, value]) => headers.get(name) === value) &&
         (r.body === undefined || contains(body, r.body)) &&
         (r.operation === undefined || declares(body, r.operation)),
     );
@@ -75,8 +78,8 @@ export function fakeFetch(baseUrl: string, recordings: Recording[]): FakeFetch {
     const text =
       typeof recording.response === "string" ? recording.response : JSON.stringify(recording.response ?? null);
     const response =
-      status === 204
-        ? new Response(null, { status })
+      status === 204 || status === 304
+        ? new Response(null, { status, headers: { ...recording.headers } })
         : new Response(text, { status, headers: { ...recording.headers, "content-type": contentType } });
     // A real fetch sets the URL it answered; Octokit's paginator reads it.
     Object.defineProperty(response, "url", { value: url.href });

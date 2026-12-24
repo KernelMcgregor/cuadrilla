@@ -16,7 +16,7 @@ from typing import Any, Protocol
 
 from .. import capabilities, providers, roles
 from ..errors import OrchestratorError
-from ..providers import locate
+from ..providers import kit, locate
 from ..providers.base import Provider, model_choices
 from ..store import now
 
@@ -102,13 +102,23 @@ def usable(entry: dict[str, Any] | locate.Probe) -> bool:
     return status in USABLE
 
 
-def _check(name: str, provider: Provider, generation: int, models_too: bool = True) -> None:
+def _check(
+    name: str,
+    provider: Provider,
+    generation: int,
+    models_too: bool = True,
+    again: bool = False,
+) -> None:
     """Probe one provider and, with `models_too`, ask a usable one for its models (None:
-    not asked)."""
+    not asked). `again`: ask its CLI even when the provider keeps a list (kit.ModelCatalog),
+    which has nothing of what was connected since."""
     found = probe(provider)
     models = None
     if usable(found) and models_too:
         try:
+            catalog = getattr(provider, "catalog", None)
+            if again and isinstance(catalog, kit.ModelCatalog):
+                catalog.forget(provider)
             models = model_choices(provider)
         except Exception as exc:  # a plugin's list must not break the listing
             models = {"models": [], "models_note": f"model list unavailable: {exc}"}
@@ -124,23 +134,28 @@ def _stale(name: str, models_too: bool = True) -> bool:
     return models_too and checked.models is None and usable(checked.probe)
 
 
-def _refresh(names: list[str], generation: int, models_too: bool = True) -> None:
+def _refresh(
+    names: list[str], generation: int, models_too: bool = True, again: bool = False
+) -> None:
     for name in names:
         if generation != _generation:  # reset meanwhile: what it would find is dropped
             return
         provider = providers.PROVIDERS.get(name)
         if provider is not None:
-            _check(name, provider, generation, models_too)
+            _check(name, provider, generation, models_too, again)
 
 
-def _refresh_in_background(names: list[str]) -> None:
+def _refresh_in_background(names: list[str], again: bool = False) -> None:
     """One daemon thread at a time checks `names`; a call while it runs starts none."""
     global _refresher
     with _lock:
         if _refresher is not None and _refresher.is_alive():
             return
         _refresher = threading.Thread(
-            target=_refresh, args=(names, _generation), name="provider-check", daemon=True
+            target=_refresh,
+            args=(names, _generation, True, again),
+            name="provider-check",
+            daemon=True,
         )
         _refresher.start()
 
@@ -206,7 +221,8 @@ def _entry(name: str, provider: Provider, checked: _Checked | None) -> dict[str,
 def listing(refresh: bool = False, wait: bool = True, models: bool = True) -> list[dict[str, Any]]:
     """Every registered provider, in registry order, with its availability and models.
 
-    `refresh`: check again even what was checked less than TTL_SECONDS ago. `wait=False`
+    `refresh`: check again even what was checked less than TTL_SECONDS ago, and ask the CLIs
+    for their models anew. `wait=False`
     never blocks: what was not checked yet comes back `unknown` ("not checked yet", models
     loading) while one background thread checks it. `models=False` (with `wait`): does not
     ask the CLIs for their models, which may take a while. `default` marks the first usable
@@ -217,9 +233,9 @@ def listing(refresh: bool = False, wait: bool = True, models: bool = True) -> li
         due = [name for name in names if refresh or _stale(name, models_too)]
         generation = _generation
     if due and wait:
-        _refresh(due, generation, models_too)
+        _refresh(due, generation, models_too, refresh)
     elif due:
-        _refresh_in_background(due)
+        _refresh_in_background(due, refresh)
     with _lock:
         checked = dict(_checked)
     entries = [
@@ -262,6 +278,19 @@ def provider_list(
 ) -> list[dict[str, Any]]:
     """The supported harnesses with their availability (listing), for the facade."""
     return listing(refresh, wait, models)
+
+
+def model_list(orch: Facade, refresh: bool = False) -> dict[str, Any]:
+    """The models of every usable provider as one list for a picker, in registry order: each
+    with the `provider` that runs it, the `value` for its CLI, a `label` and its `vendor`.
+    `notes`: per provider, what its list lacks (`models_note`). Waits for the checks."""
+    entries = [entry for entry in listing(refresh) if entry["usable"]]
+    return {
+        "models": [
+            {"provider": entry["name"], **model} for entry in entries for model in entry["models"]
+        ],
+        "notes": {entry["name"]: entry["models_note"] for entry in entries if entry["models_note"]},
+    }
 
 
 @dataclass(frozen=True)

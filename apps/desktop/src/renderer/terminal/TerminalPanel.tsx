@@ -1,7 +1,9 @@
-// The Terminal panel: a tab per open terminal (a shell in an agent's worktree, or its
-// conversation taken over; both kept in the main process) and the selected one in xterm.js. A
-// shell's agent can be taken over from here, and a take-over handed back. A terminal that asked
-// for attention (OSC 9 or 777) is marked until it is shown.
+// The open chat's Terminal tab: yours, not the agents' (ADR 0015). A tab per terminal of the
+// chat's agents (a shell in an agent's worktree, with the chat's ports, or its conversation taken
+// over; both kept in the main process) and the selected one in xterm.js. A shell's agent can be
+// taken over from here, and a take-over handed back. A terminal that asked for attention (OSC 9
+// or 777) is marked until it is shown. Above them, the servers that run on the chat's ports, to
+// open in the browser or in the Preview tab.
 
 import "@xterm/xterm/css/xterm.css";
 
@@ -10,16 +12,27 @@ import { Terminal } from "@xterm/xterm";
 import { useEffect, useRef, useState } from "react";
 
 import type { TerminalInfo } from "../../main/terminals";
+import { useOpenChat, type OpenChat } from "../chats/open";
+import { DEFAULT_APPEARANCE, tokenColour, useAppearance, useDark } from "../design/appearance";
+import { Dot } from "../design/Badge";
+import { IconButton } from "../design/Button";
+import { Tab, Tabs } from "../design/Tabs";
+import { useReveal } from "../layout/reveal";
 import {
   noteSelection,
   onSelectTerminal,
+  openTerminal,
   selectedTerminal,
   selectTerminal,
   takeOverAgent,
 } from "./selection";
 
+const message = (failure: unknown) =>
+  failure instanceof Error ? failure.message : String(failure);
+
 export function TerminalPanel() {
-  const [terminals, setTerminals] = useState<TerminalInfo[] | null>(null);
+  const chat = useOpenChat();
+  const [all, setTerminals] = useState<TerminalInfo[] | null>(null);
   const [selected, setSelected] = useState(selectedTerminal);
 
   useEffect(() => {
@@ -33,6 +46,9 @@ export function TerminalPanel() {
     };
   }, []);
 
+  // The chat's own: those of its agents.
+  const terminals =
+    all?.filter((terminal) => chat?.team.some((agent) => agent.id === terminal.agentId)) ?? null;
   const shown =
     terminals?.find((terminal) => terminal.id === selected) ?? terminals?.at(-1) ?? null;
 
@@ -41,46 +57,123 @@ export function TerminalPanel() {
     if (shown?.attention) void window.openfleet.terminal.seen(shown.id);
   }, [shown?.id, shown?.attention]);
 
+  if (chat === null) return <p className="placeholder">Open a chat to use its terminal.</p>;
   if (terminals === null) return null;
   if (shown === null) {
     return (
-      <p className="placeholder">
-        No terminal open. Choose "Open terminal" in an agent's menu in Tasks.
-      </p>
+      <div className="terminals">
+        <Servers chat={chat} />
+        <OpenShell chat={chat} />
+      </div>
     );
   }
   return (
     <div className="terminals">
-      <div className="terminal-tabs" role="tablist" aria-label="Terminals">
+      <Servers chat={chat} />
+      <Tabs label="Terminals">
         {terminals.map((terminal) => (
-          <div key={terminal.id} className="terminal-tab" data-selected={terminal === shown}>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={terminal === shown}
+          <div key={terminal.id} className="terminal-tab">
+            <Tab
+              selected={terminal === shown}
               onClick={() => selectTerminal(terminal.id)}
               title={terminal.attention ?? undefined}
             >
               {terminal.title}
               {terminal.attention !== null && (
-                <span className="attention" aria-label="Needs attention" />
+                <Dot tone="waiting" role="img" aria-label="Needs attention" />
               )}
               {terminal.exited && <span className="exited"> (exited)</span>}
-            </button>
-            <button
-              type="button"
-              className="close"
-              aria-label={`Close the terminal of ${terminal.title}`}
+            </Tab>
+            <IconButton
+              icon="close"
+              label={`Close the terminal of ${terminal.title}`}
               onClick={() => void window.openfleet.terminal.close(terminal.id)}
-            >
-              ×
-            </button>
+            />
           </div>
         ))}
-      </div>
+      </Tabs>
       <Toolbar key={`bar-${shown.id}`} terminal={shown} />
       <TerminalView key={shown.id} id={shown.id} />
     </div>
+  );
+}
+
+/** A shell in the chat's worktree, for a chat without a terminal open. */
+function OpenShell({ chat }: { chat: OpenChat }) {
+  const [error, setError] = useState<string | null>(null);
+  const [opening, setOpening] = useState(false);
+
+  async function open() {
+    setError(null);
+    setOpening(true);
+    try {
+      await openTerminal(chat.host, () => {});
+    } catch (failure) {
+      setError(message(failure));
+    } finally {
+      setOpening(false);
+    }
+  }
+
+  return (
+    <div className="placeholder">
+      <p>No terminal open in this chat. Its shells start in {chat.worktree}.</p>
+      <button type="button" disabled={opening} onClick={() => void open()}>
+        Open a terminal
+      </button>
+      {error !== null && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The servers that run on the chat's ports: each opens in your browser or a Preview tab. */
+function Servers({ chat }: { chat: OpenChat }) {
+  const reveal = useReveal();
+  const [error, setError] = useState<string | null>(null);
+  if (chat.servers.length === 0) return null;
+
+  function run(call: Promise<unknown>, then?: () => void) {
+    setError(null);
+    call.then(then, (failure) => setError(message(failure)));
+  }
+
+  return (
+    <section className="terminal-servers" aria-label="Servers">
+      <ul>
+        {chat.servers.map((server) => (
+          <li key={server.port}>
+            <span>
+              {server.name ?? "A server"} on <code>{server.url}</code>
+            </span>
+            <button
+              type="button"
+              onClick={() => run(window.openfleet.preview.external(server.url))}
+            >
+              Open in browser
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                run(window.openfleet.preview.open(chat.worktree, server.url), () =>
+                  reveal("preview"),
+                )
+              }
+            >
+              Show in Preview
+            </button>
+          </li>
+        ))}
+      </ul>
+      {error !== null && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -130,14 +223,41 @@ function Toolbar({ terminal }: { terminal: TerminalInfo }) {
   );
 }
 
+/** xterm.js draws outside CSS: it is given the tokens' values. */
+function look() {
+  const root = getComputedStyle(document.documentElement);
+  const text = tokenColour("--text");
+  return {
+    fontFamily: root.getPropertyValue("--font-code").trim() || "monospace",
+    fontSize: parseFloat(root.fontSize) || DEFAULT_APPEARANCE.textSize,
+    theme: {
+      background: tokenColour("--surface"),
+      foreground: text,
+      cursor: text,
+      cursorAccent: tokenColour("--surface"),
+      selectionBackground: tokenColour("--surface-selected"),
+    },
+  };
+}
+
 /** One terminal in xterm.js: what it showed so far, then what comes; keys go to its shell. */
 function TerminalView({ id }: { id: string }) {
   const host = useRef<HTMLDivElement>(null);
+  const view = useRef<{ term: Terminal; fit: FitAddon } | null>(null);
+  const appearance = useAppearance();
+  const dark = useDark();
 
   useEffect(() => {
     const api = window.openfleet.terminal;
-    const term = new Terminal({ cursorBlink: true, fontSize: 13, scrollback: 5000 });
+    const term = new Terminal({
+      cursorBlink: true,
+      scrollback: 5000,
+      // The 16 ANSI colours are made for a dark background: on a light one they get darker.
+      minimumContrastRatio: 4.5,
+      ...look(),
+    });
     const fit = new FitAddon();
+    view.current = { term, fit };
     term.loadAddon(fit);
     term.open(host.current!);
     // Output pushed before the scrollback arrives is part of it: main appends each chunk to the
@@ -177,8 +297,19 @@ function TerminalView({ id }: { id: string }) {
       sized.dispose();
       selecting.dispose();
       term.dispose();
+      view.current = null;
     };
   }, [id]);
+
+  useEffect(() => {
+    if (view.current === null) return;
+    Object.assign(view.current.term.options, look());
+    try {
+      view.current.fit.fit(); // another text size fits other columns
+    } catch {
+      // Not laid out yet.
+    }
+  }, [appearance, dark]);
 
   return <div className="terminal-view" data-testid="terminal-view" ref={host} />;
 }

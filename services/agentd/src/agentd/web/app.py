@@ -9,7 +9,9 @@ form cannot send).
 from __future__ import annotations
 
 import contextlib
+import functools
 import hashlib
+import sys
 from collections.abc import AsyncIterator
 from dataclasses import asdict
 from html import escape
@@ -28,8 +30,10 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 from .. import __version__, config, roles
+from ..core.chats import title_of
 from ..models import Agent, RunStatus
 from ..service import (
+    LEAD_ROLE,
     ORCHESTRATOR_ID,
     ConfirmAgents,
     NeedsConfirmation,
@@ -45,7 +49,7 @@ from ..settings import (
     ROLE_MODELS,
     TIERS,
 )
-from . import board_api, code_api, live, memory_api, workflow_api
+from . import board_api, chat_api, code_api, live, memory_api, workflow_api
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
@@ -151,7 +155,7 @@ def manifest(request: Request) -> JSONResponse:
 
 
 def ping(request: Request) -> JSONResponse:
-    """Who serves here, for `openfleet app` and `openfleet service status`: this tool, its version and
+    """Who serves here, for `cuadrilla app` and `cuadrilla service status`: this tool, its version and
     a digest of the home it serves (never the path itself). No store access."""
     home = hashlib.sha256(str(config.home().resolve()).encode()).hexdigest()[:16]
     return JSONResponse({"tool": "orchestrator", "version": __version__, "home": home})
@@ -171,7 +175,11 @@ def state(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
         # Its provider is the one it would get now, without waiting for a check.
         "orchestrator_setup": None if top else orch.setup(ORCHESTRATOR_ID, wait=False),
         "projects": [
-            {**asdict(project), "agents": [a for a in agents if a["project"] == project.name]}
+            {
+                **asdict(project),
+                "git": project.git,
+                "agents": [a for a in agents if a["project"] == project.name],
+            }
             for project in orch.projects()
         ],
         # The supported harnesses and which can run here; never waits for a CLI: what is
@@ -207,7 +215,11 @@ def state(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
         ],
         # The open ones, oldest first: the header count and the decisions dialog.
         "decisions": orch.list_decisions(),
-        # A second `openfleet app` asks the window's page (`?app=`) to show a target (app_open.py):
+        # Overnight mode: on, until, and the morning summary not put away (core/overnight.py).
+        "overnight": orch.overnight(),
+        # The servers that run for the chats (watch_servers), for the Terminal and the Preview.
+        "servers": orch.running_servers(),
+        # A second `cuadrilla app` asks the window's page (`?app=`) to show a target (app_open.py):
         # {id, target} while the request is fresh, else null.
         "app_open": orch.app_open_request(),
     }
@@ -216,8 +228,17 @@ def state(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
 def list_providers(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
     """The supported harnesses with their availability, checked now when `?refresh=1` (or
     when the last check is old); waits for the check."""
-    refresh = request.query_params.get("refresh") in ("1", "true")
-    return {"providers": orch.provider_list(refresh=refresh)}
+    return {"providers": orch.provider_list(refresh=_refresh_asked(request))}
+
+
+def list_models(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """The models of every usable provider as one list, each with its provider and vendor;
+    the CLIs are asked again when `?refresh=1`. Waits for the check."""
+    return orch.model_list(refresh=_refresh_asked(request))
+
+
+def _refresh_asked(request: Request) -> bool:
+    return request.query_params.get("refresh") in ("1", "true")
 
 
 def events(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
@@ -267,17 +288,39 @@ def event_rows(rows: list[Any]) -> list[dict[str, Any]]:
 
 
 async def live_state(request: Request) -> Response:
-    """`/api/live`: the state, and with `?agent=` that agent's new events, pushed as
-    server-sent events (live.py). One facade for the whole stream: its ticks run one at a
-    time, and each opens its own database connection."""
+    """`/api/live`: the state, with `?agent=` that agent's new events and with `?chat=` that
+    chat's checklists and record, pushed as server-sent events (live.py). One facade for the whole stream:
+    its ticks run one at a time, and each opens its own database connection."""
     orch = Orchestrator()
 
     def snapshot() -> dict[str, Any]:
         return state(orch, request, {})
 
+    checklists = record = None
+    if chat_id := request.query_params.get("chat"):
+        try:
+            project = (await anyio.to_thread.run_sync(orch.agent, chat_id)).project or ""
+            await anyio.to_thread.run_sync(orch.chat_checklists, project, chat_id)
+        except OrchestratorError as exc:
+            return live.refused(str(exc))
+
+        def checklists() -> dict[str, Any]:
+            try:
+                now = orch.chat_checklists(project, chat_id)
+            except OrchestratorError:  # deleted since
+                now = []
+            return {"chat_id": chat_id, "checklists": now}
+
+        def record() -> dict[str, Any]:
+            try:
+                page = orch.chat_record(project, chat_id)
+            except OrchestratorError:  # deleted since
+                page = {"entries": [], "more": False}
+            return {"chat_id": chat_id, **page}
+
     agent_id = request.query_params.get("agent")
     if not agent_id:
-        return live.response(request, snapshot)
+        return live.response(request, snapshot, checklists=checklists, record=record)
     after = request.query_params.get("after")
     try:
         if after is not None and not after.isdigit():
@@ -294,7 +337,7 @@ async def live_state(request: Request) -> Response:
     def new_events(cursor: int) -> list[dict[str, Any]]:
         return event_rows(orch.events(agent.id, after=cursor))
 
-    return live.response(request, snapshot, agent.id, new_events, start)
+    return live.response(request, snapshot, agent.id, new_events, start, checklists, record)
 
 
 def _is_repo(path: Path) -> bool:
@@ -341,7 +384,13 @@ def add_project(orch: Orchestrator, request: Request, body: dict) -> dict[str, A
     project = orch.add_project(
         required(body, "path"), optional(body, "name"), optional(body, "provider")
     )
-    return {**asdict(project), "note": orch.project_note(project)}
+    return {**asdict(project), "git": project.git, "note": orch.project_note(project)}
+
+
+def initialize_git(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """Make the folder a Git repository and its chats' copies worktrees (core/folders.py):
+    {project, branch, agents, left_out}."""
+    return orch.initialize_git(request.path_params["name"])
 
 
 def set_project_provider(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
@@ -366,15 +415,21 @@ def remove_project(orch: Orchestrator, request: Request, body: dict) -> dict[str
 
 
 def spawn_agent(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    project, task = required(body, "project"), required(body, "task")
+    name = optional(body, "name")
+    role, worktree = optional(body, "role") or "worker", optional(body, "worktree")
+    # A task's lead without a name is a chat like start_chat's: titled from its message.
+    title = title_of(task) if role == LEAD_ROLE and worktree and not name else None
     agent, run = orch.spawn(
-        required(body, "project"),
-        required(body, "task"),
-        name=optional(body, "name"),
-        role=optional(body, "role") or "worker",
+        project,
+        task,
+        name=name,
+        title=title,
+        role=role,
         provider=optional(body, "provider"),
         model=optional(body, "model"),
         effort=optional(body, "effort"),
-        worktree=optional(body, "worktree"),
+        worktree=worktree,
         share_with=optional(body, "share_with"),
         base=optional(body, "base"),
         after=optional(body, "after"),
@@ -386,7 +441,7 @@ def spawn_agent(orch: Orchestrator, request: Request, body: dict) -> dict[str, A
 
 def message_agent(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
     agent_id = request.path_params["agent_id"]
-    return queued(agent_id, orch.send(agent_id, required(body, "message")).id)
+    return queued(agent_id, orch.send(agent_id, required(body, "message"), typed=True).id)
 
 
 def queue_agent_message(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
@@ -404,7 +459,7 @@ def message_orchestrator(orch: Orchestrator, request: Request, body: dict) -> di
 def message_lead(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
     """`provider`: the lead's when it is created now (default: the project's)."""
     lead = orch.lead(request.path_params["name"], provider=optional(body, "provider"))
-    run = orch.send(lead.id, required(body, "message"))
+    run = orch.send(lead.id, required(body, "message"), typed=True)
     return dispatched(lead, run.id)
 
 
@@ -523,8 +578,9 @@ def restore_agent(orch: Orchestrator, request: Request, body: dict) -> dict[str,
 
 
 def clean_up_task(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
-    """Delete a task whose pull request was merged (`merged_head`: its head commit), with its
-    agents' worktrees and branches; refused, changing nothing, while work would be lost."""
+    """Clean up a task whose pull request was merged (`merged_head`: its head commit): its
+    team, worktrees and branches go, its lead is archived with the chat; refused, changing
+    nothing, while work would be lost."""
     return orch.clean_up_task(request.path_params["agent_id"], body.get("merged_head"))
 
 
@@ -669,6 +725,32 @@ def set_weekly_limit(orch: Orchestrator, request: Request, body: dict) -> dict[s
     return {"limit_usd": orch.set_weekly_limit(body.get("limit_usd"))}
 
 
+def get_overnight(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """Overnight mode: on, started_at, until, and the morning summary not put away."""
+    return orch.overnight()
+
+
+def set_overnight(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """`on`: true with `until` (HH:MM, local time, or a date and time) turns overnight mode
+    on or moves its end; false turns it off now."""
+    if body.get("on") is False:
+        return orch.stop_overnight()
+    if body.get("on") is not True:
+        raise OrchestratorError("overnight mode takes on: true with until, or on: false")
+    until = body.get("until")
+    if not isinstance(until, str) or not until.strip():
+        raise OrchestratorError("overnight mode needs until: a time such as 07:00")
+    return orch.start_overnight(until)
+
+
+def overnight_seen(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """Put the morning summary `id` away."""
+    window = body.get("id")
+    if not isinstance(window, int) or isinstance(window, bool):
+        raise OrchestratorError("give the summary's id")
+    return orch.overnight_seen(window)
+
+
 def move_board_item(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
     return orch.move_board_item(request.path_params["item_id"], body.get("direction")).to_dict()
 
@@ -679,12 +761,57 @@ def dispatch_board(orch: Orchestrator, request: Request, body: dict) -> dict[str
     return orch.dispatch_board(required(body, "project"), body.get("ids"))
 
 
+def agent_environment(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """The variables a terminal of the agent's chat gets: PORT, ORCH_PORTS and ORCH_CHAT."""
+    return {"env": orch.chat_environment(request.path_params["agent_id"])}
+
+
+def port_holder(orch: Orchestrator, request: Request, body: dict) -> dict[str, Any]:
+    """Who holds the port: `holder`, null when it is free."""
+    port = request.path_params["port"]
+    if not 0 < port < 65536:
+        raise OrchestratorError("a port is a number from 1 to 65535")
+    return {"port": port, "holder": orch.port_holder(port)}
+
+
+SERVERS_EVERY = 3.0  # seconds between two looks at what listens
+OVERNIGHT_EVERY = 15.0  # seconds between two of overnight mode's ticks
+
+
+async def watch_servers() -> None:
+    """Keep the chats' running servers up to date while the dashboard's server runs."""
+    seen = None
+    while True:
+        await anyio.sleep(SERVERS_EVERY)
+        try:
+            look = functools.partial(Orchestrator().detect_servers, seen)
+            seen = await anyio.to_thread.run_sync(look, abandon_on_cancel=True)
+        except Exception as exc:  # a locked database, say: the next look tries again
+            print(f"looking for the chats' servers failed: {exc!r}", file=sys.stderr)
+
+
+async def overnight_ticks() -> None:
+    """Overnight mode's tick while the dashboard's server runs, so that it answers and turns
+    itself off with no page open."""
+    while True:
+        await anyio.sleep(OVERNIGHT_EVERY)
+        try:
+            tick = Orchestrator().overnight_tick
+            await anyio.to_thread.run_sync(tick, abandon_on_cancel=True)
+        except Exception as exc:  # the tick never raises; opening the store may
+            print(f"overnight mode's tick failed: {exc!r}", file=sys.stderr)
+
+
 @contextlib.asynccontextmanager
 async def lifespan(app: Starlette) -> AsyncIterator[None]:
     """Start checking the providers at once, in the background: the first page load then
-    finds them checked, and the server's start does not wait for any CLI."""
+    finds them checked, and the server's start does not wait for any CLI. Meanwhile, look for the chats' servers."""
     Orchestrator().provider_list(wait=False)
-    yield
+    async with anyio.create_task_group() as tasks:
+        tasks.start_soon(watch_servers)
+        tasks.start_soon(overnight_ticks)
+        yield
+        tasks.cancel_scope.cancel()
 
 
 app = Starlette(
@@ -696,6 +823,7 @@ app = Starlette(
         Route("/api/state", api(state)),
         Route("/api/live", live_state),
         Route("/api/providers", api(list_providers)),
+        Route("/api/models", api(list_models)),
         Route("/api/browse", api(browse)),
         Mount("/static", NoCacheStatic(directory=Path(__file__).parent / "static")),
         Route("/api/agents/{agent_id}/events", api(events)),
@@ -704,6 +832,7 @@ app = Starlette(
         Route("/api/archive", api(archived_agents)),
         Route("/api/projects", api(add_project), methods=["POST"]),
         Route("/api/projects/{name}/remove", api(remove_project), methods=["POST"]),
+        Route("/api/projects/{name}/init-git", api(initialize_git), methods=["POST"]),
         Route("/api/projects/{name}/lead", api(message_lead), methods=["POST"]),
         Route("/api/projects/{name}/provider", api(set_project_provider), methods=["POST"]),
         Route("/api/projects/{name}/archive", api(archive_safe), methods=["POST"]),
@@ -719,6 +848,10 @@ app = Starlette(
         Route("/api/agents/{agent_id}/stop", api(stop_agent), methods=["POST"]),
         Route("/api/agents/{agent_id}/takeover", api(take_over_agent), methods=["POST"]),
         Route("/api/agents/{agent_id}/handback", api(hand_back_agent), methods=["POST"]),
+        Route(
+            "/api/agents/{agent_id}/environment", own_site(api(agent_environment)), methods=["POST"]
+        ),
+        Route("/api/ports/{port:int}", own_site(api(port_holder))),
         Route("/api/agents/{agent_id}/compact", api(compact_agent), methods=["POST"]),
         Route("/api/agents/{agent_id}/archive", api(archive_agent), methods=["POST"]),
         Route("/api/agents/{agent_id}/restore", api(restore_agent), methods=["POST"]),
@@ -737,12 +870,16 @@ app = Starlette(
         Route("/api/cost", api(cost)),
         Route("/api/ledger", api(get_ledger)),
         Route("/api/ledger/limit", api(set_weekly_limit), methods=["POST"]),
+        Route("/api/overnight", api(get_overnight)),
+        Route("/api/overnight", api(set_overnight), methods=["POST"]),
+        Route("/api/overnight/seen", api(overnight_seen), methods=["POST"]),
         Route("/api/skills", own_site(api(list_skills))),
         Route("/api/board/add", api(add_board_item), methods=["POST"]),
         Route("/api/board/dispatch", api(dispatch_board), methods=["POST"]),
         Route("/api/board/{item_id:int}", api(update_board_item), methods=["POST"]),
         Route("/api/board/{item_id:int}/move", api(move_board_item), methods=["POST"]),
         *board_api.ROUTES,
+        *chat_api.ROUTES,
         *code_api.ROUTES,
         *memory_api.ROUTES,
         *workflow_api.ROUTES,

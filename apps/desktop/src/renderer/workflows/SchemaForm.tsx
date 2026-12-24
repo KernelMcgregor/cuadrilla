@@ -2,11 +2,12 @@
 // schema. An optional field can be left unset ("default"), so the file holds only what was
 // chosen; an optional section left empty leaves the file. A map (the workflow's `roles`) lists
 // its entries with a remove button, except the required ones, and adds one by name. agentd's
-// error is shown at the field it names.
+// error is shown at the field it names. `SchemaFields` is the same fields for one part of the
+// file, as the visual editor's inspector shows them.
 
-import { useId, useState, type ReactNode } from "react";
+import { createContext, useContext, useId, useState, type ReactNode } from "react";
 
-import { dotted, errorAt, kindOf, resolve, type Path, type Schema } from "./schema";
+import { applied, dotted, errorAt, kindOf, resolve, type Path, type Schema } from "./schema";
 
 export interface FieldError {
   field: string;
@@ -18,6 +19,41 @@ interface FormProps {
   value: Record<string, unknown>;
   onChange(value: Record<string, unknown>): void;
   error: FieldError | null;
+}
+
+/** What the fields of one part may change: a control for a field the form has none for (the
+ * inspector edits a step's conditions as YAML), and the fields it leaves out. */
+export interface FormExtras {
+  other?(props: { id: string; value: unknown; onChange(value: unknown): void }): ReactNode;
+  hidden?(path: Path): boolean;
+}
+
+const Extras = createContext<FormExtras>({});
+
+interface FieldsProps extends FormProps {
+  /** The whole file's schema, for its `$ref`s. */
+  root: Schema;
+  /** Where `value` is in the file, for agentd's error. */
+  path: Path;
+  extras?: FormExtras;
+}
+
+/** The fields of the object at `path`; an empty one is passed on as `{}`. */
+export function SchemaFields({ root, schema, value, path, onChange, error, extras }: FieldsProps) {
+  return (
+    <Extras.Provider value={extras ?? {}}>
+      <div className="schema-form">
+        <Properties
+          root={root}
+          schema={schema}
+          value={value}
+          path={path}
+          error={error}
+          onChange={(next) => onChange((next ?? {}) as Record<string, unknown>)}
+        />
+      </div>
+    </Extras.Provider>
+  );
 }
 
 export function SchemaForm({ schema, value, onChange, error }: FormProps) {
@@ -48,9 +84,11 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** The fields of an object's properties, each set or unset in `value`. */
-function Properties({ root, schema, value, path, error, onChange }: NodeProps) {
+function Properties({ root, schema: given, value, path, error, onChange }: NodeProps) {
   const current = isObject(value) ? value : {};
+  const schema = applied(given, current);
   const required = new Set(schema.required ?? []);
+  const { hidden } = useContext(Extras);
   const set = (key: string, next: unknown) => {
     const copy = { ...current };
     if (next === undefined) delete copy[key];
@@ -60,19 +98,21 @@ function Properties({ root, schema, value, path, error, onChange }: NodeProps) {
   };
   return (
     <>
-      {Object.entries(schema.properties ?? {}).map(([key, child]) => (
-        <Field
-          key={key}
-          root={root}
-          name={key}
-          schema={resolve(root, child)}
-          required={required.has(key)}
-          value={current[key]}
-          path={[...path, key]}
-          error={error}
-          onChange={(next) => set(key, next)}
-        />
-      ))}
+      {Object.entries(schema.properties ?? {})
+        .filter(([key]) => !hidden?.([...path, key]))
+        .map(([key, child]) => (
+          <Field
+            key={key}
+            root={root}
+            name={key}
+            schema={resolve(root, child)}
+            required={required.has(key)}
+            value={current[key]}
+            path={[...path, key]}
+            error={error}
+            onChange={(next) => set(key, next)}
+          />
+        ))}
     </>
   );
 }
@@ -85,6 +125,7 @@ interface FieldProps extends NodeProps {
 function Field(props: FieldProps) {
   const { name, schema, required, value, path, error, onChange } = props;
   const id = useId();
+  const { other } = useContext(Extras);
   const kind = kindOf(schema);
   const hint = schema.description;
   const mistake = errorAt(error?.field, path, kind === "object" || kind === "map") ? error : null;
@@ -175,10 +216,12 @@ function Field(props: FieldProps) {
         onChange={(event) => change(event.target.value)}
       />
     );
+  } else if (other) {
+    control = other({ id, value, onChange });
   } else {
     control = (
       <code id={id} className="unsupported">
-        {JSON.stringify(value ?? null)} (edit it in the YAML view)
+        {JSON.stringify(value ?? null)} (edit it in the Visual or YAML view)
       </code>
     );
   }
@@ -212,7 +255,8 @@ function MapEntries({ root, schema, value, path, error, onChange }: FieldProps) 
   const [adding, setAdding] = useState("");
   const pattern = schema.propertyNames?.pattern;
   const fresh = adding.trim();
-  const valid = fresh !== "" && !(fresh in entries) && (!pattern || new RegExp(pattern).test(fresh));
+  const valid =
+    fresh !== "" && !(fresh in entries) && (!pattern || new RegExp(pattern).test(fresh));
 
   const set = (key: string, next: unknown) => {
     const copy = { ...entries };
@@ -224,12 +268,7 @@ function MapEntries({ root, schema, value, path, error, onChange }: FieldProps) 
   return (
     <>
       {Object.keys(entries).map((key) => (
-        <fieldset
-          key={key}
-          className="entry"
-          data-field={dotted([...path, key])}
-          aria-label={key}
-        >
+        <fieldset key={key} className="entry" data-field={dotted([...path, key])} aria-label={key}>
           <legend>{key}</legend>
           {errorAt(error?.field, [...path, key], true) && error && (
             <FieldMessage>{error.message}</FieldMessage>

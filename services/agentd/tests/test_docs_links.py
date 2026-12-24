@@ -19,7 +19,7 @@ INLINE_CODE = re.compile(r"(`+).*?\1")
 # [text](target) or ![alt](target); the target ends at whitespace or ")".
 LINK = re.compile(r"!?\[(?:[^\[\]]|\[[^\]]*\])*\]\(\s*<?([^)\s>]*)>?(?:\s+\"[^\"]*\")?\s*\)")
 EXTERNAL = re.compile(r"^[a-z][a-z0-9+.-]*:", re.IGNORECASE)
-REPO = "https://github.com/KernelMcgregor/openfleet"
+REPO = "https://github.com/KernelMcgregor/cuadrilla"
 UPSTREAM = "https://github.com/foszto/spartito"
 
 
@@ -124,7 +124,7 @@ def test_the_readme_links_work_outside_the_repository():
     "path", [*DOCS, ROOT / "CHANGELOG.md"], ids=lambda p: str(p.relative_to(ROOT))
 )
 def test_no_link_points_at_upstream_as_this_project(path: Path):
-    """openfleet started from Spartito (NOTICE) but is its own repository: its docs link to
+    """cuadrilla started from Spartito (NOTICE) but is its own repository: its docs link to
     upstream only for Spartito's own releases, the CHANGELOG's `[0.x.y]` references."""
     found = [
         f"{path.relative_to(ROOT)}:{number}: {line.strip()}"

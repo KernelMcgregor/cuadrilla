@@ -1,4 +1,4 @@
-"""Who shows a desktop notification (desktop.show): a page, the openfleet window process, the
+"""Who shows a desktop notification (desktop.show): a page, the cuadrilla window process, the
 launcher's app started to post, the Linux helper, or osascript, and the fallbacks between them.
 
 Nothing real is shown or started: osascript and notify-send are the fakes of conftest.py,
@@ -17,6 +17,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 from conftest import FakeNotifySend
@@ -24,7 +25,7 @@ from test_decisions import calls
 from test_notifications import until
 from typer.testing import CliRunner
 
-from agentd import app_open, cli, desktop
+from agentd import app_open, cli, desktop, procstart
 from agentd.service import Orchestrator
 
 BODY = "a-1 finished"
@@ -68,16 +69,16 @@ def test_a_call_still_being_written_is_not_counted(tmp_path: Path) -> None:
 
 def fake_bundle(root: Path, environment: Path | None = None) -> Path:
     """A launcher bundle with a current interpreter copy and its record (launcher.py)."""
-    bundle = root / "openfleet Test.app"
+    bundle = root / "cuadrilla Test.app"
     (bundle / "Contents" / "MacOS").mkdir(parents=True)
     (bundle / "Contents" / "Resources").mkdir(parents=True)
-    (bundle / "Contents" / "MacOS" / "openfleet-python").write_bytes(b"copy")
+    (bundle / "Contents" / "MacOS" / "cuadrilla-python").write_bytes(b"copy")
     source = root / "python3.14"
     source.write_bytes(b"the interpreter")
     environment = environment or source
     stat = source.stat()
     record = {
-        "copy": "openfleet-python",
+        "copy": "cuadrilla-python",
         "source": str(source),
         "size": stat.st_size,
         "mtime_ns": stat.st_mtime_ns,
@@ -174,10 +175,29 @@ def test_a_late_window_marker_with_a_live_process_still_counts(
     assert notice["route"] == "window" and calls(fake_osascript) == []
 
 
-def test_a_reused_pid_is_not_the_window(orch: Orchestrator, macos, monkeypatch):
+def test_a_clock_step_does_not_lose_the_window(monkeypatch):
+    """On Linux the time ps shows for a process moves when the clock is set (#492)."""
+    monkeypatch.setattr(desktop, "_own_start", None)
+    monkeypatch.setattr(procstart, "kernel_start", lambda pid: "boot:2406")
+    desktop.app_present("allowed")
+    then = time.time() - desktop.PAGE_FRESH_SECONDS - 60
+    os.utime(desktop.app_marker(), (then, then))
+    monkeypatch.setattr(desktop, "process_start", lambda pid: "a second later")
+    window = desktop.window_presence()
+    assert window is not None and window.alive
+
+
+@pytest.mark.parametrize("kernel_start", ["boot:99", None])
+def test_a_reused_pid_is_not_the_window(orch: Orchestrator, macos, monkeypatch, kernel_start):
+    monkeypatch.setattr(desktop, "_own_start", None)  # not kept with the fake start
+    monkeypatch.setattr(procstart, "kernel_start", lambda pid: "boot:2406")
     desktop.app_present("allowed")
     data = json.loads(desktop.app_state_path().read_text())
-    data["start"] = "Mon Jan  1 00:00:00 2001"  # this pid's process started later
+    if kernel_start:  # the kernel tells, whatever ps shows
+        data["kernel_start"] = kernel_start
+    else:  # a window of older code, or on macOS: ps tells
+        data.pop("kernel_start")
+        data["start"] = "Mon Jan  1 00:00:00 2001"  # this pid's process started later
     desktop.app_state_path().write_text(json.dumps(data))
     window = desktop.window_presence()
     assert window is not None and not window.alive
@@ -216,7 +236,7 @@ def test_without_a_launcher_that_may_post_osascript_shows_it(
         assert [n["route"] for n in orch.notices()] == ["waiting"]
         return
     until(lambda: calls(fake_osascript), what="the notification")
-    assert spawned == [] and texts(fake_osascript) == [f"{BODY} — open openfleet to see it"]
+    assert spawned == [] and texts(fake_osascript) == [f"{BODY} — open cuadrilla to see it"]
     assert orch.notices() == []
     (traced,) = orch.notice_trace(1)
     reason = {"no grant": "no grant file", "no bundle": "is gone", "stale copy": "Python changed"}
@@ -241,7 +261,7 @@ def test_without_an_agent_nothing_is_recorded_and_osascript_shows_it(
 ):
     desktop.show(orch.store, "hello")
     until(lambda: calls(fake_osascript), what="the notification")
-    assert spawned == [] and texts(fake_osascript) == ["hello — open openfleet to see it"]
+    assert spawned == [] and texts(fake_osascript) == ["hello — open cuadrilla to see it"]
     assert "shown osascript: no agent, not recorded" in desktop.notice_log().read_text()
 
 
@@ -272,7 +292,7 @@ def test_the_osascript_text_says_where_to_look(orch: Orchestrator, fake_osascrip
     desktop.show(orch.store, "x" * 400, "a-2")
     until(lambda: len(calls(fake_osascript)) == 2, what="both notifications")
     decision, long = sorted(texts(fake_osascript), key=len)
-    assert decision == "Decision needed: which? — open openfleet to answer"
+    assert decision == "Decision needed: which? — open cuadrilla to answer"
     assert long.endswith("…" + desktop.CLAUSE_FINISHED) and len(long) == desktop.TEXT_CHARS
 
 
@@ -304,7 +324,7 @@ def test_the_interpreter_record(tmp_path: Path):
     environment.symlink_to(tmp_path / "python3.14")
     bundle = fake_bundle(tmp_path, environment)
     assert desktop.interpreter_problem(bundle) is None
-    stale = "Python changed since `openfleet app install` (it copied 3.14.6)"
+    stale = "Python changed since `cuadrilla app install` (it copied 3.14.6)"
     environment.unlink()
     environment.symlink_to(tmp_path / "python3.15")  # the environment moved to another one
     (tmp_path / "python3.15").write_bytes(b"newer")
@@ -314,7 +334,7 @@ def test_the_interpreter_record(tmp_path: Path):
     assert desktop.interpreter_problem(bundle) is None
     (tmp_path / "python3.14").unlink()  # the copied one is gone (a Homebrew upgrade)
     assert desktop.interpreter_problem(bundle) == stale
-    (bundle / "Contents" / "MacOS" / "openfleet-python").unlink()
+    (bundle / "Contents" / "MacOS" / "cuadrilla-python").unlink()
     assert (
         desktop.interpreter_problem(bundle) == "the launcher has no copy of the Python interpreter"
     )
@@ -360,7 +380,7 @@ def test_the_helper_starts_the_bundle_hidden_and_leaves_the_notice_to_it(
         "-g",
         "-j",
         "-a",
-        str(tmp_path / "openfleet Test.app"),
+        str(tmp_path / "cuadrilla Test.app"),
         "--args",
         "--notify",
     ]
@@ -478,13 +498,13 @@ def test_linux_with_actions_a_click_opens_the_window_at_the_target(
     monkeypatch.setenv("FAKE_INVOKED", "default")
     desktop.linux_helper(str(notify_send.path), "Decision needed", "decision:5")
     assert sent(notify_send) == [
-        "--app-name=openfleet",
+        "--app-name=cuadrilla",
         f"--icon={desktop.LINUX_ICON}",
-        "--hint=string:desktop-entry:openfleet",
+        "--hint=string:desktop-entry:cuadrilla",
         "--wait",
         "--action=default=Open",
         "--",
-        "openfleet",
+        "cuadrilla",
         "Decision needed",
     ]
     assert started == [["--decision", "5"]]
@@ -509,11 +529,11 @@ def test_linux_without_actions_the_text_names_the_command(notify_send, started, 
     desktop.linux_helper(str(notify_send.path), "Decision needed", "decision:5")
     args = sent(notify_send)
     assert "--wait" not in args and not any(a.startswith("--action") for a in args)
-    assert args[-1] == "Decision needed — open it: openfleet app --decision 5"
+    assert args[-1] == "Decision needed — open it: cuadrilla app --decision 5"
     desktop.linux_helper(str(notify_send.path), BODY, "a-1")
-    assert sent(notify_send)[-1] == f"{BODY} — open it: openfleet app --agent a-1"
+    assert sent(notify_send)[-1] == f"{BODY} — open it: cuadrilla app --agent a-1"
     desktop.linux_helper(str(notify_send.path), BODY, "")
-    assert sent(notify_send)[-1] == f"{BODY} — open it: openfleet app"
+    assert sent(notify_send)[-1] == f"{BODY} — open it: cuadrilla app"
     assert started == []
 
 
@@ -553,7 +573,7 @@ def test_linux_session_bus_fallback(notify_send, started, monkeypatch, tmp_path)
 
 def test_linux_icon_prefers_the_installed_one(notify_send, tmp_path):
     assert desktop.linux_icon() == str(desktop.LINUX_ICON) and desktop.LINUX_ICON.is_file()
-    icon = tmp_path / "data" / "icons" / "hicolor" / "192x192" / "apps" / "openfleet.png"
+    icon = tmp_path / "data" / "icons" / "hicolor" / "192x192" / "apps" / "cuadrilla.png"
     icon.parent.mkdir(parents=True)
     icon.write_bytes(b"png")
     assert desktop.linux_icon() == str(icon)
@@ -607,8 +627,8 @@ def test_a_linux_notice_through_the_detached_helper_reaches_only_the_fake(
     until(lambda: fake_notify_send.calls(), what="the fake notify-send's call")
     assert fake_notify_send.programs() == [str(fake_notify_send.path)]
     assert fake_notify_send.calls()[0][-2:] == [
-        "openfleet",
-        f"{text} — open it: openfleet app --agent a-1",
+        "cuadrilla",
+        f"{text} — open it: cuadrilla app --agent a-1",
     ]
     until(lambda: not helper_pids(text), what="the helper's end")
 
@@ -743,7 +763,7 @@ def test_without_the_shims_interpreter_the_notifiers_start_as_they_are(
     (osascript,) = calls(fake_osascript)
     assert osascript[-1].startswith(BODY)
     assert [call[-1] for call in notify_send.calls()] == [
-        f"{BODY} — open it: openfleet app --agent a-1"
+        f"{BODY} — open it: cuadrilla app --agent a-1"
     ]
 
 
@@ -782,7 +802,7 @@ def test_linux_helpers_waiting_for_a_click_are_capped(notify_send, started, monk
         assert got  # the one slot, held as by a helper that waits
         desktop.linux_helper(str(notify_send.path), BODY, "a-1")
         assert "--wait" not in sent(notify_send)
-        assert sent(notify_send)[-1] == f"{BODY} — open it: openfleet app --agent a-1"
+        assert sent(notify_send)[-1] == f"{BODY} — open it: cuadrilla app --agent a-1"
     desktop.linux_helper(str(notify_send.path), BODY, "a-1")
     assert "--wait" in sent(notify_send) and sent(notify_send)[-1] == BODY
     with desktop.waiting_slot(False) as got:
@@ -835,7 +855,7 @@ def test_a_linux_burst_is_summed_up_in_one_popup(
     orch: Orchestrator, spawned, notify_send, started, burst_clock, monkeypatch
 ):
     """Held-back notices are traced by their id: `counted` on the path linux-summary, and the
-    summing one `shown` as the summary; `openfleet notices` says so."""
+    summing one `shown` as the summary; `cuadrilla notices` says so."""
     monkeypatch.setattr(desktop, "PLATFORM", "linux")
     monkeypatch.setattr(desktop, "BURST_LIMIT", 2)
     monkeypatch.setattr(desktop, "BURST_SECONDS", 60.0)
@@ -844,8 +864,8 @@ def test_a_linux_burst_is_summed_up_in_one_popup(
     for args in helpers[:2]:
         run(args)
     assert [call[-1] for call in notify_send.calls()] == [
-        "a-0 finished — open it: openfleet app --agent a-0",
-        "a-1 finished — open it: openfleet app --agent a-1",
+        "a-0 finished — open it: cuadrilla app --agent a-0",
+        "a-1 finished — open it: cuadrilla app --agent a-1",
     ]
     burst_clock.gate = threading.Event()  # the summing helper waits until the others ran
     summing = threading.Thread(target=run, args=(helpers[2],))
@@ -859,7 +879,7 @@ def test_a_linux_burst_is_summed_up_in_one_popup(
     summing.join(30)
     assert not summing.is_alive() and burst_clock.slept == [60.0]  # the window, then shown
     assert len(notify_send.calls()) == 3
-    assert sent(notify_send)[-1] == "3 more notices — open it: openfleet app"
+    assert sent(notify_send)[-1] == "3 more notices — open it: cuadrilla app"
     lines = {n: traced(orch, n)["summary"] for n in range(1, 6)}
     assert [lines[n]["path"] for n in range(1, 6)] == ["linux"] * 2 + ["linux-summary"] * 3
     assert lines[3]["reason"] == "held back, over 2 popups in 60 s: shows the summary in 60 s"
@@ -885,8 +905,8 @@ def test_a_single_notice_held_by_a_burst_is_shown_as_itself_and_traced_as_late(
     desktop.linux_helper(*second[1:4], int(second[4]))
     assert burst_clock.slept == [60.0]  # held until the window had passed, then shown
     assert [call[-1] for call in notify_send.calls()] == [
-        "a-0 finished — open it: openfleet app --agent a-0",
-        "a-1 finished — open it: openfleet app --agent a-1",
+        "a-0 finished — open it: cuadrilla app --agent a-0",
+        "a-1 finished — open it: cuadrilla app --agent a-1",
     ]
     late = traced(orch, 2)
     assert [s["step"] for s in late["steps"]][-2:] == ["counted", "shown"]
@@ -970,6 +990,31 @@ def test_the_window_marker_names_a_live_process():
     assert window is not None and window.state == "denied" and window.taker == "banner"
     desktop.app_gone()
     assert desktop.window_presence() is None
+
+
+def test_a_starting_window_is_never_read_as_one_of_older_code(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Between two of its writes a notice may be routed: read without its state, a window that
+    may not post would be left notices that it does not take (#509)."""
+    seen: list[desktop.Window | None] = []
+
+    def watched(name: str) -> None:
+        original = getattr(Path, name)
+
+        def write(self: Path, *args: Any, **kwargs: Any) -> Any:
+            result = original(self, *args, **kwargs)
+            seen.append(desktop.window_presence())
+            return result
+
+        monkeypatch.setattr(Path, name, write)
+
+    watched("write_text")
+    watched("replace")
+    desktop.app_present("unavailable")
+
+    assert len(seen) >= 2 and seen[-1] is not None
+    assert {window.state for window in seen if window is not None} == {"unavailable"}
 
 
 def test_a_window_of_older_code_counts_while_its_marker_is_fresh():

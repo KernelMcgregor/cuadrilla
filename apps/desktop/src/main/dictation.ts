@@ -20,16 +20,22 @@ export interface Secrets {
 /** Longer than any real key: the caller is the renderer, which is not trusted with disk. */
 const MAX_KEY = 512;
 
-/** The Deepgram key, encrypted, at <home>/desktop/dictation-key.bin. In the home rather than
- *  Electron's userData, so a development run with a temporary home never touches real state. */
+/** An API key, encrypted, at <home>/desktop/<file>: Deepgram's at dictation-key.bin unless told
+ *  otherwise. In the home rather than Electron's userData, so a development run with a temporary
+ *  home never touches real state. */
 export class KeyStore {
   private readonly file: string;
 
   constructor(
     private readonly home: string,
     private readonly secrets: Secrets,
+    /** Whose key it is, and its file's name. */
+    private readonly of: { service: string; file: string } = {
+      service: "Deepgram",
+      file: "dictation-key.bin",
+    },
   ) {
-    this.file = join(home, "desktop", "dictation-key.bin");
+    this.file = join(home, "desktop", of.file);
   }
 
   /** The key, or null when there is none or it can't be decrypted (another machine's, say). */
@@ -56,7 +62,7 @@ export class KeyStore {
   async save(key: unknown): Promise<void> {
     const text = typeof key === "string" ? key.trim() : "";
     if (text === "" || text.length > MAX_KEY || /\s/.test(text)) {
-      throw new Error("That doesn't look like a Deepgram API key.");
+      throw new Error(`That doesn't look like a ${this.of.service} API key.`);
     }
     if (!this.secrets.isEncryptionAvailable()) {
       throw new Error("This system has no keychain to keep the key in.");
@@ -336,7 +342,7 @@ export class DictationManager {
       throw new Error("Dictation needs a Deepgram API key.");
     }
     if (!(await this.deps.microphone())) {
-      throw new Error("openfleet may not use the microphone: allow it in the system's settings.");
+      throw new Error("cuadrilla may not use the microphone: allow it in the system's settings.");
     }
     // whisper.cpp loads its model the first time, which can take a few seconds.
     const transcribe = engine === "local" ? await this.deps.local() : null;

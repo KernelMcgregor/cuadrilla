@@ -24,6 +24,10 @@ runner passed it (prompt, system_prompt, slash_commands, tool_search, output_sch
 compact_below, the capabilities' wirings, and as `loadout_flags` the loadout flags a Claude
 turn would get) to `ctx.json` in the run's scratch directory.
 
+`TODO <items>` reports the agent's whole checklist, `<text>:<state>` separated by commas, `_`
+for a space in a text (`Read_it:done,Fix_it:in_progress`), in its turn among the `SLEEP`s;
+`STEP <key>=<text>:<state>` one step of it, by its key (an empty text: as it was).
+
 `ENVCHILD` has a child process (like a command the agent runs) write its environment to
 `.fake-env.json` in the working directory, complete when it appears.
 
@@ -47,6 +51,9 @@ null leaves a server out); FAKE_MCP_STATUS=none: no `mcp_servers`. `SLEEP <s>` d
 `TOKENS <n>` reports usage, `FAIL` ends with an error result, a `/compact` prompt compacts
 (fakecli/__init__.py). FAKE_CLAUDE_MISSING=1 (FAKE_CODEX_MISSING=1): the executable is not
 there.
+
+FAKE_NO_RESUME=1: the provider says that it cannot resume a session (`resumes`).
+FAKE_LOST_SESSION=1: the fake Claude has lost every session it is asked to resume.
 
 Every turn reports the session `fake-session` (FirstTurnFake: `fake-codex-session`), and
 `ctx.json` notes the session it was asked to resume (`session_id`, null: a new one).
@@ -82,11 +89,15 @@ import sys
 
 import fakecli
 
-from agentd.models import Agent, Event, Usage
+from agentd.models import CHECKLIST, Agent, Checklist, Event, Step, Usage
 from agentd.providers import kit
+from agentd.providers.agy import AgyProvider
 from agentd.providers.base import NOTIFICATION_RESULT, Invocation, RunContext
 from agentd.providers.claude import ClaudeProvider, loadout_flags, stream_json_prompt
 from agentd.providers.codex import CodexProvider
+from agentd.providers.cursor import CursorProvider
+from agentd.providers.gemini import GeminiProvider
+from agentd.providers.grok import GrokProvider
 from agentd.providers.opencode import OpencodeProvider
 
 SCRIPT = r"""
@@ -142,6 +153,13 @@ usage = None
 for flag, value in zip(words, words[1:]):
     if flag == "SLEEP":
         time.sleep(float(value))
+    if flag in ("TODO", "STEP"):
+        steps = []
+        for item in value.split(","):
+            text, _, state = item.rpartition(":")
+            key, _, text = text.rpartition("=")
+            steps.append([text.replace("_", " ") or None, state, key or None])
+        print(json.dumps({"steps": steps, "merge": flag == "STEP"}), flush=True)
     if flag == "TOUCH":
         pathlib.Path(value).write_text("x")
     if flag == "TOKENS":
@@ -222,6 +240,10 @@ class FakeProvider:
     session = "fake-session"  # the session id every turn reports
 
     @property
+    def resumes(self) -> bool:
+        return os.environ.get("FAKE_NO_RESUME") != "1"
+
+    @property
     def compact_needs_size(self) -> bool:
         return os.environ.get("FAKE_NEEDS_SIZE") == "1"
 
@@ -263,6 +285,9 @@ class FakeProvider:
             return [Event("session", session_id=data["session"], model=data.get("model"))]
         if "text" in data:
             return [Event("text", data["text"])]
+        if "steps" in data:
+            steps = [Step(*step) for step in data["steps"]]
+            return [Event(CHECKLIST, checklist=Checklist(steps, data["merge"]))]
         if "context" in data:
             return [
                 Event("context", usage=Usage(context_tokens=data["context"], model=data["model"]))
@@ -325,6 +350,39 @@ class FakeOpencode(OpencodeProvider):
         return fakecli.launch(super().invocation(ctx), "opencode", ctx.scratch)
 
 
+class FakeCursor(CursorProvider):
+    """Cursor's provider with the fake CLI (fakecli, its cursor dialect) in place of
+    `cursor-agent`."""
+
+    def models(self) -> list[str]:
+        return ["fake-cursor-model"]
+
+    def invocation(self, ctx: RunContext) -> Invocation:
+        return fakecli.launch(super().invocation(ctx), "cursor", ctx.scratch)
+
+
+class FakeGemini(GeminiProvider):
+    """Gemini CLI's provider with the fake CLI (fakecli, its gemini dialect) in place of
+    `gemini`."""
+
+    def models(self) -> list[str]:
+        return ["fake-gemini-model"]
+
+    def invocation(self, ctx: RunContext) -> Invocation:
+        return fakecli.launch(super().invocation(ctx), "gemini", ctx.scratch)
+
+
+class FakeGrok(GrokProvider):
+    """Grok Build's provider with the fake CLI (fakecli, its grok dialect) in place of
+    `grok`."""
+
+    def models(self) -> list[str]:
+        return ["fake-grok-model"]
+
+    def invocation(self, ctx: RunContext) -> Invocation:
+        return fakecli.launch(super().invocation(ctx), "grok", ctx.scratch)
+
+
 def claude_runs(scratch) -> list[dict]:
     """What FakeClaude's CLI saw, one entry per launch (fake-claude.jsonl)."""
     return fakecli.runs(scratch, "claude")
@@ -338,3 +396,34 @@ def codex_runs(scratch) -> list[dict]:
 def opencode_runs(scratch) -> list[dict]:
     """What FakeOpencode's CLI saw, one entry per launch (fake-opencode.jsonl)."""
     return fakecli.runs(scratch, "opencode")
+
+
+def cursor_runs(scratch) -> list[dict]:
+    """What FakeCursor's CLI saw, one entry per launch (fake-cursor.jsonl)."""
+    return fakecli.runs(scratch, "cursor")
+
+
+def gemini_runs(scratch) -> list[dict]:
+    """What FakeGemini's CLI saw, one entry per launch (fake-gemini.jsonl)."""
+    return fakecli.runs(scratch, "gemini")
+
+
+class FakeAgy(AgyProvider):
+    """Antigravity CLI's provider with the fake CLI (fakecli, its agy dialect) in place of
+    `agy`."""
+
+    def models(self) -> list[str]:
+        return ["fake-agy-model"]
+
+    def invocation(self, ctx: RunContext) -> Invocation:
+        return fakecli.launch(super().invocation(ctx), "agy", ctx.scratch)
+
+
+def agy_runs(scratch) -> list[dict]:
+    """What FakeAgy's CLI saw, one entry per launch (fake-agy.jsonl)."""
+    return fakecli.runs(scratch, "agy")
+
+
+def grok_runs(scratch) -> list[dict]:
+    """What FakeGrok's CLI saw, one entry per launch (fake-grok.jsonl)."""
+    return fakecli.runs(scratch, "grok")

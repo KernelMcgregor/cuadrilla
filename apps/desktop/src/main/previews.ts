@@ -1,6 +1,6 @@
 // The browser preview: one view per tab, and one session per worktree, so two worktrees' apps
 // never share cookies or storage. The tabs live here rather than in the renderer, which unmounts
-// the Preview panel whenever another centre tab is in front. Electron is reached through
+// the Preview panel whenever another tab or view is in front. Electron is reached through
 // `PreviewDeps` (the real ones are in system.ts), so the tests run without it.
 //
 // What a preview shows is the app under development, or whatever it links to: data, never
@@ -154,12 +154,31 @@ export function normaliseUrl(input: string): string {
   return url.href;
 }
 
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/** A page of this machine's, for your browser: a chat's server opened from its Terminal tab.
+ *  Throws for any other URL, so the window can't send the browser anywhere else. */
+export function localPage(url: unknown): string {
+  const page = typeof url === "string" ? normaliseUrl(url) : "";
+  const { protocol, hostname } = new URL(page === "" || page === "about:blank" ? "x:" : page);
+  if ((protocol !== "http:" && protocol !== "https:") || !LOCAL_HOSTS.has(hostname)) {
+    throw new Error(`opens only this machine's pages in the browser, not ${String(url)}`);
+  }
+  return page;
+}
+
 function isAllowed(url: string): boolean {
   try {
     return normaliseUrl(url) !== "";
   } catch {
     return false;
   }
+}
+
+/** Tab ids `p1`, `p2`… for a manager on its own. */
+function counter(): () => string {
+  let next = 1;
+  return () => `p${next++}`;
 }
 
 interface Tab {
@@ -179,7 +198,6 @@ export class PreviewManager {
   private area: Rect | null = null;
   private device: Size | null = null;
   private hidden = false;
-  private next = 1;
   private picking: { tab: Tab; inspection: Inspection } | null = null;
 
   constructor(
@@ -187,6 +205,8 @@ export class PreviewManager {
     private readonly home: string,
     /** How a selected element's module and source map are read from the page's dev server. */
     private readonly fetchText: (url: string) => Promise<string> = fetchLimited,
+    /** A new tab's id: unique across the app's managers (previewHub.ts). */
+    private readonly nextId: () => string = counter(),
   ) {}
 
   /** The session of a worktree: `<home>/desktop/previews/<digest>`, the digest being the first
@@ -218,7 +238,7 @@ export class PreviewManager {
   open(worktree: string, url?: string, options: OpenOptions = {}): string {
     if (!isAbsolute(worktree)) throw new Error("a preview needs the worktree's absolute path");
     const target = url === undefined ? "about:blank" : normaliseUrl(url);
-    const id = `p${this.next++}`;
+    const id = this.nextId();
     const { owner, background = false } = options;
     const log = new TabLog();
     // What a page reports after its tab closed is dropped.

@@ -1,44 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { asLiveState } from "../src/renderer/tasks/state";
-import { agentTree, contextLabel, statusOf, waitingOnYou } from "../src/renderer/tasks/tree";
+import { contextLabel, statusOf, waitingOnYou } from "../src/renderer/tasks/tree";
 import { agent, live } from "./fixtures/live";
-
-describe("agentTree", () => {
-  it("lists each agent under its parent, depth first, in the state's order", () => {
-    const agents = [
-      agent("lead-1", { role: "lead" }),
-      agent("w-1", { parent_id: "lead-1" }),
-      agent("lead-2", { role: "lead" }),
-      agent("t-1", { parent_id: "w-1" }),
-      agent("w-2", { parent_id: "lead-1" }),
-    ];
-    expect(agentTree(agents, []).map((row) => [row.agent.id, row.depth])).toEqual([
-      ["lead-1", 0],
-      ["w-1", 1],
-      ["t-1", 2],
-      ["w-2", 1],
-      ["lead-2", 0],
-    ]);
-  });
-
-  it("makes an agent whose parent is elsewhere a root, and leaves out archived ones", () => {
-    const agents = [
-      agent("w-1", { parent_id: "orchestrator" }),
-      agent("gone", { parent_id: "w-1" }),
-      agent("w-2", { parent_id: "gone" }),
-    ];
-    expect(agentTree(agents, ["gone"]).map((row) => [row.agent.id, row.depth])).toEqual([
-      ["w-1", 0],
-      ["w-2", 0],
-    ]);
-  });
-
-  it("survives a parent cycle", () => {
-    const agents = [agent("a", { parent_id: "b" }), agent("b", { parent_id: "a" })];
-    expect(agentTree(agents, []).map((row) => row.agent.id).sort()).toEqual(["a", "b"]);
-  });
-});
 
 describe("waitingOnYou", () => {
   it("is the agents with an open decision", () => {
@@ -79,7 +43,13 @@ describe("contextLabel", () => {
 describe("asLiveState", () => {
   it("takes a state with projects, and fills what an older service leaves out", () => {
     const state = asLiveState({ projects: [] });
-    expect(state).toEqual({ projects: [], archived: [], decisions: [], providers: [] });
+    expect(state).toEqual({
+      projects: [],
+      archived: [],
+      decisions: [],
+      providers: [],
+      servers: [],
+    });
   });
 
   it("refuses anything else", () => {

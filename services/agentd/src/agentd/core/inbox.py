@@ -2,13 +2,14 @@
 
 - A plan review (plans.py): the agent stays in plan mode, changing nothing.
 - A memory card (core/memories.py): nothing is written.
+- A step of a workflow (core/steps.py): the workflow waits, at a gate with a timeout until then.
 - A question: the agent waits for it, unless its task's workflow says `gates.questions:
   assume` (task_workflow.py), when it goes on with its own assumption.
 """
 
 from __future__ import annotations
 
-from .. import plans, task_workflow, workflows
+from .. import plans, step_runs, task_workflow, workflows
 from ..decisions import Decision
 from ..store import Store
 from . import memories
@@ -20,9 +21,21 @@ def without_answer(store: Store, decision: Decision, name: str) -> str:
         return f"{name} stays in plan mode and changes nothing until you answer."
     if decision.kind == memories.KIND:
         return "Nothing is remembered until you answer."
+    if decision.kind == step_runs.KIND:
+        return _step(store, decision)
     if _assumes(store, decision.agent_id):
         return f"{name} goes on with its own assumption; your answer reaches it as a message."
     return f"{name} waits for your answer."
+
+
+def _step(store: Store, decision: Decision) -> str:
+    step = step_runs.by_decision(store, decision.id)
+    run = step_runs.get_run(store, step.workflow_run) if step else None
+    gate = run.definition_of(step).get("gate") if run and step else None
+    if gate and (timeout := gate.get("timeout")):
+        then = "goes on as approved" if timeout["then"] == "approve" else "stops"
+        return f"Without an answer in {timeout['minutes']} minutes the workflow {then}."
+    return "The workflow waits for your answer."
 
 
 def _assumes(store: Store, agent_id: str) -> bool:
@@ -34,4 +47,4 @@ def _assumes(store: Store, agent_id: str) -> bool:
     except workflows.WorkflowError:
         return False
     gates = task_workflow.Gates.of(workflow.gates) if workflow else task_workflow.Gates()
-    return gates.questions == task_workflow.ASSUME
+    return task_workflow.in_effect(store, gates).questions == task_workflow.ASSUME

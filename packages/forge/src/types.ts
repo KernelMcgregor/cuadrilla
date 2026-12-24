@@ -21,9 +21,15 @@ export interface Label {
   color?: string;
 }
 
+/** Who a comment's author is to the repository: someone the repository or its owner let in, or
+ *  anyone else. */
+export type Association = "collaborator" | "outside";
+
 export interface Comment {
   id: string;
   author: User;
+  /** Absent when the host doesn't say. */
+  association?: Association;
   body: string;
   createdAt: string;
   url?: string;
@@ -125,6 +131,8 @@ export interface SubmittedReview {
 export interface ThreadPosition {
   path: string;
   oldPath?: string;
+  /** The first line of a comment on several, on the same side as its last (below). */
+  startLine?: number;
   /** Line in the new file; absent for a comment on a removed line. */
   newLine?: number;
   /** Line in the old file; absent for a comment on an added line. */
@@ -142,6 +150,9 @@ export interface ReviewThread {
   current: boolean;
   /** Absent for a general comment on the pull request. */
   position?: ThreadPosition;
+  /** A comment on the pull request outside any thread: there is nothing to resolve, and an
+   *  answer to it is a new comment. */
+  plain?: true;
   comments: Comment[];
 }
 

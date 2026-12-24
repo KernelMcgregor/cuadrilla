@@ -9,13 +9,23 @@ links. Paths are under `services/agentd/src/agentd/`; search for the symbol.
 - `runner.py` `take_turn` waits (`wait_for_turn`, `Store.may_start`), then `execute` builds a
   `RunContext` (prompt, `system_prompt`, model, loadout, MCP server) and calls the provider's
   `invocation` (`providers/claude.py`).
-- When it ends, `core/lifecycle.py` `run_ended` checks for compaction and parent notifications.
+- When it ends, `core/lifecycle.py` `run_ended` checks for compaction and parent notifications,
+  then moves a chat's workflow with steps on (`core/steps.py` `drive`; parallel steps in
+  `core/step_parallel.py`, a loop's commands in a process of their own, `core/step_check.py`; which agents a step may
+  start, `step_team.py`, and those its lead makes, `core/made_agents.py`).
 - Run kinds: `message`, `notification`, `compact` (`models.py`).
 
 ## State
 
 - One SQLite database, `store.py` `SCHEMA`. Main tables: `agents` (with `parent_id`),
-  `runs`, `run_meta` (kind, sender, notify), `deliveries`, `events`, `settings`, `decisions`.
+  `runs`, `run_meta` (kind, sender, notify), `deliveries`, `events`, `settings`, `decisions`,
+  `chat_record` (`record.py`: every chat's full record, from the runner and the message bus),
+  `chat_states` (`chat_state.py`: a chat marked done, back to working or snoozed; the rest of its
+  state is derived in `core/chats.py` from runs and decisions),
+  `checklists` (`checklists.py`: each agent's steps, from its CLI's todo or plan events),
+  `corrections` (`corrections.py`: the owner's corrections, a memory card on the second),
+  `workflow_runs`, `step_runs`, `step_turns` (`step_runs.py`: a chat's runs of a workflow with
+  steps, pinned, a row per step).
 - Schema changes are additive: new tables in `SCHEMA`, new columns in the `*_ADDED` lists.
 
 ## Agents talking today
@@ -32,7 +42,8 @@ links. Paths are under `services/agentd/src/agentd/`; search for the symbol.
 
 - Worktree per agent by default (`core/dispatch.py` `create_agent`, `git.py` `add_worktree`);
   `share_worktree_with` shares the `cwd` with no record of who owns which paths.
-- Roles: `roles/*.md`, overridable in `<project>/.orch/roles/` (`roles.py` `load`). What an
+- Roles: `roles/*.md`, overridable in `<project>/.agents/roles/`, `.orch/roles/` and
+  `.claude/agents/`, then `~/.agents/roles/` (`roles.py` `load`). What an
   agent loads: `loadout.py` `resolve`.
 - Model and effort: `settings.py` `resolve`, keyed by tier (orchestrator, lead, worker) and
   provider, with the role's `model` as the last resort.

@@ -1,0 +1,207 @@
+"""The IDE's chats of a folder, as JSON (core/chats.py): list, search, start, rename, mark done
+or working, snooze, archive, delete, and read a chat's record, its agents' checklists and its
+workflow run; and a workflow's runs in the folder (core/run_view.py). In a folder without Git
+(core/folders.py) also a chat's snapshots, undoing a file and applying its changes; the changes
+themselves are the code view's, of the chat's lead (code_api.py). `ROUTES` is mounted by app.py,
+behind its LocalOnly middleware like every route. Following up in a chat is a message to its lead
+(`POST /api/agents/{id}/messages`).
+
+The listing holds the paths of the owner's worktrees, so, like the code view's reads, these
+refuse a request another site's page makes (code_api.foreign).
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
+from starlette.routing import Route
+
+from ..core.chats import RECORD_PAGE
+from ..core.run_view import RUNS_PAGE
+from ..service import NeedsConfirmation, Orchestrator, OrchestratorError
+from .board_api import api
+from .code_api import foreign
+
+ROUTES: list[Route] = []
+
+
+def route(path: str, post: bool = False) -> Any:
+    """Add the handler below, handler(orch, request, body), to ROUTES at `path`."""
+
+    def add(handler: Any) -> Any:
+        endpoint = api(handler)
+
+        async def guarded(request: Request) -> Response:
+            if foreign(request):
+                return JSONResponse({"error": "cross-origin request refused"}, status_code=403)
+            return await endpoint(request)
+
+        ROUTES.append(Route(path, guarded, methods=["POST"] if post else ["GET"]))
+        return handler
+
+    return add
+
+
+def _text(body: dict[str, Any], key: str) -> str | None:
+    """The body's `key`, trimmed; None when it is absent, null or blank."""
+    value = body.get(key)
+    if value is not None and not isinstance(value, str):
+        raise OrchestratorError(f"'{key}' must be a text")
+    return (value or "").strip() or None
+
+
+@route("/api/projects/{name}/chats")
+def listing(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """The project's chats, the last active first; `?archived=1`: the archived ones,
+    `?snoozed=1`: the snoozed ones, which the plain list leaves out like those."""
+    archived, snoozed = (
+        request.query_params.get(key) in ("1", "true") for key in ("archived", "snoozed")
+    )
+    return {"chats": orch.chat_list(request.path_params["name"], archived, snoozed)}
+
+
+@route("/api/projects/{name}/chats/search")
+def search(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`?q=<text>`: the chats that hold it, archived ones too: {results: [{chat, count,
+    matches}]}."""
+    query = request.query_params.get("q", "")
+    return {"results": orch.search_chats(request.path_params["name"], query)}
+
+
+def _number(request: Request, key: str, default: int | None) -> int | None:
+    value = request.query_params.get(key)
+    if not value:
+        return default
+    if not (value.isascii() and value.isdigit() and len(value) < 19):
+        raise OrchestratorError(f"'{key}' must be a number")
+    return int(value)
+
+
+@route("/api/projects/{name}/chats/{chat_id}/record")
+def record(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """The chat's record, the latest entries; `?before=<entry id>` those before it, `?limit=`
+    how many: {entries, more}. `/api/live?chat=` pushes the latest ones and what changes."""
+    path = request.path_params
+    before, limit = _number(request, "before", None), _number(request, "limit", RECORD_PAGE)
+    return orch.chat_record(path["name"], path["chat_id"], before, limit)
+
+
+@route("/api/projects/{name}/chats/{chat_id}/checklists")
+def checklists(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """{checklists}, one per agent. `/api/live?chat=` pushes the same when it changes."""
+    path = request.path_params
+    return {"checklists": orch.chat_checklists(path["name"], path["chat_id"])}
+
+
+@route("/api/projects/{name}/chats/{chat_id}/steps")
+def steps(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """{run}: the chat's latest workflow run with steps (core/run_view.py); null: none."""
+    path = request.path_params
+    return {"run": orch.chat_run(path["name"], path["chat_id"])}
+
+
+@route("/api/projects/{name}/workflows/{workflow}/runs")
+def workflow_runs(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """{runs}: the project's runs of the workflow, newest first; `?limit=` how many."""
+    path = request.path_params
+    limit = _number(request, "limit", RUNS_PAGE)
+    return {"runs": orch.workflow_runs(path["name"], path["workflow"], limit)}
+
+
+@route("/api/projects/{name}/chats", post=True)
+def start(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`message`, and optionally `workflow`, `provider`, `model`, `effort`, `branch` (to start
+    from) and `trial` (true: the workflow editor's try of `workflow`): {chat, run_id, note}."""
+    message = _text(body, "message")
+    if message is None:
+        raise OrchestratorError("'message' is required")
+    trial = body.get("trial", False)
+    if not isinstance(trial, bool):
+        raise OrchestratorError("'trial' is true or false")
+    keys = ("workflow", "provider", "model", "effort", "branch")
+    options = {key: _text(body, key) for key in keys}
+    return orch.start_chat(request.path_params["name"], message, trial=trial, **options)
+
+
+@route("/api/projects/{name}/chats/{chat_id}/rename", post=True)
+def rename(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`title`: {chat}."""
+    path = request.path_params
+    return {"chat": orch.rename_chat(path["name"], path["chat_id"], body.get("title"))}
+
+
+@route("/api/projects/{name}/chats/{chat_id}/archive", post=True)
+def archive(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """Work that is not merged comes back as `confirm` (what it is) instead, until the request
+    is repeated with `confirm: true`."""
+    path = request.path_params
+    try:
+        return orch.archive_chat(path["name"], path["chat_id"], body.get("confirm") is True)
+    except NeedsConfirmation as exc:
+        return {"confirm": str(exc)}
+
+
+@route("/api/projects/{name}/chats/{chat_id}/done", post=True)
+def done(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """{chat}. With agents at work the reply is `confirm` (who) instead, until the request is
+    repeated with `running`: `stop` (them) or `wait` (done once they finish)."""
+    path = request.path_params
+    try:
+        return {"chat": orch.mark_chat_done(path["name"], path["chat_id"], _text(body, "running"))}
+    except NeedsConfirmation as exc:
+        return {"confirm": str(exc)}
+
+
+@route("/api/projects/{name}/chats/{chat_id}/working", post=True)
+def working(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """Back to working: {chat}."""
+    path = request.path_params
+    return {"chat": orch.mark_chat_working(path["name"], path["chat_id"])}
+
+
+@route("/api/projects/{name}/chats/{chat_id}/snooze", post=True)
+def snooze(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """{chat}. `until`: a date, or a date and time; absent: a week; null: end the snooze."""
+    path = request.path_params
+    if "until" in body and body["until"] is None:
+        return {"chat": orch.unsnooze_chat(path["name"], path["chat_id"])}
+    return {"chat": orch.snooze_chat(path["name"], path["chat_id"], body.get("until"))}
+
+
+@route("/api/projects/{name}/chats/{chat_id}/delete", post=True)
+def delete(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """{deleted, agents}; without `confirm: true` the reply is `confirm` (what goes) and
+    nothing changes."""
+    path = request.path_params
+    try:
+        return orch.delete_chat(path["name"], path["chat_id"], body.get("confirm") is True)
+    except NeedsConfirmation as exc:
+        return {"confirm": str(exc)}
+
+
+@route("/api/projects/{name}/chats/{chat_id}/snapshots")
+def snapshots(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """{snapshots: [{id, at, label, agent, run, files}]}, the newest first."""
+    path = request.path_params
+    return {"snapshots": orch.chat_snapshots(path["name"], path["chat_id"])}
+
+
+@route("/api/projects/{name}/chats/{chat_id}/undo", post=True)
+def undo(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`path`, a changed file, and optionally `to`, a snapshot's id: {path, snapshot}."""
+    path = request.path_params
+    return orch.undo_file(path["name"], path["chat_id"], body.get("path"), body.get("to"))
+
+
+@route("/api/projects/{name}/chats/{chat_id}/apply", post=True)
+def apply(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """Write the chat's changes to the folder, or only those of `paths`: {applied, too_large}.
+    When that would overwrite what changed there since, the reply is `confirm` (which files)
+    and nothing is written, until the request is repeated with `confirm: true`."""
+    path, confirm = request.path_params, body.get("confirm") is True
+    try:
+        return orch.apply_chat(path["name"], path["chat_id"], body.get("paths"), confirm)
+    except NeedsConfirmation as exc:
+        return {"confirm": str(exc)}

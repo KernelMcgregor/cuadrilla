@@ -14,13 +14,13 @@ Two occasions, each from the process where it happens:
   how the turn ended (the compaction is housekeeping; its own outcome is in the log).
 
 Each one is recorded as a *notice* (store table `notices`), and `route` alone decides how it
-is shown, from what is present now (`presence`: the openfleet window process, a dashboard page
+is shown, from what is present now (`presence`: the cuadrilla window process, a dashboard page
 allowed to notify, the launcher's app, notify-send). Every caller asks it: `show` (run end,
 decision), the detached helper (`deliver`: escalation, a busy store), the window process when
 it closes (core/notices.hand_over_notice), and the takers' claims (`claim`, `may_take`: the
 window process, the launcher's posting process, the page). On macOS, in this order:
 
-1. the openfleet window process (gui/notifier.py) while it runs and may post, or has not been
+1. the cuadrilla window process (gui/notifier.py) while it runs and may post, or has not been
    answered yet (`route` "window", path window-system): it claims the notice on its next poll
    (POLL_SECONDS of the notifier, 2 s) and posts it, or shows it inside the window when the
    post fails. It counts as present while its process runs (pid, guarded against a reused
@@ -46,7 +46,7 @@ config.NOTIFICATIONS_ENV is off, or this process descends from an agent's turn o
 home (config.TURN_HOME_ENV, set by the runner; e.g. a test run in a temporary ORCH_HOME from
 an agent's shell, whose notices would otherwise reach the owner's desktop through osascript).
 
-On Linux: 3., then a detached helper with `notify-send` ("linux": a click opens `openfleet
+On Linux: 3., then a detached helper with `notify-send` ("linux": a click opens `cuadrilla
 app` at the target where notify-send has actions), else the notice waits for a page. The
 helpers are bounded: one waits for a click at most LINUX_WAIT_SECONDS (then notify-send is
 killed), and at most LINUX_SLOTS of them wait at once (a lock per slot under
@@ -74,7 +74,7 @@ waited. Nothing goes out unrecorded except a notice without an agent.
 The trace: every step (record, route, escalate, claim, shown, release, fallback, drop) of every
 notice is a row of `notice_steps` (written by the process that took it, `actor`: role and pid)
 and a line in logs/notices.log (NOTICE_LOG, size-capped; it also has the steps the store did
-not take). `openfleet notices` lists them.
+not take). `cuadrilla notices` lists them.
 
 `osascript` gets the texts as arguments of its run handler, never inside the script source
 (they come from agents). Children are started and left alone: a reaper thread kills
@@ -84,7 +84,7 @@ ignored. Every child starts with SIGTERM, SIGINT, SIGHUP and SIGPIPE at their de
 it shows the notice, and an ignored signal is inherited across fork and exec. The helper sets
 them first thing (`helper`); osascript and the helper's own children start through
 EXEC_DEFAULT while this process ignores one (`with_default_signals`), or as they are when
-that interpreter cannot be started (`start_defaulted`), so the notice is still shown. Off with the global setting `desktop_notifications` (`openfleet config
+that interpreter cannot be started (`start_defaulted`), so the notice is still shown. Off with the global setting `desktop_notifications` (`cuadrilla config
 desktop-notifications off`): then nothing is recorded either.
 """
 
@@ -106,7 +106,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import app_open, config, notify, settings
+from . import app_open, config, notify, procstart, settings
 from .models import RunStatus
 from .store import COMPACT, MESSAGE, NoticeStep, Store
 
@@ -267,21 +267,26 @@ def app_state_path() -> Path:
     return config.runtime_dir() / APP_STATE
 
 
-_own_start: str | None = None
+_own_start: dict[str, str] | None = None
 
 
 def app_present(state: str = "allowed") -> None:
-    """The openfleet window process polled: refresh its markers, the pid (for older readers)
-    and its notification state with the pid's start time (against a reused pid)."""
+    """The cuadrilla window process polled: refresh its markers, its notification state with
+    the pid's start, by ps and by the kernel (against a reused pid), and the pid (for older
+    readers). The state comes first: a pid without it reads as a window of older code
+    (`window_presence`)."""
     global _own_start
     if _own_start is None:
-        _own_start = process_start(os.getpid()) or ""
+        _own_start = {
+            "start": process_start(os.getpid()) or "",
+            "kernel_start": procstart.kernel_start(os.getpid()),
+        }
     pid = os.getpid()
-    app_marker().write_text(f"{pid}\n")
     path = app_state_path()
     temp = path.with_name(f"{path.name}.{pid}.tmp")
-    temp.write_text(json.dumps({"pid": pid, "start": _own_start, "state": state}))
+    temp.write_text(json.dumps({"pid": pid, **_own_start, "state": state}))
     temp.replace(path)
+    app_marker().write_text(f"{pid}\n")
 
 
 def app_gone() -> None:
@@ -354,7 +359,8 @@ class Window:
 
 def window_presence() -> Window | None:
     """The window process, None without a marker. It counts (`alive`) while its process runs:
-    the pid, guarded by the start time it recorded; a window of older code (no state file)
+    the pid, guarded by the start it recorded (the kernel's, or else the time of ps, which on
+    Linux moves with the clock); a window of older code (no state file)
     only while its marker is fresh, as older code had it."""
     age = _age(app_marker())
     try:
@@ -371,8 +377,11 @@ def window_presence() -> Window | None:
         return Window(pid, alive, age, "", why)
     if not pid_running(pid):
         return Window(pid, False, age, state, "its process is gone")
+    same = procstart.same_start(pid, data.get("kernel_start"))
+    if same:
+        return Window(pid, True, age, state)
     now_start = process_start(pid)
-    if start and now_start and now_start != start:
+    if same is False or (start and now_start and now_start != start):
         return Window(pid, False, age, state, "its pid belongs to another process now")
     if not (start and now_start) and not (age is not None and age < PAGE_FRESH_SECONDS):
         return Window(pid, False, age, state, "its start time is unknown and its marker stale")
@@ -430,7 +439,7 @@ OFF_WORDS = ("off", "0", "false", "no")
 def quiet_reason(environ: dict[str, str] | None = None) -> str:
     """Why this process may show no desktop notification at all ("" when it may): the
     switch config.NOTIFICATIONS_ENV is off, or config.TURN_HOME_ENV names another home than
-    this one (started, maybe through other openfleet processes, from an agent's turn of
+    this one (started, maybe through other cuadrilla processes, from an agent's turn of
     another instance)."""
     env = os.environ if environ is None else environ
     switch = env.get(config.NOTIFICATIONS_ENV, "").strip()
@@ -555,7 +564,7 @@ def logged(notice: int, items: Iterable[NoticeStep]) -> None:
 
 
 def target_of(agent_id: str | None, decision_id: int | None) -> str:
-    """Where a click should open openfleet: "decision:<n>", the agent, or "" (anywhere)."""
+    """Where a click should open cuadrilla: "decision:<n>", the agent, or "" (anywhere)."""
     if decision_id is not None:
         return f"decision:{decision_id}"
     return agent_id or ""
@@ -1133,7 +1142,7 @@ def interpreter_record(bundle: Path) -> dict | None:
 def interpreter_problem(bundle: Path) -> str | None:
     """Why the launcher's own copy of the Python interpreter cannot run (None: it can): none
     was made, or the interpreter it was copied from changed (a Python upgrade) since
-    `openfleet app install`."""
+    `cuadrilla app install`."""
     data = interpreter_record(bundle)
     if data is None or not (bundle / "Contents" / "MacOS" / str(data.get("copy", ""))).is_file():
         return "the launcher has no copy of the Python interpreter"
@@ -1232,7 +1241,7 @@ def has_actions(send: str) -> bool:
 
 
 def open_command(target: str) -> list[str]:
-    """`openfleet app` at `target` (a checked target; anything else: the plain window)."""
+    """`cuadrilla app` at `target` (a checked target; anything else: the plain window)."""
     try:
         target = app_open.check_target(target)
     except ValueError:
@@ -1325,7 +1334,7 @@ class Tracer:
 def linux_show(send: str, body: str, target: str) -> None:
     """Show the notification; with actions (a display to open a window on, and a free slot
     of LINUX_SLOTS), wait up to LINUX_WAIT_SECONDS for its click and then start
-    `openfleet app` at the target. notify-send is killed when the time is up."""
+    `cuadrilla app` at the target. notify-send is killed when the time is up."""
     with waiting_slot(display() and has_actions(send)) as actions:
         argv = linux_argv(send, body, target, actions)
         try:

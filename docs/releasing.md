@@ -1,8 +1,8 @@
 # Releasing
 
-openfleet ships as a Mac application, `openfleet.app`, attached to a
-[GitHub Release](https://github.com/KernelMcgregor/openfleet/releases) of this repository
-([#83](https://github.com/KernelMcgregor/openfleet/issues/83)). It is not published on PyPI
+cuadrilla ships as a Mac application, `cuadrilla.app`, attached to a
+[GitHub Release](https://github.com/KernelMcgregor/cuadrilla/releases) of this repository
+([#83](https://github.com/KernelMcgregor/cuadrilla/issues/83)). It is not published on PyPI
 or any other package index: the distribution's name, `agentd`, is not this project's there.
 `pnpm package` builds the app ([apps/desktop](../apps/desktop/README.md#packaging)).
 
@@ -13,7 +13,7 @@ or any other package index: the distribution's name, `agentd`, is not this proje
 ## The version
 
 The version lives in one place, `version` in `services/agentd/pyproject.toml`. The package reads it from the
-installed metadata (`agentd.__version__`, which `openfleet --version`, the dashboard's
+installed metadata (`agentd.__version__`, which `cuadrilla --version`, the dashboard's
 settings, `/api/ping` and the launcher report).
 Bump it, in `services/agentd/`, with:
 
@@ -34,16 +34,28 @@ change of behaviour, of the commands, of the API or of the database schema raise
 version (0.2.0 → 0.3.0); a release with fixes only raises the patch version (0.2.0 → 0.2.1).
 Schema changes stay additive in every release, so an older version keeps opening a database
 a newer one has used. A released version number is never used again, not even after a
-release is deleted. `openfleet version --check` compares versions as PEP 440 orders them, by
+release is deleted. `cuadrilla version --check` compares versions as PEP 440 orders them, by
 their release numbers first, so 0.10.0 is newer than 0.9.1.
 
 What changed in each release is in [CHANGELOG.md](../CHANGELOG.md): a pull request with a
-change users notice adds a line under `## [Unreleased]`, and the release moves those lines
-under its own version.
+change users notice adds a change note to [changes/](../changes/README.md), the release folds
+the notes under `## [Unreleased]`, and then moves those lines under its own version.
 
 ## Cutting a release
 
-1. **The release pull request**, on a branch from `main`:
+1. **The suite on a Mac.** CI's macOS job is optional, since hosted macOS runners often never
+   start it, so run the suite once on your own Mac, from `services/agentd/` in a checkout of
+   `main` (the suite uses a temporary home, never your own):
+
+   ```sh
+   uv sync --locked --extra app --extra menubar
+   uv run pytest -n 4
+   ```
+
+   Then `uv sync` puts the checkout back without the extras, if you want.
+2. **The release pull request**, on a branch from `main`:
+   - fold the change notes into `## [Unreleased]`: from the repository's root,
+     `python3 services/agentd/scripts/changelog_fold.py`, which also deletes them;
    - in [CHANGELOG.md](../CHANGELOG.md), move the lines under `## [Unreleased]` under a new
      heading `## [<version>] - <date>`, with the date of the release (YYYY-MM-DD), and leave
      `## [Unreleased]` empty above it;
@@ -51,8 +63,8 @@ under its own version.
      `v<version>...HEAD`, and a new `[<version>]` compares the previous tag with `v<version>`;
    - bump the version with `uv version <new>` ([The version](#the-version));
    - set the same version in `apps/desktop/package.json`;
-   - commit `CHANGELOG.md`, `services/agentd/pyproject.toml`, `services/agentd/uv.lock` and
-     `apps/desktop/package.json`, and open the pull request.
+   - commit `CHANGELOG.md`, the deleted notes in `changes/`, `services/agentd/pyproject.toml`,
+     `services/agentd/uv.lock` and `apps/desktop/package.json`, and open the pull request.
 
    Like every change, it reaches `main` once its CI run is green
    ([CONTRIBUTING.md](../CONTRIBUTING.md#git-and-pull-requests)). The tests check that
@@ -60,7 +72,7 @@ under its own version.
    without one fails there. If the tag is not pushed on the date written in the changelog,
    correct the date in the release pull request before it is merged, or in a follow-up pull
    request before tagging.
-2. **Tag** the merged commit of `main` and push the tag. The tag is `v` plus the version:
+3. **Tag** the merged commit of `main` and push the tag. The tag is `v` plus the version:
 
    ```sh
    git fetch origin
@@ -69,35 +81,35 @@ under its own version.
    git push origin v0.2.0
    ```
 
-3. **The app.** In a clean checkout of the tag, build it for each architecture you release,
+4. **The app.** In a clean checkout of the tag, build it for each architecture you release,
    on a Mac of that architecture ([apps/desktop](../apps/desktop/README.md#packaging)):
 
    ```sh
    git switch --detach v0.2.0
    pnpm install --frozen-lockfile
-   pnpm package                    # apps/desktop/dist/openfleet-0.2.0-arm64.dmg
+   pnpm package                    # apps/desktop/dist/cuadrilla-0.2.0-arm64.dmg
    ```
 
-4. **The GitHub Release**, titled `openfleet <version>`, with the changelog's section as its
+5. **The GitHub Release**, titled `cuadrilla <version>`, with the changelog's section as its
    notes (`services/agentd/scripts/changelog_section.py` prints it, and fails when the
    section is missing or empty), and the `.dmg` files attached:
 
    ```sh
    python3 services/agentd/scripts/changelog_section.py 0.2.0 > notes.md
-   gh release create v0.2.0 --verify-tag --title "openfleet 0.2.0" --notes-file notes.md \
-       apps/desktop/dist/openfleet-0.2.0-*.dmg
+   gh release create v0.2.0 --verify-tag --title "cuadrilla 0.2.0" --notes-file notes.md \
+       apps/desktop/dist/cuadrilla-0.2.0-*.dmg
    ```
 
    Publish it as a full release, not a draft or a pre-release: the release check only sees
    the latest full release.
-5. **Verify** on the repository's Releases page. In a checkout of the tag, with a temporary
-   `ORCH_HOME`, `uv run openfleet --version` prints the new version and
-   `uv run openfleet version --check` says it is up to date.
+6. **Verify** on the repository's Releases page. In a checkout of the tag, with a temporary
+   `ORCH_HOME`, `uv run cuadrilla --version` prints the new version and
+   `uv run cuadrilla version --check` says it is up to date.
 
 ## How installs learn of a release
 
-`openfleet version --check` asks GitHub for the repository's latest release
-(`GET https://api.github.com/repos/KernelMcgregor/openfleet/releases/latest`) and compares its
+`cuadrilla version --check` asks GitHub for the repository's latest release
+(`GET https://api.github.com/repos/KernelMcgregor/cuadrilla/releases/latest`) and compares its
 tag with the installed version; the details are in [usage.md](usage.md#version-and-upgrades).
-The command line never asks on its own. `openfleet upgrade` prepares the upgrade of the
+The command line never asks on its own. `cuadrilla upgrade` prepares the upgrade of the
 install it runs in ([upgrading](usage.md#upgrading)).

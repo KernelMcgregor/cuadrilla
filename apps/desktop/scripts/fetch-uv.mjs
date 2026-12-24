@@ -1,4 +1,4 @@
-// Fetch the uv that openfleet.app bundles (src/main/bundle.ts): a pinned release of
+// Fetch the uv that cuadrilla.app bundles (src/main/bundle.ts): a pinned release of
 // astral-sh/uv for this Mac's architecture, checked against its published SHA-256, extracted
 // to build/uv/uv. `pnpm package` runs it before electron-builder.
 //
@@ -45,7 +45,7 @@ async function main() {
   if (!response.ok) throw new Error(`fetching uv: HTTP ${response.status}`);
   const data = Buffer.from(await response.arrayBuffer());
   verify(arch, data);
-  const work = mkdtempSync(join(tmpdir(), "openfleet-uv-"));
+  const work = mkdtempSync(join(tmpdir(), "cuadrilla-uv-"));
   try {
     const archive = join(work, "uv.tar.gz");
     writeFileSync(archive, data);

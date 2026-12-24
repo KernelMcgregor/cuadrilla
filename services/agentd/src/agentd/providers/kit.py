@@ -13,14 +13,26 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .base import Event, McpServer, RunContext, wired_servers
+from .base import (
+    CHECKLIST,
+    DONE,
+    IN_PROGRESS,
+    PENDING,
+    REMOVED,
+    Checklist,
+    Event,
+    McpServer,
+    RunContext,
+    Step,
+    wired_servers,
+)
 
 # The one way to run a CLI briefly. It lives in locate, which probes the CLIs with it and
 # holds the install directories it searches; a module of its own would import locate both
 # ways round.
 from .locate import run_cli as run_cli
 
-# openfleet's own MCP server (`mcp__orch__…`), in every agent's turn; a capability's server of
+# cuadrilla's own MCP server (`mcp__orch__…`), in every agent's turn; a capability's server of
 # that name is left out.
 OWN_SERVER = "orch"
 # Its only tools in the turn of an agent that is not a lead (the server keeps only these for
@@ -68,6 +80,11 @@ class ModelCatalog:
                 owner._models, owner.models_note = self.lookup()
             return owner._models
 
+    def forget(self, owner: Any) -> None:
+        """Look `owner`'s list up again when it is next asked for, however old it is."""
+        with self._lock:
+            owner._models = None
+
 
 class JsonLines:
     """Reads a CLI's output of one JSON object per line: a line that is no JSON object
@@ -90,8 +107,41 @@ class JsonLines:
         return []
 
 
+# A todo's status in the CLIs' own words -> its state; any other one says nothing new.
+TODO_STATES = {
+    "pending": PENDING,
+    "blocked": PENDING,
+    "in_progress": IN_PROGRESS,
+    "completed": DONE,
+    "cancelled": REMOVED,
+    "deleted": REMOVED,
+}
+
+
+def checklist(todos: Any, text: str = "content", merge: bool = False) -> list[Event]:
+    """The checklist event of a CLI's list of todos, objects with a `status`, the step's text
+    under `text` and perhaps an `id`; none when it is no list."""
+    if not isinstance(todos, list):
+        return []
+    steps = []
+    for todo in todos:
+        if not isinstance(todo, dict):
+            continue
+        said, key = todo.get(text), todo.get("id")
+        # Cursor's are named as in its protocol: TODO_STATUS_IN_PROGRESS.
+        status = str(todo.get("status") or "").lower().removeprefix("todo_status_")
+        steps.append(
+            Step(
+                said if isinstance(said, str) and said.strip() else None,
+                TODO_STATES.get(status),
+                None if key is None else str(key),
+            )
+        )
+    return [Event(CHECKLIST, checklist=Checklist(steps, merge))]
+
+
 def own_server_entry(mcp: McpServer) -> dict[str, Any]:
-    """openfleet's own MCP server as an entry of the shape of mcp.Server.entry()."""
+    """cuadrilla's own MCP server as an entry of the shape of mcp.Server.entry()."""
     return {"command": mcp.command, "args": mcp.args, "env": mcp.env}
 
 
@@ -154,7 +204,7 @@ def extract_json(text: str) -> Any | None:
     return None
 
 
-# How a commit's Co-Authored-By trailer names openfleet; `{project}` is the project's name.
+# How a commit's Co-Authored-By trailer names cuadrilla; `{project}` is the project's name.
 TRAILER = "`Co-Authored-By: <name> via {project} <email>`"
 # The rule for a CLI that asks for a trailer of its own unless that is switched off.
 TRAILER_AS_ASKED = (
@@ -172,8 +222,8 @@ TRAILER_IF_ADDED = (
 
 @dataclass(frozen=True)
 class Credit:
-    """How a provider's agents credit its CLI: `link`, after openfleet in the closing line of
-    a pull request description, and `trailer_rule`, how a commit's trailer names openfleet."""
+    """How a provider's agents credit its CLI: `link`, after cuadrilla in the closing line of
+    a pull request description, and `trailer_rule`, how a commit's trailer names cuadrilla."""
 
     link: str
     trailer_rule: str

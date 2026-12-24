@@ -1,0 +1,1692 @@
+{
+  "list": [
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/issues",
+      "query": {
+        "state": "open",
+        "sort": "created",
+        "page": "1",
+        "per_page": "100"
+      },
+      "headers": {
+        "etag": "W/\"open-1\"",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4990",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "core"
+      },
+      "response": [
+        {
+          "id": 3000000015,
+          "node_id": "I_placeholder15",
+          "number": 15,
+          "title": "Issue 15",
+          "body": null,
+          "state": "open",
+          "user": {
+            "login": "dev-two",
+            "id": 1002,
+            "type": "User",
+            "html_url": "https://github.com/dev-two"
+          },
+          "labels": [],
+          "assignees": [],
+          "milestone": null,
+          "created_at": "2026-11-02T09:15:00Z",
+          "updated_at": "2026-11-03T10:00:00Z",
+          "html_url": "https://github.com/my-org/my-app/issues/15",
+          "pull_request": {
+            "url": "https://api.github.com/repos/my-org/my-app/pulls/15"
+          }
+        },
+        {
+          "id": 3000000014,
+          "node_id": "I_placeholder14",
+          "number": 14,
+          "title": "Issue 14",
+          "body": null,
+          "state": "open",
+          "user": {
+            "login": "dev-two",
+            "id": 1002,
+            "type": "User",
+            "html_url": "https://github.com/dev-two"
+          },
+          "labels": [],
+          "assignees": [],
+          "milestone": null,
+          "created_at": "2026-11-02T09:15:00Z",
+          "updated_at": "2026-11-03T10:00:00Z",
+          "html_url": "https://github.com/my-org/my-app/issues/14",
+          "parent_issue_url": "https://api.github.com/repos/my-org/other-app/issues/12"
+        },
+        {
+          "id": 3000000013,
+          "node_id": "I_placeholder13",
+          "number": 13,
+          "title": "Issue 13",
+          "body": null,
+          "state": "open",
+          "user": {
+            "login": "dev-two",
+            "id": 1002,
+            "type": "User",
+            "html_url": "https://github.com/dev-two"
+          },
+          "labels": [],
+          "assignees": [],
+          "milestone": null,
+          "created_at": "2026-11-02T09:15:00Z",
+          "updated_at": "2026-11-03T10:00:00Z",
+          "html_url": "https://github.com/my-org/my-app/issues/13",
+          "parent_issue_url": "https://api.github.com/repos/my-org/my-app/issues/12",
+          "sub_issues_summary": {
+            "total": 0,
+            "completed": 0,
+            "percent_completed": 0
+          }
+        },
+        {
+          "id": 3000000012,
+          "node_id": "I_placeholder12",
+          "number": 12,
+          "title": "Login fails after a password reset",
+          "body": null,
+          "state": "open",
+          "user": {
+            "login": "dev-two",
+            "id": 1002,
+            "type": "User",
+            "html_url": "https://github.com/dev-two"
+          },
+          "labels": [
+            {
+              "id": 1,
+              "name": "bug",
+              "color": "d73a4a"
+            }
+          ],
+          "assignees": [
+            {
+              "login": "dev-one",
+              "id": 1001,
+              "type": "User"
+            }
+          ],
+          "milestone": {
+            "number": 3,
+            "title": "v1.0"
+          },
+          "created_at": "2026-11-02T09:15:00Z",
+          "updated_at": "2026-11-03T10:00:00Z",
+          "html_url": "https://github.com/my-org/my-app/issues/12",
+          "sub_issues_summary": {
+            "total": 4,
+            "completed": 1,
+            "percent_completed": 25
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/issues",
+      "query": {
+        "state": "closed",
+        "sort": "updated",
+        "page": "1",
+        "per_page": "100"
+      },
+      "headers": {
+        "etag": "W/\"closed-1\"",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4989",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "core"
+      },
+      "response": [
+        {
+          "id": 3000000007,
+          "node_id": "I_placeholder7",
+          "number": 7,
+          "title": "Issue 7",
+          "body": null,
+          "state": "closed",
+          "user": {
+            "login": "dev-two",
+            "id": 1002,
+            "type": "User",
+            "html_url": "https://github.com/dev-two"
+          },
+          "labels": [],
+          "assignees": [],
+          "milestone": null,
+          "created_at": "2026-11-02T09:15:00Z",
+          "updated_at": "2026-11-03T10:00:00Z",
+          "html_url": "https://github.com/my-org/my-app/issues/7"
+        }
+      ]
+    }
+  ],
+  "unchanged": [
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/issues",
+      "query": {
+        "state": "open",
+        "sort": "created",
+        "page": "1",
+        "per_page": "100"
+      },
+      "headers": {
+        "etag": "W/\"open-1\"",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4990",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "core"
+      },
+      "response": [
+        {
+          "id": 3000000012,
+          "node_id": "I_placeholder12",
+          "number": 12,
+          "title": "Login fails after a password reset",
+          "body": null,
+          "state": "open",
+          "user": {
+            "login": "dev-two",
+            "id": 1002,
+            "type": "User",
+            "html_url": "https://github.com/dev-two"
+          },
+          "labels": [
+            {
+              "id": 1,
+              "name": "bug",
+              "color": "d73a4a"
+            }
+          ],
+          "assignees": [
+            {
+              "login": "dev-one",
+              "id": 1001,
+              "type": "User"
+            }
+          ],
+          "milestone": {
+            "number": 3,
+            "title": "v1.0"
+          },
+          "created_at": "2026-11-02T09:15:00Z",
+          "updated_at": "2026-11-03T10:00:00Z",
+          "html_url": "https://github.com/my-org/my-app/issues/12",
+          "sub_issues_summary": {
+            "total": 4,
+            "completed": 1,
+            "percent_completed": 25
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/issues",
+      "query": {
+        "state": "closed",
+        "sort": "updated",
+        "page": "1",
+        "per_page": "100"
+      },
+      "headers": {
+        "etag": "W/\"closed-1\"",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4989",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "core"
+      },
+      "response": [
+        {
+          "id": 3000000007,
+          "node_id": "I_placeholder7",
+          "number": 7,
+          "title": "Issue 7",
+          "body": null,
+          "state": "closed",
+          "user": {
+            "login": "dev-two",
+            "id": 1002,
+            "type": "User",
+            "html_url": "https://github.com/dev-two"
+          },
+          "labels": [],
+          "assignees": [],
+          "milestone": null,
+          "created_at": "2026-11-02T09:15:00Z",
+          "updated_at": "2026-11-03T10:00:00Z",
+          "html_url": "https://github.com/my-org/my-app/issues/7"
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/issues",
+      "query": {
+        "state": "open",
+        "sort": "created",
+        "page": "1",
+        "per_page": "100"
+      },
+      "headers": {
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4990",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "core"
+      },
+      "response": null,
+      "status": 304,
+      "requestHeaders": {
+        "if-none-match": "W/\"open-1\""
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/issues",
+      "query": {
+        "state": "closed",
+        "sort": "updated",
+        "page": "1",
+        "per_page": "100"
+      },
+      "headers": {
+        "etag": "W/\"closed-2\"",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4989",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "core"
+      },
+      "response": [
+        {
+          "id": 3000000012,
+          "node_id": "I_placeholder12",
+          "number": 12,
+          "title": "Issue 12",
+          "body": null,
+          "state": "closed",
+          "user": {
+            "login": "dev-two",
+            "id": 1002,
+            "type": "User",
+            "html_url": "https://github.com/dev-two"
+          },
+          "labels": [],
+          "assignees": [],
+          "milestone": null,
+          "created_at": "2026-11-02T09:15:00Z",
+          "updated_at": "2026-11-03T10:00:00Z",
+          "html_url": "https://github.com/my-org/my-app/issues/12"
+        },
+        {
+          "id": 3000000007,
+          "node_id": "I_placeholder7",
+          "number": 7,
+          "title": "Issue 7",
+          "body": null,
+          "state": "closed",
+          "user": {
+            "login": "dev-two",
+            "id": 1002,
+            "type": "User",
+            "html_url": "https://github.com/dev-two"
+          },
+          "labels": [],
+          "assignees": [],
+          "milestone": null,
+          "created_at": "2026-11-02T09:15:00Z",
+          "updated_at": "2026-11-03T10:00:00Z",
+          "html_url": "https://github.com/my-org/my-app/issues/7"
+        }
+      ],
+      "requestHeaders": {
+        "if-none-match": "W/\"closed-1\""
+      }
+    }
+  ],
+  "project": [
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/issues",
+      "query": {
+        "state": "open",
+        "sort": "created",
+        "page": "1",
+        "per_page": "100"
+      },
+      "headers": {
+        "etag": "W/\"open-1\"",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4990",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "core"
+      },
+      "response": [
+        {
+          "id": 3000000015,
+          "node_id": "I_placeholder15",
+          "number": 15,
+          "title": "Issue 15",
+          "body": null,
+          "state": "open",
+          "user": {
+            "login": "dev-two",
+            "id": 1002,
+            "type": "User",
+            "html_url": "https://github.com/dev-two"
+          },
+          "labels": [],
+          "assignees": [],
+          "milestone": null,
+          "created_at": "2026-11-02T09:15:00Z",
+          "updated_at": "2026-11-03T10:00:00Z",
+          "html_url": "https://github.com/my-org/my-app/issues/15",
+          "pull_request": {
+            "url": "https://api.github.com/repos/my-org/my-app/pulls/15"
+          }
+        },
+        {
+          "id": 3000000014,
+          "node_id": "I_placeholder14",
+          "number": 14,
+          "title": "Issue 14",
+          "body": null,
+          "state": "open",
+          "user": {
+            "login": "dev-two",
+            "id": 1002,
+            "type": "User",
+            "html_url": "https://github.com/dev-two"
+          },
+          "labels": [],
+          "assignees": [],
+          "milestone": null,
+          "created_at": "2026-11-02T09:15:00Z",
+          "updated_at": "2026-11-03T10:00:00Z",
+          "html_url": "https://github.com/my-org/my-app/issues/14",
+          "parent_issue_url": "https://api.github.com/repos/my-org/other-app/issues/12"
+        },
+        {
+          "id": 3000000013,
+          "node_id": "I_placeholder13",
+          "number": 13,
+          "title": "Issue 13",
+          "body": null,
+          "state": "open",
+          "user": {
+            "login": "dev-two",
+            "id": 1002,
+            "type": "User",
+            "html_url": "https://github.com/dev-two"
+          },
+          "labels": [],
+          "assignees": [],
+          "milestone": null,
+          "created_at": "2026-11-02T09:15:00Z",
+          "updated_at": "2026-11-03T10:00:00Z",
+          "html_url": "https://github.com/my-org/my-app/issues/13",
+          "parent_issue_url": "https://api.github.com/repos/my-org/my-app/issues/12",
+          "sub_issues_summary": {
+            "total": 0,
+            "completed": 0,
+            "percent_completed": 0
+          }
+        },
+        {
+          "id": 3000000012,
+          "node_id": "I_placeholder12",
+          "number": 12,
+          "title": "Login fails after a password reset",
+          "body": null,
+          "state": "open",
+          "user": {
+            "login": "dev-two",
+            "id": 1002,
+            "type": "User",
+            "html_url": "https://github.com/dev-two"
+          },
+          "labels": [
+            {
+              "id": 1,
+              "name": "bug",
+              "color": "d73a4a"
+            }
+          ],
+          "assignees": [
+            {
+              "login": "dev-one",
+              "id": 1001,
+              "type": "User"
+            }
+          ],
+          "milestone": {
+            "number": 3,
+            "title": "v1.0"
+          },
+          "created_at": "2026-11-02T09:15:00Z",
+          "updated_at": "2026-11-03T10:00:00Z",
+          "html_url": "https://github.com/my-org/my-app/issues/12",
+          "sub_issues_summary": {
+            "total": 4,
+            "completed": 1,
+            "percent_completed": 25
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/issues",
+      "query": {
+        "state": "closed",
+        "sort": "updated",
+        "page": "1",
+        "per_page": "100"
+      },
+      "headers": {
+        "etag": "W/\"closed-1\"",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4989",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "core"
+      },
+      "response": [
+        {
+          "id": 3000000007,
+          "node_id": "I_placeholder7",
+          "number": 7,
+          "title": "Issue 7",
+          "body": null,
+          "state": "closed",
+          "user": {
+            "login": "dev-two",
+            "id": 1002,
+            "type": "User",
+            "html_url": "https://github.com/dev-two"
+          },
+          "labels": [],
+          "assignees": [],
+          "milestone": null,
+          "created_at": "2026-11-02T09:15:00Z",
+          "updated_at": "2026-11-03T10:00:00Z",
+          "html_url": "https://github.com/my-org/my-app/issues/7"
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/graphql",
+      "operation": "StatusField",
+      "headers": {
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4900",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "graphql"
+      },
+      "response": {
+        "data": {
+          "node": {
+            "id": "F_status",
+            "name": "Status",
+            "options": [
+              {
+                "id": "o1",
+                "name": "Todo"
+              },
+              {
+                "id": "o2",
+                "name": "In progress"
+              },
+              {
+                "id": "o3",
+                "name": "Done"
+              }
+            ]
+          }
+        }
+      },
+      "body": {
+        "variables": {
+          "field": "F_status"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/graphql",
+      "operation": "ProjectItems",
+      "headers": {
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4900",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "graphql"
+      },
+      "response": {
+        "data": {
+          "node": {
+            "items": {
+              "pageInfo": {
+                "hasNextPage": true,
+                "endCursor": "c1"
+              },
+              "nodes": [
+                {
+                  "content": {
+                    "number": 12,
+                    "repository": {
+                      "nameWithOwner": "my-org/my-app"
+                    }
+                  },
+                  "fieldValueByName": {
+                    "name": "In progress"
+                  }
+                },
+                {
+                  "content": {
+                    "number": 13,
+                    "repository": {
+                      "nameWithOwner": "my-org/other-app"
+                    }
+                  },
+                  "fieldValueByName": {
+                    "name": "Todo"
+                  }
+                },
+                {
+                  "content": {},
+                  "fieldValueByName": {
+                    "name": "Todo"
+                  }
+                },
+                {
+                  "content": null,
+                  "fieldValueByName": null
+                }
+              ]
+            }
+          }
+        }
+      },
+      "body": {
+        "variables": {
+          "project": "P_one",
+          "field": "Status",
+          "cursor": null
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/graphql",
+      "operation": "ProjectItems",
+      "headers": {
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4900",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "graphql"
+      },
+      "response": {
+        "data": {
+          "node": {
+            "items": {
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": null
+              },
+              "nodes": [
+                {
+                  "content": {
+                    "number": 7,
+                    "repository": {
+                      "nameWithOwner": "my-org/my-app"
+                    }
+                  },
+                  "fieldValueByName": {
+                    "name": "Done"
+                  }
+                },
+                {
+                  "content": {
+                    "number": 14,
+                    "repository": {
+                      "nameWithOwner": "my-org/my-app"
+                    }
+                  },
+                  "fieldValueByName": null
+                }
+              ]
+            }
+          }
+        }
+      },
+      "body": {
+        "variables": {
+          "project": "P_one",
+          "field": "Status",
+          "cursor": "c1"
+        }
+      }
+    }
+  ],
+  "noScope": [
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/issues",
+      "query": {
+        "state": "open",
+        "sort": "created",
+        "page": "1",
+        "per_page": "100"
+      },
+      "headers": {
+        "etag": "W/\"open-1\"",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4990",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "core"
+      },
+      "response": [
+        {
+          "id": 3000000012,
+          "node_id": "I_placeholder12",
+          "number": 12,
+          "title": "Login fails after a password reset",
+          "body": null,
+          "state": "open",
+          "user": {
+            "login": "dev-two",
+            "id": 1002,
+            "type": "User",
+            "html_url": "https://github.com/dev-two"
+          },
+          "labels": [
+            {
+              "id": 1,
+              "name": "bug",
+              "color": "d73a4a"
+            }
+          ],
+          "assignees": [
+            {
+              "login": "dev-one",
+              "id": 1001,
+              "type": "User"
+            }
+          ],
+          "milestone": {
+            "number": 3,
+            "title": "v1.0"
+          },
+          "created_at": "2026-11-02T09:15:00Z",
+          "updated_at": "2026-11-03T10:00:00Z",
+          "html_url": "https://github.com/my-org/my-app/issues/12",
+          "sub_issues_summary": {
+            "total": 4,
+            "completed": 1,
+            "percent_completed": 25
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/issues",
+      "query": {
+        "state": "closed",
+        "sort": "updated",
+        "page": "1",
+        "per_page": "100"
+      },
+      "headers": {
+        "etag": "W/\"closed-1\"",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4989",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "core"
+      },
+      "response": []
+    },
+    {
+      "method": "POST",
+      "path": "/graphql",
+      "operation": "StatusField",
+      "headers": {
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4900",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "graphql"
+      },
+      "response": {
+        "data": null,
+        "errors": [
+          {
+            "type": "INSUFFICIENT_SCOPES",
+            "message": "needs placeholder-secret-text"
+          }
+        ]
+      }
+    }
+  ],
+  "setState": [
+    {
+      "method": "PATCH",
+      "path": "/repos/my-org/my-app/issues/12",
+      "body": {
+        "state": "closed"
+      },
+      "response": {
+        "id": 3000000012,
+        "node_id": "I_placeholder12",
+        "number": 12,
+        "title": "Login fails after a password reset",
+        "body": null,
+        "state": "closed",
+        "user": {
+          "login": "dev-two",
+          "id": 1002,
+          "type": "User",
+          "html_url": "https://github.com/dev-two"
+        },
+        "labels": [
+          {
+            "id": 1,
+            "name": "bug",
+            "color": "d73a4a"
+          }
+        ],
+        "assignees": [
+          {
+            "login": "dev-one",
+            "id": 1001,
+            "type": "User"
+          }
+        ],
+        "milestone": {
+          "number": 3,
+          "title": "v1.0"
+        },
+        "created_at": "2026-11-02T09:15:00Z",
+        "updated_at": "2026-11-03T10:00:00Z",
+        "html_url": "https://github.com/my-org/my-app/issues/12",
+        "sub_issues_summary": {
+          "total": 4,
+          "completed": 1,
+          "percent_completed": 25
+        }
+      }
+    }
+  ],
+  "setStatus": [
+    {
+      "method": "POST",
+      "path": "/graphql",
+      "operation": "StatusField",
+      "headers": {
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4900",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "graphql"
+      },
+      "response": {
+        "data": {
+          "node": {
+            "id": "F_status",
+            "name": "Status",
+            "options": [
+              {
+                "id": "o1",
+                "name": "Todo"
+              },
+              {
+                "id": "o2",
+                "name": "In progress"
+              },
+              {
+                "id": "o3",
+                "name": "Done"
+              }
+            ]
+          }
+        }
+      },
+      "body": {
+        "variables": {
+          "field": "F_status"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/graphql",
+      "operation": "IssueItem",
+      "headers": {
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4900",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "graphql"
+      },
+      "response": {
+        "data": {
+          "repository": {
+            "issue": {
+              "id": "I_placeholder12",
+              "projectItems": {
+                "nodes": [
+                  {
+                    "id": "PI_other",
+                    "project": {
+                      "id": "P_two"
+                    },
+                    "fieldValueByName": {
+                      "name": "Elsewhere"
+                    }
+                  },
+                  {
+                    "id": "PI_12",
+                    "project": {
+                      "id": "P_one"
+                    },
+                    "fieldValueByName": {
+                      "name": "Todo"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "body": {
+        "variables": {
+          "number": 12,
+          "field": "Status"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/graphql",
+      "operation": "SetStatus",
+      "headers": {
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4900",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "graphql"
+      },
+      "response": {
+        "data": {
+          "updateProjectV2ItemFieldValue": {
+            "projectV2Item": {
+              "id": "PI_12"
+            }
+          }
+        }
+      },
+      "body": {
+        "variables": {
+          "project": "P_one",
+          "item": "PI_12",
+          "field": "F_status",
+          "option": "o3"
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/issues/12",
+      "headers": {
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4980",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "id": 3000000012,
+        "node_id": "I_placeholder12",
+        "number": 12,
+        "title": "Login fails after a password reset",
+        "body": null,
+        "state": "closed",
+        "user": {
+          "login": "dev-two",
+          "id": 1002,
+          "type": "User",
+          "html_url": "https://github.com/dev-two"
+        },
+        "labels": [
+          {
+            "id": 1,
+            "name": "bug",
+            "color": "d73a4a"
+          }
+        ],
+        "assignees": [
+          {
+            "login": "dev-one",
+            "id": 1001,
+            "type": "User"
+          }
+        ],
+        "milestone": {
+          "number": 3,
+          "title": "v1.0"
+        },
+        "created_at": "2026-11-02T09:15:00Z",
+        "updated_at": "2026-11-03T10:00:00Z",
+        "html_url": "https://github.com/my-org/my-app/issues/12",
+        "sub_issues_summary": {
+          "total": 4,
+          "completed": 1,
+          "percent_completed": 25
+        }
+      }
+    }
+  ],
+  "setStatusNew": [
+    {
+      "method": "POST",
+      "path": "/graphql",
+      "operation": "StatusField",
+      "headers": {
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4900",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "graphql"
+      },
+      "response": {
+        "data": {
+          "node": {
+            "id": "F_status",
+            "name": "Status",
+            "options": [
+              {
+                "id": "o1",
+                "name": "Todo"
+              },
+              {
+                "id": "o2",
+                "name": "In progress"
+              },
+              {
+                "id": "o3",
+                "name": "Done"
+              }
+            ]
+          }
+        }
+      },
+      "body": {
+        "variables": {
+          "field": "F_status"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/graphql",
+      "operation": "IssueItem",
+      "headers": {
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4900",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "graphql"
+      },
+      "response": {
+        "data": {
+          "repository": {
+            "issue": {
+              "id": "I_placeholder13",
+              "projectItems": {
+                "nodes": [
+                  {
+                    "id": "PI_other",
+                    "project": {
+                      "id": "P_two"
+                    },
+                    "fieldValueByName": {
+                      "name": "Elsewhere"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "body": {
+        "variables": {
+          "number": 13,
+          "field": "Status"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/graphql",
+      "operation": "AddItem",
+      "headers": {
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4900",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "graphql"
+      },
+      "response": {
+        "data": {
+          "addProjectV2ItemById": {
+            "item": {
+              "id": "PI_13"
+            }
+          }
+        }
+      },
+      "body": {
+        "variables": {
+          "project": "P_one",
+          "issue": "I_placeholder13"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/graphql",
+      "operation": "SetStatus",
+      "headers": {
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4900",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "graphql"
+      },
+      "response": {
+        "data": {
+          "updateProjectV2ItemFieldValue": {
+            "projectV2Item": {
+              "id": "PI_13"
+            }
+          }
+        }
+      },
+      "body": {
+        "variables": {
+          "project": "P_one",
+          "item": "PI_13",
+          "field": "F_status",
+          "option": "o2"
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/issues/13",
+      "headers": {
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4980",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "id": 3000000013,
+        "node_id": "I_placeholder13",
+        "number": 13,
+        "title": "Issue 13",
+        "body": null,
+        "state": "open",
+        "user": {
+          "login": "dev-two",
+          "id": 1002,
+          "type": "User",
+          "html_url": "https://github.com/dev-two"
+        },
+        "labels": [],
+        "assignees": [],
+        "milestone": null,
+        "created_at": "2026-11-02T09:15:00Z",
+        "updated_at": "2026-11-03T10:00:00Z",
+        "html_url": "https://github.com/my-org/my-app/issues/13",
+        "parent_issue_url": "https://api.github.com/repos/my-org/my-app/issues/12",
+        "sub_issues_summary": {
+          "total": 0,
+          "completed": 0,
+          "percent_completed": 0
+        }
+      }
+    }
+  ],
+  "get": [
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/issues/12",
+      "headers": {
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4980",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "id": 3000000012,
+        "node_id": "I_placeholder12",
+        "number": 12,
+        "title": "Login fails after a password reset",
+        "body": null,
+        "state": "open",
+        "user": {
+          "login": "dev-two",
+          "id": 1002,
+          "type": "User",
+          "html_url": "https://github.com/dev-two"
+        },
+        "labels": [
+          {
+            "id": 1,
+            "name": "bug",
+            "color": "d73a4a"
+          }
+        ],
+        "assignees": [
+          {
+            "login": "dev-one",
+            "id": 1001,
+            "type": "User"
+          }
+        ],
+        "milestone": {
+          "number": 3,
+          "title": "v1.0"
+        },
+        "created_at": "2026-11-02T09:15:00Z",
+        "updated_at": "2026-11-03T10:00:00Z",
+        "html_url": "https://github.com/my-org/my-app/issues/12",
+        "sub_issues_summary": {
+          "total": 4,
+          "completed": 1,
+          "percent_completed": 25
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/graphql",
+      "operation": "StatusField",
+      "headers": {
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4900",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "graphql"
+      },
+      "response": {
+        "data": {
+          "node": {
+            "id": "F_status",
+            "name": "Status",
+            "options": [
+              {
+                "id": "o1",
+                "name": "Todo"
+              },
+              {
+                "id": "o2",
+                "name": "In progress"
+              },
+              {
+                "id": "o3",
+                "name": "Done"
+              }
+            ]
+          }
+        }
+      },
+      "body": {
+        "variables": {
+          "field": "F_status"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/graphql",
+      "operation": "IssueItem",
+      "headers": {
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4900",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "graphql"
+      },
+      "response": {
+        "data": {
+          "repository": {
+            "issue": {
+              "id": "I_placeholder12",
+              "projectItems": {
+                "nodes": [
+                  {
+                    "id": "PI_12",
+                    "project": {
+                      "id": "P_one"
+                    },
+                    "fieldValueByName": {
+                      "name": "Todo"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "body": {
+        "variables": {
+          "number": 12,
+          "field": "Status"
+        }
+      }
+    }
+  ],
+  "write": [
+    {
+      "method": "POST",
+      "path": "/repos/my-org/my-app/issues",
+      "body": {
+        "title": "New one",
+        "body": "Text"
+      },
+      "status": 201,
+      "response": {
+        "id": 3000000020,
+        "node_id": "I_placeholder20",
+        "number": 20,
+        "title": "New one",
+        "body": "Text",
+        "state": "open",
+        "user": {
+          "login": "dev-two",
+          "id": 1002,
+          "type": "User",
+          "html_url": "https://github.com/dev-two"
+        },
+        "labels": [],
+        "assignees": [],
+        "milestone": null,
+        "created_at": "2026-11-02T09:15:00Z",
+        "updated_at": "2026-11-03T10:00:00Z",
+        "html_url": "https://github.com/my-org/my-app/issues/20"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/repos/my-org/my-app/issues/20/comments",
+      "body": {
+        "body": "Hello"
+      },
+      "status": 201,
+      "response": {
+        "id": 501,
+        "user": {
+          "login": "dev-one",
+          "type": "User"
+        },
+        "body": "Hello",
+        "created_at": "2026-11-03T12:00:00Z",
+        "html_url": "https://github.com/my-org/my-app/issues/20#issuecomment-501"
+      }
+    }
+  ],
+  "subIssues": [
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/issues/12/sub_issues",
+      "query": {
+        "per_page": "100"
+      },
+      "response": [
+        {
+          "id": 3000000013,
+          "node_id": "I_placeholder13",
+          "number": 13,
+          "title": "Issue 13",
+          "body": null,
+          "state": "open",
+          "user": {
+            "login": "dev-two",
+            "id": 1002,
+            "type": "User",
+            "html_url": "https://github.com/dev-two"
+          },
+          "labels": [],
+          "assignees": [],
+          "milestone": null,
+          "created_at": "2026-11-02T09:15:00Z",
+          "updated_at": "2026-11-03T10:00:00Z",
+          "html_url": "https://github.com/my-org/my-app/issues/13",
+          "parent_issue_url": "https://api.github.com/repos/my-org/my-app/issues/12",
+          "sub_issues_summary": {
+            "total": 0,
+            "completed": 0,
+            "percent_completed": 0
+          }
+        },
+        {
+          "id": 3000000003,
+          "node_id": "I_placeholder3",
+          "number": 3,
+          "title": "Issue 3",
+          "body": null,
+          "state": "open",
+          "user": {
+            "login": "dev-two",
+            "id": 1002,
+            "type": "User",
+            "html_url": "https://github.com/dev-two"
+          },
+          "labels": [],
+          "assignees": [],
+          "milestone": null,
+          "created_at": "2026-11-02T09:15:00Z",
+          "updated_at": "2026-11-03T10:00:00Z",
+          "html_url": "https://github.com/my-org/other-app/issues/3"
+        }
+      ]
+    }
+  ],
+  "projectFields": [
+    {
+      "method": "POST",
+      "path": "/graphql",
+      "operation": "ProjectFields",
+      "headers": {
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4900",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "graphql"
+      },
+      "response": {
+        "data": {
+          "repository": {
+            "projectsV2": {
+              "nodes": [
+                {
+                  "id": "P_one",
+                  "title": "Roadmap",
+                  "fields": {
+                    "nodes": [
+                      {},
+                      {
+                        "id": "F_status",
+                        "name": "Status",
+                        "options": [
+                          {
+                            "id": "o1",
+                            "name": "Todo"
+                          },
+                          {
+                            "id": "o3",
+                            "name": "Done"
+                          }
+                        ]
+                      },
+                      {
+                        "id": "F_area",
+                        "name": "Area",
+                        "options": []
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "rateLimited": [
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/issues",
+      "query": {
+        "state": "open",
+        "sort": "created",
+        "page": "1",
+        "per_page": "100"
+      },
+      "headers": {
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "0",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "message": "API rate limit exceeded for user placeholder-secret-text"
+      },
+      "status": 403
+    }
+  ],
+  "secondaryLimit": [
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/issues",
+      "query": {
+        "state": "open",
+        "sort": "created",
+        "page": "1",
+        "per_page": "100"
+      },
+      "headers": {
+        "retry-after": "30"
+      },
+      "response": {
+        "message": "You have exceeded a secondary rate limit"
+      },
+      "status": 403
+    }
+  ],
+  "graphqlLimited": [
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/issues",
+      "query": {
+        "state": "open",
+        "sort": "created",
+        "page": "1",
+        "per_page": "100"
+      },
+      "headers": {
+        "etag": "W/\"open-1\"",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4990",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "core"
+      },
+      "response": [
+        {
+          "id": 3000000012,
+          "node_id": "I_placeholder12",
+          "number": 12,
+          "title": "Login fails after a password reset",
+          "body": null,
+          "state": "open",
+          "user": {
+            "login": "dev-two",
+            "id": 1002,
+            "type": "User",
+            "html_url": "https://github.com/dev-two"
+          },
+          "labels": [
+            {
+              "id": 1,
+              "name": "bug",
+              "color": "d73a4a"
+            }
+          ],
+          "assignees": [
+            {
+              "login": "dev-one",
+              "id": 1001,
+              "type": "User"
+            }
+          ],
+          "milestone": {
+            "number": 3,
+            "title": "v1.0"
+          },
+          "created_at": "2026-11-02T09:15:00Z",
+          "updated_at": "2026-11-03T10:00:00Z",
+          "html_url": "https://github.com/my-org/my-app/issues/12",
+          "sub_issues_summary": {
+            "total": 4,
+            "completed": 1,
+            "percent_completed": 25
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/issues",
+      "query": {
+        "state": "closed",
+        "sort": "updated",
+        "page": "1",
+        "per_page": "100"
+      },
+      "headers": {
+        "etag": "W/\"closed-1\"",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4989",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "core"
+      },
+      "response": []
+    },
+    {
+      "method": "POST",
+      "path": "/graphql",
+      "operation": "StatusField",
+      "headers": {
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "0",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "graphql"
+      },
+      "response": {
+        "data": null,
+        "errors": [
+          {
+            "type": "RATE_LIMITED",
+            "message": "limit"
+          }
+        ]
+      }
+    }
+  ],
+  "unavailable": [
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/issues",
+      "query": {
+        "state": "open",
+        "sort": "created",
+        "page": "1",
+        "per_page": "100"
+      },
+      "headers": {
+        "etag": "W/\"open-1\"",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4990",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "message": "placeholder-secret-text"
+      },
+      "status": 503
+    }
+  ],
+  "signedOut": [
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/issues",
+      "query": {
+        "state": "open",
+        "sort": "created",
+        "page": "1",
+        "per_page": "100"
+      },
+      "headers": {
+        "etag": "W/\"open-1\"",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4990",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "message": "Bad credentials"
+      },
+      "status": 401
+    }
+  ],
+  "missing": [
+    {
+      "method": "GET",
+      "path": "/repos/my-org/my-app/issues/99",
+      "status": 404,
+      "response": {
+        "message": "Not Found"
+      }
+    }
+  ],
+  "me": [
+    {
+      "method": "GET",
+      "path": "/user",
+      "headers": {
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4970",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "login": "dev-one",
+        "id": 1001,
+        "node_id": "U_placeholder1001",
+        "type": "User",
+        "html_url": "https://github.com/dev-one",
+        "name": null
+      }
+    }
+  ],
+  "meUnavailable": [
+    {
+      "method": "GET",
+      "path": "/user",
+      "status": 503,
+      "response": {
+        "message": "Service Unavailable"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/user",
+      "headers": {
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4970",
+        "x-ratelimit-reset": "1793610000",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "login": "dev-one",
+        "id": 1001,
+        "node_id": "U_placeholder1001",
+        "type": "User",
+        "html_url": "https://github.com/dev-one",
+        "name": null
+      }
+    }
+  ]
+}

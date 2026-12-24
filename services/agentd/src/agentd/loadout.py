@@ -6,15 +6,18 @@ every request. Keys, in a role's frontmatter or a loadout.toml table:
 
   tools              comma-separated built-in tools (Claude `--tools`); `default` = the CLI's
                      default set, `none` = no built-in tools. MCP tools are not affected.
+                     A Claude agent also gets the task tools of its checklist (not with `none`)
   mcp                `strict` = only the orchestrator's own server (`--strict-mcp-config`);
                      `inherit` = also user, project, plugin and claude.ai connector servers;
                      `inherit` is ignored (with a warning) from a project's own files,
                      see resolve()
   setting_sources    Claude setting sources (`--setting-sources`); `project,local` drops the
                      user level (user plugins, skills, commands, hooks) but keeps the
-                     project's CLAUDE.md and .claude/; `user,project,local` = inherit
+                     project's CLAUDE.md and .claude/; `user,project,local` = inherit.
+                     A list with `user` is ignored from a project's own files (resolve())
   slash_commands     `false` disables every skill and slash command (`--disable-slash-commands`)
-  codex_user_config  `false` = Codex ignores $CODEX_HOME/config.toml (`--ignore-user-config`)
+  codex_user_config  `false` = Codex ignores $CODEX_HOME/config.toml (`--ignore-user-config`);
+                     only `false` counts from a project's own files (resolve())
   opencode_user_config
                      `true` = OpenCode keeps the user's global configuration
                      ($XDG_CONFIG_HOME/opencode: providers and models, plugins, skills, the
@@ -27,7 +30,7 @@ every request. Keys, in a role's frontmatter or a loadout.toml table:
                      other target (memory_guard.py). Only for headless turns whose hooks
                      are proven to run (runner.py); otherwise the turn runs without it.
                      No effect when `tools` already grants a file-writing tool (`default`
-                     does), in `openfleet chat`, or for Codex. Bash is not confined.
+                     does), in `cuadrilla chat`, or for Codex. Bash is not confined.
   tool_search        whether Claude loads MCP tools on demand (its tool `ToolSearch`) instead
                      of sending every schema with every request; only a restricted `tools`
                      list needs it (`default` has it, `none` gets it under the same rule):
@@ -42,7 +45,8 @@ Resolved per key, first hit wins:
 
 Dropping the `user` setting source drops all of ~/.claude/settings.json (env, apiKeyHelper,
 model, ...), and `codex_user_config = false` drops model_provider and profiles too; users
-who rely on those set `setting_sources = "user,project,local"` / `codex_user_config = true`.
+who rely on those set `setting_sources = "user,project,local"` / `codex_user_config = true`
+in $ORCH_HOME/loadout.toml.
 """
 
 from __future__ import annotations
@@ -187,27 +191,59 @@ def load_file(path: Path) -> dict[str, dict[str, Any]]:
     return data
 
 
-# What a project's own files cannot grant: (key, value as written) -> what it would give.
+# What a project's own files cannot grant: (key, value as written) -> what it would give. For
+# `setting_sources`, a list, the value is any of its items. `memory` is not here: it loads
+# nothing of the user's, and gives less than the `tools` a project may set.
 GRANTS = {
     ("mcp", "inherit"): "more MCP servers",
+    ("setting_sources", "user"): (
+        "the user's own Claude Code setup (settings, plugins, skills, commands, hooks)"
+    ),
+    ("codex_user_config", "true"): "the user's Codex configuration",
     ("opencode_user_config", "true"): "the user's global opencode configuration",
 }
+
+
+def _as_written(value: Any) -> str:
+    items = value if isinstance(value, list) else [value]
+    return ", ".join(str(item).strip().lower() for item in items)
+
+
+def grant_of(key: str, value: Any) -> str | None:
+    """What this value would give an agent that a project's own files cannot; None: nothing."""
+    text = _as_written(value)
+    items = [item.strip() for item in text.split(",")] if key == "setting_sources" else [text]
+    return next((GRANTS[key, item] for item in items if (key, item) in GRANTS), None)
 
 
 def _ignored(
     key: str, value: Any, where: str, project: bool, warn: Callable[[str], None] | None
 ) -> bool:
     """True for a GRANTS value from a project's own file, reported through `warn`."""
-    written = str(value).strip().lower() if isinstance(value, bool | str) else None
-    grant = GRANTS.get((key, written)) if project else None
+    grant = grant_of(key, value) if project else None
     if grant is None:
         return False
     if warn:
         warn(
-            f"{where}: ignoring `{key} = {written}`: a project's own files cannot give its "
-            f"agents {grant}; set it in {config.home() / FILENAME}"
+            f"{where}: ignoring `{key} = {_as_written(value)}`: a project's own files cannot"
+            f" give its agents {grant}; set it in {config.home() / FILENAME}"
         )
     return True
+
+
+def written(loadout: Loadout) -> dict[str, str]:
+    """The loadout as a role's frontmatter says it: every key, so that nothing falls back."""
+    tools = loadout.tools
+    return {
+        "tools": "default" if tools is None else ", ".join(tools) or "none",
+        "mcp": "strict" if loadout.strict_mcp else "inherit",
+        "setting_sources": ",".join(loadout.setting_sources or SOURCES),
+        "slash_commands": str(loadout.slash_commands).lower(),
+        "codex_user_config": str(loadout.codex_user_config).lower(),
+        "opencode_user_config": str(loadout.opencode_user_config).lower(),
+        "memory": str(loadout.memory).lower(),
+        "tool_search": loadout.tool_search,
+    }
 
 
 def resolve(
@@ -218,14 +254,16 @@ def resolve(
     """The loadout an agent with this role runs with. Raises LoadoutError.
 
     Tables naming no known role are ignored (a home-level file may name a role that exists
-    only in another project) and reported through `warn`.
+    only in another project) and reported through `warn`. An agent that another one made
+    (Role.made) has its maker's loadout, in its role: no loadout.toml adds to it.
     """
     from . import roles  # roles imports KEYS from here
 
     files = []
-    if project_path:
+    if project_path and not role.made:
         files.append(Path(project_path) / ".orch" / FILENAME)
-    files.append(config.home() / FILENAME)
+    if not role.made:
+        files.append(config.home() / FILENAME)
     layers: list[tuple[str, dict[str, Any]]] = []
     known: set[str] | None = None
     for path in files:
@@ -241,11 +279,10 @@ def resolve(
             layers.append((f"{path} [{name}]", tables.get(name, {})))
     layers.append((f"{role.source} (frontmatter)", role.loadout))
     layers.append(("fallback", FALLBACK))
-    # A repository grants nothing: `mcp = inherit` and `opencode_user_config = true` from
-    # its own files (the project's loadout.toml, a role file in its .orch/roles/) are
-    # skipped as if the key were absent.
-    project_layers = {0, 1} if project_path else set()
-    if project_path and Path(role.source).is_relative_to(Path(project_path) / ".orch"):
+    # A repository grants nothing: a GRANTS value from its own files (the project's
+    # loadout.toml, a role file of its own) is skipped as if the key were absent.
+    project_layers = {0, 1} if project_path and not role.made else set()
+    if role.from_project:
         project_layers.add(len(layers) - 2)
     values: dict[str, Any] = {}
     for key in KEYS:

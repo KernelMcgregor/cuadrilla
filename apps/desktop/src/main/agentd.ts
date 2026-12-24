@@ -10,30 +10,59 @@ export interface AgentdDeps {
 
 export type Method = "GET" | "POST";
 
+/** What agentd pushes of a chat (web/live.py): `record`, `{entries, more}` when the stream
+ *  opens and then `{entries}`, the new and changed ones; and `checklists`, `{checklists}`. */
+export interface ChatPush {
+  event: "record" | "checklists";
+  data: Record<string, unknown>;
+}
+
 // An agent id is `<slug>-<4 hex>` (agentd's `create_agent`); anything else is refused here.
 const AGENT = "[A-Za-z0-9][A-Za-z0-9._-]*";
 // A query string as URLSearchParams writes it.
 const QUERY = "(\\?[A-Za-z0-9=&%+._~-]*)?";
+// A project's name as encodeURIComponent writes it.
+const PROJECT = "[A-Za-z0-9%._~!*'()-]+";
 const ROUTES: [Method, RegExp][] = [
   ["GET", /^\/api\/state$/],
   ["GET", /^\/api\/ledger$/],
   ["POST", /^\/api\/ledger\/limit$/],
+  ["GET", /^\/api\/overnight$/],
+  ["POST", /^\/api\/overnight(\/seen)?$/],
+  ["GET", /^\/api\/cost\?by=model(&since=\d{4}-\d{2}-\d{2})?$/],
   ["GET", new RegExp(`^/api/memory${QUERY}$`)],
   ["POST", /^\/api\/memory\/(edit|validate|delete)$/],
   ["GET", new RegExp(`^/api/skills${QUERY}$`)],
   ["GET", new RegExp(`^/api/workflows${QUERY}$`)],
   ["GET", /^\/api\/workflows\/schema$/],
-  ["POST", /^\/api\/workflows\/(check|save)$/],
+  ["POST", /^\/api\/workflows\/(check|save|convert|copy)$/],
   ["POST", /^\/api\/decisions\/\d+\/(answer|plan)$/],
   ["GET", /^\/api\/decisions\/\d+\/plan$/],
   ["POST", /^\/api\/agents$/],
   [
     "POST",
-    new RegExp(`^/api/agents/${AGENT}/(stop|compact|archive|model|messages|inbox|cleanup)$`),
+    new RegExp(`^/api/agents/${AGENT}/(stop|compact|archive|model|messages|inbox|cleanup|restore)$`),
   ],
   ["GET", new RegExp(`^/api/agents/${AGENT}/events(\\?after=\\d+)?$`)],
   ["GET", new RegExp(`^/api/agents/${AGENT}/code/(changes|tree)$`)],
   ["GET", new RegExp(`^/api/agents/${AGENT}/code/patch\\?path=[A-Za-z0-9%+._~-]+$`)],
+  ["GET", new RegExp(`^/api/teams/${AGENT}/messages$`)],
+  ["GET", new RegExp(`^/api/projects/${PROJECT}/chats(\\?(archived|snoozed)=1)?$`)],
+  // The search's text as encodeURIComponent writes it.
+  ["GET", new RegExp(`^/api/projects/${PROJECT}/chats/search\\?q=[A-Za-z0-9%._~!*'()-]+$`)],
+  ["POST", new RegExp(`^/api/projects/${PROJECT}/chats$`)],
+  ["POST", new RegExp(`^/api/projects/${PROJECT}/(provider|init-git)$`)],
+  ["POST", /^\/api\/settings$/],
+  ["GET", new RegExp(`^/api/projects/${PROJECT}/chats/${AGENT}/record(\\?before=\\d+)?$`)],
+  ["GET", new RegExp(`^/api/projects/${PROJECT}/chats/${AGENT}/(checklists|steps)$`)],
+  // A workflow's name is agentd's workflows.NAME.
+  ["GET", new RegExp(`^/api/projects/${PROJECT}/workflows/[a-z0-9][a-z0-9-]*/runs$`)],
+  [
+    "POST",
+    new RegExp(
+      `^/api/projects/${PROJECT}/chats/${AGENT}/(rename|done|working|snooze|archive|delete|undo|apply)$`,
+    ),
+  ],
 ];
 
 function agentPath(agentId: string, action: string): string {
@@ -45,6 +74,13 @@ function agentPath(agentId: string, action: string): string {
 export function allowed(method: string, path: string): boolean {
   if (path.includes("..")) return false;
   return ROUTES.some(([m, pattern]) => m === method && pattern.test(path));
+}
+
+/** A route whose body names what it changes: the settings only of a folder, never yours. */
+export function allowedBody(method: string, path: string, body: unknown): boolean {
+  if (method !== "POST" || path !== "/api/settings") return true;
+  const project = (body as { project?: unknown } | null)?.project;
+  return typeof project === "string" && project !== "";
 }
 
 export interface SseFrame {
@@ -99,7 +135,9 @@ export class AgentdClient {
 
   /** One call of an allowed route: agentd's JSON reply, or a thrown error with its message. */
   async call(method: Method, path: string, body?: unknown): Promise<unknown> {
-    if (!allowed(method, path)) throw new Error(`not allowed: ${method} ${path}`);
+    if (!allowed(method, path) || !allowedBody(method, path, body)) {
+      throw new Error(`not allowed: ${method} ${path}`);
+    }
     return this.request(method, path, body);
   }
 
@@ -117,6 +155,25 @@ export class AgentdClient {
     }
     if (typeof reply?.cwd !== "string") throw new Error("agentd gave no directory");
     return { argv, cwd: reply.cwd };
+  }
+
+  /** Register a repository as a project, under its directory's name when none is given. The
+   *  main process only, never a renderer's call: the folder comes from the picker (folders.ts). */
+  async addProject(path: string, name?: string): Promise<void> {
+    await this.request("POST", "/api/projects", name === undefined ? { path } : { path, name });
+  }
+
+  /** The variables of the agent's chat (its ports: PORT, ORCH_PORTS, ORCH_CHAT) for a terminal
+   *  of it. The main process only, as it gives the chat its ports. */
+  async environment(agentId: string): Promise<Record<string, string>> {
+    const reply = (await this.request("POST", agentPath(agentId, "environment"))) as {
+      env?: unknown;
+    } | null;
+    const env: Record<string, string> = {};
+    for (const [name, value] of Object.entries(reply?.env ?? {})) {
+      if (typeof value === "string") env[name] = value;
+    }
+    return env;
   }
 
   async handBack(agentId: string): Promise<void> {
@@ -195,6 +252,26 @@ export class AgentdClient {
         const last = body.events.at(-1) as { id?: unknown } | undefined;
         if (typeof last?.id === "number") cursor = last.id;
         onEvents(body.events);
+      },
+    );
+  }
+
+  /** Read one chat's record and checklists until stopped. A dropped stream reconnects as
+   *  `live` does; agentd then sends the latest page of the record again, so nothing that
+   *  changed meanwhile is missed. */
+  chat(chatId: string, onPush: (push: ChatPush) => void): () => void {
+    if (!new RegExp(`^${AGENT}$`).test(chatId)) throw new Error(`not a chat id: ${chatId}`);
+    return this.stream(
+      () => ({ path: `/api/live?chat=${chatId}`, headers: {} }),
+      ({ event, data }) => {
+        if (event !== "record" && event !== "checklists") return;
+        let body: Record<string, unknown> | null;
+        try {
+          body = JSON.parse(data);
+        } catch {
+          return;
+        }
+        if (body?.chat_id === chatId) onPush({ event, data: body });
       },
     );
   }

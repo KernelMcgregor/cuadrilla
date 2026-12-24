@@ -2,6 +2,8 @@
 // (`state()` in services/agentd/src/agentd/web/app.py, an agent's fields from `view()` in
 // core/views.py).
 
+import { asOvernight, type OvernightView } from "../overnight/overnight";
+
 export type AgentStatus = "running" | "waiting" | "new" | "done" | "failed" | "stopped" | "skipped";
 
 export interface ContextView {
@@ -43,6 +45,10 @@ export interface ProjectView {
   name: string;
   path: string;
   base_branch: string;
+  /** False: the folder has no Git. */
+  git?: boolean;
+  /** The program its chats run on unless they name one; older agentd: none. */
+  default_provider?: string;
   agents: AgentView[];
 }
 
@@ -74,8 +80,35 @@ export interface DecisionView {
 
 export interface ProviderView {
   name: string;
-  models: { value: string; label: string }[];
+  /** Its name as people know it ("Claude Code"); older agentd: none. */
+  label?: string;
+  models: { value: string; label: string; vendor?: string }[];
   efforts: string[];
+  /** Installed and signed in, or not checked yet: a chat can run on it. Older agentd: none. */
+  usable?: boolean;
+}
+
+/** The stored model and effort settings: yours, and each folder's (`settings.py`). */
+export interface SettingsView {
+  global?: Record<string, unknown>;
+  projects?: Record<string, Record<string, unknown>>;
+}
+
+/** A server that runs for a chat, on one of its ports (`running_servers` in
+ *  services/agentd/src/agentd/core/ports.py). */
+export interface ServerView {
+  /** The chat's id: its lead's. */
+  chat: string;
+  project: string | null;
+  port: number;
+  /** `http://localhost:<port>`. */
+  url: string;
+  /** The program's. */
+  name: string | null;
+  pid: number | null;
+  /** An agent's id, `user`, or null when it could not be told. */
+  started_by: string | null;
+  since: string | null;
 }
 
 export interface LiveState {
@@ -83,6 +116,11 @@ export interface LiveState {
   archived: string[];
   decisions: DecisionView[];
   providers: ProviderView[];
+  settings?: SettingsView;
+  /** Older agentd: none. */
+  servers: ServerView[];
+  /** Overnight mode (overnight/overnight.ts); older agentd: none. */
+  overnight?: OvernightView;
 }
 
 const list = <T,>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : []);
@@ -92,10 +130,17 @@ export function asLiveState(raw: unknown): LiveState | null {
   if (typeof raw !== "object" || raw === null) return null;
   const body = raw as Record<string, unknown>;
   if (!Array.isArray(body.projects)) return null;
+  const overnight = asOvernight(body.overnight);
   return {
     projects: body.projects as ProjectView[],
     archived: list<string>(body.archived),
     decisions: list<DecisionView>(body.decisions),
     providers: list<ProviderView>(body.providers),
+    ...(typeof body.settings === "object" &&
+      body.settings !== null && { settings: body.settings as SettingsView }),
+    servers: list<ServerView>(body.servers).filter(
+      (each) => typeof each?.chat === "string" && typeof each.port === "number",
+    ),
+    ...(overnight !== null && { overnight }),
   };
 }

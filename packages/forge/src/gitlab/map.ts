@@ -181,6 +181,15 @@ export function thread(raw: RawDiscussion, mrUrl: string, latestHeadSha: string,
   };
 }
 
+/** A note outside the threads, as a comment on the merge request; null for an event's. */
+export function plainNote(raw: RawDiscussion, mrUrl: string, isBot: BotCheck): ReviewThread | null {
+  const comments = raw.notes.filter((n) => !n.system).map((n) => note(n, mrUrl, isBot));
+  if (comments.length === 0 || isThread(raw)) {
+    return null;
+  }
+  return { id: `note:${raw.id}`, resolved: false, current: true, plain: true, comments };
+}
+
 /** Only discussions that can be resolved are review threads; plain comments are not. */
 export function isThread(raw: RawDiscussion): boolean {
   const first = raw.notes.find((n) => !n.system);

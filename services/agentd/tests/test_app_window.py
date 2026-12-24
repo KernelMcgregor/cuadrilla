@@ -1,4 +1,4 @@
-"""`openfleet app` and the server it shares with `openfleet web`. Everything that would show something is
+"""`cuadrilla app` and the server it shares with `cuadrilla web`. Everything that would show something is
 faked: a fake `webview` module, a fake Chromium-family browser, a fake `webbrowser.open`. No
 test uses port 8787 or opens a real window or browser."""
 
@@ -35,13 +35,13 @@ from agentd.web.app import app as web_app
 PACKAGE = Path(cli.__file__).parent
 NATIVE_MISSING = (
     "no native window: pywebview is not installed (install the extra agentd[app],"
-    " then run `openfleet app install`; see docs/desktop.md); trying a Chromium-family browser in"
+    " then run `cuadrilla app install`; see docs/desktop.md); trying a Chromium-family browser in"
     " app mode"
 )
-DOCK_HINT = "the Dock shows this window as Python: `openfleet app install` gives it openfleet's name and icon"
+DOCK_HINT = "the Dock shows this window as Python: `cuadrilla app install` gives it cuadrilla's name and icon"
 NO_CHROMIUM = "no Chromium-family browser found (Chrome, Chromium, Edge or Brave); "
 NO_LAUNCHER = (
-    "notifications from openfleet: not available (no launcher: run `openfleet app install`); notices"
+    "notifications from cuadrilla: not available (no launcher: run `cuadrilla app install`); notices"
     " are shown in this window\n"
 )
 
@@ -141,7 +141,7 @@ def test_server_that_cannot_listen_exits_as_uvicorn_did_and_keeps_the_record():
     assert serve.record_path().read_text() == '{"port": 1}'
 
 
-# -- openfleet web ------------------------------------------------------------------------------
+# -- cuadrilla web ------------------------------------------------------------------------------
 
 
 def test_orch_web_goes_through_serve(monkeypatch: pytest.MonkeyPatch):
@@ -203,7 +203,7 @@ def test_a_server_that_never_records_itself_fails_the_wait_instead_of_hanging():
 
 @pytest.mark.parametrize(
     ("sig", "code"), [(signal.SIGINT, 0), (signal.SIGTERM, -signal.SIGTERM)]
-)  # uvicorn raises SIGTERM again once it has shut down, as `openfleet service` stops it
+)  # uvicorn raises SIGTERM again once it has shut down, as `cuadrilla service` stops it
 def test_orch_web_process_records_and_forgets_itself(sig, code):
     port = free_port()
     proc = subprocess.Popen(
@@ -405,6 +405,12 @@ class FakeWindow:
         return self.location
 
 
+# How long a window that only its test closes stays open at most: when the thread that was to
+# close it failed, the test fails on what is missing instead of hanging (#509). Longer than
+# that thread's own waits (`until_true`) together.
+OPEN_AT_MOST = 90.0
+
+
 class FakeWebview(types.ModuleType):
     """pywebview: `start` asks the page's server for /api/ping while the window is open, then
     returns when the window is destroyed (by `func`) or, without `close_after`, at once (the
@@ -417,7 +423,7 @@ class FakeWebview(types.ModuleType):
         self.options: dict = {}
         self.ping: dict | None = None
         self.main_thread = False
-        self.open_for: float | None = 0.5  # seconds until the user closes it; None: never
+        self.open_for: float | None = 0.5  # seconds until the user closes it; None: the test does
         self.on_start = lambda: None  # what happens once the window is up
         self.renderer = "cocoa"  # what the `initialized` event gets: the backend's renderer
 
@@ -436,7 +442,7 @@ class FakeWebview(types.ModuleType):
         if func:
             threading.Thread(target=func, daemon=True).start()
         self.on_start()
-        win.destroyed.wait(self.open_for)
+        win.destroyed.wait(OPEN_AT_MOST if self.open_for is None else self.open_for)
         win.events.closed.fire()
 
 
@@ -448,7 +454,7 @@ def webview(monkeypatch: pytest.MonkeyPatch) -> FakeWebview:
 
 
 # A Chromium-family browser. FAKE_CHROMIUM_MODE: "window" (the default) shows the page until
-# FAKE_CHROMIUM_OPEN_FOR seconds after its DevTools endpoint first listed it (so openfleet app has
+# FAKE_CHROMIUM_OPEN_FOR seconds after its DevTools endpoint first listed it (so cuadrilla app has
 # seen it, however slow the machine) and stays without it, as macOS browsers do, until SIGTERM;
 # "quit" leaves as its window closes, as on Linux, before ever listing no page; "silent" has no
 # DevTools endpoint and stays; "exit<N>" leaves at once with code N. The endpoint (with
@@ -558,7 +564,7 @@ def launched(monkeypatch: pytest.MonkeyPatch) -> list[subprocess.Popen]:
 
 
 def opened_then_hangup(urls: list[str]):
-    """A default browser that notes the URL, then SIGHUP: it ends openfleet app once it serves."""
+    """A default browser that notes the URL, then SIGHUP: it ends cuadrilla app once it serves."""
 
     def opened(url: str) -> bool:
         urls.append(url)
@@ -671,7 +677,7 @@ def test_chromium_app_mode_ends_when_its_window_is_closed(chromium: Path):
         "--remote-debugging-port=0",
         "--no-first-run",
         "--no-default-browser-check",
-        "TERM",  # it stayed without its window, as on macOS: ended by openfleet app
+        "TERM",  # it stayed without its window, as on macOS: ended by cuadrilla app
     ]
     assert json.loads(Path(f"{chromium}.ping").read_text())["home"] == this_home()
     assert_own_server_gone(url)
@@ -720,7 +726,7 @@ def test_chromium_without_devtools_is_ended_after_the_given_time(
     result = run_app("--close-after", "1")
     assert result.exit_code == 0, result.output
     (browser,) = launched
-    # Ended by openfleet app: by its SIGTERM handler, or before the fake had one
+    # Ended by cuadrilla app: by its SIGTERM handler, or before the fake had one
     assert browser.returncode in (0, -signal.SIGTERM)
     assert_own_server_gone(result.stdout.removeprefix("web UI: ").strip())
 
@@ -1072,7 +1078,7 @@ def test_the_native_window_page_leaves_notifications_to_spartito():
         ("?app=7", False),  # Chromium in app mode
         ("?app=7&native=0", False),
         ("?app=7&native=true", False),
-        ("?native=1", False),  # no window of `openfleet app`
+        ("?native=1", False),  # no window of `cuadrilla app`
     ],
 )
 def test_the_page_tells_the_native_window_from_its_query(search, native):
@@ -1159,7 +1165,7 @@ def test_serving_only_gives_up_the_lock_for_a_second_app(monkeypatch: pytest.Mon
     assert result.exit_code == 128 + signal.SIGHUP, result.output
     ((free, found, url),) = seen
     assert free
-    assert found == url  # a second `openfleet app` reuses this server
+    assert found == url  # a second `cuadrilla app` reuses this server
     assert_own_server_gone(url)
 
 
@@ -1193,11 +1199,11 @@ def test_pywebview_is_imported_only_to_open_the_native_window():
     assert found == {"gui/window.py": ["native_window"]}
 
 
-# -- a second `openfleet app`, deep links ---------------------------------------------------------
+# -- a second `cuadrilla app`, deep links ---------------------------------------------------------
 
 
 def second_app(target: str = "") -> dict:
-    """What a second `openfleet app` does, from a thread: write the request and wait for the
+    """What a second `cuadrilla app` does, from a thread: write the request and wait for the
     window's answer."""
     number = Orchestrator.request_app_open(target)
     deadline = time.monotonic() + 10
@@ -1254,7 +1260,7 @@ def test_a_request_from_before_the_window_is_not_applied(webview: FakeWebview):
 
 
 def test_a_request_from_just_after_the_lock_is_answered(webview: FakeWebview, monkeypatch):
-    """A second `openfleet app` that finds the lock taken while the window is still starting:
+    """A second `cuadrilla app` that finds the lock taken while the window is still starting:
     its request comes after the window's baseline, so the window answers it."""
     numbers: list[int] = []
     monkeypatch.setattr(window, "cut_app_log", lambda: numbers.append(app_open.request()))
@@ -1315,7 +1321,7 @@ def test_targets_are_checked(webview: FakeWebview, args, error):
 
 
 def answering(raised: bool, detail: str = ""):
-    """The open window's `openfleet app`, from a thread: answers the next request. Its baseline
+    """The open window's `cuadrilla app`, from a thread: answers the next request. Its baseline
     is read here, before the thread starts: read in the thread, it could already be the id of
     the request it is to answer, which it would then never answer."""
     before = app_open.last_id()
@@ -1389,7 +1395,7 @@ def test_one_app_per_home(webview: FakeWebview, monkeypatch):
 
 
 def test_second_app_brings_chromium_app_mode_forward(chromium: Path, monkeypatch):
-    """The second `openfleet app` asks once the first one itself sees the browser's page (the
+    """The second `cuadrilla app` asks once the first one itself sees the browser's page (the
     browser may take long to start), and the window stays open until it is answered."""
     monkeypatch.setenv("FAKE_CHROMIUM_OPEN_FOR", "1e9")  # until <log>.close, below
     shown = window.open_pages
@@ -1536,7 +1542,7 @@ def test_no_relaunch_without_this_homes_launcher_and_pywebview(
 ):
     if why == "another home":
         item = launcher.launcher()
-        other = launcher.Launcher(**{**item.__dict__, "identifier": "local.openfleet-0badf00d.app"})
+        other = launcher.Launcher(**{**item.__dict__, "identifier": "local.cuadrilla-0badf00d.app"})
         launcher.install(other)
     elif why == "no pywebview":
         launcher.install(launcher.launcher())
@@ -1567,7 +1573,7 @@ def test_started_as_the_launchers_app(webview: FakeWebview, execed, monkeypatch)
 
 
 def test_a_request_during_the_relaunch_is_answered(webview: FakeWebview, execed, monkeypatch):
-    """A second `openfleet app` that writes its request while the first one relaunches itself
+    """A second `cuadrilla app` that writes its request while the first one relaunches itself
     (the lock given up, the new process not yet started) is answered by the relaunched one;
     a request from before the first one, of an earlier window, is not."""
     launcher.install(launcher.launcher())
@@ -1611,12 +1617,12 @@ def test_a_broken_handed_baseline_is_not_trusted(webview: FakeWebview, monkeypat
 
 def test_a_launcher_named_by_the_hidden_options(webview: FakeWebview, execed, tmp_path: Path):
     apps = tmp_path / "apps"
-    item = launcher.launcher("openfleet Test", apps)
+    item = launcher.launcher("cuadrilla Test", apps)
     launcher.install(item)
-    result = run_app("--name", "openfleet Test", "--dir", str(apps))
+    result = run_app("--name", "cuadrilla Test", "--dir", str(apps))
     assert result.exit_code == 0, result.output
     assert execed[0][2]["CFProcessPath"] == str(
-        apps / "openfleet Test.app/Contents/MacOS/openfleet Test"
+        apps / "cuadrilla Test.app/Contents/MacOS/cuadrilla Test"
     )
 
 
@@ -1670,12 +1676,12 @@ def test_a_stale_copy_is_not_run(webview: FakeWebview, execed, working_copy):
 
 
 NO_COPY = (
-    "notifications from openfleet: not available (started without the launcher's copy of"
-    " Python: run `openfleet app install` again); notices are shown in this window\n"
+    "notifications from cuadrilla: not available (started without the launcher's copy of"
+    " Python: run `cuadrilla app install` again); notices are shown in this window\n"
 )
 STALE = (
-    "the launcher's copy of Python is stale ({}): run `openfleet app install` again; until then"
-    " openfleet posts no notifications itself\n"
+    "the launcher's copy of Python is stale ({}): run `cuadrilla app install` again; until then"
+    " cuadrilla posts no notifications itself\n"
 )
 
 
@@ -1698,7 +1704,7 @@ def test_running_the_earlier_way_says_why(
     assert execed == [] and launcher.COPY_FAILED_VAR not in os.environ
     expected = {
         "stale": STALE.format(
-            f"Python changed since `openfleet app install` (it copied {platform.python_version()})"
+            f"Python changed since `cuadrilla app install` (it copied {platform.python_version()})"
         ),
         "does not start": STALE.format("it does not start"),
     }
@@ -1746,7 +1752,7 @@ def centre(monkeypatch: pytest.MonkeyPatch, webview: FakeWebview) -> dict:
 def test_the_window_as_the_bundle_sets_the_delegate_before_the_gui_loop(
     webview: FakeWebview, centre: dict, monkeypatch, tmp_path
 ):
-    bundle = tmp_path / "openfleet.app"
+    bundle = tmp_path / "cuadrilla.app"
     launcher.install(launcher.Launcher(**{**launcher.launcher().__dict__, "root": tmp_path}))
     monkeypatch.setenv(launcher.BUNDLE_VAR, str(bundle))
     result = run_app()
@@ -1925,7 +1931,7 @@ def test_a_notice_the_page_never_took_is_shown_by_osascript_once_the_window_clos
     until_true(lambda: calls(fake_osascript))
     time.sleep(0.2)
     assert [call[-1] for call in calls(fake_osascript)] == [
-        "Decision needed (p): which? — open openfleet to answer"
+        "Decision needed (p): which? — open cuadrilla to answer"
     ]
     assert "had not shown; handed over" in window.app_log().read_text()
 
@@ -2092,9 +2098,9 @@ def test_the_app_log_is_emptied_at_start_when_too_big(monkeypatch):
     [
         (True, True, True, True, None),
         (True, True, True, False, "UserNotifications is not installed (install the extra agentd[app])"),
-        (True, False, True, True, "started without the launcher's copy of Python: run `openfleet app install` again"),
+        (True, False, True, True, "started without the launcher's copy of Python: run `cuadrilla app install` again"),
         (False, False, True, True, "not started as the launcher's app"),
-        (False, False, False, True, "no launcher: run `openfleet app install`"),
+        (False, False, False, True, "no launcher: run `cuadrilla app install`"),
     ],
 )  # fmt: skip
 def test_why_a_window_cannot_post(monkeypatch, bundled, own, installed, available, why):

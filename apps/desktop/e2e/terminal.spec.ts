@@ -1,4 +1,4 @@
-// A shell in an agent's worktree, opened from the agent tree, whose output survives a reload of
+// A shell in an agent's worktree, opened from the agent's card, whose output survives a reload of
 // the window (the terminal lives in the main process); and a take-over of the agent's
 // conversation, during which its turns wait.
 
@@ -8,7 +8,7 @@ import { delimiter, join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { fakeClaude, freePort, launch, repo } from "./helpers";
+import { fakeClaude, freePort, launch, openFolder, outsideRow, repo } from "./helpers";
 
 test("opens a shell in the agent's worktree that survives a reload", async () => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "desktop-e2e-")));
@@ -28,7 +28,7 @@ test("opens a shell in the agent's worktree that survives a reload", async () =>
       timeout: 60_000,
     });
 
-    // Registering a repo and starting an agent are not this test's: the service's routes.
+    // Starting an agent is not this test's: the service's route.
     const base = `http://127.0.0.1:${port}`;
     const post = (route: string, body: unknown) =>
       fetch(`${base}${route}`, {
@@ -36,18 +36,16 @@ test("opens a shell in the agent's worktree that survives a reload", async () =>
         headers: { "Content-Type": "application/json", Origin: base },
         body: JSON.stringify(body),
       });
-    const added = await post("/api/projects", { path, name: "my-app", provider: "claude" });
-    expect(added.status, await added.clone().text()).toBe(200);
+    await openFolder(app, page, path);
     const spawned = await post("/api/agents", { project: "my-app", task: "hello", name: "builder" });
     expect(spawned.status, await spawned.clone().text()).toBe(200);
 
-    const tasks = page.getByRole("region", { name: "Tasks" });
-    const row = tasks.getByRole("listitem", { name: "builder" });
-    await row.getByRole("button", { name: "Actions for builder" }).click({ timeout: 15_000 });
+    await outsideRow(page, "builder").getByRole("button").click({ timeout: 15_000 });
+    await page.getByRole("button", { name: "Actions for builder" }).click({ timeout: 15_000 });
     await page.getByRole("menuitem", { name: "Open terminal" }).click();
 
     // Open terminal waits for the worktree, which the new agent may not have yet.
-    const terminals = page.getByRole("tablist", { name: "Terminals" });
+    const terminals = page.getByRole("tabpanel", { name: "Terminal" });
     await expect(terminals.getByRole("tab", { name: "builder" })).toBeVisible({ timeout: 15_000 });
     const view = page.getByTestId("terminal-view");
     await view.click();
@@ -59,7 +57,9 @@ test("opens a shell in the agent's worktree that survives a reload", async () =>
     await expect(page.getByTestId("service-state")).toHaveAttribute("data-state", "running", {
       timeout: 30_000,
     });
-    // The centre shows the Terminal tab again from the saved layout, with what it showed.
+    // The Terminal tab is in front again from the saved layout, with what it showed, once the
+    // agent's chat is open: its terminals are the chat's.
+    await outsideRow(page, "builder").getByRole("button").click({ timeout: 15_000 });
     await page.getByRole("tab", { name: "Terminal", exact: true }).click();
     await expect(page.getByTestId("terminal-view")).toContainText(`cwd=${worktree}`);
   } finally {
@@ -99,19 +99,18 @@ test("takes an agent over and hands it back, with no lost or duplicate turn", as
         headers: { "Content-Type": "application/json", Origin: base },
         body: JSON.stringify(body),
       });
-    expect((await post("/api/projects", { path, name: "my-app", provider: "claude" })).status).toBe(
-      200,
-    );
+    await openFolder(app, page, path);
     const spawned = await post("/api/agents", { project: "my-app", task: "hello", name: "builder" });
     const { agent_id: id } = (await spawned.json()) as { agent_id: string };
 
     // Its first turn gives it a session to continue.
-    const row = page.getByRole("region", { name: "Tasks" }).getByRole("listitem", { name: "builder" });
+    const row = outsideRow(page, "builder");
     await expect(row.getByTestId("status")).toHaveAttribute("data-status", "done", {
       timeout: 60_000,
     });
 
-    await row.getByRole("button", { name: "Actions for builder" }).click();
+    await row.getByRole("button").click();
+    await page.getByRole("button", { name: "Actions for builder" }).click({ timeout: 15_000 });
     await page.getByRole("menuitem", { name: "Take over" }).click();
     const tab = page.getByRole("tab", { name: "builder (take-over)" });
     await expect(tab).toBeVisible();

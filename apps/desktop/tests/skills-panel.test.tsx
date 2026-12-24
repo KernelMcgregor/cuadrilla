@@ -8,7 +8,8 @@ import type { ServiceStatus } from "../src/main/service";
 import { asSkillList, groupOf, type SkillRow } from "../src/renderer/skills/skills";
 import { SkillsPanel } from "../src/renderer/skills/SkillsPanel";
 import { fakeDictation } from "./fixtures/dictation";
-import { noGit } from "./fixtures/git";
+import { fakeFolder } from "./fixtures/folder";
+import { noGit, noIssues } from "./fixtures/git";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
 import { fakeTerminal } from "./fixtures/terminal";
@@ -82,12 +83,16 @@ beforeEach(() => {
   const state = live([agent("lead-1a2b")]);
   state.projects.push({ name: "api", path: "~/src/api", base_branch: "main", agents: [] });
   window.openfleet = {
+    folder: fakeFolder(),
     release: noRelease(),
     dictation: fakeDictation().api,
+    issues: noIssues(),
     service: { status: async () => RUNNING, onStatus: () => () => {} },
+    appearance: { load: async () => null, save: async () => {}, onChanged: () => () => {} },
     layout: { load: async () => null, save: async () => {} },
     agentd: {
       watchEvents: () => () => {},
+      watchChat: () => () => {},
       call: call as unknown as typeof window.openfleet.agentd.call,
       current: async () => state,
       onState: () => () => {},

@@ -3,7 +3,7 @@
 Every agent gets this server; one that is not a lead sees only the messaging tools
 (MESSAGING_TOOLS). An agent's own identity arrives in ORCH_AGENT_ID: agents it spawns become
 its children, and it is confined to its own project. The top-level orchestrator has no project (or no ORCH_AGENT_ID at all,
-for the interactive `openfleet chat` session) and may act everywhere.
+for the interactive `cuadrilla chat` session) and may act everywhere.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ import anyio
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 
-from . import board, capabilities, config, decisions, messages, providers, roles
+from . import board, capabilities, config, decisions, issues, messages, providers, roles
 from .core.access import Caller
 from .core.delivery import delivery_floor as _delivery_floor  # noqa: F401 (old import path)
 from .core.delivery import wait_for_agents as _wait  # noqa: F401 (old import path)
@@ -139,7 +139,8 @@ def list_projects() -> list[dict[str, Any]]:
 def add_project(
     path: str, name: str | None = None, default_provider: str | None = None
 ) -> dict[str, Any]:
-    """Register a git repository as a project. `path` may be any directory inside the repo.
+    """Register a git repository as a project. `path` may be any directory inside the repo,
+    or a folder without Git.
     `default_provider`: a provider available here; default: the first available.
     """
     orch = _orch()
@@ -240,6 +241,46 @@ def spawn_agent(
     )
     reply = _queued(orch, agent.id, run.id, notify, agent.provider_note)
     return {**reply, "skills": json.loads(agent.skills)} if agent.skills is not None else reply
+
+
+@server.tool()
+def make_agent(
+    instructions: str,
+    task: str,
+    name: str | None = None,
+    model: str | None = None,
+    effort: str | None = None,
+    after: list[str] | None = None,
+    owned_paths: str = "",
+    notify: str = "each",
+) -> dict[str, Any]:
+    """Start an agent you make yourself, on your own program and with no more access than you.
+
+    instructions: what the agent is and how it works, in place of a saved role. The user can
+      read them in the chat.
+    The rest as in spawn_agent, which starts the saved roles.
+    """
+    orch = _orch()
+    access = Caller.from_env(orch)
+    caller = access.agent()
+    if caller is None:
+        raise OrchestratorError("only the lead of a workflow's step makes agents of its own")
+    agent, run = orch.spawn(
+        access.project(None),
+        task,
+        name=name,
+        model=model,
+        effort=effort,
+        after=after,
+        role_schema=True,
+        parent_id=caller.id,
+        sender=caller.id,
+        notify=notify,
+        granter=caller,
+        owned_paths=_owned(owned_paths),
+        instructions=instructions,
+    )
+    return _queued(orch, agent.id, run.id, notify, agent.provider_note)
 
 
 def _names(text: str) -> list[str] | None:
@@ -538,6 +579,28 @@ def set_task_estimate(usd: float) -> dict[str, Any]:
     return orch.set_task_estimate(caller.id, usd)
 
 
+@server.tool(structured_output=False)
+def step_result(result: str) -> dict[str, Any]:
+    """Give the result of the workflow step you lead: one of those your brief lists. It is
+    read as data, never from your text; give it before you end the step's turn."""
+    orch = _orch()
+    caller = Caller.from_env(orch).agent()
+    if caller is None:
+        raise OrchestratorError("this session leads no step of a workflow")
+    return orch.give_step_result(caller.id, result)
+
+
+@server.tool(structured_output=False)
+def pick_workflow(workflow: str, why: str) -> dict[str, Any]:
+    """Pick the workflow your chat runs, when your brief says it is on Auto: one of the names
+    it lists, and why, in a sentence. Its first step starts once your turn ends."""
+    orch = _orch()
+    caller = Caller.from_env(orch).agent()
+    if caller is None:
+        raise OrchestratorError("this session leads no chat on Auto")
+    return orch.pick_workflow(caller.id, workflow, why)
+
+
 DECISION_NEXT = (
     "the owner's answer arrives as a user message; continue with whatever does not depend"
     " on it (withdraw_decision if it is no longer needed)"
@@ -618,7 +681,7 @@ def _short(text: str, limit: int) -> str:
 
 
 def _actor(access: Caller) -> board.Actor:
-    """The calling agent as the one who changes the board (no id: the `openfleet chat` session)."""
+    """The calling agent as the one who changes the board (no id: the `cuadrilla chat` session)."""
     return board.Actor(board.AGENT_KIND, access.id or None)
 
 
@@ -731,6 +794,23 @@ def delete_board_item(item_id: int) -> dict[str, Any]:
     access.project(orch.board_item(item_id).project)  # a lead stays within its project
     item = orch.delete_board_item(item_id)
     return {"deleted": item.id, "project": item.project, "title": _short(item.title, 100)}
+
+
+@server.tool(structured_output=False)
+def set_issue_status(status: str, issue: str = "") -> dict[str, Any]:
+    """Move an issue on the owner's board as your work moves. `issue`: 12, ENG-12 or T-12;
+    default: this chat's. An unknown status is refused with the list."""
+    orch = _orch()
+    caller = Caller.from_env(orch).id
+    if caller and orch.in_trial(caller):
+        raise OrchestratorError(
+            "this chat is a trial of its workflow, so no issue's status is changed; go on"
+            " without it"
+        )
+    return issues.set_status(issue or None, status)
+
+
+_lean("set_issue_status", "issue")
 
 
 # A tuple and no output schema: the shortest listing (every orchestrator turn pays for it).
@@ -864,8 +944,8 @@ def list_team() -> dict[str, Any]:
 
 @server.tool(structured_output=False)
 def memory_read(scope: str, topic: str = "") -> dict[str, Any]:
-    """The full entries of one memory topic, as your Memory section lists them: scope `user`,
-    `project` or `private`, topic the file name before `.md`. Without a topic: the topics."""
+    """Full entries of one memory topic, as your Memory section lists them: scope `user`, `project`,
+    `learned` or `private`, topic the file name before `.md`. No topic: the topics."""
     orch = _orch()
     return orch.memory_read(Caller.from_env(orch).sender(), scope, topic)
 
@@ -915,6 +995,8 @@ _without_titles("set_task_estimate")
 _lean("post_message", "blocking", "attachment", "contract")
 _lean("add_project", "default_provider")
 _lean("spawn_agent", "capabilities", "plan", "workflow")
+_without_titles("make_agent")
+_lean("make_agent", "name", "model", "effort", "after", "owned_paths", "notify")
 _without_titles("review_plan")
 _lean("review_plan", "comments")
 _lean("send_message", "capabilities")
@@ -932,21 +1014,50 @@ ORCHESTRATOR_TOOLS = (
 )
 
 
+STEP_TOOL = "step_result"  # only a step's lead, while its step declares results
+MAKE_TOOL = "make_agent"  # only a step's lead, while its step lets it make agents
+PICK_TOOL = "pick_workflow"  # only the lead of a chat on Auto, until it has picked
+# What the agent of a parallel step with `sub_agents` gets besides the messaging tools: what runs
+# its own agents. It asks its lead, as any other agent of a chat does, never the owner.
+STEP_TEAM_TOOLS = (
+    "list_roles",
+    "spawn_agent",
+    "send_message",
+    "withdraw_message",
+    "list_agents",
+    "get_agent",
+    "agent_log",
+    "stop_agent",
+)
+
+
 def removed_tools(caller: str | None) -> list[str]:
     """The tools a caller does not get: the orchestrator's tools for any agent but the
-    orchestrator, and every tool but the messaging ones for an agent that is not a lead
-    (or that cannot be found: fail closed)."""
+    orchestrator, step_result for any but the lead of a workflow step that declares results,
+    make_agent for any but the lead of one whose sub-agents may be its own, pick_workflow for
+    any but the lead of a chat on Auto that has yet to pick, and every tool but the messaging
+    ones (and that one) for an agent that is not a lead (or that cannot be found: fail closed),
+    but those that run agents (STEP_TEAM_TOOLS) for the agent of a parallel step that may start
+    them."""
     if not caller or caller == ORCHESTRATOR_ID:
-        return []
+        return [STEP_TOOL, MAKE_TOOL, PICK_TOOL]
     orch = _orch()
     try:
         lead = orch.gets_lead_tools(orch.agent(caller))
     except OrchestratorError:  # unknown agent
         lead = False
     if lead:
-        return list(ORCHESTRATOR_TOOLS)
+        return [
+            *ORCHESTRATOR_TOOLS,
+            *([] if orch.step_results(caller) else [STEP_TOOL]),
+            *([] if orch.makes_agents(caller) else [MAKE_TOOL]),
+            *([] if orch.picks_workflow(caller) else [PICK_TOOL]),
+        ]
     every = [tool.name for tool in server._tool_manager.list_tools()]
-    return [name for name in every if name not in MESSAGING_TOOLS]
+    kept = {*MESSAGING_TOOLS, *([STEP_TOOL] if orch.step_results(caller) else [])}
+    if orch.runs_step_team(caller):
+        kept |= {*STEP_TEAM_TOOLS, *([MAKE_TOOL] if orch.makes_agents(caller) else [])}
+    return [name for name in every if name not in kept]  # a parallel step's agent gives results
 
 
 # The instructions of a caller left with the messaging tools only (the default ones describe
@@ -958,7 +1069,12 @@ TEAM_INSTRUCTIONS = (
 
 
 def main() -> None:
-    removed = removed_tools(os.environ.get("ORCH_AGENT_ID"))
+    issues.take_token()  # before anything is started that would inherit it
+    caller = os.environ.get("ORCH_AGENT_ID")
+    removed = removed_tools(caller)
+    # A lead's, and only with the desktop app; the orchestrator is in no project of the app's.
+    if caller == ORCHESTRATOR_ID or not issues.reachable():
+        removed = [*removed, *({"set_issue_status"} - set(removed))]
     for name in removed:
         server.remove_tool(name)
     if "spawn_agent" in removed:

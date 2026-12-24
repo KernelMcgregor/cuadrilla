@@ -1,0 +1,36 @@
+name: loop-until-green
+description: >-
+  One step, run again in a fresh context until the project's checks pass: a Sonnet lead with an
+  Opus advisor has one worker fix what fails, and each new round starts from the output of the
+  checks that failed. After five rounds the chat asks you; once they pass, the pull request
+  opens. Needs the project's checks in .agents/config.yaml. Use it for a failing test suite, a
+  migration or an upgrade.
+roles:
+  lead:
+    model: sonnet
+    effort: high
+    advisor: opus
+  worker:
+    model: sonnet
+  test-runner:
+    model: haiku
+team:
+  max_subagents: 1
+  hard_slice_worker: false
+  worktrees: shared
+gates:
+  questions: wait
+finish:
+  commits: lead
+  curator: false
+steps:
+  - id: fix
+    agent:
+      role: lead
+      instructions: >-
+        Make the project's checks pass: run them, or read the output of the ones that failed
+        last round when your brief names it, and have one worker fix the cause, not the test.
+        Commit the fix.
+    loop: {until: checks_pass, max_rounds: 5}
+end:
+  action: pull_request

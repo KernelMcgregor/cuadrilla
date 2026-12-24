@@ -5,31 +5,53 @@ Most methods are functions of the core modules bound here (see core/__init__.py)
 from __future__ import annotations
 
 import contextlib
+import os
 from pathlib import Path
 from typing import Any
 
-from . import app_open, board, decisions, desktop, git, messages, plans, providers
+from . import (
+    app_open,
+    board,
+    decisions,
+    desktop,
+    devserver,
+    git,
+    messages,
+    overnight,
+    plans,
+    providers,
+    step_runs,
+    step_team,
+    task_workflow,
+    workflow_picks,
+)
 from . import workflows as workflow_files
 from .core import (
     access,
+    auto_pick,
     availability,
     boards,
     bus,
+    chats,
     compaction,
     costs,
     delivery,
     dispatch,
+    folders,
     grants,
     inbox,
     launcher,
     lifecycle,
     memories,
     reads,
+    run_view,
     skill_list,
+    steps,
     takeover,
     upgrade,
     views,
     workflow_editor,
+    workflow_share,
 )
 from .core import archive as archiving
 from .core import code_view as code_views
@@ -37,6 +59,8 @@ from .core import devservers as dev_server_ops
 from .core import ledger as ledgers
 from .core import mcp as mcp_entries
 from .core import notices as notice_reads
+from .core import overnight as overnight_ops
+from .core import ports as port_ops
 from .core import setup as agent_setup
 from .core import state as state_backups
 from .core.dispatch import ORCHESTRATOR_ID as ORCHESTRATOR_ID  # old import path
@@ -74,12 +98,18 @@ class Orchestrator:
     def add_project(
         self, path: str, name: str | None = None, default_provider: str | None = None
     ) -> Project:
-        """Register a repository. `default_provider` must be usable here; None: the first
+        """Register a folder: the repository it is in, or, without Git, the folder itself
+        (core/folders.py). `default_provider` must be usable here; None: the first
         usable one (with none usable, the first supported one; project_note says so)."""
+        folder = Path(path).expanduser().resolve()
+        if not folder.is_dir():
+            raise OrchestratorError(f"{path} is not a folder")
         try:
-            root = git.repo_root(Path(path).expanduser().resolve())
-        except git.GitError, FileNotFoundError, NotADirectoryError:
-            raise OrchestratorError(f"{path} is not inside a git repository") from None
+            root = git.repository_of(folder)
+            base_branch = git.current_branch(root) if root else ""
+        except git.GitError as exc:
+            raise OrchestratorError(str(exc)) from None
+        root = root or folder
         name = slug(name or root.name)
         if self.store.get_project(name):
             raise OrchestratorError(f"project '{name}' already exists")
@@ -87,13 +117,18 @@ class Orchestrator:
             chosen = availability.choose(default_provider).provider
         except availability.NoneUsable:  # registering needs no CLI; its agents do
             chosen = next(iter(providers.PROVIDERS))
-        project = Project(name, str(root), git.current_branch(root), chosen)
+        project = Project(name, str(root), base_branch, chosen)
         return self.store.add_project(project)
 
     def project_note(self, project: Project) -> str | None:
         """What a person should know about a project right after registering it."""
         notes = [availability.default_note(project.default_provider)]
-        if not git.has_commits(project.path):
+        if not project.git:
+            notes.append(
+                "This folder has no Git: each chat works on a copy of it, and you apply its"
+                " changes to the folder. No branches or pull requests."
+            )
+        elif not git.has_commits(project.path):
             notes.append(
                 "This repository has no commits yet. The first agent that needs its own "
                 "worktree creates an empty initial commit; worktree agents only see committed "
@@ -211,6 +246,38 @@ class Orchestrator:
         number = asked.earlier[0].decision
         return decisions.get(self.store, number) if number is not None else None
 
+    def give_step_result(self, agent_id: str, result: str) -> dict[str, Any]:
+        """Record the result the agent gives as its chat's current step's lead (the
+        step_result tool; core/steps.py)."""
+        try:
+            return steps.give_result(self.store, self.agent(agent_id), result)
+        except steps.StepError as exc:
+            raise OrchestratorError(str(exc)) from None
+
+    def pick_workflow(self, agent_id: str, workflow: str, why: str) -> dict[str, str]:
+        """Record the workflow the lead of a chat on Auto picks (the pick_workflow tool;
+        core/auto_pick.py)."""
+        return auto_pick.pick(self.store, self.agent(agent_id), workflow, why)
+
+    def picks_workflow(self, agent_id: str) -> bool:
+        """Whether the agent leads a chat on Auto that has yet to pick its workflow."""
+        return workflow_picks.picking(self.store, agent_id)
+
+    def step_results(self, agent_id: str) -> list[str]:
+        """The results the agent's current step declares; [] when it leads none."""
+        agent = self.store.get_agent(agent_id)
+        return steps.results_of(self.store, agent) if agent else []
+
+    def runs_step_team(self, agent_id: str) -> bool:
+        """Whether the agent runs a parallel step that lets it start agents, though no lead."""
+        agent = self.store.get_agent(agent_id)
+        return agent is not None and task_workflow.step_starts_agents(self.store, agent)
+
+    def makes_agents(self, agent_id: str) -> bool:
+        """Whether the agent leads a workflow's step that may make agents of its own."""
+        sub = step_team.current(self.store, agent_id)
+        return sub is not None and sub.own
+
     def ask_owner(
         self, agent_id: str, questions: Any, for_message: int | None = None
     ) -> decisions.Asked:
@@ -231,6 +298,12 @@ class Orchestrator:
         top-level orchestrator and the interactive session may withdraw any, a lead those
         of its project, every other agent only its own. A requester other than the caller
         is told with a user message, unless it is archived."""
+        asked = decisions.get(self.store, decision_id)
+        if asked is not None and asked.kind == step_runs.KIND and asked.state == decisions.OPEN:
+            raise OrchestratorError(
+                f"decision #{decision_id} holds a workflow until the owner answers it; it cannot"
+                " be withdrawn"
+            )
         caller = self.store.get_agent(agent_id) if agent_id else None
         everywhere = not agent_id or (caller is not None and caller.project is None)
         project = caller.project if caller and caller.project and self.is_lead(caller) else None
@@ -295,17 +368,31 @@ class Orchestrator:
         """The numbers of the open decisions (one query)."""
         return {decision.id for decision in decisions.listing(self.store)}
 
-    def answer_decision(self, decision_id: int, answer: Any) -> dict[str, Any]:
+    def answer_decision(
+        self, decision_id: int, answer: Any, by: str | None = None
+    ) -> dict[str, Any]:
         """Answer an open decision (an option number picks that option); the answer goes
         to the agent as a user message. A plan review's answer is checked and worded by
         plans.prepare, a memory card's by memories.prepare (which writes the entry). A
-        question's answers are then proposed for memory (memories.propose_answers)."""
+        question's answers are then proposed for memory (memories.propose_answers), unless
+        `by` says who answered instead of the owner (overnight.BY)."""
         asked = decisions.get(self.store, decision_id)
         prepare = None
         if asked is not None and asked.kind == memories.KIND:
 
             def prepare(decision: decisions.Decision, agent: Agent, given: Any) -> Any:
                 return memories.prepare(self, decision, agent, given)
+
+        elif asked is not None and asked.kind == step_runs.KIND:
+            if os.environ.get(devserver.TURN_ENV):  # the command line, run by an agent's turn
+                raise OrchestratorError("only the owner answers for a workflow's step")
+            if isinstance(answer, list):  # the command line gives a list of answers
+                if len(answer) != 1:
+                    raise OrchestratorError("a step's question takes one answer")
+                answer = answer[0]
+
+            def prepare(decision: decisions.Decision, agent: Agent, given: Any) -> Any:
+                return steps.prepare(self.store, decision, agent, given)
 
         elif asked is not None and asked.kind == plans.KIND:
             if isinstance(answer, list):  # the command line gives a list of answers
@@ -320,6 +407,8 @@ class Orchestrator:
         forwarded = messages.get(self.store, asked.for_message) if asked else None
         asker = self.store.get_agent(forwarded.sender_id) if forwarded else None
         note = f"Passed on to {asker.id} (its message {forwarded.id})." if asker else None
+        if by == overnight.BY:
+            note = " ".join(filter(None, (overnight.ANSWER_NOTE, note)))
         try:
             decision, run_id = decisions.answer(
                 self.store,
@@ -328,14 +417,45 @@ class Orchestrator:
                 lambda agent_id, text: self.send(agent_id, text).id,
                 prepare,
                 note,
+                by,
             )
         except ValueError as exc:
             raise OrchestratorError(str(exc)) from None
         if forwarded is not None and asker is not None:
             with contextlib.suppress(OrchestratorError):  # gone meanwhile: the lead has it
                 bus.pass_on(self, forwarded, decisions.message(decision, decision.answers))
-        memories.propose_answers(self, decision)  # a question's answers, for memory
+        if by is None:
+            memories.propose_answers(self, decision)  # a question's answers, for memory
+        if decision.kind == step_runs.KIND and run_id is None:
+            steps.answered(self.store, decision.agent_id, self._launch)
         return {"decision": decision.to_dict(), "agent_id": decision.agent_id, "run_id": run_id}
+
+    def overnight(self) -> dict[str, Any]:
+        """Overnight mode: on, started_at, until, and the unseen morning summary."""
+        return overnight_ops.view(self)
+
+    def start_overnight(self, until: str) -> dict[str, Any]:
+        """Turn overnight mode on until `until` (overnight.until_of), or move its end."""
+        try:
+            overnight.start(self.store, overnight.until_of(until))
+        except ValueError as exc:
+            raise OrchestratorError(str(exc)) from None
+        return self.overnight()
+
+    def stop_overnight(self) -> dict[str, Any]:
+        """Turn overnight mode off now, with its morning summary."""
+        overnight_ops.stop(self)
+        return self.overnight()
+
+    def overnight_seen(self, window_id: int) -> dict[str, Any]:
+        """Put a morning summary away."""
+        if not overnight.seen(self.store, window_id):
+            raise OrchestratorError(f"overnight mode has no ended time #{window_id}")
+        return self.overnight()
+
+    def overnight_tick(self) -> overnight.Window | None:
+        """Overnight mode's tick (core/overnight.py): the window it ended, if any."""
+        return overnight_ops.tick(self, self._launch)
 
     def review_plan(
         self, reviewer_id: str, agent_id: str, choice: str, comments: str = ""
@@ -553,6 +673,7 @@ class Orchestrator:
     # -- the supported harnesses and their availability (core/availability.py)
 
     provider_list = availability.provider_list
+    model_list = availability.model_list  # every usable one's models as one list
 
     # -- workflow files (workflows.py) ----------------------------------
 
@@ -576,6 +697,11 @@ class Orchestrator:
     workflow_check = workflow_editor.workflow_check
     workflow_save = workflow_editor.workflow_save
 
+    # copying and importing workflows and roles (core/workflow_share.py)
+    workflow_copy = workflow_share.workflow_copy
+    workflow_import = workflow_share.workflow_import
+    workflow_convert = workflow_share.workflow_convert
+
     # -- the skill registry with each skill's usage (core/skill_list.py) --
 
     skill_list = skill_list.skill_list
@@ -598,7 +724,7 @@ class Orchestrator:
     agent_capabilities = grants.agent_capabilities
     set_agent_capabilities = grants.set_agent_capabilities
 
-    # -- MCP servers added in openfleet, each the capability mcp:<name> (core/mcp.py) --
+    # -- MCP servers added in cuadrilla, each the capability mcp:<name> (core/mcp.py) --
     # Turning one on, off or back to inherit: set_capability / set_agent_capabilities.
 
     mcp_list = mcp_entries.listing
@@ -621,8 +747,10 @@ class Orchestrator:
 
     code_changes = code_views.code_changes
     code_patch = code_views.code_patch
+    code_commits = code_views.code_commits
     code_tree = code_views.code_tree
     code_file = code_views.code_file
+    revert_file = code_views.revert_file
 
     # -- memory: user, project and private entries (core/memories.py) --------
 
@@ -640,6 +768,13 @@ class Orchestrator:
     dev_servers = dev_server_ops.dev_servers
     dev_server_start = dev_server_ops.dev_server_start
     dev_server_stop = dev_server_ops.dev_server_stop
+
+    # -- each chat's ports, the servers on them, who holds one (core/ports.py) --
+
+    chat_environment = port_ops.chat_environment
+    detect_servers = port_ops.detect_servers
+    running_servers = port_ops.running_servers
+    port_holder = port_ops.port_holder
 
     # -- plain reads (core/reads.py) --------------------------------------
 
@@ -672,7 +807,7 @@ class Orchestrator:
     task_estimate = ledgers.task_estimate
     set_task_estimate = ledgers.set_task_estimate
 
-    # -- notices: pages, openfleet's window and posting process (core/notices.py) --
+    # -- notices: pages, cuadrilla's window and posting process (core/notices.py) --
 
     notices = notice_reads.notices
     page_notices = notice_reads.page_notices
@@ -688,9 +823,9 @@ class Orchestrator:
     notice_trace = notice_reads.notice_trace
     page_present = notice_reads.page_present
 
-    # -- the dashboard window of `openfleet app` (app_open.py) ----------------
+    # -- the dashboard window of `cuadrilla app` (app_open.py) ----------------
 
-    # A second `openfleet app` asks the open window to come forward (and show a target); its page
+    # A second `cuadrilla app` asks the open window to come forward (and show a target); its page
     # gets the request with /api/state. No store: callable on the class.
     request_app_open = staticmethod(app_open.request)
     app_open_request = staticmethod(app_open.latest)
@@ -716,6 +851,35 @@ class Orchestrator:
     tidy = archiving.tidy
     remove = archiving.remove
     clean_up_task = archiving.clean_up_task
+    delete_task = archiving.delete_task
+
+    # -- chats: a folder's tasks as conversations (core/chats.py) ---------
+
+    chat_list = chats.chat_list
+    search_chats = chats.search_chats
+    chat_record = chats.chat_record
+    chat_checklists = chats.chat_checklists
+    chat_run = run_view.chat_run
+    workflow_runs = run_view.workflow_runs
+    start_chat = chats.start_chat
+    in_trial = chats.in_trial
+    rename_chat = chats.rename_chat
+    archive_chat = chats.archive_chat
+    mark_chat_done = chats.mark_chat_done
+    mark_chat_working = chats.mark_chat_working
+    snooze_chat = chats.snooze_chat
+    unsnooze_chat = chats.unsnooze_chat
+    delete_chat = chats.delete_chat
+    auto_done = chats.auto_done
+    chat_lead = chats.chat_lead
+    # in a folder without Git (core/folders.py)
+    chat_snapshots = folders.chat_snapshots
+    undo_file = folders.undo_file
+    apply_chat = folders.apply_chat
+    initialize_git = folders.initialize_git
+    settle_chats = chats.settle_chats  # auto_done when it is due
+    clear_worktrees = chats.clear_worktrees
+    tidy_worktrees = chats.tidy_worktrees  # clear_worktrees when due, in a process
 
     # -- state: backup, list, restore (core/state.py) ---------------------
 

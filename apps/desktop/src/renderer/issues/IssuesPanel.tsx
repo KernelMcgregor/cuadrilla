@@ -1,345 +1,400 @@
-// The Issues panel (spec item 8): a project's open issues, grouped by milestone or label and
-// filtered, each with its task, the task's branch and its pull request. The issues come from the
-// project's repo host or the Linear team it picked here, and the pull requests from its repo
-// host, both through the main process (src/main/issues.ts, src/main/forge.ts); both are read
-// again when the project, its issue source or an agent's branch or status changes.
+// The Issues view (ADR 0013, ADR 0015): the issues of every source the folder's trackers keep
+// (src/main/trackers.ts), GitHub, Linear and the local ones, each marked with its source, as a
+// list or as a board (BoardView.tsx). In the list, Open, Assigned to me, With a chat or Closed
+// choose what shows; a tick per source does in both. Picking an issue shows its detail: Start a
+// chat opens New chat with the issue attached (and Debug for a bug), Open chat the chat already
+// working on it, and Column moves it on the board. Read again whenever the trackers change.
 
-import { type FormEvent, useEffect, useMemo, useState } from "react";
+import type { TrackerKind } from "@openfleet/forge";
+import { type FormEvent, useEffect, useState } from "react";
 
-import type { PullsResult } from "../../main/forge";
-import type { IssueDetailResult } from "../../main/assign";
-import { type IssueKey, issueLabel, isTeamKey } from "../../main/issueRules";
-import type { IssuesResult } from "../../main/issues";
-import type { IssueSource } from "../../main/issueSource";
-import { CHECKS } from "../graph/GraphPanel";
+import { isTeamKey, issueLabel } from "../../main/issueRules";
+import type { ListedIssue, TrackersState, TrackerSettings } from "../../main/trackers";
+import { problem } from "../chats/api";
+import { Badge } from "../design/Badge";
+import { Button, IconButton } from "../design/Button";
+import { Field } from "../design/Field";
+import { List, ListRow } from "../design/List";
+import { Segmented } from "../design/Segmented";
 import { useReveal } from "../layout/reveal";
 import { selectAgent } from "../session/selection";
-import { type FromIssue, NewTaskDialog } from "../tasks/NewTaskDialog";
-import type { AgentView } from "../tasks/state";
-import { statusOf } from "../tasks/tree";
-import { useLiveState } from "../tasks/useLiveState";
-import { type Filters, filterRows, type GroupBy, groupRows, type IssueRow, rowsOf } from "./issues";
+import { type View, VIEWS } from "./board";
+import { Board, LiveList } from "./BoardView";
+import { BoardColumns } from "./BoardColumns";
+import {
+  filterRows,
+  issueId,
+  type IssueRow,
+  rowsOf,
+  type Show,
+  SHOWS,
+  SOURCE_NAMES,
+  workflowFor,
+} from "./issues";
 
-const NO_FILTERS: Filters = { mine: false, ready: false, unblocked: false };
-
-const FILTERS: { key: keyof Filters; label: string }[] = [
-  { key: "mine", label: "Assigned to me" },
-  { key: "ready", label: "Agent-ready" },
-  { key: "unblocked", label: "Not blocked" },
-];
-
-export function IssuesPanel() {
-  const { state, running } = useLiveState();
-  const [chosen, setChosen] = useState<string | null>(null);
-  const [issues, setIssues] = useState<IssuesResult | null>(null);
-  const [pulls, setPulls] = useState<PullsResult | null>(null);
-  const [groupBy, setGroupBy] = useState<GroupBy>("milestone");
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
-  // Assign to agent: the issue New task starts from, and what the last assignment said.
-  const [assigning, setAssigning] = useState<FromIssue | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  // Counts the issue source's changes, so the issues are read again after one.
-  const [sourceChanges, setSourceChanges] = useState(0);
-
-  const projects = state?.projects ?? [];
-  const project = projects.find((p) => p.name === chosen) ?? projects[0] ?? null;
-  const archived = state?.archived ?? [];
-  const agents = useMemo(
-    () => (project ? project.agents.filter((agent) => !archived.includes(agent.id)) : []),
-    [project, archived],
-  );
-  // What makes the issues worth reading again: the project, and its agents' branches and
-  // statuses (a task started, or a pull request opened).
-  const key = project
-    ? [project.name, ...agents.map((a) => `${a.id}:${a.branch}:${a.status}`)].join("\n")
-    : null;
-  const projectName = project?.name ?? null;
+export function IssuesPanel({
+  onStartChat,
+}: {
+  onStartChat(issue: ListedIssue, workflow: string | null): void;
+}) {
+  const [tracked, setTracked] = useState<TrackersState | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [show, setShow] = useState<Show>("open");
+  const [hidden, setHidden] = useState<TrackerKind[]>([]);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [view, setView] = useState<View>("list");
+  const [editing, setEditing] = useState(false);
 
   useEffect(() => {
-    if (projectName === null) return;
-    let cancelled = false;
-    window.openfleet.git
-      .issues(projectName)
-      .then((result) => !cancelled && setIssues(result))
-      .catch(
-        (error: unknown) =>
-          !cancelled &&
-          setIssues({ ok: false, error: error instanceof Error ? error.message : String(error) }),
-      );
-    window.openfleet.git
-      .pulls(projectName)
-      .then((result) => !cancelled && setPulls(result))
-      .catch(() => {});
+    let current = true;
+    const read = () =>
+      Promise.resolve()
+        .then(() => window.openfleet.issues.state())
+        .then((state) => {
+          if (!current) return;
+          setTracked(state);
+          setError(null);
+        })
+        .catch((failure: unknown) => current && setError(problem(failure)));
+    void read();
+    let stop = () => {};
+    try {
+      stop = window.openfleet.issues.onChange(() => void read());
+    } catch {
+      // No trackers in this window.
+    }
     return () => {
-      cancelled = true;
+      current = false;
+      stop();
     };
-  }, [key, projectName, sourceChanges]);
+  }, []);
 
-  if (state === null) return <p className="placeholder">Waiting for the service…</p>;
-  if (project === null) return <p className="placeholder">No projects yet.</p>;
-
-  const rows = issues?.ok ? rowsOf(issues.issues, agents, pulls?.ok ? pulls.pulls : []) : [];
-  const me = issues?.ok ? issues.me : null;
-  const groups = groupRows(filterRows(rows, filters, me), groupBy);
-
-  // The issue is read again, for its text and whether an agent may take it now.
-  async function assign(issueKey: IssueKey) {
-    setNotice(null);
-    const name = project!.name;
-    const result = await window.openfleet.git.issue(name, issueKey).catch(
-      (error: unknown): IssueDetailResult => ({
-        ok: false,
-        error: error instanceof Error ? error.message : String(error),
-      }),
+  if (tracked === null) {
+    return (
+      <p className="placeholder" role={error === null ? undefined : "alert"}>
+        {error ?? "Reading the issues…"}
+      </p>
     );
-    if (result.ok) setAssigning({ project: name, issue: result.issue });
-    else setNotice(result.error);
   }
 
+  const rows = rowsOf(tracked.issues, tracked.links);
+  const shown =
+    view === "board"
+      ? rows.filter(({ issue }) => !hidden.includes(issue.source))
+      : filterRows(
+          rows,
+          show,
+          hidden,
+          Object.fromEntries(tracked.sources.map((source) => [source.source, source.me])),
+        );
+  const chosen = rows.find((row) => issueId(row.issue) === picked) ?? null;
+  const counts = new Map<TrackerKind, number>();
+  for (const { issue } of rows) counts.set(issue.source, (counts.get(issue.source) ?? 0) + 1);
+
   return (
-    <div className="issues" data-stale={!running}>
-      {assigning !== null && (
-        <NewTaskDialog
-          state={state}
-          from={assigning}
-          onClose={(said) => {
-            setAssigning(null);
-            if (said !== undefined) setNotice(said);
-          }}
+    <div className="issues" data-view={view}>
+      <aside className="issues-side" aria-label="Issue sources">
+        <Segmented
+          label="View"
+          options={VIEWS}
+          value={view}
+          onChange={(value: View) => setView(value)}
         />
-      )}
-      <div className="issues-bar">
-        {projects.length > 1 && (
-          <label>
-            Project{" "}
-            <select
-              value={project.name}
-              onChange={(event) => {
-                setChosen(event.target.value);
-                setIssues(null);
-                setPulls(null);
-              }}
-            >
-              {projects.map((p) => (
-                <option key={p.name} value={p.name}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
+        {view === "list" && (
+          <Segmented
+            label="Show"
+            options={SHOWS}
+            value={show}
+            onChange={(value) => setShow(value)}
+          />
         )}
-        <SourcePicker
-          key={project.name}
-          project={project.name}
-          onChange={() => {
-            setIssues(null);
-            setSourceChanges((count) => count + 1);
-          }}
-          onError={setNotice}
+        <ul className="issue-sources" aria-label="Sources">
+          {tracked.sources.map((source) => (
+            <li key={source.source}>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={!hidden.includes(source.source)}
+                  onChange={(event) =>
+                    setHidden((now) =>
+                      event.target.checked
+                        ? now.filter((each) => each !== source.source)
+                        : [...now, source.source],
+                    )
+                  }
+                />{" "}
+                {SOURCE_NAMES[source.source]}
+                <span className="count">{counts.get(source.source) ?? 0}</span>
+              </label>
+              {source.error !== null && <p className="source-error">{source.error}</p>}
+            </li>
+          ))}
+        </ul>
+        {tracked.problem !== null && <p className="source-error">{tracked.problem}</p>}
+        {!tracked.sources.some((source) => source.source === "linear") && <ConnectLinear />}
+        <IconButton
+          icon="reload"
+          label="Read the issues again"
+          onClick={() => void window.openfleet.issues.refresh().catch(() => {})}
         />
-        <label>
-          Group by{" "}
-          <select value={groupBy} onChange={(event) => setGroupBy(event.target.value as GroupBy)}>
-            <option value="milestone">Milestone</option>
-            <option value="label">Label</option>
-          </select>
-        </label>
-        {FILTERS.map(({ key: name, label }) => (
-          <label key={name}>
-            <input
-              type="checkbox"
-              checked={filters[name]}
-              // Without the signed-in user, no issue is known to be assigned to me.
-              disabled={name === "mine" && issues?.ok === true && me === null}
-              onChange={(event) => setFilters({ ...filters, [name]: event.target.checked })}
-            />{" "}
-            {label}
-          </label>
-        ))}
-      </div>
-      {notice !== null && (
-        <p className="notice" role="status">
-          {notice}
-        </p>
-      )}
-      {issues === null && <p className="placeholder">Reading the issues…</p>}
-      {issues !== null && !issues.ok && <p className="notice">{issues.error}</p>}
-      {issues?.ok && groups.length === 0 && (
-        <p className="placeholder">
-          {rows.length === 0 ? "No open issues." : "No issues match the filters."}
-        </p>
-      )}
-      {groups.map((group) => (
-        <section key={group.name} className="issue-group" aria-label={group.name}>
-          <h3>{group.name}</h3>
-          <ul>
-            {group.rows.map((row) => (
+        {view === "board" && (
+          <>
+            <Button variant="ghost" onClick={() => setEditing(true)}>
+              Columns and statuses…
+            </Button>
+            <LiveList moves={tracked.moves} />
+          </>
+        )}
+      </aside>
+      <section className="issues-list" aria-label="Issues">
+        {error !== null && (
+          <p className="notice" role="alert">
+            {error}
+          </p>
+        )}
+        {view === "board" ? (
+          <Board
+            rows={shown}
+            columns={tracked.columns}
+            picked={picked}
+            onPick={setPicked}
+          />
+        ) : shown.length === 0 ? (
+          <p className="placeholder">
+            {rows.length === 0 ? "No issues yet." : "No issues match the filters."}
+          </p>
+        ) : (
+          <List label="Issues">
+            {shown.map((row) => (
               <IssueItem
-                key={row.issue.key}
+                key={issueId(row.issue)}
                 row={row}
-                onAssign={running ? () => void assign(row.issue.key) : null}
+                selected={chosen === row}
+                onPick={() => setPicked(issueId(row.issue))}
               />
             ))}
-          </ul>
-        </section>
-      ))}
-    </div>
-  );
-}
-
-/** Where the project's issues come from: its repo's host, or a Linear team, kept by the main
- *  process for the project's repo. */
-function SourcePicker({
-  project,
-  onChange,
-  onError,
-}: {
-  project: string;
-  /** Called once a new source is kept. */
-  onChange: () => void;
-  onError: (message: string) => void;
-}) {
-  const [kept, setKept] = useState<IssueSource | null>(null);
-  const [linear, setLinear] = useState(false);
-  const [team, setTeam] = useState("");
-
-  useEffect(() => {
-    let cancelled = false;
-    window.openfleet.git
-      .issueSource(project)
-      .then((source) => {
-        if (cancelled) return;
-        setKept(source);
-        setLinear(source.kind === "linear");
-        setTeam(source.kind === "linear" ? source.team : "");
-      })
-      .catch(() => !cancelled && setKept({ kind: "host" }));
-    return () => {
-      cancelled = true;
-    };
-  }, [project]);
-
-  async function keep(source: IssueSource) {
-    try {
-      await window.openfleet.git.setIssueSource(project, source);
-      setKept(source);
-      onChange();
-    } catch (error) {
-      onError(error instanceof Error ? error.message : String(error));
-    }
-  }
-
-  function useTeam(event: FormEvent) {
-    event.preventDefault();
-    const key = team.trim().toUpperCase();
-    if (!isTeamKey(key)) {
-      onError(`${key || "An empty key"} isn't a Linear team key, such as ENG.`);
-      return;
-    }
-    setTeam(key);
-    void keep({ kind: "linear", team: key });
-  }
-
-  if (kept === null) return null;
-  const keptTeam = kept.kind === "linear" ? kept.team : null;
-  return (
-    <form className="issue-source" onSubmit={useTeam}>
-      <label>
-        Issues from{" "}
-        <select
-          value={linear ? "linear" : "host"}
-          onChange={(event) => {
-            const toLinear = event.target.value === "linear";
-            setLinear(toLinear);
-            if (!toLinear && kept.kind !== "host") void keep({ kind: "host" });
-          }}
-        >
-          <option value="host">Repo host</option>
-          <option value="linear">Linear</option>
-        </select>
-      </label>
-      {linear && (
-        <>
-          <label>
-            Team{" "}
-            <input
-              value={team}
-              placeholder="ENG"
-              size={6}
-              onChange={(event) => setTeam(event.target.value)}
-            />
-          </label>
-          <button type="submit" disabled={team.trim().toUpperCase() === keptTeam}>
-            Use team
-          </button>
-        </>
+          </List>
+        )}
+      </section>
+      {chosen !== null && (
+        <IssueDetail
+          key={picked}
+          row={chosen}
+          columns={tracked.columns}
+          onClose={() => setPicked(null)}
+          onStartChat={() => onStartChat(chosen.issue, workflowFor(chosen.issue))}
+        />
       )}
-    </form>
+      {editing && <BoardColumns sources={tracked.sources} onClose={() => setEditing(false)} />}
+    </div>
   );
 }
 
 function IssueItem({
   row,
-  onAssign,
+  selected,
+  onPick,
 }: {
   row: IssueRow;
-  /** Null while the service isn't running. */
-  onAssign: (() => void) | null;
+  selected: boolean;
+  onPick(): void;
+}) {
+  const { issue, chats } = row;
+  const label = issueLabel(issue.key);
+  return (
+    <ListRow
+      title={issue.title}
+      selected={selected}
+      leading={<Badge data-source={issue.source}>{SOURCE_NAMES[issue.source]}</Badge>}
+      detail={[label, issue.status, ...issue.labels].filter(Boolean).join(" · ")}
+      meta={
+        <>
+          {issue.subIssues !== null && (
+            <span title="Sub-issues closed">
+              {issue.subIssues.closed}/{issue.subIssues.total}
+            </span>
+          )}
+          {chats.length > 0 && <Badge tone="accent">Chat</Badge>}
+        </>
+      }
+      onClick={onPick}
+    />
+  );
+}
+
+function IssueDetail({
+  row,
+  columns,
+  onClose,
+  onStartChat,
+}: {
+  row: IssueRow;
+  columns: string[];
+  onClose(): void;
+  onStartChat(): void;
 }) {
   const reveal = useReveal();
-  const { issue, task, pull } = row;
-  const open = (agent: AgentView) => {
-    selectAgent(agent.id);
-    reveal("session");
-  };
+  const [moveError, setMoveError] = useState<string | null>(null);
+  const { issue, chats } = row;
+  const label = issueLabel(issue.key);
+  const chat = chats.at(-1);
+  const facts = [
+    SOURCE_NAMES[issue.source],
+    issue.state === "open" ? "Open" : "Closed",
+    issue.status,
+    issue.milestone,
+    issue.assignees.length > 0 ? `Assigned to ${issue.assignees.join(", ")}` : null,
+    ...(issue.also ?? []).map(
+      (twin) => `Also ${SOURCE_NAMES[twin.source]} ${issueLabel(twin.key)}`,
+    ),
+  ].filter(Boolean);
   return (
-    <li className="issue" aria-label={`${issueLabel(issue.key)} ${issue.title}`}>
-      <div className="issue-title">
-        <span className="number">{issueLabel(issue.key)}</span> {issue.title}
-      </div>
-      <div className="issue-facts">
-        {issue.labels.map((label) => (
-          <span key={label} className="label">
-            {label}
-          </span>
-        ))}
-        {issue.blockedBy !== null && issue.blockedBy.length > 0 && (
-          <span className="blocked">
-            Blocked by {issue.blockedBy.map(issueLabel).join(", ")}
-          </span>
-        )}
-        {task !== null && (
-          <button
-            type="button"
-            className="agent-badge"
-            aria-label={`Open ${task.name}'s session`}
-            title={`${task.name} (${statusOf(task)})`}
-            onClick={() => open(task)}
+    <section className="issue-detail" aria-label={`${label} ${issue.title}`}>
+      <header>
+        <h3>
+          <span className="number">{label}</span> {issue.title}
+        </h3>
+        <IconButton icon="close" label="Close the issue" onClick={onClose} />
+      </header>
+      <p className="issue-facts">{facts.join(" · ")}</p>
+      {issue.labels.length > 0 && (
+        <p className="issue-labels">
+          {issue.labels.map((name) => (
+            <Badge key={name}>{name}</Badge>
+          ))}
+        </p>
+      )}
+      {columns.length > 0 && (
+        <Field label="Column" error={moveError}>
+          <select
+            value={issue.column ?? ""}
+            onChange={(event) => {
+              const column = event.target.value;
+              setMoveError(null);
+              window.openfleet.issues
+                .moveTo(issue.source, issue.key, column)
+                .catch((failure: unknown) => setMoveError(problem(failure)));
+            }}
           >
-            <span className="dot" data-testid="status" data-status={statusOf(task)} />
-            {task.name}
-          </button>
-        )}
-        {task?.branch && <span className="branch-name">{task.branch}</span>}
-        {pull !== null && (
-          <span className="pull" data-draft={pull.draft}>
-            <span className="number" title={pull.title}>
-              PR #{pull.number}
-            </span>
-            <span className="checks" data-checks={pull.checks} title={CHECKS[pull.checks]} />
-          </span>
-        )}
-        {task === null && (
-          <button
-            type="button"
-            className="assign"
-            disabled={onAssign === null}
-            onClick={() => onAssign?.()}
+            {(issue.column ?? null) === null && (
+              <option value="" disabled>
+                Unmapped
+              </option>
+            )}
+            {columns.map((column) => (
+              <option key={column} value={column}>
+                {column}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+      <div className="issue-actions">
+        <Button variant="primary" onClick={onStartChat}>
+          Start a chat for this issue
+        </Button>
+        {chat !== undefined && (
+          <Button
+            onClick={() => {
+              selectAgent(chat);
+              reveal("chat");
+            }}
           >
-            Assign to agent
-          </button>
+            Open chat
+          </Button>
         )}
       </div>
-    </li>
+      {/* The tracker's text, shown as text: never markup. */}
+      <div className="issue-body">{issue.body.trim() || "No description."}</div>
+    </section>
+  );
+}
+
+/** Linear isn't on: its team's key and an API key turn it on (ADR 0015). The key goes to the
+ *  keychain and never comes back; one already kept needn't be given again. */
+function ConnectLinear() {
+  const [open, setOpen] = useState(false);
+  const [team, setTeam] = useState("");
+  const [key, setKey] = useState("");
+  const [kept, setKept] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    let current = true;
+    window.openfleet.issues
+      .hasLinearKey()
+      .then((has) => current && setKept(has))
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [open]);
+
+  if (!open) {
+    return (
+      <Button variant="ghost" onClick={() => setOpen(true)}>
+        Connect Linear…
+      </Button>
+    );
+  }
+
+  async function connect(event: FormEvent) {
+    event.preventDefault();
+    const name = team.trim().toUpperCase();
+    if (!isTeamKey(name)) {
+      setError(`${name || "An empty key"} isn't a Linear team key, such as ENG.`);
+      return;
+    }
+    if (!kept && key.trim() === "") {
+      setError("Linear needs an API key.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      if (key.trim() !== "") await window.openfleet.issues.saveLinearKey(key.trim());
+      const settings: TrackerSettings = await window.openfleet.issues.settings();
+      await window.openfleet.issues.saveSettings({
+        ...settings,
+        linear: { ...settings.linear, on: true, team: name },
+      });
+      await window.openfleet.issues.refresh();
+      setOpen(false);
+    } catch (failure) {
+      setError(problem(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="connect-linear" aria-label="Connect Linear" onSubmit={connect}>
+      <Field label="Team key">
+        <input value={team} placeholder="ENG" onChange={(event) => setTeam(event.target.value)} />
+      </Field>
+      <Field label="API key" hint={kept ? "A key is kept: leave this empty to use it." : undefined}>
+        <input
+          type="password"
+          value={key}
+          autoComplete="off"
+          onChange={(event) => setKey(event.target.value)}
+        />
+      </Field>
+      {error !== null && (
+        <p className="source-error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="issue-actions">
+        <Button variant="primary" type="submit" disabled={busy}>
+          Connect
+        </Button>
+        <Button variant="ghost" onClick={() => setOpen(false)}>
+          Cancel
+        </Button>
+      </div>
+    </form>
   );
 }

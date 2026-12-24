@@ -463,7 +463,11 @@ def render(
     for index, kid in enumerate(due_now):
         last = latest[kid.id]
         later = [shorts[other.id] for other in due_now[index + 1 :]]
-        entry: dict[str, Any] = {"id": kid.id, "status": last.status.value, "branch": kid.branch}
+        entry: dict[str, Any] = {
+            "id": kid.id,
+            "status": last.status.value,
+            "branch": kid.branch or None,
+        }
         own = AGENT_CHARS
         if kid.id in digests:
             entry["messages"] = digests[kid.id]

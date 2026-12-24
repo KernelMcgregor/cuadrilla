@@ -1,42 +1,36 @@
 // The Pull request panel's data: the pull or merge request of a task's branch, its diff split by
-// file with each file's review threads under the lines they point at, and its checks, with the
-// log of one read on demand (ADR 0003). As for the Graph panel's overlay (./forge.ts), neither
-// the token nor a host's own error text reaches the renderer.
+// file with each file's review threads under the lines they point at, its other comments, and its
+// checks, with the log of one read on demand (ADR 0003); and the user's own replies, posted as
+// them, and a reviewer's suggested change written into the task's worktree. As for the Graph
+// panel's overlay (./forge.ts), neither the token nor a host's own error text reaches the
+// renderer.
+
+import { realpath, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 
 import {
   type Check,
   type Forge,
-  ForgeAuthError,
   type ForgeKind,
-  ForgeUnsupportedError,
+  type PullRequest,
   type PullRequestState,
   type RepoRef,
   type ReviewThread,
   type User,
 } from "@openfleet/forge";
 
-import { type ChecksState, originOf, type PullDeps, type Remote, summariseChecks } from "./forge";
-import { type TaskAgent, taskLeadOf } from "./task";
-
-export type FileStatus = "added" | "deleted" | "renamed" | "modified";
-
-export interface DiffLine {
-  kind: "hunk" | "context" | "add" | "del";
-  text: string;
-  oldLine?: number;
-  newLine?: number;
-  /** The review threads on this line. */
-  threads?: ReviewThread[];
-}
-
-export interface DiffFile {
-  path: string;
-  /** The path before a rename. */
-  oldPath?: string;
-  status: FileStatus;
-  binary: boolean;
-  lines: DiffLine[];
-}
+import { type DiffFile, splitDiff } from "./diff";
+import { readText } from "./files";
+import {
+  type ChecksState,
+  hostFailure,
+  originOf,
+  type PullDeps,
+  type Remote,
+  summariseChecks,
+} from "./forge";
+import { suggestionsOf } from "./suggestion";
+import { type TaskAgent, taskOf } from "./task";
 
 export interface PullFile extends DiffFile {
   /** Threads on the file but on no line of its diff: on the whole file, or outdated. */
@@ -62,12 +56,14 @@ export interface PullView {
   repo: RepoRef;
   pull: PullInfo;
   files: PullFile[];
-  /** Threads on the pull request as a whole (GitLab's general discussions). */
+  /** On the pull request as a whole: its plain comments, then GitLab's general discussions. */
   general: ReviewThread[];
   /** Threads on files that are no longer in the diff. */
   elsewhere: ReviewThread[];
   /** Null when the threads couldn't be read. */
   unresolved: number | null;
+  /** False when the plain comments couldn't be read. */
+  commentsRead: boolean;
   /** Null when the checks couldn't be read. */
   checks: Check[] | null;
   checksState: ChecksState;
@@ -77,78 +73,16 @@ export type PullViewResult =
   | { ok: true; branch: string; view: PullView | null }
   | { ok: false; error: string };
 
+/** The answer to a reply or a resolve. */
+export type PostResult = { ok: true } | { ok: false; error: string };
+
+/** GitHub's own limit on a comment. */
+export const REPLY_LIMIT = 65_536;
+
 export type CheckLogResult = { ok: true; log: string } | { ok: false; error: string };
 
 /** How much of a check's log the panel shows: its end, where a failure is reported. */
 export const LOG_LIMIT = 64 * 1024;
-
-const HUNK = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
-
-/** The files of a unified diff, as `git diff` and both hosts' adapters write it. */
-export function splitDiff(diff: string): DiffFile[] {
-  const files: DiffFile[] = [];
-  let file: DiffFile | null = null;
-  let oldLine = 0;
-  let newLine = 0;
-  let inHunk = false;
-  const lines = diff.split("\n");
-  if (lines.at(-1) === "") lines.pop();
-  for (const line of lines) {
-    if (line.startsWith("diff --git ")) {
-      const names = /^diff --git a\/(.+) b\/(.+)$/.exec(line);
-      file = {
-        path: names?.[2] ?? line.slice("diff --git ".length),
-        status: "modified",
-        binary: false,
-        lines: [],
-      };
-      if (names && names[1] !== names[2]) {
-        file.oldPath = names[1];
-        file.status = "renamed";
-      }
-      files.push(file);
-      inHunk = false;
-      continue;
-    }
-    if (file === null) continue;
-    const hunk = HUNK.exec(line);
-    if (hunk) {
-      oldLine = Number(hunk[1]);
-      newLine = Number(hunk[2]);
-      inHunk = true;
-      file.lines.push({ kind: "hunk", text: line });
-    } else if (inHunk && line.startsWith("+")) {
-      file.lines.push({ kind: "add", text: line.slice(1), newLine: newLine++ });
-    } else if (inHunk && line.startsWith("-")) {
-      file.lines.push({ kind: "del", text: line.slice(1), oldLine: oldLine++ });
-    } else if (inHunk && (line.startsWith(" ") || line === "")) {
-      file.lines.push({
-        kind: "context",
-        text: line.slice(1),
-        oldLine: oldLine++,
-        newLine: newLine++,
-      });
-    } else if (inHunk && line.startsWith("\\")) {
-      continue; // "\ No newline at end of file"
-    } else {
-      headerLine(file, line);
-    }
-  }
-  return files;
-}
-
-function headerLine(file: DiffFile, line: string): void {
-  if (line.startsWith("new file mode")) file.status = "added";
-  else if (line.startsWith("deleted file mode")) file.status = "deleted";
-  else if (line === "--- /dev/null") file.status = "added";
-  else if (line === "+++ /dev/null") file.status = "deleted";
-  else if (line.startsWith("rename from ")) {
-    file.oldPath = line.slice("rename from ".length);
-    file.status = "renamed";
-  } else if (line.startsWith("rename to ")) file.path = line.slice("rename to ".length);
-  else if (line.startsWith("+++ b/")) file.path = line.slice("+++ b/".length);
-  else if (line.startsWith("Binary files ") || line === "GIT binary patch") file.binary = true;
-}
 
 /** The files with their threads, each on the line it points at when the diff shows that line,
  *  and the threads on no file of the diff. */
@@ -201,24 +135,78 @@ export function logTail(log: string, limit = LOG_LIMIT): string {
 /** Check ids as the adapters make them: GitHub's `run:` and `status:`, GitLab's `job:`. */
 const CHECK_ID = /^(?:run|status|job):\d+$/;
 
+const NOT_THERE: { ok: false; error: string } = {
+  ok: false,
+  error: "The comment is no longer on this pull request. Refresh and try again.",
+};
+
+/** The lines a thread's suggestion replaces, numbered from 1 in the head's file: GitHub's
+ *  `startLine` to its line, or GitLab's range around its line. Null on removed lines. */
+export function suggestedLines(
+  position: NonNullable<ReviewThread["position"]>,
+  range?: { above: number; below: number },
+): { first: number; last: number } | null {
+  const line = position.newLine;
+  if (line === undefined) return null;
+  if (range !== undefined) return { first: line - range.above, last: line + range.below };
+  return { first: position.startLine ?? line, last: line };
+}
+
+/** The text with its lines `first` to `last` (from 1) replaced, in its own line endings; null
+ *  when they aren't the head's lines there. A suggestion of nothing removes them. */
+export function replaceLines(
+  text: string,
+  head: string,
+  { first, last }: { first: number; last: number },
+  suggestion: string,
+): string | null {
+  const lines = text.split("\n");
+  const headLines = head.split("\n");
+  const bare = (line: string) => line.replace(/\r$/, "");
+  if (first < 1 || last < first || last > lines.length || last > headLines.length) return null;
+  for (let at = first - 1; at < last; at++) {
+    if (bare(lines[at]) !== bare(headLines[at])) return null;
+  }
+  const eol = lines[first - 1].endsWith("\r") ? "\r" : "";
+  // The last line's ending stays as it was: a file without a final newline keeps none.
+  const keep = last === lines.length && !lines[last - 1].endsWith("\r") ? "" : eol;
+  const replacing = suggestion === "" ? [] : suggestion.split(/\r?\n/);
+  const added = replacing.map((line, index) =>
+    index === replacing.length - 1 ? line + keep : line + eol,
+  );
+  // Removing a file's unended last line leaves the line before it as it was, ended.
+  const ended = added.length === 0 && last === lines.length && first > 1 ? [""] : [];
+  lines.splice(first - 1, last - first + 1, ...added, ...ended);
+  return lines.join("\n");
+}
+
+const HEAD_SHA = /^[0-9a-f]{7,64}$/;
+
+/** The newest pull request from the branch, open ones first, or null when it has none. */
+async function pullOf(forge: Forge, { repo }: Remote, branch: string): Promise<PullRequest | null> {
+  const listed = await forge.listPullRequests(repo, {
+    sourceBranch: branch,
+    state: "all",
+    limit: 20,
+  });
+  // A fork's branch isn't the task's, even when it has the same name.
+  const own = listed.filter((pr) => !pr.fromFork && pr.sourceBranch === branch);
+  return own.find((pr) => pr.state === "open") ?? own[0] ?? null;
+}
+
 export class PullViewReader {
   constructor(private readonly deps: PullDeps) {}
 
   /** The newest pull request from the branch, open ones first, or null when it has none. */
   async read(repoPath: string, branch: string): Promise<PullViewResult> {
-    return this.withForge(repoPath, "pull request", async (forge, { kind, host, repo }) => {
-      const listed = await forge.listPullRequests(repo, {
-        sourceBranch: branch,
-        state: "all",
-        limit: 20,
-      });
-      // A fork's branch isn't the task's, even when it has the same name.
-      const own = listed.filter((pr) => !pr.fromFork && pr.sourceBranch === branch);
-      const pr = own.find((p) => p.state === "open") ?? own[0];
-      if (pr === undefined) return { ok: true, branch, view: null };
-      const [diff, threads, checks] = await Promise.all([
+    return this.withForge(repoPath, "read the pull request from", async (forge, remote) => {
+      const { kind, host, repo } = remote;
+      const pr = await pullOf(forge, remote, branch);
+      if (pr === null) return { ok: true, branch, view: null };
+      const [diff, threads, plain, checks] = await Promise.all([
         forge.getPullRequestDiff(repo, pr.number),
         forge.listReviewThreads(repo, pr.number).catch(() => null),
+        forge.listPlainComments(repo, pr.number).catch(() => null),
         forge.listChecks(repo, pr.headSha).catch(() => null),
       ]);
       const placed = placeThreads(splitDiff(diff), threads ?? []);
@@ -241,6 +229,8 @@ export class PullViewReader {
             headSha: pr.headSha,
           },
           ...placed,
+          general: [...(plain ?? []), ...placed.general],
+          commentsRead: plain !== null,
           unresolved: threads === null ? null : threads.filter((t) => !t.resolved).length,
           checks,
           checksState: checks === null ? "unknown" : summariseChecks(checks),
@@ -252,15 +242,119 @@ export class PullViewReader {
   /** The end of a check's log. */
   async checkLog(repoPath: string, checkId: string): Promise<CheckLogResult> {
     if (!CHECK_ID.test(checkId)) return { ok: false, error: `Not a check: ${checkId}` };
-    return this.withForge(repoPath, "log", async (forge, { repo }) => ({
+    return this.withForge(repoPath, "read the log from", async (forge, { repo }) => ({
       ok: true,
       log: logTail(await forge.getCheckLog(repo, checkId)),
     }));
   }
 
-  private async withForge<T extends { ok: true }>(
+  /** Posts the user's answer to a thread of the branch's pull request, or to a plain comment,
+   *  as a new one. The thread is looked for first: an id alone could name any on the host. */
+  async reply(
     repoPath: string,
-    what: string,
+    branch: string,
+    threadId: string,
+    text: string,
+  ): Promise<PostResult> {
+    const body = text.trim();
+    if (body === "") return { ok: false, error: "Write a reply first." };
+    if (body.length > REPLY_LIMIT) return { ok: false, error: "The reply is too long to post." };
+    return this.withForge(repoPath, "post the reply to", async (forge, remote) => {
+      const pr = await pullOf(forge, remote, branch);
+      if (pr === null) return NOT_THERE;
+      const has = (threads: ReviewThread[]) => threads.some((thread) => thread.id === threadId);
+      if (has(await forge.listReviewThreads(remote.repo, pr.number))) {
+        await forge.replyToThread(remote.repo, pr.number, threadId, body);
+      } else if (has(await forge.listPlainComments(remote.repo, pr.number))) {
+        await forge.addPullRequestComment(remote.repo, pr.number, body);
+      } else {
+        return NOT_THERE;
+      }
+      return { ok: true };
+    });
+  }
+
+  /** Resolves a thread of the branch's pull request. */
+  async resolve(repoPath: string, branch: string, threadId: string): Promise<PostResult> {
+    return this.withForge(repoPath, "resolve the thread on", async (forge, remote) => {
+      const pr = await pullOf(forge, remote, branch);
+      const threads = pr === null ? [] : await forge.listReviewThreads(remote.repo, pr.number);
+      if (pr === null || !threads.some((thread) => thread.id === threadId)) return NOT_THERE;
+      await forge.resolveThread(remote.repo, pr.number, threadId);
+      return { ok: true };
+    });
+  }
+
+  /** Writes the `index`th suggestion of a comment into the task's worktree, in place of the
+   *  lines its thread is on, and leaves it uncommitted. The comment is read again from the
+   *  host, so the renderer names only it. Refused while an agent works in the worktree, and
+   *  when the worktree's lines are no longer the pull request head's (an agent changed or moved
+   *  them since). */
+  async applySuggestion(
+    repoPath: string,
+    task: { branch: string; worktree: string; busy: string[] },
+    threadId: string,
+    commentId: string,
+    index: number,
+  ): Promise<PostResult> {
+    const refused = (error: string) => ({ ok: false as const, error });
+    const failed = (failure: unknown) =>
+      failure instanceof Error ? failure.message : String(failure);
+    if (task.busy.length > 0) {
+      const verb = task.busy.length === 1 ? "is" : "are";
+      return refused(
+        `${task.busy.join(", ")} ${verb} working in the task's worktree. ` +
+          "Apply it once the turn ends.",
+      );
+    }
+    const reading = "read the suggestion from";
+    const read = await this.withForge(repoPath, reading, async (forge, remote) => {
+      const pr = await pullOf(forge, remote, task.branch);
+      if (pr === null) return NOT_THERE;
+      const thread = (await forge.listReviewThreads(remote.repo, pr.number)).find(
+        (t) => t.id === threadId,
+      );
+      const comment = thread?.comments.find((c) => c.id === commentId);
+      const suggestion = comment && suggestionsOf(comment.body)[index];
+      if (!thread?.position || suggestion === undefined) return NOT_THERE;
+      return { ok: true as const, headSha: pr.headSha, thread, suggestion };
+    });
+    if (!read.ok) return read;
+    const { headSha, thread, suggestion } = read;
+    const { path } = thread.position!;
+    if (!thread.current) {
+      return refused("The comment is on an earlier version of the file. Nothing was changed.");
+    }
+    const lines = suggestedLines(thread.position!, suggestion.range);
+    if (lines === null) {
+      return refused("The comment is on removed lines: there is nothing to replace.");
+    }
+    if (!HEAD_SHA.test(headSha)) return NOT_THERE;
+    let head: string;
+    try {
+      head = await this.deps.run(["show", `${headSha}:${path}`], task.worktree);
+    } catch {
+      return refused(
+        "The pull request's head isn't in the task's worktree. Fetch it, then try again.",
+      );
+    }
+    try {
+      const next = replaceLines(await readText(task.worktree, path), head, lines, suggestion.text);
+      if (next === null) {
+        return refused(
+          `Those lines of ${path} changed since the pull request's head. Nothing was changed.`,
+        );
+      }
+      await writeFile(join(await realpath(task.worktree), path), next);
+    } catch (failure) {
+      return refused(`${failed(failure)} Nothing was changed.`);
+    }
+    return { ok: true };
+  }
+
+  private async withForge<T extends { ok: boolean }>(
+    repoPath: string,
+    doing: string,
     work: (forge: Forge, remote: Remote) => Promise<T>,
   ): Promise<T | { ok: false; error: string }> {
     const remote = await originOf(this.deps.run, repoPath);
@@ -268,12 +362,7 @@ export class PullViewReader {
     try {
       return await work(await this.deps.forge(remote.kind, remote.host), remote);
     } catch (error) {
-      // The sign-in error says what to run and carries no token; an unsupported feature names
-      // itself; a host's own error might carry anything.
-      if (error instanceof ForgeAuthError || error instanceof ForgeUnsupportedError) {
-        return { ok: false, error: error.message };
-      }
-      return { ok: false, error: `Couldn't read the ${what} from ${remote.host}.` };
+      return { ok: false, error: hostFailure(error, `Couldn't ${doing} ${remote.host}.`) };
     }
   }
 }
@@ -293,8 +382,39 @@ export function taskBranch(
       (agent): agent is TaskAgent => typeof (agent as { id?: unknown } | null)?.id === "string",
     );
     if (!listed.some((agent) => agent.id === agentId)) continue;
-    const lead = taskLeadOf(listed, agentId);
-    return lead === null ? null : { project: name, branch: lead.branch as string };
+    const task = taskOf(listed, agentId);
+    return task === null ? null : { project: name, branch: task.branch };
   }
   return null;
+}
+
+/** The worktree of the agent's task, where Apply suggestion writes: that of the agent whose
+ *  branch the task's is; and the names of the project's agents at work in it (a turn running
+ *  or queued). Null without a task branch, or when the live state doesn't give its worktree. */
+export function taskWorktree(
+  state: unknown,
+  agentId: string,
+): { project: string; branch: string; worktree: string; busy: string[] } | null {
+  const task = taskBranch(state, agentId);
+  if (task === null) return null;
+  const projects = (state as { projects: { name?: unknown; agents?: unknown }[] }).projects;
+  const project = projects.find((p) => p?.name === task.project);
+  const agents = (Array.isArray(project?.agents) ? project.agents : []) as {
+    name?: unknown;
+    branch?: unknown;
+    cwd?: unknown;
+    status?: unknown;
+    queued_runs?: unknown;
+  }[];
+  const owner = agents.find((agent) => agent?.branch === task.branch);
+  const worktree = owner?.cwd;
+  if (typeof worktree !== "string" || worktree === "") return null;
+  const busy = agents
+    .filter(
+      (agent) =>
+        agent?.cwd === worktree &&
+        (agent.status === "running" || Number(agent.queued_runs ?? 0) > 0),
+    )
+    .map((agent) => (typeof agent.name === "string" ? agent.name : "An agent"));
+  return { ...task, worktree, busy };
 }

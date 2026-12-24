@@ -1,6 +1,6 @@
 # Branches, issues and pull requests
 
-openfleet keeps one shared working branch, `next`. Every issue's PR goes into it, so every agent
+cuadrilla keeps one shared working branch, `next`. Every issue's PR goes into it, so every agent
 builds on everything already finished, whatever its milestone. `next` goes into `main` when you
 choose, usually at the end of a milestone. Agents and people follow the same flow.
 
@@ -64,6 +64,6 @@ Each issue's agent works in its own git worktree under `.claude/worktrees/issue-
 git fetch origin && git switch -c feat/<n>-<slug> origin/next
 
 # open its PR into next
-gh api repos/KernelMcgregor/openfleet/pulls -f title='<title>' -f head='feat/<n>-<slug>' \
+gh api repos/KernelMcgregor/cuadrilla/pulls -f title='<title>' -f head='feat/<n>-<slug>' \
   -f base='next' -f body='Closes #<n>. Part of #<epic>.'
 ```

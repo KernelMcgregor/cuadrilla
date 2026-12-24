@@ -34,9 +34,13 @@ NOTIFY_MODES = ("each", "all")
 class Project:
     name: str
     path: str
-    base_branch: str
+    base_branch: str  # "": the folder has no Git; its chats work on copies of it (copies.py)
     default_provider: str = "claude"
     created_at: str = ""
+
+    @property
+    def git(self) -> bool:
+        return bool(self.base_branch)
 
 
 @dataclass
@@ -49,7 +53,10 @@ class Agent:
     cwd: str
     parent_id: str | None = None
     model: str | None = None
-    branch: str | None = None  # set when the agent owns a worktree
+    # Set when the agent owns a worktree; "": it owns a copy of a folder without Git.
+    branch: str | None = None
+    # What its worktree starts from; of a copy, the agent whose copy it is one of (None: the
+    # folder itself).
     base_ref: str | None = None
     session_id: str | None = None  # provider-side conversation id, known after the first run
     permission: str | None = None
@@ -69,6 +76,8 @@ class Agent:
     workflow: str | None = None
     # At a task's root: the task's estimate in USD (core/ledger.py); None: none.
     estimate_usd: float | None = None
+    # A chat's title, on its lead (core/chats.py); None: not started as a chat, nor renamed.
+    title: str | None = None
     # Not stored: what choosing the provider had to tell (a fallback, a lead that already
     # runs on another one), for the reply to the request that created or found the agent.
     provider_note: str | None = field(default=None, repr=False, compare=False)
@@ -76,6 +85,10 @@ class Agent:
     @property
     def owns_worktree(self) -> bool:
         return self.branch is not None
+
+    @property
+    def owns_copy(self) -> bool:
+        return self.branch == ""
 
 
 @dataclass
@@ -252,12 +265,75 @@ def from_row[T](cls: type[T], row: Any) -> T:
 
 
 @dataclass
+class FileEdit:
+    """One file a tool call wrote (ToolCall.edits). A provider fills in what its CLI reports;
+    edits.Files completes the rest from the file itself."""
+
+    path: str
+    change: str | None = None  # add | update | delete
+    old_path: str | None = None  # of a file that was moved
+    added: int | None = None  # lines; None: not known (e.g. a binary file)
+    removed: int | None = None
+    # Unified, from its first `@@` (a provider may leave the header); "": nothing changed; None:
+    # not known.
+    diff: str | None = None
+    # The file's text before and after, when the CLI reports them (None: no such file). They
+    # only make the diff and are not kept.
+    texts: tuple[str | None, str | None] | None = None
+
+
+@dataclass
+class ToolCall:
+    """One use of a tool, the same for every provider (record.py keeps it). A provider that
+    reports the call and its outcome apart gives both the same `id`."""
+
+    name: str | None = None  # as the program names it; None: only the outcome, by `id`
+    input: Any = None  # its arguments; a shell tool's have the command line as `command`
+    id: str | None = None
+    ok: bool | None = None  # None: not known (yet)
+    output: str | None = None
+    exit_code: int | None = None  # of a command, when the CLI reports it
+    duration_ms: int | None = None  # None: the runner measures it, from the call to its outcome
+    edits: list[FileEdit] = field(default_factory=list)  # the files it wrote, once it succeeded
+
+
+# Event kind of a tool call that ended without an error: `call` has the outcome. It goes in
+# the chat's record only, not in the agent's log.
+TOOL_DONE = "tool_done"
+
+
+# A step's state in an agent's checklist (checklists.py). REMOVED only in a change: the step goes.
+PENDING, IN_PROGRESS, DONE, REMOVED = "pending", "in_progress", "done", "removed"
+
+
+@dataclass
+class Step:
+    text: str | None  # None: as it was (a change to a step known by its key)
+    state: str | None = PENDING  # None: as it was
+    key: str | None = None  # the CLI's own id of the step, when it has one
+
+
+@dataclass
+class Checklist:
+    """What a CLI's todo or plan event says: the agent's whole list, or, with `merge`, a change
+    to the steps named by their keys."""
+
+    steps: list[Step] = field(default_factory=list)
+    merge: bool = False
+
+
+# Event kind of such a report: `checklist` has it. It is not part of the agent's log.
+CHECKLIST = "checklist"
+
+
+@dataclass
 class Event:
     """A normalised, provider-independent line of agent activity."""
 
     # session | text | tool | tool_result | result | error | info; parsers also yield
     # `context` (usage.context_tokens/model of a model request) and `compact` (a compaction,
-    # text and usage.compact_*), which the runner keeps on the run's usage, not as events.
+    # text and usage.compact_*), which the runner keeps on the run's usage, not as events,
+    # `tool_done` (TOOL_DONE) and `checklist` (CHECKLIST).
     kind: str
     text: str = ""
     session_id: str | None = None
@@ -270,6 +346,8 @@ class Event:
     # On session events: the MCP servers' statuses the CLI reports, name -> status (None:
     # it reports none).
     mcp: dict[str, str] | None = None
+    call: ToolCall | None = None  # on tool, tool_result and tool_done events
+    checklist: Checklist | None = None  # on checklist events
     id: int = 0
     run_id: int = 0
     agent_id: str = ""

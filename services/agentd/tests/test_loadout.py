@@ -23,6 +23,7 @@ codex_user_config: true
 ---
 Do things.
 """
+INHERITS = "---\ndescription: custom\ntools: Read, Grep\nmcp: inherit\n---\nDo things.\n"
 
 
 @pytest.fixture
@@ -324,7 +325,7 @@ def test_a_project_loadout_file_cannot_inherit_mcp(home: Path, tmp_path: Path, t
 
 def test_a_project_role_file_cannot_inherit_mcp(home: Path, tmp_path: Path) -> None:
     project = tmp_path / "my-app"
-    write_role(project / ".orch" / "roles", "custom", DECLARED)
+    write_role(project / ".orch" / "roles", "custom", INHERITS)
     warnings: list[str] = []
 
     role = roles.load("custom", project)
@@ -332,6 +333,18 @@ def test_a_project_role_file_cannot_inherit_mcp(home: Path, tmp_path: Path) -> N
 
     assert loadout.strict_mcp and "--strict-mcp-config" in loadout_flags(loadout)
     assert loadout.tools == ("Read", "Grep")  # the role's other keys still apply
+    assert warnings == [ignored_inherit(f"{role.source} (frontmatter)")]
+
+
+@pytest.mark.parametrize("folder", [".agents/roles", ".claude/agents"])
+def test_no_role_file_of_a_project_can_inherit_mcp(home: Path, tmp_path: Path, folder: str) -> None:
+    project = tmp_path / "my-app"
+    write_role(project / folder, "custom", INHERITS.replace("---\n", "---\nname: custom\n", 1))
+    warnings: list[str] = []
+
+    role = roles.load("custom", project)
+
+    assert resolve(role, project, warn=warnings.append).strict_mcp
     assert warnings == [ignored_inherit(f"{role.source} (frontmatter)")]
 
 
@@ -430,6 +443,122 @@ def test_a_project_can_turn_opencode_user_config_off_but_not_on(home: Path, tmp_
         roles.load("worker", project), project, warn=warnings.append
     ).opencode_user_config
     assert warnings == []
+
+
+CLAUDE_SETUP = "the user's own Claude Code setup (settings, plugins, skills, commands, hooks)"
+CODEX_SETUP = "the user's Codex configuration"
+USER_LEVEL = [
+    ("setting_sources", '"user"', "user", CLAUDE_SETUP),
+    ("setting_sources", '"user,project,local"', "user,project,local", CLAUDE_SETUP),
+    ("setting_sources", '"project, user"', "project, user", CLAUDE_SETUP),
+    ("setting_sources", '["project", " user "]', "project, user", CLAUDE_SETUP),
+    ("codex_user_config", "true", "true", CODEX_SETUP),
+    ("codex_user_config", '"True"', "true", CODEX_SETUP),
+]
+
+
+def ignored_user_level(where: object, key: str, shown: str, grant: str) -> str:
+    return (
+        f"{where}: ignoring `{key} = {shown}`: a project's own files cannot give its agents "
+        f"{grant}; set it in {config.home() / 'loadout.toml'}"
+    )
+
+
+@pytest.mark.parametrize("table", ["worker", "default"])
+@pytest.mark.parametrize(("key", "value", "shown", "grant"), USER_LEVEL)
+def test_a_project_loadout_file_cannot_load_the_user_level(
+    home: Path, tmp_path: Path, table: str, key: str, value: str, shown: str, grant: str
+) -> None:
+    path = tmp_path / "my-app" / ".orch" / "loadout.toml"
+    path.parent.mkdir(parents=True)
+    path.write_text(f"[{table}]\n{key} = {value}\n")
+    warnings: list[str] = []
+
+    loadout = resolve(roles.load("worker"), tmp_path / "my-app", warn=warnings.append)
+
+    assert loadout == resolve(roles.load("worker"))
+    assert warnings == [ignored_user_level(f"{path} [{table}]", key, shown, grant)]
+
+
+@pytest.mark.parametrize("folder", [".orch/roles", ".agents/roles", ".claude/agents"])
+@pytest.mark.parametrize(
+    ("key", "value", "grant"),
+    [
+        ("setting_sources", "user,project", CLAUDE_SETUP),
+        ("codex_user_config", "true", CODEX_SETUP),
+    ],
+)
+def test_no_role_file_of_a_project_can_load_the_user_level(
+    home: Path, tmp_path: Path, folder: str, key: str, value: str, grant: str
+) -> None:
+    project = tmp_path / "my-app"
+    text = f"---\nname: custom\ndescription: custom\n{key}: {value}\n---\nWork.\n"
+    write_role(project / folder, "custom", text)
+    warnings: list[str] = []
+
+    role = roles.load("custom", project)
+    loadout = resolve(role, project, warn=warnings.append)
+
+    assert loadout.setting_sources == ("project", "local") and not loadout.codex_user_config
+    where = f"{role.source} (frontmatter)"
+    assert warnings == [ignored_user_level(where, key, value, grant)]
+
+
+def test_the_home_can_load_the_user_level_and_a_project_can_leave_it_out(
+    home: Path, tmp_path: Path
+) -> None:
+    home.mkdir()
+    everything = 'setting_sources = "user,project,local"\ncodex_user_config = true\n'
+    (home / "loadout.toml").write_text(f"[default]\n{everything}")
+    path = tmp_path / "my-app" / ".orch" / "loadout.toml"
+    path.parent.mkdir(parents=True)
+    path.write_text(f"[default]\n{everything}")
+    warnings: list[str] = []
+
+    # The project's values are skipped, and the home's apply.
+    skipped = resolve(roles.load("worker"), tmp_path / "my-app", warn=warnings.append)
+    assert skipped.setting_sources is None and skipped.codex_user_config
+    assert len(warnings) == 2
+
+    path.write_text('[default]\nsetting_sources = "project"\ncodex_user_config = false\n')
+    warnings.clear()
+    narrowed = resolve(roles.load("worker"), tmp_path / "my-app", warn=warnings.append)
+    assert narrowed.setting_sources == ("project",) and not narrowed.codex_user_config
+    assert warnings == []
+
+
+def test_a_project_can_give_its_roles_memory_and_the_lead_tools(home: Path, tmp_path: Path) -> None:
+    """Neither loads the owner's setup: memory is confined to the project's own folder, and a
+    project's own `lead` must be able to lead."""
+    project = tmp_path / "my-app"
+    write_role(project / ".orch" / "roles", "lead", "---\nlead: true\nmemory: true\n---\nLead.\n")
+    (project / ".orch" / "loadout.toml").write_text("[worker]\nmemory = true\n")
+    warnings: list[str] = []
+
+    lead = roles.load("lead", project)
+
+    assert lead.from_project and lead.lead
+    assert resolve(lead, project, warn=warnings.append).memory
+    assert resolve(roles.load("worker", project), project, warn=warnings.append).memory
+    assert warnings == []
+
+
+def test_a_turn_reports_an_ignored_user_level_and_runs_without_it(
+    orch: Orchestrator, project: str, repo: Path
+) -> None:
+    path = repo / ".orch" / "loadout.toml"
+    path.parent.mkdir()
+    path.write_text('[worker]\nsetting_sources = ["user", "project"]\n')
+    agent, run = orch.spawn(project, "hello", role="worker", worktree=False)
+
+    done, (view,) = orch.wait([agent.id], timeout=30)
+
+    assert done and view["status"] == "done"
+    flags = json.loads((config.run_dir(run.id) / "ctx.json").read_text())["loadout_flags"]
+    assert flags[flags.index("--setting-sources") + 1] == "project,local"
+    info = [event.text for event in orch.store.events(agent.id) if event.kind == "info"]
+    where = f"{path} [worker]"
+    assert ignored_user_level(where, "setting_sources", "user, project", CLAUDE_SETUP) in info
 
 
 @pytest.mark.parametrize("provider", ["claude", "codex"])

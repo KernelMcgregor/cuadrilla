@@ -3,7 +3,7 @@ name = "agentd"
 # The one place of the version: `uv version <new>` bumps it; the package reads it from the
 # installed metadata (agentd.__version__). A release tag is `v<version>` (docs/releasing.md).
 version = "0.2.0"
-description = "The agent service of openfleet: Claude Code agents in parallel, each in its own git worktree, steered through one orchestrator agent"
+description = "The agent service of cuadrilla: Claude Code agents in parallel, each in its own git worktree, steered through one orchestrator agent"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -42,25 +42,27 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# The native window of `openfleet app`: Cocoa on macOS (pyobjc); Qt on Linux (pywebview's own `qt`
+# The native window of `cuadrilla app`: Cocoa on macOS (pyobjc); Qt on Linux (pywebview's own `qt`
 # extra: PyQt6 and PyQt6-WebEngine, GPL-3.0, installed only with this extra and only there).
-# On macOS also the notifications openfleet posts itself (UserNotifications, MIT).
+# On macOS also the notifications cuadrilla posts itself (UserNotifications, MIT).
 app = [
     "pywebview>=6.2; sys_platform == 'darwin'",
     "pyobjc-framework-UserNotifications>=13.0; sys_platform == 'darwin'",
     "pywebview[qt]>=6.2; sys_platform == 'linux'",
 ]
-# The menu-bar status item of `openfleet menubar` (macOS only): Cocoa through pyobjc.
+# The menu-bar status item of `cuadrilla menubar` (macOS only): Cocoa through pyobjc.
 menubar = ["pyobjc-framework-Cocoa>=13.0; sys_platform == 'darwin'"]
 
 [project.urls]
-Homepage = "https://github.com/KernelMcgregor/openfleet"
-Repository = "https://github.com/KernelMcgregor/openfleet"
-Issues = "https://github.com/KernelMcgregor/openfleet/issues"
-Documentation = "https://github.com/KernelMcgregor/openfleet/tree/main/docs"
-Changelog = "https://github.com/KernelMcgregor/openfleet/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/KernelMcgregor/cuadrilla"
+Repository = "https://github.com/KernelMcgregor/cuadrilla"
+Issues = "https://github.com/KernelMcgregor/cuadrilla/issues"
+Documentation = "https://github.com/KernelMcgregor/cuadrilla/tree/main/docs"
+Changelog = "https://github.com/KernelMcgregor/cuadrilla/blob/main/CHANGELOG.md"
 
 [project.scripts]
+cuadrilla = "agentd.cli:main"
+# The former name, for one release: cli.main prints a notice (docs/usage.md#upgrading-from-openfleet).
 openfleet = "agentd.cli:main"
 
 [build-system]
@@ -73,6 +75,7 @@ module-name = "agentd"
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
+    "pytest-timeout>=2.4.0",
     "pytest-xdist>=3.8.0",
     "ruff>=0.17.4",
 ]
@@ -86,3 +89,10 @@ ignore = ["E501"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# A hung test fails within minutes and names itself (#491). The thread method, since the
+# runner's step timer and its tests use SIGALRM: it ends the xdist worker, and the report names
+# the test it was running. Its own stack dump is lost under xdist (#530), so pytest's
+# faulthandler prints every thread's stack to the worker's stderr shortly before.
+timeout = 300
+timeout_method = "thread"
+faulthandler_timeout = 290

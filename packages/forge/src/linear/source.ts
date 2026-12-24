@@ -1,6 +1,6 @@
 // Linear as a read-only source of issues for Assign to agent (issue #24, ADR 0003). It is not a
 // Forge: Linear issues belong to a team, not a repository, are named by identifiers such as
-// `ENG-123`, and openfleet only reads them. Linear's agent mode needs a public webhook, so it is
+// `ENG-123`, and cuadrilla only reads them. Linear's agent mode needs a public webhook, so it is
 // out of scope.
 
 import { ForgeAuthError } from "../auth.js";

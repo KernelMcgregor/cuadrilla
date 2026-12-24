@@ -1,0 +1,46 @@
+// Whether the Chats view's main area shows New chat instead of the open chat, the issue it
+// starts from, the workflow it starts with and the branch it starts from. Like the selected
+// agent, it outlives the screens; opening a chat leaves it.
+
+import { useSyncExternalStore } from "react";
+
+import type { ListedIssue } from "../../main/trackers";
+import { onSelectAgent } from "../session/selection";
+
+export interface NewChatShown {
+  /** The issue the chat starts from, or none. */
+  issue: ListedIssue | null;
+  /** The workflow to pick when it opens (the Issues view's Debug for a bug); null: as it was. */
+  workflow: string | null;
+  /** The branch to pick when it opens (a pull request's, from Source control); null: as it was. */
+  branch: string | null;
+}
+
+let shown: NewChatShown | null = null;
+const listeners = new Set<() => void>();
+
+function tell(next: NewChatShown | null) {
+  shown = next;
+  for (const listener of listeners) listener();
+}
+
+export const openNewChat = (
+  issue: ListedIssue | null = null,
+  workflow: string | null = null,
+  branch: string | null = null,
+): void => tell({ issue, workflow, branch });
+
+export function closeNewChat(): void {
+  if (shown !== null) tell(null);
+}
+
+onSelectAgent(closeNewChat);
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export const newChatShown = (): NewChatShown | null => shown;
+
+export const useNewChat = (): NewChatShown | null => useSyncExternalStore(subscribe, newChatShown);

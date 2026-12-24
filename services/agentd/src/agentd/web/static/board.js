@@ -10,7 +10,7 @@
   const LABEL = Object.fromEntries(STATES);
   const ORDER = STATES.map(([value]) => value);
   // The command (config.CLI_NAME); a server older than this page leaves the placeholder.
-  const CLI = /^[\w-]+$/.test(document.body.dataset.cliName || '') ? document.body.dataset.cliName : 'openfleet';
+  const CLI = /^[\w-]+$/.test(document.body.dataset.cliName || '') ? document.body.dataset.cliName : 'cuadrilla';
   const SHOW_DONE = 'orch-board-done';  // localStorage: the Done column's cards are shown
 
   // Each later part plugs in here, so it can be taken out on its own:
@@ -237,7 +237,7 @@
   }
   // The branch's state as {text, cls, title}: commits ahead/behind its base, uncommitted work
   // (`dirty`: the number of changed files), merged, no such branch (`ahead` null, as
-  // `openfleet board --live` says), or the error of the last check (`error` keeps the values seen
+  // `cuadrilla board --live` says), or the error of the last check (`error` keeps the values seen
   // before it).
   function gitState(git) {
     const checked = `checked ${ago(git.checked_at)}`;
@@ -837,7 +837,8 @@
     const known = await call('/api/state').then(data => data.projects, () => []);
     const leadOf = name => {
       const project = known.find(p => p.name === name);
-      const lead = project && project.agents.find(a => a.role === 'lead' && (!a.parent_id || a.parent_id === 'orchestrator'));
+      // The project's own lead, not a chat's (task_workflow.leads_task).
+      const lead = project && project.agents.find(a => a.role === 'lead' && (!a.parent_id || a.parent_id === 'orchestrator') && !a.title && !a.branch);
       return lead ? lead.id : `a new lead of ${name}`;
     };
     const projects = [...new Set(chosen.map(item => item.project))].sort();

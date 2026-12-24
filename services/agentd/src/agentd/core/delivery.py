@@ -120,7 +120,7 @@ def wait_for_agents(orch: Facade, ids: list[str], timeout: float, limit: int) ->
         outcome = {
             "id": agent_id,
             "status": status,
-            "branch": orch.agent(agent_id).branch,
+            "branch": orch.agent(agent_id).branch or None,
             "cost_usd": totals.cost or 0,
             "tokens": totals.tokens(),
         }

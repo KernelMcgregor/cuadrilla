@@ -10,10 +10,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol
 
-from .. import providers
+from .. import git, providers
 from ..errors import OrchestratorError
 from ..models import Agent
 from ..store import Store
+from . import worktrees
 
 
 class Facade(Protocol):
@@ -44,6 +45,11 @@ def take_over(orch: Facade, agent_id: str, by: str) -> Takeover:
     refusal = orch.store.pause_for_user(agent.id, by)
     if refusal:
         raise OrchestratorError(f"cannot take over {agent.id}: {refusal}")
+    try:
+        worktrees.bring_back(orch.store, agent)
+    except (git.GitError, OSError) as exc:
+        orch.store.resume_from_user(agent.id)
+        raise OrchestratorError(f"cannot take over {agent.id}: {exc}") from None
     return taken
 
 

@@ -119,7 +119,7 @@ def test_candidates_already_held_or_asked_add_no_card(orch: Orchestrator, projec
     _, curator = task(orch, project)
     repo = orch.project(project).path
     held = {**CURATED, "title": "Tabs", "body": "Indent with tabs.", "topic": "style"}
-    memory.promote(Scope.PROJECT, repo, memories._candidate(held, "owner, decision #1"))
+    memory.promote(Scope.PROJECT, repo, memories.candidate_of(held, "owner, decision #1"))
     finish(orch, curator, {"summary": "", "memory": [CURATED]})
 
     # A later curator run: pnpm is on an open card, tabs are an entry already.
@@ -176,7 +176,7 @@ def test_the_section_drops_held_candidates_and_reads_only_the_tasks_log(
     stranger = agent(orch, project, "worker", None, "stranger")
     held = {**PNPM, "title": "Tabs", "body": "Indent with tabs."}
     memory.promote(
-        Scope.PROJECT, repo, memories._candidate({**CURATED, **held}, "owner, decision #1")
+        Scope.PROJECT, repo, memories.candidate_of({**CURATED, **held}, "owner, decision #1")
     )
     finish(orch, worker, report("Fixed the form.", held, PNPM))
     finish(orch, stranger, report("Another task's note."))

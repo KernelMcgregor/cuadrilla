@@ -157,6 +157,15 @@ def test_a_model_catalog_reads_the_kits_interval_when_it_needs_it(
     assert provider.models() == ["m"] and not pending
 
 
+def test_a_forgotten_model_list_is_looked_up_again() -> None:
+    provider = catalog_of((["a"], None), (["a", "b"], None))[0]()
+    assert provider.models() == ["a"]
+
+    provider.catalog.forget(provider)
+
+    assert provider.models() == ["a", "b"]
+
+
 def test_each_provider_object_has_its_own_list() -> None:
     """As before the kit: a new object (each test's provider) looks up afresh."""
     provider_class, pending = catalog_of((["a"], None), (["b"], None))
@@ -287,7 +296,7 @@ def test_the_answers_json_is_taken_out_of_a_code_block(text: str, found: object)
 # -- the providers' attributes ------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("name", ["claude", "codex", "opencode"])
+@pytest.mark.parametrize("name", ["claude", "codex", "opencode", "cursor", "gemini", "agy", "grok"])
 def test_the_provider_attributes_say_what_the_tables_say(name: str) -> None:
     """What the consumers read instead of the tables keyed by name; the attribution texts
     both produce are pinned in test_attribution."""
@@ -295,9 +304,11 @@ def test_the_provider_attributes_say_what_the_tables_say(name: str) -> None:
 
     assert provider.cache_effect == setup.cache_effect(name)
     assert set(provider.config_env) <= set(runner.MCP_PASSED_ENV) & set(autostart.env_names())
-    assert provider.reports_context is isinstance(provider, providers.BUILTIN)
+    assert provider.reports_context is (name not in ("cursor", "gemini", "agy", "grok"))
     assert provider.carries_mcp_servers is (name == "claude")  # capabilities.mcp_capability
-    assert getattr(provider, "min_version", None) == {"opencode": (2, 2, 3)}.get(name)
+    oldest = {"opencode": (2, 2, 3), "cursor": (2026, 1), "gemini": (0, 74), "agy": (1, 6)}
+    oldest["grok"] = (2, 0)
+    assert getattr(provider, "min_version", None) == oldest.get(name)
 
 
 # -- a plugin that knows nothing of the kit -----------------------------------------------------

@@ -1,5 +1,5 @@
 // A full plan review, against the test suite's fake Claude CLI (services/agentd/tests/fakecli):
-// a lead started from New task plans first (the default workflow's plan gate), its plan waits
+// a task's lead plans first (the default workflow's plan gate), its plan waits
 // in the Inbox, and the Plan review tab sends it back with an inline comment. The lead plans
 // again (the comment holds the fake's PLAN word), the earlier version is one click away, and
 // Approve starts the lead on the plan.
@@ -10,7 +10,7 @@ import { delimiter, join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { fakeClaude, freePort, launch, repo } from "./helpers";
+import { chatList, fakeClaude, freePort, launch, openChat, openFolder, repo, startTask } from "./helpers";
 
 test("reviews a plan: an inline comment, keep planning, a second version, approve", async () => {
   // A cold service start (up to a minute) and three turns of the fake CLI.
@@ -30,24 +30,14 @@ test("reviews a plan: an inline comment, keep planning, a second version, approv
       timeout: 60_000,
     });
 
-    const base = `http://127.0.0.1:${port}`;
-    const added = await fetch(`${base}/api/projects`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Origin: base },
-      body: JSON.stringify({ path, name: "my-app", provider: "claude" }),
-    });
-    expect(added.status, await added.clone().text()).toBe(200);
+    await openFolder(app, page, path);
 
-    const tasks = page.getByRole("region", { name: "Tasks" });
-    await expect(tasks.getByRole("region", { name: "my-app" })).toBeVisible({ timeout: 15_000 });
-    await tasks.getByRole("button", { name: "New task" }).click();
-    const dialog = page.getByRole("dialog", { name: "New task" });
-    await dialog.getByLabel("Task").fill("PLAN fix the login redirect");
-    await dialog.getByRole("button", { name: "Start task" }).click();
-    await expect(dialog).toBeHidden();
+    await chatList(page);
+    await startTask(page, "PLAN fix the login redirect");
 
     // The plan waits in the Inbox, saying who asks and what happens meanwhile.
-    const inbox = page.getByRole("region", { name: "Inbox" });
+    await page.getByRole("button", { name: "Inbox 1" }).click({ timeout: 60_000 });
+    const inbox = page.getByRole("dialog", { name: "Inbox" });
     const asked = inbox.getByRole("listitem").filter({ hasText: "Plan review" });
     await expect(asked).toBeVisible({ timeout: 60_000 });
     await expect(asked).toContainText("stays in plan mode");
@@ -75,17 +65,23 @@ test("reviews a plan: an inline comment, keep planning, a second version, approv
     await review.getByRole("button", { name: "Plan 2 (under review)" }).click();
     await review.getByRole("button", { name: "Approve", exact: true }).click();
     await expect(review.getByText("Sent: Approve.")).toBeVisible();
-    await expect(inbox.getByText("Nothing is waiting on you.")).toBeVisible({ timeout: 30_000 });
+    // No plan waits in the Inbox any more. Its count may not be 0: the chat waits there once
+    // the lead's turn on the plan has ended (In review).
+    await page.getByRole("button", { name: /^Inbox/ }).click();
+    await expect(inbox.getByRole("listitem").filter({ hasText: "Plan review" })).toHaveCount(0, {
+      timeout: 30_000,
+    });
+    await page.keyboard.press("Escape");
+    await expect(inbox).toBeHidden();
 
     // Approved: the lead's next turn starts from the plan.
-    const lead = tasks.getByRole("listitem", { name: "lead" });
-    await lead.getByRole("button", { name: "lead", exact: true }).click();
-    const session = page.getByRole("tabpanel", { name: "Session" });
-    await expect(session.locator(".turn.you").last()).toContainText("Your plan was approved", {
+    await openChat(page);
+    const chat = page.getByRole("tabpanel", { name: "Chat" });
+    await expect(chat.locator(".line.you").last()).toContainText("Your plan was approved", {
       timeout: 60_000,
     });
     // The comment went to the lead quoting its line.
-    const sentBack = session.locator(".turn.you", { hasText: "name what changes for the cookies" });
+    const sentBack = chat.locator(".line.you", { hasText: "name what changes for the cookies" });
     await expect(sentBack).toContainText("> Sessions stay as they are.");
   } finally {
     await app.close();

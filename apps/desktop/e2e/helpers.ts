@@ -6,7 +6,7 @@ import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 
-import { _electron as electron } from "@playwright/test";
+import { _electron as electron, expect, type ElectronApplication, type Locator, type Page } from "@playwright/test";
 
 export function freePort(): Promise<number> {
   return new Promise((done, fail) => {
@@ -31,6 +31,20 @@ export function launch(home: string, port: number, env: Record<string, string> =
       ...env,
     },
   });
+}
+
+/** Answers the system's folder picker, which a test can't click, with `path`. */
+export function stubPicker(app: ElectronApplication, path: string): Promise<void> {
+  return app.evaluate(({ dialog }, path) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
+  }, path);
+}
+
+/** Opens `path` from the welcome screen, once the service runs: the page then shows it. */
+export async function openFolder(app: ElectronApplication, page: Page, path: string) {
+  await stubPicker(app, path);
+  await page.getByRole("button", { name: "Open Folder…" }).click();
+  await expect(page.getByTestId("shell")).toBeVisible({ timeout: 60_000 });
 }
 
 const AGENTD = resolve(__dirname, "../../../services/agentd");
@@ -59,7 +73,35 @@ export function fakeClaude(dir: string): string {
   return bin;
 }
 
-/** A repo with one commit on `main`, for the task's worktree to branch from. */
+// The built-in default's team as a workflow without steps (services/agentd's
+// workflows.as_team): a chat on Auto in a folder that names it runs as one team, with the plan
+// gate, as it did before Auto had its lead pick a workflow, which the fake CLI never does.
+const TEAM_WORKFLOW = `name: team
+description: The built-in default as one team, without steps.
+roles:
+  lead: {model: opus, effort: high}
+  worker: {model: sonnet, advisor: opus}
+  hard-worker: {model: opus}
+  explorer: {model: haiku}
+  test-runner: {model: haiku}
+  reviewer: {model: sonnet}
+  curator: {model: sonnet}
+team: {max_subagents: 6, hard_slice_worker: true, worktrees: shared}
+messaging: {scope: siblings, cap_chars: 2000, blocking_budget: 5, digest: true}
+gates: {questions: wait, plan: true, pr: true}
+review: {reviewer: reviewer, target: diff}
+finish: {commits: lead, curator: true, pr: true}
+`;
+
+/** Makes the team workflow the folder's default, in its .agents/config.yaml. */
+export function teamWorkflow(path: string): void {
+  mkdirSync(join(path, ".agents", "workflows"), { recursive: true });
+  writeFileSync(join(path, ".agents", "workflows", "team.yaml"), TEAM_WORKFLOW);
+  writeFileSync(join(path, ".agents", "config.yaml"), "workflow: team\n");
+}
+
+/** A repo with one commit on `main`, for the task's worktree to branch from, whose chats on
+ *  Auto run as one team (teamWorkflow). */
 export function repo(dir: string): string {
   const path = join(dir, "my-app");
   mkdirSync(path);
@@ -68,6 +110,58 @@ export function repo(dir: string): string {
       cwd: path,
     });
   git("init", "-q", "-b", "main");
-  git("commit", "-q", "--allow-empty", "-m", "start");
+  teamWorkflow(path);
+  git("add", ".agents");
+  git("commit", "-q", "-m", "start");
   return path;
+}
+
+/** The sidebar's chats, once the service has the folder. */
+export async function chatList(page: Page): Promise<Locator> {
+  const chats = page.getByRole("region", { name: "Chats", exact: true });
+  await expect(chats.getByRole("button", { name: "New chat" })).toBeEnabled({ timeout: 60_000 });
+  return chats;
+}
+
+/** Opens the folder's only chat, wherever its state lists it. */
+export async function openChat(page: Page): Promise<void> {
+  await page
+    .getByRole("region", { name: "Chats", exact: true })
+    .getByRole("list", { name: /^(Working|Waiting on you|In review)$/ })
+    .getByRole("listitem")
+    .getByRole("button")
+    .first()
+    .click({ timeout: 30_000 });
+}
+
+/** The sidebar's row of an agent outside any chat. */
+export const outsideRow = (page: Page, name: string): Locator =>
+  page
+    .getByRole("region", { name: "Chats", exact: true })
+    .getByRole("list", { name: "Outside chats" })
+    .getByRole("listitem")
+    .filter({ hasText: name });
+
+/** Starts a chat from New chat's composer, which opens it. */
+export async function startChat(page: Page, message: string): Promise<void> {
+  const chats = page.getByRole("region", { name: "Chats", exact: true });
+  await chats.getByRole("button", { name: "New chat" }).click({ timeout: 15_000 });
+  const composer = page.getByRole("form", { name: "New chat" });
+  await composer.getByRole("textbox", { name: "Message" }).fill(message);
+  await composer.getByRole("button", { name: "Send" }).click();
+  await expect(composer).toBeHidden({ timeout: 15_000 });
+}
+
+/** Starts a task through agentd: a lead named `lead`, in a worktree of its own from the
+ *  start. */
+export async function startTask(page: Page, task: string): Promise<void> {
+  await page.evaluate(async (task) => {
+    const state = (await window.openfleet.agentd.current()) as { projects: { name: string }[] };
+    await window.openfleet.agentd.call("POST", "/api/agents", {
+      project: state.projects[0].name,
+      task,
+      role: "lead",
+      worktree: true,
+    });
+  }, task);
 }

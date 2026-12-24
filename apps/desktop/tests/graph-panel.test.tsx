@@ -9,12 +9,13 @@ import type { GitGraph } from "../src/main/git";
 import type { ServiceStatus } from "../src/main/service";
 import { GraphPanel } from "../src/renderer/graph/GraphPanel";
 import { FAR_BEHIND } from "../src/renderer/graph/overlay";
-import type { PanelId } from "../src/renderer/layout/model";
+import type { TabId } from "../src/renderer/layout/model";
 import { RevealContext } from "../src/renderer/layout/reveal";
 import { onSelectAgent } from "../src/renderer/session/selection";
 import type { LiveState } from "../src/renderer/tasks/state";
 import { fakeDictation } from "./fixtures/dictation";
-import { noGit } from "./fixtures/git";
+import { fakeFolder } from "./fixtures/folder";
+import { noGit, noIssues } from "./fixtures/git";
 import { graph } from "./fixtures/graph";
 import { agent, live } from "./fixtures/live";
 import { fakePreview } from "./fixtures/preview";
@@ -31,10 +32,11 @@ const RUNNING: ServiceStatus = {
 };
 
 let pushState: (state: unknown) => void;
+let pullsChanged: (branches: string[]) => void;
 let current: LiveState | null;
 let readGraph: ReturnType<typeof vi.fn<(project: string) => Promise<GitGraph>>>;
 let readPulls: ReturnType<typeof vi.fn<(project: string) => Promise<PullsResult>>>;
-let reveal: ReturnType<typeof vi.fn<(id: PanelId) => void>>;
+let reveal: ReturnType<typeof vi.fn<(id: TabId) => void>>;
 
 beforeEach(() => {
   current = null;
@@ -54,23 +56,35 @@ beforeEach(() => {
       },
     ],
   }));
-  reveal = vi.fn<(id: PanelId) => void>();
+  reveal = vi.fn<(id: TabId) => void>();
   window.openfleet = {
+    folder: fakeFolder(),
     release: noRelease(),
     dictation: fakeDictation().api,
+    issues: noIssues(),
     service: { status: async () => RUNNING, onStatus: () => () => {} },
+    appearance: { load: async () => null, save: async () => {}, onChanged: () => () => {} },
     layout: { load: async () => null, save: async () => {} },
     agentd: {
       call: async () => ({}),
       current: async () => current,
       watchEvents: () => () => {},
+      watchChat: () => () => {},
       onState: (callback) => {
         pushState = callback;
         return () => {};
       },
     },
     terminal: fakeTerminal().api,
-    git: { ...noGit(), graph: readGraph, pulls: readPulls },
+    git: {
+      ...noGit(),
+      graph: readGraph,
+      pulls: readPulls,
+      onPullsChanged: (callback) => {
+        pullsChanged = callback;
+        return () => {};
+      },
+    },
     preview: fakePreview().api,
   };
 });
@@ -94,9 +108,28 @@ function show(state: LiveState) {
 }
 
 describe("GraphPanel", () => {
+  it("reads the pull requests again when one changed on the host, not the graph", async () => {
+    show(live([LEAD]));
+    await screen.findByText("#7");
+    const before = [readPulls.mock.calls.length, readGraph.mock.calls.length];
+    readPulls.mockResolvedValueOnce({ ok: true, host: "github.com", pulls: [] });
+    act(() => pullsChanged(["task/m5-git"]));
+    await waitFor(() => expect(screen.queryByText("#7")).toBeNull());
+    expect([readPulls.mock.calls.length, readGraph.mock.calls.length]).toEqual([
+      before[0] + 1,
+      before[1],
+    ]);
+  });
+
   it("waits for the live state", () => {
     render(<GraphPanel />);
     expect(screen.getByText("Waiting for the service…")).toBeTruthy();
+  });
+
+  it("says that it may be out of date while the service is not running", async () => {
+    window.openfleet.service.status = async () => ({ ...RUNNING, state: "error" });
+    show(live([LEAD]));
+    expect(await screen.findByText(/may be out of date/)).toBeTruthy();
   });
 
   it("draws the project's commits and lists its branches with ahead and behind", async () => {
@@ -123,7 +156,7 @@ describe("GraphPanel", () => {
     expect(within(badge).getByTestId("status").getAttribute("data-status")).toBe("running");
     await userEvent.click(badge);
     expect(selected).toEqual(["lead-1a2b"]);
-    expect(reveal).toHaveBeenCalledWith("session");
+    expect(reveal).toHaveBeenCalledWith("chat");
     stop();
   });
 

@@ -1,0 +1,565 @@
+{
+  "statuses": [
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "TeamStates",
+      "body": { "variables": { "key": "ENG" } },
+      "response": {
+        "data": {
+          "teams": {
+            "nodes": [
+              {
+                "id": "team-eng",
+                "states": {
+                  "nodes": [
+                    { "id": "state-done", "name": "Done", "type": "completed", "position": 0 },
+                    { "id": "state-review", "name": "In Review", "type": "started", "position": 2 },
+                    { "id": "state-progress", "name": "In Progress", "type": "started", "position": 1 },
+                    { "id": "state-todo", "name": "Todo", "type": "unstarted", "position": 0 },
+                    { "id": "state-canceled", "name": "Canceled", "type": "canceled", "position": 0 },
+                    { "id": "state-backlog", "name": "Backlog", "type": "backlog", "position": 0 },
+                    { "id": "state-triage", "name": "Triage", "type": "triage", "position": 0 }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "list": [
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "TeamIssues",
+      "body": {
+        "variables": {
+          "filter": { "team": { "key": { "eq": "ENG" } }, "state": { "type": { "nin": ["completed", "canceled"] } } },
+          "first": 50,
+          "after": null,
+          "orderBy": "createdAt"
+        }
+      },
+      "headers": {
+        "x-ratelimit-requests-limit": "2500",
+        "x-ratelimit-requests-remaining": "2490",
+        "x-ratelimit-requests-reset": "1793610000000"
+      },
+      "response": {
+        "data": {
+          "issues": {
+            "nodes": [
+              {
+                "identifier": "ENG-12",
+                "title": "Login fails after a password reset",
+                "description": "Steps: reset the password, then sign in.",
+                "url": "https://linear.app/my-team/issue/ENG-12/login-fails-after-a-password-reset",
+                "createdAt": "2026-11-02T09:15:00.000Z",
+                "updatedAt": "2026-11-03T10:00:00.000Z",
+                "team": { "key": "ENG" },
+                "state": { "name": "In Review", "type": "started" },
+                "assignee": { "displayName": "dev-one" },
+                "labels": { "nodes": [{ "name": "bug" }, { "name": "agent" }] },
+                "projectMilestone": { "name": "v1.0" },
+                "parent": { "identifier": "ENG-10", "team": { "key": "ENG" } },
+                "children": {
+                  "nodes": [
+                    { "state": { "type": "completed" } },
+                    { "state": { "type": "started" } },
+                    { "state": { "type": "backlog" } }
+                  ]
+                },
+                "attachments": {
+                  "nodes": [
+                    { "url": "https://github.com/my-org/my-app/issues/12" },
+                    { "url": "https://github.com/my-org/my-app/pull/40" },
+                    { "url": "https://example.com/design" }
+                  ]
+                }
+              },
+              {
+                "identifier": "ENG-11",
+                "title": "Settings page is slow",
+                "description": null,
+                "url": "https://linear.app/my-team/issue/ENG-11/settings-page-is-slow",
+                "createdAt": "2026-11-01T09:00:00.000Z",
+                "updatedAt": "2026-11-01T09:00:00.000Z",
+                "team": { "key": "ENG" },
+                "state": { "name": "Todo", "type": "unstarted" },
+                "assignee": null,
+                "labels": { "nodes": [] },
+                "projectMilestone": null,
+                "parent": { "identifier": "OPS-3", "team": { "key": "OPS" } },
+                "children": { "nodes": [] },
+                "attachments": { "nodes": [] }
+              }
+            ],
+            "pageInfo": { "hasNextPage": true, "endCursor": "cursor-1" }
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "TeamIssues",
+      "body": { "variables": { "after": "cursor-1", "orderBy": "createdAt" } },
+      "response": {
+        "data": {
+          "issues": {
+            "nodes": [
+              {
+                "identifier": "ENG-10",
+                "title": "Sign-in rework",
+                "description": "",
+                "url": "https://linear.app/my-team/issue/ENG-10/sign-in-rework",
+                "createdAt": "2026-10-30T09:00:00.000Z",
+                "updatedAt": "2026-11-03T08:00:00.000Z",
+                "team": { "key": "ENG" },
+                "state": { "name": "Triage", "type": "triage" },
+                "assignee": null,
+                "labels": { "nodes": [] },
+                "projectMilestone": null,
+                "parent": null,
+                "children": { "nodes": [{ "state": { "type": "started" } }] },
+                "attachments": { "nodes": [] }
+              }
+            ],
+            "pageInfo": { "hasNextPage": false, "endCursor": "cursor-2" }
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "TeamIssues",
+      "body": {
+        "variables": {
+          "filter": { "team": { "key": { "eq": "ENG" } }, "state": { "type": { "in": ["completed", "canceled"] } } },
+          "after": null,
+          "orderBy": "updatedAt"
+        }
+      },
+      "headers": {
+        "x-ratelimit-requests-limit": "2500",
+        "x-ratelimit-requests-remaining": "2488",
+        "x-ratelimit-requests-reset": "1793610000000"
+      },
+      "response": {
+        "data": {
+          "issues": {
+            "nodes": [
+              {
+                "identifier": "ENG-9",
+                "title": "Old crash on start",
+                "description": "",
+                "url": "https://linear.app/my-team/issue/ENG-9/old-crash-on-start",
+                "createdAt": "2026-10-01T09:00:00.000Z",
+                "updatedAt": "2026-11-02T08:00:00.000Z",
+                "team": { "key": "ENG" },
+                "state": { "name": "Done", "type": "completed" },
+                "assignee": null,
+                "labels": { "nodes": [] },
+                "projectMilestone": null,
+                "parent": null,
+                "children": { "nodes": [] },
+                "attachments": { "nodes": [] }
+              }
+            ],
+            "pageInfo": { "hasNextPage": false, "endCursor": null }
+          }
+        }
+      }
+    }
+  ],
+  "get": [
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "GetIssue",
+      "body": { "variables": { "id": "ENG-9" } },
+      "response": {
+        "data": {
+          "issue": {
+            "identifier": "ENG-9",
+            "title": "Old crash on start",
+            "description": "",
+            "url": "https://linear.app/my-team/issue/ENG-9/old-crash-on-start",
+            "createdAt": "2026-10-01T09:00:00.000Z",
+            "updatedAt": "2026-11-02T08:00:00.000Z",
+            "team": { "key": "ENG" },
+            "state": { "name": "Canceled", "type": "canceled" },
+            "assignee": null,
+            "labels": { "nodes": [] },
+            "projectMilestone": null,
+            "parent": null,
+            "children": { "nodes": [] },
+            "attachments": { "nodes": [] }
+          }
+        }
+      }
+    }
+  ],
+  "comments": [
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "IssueComments",
+      "body": { "variables": { "id": "ENG-12", "after": null } },
+      "response": {
+        "data": {
+          "issue": {
+            "comments": {
+              "nodes": [
+                {
+                  "id": "comment-2",
+                  "body": "Fixed on staging.",
+                  "createdAt": "2026-11-03T09:00:00.000Z",
+                  "url": "https://linear.app/my-team/issue/ENG-12#comment-2",
+                  "user": { "displayName": "dev-one", "url": "https://linear.app/my-team/profiles/dev-one", "app": false }
+                }
+              ],
+              "pageInfo": { "hasNextPage": true, "endCursor": "comments-1" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "IssueComments",
+      "body": { "variables": { "id": "ENG-12", "after": "comments-1" } },
+      "response": {
+        "data": {
+          "issue": {
+            "comments": {
+              "nodes": [
+                {
+                  "id": "comment-1",
+                  "body": "Seen in production too.",
+                  "createdAt": "2026-11-02T10:00:00.000Z",
+                  "url": "https://linear.app/my-team/issue/ENG-12#comment-1",
+                  "user": null
+                }
+              ],
+              "pageInfo": { "hasNextPage": false, "endCursor": null }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "comment": [
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "IssueId",
+      "body": { "variables": { "id": "ENG-12" } },
+      "response": { "data": { "issue": { "id": "issue-uuid-12" } } }
+    },
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "CreateComment",
+      "body": { "variables": { "input": { "issueId": "issue-uuid-12", "body": "Working on it." } } },
+      "response": {
+        "data": {
+          "commentCreate": {
+            "comment": {
+              "id": "comment-3",
+              "body": "Working on it.",
+              "createdAt": "2026-11-04T09:00:00.000Z",
+              "url": "https://linear.app/my-team/issue/ENG-12#comment-3",
+              "user": { "displayName": "dev-one", "url": "https://linear.app/my-team/profiles/dev-one", "app": false }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "create": [
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "TeamStates",
+      "response": { "data": { "teams": { "nodes": [{ "id": "team-eng", "states": { "nodes": [] } }] } } }
+    },
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "TeamLabels",
+      "body": { "variables": { "team": "team-eng" } },
+      "response": {
+        "data": {
+          "issueLabels": {
+            "nodes": [
+              { "id": "label-bug", "name": "Bug" },
+              { "id": "label-agent", "name": "agent" }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "CreateIssue",
+      "body": {
+        "variables": {
+          "input": {
+            "teamId": "team-eng",
+            "title": "Add a logout button",
+            "description": "In the header.",
+            "labelIds": ["label-bug", "label-agent"]
+          }
+        }
+      },
+      "response": {
+        "data": {
+          "issueCreate": {
+            "issue": {
+              "identifier": "ENG-13",
+              "title": "Add a logout button",
+              "description": "In the header.",
+              "url": "https://linear.app/my-team/issue/ENG-13/add-a-logout-button",
+              "createdAt": "2026-11-04T09:00:00.000Z",
+              "updatedAt": "2026-11-04T09:00:00.000Z",
+              "team": { "key": "ENG" },
+              "state": { "name": "Triage", "type": "triage" },
+              "assignee": null,
+              "labels": { "nodes": [{ "name": "Bug" }, { "name": "agent" }] },
+              "projectMilestone": null,
+              "parent": null,
+              "children": { "nodes": [] },
+              "attachments": { "nodes": [] }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "createUnknownLabel": [
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "TeamStates",
+      "response": { "data": { "teams": { "nodes": [{ "id": "team-eng", "states": { "nodes": [] } }] } } }
+    },
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "TeamLabels",
+      "response": { "data": { "issueLabels": { "nodes": [{ "id": "label-bug", "name": "bug" }] } } }
+    }
+  ],
+  "setStatus": [
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "TeamStates",
+      "response": {
+        "data": {
+          "teams": {
+            "nodes": [
+              {
+                "id": "team-eng",
+                "states": {
+                  "nodes": [
+                    { "id": "state-todo", "name": "Todo", "type": "unstarted", "position": 0 },
+                    { "id": "state-review", "name": "In Review", "type": "started", "position": 2 }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "SetState",
+      "body": { "variables": { "id": "ENG-11", "input": { "stateId": "state-review" } } },
+      "response": {
+        "data": {
+          "issueUpdate": {
+            "issue": {
+              "identifier": "ENG-11",
+              "title": "Settings page is slow",
+              "description": null,
+              "url": "https://linear.app/my-team/issue/ENG-11/settings-page-is-slow",
+              "createdAt": "2026-11-01T09:00:00.000Z",
+              "updatedAt": "2026-11-04T09:00:00.000Z",
+              "team": { "key": "ENG" },
+              "state": { "name": "In Review", "type": "started" },
+              "assignee": null,
+              "labels": { "nodes": [] },
+              "projectMilestone": null,
+              "parent": null,
+              "children": { "nodes": [] },
+              "attachments": { "nodes": [] }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "setUnknownStatus": [
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "TeamStates",
+      "response": {
+        "data": {
+          "teams": {
+            "nodes": [{ "id": "team-eng", "states": { "nodes": [{ "id": "state-todo", "name": "Todo", "type": "unstarted", "position": 0 }] } }]
+          }
+        }
+      }
+    }
+  ],
+  "subIssues": [
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "SubIssues",
+      "body": { "variables": { "id": "ENG-10" } },
+      "response": {
+        "data": {
+          "issue": {
+            "children": {
+              "nodes": [
+                {
+                  "identifier": "ENG-12",
+                  "title": "Login fails after a password reset",
+                  "description": "",
+                  "url": "https://linear.app/my-team/issue/ENG-12/login-fails-after-a-password-reset",
+                  "createdAt": "2026-11-02T09:15:00.000Z",
+                  "updatedAt": "2026-11-03T10:00:00.000Z",
+                  "team": { "key": "ENG" },
+                  "state": { "name": "In Review", "type": "started" },
+                  "assignee": null,
+                  "labels": { "nodes": [] },
+                  "projectMilestone": null,
+                  "parent": { "identifier": "ENG-10", "team": { "key": "ENG" } },
+                  "children": { "nodes": [] },
+                  "attachments": { "nodes": [] }
+                },
+                {
+                  "identifier": "OPS-4",
+                  "title": "Rotate the sign-in keys",
+                  "description": "",
+                  "url": "https://linear.app/my-team/issue/OPS-4/rotate-the-sign-in-keys",
+                  "createdAt": "2026-11-02T09:15:00.000Z",
+                  "updatedAt": "2026-11-03T10:00:00.000Z",
+                  "team": { "key": "OPS" },
+                  "state": { "name": "Todo", "type": "unstarted" },
+                  "assignee": null,
+                  "labels": { "nodes": [] },
+                  "projectMilestone": null,
+                  "parent": { "identifier": "ENG-10", "team": { "key": "ENG" } },
+                  "children": { "nodes": [] },
+                  "attachments": { "nodes": [] }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "noTeam": [
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "TeamStates",
+      "response": { "data": { "teams": { "nodes": [] } } }
+    }
+  ],
+  "rateLimited": [
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "GetIssue",
+      "status": 400,
+      "headers": {
+        "x-ratelimit-requests-limit": "2500",
+        "x-ratelimit-requests-remaining": "0",
+        "x-ratelimit-requests-reset": "1793610000000"
+      },
+      "response": {
+        "errors": [{ "message": "Rate limit exceeded for placeholder", "extensions": { "code": "RATELIMITED" } }]
+      }
+    }
+  ],
+  "unauthorized": [
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "GetIssue",
+      "status": 400,
+      "response": {
+        "errors": [
+          {
+            "message": "Authentication required, not authenticated: placeholder",
+            "extensions": { "code": "AUTHENTICATION_ERROR", "type": "authentication error" }
+          }
+        ]
+      }
+    }
+  ],
+  "notFound": [
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "GetIssue",
+      "response": {
+        "data": null,
+        "errors": [
+          {
+            "message": "Entity not found: placeholder",
+            "extensions": { "code": "INVALID_INPUT", "userPresentableMessage": "Could not find placeholder." }
+          }
+        ]
+      }
+    }
+  ],
+  "down": [
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "GetIssue",
+      "status": 503,
+      "response": "placeholder outage",
+      "contentType": "text/plain"
+    }
+  ],
+  "me": [
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "Viewer",
+      "response": { "data": { "viewer": { "id": "user-one", "displayName": "dev-one" } } }
+    }
+  ],
+  "meDown": [
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "Viewer",
+      "status": 503,
+      "response": "placeholder outage",
+      "contentType": "text/plain"
+    },
+    {
+      "method": "POST",
+      "path": "",
+      "operation": "Viewer",
+      "response": { "data": { "viewer": { "id": "user-one", "displayName": "dev-one" } } }
+    }
+  ]
+}

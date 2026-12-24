@@ -19,7 +19,7 @@ import pytest
 from starlette.testclient import TestClient
 from typer.testing import CliRunner
 
-from agentd import board, cli, config, git, mcp_server, notify
+from agentd import board, cli, config, git, mcp_server, notify, runner
 from agentd.core import archive as archiving
 from agentd.models import COMPACT, Agent, RunStatus, Usage
 from agentd.service import NeedsConfirmation, Orchestrator, OrchestratorError
@@ -104,7 +104,7 @@ def test_an_archived_agent_is_hidden_from_the_default_views_and_listed_in_the_ar
     detail = client.get(f"/api/agents/{gone.id}/events").json()["agent"]
     assert detail["archived"]["how"] == "manual"
     status = click.unstyle(CliRunner().invoke(cli.app, ["status", gone.id]).output)
-    assert "archived" in status and f"openfleet restore {gone.id}" in status
+    assert "archived" in status and f"cuadrilla restore {gone.id}" in status
 
     with pytest.raises(OrchestratorError, match="archived already"):
         orch.archive(gone.id)
@@ -476,6 +476,21 @@ def test_automatic_archiving_case_by_case(
     # A restored agent is not archived again at once: restoring counts as activity.
     orch.restore(no_worktree.id)
     assert orch.auto_archive() == []
+
+
+def test_an_agent_whose_role_only_its_workflow_names_is_archived(
+    orch: Orchestrator, project: str
+) -> None:
+    lead = orch.create_agent(project, role="lead", workflow="default", worktree=False)
+    runner.task_roles(orch.store, lead, orch.project(project))
+    hard = orch.create_agent(project, role="hard-worker", worktree=False, parent_id=lead.id)
+    unknown = orch.create_agent(project, worktree=False, parent_id=lead.id)
+    with orch.store.connection() as conn:  # a role that is nowhere: it may be a lead's
+        conn.execute("UPDATE agents SET role = 'gone' WHERE id = ?", (unknown.id,))
+    for agent in (lead, hard, unknown):
+        age(orch, agent.id, 48)
+
+    assert orch.auto_archive() == [hard.id]
 
 
 def test_a_git_error_means_not_safe(orch: Orchestrator, project: str, repo: Path) -> None:
@@ -1138,9 +1153,10 @@ def test_a_merged_task_is_cleaned_up_with_its_worktrees_and_branches(
     )
 
     assert done.status_code == 200, done.text
-    removed = done.json()["removed"]
-    assert removed[-1] == lead.id and set(removed) == {own.id, shared.id, lead.id}
-    assert orch.store.list_agents(project) == []
+    assert set(done.json()["removed"]) == {own.id, shared.id}
+    assert done.json()["archived"] == lead.id
+    assert [agent.id for agent in orch.store.list_agents(project)] == [lead.id]
+    assert set(orch.store.archived()) == {lead.id}
     for agent in (lead, own):
         assert not Path(agent.cwd).exists() and not git.branch_exists(repo, agent.branch)
 
@@ -1183,8 +1199,9 @@ def test_a_cleanup_that_fails_part_way_says_what_it_removed_and_completes_when_r
 
     assert f"the cleanup stopped at {lead.id} (removed so far: " in str(stopped.value)
     assert "fatal: simulated failure" in str(stopped.value)
-    assert orch.clean_up_task(lead.id, merged)["removed"] == [lead.id]
-    assert orch.store.list_agents(project) == []
+    assert orch.store.archived() == {}
+    assert orch.clean_up_task(lead.id, merged) == {"removed": [], "archived": lead.id}
+    assert set(orch.store.archived()) == {lead.id} and not Path(lead.cwd).exists()
 
 
 def test_only_an_idle_task_lead_is_cleaned_up_and_only_with_a_commit(

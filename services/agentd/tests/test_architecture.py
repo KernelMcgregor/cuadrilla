@@ -22,7 +22,7 @@ LAYERS = {
     "__main__": "interfaces",  # `python -m agentd`, which the background service runs
     "mcp_server": "interfaces",
     "web": "interfaces",
-    "gui": "interfaces",  # `openfleet app`: the dashboard in its own window
+    "gui": "interfaces",  # `cuadrilla app`: the dashboard in its own window
     "service": "core",
     "core": "core",  # every core/ module: dispatch, launcher, ..., delivery, access, reads
     "runner": "runner",
@@ -37,30 +37,49 @@ LAYERS = {
     "notify": "domain",  # notification rules; its run SQL moves to the store in task 6
     "board": "domain",  # self-contained feature owning its table
     "decisions": "domain",  # self-contained feature owning its table
+    "overnight": "domain",  # self-contained feature owning its table: overnight mode
+    "record": "domain",  # self-contained feature owning its table: the record of every chat
+    "edits": "domain",  # what a tool call changed in the files it wrote
+    "chat_state": "domain",  # self-contained feature owning its table: what is set on a chat
+    "step_runs": "domain",  # owns its tables: the record of a chat's runs of a workflow with steps
+    "step_team": "domain",  # the agents a workflow's step may start
+    "rules": "domain",  # a workflow's rules on the diff, and the project's committed settings
+    "dependencies": "domain",  # the dependencies of manifests and lockfiles
+    "checklists": "domain",  # self-contained feature owning its table: each agent's steps
+    "chat_ports": "domain",  # self-contained feature owning its tables: ports and servers
     "messages": "domain",  # self-contained feature owning its table
     "capabilities": "domain",  # the registry of agent capabilities and their resolution
-    "mcp": "domain",  # MCP servers added in openfleet: entries, checks, what is shown
+    "mcp": "domain",  # MCP servers added in cuadrilla: entries, checks, what is shown
     "skills": "domain",  # the skill registry: every skill an agent could be routed
     "skill_routing": "domain",  # the skills of each agent's slice, out of the registry
     "workflows": "domain",  # workflow files: format, lookup and validation
+    "archon": "domain",  # Archon's workflow files, read as ours
+    "workflow_picks": "domain",  # owns its table: a chat on Auto, until its lead picks
     "plans": "domain",  # plan review: the reviewer, the answers, the task folder
     "task_workflow": "domain",  # a task's workflow at run time: its lead and its roles
     "memory": "domain",  # memory files: user, project and private (M3)
+    "corrections": "domain",  # self-contained feature owning its table: the owner's corrections
     "memory_prompt": "domain",  # what each agent reads of memory: routing, precedence
     "preview": "domain",  # the desktop app's browser tools, signed for an agent's turn
+    "issues": "domain",  # issue statuses that leads set, through the desktop app
     "launch": "domain",  # a worktree's .claude/launch.json: its dev servers
     "store": "infra",
     "git": "infra",
+    "hosts": "infra",  # the repository's host: pushes and pull requests through `gh`
+    "copies": "infra",  # copies of folders without Git, and their snapshots
     "providers": "infra",
     "keep_awake": "infra",
     "desktop": "infra",
     "config": "infra",  # paths and environment
-    "app_open": "infra",  # requests to the open window of `openfleet app`
-    "autostart": "infra",  # launchd agent and systemd user unit for `openfleet web`
+    "redact": "infra",  # tokens of well-known formats, and their removal
+    "app_open": "infra",  # requests to the open window of `cuadrilla app`
+    "autostart": "infra",  # launchd agent and systemd user unit for `cuadrilla web`
     "memory_guard": "infra",  # hook script used by the Claude provider
     "ownership_guard": "infra",  # hook script used by the Claude provider
     "plan_guard": "infra",  # hook script used by the Claude provider
     "commit_guard": "infra",  # hook script used by the Claude provider
+    "listeners": "infra",  # which processes listen on a port, and where they come from
+    "procstart": "infra",  # the kernel's record of a process's start, against a reused pid
     "devserver": "infra",  # dev server processes, their ports and their record
 }
 # The runner is a process entry point that uses the core (core/lifecycle); the core starts it

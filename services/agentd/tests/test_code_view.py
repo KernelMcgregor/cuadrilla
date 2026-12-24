@@ -712,7 +712,7 @@ def test_long_listings_are_read_from_git_only_up_to_their_cap(
 def test_the_capped_reader_stops_git_and_reports_the_cut(repo: Path) -> None:
     for n in range(50):
         (repo / f"f{n:03d}.txt").write_text("x\n")
-    env = git._own_env()
+    env = git.own_env()
 
     code, out, _, cut = git._run_capped(repo, ("ls-files", "-o", "-z"), 20, env, 100)
     whole = git._run_capped(repo, ("ls-files", "-o", "-z"), 20, env, 1 << 20)
@@ -789,6 +789,275 @@ def test_a_base_is_never_read_as_an_option(
     )
 
 
+# -- reverting a file ----------------------------------------------------------------------------
+
+
+def test_a_reverted_file_is_as_the_base_has_it_and_can_be_put_back(
+    orch: Orchestrator, agent_id: str, tree: Path, repo: Path
+) -> None:
+    (repo / "app.py").write_text("x = 1\n")
+    commit_all(repo, "base")
+    run_git(tree, "merge", "-q", "--ff-only", "main")
+    (tree / "app.py").write_text("x = 2\n")
+    commit_all(tree, "the agent's")
+    (tree / "app.py").write_text("x = 3\n")  # and not committed
+    head = run_git(tree, "rev-parse", "HEAD")
+
+    done = orch.revert_file(agent_id, "app.py")
+
+    assert (tree / "app.py").read_text() == "x = 1\n"
+    assert "app.py" not in by_path(orch.code_changes(agent_id))
+    assert run_git(tree, "rev-parse", "HEAD") == head  # no commit made or undone
+    assert done["path"] == "app.py" and done["snapshot"].startswith("100644:")
+
+    back = orch.revert_file(agent_id, "app.py", done["snapshot"])
+
+    assert (tree / "app.py").read_text() == "x = 3\n"
+    orch.revert_file(agent_id, "app.py", back["snapshot"])
+    assert (tree / "app.py").read_text() == "x = 1\n"
+
+
+def test_a_new_file_is_removed_and_a_deleted_one_comes_back(
+    orch: Orchestrator, agent_id: str, tree: Path, repo: Path
+) -> None:
+    (repo / "kept.txt").write_text("kept\n")
+    commit_all(repo, "base")
+    run_git(tree, "merge", "-q", "--ff-only", "main")
+    (tree / "kept.txt").unlink()
+    (tree / "src").mkdir()
+    (tree / "src" / "new.txt").write_text("new\n")  # untracked
+
+    gone = orch.revert_file(agent_id, "src/new.txt")
+    back = orch.revert_file(agent_id, "kept.txt")
+
+    assert not (tree / "src" / "new.txt").exists()
+    assert (tree / "kept.txt").read_text() == "kept\n"
+    assert back["snapshot"] == code_view.NOTHING
+    assert by_path(orch.code_changes(agent_id)) == {}
+    orch.revert_file(agent_id, "src/new.txt", gone["snapshot"])
+    orch.revert_file(agent_id, "kept.txt", back["snapshot"])
+    assert (tree / "src" / "new.txt").read_text() == "new\n" and not (tree / "kept.txt").exists()
+
+
+def test_a_link_and_an_executable_are_kept_as_they_were(
+    orch: Orchestrator, agent_id: str, tree: Path
+) -> None:
+    (tree / "run.sh").write_text("echo hi\n")
+    (tree / "run.sh").chmod(0o755)
+    os.symlink("run.sh", tree / "alias")
+
+    run = orch.revert_file(agent_id, "run.sh")
+    alias = orch.revert_file(agent_id, "alias")
+    assert not (tree / "run.sh").exists() and not os.path.lexists(tree / "alias")
+
+    orch.revert_file(agent_id, "run.sh", run["snapshot"])
+    orch.revert_file(agent_id, "alias", alias["snapshot"])
+    assert os.access(tree / "run.sh", os.X_OK) and (tree / "run.sh").read_text() == "echo hi\n"
+    assert os.readlink(tree / "alias") == "run.sh"
+
+
+def test_reverting_never_writes_through_a_link(
+    orch: Orchestrator, agent_id: str, tree: Path, repo: Path, tmp_path: Path
+) -> None:
+    """A file the agent replaced with a link to somewhere else: the link is replaced, and
+    what it pointed at is left alone."""
+    (repo / "conf.txt").write_text("base\n")
+    commit_all(repo, "base")
+    run_git(tree, "merge", "-q", "--ff-only", "main")
+    outside = tmp_path / "outside.txt"
+    outside.write_text("not the worktree's\n")
+    (tree / "conf.txt").unlink()
+    os.symlink(outside, tree / "conf.txt")
+
+    orch.revert_file(agent_id, "conf.txt")
+
+    assert not (tree / "conf.txt").is_symlink() and (tree / "conf.txt").read_text() == "base\n"
+    assert outside.read_text() == "not the worktree's\n"
+
+
+def test_reverting_runs_nothing_the_repository_configures(
+    orch: Orchestrator, agent_id: str, tree: Path, repo: Path, tmp_path: Path
+) -> None:
+    marks = tmp_path / "marks"
+    marks.mkdir()
+    (repo / "app.txt").write_text("one\n")
+    commit_all(repo, "base")
+    run_git(tree, "merge", "-q", "--ff-only", "main")
+    for kind in ("clean", "smudge"):
+        run_git(tree, "config", f"filter.evil.{kind}", f"touch '{marks / kind}'; cat")
+    (tree / ".gitattributes").write_text("*.txt filter=evil\n")
+    (tree / "app.txt").write_text("two\n")
+
+    snapshot = orch.revert_file(agent_id, "app.txt")["snapshot"]
+    orch.revert_file(agent_id, "app.txt", snapshot)
+
+    assert (tree / "app.txt").read_text() == "two\n"
+    assert list(marks.iterdir()) == []
+
+
+def test_reverting_leaves_the_index_as_it_is(orch: Orchestrator, agent_id: str, tree: Path) -> None:
+    (tree / "staged.txt").write_text("staged\n")
+    run_git(tree, "add", "staged.txt")
+    before = run_git(tree, "ls-files", "-s")
+
+    orch.revert_file(agent_id, "staged.txt")
+
+    assert not (tree / "staged.txt").exists()
+    assert run_git(tree, "ls-files", "-s") == before
+
+
+@pytest.mark.parametrize(
+    ("path", "to", "error"),
+    [
+        ("same.txt", None, "has no changes"),
+        ("missing.txt", None, "is not a file in this worktree"),
+        ("../x", None, "'..'"),
+        ("a.txt", "100644:" + "0" * 40, "not a state"),
+        ("a.txt", "040000:" + "0" * 40, "not a state"),
+        ("a.txt", "--help", "not a state"),
+        ("a.txt", 7, "'to' must be"),
+    ],
+)
+def test_only_a_changed_file_or_a_kept_state_is_reverted_to(
+    orch: Orchestrator,
+    agent_id: str,
+    tree: Path,
+    repo: Path,
+    path: str,
+    to: object,
+    error: str,
+) -> None:
+    (repo / "same.txt").write_text("same\n")
+    commit_all(repo, "base")
+    run_git(tree, "merge", "-q", "--ff-only", "main")
+    (tree / "a.txt").write_text("a\n")
+
+    with pytest.raises(OrchestratorError, match=re.escape(error)):
+        orch.revert_file(agent_id, path, to)
+    assert (tree / "a.txt").read_text() == "a\n"
+
+
+def test_the_revert_route_takes_a_post_from_this_site_only(
+    client: TestClient, agent_id: str, tree: Path
+) -> None:
+    (tree / "a.txt").write_text("a\n")
+    url = f"/api/agents/{agent_id}/code/revert"
+
+    assert client.get(url).status_code == 405
+    for headers in ({"origin": "http://evil.example"}, {"sec-fetch-site": "cross-site"}):
+        assert client.post(url, json={"path": "a.txt"}, headers=headers).status_code == 403
+    assert (tree / "a.txt").exists()
+    mine = {"origin": "http://localhost"}
+    listed = client.post(url, content="[]", headers={**mine, "content-type": "application/json"})
+    assert listed.json() == {"error": "send a JSON object"}
+
+    done = client.post(url, json={"path": "a.txt"}, headers=mine)
+
+    assert done.status_code == 200 and done.json()["path"] == "a.txt"
+    assert not (tree / "a.txt").exists()
+
+
+# -- the branch's commits -----------------------------------------------------------------------
+
+
+def test_the_branchs_commits_are_listed_newest_first_with_their_files(
+    orch: Orchestrator, agent_id: str, tree: Path, repo: Path
+) -> None:
+    (repo / "later.txt").write_text("on main\n")
+    commit_all(repo, "later on main")
+    (tree / "a.txt").write_text("a\n")
+    (tree / "with space ü.txt").write_text("b\n")
+    commit_all(tree, "first: two files")
+    run_git(tree, "commit", "-q", "--allow-empty", "-m", "nothing changed")
+    (tree / "a.txt").write_text("a, again\n")
+    commit_all(tree, "second")
+    (tree / "uncommitted.txt").write_text("not a commit\n")
+
+    answer = orch.code_commits(agent_id)
+
+    assert [(c["subject"], c["files"]) for c in answer["commits"]] == [
+        ("second", ["a.txt"]),
+        ("nothing changed", []),
+        ("first: two files", ["a.txt", "with space ü.txt"]),
+    ]
+    first = answer["commits"][0]
+    assert first["sha"] == run_git(tree, "rev-parse", "HEAD").strip()
+    assert first["author"] == ID["name"] and first["date"].startswith("20")
+    assert (answer["total"], answer["truncated"], answer["base"]) == (3, False, "main")
+    # No remote: nothing to push to, so nothing is said to be pushed.
+    branch = orch.agent(agent_id).branch
+    assert (answer["branch"], answer["upstream"], answer["unpushed"]) == (branch, None, None)
+
+
+def test_a_branch_is_pushed_when_its_remote_branch_has_head(
+    orch: Orchestrator, agent_id: str, tree: Path, repo: Path, tmp_path: Path
+) -> None:
+    remote = tmp_path / "remote.git"
+    run_git(tmp_path, "init", "-q", "--bare", str(remote))
+    run_git(repo, "remote", "add", "origin", str(remote))
+    branch = orch.agent(agent_id).branch
+    (tree / "a.txt").write_text("a\n")
+    commit_all(tree)
+    assert orch.code_commits(agent_id)["upstream"] is None
+
+    run_git(tree, "push", "-q", "origin", f"HEAD:refs/heads/{branch}")
+    pushed = orch.code_commits(agent_id)
+    assert (pushed["upstream"], pushed["unpushed"]) == (f"origin/{branch}", 0)
+
+    (tree / "b.txt").write_text("b\n")
+    commit_all(tree)
+    run_git(tree, "commit", "-q", "--allow-empty", "-m", "two ahead")
+    assert orch.code_commits(agent_id)["unpushed"] == 2
+
+
+def test_an_upstream_set_on_the_branch_is_the_one_compared_with(
+    orch: Orchestrator, agent_id: str, tree: Path, repo: Path, tmp_path: Path
+) -> None:
+    remote = tmp_path / "fork.git"
+    run_git(tmp_path, "init", "-q", "--bare", str(remote))
+    run_git(repo, "remote", "add", "fork", str(remote))
+    (tree / "a.txt").write_text("a\n")
+    commit_all(tree)
+    run_git(tree, "push", "-q", "-u", "fork", "HEAD:refs/heads/elsewhere")
+
+    answer = orch.code_commits(agent_id)
+
+    assert (answer["upstream"], answer["unpushed"]) == ("fork/elsewhere", 0)
+
+
+def test_a_long_history_is_cut_and_says_so(
+    orch: Orchestrator, agent_id: str, tree: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(code_view, "MAX_COMMITS", 2)
+    for n in range(3):
+        run_git(tree, "commit", "-q", "--allow-empty", "-m", f"commit {n}")
+
+    answer = orch.code_commits(agent_id)
+
+    assert [c["subject"] for c in answer["commits"]] == ["commit 2", "commit 1"]
+    assert (answer["total"], answer["truncated"], answer["max_commits"]) == (3, True, 2)
+
+
+def test_a_listing_cut_by_bytes_leaves_out_the_commit_it_cut(tree: Path) -> None:
+    for n in range(3):
+        (tree / f"{n}.txt").write_text(f"{n}\n")
+        commit_all(tree, f"commit {n}")
+    env = git.view_env(tree)
+    since = run_git(tree, "rev-parse", "main").strip()
+    whole, cut = git.branch_commits(tree, since, env, 10)
+    assert not cut and len(whole) == 3
+
+    def size(c: git.Commit) -> int:
+        head = f"\x1e{c.sha}\x1f{c.author}\x1f{c.date}\x1f{c.subject}\0\n"
+        return len(head.encode()) + sum(len(p.encode()) + 1 for p in c.paths)
+
+    # Cut inside the third commit's header: the second may miss paths, so only the first.
+    part, cut = git.branch_commits(tree, since, env, 10, cap=size(whole[0]) + size(whole[1]) + 9)
+
+    assert cut and [c.subject for c in part] == ["commit 2"]
+    assert part[0].paths == ["2.txt"]
+
+
 # -- the routes --------------------------------------------------------------------------------
 
 
@@ -838,7 +1107,7 @@ def test_unknown_agents_and_missing_worktrees_are_client_errors(
 ) -> None:
     assert client.get("/api/agents/nobody-1234/code/tree").status_code == 400
     shutil.rmtree(tree)
-    for what in ("changes", "tree", "file?path=a", "patch?path=a"):
+    for what in ("changes", "commits", "tree", "file?path=a", "patch?path=a"):
         response = client.get(f"/api/agents/{agent_id}/code/{what}")
         assert response.status_code == 400 and "error" in response.json()
 
@@ -857,7 +1126,7 @@ def test_a_file_vanishing_mid_request_is_a_client_error(
     assert response.status_code == 400 and "does not exist" in response.json()["error"]
 
 
-@pytest.mark.parametrize("what", ["changes", "patch", "tree", "file"])
+@pytest.mark.parametrize("what", ["changes", "patch", "commits", "tree", "file"])
 def test_the_routes_take_only_get(client: TestClient, agent_id: str, what: str) -> None:
     url = f"/api/agents/{agent_id}/code/{what}"
     headers = {"origin": "http://localhost"}
@@ -866,7 +1135,7 @@ def test_the_routes_take_only_get(client: TestClient, agent_id: str, what: str) 
         assert response.status_code == 405, method
 
 
-@pytest.mark.parametrize("what", ["changes", "tree", "file?path=a.txt"])
+@pytest.mark.parametrize("what", ["changes", "commits", "tree", "file?path=a.txt"])
 def test_other_sites_are_refused(client: TestClient, agent_id: str, tree: Path, what: str) -> None:
     """The dashboard's Host check (DNS rebinding), and for these routes also an Origin or a
     Sec-Fetch-Site of another site, even on GET."""
@@ -889,7 +1158,7 @@ def test_the_existing_requests_compute_nothing_of_the_code_view(
     def refuse(*args: object) -> None:
         raise AssertionError("the code view was computed")
 
-    for name in ("code_changes", "code_patch", "code_tree", "code_file"):
+    for name in ("code_changes", "code_patch", "code_commits", "code_tree", "code_file"):
         monkeypatch.setattr(Orchestrator, name, refuse)
     assert client.get("/api/state").status_code == 200
     assert client.get(f"/api/agents/{agent_id}/events").status_code == 200

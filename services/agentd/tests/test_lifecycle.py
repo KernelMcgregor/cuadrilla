@@ -8,6 +8,7 @@ import pytest
 
 from agentd import desktop, notify, runner
 from agentd.core import compaction, lifecycle, memories
+from agentd.core import steps as step_runner
 from agentd.models import COMPACT, Run, RunStatus
 from agentd.service import Orchestrator
 from agentd.store import Store
@@ -29,6 +30,7 @@ def record_steps(monkeypatch: pytest.MonkeyPatch, fail: tuple[str, ...] = ()) ->
     monkeypatch.setattr(compaction, "compaction_ended", recorder("compaction_ended"))
     monkeypatch.setattr(memories, "log_run", recorder("memory_log"))
     monkeypatch.setattr(notify, "run_ended", recorder("notify"))
+    monkeypatch.setattr(step_runner, "run_ended", recorder("steps"))
     monkeypatch.setattr(desktop, "turn_ended", recorder("desktop"))
     return steps
 
@@ -37,7 +39,7 @@ def no_launch(run: Run) -> None:
     raise AssertionError("nothing is launched here")
 
 
-def test_after_a_run_ended_the_parents_then_the_desktop(
+def test_after_a_run_ended_the_parents_then_the_workflow_then_the_desktop(
     orch: Orchestrator, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     steps = record_steps(monkeypatch)
@@ -47,6 +49,7 @@ def test_after_a_run_ended_the_parents_then_the_desktop(
     assert steps == [
         ("memory_log", 7, "a"),
         ("notify", 7, "a", no_launch, True),
+        ("steps", "a", no_launch),
         ("desktop", 7, "a"),
     ]
 
@@ -58,21 +61,26 @@ def test_a_compactions_runner_notes_its_outcome_first(
 
     lifecycle.run_ended(orch.store, 7, "a", no_launch, compacted=True)
 
-    assert [step[0] for step in steps] == ["compaction_ended", "memory_log", "notify", "desktop"]
+    assert [step[0] for step in steps] == [
+        "compaction_ended", "memory_log", "notify", "steps", "desktop",
+    ]  # fmt: skip
 
 
 def test_a_failing_step_never_keeps_the_next_from_running(
     orch: Orchestrator, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    steps = record_steps(monkeypatch, fail=("compaction_ended", "memory_log", "notify"))
+    steps = record_steps(monkeypatch, fail=("compaction_ended", "memory_log", "notify", "steps"))
 
     lifecycle.run_ended(orch.store, 7, "a", no_launch, compacted=True)  # no exception
 
-    assert [step[0] for step in steps] == ["compaction_ended", "memory_log", "notify", "desktop"]
+    assert [step[0] for step in steps] == [
+        "compaction_ended", "memory_log", "notify", "steps", "desktop",
+    ]  # fmt: skip
     err = capsys.readouterr().err
     assert "checking the compaction's outcome failed" in err
     assert "writing the memory log failed" in err
     assert "notifying the parents of a failed" in err
+    assert "moving the workflow of a on failed" in err
 
 
 def test_the_facade_and_reconcile_take_the_same_steps_without_the_compaction_note(
@@ -86,12 +94,14 @@ def test_the_facade_and_reconcile_take_the_same_steps_without_the_compaction_not
     assert [step[:3] for step in steps] == [
         ("memory_log", 7, "a"),
         ("notify", 7, "a"),
+        ("steps", "a", orch._launch),
         ("desktop", 7, "a"),
         ("memory_log", 8, "b"),
         ("notify", 8, "b"),
+        ("steps", "b", orch._launch),
         ("desktop", 8, "b"),
     ]
-    assert steps[1][3] == orch._launch and steps[4][4] is True
+    assert steps[1][3] == orch._launch and steps[5][4] is True
 
 
 def test_a_runners_store_ends_reconciled_runs_through_run_ended(
@@ -103,7 +113,12 @@ def test_a_runners_store_ends_reconciled_runs_through_run_ended(
     launch = lifecycle.attach(store)
     store.on_run_end(8, "b", True)
 
-    assert steps == [("memory_log", 8, "b"), ("notify", 8, "b", launch, True), ("desktop", 8, "b")]
+    assert steps == [
+        ("memory_log", 8, "b"),
+        ("notify", 8, "b", launch, True),
+        ("steps", "b", launch),
+        ("desktop", 8, "b"),
+    ]
 
 
 def runner_steps(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Any, ...]]:

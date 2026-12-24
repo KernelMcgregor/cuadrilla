@@ -1,4 +1,4 @@
-# Contributing to openfleet
+# Contributing to cuadrilla
 
 Bug reports, fixes, documentation and features are welcome. For a larger feature, open an
 issue first to agree on the direction. Questions go to the repository's issues as well. New
@@ -11,8 +11,8 @@ You need Python 3.14, [uv](https://docs.astral.sh/uv/), `git` and, for the dashb
 scripts, `node`. Fork the repository on GitHub, then:
 
 ```sh
-git clone <your fork's URL> openfleet
-cd openfleet/services/agentd
+git clone <your fork's URL> cuadrilla
+cd cuadrilla/services/agentd
 uv sync
 ```
 
@@ -27,7 +27,7 @@ installs PyQt6 and PyQt6-WebEngine, which are GPL-3.0-only, plus about 200 MB of
 libraries, and no test needs them. They are optional dependencies, not part of this
 repository ([docs/desktop.md](docs/desktop.md#optional-dependencies)).
 
-**Run the tool from the checkout, never against your real state.** openfleet keeps its state
+**Run the tool from the checkout, never against your real state.** cuadrilla keeps its state
 in `~/.orchestrator/` unless `ORCH_HOME` says otherwise. If you develop against that
 directory, you can damage your own projects, agents and database. Point `ORCH_HOME` at a
 temporary directory in every shell you develop in, and switch desktop notifications off
@@ -37,16 +37,16 @@ you start there notifies on your desktop when it finishes:
 ```sh
 export ORCH_HOME="$(mktemp -d)"
 export ORCH_DESKTOP_NOTIFICATIONS=off
-uv run openfleet --help
+uv run cuadrilla --help
 ```
 
-After `uv sync`, `uv run openfleet` runs the checkout's own script (`.venv/bin/openfleet`), which
-imports the package from `src/`. To check this, run `uv run which openfleet`. If it shows
+After `uv sync`, `uv run cuadrilla` runs the checkout's own script (`.venv/bin/cuadrilla`), which
+imports the package from `src/`. To check this, run `uv run which cuadrilla`. If it shows
 another path, or the command is missing, run `uv sync` again, or use
 `uv run python -m agentd …`, which always runs the checkout's code. Do not develop
-with an installed `openfleet` from your `PATH`. Be careful with `openfleet service install`
-and `openfleet app install`: a temporary home gets a service of its own, but the launcher
-always goes to the same place (`~/Applications/openfleet.app`, or `openfleet.desktop` on
+with an installed `cuadrilla` from your `PATH`. Be careful with `cuadrilla service install`
+and `cuadrilla app install`: a temporary home gets a service of its own, but the launcher
+always goes to the same place (`~/Applications/cuadrilla.app`, or `cuadrilla.desktop` on
 Linux) and replaces an existing one ([docs/desktop.md](docs/desktop.md)).
 
 ## Checks
@@ -72,7 +72,9 @@ pnpm --filter @openfleet/desktop test:e2e
 ```
 
 GitHub Actions runs them on every push to `master` and every pull request
-(`.github/workflows/ci.yml`): the suite on Linux and on macOS (there with the extras), and the
+(`.github/workflows/ci.yml`): the suite on Linux, and on macOS (there with the extras) for code
+that reaches `main`, as a job that never fails the run, since hosted macOS runners often never
+start it (the release runs the suite on a Mac instead: [releasing.md](docs/releasing.md)); and the
 linters, the scripts and the link and command-name tests once on Linux, and the desktop app's
 checks on Linux (the end-to-end test under `xvfb-run`).
 
@@ -88,6 +90,10 @@ inherited `ORCH_HOME` with a temporary one for the whole run and fails a test th
 real home (`tests/home_guard.py`), so tests must not undo the suite's environment patches.
 A child process that a test gives an environment of its own gets neither the temporary home
 nor the refusal, so it must be given `ORCH_HOME`.
+A test that runs longer than 300 seconds fails (`pytest-timeout`, set in `pyproject.toml`): its
+worker prints every thread's stack after 290 seconds (`faulthandler_timeout`) and stops at 300,
+and the report names the test. The stacks are in the output where the test hung, above the
+report.
 In parallel (`pytest-xdist`) it takes about one minute on a recent Mac without the extras
 (1215 passed, 3 skipped). The skips:
 
@@ -133,7 +139,7 @@ Three tests guard the rules below:
 ## Documentation conventions
 
 - English, short and concrete. Details go in `docs/`; the README is a front page that links.
-- Every command and option shown must exist: check with `uv run openfleet <command> --help`.
+- Every command and option shown must exist: check with `uv run cuadrilla <command> --help`.
 - Relative links are checked by `tests/test_docs_links.py`.
 
 ## Privacy in a public repository
@@ -152,10 +158,11 @@ directly, and the branch of a pull request is never force-pushed.
 
 - Branch from `master`; keep each pull request small and focused on one change.
 - The description says what changed, why, and how you tested it.
-- A pull request with a change users notice adds a line under `## [Unreleased]` in
-  [CHANGELOG.md](CHANGELOG.md): a short sentence, commands in backticks, no relative links
-  (the section becomes the notes of the GitHub Release). How the version is chosen:
-  [the versioning rule](docs/releasing.md#the-version).
+- A pull request with a change users notice adds a change note in [changes/](changes/README.md),
+  `changes/<issue>-<slug>.md`, and leaves [CHANGELOG.md](CHANGELOG.md) alone: a short
+  sentence under its Keep a Changelog heading, commands in backticks. The release folds the
+  notes into `## [Unreleased]`, which becomes the notes of the GitHub Release. How the version
+  is chosen: [the versioning rule](docs/releasing.md#the-version).
 - Commit subjects follow the history: a short lowercase area, a colon, then what is now true,
   for example `docs: the task board` or `spent total: keep what agents deleted for good had
   spent`. The body, if any, explains the change in prose.
@@ -164,19 +171,19 @@ directly, and the branch of a pull request is never force-pushed.
 
 ## Releases
 
-Maintainers tag a version and publish it as a GitHub Release; openfleet is on no package
+Maintainers tag a version and publish it as a GitHub Release; cuadrilla is on no package
 index: [docs/releasing.md](docs/releasing.md).
 
 ## Licence
 
-openfleet is under the MIT licence ([LICENSE](LICENSE)). By contributing, you agree that your
+cuadrilla is under the MIT licence ([LICENSE](LICENSE)). By contributing, you agree that your
 contribution is licensed under the same terms. There is no contributor licence agreement.
 
 ## Reporting bugs
 
 Open an issue with:
 
-- the version (`openfleet --version`), and for a checkout the commit you run
+- the version (`cuadrilla --version`), and for a checkout the commit you run
   (`git rev-parse --short HEAD`);
 - the platform and its version (macOS or the Linux distribution) and the Python version;
 - the provider CLI versions (`claude --version`, `codex --version`);
@@ -184,4 +191,4 @@ Open an issue with:
 - the relevant log excerpt, with private data removed. Each turn logs to
   `$ORCH_HOME/logs/run-<id>/` (default `~/.orchestrator/logs/`): the CLI's output, stderr,
   `result.md`. The service logs to `logs/web.log` on macOS and to the journal on Linux (see
-  `openfleet service logs`); the window of `openfleet app` to `logs/app.log`.
+  `cuadrilla service logs`); the window of `cuadrilla app` to `logs/app.log`.

@@ -1,4 +1,4 @@
-// Electron's main process: the window, supervision of the Python service (ADR 0002), the
+// Electron's main process: the windows, one per folder (ADR 0013), supervision of the Python service (ADR 0002), the
 // renderer's way to it, the browser preview's tabs, and the browser tools agents drive them
 // with (ADR 0005), and dictation (ADR 0009).
 
@@ -10,37 +10,64 @@ import {
   dialog,
   ipcMain,
   Menu,
+  type MenuItemConstructorOptions,
+  type MessageBoxOptions,
   net,
+  type OpenDialogOptions,
   safeStorage,
   session,
   shell,
   systemPreferences,
+  type WebContents,
 } from "electron";
 
 import { AgentdClient } from "./agentd";
-import {
-  type AssignDeps,
-  assignIssue,
-  type AssignResult,
-  type IssueDetailResult,
-  readIssue,
-} from "./assign";
 import { bundleLayout, setupService } from "./bundle";
+import { serveChatWatches } from "./chatWatches";
 import { describeCliTool, installCliTool } from "./cliTool";
+import { listFiles, readText } from "./files";
 import { cliForge, PullReader, type PullsResult } from "./forge";
-import { findProject, readGraph } from "./git";
-import { isIssueKey } from "./issueRules";
-import { IssueReader, type IssuesResult } from "./issues";
-import { envLinear, type IssueSource, IssueSourceStore } from "./issueSource";
+import {
+  type Folder,
+  FolderOpener,
+  folderOfAgent,
+  FolderWindows,
+  folderState,
+  type OpenOutcome,
+  type OpenResult,
+  RecentFolders,
+} from "./folders";
+import { findProject, type GitHead, readGraph, readHead } from "./git";
 import { startBridge } from "./browserBridge";
 import { DictationManager, EngineStore, hintsFrom, KeyStore, type Socket } from "./dictation";
 import { findServer, LocalEngine, serverDeps } from "./whisper";
 import { LayoutStore } from "./layouts";
-import { type CheckLogResult, PullViewReader, type PullViewResult, taskBranch } from "./pullView";
+import {
+  checkCloneUrl,
+  checkProjectName,
+  cloneRepository,
+  createProject,
+  type NewFolderDeps,
+} from "./newFolder";
+import { checkoutPull, type PullChatResult } from "./pullChat";
+import { PullSync, type SyncStatus } from "./pullSync";
+import {
+  type CheckLogResult,
+  type PostResult,
+  PullViewReader,
+  type PullViewResult,
+  taskBranch,
+  taskWorktree,
+} from "./pullView";
 import { fixSpawnHelper, terminalDeps } from "./pty";
+import { PreviewHub } from "./previewHub";
 import { previewDeps } from "./previewViews";
-import { PreviewManager, type Rect, type Size } from "./previews";
-import { recordedForge, recordedLinear } from "./recordedForge";
+import { localPage, type PreviewManager, type Rect, type Size } from "./previews";
+import {
+  recordedForge,
+  recordedGitHub,
+  recordedLinearTracker,
+} from "./recordedForge";
 import { checksAtLaunch, describeRelease, isReleasePage, ReleaseChecker } from "./release";
 import {
   type DraftDeps,
@@ -52,23 +79,36 @@ import {
   type SubmitReviewResult,
 } from "./reviewDraft";
 import {
+  type ReviewDeps,
   ReviewRequestReader,
   type ReviewRequestsResult,
   startReview,
   type StartReviewResult,
 } from "./reviews";
-import { ServiceSupervisor } from "./service";
+import { type ServiceStatus, ServiceSupervisor } from "./service";
+import {
+  SourceControl,
+  type SourceState,
+  SYNC_ACTIONS,
+  type SyncAction,
+  type SyncResult,
+} from "./source";
 import { serviceSettings } from "./settings";
 import {
   agentdDeps,
   cliToolDeps,
+  folderSystem,
   homeDigest,
+  newFolderSystem,
   releaseDeps,
   runGit,
+  runGitRemote,
   setupDeps,
   systemDeps,
 } from "./system";
-import { findAgent, TerminalManager } from "./terminals";
+import { findAgent, type TerminalInfo, TerminalManager } from "./terminals";
+import { chatOf, cliGitHub, keyedLinear, Trackers } from "./trackers";
+import { serveLinearKey, serveTrackers } from "./trackersIpc";
 
 // The end-to-end tests run under xvfb, where the GPU process fails to start and Chromium falls
 // back to software drawing partway through the launch; a hidden window made before that may
@@ -80,7 +120,7 @@ function createWindow(): BrowserWindow {
   const window = new BrowserWindow({
     width: 1200,
     height: 800,
-    title: "openfleet",
+    title: "cuadrilla",
     // The end-to-end tests drive the window without showing it on the desktop.
     show: process.env.OPENFLEET_E2E !== "1",
     webPreferences: {
@@ -122,11 +162,26 @@ function asSize(value: unknown): Size | null {
   return { width, height };
 }
 
+/** How often to see whether a folder's pull requests are due a look (pullSync.ts says when). */
+const SYNC_TICK_MS = 5000;
+
 /** How often the renderer hears which tabs' logs changed. */
 const LOGGED_MS = 100;
 
 function broadcast(channel: string, ...values: unknown[]): void {
   for (const window of BrowserWindow.getAllWindows()) window.webContents.send(channel, ...values);
+}
+
+function tell(window: BrowserWindow | null, channel: string, ...values: unknown[]): void {
+  if (window && !window.isDestroyed()) window.webContents.send(channel, ...values);
+}
+
+/** Shows a window that is already open. An end-to-end run's windows stay hidden. */
+function bringForward(window: BrowserWindow): void {
+  if (process.env.OPENFLEET_E2E === "1") return;
+  if (window.isMinimized()) window.restore();
+  window.show();
+  window.focus();
 }
 
 const isText = (value: unknown): value is string => typeof value === "string";
@@ -144,27 +199,67 @@ async function main(): Promise<void> {
     callback(types.length > 0 && types.every((type) => type === "audio"));
   });
 
-  // The preview's tabs (previews.ts), on the app's one window, and the browser tools agents
-  // drive them with (browserBridge.ts), whose URL and secret the service gets.
-  let mainWindow: BrowserWindow | null = null;
-  // A busy page logs many times a second: the tabs whose logs changed go out together, at most
-  // every LOGGED_MS.
-  const loggedTabs = new Set<string>();
-  let loggedTimer: ReturnType<typeof setTimeout> | null = null;
-  const views = previewDeps(
-    () => mainWindow,
-    (tabs) => broadcast("preview:tabs", tabs),
-    (id) => {
-      loggedTabs.add(id);
-      loggedTimer ??= setTimeout(() => {
-        loggedTimer = null;
-        broadcast("preview:logged", [...loggedTabs]);
-        loggedTabs.clear();
-      }, LOGGED_MS);
+  // The windows, each with its folder (folders.ts), and the last live state.
+  const windows = new FolderWindows<BrowserWindow>();
+  const folderOf = (sender: WebContents): Folder | null => {
+    const window = BrowserWindow.fromWebContents(sender);
+    return window && windows.folderOf(window);
+  };
+  let liveState: unknown = null;
+
+  // The preview's tabs (previews.ts), each folder's on its own window (previewHub.ts), and the
+  // browser tools agents drive them with (browserBridge.ts), whose URL and secret the service
+  // gets.
+  const previews = new PreviewHub(home, (folder) => {
+    // A busy page logs many times a second: the tabs whose logs changed go out together, at
+    // most every LOGGED_MS.
+    const loggedTabs = new Set<string>();
+    let loggedTimer: ReturnType<typeof setTimeout> | null = null;
+    return previewDeps(
+      () => windows.windowOf(folder),
+      (tabs) => tell(windows.windowOf(folder), "preview:tabs", tabs),
+      (id) => {
+        loggedTabs.add(id);
+        loggedTimer ??= setTimeout(() => {
+          loggedTimer = null;
+          tell(windows.windowOf(folder), "preview:logged", [...loggedTabs]);
+          loggedTabs.clear();
+        }, LOGGED_MS);
+      },
+    );
+  });
+  // Each folder's issue trackers (trackers.ts), read while its window is open. Leads set statuses
+  // in them through the browser tools' server. The Linear key is encrypted with the OS keychain,
+  // as the Deepgram key is, and never goes back to the renderer.
+  const linearKey = new KeyStore(home, safeStorage, { service: "Linear", file: "linear-key.bin" });
+  const trackers = new Trackers(home, {
+    run: runGit,
+    github: recordedGitHub(process.env) ?? cliGitHub,
+    linear:
+      recordedLinearTracker(process.env) ??
+      ((team) => keyedLinear(team, () => linearKey.read(), { env: process.env })),
+    now: Date.now,
+    later(ms, work) {
+      const timer = setTimeout(work, ms);
+      return () => clearTimeout(timer);
+    },
+    changed: (path) => tell(windows.windowOf(path), "issues:changed"),
+  });
+  serveTrackers(ipcMain, trackers, (sender) => folderOf(sender)?.path ?? null);
+  serveLinearKey(ipcMain, linearKey, () => trackers.linearKeyChanged());
+  // A new agent may open a tab before the live state names it: it goes to the folder used last.
+  const bridge = await startBridge(
+    previews.agentHost(({ agent }) => {
+      const folder = folderOfAgent(liveState, agent) ?? windows.lastFolder()?.path;
+      if (folder === undefined) throw new Error("no folder is open in cuadrilla for this page");
+      return folder;
+    }),
+    async (agent, issue, status) => {
+      const folder = folderOfAgent(liveState, agent);
+      if (folder === null) throw new Error("cuadrilla doesn't know this agent's project yet");
+      return trackers.setByAgent(folder, chatOf(liveState, agent), issue, status);
     },
   );
-  const previews = new PreviewManager(views, home);
-  const bridge = await startBridge(previews.agentHost());
   // The end-to-end tests sign as an agent would, so they need what the service gets.
   if (process.env.OPENFLEET_E2E === "1") {
     (globalThis as { openfleetBrowserBridge?: Record<string, string> }).openfleetBrowserBridge =
@@ -201,6 +296,16 @@ async function main(): Promise<void> {
   ipcMain.handle("layout:save", (_event, repo: unknown, layout: unknown) => {
     if (typeof repo !== "string") throw new Error("layout:save needs a repo");
     return layouts.save(repo, layout);
+  });
+  // How the app looks is one setting for every folder. The other windows follow a change at once;
+  // the one that made it already shows it, and may be past it (a slider being dragged).
+  const appearance = new LayoutStore(home, "appearance");
+  ipcMain.handle("appearance:load", () => appearance.load("user"));
+  ipcMain.handle("appearance:save", (event, value: unknown) => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (window.webContents !== event.sender) window.webContents.send("appearance:changed", value);
+    }
+    return appearance.save("user", value);
   });
   // agentd's routes for the renderer, which can't reach it (see agentd.ts). A failure comes
   // back as a value: an error thrown here reaches the renderer wrapped in Electron's words.
@@ -248,10 +353,13 @@ async function main(): Promise<void> {
   ipcMain.on("agentd:unwatch", (event, agentId: unknown) => {
     if (isText(agentId)) unwatch(event.sender.id, agentId);
   });
-  // The live state is read while the service runs, and the last one kept for new windows.
-  let liveState: unknown = null;
+  serveChatWatches(ipcMain, (chatId, onPush) => agentd.chat(chatId, onPush));
+  // The live state is read while the service runs, and the last one kept for new windows. A
+  // window gets its folder's part of it.
   let stopLive: (() => void) | null = null;
-  ipcMain.handle("agentd:current", () => liveState);
+  ipcMain.handle("agentd:current", (event) =>
+    folderState(liveState, folderOf(event.sender)?.path ?? null),
+  );
 
   // Dictation: the engine chosen, the Deepgram key, encrypted with the OS keychain, whisper.cpp
   // for dictation on this machine (whisper.ts), and a stream for each window that dictates,
@@ -343,6 +451,30 @@ async function main(): Promise<void> {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
   });
+  // The branch checked out in the window's folder, for its top bar.
+  ipcMain.handle("git:head", (event): Promise<GitHead | null> | null => {
+    const folder = folderOf(event.sender);
+    return folder && readHead(runGit, folder.path);
+  });
+  // Its Source control view: what it has to commit, push and pull, and Fetch, Pull and Push.
+  const source = new SourceControl(runGit, runGitRemote);
+  ipcMain.handle("git:source", (event): Promise<SourceState | null> | null => {
+    const folder = folderOf(event.sender);
+    return folder && source.read(folder.path);
+  });
+  ipcMain.handle("git:sync", async (event, action: unknown): Promise<SyncResult> => {
+    const folder = folderOf(event.sender);
+    if (folder === null) return { ok: false, error: "This window has no folder." };
+    if (!SYNC_ACTIONS.includes(action as SyncAction))
+      return { ok: false, error: "git:sync needs fetch, pull or push" };
+    return source.sync(folder.path, action as SyncAction);
+  });
+  ipcMain.handle("git:addRemote", async (event, url: unknown): Promise<SyncResult> => {
+    const folder = folderOf(event.sender);
+    if (folder === null) return { ok: false, error: "This window has no folder." };
+    if (!isText(url)) return { ok: false, error: "Give the remote's URL." };
+    return source.addRemote(folder.path, url);
+  });
   // Its open pull requests, from the host of its origin remote; a failure is part of the answer.
   // The host: the user's sign-in, or recorded responses in an end-to-end run.
   const forge = recordedForge(process.env) ?? cliForge;
@@ -352,77 +484,19 @@ async function main(): Promise<void> {
     if (found === null) return { ok: false, error: `no project ${String(project)}` };
     return pulls.read(found.path);
   });
-  // Its open issues, from the same host or the Linear team the project picked. The pick is kept
-  // per repo by the main process, and read here rather than taken from the renderer.
-  const linear = recordedLinear(process.env) ?? envLinear;
-  const issueSources = new IssueSourceStore(home);
-  const issues = new IssueReader({ run: runGit, forge, linear, now: Date.now });
-  ipcMain.handle("git:issueSource", async (_event, project: unknown): Promise<IssueSource> => {
-    const found = isText(project) ? findProject(liveState, project) : null;
-    if (found === null) throw new Error(`no project ${String(project)}`);
-    return issueSources.load(found.path);
-  });
-  ipcMain.handle("git:setIssueSource", async (_event, project: unknown, source: unknown) => {
-    const found = isText(project) ? findProject(liveState, project) : null;
-    if (found === null) throw new Error(`no project ${String(project)}`);
-    await issueSources.save(found.path, source);
-  });
-  ipcMain.handle("git:issues", async (_event, project: unknown): Promise<IssuesResult> => {
-    const found = isText(project) ? findProject(liveState, project) : null;
-    if (found === null) return { ok: false, error: `no project ${String(project)}` };
-    return issues.read(found.path, await issueSources.load(found.path));
-  });
-  // Assign to agent: one issue read now, then its task started as the repo's rules allow.
-  const assignDeps: AssignDeps = {
+  // Review with agents starts its task through agentd.
+  const reviewDeps: ReviewDeps = {
     run: runGit,
     forge,
-    linear,
     now: Date.now,
     async spawn(body) {
       const reply = (await agentd.call("POST", "/api/agents", body)) as { agent_id?: unknown };
       if (!isText(reply?.agent_id)) throw new Error("agentd gave no agent id");
       return { agent_id: reply.agent_id };
     },
-    // The live state names the new task's branch soon after agentd starts it.
-    async branchOf(agentId) {
-      for (let tries = 0; tries < 20; tries += 1) {
-        const task = taskBranch(liveState, agentId);
-        if (task !== null) return task.branch;
-        await new Promise((resolve) => setTimeout(resolve, 250));
-      }
-      return null;
-    },
   };
   const issueNumber = (value: unknown): value is number =>
     typeof value === "number" && Number.isInteger(value) && value > 0;
-  ipcMain.handle(
-    "git:issue",
-    async (_event, project: unknown, key: unknown): Promise<IssueDetailResult> => {
-      const found = isText(project) ? findProject(liveState, project) : null;
-      if (found === null) return { ok: false, error: `no project ${String(project)}` };
-      if (!isIssueKey(key)) return { ok: false, error: "git:issue needs an issue key" };
-      return readIssue(assignDeps, found.path, key, await issueSources.load(found.path));
-    },
-  );
-  ipcMain.handle(
-    "git:assignIssue",
-    async (_event, project: unknown, key: unknown, fields: unknown): Promise<AssignResult> => {
-      const found = isText(project) ? findProject(liveState, project) : null;
-      if (found === null) return { ok: false, error: `no project ${String(project)}` };
-      const { task, base, workflow } = (fields ?? {}) as Record<string, unknown>;
-      const textOrNull = (value: unknown) =>
-        isText(value) && value.trim() !== "" ? value.trim() : null;
-      if (!isIssueKey(key) || !isText(task) || task.trim() === "") {
-        return { ok: false, error: "git:assignIssue needs an issue key and a task" };
-      }
-      const source = await issueSources.load(found.path);
-      return assignIssue(assignDeps, found.path, project as string, key, source, {
-        task,
-        base: textOrNull(base),
-        workflow: textOrNull(workflow),
-      });
-    },
-  );
   // The project's pull requests that wait for the user's review, and Review with agents: the
   // pull request's head fetched and the read-only review team started on it.
   const reviewRequests = new ReviewRequestReader({ run: runGit, forge, now: Date.now });
@@ -440,7 +514,18 @@ async function main(): Promise<void> {
       const found = isText(project) ? findProject(liveState, project) : null;
       if (found === null) return { ok: false, error: `no project ${String(project)}` };
       if (!issueNumber(number)) return { ok: false, error: "git:startReview needs a number" };
-      return startReview(assignDeps, found.path, project as string, number);
+      return startReview(reviewDeps, found.path, project as string, number);
+    },
+  );
+  // Open as chat: a pull request opened outside the app fetched into a local branch, which New
+  // chat starts from.
+  ipcMain.handle(
+    "git:openPull",
+    async (_event, project: unknown, number: unknown): Promise<PullChatResult> => {
+      const found = isText(project) ? findProject(liveState, project) : null;
+      if (found === null) return { ok: false, error: `no project ${String(project)}` };
+      if (!issueNumber(number)) return { ok: false, error: "git:openPull needs a number" };
+      return checkoutPull(reviewDeps, found.path, number);
     },
   );
   // The draft review of a review task, and posting it once the user has confirmed it. The pull
@@ -509,13 +594,88 @@ async function main(): Promise<void> {
       return pullView.checkLog(repo.path, checkId);
     },
   );
+  // The user's reply to a comment of that pull request, posted as them, and resolving a thread.
+  ipcMain.handle(
+    "git:reply",
+    async (_event, agentId: unknown, threadId: unknown, body: unknown): Promise<PostResult> => {
+      const repo = taskRepo(agentId);
+      if (repo === null) return NO_TASK;
+      if (!isText(threadId) || !isText(body)) {
+        return { ok: false, error: "git:reply needs a thread and a text" };
+      }
+      return pullView.reply(repo.path, repo.branch, threadId, body);
+    },
+  );
+  ipcMain.handle(
+    "git:resolve",
+    async (_event, agentId: unknown, threadId: unknown): Promise<PostResult> => {
+      const repo = taskRepo(agentId);
+      if (repo === null) return NO_TASK;
+      if (!isText(threadId)) return { ok: false, error: "git:resolve needs a thread" };
+      return pullView.resolve(repo.path, repo.branch, threadId);
+    },
+  );
+  // A reviewer's suggested change, written into the task's worktree as the live state gives it.
+  ipcMain.handle(
+    "git:applySuggestion",
+    async (
+      _event,
+      agentId: unknown,
+      threadId: unknown,
+      commentId: unknown,
+      index: unknown,
+    ): Promise<PostResult> => {
+      const task = isText(agentId) ? taskWorktree(liveState, agentId) : null;
+      const found = task && findProject(liveState, task.project);
+      if (task === null || !found) return NO_TASK;
+      if (!isText(threadId) || !isText(commentId) || !Number.isInteger(index)) {
+        return { ok: false, error: "git:applySuggestion needs a thread, a comment and a block" };
+      }
+      return pullView.applySuggestion(found.path, task, threadId, commentId, index as number);
+    },
+  );
+  // The open folders' pull requests, looked at about once a minute: a window hears which of its
+  // branches' changed, and when the host's rate limit delays that.
+  const sync = new PullSync({
+    run: runGit,
+    forge,
+    now: Date.now,
+    folders: () =>
+      windows.all().flatMap((window) => {
+        const folder = windows.folderOf(window);
+        return folder ? [folder.path] : [];
+      }),
+    changed(path, branches) {
+      pulls.forget(path);
+      tell(windows.windowOf(path), "git:pullsChanged", branches);
+    },
+    status: (path, status) => tell(windows.windowOf(path), "git:syncStatus", status),
+  });
+  ipcMain.handle(
+    "git:syncStatus",
+    (event): SyncStatus => sync.status(folderOf(event.sender)?.path ?? null),
+  );
+  const syncTimer = setInterval(() => void sync.poll(), SYNC_TICK_MS);
 
   // The terminals, in the agents' worktrees as the live state gives them: never a path from
   // the renderer.
   fixSpawnHelper();
+  // A window has its folder's terminals. An agent's folder is kept once known, so its terminal
+  // stays when the live state no longer has the agent.
+  const agentFolders = new Map<string, string>();
+  const terminalsIn = (list: TerminalInfo[], folder: Folder | null) =>
+    list.filter(({ agentId }) => {
+      const path = folderOfAgent(liveState, agentId) ?? agentFolders.get(agentId);
+      if (path !== undefined) agentFolders.set(agentId, path);
+      return folder !== null && path === folder.path;
+    });
   const terminals = new TerminalManager(terminalDeps, (id) => findAgent(liveState, id), agentd, {
     data: (id, chunk) => broadcast("terminal:data", id, chunk),
-    changed: (list) => broadcast("terminal:changed", list),
+    changed: (list) => {
+      for (const window of windows.all()) {
+        tell(window, "terminal:changed", terminalsIn(list, windows.folderOf(window)));
+      }
+    },
   });
   // A new agent's worktree may not be there yet: it waits a little for it. The answer is a
   // value, as an error thrown in a handler reaches the renderer wrapped in Electron's words.
@@ -541,7 +701,7 @@ async function main(): Promise<void> {
   ipcMain.handle("terminal:handback", (_event, id: unknown) => {
     if (isText(id)) void terminals.handBack(id);
   });
-  ipcMain.handle("terminal:list", () => terminals.list());
+  ipcMain.handle("terminal:list", (event) => terminalsIn(terminals.list(), folderOf(event.sender)));
   ipcMain.handle("terminal:attach", (_event, id: unknown) => (isText(id) ? terminals.attach(id) : ""));
   ipcMain.handle("terminal:seen", (_event, id: unknown) => isText(id) && terminals.seen(id));
   ipcMain.handle("terminal:close", (_event, id: unknown) => isText(id) && terminals.close(id));
@@ -555,11 +715,14 @@ async function main(): Promise<void> {
     }
   });
 
-  // A failure comes back as a value, as for agentd:call: a URL the preview won't open, say.
-  const preview = (channel: string, run: (...args: unknown[]) => unknown) =>
-    ipcMain.handle(`preview:${channel}`, async (_event, ...args: unknown[]) => {
+  // Each call is on the previews of the window's folder. A failure comes back as a value, as for
+  // agentd:call: a URL the preview won't open, say.
+  const preview = (channel: string, run: (tabs: PreviewManager, ...args: unknown[]) => unknown) =>
+    ipcMain.handle(`preview:${channel}`, async (event, ...args: unknown[]) => {
       try {
-        return { ok: true, data: (await run(...args)) ?? null };
+        const folder = folderOf(event.sender);
+        if (folder === null) throw new Error("open a folder first");
+        return { ok: true, data: (await run(previews.of(folder.path), ...args)) ?? null };
       } catch (error) {
         return { ok: false, error: error instanceof Error ? error.message : String(error) };
       }
@@ -568,46 +731,214 @@ async function main(): Promise<void> {
     if (!isText(id)) throw new Error("a preview call needs a tab id");
     return id;
   };
-  preview("list", () => previews.list());
-  preview("open", (worktree, url) => {
+  preview("list", (tabs) => tabs.list());
+  preview("open", (tabs, worktree, url) => {
     if (!isText(worktree) || (url != null && !isText(url))) {
       throw new Error("preview:open needs a worktree, and a URL or nothing");
     }
-    return previews.open(worktree, url ?? undefined);
+    return tabs.open(worktree, url ?? undefined);
   });
-  preview("navigate", (id, url) => {
+  preview("navigate", (tabs, id, url) => {
     if (!isText(url)) throw new Error("preview:navigate needs a URL");
-    previews.navigate(tabId(id), url);
+    tabs.navigate(tabId(id), url);
   });
-  preview("back", (id) => previews.back(tabId(id)));
-  preview("forward", (id) => previews.forward(tabId(id)));
-  preview("reload", (id) => previews.reload(tabId(id)));
-  preview("select", (id) => previews.select(tabId(id)));
-  preview("close", (id) => previews.close(tabId(id)));
-  preview("pick", (id) => previews.pick(tabId(id)));
-  preview("cancelPick", () => previews.cancelPick());
-  preview("log", (id) => previews.log(tabId(id)));
-  preview("clearLog", (id) => previews.clearLog(tabId(id)));
+  preview("back", (tabs, id) => tabs.back(tabId(id)));
+  preview("forward", (tabs, id) => tabs.forward(tabId(id)));
+  preview("reload", (tabs, id) => tabs.reload(tabId(id)));
+  preview("select", (tabs, id) => tabs.select(tabId(id)));
+  preview("close", (tabs, id) => tabs.close(tabId(id)));
+  preview("pick", (tabs, id) => tabs.pick(tabId(id)));
+  preview("cancelPick", (tabs) => tabs.cancelPick());
+  preview("log", (tabs, id) => tabs.log(tabId(id)));
+  preview("clearLog", (tabs, id) => tabs.clearLog(tabId(id)));
   // Only from the window, which is yours: an agent never shares a tab with itself.
   const agentId = (agent: unknown): string => {
     if (!isText(agent) || agent === "") throw new Error("share a tab with an agent's id");
     return agent;
   };
-  preview("share", (id, agent) => previews.share(tabId(id), agentId(agent)));
-  preview("unshare", (id, agent) => previews.unshare(tabId(id), agentId(agent)));
-  preview("place", (rect, device) => previews.place(asRect(rect), asSize(device)));
-  preview("hide", () => previews.hide());
+  preview("share", (tabs, id, agent) => tabs.share(tabId(id), agentId(agent)));
+  preview("unshare", (tabs, id, agent) => tabs.unshare(tabId(id), agentId(agent)));
+  preview("place", (tabs, rect, device) => tabs.place(asRect(rect), asSize(device)));
+  preview("hide", (tabs) => tabs.hide());
+  preview("external", (_tabs, url) => shell.openExternal(localPage(url)));
 
-  const openWindow = () => {
+  const openWindow = (): BrowserWindow => {
     const opened = createWindow();
-    mainWindow = opened;
+    windows.add(opened);
+    opened.on("focus", () => windows.used(opened));
     opened.on("closed", () => {
-      // The tabs go with the window, and so does the hidden window they wait in, which would
-      // otherwise keep the app from quitting.
-      previews.closeAll();
-      views.dispose();
-      if (mainWindow === opened) mainWindow = null;
+      // The folder's tabs go with its window, and so does the hidden window they wait in. With
+      // the last window go all of them: a hidden window would keep the app from quitting.
+      const folder = windows.folderOf(opened);
+      windows.remove(opened);
+      if (folder) {
+        previews.close(folder.path);
+        trackers.unwatch(folder.path).catch((error) => console.error("trackers:", error));
+      }
+      if (windows.all().length === 0) previews.closeAll();
     });
+    return opened;
+  };
+
+  // Open Folder (folders.ts): from the welcome screen, or File > Open Folder….
+  const recents = new RecentFolders(home);
+  const serviceReady = () =>
+    new Promise<void>((done, fail) => {
+      const settled = ({ state, error }: ServiceStatus): boolean => {
+        if (state === "running") done();
+        else if (state === "error") fail(new Error(error ?? "The service is not running."));
+        else return false;
+        return true;
+      };
+      if (settled(supervisor.current)) return;
+      const stop = supervisor.onStatus((status) => {
+        if (settled(status)) stop();
+      });
+    });
+  const opener = new FolderOpener({
+    ...folderSystem,
+    ready: serviceReady,
+    async projects() {
+      const state = (await agentd.call("GET", "/api/state")) as {
+        projects?: { name: string; path: string }[];
+      } | null;
+      return state?.projects ?? [];
+    },
+    register: (path, name) => agentd.addProject(path, name),
+  });
+  /** Shows the folder: in the window it is open in, in `from` when that has none, else in a new
+   *  one. */
+  const showFolder = async (
+    from: BrowserWindow | null,
+    outcome: OpenOutcome,
+  ): Promise<OpenResult> => {
+    if (!outcome.ok) return { state: "refused", error: outcome.error };
+    if (from?.isDestroyed()) return { state: "cancelled" }; // closed while it waited
+    const { folder } = outcome;
+    // A list that can't be saved is no reason not to open the folder.
+    await recents.add(folder.path).catch((error) => console.error("recent folders:", error));
+    const open = windows.windowOf(folder.path);
+    if (open) {
+      bringForward(open);
+      // The welcome window it was asked for in has nothing left to show.
+      if (from && from !== open && windows.all().includes(from) && !windows.folderOf(from)) {
+        from.close();
+      }
+      return { state: "opened" };
+    }
+    const target = from && windows.all().includes(from) && !windows.folderOf(from) ? from : null;
+    const window = target ?? openWindow();
+    windows.assign(window, folder);
+    tell(window, "folder:changed", folder);
+    trackers.watch(folder.path).catch((error) => console.error("trackers:", error));
+    return { state: "opened" };
+  };
+  const pickFolder = async (
+    from: BrowserWindow | null,
+    title = "Open Folder",
+    buttonLabel = "Open",
+  ): Promise<string | null> => {
+    const options: OpenDialogOptions = {
+      title,
+      buttonLabel,
+      properties: ["openDirectory", "createDirectory"],
+    };
+    const { canceled, filePaths } = from
+      ? await dialog.showOpenDialog(from, options)
+      : await dialog.showOpenDialog(options);
+    return canceled ? null : (filePaths[0] ?? null);
+  };
+  ipcMain.handle("folder:current", (event) => folderOf(event.sender));
+  ipcMain.handle("folder:recent", () => recents.list());
+  ipcMain.handle("folder:pick", async (event): Promise<OpenResult> => {
+    const from = BrowserWindow.fromWebContents(event.sender);
+    const path = await pickFolder(from);
+    if (path === null) return { state: "cancelled" };
+    return showFolder(from, await opener.open(path));
+  });
+  ipcMain.handle("folder:openRecent", async (event, path: unknown): Promise<OpenResult> => {
+    const known = (await recents.list()).find((folder) => folder.path === path);
+    if (!known) return { state: "refused", error: "Not a recent folder." };
+    if (!(await folderSystem.isDirectory(known.path))) await recents.remove(known.path);
+    const from = BrowserWindow.fromWebContents(event.sender);
+    return showFolder(from, await opener.open(known.path));
+  });
+  // Clone repository… and New project (newFolder.ts). What was typed is checked before the picker.
+  const newFolderDeps: NewFolderDeps = {
+    ...newFolderSystem,
+    git: folderSystem.git,
+    open: (path) => opener.open(path),
+  };
+  ipcMain.handle("folder:clone", async (event, url: unknown): Promise<OpenResult> => {
+    const source = isText(url) ? url : "";
+    const checked = checkCloneUrl(source);
+    if (!checked.ok) return { state: "refused", error: checked.error };
+    const from = BrowserWindow.fromWebContents(event.sender);
+    const parent = await pickFolder(from, `Clone ${checked.name} into`, "Clone Here");
+    if (parent === null) return { state: "cancelled" };
+    return showFolder(from, await cloneRepository(newFolderDeps, source, parent));
+  });
+  ipcMain.handle(
+    "folder:create",
+    async (event, name: unknown, withGit: unknown): Promise<OpenResult> => {
+      const checked = checkProjectName(isText(name) ? name : "");
+      if (!checked.ok) return { state: "refused", error: checked.error };
+      const from = BrowserWindow.fromWebContents(event.sender);
+      const parent = await pickFolder(from, `Create ${checked.name} in`, "Create Here");
+      if (parent === null) return { state: "cancelled" };
+      return showFolder(
+        from,
+        await createProject(newFolderDeps, checked.name, withGit === true, parent),
+      );
+    },
+  );
+  // The folder's files, for the command palette (files.ts). A failure comes back as a value, as
+  // for agentd's routes.
+  const inFolder = async (sender: WebContents, read: (folder: string) => Promise<unknown>) => {
+    try {
+      const folder = folderOf(sender);
+      if (folder === null) throw new Error("This window has no folder.");
+      return { ok: true, data: await read(folder.path) };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  };
+  ipcMain.handle("folder:files", (event) =>
+    inFolder(event.sender, (folder) => listFiles(runGit, folder)),
+  );
+  ipcMain.handle("folder:readFile", (event, path: unknown) =>
+    inFolder(event.sender, (folder) => {
+      if (!isText(path)) throw new Error("folder:readFile needs a path");
+      return readText(folder, path);
+    }),
+  );
+  /** The window a menu command is about: the one in front, else the one used last. */
+  const frontWindow = (): BrowserWindow | null => {
+    const focused = BrowserWindow.getFocusedWindow();
+    return focused && windows.all().includes(focused) ? focused : windows.lastWindow();
+  };
+  const messageBox = (window: BrowserWindow | null, options: MessageBoxOptions) =>
+    window && !window.isDestroyed()
+      ? dialog.showMessageBox(window, options)
+      : dialog.showMessageBox(options);
+  // From the menu, a refusal is a dialog: the window in front may not be a welcome screen.
+  const openFromMenu = async () => {
+    const from = frontWindow();
+    const path = await pickFolder(from);
+    if (path === null) return;
+    const result = await showFolder(from, await opener.open(path));
+    if (result.state === "refused") {
+      await messageBox(from, { type: "warning", message: result.error, buttons: ["OK"] });
+    }
+  };
+
+  // The page hears ⌘K, ⌘N and ⌘, itself while it has the keyboard; from the menu they also
+  // work while a preview's page has it.
+  const toPage = (channel: "folder:palette" | "folder:newChat" | "folder:settings") => () => {
+    const window = frontWindow();
+    if (window === null || window.isDestroyed()) return;
+    window.webContents.focus();
+    tell(window, channel);
   };
 
   supervisor.onStatus((status) => {
@@ -615,7 +946,9 @@ async function main(): Promise<void> {
     if (status.state === "running" && stopLive === null) {
       stopLive = agentd.live((state) => {
         liveState = state;
-        broadcast("agentd:state", state);
+        for (const window of windows.all()) {
+          tell(window, "agentd:state", folderState(state, windows.folderOf(window)?.path ?? null));
+        }
       });
     } else if (status.state !== "running" && stopLive !== null) {
       stopLive();
@@ -641,55 +974,85 @@ async function main(): Promise<void> {
       defaultId: 0,
       cancelId: url ? 1 : 0,
     };
-    const { response } = mainWindow
-      ? await dialog.showMessageBox(mainWindow, options)
-      : await dialog.showMessageBox(options);
+    const { response } = await messageBox(frontWindow(), options);
     if (url && response === 0) await shell.openExternal(url);
   };
-  // The packaged app's `openfleet` command on the PATH (cliTool.ts).
+  // The packaged app's `cuadrilla` command on the PATH (cliTool.ts).
   const installCli = async (cli: string) => {
     const message = describeCliTool(await installCliTool(cliToolDeps, cli));
-    const options = { type: "info" as const, message, buttons: ["OK"] };
-    if (mainWindow) await dialog.showMessageBox(mainWindow, options);
-    else await dialog.showMessageBox(options);
+    await messageBox(frontWindow(), { type: "info", message, buttons: ["OK"] });
   };
-  if (process.platform === "darwin") {
-    Menu.setApplicationMenu(
-      Menu.buildFromTemplate([
-        {
-          role: "appMenu",
-          submenu: [
-            { role: "about" },
-            { label: "Check for Updates…", click: () => void checkFromMenu() },
-            ...(bundle
-              ? [
-                  {
-                    label: "Install Command Line Tool…",
-                    click: () => void installCli(bundle.cli),
-                  },
-                ]
-              : []),
-            { type: "separator" },
-            { role: "services" },
-            { type: "separator" },
-            { role: "hide" },
-            { role: "hideOthers" },
-            { role: "unhide" },
-            { type: "separator" },
-            { role: "quit" },
-          ],
-        },
-        { role: "fileMenu" },
-        { role: "editMenu" },
-        { role: "viewMenu" },
-        { role: "windowMenu" },
-      ]),
-    );
-  }
+  const mac = process.platform === "darwin";
+  // In the app menu on a Mac, in File elsewhere.
+  const settingsItem: MenuItemConstructorOptions = {
+    id: "settings",
+    label: "Settings…",
+    accelerator: "CmdOrCtrl+,",
+    click: toPage("folder:settings"),
+  };
+  const appMenu: MenuItemConstructorOptions = {
+    role: "appMenu",
+    submenu: [
+      { role: "about" },
+      { type: "separator" },
+      settingsItem,
+      { label: "Check for Updates…", click: () => void checkFromMenu() },
+      ...(bundle
+        ? [{ label: "Install Command Line Tool…", click: () => void installCli(bundle.cli) }]
+        : []),
+      { type: "separator" },
+      { role: "services" },
+      { type: "separator" },
+      { role: "hide" },
+      { role: "hideOthers" },
+      { role: "unhide" },
+      { type: "separator" },
+      { role: "quit" },
+    ],
+  };
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      ...(mac ? [appMenu] : []),
+      {
+        label: "File",
+        submenu: [
+          {
+            id: "new-chat",
+            label: "New Chat",
+            accelerator: "CmdOrCtrl+N",
+            click: toPage("folder:newChat"),
+          },
+          {
+            id: "open-folder",
+            label: "Open Folder…",
+            accelerator: "CmdOrCtrl+O",
+            click: () => void openFromMenu(),
+          },
+          ...(mac ? [] : [{ type: "separator" as const }, settingsItem]),
+          { type: "separator" },
+          { role: mac ? "close" : "quit" },
+        ],
+      },
+      { role: "editMenu" },
+      { role: "viewMenu" },
+      {
+        label: "Go",
+        submenu: [
+          {
+            id: "command-palette",
+            label: "Command Palette…",
+            accelerator: "CmdOrCtrl+K",
+            click: toPage("folder:palette"),
+          },
+        ],
+      },
+      { role: "windowMenu" },
+    ]),
+  );
   if (checksAtLaunch(process.env, app.isPackaged)) void releases.check();
 
   app.on("activate", () => {
-    if (mainWindow === null) openWindow();
+    if (windows.all().length === 0) openWindow();
   });
   app.on("window-all-closed", () => {
     if (process.platform !== "darwin") app.quit();
@@ -701,6 +1064,7 @@ async function main(): Promise<void> {
     if (stopping) return;
     stopping = true;
     event.preventDefault();
+    clearInterval(syncTimer);
     local.stop();
     // The take-overs are handed back while the service still runs.
     terminals

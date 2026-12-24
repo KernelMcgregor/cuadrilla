@@ -2,17 +2,22 @@
 // of the branch it works on, and its branches with how far ahead and behind the base they are
 // and their open pull requests. The graph and the pull requests come from the main process
 // (src/main/git.ts, src/main/forge.ts); both are read again when the project or an agent's
-// branch or status changes, which is when commits land.
+// branch or status changes, which is when commits land, after a Fetch, Pull or Push, and the
+// pull requests also when one changes on the host (src/main/pullSync.ts). The Source control
+// view shows it beside its sidebar (src/renderer/source/SourcePanel.tsx).
 
 import { GitLog, type CustomTableRow } from "@tomplum/react-git-log";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { PullsResult, PullSummary } from "../../main/forge";
 import type { GitGraph } from "../../main/git";
+import { useDark } from "../design/appearance";
+import { Dot, type Tone } from "../design/Badge";
 import { useReveal } from "../layout/reveal";
 import { selectAgent } from "../session/selection";
+import { useGitChanges } from "../source/changed";
 import type { AgentView } from "../tasks/state";
-import { statusOf } from "../tasks/tree";
+import { statusOf, statusTone } from "../tasks/tree";
 import { useLiveState } from "../tasks/useLiveState";
 import { type BranchRow, branchRows, headsByCommit, toEntries } from "./overlay";
 
@@ -23,10 +28,6 @@ interface Read {
 }
 
 const UNREAD: Read = { graph: null, error: null };
-
-const prefersDark = () =>
-  typeof window.matchMedia === "function" &&
-  window.matchMedia("(prefers-color-scheme: dark)").matches;
 
 export function GraphPanel() {
   const { state, running } = useLiveState();
@@ -46,6 +47,7 @@ export function GraphPanel() {
     ? [project.name, ...agents.map((a) => `${a.id}:${a.branch}:${a.status}`)].join("\n")
     : null;
   const projectName = project?.name ?? null;
+  const changes = useGitChanges();
 
   useEffect(() => {
     if (projectName === null) return;
@@ -69,13 +71,30 @@ export function GraphPanel() {
     return () => {
       cancelled = true;
     };
-  }, [key, projectName]);
+  }, [key, projectName, changes]);
+
+  useEffect(() => {
+    if (projectName === null) return;
+    let cancelled = false;
+    const stop = window.openfleet.git.onPullsChanged(() => {
+      window.openfleet.git
+        .pulls(projectName)
+        // What is shown stays when nobody asked and it can't be read.
+        .then((result) => !cancelled && result.ok && setPulls(result))
+        .catch(() => {});
+    });
+    return () => {
+      cancelled = true;
+      stop();
+    };
+  }, [projectName]);
 
   if (state === null) return <p className="placeholder">Waiting for the service…</p>;
   if (project === null) return <p className="placeholder">No projects yet.</p>;
 
   return (
     <div className="graph" data-stale={!running}>
+      {!running && <p className="stale">The service is not running; this may be out of date.</p>}
       {projects.length > 1 && (
         <label className="graph-bar">
           Project{" "}
@@ -130,14 +149,17 @@ function Graph({
   archived: string[];
   pulls: PullSummary[];
 }) {
+  const dark = useDark();
   const reveal = useReveal();
   const rows = branchRows(graph, agents, archived);
   const heads = headsByCommit(rows);
   const entries = useMemo(() => toEntries(graph), [graph]);
   const open = (agent: AgentView) => {
     selectAgent(agent.id);
-    reveal("session");
+    reveal("chat");
   };
+
+  const drawing = useDecoration();
 
   const row: CustomTableRow = ({ commit }) => (
     <div className="commit" data-commit={commit.hash}>
@@ -154,7 +176,11 @@ function Graph({
               title={`${agent.name} (${agent.role}, ${statusOf(agent)})`}
               onClick={() => open(agent)}
             >
-              <span className="dot" data-testid="status" data-status={statusOf(agent)} />
+              <Dot
+                tone={statusTone(agent)}
+                data-testid="status"
+                data-status={statusOf(agent)}
+              />
               {agent.name}
             </button>
           ))}
@@ -186,11 +212,11 @@ function Graph({
           />
         ))}
       </ul>
-      <div className="graph-log">
+      <div className="graph-log" ref={drawing}>
         <GitLog
           entries={entries}
           currentBranch={graph.currentBranch}
-          theme={prefersDark() ? "dark" : "light"}
+          theme={dark ? "dark" : "light"}
         >
           <GitLog.GraphHTMLGrid />
           <GitLog.Table row={row} />
@@ -200,6 +226,29 @@ function Graph({
   );
 }
 
+/** The library draws each cell of the graph as a button without a name, with a tab order of its
+ *  own. The rows beside them say the same in words, so the cells are left to the pointer. */
+function useDecoration() {
+  const log = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (log.current === null) return;
+    const hide = () => {
+      const cells = log.current?.querySelectorAll('[id^="graph-column-"], [id^="commit-node-"]');
+      for (const cell of cells ?? []) {
+        // Only what differs, as writing an attribute calls the observer again.
+        if (cell.getAttribute("tabindex") !== "-1") cell.setAttribute("tabindex", "-1");
+        if (!cell.hasAttribute("aria-hidden")) cell.setAttribute("aria-hidden", "true");
+      }
+    };
+    hide();
+    const observer = new MutationObserver(hide);
+    const attributeFilter = ["tabindex"];
+    observer.observe(log.current, { childList: true, subtree: true, attributeFilter });
+    return () => observer.disconnect();
+  }, []);
+  return log;
+}
+
 export const CHECKS: Record<PullSummary["checks"], string> = {
   passed: "Checks passed",
   failed: "Checks failed",
@@ -207,6 +256,14 @@ export const CHECKS: Record<PullSummary["checks"], string> = {
   none: "No checks",
   unknown: "Checks unknown",
 };
+
+export const CHECKS_TONE = {
+  passed: "passed",
+  failed: "failed",
+  pending: "waiting",
+  none: undefined,
+  unknown: undefined,
+} as const satisfies Record<PullSummary["checks"], Tone | undefined>;
 
 function BranchItem({
   row,
@@ -238,7 +295,7 @@ function BranchItem({
           <span className="number" title={pull.title}>
             #{pull.number}
           </span>
-          <span className="checks" data-checks={pull.checks} title={CHECKS[pull.checks]} />
+          <Dot tone={CHECKS_TONE[pull.checks]} title={CHECKS[pull.checks]} />
           {pull.unresolved !== null && pull.unresolved > 0 && (
             <span className="unresolved">{pull.unresolved} unresolved</span>
           )}

@@ -1,27 +1,338 @@
 # Changelog
 
-The changes of each release of openfleet (before the rename, of Spartito) that matter to the
-people who use it. The format follows
+The changes of each release of cuadrilla (before the renames, of openfleet and Spartito) that
+matter to the people who use it. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); how the version number is chosen is
-in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/docs/releasing.md#the-version).
+in the [versioning rule](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/releasing.md#the-version).
 
 ## [Unreleased]
 
 ### Added
 
-- openfleet as a Mac application. `pnpm package` builds `openfleet.app` and a `.dmg`, unsigned
+- Overnight mode: `cuadrilla overnight on --until 07:00` lets agents act without asking until
+  that time. Gates pass, plans are approved and questions get the agent's own best guess, each
+  recorded as overnight mode's. Worktrees, the merge permission, protected branches, caps,
+  budgets and secrets still hold. It turns itself off and leaves a morning summary
+  (`cuadrilla overnight`). See [docs/overnight.md](docs/overnight.md). In the app, the
+  **Overnight** button in the top bar and Settings turn it on and off, and the summary is the
+  first card of the Inbox.
+- The Workflows panel tries a saved workflow with steps on one of the folder's open issues. Try
+  on an issue starts a `Trial: …` chat that works in its own worktree. Its end checks the rules
+  and then stops before a merge or a pull request: it says what it would have done, and nothing
+  is merged, pushed or opened. The issue is left as it is. The run shows in the run history,
+  marked as a trial ([workflows.md](docs/workflows.md#trying-a-workflow-on-an-issue)).
+- A new chat on Auto, in a project that names no default workflow, runs the workflow its lead
+  picks: its first turn picks one of the workflows the chat can run with the new
+  `pick_workflow` tool, and tells you which and why; the chat notes the pick, and the
+  workflow's first step starts with your message. A turn that picks nothing runs `default`.
+  Before, such a chat ran `default`'s team without steps
+  ([workflows.md](docs/workflows.md#auto)).
+- The built-in workflows have steps, and three are new: `spec-build-approve` (a spec you
+  approve, a build, and a separate approver whose approval, with the checks, lets it merge or
+  ask you), `loop-until-green` (one step run again until the project's checks pass) and
+  `triage` (an issue's labels, size and workflow, written for you). A new chat that picks
+  `default` plans in a step that you approve at a gate. A lead outside a chat runs the same
+  files as one team, as before
+  ([workflows.md](docs/workflows.md#built-in-workflows)).
+
+- The desktop app edits a workflow on a canvas. The Workflows panel's new Visual view shows its
+  steps, sub-agents, loops and branches. A palette adds agent steps, gates, loops, parallel
+  steps, branches and the end, and an inspector edits the selected block's fields. Wiring the
+  format can't hold is refused as you draw. Every edit is written into the YAML with the file's
+  comments kept, and the service checks it as you edit
+  ([the Workflows panel](apps/desktop/README.md#the-workflows-panel)).
+
+- The desktop app's Workflows view opens on a library: a card for each workflow with its steps,
+  where it comes from (built in, this repo or yours), how many chats used it and how many run it
+  now; filters by source, the chats running a workflow now with their step, and Duplicate and
+  Import YAML ([the Workflows panel](apps/desktop/README.md#the-workflows-panel)).
+
+- In the app, a chat that runs a workflow with steps shows them in a strip over the conversation
+  and in the Progress panel, the current one marked. Under the editor of a workflow, the Workflows
+  view lists the project's runs of it, each step with its agent, time, cost and result
+  ([workflows.md](docs/workflows.md#watching-a-run)).
+
+- A workflow's end can merge the chat's branch into its base without you, when the project
+  allows it with `allow_merge: true` in `.agents/config.yaml` on its default branch, and never
+  into a branch the project lists in `protected_branches` or the host protects. The end's rules
+  are checked on the exact commit merged ([workflows.md](docs/workflows.md#endings)).
+
+- A workflow's end can write a report of the run or open a pull request: cuadrilla checks the
+  end's rules, pushes the chat's branch and opens the pull request into the base branch with
+  `gh`, once, and the chat is In review. When a rule or the push fails, the chat waits on you to
+  try the end again or stop ([workflows.md](docs/workflows.md#endings)).
+
+- cuadrilla checks a workflow's rules itself: `checks_pass` runs the checks your project's
+  `.agents/config.yaml` names on its default branch, `max_changed_lines` counts the lines changed
+  against the base branch, `allowed_paths` takes globs such as `src/**`, and
+  `no_new_dependencies` reads the manifests and lockfiles of npm, pnpm, Yarn, Python, Cargo, Go
+  and Bundler. A loop or a parallel block can wait for any of them, and a branch for the rules on
+  the diff ([workflows.md](docs/workflows.md#rules)).
+
+- A step of a workflow can fan out to agents (`sub_agents`): only the saved roles it names, those
+  and agents its lead makes itself, or only its own; at most so many at once, in one shared or in
+  separate worktrees. The instructions of an agent the lead makes are kept in the chat, and it
+  gets no more access than the lead has ([workflows.md](docs/workflows.md#sub-agents)).
+
+- Gates, loops and parallel steps run in a workflow with steps. A gate waits for you to approve,
+  send the work back with a comment or stop, with an optional timeout. A loop goes back until a
+  step's result or a command says it is done, and waits on you when its rounds are used up.
+  Parallel steps each work on a branch of their own, which cuadrilla merges once all are done, or
+  it takes the first that passes ([workflows.md](docs/workflows.md#running)).
+
+- The desktop app's chats have a **Changes** tab: the files the chat's branch changes against its
+  base branch, by folder, with the lines added and removed, and the diff of the one you pick. An
+  edit card in the conversation opens its file there. In a folder without Git it shows what the
+  chat changed in its copy, with **Undo changes** for a file and **Apply to folder**, which asks
+  before it overwrites what changed there since
+  ([apps/desktop](apps/desktop/README.md#the-changes-tab)).
+
+- The desktop app's Source control view shows the folder's Git as VS Code does: the branch with
+  Fetch, Pull and Push (Publish for a branch not on a remote yet), the uncommitted changes, the
+  commits to push and to pull, each chat's branch with its state, and the open pull requests with
+  their checks and the comments waiting for you, beside the branch graph. Pull only
+  fast-forwards ([apps/desktop](apps/desktop/README.md#source-control)).
+
+- The desktop app's Chats sidebar has **Search chats**: it finds any chat of the folder by its
+  title or its record, archived and snoozed ones too, whatever program ran it. A result opens the
+  chat, and a message continues it, from a summary when the program's session is gone
+  ([apps/desktop](apps/desktop/README.md#history)).
+
+- The desktop app's Usage view shows this week's or this month's spend, with each day's spend
+  stacked by model, the weekly limit and what needs a look, and every chat's and every model's
+  spend. This replaces the Token ledger panel; the limit is set in Settings
+  ([apps/desktop](apps/desktop/README.md#the-usage-view)).
+
+- Settings in the desktop app opens with ⌘, (Ctrl+, elsewhere) and from the app menu, and has
+  the sections of the reviewed design that hold something today: Appearance, Agents and
+  models, Skills, Workflows, and Usage and limits, where the weekly limit is set. Each says
+  whether it holds your settings or the folder's
+  ([apps/desktop](apps/desktop/README.md#settings)).
+
+- The desktop app's Memory view shows the folder's memory only, sorted into kinds with their
+  counts: Learned from you, then the entry types. The entry picked shows beside the list, with
+  why it was saved and whom it applies to, and **Edit**, **Still valid** and **Forget**. Memory
+  cards from your corrections wait under **Waiting for your OK**, to keep for this project or
+  all of them. This replaces the Memory panel's project picker and filters
+  ([apps/desktop](apps/desktop/README.md#the-memory-view)).
+
+- The desktop app's Issues view has a **Board**: your columns side by side, with every source's
+  issues as cards that show their source, key, title, sub-issue progress and the agent working on
+  each. Drag a card, or pick its column, to change its status. A card an agent moves slides to its
+  new column with a short highlight (only a fade with Reduce Motion), and the sidebar's **Live**
+  list says who moved what. **Columns and statuses…** names, orders, adds and removes the columns
+  and places each status of GitHub and Linear in one
+  ([apps/desktop](apps/desktop/README.md#the-board)).
+
+- The desktop app's Issues view lists the folder's issues from GitHub, Linear and its own
+  `.agents/issues/` in one list, each marked with its source: Open, With a chat or Closed, and a
+  tick per source. An issue's detail has **Start a chat for this issue**, which opens New chat
+  with the issue attached (on the Debug workflow for a bug), and **Open chat** once it has one.
+  **Connect Linear…** turns Linear on with a team and an API key. This replaces the Issues
+  panel's single source and its Assign to agent
+  ([apps/desktop](apps/desktop/README.md#the-issues-view)).
+
+- The desktop app's Inbox, in the top bar, opens the chat of each card: **Open chat** goes to
+  the chat at its question, and a plan's card to its Plan tab. Chats whose agents finished (In
+  review) wait there too, with their result one click away, and the top bar's count adds them.
+
+- New chat in the desktop app picks the program, model and effort the chat runs on. Each
+  starts as the folder's, and only programs installed and signed in are offered. Settings has an
+  **Agents and models** section for the folder's program, and its chats' model and effort
+  ([apps/desktop](apps/desktop/README.md#new-chat)).
+
+- The desktop app's Terminal, Preview, Plan review and Pull request tabs are the open chat's:
+  its shells, its pages, its plan and its pull request, and nothing of another chat. A tab shows
+  when it applies (Preview while a server runs for the chat, Plan review when its workflow
+  plans), and `+` adds any other, which stays. The Terminal lists the servers on the chat's
+  ports, each with Open in browser and Show in Preview
+  ([desktop README](apps/desktop/README.md#the-chats-tabs)).
+
+- New chat in the desktop app fills the main area, as a chat app does: a large composer with
+  attach, dictation, a workflow picker (Auto runs the folder's default) and, in a Git folder,
+  the branch to start from, then cards of the folder's open issues to start from. Send starts the
+  chat and opens it; ⌘N opens New chat. `POST /api/projects/<name>/chats` takes a `branch`
+  ([apps/desktop](apps/desktop/README.md#new-chat)).
+
+- A new chat runs a workflow with steps, one agent step at a time: each step's lead starts in a
+  new session, earlier steps hand over through files in the task folder, a step gives its result
+  with the `step_result` tool, and a branch on a result skips ahead. The run keeps the workflow
+  it started with and goes on at the right step after a crash or a sleep. A turn cut short is
+  retried once; a cap on turns, minutes or cost, or a second failure, puts the chat in Waiting
+  on you with Retry and Stop. Sub-agents, most rules and endings that merge or open a pull
+  request are refused when the chat starts, until they are built
+  ([workflows.md](docs/workflows.md#running)).
+
+- The desktop app's sidebar lists the folder's chats: Working, Waiting on you, In review and
+  Done, each with one line of what is happening. A chat's menu marks it done (⌘D), moves it back
+  to working, snoozes, renames, archives and deletes it; the snoozed and archived chats are at
+  the foot. The tree of agents is folded under them. A task started without a name is titled from
+  its first line ([apps/desktop](apps/desktop/README.md#the-chat-list)).
+
+- Roles as files in `.agents/roles/`, in a project or in `~/.agents/roles/` for all of them: a
+  name, a description, the program, model and tools, the files the role may change, and its
+  instructions. A project's Claude Code subagents in `.claude/agents/` are roles too, so one named
+  like a built-in role, such as `reviewer`, now takes its place there (`lead` and `orchestrator`
+  stay). A role that a workflow uses keeps the files it may change
+  ([configuration.md](docs/configuration.md#roles)).
+
+- A command palette in the desktop app: ⌘K searches the folder's chats, files, commands,
+  workflows and memory in one box, worked by the keyboard. `>` keeps only the commands, and ⌘↵
+  opens a result beside what is open. A file opens to read, in a tab of its own
+  ([desktop README](apps/desktop/README.md#the-command-palette)).
+
+- The desktop app's Team tab, for a chat with more than one agent: its agents as a tree, each with
+  its model, the files it owns and its checklist, every message between them with the contracts
+  marked, and a box to message one agent. Team messages in the Chat tab link to it
+  ([apps/desktop](apps/desktop/README.md#the-team-tab)).
+
+- The desktop app's Chat tab, in place of the Session tab: the chat as a conversation, your
+  messages and its lead's replies, with its whole team's work in it. A file an agent edits shows
+  as a card with its changed lines, the commands it runs fold to one line (a failure opens by
+  itself), and team messages and other tool uses are quiet lines. A live line says what each
+  agent does now, and Progress beside it shows each agent's checklist. Showing picks everyone or
+  one agent; Stop stops the chat's agents at work
+  ([apps/desktop](apps/desktop/README.md#the-chat-tab)).
+
+- Linear as an issue source, for the desktop app's coming Issues view and board: a team's issues,
+  sub-issues and comments next to GitHub's and the project's own, read every two minutes within
+  Linear's rate limit. The API key is kept encrypted with the OS keychain. Each team's statuses
+  map onto the board's columns, and a new status shows as Unmapped until you place it. An issue
+  linked in both GitHub and Linear shows once. Leads can move Linear issues once you allow it
+  ([desktop README](apps/desktop/README.md#issue-trackers)).
+
+- Workflow files can have steps: agent steps with sub-agents, gates, loops, parallel steps,
+  branches and an end that merges, opens a pull request, writes a report or does nothing, with
+  conditions on rules and on each step's declared results. A file with steps is checked and shown
+  by `cuadrilla workflow show`; a new chat runs its agent steps (above). Files without steps
+  work as before, as one step. `.agents/config.yaml` can name the project's `base`
+  branch and its `checks` ([workflows.md](docs/workflows.md#workflows-with-steps)).
+
+- Memory learned from your corrections: when you correct an agent the same way twice in a project
+  ("no, use pnpm"), a memory card suggests remembering it, with your words as evidence. Keep it
+  for this project, in `.knowledge/learned/`, or for all your projects; nothing is saved without
+  your OK. Messages that look like they hold a secret are left out
+  ([agents.md](docs/agents.md#learned-from-your-corrections)).
+
+- Any folder opens, with or without Git. In a folder without Git each chat works on a copy of it
+  (instant where the disk can share the blocks), without what `.gitignore` files exclude,
+  packages and caches, and files over 100 MB; the chat says what was left out. Snapshots are taken
+  before and after each change, so a file can be put back as it was. The folder itself changes
+  only when a chat's changes are applied to it, and never over a change of yours without asking.
+  Initializing Git turns the chats' copies into worktrees with branches. Snapshots, undo, apply
+  and initialize are in the JSON API, for the desktop app's coming screens; the app hides Graph
+  and Pull request in such a folder
+  ([concepts.md](docs/concepts.md#folders-without-git)).
+
+- Issues from several places at once, for the desktop app's coming Issues view and board: the
+  repository's GitHub issues, with their status in a GitHub Project if you choose one, and the
+  project's own, one Markdown file each in `.agents/issues/`. A status changed in the app shows at
+  once, and waits while GitHub can't be reached. A lead can move the issue its chat works on:
+  local issues from the start, GitHub's once you allow it
+  ([agents.md](docs/agents.md#issue-statuses)).
+
+- Live checklists in the JSON API, for the desktop app's coming Progress panel: the steps each
+  agent of a chat works through, pending, in progress or done, pushed as they change. They come
+  from the agent's own task list, todos or plan, or else from its lead's plan. Agents on Claude
+  Code now get its task tools for this, whatever their role's `tools` list
+  ([providers.md](docs/providers.md#checklists)).
+
+- A chat's record tells what each edit changed, for the desktop app's coming edit cards: the
+  file, the lines added and removed, the diff and the agent. Commands an agent runs one after
+  another are one entry, each with its exit code and how long it took. This works for Claude
+  Code, Codex, OpenCode, Cursor and Gemini CLI
+  ([usage](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/usage.md)).
+
+- Each chat has ports of its own, so two chats can run the same dev server side by side: `PORT` and
+  `ORCH_PORTS` are set for its agents, its terminals and its dev servers. A server that starts in a
+  chat, whoever started it, is found and noted in the chat with its port, and a dev server that
+  cannot have its port says which chat holds it
+  ([configuration.md](docs/configuration.md#ports-per-chat)).
+
+- The desktop app has a designed look, light and dark, and you choose how it appears:
+  **Appearance** in Settings sets the theme (or follows the system), the accent (graphite, or any
+  colour), the density and the text size
+  ([the app's README](https://github.com/KernelMcgregor/cuadrilla/blob/main/apps/desktop/README.md#appearance)).
+
+- Chats have states in the JSON API, for the desktop app's coming chat list: working, waiting on
+  you, in review (the agents have finished) and done. You mark a chat done, move it back to
+  working, snooze it for a week or until a date, or delete it with its worktrees and local
+  branches. A chat in review moves to done by itself after 14 idle days, and says so;
+  `cuadrilla config done-after` changes the number of days or turns it off
+  ([configuration.md](docs/configuration.md#chats-done-by-themselves-done_after_days)).
+
+- Grok Build (`grok`) is the seventh supported harness: the CLI of Cursor's successor runs an
+  agent's turns headless and resumes its session, with its cost when xAI reports one.
+  `cuadrilla providers` checks its version and whether a login is there. The `cursor` provider
+  stays for Cursor's own CLI. It reports no context size, and has not been tried with a
+  signed-in CLI yet ([providers.md](docs/providers.md#grok-build-grok)).
+
+- Antigravity CLI (`agy`) is the sixth supported harness: Google's CLI for personal accounts
+  (free, Google AI Pro and Ultra) runs an agent's turns headless, resumes its conversation and
+  takes effort and answer schemas. `cuadrilla providers` checks its version and login. Its agents
+  cannot reach the `orch` tools yet, so they work alone; it reports no cost and no context size,
+  and has not been tried with a signed-in CLI yet
+  ([providers.md](docs/providers.md#antigravity-cli-agy), which also says which Google account
+  needs which CLI).
+
+- Gemini CLI (`gemini`) is the fifth supported harness: Google's CLI runs an agent's turns
+  headless and resumes its session. `cuadrilla providers` checks its version and which login is
+  set. Google serves this CLI only to Gemini Code Assist licences and paid API or Vertex AI
+  keys. It reports no cost and no context size, and has not been tried with a signed-in CLI yet
+  ([providers.md](docs/providers.md#gemini-cli-gemini)).
+
+- The full record of every chat: messages, replies, tool uses, test runs and team messages are
+  kept in cuadrilla's own database, in one shape for every supported harness,
+  until you delete the chat. In tool input and output, tokens of well-known formats are replaced
+  by `[redacted]`; other secrets stay
+  ([state.md](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/state.md#what-a-backup-holds)).
+  The JSON API searches a project's chats by text and reads a chat's record
+  ([usage](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/usage.md)).
+
+- A chat goes on after its session is gone (Claude Code deletes its sessions after 30 days): the
+  next message starts a new session from a summary of the chat's record, with a line in the
+  chat. Before, the turn failed, or the agent had silently forgotten the conversation
+  ([providers.md](docs/providers.md#when-a-conversations-session-is-gone)).
+
+- DeepSeek, Grok and the other models connected in OpenCode, for the desktop app's coming model
+  picker: `GET /api/models` lists the models of every available provider in one shape, each with
+  the vendor it comes from. **Check again** (`?refresh=1`) now asks the CLIs for their models
+  anew, so a provider connected in OpenCode shows up without restarting the service
+  ([providers.md](docs/providers.md#connecting-deepseek-grok-or-a-local-model)).
+
+- Cursor (`cursor`) is the fourth supported harness: its CLI, `cursor-agent`, runs an agent's
+  turns headless in Cursor's sandbox and resumes its chat. `cuadrilla providers` checks its
+  version and login, and says when a team's administrator has turned headless mode off. It
+  reports no cost and no context size. It has not been tried with a signed-in CLI yet; the
+  `grok` CLI that Cursor now points to is not supported
+  ([providers.md](docs/providers.md#cursor-cursor)).
+
+- Open Folder in the desktop app: **File › Open Folder…** (Cmd+O) and a welcome screen with the
+  recent folders. A folder's git repository becomes a project by itself, with an offer to run
+  `git init` where there is none, and each folder has a window and a panel layout of its own (it
+  starts from the default layout)
+  ([apps/desktop](apps/desktop/README.md#opening-a-folder)).
+
+- Chats in the service, for the desktop app's coming redesign: list a project's chats, start one
+  from a message, rename and archive it over the JSON API. A chat starts without a worktree and
+  gets one when you ask for a change
+  ([usage](https://github.com/KernelMcgregor/cuadrilla/blob/main/docs/usage.md)). A message to
+  the project lead (`cuadrilla ask`) no longer lands in a task's lead when the project has no
+  lead yet.
+
+- cuadrilla as a Mac application. `pnpm package` builds `cuadrilla.app` and a `.dmg`, unsigned
   for now. The app carries the service and uv; its first launch installs Python 3.14 and the
-  service into `~/Library/Application Support/openfleet/`, and it then runs with the real home
-  and port 8787 without a terminal. `openfleet upgrade` in the app's environment says to
+  service into `~/Library/Application Support/cuadrilla/`, and it then runs with the real home
+  and port 8787 without a terminal. `cuadrilla upgrade` in the app's environment says to
   replace the app ([README](README.md#the-mac-app), [apps/desktop](apps/desktop/README.md#packaging)).
 
-- **openfleet › Install Command Line Tool…** in the Mac app links `/usr/local/bin/openfleet` to
-  the app's own `openfleet` command, asking for an administrator's password where needed. It
+- **cuadrilla › Install Command Line Tool…** in the Mac app links `/usr/local/bin/cuadrilla` to
+  the app's own `cuadrilla` command, asking for an administrator's password where needed. It
   never replaces a file or another link that is already there
   ([apps/desktop](apps/desktop/README.md#packaging)).
 
-- The desktop app says when a newer release of openfleet is out: the status bar links to the
-  release's page, and **openfleet › Check for Updates…** asks any time. The packaged app asks
+- The desktop app says when a newer release of cuadrilla is out: the status bar links to the
+  release's page, and **cuadrilla › Check for Updates…** asks any time. The packaged app asks
   GitHub once at launch (`OPENFLEET_UPDATE_CHECK=off` turns that off); nothing is downloaded
   ([apps/desktop](apps/desktop/README.md#updates)).
 
@@ -48,7 +359,7 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
   edits before Approve with my edits. Each listed decision also says what happens until you
   answer it ([docs/plans.md](docs/plans.md#answering), [docs/agents.md](docs/agents.md#decisions)).
 
-- See which memory entries an agent was given: `openfleet memory --agent AGENT` lists the
+- See which memory entries an agent was given: `cuadrilla memory --agent AGENT` lists the
   entries its latest turn's Memory section held, and the agent view's **About** shows them
   too ([docs/usage.md](docs/usage.md#memory)).
 
@@ -77,7 +388,7 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
   until you confirm, and a posted review shows as posted, so it isn't posted twice
   ([apps/desktop](apps/desktop/README.md#the-draft-review)).
 
-- Mark a user memory entry global without editing its file: `openfleet memory edit ENTRY_ID
+- Mark a user memory entry global without editing its file: `cuadrilla memory edit ENTRY_ID
   -s user --global` (or `--no-global`), or **Global** in the Memory window's edit dialog.
   Listings show such an entry as `[global]`, the window as a **global** chip
   ([docs/usage.md](docs/usage.md#memory)).
@@ -112,7 +423,7 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 - Task estimates in the token ledger. A lead records what its task should cost with
   `set_task_estimate` after sizing it, and you can set, show or remove it with
-  `openfleet estimate AGENT [AMOUNT] [--clear]`. The desktop app's Token ledger panel flags a
+  `cuadrilla estimate AGENT [AMOUNT] [--clear]`. The desktop app's Token ledger panel flags a
   task that spent past its estimate ([usage.md](docs/usage.md#cost-and-budgets)).
 
 - A daily memory log. Each finished turn and each compaction of an agent in a project adds a
@@ -138,23 +449,23 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
   server's source map.
 - The built-in `frontier` workflow: a Fable lead with Opus workers, for hard or high-stakes
   work. Fable spends usage credits, so a lead whose workflow runs a role on Fable needs your
-  consent, `openfleet config fable-usage-credits on` (off by default; also in the dashboard's
+  consent, `cuadrilla config fable-usage-credits on` (off by default; also in the dashboard's
   Settings), and an account whose model list offers Fable; otherwise it runs `default` and its
   note says why ([workflows.md](docs/workflows.md#fable)).
 - Six more built-in workflows next to `default`: `solo` (one Sonnet agent with an Opus
   advisor), `budget` (an `opusplan` lead and a cheaper team), `review-pr` (a read-only team
   reviews a pull request), `research` (read-only explorers and a report), `best-of-n`
   (competing approaches in separate worktrees) and `debug` (competing hypotheses for a bug).
-  `openfleet workflow list` shows each with when to use it
+  `cuadrilla workflow list` shows each with when to use it
   ([workflows.md](docs/workflows.md#built-in-workflows)).
-- Choose a task's workflow when its lead starts: `openfleet spawn -r lead --workflow NAME`,
+- Choose a task's workflow when its lead starts: `cuadrilla spawn -r lead --workflow NAME`,
   `workflow` in the `spawn_agent` tool and in `POST /api/agents`. A repo sets its default in
   `.agents/config.yaml` (`workflow: NAME`); without either a lead runs its task's workflow,
   else the built-in `default`. An unknown or invalid workflow is refused before the lead
   exists, and the lead keeps the workflow it started with when the repo's default changes.
 - A project's vendored agent definitions are roles. A Claude Code agent file under
   `.agents/agents/vendor/<set>/` that its set's `vendor.toml` lists as `reviewed` can be given
-  to a sub-agent with `spawn_agent(role=…)` and is listed by `list_roles`; openfleet-only keys
+  to a sub-agent with `spawn_agent(role=…)` and is listed by `list_roles`; cuadrilla-only keys
   go in a `[role.<name>]` table so the file stays as it is upstream. This repository vendors
   Everything Claude Code's `python-reviewer` and `typescript-reviewer`, read-only, each with
   its language's patterns skill ([configuration.md](docs/configuration.md#vendored-agents)).
@@ -164,7 +475,7 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
   back instead of a new decision ([agents.md](docs/agents.md#decisions)).
 - Question cards. An agent can put up to six questions, each with options, on one decision
   (`request_decision`'s `more`); you answer them together in the dashboard's Decisions window
-  or with `openfleet decide ID ANSWER...`, and the agent gets every answer in one message. The
+  or with `cuadrilla decide ID ANSWER...`, and the agent gets every answer in one message. The
   desktop app's Session panel shows each question with its answer.
 - Worker questions go through the lead. A task's other agents are told to check memory first,
   ask their lead with a blocking message, and wait or go on with a stated assumption as the
@@ -190,9 +501,9 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
   the plan with why each agent exists; and a brief template for each worker. A project's own
   `lead-task` replaces it. The lead's `## Workflow` section now states the team limits, and,
   without a plan gate, the file the plan goes to.
-- Per-role models in the settings. `openfleet config set --role ROLE` sets a role's model,
+- Per-role models in the settings. `cuadrilla config set --role ROLE` sets a role's model,
   effort and Claude advisor per provider, globally or with `-p` for one project, without copying
-  the role file; the values win over the role file's and the tier's. `openfleet config show`
+  the role file; the values win over the role file's and the tier's. `cuadrilla config show`
   lists them and the dashboard's Settings window has a Per role tab
   ([configuration.md](docs/configuration.md#per-role-models-role_models)).
 - Attachments in the Session panel's composer: a file of the agent's worktree, the text
@@ -252,10 +563,10 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
   spend against a weekly limit you enter in USD, and a flag for a lead whose context keeps
   growing ([apps/desktop/README.md](apps/desktop/README.md)). The service gives it through
   `GET /api/ledger`, and keeps the limit as the global setting `weekly_limit_usd`.
-- Take-over: `openfleet attach` now pauses the agent while you drive its session, so no
+- Take-over: `cuadrilla attach` now pauses the agent while you drive its session, so no
   headless turn starts alongside you; messages queue and run in order when you leave. The
   state shows `paused_by_user`, `POST /api/agents/{id}/takeover` and `/handback` do the same
-  for the desktop app, and `openfleet handback` clears a take-over left behind.
+  for the desktop app, and `cuadrilla handback` clears a take-over left behind.
 - `GET /api/live`: the dashboard's state, and with `?agent=` an agent's new events, pushed as
   server-sent events when they change, for the desktop app; a client that reconnects with its
   `Last-Event-ID` gets only what changed since.
@@ -297,7 +608,7 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
   built in that set a task's roles and models, team, message bus policy, gates, review and
   finish, checked against a JSON Schema when they load. An unknown model, a lead weaker than
   its workers, the message bus turned off and a team of zero fail with a clear message.
-  `openfleet workflow list` and `openfleet workflow show NAME` list and check them. A built-in
+  `cuadrilla workflow list` and `cuadrilla workflow show NAME` list and check them. A built-in
   `default` workflow ships. Choosing a workflow for a task comes later.
 - A task runs its workflow's roles. A lead's first turn writes them into
   `.agents/tasks/<task>/roles/`, and the task's agents on Claude run with the workflow's
@@ -322,10 +633,10 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
   system prompt states whether it opens a pull request (`finish.pr`) and starts the curator
   (`finish.curator`); with `finish.curator: false`, `spawn_agent` refuses the curator
   ([workflows.md](docs/workflows.md#finish)).
-- Plan review. `openfleet spawn --plan` (and `spawn_agent(plan: true)`) has an agent plan
+- Plan review. `cuadrilla spawn --plan` (and `spawn_agent(plan: true)`) has an agent plan
   first, in Claude Code's plan mode. Its plan, with the required sections, goes to
   `.agents/tasks/<task>/plans/`, and you approve it, approve it with your edits, or send it
-  back with comments that quote its lines (`openfleet decide`). A lead reviews its workers'
+  back with comments that quote its lines (`cuadrilla decide`). A lead reviews its workers'
   plans with `review_plan` ([plans.md](docs/plans.md)).
 - Messaging for every agent. Every agent now gets the `orch` MCP server; one that is not a
   lead sees only the new `post_message`, `read_inbox` and `list_team` tools. An agent may
@@ -357,7 +668,7 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
   and `test-runner` (Claude, Haiku, read-only) and `curator` (Claude, Sonnet, edits the
   knowledge base in `.knowledge/`) ([configuration.md](docs/configuration.md#precedence),
   [the advisor](docs/configuration.md#the-advisor)).
-- Memory you can see and change: `openfleet memory` lists, searches and shows the user memory and
+- Memory you can see and change: `cuadrilla memory` lists, searches and shows the user memory and
   a project's project and private memory, and `memory edit`, `memory validate` and `memory rm`
   change, revalidate and delete entries. The dashboard has a **Memory** window per project,
   backed by `/api/memory`. Entries not validated for 90 days are marked stale, and entries
@@ -378,7 +689,7 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
   to the service it starts; only a caller signed with that secret gets an answer
   ([ADR 0005](docs/adr/0005-agent-browser-tools.md)).
 - The `preview` capability gives a Claude agent the desktop app's browser tools, as an MCP
-  server signed for the agent and its worktree. It is off by default (`openfleet capabilities on
+  server signed for the agent and its worktree. It is off by default (`cuadrilla capabilities on
   preview --role worker`), and `unavailable`, and skipped, in a service the desktop app didn't
   start. The secret never reaches what an agent runs. Workers and testers that change a web page
   check it in the preview (a screenshot and the console) before they report done. No MCP
@@ -482,15 +793,37 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 - The top-level orchestrator can remove a project with the MCP tool `remove_project`, after
   you agree to delete the archived agents its first reply names.
 
+- The desktop app keeps pull requests in sync with GitHub and GitLab: comments and reviews from
+  people and bots such as CodeRabbit, their suggested changes, and checks show about a minute
+  after they are made. You can reply and resolve threads from the Pull request panel, and
+  **Send to agent** goes straight to the agent that owns the file. What someone who isn't a
+  collaborator wrote is sent only once you OK it. Near the host's rate limit the sync slows
+  down, and the status bar says so
+  ([the app's README](https://github.com/KernelMcgregor/cuadrilla/blob/main/apps/desktop/README.md#keeping-up-with-the-host)).
+
 ### Changed
 
-- `openfleet version --check` asks the project's GitHub Releases for the latest release, with
-  the page to download it from, instead of PyPI: openfleet ships as a Mac application, not on
-  a package index. `openfleet upgrade` no longer names a `uv tool upgrade` or `pip install
+- The desktop app works better by keyboard and with VoiceOver on every screen: the focus always
+  shows, every control has a name, a dialog keeps Tab inside, and what agents are doing and the
+  steps they finish are read out politely. An accent that looks like a colour with a meaning, such
+  as the green of Working, is shown a little darker or lighter. While the service
+  is not running, a notice says so and the text no longer fades
+  ([apps/desktop](apps/desktop/README.md#accessibility)).
+
+- The desktop app's window has fixed parts in place of the panels you moved by hand: a top bar with
+  the folder, its branch, the commits to push and the Inbox; a left bar with Chats, Source control,
+  Issues, Memory, Workflows, Usage and Settings; the tasks in a sidebar beside the tabs; and a
+  status bar. A layout saved by an older version is not carried over. A message you have not sent
+  stays while you look at another tab or view
+  ([the app's README](https://github.com/KernelMcgregor/cuadrilla/blob/main/apps/desktop/README.md#the-layout)).
+
+- `cuadrilla version --check` asks the project's GitHub Releases for the latest release, with
+  the page to download it from, instead of PyPI: cuadrilla ships as a Mac application, not on
+  a package index. `cuadrilla upgrade` no longer names a `uv tool upgrade` or `pip install
   --upgrade` command ([usage.md](docs/usage.md#version-and-upgrades)).
 - Agents no longer add a `Co-Authored-By` trailer for Spartito's bot (`spartito-dev[bot]`) to
-  their commits. openfleet has no GitHub App of its own yet, so `bot_coauthor` is off by
-  default and adds no trailer even when on. The pull request line links to openfleet's
+  their commits. cuadrilla has no GitHub App of its own yet, so `bot_coauthor` is off by
+  default and adds no trailer even when on. The pull request line links to cuadrilla's
   repository ([configuration.md](docs/configuration.md#bot-co-author-bot_coauthor)).
 - A role file's `model` now wins over the project and global tier settings; it used to be
   the last resort. A role file of your own that names a model runs on it even where a tier
@@ -498,16 +831,22 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 - The packaged `reviewer` role runs on Claude with Sonnet, whatever the worker tier says
   and on a project of another provider too, unless the request names a provider; override
   the role file to change it ([configuration.md](docs/configuration.md#packaged-roles)).
-- Renamed to the working name openfleet: the command is `openfleet` (was `spartito`), and the
+- Renamed to the working name cuadrilla: the command is `cuadrilla` (was `spartito`, then
+  `openfleet`; `openfleet` still runs for this release, with a notice, and then goes), and the
   Python package and distribution are `agentd` (were `orchestrator` and `spartito`), so every
-  process runs `<python> -m agentd`. The window, notifications and messages say openfleet; the
-  service's label is `local.openfleet.web` and the launcher is `openfleet.app` /
-  `openfleet.desktop`. The home `~/.orchestrator`, `orch.db`, the `ORCH_*` variables, the
+  process runs `<python> -m agentd`. The window, notifications and messages say cuadrilla; the
+  service's label is `local.cuadrilla.web` and the launcher is `cuadrilla.app` /
+  `cuadrilla.desktop`. The home `~/.orchestrator`, `orch.db`, the `ORCH_*` variables, the
   `orch` MCP server and the `orch/` branches keep their names
   ([ADR 0004](docs/adr/0004-working-name.md)). An existing install stops working once the
   checkout has the new code: uninstall its service and launcher with the old command first,
   then install again
-  ([upgrading](docs/usage.md#upgrading-to-the-distribution-name-agentd)).
+  ([upgrading](docs/usage.md#upgrading-to-the-distribution-name-agentd); from `openfleet`:
+  [upgrading](docs/usage.md#upgrading-from-openfleet)). The Mac app is `cuadrilla.app`: its
+  first launch sets up its environment again, and the old
+  `~/Library/Application Support/openfleet` and `/usr/local/bin/openfleet` can be removed.
+- The repository is now `KernelMcgregor/cuadrilla`: the update check, the attribution line and
+  the links point there; the old address still redirects.
 - `version --check` asks nothing and `upgrade` names no package index: the distribution
   `agentd` is not this project's on PyPI yet (#83).
 - The Python code moved into `services/agentd/` of a pnpm and Turborepo workspace. A checkout
@@ -567,6 +906,13 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 ### Fixed
 
+- A chat with steps on a program other than Claude keeps the model and effort you chose where
+  the workflow's roles name Claude's.
+- The Inbox shows when a decision was asked in your local time, not in UTC.
+- A lead can start a role that only its workflow names, such as `hard-worker`: `spawn_agent` and
+  `send_message` refused it as an unknown role.
+- Panels of the desktop app opened while the service starts no longer stay on "agentd is not
+  reachable": they load by themselves once the service is Running.
 - A stop that comes after a lead has answered keeps the answer on a busy machine too. The
   stop waits up to a minute for the lead's turn to end, where before it gave up after 8
   seconds and stored the turn as stopped.
@@ -686,6 +1032,6 @@ in the [versioning rule](https://github.com/KernelMcgregor/openfleet/blob/main/d
 
 - The first public release, on PyPI as `spartito`.
 
-[Unreleased]: https://github.com/KernelMcgregor/openfleet/commits/main
+[Unreleased]: https://github.com/KernelMcgregor/cuadrilla/commits/main
 [0.2.0]: https://github.com/foszto/spartito/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/foszto/spartito/releases/tag/v0.1.0

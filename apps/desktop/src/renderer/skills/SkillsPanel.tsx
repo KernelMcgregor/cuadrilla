@@ -4,14 +4,18 @@
 
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 
+import { Badge, type Tone } from "../design/Badge";
+import { Button } from "../design/Button";
 import { useLiveState } from "../tasks/useLiveState";
 import { asSkillList, groupOf, TRUSTS, type SkillList, type SkillRow } from "./skills";
+
+const TRUST_TONE: Record<string, Tone | undefined> = { yours: "passed", unreviewed: "waiting" };
 
 const message = (failure: unknown) =>
   failure instanceof Error ? failure.message : String(failure);
 
 export function SkillsPanel() {
-  const { state, running } = useLiveState();
+  const { state, running, starts } = useLiveState();
   const projects = state?.projects.map((project) => project.name) ?? [];
   const [picked, setPicked] = useState("");
   // The picked project while it is registered, else the first one.
@@ -39,7 +43,7 @@ export function SkillsPanel() {
 
   useEffect(() => {
     void read();
-  }, [read]);
+  }, [read, starts]);
 
   if (state !== null && projects.length === 0) {
     return (
@@ -136,19 +140,16 @@ export function SkillsPanel() {
                   <Fragment key={skill.file}>
                     <tr>
                       <th scope="row">
-                        <button
-                          type="button"
-                          className="link"
+                        <Button
+                          variant="link"
                           aria-expanded={open === skill.file}
                           onClick={() => setOpen(open === skill.file ? null : skill.file)}
                         >
                           {skill.name}
-                        </button>
+                        </Button>
                       </th>
                       <td>
-                        <span className="trust" data-trust={skill.trust}>
-                          {skill.trust}
-                        </span>
+                        <Badge tone={TRUST_TONE[skill.trust]}>{skill.trust}</Badge>
                       </td>
                       <td>{skill.usage.routed}</td>
                       <td>{skill.usage.invoked}</td>
@@ -208,9 +209,7 @@ function SkillDetails({ skill }: { skill: SkillRow }) {
             <dt>Tags</dt>
             <dd>
               {skill.tags.map((tag) => (
-                <span key={tag} className="tag">
-                  {tag}
-                </span>
+                <Badge key={tag}>{tag}</Badge>
               ))}
             </dd>
           </>

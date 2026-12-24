@@ -85,6 +85,7 @@ def test_an_old_database_gets_usage_without_changing_the_existing_tables(old_db:
         "plan_state",
         "workflow",
         "estimate_usd",
+        "title",
     ]
 
 
@@ -96,6 +97,14 @@ def test_an_old_database_has_no_task_estimate_and_keeps_one_from_now_on(old_db: 
     assert store.get_agent("a-1").estimate_usd == 2.5
     store.set_estimate("a-1", None)
     assert store.get_agent("a-1").estimate_usd is None
+
+
+def test_an_old_database_has_no_chat_title_and_keeps_one_from_now_on(old_db: Path) -> None:
+    store = Store(old_db)
+
+    assert store.get_agent("a-1").title is None
+    store.set_title("a-1", "Fix the login")
+    assert Store(old_db).get_agent("a-1").title == "Fix the login"
 
 
 def test_an_old_database_has_no_workflow_and_keeps_one_from_now_on(old_db: Path) -> None:
@@ -305,26 +314,38 @@ def test_a_master_era_database_gets_every_new_table_and_column(tmp_path: Path) -
     store = Store(path)
 
     tables = {row[0] for row in sqlite3.connect(path).execute("SELECT name FROM sqlite_master")}
-    assert {"decisions", "board_items", "agent_pauses", "messages"} <= tables
+    assert {
+        "decisions",
+        "board_items",
+        "agent_pauses",
+        "messages",
+        "chat_record",
+        "chat_states",
+        "corrections",
+        "overnight",
+    } <= tables
     assert store.paused("a-1") is None
     assert {"auto", "stopping"} <= set(columns(path, "run_meta"))
     assert "first_context_tokens" in columns(path, "run_usage")
     assert "provider_sessions" in columns(path, "agents")
-    assert columns(path, "agents")[-1] == "estimate_usd"
-    assert columns(path, "decisions")[-6:] == [
+    assert columns(path, "agents")[-1] == "title"
+    assert columns(path, "decisions")[-7:] == [
         "kind",
         "plan_path",
         "questions",
         "answers",
         "for_message",
         "candidate",
+        "answered_by",
     ]
-    assert columns(path, "run_meta")[-3:] == ["capabilities", "memory", "ending"]
+    added = ["exit_code", "duration_ms", "edits", "batch"]
+    assert columns(path, "chat_record")[-4:] == added
+    assert columns(path, "run_meta")[-4:] == ["capabilities", "memory", "ending", "typed"]
     assert store.get_agent("a-1").capabilities is None and store.meta(1).capabilities is None
     assert store.meta(1).memory is None
     assert store.provider_sessions("a-1") == {}
     assert store.meta(1).auto == 0  # an old manual compaction stays manual
-    assert store.meta(1).stopping == 0 and store.meta(1).ending == 0
+    assert store.meta(1).stopping == 0 and store.meta(1).ending == 0 and store.meta(1).typed == 0
     assert store.get_usage(1).first_context_tokens is None
     agent = store.get_agent("a-1")
     decision = decisions.record(store, agent, "Keep it?", ["yes"], None)
@@ -350,7 +371,7 @@ def test_an_old_database_gets_the_mcp_servers_table(old_db: Path) -> None:
         "name", "origin", "transport", "definition", "reaches", "tools", "pin",
         "created_at", "updated_at",
     ]  # fmt: skip
-    assert columns(old_db, "agents")[-1] == "estimate_usd"  # nothing else changed for it
+    assert columns(old_db, "agents")[-1] == "title"  # nothing else changed for it
     Store(old_db)  # opening it again keeps the row
     assert [row["name"] for row in Store(old_db).mcp_servers()] == ["docs-db"]
     assert "mcp_servers" in known_schema()
@@ -405,8 +426,9 @@ def test_a_decisions_table_from_before_plan_review_gets_its_columns(tmp_path: Pa
     Store(path)  # a second open changes nothing
 
     added = ["kind", "plan_path", "questions", "answers", "for_message", "candidate"]
-    assert columns(path, "decisions")[-6:] == added
+    assert columns(path, "decisions")[-7:] == [*added, "answered_by"]
     old = decisions.get(store, 1)
     assert old is not None and old.kind is None and old.plan_path is None
     assert old.questions == [{"question": "q?", "options": [], "recommendation": None}]
     assert old.answers == [] and old.for_message is None and old.candidate is None
+    assert old.answered_by is None

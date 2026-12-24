@@ -4,15 +4,18 @@
 import { execFile, spawn as spawnProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, realpathSync } from "node:fs";
-import { access, lstat, mkdir, readFile, readlink, symlink, writeFile } from "node:fs/promises";
+import { access, lstat, mkdir, readFile, readlink, realpath, rmdir, stat, symlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
 import type { AgentdDeps } from "./agentd";
 import type { SetupDeps } from "./bundle";
 import { adminScript, type CliToolDeps } from "./cliTool";
+import type { FolderSystem } from "./folders";
 import type { GitRunner } from "./git";
+import type { NewFolderDeps } from "./newFolder";
 import { READ_LIMIT, type ReleaseDeps } from "./release";
+import { gitReason } from "./source";
 import type { Child, Deps, SpawnSpec } from "./service";
 
 /** The service's home: ORCH_HOME, else ~/.orchestrator (as `config.home()` in agentd). */
@@ -233,3 +236,83 @@ export const runGit: GitRunner = (args, cwd) =>
       (error, stdout) => (error ? reject(new Error(`git ${args[0]} failed`)) : resolve(stdout)),
     );
   });
+
+/** How long Fetch, Pull or Push may take: a slow remote, a large repo. */
+export const REMOTE_GIT_MS = 120_000;
+
+/** `git` for Fetch, Pull and Push, which you started and wait for. It never asks for a password
+ *  (there is no terminal to type it in), and its error is git's own reason, in English and
+ *  without credentials, for the Source control view to show. */
+export const runGitRemote: GitRunner = (args, cwd) =>
+  new Promise((resolve, reject) => {
+    execFile(
+      "git",
+      args,
+      {
+        cwd,
+        env: { ...process.env, GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" },
+        encoding: "utf8",
+        maxBuffer: 32 * 1024 * 1024,
+        timeout: REMOTE_GIT_MS,
+      },
+      (error, stdout, stderr) => {
+        if (!error) return resolve(stdout);
+        if (error.killed) return reject(new Error(`git ${args[0]} took too long and was stopped.`));
+        reject(new Error(gitReason(stderr) || `git ${args[0]} failed.`));
+      },
+    );
+  });
+
+/** The disk and `git` for Open Folder (folders.ts), in English: it reads git's reasons. */
+export const folderSystem: FolderSystem = {
+  async isDirectory(path) {
+    try {
+      return (await stat(path)).isDirectory();
+    } catch {
+      return false;
+    }
+  },
+  realPath: (path) => realpath(path),
+  git: (args, cwd) =>
+    new Promise((resolve) => {
+      execFile(
+        "git",
+        args,
+        { cwd, env: { ...process.env, LC_ALL: "C" }, encoding: "utf8", timeout: 15_000 },
+        (error, stdout, stderr) => {
+          const code = error === null ? 0 : typeof error.code === "number" ? error.code : null;
+          resolve({ code, stdout, stderr });
+        },
+      );
+    }),
+};
+
+/** How long a clone may take: a large repository on a slow line. */
+const CLONE_MS = 30 * 60_000;
+
+/** The disk and `git clone` for Clone repository… and New project (newFolder.ts). */
+export const newFolderSystem: Pick<NewFolderDeps, "cloneGit" | "makeDirectory" | "removeEmpty"> = {
+  cloneGit: (args, cwd) =>
+    new Promise((resolve, reject) => {
+      const env = {
+        ...process.env,
+        LC_ALL: "C",
+        // No terminal to type a password in; and over HTTP, a minute without data ends it.
+        GIT_TERMINAL_PROMPT: "0",
+        GIT_HTTP_LOW_SPEED_LIMIT: "1",
+        GIT_HTTP_LOW_SPEED_TIME: "60",
+      };
+      execFile(
+        "git",
+        args,
+        { cwd, env, encoding: "utf8", maxBuffer: 32 * 1024 * 1024, timeout: CLONE_MS },
+        (error, stdout, stderr) => {
+          if (error?.killed) return reject(new Error("it took too long and was stopped."));
+          const code = error === null ? 0 : typeof error.code === "number" ? error.code : null;
+          resolve({ code, stdout, stderr });
+        },
+      );
+    }),
+  makeDirectory: (path) => mkdir(path),
+  removeEmpty: (path) => rmdir(path),
+};

@@ -1,0 +1,107 @@
+// The Inbox in the top bar: a button that says how many decisions and results wait on you, and
+// the Inbox under it. It closes with Escape, with a click outside it, and when a card opens a
+// chat or a tab. What was written in a card is kept (layout/drafts.ts).
+
+import { useEffect, useRef, useState } from "react";
+
+import { readChats, useChatChanges } from "../chats/api";
+import type { ListedChat } from "../chats/list";
+import { Button } from "../design/Button";
+import { Icon } from "../design/Icon";
+import { RevealContext, useReveal } from "../layout/reveal";
+import type { LiveState } from "../tasks/state";
+import { finishedChats, openDecisions } from "./inbox";
+import { InboxPanel } from "./InboxPanel";
+
+export function InboxButton({ state }: { state: LiveState | null }) {
+  const [open, setOpen] = useState(false);
+  const reveal = useReveal();
+  const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const popover = useRef<HTMLDivElement>(null);
+  const finished = useFinished(state);
+  const morning = state?.overnight?.summary ? 1 : 0; // overnight mode's summary
+  const waiting = openDecisions(state).length + finished.length + morning;
+
+  useEffect(() => {
+    if (!open) return;
+    popover.current?.focus();
+    const onPointerDown = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [open]);
+
+  return (
+    <div
+      className="inbox-corner"
+      ref={root}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !open) return;
+        setOpen(false);
+        button.current?.focus();
+      }}
+    >
+      <Button
+        ref={button}
+        className="inbox-button"
+        data-waiting={waiting > 0}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <Icon name="inbox" size="sm" />
+        Inbox{waiting > 0 && ` ${waiting}`}
+      </Button>
+      {open && (
+        <div
+          className="inbox-popover"
+          role="dialog"
+          aria-label="Inbox"
+          ref={popover}
+          tabIndex={-1}
+        >
+          <RevealContext.Provider
+            value={(tab) => {
+              setOpen(false);
+              reveal(tab);
+            }}
+          >
+            <InboxPanel finished={finished} />
+          </RevealContext.Provider>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The folder's finished chats, read as the chat list reads them: with each live state, each
+ *  change made here, and when the window comes back (a snooze ends with no push). The chat list
+ *  is not always on screen, so the Inbox reads them itself. A failed read keeps what was read. */
+function useFinished(state: LiveState | null): ListedChat[] {
+  const [finished, setFinished] = useState<ListedChat[]>([]);
+  const changes = useChatChanges();
+  const [visits, setVisits] = useState(0);
+  // The window's folder is one project (main/folders.ts).
+  const project = state?.projects[0]?.name;
+
+  useEffect(() => {
+    const visit = () => setVisits((count) => count + 1);
+    window.addEventListener("focus", visit);
+    return () => window.removeEventListener("focus", visit);
+  }, []);
+
+  useEffect(() => {
+    if (project === undefined) return;
+    let current = true;
+    readChats(project)
+      .then((chats) => current && setFinished(finishedChats(chats)))
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [project, state, changes, visits]);
+
+  return project === undefined ? [] : finished;
+}

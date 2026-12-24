@@ -11,6 +11,8 @@ import anyio
 import pytest
 from starlette.testclient import TestClient
 
+from agentd import record
+from agentd.models import ToolCall
 from agentd.service import Orchestrator
 from agentd.web import live
 from agentd.web.app import app, state
@@ -142,6 +144,77 @@ def test_an_agent_stream_pushes_only_its_new_events(
     last = events["data"]["events"][-1]["id"]
     caught_up = stream(client, f"/api/live?agent={agent.id}&after={last}", ticks=1)
     assert [f["event"] for f in caught_up[1:]] == ["state"]
+
+
+@pytest.fixture
+def quiet_chat(
+    orch: Orchestrator, repo: Path, monkeypatch: pytest.MonkeyPatch, team_chats: None
+) -> tuple[str, Any]:
+    """A chat and its run, which no runner starts: the tests write its record themselves."""
+    monkeypatch.setattr("agentd.core.launcher.launch", lambda store, run: None)
+    monkeypatch.setattr("agentd.store.Store.reconcile", lambda self: None)
+    orch.add_project(str(repo), "demo", "fake")
+    started = orch.start_chat("demo", "fix the login")
+    run = orch.store.get_run(started["run_id"])
+    record.message(orch.store, run)
+    return started["chat"]["id"], run
+
+
+def test_a_chat_stream_pushes_its_record_then_only_new_and_changed_entries(
+    orch: Orchestrator, quiet_chat: tuple[str, Any]
+) -> None:
+    lead, run = quiet_chat
+    store = orch.store
+    gen = live.frames(
+        lambda: {}, record=lambda: {"chat_id": lead, **orch.chat_record("demo", lead)}
+    )
+    steps = [
+        lambda: record.tool(store, run, ToolCall("Bash", {"command": "ls"}, "c1")),
+        lambda: record.tool(store, run, ToolCall(id="c1", ok=True, output="a.py", duration_ms=5)),
+        lambda: record.tool(store, run, ToolCall("Bash", {"command": "pwd"}, "c2")),
+        lambda: record.reply(store, run, "Fixed."),
+    ]
+
+    async def follow() -> tuple[list[str], list[str]]:
+        with anyio.fail_after(30):
+            seen = [await anext(gen) for _ in range(3)][2:]  # after retry and the state
+            for step in steps:
+                await anyio.to_thread.run_sync(step)
+                seen.append(await anext(gen))
+        quiet = []
+        with anyio.move_on_after(0.2):
+            async for item in gen:
+                quiet.append(item)
+        return seen, quiet
+
+    seen, quiet = anyio.run(follow)
+    pushed = [parse(text)[0] for text in seen]
+    assert all(each["event"] == "record" and "id" not in each for each in pushed)
+    first, *later = [each["data"] for each in pushed]
+    assert first["chat_id"] == lead and first["more"] is False
+    assert [entry["text"] for entry in first["entries"]] == ["fix the login"]
+    assert all(set(each) == {"chat_id", "entries"} for each in later)
+
+    # One entry each time, never the message again: the batch grows under its first id.
+    (began,), (ended,), (grown,), (reply,) = [each["entries"] for each in later]
+    assert began["kind"] == "commands" and began["ok"] is None
+    assert ended["id"] == grown["id"] == began["id"]
+    assert ended["ok"] is True and ended["commands"][0]["output"] == "a.py"
+    assert [each["text"] for each in grown["commands"]] == ["ls", "pwd"]
+    assert reply["text"] == "Fixed."
+    assert quiet == []
+
+
+def test_the_live_route_sends_the_record_that_the_chat_route_returns(
+    client: TestClient, orch: Orchestrator, quiet_chat: tuple[str, Any]
+) -> None:
+    lead, _ = quiet_chat
+    page = client.get(f"/api/projects/demo/chats/{lead}/record").json()
+
+    for url in (f"/api/live?chat={lead}", f"/api/live?chat={lead}&agent={lead}&after=0"):
+        sent = [f["data"] for f in stream(client, url, ticks=3) if f.get("event") == "record"]
+        assert sent == [{"chat_id": lead, **page}]  # once, as nothing changed
+    assert not [f for f in stream(client, "/api/live", ticks=1) if f.get("event") == "record"]
 
 
 def test_an_unknown_agent_or_a_bad_cursor_is_refused_before_the_stream(

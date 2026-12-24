@@ -1,14 +1,14 @@
-// The check for a newer release (#83): openfleet ships as this app, attached to a GitHub
+// The check for a newer release (#83): cuadrilla ships as this app, attached to a GitHub
 // Release of its repository. The app compares its version with the latest release, as
-// `openfleet version --check` does (services/agentd/src/agentd/core/upgrade.py), and says when
+// `cuadrilla version --check` does (services/agentd/src/agentd/core/upgrade.py), and says when
 // a newer one exists, with a link. Nothing is downloaded or installed: automatic updates wait
 // for signing (#68). Fetching is injected, so the tests run without the network.
 
-export const PROJECT_URL = "https://github.com/KernelMcgregor/openfleet"; // pyproject's Homepage
+export const PROJECT_URL = "https://github.com/KernelMcgregor/cuadrilla"; // pyproject's Homepage
 export const RELEASES = `${PROJECT_URL}/releases`;
 export const LATEST_URL = `https://api.github.com/repos/${new URL(PROJECT_URL).pathname.slice(1)}/releases/latest`;
 /** A fixed word, as the service sends: no version, platform or anything else. */
-export const USER_AGENT = "openfleet";
+export const USER_AGENT = "cuadrilla";
 export const TIMEOUT_MS = 10_000;
 export const READ_LIMIT = 512 * 1024; // bytes of GitHub's answer at most
 
@@ -203,14 +203,14 @@ export function describeRelease(status: ReleaseStatus): { message: string; url: 
   switch (status.state) {
     case "newer":
       return {
-        message: `openfleet ${status.latest} is out (you have ${status.installed}).`,
+        message: `cuadrilla ${status.latest} is out (you have ${status.installed}).`,
         url: status.url,
       };
     case "current":
-      return { message: `openfleet ${status.installed} is the latest release.`, url: null };
+      return { message: `cuadrilla ${status.installed} is the latest release.`, url: null };
     case "ahead":
       return {
-        message: `openfleet ${status.installed} is newer than the latest release (${status.latest}).`,
+        message: `cuadrilla ${status.installed} is newer than the latest release (${status.latest}).`,
         url: null,
       };
     case "unknown":
@@ -219,7 +219,7 @@ export function describeRelease(status: ReleaseStatus): { message: string; url: 
         url: status.url,
       };
     case "unreleased":
-      return { message: "openfleet has no release yet.", url: null };
+      return { message: "cuadrilla has no release yet.", url: null };
     case "error":
       return { message: `Could not check for updates: ${status.error}.`, url: null };
     default:
