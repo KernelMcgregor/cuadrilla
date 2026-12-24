@@ -242,10 +242,10 @@ describe("GraphPanel", () => {
     expect(within(main).queryByText(/^#/)).toBeNull();
   });
 
-  it("says why there are no pull requests, and still draws the graph", async () => {
+  it("draws the graph when the pull requests can't be read, and leaves saying so to the sidebar", async () => {
     readPulls.mockResolvedValue({ ok: false, error: "Sign in with `gh auth login`." });
     show(live([]));
-    expect(await screen.findByText("Sign in with `gh auth login`.")).toBeTruthy();
-    expect(screen.getByText("c6 work")).toBeTruthy();
+    expect(await screen.findByText("c6 work")).toBeTruthy();
+    expect(screen.queryByText("Sign in with `gh auth login`.")).toBeNull();
   });
 });

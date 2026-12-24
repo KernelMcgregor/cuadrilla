@@ -4,7 +4,8 @@
 // (src/main/git.ts, src/main/forge.ts); both are read again when the project or an agent's
 // branch or status changes, which is when commits land, after a Fetch, Pull or Push, and the
 // pull requests also when one changes on the host (src/main/pullSync.ts). The Source control
-// view shows it beside its sidebar (src/renderer/source/SourcePanel.tsx).
+// view shows it beside its sidebar (src/renderer/source/SourcePanel.tsx), which says why the pull
+// requests can't be read.
 
 import { GitLog, type CustomTableRow } from "@tomplum/react-git-log";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -123,7 +124,6 @@ export function GraphPanel({ repo }: { repo?: string }) {
           {read.error}
         </p>
       )}
-      {pulls !== null && !pulls.ok && <p className="placeholder">{pulls.error}</p>}
       {read.graph !== null && (
         <Graph
           project={project.name}
