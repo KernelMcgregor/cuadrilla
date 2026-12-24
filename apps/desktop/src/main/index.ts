@@ -94,6 +94,7 @@ import {
   type SyncResult,
 } from "./source";
 import { serviceSettings } from "./settings";
+import { useLoginShellPath } from "./shellPath";
 import {
   agentdDeps,
   cliToolDeps,
@@ -194,7 +195,11 @@ const isText = (value: unknown): value is string => typeof value === "string";
 async function main(): Promise<void> {
   // Before the window: a development run without a temporary home and port stops here.
   const { home, port } = serviceSettings(process.env, app.isPackaged);
+  // Started from the Dock or Finder, the app has launchd's short PATH: take the login shell's
+  // before anything starts a program (shellPath.ts).
+  const pathReady = app.isPackaged ? useLoginShellPath() : Promise.resolve();
   await app.whenReady();
+  await pathReady;
   // The windows may use the microphone, for dictation, but not the camera or the screen; any
   // other request is granted, as Electron does with no handler. The preview's tabs have
   // sessions of their own, which grant nothing (previewViews.ts).
