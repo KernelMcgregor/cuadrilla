@@ -1,0 +1,629 @@
+"""The chats of each scene, as docs/design/ shows them. Times are minutes before the demo's
+moment, 14:24: the lead's 14:02 is 22.
+
+OpenTicker's chats, newest first in the list:
+- Working: Number roll for scores (lead, core done, renderer at work; workflow Default, in its
+  Build step), Fix ESPN adapter (Spec, build, approve; the approver at work).
+- Waiting on you: Interruption queue, its plan ready for review.
+- In review: Team logos in the score row (PR #66), Settings: choose followed teams.
+- Done: Docs typo in README, How does the renderer pick a font?
+- And older chats of the week, done, for the Usage view's spend.
+
+In the `later` scene Number roll has finished and opened #68: its turns have ended and the
+chat is in review (screen 9).
+"""
+
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+
+from . import repo
+from .state import Seed
+
+OPUS, SONNET, GPT = "claude-opus-5-5", "claude-sonnet-5-5", "gpt-5.2"
+
+
+def openticker(seed: Seed, root: Path, *, later: bool) -> dict[str, tuple[str, str, str]]:
+    """Writes OpenTicker's chats; the pull requests open at the scene's moment, for forge.py:
+    the chat's key, its head and base commits and its diff."""
+    trees = root / ".worktrees"
+    number_roll(seed, trees / "number-roll", later=later)
+    espn(seed, trees / "espn-fix")
+    interruption(seed, trees / "interrupt-queue")
+    team_logos(seed, trees / "team-logos")
+    followed_teams(seed, root)
+    finished(seed, root)
+    week(seed, root)
+    base = repo.git(root, "rev-parse", "origin/main")
+    pulls = {}
+    for key in ["team-logos", "espn-fix", *(["number-roll"] if later else [])]:
+        tree = trees / key
+        head = repo.git(tree, "rev-parse", "HEAD")
+        diff = repo.git(tree, "diff", "--no-color", f"{base}..{head}") + "\n"
+        pulls[key] = (head, base, diff)
+    return pulls
+
+
+def number_roll(seed: Seed, tree: Path, *, later: bool) -> None:
+    chat = seed.agent(
+        "number-roll",
+        "lead",
+        "lead",
+        "claude",
+        "opus",
+        tree,
+        23,
+        branch="chat/number-roll",
+        title="Number roll for scores",
+        workflow="default",
+    )
+    core = seed.agent(
+        "number-roll-core",
+        "core",
+        "worker",
+        "claude",
+        "sonnet",
+        tree,
+        21,
+        parent=chat,
+        owned=["src-tauri/src/**", "!src-tauri/src/model/**"],
+    )
+    renderer = seed.agent(
+        "number-roll-renderer",
+        "renderer",
+        "worker",
+        "codex",
+        "gpt-5.2",
+        tree,
+        21,
+        parent=chat,
+        owned=["packages/core/src/**", "!packages/core/src/generated/**"],
+    )
+    ask = "Add a number roll to scores and prices on the ticker. It should respect Reduce Motion."
+    first = seed.run(
+        chat,
+        ask,
+        23,
+        21,
+        result="Split into core and renderer.",
+        cost=0.9,
+        model=OPUS,
+        tokens=21000,
+    )
+    seed.record(chat, chat, first, 23, "message", "user", ask)
+    seed.record(
+        chat,
+        chat,
+        first,
+        22,
+        "reply",
+        chat,
+        "This touches two layers, so I'm splitting it. **core** adds a ScoreChanged event with "
+        "the old and new values; **renderer** animates it. You approved the plan at 14:02.",
+    )
+    lead = seed.run(
+        chat, "Run the plan.", 21, 0 if later else None, cost=2.3, model=OPUS, tokens=26000
+    )
+    core_run = seed.run(
+        core,
+        "Add ScoreChanged with the old and new values.",
+        20,
+        9,
+        result="Done: events.rs and ticker.rs, cargo test passed (48).",
+        cost=1.6,
+        model=SONNET,
+        tokens=52000,
+        sender=chat,
+    )
+    first_renderer = seed.run(
+        renderer,
+        "Animate ScoreChanged with a NumberRoll.",
+        18,
+        2,
+        model=GPT,
+        tokens=30000,
+        sender=chat,
+    )
+    seed.message(
+        chat,
+        chat,
+        core,
+        lead,
+        21,
+        "Plan approved. core: add ScoreChanged with old and new values. renderer: animate it. "
+        "Agree the event shape before you build.",
+    )
+    seed.message(
+        chat,
+        core,
+        renderer,
+        core_run,
+        18,
+        "Proposing `ScoreChanged { id, old, new, at }`, values as strings so prices keep their decimals.",
+        contract=True,
+    )
+    seed.message(
+        chat,
+        renderer,
+        core,
+        first_renderer,
+        17,
+        "Works for me. I need `kind` too, score or price, to pick the roll's width.",
+        contract=True,
+    )
+    seed.edit(chat, core, core_run, 15, tree, "src-tauri/src/events.rs")
+    seed.edit(chat, core, core_run, 10, tree, "src-tauri/src/ticker.rs")
+    seed.commands(
+        chat,
+        core,
+        core_run,
+        10,
+        [
+            ("command", "cargo fmt", ""),
+            ("command", "cargo clippy", "Finished dev profile in 2.1s"),
+            ("test", "cargo test", "test result: ok. 48 passed; 0 failed"),
+        ],
+    )
+    seed.message(
+        chat,
+        core,
+        chat,
+        core_run,
+        9,
+        "Done: events.rs and ticker.rs, cargo test passed (48). Report in .agents/reports/core.md.",
+    )
+    seed.message(
+        chat,
+        chat,
+        renderer,
+        lead,
+        8,
+        "core is done. Take Ticker.ts next; ping me if the row API gets in the way.",
+    )
+    # The renderer's turn on the lead's message, just started: the chat's latest activity.
+    renderer_run = seed.run(
+        renderer,
+        "Take Ticker.ts next.",
+        0.5,
+        0.2 if later else None,
+        model=GPT,
+        tokens=18000,
+        sender=chat,
+    )
+    seed.edit(
+        chat, renderer, first_renderer, 2, tree, "packages/core/src/NumberRoll.ts", provider="codex"
+    )
+    seed.edit(
+        chat,
+        renderer,
+        renderer_run,
+        0.3,
+        tree,
+        "packages/core/src/Ticker.ts",
+        provider="codex",
+        done=later,
+    )
+    if later:
+        seed.edit(
+            chat,
+            renderer,
+            renderer_run,
+            1,
+            tree,
+            "packages/core/src/NumberRoll.test.ts",
+            provider="codex",
+        )
+        seed.record(chat, chat, lead, 0, "reply", chat, "Done. PR #68 is open; checks pass.")
+    seed.checklist(
+        chat,
+        0,
+        [
+            ("Split the work: core and renderer", "done"),
+            ("Agree the event shape", "done"),
+            ("Wait for both workers", "done" if later else "in_progress"),
+            ("Review the whole diff", "done" if later else "pending"),
+            ("Open the pull request", "done" if later else "pending"),
+        ],
+    )
+    seed.checklist(
+        core,
+        9,
+        [
+            ("Add ScoreChanged to events.rs", "done"),
+            ("Send it from ticker.rs", "done"),
+            ("cargo test", "done"),
+        ],
+    )
+    seed.checklist(
+        renderer,
+        1,
+        [
+            ("Read the event contract", "done"),
+            ("NumberRoll component", "done"),
+            ("Wire it into Ticker.ts", "done" if later else "in_progress"),
+            ("Reduce Motion fallback", "done" if later else "pending"),
+            ("Tests", "done" if later else "pending"),
+        ],
+    )
+    seed.workflow_run(
+        chat,
+        "default",
+        ask,
+        23,
+        [
+            ("plan", "done", 23),
+            ("approve-plan", "done", 22),
+            ("build", "done" if later else "running", 21),
+        ]
+        + ([("review", "done", 1)] if later else []),
+        running=not later,
+    )
+
+
+def espn(seed: Seed, tree: Path) -> None:
+    chat = seed.agent(
+        "espn-fix",
+        "Builder",
+        "lead",
+        "claude",
+        "opus",
+        tree,
+        45,
+        branch="chat/espn-fix",
+        title="Fix ESPN adapter",
+        workflow="spec-build-approve",
+    )
+    spec = seed.agent("espn-fix-spec", "spec", "worker", "claude", "opus", tree, 44, parent=chat)
+    w1 = seed.agent("espn-fix-w1", "w1", "worker", "claude", "sonnet", tree, 40, parent=chat)
+    w2 = seed.agent("espn-fix-w2", "w2", "worker", "claude", "sonnet", tree, 40, parent=chat)
+    approver = seed.agent(
+        "espn-fix-approver", "Approver", "reviewer", "claude", "opus", tree, 6, parent=chat
+    )
+    ask = "The ESPN adapter breaks on the new scoreboard shape. Fix it and retry on 429s."
+    first = seed.run(chat, ask, 45, 40, cost=0.8, model=OPUS, tokens=19000)
+    seed.record(chat, chat, first, 45, "message", "user", ask)
+    spec_run = seed.run(
+        spec, "Write the spec.", 44, 43, cost=0.6, model=OPUS, tokens=15000, sender=chat
+    )
+    seed.record(
+        chat,
+        spec,
+        spec_run,
+        43,
+        "reply",
+        spec,
+        "Spec written: parse the new `events[].competitions` shape, keep the old one working, back off "
+        "on 429 up to 3 times.",
+    )
+    seed.record(
+        chat,
+        chat,
+        first,
+        40,
+        "notification",
+        "system",
+        "Builder handed slices to worker 1 (parser) and worker 2 (retry)",
+    )
+    r1 = seed.run(
+        w1, "Parse the new shape.", 40, 26, cost=0.7, model=SONNET, tokens=22000, sender=chat
+    )
+    r2 = seed.run(w2, "Retry on 429.", 40, 29, cost=0.5, model=SONNET, tokens=17000, sender=chat)
+    seed.edit(chat, w1, r1, 26, tree, "src/adapters/espn.ts")
+    seed.edit(chat, w2, r2, 29, tree, "src/net/retry.ts")
+    seed.commands(
+        chat,
+        chat,
+        first,
+        24,
+        [
+            ("test", "pnpm vitest adapters", "Tests 31 passed (31)"),
+            ("command", "tsc --noEmit", ""),
+            ("command", "eslint src", ""),
+        ],
+    )
+    seed.run(chat, "Wait for the approver.", 6, None, cost=0.5, model=OPUS, tokens=4000)
+    seed.run(
+        approver,
+        "Check the diff against the spec and the rules.",
+        4,
+        None,
+        model=OPUS,
+        tokens=9000,
+        sender=chat,
+    )
+    seed.checklist(
+        approver,
+        1,
+        [
+            ("Tests and checks pass", "done"),
+            ("Diff matches the spec", "done"),
+            ("Under 400 changed lines", "done"),
+            ("No protected paths touched", "in_progress"),
+            ("No new dependencies", "pending"),
+        ],
+    )
+    seed.workflow_run(
+        chat,
+        "spec-build-approve",
+        ask,
+        45,
+        [
+            ("spec", "done", 44),
+            ("approve-spec", "done", 42),
+            ("build", "done", 40),
+            ("approve", "running", 6),
+        ],
+        running=True,
+    )
+
+
+def interruption(seed: Seed, tree: Path) -> None:
+    chat = seed.agent(
+        "interrupt-queue",
+        "lead",
+        "lead",
+        "claude",
+        "opus",
+        tree,
+        40,
+        branch="chat/interrupt-queue",
+        title="Interruption queue",
+        workflow="default",
+    )
+    ask = "Queue big moves so they show once, without flooding the screen."
+    run = seed.run(chat, ask, 40, 12, cost=1.2, model=OPUS, tokens=30000)
+    seed.record(chat, chat, run, 40, "message", "user", ask)
+    seed.record(
+        chat,
+        chat,
+        run,
+        12,
+        "reply",
+        chat,
+        "The plan is ready: 4 steps, 2 workers, about 50 minutes.",
+    )
+    plans = tree / ".agents" / "tasks" / chat / "plans"
+    plans.mkdir(parents=True)
+    plan = plans / f"{chat}-plan-1.md"
+    plan.write_text(PLAN)
+    with seed.store.transaction() as conn:
+        conn.execute("UPDATE agents SET plan_state = 'review' WHERE id = ?", (chat,))
+        conn.execute(
+            "INSERT INTO decisions (agent_id, project, question, options, recommendation, state,"
+            " created_at, run_id, kind, plan_path) VALUES (?, ?, ?, ?, NULL, 'open', ?, ?, 'plan', ?)",
+            (
+                chat,
+                seed.project.name,
+                f"Review the plan of Interruption queue: {plan}",
+                '["Approve", "Approve with my edits", "Keep planning"]',
+                seed.at(12),
+                run,
+                str(plan),
+            ),
+        )
+
+
+PLAN = """\
+# Plan: interruption queue for big moves
+
+## Goal
+When a score or price moves a lot, show it once, prominently, without flooding the screen.
+
+## Approach
+Detect big moves in core, queue them, and let the renderer show one banner at a time. No new
+dependencies.
+
+## Team
+1. core: Add a MoveDetector that flags a change above 5% in one tick (10 min)
+2. core: Queue flagged moves; show at most one banner at a time (15 min)
+3. renderer: Banner component with dismiss and "show all" (15 min)
+4. both: Tests: detector thresholds, queue order, banner a11y (10 min)
+
+## Risks
+Thresholds need tuning per market; they live in config so you can change them.
+
+## Tests
+Unit tests for the detector and queue; a Preview check of the banner with Reduce Motion on.
+"""
+
+
+def team_logos(seed: Seed, tree: Path) -> None:
+    chat = seed.agent(
+        "team-logos",
+        "lead",
+        "lead",
+        "claude",
+        "opus",
+        tree,
+        100,
+        branch="chat/team-logos",
+        title="Team logos in the score row",
+        workflow="default",
+    )
+    workers = [
+        seed.agent(f"team-logos-{name}", name, "worker", "claude", "sonnet", tree, 95, parent=chat)
+        for name in ("logos", "fallback")
+    ]
+    ask = "Show team logos next to each score in the row."
+    run = seed.run(chat, ask, 100, 72, cost=1.4, model=OPUS, tokens=34000)
+    for worker, cost in zip(workers, (0.78, 0.77), strict=True):
+        seed.run(
+            worker, "Logos in the row.", 95, 75, cost=cost, model=SONNET, tokens=21000, sender=chat
+        )
+    seed.record(chat, chat, run, 100, "message", "user", ask)
+    seed.record(
+        chat,
+        chat,
+        run,
+        72,
+        "reply",
+        chat,
+        "Done. Logos load from the team table and fall back to the team's initials. PR #66 is open; "
+        "checks pass and the reviewer found no blockers.",
+    )
+
+
+def followed_teams(seed: Seed, root: Path) -> None:
+    tree = root / ".worktrees" / "team-logos"
+    chat = seed.agent(
+        "followed-teams",
+        "lead",
+        "lead",
+        "claude",
+        "opus",
+        tree,
+        200,
+        title="Settings: choose followed teams",
+        workflow="default",
+    )
+    ask = "Let me choose which teams the ticker follows, in Settings."
+    run = seed.run(chat, ask, 200, 180, cost=0.6, model=OPUS, tokens=14000)
+    seed.record(chat, chat, run, 200, "message", "user", ask)
+    seed.record(
+        chat,
+        chat,
+        run,
+        180,
+        "reply",
+        chat,
+        "Settings has a Teams section now; pick any number of teams.",
+    )
+
+
+def finished(seed: Seed, root: Path) -> None:
+    for id_, title, ask, answer, ago in [
+        (
+            "docs-typo",
+            "Docs typo in README",
+            "Fix the typo in the README.",
+            "Fixed; PR #61 merged.",
+            120,
+        ),
+        (
+            "renderer-font",
+            "How does the renderer pick a font?",
+            "How does the renderer pick a font?",
+            "It reads the system font from the theme; no changes.",
+            60 * 24 * 5 + 30,
+        ),
+    ]:
+        chat = seed.agent(id_, "lead", "lead", "claude", "sonnet", root, ago + 10, title=title)
+        run = seed.run(chat, ask, ago + 10, ago, cost=0.3, model=SONNET, tokens=8000)
+        seed.record(chat, chat, run, ago + 10, "message", "user", ask)
+        seed.record(chat, chat, run, ago, "reply", chat, answer)
+        seed.done(chat, ago)
+
+
+# Earlier chats of the week, done: (title, workflow, days ago, cost on Claude, tokens on Codex).
+WEEK = [
+    ("Review PR #59", "review-pr", 3, 0.9, 0),
+    ("Bump tauri to 2.4", "solo", 1, 0.4, 0),
+    ("Crypto rounding", "default", 4, 1.6, 30000),
+    ("Ticker stalls after sleep", "debug", 5, 1.65, 60000),
+    ("Battery saver", "default", 6, 0.6, 20000),
+]
+
+
+def week(seed: Seed, root: Path) -> None:
+    for i, (title, workflow, days, cost, codex) in enumerate(WEEK):
+        ago = days * 24 * 60 + 60
+        chat = seed.agent(
+            f"week-{i}",
+            "lead",
+            "lead",
+            "claude",
+            "opus",
+            root,
+            ago + 30,
+            title=title,
+            workflow=workflow,
+        )
+        seed.run(chat, title, ago + 30, ago, cost=cost, model=OPUS, tokens=int(cost * 20000))
+        if codex:
+            worker = seed.agent(
+                f"week-{i}-codex",
+                "worker",
+                "worker",
+                "codex",
+                "gpt-5.2",
+                root,
+                ago + 25,
+                parent=chat,
+            )
+            seed.run(worker, title, ago + 25, ago + 5, model=GPT, tokens=codex, sender=chat)
+        seed.done(chat, ago)
+
+
+def no_git(seed: Seed, folder: Path) -> None:
+    """sales-forecast: Retrain with December data at work on its copy, and an older chat done."""
+    copy = Path(seed.store.path).parent / "copies" / "retrain"
+    shutil.copytree(folder, copy)
+    (copy / "src" / "features.py").write_text(
+        "HOLIDAYS = ['2026-12-24', '2026-12-25', '2026-12-31']\n\n\n"
+        "def features(frame):\n"
+        "    frame = frame.assign(dow=frame.date.dt.dayofweek)\n"
+        "    return frame.assign(holiday=frame.date.astype(str).isin(HOLIDAYS))\n"
+    )
+    chat = seed.agent(
+        "retrain",
+        "lead",
+        "lead",
+        "claude",
+        "opus",
+        copy,
+        20,
+        branch="",
+        title="Retrain with December data",
+        workflow="solo",
+    )
+    ask = "Retrain the forecast with the December data and compare the error against November."
+    run = seed.run(chat, ask, 20, None, cost=0.7, model=OPUS, tokens=18000)
+    seed.record(chat, chat, run, 20, "message", "user", ask)
+    seed.record(
+        chat,
+        chat,
+        run,
+        19,
+        "reply",
+        chat,
+        "Loaded 31 new days. I'll refit both models and keep the seasonal baseline for comparison.",
+    )
+    seed.commands(
+        chat,
+        chat,
+        run,
+        4,
+        [("test", "python -m pytest", "9 passed"), ("command", "papermill forecast.ipynb", "")],
+    )
+    seed.checklist(
+        chat,
+        1,
+        [
+            ("Load December", "done"),
+            ("Refit the models", "done"),
+            ("Compare against November", "in_progress"),
+        ],
+    )
+    old = seed.agent(
+        "clean-csvs",
+        "lead",
+        "lead",
+        "claude",
+        "sonnet",
+        folder,
+        60 * 24 * 3,
+        branch="",
+        title="Clean the store CSVs",
+    )
+    done = seed.run(
+        old,
+        "Clean the store CSVs.",
+        60 * 24 * 3,
+        60 * 24 * 3 - 20,
+        cost=0.2,
+        model=SONNET,
+        tokens=5000,
+    )
+    seed.record(old, old, done, 60 * 24 * 3, "message", "user", "Clean the store CSVs.")
+    seed.done(old, 60 * 24 * 3 - 20)

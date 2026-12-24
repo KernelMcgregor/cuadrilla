@@ -1,0 +1,185 @@
+"""The demo project of the screenshot check (tests/demo, apps/desktop/shots/): it builds, and the
+service reads it as the design's screens show it, without starting a single turn."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+from demo import SCENES, build, moment, repo
+from starlette.testclient import TestClient
+
+from agentd import workflows
+from agentd.core import launcher
+from agentd.web.app import app
+
+NOW = datetime(2026, 12, 21, 14, 24, tzinfo=UTC)
+
+
+@pytest.fixture(autouse=True)
+def nothing_starts(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """Every turn the service would start; the demo must give it none."""
+    started: list[int] = []
+    monkeypatch.setattr(launcher, "launch", lambda store, run: started.append(run.id))
+    return started
+
+
+def demo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scene: str = "main") -> dict[str, Any]:
+    made = build(tmp_path / "demo", scene, "light", NOW)
+    monkeypatch.setenv("ORCH_HOME", made["home"])
+    monkeypatch.setenv("ORCH_AGENTS_HOME", made["env"]["ORCH_AGENTS_HOME"])
+    return made
+
+
+def get(path: str) -> Any:
+    reply = TestClient(app, base_url="http://localhost").get(path)
+    assert reply.status_code == 200, reply.text
+    return reply.json()
+
+
+def chats(project: str = "OpenTicker") -> dict[str, dict[str, Any]]:
+    return {chat["title"]: chat for chat in get(f"/api/projects/{project}/chats")["chats"]}
+
+
+def test_the_moment_is_the_latest_monday_afternoon() -> None:
+    assert moment(datetime(2026, 12, 24, 9, 0, tzinfo=UTC)) == NOW
+    assert moment(datetime(2026, 12, 21, 14, 24, tzinfo=UTC)) == NOW
+    assert moment(datetime(2026, 12, 21, 14, 23, tzinfo=UTC)) == datetime(
+        2026, 12, 14, 14, 24, tzinfo=UTC
+    )
+
+
+@pytest.mark.parametrize("scene", SCENES)
+def test_every_scene_builds(tmp_path: Path, scene: str) -> None:
+    made = build(tmp_path / scene, scene, "dark", NOW)
+    assert Path(made["home"], "orch.db").exists()
+    assert (made["folder"] is None) == (scene == "welcome")
+
+
+def test_the_chats_are_in_the_states_of_the_design(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, nothing_starts: list[int]
+) -> None:
+    demo(tmp_path, monkeypatch)
+    listed = chats()
+    states = {title: chat["state"] for title, chat in listed.items() if not title.startswith(WEEK)}
+    assert states == {
+        "Number roll for scores": "working",
+        "Fix ESPN adapter": "working",
+        "Interruption queue": "waiting",
+        "Team logos in the score row": "in_review",
+        "Settings: choose followed teams": "in_review",
+        "Docs typo in README": "done",
+        "How does the renderer pick a font?": "done",
+    }
+    assert listed["Number roll for scores"]["agents"] == 3
+    assert listed["Fix ESPN adapter"]["workflow"] == "spec-build-approve"
+    # Listing runs the service's passes (reconcile, the workflow runs' sweep, the idle rules):
+    # none of them may start a turn or move a chat.
+    assert chats() == listed
+    assert nothing_starts == []
+
+
+WEEK = ("Review PR #59", "Bump tauri", "Crypto", "Ticker stalls", "Battery")
+
+
+def test_the_chats_were_last_active_when_the_list_says(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    demo(tmp_path, monkeypatch)
+    minutes = {
+        title: (NOW - datetime.fromisoformat(chat["last_activity"])).total_seconds() / 60
+        for title, chat in chats().items()
+    }
+    # The list's "now", "4m", "12m", "1h", "3h", "2h" of the design.
+    assert minutes["Number roll for scores"] < 1
+    assert int(minutes["Fix ESPN adapter"]) == 4
+    assert int(minutes["Interruption queue"]) == 12
+    assert 60 <= minutes["Team logos in the score row"] < 120
+    assert 180 <= minutes["Settings: choose followed teams"] < 240
+    assert 120 <= minutes["Docs typo in README"] < 180
+
+
+def test_the_number_roll_has_its_checklists_record_and_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    demo(tmp_path, monkeypatch)
+    base = "/api/projects/OpenTicker/chats/number-roll"
+    cards = {
+        card["name"]: (card["done"], card["total"])
+        for card in get(f"{base}/checklists")["checklists"]
+    }
+    assert cards == {"lead": (2, 5), "core": (3, 3), "renderer": (2, 5)}
+    entries = get(f"{base}/record")["entries"]
+    edits = [
+        (edit["path"], edit["added"], edit["removed"])
+        for entry in entries
+        if entry["kind"] == "edit"
+        for edit in entry["edits"]
+    ]
+    assert edits == [
+        ("src-tauri/src/events.rs", 22, 3),
+        ("src-tauri/src/ticker.rs", 31, 7),
+        ("packages/core/src/NumberRoll.ts", 48, 6),
+        ("packages/core/src/Ticker.ts", None, None),  # being written: renderer is at it
+    ]
+    batches = [entry for entry in entries if entry["kind"] == "commands"]
+    assert [len(batch["commands"]) for batch in batches] == [3]
+    team = [entry for entry in entries if entry["kind"] == "team"]
+    assert len(team) == 5
+
+
+def test_the_worktree_has_the_designs_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made = demo(tmp_path, monkeypatch)
+    tree = Path(made["folder"]) / ".worktrees" / "number-roll"
+    counted = repo.git(tree, "diff", "--numstat", "origin/main")
+    assert counted.splitlines() == [
+        "48\t6\tpackages/core/src/NumberRoll.ts",
+        "9\t2\tpackages/core/src/Ticker.ts",
+        "22\t3\tsrc-tauri/src/events.rs",
+        "31\t7\tsrc-tauri/src/ticker.rs",
+    ]
+    new = (tree / "packages/core/src/NumberRoll.test.ts").read_text()
+    assert new.count("\n") == 31
+    assert repo.git(Path(made["folder"]), "status", "--short") == ""
+    assert repo.git(Path(made["folder"]), "rev-list", "--count", "origin/main..main") == "2"
+
+
+def test_the_plan_waits_in_the_inbox(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    demo(tmp_path, monkeypatch)
+    decisions = get("/api/state")["decisions"]
+    assert [(d["kind"], d["agent_id"]) for d in decisions] == [("plan", "interrupt-queue")]
+
+
+def test_the_projects_workflow_and_the_users_are_valid(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made = demo(tmp_path, monkeypatch)
+    found, problems = workflows.available(made["folder"])
+    assert problems == []
+    origins = {workflow.name: workflow.origin for workflow in found}
+    assert origins["spec-build-approve"] == "repo"
+    assert origins["loop-until-green"] == "user"
+
+
+def test_the_week_has_its_spend(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    demo(tmp_path, monkeypatch)
+    rows = get("/api/cost?by=model")["report"]["rows"]
+    assert round(sum(row["cost_usd"] or 0 for row in rows), 2) == 18.40  # the design's Spent
+    assert {row["key"] for row in rows} == {"claude-opus-5-5", "claude-sonnet-5-5", "gpt-5.2"}
+
+
+def test_later_number_roll_is_in_review(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    demo(tmp_path, monkeypatch, "later")
+    assert chats()["Number roll for scores"]["state"] == "in_review"
+
+
+def test_the_folder_without_git_has_its_chats(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    demo(tmp_path, monkeypatch, "no-git")
+    states = {title: chat["state"] for title, chat in chats("sales-forecast").items()}
+    assert states == {"Retrain with December data": "working", "Clean the store CSVs": "done"}
