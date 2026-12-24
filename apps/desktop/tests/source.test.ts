@@ -436,6 +436,20 @@ describe("Stage, unstage, discard and commit", () => {
     expect(await source.discard(repo, "inner/")).toEqual(inner);
     rmSync(join(repo, "inner"), { recursive: true });
 
+    // Too many new files for git to list each: their folder stands for them, and is left alone.
+    mkdirSync(join(repo, "cache"));
+    write("cache/a", "x");
+    const short: GitRunner = async (args, cwd) => {
+      if (args.includes("--untracked-files=all")) throw new Error("too much output");
+      return runGit(args, cwd);
+    };
+    expect(await new SourceControl(short, runRemote, trash).discard(repo, "cache/")).toEqual({
+      ok: false,
+      error: "cache/ has too many new files to act on here.",
+    });
+    expect(existsSync(join(repo, "cache/a"))).toBe(true);
+    rmSync(join(repo, "cache"), { recursive: true });
+
     git(repo, "switch", "-q", "-c", "side");
     commit(repo, "README.md", "side\n", "side");
     git(repo, "switch", "-q", "main");
