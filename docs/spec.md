@@ -76,8 +76,9 @@ version of the product. The detailed plan is the
     are yours and every source's statuses map onto them. Agents move cards and write the status
     back when allowed; the source wins a conflict.
 19. **Pull request comments sync.** Threads from people and bots show in the chat's Pull request
-    tab; Send to agent fixes, replies and resolves. The app polls while it is open; changes made
-    in cuadrilla show at once.
+    tab; Send to agent fixes, replies and resolves. You merge the pull request there yourself,
+    after a confirmation ([ADR 0020](adr/0020-merge-from-the-app.md)). The app polls while it is
+    open; changes made in cuadrilla show at once.
 20. **Ports per chat.** Each chat has its own port range and `PORT`, so chats can run the same
     dev server side by side; servers are detected and offered in Preview.
 21. **Memory learned from your corrections.** The same correction twice suggests a memory, with
