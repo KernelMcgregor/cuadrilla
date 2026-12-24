@@ -102,10 +102,11 @@ jobs:
           python-version: "3.14"
 
       - run: ${{ matrix.sync }}
-      # The suite takes about 7 minutes; a hung test fails after 300 seconds (pyproject.toml's
-      # `timeout`), and this caps the step in case the timeout itself cannot fire.
+      # The suite takes about 7 minutes on Linux and about 20 on the Intel macOS image; a hung
+      # test fails after 300 seconds (pyproject.toml's `timeout`), and this caps the step in
+      # case the timeout itself cannot fire.
       - run: uv run pytest -n auto
-        timeout-minutes: 20
+        timeout-minutes: ${{ matrix.optional && 45 || 20 }}
 
   typescript:
     name: TypeScript packages
