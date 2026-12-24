@@ -117,18 +117,15 @@ describe("an agent's actions on its card in the Team tab", () => {
   it("shows its status, context, and whether it waits on you or is taken over", async () => {
     await showTeam();
     const lead = card("fix-login");
-    expect(within(lead).getByText("running")).toBeTruthy();
-    expect(within(lead).getByText("ctx 24% · 48k of 200k")).toBeTruthy();
-    expect(within(lead).queryByText("Waiting on you")).toBeNull();
-    expect(within(lead).queryByText("Taken over")).toBeNull();
-    expect(within(card("tests")).getByText("Waiting on you")).toBeTruthy();
-    expect(within(card("tests")).getByText("Taken over")).toBeTruthy();
+    expect(within(lead).getByText("Working")).toBeTruthy();
+    expect(within(lead).getByTitle("ctx 24% · 48k of 200k").textContent).toBe("Opus");
+    expect(within(card("tests")).getByText("Waiting on you · Taken over")).toBeTruthy();
   });
 
-  it("shows a finished agent whose agents still work as idle", async () => {
+  it("says that a finished agent whose agents still work waits for them", async () => {
     await showTeam();
     act(() => pushState(live([agent("lead-1a2b", { name: "fix-login", children_running: 1 })])));
-    expect(within(card("fix-login")).getByText("idle")).toBeTruthy();
+    expect(within(card("fix-login")).getByText("Waiting for its agents")).toBeTruthy();
   });
 
   it("has none for an archived agent", async () => {
