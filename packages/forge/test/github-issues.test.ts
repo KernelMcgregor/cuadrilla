@@ -75,6 +75,39 @@ describe("GitHubIssueTracker", () => {
     expect(issues.map((issue) => issue.parent)).toEqual([null, "12", null, null]);
   });
 
+  it("lists every open issue of a repository with hundreds, page by page", async () => {
+    const issue = (number: number) => ({
+      number,
+      title: `Issue ${number}`,
+      state: "open",
+      labels: [],
+      created_at: "2026-10-01T00:00:00Z",
+      updated_at: "2026-10-01T00:00:00Z",
+      html_url: `https://github.com/my-org/my-app/issues/${number}`,
+    });
+    const page = (state: string, sort: string, at: number, response: unknown[]) => ({
+      method: "GET",
+      path: "/repos/my-org/my-app/issues",
+      query: { state, sort, page: String(at), per_page: "100" },
+      response,
+    });
+    const all = Array.from({ length: 250 }, (_, at) => issue(at + 1));
+    fake = fakeFetch("https://api.github.com", [
+      page("open", "created", 1, all.slice(0, 100)),
+      page("open", "created", 2, all.slice(100, 200)),
+      page("open", "created", 3, all.slice(200)),
+      page("closed", "updated", 1, []),
+    ]);
+    const many = new GitHubIssueTracker({
+      token: "placeholder-token",
+      fetch: fake.fetch,
+      repo: { owner: "my-org", name: "my-app" },
+    });
+    const { issues, warnings } = await many.list();
+    expect(new Set(issues.map(({ key }) => key)).size).toBe(250);
+    expect(warnings).toEqual([]);
+  });
+
   it("asks again with the last ETags, and keeps what did not change", async () => {
     const github = tracker("unchanged");
     await github.list();
