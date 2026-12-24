@@ -19,6 +19,8 @@ import shutil
 from datetime import timedelta
 from pathlib import Path
 
+from agentd import copies
+
 from . import repo
 from .state import Seed
 
@@ -559,8 +561,10 @@ def week(seed: Seed, root: Path) -> None:
 
 def no_git(seed: Seed, folder: Path) -> None:
     """sales-forecast: Retrain with December data at work on its copy, and an older chat done."""
-    copy = Path(seed.store.path).parent / "copies" / "retrain"
-    shutil.copytree(folder, copy)
+    home = Path(seed.store.path).parent
+    copy = home / "copies" / "retrain"
+    # A real copy with its snapshots, where the service looks for them (config.snapshots_dir).
+    copies.make(copies.Copy(copy, home / "snapshots" / seed.project.name / "retrain"), folder)
     (copy / "src" / "features.py").write_text(
         "HOLIDAYS = ['2026-12-24', '2026-12-25', '2026-12-31']\n\n\n"
         "def features(frame):\n"

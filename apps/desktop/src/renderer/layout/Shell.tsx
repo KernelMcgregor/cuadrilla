@@ -4,7 +4,7 @@
 // things in their view or tab, or in one pane beside the main area; what it opened is not saved.
 // The Chats view's tabs are the open chat's: the Shell works it out and gives it to them.
 
-import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
 import type { Folder } from "../../main/folders";
@@ -15,7 +15,7 @@ import { ChangesContext, totals, useReadChanges } from "../changes/changes";
 import { ChatList } from "../chats/ChatList";
 import { NewChat } from "../chats/NewChat";
 import { closeNewChat, openNewChat, useNewChat } from "../chats/newChatStore";
-import { OpenChatContext, useSelectedChat, type OpenChat } from "../chats/open";
+import { OpenChatContext, useOpenChat, useSelectedChat, type OpenChat } from "../chats/open";
 import { IconButton } from "../design/Button";
 import { Counts } from "../design/Counts";
 import { Menu } from "../design/Menu";
@@ -31,7 +31,7 @@ import { previewShown } from "../preview/shown";
 import { usePreviewTabs } from "../preview/usePreviewTabs";
 import { selectAgent, useSelectedAgent } from "../session/selection";
 import { SECTION_TITLES, SettingsDialog, type SectionTitle } from "../settings/SettingsDialog";
-import { NoGit, withoutGit } from "../source/NoGit";
+import { NoGit, NoGitBanner, withoutGit } from "../source/NoGit";
 import type { LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { chatsWaiting, useTeam } from "../team/team";
@@ -190,6 +190,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
                       tabs={tabs}
                       file={file}
                       agents={agents}
+                      noGit={withoutGit(state) !== null}
                       onCloseFile={() => setFile(null)}
                       onManageWorkflows={() => update((current) => showView(current, "workflows"))}
                       onTab={reveal}
@@ -293,7 +294,8 @@ function useSettingsKey(open: () => void) {
 /** ⌃` shows the Terminal tab, or goes back from it. Heard before the terminal in front, which
  *  would send it to its shell. Not over a dialog. */
 function useTerminalKey(toggle: () => void) {
-  useEffect(() => {
+  // In step with what shows: a key pressed as the layout arrives finds it.
+  useLayoutEffect(() => {
     const fromKey = (event: KeyboardEvent) => {
       if (!isTerminalKey(event)) return;
       if (document.querySelector('[aria-modal="true"]') !== null) return;
@@ -338,6 +340,7 @@ function Chats({
   tabs,
   file,
   agents,
+  noGit,
   onCloseFile,
   onManageWorkflows,
   onTab,
@@ -352,6 +355,8 @@ function Chats({
   file: string | null;
   /** How many the open chat has. */
   agents: number;
+  /** The folder has no Git. */
+  noGit: boolean;
   onCloseFile(): void;
   onManageWorkflows(): void;
   onTab(tab: TabId): void;
@@ -363,6 +368,7 @@ function Chats({
   const active = tabs.includes(layout.tab) ? layout.tab : tabs[0];
   const hidden = (Object.keys(TABS) as (keyof typeof TABS)[]).filter((id) => !tabs.includes(id));
   const newChat = useNewChat() !== null;
+  const chat = useOpenChat();
   const changed = totals(useContext(ChangesContext)?.changes ?? null);
 
   return (
@@ -411,6 +417,7 @@ function Chats({
               />
             )}
           </Tabs>
+          {noGit && active === "chat" && chat !== null && <NoGitBanner key={chat.id} chat={chat} />}
           <div
             className="tabpanel"
             role="tabpanel"
