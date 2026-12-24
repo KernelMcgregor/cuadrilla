@@ -112,7 +112,7 @@ test("shows a task's pull request and sends its review threads to its agents", a
     const after = prompts().length;
     await panel.getByRole("checkbox", { name: "Agents may resolve" }).check();
     await panel.getByRole("button", { name: "Ask for changes" }).click();
-    await panel.getByRole("button", { name: "Send with 2 unresolved" }).click();
+    await panel.getByRole("form", { name: "Ask for changes" }).getByRole("button", { name: "Send to lead" }).click();
     await expect(panel.getByRole("button", { name: "Ask for changes" })).toBeVisible();
     await expect.poll(() => prompts().slice(after).join("\n"), { timeout: 60_000 }).toContain(
       "2 review threads on pull request #7",

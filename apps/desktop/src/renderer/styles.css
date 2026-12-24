@@ -4449,6 +4449,13 @@ button.member-name:focus-visible {
   gap: var(--space-3);
 }
 
+.pr-ask-changes label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--text-muted);
+}
+
 .pr-side-card {
   display: grid;
   gap: var(--space-4);

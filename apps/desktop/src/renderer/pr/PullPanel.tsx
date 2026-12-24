@@ -309,7 +309,12 @@ function Pull({
           <div className="pr-sync">
             <Synced host={view.kind === "github" ? "GitHub" : "GitLab"} />
             <span>
-              {` · ${view.commentsRead ? count(comments, "comment") : "the comments couldn't be read"}`}
+              {" · "}
+              {view.commentsRead ? (
+                count(comments, "comment")
+              ) : (
+                <span className="error">the comments couldn't be read</span>
+              )}
               {view.unresolved !== null && view.unresolved > 0 && ` · ${view.unresolved} unresolved`}
             </span>
             {task !== null && (
@@ -397,11 +402,13 @@ function AskForChanges({
 }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
+  const [along, setAlong] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [asked, setAsked] = useState<string | null>(null);
-  const people = outsidersIn(unresolved);
-  const inside = unresolved.filter((thread) => outsidersIn([thread]) === null);
-  const asking = people !== null && asked === printOf(unresolved);
+  const chosen = along ? unresolved : [];
+  const people = outsidersIn(chosen);
+  const inside = chosen.filter((thread) => outsidersIn([thread]) === null);
+  const asking = people !== null && asked === printOf(chosen);
   const count = unresolved.length;
 
   const send = async (threads: ReviewThread[]) => {
@@ -420,8 +427,8 @@ function AskForChanges({
       aria-label="Ask for changes"
       onSubmit={(event) => {
         event.preventDefault();
-        if (people === null) void send(unresolved);
-        else setAsked(printOf(unresolved));
+        if (people === null) void send(chosen);
+        else setAsked(printOf(chosen));
       }}
     >
       <textarea
@@ -433,9 +440,19 @@ function AskForChanges({
         disabled={sending}
         onChange={(event) => setText(event.target.value)}
       />
+      {count > 0 && (
+        <label>
+          <input
+            type="checkbox"
+            checked={along}
+            onChange={(event) => setAlong(event.target.checked)}
+          />
+          With {count === 1 ? "the unresolved thread" : `the ${count} unresolved threads`}
+        </label>
+      )}
       {asking ? (
         <AskFirst people={people}>
-          <Button disabled={sending} onClick={() => void send(unresolved)}>
+          <Button disabled={sending} onClick={() => void send(chosen)}>
             Send all {count}
           </Button>
           {inside.length > 0 && (
@@ -452,9 +469,9 @@ function AskForChanges({
           <Button
             type="submit"
             variant="primary"
-            disabled={sending || (count === 0 && text.trim() === "")}
+            disabled={sending || (chosen.length === 0 && text.trim() === "")}
           >
-            {count === 0 ? `Send to ${lead.name}` : `Send with ${count} unresolved`}
+            Send to {lead.name}
           </Button>
           <Button variant="ghost" onClick={() => setOpen(false)}>
             Cancel

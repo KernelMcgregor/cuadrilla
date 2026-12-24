@@ -6,7 +6,7 @@
 // its file, else to the task's lead; what someone outside the repo's collaborators wrote asks
 // for your OK first.
 
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useId, useState, type ReactNode } from "react";
 
 import type { ReviewThread } from "@openfleet/forge";
 
@@ -73,11 +73,15 @@ type Comment = ReviewThread["comments"][number];
 const suggestionKey = (comment: Comment, block: number) =>
   JSON.stringify([comment.id, block, comment.body]);
 
-/** `on NumberRoll.ts line 18`; the whole path is in its tooltip. */
-function whereOf({ position, plain }: ReviewThread): string {
+/** `on NumberRoll.ts line 18`; the whole path is in its tooltip, and in the
+ *  text when another file has that name. */
+function whereOf({ position, plain }: ReviewThread, files: PullView["files"]): string {
   if (plain || position === undefined) return "on the pull request";
   const line = position.newLine ?? position.oldLine;
-  const file = position.path.split("/").at(-1);
+  const name = position.path.split("/").at(-1)!;
+  // Several files of that name: the path tells which.
+  const same = files.filter(({ path }) => path.split("/").at(-1) === name).length;
+  const file = same > 1 ? position.path : name;
   if (line === undefined) return `on ${file}`;
   return position.startLine === undefined
     ? `on ${file} line ${line}`
@@ -86,6 +90,7 @@ function whereOf({ position, plain }: ReviewThread): string {
 
 export function Thread({ thread, files }: { thread: ReviewThread; files: PullView["files"] }) {
   const position = thread.position;
+  const head = useId();
   const actions = useContext(Actions);
   const people = outsidersIn([thread]);
   const [asked, setAsked] = useState<string | null>(null);
@@ -122,12 +127,13 @@ export function Thread({ thread, files }: { thread: ReviewThread; files: PullVie
       className="pr-card"
       data-resolved={thread.resolved}
       aria-label={thread.plain ? "Comment" : "Review thread"}
+      aria-describedby={head}
     >
       {thread.comments.map((comment, index) => (
         <div className="pr-comment" key={comment.id}>
-          <header>
+          <header id={index === 0 ? head : undefined}>
             <Face name={comment.author.login} kind={comment.author.isBot ? "bot" : "person"} />
-            <span className="author" title={comment.author.login}>
+            <span className="author" title={`${comment.author.login}, ${comment.createdAt.slice(0, 16).replace("T", " ")}`}>
               {/* Its chip says it is one. */}
               {comment.author.isBot
                 ? comment.author.login.replace(/\[bot\]$/, "")
@@ -144,12 +150,11 @@ export function Thread({ thread, files }: { thread: ReviewThread; files: PullVie
             )}
             {index === 0 && (
               <span className="where" title={position?.path}>
-                {whereOf(thread)}
+                {whereOf(thread, files)}
               </span>
             )}
             {index === 0 && thread.resolved && <Badge>resolved</Badge>}
             {index === 0 && !thread.current && <Badge>outdated</Badge>}
-            <time dateTime={comment.createdAt} title={comment.createdAt.slice(0, 16).replace("T", " ")} />
           </header>
           <div className="pr-comment-body">
             {suggestionsNumbered(comment.body).map(({ part }, at) =>

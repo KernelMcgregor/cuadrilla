@@ -2,7 +2,7 @@
 // asking its agents for changes; and the issues it closes. Merging is the user's alone, asked for
 // twice, at the commit shown (ADR 0020).
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { Check } from "@openfleet/forge";
 
@@ -89,7 +89,11 @@ function CheckRow({ agentId, check }: { agentId: string; check: Check }) {
 
   return (
     <li>
-      <Dot tone={CHECKS_TONE[state]} />
+      <Dot
+        tone={CHECKS_TONE[state]}
+        role="img"
+        aria-label={state === "none" ? "no result" : state}
+      />
       <span className="name" title={check.name}>
         {check.name}
       </span>
@@ -159,6 +163,11 @@ export type Merge = ReturnType<typeof useMerge>;
 
 export function MergeButton({ view, merge }: { view: PullView; merge: Merge }) {
   const { sourceBranch, targetBranch } = view.pull;
+  // The question takes the button's place, and the focus with it, there and back.
+  const back = useRef(false);
+  useEffect(() => {
+    if (merge.asking) back.current = true;
+  }, [merge.asking]);
   return (
     <>
       {merge.asking ? (
@@ -170,7 +179,7 @@ export function MergeButton({ view, merge }: { view: PullView; merge: Merge }) {
             <Button variant="primary" disabled={merge.busy} onClick={merge.run}>
               {merge.busy ? "Merging…" : "Merge"}
             </Button>
-            <Button variant="ghost" disabled={merge.busy} onClick={merge.cancel}>
+            <Button variant="ghost" autoFocus disabled={merge.busy} onClick={merge.cancel}>
               Cancel
             </Button>
           </div>
@@ -179,6 +188,7 @@ export function MergeButton({ view, merge }: { view: PullView; merge: Merge }) {
         <Button
           variant="primary"
           className="pr-merge"
+          autoFocus={back.current}
           disabled={merge.draft}
           title={merge.draft ? "It is a draft" : undefined}
           onClick={merge.ask}

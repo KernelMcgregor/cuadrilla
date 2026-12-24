@@ -309,7 +309,10 @@ describe("PullPanel merges", () => {
     expect(within(card()).getByRole("alert").textContent).toContain(
       "Merge feat/dark-theme into main on github.com?",
     );
-    await userEvent.click(within(card()).getByRole("button", { name: "Cancel" }));
+    const cancel = within(card()).getByRole("button", { name: "Cancel" });
+    expect(document.activeElement).toBe(cancel);
+    await userEvent.click(cancel);
+    expect(document.activeElement).toBe(await button());
     expect(merge).not.toHaveBeenCalled();
     await userEvent.click(await button());
     await userEvent.click(within(card()).getByRole("button", { name: "Merge" }));
@@ -615,7 +618,7 @@ describe("PullPanel asks before an agent gets an outsider's words", () => {
     readPull.mockResolvedValue({ ok: true, branch: BRANCH, view: byVisitor() });
     render(inChat(<PullPanel />));
     const bar = await askForChanges();
-    await userEvent.click(within(bar).getByRole("button", { name: "Send with 2 unresolved" }));
+    await userEvent.click(within(bar).getByRole("button", { name: "Send to lead" }));
     expect(posts()).toEqual([]);
     await userEvent.click(within(bar).getByRole("button", { name: /^Send only the 1/ }));
     const { message } = posts()[0][2] as { message: string };
@@ -658,7 +661,7 @@ describe("PullPanel sends review threads to an agent", () => {
     const bar = await askForChanges();
     await userEvent.click(screen.getByRole("checkbox", { name: "Agents may resolve" }));
     await userEvent.type(within(bar).getByRole("textbox"), "Keep it small.");
-    await userEvent.click(within(bar).getByRole("button", { name: "Send with 2 unresolved" }));
+    await userEvent.click(within(bar).getByRole("button", { name: "Send to lead" }));
     expect(posts()).toHaveLength(1);
     const message = sentMessage();
     expect(message).toMatch(/^Keep it small\.\n\n/);
@@ -669,6 +672,17 @@ describe("PullPanel sends review threads to an agent", () => {
     // Each thread in it counts as sent.
     expect(await screen.findByRole("button", { name: "Ask for changes" })).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "Send again" })).toHaveLength(2);
+  });
+
+  it("sends your own words alone when you leave the threads out", async () => {
+    render(inChat(<PullPanel />));
+    const bar = await askForChanges();
+    await userEvent.click(within(bar).getByRole("checkbox", { name: "With the 2 unresolved threads" }));
+    const send = within(bar).getByRole("button", { name: "Send to lead" });
+    expect(send).toHaveProperty("disabled", true);
+    await userEvent.type(within(bar).getByRole("textbox"), "Rename it.");
+    await userEvent.click(send);
+    expect(sentMessage()).toBe("Rename it.");
   });
 
   it("offers no Send to agent on a resolved thread", async () => {
@@ -686,7 +700,7 @@ describe("PullPanel sends review threads to an agent", () => {
     render(inChat(<PullPanel />));
     const bar = await askForChanges();
     await userEvent.type(within(bar).getByRole("textbox"), "Smaller.");
-    await userEvent.click(within(bar).getByRole("button", { name: /^Send with/ }));
+    await userEvent.click(within(bar).getByRole("button", { name: "Send to lead" }));
     expect((await within(bar).findByRole("alert")).textContent).toBe("agent lead-1a2b is taken over");
     expect(within(bar).getByRole("textbox")).toHaveProperty("value", "Smaller.");
   });
