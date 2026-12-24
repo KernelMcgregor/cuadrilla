@@ -42,12 +42,12 @@ body() {
     error=$(jq -r --arg n "$name" '[.[] | select(.name == $n) | .error // empty][0] // empty' "$SHOTS/report.json")
     echo "### $name"
     if [ -n "$differs" ]; then printf '%s%% of the pixels differ.\n' "$(awk -v d="$differs" 'BEGIN { printf "%.1f", d * 100 }')"; fi
-    if [ -n "$missing" ]; then echo "Not built yet: $(printf '%s' "$missing" | tr -d '<>[]()|`')"; fi
+    if [ -n "$missing" ]; then echo "Not built yet: $(printf '%s' "$missing" | tr -d '<>[]()|`' | cut -c1-300)"; fi
     if [ -n "$error" ]; then echo "Could not be reached: \`$(printf '%s' "$error" | tr -d '<>[]()|`' | cut -c1-300)\`"; fi
     side="$base/$name.side.png"
     dark="$base/$name.dark.png"
-    [ -f "$SHOTS/$name.side.png" ] && echo "![$name, design and build]($side)"
-    [ -f "$SHOTS/$name.dark.png" ] && echo "[Dark]($dark)"
+    if [ -f "$SHOTS/$name.side.png" ]; then echo "![$name, design and build]($side)"; fi
+    if [ -f "$SHOTS/$name.dark.png" ]; then echo "[Dark]($dark)"; fi
     echo
   done
 }
@@ -70,7 +70,7 @@ rm -rf "${work:?}/pr-$pr"
 mkdir -p "$work/pr-$pr"
 for name in $names; do
   for kind in side dark; do
-    [ -f "$SHOTS/$name.$kind.png" ] && cp "$SHOTS/$name.$kind.png" "$work/pr-$pr/"
+    if [ -f "$SHOTS/$name.$kind.png" ]; then cp "$SHOTS/$name.$kind.png" "$work/pr-$pr/"; fi
   done
 done
 git -C "$work" add -A
