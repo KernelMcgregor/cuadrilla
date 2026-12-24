@@ -92,6 +92,9 @@ export function PickBox({
     };
   }, [still]);
 
+  /** A click beside the box closes it, unless something is written: Escape does then. */
+  const leave = () => (text.trim() === "" ? onClose() : field.current?.focus());
+
   async function send() {
     if (busy) return;
     if (text.trim() === "") return field.current?.focus();
@@ -113,11 +116,11 @@ export function PickBox({
   const at = still?.at ?? { x: 0, y: 0, ...area };
   const box = { ...element.box, x: at.x + element.box.x, y: at.y + element.box.y };
   return (
-    <div className="preview-pick" onClick={(event) => event.target === event.currentTarget && onClose()}>
+    <div className="preview-pick" onClick={(event) => event.target === event.currentTarget && leave()}>
       <canvas
         ref={canvas}
         style={{ left: at.x, top: at.y, width: at.width, height: at.height }}
-        onClick={onClose}
+        onClick={leave}
       />
       <span
         className="preview-picked"
