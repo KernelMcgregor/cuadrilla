@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PullsResult } from "../src/main/forge";
 import type { PullChatResult } from "../src/main/pullChat";
-import type { GitHead } from "../src/main/git";
+import type { GitGraph, GitHead } from "../src/main/git";
+import type { RepoSummary } from "../src/main/repos";
 import type { ServiceStatus } from "../src/main/service";
 import type { SourceState, SyncAction, SyncResult } from "../src/main/source";
 import type { TabId } from "../src/renderer/layout/model";
@@ -216,7 +217,7 @@ describe("SourcePanel", () => {
     readSource.mockResolvedValue(CLEAN);
 
     await userEvent.click(push);
-    expect(sync).toHaveBeenCalledWith("push");
+    expect(sync).toHaveBeenCalledWith("push", undefined);
     await waitFor(() => expect(readSource.mock.calls.length).toBeGreaterThan(sources));
     await waitFor(() => expect(readHead.mock.calls.length).toBeGreaterThan(heads));
     expect(await screen.findByText("Nothing to push.")).toBeTruthy();
@@ -255,7 +256,7 @@ describe("SourcePanel", () => {
     expect(button("Pull").disabled).toBe(true);
     expect(button("Pull").title).toBe("This branch isn't on a remote yet.");
     await userEvent.click(button("Publish"));
-    expect(sync).toHaveBeenCalledWith("push");
+    expect(sync).toHaveBeenCalledWith("push", undefined);
     // Without an upstream there is nothing to count.
     expect(screen.queryByRole("region", { name: "To push" })).toBeNull();
   });
@@ -282,7 +283,7 @@ describe("SourcePanel", () => {
     readSource.mockResolvedValue({ ...CLEAN, ...lonely, remotes: ["origin"] });
 
     await userEvent.click(button("Add remote"));
-    expect(addRemote).toHaveBeenCalledWith("https://github.com/my-org/my-app.git");
+    expect(addRemote).toHaveBeenCalledWith("https://github.com/my-org/my-app.git", undefined);
     await waitFor(() => expect(readSource.mock.calls.length).toBeGreaterThan(reads));
     // With origin, the field goes and Push publishes.
     await waitFor(() => expect(within(side()).queryByLabelText("Remote URL")).toBeNull());
@@ -403,5 +404,165 @@ describe("SourcePanel", () => {
     show();
     const list = await screen.findByRole("region", { name: "Pull requests" });
     expect(await within(list).findByText("Sign in to GitHub with gh auth login.")).toBeTruthy();
+  });
+});
+
+describe("SourcePanel with several repositories", () => {
+  const repo = (name: string, fields: Partial<RepoSummary> = {}): RepoSummary => ({
+    name,
+    branch: "main",
+    head: "0123456",
+    ahead: 0,
+    behind: 0,
+    changes: 0,
+    ...fields,
+  });
+  const change = (path: string) =>
+    ({ path, from: null, kind: "modified", staged: false, unstaged: true }) as const;
+  const FRONT = repo("frontend", { ahead: 1, changes: 3 });
+  const BACK = repo("backend", { branch: "feat/auth" });
+  let sources: ReturnType<typeof vi.fn<(repo?: string) => Promise<SourceState | null>>>;
+  let graphs: ReturnType<typeof vi.fn<(project: string, repo?: string) => Promise<GitGraph>>>;
+  let listed: RepoSummary[];
+
+  const folder = () => {
+    const state = live([agent("lead-1a2b", { role: "lead", branch: "" })]);
+    Object.assign(state.projects[0], {
+      base_branch: "",
+      git: false,
+      repos: listed.map(({ name, branch }) => ({ name, path: `~/src/my-app/${name}`, branch })),
+    });
+    return state;
+  };
+  const list = () => screen.findByRole("region", { name: "Repositories" });
+
+  beforeEach(() => {
+    listed = [BACK, FRONT];
+    sources = vi.fn(async (name?: string) => ({
+      ...CLEAN,
+      branch: name === "backend" ? "feat/auth" : "main",
+      changes: [change(`${name}.ts`)],
+    }));
+    graphs = vi.fn(async () => graph());
+    Object.assign(window.openfleet.git, {
+      repos: async () => listed,
+      source: sources,
+      graph: graphs,
+      pulls: async (_project: string, name?: string): Promise<PullsResult> => ({
+        ok: true,
+        host: "github.com",
+        pulls: [{ ...OUTSIDE, title: `Of ${name}` }],
+      }),
+    });
+  });
+
+  it("lists them with their branch and state, those with something to do first", async () => {
+    show(folder());
+    const rows = within(await list()).getAllByRole("button");
+    expect(rows.map((row) => row.textContent)).toEqual([
+      "frontendmain↑1 to push · 3 changes",
+      "backendfeat/authup to date",
+    ]);
+    expect(rows[0].getAttribute("aria-current")).toBe("true");
+  });
+
+  it("shows the picked one alone: its branch, changes, graph and pull requests", async () => {
+    show(folder());
+    await screen.findByText("frontend.ts");
+    await userEvent.click(within(await list()).getByRole("button", { name: /backend/ }));
+    expect(await screen.findByText("backend.ts")).toBeTruthy();
+    expect(screen.queryByText("frontend.ts")).toBeNull();
+    expect(screen.getByTestId("source-branch").textContent).toBe("feat/auth");
+    expect(await screen.findByText("Of backend")).toBeTruthy();
+    expect(graphs).toHaveBeenLastCalledWith("my-app", "backend");
+    await userEvent.click(button("Fetch"));
+    expect(sync).toHaveBeenCalledWith("fetch", "backend");
+    // A chat has no branch in one of them yet (#585).
+    expect(screen.queryByRole("button", { name: "Open as chat" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Chats' branches" })).toBeNull();
+  });
+
+  it("switches between them and to all of them", async () => {
+    show(folder());
+    await userEvent.click(await screen.findByRole("button", { name: "frontend" }));
+    const items = within(screen.getByRole("menu", { name: "Repository" })).getAllByRole(
+      "menuitemcheckbox",
+    );
+    expect(items.map((item) => [item.textContent, item.getAttribute("aria-checked")])).toEqual([
+      ["frontend3 changes", "true"],
+      ["backend", "false"],
+      ["All repositories", "false"],
+    ]);
+    await userEvent.click(items[2]);
+    for (const name of ["frontend", "backend"]) {
+      const section = screen.getByRole("region", { name });
+      expect(await within(section).findByText(`${name}.ts`)).toBeTruthy();
+      expect(await within(section).findByText(`Of ${name}`)).toBeTruthy();
+    }
+    expect(screen.queryByRole("button", { name: "Fetch" })).toBeNull();
+  });
+
+  it("keeps their order while you work, and drops one that is gone", async () => {
+    show(folder());
+    await list();
+    listed = [repo("backend", { changes: 1 }), repo("frontend"), repo("app")];
+    act(() => void window.dispatchEvent(new Event("focus")));
+    await screen.findByRole("button", { name: /^app/ });
+    const names = async () =>
+      within(await list())
+        .getAllByRole("button")
+        .map((row) => row.querySelector(".name")?.textContent);
+    expect(await names()).toEqual(["frontend", "backend", "app"]);
+    listed = [repo("app"), repo("backend")];
+    act(() => void window.dispatchEvent(new Event("focus")));
+    await waitFor(async () => expect(await names()).toEqual(["backend", "app"]));
+    expect(await screen.findByText("backend.ts")).toBeTruthy();
+  });
+
+  it("says only that it reads until the repositories are read", async () => {
+    let answer!: (repos: RepoSummary[]) => void;
+    window.openfleet.git.repos = () => new Promise((resolve) => (answer = resolve));
+    show(folder());
+    expect(await screen.findByText("Reading Git…")).toBeTruthy();
+    await act(async () => {});
+    expect(sources).not.toHaveBeenCalled();
+    expect(graphs).not.toHaveBeenCalled();
+    await act(async () => answer(listed));
+    expect(await list()).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps what runs in one, and why it failed, while another shows", async () => {
+    let finish!: (result: SyncResult) => void;
+    sync.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+    show(folder());
+    const pick = async (name: string) =>
+      userEvent.click(within(await list()).getByRole("button", { name: new RegExp(`^${name}`) }));
+    await userEvent.click(await within(side()).findByRole("button", { name: "Push" }));
+    await pick("backend");
+    expect((await within(side()).findByRole("button", { name: "Push" }) as HTMLButtonElement).disabled).toBe(false);
+    await pick("frontend");
+    expect((await within(side()).findByRole("button", { name: "Pushing…" }) as HTMLButtonElement).disabled).toBe(true);
+    await pick("backend");
+    await act(async () => finish({ ok: false, error: "rejected" }));
+    expect(screen.queryByText("rejected")).toBeNull();
+    await pick("frontend");
+    expect((await screen.findByRole("alert")).textContent).toBe("rejected");
+  });
+
+  it("shows no list for a folder that holds one, and no Initialize Git", async () => {
+    listed = [FRONT];
+    show(folder());
+    expect((await screen.findByTestId("source-branch")).textContent).toBe("main");
+    expect(screen.queryByRole("region", { name: "Repositories" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Initialize Git" })).toBeNull();
+  });
+
+  it("says how many there are in the top bar in place of a branch", async () => {
+    readHead.mockResolvedValue(null);
+    current = folder();
+    render(<Bar />);
+    expect(screen.getByTestId("repos").textContent).toBe("2 repositories");
+    expect(screen.queryByTestId("branch")).toBeNull();
   });
 });

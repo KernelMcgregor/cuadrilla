@@ -375,6 +375,7 @@
   margin-left: auto;
   padding-left: var(--space-5);
   color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .ui-menu-text {

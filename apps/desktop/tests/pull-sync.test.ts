@@ -9,7 +9,7 @@ import {
 } from "@openfleet/forge";
 import { describe, expect, it, vi } from "vitest";
 
-import { ON_TIME, POLL_MS, PullSync, SLOW_POLL_MS, THREADS_MS } from "../src/main/pullSync";
+import { FolderSync, joinStatus, ON_TIME, POLL_MS, PullSync, SLOW_POLL_MS, THREADS_MS } from "../src/main/pullSync";
 
 const REPO = "/work/my-app";
 
@@ -64,7 +64,7 @@ function setup(remote = "git@github.com:my-org/my-app.git") {
     },
     forge,
     now: () => clock.now,
-    folders: () => folders.open,
+    folders: async () => folders.open,
     changed,
     status,
   });
@@ -202,5 +202,79 @@ describe("PullSync", () => {
     expect(status).not.toHaveBeenCalled();
     await after(POLL_MS);
     expect(calls.listPullRequests).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("joinStatus", () => {
+  it("is delayed when any repository is, until the last asks again", () => {
+    const late = (until: number | null) => ({ delayed: true, until });
+    const onTime = { delayed: false, until: null };
+    expect(joinStatus([])).toEqual(onTime);
+    expect(joinStatus([onTime, late(null)])).toEqual(late(null));
+    expect(joinStatus([late(5), onTime, late(9)])).toEqual(late(9));
+  });
+});
+
+describe("FolderSync", () => {
+  const [FRONT, BACK] = ["/work/my-app/frontend", "/work/my-app/backend"];
+
+  function open(repos: Record<string, string[]>) {
+    const host = { pulls: { [FRONT]: "a", [BACK]: "a" } as Record<string, string>, late: "" };
+    const clock = { now: 1_000_000 };
+    const changed = vi.fn();
+    const status = vi.fn();
+    const sync = new FolderSync({
+      // Each repository is on a host of its own, named by its directory.
+      run: async (_args, cwd) => `https://github.com/my-org/${cwd.split("/").at(-1)}.git`,
+      forge: async () =>
+        ({
+          listPullRequests: async ({ name }: { name: string }) => {
+            if (host.late === name) throw new ForgeRateLimitError("github", clock.now + 10 * POLL_MS);
+            return [pull(7, "feat/a", { headSha: host.pulls[`/work/my-app/${name}`] })];
+          },
+          listChecks: async () => [],
+          listReviewThreads: async () => [],
+          rateLimit: () => null,
+        }) as unknown as Forge,
+      now: () => clock.now,
+      open: () => Object.keys(repos),
+      repos: async (folder) => repos[folder],
+      changed,
+      status,
+    });
+    const after = async (ms: number) => {
+      clock.now += ms;
+      await sync.poll();
+    };
+    return { host, changed, status, sync, after };
+  }
+
+  it("tells the folders that hold the repository whose pull requests changed", async () => {
+    const { host, changed, sync, after } = open({
+      "/work/my-app": [BACK, FRONT],
+      [FRONT]: [FRONT],
+      "/work/notes": [],
+    });
+    await sync.poll();
+    expect(changed).not.toHaveBeenCalled();
+    host.pulls[BACK] = "b";
+    await after(POLL_MS);
+    expect(changed.mock.calls).toEqual([[["/work/my-app"], BACK, ["feat/a"]]]);
+    host.pulls[FRONT] = "b";
+    await after(POLL_MS);
+    expect(changed).toHaveBeenLastCalledWith(["/work/my-app", FRONT], FRONT, ["feat/a"]);
+  });
+
+  it("is on time again when the delayed repository leaves the folder", async () => {
+    const repos = { "/work/my-app": [BACK, FRONT] };
+    const { host, status, sync, after } = open(repos);
+    host.late = "backend";
+    await sync.poll();
+    expect(sync.status("/work/my-app").delayed).toBe(true);
+    expect(status.mock.lastCall?.[1].delayed).toBe(true);
+    repos["/work/my-app"] = [FRONT];
+    await after(1);
+    expect(status).toHaveBeenLastCalledWith("/work/my-app", ON_TIME);
+    expect(sync.status("/work/other")).toEqual(ON_TIME);
   });
 });
