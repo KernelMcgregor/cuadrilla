@@ -11,6 +11,7 @@ def lines(*rows: str) -> str:
     return "\n".join(rows) + "\n"
 
 
+# Its first change is at line 14, as screen 1 shows it.
 EVENTS_RS = lines(
     "use serde::Serialize;",
     "",
@@ -20,12 +21,14 @@ EVENTS_RS = lines(
     "    Connected,",
     "    Disconnected { reason: String },",
     "    Snapshot { rows: Vec<Row> },",
-    "    Tick { id: String, value: String },",
     "    Heartbeat,",
-    "    Stale,",
     "    Error { message: String },",
+    "    Paused,",
+    "    Resumed,",
     "    Quote(Quote),",
-    "    Quote(Quote),",
+    "    Closed,",
+    "    Tick { id: String, value: String },",
+    "    Stale,",
     "}",
     "",
     "#[derive(Clone, Debug, Serialize)]",
@@ -47,8 +50,8 @@ EVENTS_RS_AFTER = lines(
     "    Snapshot { rows: Vec<Row> },",
     "    Heartbeat,",
     "    Error { message: String },",
-    "    Quote(Quote),",
-    "    Quote(Quote),",
+    "    Paused,",
+    "    Resumed,",
     "    Quote(Quote),",
     "    ScoreChanged {",
     "        id: String,",
@@ -57,6 +60,7 @@ EVENTS_RS_AFTER = lines(
     "        new: String,",
     "        at: u64,",
     "    },",
+    "    Closed,",
     "}",
     "",
     "/// What a changed value is: the roll picks its width from it.",
@@ -68,6 +72,7 @@ EVENTS_RS_AFTER = lines(
     "}",
     "",
     "impl ValueKind {",
+    "    /// A price's id names its market: `nasdaq:AAPL`.",
     "    pub fn of(id: &str) -> Self {",
     "        if id.contains(':') { ValueKind::Price } else { ValueKind::Score }",
     "    }",
