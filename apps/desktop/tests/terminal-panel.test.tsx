@@ -140,7 +140,7 @@ describe("TerminalPanel", () => {
       ),
     ).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Open a terminal" }));
-    expect(terminal.api.open).toHaveBeenCalledWith("fix-login-3f2a", false);
+    expect(terminal.api.open).toHaveBeenCalledWith("fix-login-3f2a");
   });
 
   it("opens another terminal beside the first, and says why it could not", async () => {

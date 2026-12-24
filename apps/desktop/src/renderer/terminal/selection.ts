@@ -43,7 +43,8 @@ export async function openTerminal(
   show: () => void,
   another = false,
 ): Promise<void> {
-  const terminal = await window.openfleet.terminal.open(agentId, another);
+  const api = window.openfleet.terminal;
+  const terminal = await (another ? api.open(agentId, true) : api.open(agentId));
   selectTerminal(terminal.id);
   show();
 }
