@@ -1,12 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { GitRunner } from "../src/main/git";
-import { baseOf, findRepos, joinStatus, readRepos, repoPath } from "../src/main/repos";
+import { baseOf, findRepos, readRepos, repoPath } from "../src/main/repos";
 
 let root: string;
 
@@ -93,14 +93,14 @@ describe("the repositories of a folder", () => {
     git(back, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk");
     expect(await baseOf(run, back)).toBe("trunk");
   });
-});
 
-describe("joinStatus", () => {
-  it("is delayed when any repository is, until the last asks again", () => {
-    const late = (until: number | null) => ({ delayed: true, until });
-    const onTime = { delayed: false, until: null };
-    expect(joinStatus([])).toEqual(onTime);
-    expect(joinStatus([onTime, late(null)])).toEqual(late(null));
-    expect(joinStatus([late(5), onTime, late(9)])).toEqual(late(9));
+  it("runs no file watcher that a repository's own settings name", async () => {
+    const path = repo("frontend");
+    const ran = join(root, "ran");
+    git(path, "config", "core.fsmonitor", `touch '${ran}'; false`);
+    expect((await readRepos(run, root)).map(({ name }) => name)).toEqual(["frontend"]);
+    expect(existsSync(ran)).toBe(false);
+    git(path, "status");
+    expect(existsSync(ran)).toBe(true); // git itself would have run it
   });
 });

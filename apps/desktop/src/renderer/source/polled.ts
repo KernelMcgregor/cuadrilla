@@ -1,5 +1,5 @@
-// A read of the folder's Git for a view: made at first, when an agent's branch or status changes,
-// after a Fetch, Pull or Push, when the window comes to the front, and every HEAD_MS. What is
+// A read of the folder's Git for a view: made at first, when an agent's branch or status changes
+// or the folder's repositories do, after a Fetch, Pull or Push, when the window comes to the front, and every HEAD_MS. What is
 // shown stays when a later read fails.
 
 import { useEffect, useRef, useState } from "react";
@@ -14,7 +14,11 @@ export function usePolled<T>(state: LiveState | null, read: () => Promise<T>): T
   const reader = useRef(read);
   reader.current = read;
   const agents = state?.projects.flatMap((project) => project.agents) ?? [];
-  const key = agents.map((agent) => `${agent.id}:${agent.branch}:${agent.status}`).join("\n");
+  const repos = state?.projects.flatMap((project) => project.repos ?? []) ?? [];
+  const key = [
+    ...agents.map((agent) => `${agent.id}:${agent.branch}:${agent.status}`),
+    ...repos.map((repo) => `${repo.path}:${repo.branch}`),
+  ].join("\n");
   const changes = useGitChanges();
 
   useEffect(() => {

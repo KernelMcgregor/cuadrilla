@@ -51,8 +51,8 @@ import {
   type NewFolderDeps,
 } from "./newFolder";
 import { checkoutPull, type PullChatResult } from "./pullChat";
-import { PullSync, type SyncStatus } from "./pullSync";
-import { baseOf, findRepos, joinStatus, readRepos, repoPath, type RepoSummary } from "./repos";
+import { FolderSync, type SyncStatus } from "./pullSync";
+import { baseOf, findRepos, readRepos, repoPath, type RepoSummary } from "./repos";
 import {
   type CheckLogResult,
   type PostResult,
@@ -691,36 +691,22 @@ async function main(): Promise<void> {
   );
   // The pull requests of the open folders' repos, looked at about once a minute: a window hears
   // which of its branches' changed, and when the host's rate limit delays that.
-  /** The repos of each open folder, as of the last look. */
-  const folderRepos = new Map<string, string[]>();
-  const foldersWith = (repo: string) =>
-    [...folderRepos].flatMap(([folder, repos]) => (repos.includes(repo) ? [folder] : []));
-  const folderSync = (folder: string) =>
-    joinStatus((folderRepos.get(folder) ?? []).map((repo) => sync.status(repo)));
-  const sync = new PullSync({
+  const sync = new FolderSync({
     run: runGit,
     forge,
     now: Date.now,
-    async folders() {
-      const open = windows.all().flatMap((window) => windows.folderOf(window)?.path ?? []);
-      const found = await Promise.all(open.map(findRepos));
-      folderRepos.clear();
-      open.forEach((folder, i) => folderRepos.set(folder, found[i].map((repo) => repo.path)));
-      return [...folderRepos.values()].flat();
-    },
-    changed(path, branches) {
+    open: () => windows.all().flatMap((window) => windows.folderOf(window)?.path ?? []),
+    repos: async (folder) => (await findRepos(folder)).map((repo) => repo.path),
+    changed(folders, path, branches) {
       pulls.forget(path);
-      for (const folder of foldersWith(path))
+      for (const folder of folders)
         tell(windows.windowOf(folder), "git:pullsChanged", branches);
     },
-    status(path) {
-      for (const folder of foldersWith(path))
-        tell(windows.windowOf(folder), "git:syncStatus", folderSync(folder));
-    },
+    status: (folder, status) => tell(windows.windowOf(folder), "git:syncStatus", status),
   });
   ipcMain.handle(
     "git:syncStatus",
-    (event): SyncStatus => folderSync(folderOf(event.sender)?.path ?? ""),
+    (event): SyncStatus => sync.status(folderOf(event.sender)?.path ?? ""),
   );
   const syncTimer = setInterval(() => void sync.poll(), SYNC_TICK_MS);
 

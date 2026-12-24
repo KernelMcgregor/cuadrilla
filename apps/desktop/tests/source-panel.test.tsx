@@ -519,6 +519,37 @@ describe("SourcePanel with several repositories", () => {
     expect(await screen.findByText("backend.ts")).toBeTruthy();
   });
 
+  it("says only that it reads until the repositories are read", async () => {
+    let answer!: (repos: RepoSummary[]) => void;
+    window.openfleet.git.repos = () => new Promise((resolve) => (answer = resolve));
+    show(folder());
+    expect(await screen.findByText("Reading Git…")).toBeTruthy();
+    await act(async () => {});
+    expect(sources).not.toHaveBeenCalled();
+    expect(graphs).not.toHaveBeenCalled();
+    await act(async () => answer(listed));
+    expect(await list()).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps what runs in one, and how it went, while another shows", async () => {
+    let finish!: (result: SyncResult) => void;
+    sync.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+    show(folder());
+    const pick = async (name: string) =>
+      userEvent.click(within(await list()).getByRole("button", { name: new RegExp(`^${name}`) }));
+    await userEvent.click(await within(side()).findByRole("button", { name: "Push" }));
+    await pick("backend");
+    expect((await within(side()).findByRole("button", { name: "Push" }) as HTMLButtonElement).disabled).toBe(false);
+    await pick("frontend");
+    expect((await within(side()).findByRole("button", { name: "Push" }) as HTMLButtonElement).disabled).toBe(true);
+    await pick("backend");
+    await act(async () => finish({ ok: false, error: "rejected" }));
+    expect(screen.queryByText("rejected")).toBeNull();
+    await pick("frontend");
+    expect((await screen.findByRole("alert")).textContent).toBe("rejected");
+  });
+
   it("shows no list for a folder that holds one, and no Initialize Git", async () => {
     listed = [FRONT];
     show(folder());

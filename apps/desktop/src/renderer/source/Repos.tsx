@@ -66,7 +66,9 @@ export function RepoList({
             >
               <Icon name="folder" size="sm" />
               <span className="name">{repo.name}</span>
-              <span className="branch">{repo.unreadable ? "" : (repo.branch ?? repo.head ?? "no commit")}</span>
+              <span className="branch">
+                {repo.unreadable ? "" : (repo.branch ?? repo.head ?? "no commit")}
+              </span>
               <span className="summary">{summaryOf(repo)}</span>
             </button>
           </li>

@@ -4,9 +4,9 @@
 // pull requests with their checks and the comments waiting for you; beside it, the branch graph
 // with each chat's agents marked on its branch. A folder without Git gets Initialize Git
 // (NoGit.tsx), and one that holds several repositories a list of them and a switcher (Repos.tsx),
-// for one of them at a time or all. A pull request opened outside the app can be opened as a chat: its head is
-// fetched into a local branch (src/main/pullChat.ts), and New chat opens on that branch.
-// Everything comes from the window's folder (src/main/source.ts, src/main/forge.ts).
+// for one of them at a time or all. A pull request opened outside the app can be opened as a
+// chat: its head is fetched into a local branch (src/main/pullChat.ts), and New chat opens on that
+// branch. Everything comes from the window's folder (src/main/source.ts, src/main/forge.ts).
 
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 
@@ -21,7 +21,7 @@ import { ForgeProblem } from "../forge/SignIn";
 import { CHECKS, CHECKS_TONE, GraphPanel } from "../graph/GraphPanel";
 import { useReveal } from "../layout/reveal";
 import { selectAgent } from "../session/selection";
-import type { AgentView, LiveState } from "../tasks/state";
+import { type AgentView, childRepos, type LiveState } from "../tasks/state";
 import { statusOf, statusTone } from "../tasks/tree";
 import { useLiveState } from "../tasks/useLiveState";
 import { gitChanged, useGitChanges } from "./changed";
@@ -33,11 +33,22 @@ export function SourcePanel({ onStartChat }: { onStartChat(branch: string): void
   const { state } = useLiveState();
   const repos = useRepos(state);
   const [picked, setPicked] = useState<{ repo: string | null } | null>(null);
+  const [runs, run] = useRuns();
+  // Until they are read, the live state says whether there are several to list.
+  if (repos === undefined && (state === null || childRepos(state.projects[0]).length > 1)) {
+    return (
+      <div className="source">
+        <section className="source-side" aria-label="Source control">
+          <p className="placeholder">Reading Git…</p>
+        </section>
+      </div>
+    );
+  }
   if (repos === undefined || repos.length < 2) {
     return (
       <div className="source">
         <section className="source-side" aria-label="Source control">
-          <SourceSide onStartChat={onStartChat} />
+          <SourceSide ran={runs[""]} onRun={run} onStartChat={onStartChat} />
         </section>
         <div className="source-graph">
           <GraphPanel />
@@ -55,7 +66,15 @@ export function SourcePanel({ onStartChat }: { onStartChat(branch: string): void
     <div className="source">
       <section className="source-side" aria-label="Source control">
         <RepoList repos={repos} current={current} onPick={(repo) => setPicked({ repo })} />
-        {current !== null && <SourceSide key={current} repo={current} onStartChat={onStartChat} />}
+        {current !== null && (
+          <SourceSide
+            key={current}
+            repo={current}
+            ran={runs[current]}
+            onRun={run}
+            onStartChat={onStartChat}
+          />
+        )}
       </section>
       <div className="source-main">
         <header className="source-bar">
@@ -111,37 +130,58 @@ const DONE: Record<Doing, string> = {
   remote: "Added origin. Publish pushes your branch to it.",
 };
 
-/** The sidebar of the folder, or of one of the several repositories it holds. */
-function SourceSide({ repo, onStartChat }: { repo?: string; onStartChat(branch: string): void }) {
-  const { state } = useLiveState();
-  const read = useSource(state, repo);
-  const [busy, setBusy] = useState<Doing | null>(null);
-  const [said, setSaid] = useState<{ text: string; failed: boolean } | null>(null);
+/** What runs in a repository, and what came of the last one. */
+interface Run {
+  busy: Doing | null;
+  said: { text: string; failed: boolean } | null;
+}
 
-  const run = async (action: Doing, url = "") => {
-    setBusy(action);
-    setSaid(null);
+type RunIn = (repo: string | undefined, action: Doing, url?: string) => Promise<void>;
+
+/** The runs by repository ("": the folder's own). They are the view's, so that one goes on and
+ *  says how it went after you pick another repository. */
+function useRuns(): [Partial<Record<string, Run>>, RunIn] {
+  const [runs, setRuns] = useState<Partial<Record<string, Run>>>({});
+  const run: RunIn = async (repo, action, url = "") => {
+    const set = (now: Run) => setRuns((all) => ({ ...all, [repo ?? ""]: now }));
+    const done = (text: string, failed: boolean) => set({ busy: null, said: { text, failed } });
+    set({ busy: action, said: null });
     try {
       const result =
         action === "remote"
           ? await window.openfleet.git.addRemote(url, repo)
           : await window.openfleet.git.sync(action, repo);
-      setSaid(
-        result.ok ? { text: DONE[action], failed: false } : { text: result.error, failed: true },
-      );
+      done(result.ok ? DONE[action] : result.error, !result.ok);
     } catch (error) {
-      setSaid({ text: error instanceof Error ? error.message : String(error), failed: true });
+      done(error instanceof Error ? error.message : String(error), true);
     } finally {
-      setBusy(null);
       gitChanged();
     }
   };
+  return [runs, run];
+}
+
+/** The sidebar of the folder, or of one of the several repositories it holds. */
+function SourceSide({
+  repo,
+  ran,
+  onRun,
+  onStartChat,
+}: {
+  repo?: string;
+  ran: Run | undefined;
+  onRun: RunIn;
+  onStartChat(branch: string): void;
+}) {
+  const { state } = useLiveState();
+  const read = useSource(state, repo);
+  const { busy, said } = ran ?? { busy: null, said: null };
 
   return (
     <>
       {read.kind === "reading" && <p className="placeholder">Reading Git…</p>}
       {read.kind === "none" &&
-        (state?.projects[0]?.repos?.length ? (
+        (state?.projects[0]?.repos?.length && withoutGit(state) === null ? (
           <p className="source-said error" role="alert">
             {UNREADABLE}.
           </p>
@@ -153,8 +193,8 @@ function SourceSide({ repo, onStartChat }: { repo?: string; onStartChat(branch: 
           <Branch
             source={read.source}
             busy={busy}
-            onRun={(action) => void run(action)}
-            onAddRemote={(url) => void run("remote", url)}
+            onRun={(action) => void onRun(repo, action)}
+            onAddRemote={(url) => void onRun(repo, "remote", url)}
           />
           {busy !== null && (
             <p className="source-said" role="status">
@@ -396,7 +436,8 @@ function ChatsAndPulls({
   if (project === null) return null;
   // A folder that only holds repositories: its chats have no branch in them yet (#585).
   if (project.git === false) {
-    return project.repos?.length ? <PullList pulls={pulls} onRead={readPulls} /> : null;
+    const holds = childRepos(project).length > 0;
+    return holds ? <PullList pulls={pulls} onRead={readPulls} /> : null;
   }
 
   const archived = new Set(state?.archived ?? []);

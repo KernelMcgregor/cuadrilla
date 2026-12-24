@@ -54,6 +54,12 @@ export interface ProjectView {
   agents: AgentView[];
 }
 
+/** The repositories a folder holds when it is none itself (ADR 0019). Not its own: one made in the
+ *  folder outside the app is among `repos` while `git` is still false, until Initialize Git takes
+ *  it over. */
+export const childRepos = (project: ProjectView | null | undefined) =>
+  project?.git === false ? (project.repos ?? []).filter((repo) => repo.path !== project.path) : [];
+
 export interface DecisionView {
   id: number;
   agent_id: string;

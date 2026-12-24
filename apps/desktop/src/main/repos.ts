@@ -7,8 +7,8 @@ import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 
+import { CONCURRENCY, inBatches } from "./forge";
 import type { GitRunner } from "./git";
-import type { SyncStatus } from "./pullSync";
 import { readSource } from "./source";
 
 export interface Repo {
@@ -52,19 +52,21 @@ export async function repoPath(folder: string, name?: unknown): Promise<string |
   return repos.find((repo) => repo.name === name)?.path ?? null;
 }
 
-/** Each repository with its branch and what it has to push, pull and commit. */
+/** Each repository with its branch and what it has to push, pull and commit. They are read
+ *  because the folder is open, not because you chose them: a command that one's own settings give
+ *  as its file watcher is not run. */
 export async function readRepos(run: GitRunner, folder: string): Promise<RepoSummary[]> {
-  return Promise.all(
-    (await findRepos(folder)).map(async ({ name, path }): Promise<RepoSummary> => {
-      const source = await readSource(run, path);
-      if (source === null) {
-        const nothing = { branch: null, head: null, ahead: null, behind: null, changes: 0 };
-        return { name, ...nothing, unreadable: true };
-      }
-      const { branch, head, ahead, behind, changes } = source;
-      return { name, branch, head, ahead, behind, changes: changes.length };
-    }),
-  );
+  const unwatched: GitRunner = (args, cwd) => run(["-c", "core.fsmonitor=false", ...args], cwd);
+  const read = async ({ name, path }: Repo): Promise<RepoSummary> => {
+    const source = await readSource(unwatched, path);
+    if (source === null) {
+      const nothing = { branch: null, head: null, ahead: null, behind: null, changes: 0 };
+      return { name, ...nothing, unreadable: true };
+    }
+    const { branch, head, ahead, behind, changes } = source;
+    return { name, branch, head, ahead, behind, changes: changes.length };
+  };
+  return inBatches(await findRepos(folder), CONCURRENCY, read);
 }
 
 /** The branch the others are compared with, for a repository the service keeps none of: its
@@ -81,12 +83,4 @@ export async function baseOf(run: GitRunner, repo: string): Promise<string> {
   );
   if (name && (await read("rev-parse", "--verify", "--quiet", `refs/heads/${name}`))) return name;
   return (await read("symbolic-ref", "--quiet", "--short", "HEAD")) || "main";
-}
-
-/** One status for a folder's repositories: delayed when any is, until the last of them asks
- *  again. */
-export function joinStatus(all: SyncStatus[]): SyncStatus {
-  const delayed = all.filter((each) => each.delayed);
-  const until = delayed.flatMap((each) => each.until ?? []);
-  return { delayed: delayed.length > 0, until: until.length > 0 ? Math.max(...until) : null };
 }
