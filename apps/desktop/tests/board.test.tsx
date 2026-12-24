@@ -371,7 +371,7 @@ describe("the Live list", () => {
 describe("the Issues view as a board", () => {
   function Panel() {
     const [layout, setLayout] = useState<IssuesLayout>("list");
-    return <IssuesPanel layout={layout} onLayout={setLayout} onStartChat={() => {}} />;
+    return <IssuesPanel layout={layout} onLayout={setLayout} />;
   }
 
   function showPanel() {

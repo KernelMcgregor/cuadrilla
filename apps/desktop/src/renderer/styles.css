@@ -4661,6 +4661,15 @@ button.member-name:focus-visible {
   color: var(--text-faint);
 }
 
+.issues-head > :is(.ui-menu, .ui-button) {
+  margin-left: auto;
+}
+
+.issues-head .ui-button {
+  height: 28px;
+  padding: 0 11px;
+}
+
 .issue-list {
   flex: 1;
   min-height: 0;
@@ -4809,7 +4818,7 @@ button.member-name:focus-visible {
 }
 
 .issue-body {
-  margin-bottom: 10px;
+  margin-bottom: 11px;
   color: var(--text-muted);
   line-height: 20px;
   white-space: pre-wrap;
@@ -4842,6 +4851,59 @@ button.member-name:focus-visible {
 
 .issue-detail > .error {
   margin-bottom: 12px;
+}
+
+/* Start a chat for this issue. */
+.issue-start {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-box);
+}
+
+.issue-start h4 {
+  margin: 0 0 2px;
+  font-size: var(--text-md);
+  line-height: 19px;
+}
+
+.issue-start .choices {
+  display: flex;
+  gap: 8px;
+}
+
+.issue-start .choices > .ui-menu:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.issue-start .choices .ui-button {
+  justify-content: flex-start;
+  width: 100%;
+  height: 30px;
+  padding: 0 11px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.issue-start .choices > .ui-menu:first-child .ui-menu-items {
+  right: auto;
+  left: 0;
+}
+
+.issue-start .ui-menu-items {
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.issue-start > .ui-button {
+  height: 32px;
+}
+
+.new-issue {
+  display: grid;
+  gap: 12px;
 }
 
 .issue-actions {

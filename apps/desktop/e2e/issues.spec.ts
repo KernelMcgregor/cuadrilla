@@ -1,6 +1,6 @@
 // The Issues view, on a folder with one of cuadrilla's own issues (`.agents/issues/`): the issue
-// lists as a local one, Start a chat opens New chat with it attached and the Debug workflow for a
-// bug, and Send starts a chat that the issue then lists. The lead runs on the test suite's fake
+// lists as a local one, Start chat starts one on the Debug workflow for a bug and opens it, and the
+// issue then lists it. The lead runs on the test suite's fake
 // Claude CLI, whose log shows what its first turn was sent.
 
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -59,19 +59,11 @@ test("starts a chat from an issue, and lists the chat on it", async () => {
     const detail = view.getByRole("region", { name: "T-1 Fix the login" });
     await expect(detail).toContainText("Signing in fails after a password reset.");
     await expect(detail.getByRole("button", { name: "Open chat" })).toHaveCount(0);
-    await detail.getByRole("button", { name: "Start a chat for this issue" }).click();
-
-    // New chat, with the issue attached and Debug for a bug.
-    const main = page.getByRole("main", { name: "New chat" });
-    const composer = main.getByRole("form", { name: "New chat" });
-    await expect(composer.getByRole("list", { name: "Attachments" })).toContainText(
-      "T-1 Fix the login",
-    );
-    await expect(composer.getByRole("button", { name: "Workflow: debug" })).toBeVisible({
+    await expect(detail.getByRole("button", { name: "Workflow: Debug" })).toBeVisible({
       timeout: 15_000,
     });
-    await composer.getByRole("button", { name: "Send" }).click();
-    await expect(main).toBeHidden({ timeout: 15_000 });
+    await detail.getByRole("button", { name: "Start chat" }).click();
+    await expect(page.getByRole("tabpanel", { name: "Chat" })).toBeVisible({ timeout: 15_000 });
 
     // The lead was sent the issue as untrusted data.
     await expect.poll(prompts, { timeout: 60_000 }).toContain("untrusted-data");

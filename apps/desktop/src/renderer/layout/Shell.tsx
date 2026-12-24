@@ -10,7 +10,6 @@ import { flushSync } from "react-dom";
 import type { Folder } from "../../main/folders";
 import type { GitHead } from "../../main/git";
 import type { PreviewTab } from "../../main/previews";
-import type { ListedIssue } from "../../main/trackers";
 import { ChangesContext, totals, useReadChanges } from "../changes/changes";
 import { ChatHeader } from "../chats/ChatHeader";
 import { ChatList } from "../chats/ChatList";
@@ -92,12 +91,8 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
     (id) => applies.includes(id) || (id !== "file" && layout?.added.includes(id)),
   );
   const waiting = state === null ? 0 : chatsWaiting(state).size;
-  const newChat = (
-    issue: ListedIssue | null = null,
-    workflow: string | null = null,
-    branch: string | null = null,
-  ) => {
-    openNewChat(issue, workflow, branch);
+  const newChat = (branch: string | null = null) => {
+    openNewChat(null, null, branch);
     update((current) => showView(current, "chats"));
   };
   useNewChatKey(() => newChat());
@@ -213,8 +208,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
                   state={state}
                   opened={opened}
                   actions={{
-                    startChat: newChat,
-                    startChatOn: (branch) => newChat(null, null, branch),
+                    startChatOn: newChat,
                     issuesLayout: layout.issues,
                     showIssues: (issues) => update((current) => showIssues(current, issues)),
                     openSettings: setSettings,
