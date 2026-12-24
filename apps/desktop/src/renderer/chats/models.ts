@@ -84,6 +84,19 @@ export function withFolderSetup(
 export const programLabel = (provider: ProviderView | undefined, name: string) =>
   provider?.label ?? name;
 
+/** A model's name for a small space: its label, or for one named only by its id ("opus",
+ *  "claude-opus-5-5", "gpt-5.2") that id as people write it ("Opus", "Opus 5.5", "GPT-5.2"). */
+export function modelName(provider: ProviderView | undefined, value: string): string {
+  const label = modelLabel(provider, value);
+  if (label !== label.toLowerCase() || /[\s/]/.test(label)) return label;
+  if (label.startsWith("gpt-")) return `GPT-${label.slice(4)}`;
+  const claude = /^(?:claude-)?([a-z]+)(?:-(\d+)(?:-(\d{1,2}))?)?(?:-\d{8})?$/.exec(label);
+  if (claude === null) return label;
+  const [, family, major, minor] = claude;
+  const version = [major, minor].filter(Boolean).join(".");
+  return `${family[0].toUpperCase()}${family.slice(1)}${version && ` ${version}`}`;
+}
+
 /** A model's label, or its value for one the program does not list (yet). */
 export function modelLabel(provider: ProviderView | undefined, value: string): string {
   return provider?.models.find((model) => model.value === value)?.label ?? value;

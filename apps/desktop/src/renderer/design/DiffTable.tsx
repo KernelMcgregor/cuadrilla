@@ -1,11 +1,15 @@
-// The lines of a file's diff, with their numbers before and after the change: in one column,
-// or split, the file before on the left and after on the right.
+// The lines of a file's diff, each with its number, its sign and its text: in one column, or
+// split, the file before on the left and after on the right. A line's number is the one after the
+// change, or before it for a removed line.
 
 import { Fragment, type ReactNode } from "react";
 
 import type { DiffLine } from "../../main/diff";
 
 export const SIGN = { context: " ", add: "+", del: "-", hunk: "" } as const;
+
+/** What stands between two hunks: the function git names there, or dots. */
+const between = (header: string) => header.replace(/^@@.*?@@ ?/, "").trim() || "⋯";
 
 /** A line of the diff and where it is in it. */
 type At = readonly [line: DiffLine, index: number];
@@ -60,6 +64,16 @@ export function DiffTable({
   /** The file before and after side by side. */
   split?: boolean;
 }) {
+  // The first hunk's lines say where it starts; the others are set apart.
+  const first = lines.findIndex((line) => line.kind === "hunk");
+  const gap = ([line, index]: At, columns: number) =>
+    index !== first && (
+      <tr className="line" data-kind="hunk">
+        <td colSpan={columns} className="text">
+          {between(line.text)}
+        </td>
+      </tr>
+    );
   const number = (line: DiffLine, index: number, side: "old" | "new") => {
     const value = side === "old" ? line.oldLine : line.newLine;
     const picks = onPick !== undefined && (side === "old") === (line.kind === "del");
@@ -87,7 +101,8 @@ export function DiffTable({
       if (at === null) {
         return (
           <>
-            <td className={which} data-side={which} />
+            <td className={which} data-side={which} data-kind="empty" />
+            <td className="sign" data-side={which} data-kind="empty" />
             <td className="text" data-side={which} data-kind="empty" />
           </>
         );
@@ -95,11 +110,13 @@ export function DiffTable({
       const [line, index] = at;
       return (
         <>
-          <td className={which} data-side={which}>
+          <td className={which} data-side={which} data-kind={line.kind}>
             {number(line, index, which)}
           </td>
+          <td className="sign" data-side={which} data-kind={line.kind}>
+            {SIGN[line.kind].trim()}
+          </td>
           <td className="text" data-side={which} data-kind={line.kind}>
-            {SIGN[line.kind]}
             {line.text}
           </td>
         </>
@@ -113,12 +130,8 @@ export function DiffTable({
               const [line, index] = row.hunk;
               return (
                 <Fragment key={key}>
-                  <tr className="line" data-kind="hunk">
-                    <td colSpan={4} className="text">
-                      {line.text}
-                    </td>
-                  </tr>
-                  {below(under?.(line, index), 4)}
+                  {gap(row.hunk, 6)}
+                  {below(under?.(line, index), 6)}
                 </Fragment>
               );
             }
@@ -137,7 +150,7 @@ export function DiffTable({
                 {below(
                   found.length > 0 &&
                     found.map(([index, each]) => <Fragment key={index}>{each}</Fragment>),
-                  4,
+                  6,
                 )}
               </Fragment>
             );
@@ -152,14 +165,17 @@ export function DiffTable({
       <tbody>
         {lines.map((line, index) => (
           <Fragment key={index}>
-            <tr className="line" data-kind={line.kind}>
-              <td className="old">{number(line, index, "old")}</td>
-              <td className="new">{number(line, index, "new")}</td>
-              <td className="text">
-                {SIGN[line.kind]}
-                {line.text}
-              </td>
-            </tr>
+            {line.kind === "hunk" ? (
+              gap([line, index], 3)
+            ) : (
+              <tr className="line" data-kind={line.kind}>
+                <td className={line.kind === "del" ? "old" : "new"}>
+                  {number(line, index, line.kind === "del" ? "old" : "new")}
+                </td>
+                <td className="sign">{SIGN[line.kind].trim()}</td>
+                <td className="text">{line.text}</td>
+              </tr>
+            )}
             {below(under?.(line, index), 3)}
           </Fragment>
         ))}

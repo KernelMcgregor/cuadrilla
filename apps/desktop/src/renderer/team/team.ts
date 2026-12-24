@@ -5,9 +5,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { agentsOf, asChecklists, type Checklist } from "../chat/record";
+import { agentsOf, asChecklists, asRecord, liveLines, type Checklist, type RecordEntry } from "../chat/record";
+import { chatPath } from "../chats/api";
 import type { AgentView, LiveState } from "../tasks/state";
-import { waitingOnYou } from "../tasks/tree";
+import { LOOKS } from "../design/Avatar";
+import { statusOf, waitingOnYou } from "../tasks/tree";
 
 export interface Member {
   id: string;
@@ -88,6 +90,138 @@ export function members(
   return out;
 }
 
+/** Whether a pattern of an agent's owned paths covers the file: a file, a folder with all below
+ *  it, or a glob (`src/**`). */
+function covers(pattern: string, path: string): boolean {
+  const plain = pattern.replace(/^\.\//, "").replace(/\/+$/, "");
+  if (!/[*?]/.test(plain)) return path === plain || path.startsWith(`${plain}/`);
+  const source = plain
+    .split(/(\*\*\/|\*\*|\*|\?)/)
+    .map((part) => {
+      if (part === "**/") return "(?:.*/)?";
+      if (part === "**") return ".*";
+      if (part === "*") return "[^/]*";
+      if (part === "?") return "[^/]";
+      return part.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+    })
+    .join("");
+  return new RegExp(`^${source}$`).test(path);
+}
+
+/** The agent a changed file is of, for a chat whose agents share a worktree: the one of
+ *  `owner`'s worktree whose owned paths cover it, the closest if several do; else `owner`. */
+export function agentOfFile(path: string, owner: string, team: readonly AgentView[]): string {
+  const cwd = team.find((agent) => agent.id === owner)?.cwd;
+  let found = { id: owner, length: 0 };
+  for (const { id, cwd: place, owned_paths: owned } of team) {
+    if (cwd === undefined || place !== cwd || !owned) continue;
+    if (owned.some((each) => each.startsWith("!") && covers(each.slice(1), path))) continue;
+    for (const each of owned) {
+      if (each.startsWith("!") || !covers(each, path)) continue;
+      if (each.length > found.length) found = { id, length: each.length };
+    }
+  }
+  return found.id;
+}
+
+/** What the agent may edit, in words: "src/** except model/"; null when the service does not say. */
+export function ownsLabel(owned: string[] | null | undefined, lead: boolean): string | null {
+  if (owned === undefined) return null;
+  if (owned === null) return lead ? "owns shared files" : "any file";
+  if (owned.length === 0) return "owns no files";
+  const own = owned.filter((each) => !each.startsWith("!"));
+  const bases = own.map((each) => each.replace(/\*.*$/, ""));
+  const not = owned
+    .filter((each) => each.startsWith("!"))
+    .map((each) => {
+      const path = each.slice(1).replace(/\*\*$/, "");
+      const base = bases.find((folder) => folder.endsWith("/") && path.startsWith(folder));
+      return base === undefined ? path : path.slice(base.length);
+    });
+  return own.join(", ") + (not.length > 0 ? ` except ${not.join(", ")}` : "");
+}
+
+/** What an agent of the chat is at, in a few words, and what the words mean: its open tool use
+ *  (`using`), else the agents it started that still work, else its current step. */
+export function activity(
+  member: Member,
+  team: readonly Member[],
+  state: LiveState | null,
+  using: string | null,
+): { text: string; tone?: "waiting" | "failed" } {
+  const { agent } = member;
+  if (agent === null) return { text: "Archived" };
+  const yours = [
+    ...(state !== null && waitingOnYou(state).has(agent.id) ? ["Waiting on you"] : []),
+    ...(agent.paused_by_user ? ["Taken over"] : []),
+  ];
+  if (yours.length > 0) return { text: yours.join(" · "), tone: "waiting" };
+  const status = statusOf(agent);
+  if (status === "running" && using) return { text: `${using[0].toUpperCase()}${using.slice(1)}` };
+  if (status === "running" || status === "idle") {
+    const names = team
+      .filter((each) => each.agent?.parent_id === agent.id && each.status === "running")
+      .map((each) => each.name);
+    if (names.length > 0) return { text: `Waiting for ${names.join(", ")}` };
+    if (status === "idle") return { text: "Waiting for its agents" };
+    const step = member.checklist?.steps.find((each) => each.state === "in_progress");
+    return { text: step?.text ?? "Working" };
+  }
+  if (status === "failed") return { text: "Failed", tone: "failed" };
+  if (status === "new") return { text: "Not started" };
+  return { text: `${status[0].toUpperCase()}${status.slice(1)}` };
+}
+
+/** The colour of each agent's square: the lead's, then its workers' in the tree's order. The
+ *  Team and Changes tabs read it from the same live agents, so an agent has one colour. */
+export function looks(team: readonly { id: string }[], chatId: string): Map<string, number> {
+  const workers = team.filter((each) => each.id !== chatId);
+  return new Map([[chatId, 0], ...workers.map((each, n) => [each.id, (n % LOOKS) + 1] as const)]);
+}
+
+/** A chat's lead called just "lead" is written as a name. */
+export const shownName = (name: string) => (name === "lead" ? "Lead" : name);
+
+/** For each agent of the list, the lines that join it to those above: the depths they are at,
+ *  and whether each goes on to the next agent. */
+export function treeLines(team: readonly { depth: number }[]): { depth: number; on: boolean }[][] {
+  return team.map((member, at) => {
+    const goesOn = (depth: number) => {
+      const next = team.slice(at + 1).find((each) => each.depth <= depth);
+      return next?.depth === depth;
+    };
+    return Array.from({ length: member.depth }, (_, n) => ({ depth: n + 1, on: goesOn(n + 1) }))
+      .filter((line) => line.on || line.depth === member.depth);
+  });
+}
+
+/** A message as the list shows it: one the sender sent to several agents at once shows once. */
+export interface Said extends TeamMessage {
+  recipients: string[];
+}
+
+/** Messages with the same words from the same agent, one after the other, as one. */
+export function gathered(messages: readonly TeamMessage[]): Said[] {
+  const out: Said[] = [];
+  for (const each of messages) {
+    const last = out.at(-1);
+    if (
+      last !== undefined &&
+      last.sender_id === each.sender_id &&
+      last.body === each.body &&
+      last.mode === each.mode &&
+      last.contract === each.contract &&
+      last.attachment_path === each.attachment_path &&
+      !last.recipients.includes(each.recipient_id)
+    ) {
+      last.recipients.push(each.recipient_id);
+      // Read once all of them have.
+      if (each.delivered_at === null) last.delivered_at = null;
+    } else out.push({ ...each, recipients: [each.recipient_id] });
+  }
+  return out;
+}
+
 /** The messages of the route's body, without those taken back; null for anything else. */
 export function asMessages(raw: unknown): TeamMessage[] | null {
   const listed = (raw as { messages?: unknown } | null)?.messages;
@@ -120,6 +254,24 @@ export async function readMessages(
   return read.flat().sort((a, b) => a.id - b.id);
 }
 
+/** The last page of the chat's record; none when it can't be read: the cards then go by the
+ *  checklists alone. */
+export async function readLatest(chatId: string, project: string | null): Promise<RecordEntry[]> {
+  if (project === null) return [];
+  const path = `${chatPath(project, chatId)}/record`;
+  const page = await window.openfleet.agentd.call("GET", path).then(asRecord, () => null);
+  return page?.entries ?? [];
+}
+
+/** What each working agent uses right now ("editing Ticker.ts"); null for one with no open use. */
+export function usesNow(
+  record: readonly RecordEntry[],
+  team: readonly Member[],
+): Map<string, string | null> {
+  const working = team.filter((each) => each.status === "running").map((each) => each.id);
+  return new Map(liveLines(record, [], working).map(({ agentId, doing }) => [agentId, doing]));
+}
+
 /** The team of the agent's chat, its checklists read again with each live state and on
  *  `refresh`; null while no agent is picked. Its agents show from the state alone until the
  *  checklists are read, and if they can't be. */
@@ -127,7 +279,7 @@ export function useTeam(
   agentId: string | null,
   state: LiveState | null,
   starts: number,
-): { chatId: string; team: Member[]; refresh(): Promise<void> } | null {
+): { chatId: string; project: string | null; team: Member[]; refresh(): Promise<void> } | null {
   const [read, setRead] = useState<{ chatId: string; checklists: Checklist[] } | null>(null);
   const latest = useRef(0);
   const agents = agentsOf(state);
@@ -159,6 +311,7 @@ export function useTeam(
   if (chatId === null) return null;
   return {
     chatId,
+    project,
     team: members(chatId, agents, read?.chatId === chatId ? read.checklists : []),
     refresh,
   };
