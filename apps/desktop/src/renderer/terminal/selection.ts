@@ -2,6 +2,10 @@
 // outlive the panel, which unmounts while another tab or view is shown: an agent's menu sets
 // the first when it opens the agent's terminal, and the Session composer attaches the second.
 
+import { useSyncExternalStore } from "react";
+
+import type { ServerView } from "../tasks/state";
+
 let selected: string | null = null;
 const listeners = new Set<(id: string) => void>();
 
@@ -32,9 +36,15 @@ export function terminalSelection(id: string): string {
   return selections.get(id) ?? "";
 }
 
-/** Open the agent's terminal (its live one, or a new shell in its worktree) and show it. */
-export async function openTerminal(agentId: string, show: () => void): Promise<void> {
-  const terminal = await window.openfleet.terminal.open(agentId);
+/** Open the agent's terminal (its live one, or a new shell in its worktree; with `another`,
+ *  always a new one) and show it. */
+export async function openTerminal(
+  agentId: string,
+  show: () => void,
+  another = false,
+): Promise<void> {
+  const api = window.openfleet.terminal;
+  const terminal = await (another ? api.open(agentId, true) : api.open(agentId));
   selectTerminal(terminal.id);
   show();
 }
@@ -44,4 +54,25 @@ export async function takeOverAgent(agentId: string, show: () => void): Promise<
   const terminal = await window.openfleet.terminal.takeOver(agentId);
   selectTerminal(terminal.id);
   show();
+}
+
+// The servers whose card was closed: it stays closed while that server runs.
+let closed: ReadonlySet<string> = new Set();
+const closers = new Set<() => void>();
+const serverKey = ({ port, pid }: ServerView) => `${port}:${pid}`;
+
+export function closeServerCard(server: ServerView): void {
+  closed = new Set([...closed, serverKey(server)]);
+  for (const listener of closers) listener();
+}
+
+function onClosed(listener: () => void): () => void {
+  closers.add(listener);
+  return () => void closers.delete(listener);
+}
+
+/** The servers whose card is not closed. */
+export function useServerCards(servers: readonly ServerView[]): ServerView[] {
+  const gone = useSyncExternalStore(onClosed, () => closed);
+  return servers.filter((server) => !gone.has(serverKey(server)));
 }

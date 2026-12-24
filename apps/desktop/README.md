@@ -616,26 +616,32 @@ To check it by hand, in a development run with a temporary home:
 ## The Terminal panel
 
 The Terminal tab is yours, not the agents': it shows the open chat's terminals only. With none
-open, **Open a terminal** starts a shell in the chat's worktree. **Open terminal** in an agent's
+open, **Open a terminal** starts a shell in the chat's worktree, and **+ New terminal** another
+one beside it. `` ⌃` `` shows the tab from anywhere and goes back. **Open terminal** in an agent's
 `⋯` menu opens a shell in its working directory (its worktree, or the checkout it shares), opens
-its chat and shows the Terminal tab. Each agent has one shell; opening it again shows the same
-one. The shell doesn't affect the agent: its turns go on as before.
+its chat and shows the Terminal tab. Opening it again shows the agent's newest shell. A shell
+doesn't affect the agent: its turns go on as before.
 
 - **The chat's ports:** a shell gets the chat's ports in its environment (`PORT`, `ORCH_PORTS`).
-  Above the terminals, each server that runs on them has **Open in browser** and **Show in
-  Preview**. The browser opens only this machine's pages (`localPage` in `src/main/previews.ts`).
+  Each server that runs on them has a card over the terminal, with **Open in browser** and **Show
+  in a Preview tab**; closed, it stays closed while that server runs. The browser opens
+  only this machine's pages (`localPage` in `src/main/previews.ts`).
 
 - **The shell** is your `$SHELL` (else `zsh` on macOS, `bash` elsewhere), with the app's
   environment, so `cuadrilla` in it uses the app's home.
-- **Tabs:** one per open terminal. A dot marks a terminal that asked for your attention with an
-  OSC 9 or OSC 777 notification (its text is the tab's tooltip) until you show it. A tab whose
+- **Names:** each terminal is named by the program in its foreground (`pnpm dev`), with a green dot
+  while one runs, else by its shell. A shell in another worktree of the chat also names its agent.
+  The main process asks `ps` shortly after output, and only when a command was entered or the
+  program changed. The name stops at the first option or address, which can hold a password.
+- **Tabs:** one per open terminal. An amber dot marks a terminal that asked for your attention with
+  an OSC 9 or OSC 777 notification (its text is the tab's tooltip) until you show it. A tab whose
   shell ended says "exited"; `×` closes a terminal and ends its shell.
 - **Reloads:** the shells run in the main process (`src/main/terminals.ts`, with node-pty), which
   keeps the latest 256 KiB of each one's output. A reload of the window, or another tab or view
   shown meanwhile, loses nothing. Quitting the app ends them.
 
-**Take over** (in an agent's `⋯` menu, or above its shell) continues the agent's conversation
-interactively in a terminal of its own, for example `claude --resume <session>` in its
+**Take over** (in an agent's `⋯` menu, or in **Terminal actions**, the `⋯` at the end of the terminals) continues the
+agent's conversation interactively in a terminal of its own, for example `claude --resume <session>` in its
 worktree. While you drive it, agentd starts no turn of the agent: messages to it queue, and
 its card marks it **Taken over** ([ADR 0005](../../docs/adr/0005-take-over.md)).
 **Hand back** ends the CLI and gives the agent back, and its queued turns run in order.

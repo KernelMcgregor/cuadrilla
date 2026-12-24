@@ -1171,39 +1171,203 @@ body {
   color: var(--accent);
 }
 
-/* The Terminal panel: a tab per terminal, then the selected one filling the rest. */
+/* The Terminal tab: a pill per terminal, the selected one filling the rest with the servers'
+   cards over it, and the foot. */
 .terminals {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  background: var(--surface-side);
 }
 
-.terminal-tab {
+.terminal-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-4);
+  box-sizing: border-box;
+  height: 49px;
+  padding: 0 var(--space-7);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.terminal-pills {
+  flex: 1;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  border: 0;
+}
+
+/* The list only names its tabs: it takes no room, nor the gap after it. */
+.terminal-pills > [role="tablist"] {
+  margin-right: calc(-1 * var(--space-3));
+}
+
+.terminal-pill {
+  position: relative;
+  flex: none;
+}
+
+.terminal-pill .ui-tab,
+.terminal-pills > .ui-button {
   display: flex;
   align-items: center;
+  box-sizing: border-box;
+  height: 28px;
+  padding: 0 10px;
+  font-size: var(--text-sm);
 }
 
-.terminal-tab .exited {
+.terminal-pill .ui-tab {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-control);
+  color: var(--text);
+}
+
+.terminal-pill .ui-tab[aria-selected="true"] {
+  border-color: var(--accent);
+  background: var(--surface-selected);
+  font-weight: var(--weight-normal);
+}
+
+.terminal-pill .ui-dot {
+  margin-right: var(--space-3);
+}
+
+.terminal-name {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.terminal-owner {
+  margin-left: var(--space-2);
   color: var(--text-muted);
+}
+
+/* Over the pill's end, when it is pointed at or reached by the keyboard. */
+.terminal-pill .ui-icon-button {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  background: var(--surface-selected);
+  opacity: 0;
+}
+
+.terminal-pill:hover .ui-icon-button,
+.terminal-pill .ui-icon-button:focus-visible {
+  opacity: 1;
 }
 
 .terminal-view {
   flex: 1;
   min-height: 0;
-  padding: var(--space-2);
-  background: var(--surface);
+  padding: 16px 0 0 var(--space-7);
+  overflow: hidden;
 }
 
-.terminal-bar {
+.terminal-none {
+  display: grid;
+  flex: 1;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-5);
+}
+
+.terminal-error {
+  margin: var(--space-4) var(--space-7) 0;
+  color: var(--failed);
+}
+
+.terminal-servers {
+  position: absolute;
+  top: 65px;
+  right: var(--space-7);
+  z-index: 1;
+  display: grid;
+  gap: var(--space-4);
+  width: min(326px, calc(100% - 48px));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.terminal-server {
+  padding: var(--space-5);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  font-size: var(--text-sm);
+}
+
+.terminal-server header {
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  padding: var(--space-2) 0;
 }
 
-.terminal-bar .error {
-  margin: 0;
+.terminal-server header .ui-icon-button {
+  margin: -4px -2px -4px auto;
+}
+
+.terminal-server header .ui-icon {
+  width: 13px;
+  height: 13px;
+}
+
+.terminal-server p {
+  margin: var(--space-3) 0;
+  color: var(--text-muted);
+  line-height: 22px;
+}
+
+.terminal-server .terminal-error {
+  margin-bottom: 0;
+  color: var(--failed);
+}
+
+.terminal-server-actions {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.terminal-server-actions .ui-button {
+  height: 26px;
+  padding: 0 11px;
+}
+
+/* The line at the foot of a tab: a fact at each end. */
+.tab-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-6);
+  box-sizing: border-box;
+  height: 34px;
+  padding: 0 var(--space-7);
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.tab-foot > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tab-foot-end {
+  margin-left: auto;
 }
 
 /* The Inbox: one card per decision waiting on you. */

@@ -21,3 +21,11 @@ export const isNewChatKey = (event: KeyboardEvent) => isCommandKey(event, "n");
 
 /** ⌘, (Ctrl+,): Settings. */
 export const isSettingsKey = (event: KeyboardEvent) => isCommandKey(event, ",");
+
+/** ⌃`, on every system as in VS Code: the Terminal tab, and back. */
+export const isTerminalKey = (event: KeyboardEvent) =>
+  (event.key === "`" || event.code === "Backquote") &&
+  event.ctrlKey &&
+  !event.metaKey &&
+  !event.shiftKey &&
+  !event.altKey;
