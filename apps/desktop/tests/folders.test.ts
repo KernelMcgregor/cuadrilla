@@ -212,9 +212,9 @@ describe("shownFolders", () => {
   const recent = (path: string) => ({ path, name: "my-app", openedAt: null });
 
   it("shortens the home, and only the home", () => {
-    const shown = (path: string) => shownFolders([recent(path)], null, "/home/me")[0].shown;
-    expect(shown("/home/me/src/my-app")).toBe("~/src/my-app");
-    expect(shown("/home/mel/my-app")).toBe("/home/mel/my-app");
+    const shown = (path: string) => shownFolders([recent(path)], null, "/home/dev")[0].shown;
+    expect(shown("/home/dev/src/my-app")).toBe("~/src/my-app");
+    expect(shown("/home/devs/my-app")).toBe("/home/devs/my-app");
   });
 
   it("takes the project's name, and counts its chats at work", () => {

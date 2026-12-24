@@ -13,7 +13,7 @@ let recent: ShownFolder[];
 let current: unknown;
 
 const MY_APP: ShownFolder = {
-  path: "/home/me/src/my-app",
+  path: "/home/dev/src/my-app",
   name: "my-app",
   shown: "~/src/my-app",
   working: 0,

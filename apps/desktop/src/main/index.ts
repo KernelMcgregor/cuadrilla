@@ -891,7 +891,9 @@ async function main(): Promise<void> {
   ipcMain.handle("folder:current", (event) => folderOf(event.sender));
   ipcMain.handle(
     "folder:recent",
-    async (): Promise<ShownFolder[]> => shownFolders(await recents.list(), liveState, homedir()),
+    // Without the service, nothing is known to be at work.
+    async (): Promise<ShownFolder[]> =>
+      shownFolders(await recents.list(), stopLive === null ? null : liveState, homedir()),
   );
   ipcMain.handle("folder:pick", async (event): Promise<OpenResult> => {
     const from = BrowserWindow.fromWebContents(event.sender);
