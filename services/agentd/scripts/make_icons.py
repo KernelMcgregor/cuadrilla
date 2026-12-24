@@ -56,9 +56,9 @@ PNGS = {
 # a soft shadow below it (Apple's icon grid since macOS 11). ICNS element type -> pixels; each
 # holds the committed PNG of that size (PNG elements are supported since Mac OS X 10.7).
 APP_ICON = Path(__file__).resolve().parent / "app-icon"
+# No icp4 and icp5 (16 and 32 pt at 1x): Finder draws their PNGs as noise in its small views,
+# where it scales ic11 and ic12 down cleanly.
 ICNS_ELEMENTS = {
-    "icp4": 16,
-    "icp5": 32,
     "ic11": 32,  # 16 pt @2x
     "ic12": 64,  # 32 pt @2x
     "ic07": 128,
