@@ -33,8 +33,8 @@ import {
 import { Side, type PageProps } from "./Side";
 import type { Target } from "./workflows";
 
-/** The role being made, which has no file yet. */
-const NEW = "";
+/** A role being made, which has no file yet, is kept as `+1`, `+2`: no role has such a name. */
+const isNew = (key: string) => key.startsWith("+");
 
 interface Edit {
   /** The role it was opened as, or duplicated from; null for a new one. */
@@ -64,7 +64,7 @@ export function RolesPage({
   const [list, setList] = useState<RoleList | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [source, setSource] = useDraft<Source>("roles:source", "all");
-  /** The role picked, by name; NEW for the one being made; null for the first. */
+  /** The role picked, by name, or the key of one being made; null for the first. */
   const [chosen, setChosen] = useDraft<string | null>("roles:chosen", null);
   const [edits, setEdits] = useDraft<Record<string, Edit>>("roles:edits", {});
   const [errors, setErrors] = useState<{ of: string; said: string } | null>(null);
@@ -90,18 +90,20 @@ export function RolesPage({
   }, [read, starts]);
 
   const rows = listed(list?.roles ?? [], source, "lead");
-  const making = edits[NEW];
+  const making = Object.keys(edits).filter(isNew);
   const row = rows.find((each) => each.name === chosen) ?? null;
-  const picked = chosen === NEW && making !== undefined ? NEW : (row ?? rows[0])?.name;
-  const shown = picked === NEW ? null : (rows.find((each) => each.name === picked) ?? null);
+  const picked =
+    chosen !== null && making.includes(chosen) ? chosen : (row ?? rows[0])?.name;
+  const shown = rows.find((each) => each.name === picked) ?? null;
   const targets = list?.targets ?? ["user"];
 
   const put = (key: string, edit: Edit | null) =>
     setEdits(({ [key]: _, ...others }) => (edit === null ? others : { ...others, [key]: edit }));
 
   function make(edit: Edit) {
-    put(NEW, edit);
-    setChosen(NEW);
+    const key = `+${1 + Math.max(0, ...making.map((each) => Number(each.slice(1))))}`;
+    put(key, edit);
+    setChosen(key);
     setErrors(null);
   }
 
@@ -117,17 +119,16 @@ export function RolesPage({
         base: edit.base,
         fields: fieldsOf({ name, ...rest }),
       });
-      // What was written meanwhile stays.
-      setEdits((now) => {
-        if (now[key]?.form !== edit.form) return now;
-        const { [key]: _, ...others } = now;
-        return others;
-      });
+      // Read first, so that the saved role is there when its draft goes.
       await read();
-      if (key === NEW) {
-        setSource((now) => (now === "all" ? now : to));
-        setChosen((now) => (now === NEW ? name.trim() : now));
-      }
+      setSource((now) => (now === "all" ? now : to));
+      if (isNew(key)) setChosen((now) => (now === key ? name.trim() : now));
+      // What was written meanwhile stays, as an edit of the saved role.
+      setEdits(({ [key]: now, ...others }) =>
+        now === undefined || now.form === edit.form
+          ? others
+          : { ...others, [name.trim()]: { ...now, base: name.trim() } },
+      );
     } catch (failure) {
       setErrors({ of: key, said: problem(failure) });
     } finally {
@@ -135,7 +136,11 @@ export function RolesPage({
     }
   }
 
-  const fresh = () => make({ base: null, form: BLANK, to: null });
+  function fresh() {
+    const blank = making.find((key) => edits[key].form === BLANK);
+    if (blank === undefined) make({ base: null, form: BLANK, to: null });
+    else setChosen(blank);
+  }
 
   return (
     <>
@@ -204,15 +209,16 @@ export function RolesPage({
                 </p>
               )}
               <ul aria-label="Roles">
-                {making !== undefined && (
+                {making.map((key) => (
                   <Card
-                    name={making.form.name || "New role"}
-                    model={making.form.model}
-                    description={making.form.description}
-                    selected={picked === NEW}
-                    onPick={() => setChosen(NEW)}
+                    key={key}
+                    name={edits[key].form.name || "New role"}
+                    model={edits[key].form.model}
+                    description={edits[key].form.description}
+                    selected={picked === key}
+                    onPick={() => setChosen(key)}
                   />
-                )}
+                ))}
                 {rows.map((each) => (
                   <Card
                     key={each.name}
@@ -242,7 +248,7 @@ export function RolesPage({
               onEdit={(edit) => put(picked, edit)}
               onSave={(edit, to) => void save(picked, edit, to)}
               onDiscard={() => {
-                put(NEW, null);
+                put(picked, null);
                 setChosen(null);
                 setErrors(null);
               }}
@@ -323,7 +329,9 @@ function Detail({
 }) {
   const { form } = edit;
   const set = (change: Partial<RoleForm>) => onEdit({ ...edit, form: { ...form, ...change } });
-  const wrong = error === null ? null : mistake(error);
+  const said = error === null ? null : mistake(error);
+  // A role with a file has no Name field to say it at.
+  const wrong = said?.field === "name" && row !== null ? { ...said, field: null } : said;
   const errorOf = (field: keyof RoleForm) => (wrong?.field === field ? wrong.message : null);
 
   const claude = providerOf(state, ADVISED);

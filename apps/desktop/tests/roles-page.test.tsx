@@ -182,6 +182,17 @@ it("duplicates a role under a free name, and discards it", async () => {
   expect(saves()).toHaveLength(0);
 });
 
+it("keeps a role being made when you start another", async () => {
+  const user = await openRoles();
+  await user.click(screen.getByRole("button", { name: "New role" }));
+  await user.type(field("Name"), "docs");
+  await user.click(screen.getByRole("button", { name: /^frontend/ }));
+  await user.click(screen.getByRole("button", { name: "Duplicate" }));
+  expect(cards()).toHaveLength(5);
+  await user.click(screen.getByRole("button", { name: "docs" }));
+  expect(field("Name").value).toBe("docs");
+});
+
 it("says when the roles cannot be read, and reads them again", async () => {
   const answer = call.getMockImplementation() as (...args: unknown[]) => Promise<object>;
   call.mockImplementation(async (method: string, path: string) => {
