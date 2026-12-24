@@ -69,3 +69,41 @@ no line under it.
   window, spend in its own Usage view.
 
 Code in the images uses the system's monospace font; the app uses JetBrains Mono.
+
+## The screenshot check
+
+A screen merges only when the app's screenshot of it matches its image here. `pnpm shots`, from
+the repository's root, builds the desktop app and shoots every screen at 1440 by 900, in light
+and dark, into `shots/` beside these images (it is git-ignored):
+
+- `shots/NN-name.png` and `shots/NN-name.dark.png`, the screen as built;
+- `shots/NN-name.side.png`, the design on the left and the build on the right, for the screen's
+  theme here (light, except 24, which is dark);
+- `shots/report.json`, per screen: how much of it differs from the image (`differs`, the share
+  of pixels whose colour changed by more than a little), and why a screen could not be shot as
+  the design shows it (`missing`, `error`).
+
+`SCREENS=02,17 pnpm shots` shoots only those screens. The run shows nothing on the desktop and
+uses a temporary home; it fails when it cannot reach a screen, after shooting the rest.
+
+**The content.** The shots open the app on a demo project made for each run
+(`services/agentd/tests/demo/`): OpenTicker with the images' chats, agents, checklists, edits,
+messages, plan, workflows, roles, memory, local issues and spend, GitHub and Linear answers
+recorded in place of the real ones, a terminal and a running page for the Preview tab. Its
+clock is fixed at the demo's moment, the latest Monday at 14:24 UTC. Six scenes cover the
+screens: OpenTicker (most of them), OpenTicker once Number roll has opened its pull request
+(9), OpenTicker with nothing learned, spent or tracked (26 to 28), a folder without Git (10),
+AlphaLox, a folder of two repos (29, 30), and no folder at all (21). What the demo can't give
+is said in the report:
+
+- The service reads its own clock, so the Usage view's week runs from the demo's Monday to the
+  day the shots run.
+- A screen the app has nowhere to show yet (Roles, 14; the composer's settings, 25; a folder's
+  repos, 29 and 30) is shot as the nearest screen, marked `missing`.
+
+**The score ranks; the review decides.** Fonts differ (the images use the system's monospace)
+and a dialog's dimmed backdrop counts as a change of every pixel behind it, so a score is no
+verdict. The visual review compares the two images of each screen a pull request changes and
+lists every difference: layout, spacing, type sizes and weights, colours, icons, borders and
+radii, missing and extra parts, text. A difference is a blocker unless the issue names it as
+intended.

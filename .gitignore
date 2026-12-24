@@ -20,5 +20,7 @@ apps/desktop/out/
 apps/desktop/build/
 apps/desktop/test-results/
 apps/desktop/playwright-report/
+# `pnpm shots`: the screens as built, beside docs/design/ (docs/design/README.md)
+/shots/
 # The generated skill index (docs/configuration.md#skill-registry)
 .agents/skills/registry.json
