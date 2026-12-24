@@ -86,6 +86,13 @@ and dark, into `shots/` beside these images (it is git-ignored):
 `SCREENS=02,17 pnpm shots` shoots only those screens. The run shows nothing on the desktop and
 uses a temporary home; it fails when it cannot reach a screen, after shooting the rest.
 
+**On a pull request.** CI's Screenshots job shoots the screens the pull request's files can
+change: those whose renderer folders it touches (`apps/desktop/shots/screens.ts`), every screen
+for a file all of them draw on (`design/`, `layout/`, `styles.css`), none for a change outside
+the renderer. A comment on the pull request then shows each one, design beside build, light and
+dark, with its score (`.github/workflows/shots-comment.yml`; the images live on the `shots`
+branch, the latest push's only). The visual review reads both images of each changed screen.
+
 **The content.** The shots open the app on a demo project made for each run
 (`services/agentd/tests/demo/`): OpenTicker with the images' chats, agents, checklists, edits,
 messages, plan, workflows, roles, memory, local issues and spend, GitHub and Linear answers

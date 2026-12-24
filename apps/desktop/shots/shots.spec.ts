@@ -1,7 +1,8 @@
 // `pnpm shots`: every screen of docs/design/ shot from the built app at 1440 x 900, in light and
 // dark, with the demo project as its content (services/agentd/tests/demo). The shots land in
 // shots/ at the repo's root, beside a report of how far each is from its design image.
-// SCREENS=02,17 shoots only those; nothing is shown on the desktop.
+// SCREENS=02,17 shoots only those; CHANGED_FILES=<file> those that the files it lists, one per
+// line, can change (CI: a pull request's); nothing is shown on the desktop.
 
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -14,7 +15,7 @@ import { expect, test, type ElectronApplication, type Page } from "@playwright/t
 import { freePort, launch, stubPicker } from "../e2e/helpers";
 import { capture, size } from "./capture";
 import { compare, type Score } from "./score";
-import { SCREENS, type Context, type Scene, type Screen } from "./screens";
+import { changedScreens, SCREENS, type Context, type Scene, type Screen } from "./screens";
 
 const ROOT = resolve(__dirname, "../../..");
 const OUT = join(ROOT, "shots");
@@ -49,7 +50,10 @@ async function serve(site: string): Promise<{ server: Server; address: string }>
 
 function wanted(): Screen[] {
   const only = process.env.SCREENS?.split(",").map((n) => n.trim().padStart(2, "0"));
-  return only ? SCREENS.filter((screen) => only.includes(screen.name.slice(0, 2))) : SCREENS;
+  if (only) return SCREENS.filter((screen) => only.includes(screen.name.slice(0, 2)));
+  const changed = process.env.CHANGED_FILES;
+  if (changed) return changedScreens(readFileSync(changed, "utf8").split("\n").filter(Boolean));
+  return SCREENS;
 }
 
 function seed(dir: string, scene: Scene, theme: Theme): Demo {
@@ -109,6 +113,9 @@ test.afterAll(() => {
 
 const screens = wanted();
 const scenes = [...new Set(screens.map((screen) => screen.scene))];
+
+// A change no screen draws on: an empty report, and nothing to shoot.
+if (screens.length === 0) test("no screen changed", () => {});
 
 for (const scene of scenes) {
   for (const theme of THEMES) {
