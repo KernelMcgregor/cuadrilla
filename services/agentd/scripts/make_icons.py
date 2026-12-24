@@ -1,10 +1,14 @@
-"""Draw the icons: the SVG favicon and the PNGs of the web app manifest, and the macOS app
-icon (ICNS) of the launcher `cuadrilla app install` writes.
+"""Draw the icons: the SVG favicon and the PNGs of the web app manifest, and pack the macOS app
+icon (ICNS), the Dock icon of the desktop app and of the launcher `cuadrilla app install` writes.
 
 The mark is the dashboard's "logo" glyph (three nodes joined like a small tree) in white on
 the accent colour, made bolder so it still reads at 16 px. One description of it below feeds
 both the SVG and a small rasteriser (signed distances, one sample per pixel), so the files
-need nothing beyond the standard library and come out byte-identical on every run:
+need nothing beyond the standard library and come out byte-identical on every run.
+
+The macOS app icon is the project's logo on a white rounded square, not the drawn mark: its
+PNGs, one per size, are committed in scripts/app-icon/<pixels>.png (drawn once from the logo
+at 1024 pixels), and this script packs them into the ICNS as they are:
 
     uv run python scripts/make_icons.py [OUT_DIR]
 
@@ -48,10 +52,10 @@ PNGS = {
     "icon-apple-180.png": (180, 1.0, 0.8, False),
 }
 
-# The macOS app icon: the rounded square takes 824 of 1024 pixels, centred (Apple's icon grid
-# since macOS 11; the drop shadow of the system's own icons is left out). ICNS element type ->
-# pixels; each holds a PNG (supported since Mac OS X 10.7).
-MAC_SHARE = 824 / 1024
+# The macOS app icon: the logo on a white rounded square of 824 of 1024 pixels, centred, with
+# a soft shadow below it (Apple's icon grid since macOS 11). ICNS element type -> pixels; each
+# holds the committed PNG of that size (PNG elements are supported since Mac OS X 10.7).
+APP_ICON = Path(__file__).resolve().parent / "app-icon"
 ICNS_ELEMENTS = {
     "icp4": 16,
     "icp5": 32,
@@ -153,13 +157,11 @@ def png(size: int, rows: list[bytes], alpha: bool) -> bytes:
 
 
 def icns() -> bytes:
-    """The macOS app icon: an ICNS file of PNG elements, each size drawn once."""
-    pngs: dict[int, bytes] = {}
+    """The macOS app icon: an ICNS file of the committed PNG of each size."""
     body = b""
     for kind, size in ICNS_ELEMENTS.items():
-        if size not in pngs:
-            pngs[size] = png(size, *raster(size, MAC_SHARE, MAC_SHARE, True))
-        body += kind.encode("ascii") + struct.pack(">I", 8 + len(pngs[size])) + pngs[size]
+        data = (APP_ICON / f"{size}.png").read_bytes()
+        body += kind.encode("ascii") + struct.pack(">I", 8 + len(data)) + data
     return b"icns" + struct.pack(">I", 8 + len(body)) + body
 
 
