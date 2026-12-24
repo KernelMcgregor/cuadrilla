@@ -45,8 +45,10 @@ export interface ProjectView {
   name: string;
   path: string;
   base_branch: string;
-  /** False: the folder has no Git. */
+  /** False: the folder is no repository itself; `repos` says whether it holds some. */
   git?: boolean;
+  /** Its repositories (ADR 0019); older agentd: none. */
+  repos?: { name: string; path: string; branch: string | null }[];
   /** The program its chats run on unless they name one; older agentd: none. */
   default_provider?: string;
   agents: AgentView[];

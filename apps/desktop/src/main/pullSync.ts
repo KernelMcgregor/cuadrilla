@@ -24,7 +24,7 @@ export const ON_TIME: SyncStatus = { delayed: false, until: null };
 
 export interface SyncDeps extends PullDeps {
   /** The repos of the open folders: none, and nothing is asked. */
-  folders(): string[];
+  folders(): Promise<string[]>;
   /** Pull requests from these branches changed, opened or closed. */
   changed(repoPath: string, branches: string[]): void;
   status(repoPath: string, status: SyncStatus): void;
@@ -76,7 +76,7 @@ export class PullSync {
     if (this.polling) return;
     this.polling = true;
     try {
-      const open = new Set(this.deps.folders());
+      const open = new Set(await this.deps.folders());
       for (const path of this.repos.keys()) if (!open.has(path)) this.repos.delete(path);
       await Promise.all([...open].map((path) => this.pollRepo(path)));
     } finally {

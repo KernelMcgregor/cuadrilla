@@ -137,7 +137,7 @@ describe("GraphPanel", () => {
   it("draws the project's commits and lists its branches with ahead and behind", async () => {
     show(live([LEAD]));
     await screen.findByText("c6 work");
-    expect(readGraph).toHaveBeenCalledWith("my-app");
+    expect(readGraph).toHaveBeenCalledWith("my-app", undefined);
     for (const message of ["l1 work", "t2 work", "c1 work"]) {
       expect(screen.getByText(message)).toBeTruthy();
     }
@@ -226,7 +226,7 @@ describe("GraphPanel", () => {
     show(state);
     await screen.findByText("c6 work");
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Project" }), "other-app");
-    await waitFor(() => expect(readGraph).toHaveBeenLastCalledWith("other-app"));
+    await waitFor(() => expect(readGraph).toHaveBeenLastCalledWith("other-app", undefined));
   });
 
   it("shows a branch's pull request with its checks and unresolved threads", async () => {
@@ -237,7 +237,7 @@ describe("GraphPanel", () => {
     expect(pr.getAttribute("title")).toBe("Graph panel");
     expect(within(task).getByTitle("Checks failed")).toBeTruthy();
     expect(within(task).getByText("2 unresolved")).toBeTruthy();
-    expect(readPulls).toHaveBeenCalledWith("my-app");
+    expect(readPulls).toHaveBeenCalledWith("my-app", undefined);
     const main = within(list).getByRole("listitem", { name: "main" });
     expect(within(main).queryByText(/^#/)).toBeNull();
   });

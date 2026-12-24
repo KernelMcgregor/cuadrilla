@@ -64,7 +64,7 @@ function setup(remote = "git@github.com:my-org/my-app.git") {
     },
     forge,
     now: () => clock.now,
-    folders: () => folders.open,
+    folders: async () => folders.open,
     changed,
     status,
   });

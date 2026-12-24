@@ -29,6 +29,7 @@ import type { SourceState, SyncAction, SyncResult } from "../main/source";
 import type { PreviewLog } from "../main/previewLog";
 import type { PreviewTab, Rect, Size } from "../main/previews";
 import type { ReleaseStatus } from "../main/release";
+import type { RepoSummary } from "../main/repos";
 import type {
   ReviewDraftResult,
   ReviewSubmission,
@@ -189,28 +190,36 @@ const api = {
     openPage: (): Promise<void> => ipcRenderer.invoke("forge:signInOpen"),
     cancel: (): Promise<void> => ipcRenderer.invoke("forge:signInCancel"),
   },
+  /** The Git of the window's folder. `repo` names one of its repositories, by its directory, when
+   *  it holds several (src/main/repos.ts). */
   git: {
+    /** The folder's repositories: its own, or those one level down in it; none without Git. */
+    repos: (): Promise<RepoSummary[]> => ipcRenderer.invoke("git:repos"),
     /** The commits, branches and worktrees of the live state's project, by name; a thrown error
      *  says why not. */
-    async graph(project: string): Promise<GitGraph> {
-      const result: CallResult = await ipcRenderer.invoke("git:graph", project);
+    async graph(project: string, repo?: string): Promise<GitGraph> {
+      const result: CallResult = await ipcRenderer.invoke("git:graph", project, repo);
       if (!result.ok) throw new Error(result.error);
       return result.data as GitGraph;
     },
-    /** The branch of the window's folder and its commits to push; null without Git. */
+    /** The branch of the window's folder and its commits to push; null without Git, and
+     *  with several repositories. */
     head: (): Promise<GitHead | null> => ipcRenderer.invoke("git:head"),
     /** The window's folder for Source control: its branch, changes and commits to push and pull;
      *  null without Git. */
-    source: (): Promise<SourceState | null> => ipcRenderer.invoke("git:source"),
+    source: (repo?: string): Promise<SourceState | null> => ipcRenderer.invoke("git:source", repo),
     /** Fetch, Pull or Push the window's folder; a failure says why, in git's words. */
-    sync: (action: SyncAction): Promise<SyncResult> => ipcRenderer.invoke("git:sync", action),
+    sync: (action: SyncAction, repo?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:sync", action, repo),
     /** Make `url` the origin of the window's folder, which has no remote yet. */
-    addRemote: (url: string): Promise<SyncResult> => ipcRenderer.invoke("git:addRemote", url),
+    addRemote: (url: string, repo?: string): Promise<SyncResult> =>
+      ipcRenderer.invoke("git:addRemote", url, repo),
     /** The project's open pull requests, or why they can't be read (no remote, no sign-in). */
-    pulls: (project: string): Promise<PullsResult> => ipcRenderer.invoke("git:pulls", project),
+    pulls: (project: string, repo?: string): Promise<PullsResult> =>
+      ipcRenderer.invoke("git:pulls", project, repo),
     /** The project's open pull requests that wait for the user's review, or why not. */
-    reviewRequests: (project: string): Promise<ReviewRequestsResult> =>
-      ipcRenderer.invoke("git:reviewRequests", project),
+    reviewRequests: (project: string, repo?: string): Promise<ReviewRequestsResult> =>
+      ipcRenderer.invoke("git:reviewRequests", project, repo),
     /** Fetch the pull request's head and start the read-only review team on it. */
     startReview: (project: string, number: number): Promise<StartReviewResult> =>
       ipcRenderer.invoke("git:startReview", project, number),

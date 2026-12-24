@@ -9,9 +9,10 @@ import { Button } from "../design/Button";
 import type { LiveState } from "../tasks/state";
 import { gitChanged } from "./changed";
 
-/** A folder without Git has no branches and no pull requests (ADR 0015): its project, or null. */
+/** A folder without Git has no branches and no pull requests (ADR 0015): its project, or null.
+ *  One that holds repositories isn't one (ADR 0019). */
 export const withoutGit = (state: LiveState | null) =>
-  state?.projects.find((project) => project.git === false) ?? null;
+  state?.projects.find((project) => project.git === false && !project.repos?.length) ?? null;
 
 export function NoGit({ project }: { project: string | null }) {
   const [busy, setBusy] = useState(false);

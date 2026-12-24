@@ -3735,6 +3735,129 @@ body {
   background: var(--surface-side);
 }
 
+/* The repositories of a folder that holds several (docs/design/29-source-two-repos.png). */
+.source-side .repos h3 {
+  margin: 0 0 var(--space-3);
+  padding: 0 var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.repos ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.repos button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  width: 100%;
+  padding: var(--space-4);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  text-align: left;
+}
+
+.repos button:hover {
+  background: var(--surface-hover);
+}
+
+.repos button[aria-current] {
+  background: var(--surface-selected);
+}
+
+.repos .name {
+  overflow: hidden;
+  font-weight: var(--weight-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.repos .branch {
+  overflow: hidden;
+  max-width: 160px;
+  color: var(--text-muted);
+  font-family: var(--font-code);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.repos .summary {
+  grid-column: 2 / -1;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.source-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.source-bar {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  padding: 0 28px;
+  border-bottom: 1px solid var(--line);
+}
+
+.source-bar [aria-haspopup="menu"] {
+  border-color: var(--accent);
+  font-weight: var(--weight-strong);
+}
+
+.source-bar .caret {
+  color: var(--text-muted);
+  font-weight: var(--weight-normal);
+}
+
+.source-bar .ui-menu-items {
+  right: auto;
+  left: 0;
+}
+
+.source-overview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-6) 28px;
+  border-bottom: 1px solid var(--line);
+}
+
+.source-overview h2,
+.source-overview h3,
+.source-overview p {
+  margin: 0;
+}
+
+.source-overview h2 {
+  font-size: var(--text-lg);
+}
+
+.source-overview h3 {
+  margin-bottom: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.source-overview .error {
+  color: var(--failed);
+}
+
+.source-overview .count,
+.source-overview .placeholder,
+.source-overview .notice {
+  color: var(--text-muted);
+}
+
 .source-graph {
   flex: 1;
   min-width: 0;

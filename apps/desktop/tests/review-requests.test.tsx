@@ -27,7 +27,7 @@ const RUNNING: ServiceStatus = {
   error: null,
 };
 
-const REQUESTS: ReviewRequestsResult = {
+const REQUESTS: Extract<ReviewRequestsResult, { ok: true }> = {
   ok: true,
   host: "github.com",
   requests: [
@@ -124,5 +124,28 @@ describe("Review requests", () => {
     await userEvent.click(screen.getByRole("button", { name: "Refresh review requests" }));
     expect(await screen.findByRole("list")).toBeTruthy();
     expect(readRequests).toHaveBeenCalledTimes(2);
+  });
+
+  it("lists those of every repository a folder holds, and hides none for one that fails", async () => {
+    const state = live([]);
+    const repo = (name: string) => ({ name, path: `~/src/my-app/${name}`, branch: "main" });
+    Object.assign(state.projects[0], {
+      base_branch: "",
+      git: false,
+      repos: ["backend", "docs", "frontend"].map(repo),
+    });
+    window.openfleet.agentd.current = async () => state;
+    window.openfleet.git.reviewRequests = async (_project, name) =>
+      name === "docs"
+        ? { ok: false, error: "no remote" }
+        : { ...REQUESTS, requests: [{ ...REQUESTS.requests[0], title: `Of ${name}` }] };
+    render(<PullPanel />);
+    const rows = within(await screen.findByRole("list")).getAllByRole("listitem");
+    expect(rows.map((row) => row.querySelector(".number")?.textContent)).toEqual([
+      "backend #7",
+      "frontend #7",
+    ]);
+    // A review is a chat on the repository's branch (#585).
+    expect(screen.queryByRole("button", { name: "Review with agents" })).toBeNull();
   });
 });

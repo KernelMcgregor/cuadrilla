@@ -325,7 +325,7 @@ SCREENS.push(
     scene: "two-repos",
     uses: ["source", "graph"],
     show: (page) => view(page, "Source control"),
-    missing: "The app does not find the repos inside a folder yet (#580).",
+    missing: "The staging list and the side-by-side diff come with #586; the shot shows the graph.",
   },
   {
     name: "30-chat-two-repos",

@@ -2,7 +2,7 @@
 // focuses the first item; Escape closes it, and the up and down arrows move between its items,
 // wrapping around. A click outside it closes it too. An item with a `checked` state is a checkbox item.
 
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { Button, IconButton } from "./Button";
 import { Icon, type IconName } from "./Icon";
@@ -12,8 +12,8 @@ export type MenuItem = [
   action: () => void,
   checked?: boolean,
   /** `keys`: its keyboard shortcut, shown beside it. `danger`: it destroys something.
-   *  `detail`: a line under it, saying what it does. */
-  look?: { keys?: string; danger?: boolean; detail?: string },
+   *  `detail`: a line under it, saying what it does. `note`: a short fact beside it. */
+  look?: { keys?: string; danger?: boolean; detail?: string; note?: string },
 ];
 
 export function Menu({
@@ -26,7 +26,7 @@ export function Menu({
   label: string;
   items: MenuItem[];
   /** The button's text; `icon` when there is none. */
-  text?: string;
+  text?: ReactNode;
   icon?: IconName;
   disabled?: boolean;
 }) {
@@ -96,6 +96,7 @@ export function Menu({
                   <span className="ui-menu-detail">{look.detail}</span>
                 </span>
               )}
+              {look?.note !== undefined && <span className="ui-menu-keys">{look.note}</span>}
               {look?.keys !== undefined && (
                 <span className="ui-menu-keys" aria-hidden>
                   {look.keys}

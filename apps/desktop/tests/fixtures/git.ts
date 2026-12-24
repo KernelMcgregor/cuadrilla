@@ -4,6 +4,7 @@ import type { OpenfleetApi } from "../../src/preload";
 
 export function noGit(): OpenfleetApi["git"] {
   return {
+    repos: async () => [],
     graph: async () => Promise.reject(new Error("no graph")),
     head: async () => null,
     source: async () => null,
