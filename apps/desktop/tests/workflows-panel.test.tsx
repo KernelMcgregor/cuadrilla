@@ -844,10 +844,13 @@ describe("WorkflowsPanel's Visual view", () => {
     expect(calls("/api/workflows/check").at(-1)?.[2]).toEqual({
       text: expect.stringContaining("- id: gate"),
     });
-    const gate = within(editor)
-      .getByLabelText("Workflow canvas")
-      .querySelector('[data-kind="gate"]');
-    expect(gate?.getAttribute("data-invalid")).toBe("true");
+    // The canvas draws its nodes from its own state, so the mark can come a render after the alerts.
+    await waitFor(() => {
+      const gate = within(editor)
+        .getByLabelText("Workflow canvas")
+        .querySelector('[data-kind="gate"]');
+      expect(gate?.getAttribute("data-invalid")).toBe("true");
+    });
   });
 
   it("saves the canvas's edits as text, comments and all", async () => {
