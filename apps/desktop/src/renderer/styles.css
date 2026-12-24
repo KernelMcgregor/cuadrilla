@@ -54,6 +54,22 @@ body {
   color: var(--text-muted);
 }
 
+/* macOS: the window has no title bar of its own (main/index.ts), so the top bar is where the
+   window is dragged from, and leaves the close, minimise and full-screen buttons room. */
+[data-platform="mac"] .topbar {
+  min-height: 44px;
+  padding-top: 0;
+  padding-bottom: 0;
+  padding-left: 84px;
+  -webkit-app-region: drag;
+}
+
+[data-platform="mac"] .topbar button,
+[data-platform="mac"] .topbar a,
+[data-platform="mac"] .topbar input {
+  -webkit-app-region: no-drag;
+}
+
 .topbar-search span {
   flex: 1;
   overflow: hidden;
