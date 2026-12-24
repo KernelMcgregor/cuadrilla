@@ -679,7 +679,7 @@ it before the first shell (`src/main/pty.ts`).
 ## Source control
 
 The Source control view (`src/renderer/source/`) shows the folder's Git as VS Code does: a
-sidebar, with the [Graph panel](#the-graph-panel) beside it.
+sidebar, with the [Graph panel](#the-graph-panel) beside it, or the diff of the file you picked.
 
 - **Branch:** the branch checked out, its upstream (`origin/main`) and how many commits there are
   to push and to pull, with **Fetch**, **Pull** and **Push**. A branch that isn't on a remote yet
@@ -709,6 +709,14 @@ sidebar, with the [Graph panel](#the-graph-panel) beside it.
   head and moved forward when it is behind; one with commits of its own is never rewritten, and
   the row says why it can't open. When the pull requests can't be read, this section says why, with
   **Sign in** when that is what is missing.
+
+**The diff** (`DiffView.tsx`, `monaco.ts`; [ADR 0022](../../docs/adr/0022-monaco-diff.md)). A click
+on a file shows it before and after in Monaco's diff editor, read-only, opened at its first change:
+**Split** side by side or **Inline**. A staged file is compared with the last commit (HEAD); one in
+Changes, with what is staged of it, else with the last commit; one in conflict, with yours.
+**Stage** or **Unstage** is in the bar, and the diff then follows the file to its other group.
+A click on the same file, or Escape, brings the graph back; so does committing it. A binary file
+and one over 2 MB say so instead (`src/main/fileDiff.ts`).
 
 The page names a file by its path, and the main process acts only on a path that is one of the
 repository's changes at that moment (`SourceControl` in `src/main/source.ts`).

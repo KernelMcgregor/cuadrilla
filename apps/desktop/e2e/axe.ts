@@ -79,10 +79,13 @@ export async function walk(page: Page, screen: string, checked: string[]): Promi
       if (focused === null || focused === document.body) return null;
       if (focused.dataset.walked !== undefined) return null;
       focused.dataset.walked = String(at);
-      const box = focused.getBoundingClientRect();
-      const ringed = (of: Element | null): boolean => {
+      // Monaco's focus is on a point of the text; the side of the diff it is in shows it, drawn
+      // over its layers, which would hide an outline of its own.
+      const shown = focused.closest<HTMLElement>(".monaco-editor") ?? focused;
+      const box = shown.getBoundingClientRect();
+      const ringed = (of: Element | null, over?: "::after"): boolean => {
         if (of === null) return false;
-        const { outlineStyle, outlineWidth } = getComputedStyle(of);
+        const { outlineStyle, outlineWidth } = getComputedStyle(of, over);
         return outlineStyle !== "none" && parseFloat(outlineWidth) >= 2;
       };
       // A bare field shows the ring on the box it sits in.
@@ -91,9 +94,9 @@ export async function walk(page: Page, screen: string, checked: string[]): Promi
         focused.getAttribute("aria-label") ?? (focused.textContent?.trim().slice(0, 40) || focused.tagName);
       return {
         name: `${focused.tagName.toLowerCase()}.${focused.className} "${name}"`,
-        ring: ringed(focused) || (field && ringed(focused.parentElement)),
+        ring: ringed(shown, shown === focused ? undefined : "::after") || (field && ringed(focused.parentElement)),
         seen:
-          box.width > 0 && box.height > 0 && focused.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+          box.width > 0 && box.height > 0 && shown.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
       };
     }, at);
     if (stop === null) break;

@@ -3,6 +3,7 @@
 // remote for a folder without one; and Stage, Unstage, Discard and Commit. Always the window's own
 // folder; a file the renderer names must be one of its changes. `git` is injected, so the tests run it against a local bare remote.
 
+import { existsSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import type { GitRunner } from "./git";
 
@@ -154,6 +155,21 @@ function parseCommits(text: string): SourceCommit[] {
 function statusOf(run: GitRunner, folder: string): Promise<string> {
   const args = ["status", "--porcelain=v2", "--branch", "-z"];
   return run([...args, "--untracked-files=all"], folder).catch(() => run(args, folder));
+}
+
+/** The repository's top folder, which its changes' paths are from: it may be above the folder. */
+const topOf = async (run: GitRunner, folder: string) =>
+  (await run(["rev-parse", "--show-toplevel"], folder)).replace(/\r?\n$/, "");
+
+/** The repository's change of that path now, and its top folder; null when it has none. */
+export async function findChange(
+  run: GitRunner,
+  folder: string,
+  path: string,
+): Promise<{ change: Change; top: string } | null> {
+  const { changes } = parseStatus(await statusOf(run, folder));
+  const change = changes.find((each) => each.path === path);
+  return change ? { change, top: await topOf(run, folder) } : null;
 }
 
 /** The folder's branch, changes and commits to push and pull, or null when it has no Git. */
@@ -317,15 +333,19 @@ export class SourceControl {
       const status = parseStatus(text);
       const known = new Map(status.changes.map((change) => [change.path, change]));
       const changes: Change[] = [];
+      const top = await topOf(this.run, folder);
       for (const path of paths) {
         const change = known.get(path);
         if (change === undefined || change[side] === null) return `${path} has no such change now.`;
-        // Another repository in this one, such as a worktree: not this one's to add or remove.
-        if (path.endsWith("/")) return `${path} is a repository of its own.`;
+        // Another repository in this one, such as a worktree, is not this one's to add or remove;
+        // a folder with too many new files to list them (statusOf) is more than one click's.
+        if (path.endsWith("/")) {
+          return existsSync(join(top, path, ".git"))
+            ? `${path} is a repository of its own.`
+            : `${path} has too many new files to act on here.`;
+        }
         changes.push(change);
       }
-      // The paths are from the repository's top, which may be above the folder.
-      const top = (await this.run(["rev-parse", "--show-toplevel"], folder)).replace(/\r?\n$/, "");
       return work(changes, top, status);
     });
   }
