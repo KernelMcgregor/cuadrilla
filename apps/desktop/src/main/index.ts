@@ -121,6 +121,11 @@ function createWindow(): BrowserWindow {
     width: 1200,
     height: 800,
     title: "cuadrilla",
+    // On macOS the close, minimise and full-screen buttons sit in the app's own top bar, next to
+    // the folder's name, with no title bar of their own (styles.css: .topbar).
+    ...(process.platform === "darwin"
+      ? { titleBarStyle: "hiddenInset" as const, trafficLightPosition: { x: 14, y: 14 } }
+      : {}),
     // The end-to-end tests drive the window without showing it on the desktop.
     show: process.env.OPENFLEET_E2E !== "1",
     webPreferences: {
