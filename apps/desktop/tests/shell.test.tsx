@@ -239,8 +239,7 @@ describe("the window", () => {
       "Overnight mode",
     ]);
     expect(within(sections).getByText("Saved as you go.")).toBeTruthy();
-    const appearance = screen.getByRole("region", { name: "Appearance" });
-    expect(within(appearance).getByText("Yours, in every window")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Appearance" })).toBeTruthy();
     for (const name of ["Agents and models", "Skills", "Usage and limits"]) {
       await userEvent.click(within(sections).getByRole("button", { name }));
       expect(screen.getByRole("region", { name })).toBeTruthy();
@@ -551,7 +550,7 @@ describe("the tabs that apply", () => {
     // Its chats have no branch in the repository yet, so no pull request.
     await waitFor(() => expect(tabs()).toEqual(["Chat", "Changes", "Terminal"]));
     await userEvent.click(view("Source control"));
-    expect(screen.queryByText(/This folder has no Git, so/)).toBeNull();
+    expect(screen.queryByText(/This folder has no Git/)).toBeNull();
   });
 
   it("has no Pull request in a repository without a remote, until it gets one or you add it", async () => {

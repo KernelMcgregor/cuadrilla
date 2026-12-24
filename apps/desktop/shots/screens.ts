@@ -37,7 +37,7 @@ const chats = (page: Page) => page.getByRole("region", { name: "Chats", exact: t
 
 async function view(page: Page, title: string): Promise<void> {
   await views(page).getByRole("button", { name: title }).click();
-  // The first is the view's own; what it shows may have one of the same name, as Workflows does.
+  // The Workflows library has a heading of its own with the view's name.
   await expect(page.getByRole("heading", { name: title, level: 2 }).first()).toBeVisible();
 }
 

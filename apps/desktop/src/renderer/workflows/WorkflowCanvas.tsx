@@ -210,17 +210,23 @@ export function WorkflowCanvas({ schema, data, error, onChange }: CanvasProps) {
             <Controls showInteractive={false} />
           </ReactFlow>
         </div>
-        <p className="canvas-status" role="status">
-          {refusal ??
-            (edge
-              ? `${edge.kind === "loop" ? "Loop" : edge.kind === "case" ? "Case" : "Otherwise"}: ${edge.label ?? ""}`
-              : "Steps run left to right. Draw from a step back to loop, or from a branch forward to add a case.")}
-          {edge && refusal === null && (
-            <button type="button" onClick={() => change(disconnect(data, edge.id))}>
-              Remove {edge.kind === "loop" ? "loop" : edge.kind === "case" ? "case" : "otherwise"}
-            </button>
+        <div className="canvas-status">
+          {refusal !== null ? (
+            <p className="error" role="alert">
+              {refusal}
+            </p>
+          ) : (
+            edge && (
+              <>
+                {edge.kind === "loop" ? "Loop" : edge.kind === "case" ? "Case" : "Otherwise"}:{" "}
+                {edge.label}
+                <button type="button" onClick={() => change(disconnect(data, edge.id))}>
+                  Remove {edge.kind === "loop" ? "loop" : edge.kind === "case" ? "case" : "otherwise"}
+                </button>
+              </>
+            )
           )}
-        </p>
+        </div>
         <div className="block-palette" role="toolbar" aria-label="Add a block">
           {PALETTE.map(([block, label]) => (
             <button
@@ -299,15 +305,7 @@ function Inspector({ schema, data, error, graph, node, onSelect, onChange }: Ins
           ))}
         </select>
       </label>
-      {node === null ? (
-        <p className="hint">Pick a block on the canvas to edit it, or add one from the palette.</p>
-      ) : definition === null || !path || !schema.$defs?.[definition] ? (
-        <p className="hint">
-          {node.kind === "team"
-            ? "This workflow has no steps: its lead and team run the task. Add a block to give it steps."
-            : "A chat starts here, from your message."}
-        </p>
-      ) : (
+      {node !== null && definition !== null && path && schema.$defs?.[definition] && (
         <>
           <h4>
             {KIND_LABEL[node.kind]}: {node.label}

@@ -123,37 +123,32 @@ const DOING: Record<Doing, string> = {
   push: "Pushing…",
   remote: "Adding the remote…",
 };
-const DONE: Record<Doing, string> = {
-  fetch: "Fetched.",
-  pull: "Pulled.",
-  push: "Pushed.",
-  remote: "Added origin. Publish pushes your branch to it.",
-};
 
-/** What runs in a repository, and what came of the last one. */
+/** What runs in a repository, and how the last one failed. */
 interface Run {
   busy: Doing | null;
-  said: { text: string; failed: boolean } | null;
+  /** Why the last one failed. */
+  error: string | null;
 }
 
 type RunIn = (repo: string | undefined, action: Doing, url?: string) => Promise<void>;
 
-/** The runs by repository ("": the folder's own). They are the view's, so that one goes on and
- *  says how it went after you pick another repository. */
+/** The runs by repository ("": the folder's own). They are the view's, so that one goes on
+ *  after you pick another repository, and its error waits for you there. */
 function useRuns(): [Partial<Record<string, Run>>, RunIn] {
   const [runs, setRuns] = useState<Partial<Record<string, Run>>>({});
   const run: RunIn = async (repo, action, url = "") => {
     const set = (now: Run) => setRuns((all) => ({ ...all, [repo ?? ""]: now }));
-    const done = (text: string, failed: boolean) => set({ busy: null, said: { text, failed } });
-    set({ busy: action, said: null });
+    set({ busy: action, error: null });
     try {
       const result =
         action === "remote"
           ? await window.openfleet.git.addRemote(url, repo)
           : await window.openfleet.git.sync(action, repo);
-      done(result.ok ? DONE[action] : result.error, !result.ok);
-    } catch (error) {
-      done(error instanceof Error ? error.message : String(error), true);
+      set({ busy: null, error: result.ok ? null : result.error });
+    } catch (failure) {
+      const error = failure instanceof Error ? failure.message : String(failure);
+      set({ busy: null, error });
     } finally {
       gitChanged();
     }
@@ -175,14 +170,14 @@ function SourceSide({
 }) {
   const { state } = useLiveState();
   const read = useSource(state, repo);
-  const { busy, said } = ran ?? { busy: null, said: null };
+  const { busy, error } = ran ?? { busy: null, error: null };
 
   return (
     <>
       {read.kind === "reading" && <p className="placeholder">Reading Git…</p>}
       {read.kind === "none" &&
         (state?.projects[0]?.repos?.length && withoutGit(state) === null ? (
-          <p className="source-said error" role="alert">
+          <p className="source-error" role="alert">
             {UNREADABLE}.
           </p>
         ) : (
@@ -196,21 +191,11 @@ function SourceSide({
             onRun={(action) => void onRun(repo, action)}
             onAddRemote={(url) => void onRun(repo, "remote", url)}
           />
-          {busy !== null && (
-            <p className="source-said" role="status">
-              {DOING[busy]}
+          {error !== null && (
+            <p className="source-error" role="alert">
+              {error}
             </p>
           )}
-          {said !== null &&
-            (said.failed ? (
-              <p className="source-said error" role="alert">
-                {said.text}
-              </p>
-            ) : (
-              <p className="source-said" role="status">
-                {said.text}
-              </p>
-            ))}
           <Changes changes={read.source.changes} />
           <Commits
             title="To push"
@@ -267,7 +252,7 @@ function Branch({
         title={reason}
         onClick={() => onRun(action)}
       >
-        {label}
+        {busy === action ? DOING[action] : label}
       </Button>
     );
   };
@@ -295,13 +280,13 @@ function Branch({
         {button("pull", "Pull")}
         {button("push", source.upstream === null && !detached && !noRemote ? "Publish" : "Push")}
       </div>
-      {noRemote && <AddRemote busy={busy !== null} onAdd={onAddRemote} />}
+      {noRemote && <AddRemote busy={busy} onAdd={onAddRemote} />}
     </div>
   );
 }
 
 /** A remote URL for a folder that has none: it becomes origin, and Push publishes to it. */
-function AddRemote({ busy, onAdd }: { busy: boolean; onAdd(url: string): void }) {
+function AddRemote({ busy, onAdd }: { busy: Doing | null; onAdd(url: string): void }) {
   const [url, setUrl] = useState("");
   return (
     <form
@@ -311,7 +296,7 @@ function AddRemote({ busy, onAdd }: { busy: boolean; onAdd(url: string): void })
         onAdd(url);
       }}
     >
-      <Field label="Remote URL" hint="It becomes origin, and Push publishes your branch to it.">
+      <Field label="Remote URL">
         <input
           type="text"
           value={url}
@@ -321,8 +306,8 @@ function AddRemote({ busy, onAdd }: { busy: boolean; onAdd(url: string): void })
           onChange={(event) => setUrl(event.target.value)}
         />
       </Field>
-      <Button type="submit" disabled={busy || url.trim() === ""}>
-        Add remote
+      <Button type="submit" disabled={busy !== null || url.trim() === ""}>
+        {busy === "remote" ? DOING.remote : "Add remote"}
       </Button>
     </form>
   );
@@ -527,7 +512,7 @@ function PullList({
       {pulls === null ? (
         <p className="placeholder">Reading the pull requests…</p>
       ) : !pulls.ok ? (
-        <ForgeProblem className="notice" message={pulls.error} onSignedIn={onRead} />
+        <ForgeProblem className="placeholder" message={pulls.error} onSignedIn={onRead} />
       ) : list.length === 0 ? (
         <p className="placeholder">No open pull requests.</p>
       ) : (
@@ -606,7 +591,11 @@ function PullRow({
           <Button disabled={opening} onClick={() => void openAsChat()}>
             {opening ? "Opening…" : "Open as chat"}
           </Button>
-          {error !== null && <p className="notice">{error}</p>}
+          {error !== null && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
         </>
       ) : (
         <button type="button" className="row" onClick={() => onOpen(lead, "pr")}>

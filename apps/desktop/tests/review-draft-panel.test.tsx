@@ -133,9 +133,10 @@ describe("The draft review", () => {
       comments: [DRAFT.comments[0]],
       commitSha: HEAD,
     });
-    expect((await screen.findByRole("status")).textContent).toBe(
-      "Posted the review to #8 on github.com: https://github.com/my-org/my-app/pull/8#pullrequestreview-4002",
-    );
+    expect(await screen.findByText("Posted")).toBeTruthy();
+    expect(
+      screen.getByText("https://github.com/my-org/my-app/pull/8#pullrequestreview-4002"),
+    ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Submit review" })).toBeNull();
   });
 
@@ -156,11 +157,12 @@ describe("The draft review", () => {
     await userEvent.type(review, " Edited.");
     await userEvent.click(screen.getByRole("button", { name: "Submit review" }));
     await userEvent.click(screen.getByRole("button", { name: "Post review" }));
-    await screen.findByRole("status");
+    await screen.findByText("Posted");
     first.unmount();
 
     render(<PullPanel />);
-    expect((await screen.findByRole("status")).textContent).toBe(`Posted the review to #8 on github.com: ${url}`);
+    expect(await screen.findByText("Posted")).toBeTruthy();
+    expect(screen.getByText(url)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Submit review" })).toBeNull();
     const shown = screen.getByLabelText("Review") as HTMLTextAreaElement;
     expect(shown.value).toBe(`${DRAFT.body} Edited.`);

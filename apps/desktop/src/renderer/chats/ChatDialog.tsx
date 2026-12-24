@@ -80,7 +80,7 @@ export function ChatDialog({
               <input ref={input} value={value} onChange={(event) => setValue(event.target.value)} />
             </Field>
           ) : (
-            <Field label="Until" hint="It comes back on this day, or when you send it a message.">
+            <Field label="Until">
               <input
                 ref={input}
                 type="date"

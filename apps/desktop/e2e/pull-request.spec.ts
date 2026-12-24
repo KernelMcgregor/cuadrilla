@@ -100,7 +100,7 @@ test("shows a task's pull request and sends its review threads to its agents", a
     const before = prompts().length;
     const files = panel.getByRole("region", { name: "Files" });
     await files.getByRole("button", { name: "Send to agent" }).first().click();
-    await expect(panel.getByRole("status")).toHaveText(/^Sent a thread to theme/);
+    await expect(files.getByRole("button", { name: "Send again" }).first()).toBeVisible();
     await expect.poll(() => prompts().slice(before).join("\n"), { timeout: 60_000 }).toContain(
       "## Thread 1: `src/theme.ts:2`",
     );
@@ -113,7 +113,7 @@ test("shows a task's pull request and sends its review threads to its agents", a
     const bar = panel.getByRole("region", { name: "Send to the lead" });
     await bar.getByRole("checkbox").check();
     await bar.getByRole("button", { name: "Send all unresolved (2)" }).click();
-    await expect(panel.getByRole("status")).toHaveText("Sent 2 threads to lead.");
+    await expect(bar.getByRole("button", { name: "Send all again (2)" })).toBeVisible();
     await expect.poll(() => prompts().slice(after).join("\n"), { timeout: 60_000 }).toContain(
       "2 review threads on pull request #7",
     );

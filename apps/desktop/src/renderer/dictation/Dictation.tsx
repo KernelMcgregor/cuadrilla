@@ -318,15 +318,11 @@ function Settings({ onReady, onCancel }: { onReady(): void; onCancel(): void }) 
       </span>
       {engine === "deepgram" ? (
         <>
-          <span>
-            Dictation sends what you say to Deepgram.{" "}
-            {setup?.hasKey
-              ? "A key is kept; paste another to replace it."
-              : "Paste a Deepgram API key: it is kept in the system keychain."}
-          </span>
+          <span>Dictation sends what you say to Deepgram.</span>
           <input
             type="password"
             aria-label="Deepgram API key"
+            placeholder={setup?.hasKey ? "Saved key" : "Paste an API key"}
             autoComplete="off"
             autoFocus
             value={key}
@@ -341,10 +337,6 @@ function Settings({ onReady, onCancel }: { onReady(): void; onCancel(): void }) 
         </>
       ) : (
         <>
-          <span>
-            whisper.cpp turns what you say into text on this machine: nothing leaves it, and no
-            key is needed.
-          </span>
           {local !== undefined && local.server === null && (
             <span>
               Install whisper.cpp so that <code>whisper-server</code> is on the PATH, with{" "}

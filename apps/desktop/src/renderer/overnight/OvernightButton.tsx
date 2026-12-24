@@ -8,7 +8,7 @@ import { Icon } from "../design/Icon";
 import type { LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { label } from "./overnight";
-import { EXPLAIN, OvernightControl } from "./OvernightControl";
+import { OvernightControl } from "./OvernightControl";
 
 export function OvernightButton({ state }: { state: LiveState | null }) {
   const { running } = useLiveState();
@@ -58,7 +58,6 @@ export function OvernightButton({ state }: { state: LiveState | null }) {
           ref={popover}
           tabIndex={-1}
         >
-          <p>Until a time you choose, agents act without asking you. {EXPLAIN}</p>
           <OvernightControl state={state} running={running} />
         </div>
       )}

@@ -132,14 +132,13 @@
   padding: var(--space-2);
 }
 
-/* Field: a label over its input, then a hint or what is wrong. */
+/* Field: a label over its input, then what is wrong. */
 .ui-field {
   display: grid;
   gap: var(--space-2);
   color: var(--text-muted);
 }
 
-.ui-field-hint,
 .ui-field-error {
   margin: 0;
   font-size: var(--text-sm);

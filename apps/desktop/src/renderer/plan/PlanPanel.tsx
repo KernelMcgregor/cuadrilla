@@ -6,6 +6,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { Badge } from "../design/Badge";
 import { Button, IconButton } from "../design/Button";
 import { Segmented } from "../design/Segmented";
 import { useOpenChat } from "../chats/open";
@@ -163,15 +164,10 @@ function Review({ id }: { id: number }) {
             }}
           />
         )}
+        {current && !live && <Badge>Closed</Badge>}
       </header>
-      {!current && <p className="note">An earlier version, read only.</p>}
-      {current && !view.editable && sent === null && (
-        <p className="note">This review is closed.</p>
-      )}
-      {sent !== null && <p className="sent">Sent: {sent}.</p>}
       {newer !== undefined && (
         <p className="note">
-          A newer plan waits for your review.{" "}
           <button type="button" onClick={() => selectPlan(newer.id, newer.agent_id)}>
             Open the newer plan
           </button>

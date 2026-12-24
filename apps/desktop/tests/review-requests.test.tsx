@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -103,8 +103,8 @@ describe("Review requests", () => {
     const [, eight] = within(list).getAllByRole("listitem");
     await userEvent.click(within(eight).getByRole("button", { name: "Review with agents" }));
     expect(start).toHaveBeenCalledWith("my-app", 8);
-    expect(await screen.findByText("Started review-8-9f3c on #8.")).toBeTruthy();
-    expect(selected).toEqual(["review-8-9f3c"]);
+    await waitFor(() => expect(selected).toEqual(["review-8-9f3c"]));
+    expect(screen.queryByText(/^Started/)).toBeNull();
   });
 
   it("says why a review couldn't start", async () => {

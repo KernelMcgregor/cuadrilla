@@ -22,7 +22,7 @@ export function AppearanceSettings() {
           onChange={(theme) => changeAppearance({ theme })}
         />
       </Setting>
-      <Setting title="Accent colour" about="Buttons, selection and focus. Adjusted so it reads.">
+      <Setting title="Accent colour" about="Buttons, selection, progress and focus rings">
         <AccentPicker value={accent} onChange={(accent) => changeAppearance({ accent })} />
       </Setting>
       <Setting title="Density" about="Spacing in lists and chats">

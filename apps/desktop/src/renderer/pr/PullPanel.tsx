@@ -44,7 +44,6 @@ import { useSelectedAgent } from "../session/selection";
 import type { AgentView, LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import {
-  countOf,
   members,
   type Outsiders,
   outsidersIn,
@@ -117,7 +116,7 @@ function TaskPull({ agentId, state }: { agentId: string; state: LiveState | null
   const [result, setResult] = useState<PullViewResult | null>(null);
   const [reading, setReading] = useState(false);
   // Kept here: once cleaned up, the task leaves the live state and the pull request with it.
-  const [cleaned, setCleaned] = useState<string | null>(null);
+  const [cleaned, setCleaned] = useState(false);
   const latest = useRef(0);
 
   const project = state?.projects.find((p) => p.agents.some((a) => a.id === agentId));
@@ -182,10 +181,8 @@ function TaskPull({ agentId, state }: { agentId: string; state: LiveState | null
           Refresh
         </button>
       </div>
-      {cleaned !== null ? (
-        <p className="sent" role="status">
-          {cleaned}
-        </p>
+      {cleaned ? (
+        <p className="placeholder">This chat is in the Archive.</p>
       ) : result === null ? (
         <p className="placeholder">Reading the pull request…</p>
       ) : !result.ok ? (
@@ -200,7 +197,7 @@ function TaskPull({ agentId, state }: { agentId: string; state: LiveState | null
           view={result.view}
           task={task}
           onPosted={() => void read(true)}
-          onCleaned={setCleaned}
+          onCleaned={() => setCleaned(true)}
         />
       )}
     </div>
@@ -218,8 +215,11 @@ function allThreads(view: PullView): ReviewThread[] {
 
 /** What a thread offers. */
 interface ThreadActions {
-  /** Sends it to its file's owner or the lead; null when the panel has no lead. */
-  send: ((thread: ReviewThread) => void) | null;
+  /** Sends it to its file's owner or the lead: why it failed, or null. No function when the
+   *  panel has no lead. */
+  send: ((thread: ReviewThread) => Promise<string | null>) | null;
+  /** Whether it was sent as it reads now. */
+  sent(thread: ReviewThread): boolean;
   sending: boolean;
   /** Why it failed, or null once posted. */
   reply(threadId: string, body: string): Promise<string | null>;
@@ -264,12 +264,15 @@ function Pull({
   task: { lead: AgentView; team: AgentView[] } | null;
   /** The host has something new from here: read it again. */
   onPosted(): void;
-  onCleaned(text: string): void;
+  onCleaned(): void;
 }) {
   const { pull } = view;
   const shown = pull.draft && pull.state === "open" ? "draft" : pull.state;
   const [resolve, setResolve] = useState(false);
-  const [sent, setSent] = useState<{ text: string; error: boolean } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // The threads sent from here, as they read then: a new comment makes one unsent again.
+  const [sent, setSent] = useState<ReadonlySet<string>>(new Set());
+  const wasSent = (thread: ReviewThread) => sent.has(printOf([thread]));
   const [sending, setSending] = useState(false);
   // A plain comment is never done with, so it is only sent on its own.
   const unresolved = allThreads(view).filter((thread) => !thread.resolved && !thread.plain);
@@ -279,10 +282,9 @@ function Pull({
   const asking = people !== null && asked === printOf(unresolved);
 
   const send = useCallback(
-    async (threads: ReviewThread[], to: AgentView) => {
-      if (task === null || threads.length === 0) return;
+    async (threads: ReviewThread[], to: AgentView): Promise<string | null> => {
+      if (task === null || threads.length === 0) return null;
       setSending(true);
-      setSent(null);
       setAsked(null);
       try {
         const path = `/api/agents/${encodeURIComponent(to.id)}/messages`;
@@ -292,15 +294,20 @@ function Pull({
           ...(to.id !== task.lead.id && { lead: task.lead }),
         });
         await window.openfleet.agentd.call("POST", path, { message: body });
-        setSent({ text: `Sent ${countOf(threads, "thread")} to ${to.name}.`, error: false });
+        setSent((last) => new Set([...last, ...threads.map((thread) => printOf([thread]))]));
+        return null;
       } catch (failure) {
-        setSent({ text: message(failure), error: true });
+        return message(failure);
       } finally {
         setSending(false);
       }
     },
     [task, view, resolve],
   );
+  const sendToLead = async (threads: ReviewThread[], lead: AgentView) => {
+    setError(null);
+    setError(await send(threads, lead));
+  };
   const post = async (run: () => Promise<PostResult>): Promise<string | null> => {
     try {
       const result = await run();
@@ -315,7 +322,8 @@ function Pull({
     send:
       task === null
         ? null
-        : (thread) => void send([thread], recipientOf(thread, task.lead, task.team)),
+        : (thread) => send([thread], recipientOf(thread, task.lead, task.team)),
+    sent: wasSent,
     sending,
     reply: (threadId, body) =>
       post(() => window.openfleet.git.reply(agentId, threadId, body)),
@@ -351,10 +359,13 @@ function Pull({
             type="button"
             disabled={sending || unresolved.length === 0}
             onClick={() =>
-              people === null ? void send(unresolved, task.lead) : setAsked(printOf(unresolved))
+              people === null ? void sendToLead(unresolved, task.lead) : setAsked(printOf(unresolved))
             }
           >
-            Send all unresolved ({unresolved.length})
+            {unresolved.length > 0 && unresolved.every(wasSent)
+              ? "Send all again"
+              : "Send all unresolved"}{" "}
+            ({unresolved.length})
           </button>
           <label>
             <input
@@ -369,7 +380,7 @@ function Pull({
               <button
                 type="button"
                 disabled={sending}
-                onClick={() => void send(unresolved, task.lead)}
+                onClick={() => void sendToLead(unresolved, task.lead)}
               >
                 Send all {unresolved.length}
               </button>{" "}
@@ -377,7 +388,7 @@ function Pull({
                 <button
                   type="button"
                   disabled={sending}
-                  onClick={() => void send(inside, task.lead)}
+                  onClick={() => void sendToLead(inside, task.lead)}
                 >
                   Send only the {inside.length} by collaborators and bots
                 </button>
@@ -387,9 +398,9 @@ function Pull({
               </button>
             </AskFirst>
           )}
-          {sent && (
-            <p className={sent.error ? "error" : "sent"} role="status">
-              {sent.text}
+          {error !== null && (
+            <p className="error" role="alert">
+              {error}
             </p>
           )}
         </section>
@@ -454,7 +465,7 @@ function CleanUp({
 }: {
   lead: AgentView;
   headSha: string;
-  onCleaned(text: string): void;
+  onCleaned(): void;
 }) {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -465,13 +476,8 @@ function CleanUp({
     setError(null);
     try {
       const path = `/api/agents/${encodeURIComponent(lead.id)}/cleanup`;
-      const done = (await window.openfleet.agentd.call("POST", path, {
-        merged_head: headSha,
-      })) as { removed?: string[] };
-      const removed = done.removed ?? [];
-      const agents = removed.length === 1 ? "1 agent" : `${removed.length} agents`;
-      const what = `${removed.length === 0 ? "" : `${agents} and `}the task's worktrees and branches`;
-      onCleaned(`Cleaned up: removed ${what}. The chat is in the Archive.`);
+      await window.openfleet.agentd.call("POST", path, { merged_head: headSha });
+      onCleaned();
     } catch (failure) {
       setError(message(failure));
     } finally {
@@ -481,7 +487,6 @@ function CleanUp({
 
   return (
     <section className="pr-cleanup" aria-label="Clean up">
-      <p>Merged: the task's worktree and branch are no longer needed.</p>
       {!asking ? (
         <button type="button" onClick={() => setAsking(true)} disabled={busy}>
           Clean up the task
@@ -499,7 +504,7 @@ function CleanUp({
         </p>
       )}
       {error && (
-        <p className="error" role="status">
+        <p className="error" role="alert">
           {error}
         </p>
       )}
@@ -582,6 +587,9 @@ function FileDiff({ file }: { file: PullFile }) {
   );
 }
 
+const suggestionKey = (comment: ReviewThread["comments"][number], block: number) =>
+  JSON.stringify([comment.id, block, comment.body]);
+
 function Thread({ thread, showPath = false }: { thread: ReviewThread; showPath?: boolean }) {
   const position = thread.position;
   const line = position?.newLine ?? position?.oldLine;
@@ -591,7 +599,8 @@ function Thread({ thread, showPath = false }: { thread: ReviewThread; showPath?:
   const [draft, setDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [applied, setApplied] = useState<string | null>(null);
+  // The suggestions applied from here, by `suggestionKey`: an edited comment is a new one.
+  const [applied, setApplied] = useState<ReadonlySet<string>>(new Set());
   const asking = people !== null && asked === printOf([thread]);
   // Only a current thread on lines of the head has lines to replace.
   const applicable =
@@ -601,13 +610,13 @@ function Thread({ thread, showPath = false }: { thread: ReviewThread; showPath?:
     setBusy(true);
     const failed = await run();
     setError(failed);
-    setApplied(null);
     setBusy(false);
     return failed === null;
   };
   const sendIt = () => {
     setAsked(null);
-    actions?.send?.(thread);
+    const send = actions?.send;
+    if (send) void post(() => send(thread));
   };
 
   return (
@@ -651,16 +660,17 @@ function Thread({ thread, showPath = false }: { thread: ReviewThread; showPath?:
                     {applicable && actions && (
                       <button
                         type="button"
-                        disabled={busy}
+                        disabled={busy || applied.has(suggestionKey(comment, block))}
                         onClick={() =>
                           void post(() => actions.apply(thread.id, comment.id, block)).then(
                             (done) => {
-                              if (done) setApplied("Applied to the worktree, not committed.");
+                              if (!done) return;
+                              setApplied((last) => new Set([...last, suggestionKey(comment, block)]));
                             },
                           )
                         }
                       >
-                        Apply suggestion
+                        {applied.has(suggestionKey(comment, block)) ? "Applied" : "Apply suggestion"}
                       </button>
                     )}
                   </figcaption>
@@ -679,7 +689,7 @@ function Thread({ thread, showPath = false }: { thread: ReviewThread; showPath?:
               disabled={actions.sending}
               onClick={() => (people === null ? sendIt() : setAsked(printOf([thread])))}
             >
-              Send to agent
+              {actions.sent(thread) ? "Send again" : "Send to agent"}
             </button>
           )}
           <button
@@ -738,11 +748,6 @@ function Thread({ thread, showPath = false }: { thread: ReviewThread; showPath?:
       {error !== null && (
         <p className="error" role="alert">
           {error}
-        </p>
-      )}
-      {applied !== null && (
-        <p className="sent" role="status">
-          {applied}
         </p>
       )}
     </article>

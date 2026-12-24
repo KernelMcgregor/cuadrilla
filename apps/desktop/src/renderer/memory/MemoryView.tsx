@@ -457,7 +457,7 @@ function EditForm({
       <Field label="Body">
         <textarea {...field("body")} rows={4} required />
       </Field>
-      <Field label="Paths" hint="The files it is about, as a glob">
+      <Field label="Paths">
         <input {...field("paths")} placeholder="apps/web/**" />
       </Field>
       <Field label="Expires">
