@@ -327,7 +327,8 @@ SCREENS.push(
     scene: "two-repos",
     uses: ["source", "graph"],
     show: (page) => view(page, "Source control"),
-    missing: "The branch's own look, the staging list and the side-by-side diff come with #586; the shot shows the graph.",
+    missing:
+      "The branch's own look, the staging list and the side-by-side diff, with the file's name and Split beside the switcher, come with #586; the shot shows the graph.",
   },
   {
     name: "30-chat-two-repos",
