@@ -112,6 +112,7 @@ function fakeForge(overrides: Partial<Forge> = {}): Forge {
     getPullRequest: unused,
     getPullRequestDiff: unused,
     createPullRequest: unused,
+    mergePullRequest: unused,
     requestReview: unused,
     submitReview: unused,
     replyToThread: unused,

@@ -673,6 +673,18 @@ async function main(): Promise<void> {
       return pullView.resolve(repo.path, repo.branch, threadId);
     },
   );
+  // Merging it, as the user, who confirmed it: no agent reaches this.
+  ipcMain.handle(
+    "git:merge",
+    async (_event, agentId: unknown, headSha: unknown): Promise<PostResult> => {
+      const repo = taskRepo(agentId);
+      if (repo === null) return NO_TASK;
+      if (!isText(headSha)) return { ok: false, error: "git:merge needs the head it merges" };
+      const result = await pullView.merge(repo.path, repo.branch, headSha);
+      pulls.forget(repo.path);
+      return result;
+    },
+  );
   // A reviewer's suggested change, written into the task's worktree as the live state gives it.
   ipcMain.handle(
     "git:applySuggestion",
