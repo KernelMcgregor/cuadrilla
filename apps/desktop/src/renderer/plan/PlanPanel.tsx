@@ -64,12 +64,14 @@ function Review({ id, chat }: { id: number; chat: OpenChat }) {
   const [error, setError] = useState<string | null>(null);
   const [shown, setShown] = useState<number | null>(null);
   const [comments, setComments] = useState<Map<number, string>>(new Map());
-  // Those being written: the rest are in your answer.
+  // Those being written.
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<string | null>(null);
   const [dictating, setDictating] = useState(false);
   const [sending, setSending] = useState(false);
+  // Approving drops what you wrote: asked first.
+  const [dropping, setDropping] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
   const latest = useRef(0);
   const list = useRef<HTMLOListElement>(null);
@@ -119,7 +121,7 @@ function Review({ id, chat }: { id: number; chat: OpenChat }) {
   const current = version === null;
   const edited = draft !== null && draft !== view.text;
   const live = view.editable && sent === null;
-  const added = [...comments].some(([at, comment]) => comment.trim() !== "" && !open.has(at));
+  const written = [...comments.values()].filter((comment) => comment.trim() !== "").length;
   const title = titleOf(version ? version.heading : view.heading, version ? version.n : view.n);
   // The plan's own title is the tab's.
   const body = blocks[0]?.level === 1 && blocks[0].content === title ? blocks.slice(1) : blocks;
@@ -136,6 +138,7 @@ function Review({ id, chat }: { id: number; chat: OpenChat }) {
 
   async function answer(given: string, save: string | null = null) {
     if (view !== null) answeringPlan(id, view.agent_id);
+    setDropping(false);
     setSending(true);
     setError(null);
     try {
@@ -173,9 +176,12 @@ function Review({ id, chat }: { id: number; chat: OpenChat }) {
     write(at, true);
   }
 
+  const approve = () => void (edited ? answer(APPROVE_EDITED, draft) : answer(APPROVE));
+
   /** Sends every comment, added or not; with none, opens one to write. */
   function askForChanges() {
-    if ([...comments.values()].some((each) => each.trim() !== "")) {
+    setDropping(false);
+    if (written > 0) {
       return void answer(keepPlanningAnswer(lines, comments));
     }
     setEditing(false);
@@ -208,20 +214,34 @@ function Review({ id, chat }: { id: number; chat: OpenChat }) {
             onClick={askForChanges}
             disabled={sending || edited || dictating}
             title={edited ? "Undo your edits first" : undefined}
+            aria-description={edited ? "Undo your edits first" : undefined}
           >
             Ask for changes
           </Button>
           <Button
             variant="primary"
-            onClick={() => void (edited ? answer(APPROVE_EDITED, draft) : answer(APPROVE))}
-            disabled={sending || added}
-            title={added ? "Your comments go with Ask for changes" : undefined}
+            onClick={() => (written > 0 ? setDropping(true) : approve())}
+            disabled={sending || dictating}
           >
             {edited ? "Approve with my edits" : "Approve plan"}
           </Button>
         </HeaderActions>
       )}
-      {newer !== undefined ? (
+      {dropping && live && current && written > 0 ? (
+        <div className="plan-banner" role="alert">
+          <Icon name="inbox" size="sm" />
+          <p>
+            <strong>
+              Approve without your {written === 1 ? "comment" : `${written} comments`}?
+            </strong>{" "}
+            {who} won't get {written === 1 ? "it" : "them"}.
+          </p>
+          <Button onClick={() => setDropping(false)}>Cancel</Button>
+          <Button variant="primary" disabled={sending} onClick={approve}>
+            Approve anyway
+          </Button>
+        </div>
+      ) : newer !== undefined ? (
         <div className="plan-banner">
           <Icon name="inbox" size="sm" />
           <p>
@@ -263,11 +283,11 @@ function Review({ id, chat }: { id: number; chat: OpenChat }) {
       ) : (
         <ol className="plan-lines" aria-label="Plan lines" ref={list}>
           {body.map((block) => {
-            const written = comments.get(block.at);
+            const text = comments.get(block.at);
             return (
-              <li key={block.at} data-kind={block.kind} data-commented={written !== undefined}>
+              <li key={block.at} data-kind={block.kind} data-commented={text !== undefined}>
                 <Block block={block} />
-                {current && live && commentable(block) && written === undefined && (
+                {current && live && commentable(block) && text === undefined && (
                   <IconButton
                     icon="add"
                     className="comment-button"
@@ -275,17 +295,17 @@ function Review({ id, chat }: { id: number; chat: OpenChat }) {
                     onClick={() => comment(block.at)}
                   />
                 )}
-                {current && written !== undefined && (
+                {current && text !== undefined && (
                   <Comment
                     block={block}
-                    text={written}
+                    text={text}
                     writing={live && open.has(block.at)}
                     live={live}
                     dictating={dictating}
                     onChange={(value) => setComment(block.at, value)}
                     onDictating={setDictating}
                     onWrite={(writing) => {
-                      if (!writing && written.trim() === "") dropComment(block.at);
+                      if (!writing && text.trim() === "") dropComment(block.at);
                       write(block.at, writing);
                     }}
                     onDelete={() => {
@@ -332,7 +352,7 @@ function Comment({
       <p className="plan-comment-head">
         You · {placeOf(block)}
         {live && (
-          <IconButton icon="close" label="Delete the comment" disabled={dictating} onClick={onDelete} />
+          <IconButton icon="close" label={`Delete the comment on ${placeOf(block)}`} disabled={dictating} onClick={onDelete} />
         )}
       </p>
       {writing ? (
@@ -357,7 +377,9 @@ function Comment({
           <p className="body">{text}</p>
           {live && (
             <div className="plan-comment-actions">
-              <Button onClick={() => onWrite(true)}>Change</Button>
+              <Button aria-label={`Change the comment on ${placeOf(block)}`} onClick={() => onWrite(true)}>
+                Change
+              </Button>
             </div>
           )}
         </>

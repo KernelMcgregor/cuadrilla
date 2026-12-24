@@ -1558,6 +1558,11 @@ body {
   color: var(--waiting);
 }
 
+.plan-banner .ui-button {
+  height: 26px;
+  font-size: var(--text-sm);
+}
+
 .plan-banner p {
   flex: 1;
   margin: 0;
