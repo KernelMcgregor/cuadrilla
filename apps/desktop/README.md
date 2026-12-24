@@ -809,7 +809,7 @@ issue changed last comes first, and the list is read again whenever a tracker ch
   with how many it has. Assigned to me is the open issues whose assignees include you as each
   source knows you: your `gh` login on GitHub, the Linear API key's user on Linear. A local
   issue's assignees are only names in its file, so none is yours. Closed has the closed issues the
-  app reads: on GitHub, the last 100 to change.
+  app reads: on GitHub, those among the last 100 closed issues and pull requests to change.
 
 The list shows the detail of its first issue until you pick another: its source, key and age, its
 title and description, as text, and its labels, status, milestone and assignees.
