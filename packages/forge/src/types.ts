@@ -176,4 +176,6 @@ export interface Check {
   url?: string;
   startedAt?: string;
   completedAt?: string;
+  /** What the check says of itself in a line: host text. */
+  summary?: string;
 }
