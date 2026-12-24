@@ -287,11 +287,13 @@ describe("PlanPanel", () => {
       screen.getByRole("textbox", { name: /Sessions stay as they are/ }),
       "Name the cookie change.",
     );
-    // Still being written, it holds nothing up.
-    expect(screen.getByRole("button", { name: "Approve plan" })).toHaveProperty("disabled", false);
+    // Approving would drop it: asked first, also while it is being written.
+    await user.click(screen.getByRole("button", { name: "Approve plan" }));
+    expect(screen.getByRole("alert").textContent).toContain("Approve without your comment?");
+    expect(posts()).toEqual([]);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
     await user.click(screen.getByRole("button", { name: "Add to my answer" }));
     expect(row("Sessions stay as they are.").textContent).toContain("Name the cookie change.");
-    expect(screen.getByRole("button", { name: "Approve plan" })).toHaveProperty("disabled", true);
     await user.click(keep);
 
     expect(posts()).toEqual([
@@ -302,6 +304,16 @@ describe("PlanPanel", () => {
     ]);
     expect(await screen.findByText("Closed")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Ask for changes" })).toBeNull();
+  });
+
+  it("approves without your comments once you say so", async () => {
+    const user = userEvent.setup();
+    await open();
+    await user.click(within(row("Sessions stay as they are.")).getByRole("button"));
+    await user.keyboard("Why?");
+    await user.click(screen.getByRole("button", { name: "Approve plan" }));
+    await user.click(screen.getByRole("button", { name: "Approve anyway" }));
+    expect(posts()).toEqual([["/api/decisions/4/answer", { answer: "Approve" }]]);
   });
 
   it("opens a comment to write when you ask for changes without one", async () => {

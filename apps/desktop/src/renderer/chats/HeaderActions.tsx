@@ -9,7 +9,7 @@ import { createPortal } from "react-dom";
 export const HEADER_ACTIONS = "chat-actions";
 
 export function HeaderActions({ children }: { children: ReactNode }) {
-  const [place, setPlace] = useState<HTMLElement | null>(null);
+  const [place, setPlace] = useState(() => document.getElementById(HEADER_ACTIONS));
   // Looked for after each render: the header comes and goes with the chat's row.
   useLayoutEffect(() => setPlace(document.getElementById(HEADER_ACTIONS)));
   return place === null || !place.isConnected ? (

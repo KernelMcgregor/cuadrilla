@@ -1061,7 +1061,8 @@ who does it and how long it takes in columns of their own.
 - **Edit the plan**, in the menu beside the title, changes the Markdown itself. **Approve with my
   edits** saves your text to the plan file, then answers, so the agent gets your changes as a
   diff. **Undo my edits** goes back to the plan as it was.
-- **Approve plan** answers with the plan as it is. It waits while a comment is in your answer.
+- **Approve plan** answers with the plan as it is. With comments
+  written, which it would drop, it asks first.
 - **Plan 1**, **Plan 2** and so on, in the same menu, show the agent's versions. An earlier one is
   read only.
 
