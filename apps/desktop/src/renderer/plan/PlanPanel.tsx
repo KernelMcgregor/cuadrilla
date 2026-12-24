@@ -12,12 +12,12 @@ import {
   useMemo,
   useRef,
   useState,
-  type ReactNode,
 } from "react";
 
 import { Badge } from "../design/Badge";
 import { Button, IconButton } from "../design/Button";
 import { Icon } from "../design/Icon";
+import { InlineText } from "../design/InlineText";
 import { Menu, type MenuItem } from "../design/Menu";
 import { HeaderActions } from "../chats/HeaderActions";
 import { useOpenChat, type OpenChat } from "../chats/open";
@@ -402,13 +402,13 @@ function Block({ block }: { block: PlanBlock }) {
     return (
       <div className="plan-step">
         <span className="plan-step-number">{step.number}</span>
-        <span className="plan-step-text">{inline(step.text)}</span>
+        <span className="plan-step-text"><InlineText text={step.text} /></span>
         {step.who !== null && <span className="plan-step-who">{step.who}</span>}
         {step.time !== null && <span className="plan-step-time">{step.time}</span>}
       </div>
     );
   }
-  const content = inline(block.content);
+  const content = <InlineText text={block.content} />;
   switch (block.kind) {
     case "heading":
       return (
@@ -431,17 +431,4 @@ function Block({ block }: { block: PlanBlock }) {
     default:
       return <span className="md-text">{content}</span>;
   }
-}
-
-/** `code` and **bold** within a line; everything else as text (React escapes it). */
-function inline(text: string): ReactNode[] {
-  return text.split(/(`[^`]+`|\*\*[^*]+\*\*)/).map((part, n) => {
-    if (part.startsWith("`") && part.endsWith("`") && part.length > 1) {
-      return <code key={n}>{part.slice(1, -1)}</code>;
-    }
-    if (part.startsWith("**") && part.endsWith("**") && part.length > 3) {
-      return <strong key={n}>{part.slice(2, -2)}</strong>;
-    }
-    return part;
-  });
 }

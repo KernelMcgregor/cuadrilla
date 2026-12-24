@@ -95,12 +95,12 @@ test("shows a task's pull request and sends its review threads to its agents", a
     await page.getByRole("tab", { name: "Pull request", exact: true }).click();
     const panel = page.getByRole("tabpanel", { name: "Pull request" });
     await expect(panel.getByText("feat: dark theme")).toBeVisible({ timeout: 30_000 });
-    await expect(panel.getByText("coderabbitai[bot]").first()).toBeVisible();
+    await expect(panel.getByText("coderabbitai", { exact: true }).first()).toBeVisible();
 
     const before = prompts().length;
-    const files = panel.getByRole("region", { name: "Files" });
-    await files.getByRole("button", { name: "Send to agent" }).first().click();
-    await expect(files.getByRole("button", { name: "Send again" }).first()).toBeVisible();
+    const thread = panel.getByRole("article", { name: "Review thread" }).first();
+    await thread.getByRole("button", { name: /^Send to theme/ }).click();
+    await expect(thread.getByRole("button", { name: "Send again" })).toBeVisible();
     await expect.poll(() => prompts().slice(before).join("\n"), { timeout: 60_000 }).toContain(
       "## Thread 1: `src/theme.ts:2`",
     );
@@ -110,10 +110,10 @@ test("shows a task's pull request and sends its review threads to its agents", a
     expect(one).toContain("Do not resolve the threads: the user resolves them.");
 
     const after = prompts().length;
-    const bar = panel.getByRole("region", { name: "Send to the lead" });
-    await bar.getByRole("checkbox").check();
-    await bar.getByRole("button", { name: "Send all unresolved (2)" }).click();
-    await expect(bar.getByRole("button", { name: "Send all again (2)" })).toBeVisible();
+    await panel.getByRole("checkbox", { name: "Agents may resolve" }).check();
+    await panel.getByRole("button", { name: "Ask for changes" }).click();
+    await panel.getByRole("button", { name: "Send with 2 unresolved" }).click();
+    await expect(panel.getByRole("button", { name: "Ask for changes" })).toBeVisible();
     await expect.poll(() => prompts().slice(after).join("\n"), { timeout: 60_000 }).toContain(
       "2 review threads on pull request #7",
     );

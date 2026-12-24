@@ -259,6 +259,13 @@ def number_roll(seed: Seed, tree: Path, *, later: bool) -> None:
         ]
         + ([("review", "done", 1)] if later else []),
         running=not later,
+        verdict=(
+            "review",
+            "no_blockers",
+            'the rule "shared animation timing needs a person" matched `motion.ts`.',
+        )
+        if later
+        else None,
     )
 
 

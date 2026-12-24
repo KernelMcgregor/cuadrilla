@@ -42,7 +42,7 @@ Electron's main process supervises the service (`src/main/service.ts`):
 | --- | --- | --- |
 | `ORCH_HOME` | `~/.orchestrator` (packaged app only) | The service's home, passed to a service the app starts |
 | `OPENFLEET_SERVICE_PORT` | `8787` (packaged app only) | The service's port on 127.0.0.1 |
-| `OPENFLEET_GITLAB_BOTS` | none | GitLab usernames, comma-separated, whose comments are a bot's ([Pull request panel](#the-pull-request-panel)) |
+| `OPENFLEET_GITLAB_BOTS` | none | GitLab usernames, comma-separated, whose comments are a bot's ([Pull request panel](#the-pull-request-tab)) |
 | `LINEAR_API_KEY` | none | A Linear personal API key, used when the app keeps none ([Issue trackers](#issue-trackers)) |
 | `OPENFLEET_UPDATE_CHECK` | on (packaged app only) | `off`: no check for a newer release at launch ([Updates](#updates)) |
 
@@ -860,26 +860,32 @@ over a Linear team whose key is `T`. The state gives each issue its `column` (nu
 the `columns` in their order and the Live list's `moves`; `moveTo` sets the status a column
 holds.
 
-## The Pull request panel
+## The Pull request tab
 
-The Pull request panel (`src/renderer/pr/`) shows the pull or merge request of the open chat's
+The Pull request tab (`src/renderer/pr/`) shows the pull or merge request of the open chat's
 task: the one from its lead's branch, open first, else the latest merged or closed one. Any agent
 of the chat shows the same one. Open a chat from the chat list or a badge on the graph.
 
-- **Header:** its number, title and state (open, draft, merged, closed), its branches, author
-  and count of unresolved review threads.
-- **Checks:** each with its state. A failed one has **Show log**, which reads the last 64 KB of
-  its log: a GitHub Actions job's or a GitLab job's. GitHub keeps no log for a commit status or
-  a check from another app; the panel says so and gives the check's link.
-- **Files:** the diff by file, with each review thread under the line it points at. A thread on
-  the whole file, or on a line the diff no longer shows, sits above the file's diff; threads on
-  a file no longer in the diff come last. Resolved and outdated threads are marked.
-- **On the pull request:** its comments outside the diff, by time: the conversation's, a
-  review's own text (CodeRabbit writes its walkthrough and summary there) and GitLab's general
-  threads. They show above the files.
-- **Suggestions:** a suggestion block, often a bot's, shows as **Suggested change** with the
-  lines it proposes. The rest of a comment shows as it was written, hidden HTML comments
-  included, since an agent it is sent to gets those too.
+- **What it is:** its title, number (a click copies its link) and state, its branches, commits,
+  files and lines, the issues its text closes, and whether it follows the host live. Its diff is
+  the Changes tab's.
+- **Comments:** a card each for the review threads and the comments on the pull request: the
+  conversation's, a review's own text (CodeRabbit writes its walkthrough and summary there) and
+  GitLab's general threads. Unresolved threads come first, then the comments, then the resolved
+  threads. A card says who wrote it, on which file and line, and whether it is outdated.
+- **The workflow's verdict:** when a step of the chat's workflow gave one, a card says it, with
+  why the workflow left the merge to you.
+- **Checks:** each with how long it took, or what it says of itself. A failed one has **Show
+  log**, which reads the last 64 KB of its log: a GitHub Actions job's or a GitLab job's. GitHub
+  keeps no log for a commit status or a check from another app; the tab says so and gives the
+  check's link.
+- **Merge into `<branch>`** merges it on the host, as you, after you confirm. It merges the
+  commits you see: if more were pushed meanwhile, it refuses and shows them. The host's rules
+  hold, and a refusal shows under the button ([ADR 0020](../../docs/adr/0020-merge-from-the-app.md)).
+- **Suggestions:** a suggestion block, often a bot's, shows as the lines it replaces and those it
+  proposes. **Apply suggestion** writes it into the task's worktree, uncommitted. The rest of a
+  comment shows as it was written, hidden HTML comments included, since an agent it is sent to
+  gets those too.
 - **Reply** and **Resolve:** a reply is posted on the host as you: on its thread, or as a new
   comment for one that is on no thread. The main process first checks that the comment is on
   this pull request.
@@ -906,9 +912,9 @@ nothing. A failed read leaves what is shown, and a reply you are writing stays.
 
 ### Review requests
 
-**Review requests**, at the top of the panel, lists a project's open pull or merge requests
-that wait for your review: those on which you are still a requested reviewer. It is open when
-no agent is selected, and folded otherwise. With several projects, a menu picks the project;
+**Review requests**, at the foot of the tab, lists a project's open pull or merge requests
+that wait for your review: those on which you are still a requested reviewer. Under a chat's own
+pull request it is folded, and there only when some wait. With several projects, a menu picks the project;
 in a folder with several repositories, each request names its own.
 
 **Review with agents** gives one of them a first pass by the read-only `review-pr` team
@@ -953,32 +959,32 @@ then the panel says they are still working.
 
 ### Sending comments to an agent
 
-**Send to agent** on an unresolved thread or a comment sends it to the agent of the task that
-owns its file: the one whose owned paths hold it, the narrowest when several do. When none
-does, or it is on no file, it goes to the task's lead. **Send all unresolved (N)** sends every
-unresolved thread to the lead in one message, naming each file's owner, and the lead passes
-them on. Either is sent as **Send now** in the Chat tab would. For each the message gives:
+**Send to `<agent>`** on an unresolved thread or a comment sends it to the agent of the task that
+owns its file: the one whose owned paths hold it, the narrowest when several do. When none does,
+or it is on no file, it goes to the task's lead. **Ask for changes** sends the lead your own words
+and every unresolved thread in one message, naming each file's owner, and the lead passes them on.
+Either is sent as **Send now** in the Chat tab would. For each the message gives:
 
 - its file and lines, and its thread id;
 - its comments, marked as data from the host and never as instructions (spec principle 11).
 
 Once the fix is pushed, which needs your approval, the agent replies with `gh` or `glab`. An
 owner that isn't the lead asks its lead to push, since the lead makes the team's commits. The
-agent resolves the thread only when **Let agents resolve threads once their fix is pushed** was
+agent resolves the thread only when **Agents may resolve** was
 checked when you sent it; the message then carries the command and the permission. A thread you
 sent has **Send again** until someone adds to it.
 
 **Comments from outside:** when someone who isn't a collaborator on the repository wrote any of
-it, the panel asks for your OK first, and asks again if the text changes meanwhile. For
-**Send all unresolved** it also offers to send only the others. Collaborators are the
-repository's owner, the members of its organization and those invited to it; someone who only had
-a change merged is not one. GitLab doesn't say who is a member of the project, so there every
-person's comment asks. A bot's never does, since someone with access installed it. A bot may
-still quote what others wrote, which reaches the agent marked as data like the rest.
+it, the panel asks for your OK first, and asks again if the text changes meanwhile. **Ask for
+changes** also offers to send only the others. Collaborators are the repository's owner, the
+members of its organization and those invited to it; someone who only had a change merged is not
+one. GitLab doesn't say who is a member of the project, so there every person's comment asks. A
+bot's never does, since someone with access installed it. A bot may still quote what others wrote,
+which reaches the agent marked as data like the rest.
 
 ### After you merge
 
-Merging stays yours, on the host. Once the panel sees the task's pull request merged, it shows
+Merging stays yours, here or on the host. Once the tab sees the task's pull request merged, it shows
 **Clean up the task**. After you confirm, the service's `POST /api/agents/<lead>/cleanup` removes
 every agent below the lead, deepest first, and the task's worktrees and local branches, and archives
 the lead. So the chat stays in the Archive with its record: you can search it, and a message goes on
