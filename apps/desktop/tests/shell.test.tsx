@@ -615,6 +615,37 @@ describe("the tabs that apply", () => {
     );
   });
 
+  it("says over a chat what its agents work on without Git, and applies it once you agree", async () => {
+    const worker = agent("lead-0000", { role: "lead", branch: "", cwd: "/copies/lead-0000" });
+    current = live([worker]);
+    Object.assign((current as LiveState).projects[0], { base_branch: "", git: false });
+    window.openfleet.git.head = async () => null;
+    const file = { path: "a.py", status: "M", added: 1, removed: 0 };
+    const applied: unknown[] = [];
+    window.openfleet.agentd.call = vi.fn(async (_method, path, body) => {
+      if (path.endsWith("/code/changes")) return { files: [file] };
+      if (!path.endsWith("/apply")) return {};
+      applied.push(body);
+      return applied.length === 1 ? { confirm: "a.py changed in the folder too. Overwrite it?" } : {};
+    });
+    selectAgent("lead-0000");
+    await renderApp();
+    expect(await screen.findByText("not a Git repository")).toBeTruthy();
+    const banner = await screen.findByRole("region", { name: "Folder without Git" });
+    const apply = within(banner).getByRole("button", { name: "Apply to folder" });
+    await waitFor(() => expect(apply).toHaveProperty("disabled", false));
+
+    await userEvent.click(apply);
+    expect((await within(banner).findByRole("alert")).textContent).toMatch(/Overwrite it\?$/);
+    await userEvent.click(within(banner).getByRole("button", { name: "Overwrite" }));
+    await waitFor(() => expect(applied).toEqual([{ confirm: false }, { confirm: true }]));
+    expect(within(banner).queryByRole("alert")).toBeNull();
+
+    // It is the conversation's: another tab has its own.
+    await userEvent.click(screen.getByRole("tab", { name: "Terminal" }));
+    expect(screen.queryByRole("region", { name: "Folder without Git" })).toBeNull();
+  });
+
   it("offers Initialize Git for a repository made in the folder outside the app", async () => {
     current = live([]);
     Object.assign((current as LiveState).projects[0], {
