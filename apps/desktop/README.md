@@ -715,7 +715,9 @@ In a folder without Git the view is one screen with **Initialize Git**
 (`src/renderer/source/NoGit.tsx`). It asks the service (`POST /api/projects/<name>/init-git`)
 to make the folder a repository with its files committed, and each chat's copy a worktree on a
 branch of its own; the service says why not while a chat's turn runs. The project then has Git,
-and the view shows it.
+and the view shows it. The top bar says "not a Git repository", and a chat's Chat tab has a line
+over the conversation with **Initialize Git** and **Apply to folder**, which writes the chat's
+changes to the folder and asks first when that would overwrite what changed there meanwhile.
 
 Fetch is `git fetch --prune`. Pull is `git pull --ff-only`: when your branch and the remote's have
 both moved on, it stops and says so, since a merge or a rebase is yours to choose. Push is

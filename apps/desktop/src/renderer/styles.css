@@ -619,6 +619,51 @@ body {
   position: relative;
 }
 
+/* What a chat works on in a folder without Git, over its conversation. */
+.no-git {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-5) var(--space-7) 0;
+  padding: 10px var(--space-5);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface-bar);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 18px;
+}
+
+.no-git > div {
+  flex: 1;
+  min-width: 0;
+  margin: 0 40px 0 var(--space-2);
+}
+
+.no-git p {
+  margin: 0;
+}
+
+.no-git strong {
+  color: var(--text);
+}
+
+.no-git .error {
+  color: var(--failed);
+}
+
+.no-git .no-git-ask {
+  color: var(--waiting);
+}
+
+.no-git .ui-button {
+  flex: none;
+  height: 28px;
+  padding: 0 11px;
+  font-size: var(--text-sm);
+}
+
 /* Settings: its sections beside the open one. */
 .settings {
   display: grid;

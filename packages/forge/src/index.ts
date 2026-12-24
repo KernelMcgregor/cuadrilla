@@ -1,5 +1,5 @@
 export { type CommandRunner, ForgeAuthError, tokenFromCli } from "./auth.js";
-export { type Forge, ForgeUnsupportedError } from "./forge.js";
+export { type Forge, ForgeMergeError, ForgeUnsupportedError } from "./forge.js";
 export { GitHubForge, type GitHubForgeOptions } from "./github/forge.js";
 export { ResponseCache } from "./github/responses.js";
 export { GitHubIssueTracker, type GitHubTrackerOptions } from "./issues/github.js";

@@ -4,7 +4,7 @@
 import type { Octokit } from "@octokit/rest";
 
 import { tokenFromCli } from "../auth.js";
-import { type Forge, ForgeUnsupportedError } from "../forge.js";
+import { type Forge, ForgeMergeError, ForgeUnsupportedError } from "../forge.js";
 import { ForgeRateLimitError, type RateLimit, readRateLimit, retryTime } from "../rateLimit.js";
 import type {
   Check,
@@ -241,6 +241,27 @@ export class GitHubForge implements Forge {
       ...(pr.draft !== undefined && { draft: pr.draft }),
     });
     return map.pullRequest(data);
+  }
+
+  async mergePullRequest(repo: RepoRef, number: number, headSha: string): Promise<void> {
+    const { data } = await this.octokit.rest.repos.get(this.repo(repo));
+    // Said only to those who may push: without it, the host decides.
+    const ways = [
+      ["merge", data.allow_merge_commit],
+      ["squash", data.allow_squash_merge],
+      ["rebase", data.allow_rebase_merge],
+    ] as const;
+    const way = ways.find(([, allowed]) => allowed !== false)?.[0] ?? "merge";
+    try {
+      await this.octokit.rest.pulls.merge({
+        ...this.repo(repo),
+        pull_number: number,
+        sha: headSha,
+        merge_method: way,
+      });
+    } catch (error) {
+      throw ForgeMergeError.of((error as { status?: number }).status) ?? error;
+    }
   }
 
   async requestReview(repo: RepoRef, number: number, logins: string[]): Promise<void> {

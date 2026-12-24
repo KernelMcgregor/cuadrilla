@@ -4,7 +4,7 @@
 // things in their view or tab, or in one pane beside the main area; what it opened is not saved.
 // The Chats view's tabs are the open chat's: the Shell works it out and gives it to them.
 
-import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
 import type { Folder } from "../../main/folders";
@@ -38,7 +38,7 @@ import { previewShown } from "../preview/shown";
 import { usePreviewTabs } from "../preview/usePreviewTabs";
 import { selectAgent, useSelectedAgent } from "../session/selection";
 import { SECTION_TITLES, SettingsDialog, type SectionTitle } from "../settings/SettingsDialog";
-import { NoGit, withoutGit } from "../source/NoGit";
+import { NoGit, NoGitBanner, withoutGit } from "../source/NoGit";
 import type { LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { chatsWaiting, useTeam } from "../team/team";
@@ -198,6 +198,7 @@ export function Shell({ folder, statusBar }: { folder: Folder; statusBar: ReactN
                       file={file}
                       agents={agents}
                       state={state}
+                      noGit={withoutGit(state) !== null}
                       onCloseFile={() => setFile(null)}
                       onManageWorkflows={() => update((current) => showView(current, "workflows"))}
                       onTab={reveal}
@@ -301,7 +302,8 @@ function useSettingsKey(open: () => void) {
 /** ⌃` shows the Terminal tab, or goes back from it. Heard before the terminal in front, which
  *  would send it to its shell. Not over a dialog. */
 function useTerminalKey(toggle: () => void) {
-  useEffect(() => {
+  // In step with what shows: a key pressed as the layout arrives finds it.
+  useLayoutEffect(() => {
     const fromKey = (event: KeyboardEvent) => {
       if (!isTerminalKey(event)) return;
       if (document.querySelector('[aria-modal="true"]') !== null) return;
@@ -347,6 +349,7 @@ function Chats({
   file,
   agents,
   state,
+  noGit,
   onCloseFile,
   onManageWorkflows,
   onTab,
@@ -362,6 +365,8 @@ function Chats({
   /** How many the open chat has. */
   agents: number;
   state: LiveState | null;
+  /** The folder has no Git. */
+  noGit: boolean;
   onCloseFile(): void;
   onManageWorkflows(): void;
   onTab(tab: TabId): void;
@@ -375,7 +380,8 @@ function Chats({
   const newChat = useNewChat() !== null;
   // An archived chat has left the live state: its row is found by the agent picked.
   const picked = useSelectedAgent();
-  const chatId = useOpenChat()?.id ?? picked;
+  const chat = useOpenChat();
+  const chatId = chat?.id ?? picked;
   const row = useChatRows().find((each) => each.id === chatId);
   const project = state?.projects[0]?.name;
   const changed = totals(useContext(ChangesContext)?.changes ?? null);
@@ -429,6 +435,7 @@ function Chats({
               />
             )}
           </Tabs>
+          {noGit && active === "chat" && chat !== null && <NoGitBanner key={chat.id} chat={chat} />}
           <div
             className="tabpanel"
             role="tabpanel"

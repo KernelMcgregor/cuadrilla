@@ -2,7 +2,7 @@
 // for review threads, and the jobs of a commit's latest pipeline for its checks.
 
 import { tokenFromCli } from "../auth.js";
-import { type Forge, ForgeUnsupportedError } from "../forge.js";
+import { type Forge, ForgeMergeError, ForgeUnsupportedError } from "../forge.js";
 import type { RateLimit } from "../rateLimit.js";
 import type {
   Check,
@@ -20,7 +20,7 @@ import type {
   SubmittedReview,
   User,
 } from "../types.js";
-import { GitLabClient } from "./client.js";
+import { GitLabError, GitLabClient } from "./client.js";
 import * as map from "./map.js";
 
 export interface GitLabForgeOptions {
@@ -166,6 +166,17 @@ export class GitLabForge implements Forge {
       },
     });
     return map.mergeRequest(raw, this.isBot);
+  }
+
+  async mergePullRequest(repo: RepoRef, number: number, headSha: string): Promise<void> {
+    // The project's own way of merging is GitLab's default.
+    try {
+      await this.api.request("PUT", `${project(repo)}/merge_requests/${number}/merge`, {
+        body: { sha: headSha },
+      });
+    } catch (error) {
+      throw (error instanceof GitLabError ? ForgeMergeError.of(error.status) : null) ?? error;
+    }
   }
 
   /** Adds reviewers; GitLab's update replaces the list, so the current reviewers are kept. */
