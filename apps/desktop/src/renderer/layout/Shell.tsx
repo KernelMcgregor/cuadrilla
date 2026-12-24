@@ -4,7 +4,7 @@
 // things in their view or tab, or in one pane beside the main area; what it opened is not saved.
 // The Chats view's tabs are the open chat's: the Shell works it out and gives it to them.
 
-import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
 import type { Folder } from "../../main/folders";
@@ -294,7 +294,8 @@ function useSettingsKey(open: () => void) {
 /** ⌃` shows the Terminal tab, or goes back from it. Heard before the terminal in front, which
  *  would send it to its shell. Not over a dialog. */
 function useTerminalKey(toggle: () => void) {
-  useEffect(() => {
+  // In step with what shows: a key pressed as the layout arrives finds it.
+  useLayoutEffect(() => {
     const fromKey = (event: KeyboardEvent) => {
       if (!isTerminalKey(event)) return;
       if (document.querySelector('[aria-modal="true"]') !== null) return;

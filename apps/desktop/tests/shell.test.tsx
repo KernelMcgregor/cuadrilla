@@ -103,8 +103,7 @@ describe("the window", () => {
     await screen.findByRole("heading", { name: "Usage", level: 2 });
 
     press();
-    const terminal = await screen.findByRole("tab", { name: "Terminal" });
-    expect(terminal.getAttribute("aria-selected")).toBe("true");
+    await screen.findByRole("tab", { name: "Terminal", selected: true });
     press();
     expect(await screen.findByRole("heading", { name: "Usage", level: 2 })).toBeTruthy();
     expect(screen.queryByRole("tab", { name: "Terminal" })).toBeNull();
@@ -115,8 +114,7 @@ describe("the window", () => {
     current = live([agent("lead-1a2b", { role: "lead" })]);
     render(<App />);
     const press = () => fireEvent.keyDown(window, { key: "`", code: "Backquote", ctrlKey: true });
-    const selected = async (name: string) =>
-      expect((await screen.findByRole("tab", { name })).getAttribute("aria-selected")).toBe("true");
+    const selected = (name: string) => screen.findByRole("tab", { name, selected: true });
     await selected("Terminal");
     press();
     await selected("Chat");
