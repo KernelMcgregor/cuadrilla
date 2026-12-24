@@ -161,19 +161,21 @@ function Changes({ chat, open, owner }: { chat: OpenChat; open: OpenChanges; own
         )}
       </section>
       <section className="changes-diff" aria-label="Diff">
-        {send.said !== null && (
-          <p className={send.said.error ? "error" : "notice"} role="status">
-            {send.said.text}
+        {send.error !== null && (
+          <p className="error" role="alert">
+            {send.error}
           </p>
         )}
-        {copy.said !== null && (
-          <p className={copy.said.error ? "error" : "notice"} role="status">
-            {copy.said.text}{" "}
-            {copy.said.back && (
-              <Button variant="link" disabled={copy.busy} onClick={copy.said.back}>
-                Put it back
-              </Button>
-            )}
+        {copy.error !== null && (
+          <p className="error" role="alert">
+            {copy.error}
+          </p>
+        )}
+        {copy.back !== null && (
+          <p>
+            <Button variant="link" disabled={copy.busy} onClick={copy.back.undo}>
+              Put {copy.back.path} back
+            </Button>
           </p>
         )}
         {changes !== null && path !== null && file === null && (
@@ -352,7 +354,7 @@ function Diff({
   return (
     <>
       {file.submodule && (
-        <p className="notice">A submodule: the chat moves it to another commit.</p>
+        <p className="placeholder">A submodule.</p>
       )}
       {lines.length === 0 ? (
         <p className="placeholder">No changes to its lines.</p>
@@ -394,39 +396,38 @@ interface Send {
   /** The name of the agent it goes to. */
   to: string;
   busy: boolean;
-  /** Where the last message went, or why it did not. */
-  said: { text: string; error: boolean } | null;
+  /** Why the last message was not sent. */
+  error: string | null;
   /** Whether it was sent. */
   send(message: string): Promise<boolean>;
-  /** Clear `said`. */
+  /** Clear `error`. */
   forget(): void;
 }
 
 /** Messages to the agent whose worktree the changes are in. */
 function useSend(owner: string, to: string): Send {
   const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState<Send["said"]>(null);
+  const [error, setError] = useState<string | null>(null);
   const working = useRef(false);
   async function send(message: string) {
     if (working.current) return false;
     working.current = true;
     setBusy(true);
-    setSaid(null);
+    setError(null);
     try {
       const path = `/api/agents/${encodeURIComponent(owner)}/messages`;
       await window.openfleet.agentd.call("POST", path, { message });
-      setSaid({ text: `Sent to ${to}.`, error: false });
       return true;
     } catch (failure) {
-      setSaid({ text: problem(failure), error: true });
+      setError(problem(failure));
       return false;
     } finally {
       working.current = false;
       setBusy(false);
     }
   }
-  const forget = useCallback(() => setSaid(null), []);
-  return { to, busy, said, send, forget };
+  const forget = useCallback(() => setError(null), []);
+  return { to, busy, error, send, forget };
 }
 
 /** A message to write and send: a change asked of a file, or a comment on a line. */
@@ -477,8 +478,10 @@ function SendForm({
 
 interface Copy {
   busy: boolean;
-  /** What the last action did, or why it failed; `back` undoes an undo. */
-  said: { text: string; error: boolean; back?: () => void } | null;
+  /** Why the last action failed, or what it left out. */
+  error: string | null;
+  /** The file just undone, and what puts its changes back. */
+  back: { path: string; undo(): void } | null;
   /** What an apply would overwrite, to be confirmed. */
   asking: string | null;
   undo(path: string): void;
@@ -490,7 +493,8 @@ interface Copy {
  *  without Git, undo a file of the chat's copy and apply the changes to the folder. */
 function useCopy(chat: OpenChat, owner: string, refresh: () => Promise<void>): Copy {
   const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState<Copy["said"]>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [back, setBack] = useState<Copy["back"]>(null);
   const [asking, setAsking] = useState<string | null>(null);
   const working = useRef(false);
 
@@ -498,7 +502,8 @@ function useCopy(chat: OpenChat, owner: string, refresh: () => Promise<void>): C
     if (working.current) return;
     working.current = true;
     setBusy(true);
-    setSaid(null);
+    setError(null);
+    setBack(null);
     setAsking(null);
     try {
       const path =
@@ -508,7 +513,7 @@ function useCopy(chat: OpenChat, owner: string, refresh: () => Promise<void>): C
       done(((await window.openfleet.agentd.call("POST", path, body)) ?? {}) as Reply);
       await refresh();
     } catch (failure) {
-      setSaid({ text: problem(failure), error: true });
+      setError(problem(failure));
     } finally {
       working.current = false;
       setBusy(false);
@@ -516,29 +521,22 @@ function useCopy(chat: OpenChat, owner: string, refresh: () => Promise<void>): C
   }
 
   const undo = (path: string, to?: string) =>
-    void act("undo", { path, ...(to !== undefined && { to }) }, ({ snapshot }) =>
-      setSaid(
-        to === undefined
-          ? {
-              text: chat.git ? `Reverted ${path}.` : `Undid the changes to ${path}.`,
-              error: false,
-              ...(snapshot !== undefined && { back: () => undo(path, snapshot) }),
-            }
-          : { text: `Put the changes to ${path} back.`, error: false },
-      ),
-    );
+    void act("undo", { path, ...(to !== undefined && { to }) }, ({ snapshot }) => {
+      if (to === undefined && snapshot !== undefined) {
+        setBack({ path, undo: () => undo(path, snapshot) });
+      }
+    });
 
   return {
     busy,
-    said,
+    error,
+    back,
     asking,
     undo: (path) => undo(path),
     apply: (confirm) =>
-      void act("apply", { confirm }, ({ confirm: question, applied = [], too_large = [] }) => {
+      void act("apply", { confirm }, ({ confirm: question, too_large = [] }) => {
         if (question !== undefined) return setAsking(question);
-        const count = `${applied.length} ${applied.length === 1 ? "file" : "files"}`;
-        const large = too_large.length > 0 ? ` Too large to apply: ${too_large.join(", ")}.` : "";
-        setSaid({ text: `Applied ${count} to ${chat.project}.${large}`, error: false });
+        if (too_large.length > 0) setError(`Too large to apply: ${too_large.join(", ")}.`);
       }),
     cancel: () => setAsking(null),
   };
@@ -547,14 +545,12 @@ function useCopy(chat: OpenChat, owner: string, refresh: () => Promise<void>): C
 interface Reply {
   snapshot?: string;
   confirm?: string;
-  applied?: string[];
   too_large?: string[];
 }
 
 function Apply({ copy, none }: { copy: Copy; none: boolean }) {
   return (
     <div className="changes-apply">
-      <p>The chat works on a copy. Your folder changes when you apply this.</p>
       {copy.asking === null ? (
         <Button variant="primary" disabled={copy.busy || none} onClick={() => copy.apply(false)}>
           Apply to folder

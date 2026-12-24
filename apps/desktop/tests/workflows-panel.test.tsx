@@ -205,16 +205,30 @@ describe("WorkflowsPanel", () => {
     expect(calls("/api/workflows/check")).toHaveLength(0);
   });
 
-  it("converts form edits to YAML through agentd", async () => {
+  it("writes form edits into the file's own text, comments and all", async () => {
     const user = userEvent.setup();
     const editor = await openFast(user);
     await user.type(within(editor).getByLabelText(/^description/), " Fast.");
     await user.click(within(editor).getByRole("button", { name: "YAML" }));
-    expect(calls("/api/workflows/check").at(-1)?.[2]).toEqual({
-      data: { ...FAST, description: "Few agents. Fast." },
+    const text = (within(editor).getByLabelText("YAML") as HTMLTextAreaElement).value;
+    expect(text).toContain("# quick tasks\nname: fast\n");
+    expect(text).toMatch(/^description: "?Few agents\. Fast\."?$/m);
+  });
+
+  it("converts a new workflow's form to YAML through agentd", async () => {
+    const user = userEvent.setup();
+    render(<WorkflowsPanel />);
+    await cards();
+    await user.click(screen.getByRole("button", { name: "New workflow" }));
+    const editor = screen.getByRole("region", { name: "Workflow editor" });
+    await user.click(within(editor).getByRole("button", { name: "Form" }));
+    await user.type(within(editor).getByLabelText(/^description/), "Fast.");
+    await user.click(within(editor).getByRole("button", { name: "YAML" }));
+    expect(calls("/api/workflows/check").at(-1)?.[2]).toMatchObject({
+      data: { description: "Fast." },
     });
-    expect((within(editor).getByLabelText("YAML") as HTMLTextAreaElement).value).toBe(
-      "name: fast\n# from the form\n",
+    expect((within(editor).getByLabelText("YAML") as HTMLTextAreaElement).value).toContain(
+      "# from the form\n",
     );
   });
 
@@ -252,13 +266,11 @@ describe("WorkflowsPanel", () => {
     expect((within(editor).getByLabelText("Save to") as HTMLSelectElement).value).toBe("repo");
     await user.type(within(editor).getByLabelText(/^description/), " Fast.");
     await user.click(within(editor).getByRole("button", { name: "Save" }));
-    expect(calls("/api/workflows/save")[0][2]).toEqual({
-      project: "my-app",
-      to: "repo",
-      replace: true,
-      data: { ...FAST, description: "Few agents. Fast." },
-    });
-    expect(await within(editor).findByText(/Saved to .*fast.yaml/)).toBeTruthy();
+    const saved = calls("/api/workflows/save")[0][2] as { text: string };
+    expect(saved).toMatchObject({ project: "my-app", to: "repo", replace: true });
+    expect(saved.text).toContain("# quick tasks\nname: fast\n");
+    expect(saved.text).toMatch(/^description: "?Few agents\. Fast\."?$/m);
+    expect(within(editor).queryByText(/Saved/)).toBeNull();
   });
 
   it("saves an untouched workflow's own text, so its comments stay", async () => {
@@ -286,7 +298,6 @@ describe("WorkflowsPanel", () => {
     render(<WorkflowsPanel />);
     await user.click(within(await card("default")).getByRole("button", { name: "default" }));
     const editor = screen.getByRole("region", { name: "Workflow editor" });
-    expect(within(editor).getByText(/saving writes a copy/)).toBeTruthy();
     await user.selectOptions(within(editor).getByLabelText("Save to"), "user");
     await user.click(within(editor).getByRole("button", { name: "Save" }));
     expect(calls("/api/workflows/save")[0][2]).toMatchObject({ to: "user", replace: false });
@@ -449,8 +460,8 @@ describe("the library", () => {
     );
     expect(calls("/api/workflows/copy")).toHaveLength(0); // picking a place copies nothing yet
     await user.click(screen.getByRole("button", { name: "Copy fast" }));
-    expect(await screen.findByText("Copied fast to your user folder.")).toBeTruthy();
-    expect(screen.getByText("role 'a': kept")).toBeTruthy();
+    expect(await screen.findByText("role 'a': kept")).toBeTruthy();
+    expect(screen.queryByText(/^Copied/)).toBeNull();
     expect(calls("/api/workflows/copy")[0][2]).toEqual({
       name: "fast",
       project: "my-app",
@@ -618,8 +629,7 @@ describe("trying a workflow on an issue", () => {
     expect(sent.trial).toBe(true);
     expect(sent.message).toContain("Work on issue #12.");
     expect(sent.message).toContain("Login fails");
-    expect((await within(trial).findByRole("status")).textContent).toContain("The trial started");
-    expect(within(trial).getByRole("button", { name: "Open the chat" })).toBeTruthy();
+    expect(await within(trial).findByRole("button", { name: "Open the chat" })).toBeTruthy();
     expect(link).not.toHaveBeenCalled();
   });
 
@@ -627,14 +637,14 @@ describe("trying a workflow on an issue", () => {
     const user = userEvent.setup();
     const editor = await openFast(user);
     const trial = within(editor).getByRole("region", { name: "Try on an issue" });
-    expect(within(trial).getByText("Only a workflow with steps can be tried.")).toBeTruthy();
+    expect(within(trial).getByTitle("Only a workflow with steps can be tried.")).toBeTruthy();
 
     await user.click(within(editor).getByRole("button", { name: "← All workflows" }));
     await user.click(await within(await cards()).findByRole("button", { name: "loop-green" }));
     await user.click(screen.getByRole("button", { name: "YAML" }));
     await user.type(screen.getByLabelText("YAML"), "# more");
     const region = screen.getByRole("region", { name: "Try on an issue" });
-    expect(within(region).getByText("Save your changes to try them.")).toBeTruthy();
+    expect(within(region).getByTitle("Save your changes to try them.")).toBeTruthy();
     const go = within(region).getByRole("button", { name: "Try" }) as HTMLButtonElement;
     expect(go.disabled).toBe(true);
   });

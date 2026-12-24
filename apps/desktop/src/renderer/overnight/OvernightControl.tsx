@@ -15,11 +15,6 @@ import {
   type OvernightView,
 } from "./overnight";
 
-export const EXPLAIN =
-  "Gates pass, plans are approved and questions get the agent's own best guess, each recorded" +
-  " for the morning. Worktrees, the merge permission, protected branches, caps, budgets and" +
-  " secrets still hold. It turns itself off at the time, with a summary in the Inbox.";
-
 export function OvernightControl({
   state,
   running,
@@ -58,7 +53,7 @@ export function OvernightControl({
     <div className="overnight-control">
       {view?.on && view.until ? (
         <div className="overnight-on">
-          <p role="status">On until {timeOfDay(view.until)}.</p>
+          <p>On until {timeOfDay(view.until)}.</p>
           <Button disabled={off || busy} onClick={() => void change(false)}>
             Turn off
           </Button>

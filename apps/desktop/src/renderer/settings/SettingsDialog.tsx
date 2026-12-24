@@ -1,6 +1,5 @@
 // Settings, as a window over the app (ADR 0015): its sections on the left, the open one beside
-// them. Each section says whose settings it holds: yours, in every window, or the window's
-// folder's. Everything is saved as you go. ⌘, opens it, from the page or the app menu.
+// them. Everything is saved as you go. ⌘, opens it, from the page or the app menu.
 
 import { useState, type ReactNode } from "react";
 
@@ -30,33 +29,17 @@ export interface SettingsActions {
   openWorkflows(): void;
 }
 
-interface Section {
-  /** Whose settings it holds. */
-  whose: string;
-  body(actions: SettingsActions): ReactNode;
-}
-
-const SECTIONS: Record<SectionTitle, Section> = {
-  Appearance: { whose: "Yours, in every window", body: () => <AppearanceSettings /> },
-  "Agents and models": {
-    whose: "This folder's: what its new chats run on",
-    body: () => <FolderSettings />,
-  },
-  Skills: { whose: "This folder's, yours and the vendored ones", body: () => <SkillsPanel /> },
-  Workflows: {
-    whose: "This folder's and yours",
-    body: ({ openWorkflows }) => (
-      <div className="settings-workflows">
-        <p>
-          A workflow is the steps a chat follows and the agents it starts. New chat picks one,
-          Auto by default. They are made, checked and changed in the Workflows view.
-        </p>
-        <Button onClick={openWorkflows}>Open Workflows</Button>
-      </div>
-    ),
-  },
-  "Usage and limits": { whose: "Yours, for every folder", body: () => <LimitSettings /> },
-  "Overnight mode": { whose: "Yours, for every folder", body: () => <OvernightSettings /> },
+const SECTIONS: Record<SectionTitle, (actions: SettingsActions) => ReactNode> = {
+  Appearance: () => <AppearanceSettings />,
+  "Agents and models": () => <FolderSettings />,
+  Skills: () => <SkillsPanel />,
+  Workflows: ({ openWorkflows }) => (
+    <div className="settings-workflows">
+      <Button onClick={openWorkflows}>Open Workflows</Button>
+    </div>
+  ),
+  "Usage and limits": () => <LimitSettings />,
+  "Overnight mode": () => <OvernightSettings />,
 };
 
 export function SettingsDialog({
@@ -84,14 +67,13 @@ export function SettingsDialog({
               />
             ))}
           </List>
-          <p className="settings-saved">Saved as you go.</p>
+          <p className="settings-foot">Saved as you go.</p>
         </nav>
         <section aria-labelledby="settings-section">
           <header className="settings-header">
             <h2 id="settings-section">{shown}</h2>
-            <p>{SECTIONS[shown].whose}</p>
           </header>
-          {SECTIONS[shown].body(actions)}
+          {SECTIONS[shown](actions)}
         </section>
       </div>
     </Dialog>

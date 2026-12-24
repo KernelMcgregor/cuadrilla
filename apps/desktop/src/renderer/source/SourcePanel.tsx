@@ -50,32 +50,24 @@ const DOING: Record<Doing, string> = {
   push: "Pushing…",
   remote: "Adding the remote…",
 };
-const DONE: Record<Doing, string> = {
-  fetch: "Fetched.",
-  pull: "Pulled.",
-  push: "Pushed.",
-  remote: "Added origin. Publish pushes your branch to it.",
-};
 
 function SourceSide({ onStartChat }: { onStartChat(branch: string): void }) {
   const { state } = useLiveState();
   const read = useSource(state);
   const [busy, setBusy] = useState<Doing | null>(null);
-  const [said, setSaid] = useState<{ text: string; failed: boolean } | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const run = async (action: Doing, url = "") => {
     setBusy(action);
-    setSaid(null);
+    setError(null);
     try {
       const result =
         action === "remote"
           ? await window.openfleet.git.addRemote(url)
           : await window.openfleet.git.sync(action);
-      setSaid(
-        result.ok ? { text: DONE[action], failed: false } : { text: result.error, failed: true },
-      );
-    } catch (error) {
-      setSaid({ text: error instanceof Error ? error.message : String(error), failed: true });
+      if (!result.ok) setError(result.error);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure));
     } finally {
       setBusy(null);
       gitChanged();
@@ -96,21 +88,11 @@ function SourceSide({ onStartChat }: { onStartChat(branch: string): void }) {
             onRun={(action) => void run(action)}
             onAddRemote={(url) => void run("remote", url)}
           />
-          {busy !== null && (
-            <p className="source-said" role="status">
-              {DOING[busy]}
+          {error !== null && (
+            <p className="source-error" role="alert">
+              {error}
             </p>
           )}
-          {said !== null &&
-            (said.failed ? (
-              <p className="source-said error" role="alert">
-                {said.text}
-              </p>
-            ) : (
-              <p className="source-said" role="status">
-                {said.text}
-              </p>
-            ))}
           <Changes changes={read.source.changes} />
           <Commits
             title="To push"
@@ -195,7 +177,7 @@ function Branch({
         title={reason}
         onClick={() => onRun(action)}
       >
-        {label}
+        {busy === action ? DOING[action] : label}
       </Button>
     );
   };
@@ -223,13 +205,13 @@ function Branch({
         {button("pull", "Pull")}
         {button("push", source.upstream === null && !detached && !noRemote ? "Publish" : "Push")}
       </div>
-      {noRemote && <AddRemote busy={busy !== null} onAdd={onAddRemote} />}
+      {noRemote && <AddRemote busy={busy} onAdd={onAddRemote} />}
     </div>
   );
 }
 
 /** A remote URL for a folder that has none: it becomes origin, and Push publishes to it. */
-function AddRemote({ busy, onAdd }: { busy: boolean; onAdd(url: string): void }) {
+function AddRemote({ busy, onAdd }: { busy: Doing | null; onAdd(url: string): void }) {
   const [url, setUrl] = useState("");
   return (
     <form
@@ -239,7 +221,7 @@ function AddRemote({ busy, onAdd }: { busy: boolean; onAdd(url: string): void })
         onAdd(url);
       }}
     >
-      <Field label="Remote URL" hint="It becomes origin, and Push publishes your branch to it.">
+      <Field label="Remote URL">
         <input
           type="text"
           value={url}
@@ -249,8 +231,8 @@ function AddRemote({ busy, onAdd }: { busy: boolean; onAdd(url: string): void })
           onChange={(event) => setUrl(event.target.value)}
         />
       </Field>
-      <Button type="submit" disabled={busy || url.trim() === ""}>
-        Add remote
+      <Button type="submit" disabled={busy !== null || url.trim() === ""}>
+        {busy === "remote" ? DOING.remote : "Add remote"}
       </Button>
     </form>
   );
@@ -411,7 +393,7 @@ function ChatsAndPulls({
         {pulls === null ? (
           <p className="placeholder">Reading the pull requests…</p>
         ) : !pulls.ok ? (
-          <ForgeProblem className="notice" message={pulls.error} onSignedIn={readPulls} />
+          <ForgeProblem className="placeholder" message={pulls.error} onSignedIn={readPulls} />
         ) : list.length === 0 ? (
           <p className="placeholder">No open pull requests.</p>
         ) : (
@@ -483,7 +465,7 @@ function PullRow({
           <Button disabled={opening} onClick={() => void openAsChat()}>
             {opening ? "Opening…" : "Open as chat"}
           </Button>
-          {error !== null && <p className="notice">{error}</p>}
+          {error !== null && <p className="error" role="alert">{error}</p>}
         </>
       ) : (
         <button type="button" className="row" onClick={() => onOpen(lead, "pr")}>

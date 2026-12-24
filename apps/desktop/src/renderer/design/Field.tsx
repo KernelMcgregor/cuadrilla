@@ -1,4 +1,4 @@
-// A labelled input, select or textarea, with a hint or what is wrong with its value. The input
+// A labelled input, select or textarea, with what is wrong with its value, if anything. The input
 // itself is a plain element: controls.css gives it its look.
 
 import { cloneElement, useId, type ReactElement } from "react";
@@ -10,33 +10,26 @@ interface InputProps {
 
 export function Field({
   label,
-  hint,
   error = null,
   children,
 }: {
   label: string;
-  hint?: string;
   error?: string | null;
   children: ReactElement<InputProps>;
 }) {
-  const noteId = useId();
-  const note = error ?? hint;
+  const errorId = useId();
   return (
     <div className="ui-field">
       <label className="ui-field">
         {label}
         {cloneElement(children, {
-          "aria-describedby": note === undefined ? undefined : noteId,
+          "aria-describedby": error === null ? undefined : errorId,
           "aria-invalid": error === null ? undefined : true,
         })}
       </label>
-      {note !== undefined && (
-        <p
-          id={noteId}
-          className={error === null ? "ui-field-hint" : "ui-field-error"}
-          role={error === null ? undefined : "alert"}
-        >
-          {note}
+      {error !== null && (
+        <p id={errorId} className="ui-field-error" role="alert">
+          {error}
         </p>
       )}
     </div>

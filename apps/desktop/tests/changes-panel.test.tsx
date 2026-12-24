@@ -220,7 +220,7 @@ describe("ChangesPanel", () => {
     open(inGit());
     expect(await screen.findByText("A binary file.")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: /^lib/ }));
-    expect(await screen.findByText(/moves it to another commit/)).toBeTruthy();
+    expect(await screen.findByText("A submodule.")).toBeTruthy();
     expect(screen.getByText("The diff is cut short here.")).toBeTruthy();
   });
 
@@ -448,11 +448,9 @@ describe("asking the agent", () => {
         { message: "Keep b at 1.\n\nAbout `src/login.ts` in your worktree." },
       ],
     ]);
-    expect((await screen.findByRole("status")).textContent).toBe("Sent to core.");
-    expect(screen.queryByRole("textbox")).toBeNull();
-    // Another file: what was sent about this one is no longer said.
-    act(() => openChange(LEAD, "README.md", CORE));
-    expect(screen.queryByRole("status")).toBeNull();
+    // The box closes, and nothing says it was sent.
+    await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
+    expect(screen.queryByText(/Sent/)).toBeNull();
   });
 
   it("comments on a line with the lines before it, and keeps it when sending fails", async () => {
@@ -472,7 +470,7 @@ describe("asking the agent", () => {
     await userEvent.type(box, "Why c?");
     call.mockRejectedValueOnce(new Error("core is archived"));
     await userEvent.click(within(table).getByRole("button", { name: "Send to core" }));
-    expect((await screen.findByRole("status")).textContent).toBe("core is archived");
+    expect((await screen.findByRole("alert")).textContent).toBe("core is archived");
     expect((box as HTMLTextAreaElement).value).toBe("Why c?");
 
     replies.messages = [{}];
@@ -521,17 +519,12 @@ describe("a repository", () => {
     await userEvent.click(await within(diff()).findByRole("button", { name: "Revert file" }));
     const revert = `/api/agents/${CORE}/code/revert`;
     expect(call).toHaveBeenCalledWith("POST", revert, { path: "src/login.ts" });
-    expect(screen.getByRole("status").textContent).toContain("Reverted src/login.ts.");
-    await userEvent.click(screen.getByRole("button", { name: "Put it back" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Put src/login.ts back" }));
     expect(call).toHaveBeenCalledWith("POST", revert, {
       path: "src/login.ts",
       to: "100644:abc123",
     });
-    await waitFor(() =>
-      expect(screen.getByRole("status").textContent).toContain(
-        "Put the changes to src/login.ts back.",
-      ),
-    );
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Put / })).toBeNull());
   });
 });
 
@@ -546,12 +539,9 @@ describe("a folder without Git", () => {
     await userEvent.click(screen.getByRole("button", { name: "Undo changes" }));
     const undo = `/api/projects/my-app/chats/${LEAD}/undo`;
     expect(call).toHaveBeenCalledWith("POST", undo, { path: "README.md" });
-    expect(screen.getByRole("status").textContent).toContain("Undid the changes to README.md.");
-    await userEvent.click(screen.getByRole("button", { name: "Put it back" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Put README.md back" }));
     expect(call).toHaveBeenCalledWith("POST", undo, { path: "README.md", to: "abc123" });
-    await waitFor(() =>
-      expect(screen.getByRole("status").textContent).toContain("Put the changes to README.md back."),
-    );
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Put / })).toBeNull());
   });
 
   it("applies to the folder, asking before it overwrites", async () => {
@@ -569,9 +559,8 @@ describe("a folder without Git", () => {
       ["POST", apply, { confirm: false }],
       ["POST", apply, { confirm: true }],
     ]);
-    expect(screen.getByRole("status").textContent).toContain(
-      "Applied 2 files to my-app. Too large to apply: data.bin.",
-    );
+    // Only what it left out is said.
+    expect((await screen.findByRole("alert")).textContent).toBe("Too large to apply: data.bin.");
     const button = await screen.findByRole("button", { name: "Apply to folder" });
     await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(true));
     expect(screen.getByText(/No changes against/)).toBeTruthy();

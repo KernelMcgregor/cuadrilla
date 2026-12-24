@@ -301,23 +301,29 @@ Every screen works by keyboard and with VoiceOver, in both themes and with any a
 - **The branch graph's drawing** is left to the pointer; the rows beside it hold the same commits
   in words.
 
+### Errors only
+
+The app never says that something worked: the control or the view changes, and that is the answer
+(Send to agent becomes Send again, a posted review is marked Posted). There are no toasts, no
+success messages and no lines that explain a field or a button. A failure shows in one line where
+it happened, with `role="alert"`, beside the action that fixes it. `role="status"` is only for
+progress. `tests/no-ai-tells.test.ts` fails when one comes back.
+
 ### Settings
 
 Settings (`src/renderer/settings/`) opens from the gear at the foot of the left bar, with ⌘,
 (Ctrl+, elsewhere) or **Settings…** in the app menu (the File menu elsewhere), or a "Settings:"
-command of the palette. Its sections are on the left; each says whose settings it holds, yours
-in every window or the folder's, and everything is saved as you go.
+command of the palette. Its sections are on the left; everything is saved as you go.
 
 - **Appearance:** [below](#appearance).
 - **Agents and models:** the folder's program, model and effort ([New chat](#new-chat)).
 - **Skills:** the [Skills panel](#the-skills-panel).
-- **Workflows:** what a workflow is, and **Open Workflows**, which closes Settings and shows the
-  Workflows view.
+- **Workflows:** **Open Workflows**, which closes Settings and shows the Workflows view.
 - **Usage and limits:** the weekly limit in USD, with this week's spend against it
   (`POST /api/ledger/limit`). An empty field or **Remove** takes the limit away; anything but a
   positive number is refused before it is sent.
-- **Overnight mode:** the same switch as the top bar's, with what it skips and what still
-  holds (`POST /api/overnight`; [docs/overnight.md](../../docs/overnight.md)).
+- **Overnight mode:** the same switch as the top bar's (`POST /api/overnight`; what it skips and
+  what still holds: [docs/overnight.md](../../docs/overnight.md)).
 
 ### Appearance
 
@@ -540,7 +546,7 @@ against its base branch. The tab says how many lines were added and removed.
 
 - **Revert file** puts the picked file back as the base branch has it, in the agent's worktree,
   as a change not yet committed (`POST /api/agents/<id>/code/revert`). What the file held is
-  kept first: **Put it back** undoes the revert.
+  kept first: **Put `<file>` back** undoes the revert.
 
 A chat has no changes to show until one of its agents needs a branch. The changes come from the
 service's code view (`GET /api/agents/<id>/code/changes` and `code/patch`), of the agent whose
@@ -550,8 +556,8 @@ the chat starts or stops and, while one works and the tab shows, every 2.5 secon
 In a folder without Git the chat works on a copy, and the tab compares it with the folder as it
 was copied, or last applied to:
 
-- **Undo changes** puts one file of the copy back. A snapshot is taken first: **Put it back**
-  undoes the undo.
+- **Undo changes** puts one file of the copy back. A snapshot is taken first: **Put `<file>`
+  back** undoes the undo.
 - **Apply to folder** writes the changes to the folder. If a file changed there since, it names
   the file and writes nothing until you pick **Overwrite**.
 
@@ -646,8 +652,8 @@ sidebar, with the [Graph panel](#the-graph-panel) beside it.
 - **Branch:** the branch checked out, its upstream (`origin/main`) and the commits to push (↑)
   and to pull (↓), with **Fetch**, **Pull** and **Push**. A branch that isn't on a remote yet
   has **Publish** in place of Push, which pushes it to `origin` (or the folder's only remote) and
-  tracks it. While one runs, all three wait; then the view says it is done, or git's own reason
-  why not. A repository with no remote has a **Remote URL** field: **Add remote** runs
+  tracks it. While one runs, its button says so and all three wait; if it fails, the view shows
+  git's own reason. A repository with no remote has a **Remote URL** field: **Add remote** runs
   `git remote add origin <url>`, and Push then reads Publish.
 - **Changes:** the files not yet committed, each with a letter: M modified, A added, D deleted,
   R renamed, C copied, U untracked, ! in conflict; and whether some of it is staged.
@@ -928,7 +934,8 @@ them on. Either is sent as **Send now** in the Chat tab would. For each the mess
 Once the fix is pushed, which needs your approval, the agent replies with `gh` or `glab`. An
 owner that isn't the lead asks its lead to push, since the lead makes the team's commits. The
 agent resolves the thread only when **Let agents resolve threads once their fix is pushed** was
-checked when you sent it; the message then carries the command and the permission.
+checked when you sent it; the message then carries the command and the permission. A thread you
+sent has **Send again** until someone adds to it.
 
 **Comments from outside:** when someone who isn't a collaborator on the repository wrote any of
 it, the panel asks for your OK first, and asks again if the text changes meanwhile. For
@@ -1022,8 +1029,8 @@ The plan is rendered as Markdown, line by line, under its heading.
 - **Approve** answers with the plan as it is. It takes no comments or edits.
 - **Plan 1**, **Plan 2** and so on show the agent's versions. An earlier one is read only.
 
-A closed review is read only. When the agent has submitted a newer plan, **Open the newer
-plan** shows it.
+A closed review is read only and marked Closed. When the agent has submitted a newer plan,
+**Open the newer plan** shows it.
 
 ## The Memory view
 
@@ -1110,7 +1117,7 @@ In the editor, **← All workflows** goes back to the library.
 - **Form:** a form generated from the workflow JSON Schema: a section per part of the file, a
   menu for each choice, numbers within their bounds, lists as comma-separated text, and the
   roles, which you add by name and remove (the lead stays). A field left at "(default)" stays
-  out of the file.
+  out of the file. A field's description shows on hover, and an edit keeps the file's comments.
 - **YAML:** the file's own text. Switching to the Visual view reads it in the app; switching to
   the form converts through the service. YAML that doesn't parse stays in its view.
 - The service checks the workflow as it does when a task loads it. It checks half a second after
@@ -1119,9 +1126,6 @@ In the editor, **← All workflows** goes back to the library.
   `.agents/workflows/` or your `~/.agents/workflows/`; a workflow saves over its own file there,
   and a new one or a copy is refused when its name is taken. A built-in workflow is never
   written: saving it writes a copy, which then comes first in the lookup.
-
-Edits in the form write the file anew, so its comments go; edit in the Visual or YAML view to
-keep them.
 
 Under the editor, with a project picked, **Try on an issue** runs the saved workflow on one of the
 folder's open issues in a `Trial: …` chat. **Open the chat** shows it. The trial stops before an
