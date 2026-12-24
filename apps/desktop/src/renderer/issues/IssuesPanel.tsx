@@ -33,7 +33,7 @@ const NONE: TrackersState = {
   sources: [],
   issues: [],
   links: [],
-  problem: null,
+  problems: { github: null, linear: null },
   columns: [],
   moves: [],
 };
@@ -44,19 +44,23 @@ function useTracked(): { tracked: TrackersState | null; error: string | null } {
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let current = true;
-    const read = () =>
-      Promise.resolve()
+    let reads = 0;
+    const read = () => {
+      const mine = ++reads;
+      const latest = () => current && mine === reads;
+      void Promise.resolve()
         .then(() => window.openfleet.issues.state())
         .then((state) => {
-          if (!current) return;
+          if (!latest()) return;
           setTracked(state);
           setError(null);
         })
-        .catch((failure: unknown) => current && setError(problem(failure)));
-    void read();
+        .catch((failure: unknown) => latest() && setError(problem(failure)));
+    };
+    read();
     let stop = () => {};
     try {
-      stop = window.openfleet.issues.onChange(() => void read());
+      stop = window.openfleet.issues.onChange(read);
     } catch {
       // No trackers in this window.
     }
@@ -84,7 +88,7 @@ export function IssuesPanel({
   const [filter, setFilter] = useState("");
   const [picked, setPicked] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
-  const { sources, issues, links, columns, moves, problem: missing } = tracked ?? NONE;
+  const { sources, issues, links, columns, moves, problems } = tracked ?? NONE;
   const titles = useChatTitles(state?.projects[0]?.name, links);
 
   const rows = rowsOf(issues, links);
@@ -107,7 +111,7 @@ export function IssuesPanel({
         onLayout={onLayout}
         folder={state?.projects[0]?.name}
         sources={sources}
-        missing={missing}
+        problems={problems}
         loaded={tracked !== null}
         rows={rows}
         me={me}

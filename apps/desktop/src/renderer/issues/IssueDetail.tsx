@@ -39,30 +39,26 @@ export function IssueDetail({
       .catch((failure: unknown) => setError(problem(failure)));
   }
 
-  const chip = (text: string, kind?: string): [string, ReactNode] => [
-    text,
+  const chip = (text: string, kind?: string) => (
     <span className="issue-chip" data-kind={kind}>
       {text}
-    </span>,
-  ];
-  const facts: [key: string, fact: ReactNode][] = [
+    </span>
+  );
+  const facts: ReactNode[] = [
     ...issue.labels.filter(isBug).map((name) => chip(name, "bug")),
-    [
-      "\0status",
-      statuses.length > 0 ? (
-        <Menu
-          label="Status"
-          text={issue.status === null ? "No status" : `Status: ${issue.status}`}
-          items={statuses.map((status) => [
-            status,
-            () => status !== issue.status && setStatus(status),
-            status === issue.status,
-          ])}
-        />
-      ) : (
-        issue.status !== null && chip(`Status: ${issue.status}`)[1]
-      ),
-    ],
+    statuses.length > 0 ? (
+      <Menu
+        label="Status"
+        text={issue.status === null ? "No status" : `Status: ${issue.status}`}
+        items={statuses.map((status) => [
+          status,
+          () => status !== issue.status && setStatus(status),
+          status === issue.status,
+        ])}
+      />
+    ) : (
+      issue.status !== null && chip(`Status: ${issue.status}`)
+    ),
     ...issue.labels.filter((name) => !isBug(name)).map((name) => chip(name)),
     ...(issue.milestone === null ? [] : [chip(issue.milestone)]),
     ...(issue.assignees.length === 0 ? [] : [chip(`Assigned to ${issue.assignees.join(", ")}`)]),
@@ -88,7 +84,7 @@ export function IssueDetail({
       {/* The tracker's text, shown as text: never markup. */}
       {issue.body.trim() !== "" && <div className="issue-body">{issue.body.trim()}</div>}
       <ul className="issue-facts" aria-label="Facts">
-        {facts.map(([key, fact]) => fact !== false && <li key={key}>{fact}</li>)}
+        {facts.map((fact, at) => fact !== false && <li key={at}>{fact}</li>)}
       </ul>
       {error !== null && (
         <p className="error" role="alert">

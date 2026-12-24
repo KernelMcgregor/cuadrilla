@@ -216,7 +216,7 @@ describe("the window", () => {
         sources: [],
         issues: [login],
         links: [],
-        problem: null,
+        problems: { github: null, linear: null },
         columns: [],
         moves: [],
       }),

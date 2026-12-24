@@ -114,8 +114,9 @@ export interface TrackersState {
   })[];
   issues: ListedIssue[];
   links: IssueLink[];
-  /** Why a source that is on isn't there; null when every one is, or can't be. */
-  problem: string | null;
+  /** Why GitHub or Linear isn't among the sources though it is on; null when it is there, or
+   *  can't be. */
+  problems: Record<"github" | "linear", string | null>;
   /** The board's columns, in their order. */
   columns: string[];
   /** The last cards moved here since the app started, the newest first. */
@@ -444,7 +445,7 @@ export class Trackers {
         column: columnOf(settings, issue.source, issue.status),
       })),
       links: parseLinks(await this.links.load(path)).map((link) => present(project, link)),
-      problem: problemOf(project),
+      problems: { github: gitHubProblem(project), linear: project.problems.get("linear") ?? null },
       columns: settings.columns,
       moves: this.moves.get(path) ?? [],
     };
@@ -949,10 +950,13 @@ export class Trackers {
   }
 }
 
-/** Why sources are missing. One reason for every repository is said once; else each is named. */
-function problemOf({ problems, found }: Project): string | null {
-  const shared = found.repos.length === problems.size && new Set(problems.values()).size === 1;
-  const said = [...problems].map(([id, why]) => {
+/** Why GitHub's repositories are missing. One reason for them all is said once; else each is
+ *  named. */
+function gitHubProblem({ problems, found }: Project): string | null {
+  const missing = [...problems].filter(([id]) => id !== "linear");
+  const reasons = new Set(missing.map(([, why]) => why));
+  const shared = found.repos.length === missing.length && reasons.size === 1;
+  const said = missing.map(([id, why]) => {
     const name = found.repos.find((each) => idOfRepo(each) === id)?.name;
     return name === undefined || shared ? why : `${name}: ${why}`;
   });

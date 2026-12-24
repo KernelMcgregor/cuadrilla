@@ -102,7 +102,7 @@ beforeEach(() => {
       issue("13", { title: "Odd status", status: "Triage", column: null }),
     ],
     links: [],
-    problem: null,
+    problems: { github: null, linear: null },
     columns: COLUMNS,
     moves: [],
   };

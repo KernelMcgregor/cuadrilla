@@ -96,7 +96,7 @@ beforeEach(() => {
       issue("9", { title: "Old crash", state: "closed" }),
     ],
     links: [{ source: "local", key: "T-1", url: null, chat: "lead-1" }],
-    problem: null,
+    problems: { github: null, linear: null },
     columns: ["Backlog", "Done"],
     moves: [],
   };
@@ -302,6 +302,17 @@ describe("IssuesPanel", () => {
     await waitFor(() => expect(listed()).toContain("Issue ENG-4"));
   });
 
+  it("keeps the newest answer when an older one comes late", async () => {
+    const answers: ((state: TrackersState) => void)[] = [];
+    window.openfleet.issues.state = () => new Promise((resolve) => answers.push(resolve));
+    show();
+    act(() => changed());
+    await waitFor(() => expect(answers).toHaveLength(2));
+    await act(async () => answers[1]!({ ...tracked, issues: [issue("2")] }));
+    await act(async () => answers[0]!({ ...tracked, issues: [issue("1")] }));
+    expect(listed()).toEqual(["Issue 2"]);
+  });
+
   it("lists every one of many issues", async () => {
     tracked = {
       ...tracked,
@@ -360,11 +371,39 @@ describe("connecting a source", () => {
     );
   });
 
+  it("turns GitHub on, and says nothing when it finds a repository", async () => {
+    tracked = { ...tracked, sources: [source("local")] };
+    const off = { ...SETTINGS, github: { ...SETTINGS.github, on: false } };
+    Object.assign(window.openfleet.issues, { settings: async () => off });
+    refresh.mockImplementation(async () => {
+      tracked = { ...tracked, sources: [source("github"), source("local")] };
+    });
+    show();
+    await userEvent.click(await screen.findByRole("button", { name: "Connect GitHub" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(saveSettings).toHaveBeenCalledWith(SETTINGS);
+    await act(async () => {});
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says Linear's problem at Linear, and leaves GitHub's Connect", async () => {
+    tracked = {
+      ...tracked,
+      sources: [source("local")],
+      problems: { github: null, linear: "No Linear API key." },
+    };
+    show();
+    await screen.findByRole("button", { name: "Connect GitHub" });
+    const [github, linear] = sources().getAllByRole("listitem");
+    expect(github!.textContent).toBe("GitHubConnect");
+    expect(linear!.textContent).toBe("LinearConnectNo Linear API key.");
+  });
+
   it("offers the sign-in when that is what GitHub lacks", async () => {
     tracked = {
       ...tracked,
       sources: [source("local")],
-      problem: "Not signed in to GitHub. Run `gh auth login`.",
+      problems: { github: "Not signed in to GitHub. Run `gh auth login`.", linear: null },
     };
     show();
     expect(await screen.findByRole("button", { name: "Sign in to GitHub" })).toBeTruthy();

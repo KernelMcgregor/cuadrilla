@@ -19,7 +19,7 @@ export function useChatTitles(
   const [titles, setTitles] = useState(NONE);
   const linked = [...new Set(links.map((link) => link.chat))].sort().join();
   useEffect(() => {
-    if (project === undefined || linked === "") return;
+    if (project === undefined || linked === "") return setTitles(NONE);
     let current = true;
     // One list that can't be read leaves the others' titles.
     const quiet = (which?: "snoozed" | "archived") => readChats(project, which).catch(() => []);
