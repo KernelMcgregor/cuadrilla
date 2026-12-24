@@ -140,8 +140,8 @@ build ([#68](https://github.com/KernelMcgregor/cuadrilla/issues/68)).
 
 `pnpm package`, from the repository's root, builds `cuadrilla.app` and
 `cuadrilla-<version>-<arch>.dmg` in `apps/desktop/dist/` for this Mac's architecture
-(`electron-builder.yml`). It needs network access the first time, for Electron, uv, gh and glab, and opens
-nothing. The build is not signed
+(`electron-builder.yml`). It needs network access the first time, for Electron, uv, gh and
+glab, and opens nothing. The build is not signed
 ([#68](https://github.com/KernelMcgregor/cuadrilla/issues/68)): the first open is right-click ›
 **Open**.
 
