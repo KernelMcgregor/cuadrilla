@@ -167,7 +167,7 @@ describe("a panel opened before the service is up", () => {
     ["Usage", "/api/ledger", () => <UsageView onOpenSettings={() => {}} />],
     ["Skills", "/api/skills", () => <SkillsPanel />],
     [
-      "Plan review",
+      "Plan",
       "/api/decisions/4/plan",
       () => {
         selectAgent("lead-1a2b");

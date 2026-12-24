@@ -253,7 +253,7 @@ describe("InboxPanel", () => {
     expect(send).toHaveProperty("disabled", false);
   });
 
-  it("opens a plan review in the Plan review tab", async () => {
+  it("opens a plan review in the Plan tab", async () => {
     const user = userEvent.setup();
     const reveal = vi.fn();
     render(

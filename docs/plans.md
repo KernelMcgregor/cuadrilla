@@ -92,7 +92,7 @@ cuadrilla decide 12 $'3\n> None.\nName the API change.'
   `ExitPlanMode` again, which writes `<agent id>-plan-<n+1>.md`.
 
 In the desktop app, **Review plan** in the Inbox opens the
-[Plan review tab](../apps/desktop/README.md#the-plan-review-tab). Its comments, edits and
+[Plan tab](../apps/desktop/README.md#the-plan-tab). Its comments, edits and
 answers are the ones above. The desktop app reviews a plan through the service. `GET /api/decisions/<number>/plan` returns
 the plan the decision is about: its number `n`, its heading, its text as it is now and the
 submitted copy's text. It also returns every version of the agent's plans in the folder,
