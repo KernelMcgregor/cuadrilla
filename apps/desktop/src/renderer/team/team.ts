@@ -99,7 +99,7 @@ export function members(
 
 /** Whether a pattern of an agent's owned paths covers the file: a file, a folder with all below
  *  it, or a glob (`src/**`). */
-function covers(pattern: string, path: string): boolean {
+export function covers(pattern: string, path: string): boolean {
   const plain = pattern.replace(/^\.\//, "").replace(/\/+$/, "");
   if (!/[*?]/.test(plain)) return path === plain || path.startsWith(`${plain}/`);
   const source = plain
