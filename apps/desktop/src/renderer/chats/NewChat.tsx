@@ -15,7 +15,7 @@ import { Button, IconButton } from "../design/Button";
 import { Icon } from "../design/Icon";
 import { Menu, type MenuItem } from "../design/Menu";
 import { Dictation } from "../dictation/Dictation";
-import { workflowFor } from "../issues/issues";
+import { issueId, workflowFor } from "../issues/issues";
 import { withIssue } from "../issues/task";
 import { useDraft } from "../layout/drafts";
 import { useReveal } from "../layout/reveal";
@@ -153,9 +153,9 @@ export function NewChat({
         .then(() => window.openfleet.issues.state())
         .then((tracked) => {
           if (!current) return;
-          const linked = new Set(tracked.links.map((link) => `${link.source}:${link.key}`));
+          const linked = new Set(tracked.links.map(issueId));
           const open = tracked.issues
-            .filter((each) => each.state === "open" && !linked.has(`${each.source}:${each.key}`))
+            .filter((each) => each.state === "open" && !linked.has(issueId(each)))
             .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
           setIssues(open.slice(0, CARDS));
         })
@@ -197,7 +197,7 @@ export function NewChat({
       setAttachments([]);
       if (issue !== null) {
         // The chat runs whether or not the link is kept: the link only tells the Issues view.
-        await window.openfleet.issues.link(issue.source, issue.key, id).catch(() => {});
+        await window.openfleet.issues.link(issue.source, issue.key, id, issue.repo).catch(() => {});
       }
       chatsChanged();
       selectAgent(id);
@@ -312,10 +312,10 @@ export function NewChat({
           <ul className="attachments" aria-label="Attachments">
             {issue !== null && (
               <li className="chip" data-kind="issue">
-                {issueLabel(issue.key)} {issue.title}
+                {issueLabel(issue.key, issue.repo)} {issue.title}
                 <IconButton
                   icon="close"
-                  label={`Remove ${issueLabel(issue.key)}`}
+                  label={`Remove ${issueLabel(issue.key, issue.repo)}`}
                   onClick={() => openNewChat(null)}
                 />
               </li>
@@ -391,14 +391,14 @@ export function NewChat({
         <section className="new-chat-issues" aria-label="Start from an issue">
           {issues.map((each) => (
             <button
-              key={`${each.source}:${each.key}`}
+              key={issueId(each)}
               type="button"
               className="issue-card"
-              aria-pressed={issue?.source === each.source && issue.key === each.key}
+              aria-pressed={issue !== null && issueId(issue) === issueId(each)}
               onClick={() => openNewChat(each, workflowFor(each))}
             >
               <span className="issue-card-key">
-                {[issueLabel(each.key), each.labels[0]].filter(Boolean).join(" · ")}
+                {[issueLabel(each.key, each.repo), each.labels[0]].filter(Boolean).join(" · ")}
               </span>
               <span className="issue-card-title">{each.title}</span>
             </button>

@@ -90,7 +90,7 @@ export function Board({
     const row = rows.find((each) => issueId(each.issue) === id);
     if (!row || row.issue.column === column) return;
     try {
-      await window.openfleet.issues.moveTo(row.issue.source, row.issue.key, column);
+      await window.openfleet.issues.moveTo(row.issue.source, row.issue.key, column, row.issue.repo);
       setError(null);
     } catch (failure) {
       setError(problem(failure));
@@ -167,7 +167,7 @@ function Card({
   onPick(): void;
 }) {
   const { issue, chats } = row;
-  const label = issueLabel(issue.key);
+  const label = issueLabel(issue.key, issue.repo);
   const lead = chats.at(-1);
   const agent = lead === undefined ? undefined : agents.find((each) => each.id === lead);
   return (
@@ -224,9 +224,10 @@ export function LiveList({ moves }: { moves: IssueMove[] }) {
       ) : (
         <ol>
           {moves.map((move) => (
-            <li key={`${move.at}:${move.source}:${move.key}:${move.status}:${move.agent}`}>
+            <li key={`${move.at}:${issueId(move)}:${move.status}:${move.agent}`}>
               <span>
-                {who(move)} moved <span className="number">{issueLabel(move.key)}</span> to{" "}
+                {who(move)} moved{" "}
+                <span className="number">{issueLabel(move.key, move.repo)}</span> to{" "}
                 {move.to ?? "Unmapped"}
               </span>
               <time dateTime={new Date(move.at).toISOString()}>{clock(move.at)}</time>

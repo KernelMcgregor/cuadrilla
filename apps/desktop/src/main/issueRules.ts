@@ -12,5 +12,13 @@ export function isTeamKey(value: unknown): value is string {
   return typeof value === "string" && TEAM_KEY.test(value);
 }
 
-/** The issue as people write it: `#12` on a repo host, `ENG-123` in Linear. */
-export const issueLabel = (key: IssueKey) => (NUMBER_KEY.test(key) ? `#${key}` : key);
+/** The issue as people write it: `#12` on a repo host, `ENG-123` in Linear; `frontend #12` when
+ *  its folder holds several repositories. */
+export const issueLabel = (key: IssueKey, repo?: string) => {
+  const label = NUMBER_KEY.test(key) ? `#${key}` : key;
+  return repo === undefined ? label : `${repo} ${label}`;
+};
+
+/** One of a folder's sources: its GitHub repositories are one each (`github:frontend`). */
+export const sourceId = ({ source, repo }: { source: string; repo?: string }): string =>
+  repo === undefined ? source : `${source}:${repo}`;

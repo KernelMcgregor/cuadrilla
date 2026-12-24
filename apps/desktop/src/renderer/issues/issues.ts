@@ -3,7 +3,8 @@
 
 import type { TrackerKind } from "@openfleet/forge";
 
-import type { IssueLink, ListedIssue } from "../../main/trackers";
+import { sourceId } from "../../main/issueRules";
+import type { IssueId, IssueLink, ListedIssue } from "../../main/trackers";
 
 export interface IssueRow {
   issue: ListedIssue;
@@ -28,9 +29,13 @@ export const SOURCE_NAMES: Record<TrackerKind, string> = {
   local: "Local",
 };
 
-/** One issue among every source's: the same key may be in two. */
-export const issueId = (issue: { source: TrackerKind; key: string }): string =>
-  `${issue.source}:${issue.key}`;
+/** The source as its tick and its issues name it: GitHub's says the repository when the folder
+ *  holds several. */
+export const sourceName = ({ source, repo }: { source: TrackerKind; repo?: string }): string =>
+  repo === undefined ? SOURCE_NAMES[source] : `${SOURCE_NAMES[source]} · ${repo}`;
+
+/** One issue among every source's: the same key may be in two, or in two repositories. */
+export const issueId = (issue: IssueId): string => `${sourceId(issue)}:${issue.key}`;
 
 export function rowsOf(issues: ListedIssue[], links: IssueLink[]): IssueRow[] {
   return issues
@@ -43,25 +48,25 @@ export function rowsOf(issues: ListedIssue[], links: IssueLink[]): IssueRow[] {
     .sort((a, b) => b.issue.updatedAt.localeCompare(a.issue.updatedAt));
 }
 
-/** Who is signed in to each source: you, as its issues' assignees name you. */
-export type Me = Partial<Record<TrackerKind, string | null>>;
+/** Who is signed in to each source (`sourceId`): you, as its issues' assignees name you. */
+export type Me = Partial<Record<string, string | null>>;
 
 /** Whether you are among the issue's assignees in its own source. GitHub's logins have no case. */
 export function isMine(issue: ListedIssue, me: Me): boolean {
-  const you = me[issue.source]?.toLowerCase();
+  const you = me[sourceId(issue)]?.toLowerCase();
   return you !== undefined && issue.assignees.some((name) => name.toLowerCase() === you);
 }
 
-/** The rows to show, leaving out the sources whose tick is off. */
+/** The rows to show, leaving out the sources (`sourceId`) whose tick is off. */
 export function filterRows(
   rows: IssueRow[],
   show: Show,
-  hidden: readonly TrackerKind[],
+  hidden: readonly string[],
   me: Me = {},
 ): IssueRow[] {
   return rows.filter(
     ({ issue, chats }) =>
-      !hidden.includes(issue.source) &&
+      !hidden.includes(sourceId(issue)) &&
       (show === "chat"
         ? chats.length > 0
         : show === "mine"

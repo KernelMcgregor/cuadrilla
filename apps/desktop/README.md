@@ -757,7 +757,9 @@ and the list is read again whenever a tracker changes.
   `gh` login on GitHub, the Linear API key's user on Linear. A local issue's assignees are only
   names in its file, so none is yours.
 - **Sources:** a tick per source shows or hides its issues, with how many it has and why it can't
-  be read when it can't. **Read the issues again** asks every source now.
+  be read when it can't. **Read the issues again** asks every source now. In a folder with several
+  repositories each has a tick of its own (**GitHub · frontend**), and its issues are named with it
+  (`frontend #12`).
 - **Connect Linear…** (while Linear is off): the team's key (the `ENG` of `ENG-123`) and a
   personal API key turn Linear on for the folder. A key already kept needn't be given again.
 
@@ -801,6 +803,11 @@ through `window.openfleet.issues`.
 - **GitHub:** the repo's issues when `origin` is on github.com, with your `gh` sign-in. An issue's
   status is open or closed, or its value of a single-select field of a linked GitHub Project. A
   Project needs a scope `gh` doesn't ask for by itself: `gh auth refresh --scopes project`.
+  A folder that holds repositories ([ADR 0019](../../docs/adr/0019-folder-with-several-repos.md))
+  takes the issues of each one on GitHub, and two of the same `origin` are one source. An issue is
+  then its source, its repository's directory and its number: `frontend` #12 and `backend` #12
+  are two. One that can't be read hides none of the others, and one cloned in while the folder is
+  open is found within two minutes. With several on GitHub, a status is open or closed.
 - **Linear:** one team's issues, named by identifier (`ENG-12`), through Linear's GraphQL API with
   a personal API key. The key is kept encrypted with the OS keychain (Electron's `safeStorage`)
   at `<home>/desktop/linear-key.bin`, for every folder; without one the app reads
@@ -819,7 +826,8 @@ How they are kept in step (`src/main/issueSync.ts`):
   is full again. Linear has no such free asking again: a read costs a few of its 2,500 requests
   an hour, about 100 an hour in all.
 - **Your changes and the agents'** show at once and go out right after. While GitHub can't be
-  reached a changed status waits, also through a restart, and goes out before the next read. If
+  reached a changed status waits, also through a restart, and goes out before the next read. It
+  waits for its GitHub repository, not for the directory: another one cloned there never gets it. If
   the status changed on GitHub meanwhile, GitHub's stays and yours is dropped, with a notice.
   A new issue or a comment doesn't wait: it fails, so that it is never posted twice.
 
@@ -828,9 +836,9 @@ the repo, where an agent could change them:
 
 | Field | Default | What it does |
 | --- | --- | --- |
-| `github.on` | `true` | Read the repo's GitHub issues |
+| `github.on` | `true` | Read the GitHub issues of the repo, or of each repo the folder holds |
 | `github.agentsWrite` | `false` | Leads may change their status |
-| `github.status` | `null` | The Project field the status is: `{ "projectId", "fieldId" }` |
+| `github.status` | `null` | The Project field the status is: `{ "projectId", "fieldId" }`; unused with several GitHub repos |
 | `linear.on` | `false` | Read a Linear team's issues |
 | `linear.team` | `null` | The team's key, such as `ENG` |
 | `linear.agentsWrite` | `false` | Leads may change their status |

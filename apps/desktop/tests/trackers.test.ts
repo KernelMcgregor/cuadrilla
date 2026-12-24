@@ -1,6 +1,6 @@
 // A project's trackers (src/main/trackers.ts), with local issues on disk and a fake GitHub.
 
-import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -16,6 +16,7 @@ import type { WebContents } from "electron";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createIssueHandler, ISSUE_STATUS_PATH, issueToken } from "../src/main/issueBridge";
+import { LayoutStore } from "../src/main/layouts";
 import {
   chatOf,
   columnOf,
@@ -138,7 +139,8 @@ const deps: TrackerDeps = {
     started += 1;
     return () => {};
   },
-  async run() {
+  async run(args) {
+    if (args.length === 1) return origin === "" ? "" : "origin\n"; // `git remote`
     if (origin === "") throw new Error("no remote");
     return `${origin}\n`;
   },
@@ -386,8 +388,338 @@ describe("a Linear team", () => {
   });
 });
 
+describe("a folder that holds several repositories", () => {
+  /** What each repository's `origin` is, and the statuses of the issues each has on GitHub. */
+  let origins: Record<string, string>;
+  let issues: Record<string, Map<string, string>>;
+  let unreachable: string;
+  let statusFields: unknown[];
+  let looks: (() => void)[];
+  /** Repositories where every Git run fails. */
+  let broken: string[];
+  /** Repositories whose tracker can't be made. */
+  let refused: string[];
+
+  const many: TrackerDeps = {
+    ...deps,
+    later: (_ms, work) => {
+      looks.push(work);
+      return () => void (looks = looks.filter((each) => each !== work));
+    },
+    async run(args, cwd) {
+      const name = cwd.split("/").at(-1) ?? "";
+      if (broken.includes(name)) throw new Error("git failed");
+      const url = origins[name];
+      if (args.length === 1) return url === undefined ? "" : "origin\n"; // `git remote`
+      if (url === undefined) throw new Error("no remote");
+      return url;
+    },
+    async github({ name }, status) {
+      if (!signedIn) throw new ForgeAuthError("Sign in with `gh auth login`.");
+      if (refused.includes(name)) throw new ForgeAuthError("gh took too long.");
+      statusFields.push(status);
+      const mine = issues[name];
+      const reachIt = () => {
+        if (unreachable === name) throw new TrackerUnreachableError(`${name} can't be reached.`);
+      };
+      const one = (key: string): TrackedIssue => ({
+        ...issue(key),
+        title: `${name} ${key}`,
+        status: mine.get(key) ?? null,
+        url: `https://github.com/my-org/${name}/issues/${key}`,
+      });
+      return {
+        ...source,
+        async list() {
+          reachIt();
+          return { issues: [...mine.keys()].map(one), warnings: [] };
+        },
+        get: async (key) => (reachIt(), one(key)),
+        async setStatus(key, to) {
+          reachIt();
+          mine.set(key, to);
+          return one(key);
+        },
+      };
+    },
+  };
+  const makeMany = () => new Trackers(join(root, "home"), many);
+  const clone = async (name: string, url = `https://github.com/my-org/${name}.git`) => {
+    await mkdir(join(project, name, ".git"), { recursive: true });
+    origins[name] = url;
+    issues[name] ??= new Map([["12", "Open"]]);
+  };
+  const listed = async (trackers: Trackers) =>
+    (await trackers.state(project)).issues.map(({ repo, key, status }) => [repo, key, status]);
+  const ON_BOARD = {
+    github: { agentsWrite: true },
+    columns: ["Backlog", "Done"],
+    statusColumns: { github: { Open: "Backlog", Closed: "Done" } },
+  };
+
+  beforeEach(async () => {
+    origins = {};
+    issues = {};
+    unreachable = "";
+    statusFields = [];
+    looks = [];
+    broken = [];
+    refused = [];
+    await clone("frontend");
+    await clone("backend");
+  });
+
+  it("takes the issues of each on GitHub, the same number being two issues", async () => {
+    await clone("infra", "https://gitlab.com/my-org/infra.git");
+    await clone("frontend-wt", "git@github.com:My-Org/frontend.git"); // a worktree of frontend
+    const trackers = makeMany();
+    await trackers.refresh(project);
+    expect(await listed(trackers)).toEqual([
+      ["backend", "12", "Open"],
+      ["frontend", "12", "Open"],
+    ]);
+    const { sources, problem } = await trackers.state(project);
+    expect(sources.map(({ source, repo, scope }) => [source, repo, scope])).toEqual([
+      ["github", "backend", "github"],
+      ["github", "frontend", "github"],
+      ["local", undefined, "local"],
+    ]);
+    expect(problem).toBeNull();
+  });
+
+  it("changes the issue of the repository named, and no other", async () => {
+    const trackers = makeMany();
+    await trackers.saveSettings(project, ON_BOARD);
+    await trackers.refresh(project);
+    await trackers.moveTo(project, "github", "12", "Done", "frontend");
+    expect(await listed(trackers)).toEqual([
+      ["backend", "12", "Open"],
+      ["frontend", "12", "Closed"],
+    ]);
+    const { moves } = await trackers.state(project);
+    expect(moves).toEqual([expect.objectContaining({ key: "12", repo: "frontend", to: "Done" })]);
+    await expect(trackers.setStatus(project, "github", "12", "Closed")).rejects.toThrow(
+      "say which repository's: backend, frontend",
+    );
+    await expect(trackers.get(project, "github", "12", "../other")).rejects.toThrow(
+      "../other isn't a repository of this folder with GitHub issues; it has backend, frontend",
+    );
+  });
+
+  it("shows the others when one can't be read, and keeps its waiting change apart", async () => {
+    const trackers = makeMany();
+    await trackers.refresh(project);
+    unreachable = "backend";
+    expect(await trackers.setStatus(project, "github", "12", "Closed", "backend")).toBe("waiting");
+    issues.frontend.set("13", "Open");
+    await trackers.refresh(project);
+    const { sources } = await trackers.state(project);
+    expect(sources.map(({ repo, error }) => [repo, error])).toEqual([
+      ["backend", "backend can't be reached."],
+      ["frontend", null],
+      [undefined, null],
+    ]);
+    expect(await listed(trackers)).toContainEqual(["frontend", "13", "Open"]);
+    unreachable = "";
+    // Also after the app starts again.
+    await expect
+      .poll(async () => {
+        await makeMany().refresh(project);
+        return [issues.backend.get("12"), issues.frontend.get("12")];
+      })
+      .toEqual(["Closed", "Open"]);
+  });
+
+  it("says once that GitHub isn't signed in", async () => {
+    signedIn = false;
+    expect((await makeMany().state(project)).problem).toBe("Sign in with `gh auth login`.");
+  });
+
+  it("takes an agent's frontend#12, and a bare #12 only from the chat that works on it", async () => {
+    const trackers = makeMany();
+    await trackers.saveSettings(project, ON_BOARD);
+    await trackers.refresh(project);
+    await expect(trackers.setByAgent(project, LEAD, "#12", "Closed")).rejects.toThrow(
+      "#12 may be an issue of backend or frontend; name its repository, as in backend#12",
+    );
+    const saved = { issue: "frontend #12", status: "Closed" };
+    expect(await trackers.setByAgent(project, LEAD, "frontend#12", "Closed")).toEqual(saved);
+    await trackers.link(project, { ...LEAD_ON_12, repo: "backend" });
+    expect((await trackers.setByAgent(project, LEAD, "12", "Closed")).issue).toBe("backend #12");
+    expect((await trackers.setByAgent(project, LEAD, null, "Open")).issue).toBe("backend #12");
+    expect(await listed(trackers)).toEqual([
+      ["backend", "12", "Open"],
+      ["frontend", "12", "Closed"],
+    ]);
+    await trackers.link(project, { ...LEAD_ON_12, repo: "frontend" });
+    await expect(trackers.setByAgent(project, LEAD, null, "Open")).rejects.toThrow(
+      "this chat works on backend #12, frontend #12; name one",
+    );
+    expect((await makeMany().state(project)).links.map(({ repo }) => repo)).toEqual([
+      "backend",
+      "frontend",
+    ]);
+  });
+
+  it("offers a Project's field only with one repository on GitHub", async () => {
+    const status = { projectId: "P", fieldId: "F" };
+    const trackers = makeMany();
+    await trackers.saveSettings(project, { github: { status } });
+    await expect(trackers.projectFields(project)).rejects.toThrow("several GitHub repositories");
+    expect(statusFields).toEqual([null, null]);
+    delete origins.backend;
+    await trackers.refresh(project);
+    expect(await trackers.projectFields(project)).toEqual([]);
+    expect(statusFields.at(-1)).toEqual(status);
+    // The only one needs no name, and has one.
+    expect((await trackers.get(project, "github", "12")).title).toBe("frontend 12");
+  });
+
+  it("finds one cloned in while the folder is open", async () => {
+    const trackers = makeMany();
+    await trackers.watch(project);
+    await trackers.refresh(project);
+    await clone("infra");
+    for (const look of [...looks]) look();
+    await expect.poll(async () => (await listed(trackers)).length).toBe(3);
+    await trackers.unwatch(project);
+    expect(looks).toEqual([]);
+  });
+
+  const worktree = async (name: string, of: string) => {
+    await mkdir(join(project, name));
+    await writeFile(join(project, name, ".git"), "gitdir: elsewhere\n");
+    origins[name] = origins[of];
+  };
+  const refusing = async (trackers: Trackers, key: string, why: string) => {
+    await expect(trackers.setByAgent(project, LEAD, key, "Closed")).rejects.toThrow(why);
+    expect(Object.values(issues).map((each) => each.get("12"))).toEqual(["Open", "Open"]);
+  };
+
+  it("takes no bare #12 for another repository's when the chat's can't be read", async () => {
+    refused = ["backend"];
+    const trackers = makeMany();
+    await trackers.saveSettings(project, ON_BOARD);
+    await refusing(trackers, "12", "may be an issue of backend or frontend");
+    await trackers.link(project, { ...LEAD_ON_12, repo: "backend" });
+    await refusing(trackers, "12", "gh took too long.");
+    expect((await trackers.state(project)).problem).toBe("backend: gh took too long.");
+    await rm(join(project, "backend"), { recursive: true });
+    await trackers.refresh(project);
+    await refusing(trackers, "12", "backend isn't a repository of this folder with GitHub issues");
+  });
+
+  it("counts a repository Git can't tell the origin of", async () => {
+    broken = ["backend"];
+    const trackers = makeMany();
+    await trackers.saveSettings(project, ON_BOARD);
+    await refusing(trackers, "12", "may be an issue of frontend or backend");
+  });
+
+  it("sends a waiting change to its own repository only, whatever has its directory", async () => {
+    const trackers = makeMany();
+    await trackers.refresh(project);
+    unreachable = "frontend";
+    expect(await trackers.setStatus(project, "github", "12", "Closed", "frontend")).toBe("waiting");
+    unreachable = "";
+    issues.site = new Map([["12", "Open"]]);
+    origins.frontend = "https://github.com/my-org/site.git";
+    await trackers.refresh(project);
+    const shown = (await trackers.state(project)).issues.map(({ title, status }) => [title, status]);
+    expect(shown).toContainEqual(["site 12", "Open"]);
+    await makeMany().refresh(project);
+    expect([issues.site.get("12"), issues.frontend.get("12")]).toEqual(["Open", "Open"]);
+    // The repository is back, under another name.
+    await clone("web", "https://github.com/my-org/frontend.git");
+    await makeMany().refresh(project);
+    expect([issues.site.get("12"), issues.frontend.get("12")]).toEqual(["Open", "Closed"]);
+  });
+
+  it("keeps a repository's name when a worktree sorts before it", async () => {
+    const trackers = makeMany();
+    await trackers.saveSettings(project, ON_BOARD);
+    await trackers.link(project, { ...LEAD_ON_12, repo: "frontend" });
+    await worktree("a-feature", "frontend");
+    await trackers.refresh(project);
+    expect((await listed(trackers)).map(([repo]) => repo)).toEqual(["backend", "frontend"]);
+    // An agent may name either directory.
+    const saved = await trackers.setByAgent(project, LEAD, "a-feature#12", "Closed");
+    expect(saved.issue).toBe("frontend #12");
+    // Another clone that sorts first gives its name to the links too.
+    await rm(join(project, "a-feature"), { recursive: true });
+    await clone("app", origins.frontend);
+    await trackers.refresh(project);
+    expect((await trackers.state(project)).links.map(({ repo }) => repo)).toEqual(["app"]);
+  });
+
+  it("keeps a repository when Git fails to tell its origin once", async () => {
+    const trackers = makeMany();
+    await trackers.refresh(project);
+    const made = statusFields.length;
+    broken = ["frontend"];
+    await trackers.refresh(project);
+    expect((await listed(trackers)).map(([repo]) => repo)).toEqual(["backend", "frontend"]);
+    expect(statusFields.length).toBe(made); // nothing was made again
+    delete origins.frontend;
+    broken = [];
+    await trackers.refresh(project);
+    expect((await listed(trackers)).map(([repo]) => repo)).toEqual(["backend"]);
+  });
+
+  it("leaves nothing reading after its window closes, however many looked at once", async () => {
+    const trackers = makeMany();
+    await trackers.watch(project);
+    await trackers.refresh(project);
+    await clone("infra");
+    for (const look of [...looks]) look();
+    await Promise.all([trackers.refresh(project), trackers.refresh(project)]);
+    await trackers.unwatch(project);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(looks).toEqual([]);
+  });
+
+  it("lists a Linear issue's GitHub twin with its repository", async () => {
+    issues["my-app"] = new Map([["12", "Open"]]);
+    await clone("my-app");
+    const trackers = makeMany();
+    await trackers.saveSettings(project, { linear: { on: true, team: "ENG" } });
+    await trackers.refresh(project);
+    const twin = (await trackers.state(project)).issues.find(({ key }) => key === "ENG-1");
+    expect(twin?.also).toEqual([
+      {
+        source: "github",
+        key: "12",
+        repo: "my-app",
+        url: "https://github.com/my-org/my-app/issues/12",
+      },
+    ]);
+  });
+});
+
 describe("a status set by an agent", () => {
   const allow = { github: { agentsWrite: true } };
+
+  it("takes the folder's own name, when it is one repository", async () => {
+    const trackers = make();
+    await trackers.saveSettings(project, { github: { agentsWrite: true } });
+    await trackers.refresh(project);
+    for (const key of ["my-app#12", "my-org/my-app#12", "12"]) {
+      expect((await trackers.setByAgent(project, LEAD, key, "Closed")).issue).toBe("#12");
+    }
+    await expect(trackers.setByAgent(project, LEAD, "web#12", "Open")).rejects.toThrow(
+      "this folder is one repository, and it isn't web; use 12",
+    );
+    await expect(trackers.setByAgent(project, LEAD, "##12", "Open")).rejects.toThrow(
+      "##12 isn't an issue's key",
+    );
+  });
+
+  it("sends a change that waited since before changes were kept by repository", async () => {
+    const old = new LayoutStore(join(root, "home"), "issue-changes");
+    await old.save(project, { github: [{ key: "12", status: "Closed", from: "Open" }] });
+    await make().refresh(project);
+    expect(github.get("12")).toBe("Closed");
+  });
 
   it("changes its chat's issue once the owner allowed it", async () => {
     const trackers = make();
@@ -562,6 +894,8 @@ describe("what comes from outside", () => {
   it("tells a key's tracker", () => {
     expect(parseKey("#12")).toEqual({ source: "github", key: "12" });
     expect(parseKey("t-3")).toEqual({ source: "local", key: "T-3" });
+    expect(parseKey("frontend#12")).toEqual({ source: "github", key: "12", repo: "frontend" });
+    expect(parseKey(" my app #12")).toEqual({ source: "github", key: "12", repo: "my app" });
     expect(parseKey("ENG-3")).toBeNull();
     expect(parseKey("eng-3", "ENG")).toEqual({ source: "linear", key: "ENG-3" });
     expect(parseKey("OPS-3", "ENG")).toBeNull();
@@ -611,6 +945,10 @@ describe("what comes from outside", () => {
     expect(await call("create", "local", { title: "One" })).toMatchObject({ ok: true, data: { key: "T-1" } });
     expect(await call("setStatus", "local", "T-1", "Done")).toEqual({ ok: true, data: "saved" });
     expect(await call("setStatus", "jira", "T-1", "Done")).toEqual({ ok: false, error: "not an issue source" });
+    expect(await call("setStatus", "local", "T-1", "Done", 3)).toEqual({
+      ok: false,
+      error: "needs a repository's name",
+    });
     expect(await call("create", "local", {})).toEqual({ ok: false, error: "needs a title" });
     folder = null;
     expect(await call("state")).toEqual({ ok: false, error: "Open a folder first." });

@@ -122,3 +122,24 @@ describe("workflowFor", () => {
     expect(workflowFor(issue("1"))).toBeNull();
   });
 });
+
+describe("issues of several repositories", () => {
+  const front = issue("12", { repo: "frontend", assignees: ["dev-one"] });
+  const back = issue("12", { repo: "backend", assignees: ["dev-one"] });
+
+  it("gives each its own chats", () => {
+    const rows = rowsOf([front, back], [{ ...link("github", "12", "a"), repo: "backend" }]);
+    expect(rows.map(({ issue, chats }) => [issue.repo, chats])).toEqual([
+      ["frontend", []],
+      ["backend", ["a"]],
+    ]);
+  });
+
+  it("hides one's by its own tick, and knows you in each by its own answer", () => {
+    const rows = rowsOf([front, back], []);
+    const repos = (shown: typeof rows) => shown.map(({ issue }) => issue.repo);
+    expect(repos(filterRows(rows, "open", ["github:frontend"]))).toEqual(["backend"]);
+    const me = { "github:frontend": "dev-one", "github:backend": null };
+    expect(repos(filterRows(rows, "mine", [], me))).toEqual(["frontend"]);
+  });
+});

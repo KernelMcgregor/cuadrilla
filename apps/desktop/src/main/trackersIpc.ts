@@ -6,7 +6,7 @@ import type { IpcMain, WebContents } from "electron";
 import type { NewTrackedIssue, TrackerKind } from "@openfleet/forge";
 
 import type { KeyStore } from "./dictation";
-import type { Trackers } from "./trackers";
+import type { IssueId, Trackers } from "./trackers";
 
 type Args = unknown[];
 
@@ -20,6 +20,12 @@ function sourceOf(value: unknown): TrackerKind {
 function text(value: unknown, what: string): string {
   if (typeof value !== "string" || value.trim() === "") throw new Error(`needs ${what}`);
   return value;
+}
+
+/** The directory of the issue's repository; absent when the folder has one, or for a source of
+ *  the folder's own. It only picks among the folder's trackers: it is never a path. */
+function repoOf(value: unknown): string | undefined {
+  return value === undefined || value === null ? undefined : text(value, "a repository's name");
 }
 
 /** Renamed columns, by their old and new names; none when absent. */
@@ -68,27 +74,35 @@ export function serveTrackers(
     trackers.saveSettings(path, settings, renames(renamed)),
   );
   handle("projectFields", (path) => trackers.projectFields(path));
-  handle("get", (path, ...args) => trackers.get(path, ...issue(args[0], args[1])));
-  handle("comments", (path, ...args) => trackers.comments(path, ...issue(args[0], args[1])));
-  handle("subIssues", (path, ...args) => trackers.subIssues(path, ...issue(args[0], args[1])));
-  handle("create", (path, source, fields) =>
-    trackers.create(path, sourceOf(source), newIssue(fields)),
+  handle("get", (path, ...args) => trackers.get(path, ...issue(args[0], args[1]), repoOf(args[2])));
+  handle("comments", (path, ...args) =>
+    trackers.comments(path, ...issue(args[0], args[1]), repoOf(args[2])),
   );
-  handle("comment", (path, source, key, body) =>
-    trackers.comment(path, ...issue(source, key), text(body, "a comment")),
+  handle("subIssues", (path, ...args) =>
+    trackers.subIssues(path, ...issue(args[0], args[1]), repoOf(args[2])),
   );
-  handle("setStatus", (path, source, key, status) =>
-    trackers.setStatus(path, ...issue(source, key), text(status, "a status")),
+  handle("create", (path, source, fields, repo) =>
+    trackers.create(path, sourceOf(source), newIssue(fields), repoOf(repo)),
   );
-  handle("moveTo", (path, source, key, column) =>
-    trackers.moveTo(path, ...issue(source, key), text(column, "a column")),
+  handle("comment", (path, source, key, body, repo) =>
+    trackers.comment(path, ...issue(source, key), text(body, "a comment"), repoOf(repo)),
   );
-  handle("link", async (path, source, key, chat) => {
+  handle("setStatus", (path, source, key, status, repo) =>
+    trackers.setStatus(path, ...issue(source, key), text(status, "a status"), repoOf(repo)),
+  );
+  handle("moveTo", (path, source, key, column, repo) =>
+    trackers.moveTo(path, ...issue(source, key), text(column, "a column"), repoOf(repo)),
+  );
+  handle("link", async (path, source, key, chat, repo) => {
     const [kind, name] = issue(source, key);
     const lead = text(chat, "a chat");
+    const where = repoOf(repo);
     const { issues } = await trackers.state(path);
-    const url = issues.find((each) => each.source === kind && each.key === name)?.url ?? null;
-    return trackers.link(path, { source: kind, key: name, url, chat: lead });
+    const same = (each: IssueId) =>
+      each.source === kind && each.key === name && each.repo === where;
+    const url = issues.find(same)?.url ?? null;
+    const id = { source: kind, key: name, ...(where !== undefined && { repo: where }) };
+    return trackers.link(path, { ...id, url, chat: lead });
   });
 }
 
