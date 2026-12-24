@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { EXTRA_DIRS, loginShellPath, mergedPath } from "../src/main/shellPath";
+import { EXTRA_DIRS, loginShellPath, mergedPath, type RunShell } from "../src/main/shellPath";
 
 const marked = (path: string) => `welcome banner\n__CUADRILLA_PATH__${path}__CUADRILLA_PATH__\n`;
 
 describe("loginShellPath", () => {
   it("asks the user's login shell for its PATH and reads it between the markers", async () => {
-    const run = vi.fn(async () => marked("/opt/homebrew/bin:/Users/me/.local/bin:/usr/bin"));
+    const run = vi.fn<RunShell>(async () => marked("/opt/homebrew/bin:/Users/me/.local/bin:/usr/bin"));
 
     const path = await loginShellPath({ SHELL: "/bin/zsh" }, "darwin", run);
 
@@ -15,7 +15,7 @@ describe("loginShellPath", () => {
   });
 
   it("uses zsh, macOS's default shell, when SHELL is not set", async () => {
-    const run = vi.fn(async () => marked("/usr/bin"));
+    const run = vi.fn<RunShell>(async () => marked("/usr/bin"));
 
     await loginShellPath({}, "darwin", run);
 
@@ -30,7 +30,7 @@ describe("loginShellPath", () => {
   });
 
   it("asks no shell on Windows", async () => {
-    const run = vi.fn(async () => marked("C:\\x"));
+    const run = vi.fn<RunShell>(async () => marked("C:\\x"));
 
     expect(await loginShellPath({}, "win32", run)).toEqual([]);
     expect(run).not.toHaveBeenCalled();
