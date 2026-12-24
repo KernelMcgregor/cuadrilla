@@ -201,7 +201,7 @@ describe("SourcePanel", () => {
     expect(await screen.findByText("and 51 more")).toBeTruthy();
   });
 
-  it("pushes, says so, and reads the folder and the top bar again", async () => {
+  it("pushes, and reads the folder and the top bar again", async () => {
     readSource.mockResolvedValue({ ...CLEAN, ahead: 1, toPush: [commit("a".repeat(40), "mine")] });
     current = live([LEAD]);
     render(
@@ -218,7 +218,6 @@ describe("SourcePanel", () => {
 
     await userEvent.click(push);
     expect(sync).toHaveBeenCalledWith("push", undefined);
-    expect(await screen.findByText("Pushed.")).toBeTruthy();
     await waitFor(() => expect(readSource.mock.calls.length).toBeGreaterThan(sources));
     await waitFor(() => expect(readHead.mock.calls.length).toBeGreaterThan(heads));
     expect(await screen.findByText("Nothing to push.")).toBeTruthy();
@@ -230,12 +229,14 @@ describe("SourcePanel", () => {
     show();
     const fetch = await within(side()).findByRole("button", { name: "Fetch" });
     await userEvent.click(fetch);
-    expect(screen.getByRole("status").textContent).toBe("Fetching…");
-    for (const name of ["Fetch", "Pull", "Push"]) {
+    // The button that runs says so.
+    for (const name of ["Fetching…", "Pull", "Push"]) {
       expect(button(name).disabled).toBe(true);
     }
     await act(async () => finish({ ok: true }));
+    expect(button("Fetch").disabled).toBe(false);
     expect(button("Pull").disabled).toBe(false);
+    expect(screen.queryByText("Fetched.")).toBeNull();
   });
 
   it("shows git's reason when a pull fails", async () => {
@@ -271,7 +272,7 @@ describe("SourcePanel", () => {
     }
   });
 
-  it("offers to add a remote, and says Publish pushes to it", async () => {
+  it("offers to add a remote, then to publish to it", async () => {
     const lonely = { upstream: null, remotes: [], ahead: null, behind: null };
     readSource.mockResolvedValue({ ...CLEAN, ...lonely });
     show();
@@ -283,7 +284,6 @@ describe("SourcePanel", () => {
 
     await userEvent.click(button("Add remote"));
     expect(addRemote).toHaveBeenCalledWith("https://github.com/my-org/my-app.git", undefined);
-    expect(await screen.findByText("Added origin. Publish pushes your branch to it.")).toBeTruthy();
     await waitFor(() => expect(readSource.mock.calls.length).toBeGreaterThan(reads));
     // With origin, the field goes and Push publishes.
     await waitFor(() => expect(within(side()).queryByLabelText("Remote URL")).toBeNull());
@@ -532,7 +532,7 @@ describe("SourcePanel with several repositories", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("keeps what runs in one, and how it went, while another shows", async () => {
+  it("keeps what runs in one, and why it failed, while another shows", async () => {
     let finish!: (result: SyncResult) => void;
     sync.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
     show(folder());
@@ -542,7 +542,7 @@ describe("SourcePanel with several repositories", () => {
     await pick("backend");
     expect((await within(side()).findByRole("button", { name: "Push" }) as HTMLButtonElement).disabled).toBe(false);
     await pick("frontend");
-    expect((await within(side()).findByRole("button", { name: "Push" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((await within(side()).findByRole("button", { name: "Pushing…" }) as HTMLButtonElement).disabled).toBe(true);
     await pick("backend");
     await act(async () => finish({ ok: false, error: "rejected" }));
     expect(screen.queryByText("rejected")).toBeNull();

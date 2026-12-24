@@ -160,7 +160,7 @@ export function IssuesPanel({
       </aside>
       <section className="issues-list" aria-label="Issues">
         {error !== null && (
-          <p className="notice" role="alert">
+          <p className="error" role="alert">
             {error}
           </p>
         )}
@@ -386,10 +386,11 @@ function ConnectLinear() {
       <Field label="Team key">
         <input value={team} placeholder="ENG" onChange={(event) => setTeam(event.target.value)} />
       </Field>
-      <Field label="API key" hint={kept ? "A key is kept: leave this empty to use it." : undefined}>
+      <Field label="API key">
         <input
           type="password"
           value={key}
+          placeholder={kept ? "Saved key" : undefined}
           autoComplete="off"
           onChange={(event) => setKey(event.target.value)}
         />

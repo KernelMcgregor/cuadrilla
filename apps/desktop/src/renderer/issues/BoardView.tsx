@@ -100,7 +100,7 @@ export function Board({
   return (
     <div className="board">
       {error !== null && (
-        <p className="notice" role="alert">
+        <p className="error" role="alert">
           {error}
         </p>
       )}

@@ -276,14 +276,13 @@ describe("PullPanel cleans up a merged task", () => {
     expect(call).toHaveBeenCalledWith("POST", `/api/agents/${LEAD.id}/cleanup`, {
       merged_head: recorded.pull.headSha,
     });
-    const done =
-      "Cleaned up: removed 1 agent and the task's worktrees and branches. The chat is in the Archive.";
-    expect((await screen.findByRole("status")).textContent).toBe(done);
+    const done = "This chat is in the Archive.";
+    expect(await screen.findByText(done)).toBeTruthy();
     // The task leaves the live state, and its pull request can't be read any more.
     readPull.mockResolvedValue({ ok: false, error: "This agent's task has no branch." });
     act(() => pushState(live([])));
     await waitFor(() => expect(readPull).toHaveBeenCalledTimes(2));
-    expect(screen.getByRole("status").textContent).toBe(done);
+    expect(screen.getByText(done)).toBeTruthy();
   });
 
   it("says why agentd refused", async () => {
@@ -293,7 +292,7 @@ describe("PullPanel cleans up a merged task", () => {
     const section = await screen.findByRole("region", { name: "Clean up" });
     await userEvent.click(within(section).getByRole("button", { name: "Clean up the task" }));
     await userEvent.click(within(section).getByRole("button", { name: "Remove" }));
-    expect((await within(section).findByRole("status")).textContent).toBe(
+    expect((await within(section).findByRole("alert")).textContent).toBe(
       "the task was not cleaned up: lead-1a2b has 1 commit",
     );
   });
@@ -357,7 +356,8 @@ describe("PullPanel answers on the host", () => {
       .flatMap((file) => file.lines.flatMap((line) => line.threads ?? []))
       .find((t) => t.id === THREAD)!.comments[0];
     expect(apply).toHaveBeenCalledWith(LEAD.id, THREAD, comment.id, 0);
-    await within(thread).findByText("Applied to the worktree, not committed.");
+    const applied = await within(suggested).findByRole("button", { name: "Applied" });
+    expect(applied).toHaveProperty("disabled", true);
   });
 
   it("says why a suggestion wasn't applied", async () => {
@@ -367,7 +367,7 @@ describe("PullPanel answers on the host", () => {
     const thread = await firstThread();
     await userEvent.click(within(thread).getByRole("button", { name: "Apply suggestion" }));
     await within(thread).findByText(why);
-    expect(within(thread).queryByText("Applied to the worktree, not committed.")).toBeNull();
+    expect(within(thread).queryByRole("button", { name: "Applied" })).toBeNull();
   });
 
   it("offers no Apply on an outdated thread", async () => {
@@ -440,7 +440,7 @@ describe("PullPanel asks before an agent gets an outsider's words", () => {
     await userEvent.click(within(visitor).getByRole("button", { name: "Send to agent" }));
     await userEvent.click(within(visitor).getByRole("button", { name: "Send it anyway" }));
     expect(call).toHaveBeenCalledTimes(1);
-    expect((await screen.findByRole("status")).textContent).toBe("Sent a comment to lead.");
+    expect(await within(visitor).findByRole("button", { name: "Send again" })).toBeTruthy();
   });
 
   it("asks again when the comment changed since it asked", async () => {
@@ -485,7 +485,7 @@ describe("PullPanel sends review threads to an agent", () => {
     const text = await screen.findByText("Mention the theme setting here.");
     const thread = text.closest("article")!;
     await userEvent.click(within(thread).getByRole("button", { name: "Send to agent" }));
-    expect((await screen.findByRole("status")).textContent).toBe("Sent a thread to lead.");
+    expect(await within(thread).findByRole("button", { name: "Send again" })).toBeTruthy();
     expect(sentMessage()).toContain("## Thread 1: `README.md`");
   });
 
@@ -494,8 +494,7 @@ describe("PullPanel sends review threads to an agent", () => {
     const files = await screen.findByRole("region", { name: "Files" });
     const [first] = within(files).getAllByRole("button", { name: "Send to agent" });
     await userEvent.click(first);
-    const status = await screen.findByRole("status");
-    expect(status.textContent).toBe("Sent a thread to theme.");
+    expect(await within(files).findByRole("button", { name: "Send again" })).toBeTruthy();
     const message = sentMessage(THEME.id);
     expect(message).toContain("## Thread 1: `src/theme.ts:2`");
     expect(message).toContain("Your lead, lead (`lead-1a2b`), makes the commits");
@@ -513,6 +512,9 @@ describe("PullPanel sends review threads to an agent", () => {
     expect(message).toContain("`README.md`");
     expect(message).not.toContain("src/old-theme.ts"); // resolved
     expect(message).toContain("The user allows you to resolve each thread");
+    // Each thread in it counts as sent.
+    expect(await within(bar).findByRole("button", { name: "Send all again (2)" })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Send again" })).toHaveLength(2);
   });
 
   it("offers no Send to agent on a resolved thread", async () => {
@@ -526,6 +528,17 @@ describe("PullPanel sends review threads to an agent", () => {
     render(inChat(<PullPanel />));
     const bar = await screen.findByRole("region", { name: "Send to the lead" });
     await userEvent.click(within(bar).getByRole("button", { name: /Send all unresolved/ }));
-    expect((await screen.findByRole("status")).textContent).toBe("agent lead-1a2b is taken over");
+    expect((await within(bar).findByRole("alert")).textContent).toBe("agent lead-1a2b is taken over");
+    expect(within(bar).getByRole("button", { name: "Send all unresolved (2)" })).toBeTruthy();
+  });
+
+  it("says in the thread why its message couldn't be sent", async () => {
+    call.mockRejectedValueOnce(new Error("agent lead-1a2b is taken over"));
+    render(inChat(<PullPanel />));
+    const text = await screen.findByText("Mention the theme setting here.");
+    const thread = text.closest("article")!;
+    await userEvent.click(within(thread).getByRole("button", { name: "Send to agent" }));
+    expect(await within(thread).findByText("agent lead-1a2b is taken over")).toBeTruthy();
+    expect(within(thread).getByRole("button", { name: "Send to agent" })).toBeTruthy();
   });
 });

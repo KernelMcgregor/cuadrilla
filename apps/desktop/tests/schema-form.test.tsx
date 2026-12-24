@@ -79,7 +79,7 @@ describe("SchemaForm", () => {
   it("has a field per property, required ones marked", () => {
     render(<Harness />);
     expect((screen.getByLabelText(/^name/) as HTMLInputElement).value).toBe("mine");
-    expect(screen.getByText("When to use it, shown in the workflow picker.")).toBeTruthy();
+    expect(screen.getByTitle("When to use it, shown in the workflow picker.")).toBeTruthy();
     for (const name of ["roles", "team", "messaging", "gates", "review", "finish"]) {
       expect(section(name)).toBeTruthy();
     }

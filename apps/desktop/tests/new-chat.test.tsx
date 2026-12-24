@@ -215,7 +215,6 @@ describe("NewChat", () => {
     setup(live([], { projects: [{ ...project, git: false }] }));
     await waitFor(() => expect(call).toHaveBeenCalled());
     expect(screen.queryByRole("button", { name: /^Branch from/ })).toBeNull();
-    expect(screen.getByText(/its own lead agent\. The workflow/)).toBeTruthy();
   });
 
   it("attaches a file of the folder", async () => {

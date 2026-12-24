@@ -74,9 +74,6 @@ export function UsageView({ onOpenSettings }: { onOpenSettings(section: SectionT
             />
           ))}
         </List>
-        <p className="usage-note">
-          Plans that don't bill per token are shown at API prices, as each program reports them.
-        </p>
       </aside>
       <section className="usage-main" aria-label={SHOWN.find(([id]) => id === shown)?.[1]}>
         {!running && <p className="stale">The service is not running; this may be out of date.</p>}
@@ -127,7 +124,12 @@ function PeriodUsage({
         {first !== undefined && last !== undefined && <p>{rangeLabel(first, last)}</p>}
       </header>
       <div className="usage-tiles">
-        <Tile label="Spent" value={money(report.total.cost_usd)} unpriced={report.total.unpriced} />
+        <Tile
+          label="Spent"
+          value={money(report.total.cost_usd)}
+          note="plan usage at API prices"
+          unpriced={report.total.unpriced}
+        />
         <Tile label="Turns" value={String(report.total.turns ?? "?")} />
         <Tile label="Tokens" value={tokenCount(allTokens(report.total.tokens))} />
       </div>
@@ -173,11 +175,22 @@ function PeriodUsage({
   );
 }
 
-function Tile({ label, value, unpriced = 0 }: { label: string; value: string; unpriced?: number }) {
+function Tile({
+  label,
+  value,
+  note,
+  unpriced = 0,
+}: {
+  label: string;
+  value: string;
+  note?: string;
+  unpriced?: number;
+}) {
   return (
     <section className="usage-tile" aria-label={label}>
       <p>{label}</p>
       <strong>{value}</strong>
+      {note !== undefined && <p className="usage-note">{note}</p>}
       {unpriced > 0 && <p className="usage-note">{unpriced} turns without a reported cost</p>}
     </section>
   );

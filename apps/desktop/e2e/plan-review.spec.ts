@@ -53,7 +53,7 @@ test("reviews a plan: an inline comment, keep planning, a second version, approv
       .fill("PLAN again, and name what changes for the cookies.");
     await review.getByRole("button", { name: "Done" }).click();
     await review.getByRole("button", { name: "Keep planning" }).click();
-    await expect(review.getByText("Sent: Keep planning.")).toBeVisible();
+    await expect(review.getByText("Closed", { exact: true })).toBeVisible();
 
     // The comment reached the lead, which planned again: a newer plan replaces this review.
     await review.getByRole("button", { name: "Open the newer plan" }).click({ timeout: 60_000 });
@@ -61,10 +61,10 @@ test("reviews a plan: an inline comment, keep planning, a second version, approv
       timeout: 15_000,
     });
     await review.getByRole("button", { name: "Plan 1" }).click();
-    await expect(review.getByText("An earlier version, read only.")).toBeVisible();
+    await expect(review.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
     await review.getByRole("button", { name: "Plan 2 (under review)" }).click();
     await review.getByRole("button", { name: "Approve", exact: true }).click();
-    await expect(review.getByText("Sent: Approve.")).toBeVisible();
+    await expect(review.getByText("Closed", { exact: true })).toBeVisible();
     // No plan waits in the Inbox any more. Its count may not be 0: the chat waits there once
     // the lead's turn on the plan has ended (In review).
     await page.getByRole("button", { name: /^Inbox/ }).click();

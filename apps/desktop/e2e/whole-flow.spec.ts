@@ -63,7 +63,7 @@ test("goes from a folder to a pull request, and works without Git", async () => 
         timeout: 60_000,
       });
       await review.getByRole("button", { name: "Approve", exact: true }).click();
-      await expect(review.getByText("Sent: Approve.")).toBeVisible({ timeout: 60_000 });
+      await expect(review.getByText("Closed", { exact: true })).toBeVisible({ timeout: 60_000 });
     });
 
     const chat = page.getByRole("tabpanel", { name: "Chat" });
@@ -130,10 +130,10 @@ test("goes from a folder to a pull request, and works without Git", async () => 
 
       await changes.getByRole("button", { name: "Undo changes" }).click();
       await expect(changes.getByText("No changes against the folder.")).toBeVisible();
-      await changes.getByRole("button", { name: "Put it back" }).click();
+      await changes.getByRole("button", { name: "Put todo.md back" }).click();
       await expect(diff).toContainText("+buy bread");
       await changes.getByRole("button", { name: "Apply to folder" }).click();
-      await expect(changes.getByText("Applied 1 file to notes.")).toBeVisible();
+      await expect(changes.getByText("No changes against the folder.")).toBeVisible();
       expect(readFileSync(join(notes, "todo.md"), "utf8")).toBe("buy milk\nbuy bread\n");
     });
   } finally {

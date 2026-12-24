@@ -405,10 +405,6 @@ export function NewChat({
           ))}
         </section>
       )}
-      <p className="new-chat-note">
-        Each chat gets its own lead agent{git ? ", and its own branch once it changes code" : ""}.
-        The workflow decides which agents work on it and where it stops for you.
-      </p>
     </div>
   );
 }

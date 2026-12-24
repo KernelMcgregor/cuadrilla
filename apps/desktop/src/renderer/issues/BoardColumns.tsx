@@ -166,7 +166,6 @@ export function BoardColumns({
             <Button variant="ghost" onClick={add}>
               Add a column
             </Button>
-            <p className="hint">Your own issues' statuses are these columns.</p>
           </section>
           {mapped.map((source) => (
             <section key={source.scope} aria-label={`${SOURCE_NAMES[source.source]} statuses`}>

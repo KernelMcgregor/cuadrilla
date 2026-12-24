@@ -87,12 +87,6 @@ export function TryOnIssue({
   return (
     <section className="try-on-issue" aria-label="Try on an issue">
       <h4>Try on an issue</h4>
-      <p className="hint">
-        Runs this workflow on a real issue in a chat of its own, in a throwaway worktree. It
-        stops before any end that would merge or open a pull request, and says what it would
-        have done; nothing is pushed, and the issue is left as it is. Delete the chat to remove
-        its worktree.
-      </p>
       {issues !== null && issues.length === 0 ? (
         <p className="placeholder">This folder has no open issues to try it on.</p>
       ) : (
@@ -115,11 +109,11 @@ export function TryOnIssue({
           <Button
             variant="primary"
             disabled={busy || issue === null || unsaved !== null}
+            title={unsaved ?? undefined}
             onClick={() => void start()}
           >
             Try
           </Button>
-          {unsaved !== null && <span className="hint">{unsaved}</span>}
         </div>
       )}
       {error !== null && (
@@ -128,18 +122,14 @@ export function TryOnIssue({
         </p>
       )}
       {started !== null && (
-        <p className="notice" role="status">
-          The trial started; its run is below.{" "}
-          <Button
-            variant="ghost"
-            onClick={() => {
-              selectAgent(started);
-              reveal("chat");
-            }}
-          >
-            Open the chat
-          </Button>
-        </p>
+        <Button
+          onClick={() => {
+            selectAgent(started);
+            reveal("chat");
+          }}
+        >
+          Open the chat
+        </Button>
       )}
     </section>
   );
