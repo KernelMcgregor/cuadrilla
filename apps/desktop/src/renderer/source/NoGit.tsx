@@ -104,13 +104,13 @@ export function NoGitBanner({ chat }: { chat: OpenChat }) {
           cuadrilla snapshots files before each change, so you can review and undo. No branches or
           pull requests.
         </p>
-        {failed !== null && (
+        {failed !== null && asking === null && (
           <p className="error" role="alert">
             {failed}
           </p>
         )}
         {asking !== null && (
-          <p className="error" role="alert">
+          <p className="no-git-ask" role="alert">
             {asking}
           </p>
         )}

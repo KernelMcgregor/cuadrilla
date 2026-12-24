@@ -652,6 +652,10 @@ body {
   color: var(--failed);
 }
 
+.no-git .no-git-ask {
+  color: var(--waiting);
+}
+
 .no-git .ui-button {
   flex: none;
   height: 28px;
