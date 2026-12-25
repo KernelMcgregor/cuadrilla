@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from agentd import chat_state, config, copies, edits, git, repo_trees, runner
-from agentd.core import chats, folders, step_parallel
+from agentd.core import chats, folders, step_parallel, worktrees
 from agentd.models import Agent, FileEdit
 from agentd.service import NeedsConfirmation, Orchestrator, OrchestratorError
 
@@ -135,11 +135,7 @@ def test_a_worktree_an_agent_deleted_is_checked_out_again(orch: Orchestrator, fo
 def test_a_chat_from_before_keeps_its_copy(orch: Orchestrator, folder: Path) -> None:
     """A copy made by an earlier version holds the repositories' files, and stays one."""
     lead, root = chat(orch)
-    repo_trees.remove(orch.store, lead, delete_branches=True)
-    copy = copies.of("my-app", lead.id, lead.cwd)
-    copies.remove(copy)
-    copies.make(copy, folder)
-    (copy.store / copies.REPOS_FILE).unlink()
+    copy = old_copy(orch, lead, folder)
 
     turn(orch, lead, "TOUCH frontend/new.txt")
 
@@ -343,3 +339,115 @@ def test_the_work_of_parallel_agents_joins_in_each_repository(
     with pytest.raises(step_parallel.JoinError, match=r"backend/code\.txt"):
         step_parallel.join_workspaces(orch.store, lead, [one])
     assert (root / "backend/code.txt").read_text() == "ours\n"
+
+
+def old_copy(orch: Orchestrator, lead: Agent, folder: Path) -> copies.Copy:
+    """The chat's workspace as an earlier version made it: a copy of everything."""
+    repo_trees.remove(orch.store, lead, delete_branches=True)
+    copy = copies.of("my-app", lead.id, lead.cwd)
+    copies.remove(copy)
+    copies.make(copy, folder)
+    (copy.store / copies.REPOS_FILE).unlink(missing_ok=True)
+    return copy
+
+
+def test_agents_of_a_chat_from_before_get_copies_that_join_its_copy(
+    orch: Orchestrator, folder: Path
+) -> None:
+    lead, root = chat(orch)
+    old_copy(orch, lead, folder)
+    (root / "frontend/code.txt").write_text("the lead's\n")
+
+    alone, _ = orch.spawn("my-app", "TOUCH frontend/new.txt", parent_id=lead.id, worktree=True)
+    assert orch.wait([alone.id], timeout=60)[0]
+
+    assert repo_trees.read(orch.store, alone) == []
+    assert (Path(alone.cwd) / "frontend/code.txt").read_text() == "the lead's\n"
+    step_parallel.join_workspaces(orch.store, lead, [alone])
+    assert (root / "frontend/new.txt").exists()
+
+
+def test_a_removal_that_stops_half_way_keeps_the_agents_own_files(
+    orch: Orchestrator, folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lead, root = chat(orch)
+    (root / ".agents/notes").mkdir(parents=True, exist_ok=True)
+    (root / ".agents/notes/mine.md").write_text("note")
+    orch.archive_chat("my-app", lead.id)
+    rmtree = shutil.rmtree
+
+    def stuck(path: Path, *args: object, **options: object) -> None:
+        if Path(path).name == f".{root.name}.gone" and Path(path).exists():
+            raise PermissionError("read-only")
+        rmtree(path, *args, **options)
+
+    monkeypatch.setattr(copies.shutil, "rmtree", stuck)
+    orch.clear_worktrees()
+    monkeypatch.setattr(copies.shutil, "rmtree", rmtree)
+    assert not root.exists()
+
+    turn(orch, lead, "again")
+    assert (root / ".agents/notes/mine.md").read_text() == "note"
+    assert (root / "frontend/code.txt").exists()
+
+
+def test_a_take_over_that_cannot_bring_the_workspace_back_is_refused(
+    orch: Orchestrator, folder: Path
+) -> None:
+    lead, root = chat(orch)
+    orch.archive_chat("my-app", lead.id)
+    assert orch.clear_worktrees() == [lead.id]
+    folder.rename(folder.with_name("moved"))
+
+    with pytest.raises(git.GitError, match="no longer there"):
+        worktrees.bring_back(orch.store, lead)
+
+
+def test_the_workspace_an_agent_was_given_unapplied_changes_in_stays(
+    orch: Orchestrator, folder: Path
+) -> None:
+    lead, root = chat(orch)
+    (root / "compose.yml").write_text("the lead's\n")
+    alone, _ = orch.spawn("my-app", "hello", parent_id=lead.id, worktree=True)
+    assert orch.wait([alone.id], timeout=60)[0]
+    assert copies.changed(copies.of("my-app", alone.id, alone.cwd)) == 0
+    assert not worktrees.disposable(orch.store, orch.project("my-app"), orch.agent(alone.id))
+
+
+def test_a_worktree_is_recorded_before_it_is_made(
+    orch: Orchestrator, folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lead, root = chat(orch)
+    new_repo(folder / "app")
+    recorded: list[list[str]] = []
+    add = git.add_worktree
+
+    def fails(*args: object) -> None:
+        recorded.append([tree.name for tree in repo_trees.read(orch.store, lead)])
+        raise git.GitError("no room")
+
+    monkeypatch.setattr(git, "add_worktree", fails)
+    assert "no room" in repo_trees.ensure(orch.store, lead, orch.project("my-app"))["app"]
+    assert recorded == [["app", "backend", "frontend"]]
+    assert [t.name for t in repo_trees.read(orch.store, lead)] == ["backend", "frontend"]
+    monkeypatch.setattr(git, "add_worktree", add)
+    assert repo_trees.ensure(orch.store, lead, orch.project("my-app")) == {}
+    assert (root / "app/code.txt").exists()
+
+
+def test_work_is_still_told_when_the_branch_it_started_from_is_gone(
+    orch: Orchestrator, folder: Path
+) -> None:
+    lead, root = chat(orch)
+    alone, _ = orch.spawn("my-app", "hello", parent_id=lead.id, worktree=True)
+    assert orch.wait([alone.id], timeout=60)[0]
+    commit(Path(alone.cwd) / "backend", "own.txt")
+    git.git(root / "backend", "checkout", "-q", "--detach")
+    git.git(folder / "backend", "branch", "-D", f"orch/{lead.id}")
+    assert "1 commit not merged" in (orch.unsaved(orch.agent(alone.id)) or "")
+
+
+def test_a_cleanup_names_only_repositories_the_chat_has(orch: Orchestrator, folder: Path) -> None:
+    lead, _ = chat(orch)
+    with pytest.raises(OrchestratorError, match="no repository 'fronted'"):
+        orch.clean_up_task(lead.id, {"fronted": "a" * 40})

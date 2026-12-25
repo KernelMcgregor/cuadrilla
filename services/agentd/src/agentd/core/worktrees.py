@@ -71,6 +71,8 @@ def disposable(store: Store, project: Project, owner: Agent) -> bool:
     Raises GitError, CopyError or OSError when that cannot be told."""
     if not owner.owns_copy:
         return git.disposable(project.path, owner.cwd, owner.branch or "", project.base_branch)
+    if owner.base_ref is not None:
+        return False  # it started with another agent's changes, which no fresh copy would have
     trees = repo_trees.of_project(store, project.name).get(owner.id, [])
     copy = copies.of(project.name, owner.id, owner.cwd)
     return bool(trees) and copies.changed(copy) == 0 and all(map(repo_trees.disposable, trees))
@@ -145,7 +147,13 @@ def bring_back(store: Store, agent: Agent) -> list[str]:
             if owner.owns_copy:
                 if root.exists() or not kept.is_dir():
                     continue
-                notes += folders.make_copy(store, owner, project)
+                try:
+                    notes += folders.make_copy(store, owner, project)
+                except copies.CopyError as exc:
+                    if owner.cwd == agent.cwd:
+                        raise git.GitError(str(exc)) from None
+                    notes.append(f"The workspace of `{owner.id}` could not be made again: {exc}")
+                    continue
                 _restore(root, kept)
                 continue
             if root.exists() or not (kept.is_dir() or git.branch_exists(project.path, branch)):

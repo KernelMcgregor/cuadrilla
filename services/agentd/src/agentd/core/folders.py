@@ -20,6 +20,7 @@ COPIED = (
     "Working on a copy of {folder}, which is not a Git repository; the folder changes when"
     " you apply the chat's changes to it."
 )
+NO_TREE = "The repository `{name}` could not be checked out for this chat: {why}"
 IN_REPOS = (
     "Working on the branch `{branch}` in a worktree of each repository of {folder}: {names}. Its"
     " other files are a copy; the folder changes when you apply the chat's changes to them."
@@ -121,10 +122,12 @@ def make_copy(store: Store, agent: Agent, project: Project) -> list[str]:
     copy = copies.of(project.name, agent.id, agent.cwd)
     start = store.get_agent(agent.base_ref) if agent.base_ref else None
     source = Path(start.cwd) if start and start.owns_copy and Path(start.cwd).is_dir() else None
-    # The other agent's workspace has no more repositories than the folder and it had together.
-    names = {repo.name for repo in repo_trees.sources(project)}
+    names: set[str] | None = {repo.name for repo in repo_trees.sources(project)}
     if start and source:
-        names |= {tree.name for tree in repo_trees.read(store, start)}
+        held = copies.of(project.name, start.id, start.cwd).repos
+        # A copy from before holds the repositories' files, and so does one made of it. A name the
+        # other agent made something of itself is a part of its copy.
+        names = None if held is None else held | {n for n in names if not (source / n).exists()}
     about = copies.make(copy, source or Path(project.path), names)
     failed = repo_trees.ensure(store, agent, project)
     trees = repo_trees.read(store, agent)
@@ -135,7 +138,7 @@ def make_copy(store: Store, agent: Agent, project: Project) -> list[str]:
         note = COPIED.format(folder=project.path)
     if left_out := copies.described(about):
         note += f" Left out: {left_out}."
-    return [note, *(f"`{name}` could not be checked out: {why}" for name, why in failed.items())]
+    return [note, *(NO_TREE.format(name=name, why=why) for name, why in failed.items())]
 
 
 def repo_worktrees(store: Store, agent: Agent, project: Project) -> list[repo_trees.Tree]:
@@ -144,7 +147,11 @@ def repo_worktrees(store: Store, agent: Agent, project: Project) -> list[repo_tr
     if project.git:
         return []
     if owner := _copy_owner(store, agent):
-        repo_trees.ensure(store, owner, project)
+        known = copies.of(project.name, owner.id, owner.cwd).repos or frozenset()
+        failed = repo_trees.ensure(store, owner, project)
+        for name in failed.keys() - known:  # once: it is known from now on
+            with store.connection() as conn:
+                record.chat_note(conn, owner.id, NO_TREE.format(name=name, why=failed[name]))
     return repo_trees.read(store, agent)
 
 

@@ -316,9 +316,13 @@ def changes(
     if (copy := folders.copy_of(orch.store, agent)) is not None:
         parts = [copies.summary(copy, max_status)]
         for tree in repo_trees.read(orch.store, agent):
-            if repo_trees.touched(tree):
+            try:
+                if not repo_trees.touched(tree):
+                    continue
                 found = git.summary(tree.path, tree.base_ref, max_commits, max_status)
-                parts.append(f"{tree.name}, on {tree.branch}:\n{found}")
+            except git.GitError as exc:
+                found = f"cannot be read: {exc}"
+            parts.append(f"{tree.name}, on {tree.branch}:\n{found}")
         return "\n\n".join(parts)
     if not orch.project(agent.project).git:
         return "not a Git repository"

@@ -109,6 +109,8 @@ class Copy:
             return frozenset(json.loads((self.store / REPOS_FILE).read_text(encoding="utf-8")))
         except FileNotFoundError:
             return None
+        except (OSError, ValueError) as exc:
+            raise CopyError(f"what the copy {self.root} holds cannot be read: {exc}") from None
 
 
 @dataclass(frozen=True)
@@ -261,9 +263,10 @@ def _clone(source: str, target: str) -> None:
     Path(source).copy(target, follow_symlinks=False, preserve_metadata=True)
 
 
-def make(copy: Copy, source: Path, repos: Collection[str] = ()) -> dict[str, Any]:
+def make(copy: Copy, source: Path, repos: Collection[str] | None = ()) -> dict[str, Any]:
     """Copy the folder `source`, but for the repositories `repos` at its top, and take the first
-    snapshot. The copy appears complete or not at all. Returns `about`."""
+    snapshot. The copy appears complete or not at all. `repos` None: a copy of one from before
+    repositories were left out, and like it. Returns `about`."""
     if not source.is_dir():
         raise CopyError(f"{source} is no longer there")
     shutil.rmtree(copy.store, ignore_errors=True)  # of a copy that is gone
@@ -273,8 +276,9 @@ def make(copy: Copy, source: Path, repos: Collection[str] = ()) -> dict[str, Any
     try:
         partial.root.mkdir(parents=True, mode=0o700)
         _new_repository(partial)
-        _write_repos(copy, repos)
-        tree = _walk(source, git.private_env(copy.store / "repo.git", source), without=repos)
+        if repos is not None:
+            _write_repos(copy, repos)
+        tree = _walk(source, git.private_env(copy.store / "repo.git", source), without=repos or ())
         links = {path for path in tree.files if _leads_out(source, path)}
         tree.files = [path for path in tree.files if path not in links]
         tree.left_out += [LeftOut(path, LINK) for path in sorted(links)]
@@ -367,8 +371,14 @@ def described(about: dict[str, Any], shown: int = 5) -> str:
 
 
 def remove(copy: Copy) -> None:
-    """Delete the copy and its snapshots. Raises OSError."""
-    for folder in (copy.root, copy.store):
+    """Delete the copy and its snapshots. Raises OSError. The copy is moved away first, so one
+    that cannot be deleted whole is gone all the same, and not half there."""
+    gone = copy.root.parent / f".{copy.root.name}.gone"
+    if copy.root.exists():
+        if gone.exists():
+            shutil.rmtree(gone)
+        os.rename(copy.root, gone)
+    for folder in (copy.store, gone):
         if folder.exists():
             shutil.rmtree(folder)
 

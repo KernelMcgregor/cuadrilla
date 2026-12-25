@@ -47,4 +47,6 @@ Option 3.
   on demand can be added later without changing what is stored.
 - A repository that cannot have a worktree (a damaged one, or one git does not trust) is named in the
   chat and left out; the others work.
+- The workspace of a finished chat is removed, and made again by a message, as a worktree is; the
+  snapshots of its copy go with it. An agent's workspace that started from another agent's stays.
 - A repository without a commit gets an empty first one, as one-repository projects do.

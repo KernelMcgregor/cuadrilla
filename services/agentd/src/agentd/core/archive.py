@@ -348,16 +348,19 @@ def remove(orch: Facade, agent_id: str, delete_branch: bool = False) -> None:
             raise OrchestratorError(
                 f"worktree is shared with {', '.join(sharing)}; remove those agents first"
             )
-        try:
-            if agent.owns_copy:
-                repo_trees.remove(orch.store, agent, delete_branch)
-                copies.remove(copies.of(project.name, agent.id, agent.cwd))
-            else:
-                git.remove_worktree(
-                    project.path, agent.cwd, agent.branch if delete_branch else None
-                )
-        except (git.GitError, OSError) as exc:
-            raise OrchestratorError(str(exc)) from None
+        with worktrees.lock():  # a turn that starts now waits (worktrees.bring_back)
+            if orch.store.active_runs(agent.id):
+                raise OrchestratorError(f"{agent.id} has a queued or running turn")
+            try:
+                if agent.owns_copy:
+                    repo_trees.remove(orch.store, agent, delete_branch)
+                    copies.remove(copies.of(project.name, agent.id, agent.cwd))
+                else:
+                    git.remove_worktree(
+                        project.path, agent.cwd, agent.branch if delete_branch else None
+                    )
+            except (git.GitError, OSError) as exc:
+                raise OrchestratorError(str(exc)) from None
     asked = _open_decisions(orch, agent)
     decisions.withdraw_all(orch.store, agent.id, decisions.REMOVED)
     messages.withdraw_all(orch.store, agent.id)
@@ -405,6 +408,13 @@ def clean_up_task(
     project = orch.project(lead.project)
     if project.git and by_repo:
         raise OrchestratorError(f"{project.name} is one repository: merged_head is one commit")
+    trees = repo_trees.read(orch.store, lead)
+    if not project.git and not trees:
+        raise OrchestratorError(
+            f"{lead.id} works on a copy: it has no pull request to clean up after"
+        )
+    if unknown := by_repo.keys() - {tree.name for tree in trees}:
+        raise OrchestratorError(f"{lead.id} has no repository {', '.join(map(repr, unknown))}")
     if not project.git and not by_repo:
         raise OrchestratorError(
             f"{project.name} holds several repositories: merged_head names the commit merged in"
@@ -413,7 +423,7 @@ def clean_up_task(
     order = task_order(orch, lead)
     # The work of the lead's team started from its branches: without a merged pull request, what
     # the repository's own base has counts.
-    bases = {tree.name: tree.base_ref for tree in repo_trees.read(orch.store, lead)}
+    bases = {tree.name: tree.base_ref for tree in trees}
     problems = []
     for agent in order:
         if not agent.owns_worktree:
@@ -577,9 +587,12 @@ def remove_project(
         )
     kept = {agent.branch for agent in agents if agent.owns_worktree and agent.branch}
     for tree in chain.from_iterable(repo_trees.of_project(orch.store, project.name).values()):
-        with contextlib.suppress(git.GitError):
-            if repo_trees.touched(tree):
-                kept.add(f"{tree.branch} in {tree.name}")
+        try:
+            changed = repo_trees.touched(tree)
+        except git.GitError:
+            changed = True
+        if changed:
+            kept.add(f"{tree.branch} in {tree.name}")
     branches = sorted(kept)
     ids = [agent.id for agent in agents]
     if ids and set(confirm or ()) != set(ids):

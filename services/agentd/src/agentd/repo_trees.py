@@ -116,13 +116,23 @@ def _add(store: Store, owner: Agent, copy: copies.Copy, repo: Path, path: Path) 
     start = git.git(repo, "rev-parse", f"{ref}^{{commit}}", timeout=git.CHECK_TIMEOUT)
     branch = branch_of(owner.id)
     copies.leave_out(copy, repo.name)  # first: its files are never the copy's
-    git.add_worktree(repo, path, branch, start)
-    with store.connection() as conn:
+    with store.connection() as conn:  # before the worktree, so that none is there unrecorded
         conn.execute(
             "INSERT OR REPLACE INTO agent_repos (agent_id, name, branch, base_ref, start)"
             " VALUES (?, ?, ?, ?, ?)",
             (owner.id, repo.name, branch, base, start),
         )
+    try:
+        git.add_worktree(repo, path, branch, start)
+    except git.GitError, OSError:
+        if not path.exists():
+            _forget(store, owner.id, repo.name)
+        raise
+
+
+def _forget(store: Store, agent_id: str, name: str) -> None:
+    with store.connection() as conn:
+        conn.execute("DELETE FROM agent_repos WHERE agent_id = ? AND name = ?", (agent_id, name))
 
 
 def branch_of(agent_id: str) -> str:
@@ -144,13 +154,20 @@ def touched(tree: Tree) -> bool:
     return head != tree.start or git.uncommitted(tree.path) > 0
 
 
+def _base(tree: Tree) -> str:
+    """What the work is merged into; the commit it started at when that branch is gone (an agent's,
+    deleted with it)."""
+    found = git.resolve_commit(tree.repo, tree.base_ref, git.view_env(tree.repo))
+    return tree.base_ref if found else tree.start
+
+
 def held(tree: Tree, base: str | None = None, deadline: float | None = None) -> str | None:
     """What of the repository would be lost with its worktree and branch, in words: commits not
     in `base` (the tree's own when None) and changes not committed. None: nothing. Raises
     GitError."""
     if not tree.repo.is_dir():
         return None  # its branch went with it
-    into = base or tree.base_ref
+    into = base or _base(tree)
     commits, changes = git.unsaved_work(tree.repo, tree.path, tree.branch, into, deadline)
     parts = []
     if commits:
@@ -167,7 +184,7 @@ def disposable(tree: Tree) -> bool:
     """git.disposable, for the repository's worktree; one that is gone is. Raises GitError."""
     if not tree.path.exists():
         return True
-    return git.disposable(tree.repo, tree.path, tree.branch, tree.base_ref)
+    return git.disposable(tree.repo, tree.path, tree.branch, _base(tree))
 
 
 def put_away(tree: Tree) -> None:
@@ -188,10 +205,7 @@ def remove(store: Store, owner: Agent, delete_branches: bool) -> None:
         if tree.repo.is_dir():
             keep = not delete_branches and touched(tree)
             git.remove_worktree(tree.repo, tree.path, None if keep else tree.branch)
-        with store.connection() as conn:
-            conn.execute(
-                "DELETE FROM agent_repos WHERE agent_id = ? AND name = ?", (owner.id, tree.name)
-            )
+        _forget(store, owner.id, tree.name)
 
 
 def git_dirs(trees: list[Tree]) -> list[str]:
