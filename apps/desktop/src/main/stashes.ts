@@ -9,40 +9,12 @@ import type { GitRunner } from "./git";
 import {
   conflicted,
   parseStatus,
+  readStashes,
   type SourceControl,
   statusOf,
   type SyncResult,
   topOf,
 } from "./source";
-
-export interface Stash {
-  hash: string;
-  /** What it was named, else the commit it was made on. */
-  message: string;
-  /** The branch it was made on; null for a detached head, or when git doesn't say. */
-  branch: string | null;
-  /** ISO 8601. */
-  date: string;
-}
-
-/** `git stash list -z --format=%H%x1f%gs%x1f%cI`: the newest first. */
-export function parseStashes(text: string): Stash[] {
-  return text
-    .split("\0")
-    .filter((record) => record !== "")
-    .map((record) => {
-      const [hash, subject, date] = record.split("\x1f");
-      // `On main: a name`, or `WIP on main: 0123456 the commit's subject`.
-      const match = /^(WIP on|On) (.+?): (.*)$/.exec(subject);
-      if (match === null) return { hash, message: subject, branch: null, date };
-      const [, kind, branch, rest] = match;
-      const message = kind === "On" ? rest : rest.replace(/^[0-9a-f]{4,} /, "");
-      return { hash, message, branch: branch === "(no branch)" ? null : branch, date };
-    });
-}
-
-export const readStashes = (run: GitRunner, folder: string): Promise<Stash[]> =>
-  run(["stash", "list", "-z", "--format=%H%x1f%gs%x1f%cI"], folder).then(parseStashes, () => []);
 
 const GONE = "That stash is gone.";
 
@@ -83,7 +55,8 @@ export class Stashes {
         this.act(["stash", "apply", ...options, hash], folder);
       try {
         await apply("--index").catch((error: unknown) => {
-          // Refused before anything changed; any other failure is the answer.
+          // Refused before anything changed; any other failure is the answer. The words are git's,
+          // in English (runGitRemote): were they to change, the refusal itself would show.
           if (!String(error).includes("without --index")) throw error;
           return apply();
         });
