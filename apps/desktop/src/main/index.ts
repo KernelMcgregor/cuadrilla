@@ -27,7 +27,7 @@ import { ABOUT_CREDITS, bundleLayout, forgeBinDir, setupService } from "./bundle
 import { serveChatWatches } from "./chatWatches";
 import { describeCliTool, installCliTool } from "./cliTool";
 import { listFiles, readText } from "./files";
-import { cliForge, PullReader, type PullsResult } from "./forge";
+import { type BranchChecks, cliForge, PullReader, type PullsResult } from "./forge";
 import { isSignInTarget, type SignInResult, SignIns } from "./forgeSignIn";
 import {
   type Folder,
@@ -668,6 +668,14 @@ async function main(): Promise<void> {
       const found = await projectRepo(project, repo);
       if (found === null) return { ok: false, error: noRepo(project, repo) };
       return pulls.read(found.path);
+    },
+  );
+  // The checks of its other pushed branches.
+  ipcMain.handle(
+    "git:branchChecks",
+    async (_event, project: unknown, repo: unknown): Promise<BranchChecks> => {
+      const found = await projectRepo(project, repo);
+      return found === null ? {} : pulls.branchChecks(found.path);
     },
   );
   // Review with agents starts its task through agentd.

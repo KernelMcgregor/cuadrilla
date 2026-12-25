@@ -10,6 +10,21 @@ export interface RunStep {
   /** running, waiting, done, stopped or pending. */
   state: string;
   current: boolean;
+  /** An agent step's; an older agentd says none of the rest. */
+  role?: string | null;
+  /** null: its program's own. */
+  model?: string | null;
+  /** The file it hands over. */
+  output?: string | null;
+  /** The file a gate shows for your approval. */
+  shows?: string | null;
+  read_only?: boolean;
+  /** It starts sub-agents. */
+  splits?: boolean;
+  /** The saved roles it may start. */
+  sub_roles?: string[];
+  /** The chat's agents started during it, oldest first. */
+  agents?: string[];
 }
 
 export interface RunAgent {
@@ -55,6 +70,10 @@ export interface WorkflowRun {
   steps: RunStep[];
   /** What the workflow's end does: pull_request, merge or none; older agentd: absent. */
   end?: string | null;
+  /** `ask`: it waits on you when a rule fails. */
+  otherwise?: string | null;
+  /** The most rounds a loop of it runs. */
+  rounds?: number | null;
   rows: RunRow[];
 }
 
@@ -73,6 +92,14 @@ function asRun(raw: unknown): WorkflowRun | null {
     rows: list(raw.rows).filter((row) => typeof row.id === "number") as unknown as RunRow[],
   };
 }
+
+/** The workflow every chat runs unless you pick one: its chats show its steps in the Progress
+ *  panel, and those on any other show the run itself over the conversation (screens 1 and 11). */
+const DEFAULT = "default";
+
+/** Whether the chat shows its workflow's run: a workflow of its own, in one repository. */
+export const showsRun = (chat: { workflow: string | null; repos?: readonly unknown[] }) =>
+  chat.workflow !== null && chat.workflow !== DEFAULT && (chat.repos ?? []).length === 0;
 
 /** The chat's run from `{run}`: null when it has none, or the reply is no run view. */
 export function asChatRun(raw: unknown): WorkflowRun | null {

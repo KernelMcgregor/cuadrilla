@@ -119,6 +119,7 @@ function fakeForge(overrides: Partial<Forge> = {}): Forge {
     resolveThread: unused,
     getCheckLog: unused,
     listPlainComments: unused,
+    listReviewDecisions: vi.fn(async () => new Map([[7, "approved" as const]])),
     addPullRequestComment: unused,
     rateLimit: () => null,
     ...overrides,
@@ -165,6 +166,7 @@ describe("PullReader", () => {
           draft: false,
           checks: "passed",
           unresolved: 2,
+          review: "approved",
         },
         {
           branch: "orch/lead-1a2b",
@@ -174,6 +176,7 @@ describe("PullReader", () => {
           draft: true,
           checks: "pending",
           unresolved: 0,
+          review: null,
         },
       ],
     });
@@ -261,5 +264,108 @@ describe("PullReader", () => {
     const reader = new PullReader(d);
     expect((await reader.read("/work/my-app")).ok).toBe(false);
     expect(await reader.read("/work/my-app")).toEqual({ ok: true, host: "github.com", pulls: [] });
+  });
+});
+
+describe("PullReader's reviews", () => {
+  it("asks only about those the list says nothing of, and does without an answer", async () => {
+    const forge = fakeForge({
+      listPullRequests: vi.fn(async () => [
+        { ...pull(7, "a"), review: "changes_requested" as const },
+        pull(9, "b"),
+      ]),
+      listReviewDecisions: vi.fn(async () => Promise.reject(new Error("boom"))),
+    });
+    const result = await new PullReader(deps(forge)).read("/work/my-app");
+    expect(forge.listReviewDecisions).toHaveBeenCalledWith(expect.anything(), [9]);
+    expect(result.ok && result.pulls.map((each) => each.review)).toEqual(["changes_requested", null]);
+  });
+});
+
+describe("PullReader.branchChecks", () => {
+  /** `refs`: each ref with its commit, and what a local branch tracks. */
+  const withRefs = (forge: Forge, refs: [ref: string, head: string, upstream?: string][]) => {
+    const d = deps(forge);
+    const origin = d.run;
+    d.run = vi.fn(async (args: string[], cwd: string) =>
+      args[0] === "for-each-ref"
+        ? refs
+            .map(([ref, head, upstream = ""]) =>
+              [ref, head, ref.endsWith("/HEAD") ? "refs/remotes/origin/main" : "", upstream].join("\0"),
+            )
+            .join("\n")
+        : origin(args, cwd),
+    );
+    return d;
+  };
+  const O = "refs/remotes/origin/";
+  const REFS: [string, string, string?][] = [
+    ["refs/heads/main", "local", `${O}main`],
+    ["refs/heads/mine", "local", `${O}theirs`],
+    ["refs/heads/same", "local"],
+    ["refs/heads/never-pushed", "local"],
+    ["refs/heads/orch/lead-1a2b", "local"],
+    [`${O}HEAD`, "sha7"],
+    [`${O}main`, "sha7"],
+    [`${O}theirs`, "running"],
+    [`${O}same`, "empty"],
+    [`${O}orch/lead-1a2b`, "sha8"],
+  ];
+  const answers = () =>
+    vi.fn(async (_repo: unknown, sha: string) =>
+      sha === "sha7" ? [check("completed", "success")] : sha === "empty" ? [] : [check("in_progress")],
+    );
+
+  it("gives the pushed commit's checks, by the names here and there", async () => {
+    const forge = fakeForge({ listChecks: answers() });
+    // orch/lead-1a2b has a pull request, which has its checks; never-pushed has none to show.
+    expect(await new PullReader(withRefs(forge, REFS)).branchChecks("/work/my-app")).toEqual({
+      "origin/main": "passed",
+      main: "passed",
+      "origin/theirs": "pending",
+      mine: "pending",
+      "origin/same": "none",
+      same: "none",
+    });
+  });
+
+  it("asks again soon about checks that run, and later about those that ended", async () => {
+    const listChecks = answers();
+    const d = withRefs(fakeForge({ listChecks, listPullRequests: async () => [] }), REFS.slice(0, 8));
+    const reader = new PullReader(d);
+    await reader.branchChecks("/work/my-app");
+    await reader.branchChecks("/work/my-app");
+    expect(listChecks.mock.calls.map(([, sha]) => sha)).toEqual(["sha7", "running"]);
+    d.clock.now = 61_000;
+    await reader.branchChecks("/work/my-app");
+    expect(listChecks.mock.calls.map(([, sha]) => sha).slice(2)).toEqual(["running"]);
+    d.clock.now = 11 * 60_000;
+    await reader.branchChecks("/work/my-app");
+    expect(listChecks.mock.calls.map(([, sha]) => sha).slice(3)).toEqual(["sha7", "running"]);
+  });
+
+  it("asks once for a commit two readers want, and seldom when there is no CI", async () => {
+    const listChecks = answers();
+    const d = withRefs(fakeForge({ listChecks, listPullRequests: async () => [] }), [[`${O}same`, "empty"]]);
+    const reader = new PullReader(d);
+    const both = [reader.branchChecks("/work/my-app"), reader.branchChecks("/work/my-app")];
+    expect(await Promise.all(both)).toEqual([{ "origin/same": "none" }, { "origin/same": "none" }]);
+    expect(listChecks).toHaveBeenCalledTimes(1);
+    d.clock.now = 61_000; // the checks may not have started: asked again soon
+    await reader.branchChecks("/work/my-app");
+    expect(listChecks).toHaveBeenCalledTimes(2);
+    d.clock.now = 300_000; // it has none
+    await reader.branchChecks("/work/my-app");
+    expect(listChecks).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks about 20 branches at most, and nothing without a sign-in", async () => {
+    const many = Array.from({ length: 30 }, (_, i): [string, string] => [`${O}b${i}`, `c${i}`]);
+    const listChecks = answers();
+    const d = withRefs(fakeForge({ listChecks }), many);
+    expect(Object.keys(await new PullReader(d).branchChecks("/work/my-app"))).toHaveLength(20);
+    expect(listChecks).toHaveBeenCalledTimes(22); // the two pull requests' too
+    d.forge = vi.fn(async () => Promise.reject(new ForgeAuthError("Sign in.")));
+    expect(await new PullReader(d).branchChecks("/work/my-app")).toEqual({});
   });
 });

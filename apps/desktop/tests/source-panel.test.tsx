@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { BranchList, LocalBranch } from "../src/main/branches";
 import type { FileDiff, Side } from "../src/main/fileDiff";
-import type { PullsResult } from "../src/main/forge";
+import type { PullsResult, PullSummary } from "../src/main/forge";
 import type { PullChatResult } from "../src/main/pullChat";
 import type { GitGraph, GitHead } from "../src/main/git";
 import type { RepoSummary } from "../src/main/repos";
@@ -177,6 +177,7 @@ const OUTSIDE = {
   draft: false,
   checks: "passed" as const,
   unresolved: 0,
+  review: null,
 };
 
 describe("SourcePanel", () => {
@@ -384,6 +385,7 @@ describe("SourcePanel", () => {
           draft: false,
           checks: "failed",
           unresolved: 2,
+          review: null,
         },
         {
           branch: "someone-else",
@@ -393,6 +395,7 @@ describe("SourcePanel", () => {
           draft: true,
           checks: "passed",
           unresolved: 0,
+          review: null,
         },
       ],
     });
@@ -412,6 +415,23 @@ describe("SourcePanel", () => {
     // The chat's row shows its pull request too.
     const chats = screen.getByRole("region", { name: "Chats' branches" });
     expect(within(chats).getByText("PR #7")).toBeTruthy();
+  });
+
+  it.each([
+    [{ review: "approved" }, "approved"],
+    [{ review: "approved", checks: "pending" }, "checks running"],
+    [{ review: "changes_requested" }, "changes requested"],
+    [{ review: "approved", unresolved: 1 }, "1 comment for you"],
+    [{ checks: "none" }, "No CI"],
+  ] as [Partial<PullSummary>, string][])("says what one waits for: %o", async (fields, words) => {
+    readPulls.mockResolvedValue({
+      ok: true,
+      host: "github.com",
+      pulls: [{ ...OUTSIDE, ...fields }],
+    });
+    show();
+    const row = await screen.findByRole("listitem", { name: "#9 Opened elsewhere" });
+    expect(row.textContent).toBe(`#9 Opened elsewhere${words}`);
   });
 
   it("opens a pull request from outside the app as a new chat on its fetched branch", async () => {
@@ -530,6 +550,7 @@ describe("The branches", () => {
     head: "a".repeat(40),
     current: false,
     worktree: false,
+    pushed: name,
     ...fields,
   });
   let list: BranchList;
@@ -559,7 +580,7 @@ describe("The branches", () => {
   const open = async () => {
     await userEvent.click(await screen.findByTestId("source-branch"));
     const menu = screen.getByRole("dialog", { name: "Branches" });
-    await within(menu).findByRole("button", { name: "main" });
+    await within(menu).findByRole("button", { name: /^main/ });
     return menu;
   };
   const row = (menu: HTMLElement, name: string | RegExp) =>
@@ -573,14 +594,41 @@ describe("The branches", () => {
     expect(rows("Local").map((each) => each.textContent)).toEqual([
       "main",
       "topic",
-      "fix-login-3f2achat",
       "elsewhereworktree",
     ]);
+    expect(rows("Chats").map((each) => each.textContent)).toEqual(["fix-login-3f2a"]);
     expect(rows("Remote").map((each) => each.textContent)).toEqual(["origin/theirs"]);
     expect(row(menu, "main").getAttribute("aria-current")).toBe("true");
     await userEvent.click(row(menu, "topic"));
     expect(calls.switchBranch).toHaveBeenCalledWith("topic", undefined);
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("shows each one's pull request, review and checks", async () => {
+    const pull = { ...OUTSIDE, branch: "topic", number: 7, review: "approved" as const };
+    readPulls.mockResolvedValue({
+      ok: true,
+      host: "github.com",
+      pulls: [
+        pull,
+        { ...pull, branch: "fix-login-3f2a", number: 8, review: "changes_requested", checks: "failed" },
+        { ...pull, branch: "theirs", number: 9, review: null, checks: "none" },
+      ],
+    });
+    Object.assign(window.openfleet.git, {
+      branchChecks: async () => ({ main: "none", elsewhere: "unknown" }),
+    });
+    list.local.push(branch("mine", { pushed: "theirs" }));
+    show();
+    const menu = await open();
+    await within(menu).findByText("#7");
+    const text = (name: RegExp) => row(menu, name).textContent;
+    await waitFor(() => expect(text(/^main/)).toBe("mainNo CI"));
+    expect(text(/^topic/)).toBe("topic#7approvedchecks passed");
+    expect(text(/^fix-login/)).toBe("fix-login-3f2a#8changes requestedchecks failed");
+    expect(text(/^origin/)).toBe("origin/theirs#9No CI");
+    expect(text(/^elsewhere/)).toBe("elsewhereworktree");
+    expect(text(/^mine/)).toBe("mine#9No CI");
   });
 
   it("filters them, moves with the arrows and closes on Escape", async () => {

@@ -282,6 +282,12 @@ export function counts(files: readonly EditFile[]): { added: number; removed: nu
   };
 }
 
+/** How the chat's last test run ended; null: none did. */
+export function testsPass(entries: readonly RecordEntry[]): boolean | null {
+  const runs = entries.flatMap((entry) => (entry.kind === "commands" ? (entry.commands ?? []) : [entry]));
+  return runs.findLast(({ kind, ok }) => kind === "test" && typeof ok === "boolean")?.ok ?? null;
+}
+
 /** How many tests a test run's output says passed: "48 passed", "Tests 31 passed (31)". */
 export function passedTests(entry: RecordEntry): number | null {
   if (entry.kind !== "test" || entry.ok !== true) return null;

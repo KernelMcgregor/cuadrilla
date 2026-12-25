@@ -2,7 +2,8 @@
 runs, as the IDE shows them, read from the step record (step_runs.py) and never written.
 
 A run's `steps` are the workflow's, as the run pinned it, each with its `state`: what its latest
-row says, or `pending` when the run has not reached it or went back to before it. Its `rows` are
+row says, or `pending` when the run has not reached it or went back to before it, with what its
+card says of it: its role, model, file, and the agents started during it. Its `rows` are
 every step row, the end's and those inside parallel blocks too, in the order they started, each
 with the agent that ran it, its time, what its turns cost and its result.
 
@@ -90,11 +91,16 @@ def gate_file(orch: Facade, project_name: str, chat_id: str, step_id: str) -> di
 
 def view(store: Store, run: WorkflowRun, lead: Agent) -> dict[str, Any]:
     """{id, workflow, status, trial, task, chat: {id, title}, created_at, ended_at, cost_usd,
-    steps: [{id, kind, state, current}], end, rows: [{id, step, position, block, status, outcome,
+    steps: [{id, kind, state, current, role, model, output, shows, read_only, splits, sub_roles, agents}], end,
+    otherwise, rounds, rows: [{id, step, position, block, status, outcome,
     result, note, why, started_at, ended_at, cost_usd, agent}]}. `trial`: a try of the workflow
     on an issue, whose end delivers nothing (core/step_end.py); `kind`: agent, gate, parallel or
-    branch;
-    `end`: what the workflow's end does (pull_request, merge, none);
+    branch; `role`, `model` (null: the program's own), `output` and `read_only`: an agent step's;
+    `shows`: the file a gate shows (`gate_file` reads it);
+    `splits`: it starts sub-agents, and `sub_roles`, the saved roles it may start; `agents`: the ids of the chat's agents started
+    during its latest round, oldest first;
+    `end`: what the workflow's end does (pull_request, merge, report, none); `otherwise`: `ask`
+    when it waits on you if a rule fails; `rounds`: the most rounds a loop of it runs, or null;
     `current`: the run's step now (the end's row is none of `steps`); a row's `agent`: {role,
     program, model}, null for a gate, a block or the end."""
     rows = step_runs.steps_of(store, run.id)
@@ -102,6 +108,13 @@ def view(store: Store, run: WorkflowRun, lead: Agent) -> dict[str, Any]:
     agents = store.list_agents(lead.project)
     costs = {row.id: _cost(store, agents, lead, row, top) for row in rows}
     now = top[-1] if top else None
+    below = access.descendants(agents, lead.id)
+    team = sorted(
+        (agent for agent in agents if agent.id in below),
+        key=lambda agent: (agent.created_at, agent.id),
+    )
+    loops = [step["loop"]["max_rounds"] for step in run.steps if "loop" in step]
+    end = run.definition.get("end", {})
     return {
         "id": run.id,
         "workflow": run.workflow,
@@ -118,10 +131,14 @@ def view(store: Store, run: WorkflowRun, lead: Agent) -> dict[str, Any]:
                 "kind": next((kind for kind in workflows.KINDS if kind in step), "agent"),
                 "state": _state(top, now, position),
                 "current": now is not None and now.position == position,
+                **_about(run, step),
+                "agents": _started(team, top, now, position),
             }
             for position, step in enumerate(run.steps)
         ],
-        "end": run.definition.get("end", {}).get("action"),
+        "end": end.get("action"),
+        "otherwise": end.get("otherwise"),
+        "rounds": max(loops, default=None),
         "rows": [_row(store, run, row, lead, costs[row.id]) for row in rows],
     }
 
@@ -130,7 +147,43 @@ def _state(top: list[StepRun], now: StepRun | None, position: int) -> str:
     """A step's state: its latest row's status, or pending when the run is before it."""
     if now is None or position > now.position:
         return PENDING
-    return next(row.status for row in reversed(top) if row.position == position)
+    # A branch jumps over the steps before the one it goes to: they have no row.
+    return next((row.status for row in reversed(top) if row.position == position), PENDING)
+
+
+def _about(run: WorkflowRun, step: dict[str, Any]) -> dict[str, Any]:
+    """What a step's card says of it, from the run's own copy of the workflow."""
+    agent = step.get("agent") or {}
+    role = (agent.get("role") or workflows.LEAD) if "agent" in step else None
+    named = (run.definition.get("roles") or {}).get(role) or {}
+    same = agent.get("program") in (None, run.provider)
+    model = agent.get("model") or (named.get("model") or run.model if same else None)
+    return {
+        "role": role,
+        "model": model if role else None,
+        "output": step.get("output"),
+        "shows": shows if (shows := (step.get("gate") or {}).get("show")) != "diff" else None,
+        "read_only": bool(agent.get("read_only")),
+        "splits": "sub_agents" in agent,
+        "sub_roles": (agent.get("sub_agents") or {}).get("roles", []),
+    }
+
+
+def _started(
+    team: list[Agent], top: list[StepRun], now: StepRun | None, position: int
+) -> list[str]:
+    """The agents started from the step's latest row up to the row after it."""
+    if now is None or position > now.position:
+        return []
+    at = max((i for i, row in enumerate(top) if row.position == position), default=None)
+    if at is None:  # a branch jumped over it
+        return []
+    until = top[at + 1].started_at if at + 1 < len(top) else None
+    return [
+        agent.id
+        for agent in team
+        if agent.created_at >= top[at].started_at and (until is None or agent.created_at < until)
+    ]
 
 
 def _cost(

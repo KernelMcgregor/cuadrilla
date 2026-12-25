@@ -19,7 +19,7 @@ import type { BranchList } from "../main/branches";
 import type { DictationSetup, Engine } from "../main/dictation";
 import type { PickedElement } from "../main/elementPick";
 import type { FileList } from "../main/files";
-import type { PullsResult } from "../main/forge";
+import type { BranchChecks, PullsResult } from "../main/forge";
 import type { DeviceCode, SignInResult, SignInTarget } from "../main/forgeSignIn";
 import type { PullChatResult } from "../main/pullChat";
 import type { SyncStatus } from "../main/pullSync";
@@ -275,6 +275,9 @@ const api = {
     /** The project's open pull requests, or why they can't be read (no remote, no sign-in). */
     pulls: (project: string, repo?: string): Promise<PullsResult> =>
       ipcRenderer.invoke("git:pulls", project, repo),
+    /** The checks of the pushed branches that no open pull request is from, by name. */
+    branchChecks: (project: string, repo?: string): Promise<BranchChecks> =>
+      ipcRenderer.invoke("git:branchChecks", project, repo),
     /** The project's open pull requests that wait for the user's review, or why not. */
     reviewRequests: (project: string, repo?: string): Promise<ReviewRequestsResult> =>
       ipcRenderer.invoke("git:reviewRequests", project, repo),

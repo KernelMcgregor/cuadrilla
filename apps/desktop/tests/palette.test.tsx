@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/renderer/App";
 import { closeNewChat } from "../src/renderer/chats/newChatStore";
 import { DEFAULT_LAYOUT } from "../src/renderer/layout/model";
+import "./fixtures/resize";
 import { fakeDictation } from "./fixtures/dictation";
 import { fakeFolder } from "./fixtures/folder";
 import { noGit, noIssues } from "./fixtures/git";
@@ -273,11 +274,11 @@ describe("what Enter opens", () => {
     await open();
     await userEvent.type(box(), "debug{Enter}");
     const view = screen.getByRole("main", { name: "Workflows" });
-    expect(await within(view).findByRole("heading", { name: "debug" })).toBeTruthy();
+    expect(await within(view).findByRole("heading", { name: "Debug" })).toBeTruthy();
     await userEvent.keyboard("{Control>}k{/Control}");
     await waitFor(() => expect(options()).toContain("Fix the loginDone"));
     await userEvent.type(box(), "the default workflow{Enter}");
-    expect(await within(view).findByRole("heading", { name: "default" })).toBeTruthy();
+    expect(await within(view).findByRole("heading", { name: "Default" })).toBeTruthy();
   });
 
   it("a memory, opened in the Memory view", async () => {
@@ -375,7 +376,7 @@ describe("open beside", () => {
   it("shows a workflow or a memory", async () => {
     await open();
     await userEvent.type(box(), "debug{Control>}{Enter}{/Control}");
-    expect(await within(beside("debug")!).findByRole("heading", { level: 3 })).toBeTruthy();
+    expect(await within(beside("debug")!).findByRole("heading", { name: "Debug" })).toBeTruthy();
     expect(screen.getByRole("main", { name: "New chat" })).toBeTruthy();
     await userEvent.keyboard("{Control>}k{/Control}");
     await waitFor(() => expect(options()).toContain("Fix the loginDone"));
