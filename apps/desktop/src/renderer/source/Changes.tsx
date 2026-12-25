@@ -1,11 +1,13 @@
 // A repository's uncommitted changes, as docs/design/29-source-two-repos.png draws them: what is
 // staged, then the rest, new files among them, each file with its folder and a letter for what
 // happened to it. A file staged and changed again since is in both. Stage, Unstage and Discard
-// show on a row with the pointer or the focus on it; Discard asks first. Above them, the message
+// show on a row with the pointer or the focus on it; Discard asks first. A click on a file opens
+// its diff (DiffView.tsx). Above them, the message
 // of the commit: ⌘Enter commits what is staged.
 
 import { type KeyboardEvent, useState } from "react";
 
+import type { Side } from "../../main/fileDiff";
 import type { Change, ChangeKind } from "../../main/source";
 import { Button, IconButton } from "../design/Button";
 import { Dialog } from "../design/Dialog";
@@ -43,13 +45,19 @@ export function split(path: string): [name: string, folder: string] {
   return at === -1 ? [path, ""] : [path.slice(at + 1), path.slice(0, at)];
 }
 
-type Side = "staged" | "unstaged";
+/** A file open in the diff, and which of its changes: what is staged of it, or the rest. */
+export interface Picked {
+  path: string;
+  side: Side;
+}
 
 export function Changes({
   repo,
   changes,
   run,
   onRun,
+  picked,
+  onPick,
   commits = true,
 }: {
   /** The repository's name, in a folder that holds several. */
@@ -57,6 +65,9 @@ export function Changes({
   changes: Change[];
   run: Run;
   onRun: RunIn;
+  picked: Picked | null;
+  /** Opens a file's diff. */
+  onPick(file: Picked): void;
   /** With the box for a commit's message. */
   commits?: boolean;
 }) {
@@ -90,11 +101,17 @@ export function Changes({
             const whole = from !== null && side === "staged" ? `${from} → ${path}` : path;
             return (
               <li key={path} className="change" data-kind={kind}>
-                <Icon name="document" size="sm" />
-                <span className="name" title={whole}>
-                  {name}
-                </span>
-                <span className="folder">{folder}</span>
+                <button
+                  type="button"
+                  className="change-open"
+                  title={whole}
+                  aria-current={(picked?.path === path && picked.side === side) || undefined}
+                  onClick={() => onPick({ path, side })}
+                >
+                  <Icon name="document" size="sm" />
+                  <span className="name">{name}</span>
+                  <span className="folder">{folder}</span>
+                </button>
                 <span className="change-actions">
                   {side === "unstaged" && kind !== "conflicted" && (
                     <IconButton
