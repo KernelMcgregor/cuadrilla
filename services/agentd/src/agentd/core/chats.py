@@ -27,9 +27,11 @@ from .. import (
     chat_ports,
     chat_state,
     checklists,
+    copies,
     decisions,
     git,
     record,
+    repo_trees,
     settings,
     step_runs,
     task_workflow,
@@ -140,6 +142,7 @@ class _Reader:
         }
         self.checking = step_runs.checking(self.store)
         self.set = chat_state.read(self.store)
+        self.trees = repo_trees.of_project(self.store, project.name)
         self.ports = chat_ports.ranges(self.store)
         self.servers = chat_ports.servers(self.store)
         self._shared: dict[str, bool] = {}
@@ -538,7 +541,11 @@ def delete_chat(
     if not confirm:
         team = [lead, *reader.team(lead)]
         parts = ["its record"]
-        if branches := [agent.branch for agent in team if agent.branch]:
+        branches = [agent.branch for agent in team if agent.branch]
+        for agent in team:
+            trees = reader.trees.get(agent.id, [])
+            branches += [f"{tree.branch} in {tree.name}" for tree in trees]
+        if branches:
             parts.append(f"its worktrees and local branches ({', '.join(branches)})")
         if any(agent.owns_copy for agent in team):
             parts.append("its copy of the folder")
@@ -584,16 +591,29 @@ def auto_done(orch: Facade) -> list[str]:
 def _committed_since(reader: _Reader, ids: set[str], cutoff: str, deadline: float) -> bool:
     """Whether a branch or worktree of these agents has a commit from after `cutoff`, or that
     could not be told."""
+    places: list[tuple[str | Path, str | Path, str]] = []
     for agent in reader.agents:
-        if agent.id not in ids or not agent.branch:
-            continue
+        if agent.id in ids and agent.branch:
+            places.append((reader.project.path, agent.cwd, agent.branch))
+        for tree in reader.trees.get(agent.id, []) if agent.id in ids else []:
+            if tree.repo.is_dir() and _own_commits(tree):
+                places.append((tree.repo, tree.path, tree.branch))
+    for place in places:
         try:
-            made = git.last_commit(reader.project.path, agent.cwd, agent.branch, deadline)
+            made = git.last_commit(*place, deadline)
         except git.GitError, OSError, ValueError:
             return True
         if made is not None and chat_state.stamp(made) > cutoff:
             return True
     return False
+
+
+def _own_commits(tree: repo_trees.Tree) -> bool:
+    """Whether the chat changed the repository; one that cannot be read counts."""
+    try:
+        return repo_trees.touched(tree)
+    except git.GitError, OSError:
+        return True
 
 
 def settle_chats(orch: Facade) -> list[str]:
@@ -617,8 +637,6 @@ def clear_worktrees(orch: Facade) -> list[str]:
     cutoff = _clear_cutoff()
     cleared: list[str] = []
     for project in orch.store.list_projects():
-        if not project.git:
-            continue
         reader = _Reader(orch, project)
         for lead in reader.chats():
             if not _finished_trees(reader, lead, cutoff):
@@ -630,7 +648,9 @@ def clear_worktrees(orch: Facade) -> list[str]:
                 owners = _finished_trees(_Reader(orch, project), lead, cutoff)
                 gone = [each for each in owners if _clear(orch, project, each)]
             if gone:
-                names = ", ".join(f"`{agent.branch}`" for agent in gone)
+                names = ", ".join(
+                    f"`{agent.branch or repo_trees.branch_of(agent.id)}`" for agent in gone
+                )
                 note = f"Removed the worktree of {names}: merged or pushed. The branch stays."
                 with orch.store.transaction() as conn:
                     record.chat_note(conn, lead.id, note)
@@ -656,7 +676,7 @@ def _finished_trees(reader: _Reader, lead: Agent, cutoff: str) -> list[Agent]:
         for agent in reader.agents
         if agent.id in ids
         and agent.owns_worktree
-        and not agent.owns_copy
+        and (not agent.owns_copy or agent.id in reader.trees)
         and agent.cwd not in outside
         and Path(agent.cwd).is_dir()
     ]
@@ -672,13 +692,13 @@ def _clear(orch: Facade, project: Project, owner: Agent) -> bool:
     """Remove the agent's worktree if nothing would be lost; one that cannot be checked or
     removed stays."""
     try:
-        if not git.disposable(project.path, owner.cwd, owner.branch or "", project.base_branch):
+        if not worktrees.disposable(orch.store, project, owner):
             return False
         for agent in orch.store.list_agents(project.name):
             if agent.cwd == owner.cwd:  # its servers run in there
                 orch.dev_server_stop(agent.id)
-        worktrees.remove(project, owner)
-    except git.GitError, OSError:
+        worktrees.remove(orch.store, project, owner)
+    except git.GitError, copies.CopyError, OSError:
         return False
     return True
 
@@ -692,7 +712,7 @@ def tidy_worktrees(orch: Facade) -> bool:
         cutoff = _clear_cutoff()
         for project in orch.store.list_projects():
             reader = _Reader(orch, project)
-            if project.git and any(_finished_trees(reader, c, cutoff) for c in reader.chats()):
+            if any(_finished_trees(reader, c, cutoff) for c in reader.chats()):
                 launcher.launch_sweep()
                 return True
     except Exception as exc:

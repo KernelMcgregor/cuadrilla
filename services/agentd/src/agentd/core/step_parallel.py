@@ -20,7 +20,7 @@ from __future__ import annotations
 import uuid
 from pathlib import Path
 
-from .. import config, copies, git, record, step_runs, task_workflow
+from .. import config, copies, git, record, repo_trees, step_runs, task_workflow
 from ..models import Agent, Project
 from ..step_runs import StepRun, WorkflowRun
 from ..store import ARCHIVE_AUTO, Store
@@ -80,11 +80,12 @@ def _copied(store: Store, lead: Agent, project: Project) -> None:
     if copies.of(project.name, lead.id, lead.cwd).made:
         return
     try:
-        folders.make_copy(store, lead, project)
+        notes = folders.make_copy(store, lead, project)
     except (copies.CopyError, OSError) as exc:
         raise JoinError(f"the chat's copy could not be made: {exc}") from None
     with store.connection() as conn:
-        record.chat_note(conn, lead.id, folders.COPIED.format(folder=project.path))
+        for note in notes:
+            record.chat_note(conn, lead.id, note)
 
 
 def _free_id(store: Store, name: str) -> str:
@@ -95,11 +96,15 @@ def _free_id(store: Store, name: str) -> str:
     raise JoinError(f"no free agent id for '{name}'")
 
 
-def uncommitted(agent: Agent) -> int:
-    """How many files the agent's worktree has that are not committed; 0 before it exists.
-    Raises git.GitError."""
+def uncommitted(store: Store, agent: Agent) -> int:
+    """How many files the agent's worktree has that are not committed, or those of its workspace
+    in a folder of several repositories; 0 before it exists. A copy has no commits. Raises
+    git.GitError."""
     if not Path(agent.cwd).is_dir():
         return 0
+    if agent.owns_copy:
+        trees = [tree.path for tree in repo_trees.read(store, agent) if tree.path.is_dir()]
+        return sum(len(git.status_paths(path, git.view_env(path))) for path in trees)
     return len(git.status_paths(agent.cwd, git.view_env(agent.cwd)))
 
 
@@ -110,7 +115,7 @@ def join(store: Store, run: WorkflowRun, block: StepRun, taken: list[StepRun]) -
     into = store.get_agent(block.agent_id) if block.agent_id else None
     into = into or found[0]
     if into.owns_copy:
-        _join_copies(store, into, found)
+        join_workspaces(store, into, found)
         step_runs.joined(store, block, into.id)
         return
     for agent in found:
@@ -128,6 +133,35 @@ def join(store: Store, run: WorkflowRun, block: StepRun, taken: list[StepRun]) -
                 f" {agent.branch} by hand in {into.cwd}"
             )
     step_runs.joined(store, block, into.id)
+
+
+def join_workspaces(store: Store, lead: Agent, found: list[Agent]) -> None:
+    """Merge the copies of the agents `found` into the lead's, and in a folder of several
+    repositories their branches in each first. What joined before a conflict stays, and joining
+    again goes on from there. Raises JoinError."""
+    into = {tree.name: tree for tree in repo_trees.read(store, lead)}
+    for agent in found:
+        for tree in repo_trees.read(store, agent):
+            try:
+                if not repo_trees.touched(tree):
+                    continue
+                if tree.name not in into:  # cloned in since the chat's last turn
+                    raise JoinError(
+                        f"`{agent.name}` changed {tree.name}, which the chat has no worktree of"
+                        " yet: send the chat a message first"
+                    )
+                ours = into[tree.name]
+                message = f"Merge {agent.name} into {ours.branch}"
+                files = git.merge(ours.path, tree.branch, message)
+            except (git.GitError, OSError) as exc:
+                raise JoinError(f"`{agent.name}` could not be joined: {exc}") from None
+            if files:
+                shown = _shown([f"{tree.name}/{file}" for file in files])
+                raise JoinError(
+                    f"`{agent.name}` conflicts with the work before it in {shown}: merge"
+                    f" {tree.branch} by hand in {ours.path}"
+                )
+    _join_copies(store, lead, found)
 
 
 def _join_copies(store: Store, lead: Agent, found: list[Agent]) -> None:

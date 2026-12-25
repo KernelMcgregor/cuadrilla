@@ -11,6 +11,9 @@ the latest snapshot, with the earlier ones behind it.
 Left out of the copy and of its snapshots: what the folder's `.gitignore` files ignore, EXCLUDED
 (a `.gitignore` can bring those back), files over FILE_LIMIT and, of a folder over TOTAL_LIMIT,
 its largest ones, `.git` directories, links that lead out of the folder, and what cannot be read. The copy knows what was left out.
+
+The repositories one level down in the folder are no part of the copy either: where they would be,
+a chat has worktrees of them (repo_trees.py). REPOS_FILE names them.
 """
 
 from __future__ import annotations
@@ -39,6 +42,7 @@ from . import config, git
 FILE_LIMIT = 100 * 1024 * 1024  # bytes of one file
 TOTAL_LIMIT = 2 * 1024 * 1024 * 1024  # bytes of a copy
 FILES_LIMIT = 100_000  # files of a copy
+REPOS_FILE = "repos.json"  # in the store; a copy from before there were such worktrees has none
 LEFT_OUT_SHOWN = 200  # of what a copy left out, kept by name
 SNAPSHOTS_SHOWN = 200
 BASE, TAKEN, START = "refs/copy/base", "refs/copy/taken", "refs/copy/start"
@@ -97,6 +101,17 @@ class Copy:
     def made(self) -> bool:
         return self.root.is_dir() and (self.store / "copy.json").is_file()
 
+    @property
+    def repos(self) -> frozenset[str] | None:
+        """The directories at its top that are worktrees, no part of the copy; None: a copy from
+        before there were any, which holds the repositories' files."""
+        try:
+            return frozenset(json.loads((self.store / REPOS_FILE).read_text(encoding="utf-8")))
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError) as exc:
+            raise CopyError(f"what the copy {self.root} holds cannot be read: {exc}") from None
+
 
 @dataclass(frozen=True)
 class Snapshot:
@@ -134,6 +149,20 @@ def _locked(copy: Copy) -> Iterator[None]:
         yield
 
 
+locked = _locked
+
+
+def leave_out(copy: Copy, name: str) -> None:
+    """Have the directory `name` at the copy's top be no part of it: a worktree goes there."""
+    _write_repos(copy, {*(copy.repos or ()), name})
+
+
+def _write_repos(copy: Copy, names: Iterable[str]) -> None:
+    part = copy.store / f".{REPOS_FILE}.part"
+    part.write_text(json.dumps(sorted(names)), encoding="utf-8")
+    os.replace(part, copy.store / REPOS_FILE)
+
+
 def _lines(paths: Iterable[str]) -> bytes:
     return b"".join(os.fsencode(path) + b"\0" for path in paths)
 
@@ -155,10 +184,12 @@ def _ignored(root: Path, env: dict[str, str], paths: Iterable[str]) -> set[str]:
     return {name.removeprefix("./") for name in found}
 
 
-def _walk(root: Path, env: dict[str, str], limited: bool = True) -> _Tree:
+def _walk(
+    root: Path, env: dict[str, str], limited: bool = True, without: Collection[str] = ()
+) -> _Tree:
     """The files below `root`, one level at a time, so that nothing ignored is entered. `env`:
     of a repository whose work tree is `root` (its ignore rules hold). `limited`: more than
-    FILES_LIMIT files raise CopyError."""
+    FILES_LIMIT files raise CopyError. `without`: names at its top that are not looked at."""
     tree = _Tree()
     sizes: dict[str, int] = {}
     home = os.path.realpath(config.home())
@@ -171,6 +202,8 @@ def _walk(root: Path, env: dict[str, str], limited: bool = True) -> _Tree:
                 with os.scandir(root / folder) as entries:
                     for entry in entries:
                         path = f"{folder}/{entry.name}" if folder else entry.name
+                        if path in without:
+                            continue
                         if entry.name.lower() == ".git":
                             tree.left_out.append(LeftOut(path, HISTORY))
                         else:
@@ -230,9 +263,10 @@ def _clone(source: str, target: str) -> None:
     Path(source).copy(target, follow_symlinks=False, preserve_metadata=True)
 
 
-def make(copy: Copy, source: Path) -> dict[str, Any]:
-    """Copy the folder `source` and take the first snapshot. The copy appears complete or not
-    at all. Returns `about`."""
+def make(copy: Copy, source: Path, repos: Collection[str] | None = ()) -> dict[str, Any]:
+    """Copy the folder `source`, but for the repositories `repos` at its top, and take the first
+    snapshot. The copy appears complete or not at all. `repos` None: a copy of one from before
+    repositories were left out, and like it. Returns `about`."""
     if not source.is_dir():
         raise CopyError(f"{source} is no longer there")
     shutil.rmtree(copy.store, ignore_errors=True)  # of a copy that is gone
@@ -242,7 +276,9 @@ def make(copy: Copy, source: Path) -> dict[str, Any]:
     try:
         partial.root.mkdir(parents=True, mode=0o700)
         _new_repository(partial)
-        tree = _walk(source, git.private_env(copy.store / "repo.git", source))
+        if repos is not None:
+            _write_repos(copy, repos)
+        tree = _walk(source, git.private_env(copy.store / "repo.git", source), without=repos or ())
         links = {path for path in tree.files if _leads_out(source, path)}
         tree.files = [path for path in tree.files if path not in links]
         tree.left_out += [LeftOut(path, LINK) for path in sorted(links)]
@@ -335,8 +371,14 @@ def described(about: dict[str, Any], shown: int = 5) -> str:
 
 
 def remove(copy: Copy) -> None:
-    """Delete the copy and its snapshots. Raises OSError."""
-    for folder in (copy.root, copy.store):
+    """Delete the copy and its snapshots. Raises OSError. The copy is moved away first, so one
+    that cannot be deleted whole is gone all the same, and not half there."""
+    gone = copy.root.parent / f".{copy.root.name}.gone"
+    if copy.root.exists():
+        if gone.exists():
+            shutil.rmtree(gone)
+        os.rename(copy.root, gone)
+    for folder in (copy.store, gone):
         if folder.exists():
             shutil.rmtree(folder)
 
@@ -368,7 +410,8 @@ def _sync(copy: Copy) -> list[str]:
     """Bring the private index up to date with the copy; the caller has the lock. Returns the
     files too large to be kept, or past FILES_LIMIT: they are in no snapshot, or as they were
     when they last fit."""
-    tree = _walk(copy.root, copy.env, limited=False)
+    repos = copy.repos or frozenset()
+    tree = _walk(copy.root, copy.env, limited=False, without=repos)
     large = [each.path for each in tree.left_out if each.reason == LARGE]
     present, gone, known = set(tree.files), [], {}
     folded = {path.casefold(): path for path in tree.files}
@@ -379,7 +422,7 @@ def _sync(copy: Copy) -> list[str]:
         present -= set(past)
         large += past
     for path in kept_before:
-        if path in present:
+        if path in present or path.split("/")[0] in repos:  # a worktree now: as it was last kept
             continue
         twin = folded.get(path.casefold())  # renamed in case only: the disk still finds it
         if twin and _same_file(copy.root / path, copy.root / twin):

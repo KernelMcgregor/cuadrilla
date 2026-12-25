@@ -62,6 +62,7 @@ LAYERS = {
     "memory_prompt": "domain",  # what each agent reads of memory: routing, precedence
     "preview": "domain",  # the desktop app's browser tools, signed for an agent's turn
     "issues": "domain",  # issue statuses that leads set, through the desktop app
+    "repo_trees": "domain",  # owns its table: the worktrees of a folder's repositories
     "launch": "domain",  # a worktree's .claude/launch.json: its dev servers
     "store": "infra",
     "git": "infra",

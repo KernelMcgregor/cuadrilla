@@ -9,7 +9,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol
 
-from .. import capabilities, config, copies, git, launch, notify, settings
+from .. import capabilities, config, copies, git, launch, notify, repo_trees, settings
 from ..models import MESSAGE, Agent, Project, RunStatus, Usage
 from ..store import Store
 from ..timeline import AgentRuns
@@ -314,7 +314,16 @@ def changes(
     if not Path(agent.cwd).exists():
         return "workspace not created yet"
     if (copy := folders.copy_of(orch.store, agent)) is not None:
-        return copies.summary(copy, max_status)
+        parts = [copies.summary(copy, max_status)]
+        for tree in repo_trees.read(orch.store, agent):
+            try:
+                if not repo_trees.touched(tree):
+                    continue
+                found = git.summary(tree.path, tree.base_ref, max_commits, max_status)
+            except git.GitError as exc:
+                found = f"cannot be read: {exc}"
+            parts.append(f"{tree.name}, on {tree.branch}:\n{found}")
+        return "\n\n".join(parts)
     if not orch.project(agent.project).git:
         return "not a Git repository"
     base = agent.base_ref or orch.project(agent.project).base_branch

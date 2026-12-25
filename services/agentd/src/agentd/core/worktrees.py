@@ -15,9 +15,10 @@ import shutil
 from collections.abc import Iterator
 from pathlib import Path
 
-from .. import config, git, task_workflow
+from .. import config, copies, git, repo_trees, task_workflow
 from ..models import Agent, Project
 from ..store import Store
+from . import folders
 from .bus import NOTES_DIR
 
 WORKING_DIRS = (config.IDENTITY_DIR, NOTES_DIR)  # the agent's own files, not the project's
@@ -64,9 +65,22 @@ def _copy(source: Path, target: Path) -> None:
         shutil.copytree(source, target, symlinks=True, copy_function=_copy_new, dirs_exist_ok=True)
 
 
-def remove(project: Project, owner: Agent) -> None:
+def disposable(store: Store, project: Project, owner: Agent) -> bool:
+    """Whether the worktree the agent owns can go while its branch stays (git.disposable); of a
+    workspace in a folder of several repositories, all of them, and its copy of the other files.
+    Raises GitError, CopyError or OSError when that cannot be told."""
+    if not owner.owns_copy:
+        return git.disposable(project.path, owner.cwd, owner.branch or "", project.base_branch)
+    if owner.base_ref is not None:
+        return False  # it started with another agent's changes, which no fresh copy would have
+    trees = repo_trees.of_project(store, project.name).get(owner.id, [])
+    copy = copies.of(project.name, owner.id, owner.cwd)
+    return bool(trees) and copies.changed(copy) == 0 and all(map(repo_trees.disposable, trees))
+
+
+def remove(store: Store, project: Project, owner: Agent) -> None:
     """Remove the worktree the agent owns, keeping its branch. The caller holds the lock and
-    has checked that nothing would be lost (git.disposable). Raises GitError or OSError when it
+    has checked that nothing would be lost (`disposable`). Raises GitError or OSError when it
     stays."""
     root = Path(owner.cwd)
     config.private_dir()
@@ -77,20 +91,37 @@ def remove(project: Project, owner: Agent) -> None:
         for name in KEPT_DIRS:
             if folder := _own_folder(root, name):
                 _copy(folder, kept / name)
-        git.remove_clean_worktree(project.path, root)
+        if owner.owns_copy:
+            for tree in repo_trees.of_project(store, project.name).get(owner.id, []):
+                repo_trees.put_away(tree)
+            copies.remove(copies.of(project.name, owner.id, owner.cwd))
+        else:
+            git.remove_clean_worktree(project.path, root)
     except git.GitError, OSError:
-        if (root / ".git").exists():  # git refused
+        if (root / ".git").exists() or (owner.owns_copy and root.exists()):  # git refused
             shutil.rmtree(kept, ignore_errors=True)
             raise
         # A file written there meanwhile outlived the rest: no worktree any more.
         shutil.rmtree(root, ignore_errors=True)
 
 
-def delete(project: Project, owner: Agent) -> None:
+def delete(store: Store, project: Project, owner: Agent) -> None:
     """Delete the worktree the agent owns with its branch, and what `remove` put aside. The
-    caller holds the lock and has checked that the work is merged. Raises GitError."""
-    git.remove_worktree(project.path, owner.cwd, owner.branch)
+    caller holds the lock and has checked that the work is merged. Raises GitError, OSError."""
+    if owner.owns_copy:
+        repo_trees.remove(store, owner, delete_branches=True)
+        copies.remove(copies.of(project.name, owner.id, owner.cwd))
+    else:
+        git.remove_worktree(project.path, owner.cwd, owner.branch)
     shutil.rmtree(_kept(owner), ignore_errors=True)
+
+
+def _restore(root: Path, kept: Path) -> None:
+    """Put back what `remove` put aside, in the worktree made again."""
+    for name in KEPT_DIRS:
+        if folder := _own_folder(root, name):
+            _copy(kept / name, folder)
+    shutil.rmtree(kept, ignore_errors=True)
 
 
 def bring_back(store: Store, agent: Agent) -> list[str]:
@@ -99,12 +130,12 @@ def bring_back(store: Store, agent: Agent) -> list[str]:
     workers join. One never made is left to its owner's first turn. Returns what happened, for
     the chat. Raises GitError when the agent's own working directory cannot be brought back."""
     project = store.get_project(agent.project) if agent.project else None
-    if project is None or not project.git:
+    if project is None:
         return []
     owners = [
         other
         for other in store.list_agents(project.name)
-        if other.owns_worktree and not other.owns_copy and other.cwd == agent.cwd
+        if other.owns_worktree and other.cwd == agent.cwd
     ]
     if task_workflow.lead_of(store, agent) == agent:
         owners += [each for each in task_workflow.task_worktrees(store, agent) if each != agent]
@@ -113,6 +144,18 @@ def bring_back(store: Store, agent: Agent) -> list[str]:
         for owner in owners:
             root, kept = Path(owner.cwd), _kept(owner)
             branch = owner.branch or ""
+            if owner.owns_copy:
+                if root.exists() or not kept.is_dir():
+                    continue
+                try:
+                    notes += folders.make_copy(store, owner, project)
+                except copies.CopyError as exc:
+                    if owner.cwd == agent.cwd:
+                        raise git.GitError(str(exc)) from None
+                    notes.append(f"The workspace of `{owner.id}` could not be made again: {exc}")
+                    continue
+                _restore(root, kept)
+                continue
             if root.exists() or not (kept.is_dir() or git.branch_exists(project.path, branch)):
                 continue
             try:
@@ -124,9 +167,6 @@ def bring_back(store: Store, agent: Agent) -> list[str]:
                     raise
                 notes.append(f"The worktree of `{branch}` could not be checked out again: {exc}")
                 continue
-            for name in KEPT_DIRS:
-                if folder := _own_folder(root, name):
-                    _copy(kept / name, folder)
-            shutil.rmtree(kept, ignore_errors=True)
+            _restore(root, kept)
             notes.append(f"Checked `{branch}` out again: its worktree had been removed.")
     return notes
