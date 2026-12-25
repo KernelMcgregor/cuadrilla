@@ -1191,7 +1191,8 @@ is highlighted.
   opens the chat at its result.
 
 **Mark all read** takes the highlights off and the finished chats out; opening one takes it out too.
-A finished chat comes back when it finishes again. A decision stays until it is answered. What was
+A finished chat comes back when it finishes again; one whose last turn failed stays until you open
+it. A decision stays until it is answered. What was
 read is kept per folder, beside the layout (`readMarks.ts`).
 
 **Open chat** shows the asking agent's conversation in the Chat tab, which opens at its latest turn,

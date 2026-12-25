@@ -21,7 +21,7 @@ export function InboxButton({ state }: { state: LiveState | null }) {
   const button = useRef<HTMLButtonElement>(null);
   const popover = useRef<HTMLDivElement>(null);
   const chats = useChats(state);
-  const [marks, mark] = useReadMarks(state?.projects[0]?.name);
+  const [marks, mark] = useReadMarks(state?.projects[0]?.path);
   const finished =
     marks === null ? [] : finishedChats(chats).filter((chat) => !isRead(marks, chatMark(chat)));
   const morning = state?.overnight?.summary ? 1 : 0; // overnight mode's summary

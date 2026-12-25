@@ -3,7 +3,7 @@
 // first; then the chats whose agents finished. A plan is approved in place, or opened; a question
 // is answered in place, with an option or in your own words (typed or dictated), once you ask for
 // its form; a memory card with one of its scopes. A decision not read yet is highlighted. Mark
-// all read takes the highlights off and the results out; a decision stays until it is answered,
+// all read takes the highlights off and the results out, but not a failed one; a decision stays until it is answered,
 // and leaves when the next live state no longer lists it.
 
 import { useEffect, useState, type ReactNode } from "react";
@@ -64,6 +64,8 @@ export function InboxPanel({
   );
   const unread = open.filter((decision) => !isRead(marks, decisionMark(decision)));
   const need = open.length;
+  // One that failed stays until you open it: nothing else here would say so.
+  const ended = finished.filter((chat) => chat.lead?.status !== "failed");
   return (
     <div className="inbox" data-stale={!running}>
       <div className="inbox-head">
@@ -113,12 +115,12 @@ export function InboxPanel({
           ))}
         </ul>
       )}
-      {unread.length + finished.length > 0 && (
+      {unread.length + ended.length > 0 && (
         <div className="inbox-foot">
           <Button
             variant="ghost"
             onClick={() =>
-              onRead(Object.assign({}, ...unread.map(decisionMark), ...finished.map(chatMark)))
+              onRead(Object.assign({}, ...unread.map(decisionMark), ...ended.map(chatMark)))
             }
           >
             Mark all read
@@ -395,7 +397,11 @@ function Questions({ decision, busy, send, onRead, see }: Answering) {
           </fieldset>
         );
       })}
-      {error !== null && <p className="error">{error}</p>}
+      {error !== null && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
       {decision.without_answer && (
         <p className="note">Without an answer: {decision.without_answer}</p>
       )}
