@@ -343,22 +343,32 @@ share `chats/NoChat.tsx` while no chat is open.
 
 Settings (`src/renderer/settings/`) opens from the gear at the foot of the left bar, with ⌘,
 (Ctrl+, elsewhere) or **Settings…** in the app menu (the File menu elsewhere), or a "Settings:"
-command of the palette. Its sections are on the left; everything is saved as you go.
+command of the palette. Its sections are on the left; everything is saved as you go, as
+`docs/design/22` draws it.
 
+- **General:** overnight mode, the same switch as the top bar's (`POST /api/overnight`; what it
+  skips and what still holds: [docs/overnight.md](../../docs/overnight.md)), and whether the
+  computer stays awake while an agent works.
 - **Appearance:** [below](#appearance).
-- **Agents and models:** the folder's program, model and effort ([New chat](#new-chat)).
-- **Skills:** the [Skills panel](#the-skills-panel).
+- **Agents and models:** the folder's program, model and effort ([New chat](#new-chat)), and
+  its skills ([the Skills panel](#the-skills-panel)).
 - **Workflows:** **Open Workflows**, which closes Settings and shows the Workflows view.
+- **Chats:** when a chat in review moves to Done and when idle agents are archived, for this folder.
+- **Git and GitHub:** whether agents may change the status of the folder's GitHub issues.
+- **Notifications:** the desktop notifications.
+- **Keyboard:** the shortcuts.
 - **Usage and limits:** the weekly limit in USD, with this week's spend against it
   (`POST /api/ledger/limit`). An empty field or **Remove** takes the limit away; anything but a
   positive number is refused before it is sent.
-- **Overnight mode:** the same switch as the top bar's (`POST /api/overnight`; what it skips and
-  what still holds: [docs/overnight.md](../../docs/overnight.md)).
+- **Advanced:** the size at which an agent's conversation is compacted, for this folder.
+
+Keep awake and the notifications are yours, for every folder. The page can turn only those two
+(`POST /api/settings/switch`, `allowedBody` in `src/main/agentd.ts`).
 
 ### Appearance
 
 **Appearance**, in Settings, has the theme (light, dark or the system's),
-accent, density (compact, comfortable, roomy) and text size (12 to 15). The accent is graphite, or
+accent, density (compact, comfortable, roomy), text size (12 to 15) and code font. The accent is graphite, or
 any colour: nine swatches, a hue slider or a hex value. A colour that would not read on the theme
 is shown darker or lighter, with the same hue (`design/accent.ts`). So is one that looks like a
 meaning colour, such as the green of Working: the meaning colours never move.
@@ -461,8 +471,8 @@ defaults: the program its chats run on (the project's default provider,
 project's `lead` settings for it,
 `POST /api/settings`; the folder's other settings are kept). **Default** takes yours. Only
 programs installed and signed in are offered. A window has only its own folder's settings
-(`main/folders.ts`), and the app writes only a folder's settings, never yours
-(`main/agentd.ts`).
+(`main/folders.ts`), and the app writes only a folder's settings, and of
+yours only two switches ([Settings](#settings), `main/agentd.ts`).
 
 ## The Chat tab
 

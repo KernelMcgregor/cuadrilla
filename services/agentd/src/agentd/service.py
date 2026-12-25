@@ -722,6 +722,7 @@ class Orchestrator:
 
     settings = agent_setup.stored_settings
     update_settings = agent_setup.update_settings
+    set_switch = agent_setup.set_switch
     effective = agent_setup.effective
     inherited = agent_setup.inherited
     setup = agent_setup.setup

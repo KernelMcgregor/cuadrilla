@@ -18,8 +18,8 @@ export function Dialog({
   children,
 }: {
   title: string;
-  /** `wide`: room for sections side by side. */
-  size?: "wide";
+  /** `window`: Settings, which draws its own title and close button, to its very edges. */
+  size?: "window";
   onClose(): void;
   children: ReactNode;
 }) {
@@ -61,15 +61,18 @@ export function Dialog({
         data-size={size}
         role="dialog"
         aria-modal="true"
-        aria-labelledby={titleId}
+        aria-label={size === "window" ? title : undefined}
+        aria-labelledby={size === "window" ? undefined : titleId}
         ref={dialog}
         tabIndex={-1}
         onKeyDown={onKeyDown}
       >
-        <div className="ui-dialog-head">
-          <h2 id={titleId}>{title}</h2>
-          <IconButton icon="close" label="Close" onClick={onClose} />
-        </div>
+        {size !== "window" && (
+          <div className="ui-dialog-head">
+            <h2 id={titleId}>{title}</h2>
+            <IconButton icon="close" label="Close" onClick={onClose} />
+          </div>
+        )}
         {children}
       </div>
     </div>

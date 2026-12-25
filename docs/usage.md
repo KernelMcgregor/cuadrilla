@@ -979,6 +979,8 @@ convenient from scripts:
   withdrawn), oldest first; `GET /api/teams/<lead-id>/messages`: every message of that lead's
   team, oldest first. `GET /api/agents/<id>/events` names the agent's `team_lead` (`null`:
   none). An unknown id is a 400.
+- `POST /api/settings/switch` with `{"key": "keep_awake", "on": false}` turns one global on/off
+  setting on or off ([configuration.md](configuration.md#settings)) and keeps every other one.
 - `GET /api/ledger`: the desktop app's token ledger (`core/ledger.py`): the spend per task,
   agent and the last 14 days (each task with its `estimate_usd`), the week's spend against
   the weekly limit, and flags: `lead_context` (a lead's context keeps growing) and

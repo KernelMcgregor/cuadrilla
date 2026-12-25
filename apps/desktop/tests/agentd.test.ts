@@ -317,6 +317,17 @@ describe("AgentdClient.call", () => {
     expect(sent).toHaveLength(1);
   });
 
+  it("turns only the switches Settings shows, not the consent to spend credits", async () => {
+    const { deps, sent } = fakeDeps(() => reply(200, {}));
+    const client = new AgentdClient(deps, BASE);
+    for (const body of [{ key: "fable_usage_credits", on: true }, { key: "lead" }, {}, null]) {
+      await expect(client.call("POST", "/api/settings/switch", body)).rejects.toThrow("not allowed");
+    }
+    expect(sent).toEqual([]);
+    await client.call("POST", "/api/settings/switch", { key: "keep_awake", on: false });
+    expect(sent).toHaveLength(1);
+  });
+
   it("says when agentd does not answer", async () => {
     const { deps } = fakeDeps(() => {
       throw new TypeError("fetch failed");

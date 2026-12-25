@@ -357,6 +357,7 @@ export const SCREENS: Screen[] = [
       await views(page).getByRole("button", { name: "Settings" }).click();
       const dialog = page.getByRole("dialog", { name: "Settings" });
       await dialog.getByRole("button", { name: "Appearance" }).click();
+      await page.mouse.move(0, 0);
     },
   },
   {

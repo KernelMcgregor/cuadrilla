@@ -307,12 +307,19 @@ describe("commands", () => {
       "Show Terminal",
       // No chat is open: no Plan.
       "Show Pull request",
+      "Settings: General",
       "Settings: Appearance",
       "Settings: Agents and models",
-      "Settings: Skills",
       "Settings: Workflows",
+      "Settings: Chats",
+      "Settings: Git and GitHub",
+      "Settings: Notifications",
+      "Settings: Keyboard",
       "Settings: Usage and limits",
+      "Settings: Advanced",
       "Settings: Overnight mode",
+      "Settings: Accent colour",
+      "Settings: Skills",
     ]);
   });
 
