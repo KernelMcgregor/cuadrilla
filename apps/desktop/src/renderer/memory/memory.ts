@@ -181,7 +181,7 @@ export function usedBy(entry: MemoryEntry): string {
       ? `Given to every agent ${where}.`
       : `Given to the agents ${where} that work on ${entry.paths}.`;
   const given = entry.given ?? 0;
-  if (given === 0) return `${who} None has started since.`;
+  if (given === 0) return who;
   return `${who} ${given} ${given === 1 ? "has" : "have"} had it.`;
 }
 

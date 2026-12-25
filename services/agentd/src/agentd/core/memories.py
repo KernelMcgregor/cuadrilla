@@ -59,6 +59,7 @@ CHOICES: dict[str, Scope | None] = {
     DONT_REMEMBER: None,
 }
 CANDIDATE_FIELDS = ("title", "body", "type", "source", "topic", "paths")
+ORIGIN_AGENT = re.compile(r"\b(?:task|proposed by) ([\w-]+)")  # whom an origin names
 LEARNED_ORIGIN = "owner, corrected"  # starts the origin of an entry kept from corrections
 UNTRUSTED_ORIGIN = "from untrusted text"  # added to the origin of an entry kept from one
 PROPOSABLE = (memory.AGENT, memory.UNTRUSTED)  # the provenances an agent may give
@@ -87,10 +88,12 @@ def memory_list(
     type: str | None = None,
     query: str | None = None,
     all: bool = False,
+    told: bool = False,
 ) -> list[dict[str, Any]]:
     """The entries, user first then the project's, each with its `flags` (memory.flags,
     found across every location, whatever the filters). `query`: a case-insensitive part of
-    the title, body or source. Only active entries unless `all`."""
+    the title, body or source. Only active entries unless `all`. `told`: with what
+    the service knows of each besides its file (_Told)."""
     repo = _repo(orch, project)
     scopes = [Scope.USER] if repo is None else list(Scope)
     if scope is not None:
@@ -103,9 +106,10 @@ def memory_list(
     entries = [entry for each in scopes for entry in memory.read(each, repo)]
     flags = memory.flags(entries, today)
     needle = (query or "").casefold()
-    told = _Told(orch, project)
+    known = _Told(orch, project) if told else None
     return [
-        {**_row(entry, flags.get((entry.scope, entry.id), []), today), **told.of(entry)}
+        _row(entry, flags.get((entry.scope, entry.id), []), today)
+        | (known.of(entry) if known else {})
         for entry in entries
         if (scope is None or entry.scope == scope)
         and (type is None or entry.type == type)
@@ -119,7 +123,8 @@ class _Told:
     corrections behind it, and how many agents were given it."""
 
     def __init__(self, orch: Facade, project: str | None) -> None:
-        agents = {agent.id: agent for agent in orch.store.list_agents()}
+        # A user entry may come from another project, whose chats are not this window's to name.
+        agents = {a.id: a for a in orch.store.list_agents(project)} if project else {}
         self._titles: dict[str, str] = {}
         for agent in agents.values():
             root, seen = agent, {agent.id}
@@ -147,7 +152,7 @@ class _Told:
         times = re.search(r"(\d+) times", entry.origin) if learned else None
         chats = [each["chat"] for each in reversed(evidence)]
         if not evidence:  # "lead, task fix-login-3f2a", "owner, ..., proposed by fix-login-3f2a"
-            chats = [self._titles.get(word) for word in re.findall(r"[\w-]+", entry.origin)]
+            chats = [self._titles.get(word) for word in ORIGIN_AGENT.findall(entry.origin)]
         return {
             "evidence": evidence,
             "corrected": int(times[1]) if times else None,

@@ -53,6 +53,8 @@ const FLAGS: Record<string, [string, string]> = {
 /** What the sidebar picked: a kind of entries, or the cards waiting for your OK. */
 type Picked = Kind | "waiting";
 
+const PRIVATE = ["private", "Only me, in this project"] as const;
+
 const keyOf = (entry: MemoryEntry) => `${entry.scope}:${entry.id}`;
 
 /** `show`: the entry to show, by its title; a new object shows it again. */
@@ -482,12 +484,8 @@ function EntryDetail({
           <Reasons entry={entry} />
           <h4>Applies to</h4>
           <div className="memory-applies" role="group" aria-label="Applies to">
-            {appliesTo(entry) === "private" && (
-              <button type="button" aria-pressed>
-                Only me, here
-              </button>
-            )}
-            {APPLIES.map(([to, name]) => (
+            {/* What is private stays so: it is not moved with a click. */}
+            {(appliesTo(entry) === "private" ? [PRIVATE] : APPLIES).map(([to, name]) => (
               <button
                 key={to}
                 type="button"

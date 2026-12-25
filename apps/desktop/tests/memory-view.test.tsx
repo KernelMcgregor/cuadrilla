@@ -181,7 +181,7 @@ describe("memory helpers", () => {
     expect(from({ origin: "curator" })).toBe("From Curator");
     expect(from({ origin: "owner, added by hand" })).toBe("From you");
     expect(usedBy(entry("x", { given: 1 }))).toBe("Given to every agent here. 1 has had it.");
-    expect(usedBy(entry("x", { paths: "web/**" }))).toMatch(/that work on web\/\*\*\. None/);
+    expect(usedBy(entry("x", { paths: "web/**" }))).toMatch(/that work on web\/\*\*\.$/);
     const cards = [card(1, { candidate: { learned: true } }), card(2, { candidate: { run: 4 } }), card(3)];
     expect(waitingWords(cards)).toBe("1 from your corrections, 1 from the curator, 1 from your agents");
   });
@@ -291,6 +291,15 @@ describe("MemoryView", () => {
       ),
     );
     expect(screen.getByRole("region", { name: "use pnpm" })).toBeTruthy();
+  });
+
+  it("offers no other place for a private entry", async () => {
+    entries = [entry("salary", { scope: "private" })];
+    render(<MemoryView />);
+    await entryList();
+    const applies = screen.getByRole("group", { name: "Applies to" });
+    const places = within(applies).getAllByRole("button").map((each) => each.textContent);
+    expect(places).toEqual(["Only me, in this project"]);
   });
 
   it("marks a user entry as for all projects, and a stale one still valid", async () => {

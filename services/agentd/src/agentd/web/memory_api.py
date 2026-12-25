@@ -57,6 +57,7 @@ def listing(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[
         query.get("type") or None,
         query.get("q") or None,
         all=query.get("all") in ("1", "true"),
+        told=True,
     )
     return {"entries": entries}
 

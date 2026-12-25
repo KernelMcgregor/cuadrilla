@@ -1703,8 +1703,9 @@ class Store:
             rows = conn.execute(
                 "SELECT json_extract(e.value, '$.scope') AS scope, json_extract(e.value, '$.id') AS id,"
                 " COUNT(DISTINCT m.agent_id) AS agents"
-                " FROM run_meta m JOIN agents a ON a.id = m.agent_id, json_each(m.memory) e"
-                " WHERE json_valid(m.memory) AND e.type = 'object' AND (? IS NULL OR a.project = ?)"
+                " FROM run_meta m JOIN agents a ON a.id = m.agent_id, json_each(CASE WHEN"
+                " json_valid(m.memory) THEN m.memory ELSE '[]' END) e"
+                " WHERE e.type = 'object' AND (? IS NULL OR a.project = ?)"
                 " GROUP BY 1, 2",
                 (project, project),
             ).fetchall()

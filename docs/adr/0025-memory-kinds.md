@@ -24,11 +24,12 @@ a gotcha from a place in the code, and an entry stayed in the location it was wr
   only while there are some. Agents may propose the new types.
 - **Applies to moves the entry** (`memory.move`) between a project's memory and the owner's, as it
   is. It is written in the new place before it goes from the old one. An active entry of the same
-  title or text there refuses the move: which of two stays is the owner's to say. An entry kept from
+  title or text there refuses the move: which of two stays is the owner's to say. A private entry
+  is never moved: it holds what was not to be shared. An entry kept from
   corrections comes back to `.knowledge/learned/`, never to plain project memory.
 - **Why it was saved** names the chat and the day of each correction. They are looked up in the
   corrections the service keeps, by their words, and not written to the file: a chat's title is
-  not for a committed file. On another machine the words alone show.
+  not for a committed file. On another machine the words alone show. The same words said for two entries show under both.
 
 ## Consequences
 
