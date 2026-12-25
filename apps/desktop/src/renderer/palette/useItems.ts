@@ -9,7 +9,7 @@ import type { ChangeList } from "../changes/changes";
 import { asChecklists, asRecord, filesOf, type Checklist, type RecordEntry } from "../chat/record";
 import { chatPath, readChats } from "../chats/api";
 import { stateOf, stepsOf } from "../chats/list";
-import { asEntries, memoryPath } from "../memory/memory";
+import { asEntries, memoryPath, typeName } from "../memory/memory";
 import { asWorkflowList } from "../workflows/workflows";
 import type { AgentView } from "../tasks/state";
 import type { Item } from "./search";
@@ -84,7 +84,7 @@ async function memory(project: string): Promise<Read> {
       group: "Memory",
       icon: "memory",
       title,
-      detail: type,
+      detail: typeName(type).toLowerCase(),
       text: body,
       action: { kind: "memory", project, title },
     })),

@@ -67,7 +67,10 @@
               "preference",
               "feedback",
               "decision",
-              "fact"
+              "fact",
+              "convention",
+              "gotcha",
+              "map"
             ]
           },
           "source": {

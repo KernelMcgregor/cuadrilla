@@ -51,7 +51,7 @@ the precedence of docs/adr/0006-memory-precedence.md and imports the private,
 learned and project indexes. The index marks a user entry that is `global`, so a session can follow that order.
 
 The owner's changes go through `edit` (in place, with the same checks), `validate` (the entry
-still holds) and `remove` (the only way an entry is deleted). `flags` marks what needs a look:
+still holds), `move` (to another location) and `remove` (the only way an entry is deleted). `flags` marks what needs a look:
 entries not validated for STALE_AFTER, and entries whose titles clash but whose bodies differ.
 """
 
@@ -75,7 +75,9 @@ from .redact import KEY_HEADER, TOKENS
 INDEX_NAME = "MEMORY.md"
 INDEX_MAX_LINES = 200
 INDEX_MAX_BYTES = 25 * 1024
-TYPES = ("preference", "feedback", "decision", "fact")
+# A convention is how things are done here, a gotcha what goes wrong and how to avoid it, a map
+# where something is in the code (docs/adr/0025-memory-kinds.md).
+TYPES = ("preference", "feedback", "decision", "fact", "convention", "gotcha", "map")
 ACTIVE, SUPERSEDED = "active", "superseded"
 # Where a candidate's text came from: the owner's own words, an agent's own finding, or text
 # anyone could have written (an issue, a PR, a review, a web page, a tool's output).
@@ -440,6 +442,53 @@ def validate(
     texts[entry.file] = _set_field(texts[entry.file], entry.id, "last_validated", day.isoformat())
     _commit(scope, folder, texts, [e for e in entries if e.active_on(day)], day)
     return replace(entry, last_validated=day)
+
+
+def move(
+    scope: Scope,
+    repo: Path | str | None,
+    entry_id: str,
+    to: Scope,
+    today: dt.date | None = None,
+) -> Entry:
+    """Moves the active entry `entry_id` to the location `to`, as it is: whom it applies to
+    changes, not what it says or where it came from. The owner's choice validates it. Refused when
+    an active entry there has its title or its body: one of the two would have to give way, which
+    is the owner's to decide. So is a private entry: it holds what was not to be shared, and its
+    source the words that said so. It is written there before it goes here, so nothing is ever
+    lost; when it can't go here, it is taken back there."""
+    day = today or dt.date.today()
+    if to is scope:
+        raise MemoryRefused(f"the entry is in {to} memory already")
+    if scope is Scope.PRIVATE:
+        raise MemoryRefused("a private entry stays private: add a note to share what it says")
+    entry = _find(_load(scope, repo)[2], entry_id)
+    if not entry.active_on(day):
+        raise MemoryRefused("only an active entry can be moved")
+    folder, texts, entries = _load(to, repo)
+    live = [e for e in entries if e.active_on(day)]
+    for other in live:
+        if slug(other.title) == slug(entry.title):
+            raise MemoryRefused(f"{to} memory has an entry with this title: {other.title}")
+        if same_text(other.body) == same_text(entry.body):
+            raise MemoryRefused(f"{to} memory says this already: {other.title}")
+    taken, base, n = {e.id for e in entries}, entry.id, 1
+    new_id = base
+    while new_id in taken:
+        n += 1
+        new_id = f"{base}-{n}"
+    stored = replace(
+        entry, id=new_id, scope=to, last_validated=day, is_global=False
+    )  # global is the owner's word on a user entry, given there
+    old = (texts.get(stored.file) or "").rstrip("\n")
+    texts[stored.file] = (old + "\n\n" if old else "") + _render(stored)
+    _commit(to, folder, texts, live, day)
+    try:
+        remove(scope, repo, entry_id)
+    except (MemoryRefused, OSError) as exc:
+        remove(to, repo, stored.id)
+        raise MemoryRefused(f"the entry could not be moved: {exc}") from None
+    return stored
 
 
 def remove(scope: Scope, repo: Path | str | None, entry_id: str) -> Entry:

@@ -1,16 +1,17 @@
 // The Memory view (ADR 0015, ADR 0017): the window's project's memory only, the user memory with
 // it. The sidebar holds the search, the kinds with their counts and the memory cards waiting for
-// your OK; the list the entries of the kind picked, and beside it the entry picked: where it came
-// from, why it was saved, whom it applies to, Edit, Still valid and Forget. Add note writes one of
-// your own (AddNote.tsx). A card is kept or dropped in place, as in the Inbox. Every write reads
-// the listing again.
+// your OK; the list the entries of the kind picked, and beside it the entry picked, the first one
+// until you pick: where it came from, why it was saved, whom it applies to (which moves it), who gets
+// it, Edit, Still valid and Forget. Add note writes one of your own (AddNote.tsx). A card is kept
+// or dropped in place, as in the Inbox. Every write reads the listing again. As docs/design/19
+// draws it.
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { problem } from "../chats/api";
 import { answerPath } from "../inbox/inbox";
 import { Badge } from "../design/Badge";
-import { Button, IconButton } from "../design/Button";
+import { Button } from "../design/Button";
 import { Empty } from "../design/Empty";
 import { Field } from "../design/Field";
 import { Icon } from "../design/Icon";
@@ -19,17 +20,26 @@ import type { DecisionView } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { AddNote } from "./AddNote";
 import {
+  APPLIES,
   appliesTo,
   asEntries,
+  cameFrom,
   countKinds,
+  dayOf,
   entriesOf,
+  inOrder,
   KINDS,
+  kindName,
   kindOf,
   kindTitle,
+  lineOf,
   memoryPath,
   reasons,
   TYPES,
+  typeName,
+  usedBy,
   waitingCards,
+  waitingWords,
   whereKept,
   type Kind,
   type MemoryEntry,
@@ -42,6 +52,8 @@ const FLAGS: Record<string, [string, string]> = {
 
 /** What the sidebar picked: a kind of entries, or the cards waiting for your OK. */
 type Picked = Kind | "waiting";
+
+const PRIVATE = ["private", "Only me, in this project"] as const;
 
 const keyOf = (entry: MemoryEntry) => `${entry.scope}:${entry.id}`;
 
@@ -113,9 +125,9 @@ export function MemoryView({ show }: { show?: { project: string; title: string }
   const counts = countKinds(listed);
   // Its last card answered, the list of cards gives way to the entries.
   const at = picked === "waiting" && cards.length === 0 ? "all" : picked;
-  const rows = at === "waiting" ? [] : entriesOf(listed, at, q);
-  // The entry picked shows while the kind and search keep it in the list.
-  const entry = rows.find((each) => keyOf(each) === chosen) ?? null;
+  const rows = at === "waiting" ? [] : inOrder(entriesOf(listed, at, q));
+  // The entry picked, while the kind and search keep it in the list; else the first.
+  const entry = rows.find((each) => keyOf(each) === chosen) ?? rows[0] ?? null;
 
   return (
     <div className="memory-view" data-stale={!running}>
@@ -139,7 +151,7 @@ export function MemoryView({ show }: { show?: { project: string; title: string }
         </label>
         <div className="memory-kinds" data-empty={listed.length === 0 || undefined}>
           <List label="Kinds">
-            {KINDS.map(([kind, title]) => (
+            {KINDS.filter(([kind]) => kind !== "fact" || counts.fact > 0).map(([kind, title]) => (
               <ListRow
                 key={kind}
                 title={title}
@@ -153,22 +165,20 @@ export function MemoryView({ show }: { show?: { project: string; title: string }
         {cards.length > 0 && (
           <>
             <h3 className="memory-heading">Waiting for your OK</h3>
-            <List label="Waiting for your OK">
-              <ListRow
-                title={cards.length === 1 ? "1 suggestion" : `${cards.length} suggestions`}
-                detail="Keep or drop each"
-                meta={<Badge tone="waiting">{cards.length}</Badge>}
-                selected={at === "waiting"}
-                onClick={() => setPicked("waiting")}
-              />
-            </List>
+            <button
+              type="button"
+              className="memory-waiting"
+              aria-current={at === "waiting" ? "true" : undefined}
+              onClick={() => setPicked("waiting")}
+            >
+              {waitingWords(cards)}
+            </button>
           </>
         )}
         {listed.length > 0 && (
           <p className="memory-about">
-            This project's memory lives in its .agents/memory/ and .knowledge/learned/ folders,
-            and what holds for all your projects in your home folder. When you correct an agent the
-            same way twice, it's suggested here.
+            This project's memory is in .agents/ and .knowledge/. When you correct an agent the same
+            way twice, it's suggested here.
           </p>
         )}
       </aside>
@@ -240,21 +250,19 @@ export function MemoryView({ show }: { show?: { project: string; title: string }
             No memory matches.
           </Empty>
         ) : (
-          <div className="memory-entries">
-            <List label="Memory entries">
-              {rows.map((each) => (
-                <EntryRow
-                  key={keyOf(each)}
-                  entry={each}
-                  selected={!adding && keyOf(each) === chosen}
-                  onPick={() => {
-                    setAdding(false);
-                    setChosen(keyOf(each));
-                  }}
-                />
-              ))}
-            </List>
-          </div>
+          <ul className="memory-entries" aria-label="Memory entries">
+            {rows.map((each) => (
+              <EntryCard
+                key={keyOf(each)}
+                entry={each}
+                selected={!adding && each === entry}
+                onPick={() => {
+                  setAdding(false);
+                  setChosen(keyOf(each));
+                }}
+              />
+            ))}
+          </ul>
         )}
       </section>
       {adding ? (
@@ -276,8 +284,10 @@ export function MemoryView({ show }: { show?: { project: string; title: string }
             key={keyOf(entry)}
             entry={entry}
             project={project}
-            onClose={() => setChosen(null)}
-            onChanged={read}
+            onChanged={async (now) => {
+              await read();
+              if (now !== undefined) setChosen(keyOf(now));
+            }}
           />
         )
       )}
@@ -285,7 +295,7 @@ export function MemoryView({ show }: { show?: { project: string; title: string }
   );
 }
 
-function EntryRow({
+function EntryCard({
   entry,
   selected,
   onPick,
@@ -294,25 +304,66 @@ function EntryRow({
   selected: boolean;
   onPick(): void;
 }) {
-  const kind = kindOf(entry);
   return (
-    <ListRow
-      title={entry.title}
-      selected={selected}
-      detail={entry.body}
-      meta={
-        <>
-          {kind !== null && <Badge>{kindTitle(kind)}</Badge>}
-          {entry.scope === "user" && <Badge>All projects</Badge>}
+    <li>
+      <button
+        type="button"
+        className="memory-entry"
+        aria-current={selected ? "true" : undefined}
+        onClick={onPick}
+      >
+        <span className="memory-title">
+          <strong>{entry.title}</strong>
+          <KindBadge entry={entry} />
+          {entry.scope === "user" && <Badge>All my projects</Badge>}
           {entry.flags.map((flag) => (
             <Badge key={flag} tone={flag === "conflict" ? "failed" : "waiting"}>
               {FLAGS[flag]?.[0] ?? flag}
             </Badge>
           ))}
-        </>
-      }
-      onClick={onPick}
-    />
+        </span>
+        <span className="memory-line">{lineOf(entry)}</span>
+        <span className="memory-from">{cameFrom(entry)}</span>
+      </button>
+    </li>
+  );
+}
+
+function KindBadge({ entry }: { entry: MemoryEntry }) {
+  const kind = kindOf(entry);
+  return (
+    kind !== null && (
+      <span className="memory-kind" data-kind={kind}>
+        {kindName(kind)}
+      </span>
+    )
+  );
+}
+
+/** Your words, each with the chat and the day it was said; with no chat known, whose they are. */
+function Reasons({ entry }: { entry: MemoryEntry }) {
+  const evidence = entry.evidence ?? [];
+  const said =
+    evidence.length > 0
+      ? [...evidence]
+          .reverse()
+          .map(({ words, ts, chat }) => ({
+            words,
+            by: `${chat === null ? "You" : `You, in ${chat}`} · ${dayOf(ts)}`,
+          }))
+      : reasons(entry).map((words) => ({
+          words,
+          by: kindOf(entry) === "learned" ? "You" : cameFrom(entry),
+        }));
+  return (
+    <ul className="memory-reasons">
+      {said.map(({ words, by }, at) => (
+        <li key={at}>
+          <q>{words}</q>
+          <span>{by}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -364,27 +415,31 @@ function WaitingCard({ card }: { card: DecisionView }) {
 function EntryDetail({
   entry,
   project,
-  onClose,
   onChanged,
 }: {
   entry: MemoryEntry;
   project: string;
-  onClose(): void;
-  onChanged(): Promise<void>;
+  /** Read it again; `now`: the entry as it is, where a write moved it. */
+  onChanged(now?: MemoryEntry): Promise<void>;
 }) {
   const [mode, setMode] = useState<"show" | "edit" | "forget">("show");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const kind = kindOf(entry);
   // The user memory is named without a project.
   const named = { project: entry.scope === "user" ? null : project, scope: entry.scope, id: entry.id };
 
-  async function write(action: "edit" | "validate" | "delete", extra = {}): Promise<boolean> {
+  async function write(
+    action: "edit" | "validate" | "move" | "delete",
+    extra = {},
+  ): Promise<boolean> {
     setBusy(true);
     setError(null);
     try {
-      await window.openfleet.agentd.call("POST", `/api/memory/${action}`, { ...named, ...extra });
-      await onChanged();
+      const reply = (await window.openfleet.agentd.call("POST", `/api/memory/${action}`, {
+        ...named,
+        ...extra,
+      })) as { entry?: MemoryEntry };
+      await onChanged(action === "move" ? reply.entry : undefined);
       return true;
     } catch (failure) {
       setError(problem(failure));
@@ -397,9 +452,8 @@ function EntryDetail({
   return (
     <section className="memory-detail" aria-label={entry.title}>
       <header>
-        {kind !== null && <Badge>{kindTitle(kind)}</Badge>}
-        <code className="memory-file">{whereKept(entry)}</code>
-        <IconButton icon="close" label="Close the entry" onClick={onClose} />
+        <KindBadge entry={entry} />
+        <span className="memory-file">{whereKept(entry)}</span>
       </header>
       {mode === "edit" ? (
         <EditForm
@@ -427,26 +481,27 @@ function EntryDetail({
           {!entry.active && <p className="memory-note">{inactive(entry)}</p>}
           <p className="memory-body">{entry.body}</p>
           <h4>Why it was saved</h4>
-          <ul className="memory-reasons">
-            {reasons(entry).map((words, at) => (
-              <li key={at}>
-                <q>{words}</q>
-              </li>
-            ))}
-          </ul>
-          <p className="memory-note">
-            {entry.origin} · {entry.created}
-          </p>
+          <Reasons entry={entry} />
           <h4>Applies to</h4>
-          <p>{appliesTo(entry)}</p>
-          {entry.paths && (
-            <p className="memory-note">
-              Files: <code>{entry.paths}</code>
-            </p>
-          )}
+          <div className="memory-applies" role="group" aria-label="Applies to">
+            {/* What is private stays so: it is not moved with a click. */}
+            {(appliesTo(entry) === "private" ? [PRIVATE] : APPLIES).map(([to, name]) => (
+              <button
+                key={to}
+                type="button"
+                aria-pressed={appliesTo(entry) === to}
+                disabled={busy || !entry.active}
+                onClick={() => appliesTo(entry) !== to && void write("move", { to })}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+          <h4>Used by</h4>
+          <p className="memory-used">{usedBy(entry)}</p>
           {entry.expires && <p className="memory-note">Until {entry.expires}</p>}
           {mode === "forget" ? (
-            <div className="memory-actions" role="group" aria-label="Confirm forgetting">
+            <div className="memory-actions memory-end" role="group" aria-label="Confirm forgetting">
               <span>Forget this? Agents stop getting it, and it can't be undone.</span>
               <Button variant="primary" disabled={busy} onClick={() => void write("delete")}>
                 Forget for good
@@ -454,7 +509,7 @@ function EntryDetail({
               <Button onClick={() => setMode("show")}>Keep</Button>
             </div>
           ) : (
-            <div className="memory-actions">
+            <div className="memory-actions memory-end">
               <Button onClick={() => setMode("edit")}>Edit</Button>
               {entry.active && entry.flags.includes("stale") && (
                 <Button disabled={busy} onClick={() => void write("validate")}>
@@ -526,9 +581,13 @@ function EditForm({
       </Field>
       <Field label="Type">
         <select {...field("type")}>
-          {TYPES.map((type) => (
+          {/* An older type stays, until you pick another. */}
+          {!TYPES.some(([type]) => type === entry.type) && (
+            <option value={entry.type}>{typeName(entry.type)}</option>
+          )}
+          {TYPES.map(([type, name]) => (
             <option key={type} value={type}>
-              {type}
+              {name}
             </option>
           ))}
         </select>

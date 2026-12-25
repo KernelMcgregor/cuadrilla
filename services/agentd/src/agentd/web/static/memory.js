@@ -9,7 +9,8 @@
   const SCOPES = [['', 'Every scope'], ['user', 'User'], ['project', 'Project'], ['learned', 'Learned from you'],
     ['private', 'Private']];
   const TYPES = [['', 'Every type'], ['preference', 'Preference'], ['feedback', 'Feedback'],
-    ['decision', 'Decision'], ['fact', 'Fact']];
+    ['decision', 'Decision'], ['fact', 'Fact'], ['convention', 'Convention'], ['gotcha', 'Gotcha'],
+    ['map', 'Code map']];
   const FLAGS = {
     stale: ['stale', 'Not validated for 90 days: is it still true?'],
     conflict: ['conflict', 'Another entry has the same title and says something else'],

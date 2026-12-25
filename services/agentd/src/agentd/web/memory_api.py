@@ -57,6 +57,7 @@ def listing(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[
         query.get("type") or None,
         query.get("q") or None,
         all=query.get("all") in ("1", "true"),
+        told=True,
     )
     return {"entries": entries}
 
@@ -83,6 +84,15 @@ def edit(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str
 @route("/api/memory/validate", post=True)
 def validate(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
     return {"entry": orch.memory_validate(*named(body))}
+
+
+@route("/api/memory/move", post=True)
+def move(orch: Orchestrator, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """`to`: project, user or private, whom the entry applies to from now on."""
+    to = body.get("to")
+    if not isinstance(to, str):
+        raise OrchestratorError("'to' must name a scope")
+    return {"entry": orch.memory_move(*named(body), to)}
 
 
 @route("/api/memory/delete", post=True)

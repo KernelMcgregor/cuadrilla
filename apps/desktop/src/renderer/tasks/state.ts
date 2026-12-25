@@ -92,7 +92,16 @@ export interface DecisionView {
   /** Every question, the first one included; several for a question card. */
   questions?: { question: string; options: string[]; recommendation: string | null }[];
   /** A memory card: the entry proposed. */
-  candidate?: { title?: string; body?: string; type?: string; topic?: string } | null;
+  candidate?: {
+    title?: string;
+    body?: string;
+    type?: string;
+    topic?: string;
+    /** From the owner's corrections (core/corrections.py). */
+    learned?: boolean;
+    /** The curator's run it is from (memories.propose_curated). */
+    run?: number;
+  } | null;
   agent_name?: string;
   /** `archived` (an answer restores it), `gone`, or null. */
   agent_state?: string | null;

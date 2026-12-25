@@ -772,6 +772,7 @@ class Orchestrator:
     memory_add = memories.memory_add
     memory_edit = memories.memory_edit
     memory_validate = memories.memory_validate
+    memory_move = memories.memory_move
     memory_remove = memories.memory_remove
     memory_read = memories.memory_read
     memory_received = memories.memory_received

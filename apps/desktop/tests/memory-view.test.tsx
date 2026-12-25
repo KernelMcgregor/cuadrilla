@@ -8,12 +8,16 @@ import { allowed } from "../src/main/agentd";
 import type { ServiceStatus } from "../src/main/service";
 import {
   asEntries,
+  cameFrom,
   countKinds,
+  dayOf,
   entriesOf,
   kindOf,
   memoryPath,
   reasons,
+  usedBy,
   waitingCards,
+  waitingWords,
   whereKept,
   type MemoryEntry,
 } from "../src/renderer/memory/memory";
@@ -89,6 +93,13 @@ beforeEach(() => {
       learned: true,
       source: "no, use pnpm here\nstop running npm install",
       origin: "owner, corrected 2 times",
+      corrected: 2,
+      chats: ["Fix ESPN adapter"],
+      given: 3,
+      evidence: [
+        { words: "no, use pnpm here", ts: "2026-12-10T10:00:00Z", chat: null },
+        { words: "stop running npm install", ts: "2026-12-12T10:00:00Z", chat: "Fix ESPN adapter" },
+      ],
     }),
   ];
   state = live([agent("lead-1a2b")]);
@@ -126,7 +137,7 @@ const entryList = () => screen.findByRole("list", { name: "Memory entries" });
 const titles = (list: HTMLElement) =>
   within(list)
     .getAllByRole("button")
-    .map((row) => row.querySelector(".ui-list-title")?.textContent);
+    .map((row) => row.querySelector("strong")?.textContent);
 
 describe("memory helpers", () => {
   it("names the project as agentd's routes take it", () => {
@@ -150,10 +161,29 @@ describe("memory helpers", () => {
       all: 3,
       learned: 1,
       decision: 1,
-      preference: 1,
-      feedback: 0,
+      // A preference says how things are done.
+      convention: 1,
+      gotcha: 0,
+      map: 0,
       fact: 0,
     });
+    expect(kindOf(entry("x", { type: "gotcha" }))).toBe("gotcha");
+  });
+
+  it("says when and where an entry came from, and who had it", () => {
+    const now = new Date(2026, 11, 14, 9);
+    expect(dayOf("2026-12-14", now)).toBe("today");
+    expect(dayOf("2026-12-11", now)).toBe("Fri");
+    expect(dayOf("2026-12-07", now)).toBe("Dec 7");
+    expect(dayOf("2025-12-07", now)).toBe("Dec 7, 2025");
+    const from = (fields: Partial<MemoryEntry>) => cameFrom(entry("x", fields)).split(" · ")[0];
+    expect(from({ chats: ["A", "B", "C"] })).toBe("From A, B and 1 more");
+    expect(from({ origin: "curator" })).toBe("From Curator");
+    expect(from({ origin: "owner, added by hand" })).toBe("From you");
+    expect(usedBy(entry("x", { given: 1 }))).toBe("Given to every agent here. 1 has had it.");
+    expect(usedBy(entry("x", { paths: "web/**" }))).toMatch(/that work on web\/\*\*\.$/);
+    const cards = [card(1, { candidate: { learned: true } }), card(2, { candidate: { run: 4 } }), card(3)];
+    expect(waitingWords(cards)).toBe("1 from your corrections, 1 from the curator, 1 from your agents");
   });
 
   it("finds every word of a search, in the title, body or source", () => {
@@ -184,9 +214,9 @@ describe("memory helpers", () => {
 describe("MemoryView", () => {
   it("lists the folder's project's memory, and says it is that project's only", async () => {
     render(<MemoryView />);
-    expect(titles(await entryList())).toEqual(["fonts are inter", "tabs not spaces", "use pnpm"]);
+    expect(titles(await entryList())).toEqual(["use pnpm", "fonts are inter", "tabs not spaces"]);
     expect(screen.getByText(/my-app only/)).toBeTruthy();
-    expect(screen.getByText(/\.knowledge\/learned\/ folders/)).toBeTruthy();
+    expect(screen.getByText(/memory is in \.agents\/ and \.knowledge\//)).toBeTruthy();
     expect(gets()).toEqual(["/api/memory?project=my-app"]);
   });
 
@@ -220,13 +250,56 @@ describe("MemoryView", () => {
     await user.click(within(await entryList()).getByRole("button", { name: /use pnpm/ }));
     const detail = screen.getByRole("region", { name: "use pnpm" });
     expect(within(detail).getByText(".knowledge/learned/corrections.md")).toBeTruthy();
-    expect(within(detail).getByText("no, use pnpm here")).toBeTruthy();
-    expect(within(detail).getByText("stop running npm install")).toBeTruthy();
-    expect(within(detail).getByText("This project")).toBeTruthy();
+    // The latest first, each with the chat it was said in.
+    const said = [...detail.querySelectorAll("li")].map((each) => each.textContent);
+    expect(said[0]).toMatch(/^stop running npm installYou, in Fix ESPN adapter · /);
+    expect(said[1]).toMatch(/^no, use pnpm hereYou · /);
+    const here = within(detail).getByRole("button", { name: "This project" });
+    expect(here.getAttribute("aria-pressed")).toBe("true");
+    expect(within(detail).getByText("Given to every agent here. 3 have had it.")).toBeTruthy();
     // Still valid is for a stale entry.
     expect(within(detail).queryByRole("button", { name: "Still valid" })).toBeNull();
-    await user.click(within(detail).getByRole("button", { name: "Close the entry" }));
-    expect(screen.queryByRole("region", { name: "use pnpm" })).toBeNull();
+  });
+
+  it("shows the first entry until you pick one", async () => {
+    entries = [entry("older", { created: "2026-12-01" }), entry("newer")];
+    render(<MemoryView />);
+    expect(titles(await entryList())).toEqual(["newer", "older"]);
+    expect(screen.getByRole("region", { name: "newer" })).toBeTruthy();
+  });
+
+  it("moves an entry to all your projects, and follows it there", async () => {
+    const user = userEvent.setup();
+    render(<MemoryView />);
+    await user.click(within(await entryList()).getByRole("button", { name: /use pnpm/ }));
+    const moved = { ...entries[2], scope: "user" as const };
+    call.mockImplementation(async (method: string) => {
+      if (method === "GET") return { entries };
+      entries = [entries[0], entries[1], moved];
+      return { entry: moved };
+    });
+    await user.click(screen.getByRole("button", { name: "All my projects" }));
+    expect(call).toHaveBeenCalledWith("POST", "/api/memory/move", {
+      project: "my-app",
+      scope: "learned",
+      id: "use-pnpm",
+      to: "user",
+    });
+    await vi.waitFor(() =>
+      expect(screen.getByRole("button", { name: "All my projects" }).getAttribute("aria-pressed")).toBe(
+        "true",
+      ),
+    );
+    expect(screen.getByRole("region", { name: "use pnpm" })).toBeTruthy();
+  });
+
+  it("offers no other place for a private entry", async () => {
+    entries = [entry("salary", { scope: "private" })];
+    render(<MemoryView />);
+    await entryList();
+    const applies = screen.getByRole("group", { name: "Applies to" });
+    const places = within(applies).getAllByRole("button").map((each) => each.textContent);
+    expect(places).toEqual(["Only me, in this project"]);
   });
 
   it("marks a user entry as for all projects, and a stale one still valid", async () => {
@@ -234,7 +307,8 @@ describe("MemoryView", () => {
     render(<MemoryView />);
     await user.click(within(await entryList()).getByRole("button", { name: /fonts are inter/ }));
     const detail = screen.getByRole("region", { name: "fonts are inter" });
-    expect(within(detail).getByText("All your projects")).toBeTruthy();
+    const all = within(detail).getByRole("button", { name: "All my projects" });
+    expect(all.getAttribute("aria-pressed")).toBe("true");
     await user.click(within(detail).getByRole("button", { name: "Still valid" }));
     // The user memory is named without a project.
     expect(call).toHaveBeenCalledWith("POST", "/api/memory/validate", {
@@ -348,8 +422,7 @@ describe("MemoryView", () => {
     state = live([agent("lead-1a2b")], { decisions: [card(7), card(8, { project: "other" })] });
     render(<MemoryView />);
     await entryList();
-    const waiting = screen.getByRole("list", { name: "Waiting for your OK" });
-    await user.click(within(waiting).getByRole("button", { name: /1 suggestion/ }));
+    await user.click(screen.getByRole("button", { name: "1 from your agents" }));
     const suggestion = screen.getByRole("article", { name: "use pnpm, not npm" });
     expect(within(suggestion).getByText(/You corrected this 2 times/)).toBeTruthy();
     await user.click(within(suggestion).getByRole("button", { name: "All projects" }));
@@ -375,7 +448,7 @@ describe("MemoryView", () => {
     const form = screen.getByRole("form", { name: "Add note" });
     await user.type(within(form).getByLabelText("Title"), "Deploy on Mondays");
     await user.type(within(form).getByLabelText("Note"), "Never on a Friday.");
-    await user.selectOptions(within(form).getByLabelText("Kind"), "Decisions");
+    await user.selectOptions(within(form).getByLabelText("Kind"), "Decision");
     const added = entry("deploy-on-mondays", { title: "Deploy on Mondays", type: "decision" });
     call.mockImplementation(async (method: string) => {
       if (method === "GET") return { entries };

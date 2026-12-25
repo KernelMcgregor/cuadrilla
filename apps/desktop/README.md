@@ -1231,8 +1231,9 @@ project, learned and private memory, and your user memory, which applies to all 
 The sidebar says whose memory it is, and ends with a line on where it lives.
 
 - **Search memory** keeps the entries with every word in their title, body or source.
-- **Kinds:** **Everything**, **Learned from you** (kept from your corrections, ADR 0017), then the
-  entry types (**Decisions**, **Preferences**, **Feedback**, **Facts**), each with its count.
+- **Kinds:** **Everything**, **Learned from you** (kept from your corrections, ADR 0017),
+  **Decisions**, **Conventions** (preferences and feedback too), **Gotchas** and **Code map**, each
+  with its count; **Facts**, an older type, only while there are some (ADR 0025).
 - **Add note** writes an entry of your own (`POST /api/memory/add`): its title, its text, its
   kind, and whether it is for this project, for all your projects, or for this project and only
   you. One of the same title in the same place gives way to it. It is kept in that place's
@@ -1242,10 +1243,13 @@ The sidebar says whose memory it is, and ends with a line on where it lives.
   would remember and why; **This project**, **All projects** or **Don't remember** answers it, as in
   the Inbox.
 
-Picking an entry shows it beside the list: the file it is kept in, its body, **Why it was
-saved** (your own words, one per correction, for a learned entry), where it came from and when,
-and whom it **applies to**. *Stale* marks an entry not validated for 90 days, *Conflict* one whose
-title clashes with another entry's but whose body differs.
+The entry picked, the first one until you pick, shows beside the list: the file it is kept in, its
+body, and **Why it was saved**: your own words, one per correction for a learned entry, each with
+the chat and the day (`evidence`, which this computer's service knows). **Applies to** says whom it is
+for and moves it, to this project's memory or to yours for all projects (`POST /api/memory/move`);
+the service refuses where an entry there has its title or its text. A private entry stays private. **Used by** says who is given it,
+and how many agents were. *Stale* marks an entry not validated for 90 days, *Conflict* one whose
+title clashes with another entry's but whose body differs. The newest come first.
 
 - **Edit** changes the title, type, body, paths and expiry date; an empty paths or expiry clears
   it. The service refuses what it would refuse from an agent, such as text that looks like a

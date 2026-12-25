@@ -12,7 +12,9 @@ from starlette.testclient import TestClient
 from typer.testing import CliRunner, Result
 
 from agentd import cli, memory
+from agentd.core import memories
 from agentd.memory import Scope
+from agentd.models import Agent
 from agentd.service import Orchestrator, OrchestratorError
 from agentd.web.app import app
 
@@ -407,3 +409,126 @@ def test_the_page_has_the_memory_dialogs(client: TestClient) -> None:
     page = client.get("/").text
     assert 'id="memoryDialog"' in page and 'id="memoryEntryDialog"' in page
     assert '<input type="checkbox" name="global">' in page
+
+
+# What the service knows of an entry, and moving one
+
+
+def test_a_learned_entry_names_the_chats_its_corrections_were_said_in(
+    orch: Orchestrator, project: str, repo: Path
+) -> None:
+    for agent_id, title in (("fix-login-3f2a", "Fix the login"), ("add-dark-1b2c", "Dark mode")):
+        orch.store.add_agent(
+            Agent(id=agent_id, project=project, name="lead", role="lead", provider="claude",
+                  cwd="/w", title=title)
+        )  # fmt: skip
+    with orch.store.transaction() as conn:
+        for words, chat in (("no, use pnpm", "fix-login-3f2a"), ("pnpm please", "gone-9z9z")):
+            conn.execute(
+                "INSERT INTO corrections (project, chat_id, agent_id, entry_id, ts, words, rule,"
+                " terms, action_id, action) VALUES (?, ?, ?, 1, '2026-12-20T10:00:00+00:00', ?, ?,"
+                " '[]', 0, '')",
+                (project, chat, chat, words, words),
+            )
+    write(Scope.LEARNED, repo, title="Use pnpm", body="Use pnpm.", type="feedback",
+          source="no, use pnpm\npnpm please", origin="owner, corrected 2 times")  # fmt: skip
+    write(Scope.PROJECT, repo, title="Dark is default", body="Dark first.", type="decision",
+          origin="owner, decision #3, proposed by add-dark-1b2c")  # fmt: skip
+    rows = {row["id"]: row for row in orch.memory_list(project, told=True)}
+    learned = rows["use-pnpm"]
+    assert [(each["words"], each["chat"]) for each in learned["evidence"]] == [
+        ("no, use pnpm", "Fix the login"), ("pnpm please", None),
+    ]  # fmt: skip
+    assert (learned["corrected"], learned["chats"]) == (2, ["Fix the login"])
+    decided = rows["dark-is-default"]
+    assert (decided["evidence"], decided["corrected"]) == ([], None)
+    assert decided["chats"] == ["Dark mode"]
+
+
+def test_an_entry_says_how_many_agents_were_given_it(
+    orch: Orchestrator, project: str, repo: Path
+) -> None:
+    entry = write(Scope.PROJECT, repo)
+    other = write(Scope.PROJECT, repo, title="Spacing", body="An 8 px grid.")
+    for agent_id in ("fix-login-3f2a", "add-dark-1b2c"):
+        orch.store.add_agent(
+            Agent(
+                id=agent_id, project=project, name="lead", role="lead", provider="claude", cwd="/w"
+            )
+        )
+        for _ in range(2):  # two turns of an agent count once
+            memories.record_received(orch.store, orch.store.add_run(agent_id, "x").id, [entry])
+    for broken in ("not json", "3", '{"scope": "project"}', '["x"]'):  # never seen, never fatal
+        run = orch.store.add_run("add-dark-1b2c", "x")
+        with orch.store.connection() as conn:
+            conn.execute("UPDATE run_meta SET memory = ? WHERE run_id = ?", (broken, run.id))
+    rows = {row["id"]: row["given"] for row in orch.memory_list(project, told=True)}
+    assert rows == {entry.id: 2, other.id: 0}
+
+
+def test_an_entry_moves_between_a_project_and_all_of_them(
+    orch: Orchestrator, project: str, repo: Path, client: TestClient
+) -> None:
+    write(Scope.LEARNED, repo, title="Use pnpm", body="Use pnpm.", type="convention",
+          origin="owner, corrected 2 times")  # fmt: skip
+    named = {"project": project, "scope": "learned", "id": "use-pnpm"}
+    moved = client.post("/api/memory/move", json={**named, "to": "user"}, headers=ORIGIN).json()
+    assert (moved["entry"]["scope"], moved["entry"]["type"]) == ("user", "convention")
+    assert keys(orch.memory_list(project)) == [("user", "use-pnpm")]
+    # Kept from corrections, it goes back to learned memory.
+    back = orch.memory_move(project, "user", "use-pnpm", "project")
+    assert back["scope"] == "learned" and back["origin"] == "owner, corrected 2 times"
+    assert keys(orch.memory_list(project)) == [("learned", "use-pnpm")]
+
+
+def test_a_move_is_refused_where_two_entries_would_say_it(
+    orch: Orchestrator, project: str, repo: Path
+) -> None:
+    write(Scope.USER, None)
+    write(Scope.PROJECT, repo, body="Use Geist for every font.")
+    before = keys(orch.memory_list(project))
+    with pytest.raises(OrchestratorError, match="an entry with this title"):
+        orch.memory_move(project, "project", "fonts-are-inter", "user")
+    with pytest.raises(OrchestratorError, match="already"):
+        orch.memory_move(project, "project", "fonts-are-inter", "project")
+    with pytest.raises(OrchestratorError, match="corrections only"):
+        orch.memory_move(project, "project", "fonts-are-inter", "learned")
+    assert keys(orch.memory_list(project)) == before
+
+
+def test_a_private_entry_is_never_moved_out(orch: Orchestrator, project: str, repo: Path) -> None:
+    write(Scope.PRIVATE, repo, title="Salary", body="Never mention it.")
+    for to in ("project", "user"):
+        with pytest.raises(OrchestratorError, match="stays private"):
+            orch.memory_move(project, "private", "salary", to)
+    assert keys(orch.memory_list(project)) == [("private", "salary")]
+
+
+def test_a_move_that_fails_half_way_leaves_the_entry_where_it_was(
+    orch: Orchestrator, project: str, repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(Scope.PROJECT, repo)
+    real = memory.remove
+
+    def fails(scope: Scope, *args: object) -> memory.Entry:
+        if scope is Scope.PROJECT:
+            raise OSError("disk is full")
+        return real(scope, *args)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(memory, "remove", fails)
+    with pytest.raises(OrchestratorError, match="could not be moved: disk is full"):
+        orch.memory_move(project, "project", "fonts-are-inter", "user")
+    assert keys(orch.memory_list(project)) == [("project", "fonts-are-inter")]
+
+
+def test_a_move_takes_a_free_id_beside_a_superseded_entry(
+    orch: Orchestrator, project: str, repo: Path
+) -> None:
+    old = write(Scope.USER, None)
+    write(Scope.USER, None, title="Type", body="Use Geist.", replaces=old.id)
+    write(Scope.PROJECT, repo, body="Use Inter, always.")
+    assert orch.memory_move(project, "project", "fonts-are-inter", "user")["id"] == (
+        "fonts-are-inter-2"
+    )
+    with pytest.raises(OrchestratorError, match="only an active entry"):
+        orch.memory_move(project, "user", old.id, "project")
