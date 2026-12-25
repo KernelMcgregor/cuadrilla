@@ -152,6 +152,7 @@ beforeEach(() => {
     if (path === `${CHAT}/record`) return structuredClone(record);
     if (path === `${CHAT}/checklists`) return { checklists: structuredClone(CHECKLISTS) };
     if (path === `${CHAT}/steps` && steps !== undefined) return structuredClone(steps);
+    if (path === `${CHAT}/steps/approve-spec/file`) return { name: "spec.md", text: "Refresh the token" };
     if (path === `${CHAT}/steps/approve-plan/file`) return { name: "plan.md", text: "1. Fix the token" };
     throw new Error(`no reply for ${path}`);
   });
@@ -599,6 +600,21 @@ describe("ChatPanel", () => {
     expect(within(card).queryByText("Fix the token")).toBeNull();
   });
 
+  it("has any other file you were asked to approve as a chip under the reply that brought it", async () => {
+    record.entries.splice(1, 0, entry(1.5, "reply", { ts: "2026-12-22T10:00:04+00:00", text: "Spec written." }));
+    steps = {
+      run: workflowRun({
+        steps: [{ id: "approve-spec", kind: "gate", state: "done", current: false, shows: "spec.md" }],
+        rows: [runRow({ step: "approve-spec", outcome: "approved", agent: null, started_at: "2026-12-22T10:00:05+00:00" })],
+      }),
+    };
+    await open();
+    const chip = await screen.findByRole("button", { name: "spec.md" });
+    expect(chip.closest("li")?.textContent).toContain("Spec written.");
+    await userEvent.click(chip);
+    expect(await screen.findByText("Refresh the token")).toBeTruthy();
+  });
+
   it("changes the model of the lead from the composer", async () => {
     await open();
     await userEvent.click(screen.getByRole("button", { name: /^claude · Opus/ }));
@@ -622,6 +638,40 @@ describe("the chat's workflow steps", () => {
     act(() => pushState(structuredClone(STATE)));
     expect(await within(progress()).findByText("Solo")).toBeTruthy();
     expect(screen.queryByText("Auto (picking)")).toBeNull();
+  });
+
+  it("shows the run itself over the conversation, for a workflow of the chat's own", async () => {
+    workflow = "three";
+    const run = workflowRun({ end: "merge", otherwise: "ask", rounds: 2 });
+    run.steps = [
+      { ...run.steps[0], role: "spec-writer", output: "spec.md", agents: [] },
+      { ...run.steps[1], role: "builder", sub_roles: ["worker"], agents: ["core-3f2a"] },
+      { id: "check", kind: "agent", state: "running", current: true, role: "approver", read_only: true },
+    ];
+    steps = { run };
+    await open();
+    const strip = within(await screen.findByRole("region", { name: "Run of Three" }));
+    expect(screen.queryByRole("complementary", { name: "Progress" })).toBeNull();
+    const card = (name: string) => strip.getByRole("group", { name });
+    expect(card("Spec writer").textContent).toContain("doneOpusspec.md");
+    expect(card("Builder").textContent).toContain("coreworker role");
+    expect(card("Approver").textContent).toContain("workingseparate, read-only");
+    expect(card("Approver").getAttribute("aria-current")).toBe("step");
+    expect(strip.getByText("Merge into base branch")).toBeTruthy();
+    expect(strip.getByText("if any rule fails, or after 2 rounds")).toBeTruthy();
+    // An agent it started shows its own conversation, in place of the run.
+    await userEvent.click(strip.getByRole("button", { name: "core" }));
+    expect(screen.getByRole("complementary", { name: "About core" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Run of Three" })).toBeNull();
+  });
+
+  it("shows a gate's card only while it waits on you", async () => {
+    workflow = "three";
+    steps = { run: workflowRun({ end: "pull_request" }) };
+    await open();
+    const strip = within(await screen.findByRole("region", { name: "Run of Three" }));
+    expect(strip.getByRole("group", { name: "Your approval" }).textContent).toContain("waiting on you");
+    expect(strip.queryByText("Ask you")).toBeNull();
   });
 
   it("shows where the chat is in its workflow, a gate while it waits, then its end", async () => {

@@ -8,10 +8,12 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Columns2,
   Ellipsis,
   File,
   FileText,
   Folder,
+  GitPullRequest,
   Inbox,
   type LucideIcon,
   MessageSquare,
@@ -19,22 +21,26 @@ import {
   Minus,
   Moon,
   MousePointer2,
+  Play,
   Plus,
   RotateCcw,
   RotateCw,
   Search,
   Settings,
+  Split,
   SquareTerminal,
   Terminal,
   Undo2,
+  User,
   X,
 } from "lucide-react";
 
-import { Bars, Branches, Note, Steps, Target } from "./drawings";
+import { Bars, Branches, Merge, Note, Steps, Target } from "./drawings";
 
 const ICONS = {
   add: Plus,
   back: ArrowLeft,
+  branch: Split,
   chats: MessageSquare,
   check: Check,
   close: X,
@@ -48,15 +54,19 @@ const ICONS = {
   inbox: Inbox,
   issues: Target,
   memory: Note,
+  merge: Merge,
   mic: Mic,
   more: Ellipsis,
   overnight: Moon,
   page: File,
+  parallel: Columns2,
   prompt: Terminal,
   pick: MousePointer2,
+  pull: GitPullRequest,
   reload: RotateCw,
   remove: Minus,
   repeat: RotateCcw,
+  run: Play,
   search: Search,
   send: ArrowUp,
   settings: Settings,
@@ -64,6 +74,7 @@ const ICONS = {
   undo: Undo2,
   usage: Bars,
   workflows: Steps,
+  you: User,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

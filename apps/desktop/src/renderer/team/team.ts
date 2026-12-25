@@ -180,12 +180,31 @@ export function activity(
   return { text: `${status[0].toUpperCase()}${status.slice(1)}` };
 }
 
-/** The colour of each agent's square: the lead's, then its workers' in the tree's order. The
- *  Team and Changes tabs read it from the same live agents, so an agent has one colour. */
-export function looks(team: readonly { id: string }[], chatId: string): Map<string, number> {
+/** The colour of each agent's square: the lead's, then its workers' in the tree's order. Workers
+ *  called by a number (w1, w2) have its colour, and the others those left. The Team and Changes
+ *  tabs read it from the same live agents, so an agent has one colour. */
+export function looks(
+  team: readonly { id: string; name?: string }[],
+  chatId: string,
+): Map<string, number> {
   const workers = team.filter((each) => each.id !== chatId);
-  return new Map([[chatId, 0], ...workers.map((each, n) => [each.id, (n % LOOKS) + 1] as const)]);
+  const numbers = workers.map(({ name }) => {
+    const n = Number(/^w(?:orker)?[ -]?(\d)$/i.exec(name ?? "")?.[1] ?? 0);
+    return n >= 1 && n <= LOOKS ? n : null;
+  });
+  const free = numbers.some((n) => n !== null)
+    ? BESIDE_NUMBERS.filter((look) => !numbers.includes(look))
+    : [];
+  const order = free.length > 0 ? free : Array.from({ length: LOOKS }, (_, n) => n + 1);
+  let next = 0;
+  return new Map([
+    [chatId, 0],
+    ...workers.map((each, at) => [each.id, numbers[at] ?? order[next++ % order.length]] as const),
+  ]);
 }
+
+/** The colours the others have beside numbered workers, whose first two are the most used. */
+const BESIDE_NUMBERS = [3, 5, 4, 6, 1, 2];
 
 /** A chat's lead called just "lead" is written as a name. */
 export const shownName = (name: string) => (name === "lead" ? "Lead" : name);

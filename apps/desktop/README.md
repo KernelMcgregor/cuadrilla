@@ -487,6 +487,9 @@ and its agents' checklists to it as they change (`GET /api/live?chat=<id>`,
   conversation and in the Team tab. Notifications, notes and failed turns are lines of their own.
 - **Live lines:** what each working agent does right now, its command or edit that has not ended,
   else the step of its checklist in progress. A lead that waits for its workers has none.
+- **The run**, over the conversation while a chat on a workflow other than `default` works or waits
+  on you: a card per step ([workflows.md](../../docs/workflows.md#watching-a-run)). It takes the
+  Progress panel's place, except in a folder of several repositories.
 - **Progress**, on the right while the chat works or waits on you: the workflow's steps with the
   current one marked, how long the run took so far and what it changed, then a card per agent with
   its model, a progress bar, what it does and its checklist. A finished agent's card has no
@@ -1244,42 +1247,44 @@ for each workflow the lookup finds for the folder, and the files that could not 
   sees only the file you pick: for an Archon workflow with command files, or a Claude Code
   subagent, use `cuadrilla workflow import`. **New workflow** starts one with only a lead.
 
-In the editor, **← All workflows** goes back to the library.
+The editor has the workflows in its sidebar, to go from one to another; **Workflows ›** goes back
+to the library. What you changed and did not save is there when you come back to it, until you
+leave the view, and the workflow's menu has **Discard changes**.
 
 - **Visual:** the workflow's steps on a canvas ([React Flow](https://reactflow.dev/)), left to
-  right from New chat to the end, with each agent step's sub-agents and each parallel step's
-  agents below it. A workflow with steps opens here. The palette under the canvas adds an
-  agent step, a gate, parallel steps or a branch after the selected step. It also adds
-  sub-agents or a loop to the selected step, and the end when there is none. A workflow without
-  steps gets its first step and an end. Drawing from a step's right edge back to itself or to an
-  earlier step makes a loop (`loop.back_to`). Drawing from a branch forward adds a case. Every
-  other connection is refused as you draw, and the line under the canvas says why. Selecting a
-  loop or a case and pressing Delete, or its **Remove** button, takes it out. The inspector
-  beside the canvas edits the selected block's fields from the schema: conditions and a
-  branch's cases are one line of YAML, and a new id is taken by every reference to the step.
-  **Move earlier**, **Move later** and **Remove step** reorder and remove steps; removing one
-  drops the loops and cases that led to it. Each edit is written into the file's text, so the
-  YAML view shows it at once and the file's comments, order and flow style stay.
-- **Form:** a form generated from the workflow JSON Schema: a section per part of the file, a
-  menu for each choice, numbers within their bounds, lists as comma-separated text, and the
-  roles, which you add by name and remove (the lead stays). A field left at "(default)" stays
-  out of the file. A field's description shows on hover, and an edit keeps the file's comments.
-- **YAML:** the file's own text. Switching to the Visual view reads it in the app; switching to
-  the form converts through the service. YAML that doesn't parse stays in its view.
-- The service checks the workflow as it does when a task loads it. It checks half a second after
-  each edit, and again on **Check** and **Save**. Check reads Checked when it finds no mistake,
-  and Save is off while the file holds the draft as it is. The first mistake shows at its field, above the
-  canvas or the YAML, and on the block it is in. **Save to** picks this repo's
+  right from New chat to the end. A gate is a pill under the step it follows; a step's sub-agents
+  and a parallel step's agents are below it; loops and a branch's cases arc over the steps; an end
+  with `otherwise: ask` has two ways out. A workflow without steps is one team. The buttons over
+  the canvas's lower edge add an agent step, a gate or parallel steps after the picked step, and
+  sub-agents or a loop to it, or with none picked to the last that can have them. A workflow
+  without steps gets its first step and an end. Drawing from a step's right edge back to itself or
+  to an earlier step makes a loop (`loop.back_to`), and from a branch forward adds a case. Every
+  other connection is refused as you draw, and a line over the buttons says why. Each edit is
+  written into the file's text, so the YAML view shows it at once and the file's comments, order
+  and flow style stay.
+- **The inspector** beside the canvas edits what you pick, with a click or with Tab and Enter. An
+  agent step has its agent and model, which sub-agents it may start (saved roles, saved roles and
+  its own, or its own only), the saved roles, each of which opens on the Roles page, and how many
+  at once. **Instructions and more** has every other field of the schema; other steps show theirs
+  at once. Conditions and a branch's cases are one line of YAML, and a new step name is taken by
+  every reference to it. The menu moves the step, adds a branch after it, and removes its
+  sub-agents, its loop or the step, with the loops and cases that led to it.
+- **With nothing picked**, the inspector has the workflow's name, when to use it, where it is
+  saved, its team and models, and its runs in the folder, each with its steps, agents, times,
+  costs and results.
+- **YAML:** the file's own text. YAML that doesn't parse stays in this view.
+- The service checks the workflow half a second after each edit and before a save, as it does when
+  a chat starts it. The first mistake shows at its field, on the step it is in, and over the
+  buttons or the YAML when the inspector shows something else. **Save to** picks this repo's
   `.agents/workflows/` or your `~/.agents/workflows/`; a workflow saves over its own file there,
   and a new one or a copy is refused when its name is taken. A built-in workflow is never
   written: saving it writes a copy, which then comes first in the lookup.
 
-Under the editor, with a project picked, **Try on an issue** runs the saved workflow on one of the
-folder's open issues in a `Trial: …` chat. **Open the chat** shows it. The trial stops before an
-end that would merge or open a pull request and says what it would have done; its run shows in
-the run history below, marked `trial`
-([workflows.md](../../docs/workflows.md#trying-a-workflow-on-an-issue)). Try waits for unsaved
-changes to be saved, and is off for a workflow without steps.
+**Try on an issue** runs the saved workflow on one of the folder's open issues in a `Trial: …`
+chat, and opens it. The trial stops before an end that would merge or open a pull request and says
+what it would have done; its run is marked `trial`
+([workflows.md](../../docs/workflows.md#trying-a-workflow-on-an-issue)). Save your changes first; a
+workflow without steps can't be tried.
 
 ### The Roles page
 

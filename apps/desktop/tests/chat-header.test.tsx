@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatHeader } from "../src/renderer/chats/ChatHeader";
 import type { ListedChat } from "../src/renderer/chats/list";
 import { modelName } from "../src/renderer/chats/models";
+import { OpenWorkflowContext } from "../src/renderer/layout/reveal";
 import type { AgentView } from "../src/renderer/tasks/state";
 import { agent, live } from "./fixtures/live";
 
@@ -50,6 +51,22 @@ describe("ChatHeader", () => {
     expect(screen.getByText("Lead · claude · Opus · 1 worker")).toBeTruthy();
     // With more agents, each has its actions on its card in the Team tab.
     expect(screen.queryByRole("button", { name: /^Actions for/ })).toBeNull();
+  });
+
+  it("says the workflow the chat runs when it is its own, with the way to its editor", async () => {
+    const opened = vi.fn();
+    render(
+      <OpenWorkflowContext.Provider value={opened}>
+        <ChatHeader
+          chat={{ ...CHAT, workflow: "spec-build-approve" }}
+          project="my-app"
+          state={live([LEAD, CORE])}
+        />
+      </OpenWorkflowContext.Provider>,
+    );
+    expect(screen.getByText("Workflow: Spec, build, approve")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Edit workflow" }));
+    expect(opened).toHaveBeenCalledWith("spec-build-approve");
   });
 
   it("has a chip for each repository the chat changed, in a folder of several", () => {

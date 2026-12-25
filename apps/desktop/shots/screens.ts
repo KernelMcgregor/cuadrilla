@@ -236,7 +236,10 @@ export const SCREENS: Screen[] = [
     name: "11-workflow-run",
     scene: "main",
     uses: ["chat", "workflows", "chats"],
-    show: (page) => tab(page, "Fix ESPN adapter", /^Chat$/),
+    show: async (page) => {
+      await everyTab(page, "Fix ESPN adapter");
+      await expect(page.getByRole("region", { name: "Run of Spec, build, approve" })).toBeVisible();
+    },
   },
   {
     name: "12-workflows-library",
@@ -259,7 +262,9 @@ export const SCREENS: Screen[] = [
         .getByRole("article", { name: "spec-build-approve" })
         .getByRole("button", { name: "Spec, build, approve", exact: true })
         .click();
-      await expect(page.getByRole("region", { name: "Workflow editor" })).toBeVisible();
+      const canvas = page.getByRole("region", { name: "Workflow editor" }).getByLabel("Workflow canvas");
+      await canvas.getByText("Builder", { exact: true }).click();
+      await page.mouse.move(700, 700);
     },
   },
   {

@@ -107,7 +107,7 @@ only if nothing outside the docs changed. Each part links to the reference furth
 ### 1. Start a file
 
 In the desktop app, the Workflows view's **New workflow** starts one with only a lead, and
-**Duplicate** copies one, a built-in one included. Edit it on the canvas, in the form or as YAML,
+**Duplicate** copies one, a built-in one included. Edit it on the canvas or as YAML,
 and **Save to** this repo or your own folder
 ([the Workflows panel](../apps/desktop/README.md#the-workflows-panel)).
 
@@ -899,16 +899,20 @@ refused for want of Git: see [Several repositories](#several-repositories).
 
 #### Watching a run
 
-In the app, the Progress panel of a chat that runs a workflow with steps shows them in a row, the
-current one marked, and then what the workflow's end does (a pull request or a merge). A gate shows
+In the app, a chat that runs a workflow with steps shows its run over the conversation while it
+works or waits on you: a card per step with its agent, its state and the file it hands over, the
+agents it started, the checklist of the one at work, and what the end will do. **Edit workflow** in
+the chat's header opens the editor. A chat on `default`, or in several repositories, has its steps
+in a row in the Progress panel instead, the current one marked, then the end's. A gate shows
 while it waits on you; once passed, it is part of the step before it. A step the run went back
 before, after a loop's round or a gate's Send back, is to come again. The plan you approved at a gate
 stays in the conversation, under the reply before it, with its text one click away.
 
-The Workflows view lists, under the editor, the project's runs of the open workflow, newest first.
+The Workflows view's editor lists, beside the canvas with no step picked, the project's runs of the
+open workflow, newest first.
 Each run shows its chat, its status, when it started, how long it took and what it cost. It also
-has a row for every step it ran: a step run again (a loop's next round, a Send back, a Retry of a
-parallel block) gets a row per round, and the steps of a parallel block show under it. A row shows
+has an entry for every step it ran: a step run again (a loop's next round, a Send back, a Retry of a
+parallel block) gets one per round, and the steps of a parallel block show under it. Each shows
 the agent (role, program and model), the time, the cost and the result.
 
 A step's cost is what its team's turns cost, from its start to the next step's: the chat's lead
@@ -917,7 +921,8 @@ run's cost adds up its steps', without counting those of a block twice. The mode
 step is the one the workflow or the chat set; one that only its role file sets is not shown.
 
 The service gives the same as JSON: `GET /api/projects/<project>/chats/<chat>/steps` for a chat's
-latest run (`{run}`, `null` without one), the same path with `/<step>/file` for the file a gate shows
+latest run (`{run}`, `null` without one; each of its `steps` has what its card says: `role`,
+`model`, `output`, `shows` (a gate's file), `read_only`, `sub_roles` and the `agents` started during it), the same path with `/<step>/file` for the file a gate shows
 (`{name, text}`), and `GET /api/projects/<project>/workflows/<name>/runs`
 for a workflow's runs (`{runs}`, the latest 20, or `?limit=` up to 100).
 
@@ -1362,13 +1367,13 @@ workflow with steps one step a line and then its end. `-p` looks in the project'
 [usage.md](usage.md#workflows).
 
 The desktop app lists workflows as cards with their steps, how many chats used each and which
-run one now, and duplicates and imports them. It edits a workflow in three views: a canvas of
-the steps with a palette and an inspector, a form generated from the JSON Schema, and the YAML.
+run one now, and duplicates and imports them. It edits a workflow on a canvas of its steps with an
+inspector, or as YAML.
 It saves them to the repo's or your `.agents/workflows/`, and a built-in one is saved as a copy
 ([the Workflows panel](../apps/desktop/README.md#the-workflows-panel)). The canvas and the YAML
 stay in step, and an edit on the canvas keeps the file's comments. The canvas refuses wiring the
 format can't hold: a loop goes back, to its own step or an earlier one, and a branch goes
-forward. The form leaves `steps` and the end's conditions to the other two views.
+forward.
 
 ## Copying and importing
 

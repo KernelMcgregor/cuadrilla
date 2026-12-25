@@ -2608,21 +2608,13 @@ div.chat-settings-row {
   height: 100%;
 }
 
-.workflows[data-page="roles"] {
+.workflows:is([data-page="roles"], [data-page="editor"]) {
   grid-template-columns: 221px minmax(0, 1fr);
 }
 
-.workflows .error,
-.schema-form .field-error {
+.workflows .error {
   margin: var(--space-2) 0;
   color: var(--failed);
-}
-
-.workflows .editor label,
-.schema-form label {
-  display: grid;
-  gap: var(--space-1);
-  color: var(--text-muted);
 }
 
 .workflows .problems {
@@ -2670,7 +2662,7 @@ div.chat-settings-row {
   gap: 3px;
 }
 
-.workflows[data-page="roles"] .workflows-side > .ui-list {
+.workflows:is([data-page="roles"], [data-page="editor"]) .workflows-side > .ui-list {
   gap: 12px;
 }
 
@@ -2686,6 +2678,10 @@ div.chat-settings-row {
 
 .workflows-side .ui-list-title {
   font-weight: var(--weight-normal);
+}
+
+.workflows[data-page="editor"] .ui-list-title {
+  font-size: var(--text-small);
 }
 
 .workflows-side [aria-current="true"] .ui-list-title {
@@ -3135,171 +3131,798 @@ div.chat-settings-row {
 }
 
 .workflow-notes {
-  margin-bottom: 14px;
   color: var(--text-muted);
   font-size: var(--text-sm);
+}
+
+.workflows-body > .workflow-notes {
+  margin-bottom: 14px;
 }
 
 .workflow-notes ul {
-  margin: var(--space-2) 0;
+  margin: var(--space-2) 0 0;
   padding-left: var(--space-6);
 }
 
+/* The editor: its header, then the canvas and the inspector, or the YAML. */
 .workflows .editor {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
-  padding: var(--space-5) var(--space-6);
-  overflow: auto;
+  min-height: 0;
 }
 
-.workflows .editor header {
+.workflows .editor > header {
   display: flex;
-  flex-wrap: wrap;
+  flex: none;
   align-items: center;
-  gap: var(--space-4);
+  gap: 10px;
+  box-sizing: border-box;
+  height: 53px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--line);
 }
 
-.workflows .editor h3 {
+.workflows .editor > header > * {
+  flex: none;
+}
+
+.workflows .editor > header h2 {
+  flex: 0 1 auto;
+  min-width: 60px;
   margin: 0;
-  font-size: var(--text-lg);
-}
-
-.workflows .origin {
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  margin: var(--space-1) 0;
-}
-
-.workflows textarea.yaml {
-  width: 100%;
-  min-height: 320px;
-  font-family: var(--font-code);
-}
-
-.workflows .editor footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: var(--space-3);
-  margin-top: var(--space-4);
-}
-
-/* Try on an issue, under the workflow editor. */
-.workflows .try-on-issue {
-  margin-top: var(--space-6);
-}
-
-.workflows .try-on-issue h4 {
-  margin: 0 0 var(--space-3);
-}
-
-.workflows .try-on-issue .try-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: var(--space-3);
-}
-
-.workflows .try-on-issue select {
-  max-width: 100%;
-}
-
-/* A workflow's runs, under its editor. */
-.workflows .runs {
-  margin-top: var(--space-6);
-}
-
-.workflows .runs h4 {
-  margin: 0 0 var(--space-3);
-}
-
-.workflows .runs ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: var(--space-3);
-}
-
-.workflows .runs .run {
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  padding: var(--space-2) var(--space-4);
-}
-
-.workflows .runs summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-  cursor: pointer;
-}
-
-.workflows .runs .title {
+  overflow: hidden;
+  font-size: var(--text-title);
   font-weight: var(--weight-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.workflows .runs .meta {
+.workflows .editor > header code {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 2px 7px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--surface-said);
   color: var(--text-muted);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.workflows .runs table {
-  width: 100%;
-  margin-top: var(--space-3);
-  border-collapse: collapse;
-  font-size: var(--text-sm);
-}
-
-.workflows .runs th,
-.workflows .runs td {
-  padding: var(--space-1) var(--space-2);
-  border-top: 1px solid var(--line);
-  text-align: left;
-  font-weight: var(--weight-normal);
-}
-
-.workflows .runs thead th {
-  border-top: none;
+.workflows .editor .back {
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--text-muted);
 }
 
-.workflows .runs tbody th {
+.workflows .editor .back:hover {
+  color: var(--text);
+}
+
+.workflows .editor > header .ui-segmented {
+  margin-left: auto;
+}
+
+.workflows .editor > header .ui-segmented > button {
+  height: 26px;
+  padding: 0 10.5px;
+  font-size: var(--text-sm);
+}
+
+.workflows .editor > header .ui-segmented > button[aria-pressed="true"] {
   font-weight: var(--weight-medium);
 }
 
-.workflows .runs [data-inner] th {
-  padding-left: var(--space-6);
+.workflows .editor > header > .ui-button {
+  gap: 6px;
+  height: 28px;
+  margin-left: -2px;
+  padding: 0 11px;
+  font-size: var(--text-small);
 }
 
-.workflows .runs [data-status="stopped"] td:last-child {
+.workflows .editor > header > .ui-button > .ui-icon {
+  width: 11px;
+  height: 11px;
+}
+
+.workflows .editor > header > .ui-button[data-variant="primary"] {
+  padding: 0 10px;
+}
+
+.editor-said {
+  flex: none;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.editor-said > .error {
+  margin: 0;
+}
+
+.yaml-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.yaml-view > .error {
+  flex: none;
+  margin: 0;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.workflows textarea.yaml {
+  flex: 1;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 0;
+  padding: 16px 20px;
+  border: 0;
+  border-radius: 0;
+  background: var(--surface-side);
+  font-family: var(--font-code);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  resize: none;
+}
+
+.workflows textarea.yaml:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* Try on an issue: a dialog. */
+.try-on-issue {
+  display: grid;
+  gap: 14px;
+}
+
+.try-on-issue > p {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.try-on-issue select {
+  width: 100%;
+}
+
+.try-on-issue > .ui-button {
+  justify-self: end;
+}
+
+/* A workflow's runs, in the inspector. */
+.inspector .runs {
+  display: grid;
+  gap: 8px;
+}
+
+.inspector .runs > p {
+  margin: 0;
+}
+
+.inspector .runs > ul,
+.inspector .runs ol {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inspector .run {
+  border-top: 1px solid var(--line);
+}
+
+.inspector .run summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  padding: 8px 0;
+  cursor: pointer;
+}
+
+.inspector .run .title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-weight: var(--weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inspector .run summary .meta {
+  flex-basis: 100%;
+}
+
+.inspector .run ol {
+  gap: 8px;
+  padding: 2px 0 10px;
+}
+
+.inspector .run li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1px 8px;
+  overflow-wrap: anywhere;
+}
+
+.inspector .run li .meta {
+  text-align: right;
+}
+
+.inspector .run li strong {
+  color: var(--text);
+  font-weight: var(--weight-medium);
+}
+
+.inspector .run li[data-inner] {
+  padding-left: 12px;
+}
+
+.inspector .run li[data-status="stopped"] .outcome {
   color: var(--failed);
 }
 
-.workflows .runs [data-status="waiting"] td:last-child {
+.inspector .run li[data-status="waiting"] .outcome {
   color: var(--waiting);
+}
+
+/* The canvas (workflows/WorkflowCanvas.tsx) and its inspector. Sizes are the design's (screen 13),
+   and those of the nodes are graph.ts's. */
+.workflow-canvas {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  min-height: 0;
+}
+
+.workflow-canvas .canvas {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  background: var(--surface-side);
+  --xy-background-pattern-color: var(--mark);
+  --xy-edge-stroke: var(--dot-idle);
+  --xy-edge-stroke-width: 1.5;
+  --xy-edge-stroke-selected: var(--accent);
+  --xy-connectionline-stroke: var(--accent);
+}
+
+.workflow-canvas .react-flow__node {
+  color: var(--text);
+  cursor: pointer;
+}
+
+.workflow-canvas :is(.node-start, .node-team, .node-note) {
+  cursor: default;
+}
+
+.workflow-canvas .react-flow__node:focus-visible {
+  border-radius: var(--radius-lg);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.workflow-canvas .block {
+  /* Not a grid: a grid would stretch React Flow's handles, which it places absolutely. */
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.workflow-canvas .block:is([data-kind="agent"], [data-kind="team"], [data-kind="parallel"], [data-kind="branch"]) {
+  min-height: 62px;
+}
+
+.workflow-canvas .block-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 20px;
+}
+
+.workflow-canvas .block-title > strong {
+  overflow: hidden;
+  font-weight: var(--weight-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-canvas .block-detail {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: var(--text-fine);
+  line-height: 17px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.workflow-canvas .react-flow__node.selected > .block {
+  border: 2px solid var(--accent);
+}
+
+.workflow-canvas .block[data-invalid="true"] {
+  border: 2px solid var(--failed);
+}
+
+.workflow-canvas .block[data-kind="start"] {
+  align-items: center;
+  justify-content: center;
+  height: 46px;
+  padding: 0;
+  border-radius: var(--radius-full);
+}
+
+.workflow-canvas .block[data-kind="start"] strong {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.workflow-canvas .block:is([data-kind="end"], [data-kind="ask"]) {
+  gap: 0;
+  min-height: 53px;
+  padding: 8px 10px;
+  background: var(--surface-bar);
+}
+
+.workflow-canvas .block:is([data-kind="end"], [data-kind="ask"]) .block-title {
+  gap: 6px;
+  min-height: 18px;
+}
+
+.workflow-canvas .block:is([data-kind="end"], [data-kind="ask"]) strong {
+  font-size: var(--text-small);
+}
+
+.workflow-canvas .block:is([data-kind="sub"], [data-kind="inner"]) {
+  gap: 0;
+  height: 52px;
+  padding: 8px 10px;
+}
+
+.workflow-canvas .block:is([data-kind="sub"], [data-kind="inner"]) .block-title {
+  min-height: 18px;
+}
+
+.workflow-canvas .block:is([data-kind="sub"], [data-kind="inner"]) strong {
+  font-size: var(--text-small);
+}
+
+.workflow-canvas .block:is([data-kind="sub"], [data-kind="inner"]) .block-detail {
+  font-size: var(--text-xs);
+  line-height: 16px;
+  -webkit-line-clamp: 1;
+}
+
+.workflow-canvas .block[data-own="true"] {
+  border-style: dashed;
+  background: none;
+}
+
+.workflow-canvas .block[data-kind="gate"] {
+  /* As wide as what it asks, up to a little over a step. */
+  left: 50%;
+  justify-content: center;
+  width: max-content;
+  max-width: 176px;
+  height: 29px;
+  padding: 0 10px;
+  transform: translateX(-50%);
+  border: 1px dashed var(--dot-waiting);
+  border-radius: var(--radius-full);
+  background: var(--surface-waiting);
+  color: var(--waiting);
+}
+
+.workflow-canvas .block[data-kind="gate"] strong {
+  font-size: var(--text-fine);
+  font-weight: var(--weight-normal);
+}
+
+.workflow-canvas .block[data-kind="note"] {
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-faint);
+}
+
+.workflow-canvas .block[data-kind="note"] strong {
+  font-size: var(--text-fine);
+  font-weight: var(--weight-normal);
+}
+
+/* Where a line is drawn from: on a step the pointer or the focus is on. React Flow names its
+   handles `source` and `target`, which Source control's `.source` matches. */
+.workflow-canvas .react-flow__handle {
+  display: block;
+  /* A point, so that the lines reach the steps; what you take hold of is around it. */
+  width: 0;
+  min-width: 0;
+  height: 0;
+  min-height: 0;
+  border: 0;
+}
+
+.workflow-canvas .react-flow__handle.connectable::after {
+  position: absolute;
+  top: -5px;
+  left: -5px;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-full);
+  background: var(--text-faint);
+  opacity: 0;
+  content: "";
+}
+
+.workflow-canvas .react-flow__node:hover .react-flow__handle.connectable.source::after,
+.workflow-canvas .react-flow__handle:is(.connectingfrom, .connectingto)::after {
+  opacity: 1;
+}
+
+/* A line meets every step at one height, however tall the step is. */
+.workflow-canvas .react-flow__handle:is(.react-flow__handle-left, .react-flow__handle-right) {
+  top: 40px;
+}
+
+/* Inside its thicker border. */
+.workflow-canvas .react-flow__node.selected .react-flow__handle:is(.react-flow__handle-left, .react-flow__handle-right) {
+  top: 39px;
+}
+
+.workflow-canvas [data-kind="start"] > .react-flow__handle {
+  top: 22px;
+}
+
+.workflow-canvas :is([data-kind="end"], [data-kind="ask"]) > .react-flow__handle-left {
+  top: 24px;
+}
+
+.workflow-canvas .line-over path {
+  stroke-dasharray: 4 3;
+}
+
+.workflow-canvas .line-label {
+  position: absolute;
+  color: var(--text-faint);
+  font-size: var(--text-fine);
+  line-height: 17px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.workflow-canvas .line-label[data-selected="true"] {
+  color: var(--text);
+}
+
+.workflow-canvas .canvas-foot {
+  position: absolute;
+  right: 24px;
+  bottom: 20px;
+  left: 24px;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.workflow-canvas .canvas-foot > * {
+  pointer-events: auto;
+}
+
+.workflow-canvas .canvas-foot > .error {
+  width: fit-content;
+  margin: 0 0 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.workflow-canvas .block-palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: fit-content;
+}
+
+.workflow-canvas .block-palette > button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  font-size: var(--text-small);
+}
+
+.workflow-canvas .inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-sizing: border-box;
+  min-height: 0;
+  padding: 16px;
+  overflow: auto;
+  border-left: 1px solid var(--line);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.inspector > * {
+  flex: none;
+}
+
+.inspector > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 22px;
+  color: var(--text);
+}
+
+.inspector > header .ui-avatar {
+  width: 22px;
+  height: 22px;
+  font-size: var(--text-xs);
+}
+
+.inspector > header > h3 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--text-box);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inspector > header > .ui-menu {
+  margin-right: -5px;
+}
+
+.inspector h4 {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-normal);
+}
+
+.inspector .error {
+  margin: 0;
+  color: var(--failed);
+}
+
+.inspector :is(input:not([type="radio"]), select, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0 10px;
+  border-radius: var(--radius-md);
+  color: var(--text);
+  font-size: var(--text-small);
+}
+
+.inspector :is(input:not([type="radio"]), select) {
+  height: 32px;
+}
+
+.inspector textarea:not([type]) {
+  min-height: 54px;
+  max-height: 40vh;
+  padding: 6px 10px;
+  line-height: 19px;
+  resize: none;
+  field-sizing: content;
+}
+
+.inspector .choice {
+  display: grid;
+  gap: 5px;
+}
+
+.inspector .choice > span {
+  position: relative;
+}
+
+.inspector .choice select {
+  padding-right: 26px;
+  appearance: none;
+  text-overflow: ellipsis;
+}
+
+/* The design's small triangle, drawn: a glyph's size is its font's. */
+.inspector .choice > span::after {
+  position: absolute;
+  top: 13px;
+  right: 10px;
+  width: 7px;
+  height: 6px;
+  background: var(--text-muted);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  content: "";
+  pointer-events: none;
+}
+
+.inspector .kinds {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.inspector .kinds > legend {
+  margin-bottom: 11px;
+  padding: 0;
+}
+
+.inspector .kinds > label {
+  display: flex;
+  gap: 8px;
+  color: var(--text);
+  font-size: var(--text-small);
+  line-height: 18px;
+}
+
+.inspector .kinds > label:has(:checked) > span {
+  font-weight: var(--weight-medium);
+}
+
+.inspector .kinds input {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 2px 0 0;
+  border: 1px solid var(--mark);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  appearance: none;
+}
+
+.inspector .kinds input:checked {
+  border: 4.5px solid var(--accent);
+}
+
+.inspector .kinds small {
+  display: block;
+  color: var(--text-faint);
+  font-size: var(--text-fine);
+  font-weight: var(--weight-normal);
+}
+
+.inspector .can-use > ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inspector .can-use li {
+  border-top: 1px solid var(--line);
+}
+
+.inspector .can-use li > button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--text-faint);
+  font-size: var(--text-fine);
+}
+
+.inspector .can-use li strong {
+  color: var(--text);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+}
+
+.inspector .can-use li span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inspector .can-use li .ui-icon {
+  width: 12px;
+  height: 12px;
+}
+
+.inspector .can-use > p {
+  display: flex;
+  margin: 7px 0 0;
+  white-space: pre;
+}
+
+.inspector .can-use > p :is(.ui-menu > button, p > button) {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+}
+
+.inspector .can-use > p button:not(.ui-menu-item):hover {
+  color: var(--text);
+}
+
+.inspector .can-use .ui-menu-items {
+  right: auto;
+  left: 0;
+  max-height: 260px;
+  overflow: auto;
+}
+
+.inspector .fold > summary {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  cursor: pointer;
+  list-style: none;
+}
+
+.inspector .fold > summary > .ui-icon {
+  width: 12px;
+  height: 12px;
+}
+
+.inspector .fold[open] > summary > .ui-icon {
+  transform: rotate(90deg);
+}
+
+.schema-form .field-error {
+  margin: var(--space-2) 0;
+  color: var(--failed);
+}
+
+.schema-form label {
+  display: block;
+  margin-bottom: 5px;
 }
 
 .schema-form .section,
 .schema-form .entry {
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
+  min-width: 0;
   margin: var(--space-4) 0;
-  padding: var(--space-2) var(--space-4) var(--space-4);
+  padding: 0 0 0 10px;
+  border: 0;
+  border-left: 1px solid var(--line);
 }
 
 .schema-form .section[aria-invalid="true"],
-.schema-form .field[aria-invalid="true"] input,
-.schema-form .field[aria-invalid="true"] select {
+.schema-form .field[aria-invalid="true"] :is(input, select, textarea),
+.schema-form .flow-yaml[aria-invalid="true"] {
   border-color: var(--failed);
 }
 
 .schema-form legend {
-  font-weight: var(--weight-strong);
-  padding: 0 var(--space-2);
+  padding: 0;
+  color: var(--text);
+  font-weight: var(--weight-medium);
 }
 
 .schema-form .field {
-  margin: var(--space-3) 0;
+  margin: 10px 0;
 }
 
 .schema-form .required {
@@ -3312,130 +3935,8 @@ div.chat-settings-row {
   margin-top: var(--space-3);
 }
 
-/* The Visual view (workflows/WorkflowCanvas.tsx): the canvas and its palette, the inspector. */
-.workflow-canvas {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(240px, 320px);
-  gap: var(--space-5);
-  margin-top: var(--space-4);
-}
-
-.workflow-canvas .canvas {
-  height: 480px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--surface-side);
-  --xy-background-pattern-color: var(--line-strong);
-  --xy-edge-stroke: var(--line-strong);
-  --xy-edge-stroke-selected: var(--accent);
-  --xy-edge-label-background-color: var(--surface-side);
-  --xy-edge-label-color: var(--text-muted);
-  --xy-connectionline-stroke: var(--accent);
-  --xy-handle-background-color: var(--text-muted);
-  --xy-handle-border-color: var(--surface);
-  --xy-controls-button-background-color: var(--surface-control);
-  --xy-controls-button-background-color-hover: var(--surface-hover);
-  --xy-controls-button-color: var(--text);
-  --xy-controls-button-border-color: var(--line);
-  --xy-attribution-background-color: transparent;
-}
-
-/* React Flow names its handles `source` and `target`, which Source control's `.source` matches. */
-.workflow-canvas .react-flow__handle.source {
-  display: block;
-  height: 8px;
-}
-
-.workflow-canvas .react-flow__handle {
-  width: 8px;
-  height: 8px;
-}
-
-.workflow-canvas .react-flow__node-block {
-  width: 170px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  color: var(--text);
-}
-
-.workflow-canvas .react-flow__node-block.selected {
-  border-color: var(--accent);
-  outline: 1px solid var(--accent);
-}
-
-.workflow-canvas .block {
-  /* Not a grid: a grid would stretch React Flow's handles, which it places absolutely. */
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-3) var(--space-4);
-  font-size: var(--text-sm);
-}
-
-.workflow-canvas .block-kind,
-.workflow-canvas .block-detail {
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-}
-
-.workflow-canvas .block[data-kind="gate"] {
-  color: var(--waiting);
-}
-
-.workflow-canvas .block[data-kind="start"],
-.workflow-canvas .block[data-kind="team"] {
-  color: var(--text-muted);
-}
-
-.workflow-canvas .block[data-invalid="true"] {
-  border-left: 3px solid var(--failed);
-}
-
-.workflow-canvas .edge-loop path,
-.workflow-canvas .edge-child path {
-  stroke-dasharray: 5 4;
-}
-
-.workflow-canvas .canvas-status {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-height: 1.5em;
-  margin: var(--space-2) 0;
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-}
-
-.workflow-canvas .block-palette {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.workflow-canvas .inspector {
-  border-left: 1px solid var(--line);
-  padding-left: var(--space-5);
-  max-height: 560px;
-  overflow: auto;
-}
-
-.workflow-canvas .inspector h4 {
-  margin: var(--space-4) 0 var(--space-2);
-}
-
-.workflow-canvas .inspector-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.workflow-canvas .flow-yaml {
+.schema-form .flow-yaml {
   font-family: var(--font-code);
-}
-
-.workflow-canvas .flow-yaml[aria-invalid="true"] {
-  border-color: var(--failed);
 }
 
 /* The Chat tab (chat/): the conversation and its composer, and the Progress panel beside it. The
@@ -3935,12 +4436,30 @@ div.chat-settings-row {
 }
 
 .chat .plan-card-text,
-.chat .plan-card > .error {
+.chat :is(.plan-card, .file-chip) > .error {
   max-height: 320px;
   margin: 0;
   padding: 10px 12px;
   overflow: auto;
   border-top: 1px solid var(--line);
+}
+
+/* A file handed over for your approval, and its text once it is opened. */
+.chat .file-chip {
+  margin-top: 7px;
+}
+
+.chat .file-chip > .ui-button {
+  gap: 6px;
+  height: 26px;
+  padding: 0 11px;
+  font-size: var(--text-small);
+}
+
+.chat .file-chip > :is(.plan-card-text, .error) {
+  margin-top: 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-row);
 }
 
 /* A chat in review: the bar over it, where to look at the work, and who finished. */
@@ -4024,6 +4543,214 @@ div.chat-settings-row {
 
 .chat .showing .about {
   margin-left: auto;
+}
+
+/* The run of the chat's workflow, over the conversation. Sizes are the design's (screen 11). */
+.run-strip {
+  flex: 0 1 auto;
+  box-sizing: border-box;
+  min-height: 120px;
+  max-height: 45%;
+  padding: 18px 24px;
+  overflow: auto;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-side);
+  scrollbar-width: thin;
+}
+
+.run-strip > ol {
+  display: flex;
+  align-items: flex-start;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* As wide as drawn, and narrower before the strip scrolls. */
+.run-strip > ol > li {
+  display: flex;
+  flex: 0 1 236px;
+  align-items: flex-start;
+  min-width: 190px;
+}
+
+.run-strip > ol > li:first-child {
+  flex-basis: 190px;
+  min-width: 150px;
+}
+
+.run-strip > ol > li:has([aria-current="step"]) {
+  flex: 0 0 276px;
+}
+
+.run-strip > ol > li:first-child:has([aria-current="step"]) {
+  flex-basis: 230px;
+}
+
+.run-strip > ol > .run-ends {
+  flex-basis: 268px;
+}
+
+.run-arrow {
+  flex: none;
+  width: 34px;
+  height: 12px;
+  margin: 29px 6px 0;
+  fill: none;
+  stroke: var(--dot-idle);
+  stroke-width: 1.5;
+}
+
+.run-step:first-child > .run-arrow {
+  display: none;
+}
+
+.run-card {
+  display: grid;
+  flex: 1;
+  gap: 6px;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  font-size: var(--text-sm);
+  line-height: 18px;
+}
+
+.run-card[aria-current="step"] {
+  border: 2px solid var(--accent);
+}
+
+.run-card > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 20px;
+}
+
+.run-card > header > strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-md);
+  font-weight: var(--weight-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.run-state {
+  flex: none;
+  padding: 0 7px;
+  border-radius: var(--radius-sm);
+  background: var(--track);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 16px;
+}
+
+[data-state="done"] > header > .run-state {
+  background: var(--diff-add);
+  color: var(--passed);
+}
+
+[data-state="waiting"] > header > .run-state {
+  background: var(--surface-waiting);
+  color: var(--waiting);
+}
+
+[data-state="stopped"] > header > .run-state {
+  background: var(--diff-del);
+  color: var(--failed);
+}
+
+.run-about {
+  color: var(--text-faint);
+  font-size: var(--text-fine);
+}
+
+.run-card > p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.run-agents {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0 0 0 8px;
+  border-left: 1px solid var(--line-strong);
+  list-style: none;
+}
+
+.run-agents > li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 16px;
+}
+
+.run-agents button {
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.run-agents button:hover {
+  text-decoration: underline;
+}
+
+.run-agents li > span:last-child {
+  flex: none;
+  color: var(--text-faint);
+}
+
+.chat .run-card > .checklist {
+  margin: 4px 0 5px;
+}
+
+.run-ends > div {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 8px;
+}
+
+.run-end {
+  display: grid;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-lg);
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+  line-height: 17.5px;
+}
+
+.run-end > strong {
+  color: var(--text);
+  font-weight: var(--weight-strong);
+}
+
+/* Under a run, the conversation has the whole width, and its lines the design's. */
+.columns[data-run="true"] .conversation {
+  padding-top: 16px;
+}
+
+.columns[data-run="true"] .conversation > li {
+  max-width: 900px;
+}
+
+.columns[data-run="true"] .composer {
+  align-self: flex-start;
+  max-width: 908px;
 }
 
 /* The panel beside the conversation: Progress, or one agent. */

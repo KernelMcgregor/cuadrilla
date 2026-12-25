@@ -11,6 +11,14 @@ export const Branches = createLucideIcon("branches", [
   ["path", { d: "M18 10c0 4-4.5 5-12 6", key: "branch" }],
 ]);
 
+export const Merge = createLucideIcon("merge", [
+  ["circle", { cx: "6", cy: "5", r: "2.5", key: "top" }],
+  ["circle", { cx: "6", cy: "19", r: "2.5", key: "bottom" }],
+  ["circle", { cx: "18", cy: "12", r: "2.5", key: "side" }],
+  ["path", { d: "M6 7.5v9", key: "trunk" }],
+  ["path", { d: "M6 7.5c0 3 3 4.5 9.5 4.5", key: "in" }],
+]);
+
 export const Target = createLucideIcon("target", [
   ["circle", { cx: "12", cy: "12", r: "10", key: "ring" }],
   ["circle", { cx: "12", cy: "12", r: "2", key: "middle" }],

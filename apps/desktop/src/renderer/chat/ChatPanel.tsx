@@ -7,7 +7,8 @@
 //
 // agentd pushes the record and the checklists (`/api/live?chat=`): the latest page, then what is
 // new or changed. Until the first push, and with an older agentd that has none, they are read
-// with each live state. The workflow's steps are read with each live state and each push.
+// with each live state. A chat on a workflow of its own shows that run over the conversation, in
+// place of the panel (RunStrip). The workflow's steps are read with each live state and each push.
 
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 
@@ -30,8 +31,8 @@ import type { AgentView, LiveState } from "../tasks/state";
 import { useLiveState } from "../tasks/useLiveState";
 import { MemberCard } from "../team/MemberCard";
 import { chatIdOf, looks, members, shownName } from "../team/team";
-import { asChatRun, type RunRow, type WorkflowRun } from "../workflows/runs";
-import { LineItem, LiveLine, PlanCard, type Who } from "./Lines";
+import { asChatRun, showsRun, type RunRow, type WorkflowRun } from "../workflows/runs";
+import { FileChip, LineItem, LiveLine, PlanCard, type Who } from "./Lines";
 import {
   AgentPanel,
   Progress,
@@ -53,12 +54,14 @@ import {
   mergePage,
   prependPage,
   talksOf,
+  testsPass,
   waitsFor,
   type Checklist,
   type Doing,
   type Page,
 } from "./record";
 import { Finished, LookAt, ReviewBar } from "./Review";
+import { RunStrip } from "./RunStrip";
 import { Showing } from "./Showing";
 
 /** The chat of the agent picked in the sidebar, or of `agent` when one is given (a chat opened
@@ -370,6 +373,16 @@ function Conversation({
         Date.parse(line.entry.ts) <= Date.parse(planned?.ended_at ?? ""),
     ) ?? replies[0];
 
+  // Any other file a gate shows, under the last reply before it opened.
+  const handed = (run?.steps ?? []).flatMap((step) => {
+    const row = run?.rows.findLast((each) => each.step === step.id && each.block === null);
+    if (step.shows == null || row === undefined || row.step === planned?.step) return [];
+    const under = shown.findLast(
+      (line) => line.type === "reply" && Date.parse(line.entry.ts) <= Date.parse(row.started_at),
+    );
+    return [{ step: step.id, name: step.shows, under }];
+  });
+
   const box = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLOListElement>(null);
   const pinned = useRef(true);
@@ -404,6 +417,8 @@ function Conversation({
       chat.workflow === null ||
       run !== null ||
       checklists.some(({ total }) => total > 0));
+  // A workflow of the chat's own shows its run over the conversation, in place of the panel.
+  const strip = following && showsRun(chat) && run !== null && run.steps.length > 0 ? run : null;
 
   return (
     <div className="chat conversation-view" data-stale={!running}>
@@ -435,7 +450,20 @@ function Conversation({
           }}
         />
       )}
-      <div className="columns">
+      {strip !== null && one === undefined && (
+        <RunStrip
+          run={strip}
+          lead={chat.id}
+          workers={workers}
+          agents={agents}
+          who={who}
+          changed={changed}
+          tests={testsPass(entries)}
+          state={state}
+          onShow={showOnly}
+        />
+      )}
+      <div className="columns" data-run={strip !== null && one === undefined}>
         <div className="conversation-column">
           {error !== null && (
             <p className="error" role="alert">
@@ -484,6 +512,11 @@ function Conversation({
                       read={() => readPlan(base, planned.step)}
                     />
                   )}
+                  {handed
+                    .filter(({ under }) => under === line)
+                    .map(({ step, name }) => (
+                      <FileChip key={step} name={name} read={() => readPlan(base, step)} />
+                    ))}
                   {reviewing && line === lastReply && (
                     <LookAt
                       tabs={[
@@ -536,7 +569,8 @@ function Conversation({
             more={record?.more ?? false}
           />
         ) : (
-          following && (
+          following &&
+          strip === null && (
             <Progress
               chat={chat}
               workers={workers}
@@ -575,10 +609,10 @@ function approvedPlan(run: WorkflowRun | null): RunRow | null {
   );
 }
 
-/** The text of the plan a gate showed. */
+/** The text of the file a gate showed. */
 async function readPlan(chat: string, step: string): Promise<string> {
   const path = `${chat}/steps/${encodeURIComponent(step)}/file`;
   const read = (await window.openfleet.agentd.call("GET", path)) as { text?: unknown } | null;
-  if (typeof read?.text !== "string") throw new Error("The service sent no plan.");
+  if (typeof read?.text !== "string") throw new Error("The service sent no file.");
   return read.text;
 }

@@ -4,7 +4,6 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
-  addEnd,
   addStep,
   addTo,
   canConnect,
@@ -14,7 +13,9 @@ import {
   putIn,
   removeStep,
   renameStep,
+  takes,
   toGraph,
+  withoutSubAgents,
   type Data,
 } from "../src/renderer/workflows/graph";
 import { parse, patch } from "../src/renderer/workflows/yamlDoc";
@@ -107,39 +108,65 @@ describe("yamlDoc", () => {
 });
 
 describe("toGraph", () => {
-  it("draws the steps in order, from New chat to the end", () => {
+  const at = (graph: ReturnType<typeof toGraph>, id: string) =>
+    graph.nodes.find((node) => node.id === id)!;
+
+  it("draws the steps in order from New chat to the end's two ways out, gates under them", () => {
     const graph = toGraph(data());
     const main = graph.nodes.filter((node) => node.y === 0).map((node) => node.id);
-    expect(main).toEqual([
-      "start",
-      "step:spec",
-      "step:approve-spec",
-      "step:build",
-      "step:approve",
-      "end",
-    ]);
+    expect(main).toEqual(["step:spec", "step:build", "step:approve"]);
     const next = graph.edges
-      .filter((edge) => edge.kind === "next")
+      .filter((edge) => edge.kind === "next" || edge.kind === "ask")
       .map((e) => `${e.source}>${e.target}`);
     expect(next).toEqual([
       "start>step:spec",
-      "step:spec>step:approve-spec",
-      "step:approve-spec>step:build",
+      "step:spec>step:build",
       "step:build>step:approve",
       "step:approve>end",
+      "step:approve>ask",
     ]);
+    // The gate hangs under the step it follows.
+    const [spec, gate] = [at(graph, "step:spec"), at(graph, "step:approve-spec")];
+    expect(gate.x).toBe(spec.x);
+    expect(gate.y).toBeGreaterThan(spec.y);
     expect(graph.edges.every((edge) => edge.kind !== "next" || !edge.deletable)).toBe(true);
   });
 
-  it("labels the nodes as the mockup does", () => {
-    const nodes = Object.fromEntries(toGraph(data()).nodes.map((node) => [node.id, node]));
-    expect(nodes["step:spec"]).toMatchObject({ label: "spec-writer", detail: "spec.md" });
-    expect(nodes["step:approve-spec"]).toMatchObject({ kind: "gate", label: "Approve the spec?" });
-    expect(nodes["step:approve"].detail).toBe("read-only");
-    expect(nodes.end).toMatchObject({
-      label: "Merge into base",
-      detail: "if checks pass, at most 400 lines, no new dependencies, else asks you",
+  it("labels the nodes as the design does", () => {
+    const graph = toGraph(data(), (agent) => (agent.role === "builder" ? "Opus 5.5" : ""));
+    expect(at(graph, "step:spec")).toMatchObject({ label: "Spec writer", detail: "spec.md" });
+    expect(at(graph, "step:approve-spec")).toMatchObject({
+      kind: "gate",
+      label: "You approve the spec",
     });
+    expect(at(graph, "step:build")).toMatchObject({
+      label: "Builder",
+      detail: "Opus 5.5 · splits the work, checks each slice",
+      look: 0,
+    });
+    expect(at(graph, "step:approve")).toMatchObject({ label: "Approver", detail: "read-only" });
+    expect(at(graph, "end")).toMatchObject({
+      label: "Merge into base",
+      detail: "if the project allows it",
+    });
+    expect(at(graph, "ask")).toMatchObject({ label: "Ask you", path: ["end"] });
+    expect(at(graph, "note:build").label).toBe(
+      "Sub-agents: up to 4 at once, each on its own slice",
+    );
+  });
+
+  it("names the lead's steps by what they are, and a gate by its own question", () => {
+    const graph = toGraph({
+      steps: [
+        { id: "plan-it", agent: { role: "lead" } },
+        { id: "ok", gate: { ask: "Ship it today?" } },
+      ],
+      end: { action: "pull_request", when: [{ step: "plan-it", result: "all_good" }] },
+    });
+    expect(at(graph, "step:plan-it").label).toBe("Plan it");
+    expect(at(graph, "step:ok").label).toBe("Ship it today?");
+    expect(at(graph, "end").detail).toBe("if Plan it says all good");
+    expect(graph.nodes.some((node) => node.id === "ask")).toBe(false);
   });
 
   it("fans a builder's sub-agents out below it", () => {
@@ -149,14 +176,29 @@ describe("toGraph", () => {
     expect(graph.edges.filter((edge) => edge.kind === "child")).toHaveLength(4);
   });
 
-  it("draws a loop back, with its exit check and round cap", () => {
+  it("keeps the sub-agents of two steps side by side clear of each other", () => {
+    const roles = ["a", "b", "c"];
+    const graph = toGraph({
+      steps: ["one", "two"].map((id) => ({ id, agent: { sub_agents: { from: "roles", roles } } })),
+    });
+    const xs = graph.nodes.filter((node) => node.kind === "sub").map((node) => node.x);
+    const gaps = xs.slice(1).map((x, n) => x - xs[n]);
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(140);
+  });
+
+  it("draws a loop back over the steps, with why and its round cap", () => {
     const loop = toGraph(data()).edges.find((edge) => edge.kind === "loop");
     expect(loop).toMatchObject({
       source: "step:approve",
       target: "step:build",
-      label: "until approve: approved, at most 2 rounds",
+      label: "sends back, at most 2 rounds",
       deletable: true,
     });
+    expect(loop?.over).toBeLessThan(0);
+    const green = connect(data(), "step:spec", "step:spec");
+    expect(toGraph(green).edges.find((edge) => edge.id === "loop:spec")?.label).toBe(
+      "until checks pass, at most 2 rounds",
+    );
   });
 
   it("draws a branch's cases and its otherwise instead of a plain next edge", () => {
@@ -164,17 +206,28 @@ describe("toGraph", () => {
       ...data(),
       steps: [
         ...(data().steps as Data[]).slice(0, 1),
-        { id: "pick", branch: { cases: [{ when: "checks_pass", go_to: "approve" }] } },
+        {
+          id: "pick",
+          branch: {
+            cases: [
+              { when: "checks_pass", go_to: "approve" },
+              { when: "no_new_dependencies", go_to: "end" },
+            ],
+          },
+        },
         ...(data().steps as Data[]).slice(1),
       ],
     };
     const edges = toGraph(branchy).edges.filter((edge) => edge.source === "step:pick");
+    // A line to a gate goes to the step after it; the plain one is straight.
     expect(edges.map((edge) => `${edge.kind}>${edge.target}`)).toEqual([
+      "otherwise>step:build",
       "case>step:approve",
-      "otherwise>step:approve-spec",
+      "case>end",
     ]);
-    // The only case and the default otherwise cannot be deleted.
-    expect(edges.map((edge) => edge.deletable)).toEqual([false, false]);
+    expect(edges.map((edge) => edge.over === undefined)).toEqual([true, false, false]);
+    expect(new Set(edges.map((edge) => edge.over)).size).toBe(3);
+    expect(edges.map((edge) => edge.deletable)).toEqual([false, true, true]);
   });
 
   it("shows a workflow without steps as one team", () => {
@@ -281,7 +334,18 @@ describe("edits", () => {
       until: "checks_pass",
       max_rounds: 2,
     });
-    expect(addEnd(data())).toEqual(data());
+  });
+
+  it("gives a palette block to the picked step, else the last that can have it", () => {
+    expect(takes(data(), "loop", "spec")).toBe("spec");
+    expect(takes(data(), "loop", null)).toBe("approve");
+    expect(takes(data(), "sub_agents", "approve-spec")).toBe("approve");
+    expect(takes({ roles: { lead: {} } }, "loop", null)).toBeNull();
+  });
+
+  it("takes a step's sub-agents out", () => {
+    const agent = (withoutSubAgents(data(), "build").steps as Data[])[2].agent;
+    expect(agent).toEqual({ role: "builder" });
   });
 
   it("removes a step and the loops and cases that led to it", () => {
@@ -376,6 +440,6 @@ describe("round trips between the canvas and the YAML", () => {
       "role: maker # does the work",
     );
     const node = toGraph(parse(text).data as Data).nodes.find((each) => each.id === "step:build");
-    expect(node?.label).toBe("maker");
+    expect(node?.label).toBe("Maker");
   });
 });

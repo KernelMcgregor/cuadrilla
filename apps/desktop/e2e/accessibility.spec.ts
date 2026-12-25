@@ -261,10 +261,17 @@ test("every screen passes axe in both themes and shows the focus", async () => {
     await workflows.getByRole("button", { name: "Workflows", exact: true }).click();
     await standard.click();
     await check("Workflow editor");
-    await workflows.getByRole("button", { name: "Visual", exact: true }).click();
-    await workflows.getByRole("button", { name: "+ Agent", exact: true }).click();
-    await expect(workflows.getByRole("complementary", { name: "Inspector" })).toBeVisible();
-    await check("Workflows: Visual");
+    await workflows.getByLabel("Workflow canvas").getByText("Build", { exact: true }).click();
+    await workflows.getByRole("button", { name: "Sub-agents", exact: true }).click();
+    await workflows.getByText("Instructions and more").click();
+    await expect(workflows.getByLabel(/^Step name/)).toBeVisible();
+    await check("Workflow editor: a step");
+    await workflows.getByRole("button", { name: "YAML", exact: true }).click();
+    await check("Workflow editor: YAML");
+    await workflows.getByRole("button", { name: "Try on an issue" }).click();
+    await expect(page.getByRole("dialog", { name: "Try on an issue" })).toBeVisible();
+    await check("Try on an issue");
+    await page.keyboard.press("Escape");
 
     await view("Usage");
     await check("Usage");

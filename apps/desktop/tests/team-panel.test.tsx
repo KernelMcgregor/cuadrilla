@@ -229,6 +229,13 @@ describe("whose a file is", () => {
 });
 
 describe("the roster's looks", () => {
+  it("gives numbered workers their number's colour, and the others those left", () => {
+    const named = ["lead", "spec", "w1", "w2", "Approver"].map((name) => ({ id: name, name }));
+    expect(Object.fromEntries(looks(named, "lead"))).toEqual({
+      ...{ lead: 0, spec: 3, w1: 1, w2: 2, Approver: 5 },
+    });
+  });
+
   it("gives the lead its own colour, and the workers theirs in turn", () => {
     const team = [CORE, LEAD, UI].map((id) => ({ id }));
     expect([...looks(team, LEAD)]).toEqual([

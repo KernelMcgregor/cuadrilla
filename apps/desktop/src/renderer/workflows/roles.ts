@@ -165,3 +165,35 @@ export function mistake(said: string): { field: keyof RoleForm | null; message: 
   if (field === undefined || !(field in BLANK)) return { field: null, message: said };
   return { field: field as keyof RoleForm, message };
 }
+
+/** What an agent of a workflow runs with: what its step says, else the workflow's own setting for
+ *  its role, else the role's; "" for what none of them says. */
+export function setupOf(
+  data: Record<string, unknown>,
+  roles: readonly RoleRow[],
+  agent: Record<string, unknown>,
+): Setup {
+  const text = (value: unknown) => (typeof value === "string" ? value : "");
+  const name = text(agent.role);
+  const row = roles.find((role) => role.name === name);
+  const inFile = (data.roles as Record<string, { model?: unknown } | null> | undefined)?.[name];
+  const own = text(agent.program);
+  // Another program than the role's does not have its model.
+  const same = own === "" || own === (row?.program || ADVISED);
+  const model = text(agent.model) || (same ? text(inFile?.model) || (row?.model ?? "") : "");
+  const program = own || (row?.program ?? "");
+  // A workflow's own models are Claude's.
+  return { program: program || (model === "" ? "" : ADVISED), model };
+}
+
+/** Its model in a word or two, or its program when it only says that; "" for neither. */
+export function modelText(
+  state: LiveState | null,
+  data: Record<string, unknown>,
+  roles: readonly RoleRow[],
+  agent: Record<string, unknown>,
+): string {
+  const { program, model } = setupOf(data, roles, agent);
+  const provider = providerOf(state, program);
+  return model === "" ? (program && (provider?.label ?? program)) : modelName(provider, model);
+}

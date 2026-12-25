@@ -326,7 +326,7 @@ def espn(seed: Seed, tree: Path) -> None:
         workflow="spec-build-approve",
     )
     spec = seed.agent("espn-fix-spec", "spec", "worker", "claude", "opus", tree, 44, parent=chat)
-    w1 = seed.agent("espn-fix-w1", "w1", "worker", "claude", "sonnet", tree, 40, parent=chat)
+    w1 = seed.agent("espn-fix-w1", "w1", "backend", "claude", "sonnet", tree, 40, parent=chat)
     w2 = seed.agent("espn-fix-w2", "w2", "worker", "claude", "sonnet", tree, 40, parent=chat)
     approver = seed.agent(
         "espn-fix-approver", "Approver", "reviewer", "claude", "opus", tree, 6, parent=chat

@@ -1,5 +1,5 @@
 // The Workflows view's sidebar: Workflows or Roles, then where each one listed comes from, with
-// how many, and what the page adds under it.
+// how many, and what the page adds under it. Beside the editor (`list`), the workflows themselves.
 
 import type { ReactNode } from "react";
 
@@ -26,11 +26,14 @@ export function Side({
   rows,
   source,
   onSource,
+  list,
   children,
 }: PageProps & {
   rows: readonly { origin: Origin }[];
   source: Source;
   onSource(source: Source): void;
+  /** What shows in place of the sources. */
+  list?: ReactNode;
   children?: ReactNode;
 }) {
   const counts = countSources(rows);
@@ -38,7 +41,7 @@ export function Side({
     <aside className="workflows-side" aria-label={page === "roles" ? "Role sources" : "Workflow sources"}>
       <h2 id="view-workflows">Workflows</h2>
       <Segmented label="Page" options={PAGES} value={page} onChange={onPage} />
-      <List label="Sources">
+      {list ?? <List label="Sources">
         {SOURCES.map(([id, title]) => (
           <ListRow
             key={id}
@@ -48,7 +51,7 @@ export function Side({
             onClick={() => onSource(id)}
           />
         ))}
-      </List>
+      </List>}
       {children}
     </aside>
   );

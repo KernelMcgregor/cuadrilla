@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { SchemaForm, type FieldError } from "../src/renderer/workflows/SchemaForm";
+import { SchemaFields, type FieldError } from "../src/renderer/workflows/SchemaForm";
 import { applied, errorAt, getIn, kindOf, resolve, setIn } from "../src/renderer/workflows/schema";
 import { WORKFLOW_SCHEMA } from "./fixtures/workflow-schema";
 
@@ -23,8 +23,10 @@ function Harness({ error = null }: { error?: FieldError | null }) {
   const [value, setValue] = useState<Record<string, unknown>>(START);
   latest = value;
   return (
-    <SchemaForm
+    <SchemaFields
+      root={WORKFLOW_SCHEMA}
       schema={WORKFLOW_SCHEMA}
+      path={[]}
       value={value}
       error={error}
       onChange={(next) => {
@@ -75,7 +77,7 @@ describe("schema helpers", () => {
   });
 });
 
-describe("SchemaForm", () => {
+describe("SchemaFields", () => {
   it("has a field per property, required ones marked", () => {
     render(<Harness />);
     expect((screen.getByLabelText(/^name/) as HTMLInputElement).value).toBe("mine");
