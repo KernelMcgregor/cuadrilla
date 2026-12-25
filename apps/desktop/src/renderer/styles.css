@@ -375,10 +375,10 @@ body {
   width: min(418px, calc(100vw - 32px));
   max-height: calc(100vh - 96px);
   overflow: auto;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-box);
   background: var(--surface);
-  box-shadow: var(--shadow-dialog);
+  box-shadow: var(--shadow-window);
 }
 
 .inbox-popover:focus-visible {
@@ -1903,121 +1903,183 @@ div.chat-settings-row {
 
 /* The Inbox: one card per decision waiting on you. */
 .inbox {
-  margin: var(--space-4);
+  padding: 8px;
 }
 
-.inbox .stale {
-  margin: 0 0 var(--space-4);
-  color: var(--waiting);
-}
-
-.inbox .cards {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: var(--space-4);
-}
-
-.inbox-card {
-  display: grid;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--accent);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-}
-
-.inbox-card[data-kind="plan"] {
-  border-left-color: var(--waiting);
-}
-
-.inbox-card[data-kind="memory"] {
-  border-left-color: var(--passed);
-}
-
-.inbox-card[data-kind="result"] {
-  border-left-color: var(--review);
-}
-
-.inbox-card[data-kind="overnight"] {
-  border-left-color: var(--text-muted);
-}
-
-.inbox-card h4 {
-  margin: 0;
+.inbox > header,
+.inbox > footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+  color: var(--text-faint);
   font-size: var(--text-sm);
 }
 
-.inbox-card section ul {
-  margin: var(--space-1) 0 0;
-  padding-left: var(--space-5);
+.inbox > header {
+  height: 32px;
+  margin-bottom: 3px;
+}
+
+.inbox > header h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-md);
+}
+
+.inbox > footer {
+  height: 29px;
+  margin-top: 8px;
+  padding-top: 1px;
+  justify-content: flex-end;
+  border-top: 1px solid var(--line);
+}
+
+.inbox > footer > .ui-button {
+  height: 22px;
+  margin: 5px 0 0;
+  padding: 0;
+  border: 0;
+  color: var(--text-muted);
+}
+
+.inbox > footer > .ui-button:hover:enabled {
+  background: none;
+  text-decoration: underline;
+}
+
+.inbox .stale {
+  margin: 0 8px 8px;
+  color: var(--waiting);
+}
+
+.inbox > .placeholder {
+  margin: 0;
+  padding: 8px;
+}
+
+.inbox .cards {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .inbox .cards + .cards {
-  margin-top: var(--space-4);
+  margin-top: 4px;
 }
 
-.inbox-card .open-chat {
-  margin-left: auto;
+/* A row: the dot in the first column, everything else in the second. */
+.inbox-card {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr);
+  column-gap: 10px;
+  padding: 10px;
+  border-radius: var(--radius-row);
+}
+
+.inbox-card[data-unread] {
+  background: var(--surface-waiting);
+}
+
+.inbox-card > * {
+  grid-column: 2;
+  min-width: 0;
+}
+
+.inbox-card > .ui-dot {
+  grid-column: 1;
+  align-self: center;
 }
 
 .inbox-card .card-head {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
   align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
 }
 
-.inbox-card .kind {
-  font-weight: var(--weight-strong);
+.inbox-card h3 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  line-height: 18px;
 }
 
-.inbox-card .who,
-.inbox-card .note,
-.inbox-card .without,
-.inbox-card .recommendation {
-  color: var(--text-muted);
+.inbox-card h3 > button {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: inherit;
+  text-align: left;
 }
 
-.inbox-card p,
-.inbox-card blockquote {
+.inbox-card h3 > button:hover {
+  text-decoration: underline;
+}
+
+.inbox-card :is(time, .note) {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.inbox-card h4 {
+  margin: 8px 0 0;
+  font-size: var(--text-sm);
+}
+
+.inbox-card section ul {
+  margin: 2px 0 0;
+  padding-left: 16px;
+}
+
+.inbox-card p {
   margin: 0;
 }
 
 .inbox-card .body {
-  white-space: pre-wrap;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 18px;
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .inbox-card .entry {
-  padding-left: var(--space-4);
-  border-left: 2px solid var(--line);
+  color: var(--text);
 }
 
 .inbox-card .questions {
   display: grid;
-  gap: var(--space-4);
+  gap: 8px;
 }
 
 .inbox-card fieldset {
   display: grid;
-  gap: var(--space-2);
+  gap: 6px;
   margin: 0;
   padding: 0;
-  border: none;
+  border: 0;
 }
 
 .inbox-card legend {
   padding: 0;
-  margin-bottom: var(--space-2);
 }
 
 .inbox-card .options {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  align-items: center;
+  gap: 6px;
+  margin-top: 7px;
+}
+
+.inbox-card .options > button {
+  height: 24px;
+  padding: 0 11px;
+  font-size: var(--text-small);
 }
 
 .inbox-card .options [data-recommended="true"] {
@@ -2026,8 +2088,8 @@ div.chat-settings-row {
 
 .inbox-card .answer {
   display: flex;
-  gap: var(--space-2);
   align-items: start;
+  gap: 4px;
 }
 
 .inbox-card textarea {
@@ -2035,6 +2097,7 @@ div.chat-settings-row {
 }
 
 .inbox-card .error {
+  margin-top: 6px;
   color: var(--failed);
 }
 

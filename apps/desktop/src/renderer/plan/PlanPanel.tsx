@@ -38,7 +38,7 @@ import {
   type PlanBlock,
   type PlanView,
 } from "./plan";
-import { answeringPlan, chatPlan, onSelectPlan, selectPlan } from "./selection";
+import { answeringPlan, chatPlan, onSelectPlan, selectPlan, writingPlan } from "./selection";
 
 const message = (failure: unknown) =>
   failure instanceof Error ? failure.message : String(failure);
@@ -77,6 +77,14 @@ function Review({ id, chat }: { id: number; chat: OpenChat }) {
   const latest = useRef(0);
   const list = useRef<HTMLOListElement>(null);
   useSpread(list);
+  const unsent =
+    sent === null &&
+    ((draft !== null && draft !== view?.text) ||
+      [...comments.values()].some((comment) => comment.trim() !== ""));
+  useEffect(() => {
+    writingPlan(id, unsent);
+    return () => writingPlan(id, false);
+  }, [id, unsent]);
 
   const read = useCallback(async () => {
     const ticket = ++latest.current;

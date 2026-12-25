@@ -10,8 +10,9 @@ import { Button } from "../design/Button";
 import { Icon } from "../design/Icon";
 import { RevealContext, useReveal } from "../layout/reveal";
 import type { LiveState } from "../tasks/state";
-import { finishedChats, openDecisions } from "./inbox";
+import { chatMark, finishedChats, isRead, openDecisions } from "./inbox";
 import { InboxPanel } from "./InboxPanel";
+import { useReadMarks } from "./readMarks";
 
 export function InboxButton({ state }: { state: LiveState | null }) {
   const [open, setOpen] = useState(false);
@@ -19,7 +20,10 @@ export function InboxButton({ state }: { state: LiveState | null }) {
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const popover = useRef<HTMLDivElement>(null);
-  const finished = useFinished(state);
+  const chats = useChats(state);
+  const [marks, mark] = useReadMarks(state?.projects[0]?.name);
+  const finished =
+    marks === null ? [] : finishedChats(chats).filter((chat) => !isRead(marks, chatMark(chat)));
   const morning = state?.overnight?.summary ? 1 : 0; // overnight mode's summary
   const waiting = openDecisions(state).length + finished.length + morning;
 
@@ -68,7 +72,7 @@ export function InboxButton({ state }: { state: LiveState | null }) {
               reveal(tab);
             }}
           >
-            <InboxPanel finished={finished} />
+            <InboxPanel chats={chats} finished={finished} marks={marks ?? {}} onRead={mark} />
           </RevealContext.Provider>
         </div>
       )}
@@ -76,11 +80,11 @@ export function InboxButton({ state }: { state: LiveState | null }) {
   );
 }
 
-/** The folder's finished chats, read as the chat list reads them: with each live state, each
- *  change made here, and when the window comes back (a snooze ends with no push). The chat list
- *  is not always on screen, so the Inbox reads them itself. A failed read keeps what was read. */
-function useFinished(state: LiveState | null): ListedChat[] {
-  const [finished, setFinished] = useState<ListedChat[]>([]);
+/** The folder's chats, read as the chat list reads them: with each live state, each change made
+ *  here, and when the window comes back (a snooze ends with no push). The chat list is not always
+ *  on screen, so the Inbox reads them itself. A failed read keeps what was read. */
+function useChats(state: LiveState | null): ListedChat[] {
+  const [chats, setChats] = useState<ListedChat[]>([]);
   const changes = useChatChanges();
   const [visits, setVisits] = useState(0);
   // The window's folder is one project (main/folders.ts).
@@ -96,12 +100,12 @@ function useFinished(state: LiveState | null): ListedChat[] {
     if (project === undefined) return;
     let current = true;
     readChats(project)
-      .then((chats) => current && setFinished(finishedChats(chats)))
+      .then((read) => current && setChats(read))
       .catch(() => {});
     return () => {
       current = false;
     };
   }, [project, state, changes, visits]);
 
-  return project === undefined ? [] : finished;
+  return project === undefined ? [] : chats;
 }
