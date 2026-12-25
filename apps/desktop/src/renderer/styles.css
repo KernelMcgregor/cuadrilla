@@ -5175,18 +5175,29 @@ button.member-name:focus-visible {
   color: var(--text-muted);
 }
 
-.branch .pull {
+/* The pull request, review and checks of a branch, in one line. */
+.branch-facts {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.branch-facts > * + *::before {
+  margin: 0 4px;
+  content: "·";
+}
+
+.branch-checks {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 4px;
 }
 
-.branch .pull[data-draft="true"] .number {
-  color: var(--text-muted);
-}
-
-.branch .unresolved {
-  color: var(--waiting);
+.branch-facts > * + .branch-checks::before {
+  margin-right: 0;
 }
 
 /* The Issues view (issues/): the sidebar, the list or the board, and an issue's detail. */
@@ -7154,11 +7165,13 @@ button.member-name:focus-visible {
   white-space: nowrap;
 }
 
-.branch-fact {
-  flex: none;
+.branch-pick .branch-facts {
   margin-left: auto;
-  color: var(--text-faint);
-  font-size: var(--text-sm);
+}
+
+/* The actions take the facts' place. */
+.branch-row:has(.row-actions):is(:hover, :focus-within) .branch-facts {
+  visibility: hidden;
 }
 
 /* Over the row's end, with the pointer or the focus on it. */

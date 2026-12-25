@@ -11,13 +11,13 @@ import { groupChats, type ListedChat, stateOf } from "../chats/list";
 import { useChatRows } from "../chats/open";
 import { readChats, useChatChanges } from "../chats/api";
 import { ForgeProblem } from "../forge/SignIn";
-import { CHECKS } from "../graph/GraphPanel";
 import { Menu } from "../design/Menu";
 import { useReveal } from "../layout/reveal";
 import { mac } from "../palette/keys";
 import { selectAgent } from "../session/selection";
 import { type AgentView, childRepos, type DecisionView, type LiveState } from "../tasks/state";
 import { statusOf } from "../tasks/tree";
+import { CHECKS, reviewOf } from "./BranchFacts";
 import { useGitChanges } from "./changed";
 import { failure } from "./runs";
 
@@ -243,10 +243,12 @@ function PullList({
   );
 }
 
-/** What the pull request waits for: you, if a comment does, else its checks. */
-function waitsFor({ draft, unresolved, checks }: PullSummary): string {
-  if (unresolved) return `${unresolved} ${unresolved === 1 ? "comment" : "comments"} for you`;
-  return draft ? "draft" : CHECKS[checks].toLowerCase();
+/** What the pull request waits for: you, if a comment does, else its checks, else its review. */
+function waitsFor(pull: PullSummary): string {
+  const review = reviewOf(pull);
+  const isSettled = pull.checks === "passed" || pull.checks === "none";
+  if (review !== null && (pull.unresolved || pull.draft || isSettled)) return review;
+  return CHECKS[pull.checks];
 }
 
 function PullFacts({ pull }: { pull: PullSummary }) {
@@ -312,7 +314,7 @@ function PullRow({
 
 /** The project's open pull requests, read again when one changes on the host, and a way to
  *  read them again (after a sign-in). */
-function usePulls(project: string | null, repo?: string): [PullsResult | null, () => void] {
+export function usePulls(project: string | null, repo?: string): [PullsResult | null, () => void] {
   const [pulls, setPulls] = useState<PullsResult | null>(null);
   const [asked, setAsked] = useState(0);
   const changes = useGitChanges();

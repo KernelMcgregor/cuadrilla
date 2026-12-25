@@ -488,7 +488,7 @@ describe("ChatList", () => {
       ok: true,
       host: "github.com",
       pulls: [
-        { branch: "chat/logo", number: 66, title: "Logo", url: "", draft: false, checks: "none", unresolved: 0 },
+        { branch: "chat/logo", number: 66, title: "Logo", url: "", draft: false, checks: "none", unresolved: 0, review: null },
       ],
     });
     await show();

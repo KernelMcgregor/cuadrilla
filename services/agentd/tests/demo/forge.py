@@ -114,6 +114,28 @@ PULLS = {
 }
 
 
+# Those a reviewer approved, once every check had ended (screen 16).
+APPROVED = (66,)
+
+
+def decisions(numbers: list[int]) -> dict[str, Any]:
+    nodes = [
+        {
+            "number": number,
+            "reviewDecision": "APPROVED" if number in APPROVED else None,
+            "latestOpinionatedReviews": {"nodes": []},
+        }
+        for number in numbers
+    ]
+    return {
+        "method": "POST",
+        "path": "/graphql",
+        "operation": "ReviewDecisions",
+        "body": {"variables": {"owner": OWNER, "name": NAME}},
+        "response": {"data": {"repository": {"pullRequests": {"nodes": nodes}}}},
+    }
+
+
 def pull(
     number: int,
     title: str,
@@ -144,7 +166,7 @@ def pull(
     }
 
 
-def checks(sha: str, when: datetime) -> dict[str, Any]:
+def checks(sha: str, when: datetime, ended: bool = False) -> dict[str, Any]:
     runs = [("lint and format", 32), ("tests · ubuntu", 190), ("desktop tests", 124)]
     check_runs = [
         {
@@ -160,6 +182,8 @@ def checks(sha: str, when: datetime) -> dict[str, Any]:
         }
         for i, (name, seconds) in enumerate(runs, 1)
     ]
+    if ended:
+        return {"total_count": len(check_runs), "check_runs": check_runs}
     check_runs.append(
         {
             "id": 60_000_009,
@@ -285,7 +309,7 @@ def pull_recordings(
             "method": "GET",
             "path": f"{REPO}/commits/{sha}/check-runs",
             "query": PAGE,
-            "response": checks(sha, when),
+            "response": checks(sha, when, ended=number in APPROVED),
         },
         {
             "method": "GET",
@@ -412,6 +436,7 @@ def github(now: datetime, pulls: dict[str, tuple[str, str, str]]) -> list[dict[s
             ],
         },
     ]
+    out.append(decisions([PULLS[key][0] for key in pulls]))
     out += [
         {
             "method": "GET",

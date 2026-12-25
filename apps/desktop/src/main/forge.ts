@@ -14,6 +14,7 @@ import {
   GitHubForge,
   GitLabForge,
   type RepoRef,
+  type ReviewDecision,
   ResponseCache,
   tokenFromCli,
 } from "@openfleet/forge";
@@ -37,7 +38,13 @@ export interface PullSummary {
   checks: ChecksState;
   /** Null when the threads couldn't be read. */
   unresolved: number | null;
+  /** Null when nobody reviewed it and none has to, or when that couldn't be read. */
+  review: ReviewDecision | null;
 }
+
+/** The checks of the branches a remote has and no open pull request is from, by the branch's
+ *  name, both here (`fix-login`) and there (`origin/fix-login`). */
+export type BranchChecks = Record<string, ChecksState>;
 
 export type PullsResult =
   { ok: true; host: string; pulls: PullSummary[] } | { ok: false; error: string };
@@ -52,6 +59,10 @@ export interface PullDeps {
 /** How long a project's pull requests are kept before they are read again. */
 export const PULLS_TTL_MS = 60_000;
 const PULL_LIMIT = 100;
+/** How many branches without a pull request have their checks read, the newest commits first. */
+export const BRANCH_LIMIT = 20;
+/** Checks that ended seldom change: only a re-run does it. */
+export const ENDED_TTL_MS = 10 * 60_000;
 export const CONCURRENCY = 6;
 
 function kindOf(host: string): ForgeKind | null {
@@ -160,6 +171,8 @@ export class ReadCache<T extends { ok: boolean }> {
 
 export class PullReader {
   private readonly cache: ReadCache<PullsResult>;
+  /** Each commit's checks, by its hash, and until when they are kept. */
+  private readonly commits = new Map<string, { until: number; checks: ChecksState }>();
 
   constructor(
     private readonly deps: PullDeps,
@@ -171,6 +184,44 @@ export class PullReader {
   /** The open pull requests of the repo at this path; a failure comes back as a message. */
   read(repoPath: string): Promise<PullsResult> {
     return this.cache.read(repoPath, () => this.fetch(repoPath));
+  }
+
+  /** The checks of the pushed branches without a pull request; none when they can't be read, which
+   *  the pull requests say. */
+  async branchChecks(repoPath: string): Promise<BranchChecks> {
+    const pulls = await this.read(repoPath);
+    const remote = await originOf(this.deps.run, repoPath);
+    if (!pulls.ok || typeof remote === "string") return {};
+    const taken = new Set(pulls.pulls.map((pull) => pull.branch));
+    const pushed = (await pushedBranches(this.deps.run, repoPath))
+      .filter((branch) => !taken.has(branch.name))
+      .slice(0, BRANCH_LIMIT);
+    const now = this.deps.now();
+    for (const [head, { until }] of this.commits) if (until <= now) this.commits.delete(head);
+    const known = new Map<string, ChecksState>();
+    const wanted = new Set<string>();
+    for (const { head } of pushed) {
+      const kept = this.commits.get(head);
+      if (kept === undefined) wanted.add(head);
+      else known.set(head, kept.checks);
+    }
+    if (wanted.size > 0) {
+      const forge = await this.deps.forge(remote.kind, remote.host).catch(() => null);
+      if (forge === null) return {};
+      await inBatches([...wanted], CONCURRENCY, async (head) => {
+        const checks = await forge
+          .listChecks(remote.repo, head)
+          .then(summariseChecks, (): ChecksState => "unknown");
+        const ended = checks === "passed" || checks === "failed";
+        this.commits.set(head, { until: now + (ended ? ENDED_TTL_MS : PULLS_TTL_MS), checks });
+        known.set(head, checks);
+      });
+    }
+    return Object.fromEntries(
+      pushed.flatMap(({ name, local, head }) =>
+        [`origin/${name}`, ...local].map((each) => [each, known.get(head)!]),
+      ),
+    );
   }
 
   /** Something changed on the host: the next read asks it again. */
@@ -186,6 +237,10 @@ export class PullReader {
       const listed = await forge.listPullRequests(remote.repo, { state: "open", limit: PULL_LIMIT });
       // A fork's branch isn't one of this repo's, even when its name matches a local branch.
       const pulls = listed.filter((pr) => !pr.fromFork);
+      const undecided = pulls.filter((pr) => pr.review === undefined).map((pr) => pr.number);
+      const decisions = forge
+        .listReviewDecisions(remote.repo, undecided)
+        .catch(() => new Map<number, ReviewDecision>());
       const summaries = await inBatches(pulls, CONCURRENCY, async (pr): Promise<PullSummary> => {
         const [checks, unresolved] = await Promise.all([
           forge
@@ -196,6 +251,7 @@ export class PullReader {
             () => null,
           ),
         ]);
+        const review = pr.review ?? (await decisions).get(pr.number) ?? null;
         return {
           branch: pr.sourceBranch,
           number: pr.number,
@@ -204,6 +260,7 @@ export class PullReader {
           draft: pr.draft,
           checks,
           unresolved,
+          review,
         };
       });
       return { ok: true, host: remote.host, pulls: summaries };
@@ -212,6 +269,35 @@ export class PullReader {
       return { ok: false, error: hostFailure(error, fallback) };
     }
   }
+}
+
+interface Pushed {
+  /** Its name on origin. */
+  name: string;
+  head: string;
+  /** The local branches that track it, or have its name and track nothing. */
+  local: string[];
+}
+
+/** Origin's branches as of the last fetch or push, the newest commit first. */
+async function pushedBranches(run: GitRunner, repoPath: string): Promise<Pushed[]> {
+  const format = "--format=%(refname)%00%(objectname)%00%(symref)%00%(upstream)";
+  const args = ["for-each-ref", "--sort=-committerdate", format, "refs/heads", "refs/remotes/origin"];
+  const refs = (await run(args, repoPath).catch(() => ""))
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => line.split("\0"));
+  const origin = "refs/remotes/origin/";
+  const local = new Map<string, string[]>();
+  for (const [ref, , , upstream] of refs) {
+    if (!ref.startsWith("refs/heads/")) continue;
+    const name = ref.slice("refs/heads/".length);
+    const tracked = upstream || `${origin}${name}`;
+    local.set(tracked, [...(local.get(tracked) ?? []), name]);
+  }
+  return refs
+    .filter(([ref, , symref]) => ref.startsWith(origin) && symref === "")
+    .map(([ref, head]) => ({ name: ref.slice(origin.length), head, local: local.get(ref) ?? [] }));
 }
 
 /** The GitLab usernames whose comments are a bot's: CodeRabbit's `coderabbitai`, and those in

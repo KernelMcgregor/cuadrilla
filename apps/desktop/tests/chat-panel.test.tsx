@@ -552,7 +552,7 @@ describe("ChatPanel", () => {
       ok: true,
       host: "github.com",
       pulls: [
-        { branch: "chat/login", number: 66, title: "Login", url: "", draft: false, checks: "none", unresolved: 0 },
+        { branch: "chat/login", number: 66, title: "Login", url: "", draft: false, checks: "none", unresolved: 0, review: null },
       ],
     });
     selectAgent("lead-1a2b");
