@@ -2,8 +2,10 @@
 // Switch, New branch, Rename and Delete. A name from the page is looked up among the branches there
 // are at that moment. A chat's branch (`owned`) is left to its agents, who work on it in a worktree.
 
+import { existsSync } from "node:fs";
+
 import { folderState } from "./folders";
-import type { GitRunner } from "./git";
+import { type GitRunner, parseWorktrees } from "./git";
 import type { SourceControl, SyncResult } from "./source";
 
 export interface LocalBranch {
@@ -61,6 +63,17 @@ export async function readBranches(run: GitRunner, folder: string): Promise<Bran
     return names.has(name.slice(name.indexOf("/") + 1)) ? [] : [{ name, head }];
   });
   return { local, remote };
+}
+
+/** Where the branch is checked out, as git says; null when it is nowhere, or no longer there. */
+export async function worktreeOf(
+  run: GitRunner,
+  folder: string,
+  branch: string,
+): Promise<string | null> {
+  const text = await run(["worktree", "list", "--porcelain"], folder).catch(() => "");
+  const path = parseWorktrees(text).find((each) => each.branch === branch)?.path;
+  return path !== undefined && existsSync(path) ? path : null;
 }
 
 /** The branches the agents of the folder's project work on, from the live state. */

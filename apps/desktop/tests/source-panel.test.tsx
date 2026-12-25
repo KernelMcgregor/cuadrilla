@@ -65,6 +65,7 @@ const CLEAN: SourceState = {
   changes: [],
   toPush: [],
   toPull: [],
+  stashes: [],
 };
 
 const commit = (hash: string, message: string) => ({
@@ -364,7 +365,7 @@ describe("SourcePanel", () => {
 
     const selected: (string | null)[] = [];
     const stop = onSelectAgent((id) => selected.push(id));
-    await userEvent.click(within(rows[0]).getByRole("button"));
+    await userEvent.click(within(rows[0]).getByRole("button", { name: /^fix-login-3f2a/ }));
     stop();
     expect(selected).toEqual(["lead-1a2b"]);
     expect(reveal).toHaveBeenCalledWith("chat");
@@ -655,6 +656,68 @@ describe("The branches", () => {
     expect(calls.deleteBranch).not.toHaveBeenCalled();
     await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
     expect(calls.deleteBranch).toHaveBeenCalledWith("topic", "a".repeat(40), undefined);
+  });
+});
+
+describe("The stashes", () => {
+  const stash = { hash: "d".repeat(40), message: "try again", branch: "topic", date: "2026-12-01T10:00:00Z" };
+  const ok = () => vi.fn(async (): Promise<SyncResult> => ({ ok: true }));
+
+  it("stashes every change from the heading, staged ones alone too", async () => {
+    const push = ok();
+    Object.assign(window.openfleet.git, { stash: push });
+    readSource.mockResolvedValue({
+      ...CLEAN,
+      changes: [{ path: "a.ts", from: null, staged: "modified", unstaged: null }],
+    });
+    show();
+    await userEvent.click(await screen.findByRole("button", { name: "Stash all changes" }));
+    expect(push).toHaveBeenCalledWith(undefined);
+    // In one heading only.
+    readSource.mockResolvedValue({
+      ...CLEAN,
+      changes: [{ path: "a.ts", from: null, staged: "modified", unstaged: "modified" }],
+    });
+    act(() => void window.dispatchEvent(new Event("focus")));
+    await screen.findByRole("region", { name: "Changes" });
+    expect(screen.getAllByRole("button", { name: "Stash all changes" })).toHaveLength(1);
+  });
+
+  it("applies one, says why it can't, and drops one only once you say so", async () => {
+    const [applyStash, dropStash] = [ok(), ok()];
+    applyStash.mockResolvedValue({ ok: false, error: "a.ts is in conflict" });
+    Object.assign(window.openfleet.git, { applyStash, dropStash });
+    readSource.mockResolvedValue({ ...CLEAN, stashes: [stash] });
+    show();
+    const list = await screen.findByRole("region", { name: "Stashes" });
+    expect(within(list).getByRole("listitem").textContent).toBe("try againtopic");
+    await userEvent.click(within(list).getByRole("button", { name: "Apply try again" }));
+    expect(applyStash).toHaveBeenCalledWith(stash.hash, undefined);
+    expect((await within(list).findByRole("alert")).textContent).toBe("a.ts is in conflict");
+    await userEvent.click(within(list).getByRole("button", { name: "Drop try again" }));
+    expect(dropStash).not.toHaveBeenCalled();
+    const dialog = screen.getByRole("dialog", { name: "Drop this stash?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Drop" }));
+    expect(dropStash).toHaveBeenCalledWith(stash.hash, undefined);
+  });
+
+  it("shows nothing while there are none", async () => {
+    show();
+    await screen.findByTestId("source-branch");
+    expect(screen.queryByRole("region", { name: "Stashes" })).toBeNull();
+  });
+});
+
+describe("The chats' worktrees", () => {
+  it("shows one from its branch's menu, or says why it can't", async () => {
+    const showWorktree = vi.fn(async (): Promise<SyncResult> => ({ ok: false, error: "It has no worktree now." }));
+    Object.assign(window.openfleet.git, { showWorktree });
+    show();
+    const chats = await screen.findByRole("region", { name: "Chats' branches" });
+    await userEvent.click(within(chats).getByRole("button", { name: "Actions for fix-login-3f2a" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: /^Show worktree/ }));
+    expect(showWorktree).toHaveBeenCalledWith("fix-login-3f2a", undefined);
+    expect((await within(chats).findByRole("alert")).textContent).toBe("It has no worktree now.");
   });
 });
 
