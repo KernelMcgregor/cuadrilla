@@ -10,13 +10,15 @@
 import { GitLog, type CustomTableRow } from "@tomplum/react-git-log";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import type { PullsResult, PullSummary } from "../../main/forge";
+import type { BranchChecks, ChecksState, PullsResult, PullSummary } from "../../main/forge";
 import type { GitGraph } from "../../main/git";
 import { useDark } from "../design/appearance";
-import { Dot, type Tone } from "../design/Badge";
+import { Dot } from "../design/Badge";
 import { useReveal } from "../layout/reveal";
 import { selectAgent } from "../session/selection";
+import { BranchFacts } from "../source/BranchFacts";
 import { useGitChanges } from "../source/changed";
+import { useBranchChecks } from "../source/polled";
 import type { AgentView } from "../tasks/state";
 import { statusOf, statusTone } from "../tasks/tree";
 import { useLiveState } from "../tasks/useLiveState";
@@ -49,6 +51,7 @@ export function GraphPanel({ repo }: { repo?: string }) {
     ? [project.name, ...agents.map((a) => `${a.id}:${a.branch}:${a.status}`)].join("\n")
     : null;
   const projectName = project?.name ?? null;
+  const checks = useBranchChecks(state, projectName, repo);
   const changes = useGitChanges();
 
   useEffect(() => {
@@ -131,6 +134,7 @@ export function GraphPanel({ repo }: { repo?: string }) {
           agents={agents}
           archived={archived}
           pulls={pulls?.ok ? pulls.pulls : []}
+          checks={checks}
         />
       )}
     </div>
@@ -143,12 +147,14 @@ function Graph({
   agents,
   archived,
   pulls,
+  checks,
 }: {
   project: string;
   graph: GitGraph;
   agents: AgentView[];
   archived: string[];
   pulls: PullSummary[];
+  checks: BranchChecks;
 }) {
   const dark = useDark();
   const reveal = useReveal();
@@ -210,6 +216,7 @@ function Graph({
             row={r}
             base={graph.base}
             pull={pulls.find((pull) => pull.branch === r.branch.name)}
+            checks={checks[r.branch.name]}
           />
         ))}
       </ul>
@@ -250,30 +257,16 @@ function useDecoration() {
   return log;
 }
 
-export const CHECKS: Record<PullSummary["checks"], string> = {
-  passed: "Checks passed",
-  failed: "Checks failed",
-  pending: "Checks running",
-  none: "No checks",
-  unknown: "Checks unknown",
-};
-
-export const CHECKS_TONE = {
-  passed: "passed",
-  failed: "failed",
-  pending: "waiting",
-  none: undefined,
-  unknown: undefined,
-} as const satisfies Record<PullSummary["checks"], Tone | undefined>;
-
 function BranchItem({
   row,
   base,
   pull,
+  checks,
 }: {
   row: BranchRow;
   base: string;
   pull: PullSummary | undefined;
+  checks: ChecksState | undefined;
 }) {
   const { branch } = row;
   const counts =
@@ -291,17 +284,7 @@ function BranchItem({
           worktree
         </span>
       )}
-      {pull !== undefined && (
-        <span className="pull" data-draft={pull.draft}>
-          <span className="number" title={pull.title}>
-            #{pull.number}
-          </span>
-          <Dot tone={CHECKS_TONE[pull.checks]} title={CHECKS[pull.checks]} />
-          {pull.unresolved !== null && pull.unresolved > 0 && (
-            <span className="unresolved">{pull.unresolved} unresolved</span>
-          )}
-        </span>
-      )}
+      <BranchFacts pull={pull} checks={checks} />
     </li>
   );
 }

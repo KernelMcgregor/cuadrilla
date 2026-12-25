@@ -4,6 +4,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import type { BranchChecks } from "../../main/forge";
 import { HEAD_MS } from "../layout/useHead";
 import type { LiveState } from "../tasks/state";
 import { useGitChanges } from "./changed";
@@ -44,4 +45,20 @@ export function usePolled<T>(state: LiveState | null, read: () => Promise<T>): T
   }, [key, changes]);
 
   return answer?.value;
+}
+
+const NO_CHECKS: BranchChecks = {};
+
+/** The checks of the pushed branches without a pull request, by name; none until they are read. */
+export function useBranchChecks(
+  state: LiveState | null,
+  project: string | null,
+  repo?: string,
+): BranchChecks {
+  const read = usePolled(state, async () => ({
+    project,
+    checks: project === null ? NO_CHECKS : await window.openfleet.git.branchChecks(project, repo),
+  }));
+  // Not another project's, picked since.
+  return read?.project === project ? read.checks : NO_CHECKS;
 }

@@ -1,7 +1,8 @@
 // The branch checked out, at the top of Source control's sidebar: a button that opens the
 // repository's branches, with a box to filter them. A click switches to one; New branch… starts one
-// where you are; Rename and Delete show on a row with the pointer or the focus on it, and Delete
-// asks first. A chat's branch opens the chat instead: its agents work on it in a worktree.
+// where you are. Each shows its pull request, review and checks (BranchFacts.tsx). Rename and
+// Delete show on a row with the pointer or the focus on it, and Delete asks first. A chat's branch
+// opens the chat instead: its agents work on it in a worktree.
 
 import {
   type FormEvent,
@@ -21,7 +22,9 @@ import { Icon } from "../design/Icon";
 import { useReveal } from "../layout/reveal";
 import { selectAgent } from "../session/selection";
 import type { AgentView, LiveState } from "../tasks/state";
-import { usePolled } from "./polled";
+import { BranchFacts } from "./BranchFacts";
+import { usePulls } from "./ChatsAndPulls";
+import { useBranchChecks, usePolled } from "./polled";
 import type { Run, RunIn } from "./runs";
 
 /** How many branches each group shows; the filter finds the rest. */
@@ -147,14 +150,30 @@ function Branches({
   onSwitch(name: string): void;
 }) {
   const list = usePolled(state, () => window.openfleet.git.branches(repo));
+  const project = state?.projects[0]?.name ?? null;
+  const [pulls] = usePulls(project, repo);
+  const checks = useBranchChecks(state, project, repo);
+  /** `pushed`: its name on the remote, which its pull request has. */
+  const factsOf = (name: string, pushed: string, note: string | null = null) => (
+    <BranchFacts
+      pull={pulls?.ok ? pulls.pulls.find((pull) => pull.branch === pushed) : undefined}
+      checks={checks[name]}
+      note={note}
+    />
+  );
   const [filter, setFilter] = useState("");
   const box = useRef<HTMLDivElement>(null);
   const reveal = useReveal();
   const wanted = filter.trim().toLowerCase();
   const matching = <T extends { name: string }>(branches: readonly T[]) =>
     branches.filter(({ name }) => name.toLowerCase().includes(wanted));
-  const local = matching(list?.local ?? []);
+  const [chats, local] = [true, false].map((ofChats) =>
+    matching(list?.local ?? []).filter(
+      ({ name }) => (agentOf(state, name, repo) !== undefined) === ofChats,
+    ),
+  );
   const remote = matching(list?.remote ?? []);
+  const matches = chats.length + local.length + remote.length;
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Escape") {
@@ -198,7 +217,11 @@ function Branches({
         title={title}
         current={current}
         disabled={archived || (agent === undefined && (worktree || (busy && !current)))}
-        fact={agent !== undefined ? "chat" : worktree ? "worktree" : null}
+        facts={factsOf(
+          name,
+          branch.pushed,
+          worktree && agent === undefined ? "worktree" : null,
+        )}
         onPick={pick}
       >
         {agent === undefined && !worktree && (
@@ -253,7 +276,7 @@ function Branches({
           type="button"
           className="branch-pick branch-new"
           disabled={busy}
-          onClick={() => onAsk({ kind: "create", name: local.length === 0 ? filter.trim() : "" })}
+          onClick={() => onAsk({ kind: "create", name: matches === 0 ? filter.trim() : "" })}
         >
           <Icon name="add" size="sm" />
           New branch…
@@ -269,6 +292,11 @@ function Branches({
             {local.slice(0, SHOWN).map(rowOf)}
           </Group>
         )}
+        {chats.length > 0 && (
+          <Group title="Chats" count={chats.length}>
+            {chats.slice(0, SHOWN).map(rowOf)}
+          </Group>
+        )}
         {remote.length > 0 && (
           <Group title="Remote" count={remote.length}>
             {remote.slice(0, SHOWN).map(({ name }) => (
@@ -277,12 +305,15 @@ function Branches({
                 name={name}
                 title={name}
                 disabled={busy}
+                facts={
+                  name.startsWith("origin/") ? factsOf(name, name.slice("origin/".length)) : null
+                }
                 onPick={() => onSwitch(name)}
               />
             ))}
           </Group>
         )}
-        {list && wanted !== "" && local.length + remote.length === 0 && (
+        {list && wanted !== "" && matches === 0 && (
           <p className="placeholder">No branch matches</p>
         )}
       </div>
@@ -305,7 +336,7 @@ function Row({
   title,
   current = false,
   disabled,
-  fact = null,
+  facts,
   onPick,
   children,
 }: {
@@ -313,7 +344,7 @@ function Row({
   title: string;
   current?: boolean;
   disabled: boolean;
-  fact?: string | null;
+  facts: ReactNode;
   onPick(): void;
   children?: ReactNode;
 }) {
@@ -329,7 +360,7 @@ function Row({
       >
         <span className="branch-check">{current && <Icon name="check" size="sm" />}</span>
         <span className="branch-name">{name}</span>
-        {fact !== null && <span className="branch-fact">{fact}</span>}
+        {facts}
       </button>
       {children}
     </li>

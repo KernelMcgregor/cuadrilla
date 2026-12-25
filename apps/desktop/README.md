@@ -727,6 +727,10 @@ sidebar, with the [Graph panel](#the-graph-panel) beside it, or the diff of the 
   switch, git's reason names the files and nothing changes. A chat's branch opens the chat: it
   can't be switched to, renamed or deleted here, as its agents work on it in a worktree. Nor can
   another branch checked out in a worktree.
+- **What the host says of a branch** (`BranchFacts.tsx`) is beside it in that list and in the graph's:
+  its pull request, where its reviews stand and its checks (`#66 · approved · checks passed`), or
+  **No CI** when the repository runs none. A branch without a pull request has the checks of its
+  pushed commit, for the 20 of `origin` with the newest commits; one never pushed shows nothing.
 - **Staged** and **Changes:** the files not yet committed, new ones among the changes, each with its
   folder and a letter: M modified, A added, D deleted, R renamed, C copied, U untracked, ! in
   conflict. A file staged and changed again since is in both. With the pointer or the focus on a
@@ -747,8 +751,8 @@ sidebar, with the [Graph panel](#the-graph-panel) beside it, or the diff of the 
   pull request); a click opens the chat. Its **…** menu, or a right-click, shows the chat's
   worktree in the Finder. Worktrees are removed with their chats, not here.
 - **Pull requests:** the open ones, the newest first, each with the comments that wait for you, else
-  its checks. A chat's pull request opens that chat's Pull request tab. Any other opens as a new
-  chat: its head is fetched from `origin` (a fork's too) into a local
+  its checks, or its review (approved, changes requested) once they passed. A chat's pull request
+  opens that chat's Pull request tab. Any other opens as a new chat: its head is fetched from `origin` (a fork's too) into a local
   branch, and New chat opens with that branch picked, so the chat's worktrees start at the pull
   request's head. The branch has the pull request's name when it is in this repo, else
   `pr-<N>` (`src/main/pullChat.ts`). A local branch of that name is kept when it already has the
@@ -809,8 +813,8 @@ chooses which.
   branch, and whether a worktree has it checked out.
 - **Far behind:** a task branch (`task/…`) more than 20 commits behind the base gets a
   warning to merge the base into it.
-- **Pull requests:** a branch with an open pull or merge request shows its number, a dot for
-  its checks (passed, failed, running) and its count of unresolved review threads.
+- **Pull requests:** a branch with an open pull or merge request shows its number, the
+  comments that wait for you or its review, and its checks ([Source control](#source-control)).
 
 The pull requests come from the host of the repo's `origin` remote: GitHub (`github.com`) or
 GitLab (`gitlab.com`, or a host with `gitlab` as one of its labels, such as

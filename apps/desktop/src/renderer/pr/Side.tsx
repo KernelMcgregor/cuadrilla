@@ -10,7 +10,7 @@ import type { PostResult, PullView } from "../../main/pullView";
 import { Dot } from "../design/Badge";
 import { Button } from "../design/Button";
 import { Icon } from "../design/Icon";
-import { CHECKS_TONE } from "../graph/GraphPanel";
+import { CHECKS_TONE } from "../source/BranchFacts";
 
 const FAILED = new Set(["failure", "cancelled", "timed_out", "action_required"]);
 
@@ -64,7 +64,7 @@ export function Checks({
       {view.checks === null ? (
         <p className="error">The checks couldn't be read.</p>
       ) : view.checks.length === 0 ? (
-        <p>No checks</p>
+        <p>No CI</p>
       ) : (
         <ul className="pr-checks">
           {view.checks

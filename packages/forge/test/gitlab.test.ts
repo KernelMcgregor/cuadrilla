@@ -215,6 +215,17 @@ describe("GitLabForge merge requests", () => {
 });
 
 describe("GitLabForge reviews", () => {
+  it("says where the reviews stand from the approvals", async () => {
+    const decisions = await forge("reviews", "listReviewDecisions").listReviewDecisions(REPO, [7, 8, 9]);
+    // GitLab calls one with no rule approved, though nobody approved it.
+    expect(decisions).toEqual(
+      new Map([
+        [7, "approved"],
+        [8, "review_required"],
+      ]),
+    );
+  });
+
   const HEAD = "5".repeat(40);
 
   it("posts each comment as a discussion at the reviewed version, then the body, then the approval", async () => {

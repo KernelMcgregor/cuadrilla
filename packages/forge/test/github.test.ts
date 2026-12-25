@@ -199,6 +199,19 @@ describe("GitHubForge pull requests", () => {
 });
 
 describe("GitHubForge reviews", () => {
+  it("says where the reviews of every pull request stand, in one request", async () => {
+    const decisions = await forge("reviews", "listReviewDecisions").listReviewDecisions(REPO, [7, 8, 9, 10, 11]);
+    // Without a rule that asks for a review, GitHub decides nothing: the reviews themselves say.
+    expect([...decisions]).toEqual([
+      [7, "approved"],
+      [8, "review_required"],
+      [9, "approved"],
+      [10, "changes_requested"],
+    ]);
+    fake?.assertAllUsed();
+    expect(await forge().listReviewDecisions(REPO, [])).toEqual(new Map());
+  });
+
   it("submits one review with its comments on the new side at the reviewed head", async () => {
     const submitted = await forge("reviews", "submitReview").submitReview(REPO, 7, {
       event: "REQUEST_CHANGES",

@@ -54,6 +54,7 @@ beforeEach(() => {
         draft: false,
         checks: "failed",
         unresolved: 2,
+        review: null,
       },
     ],
   }));
@@ -235,8 +236,8 @@ describe("GraphPanel", () => {
     const task = within(list).getByRole("listitem", { name: "task/m5-git" });
     const pr = await within(task).findByText("#7");
     expect(pr.getAttribute("title")).toBe("Graph panel");
-    expect(within(task).getByTitle("Checks failed")).toBeTruthy();
-    expect(within(task).getByText("2 unresolved")).toBeTruthy();
+    expect(within(task).getByText("checks failed")).toBeTruthy();
+    expect(within(task).getByText("2 comments for you")).toBeTruthy();
     expect(readPulls).toHaveBeenCalledWith("my-app", undefined);
     const main = within(list).getByRole("listitem", { name: "main" });
     expect(within(main).queryByText(/^#/)).toBeNull();
